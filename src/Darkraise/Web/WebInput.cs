@@ -95,12 +95,19 @@ public readonly record struct WebPointerEvent(
 public readonly record struct WebKeyEvent(string Key, WebModifiers Modifiers = WebModifiers.None)
 {
     /// <summary>
-    /// The physical key's DOM <c>code</c> value, such as <c>"KeyA"</c>; null for the one a US keyboard has the key at.
+    /// The physical key's DOM <c>code</c> value, such as <c>"KeyA"</c>; null for the place a US keyboard has a letter, a digit
+    /// or a named key at.
     /// </summary>
     public string? Code { get; init; }
 
     /// <summary>Whether the key is held down and this press repeats it.</summary>
     public bool IsRepeat { get; init; }
+
+    /// <summary>
+    /// The number scripts read as <c>keyCode</c>: the key's Windows virtual-key code; null for that of a letter, a digit or
+    /// a named key.
+    /// </summary>
+    public int? KeyCode { get; init; }
 
     internal static string CodeOf(string key) =>
         key switch

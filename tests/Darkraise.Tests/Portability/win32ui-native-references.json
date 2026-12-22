@@ -226,7 +226,7 @@
       "type": 9
     },
     "Controls/TextBox.cs": {
-      "constant": 65,
+      "constant": 62,
       "direct2d": 3,
       "pinvoke": 41,
       "type": 1
@@ -266,6 +266,7 @@
       "direct2d": 45
     },
     "Controls/Web/WebView.Input.cs": {
+      "constant": 2,
       "pinvoke": 1,
       "type": 1
     },

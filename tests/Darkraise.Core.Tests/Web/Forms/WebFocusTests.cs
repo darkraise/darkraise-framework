@@ -62,6 +62,60 @@ public sealed class WebFocusTests
         }
     }
 
+    // A character comes as text of its own: a host that is told its key was used would drop it.
+    [Theory]
+    [InlineData("a", false)]
+    [InlineData(" ", false)]
+    [InlineData("\U0001F600", false)]
+    [InlineData("Backspace", true)]
+    [InlineData("ArrowUp", true)]
+    public void A_key_that_types_into_a_text_field_is_not_used_by_the_page(string key, bool used)
+    {
+        (WebPage page, _) = Open(Base + "<input id=t><div style='height: 3000px'></div>");
+        using (page)
+        {
+            Key(page, "Tab");
+            Assert.Equal(used, Key(page, key));
+            page.Update();
+            Assert.Equal(0, page.Frame!.ScrollY);
+        }
+    }
+
+    [Fact]
+    public void The_caret_and_deleting_step_over_a_character_of_two_units()
+    {
+        (WebPage page, _) = Open(Base + "<input id=t value='a\U0001F600\U0001F601b'>");
+        using (page)
+        {
+            Key(page, "Tab");
+            FormFieldState field = page.FocusedField!;
+            foreach (string key in new[] { "ArrowLeft", "ArrowLeft" })
+                Key(page, key);
+            Assert.Equal((3, 3), (field.SelectionStart, field.SelectionEnd));
+            Key(page, "Backspace");
+            Assert.Equal("a\U0001F601b", field.Value);
+            Key(page, "ArrowRight");
+            Assert.Equal((3, 3), (field.SelectionStart, field.SelectionEnd));
+            Key(page, "ArrowLeft");
+            Key(page, "Delete");
+            Assert.Equal("ab", field.Value);
+        }
+    }
+
+    // A browser's tabs, or a tab control around the page, change with it.
+    [Fact]
+    public void Ctrl_Tab_is_left_to_the_host()
+    {
+        (WebPage page, _) = Open(Base + "<button id=a>a</button><button id=b>b</button>");
+        using (page)
+        {
+            Key(page, "Tab");
+            Assert.False(Key(page, "Tab", WebModifiers.Control));
+            Assert.False(Key(page, "Tab", WebModifiers.Control | WebModifiers.Shift));
+            Assert.Equal("a", page.FocusedElement!.Id);
+        }
+    }
+
     [Fact]
     public void Keyboard_focus_is_visible_and_a_click_on_a_button_is_not()
     {

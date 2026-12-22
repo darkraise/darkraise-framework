@@ -68,6 +68,7 @@ public sealed partial class WebView
         {
             page.Unload();
             _frame = null;
+            _reportedIssues = 0;
             Invalidate();
             LoadFailed?.Invoke(this, new WebLoadFailedEventArgs(_loadingPath, result.Reason ?? "The file could not be read."));
             return;
@@ -80,6 +81,7 @@ public sealed partial class WebView
             _frame = null;
             Accept(list);
         }
+        _reportedIssues = page.IssueCount;
         Loaded?.Invoke(this, EventArgs.Empty);
     }
 

@@ -52,6 +52,22 @@ public sealed class WebElementQueryTests
     }
 
     [Fact]
+    public void FocusElement_puts_the_caret_at_the_end_of_a_text_field_that_has_the_focus_already()
+    {
+        (WebPage page, _) = Open("<textarea id=t>some text</textarea>");
+        using (page)
+        {
+            Click(page, "#t");
+            FormFieldState field = page.FocusedField!;
+            page.SetFieldSelection(field, 2, 4);
+
+            Assert.True(page.FocusElement("#t"));
+
+            Assert.Equal((9, 9), (field.SelectionStart, field.SelectionEnd));
+        }
+    }
+
+    [Fact]
     public void ScrollTo_moves_the_page_or_a_scroll_container_to_an_offset_clamped_to_its_area()
     {
         (WebPage page, _) = Open(

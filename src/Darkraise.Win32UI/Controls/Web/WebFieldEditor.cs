@@ -49,18 +49,6 @@ public sealed partial class WebView
         Invalidate();
     }
 
-    // Tab or Shift+Tab pressed in the live editor: the page's focus order goes on from the field (UX-3).
-    internal void EditorTab(bool reverse)
-    {
-        PressKey("Tab", reverse ? WebModifiers.Shift : WebModifiers.None);
-        // Without a focused element the focus has left the control, to where MoveFocusOut put it.
-        if (
-            _page?.FocusedElement is not null
-            && _page.FocusedField is not { Kind: FormFieldKind.TextField or FormFieldKind.TextArea }
-        )
-            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: true);
-    }
-
     private sealed class EditorRelay(WebView view) : IFieldEditorHost
     {
         public void OpenEditor(FormFieldState field, FieldEditorPlacement placement) =>
@@ -76,9 +64,6 @@ public sealed partial class WebView
 // takes the theme's font and colours, not the page's (a gap left to the Windows bring-up).
 internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
 {
-    private const int VkTab = 0x09;
-    private const int VkShift = 0x10;
-
     private TextBox? _box;
     private FormFieldState? _field;
     private bool _syncing;
@@ -98,13 +83,8 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
                 page.SetFieldValue(field, text, box.CaretIndex);
                 view.Pump();
             };
-            _box.KeyInterceptor = key =>
-            {
-                if (key != VkTab)
-                    return false;
-                view.EditorTab(InputState.IsKeyDown(VkShift));
-                return true;
-            };
+            _box.HostKeyDown = view.EditorKeyDown;
+            _box.HostKeyUp = view.ReleaseKey;
         }
         _syncing = true;
         try

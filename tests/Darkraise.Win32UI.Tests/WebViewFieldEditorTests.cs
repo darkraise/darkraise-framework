@@ -10,6 +10,8 @@ namespace Darkraise.Win32UI.Tests;
 [Collection("ThemeManager")]
 public sealed class WebViewFieldEditorTests : IDisposable
 {
+    private const int VkTab = 0x09;
+
     private readonly WebViewHarness _web = new();
     private readonly Button _before = new() { Text = "Before" };
     private readonly Button _after = new() { Text = "After" };
@@ -88,7 +90,8 @@ public sealed class WebViewFieldEditorTests : IDisposable
         Focus("#t");
         Assert.Same(Editor, _router.FocusedControl);
 
-        _web.View.EditorTab(reverse);
+        _web.Held = reverse ? WebModifiers.Shift : WebModifiers.None;
+        Assert.True(Editor!.OfferKeyToHost(VkTab));
 
         Assert.Same(reverse ? _before : _after, _router.FocusedControl);
         Assert.Null(Editor);
@@ -100,7 +103,7 @@ public sealed class WebViewFieldEditorTests : IDisposable
         _web.Load("<input id=t><button id=b>b</button>");
         Focus("#t");
 
-        _web.View.EditorTab(reverse: false);
+        Assert.True(Editor!.OfferKeyToHost(VkTab));
 
         Assert.Equal("b", _web.Page.FocusedElement!.Id);
         Assert.Same(_web.View, _router.FocusedControl);

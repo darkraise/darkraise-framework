@@ -70,6 +70,19 @@ public partial class TextBox : Control, IFrameTickable
     public Func<int, bool>? KeyInterceptor { get; set; }
 
     /// <summary>
+    /// For a host that passes this field's keys on, as a WebView does with its live editor: asked with the virtual-key code
+    /// of every key after the window's preview hooks and before the field or its EDIT acts on it. True keeps the key from
+    /// both. The host drops the key's queued character itself (<see cref="Window.DropQueuedChar"/>).
+    /// </summary>
+    internal Func<int, bool>? HostKeyDown { get; set; }
+
+    /// <summary>Told of every key released in the field, for the host of <see cref="HostKeyDown"/>.</summary>
+    internal Action<int>? HostKeyUp { get; set; }
+
+    /// <summary>The first step of a key-down in the EDIT: true when the host took the key, or closed this field on it.</summary>
+    internal bool OfferKeyToHost(int vk) => HostKeyDown is { } host && (host(vk) || IsDisposed);
+
+    /// <summary>
     /// Set by the WM_KEYDOWN branch immediately after a <see cref="KeyInterceptor"/> consumes
     /// Backspace, so the very next WM_CHAR — a synthetic 0x08 that TranslateMessage still queues
     /// regardless of the key-down's handled return value, the same "paired WM_CHAR" gotcha as Ctrl+V —
@@ -141,16 +154,7 @@ public partial class TextBox : Control, IFrameTickable
 
     internal static void NoteModifierKeyFromEdit(IntPtr hWnd, uint msg, nint wParam, IntPtr lParam)
     {
-        if (
-            msg
-                is not (
-                    NativeConstants.WM_KEYDOWN
-                    or NativeConstants.WM_KEYUP
-                    or NativeConstants.WM_SYSKEYDOWN
-                    or NativeConstants.WM_SYSKEYUP
-                )
-            || !_editInstances.TryGetValue(hWnd, out var owner)
-        )
+        if (Window.KeyDirection(msg) is null || !_editInstances.TryGetValue(hWnd, out var owner))
             return;
         NoteModifierKeyFromEdit(owner.OwnerWindow ?? owner.FindOwnerWindow(), msg, wParam, lParam);
     }
@@ -227,7 +231,7 @@ public partial class TextBox : Control, IFrameTickable
             ownerWindow?.InputRouter?.DisarmAlt();
             owner._pendingEnterCharSwallow = false;
             int vk = (int)wParam;
-            if (RoutePreviewKey(ownerWindow, msg, vk))
+            if (RoutePreviewKey(ownerWindow, msg, vk) || owner.OfferKeyToHost(vk))
                 return IntPtr.Zero;
             if (vk == VkReturn)
             {
@@ -250,6 +254,10 @@ public partial class TextBox : Control, IFrameTickable
                 owner.SyncAndInvalidate();
                 return IntPtr.Zero;
             }
+        }
+        else if (msg == NativeConstants.WM_KEYUP && _editInstances.TryGetValue(hWnd, out var releasedOwner))
+        {
+            releasedOwner.HostKeyUp?.Invoke((int)wParam);
         }
         else if (
             msg == NativeConstants.WM_PASTE

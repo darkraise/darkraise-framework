@@ -150,14 +150,22 @@ web.Loaded += (_, _) =>
 ```
 
 **`WebView`** shows a local HTML page through the portable renderer of `Darkraise` (`Darkraise.Css`, `Darkraise.Layout`,
-`Darkraise.Web`), painted with Direct2D and measured with DirectWrite: HTML, a declared subset of CSS with flexbox, grid
-and tables, images (SVG through `Direct2DSvgRasterizer`), selection and copy, focus and keys, the drawn form controls and
-zoom. It runs no script yet.
+`Darkraise.Scripting`, `Darkraise.Web`), painted with Direct2D and measured with DirectWrite: HTML, a declared subset of
+CSS with flexbox, grid and tables, images (SVG through `Direct2DSvgRasterizer`), selection and copy, focus and keys, the
+drawn form controls, zoom, and the page's classic scripts with the DOM of `src/Darkraise/Web/README.md`.
 
 - It reads local files and `data:` URIs only, never the network, a UNC share or a device. What it blocked, missed or does
   not support is in `Report`; nothing fails silently.
 - A link that leaves the page raises `NavigationRequested` and opens nothing by itself: check `Location` before opening
   it. A `#fragment` link scrolls in the page, as `ScrollToFragment` does.
+- Scripts run in the page's own engine under time and memory limits, on the UI thread; `RunsScripts = false` leaves them out.
+  Their errors are in `Report`, and `ReportChanged` tells of one that comes after `Loaded`, four times a second at most.
+  Their timers run by themselves: the view takes frame ticks only for what is due within 50 ms, and sleeps otherwise.
+- The page hears every key before the view acts on it, a letter, a lone modifier and a release included, and a script can
+  refuse one, Ctrl+C and the zoom keys too. It does not hear a key held with Alt (but for Alt+Down), a key an input method
+  takes, a shortcut the window's `PreviewKeyDown` claims, or Ctrl+A in the live editor.
+- The focused text field gets a live text box over it, for the caret, the selection and input methods; with
+  `UsesLiveEditor = false`, as for a capture, the page draws the field and takes what is typed itself.
 - `AutoReload` loads the page again 200 ms after its file, or a local style sheet or image it read, changes, with the
   scroll position kept. `LoadFailed` says why a page could not be read; the view then shows no page.
 - `Source`, `LoadHtml` and the other members belong to the UI thread.

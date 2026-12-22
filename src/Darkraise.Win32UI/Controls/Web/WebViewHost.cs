@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using Darkraise.Web;
-using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Automation.Dialog;
 
 namespace Darkraise.Win32UI.Controls.Web;
 
@@ -49,5 +49,5 @@ internal sealed class WebViewHost : IWebHost
     public bool SetClipboardText(string text) => _setClipboard(text);
 
     // The page's own words, so the caption says whose they are.
-    public void ShowAlert(string message) => NativeMethods.MessageBoxW(_owner(), message, "Message from the page", 0);
+    public void ShowAlert(string message) => AutomationDialog.ShowOver(_owner(), message, "Message from the page");
 }

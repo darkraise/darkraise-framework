@@ -77,6 +77,39 @@ public static class TypedCharResolver
     }
 
     /// <summary>
+    /// The character a key gives in the window that handles its message, and whether AltGr made it: under the thread's
+    /// layout, with Shift, Caps Lock and AltGr as they stand. Ctrl, Alt or a Windows key alone makes a shortcut of the key
+    /// and not another character, so it is left out. Null for a dead key.
+    /// </summary>
+    internal static (string? Text, bool AltGraph) CharacterOf(int virtualKey, int scanCode) =>
+        CharacterOf(
+            new KeyboardHookData((KeyCode)virtualKey, (uint)scanCode, IsKeyUp: false, IsAltDown: false),
+            key => InputState.IsKeyDown((int)key),
+            (NativeMethods.GetKeyState((int)KeyCode.CapsLock) & 1) != 0,
+            NativeMethods.GetKeyboardLayout(0),
+            ToUnicode
+        );
+
+    internal static (string? Text, bool AltGraph) CharacterOf(
+        KeyboardHookData key,
+        Func<KeyCode, bool> isDown,
+        bool capsLock,
+        nint layout,
+        ToUnicodeCall toUnicode
+    )
+    {
+        if (
+            isDown(KeyCode.Control)
+            && isDown(KeyCode.Alt)
+            && Resolve(key, isDown, capsLock, layout, composeDeadKeys: false, toUnicode) is { } composed
+        )
+            return (composed, true);
+        return (Resolve(key, IsShift, capsLock, layout, composeDeadKeys: false, toUnicode), false);
+
+        bool IsShift(KeyCode held) => held is KeyCode.Shift or KeyCode.LShift or KeyCode.RShift && isDown(held);
+    }
+
+    /// <summary>
     /// Whether Ctrl+Alt (plus Shift when <paramref name="shift"/>) and <paramref name="virtualKey"/> type a character or
     /// start a dead key under <paramref name="layout"/>: true on an AltGr layout for a key it gives a character.
     /// </summary>

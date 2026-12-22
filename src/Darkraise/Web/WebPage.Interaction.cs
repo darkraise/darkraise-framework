@@ -278,8 +278,8 @@ public sealed partial class WebPage
     }
 
     /// <summary>
-    /// Moves the focus to the first element matching a selector as the keyboard does: it shows <c>:focus-visible</c>
-    /// and the next <see cref="Update"/> scrolls it into view.
+    /// Moves the focus to the first element matching a selector as the keyboard does: it shows <c>:focus-visible</c>, a text
+    /// field's caret stands at its end, and the next <see cref="Update"/> scrolls it into view.
     /// </summary>
     /// <param name="selectors">A selector list.</param>
     /// <returns>Whether the focus moved there: false when the match cannot take focus or nothing matches.</returns>
@@ -292,9 +292,19 @@ public sealed partial class WebPage
         ArgumentNullException.ThrowIfNull(selectors);
         if (_current is not { } page || page.Document.QuerySelector(selectors) is not { } element || !IsFocusable(element))
             return false;
-        if (!Hold(() => Focus(element, visible: true, byKey: true)))
-            Focus(element, visible: true, byKey: true);
+        if (!Hold(() => FocusFromHost(element)))
+            FocusFromHost(element);
         return true;
+    }
+
+    private void FocusFromHost(HtmlElement element)
+    {
+        bool again = element == _focused;
+        Focus(element, visible: true, byKey: true);
+        if (!again || FocusedField is not { IsText: true } field)
+            return;
+        SetFieldSelection(field, field.Value.Length, field.Value.Length);
+        _editorStale |= _editorOpen == field;
     }
 
     /// <summary>
@@ -909,10 +919,15 @@ public sealed partial class WebPage
     /// <summary>
     /// Handles a key: Tab and Shift+Tab move the focus (false when it leaves the page), the focused control takes its
     /// keys (UX-9), Enter activates a focused link, button or summary, Ctrl+Enter asks for a focused link in a new
-    /// window (UX-4), Ctrl+A selects, and the rest scroll (UX-2). The page's scripts hear it first and can refuse it.
+    /// window (UX-4), Ctrl+A selects, and the rest scroll (UX-2). The page's scripts hear it first and can refuse it. A host
+    /// passes every key here before it acts on one itself, a letter and a lone modifier included.
     /// </summary>
     /// <param name="key">The key.</param>
-    /// <returns>Whether the page used the key, or a script refused it: a host then does nothing with it itself.</returns>
+    /// <returns>
+    /// Whether the page used the key, or a script refused it: a host then does nothing with it itself, and drops the
+    /// character it types. False for a character typed into a text field, whose text comes through
+    /// <see cref="DispatchTextInput"/>.
+    /// </returns>
     /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
     public bool DispatchKey(WebKeyEvent key)
     {
@@ -956,7 +971,7 @@ public sealed partial class WebPage
         bool control = (key.Modifiers & WebModifiers.Control) != 0;
         if (_editorOpen is { } edited && edited.Element == _focused)
             return EditorKey(page, edited, key.Key, shift, control);
-        if (key.Key == "Tab")
+        if (key.Key == "Tab" && !control)
             return MoveFocus(shift);
         FormFieldState? field = FocusedField;
         if (control && key.Key is "a" or "A")
@@ -972,6 +987,9 @@ public sealed partial class WebPage
         }
         if (control)
             return key.Key == "Enter" && _focused is { LocalName: "a" or "area" } link && ClickByKey(page, link, key, true);
+        // A character typed into a text field comes as text (DispatchTextInput): the page has no use for its key.
+        if (field is { IsText: true } && IsCharacter(key.Key))
+            return false;
         if (field is { IsDisabled: false } && FieldKey(page, field, key))
             return true;
         if (_focused is { } focused && ClickByKey(page, focused, key, newWindow: false))
@@ -1098,21 +1116,23 @@ public sealed partial class WebPage
         switch (key)
         {
             case "Backspace" when start == end && start > 0:
-                field.SelectionStart = start - 1;
+                field.SelectionStart = Before(field.Value, start);
                 Replace(field, "", "deleteContentBackward");
                 break;
             case "Delete" when start == end && end < length:
-                field.SelectionEnd = end + 1;
+                field.SelectionEnd = After(field.Value, end);
                 Replace(field, "", "deleteContentForward");
                 break;
             case "Backspace" or "Delete" when start != end:
                 Replace(field, "", key == "Delete" ? "deleteContentForward" : "deleteContentBackward");
                 break;
             case "ArrowLeft":
-                SetFieldSelection(field, start == end ? start - 1 : start, start == end ? start - 1 : start);
+                int before = start == end ? Before(field.Value, start) : start;
+                SetFieldSelection(field, before, before);
                 break;
             case "ArrowRight":
-                SetFieldSelection(field, start == end ? end + 1 : end, start == end ? end + 1 : end);
+                int after = start == end ? After(field.Value, end) : end;
+                SetFieldSelection(field, after, after);
                 break;
             case "Home":
                 SetFieldSelection(field, 0, 0);
@@ -1128,6 +1148,15 @@ public sealed partial class WebPage
                 break;
         }
     }
+
+    // The place one character before or after another, which a surrogate pair is too.
+    private static int Before(string value, int index) => index - (index > 1 && char.IsSurrogatePair(value, index - 2) ? 2 : 1);
+
+    private static int After(string value, int index) =>
+        index + (index + 1 < value.Length && char.IsSurrogatePair(value, index) ? 2 : 1);
+
+    // Whether a key's DOM name is the character it types.
+    private static bool IsCharacter(string key) => key.Length == 1 || key.Length == 2 && char.IsSurrogatePair(key, 0);
 
     private bool ScrollKey(string key, bool shift)
     {

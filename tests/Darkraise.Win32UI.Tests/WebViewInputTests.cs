@@ -542,6 +542,138 @@ public sealed class WebViewInputTests
         Assert.False(web.View.HoverElement("#missing"));
     }
 
+    // What the page's scripts heard, as "type key".
+    private const string Heard =
+        "<script>var log = []; for (const t of ['keydown', 'keyup', 'input', 'click', 'pointercancel']) "
+        + "addEventListener(t, e => { log.push(e.type + (e.key ? ' ' + e.key : '')); document.title = log.join(', '); }, true);</script>";
+
+    [Fact]
+    public void The_page_hears_letters_lone_modifiers_and_releases()
+    {
+        using var web = new WebViewHarness().Load("<p>text</p>" + Heard);
+
+        Assert.False(web.Key(VkA));
+        web.View.OnKeyUp(VkA);
+        web.Key(0x10, WebModifiers.Shift);
+        web.Key(VkA, WebModifiers.Shift);
+        web.Key(VkC, WebModifiers.Control);
+
+        Assert.Equal("keydown a, keyup a, keydown Shift, keydown A, keydown c", web.View.Title);
+    }
+
+    // Ctrl with + (zoom) and C (copy), and Tab past the last element, are the control's only when no script takes them.
+    [Fact]
+    public void A_key_a_script_refuses_is_not_the_controls_either()
+    {
+        using var web = new WebViewHarness().Load(
+            "<p id=p>text</p><button id=b>b</button><script>onkeydown = e => e.preventDefault();</script>"
+        );
+        web.View.SelectElements("#p", "#p");
+        web.View.FocusElement("#b");
+
+        Assert.True(web.Key(VkOemPlus, WebModifiers.Control));
+        Assert.True(web.Key(VkC, WebModifiers.Control));
+        Assert.True(web.Key(VkTab));
+
+        Assert.Equal(1, web.View.Zoom);
+        Assert.Empty(web.Copied);
+        Assert.Empty(web.FocusLeft);
+        Assert.Equal("b", web.Page.FocusedElement!.Id);
+    }
+
+    // Ctrl+Tab turns the pages of a tab control around the view, and Ctrl+Alt is no Ctrl.
+    [Theory]
+    [InlineData(VkTab, WebModifiers.Control)]
+    [InlineData(Vk0, WebModifiers.Control | WebModifiers.Alt)]
+    [InlineData(VkC, WebModifiers.Control | WebModifiers.Alt)]
+    public void A_chord_that_is_not_the_views_goes_on_to_its_parents(int key, WebModifiers modifiers)
+    {
+        using var web = new WebViewHarness().Load("<button>b</button>");
+        web.View.Zoom = 2;
+
+        Assert.False(web.Key(key, modifiers));
+
+        Assert.Equal(2, web.View.Zoom);
+        Assert.Empty(web.FocusLeft);
+        Assert.Null(web.Page.FocusedElement);
+    }
+
+    [Fact]
+    public void PressKey_types_its_character_and_releases_the_key()
+    {
+        using var web = new WebViewHarness();
+        web.View.UsesLiveEditor = false;
+        web.Load("<input id=t value=a>" + Heard);
+        web.View.FocusElement("#t");
+
+        Assert.True(web.View.PressKey("b"));
+        Assert.True(web.View.PressKey("\U0001F600"));
+        Assert.True(web.View.PressKey("Backspace"));
+        web.View.PressKey("c", WebModifiers.Control);
+
+        Assert.Equal("ab", web.Page.FocusedField!.Value);
+        Assert.StartsWith("keydown b, input, keyup b, keydown \U0001F600, input, keyup", web.View.Title);
+        Assert.EndsWith("keydown Backspace, input, keyup Backspace, keydown c, keyup c", web.View.Title);
+    }
+
+    // A character outside the basic plane comes as two messages, and half of one is no text.
+    [Fact]
+    public void The_two_halves_of_a_character_are_typed_as_one()
+    {
+        using var web = new WebViewHarness();
+        web.View.UsesLiveEditor = false;
+        web.Load("<input id=t>" + Heard);
+        web.View.FocusElement("#t");
+
+        foreach (char c in "\uDE00\uD83D\uDE00\uD83Dx")
+            web.View.OnChar(c);
+
+        Assert.Equal("\U0001F600x", web.Page.FocusedField!.Value);
+        Assert.Equal("input, input", web.View.Title);
+    }
+
+    // A message box opened in the press takes the capture, and the release goes to it.
+    [Fact]
+    public void A_press_whose_capture_is_lost_clicks_nothing()
+    {
+        using var web = new WebViewHarness().Load("<button id=b>b</button>" + Heard);
+        (int x, int y) = web.Centre("#b");
+
+        web.View.OnMouseDown(MouseButton.Left, x, y);
+        web.View.OnMouseCaptureLost();
+        web.View.OnMouseUp(MouseButton.Left, x, y);
+
+        Assert.Equal("pointercancel", web.View.Title);
+    }
+
+    [Fact]
+    public void SetFieldValue_edits_a_field_as_the_user_does()
+    {
+        using var web = new WebViewHarness().Load(
+            "<input id=r type=range value=50><output id=o></output>"
+                + "<script>var n = 0; r = document.querySelector('#r'); r.oninput = r.onchange = () => document.title = ++n + ' ' + r.value;</script>"
+        );
+
+        Assert.True(web.View.SetFieldValue("#r", "30"));
+        Assert.Equal("2 30", web.View.Title);
+        Assert.False(web.View.SetFieldValue("#o", "1"));
+        Assert.False(web.View.SetFieldValue("#missing", "1"));
+    }
+
+    [Fact]
+    public void Scripts_run_unless_the_host_turns_them_off()
+    {
+        const string Page = "<title>markup</title><script>document.title = 'script';</script>";
+        using var web = new WebViewHarness().Load(Page);
+        Assert.Equal("script", web.View.Title);
+
+        web.View.RunsScripts = false;
+        web.Load(Page);
+
+        Assert.Equal("markup", web.View.Title);
+        Assert.Equal(PageIssueKind.Script, Assert.Single(web.View.Report.Items).Kind);
+    }
+
     [Fact]
     public void PressKey_runs_a_dom_key_as_the_keyboard_does()
     {

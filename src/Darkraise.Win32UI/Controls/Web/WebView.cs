@@ -3,6 +3,7 @@ using Darkraise.Imaging.Svg;
 using Darkraise.Layout.Painting;
 using Darkraise.Layout.Text;
 using Darkraise.Web;
+using Darkraise.Win32UI.Automation.Triggers;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Imaging;
@@ -14,19 +15,23 @@ namespace Darkraise.Win32UI.Controls.Web;
 
 /// <summary>
 /// Shows a local HTML page: painted through Direct2D, text measured through DirectWrite, with scrolling, hover, links,
-/// focus and keys, text selection and copy, the drawn form controls, and zoom (plan D5, D14, UX-1 to UX-9). It reads
-/// no network: remote files are reported in <see cref="Report"/>, not fetched.
+/// focus and keys, text selection and copy, the drawn form controls, zoom, and the page's scripts (plan D5, D14, UX-1 to
+/// UX-10). It reads no network: remote files are reported in <see cref="Report"/>, not fetched.
 /// </summary>
 [ThemeExempt(
     "The page draws its own CSS; the control's timings are the platform's double-click rule and the reload delay of the UI contract (UX-11)."
 )]
-public sealed partial class WebView : ContainerControl, IFrameTickable
+public sealed partial class WebView : ContainerControl, IQuietFrameTickable
 {
     // The page's default loader (local files and data: URIs), which core does not make public.
     private static readonly IResourceLoader DefaultLoader = new WebPageOptions { TextMeasurer = null! }.ResourceLoader;
 
     private const int DefaultWidth = 640;
     private const int DefaultHeight = 480;
+
+    // What is due sooner than this comes with the window's frame ticks, 15 ms apart; anything later waits on one timer.
+    private static readonly TimeSpan TickHorizon = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan ReportInterval = TimeSpan.FromMilliseconds(250);
 
     private readonly WebScrollbars _bars = new();
     private IWebHost? _host;
@@ -39,11 +44,20 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
     private IResourceLoader? _resourceLoader;
     private ITextMeasurer? _pageMeasurer;
     private IResourceLoader? _pageLoader;
+    private bool _runsScripts = true;
+    private bool _pageRunsScripts;
+    private bool _usesLiveEditor = true;
+    private bool _pageUsesLiveEditor;
     private DisplayList? _frame;
     private string? _source;
     private (string Html, string BaseDirectory)? _html;
     private double _zoom = 1;
     private bool _ticking;
+    private TimeSpan? _wakeAt;
+    private System.Threading.Timer? _wakeTimer;
+    private int _reportedIssues;
+    private TimeSpan? _reportedAt;
+    private TimeSpan? _reportDue;
     private bool _elementFocused;
 
     /// <summary>Creates a view with no page: it shows the theme's surface until <see cref="Source"/> is set.</summary>
@@ -55,6 +69,7 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
         FieldEditor = new WebFieldEditor(this);
         ClipboardSetter = text => CodeClipboard.SetText(text, (OwnerWindow ?? FindOwnerWindow())?.Handle ?? Handle);
         OpenSelectPopup = ShowSelectPopup;
+        WakeAfter = SetWakeTimer;
         MoveFocusOut = reverse => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.MoveFocusInTabOrder(reverse);
     }
 
@@ -66,6 +81,12 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
 
     /// <summary>Raised when the page file cannot be read: the view then shows no page, as before the first load.</summary>
     public event EventHandler<WebLoadFailedEventArgs>? LoadFailed;
+
+    /// <summary>
+    /// Raised when the shown page met more issues after <see cref="Loaded"/>, such as a script's error, so that a host showing
+    /// <see cref="Report"/> reads it again; four times a second at most.
+    /// </summary>
+    public event EventHandler? ReportChanged;
 
     /// <summary>Raised when <see cref="Zoom"/> changed, by code, Ctrl+wheel or Ctrl+=, Ctrl+- and Ctrl+0.</summary>
     public event EventHandler? ZoomChanged;
@@ -111,6 +132,27 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
     }
 
     /// <summary>
+    /// Gets or sets whether the page's scripts and handler attributes run, used from the next load. Defaults to true; when
+    /// false each script is reported as not run.
+    /// </summary>
+    public bool RunsScripts
+    {
+        get => _runsScripts;
+        set => _runsScripts = value;
+    }
+
+    /// <summary>
+    /// Gets or sets whether the focused text field gets a live editor over it and a select a popup list, used from the next
+    /// load. Defaults to true; when false the page draws its fields alone and takes what is typed itself, with no caret and
+    /// no input method, as a capture of the page needs.
+    /// </summary>
+    public bool UsesLiveEditor
+    {
+        get => _usesLiveEditor;
+        set => _usesLiveEditor = value;
+    }
+
+    /// <summary>
     /// Gets or sets the zoom, from 0.25 to 5 (25 to 500 %). The page is laid out for the view's size divided by it.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Set outside 0.25 to 5.</exception>
@@ -151,8 +193,9 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
     /// <summary>Gets the cursor the page asks for at the pointer's last position (UX-7).</summary>
     public CursorType CurrentCursor { get; private set; } = CursorType.Arrow;
 
-    // Test seams: the host's posts, background work and clock; the modifier keys held; where copied text goes; how a
-    // select's popup opens; how the focus leaves the control; how files are watched; how a text field is edited.
+    // Test seams: the host's posts, background work and clock; the modifier keys held and the character a key gives; where
+    // copied text goes; how a select's popup opens; how the focus leaves the control; how files are watched; how a text
+    // field is edited; how the control is woken once after a delay (null: not at all).
     internal IWebHost Host
     {
         get =>
@@ -165,6 +208,10 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
     }
 
     internal Func<WebModifiers> Modifiers { get; set; } = ReadModifiers;
+
+    internal WebKeys.CharacterOf CharacterOf { get; set; } = TypedCharResolver.CharacterOf;
+
+    internal Action<TimeSpan?> WakeAfter { get; set; }
 
     internal Func<string, bool> ClipboardSetter { get; set; }
 
@@ -181,6 +228,8 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
     internal DisplayList? Frame => _frame;
 
     internal bool ScrollbarShown => _bars.IsVisible(null, Host.Now);
+
+    internal bool IsTicking => _ticking;
 
     /// <summary>Shows markup, reading its linked sheets and images relative to a directory; <see cref="Source"/> becomes null.</summary>
     /// <param name="html">The markup.</param>
@@ -251,6 +300,25 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
         ArgumentNullException.ThrowIfNull(fragment);
         if (_page is null || !_page.ScrollToFragment(fragment))
             return false;
+        Pump();
+        return true;
+    }
+
+    /// <summary>
+    /// Sets the value of the first form field matching a selector as the user's edit does: <c>input</c> fires when it
+    /// changed, with <c>change</c> for a range or a select.
+    /// </summary>
+    /// <param name="selectors">A CSS selector list.</param>
+    /// <param name="value">The value: text, a range's number, or the value of the option to choose.</param>
+    /// <returns>Whether a form field matched.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
+    /// <exception cref="FormatException"><paramref name="selectors"/> is not a valid selector list.</exception>
+    public bool SetFieldValue(string selectors, string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (_page?.FieldOf(selectors) is not { } field)
+            return false;
+        _page.SetFieldValue(field, value);
         Pump();
         return true;
     }
@@ -357,9 +425,15 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
 
     void IFrameTickable.OnFrameTick(float deltaMs) => Tick();
 
-    // Runs what came due on the host's clock (a reload, a scrollbar hiding, an animation frame) and takes the result.
+    // A tick that changes the picture has invalidated the control itself.
+    bool IQuietFrameTickable.LastTickChangedVisuals => false;
+
+    // Runs what came due on the host's clock (a reload, a scrollbar hiding, a script's timer, an animation frame) and takes
+    // the result.
     internal void Tick()
     {
+        if (IsDisposed)
+            return;
         TimeSpan now = Host.Now;
         if (_reloadDue is { } due && now >= due && _loading is null)
         {
@@ -375,7 +449,7 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
     }
 
     // Takes what changed in the page since the last call: a finished load, a new display list, the cursor, the files
-    // to watch, and whether frame ticks are still needed.
+    // to watch, its issues, and when it is to be updated next.
     internal void Pump()
     {
         if (_page is null || IsDisposed)
@@ -388,7 +462,23 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
         SyncCursor();
         SyncWatch();
         SyncFocusRing();
+        SyncReport();
         ScheduleTicks();
+    }
+
+    private void SyncReport()
+    {
+        _reportDue = null;
+        if (_page is null || _page.IssueCount == _reportedIssues)
+            return;
+        TimeSpan now = Host.Now;
+        if (_reportedAt + ReportInterval is { } next && now < next)
+        {
+            _reportDue = next;
+            return;
+        }
+        (_reportedIssues, _reportedAt) = (_page.IssueCount, now);
+        ReportChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void SyncFocusRing()
@@ -435,24 +525,55 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
     private void ScheduleTicks()
     {
         TimeSpan now = Host.Now;
-        _barsChangeAt = _bars.NextChangeAt(now);
-        bool needed = _reloadDue is not null || _barsChangeAt is not null || _page?.Images?.NextFrameAt is not null;
-        if (needed == _ticking)
+        _barsChangeAt = _page is null ? null : _bars.NextChangeAt(now);
+        TimeSpan? next = null;
+        ReadOnlySpan<TimeSpan?> dues = [_reloadDue, _barsChangeAt, _reportDue, _page?.Images?.NextFrameAt, _page?.NextWake];
+        foreach (TimeSpan? due in dues)
+            if (due is not null && !(due >= next))
+                next = due;
+        bool ticks = next - now <= TickHorizon;
+        if (ticks != _ticking)
+        {
+            _ticking = ticks;
+            if (ticks)
+                StartFrameTicks();
+            else
+                StopFrameTicks();
+        }
+        TimeSpan? wakeAt = ticks ? null : next;
+        if (wakeAt == _wakeAt)
             return;
-        _ticking = needed;
-        if (needed)
-            StartFrameTicks();
-        else
-            StopFrameTicks();
+        _wakeAt = wakeAt;
+        WakeAfter(wakeAt - now);
+    }
+
+    private void SetWakeTimer(TimeSpan? delay)
+    {
+        IWebHost host = Host;
+        _wakeTimer ??= new System.Threading.Timer(
+            _ => host.Post(Tick),
+            null,
+            System.Threading.Timeout.Infinite,
+            System.Threading.Timeout.Infinite
+        );
+        _wakeTimer.Change(delay ?? System.Threading.Timeout.InfiniteTimeSpan, System.Threading.Timeout.InfiniteTimeSpan);
     }
 
     private WebPage EnsurePage()
     {
-        if (_page is not null && ReferenceEquals(_pageMeasurer, _textMeasurer) && ReferenceEquals(_pageLoader, _resourceLoader))
+        if (
+            _page is not null
+            && ReferenceEquals(_pageMeasurer, _textMeasurer)
+            && ReferenceEquals(_pageLoader, _resourceLoader)
+            && _pageRunsScripts == _runsScripts
+            && _pageUsesLiveEditor == _usesLiveEditor
+        )
             return _page;
         ClosePage();
         _pageMeasurer = _textMeasurer;
         _pageLoader = _resourceLoader;
+        _pageRunsScripts = _runsScripts;
+        _pageUsesLiveEditor = _usesLiveEditor;
         _measurer = WebTextMeasurers.Wrap(_textMeasurer ?? new DirectWriteRunMeasurer());
         _painter = new DisplayListPainter(_measurer);
         _recorder = new RecordingResourceLoader(_resourceLoader ?? DefaultLoader);
@@ -476,8 +597,9 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
                     ColorScheme = Scheme(),
                 },
                 SvgRasterizer = _svg,
-                FieldEditor = _editorRelay,
+                FieldEditor = _usesLiveEditor ? _editorRelay : null,
                 SelectionColor = SelectionFill(),
+                RunsScripts = _runsScripts,
             },
             Host
         );
@@ -510,8 +632,13 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
         _frame = null;
         _pageMeasurer = null;
         _pageLoader = null;
+        _reportedIssues = 0;
+        _reportDue = null;
         CurrentCursor = CursorType.Arrow;
         Cursor = CursorType.Arrow;
+        // A view that never loaded has no host, which needs a message loop to be made.
+        if (_host is not null)
+            ScheduleTicks();
     }
 
     private void SetZoom(double zoom, float anchorX, float anchorY)
@@ -553,6 +680,8 @@ public sealed partial class WebView : ContainerControl, IFrameTickable
         ClosePage();
         _svg?.Dispose();
         _svg = null;
+        _wakeTimer?.Dispose();
+        _wakeTimer = null;
         StopFrameTicks();
         base.OnDisposing();
     }

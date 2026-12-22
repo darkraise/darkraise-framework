@@ -245,7 +245,7 @@ public sealed partial class WebPage
         SetModifiers(e, key.Modifiers);
         e.Set("key", key.Key);
         e.Set("code", key.Code ?? WebKeyEvent.CodeOf(key.Key));
-        e.Set("keyCode", WebKeyEvent.LegacyCodeOf(key.Key));
+        e.Set("keyCode", key.KeyCode ?? WebKeyEvent.LegacyCodeOf(key.Key));
         e.Set("repeat", key.IsRepeat);
         return dom.Dispatch(e, target);
     }

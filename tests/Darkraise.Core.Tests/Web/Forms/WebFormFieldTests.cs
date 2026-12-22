@@ -190,8 +190,8 @@ public sealed class WebFormFieldTests
             Key(page, "Delete");
             Assert.Equal("", field.Value);
             page.DispatchTextInput("q");
-            // Space and arrows belong to the field, not to page scrolling.
-            Assert.True(Key(page, " "));
+            // Arrows belong to the field, not to page scrolling.
+            Assert.True(Key(page, "ArrowDown"));
             Key(page, "Tab");
             Assert.False(field.IsFocused);
 

@@ -85,8 +85,11 @@ reported.
 
 The host dispatches input in CSS pixels from the viewport's top left (it divides its own coordinates by the zoom):
 `DispatchPointer` (down, move, up, leave, the wheel, and cancel for a press the system took away), `DispatchKey` and
-`DispatchKeyUp` (DOM `key` names) and `DispatchTextInput`. `DispatchKey` returns true for a key the page used or a script
-refused: the host does nothing with it then. The page keeps hover, `:active`, focus and `:focus-visible`, `:target`, the text selection and each
+`DispatchKeyUp` (DOM `key` names) and `DispatchTextInput`. The host gives the page every key before it acts on one itself, a
+letter and a lone modifier included, with the physical key's `Code`, its `KeyCode` and whether it repeats. `DispatchKey`
+returns true for a key the page used or a script refused: the host does nothing with it then, and drops the character it
+would type. A character key in a text field gives false, because its text comes through `DispatchTextInput`. The page keeps
+hover, `:active`, focus and `:focus-visible`, `:target`, the text selection and each
 form field's state, and asks for a new frame through `Update`. What stands under a still pointer after a scroll or a new
 layout is hovered with that frame.
 

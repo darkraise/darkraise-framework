@@ -396,6 +396,24 @@ public sealed class EventOrderTests
         Assert.Equal("48", page.Eval("scrollY"));
     }
 
+    // A host that knows the key tells its place, its number and its repeats; a US keyboard's stand in for the first two.
+    [Fact]
+    public void A_key_event_tells_what_the_host_knows_of_the_key()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "",
+            "var log = []; for (const t of ['keydown', 'keyup']) addEventListener(t, e => log.push([e.type, e.key, e.code, e.keyCode, e.which, e.repeat].join(' ')));"
+        );
+        var slash = new WebKeyEvent("/", WebModifiers.Shift) { Code = "Digit7", KeyCode = 55 };
+        page.View.DispatchKey(slash with { IsRepeat = true });
+        page.View.DispatchKeyUp(slash);
+        page.View.DispatchKey(new WebKeyEvent("a"));
+        Assert.Equal(
+            "keydown / Digit7 55 55 true, keyup / Digit7 55 55 false, keydown a KeyA 65 65 false",
+            page.Eval("log.join(', ')")
+        );
+    }
+
     // Chrome follows a layout or a scroll with a move of its own.
     [Fact]
     public void What_comes_under_a_still_pointer_is_hovered()

@@ -1,14 +1,15 @@
 using Darkraise.Css;
 using Darkraise.Layout.Painting;
 using Darkraise.Mvvm;
+using Darkraise.Text.Html.Core;
 using Darkraise.Web;
 using Darkraise.Win32UI.Core;
 using Rectangle = Darkraise.Win32UI.Layout.Rectangle;
 
 namespace Darkraise.Win32UI.Controls.Web;
 
-// Pointer, wheel and keys mapped onto the page (UX-1 to UX-9): positions become CSS pixels of the viewport, keys DOM
-// key names; the control keeps zoom, copy, Tab leaving the page and the select popup.
+// Pointer, wheel and keys mapped onto the page (UX-1 to UX-9): positions become CSS pixels of the viewport, keys the names
+// and codes of the DOM. The page hears every key first; what it leaves is the control's: zoom, copy, Tab out of the page.
 public sealed partial class WebView
 {
     // A wheel notch scrolls three 16-pixel lines (UX-1).
@@ -22,7 +23,11 @@ public sealed partial class WebView
     private const int VkShift = 0x10;
     private const int VkControl = 0x11;
     private const int VkMenu = 0x12;
+    private const int VkLeftWindows = 0x5B;
+    private const int VkRightWindows = 0x5C;
 
+    // Holds the first half of a character outside the basic plane, which WM_CHAR brings in two messages.
+    private char _highSurrogate;
     private WebPointerButton _held;
     private int _clicks;
     private TimeSpan _lastPressTime;
@@ -113,6 +118,12 @@ public sealed partial class WebView
     {
         base.OnMouseCaptureLost();
         _thumbDrag = null;
+        _held = WebPointerButton.None;
+        if (_page is null)
+            return;
+        // The release never comes: the press ends without a click, also when a message box of the page took the capture.
+        _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Cancel, 0, 0));
+        Pump();
     }
 
     /// <inheritdoc/>
@@ -146,62 +157,141 @@ public sealed partial class WebView
     /// <inheritdoc/>
     protected internal override bool OnKeyDown(int keyCode)
     {
-        if (_page is null || _frame is null)
+        // What the live editor does not use comes up to its parent, after the page heard it (EditorKeyDown).
+        if (
+            _page is not { } page
+            || _frame is null
+            || _editor is { IsFocused: true }
+            || KeyOf(keyCode, isDown: true) is not { } key
+        )
             return base.OnKeyDown(keyCode);
-        WebModifiers modifiers = Modifiers();
-        if ((modifiers & WebModifiers.Control) != 0 && ZoomKey(keyCode) is { } step)
-        {
-            SetZoom(step == 0 ? 1 : WebZoom.Step(_zoom, step), 0, 0);
-            return true;
-        }
-        if ((modifiers & WebModifiers.Control) != 0 && keyCode == 'C')
-        {
-            Copy();
-            return true;
-        }
-        return KeyName(keyCode, modifiers) is { } key ? PressKey(key, modifiers) : base.OnKeyDown(keyCode);
+        Window? window = OwnerWindow ?? FindOwnerWindow();
+        bool used = Press(key);
+        // A key used as a command types nothing, least of all into the field it moved the focus to.
+        if (used)
+            window?.DropQueuedChar();
+        return used || TypesInto(_page, key) || base.OnKeyDown(keyCode);
+    }
+
+    /// <inheritdoc/>
+    protected internal override void OnKeyUp(int keyCode)
+    {
+        base.OnKeyUp(keyCode);
+        ReleaseKey(keyCode);
     }
 
     /// <inheritdoc/>
     protected internal override void OnChar(char c)
     {
         base.OnChar(c);
-        if (
-            _page is null
-            || char.IsControl(c)
-            || _page.FocusedField is not { Kind: FormFieldKind.TextField or FormFieldKind.TextArea }
-        )
+        char high = _highSurrogate;
+        _highSurrogate = char.IsHighSurrogate(c) ? c : '\0';
+        if (_page is null || char.IsControl(c) || char.IsHighSurrogate(c) || TextFieldOf(_page) is null)
             return;
-        _page.DispatchTextInput(c.ToString());
+        if (!char.IsLowSurrogate(c))
+            _page.DispatchTextInput(c.ToString());
+        else if (high != '\0')
+            _page.DispatchTextInput(new string([high, c]));
+        Pump();
+    }
+
+    // A key pressed in the live editor, before the editor acts on it. True keeps it from the editor.
+    internal bool EditorKeyDown(int keyCode)
+    {
+        if (_page is null || KeyOf(keyCode, isDown: true) is not { } key)
+            return false;
+        Window? window = OwnerWindow ?? FindOwnerWindow();
+        if (!Press(key, inEditor: true))
+            return false;
+        window?.DropQueuedChar();
+        // Without a focused element the focus has left the control, to where MoveFocusOut put it.
+        if (key.Key == "Tab" && _page is { FocusedElement: not null } page && TextFieldOf(page) is null)
+            window?.InputRouter?.SetFocus(this, focusVisible: true);
+        return true;
+    }
+
+    // A key released here or in the live editor.
+    internal void ReleaseKey(int keyCode)
+    {
+        if (_page is null || _frame is null || KeyOf(keyCode, isDown: false) is not { } key)
+            return;
+        _page.DispatchKeyUp(key);
         Pump();
     }
 
     /// <summary>
-    /// Handles a key as the keyboard does: Tab moves the focus through the page and then out of this control, a
-    /// focused select opens its list on Enter, Space or Alt+Down, and the page takes the rest (UX-2, UX-3, UX-9).
+    /// Presses and releases a key as the keyboard does, typing its character into the focused text field when it has one:
+    /// the page's scripts hear it, Tab moves the focus through the page and then out of this control, and what the page
+    /// leaves zooms or copies (UX-2, UX-3, UX-6, UX-9). A key that edits text (an arrow, Backspace) does nothing while a
+    /// live editor is open, which takes such keys from the keyboard itself.
     /// </summary>
-    /// <param name="key">The DOM key name: <c>Tab</c>, <c>Enter</c>, <c>" "</c>, <c>ArrowDown</c>, <c>PageUp</c>, a letter.</param>
+    /// <param name="key">The DOM key name: <c>Tab</c>, <c>Enter</c>, <c>" "</c>, <c>ArrowDown</c>, <c>PageUp</c>, a character.</param>
     /// <param name="modifiers">The modifier keys held.</param>
     /// <returns>Whether the page or the control used the key.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
     public bool PressKey(string key, WebModifiers modifiers = WebModifiers.None)
     {
         ArgumentNullException.ThrowIfNull(key);
-        if (_page is null || _frame is null)
+        if (_page is not { } page || _frame is null)
             return false;
-        bool shift = (modifiers & WebModifiers.Shift) != 0;
-        if (key == "Tab")
-        {
-            bool leaves = !_page.DispatchKey(new WebKeyEvent(key, modifiers));
-            // First, because it closes the live editor: while that is a child, the stop before it is this view.
-            Pump();
-            if (leaves)
-                MoveFocusOut(shift);
-            return true;
-        }
-        bool used = _page.DispatchKey(new WebKeyEvent(key, modifiers));
+        var press = new WebKeyEvent(key, modifiers);
+        bool used = Press(press);
+        if (!used && TypesInto(_page, press))
+            used = _page!.DispatchTextInput(key);
+        if (ReferenceEquals(page, _page))
+            page.DispatchKeyUp(press);
         Pump();
         return used;
+    }
+
+    // Gives a key to the page, whose scripts may refuse it, and does what the control does with one the page leaves. Copying
+    // is the live editor's own while it is open.
+    private bool Press(WebKeyEvent key, bool inEditor = false)
+    {
+        if (_page is not { } page)
+            return false;
+        bool used = page.DispatchKey(key);
+        // First, because it closes the live editor: while that is a child, the stop before it is this view.
+        Pump();
+        if (used || !ReferenceEquals(page, _page))
+            return used;
+        WebModifiers held = key.Modifiers & ~WebModifiers.Shift;
+        if (key.Key == "Tab" && held == WebModifiers.None)
+        {
+            MoveFocusOut((key.Modifiers & WebModifiers.Shift) != 0);
+            return true;
+        }
+        if (held != WebModifiers.Control)
+            return false;
+        if (ZoomStep(key) is { } step)
+        {
+            SetZoom(step == 0 ? 1 : WebZoom.Step(_zoom, step), 0, 0);
+            return true;
+        }
+        if (inEditor || !(key.KeyCode == 'C' || key is { KeyCode: null, Key: "c" }))
+            return false;
+        Copy();
+        return true;
+    }
+
+    private static HtmlElement? TextFieldOf(WebPage page) =>
+        page.FocusedField is { Kind: FormFieldKind.TextField or FormFieldKind.TextArea } field ? field.Element : null;
+
+    // Whether a key types its character into the page's focused text field.
+    private static bool TypesInto(WebPage? page, WebKeyEvent key) =>
+        (key.Key.Length == 1 || key.Key.Length == 2 && char.IsSurrogatePair(key.Key, 0))
+        && (key.Modifiers & ~WebModifiers.Shift) == 0
+        && page is not null
+        && TextFieldOf(page) is not null;
+
+    private WebKeyEvent? KeyOf(int keyCode, bool isDown)
+    {
+        WebModifiers modifiers = Modifiers();
+        // The window sends Alt+Down under a code of its own.
+        if (keyCode == VirtualKeys.AltDown)
+            (keyCode, modifiers) = (VirtualKeys.Down, modifiers | WebModifiers.Alt);
+        (int virtualKey, IntPtr flags) = (OwnerWindow ?? FindOwnerWindow())?.LastKeyMessage ?? default;
+        return WebKeys.Describe(keyCode, virtualKey == keyCode ? flags : 0, isDown, modifiers, CharacterOf);
     }
 
     /// <summary>Moves the pointer over the centre of the first element matching a selector, as hovering it does.</summary>
@@ -321,34 +411,13 @@ public sealed partial class WebView
             _ => WebPointerButton.Secondary,
         };
 
-    // Ctrl with = or + steps the zoom up, - down, and 0 resets it (UX-6).
-    private static int? ZoomKey(int keyCode) =>
-        keyCode switch
+    // Ctrl with = or + steps the zoom up, - down, and 0 resets it (UX-6), by the key's place on any layout.
+    private static int? ZoomStep(WebKeyEvent key) =>
+        (key.KeyCode, key.Key) switch
         {
-            0xBB or 0x6B => 1,
-            0xBD or 0x6D => -1,
-            0x30 or 0x60 => 0,
-            _ => null,
-        };
-
-    private static string? KeyName(int keyCode, WebModifiers modifiers) =>
-        keyCode switch
-        {
-            0x08 => "Backspace",
-            0x09 => "Tab",
-            0x0D => "Enter",
-            0x1B => "Escape",
-            0x20 => " ",
-            0x21 => "PageUp",
-            0x22 => "PageDown",
-            0x23 => "End",
-            0x24 => "Home",
-            0x25 => "ArrowLeft",
-            0x26 => "ArrowUp",
-            0x27 => "ArrowRight",
-            0x28 => "ArrowDown",
-            0x2E => "Delete",
-            >= 0x41 and <= 0x5A when (modifiers & WebModifiers.Control) != 0 => ((char)(keyCode + 32)).ToString(),
+            (0xBB or 0x6B, _) or (null, "=" or "+") => 1,
+            (0xBD or 0x6D, _) or (null, "-") => -1,
+            (0x30 or 0x60, _) or (null, "0") => 0,
             _ => null,
         };
 
@@ -361,6 +430,8 @@ public sealed partial class WebView
             modifiers |= WebModifiers.Control;
         if (InputState.IsKeyDown(VkMenu))
             modifiers |= WebModifiers.Alt;
+        if (InputState.IsKeyDown(VkLeftWindows) || InputState.IsKeyDown(VkRightWindows))
+            modifiers |= WebModifiers.Meta;
         return modifiers;
     }
 

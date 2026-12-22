@@ -439,6 +439,18 @@ public partial class Window : ContainerControl
     /// <summary>True when this WM_CHAR belongs to a key <see cref="DispatchKeyDownChord"/> claimed.</summary>
     internal bool SwallowChar() => _charSwallow.OnChar();
 
+    /// <summary>
+    /// Drops the WM_CHAR queued for the key being handled: a control that used the key as a command and moved the focus
+    /// would else see it typed into the field that has the focus now.
+    /// </summary>
+    internal void DropQueuedChar() => _charSwallow.OnKeyDownSwallowed();
+
+    /// <summary>
+    /// The key message handled last, here or in a focused TextBox's EDIT: its virtual-key code and its lParam, which holds
+    /// the scan code and the repeat that <see cref="Control.OnKeyDown"/> does not pass on.
+    /// </summary>
+    internal (int VirtualKey, IntPtr Flags) LastKeyMessage { get; private set; }
+
     /// <summary>Runs <paramref name="send"/>, which forwards a key the window has already offered to the
     /// preview hooks on to a TextBox's native EDIT.</summary>
     internal void WithKeyDivertedToEdit(Action send)
@@ -2731,21 +2743,31 @@ public partial class Window : ContainerControl
     internal static bool IsKeyRepeat(IntPtr lParam) => ((long)lParam & (1L << 30)) != 0;
 
     /// <summary>
-    /// Tells the hovered control and its ancestors that a modifier key changed, before the key is routed and
-    /// whatever has focus. Alt reaches here as WM_SYSKEYDOWN while the app is active, so no keyboard hook is
-    /// needed. A focused TextBox's EDIT receives its keys itself and calls this from its subclass.
+    /// Keeps a key message as <see cref="LastKeyMessage"/>, and tells the hovered control and its ancestors that a modifier
+    /// key changed, before the key is routed and whatever has focus. Alt reaches here as WM_SYSKEYDOWN while the app is
+    /// active, so no keyboard hook is needed. A focused TextBox's EDIT receives its keys itself and calls this from its
+    /// subclass.
     /// </summary>
     internal void NoteModifierKey(uint msg, int vk, IntPtr lParam)
     {
+        if (KeyDirection(msg) is not null)
+            LastKeyMessage = (vk, lParam);
         if (IsModifierTransition(msg, vk, lParam))
             DeliverModifierKeysChanged(_inputRouter?.HoveredControl);
     }
 
+    /// <summary>True for the message of a key going down, false for one coming up, null for any other message.</summary>
+    internal static bool? KeyDirection(uint msg) =>
+        msg switch
+        {
+            NativeConstants.WM_KEYDOWN or NativeConstants.WM_SYSKEYDOWN => true,
+            NativeConstants.WM_KEYUP or NativeConstants.WM_SYSKEYUP => false,
+            _ => null,
+        };
+
     internal static bool IsModifierTransition(uint msg, int vk, IntPtr lParam)
     {
-        bool down = msg is NativeConstants.WM_KEYDOWN or NativeConstants.WM_SYSKEYDOWN;
-        bool up = msg is NativeConstants.WM_KEYUP or NativeConstants.WM_SYSKEYUP;
-        if (!down && !up)
+        if (KeyDirection(msg) is not { } down)
             return false;
         // VK_SHIFT, VK_CONTROL, VK_MENU and their left/right codes.
         if (vk is not (0x10 or 0x11 or 0x12 or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5))

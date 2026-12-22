@@ -25,6 +25,8 @@ internal sealed class WebViewHarness : IDisposable
             TextMeasurer = new FontFileTextMeasurer(BoxFont.Value),
             Host = Host,
             Modifiers = () => Held,
+            CharacterOf = (key, _) => (UsKeyboard(key, (Held & WebModifiers.Shift) != 0), false),
+            WakeAfter = delay => WakeAt = Host.Now + delay,
             ClipboardSetter = text =>
             {
                 Copied.Add(text);
@@ -48,6 +50,9 @@ internal sealed class WebViewHarness : IDisposable
     internal WebView View { get; }
 
     internal WebModifiers Held { get; set; }
+
+    // When the control's timer would wake it.
+    internal TimeSpan? WakeAt { get; private set; }
 
     internal List<string> Copied { get; } = [];
 
@@ -93,6 +98,37 @@ internal sealed class WebViewHarness : IDisposable
         Host.Advance(time);
         View.Tick();
         Settle();
+    }
+
+    // Lets time pass as in a window: a frame tick every 15 ms while the control asks for them, else its timer alone.
+    internal void Run(TimeSpan time)
+    {
+        TimeSpan end = Host.Now + time;
+        while (true)
+        {
+            TimeSpan next = View.IsTicking ? Host.Now + TimeSpan.FromMilliseconds(15) : WakeAt ?? TimeSpan.MaxValue;
+            if (next > end)
+                break;
+            Host.Advance(next - Host.Now);
+            View.Tick();
+            Settle();
+        }
+        Host.Advance(end - Host.Now);
+    }
+
+    // The characters of a US keyboard's letter, digit and punctuation keys.
+    internal static string? UsKeyboard(int key, bool shift)
+    {
+        const string Digits = ")!@#$%^&*(";
+        const string Plain = ";=,-./`";
+        const string Shifted = ":+<_>?~";
+        return key switch
+        {
+            >= 0x30 and <= 0x39 => (shift ? Digits[key - 0x30] : (char)key).ToString(),
+            >= 0x41 and <= 0x5A => ((char)(shift ? key : key + 32)).ToString(),
+            >= 0xBA and <= 0xC0 => (shift ? Shifted : Plain)[key - 0xBA].ToString(),
+            _ => null,
+        };
     }
 
     // The centre of an element's box, in the control's coordinates.
