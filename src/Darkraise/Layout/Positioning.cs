@@ -210,7 +210,8 @@ internal static class Positioning
 
         float? width = ContentSize(style, BoxStyles.Width, cbWidth, borderBox, bpWidth);
         float? height = ContentSize(style, BoxStyles.Height, cbHeight, borderBox, bpHeight);
-        bool replaced = box.Replaced != ReplacedKind.None;
+        // A field stretches between its insets as any box does; media keep their size.
+        bool replaced = box.Replaced != ReplacedKind.None && !ReplacedLayout.StretchesAsBox(box.Replaced);
         if (replaced)
         {
             float available = cbWidth - (left ?? 0) - (right ?? 0) - (marginLeft ?? 0) - (marginRight ?? 0) - bpWidth;

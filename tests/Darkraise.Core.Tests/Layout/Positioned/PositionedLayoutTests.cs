@@ -135,5 +135,20 @@ public sealed class PositionedLayoutTests
         Assert.Equal((40f, 0f), Size(layout.BorderBox(document.GetElementById("c")!)!.Value));
     }
 
+    // A field stretches between its insets as a box does, on each axis that has both.
+    [Theory]
+    [InlineData("<input id=x style='position:absolute;inset:10px'>", 280, 80)]
+    [InlineData("<textarea id=x style='position:absolute;inset:10px'></textarea>", 280, 80)]
+    [InlineData("<select id=x style='position:absolute;inset:10px'></select>", 280, 80)]
+    [InlineData("<input id=x style='position:absolute;left:0;right:20px;top:0'>", 280, 20)]
+    [InlineData("<input id=x type=checkbox style='position:absolute;inset:0;margin:0'>", 300, 100)]
+    public void A_field_stretches_between_its_insets(string field, float width, float height)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<div style='position:relative;width:300px;height:100px'>{field}</div>"
+        );
+        Assert.Equal((width, height), Size(layout.BorderBox(document.GetElementById("x")!)!.Value));
+    }
+
     private static (float, float) Size(LayoutRect rect) => (rect.Width, rect.Height);
 }
