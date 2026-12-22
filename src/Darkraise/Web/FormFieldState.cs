@@ -232,8 +232,10 @@ public sealed class FormFieldState
             case FormFieldKind.Range when attribute is "min" or "max" or "step" or "value":
                 double value = RangeValue;
                 ReadRange();
-                if (IsDirty)
+                if (attribute != "value")
                     Value = Format(Snap(value));
+                else if (IsDirty)
+                    Value = Format(value);
                 return;
             case FormFieldKind.TextArea when attribute is null && !IsDirty:
                 SetText(Element.InnerText);
@@ -583,25 +585,33 @@ public sealed class FormFieldState
             step?.Trim().Equals("any", StringComparison.OrdinalIgnoreCase) == true ? 0
             : Number(step) is > 0 and var s ? s
             : 1;
+        _stepBase = Number(Element.GetAttributeValue("min")) ?? Number(Element.GetAttributeValue("value")) ?? 0;
         double value = Number(Element.GetAttributeValue("value")) ?? Minimum + (Maximum - Minimum) / 2;
         Value = Format(Snap(value));
     }
 
+    // Where the steps start (HTML §4.10.5.3.8), which can be outside the bounds.
+    private double _stepBase;
+
     internal double RangeValue => double.Parse(Value, CultureInfo.InvariantCulture);
 
-    // A range value clamped to [min, max] and to the nearest step from min; ties go up, as browsers round them.
+    // A range value clamped to [min, max] and to the nearest step within them; a tie goes away from where the steps start,
+    // as browsers round it. The bound itself where no step is within them.
     internal double Snap(double value)
     {
         value = Math.Clamp(value, Minimum, Maximum);
         if (Step <= 0)
             return value;
-        // A tie that binary fractions leave just short of one still goes up: 0.35 is 3.4999999999999996 steps of 0.1.
-        double steps = Math.Floor(Math.Round((value - Minimum) / Step, 9) + 0.5);
-        double snapped = Minimum + steps * Step;
-        // A step that only rounding puts past the maximum is the maximum's.
-        if (snapped > Maximum + Step * 1e-6)
+        // A tie that binary fractions leave just short of one is one: 0.35 is 3.4999999999999996 steps of 0.1.
+        double steps = Math.Round(Math.Round((value - _stepBase) / Step, 9), MidpointRounding.AwayFromZero);
+        double snapped = _stepBase + steps * Step;
+        // A step that only rounding puts past a bound is the bound's.
+        double slack = Step * 1e-6;
+        if (snapped > Maximum + slack)
             snapped -= Step;
-        return Math.Clamp(snapped, Minimum, Maximum);
+        else if (snapped < Minimum - slack)
+            snapped += Step;
+        return snapped > Maximum + slack || snapped < Minimum - slack ? value : Math.Clamp(snapped, Minimum, Maximum);
     }
 
     internal float Fraction => Maximum > Minimum ? (float)((RangeValue - Minimum) / (Maximum - Minimum)) : 0;
