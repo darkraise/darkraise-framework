@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Text;
 using Darkraise.Imaging.Codecs;
@@ -221,6 +222,42 @@ public sealed class TiffEncodeTests
         Assert.Equal(Packet, info.Xmp);
         Assert.Null(info.Exif);
         Assert.Equal(Stored(source), TiffMappingTests.Decode(file).Pixels);
+    }
+
+    // 200 Exif tags that all name one 64 KiB value: carried whole they would be 12.8 MB from a 66 KiB block. The values
+    // carried total at most the block's length, so one of them is.
+    [Fact]
+    public void Exif_values_that_share_their_bytes_are_carried_up_to_the_block_s_length()
+    {
+        const int Tags = 200;
+        const int ValueBytes = 65_536;
+        int exifIfd = 8 + 2 + 12 + 4;
+        int value = exifIfd + 2 + (12 * Tags) + 4;
+        var block = new byte[value + ValueBytes];
+        "II*\0"u8.CopyTo(block);
+        BinaryPrimitives.WriteUInt32LittleEndian(block.AsSpan(4), 8);
+        BinaryPrimitives.WriteUInt16LittleEndian(block.AsSpan(8), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(block.AsSpan(10), ExifTags.ExifIfd);
+        BinaryPrimitives.WriteUInt16LittleEndian(block.AsSpan(12), 4);
+        BinaryPrimitives.WriteUInt32LittleEndian(block.AsSpan(14), 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(block.AsSpan(18), (uint)exifIfd);
+        BinaryPrimitives.WriteUInt16LittleEndian(block.AsSpan(exifIfd), Tags);
+        for (int i = 0; i < Tags; i++)
+        {
+            Span<byte> entry = block.AsSpan(exifIfd + 2 + (12 * i), 12);
+            BinaryPrimitives.WriteUInt16LittleEndian(entry, (ushort)(0x1000 + i));
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[2..], 7);
+            BinaryPrimitives.WriteUInt32LittleEndian(entry[4..], ValueBytes);
+            BinaryPrimitives.WriteUInt32LittleEndian(entry[8..], (uint)value);
+        }
+
+        using PixelBuffer source = Pattern(2, 2, PixelFormat.Gray8, seed: 10);
+        byte[] file = Encode(source, new TiffEncoderOptions { Metadata = new ImageMetadata(Exif: block) });
+
+        Assert.True(file.Length < block.Length + 4096, $"{file.Length} bytes from a {block.Length}-byte block");
+        using IByteSource read = ByteSource.FromMemory(file);
+        ExifDirectory carried = MetadataReader.Read(read, cancellationToken: Ct).Exif!.ExifIfd!;
+        Assert.Equal(0x1000, Assert.Single(carried.Entries).Tag);
     }
 
     [Fact]

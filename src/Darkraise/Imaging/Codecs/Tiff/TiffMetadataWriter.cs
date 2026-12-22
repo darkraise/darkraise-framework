@@ -10,7 +10,8 @@ namespace Darkraise.Imaging.Codecs.Tiff;
 // Darkraise.Win32UI, which completes WicTiffCodec's files; the codec module cannot reference it, so they exist twice.
 // Values are brought to the file's little-endian order, and an UNDEFINED value that holds numbers or UTF-16 text in its
 // block's order is left out of a big-endian block. A block, directory or entry that cannot be read is left out, so
-// metadata never fails an encode.
+// metadata never fails an encode. The values carried total at most the block's length: a sound block's values are
+// distinct bytes of it, so only entries that share their bytes are left out, and a small block cannot make a large file.
 internal static class TiffMetadataWriter
 {
     private const ushort Byte = 1;
@@ -113,9 +114,12 @@ internal static class TiffMetadataWriter
         TiffIfd? gps = Follow(reader, first, TiffTags.GpsIfd, visited);
         TiffIfd? interop = exif is null ? null : Follow(reader, exif, TiffTags.InteropIfd, visited);
 
-        Add(ifd0, Carried(reader, first, CarriedIfd0Tags.Contains));
-        List<Value> exifEntries = exif is null ? [] : Carried(reader, exif, static tag => !NamesAnOffset(tag));
-        List<Value> interopEntries = interop is null ? [] : Carried(reader, interop, static tag => !NamesAnOffset(tag));
+        long remaining = block.Length;
+        Add(ifd0, Carried(reader, first, CarriedIfd0Tags.Contains, ref remaining));
+        List<Value> exifEntries = exif is null ? [] : Carried(reader, exif, static tag => !NamesAnOffset(tag), ref remaining);
+        List<Value> interopEntries = interop is null
+            ? []
+            : Carried(reader, interop, static tag => !NamesAnOffset(tag), ref remaining);
         if (exifEntries.Count > 0 || interopEntries.Count > 0)
         {
             TiffIfdBuilder exifIfd = ifd0.AddSubIfd(TiffTags.ExifIfd);
@@ -126,7 +130,7 @@ internal static class TiffMetadataWriter
             }
         }
 
-        List<Value> gpsEntries = gps is null ? [] : Carried(reader, gps, static tag => !NamesAnOffset(tag));
+        List<Value> gpsEntries = gps is null ? [] : Carried(reader, gps, static tag => !NamesAnOffset(tag), ref remaining);
         if (gpsEntries.Count > 0)
         {
             Add(ifd0.AddSubIfd(TiffTags.GpsIfd), gpsEntries);
@@ -158,8 +162,8 @@ internal static class TiffMetadataWriter
 
     // The entries of a directory the rules carry, the first readable one of each tag, values in little-endian order. A
     // type with no known size or a BigTIFF one (a classic file cannot hold it), a value the module defers (over its 1 MiB,
-    // or a strip, tile or free-space table) and a value past the block are left out.
-    private static List<Value> Carried(TiffReader reader, TiffIfd directory, Func<ushort, bool> keep)
+    // or a strip, tile or free-space table), a value past the block and one over the remaining bytes are left out.
+    private static List<Value> Carried(TiffReader reader, TiffIfd directory, Func<ushort, bool> keep, ref long remaining)
     {
         var seen = new HashSet<ushort>();
         var carried = new List<Value>();
@@ -172,6 +176,7 @@ internal static class TiffMetadataWriter
                 || !keep(entry.Tag)
                 || TiffMetadataReader.StructureTags.Contains(entry.Tag)
                 || entry.StoredSize > MaxValueBytes
+                || entry.StoredSize > (ulong)remaining
             )
             {
                 continue;
@@ -198,6 +203,7 @@ internal static class TiffMetadataWriter
             }
 
             seen.Add(entry.Tag);
+            remaining -= value.Length;
             carried.Add(new Value(entry.Tag, entry.Type, value));
         }
 
