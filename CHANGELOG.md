@@ -43,6 +43,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - The width also keeps the right pane within its own `minPixels` floor and `maxPixels` ceiling, as a drag does.
 - `Resizable.LeftPreferredMaxFraction` (0..1, default 1): the largest share of the extent after the handle that
   `LeftPreferredWidth` may take.
+- `Resizable.LeftRequestedFraction` (read-only, 0..1): the first pane's share as declared, set or moved by the user,
+  without what the panes' pixel bounds or a collapse make of it. It is the one to store: `LeftFraction` reads the live
+  split, which a narrow window's `minPixels` raises, so a host that stored it opened with a wider pane. A drag or key that
+  a bound keeps from moving the pane leaves it. While `LeftPreferredWidth` applies, it is the share that width gives.
 - `TreeView.ShowsTrimmedTooltips` (default false): the pointer resting on a node whose label is trimmed shows one shared
   tooltip with the node's `Tooltip`, or else its `Text`; it hides when the pointer leaves the node or the tree scrolls.
 - `TreeNode.Tooltip`: the tip `ShowsTrimmedTooltips` shows for the node; null shows its `Text`.

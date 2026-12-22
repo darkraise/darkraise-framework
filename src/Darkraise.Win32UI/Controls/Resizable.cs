@@ -120,6 +120,23 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         }
     }
 
+    /// <summary>The first panel's share of the split as declared, set or moved by the user, 0..1. Unlike
+    /// <see cref="LeftFraction"/>, which reads the live split, it leaves out the panels' bounds and a
+    /// collapse, so it is the one to store: a narrow window's pixel floor raises the live share, and
+    /// restoring that would widen the panel. A resize that a bound keeps from moving the panel leaves it,
+    /// and a reset brings back the declared share. While <see cref="LeftPreferredWidth"/> applies, it is
+    /// the share that width gives, bounds included; store the width then.</summary>
+    public float LeftRequestedFraction
+    {
+        get
+        {
+            if (_panels.Count == 0)
+                return _leftFraction;
+            var (auto, sum) = DeclaredShares(withCollapsed: true);
+            return sum > 0.01f ? (_panels[0].Auto ? auto : _panels[0].Requested) / sum : 0f;
+        }
+    }
+
     /// <summary>Raised once a handle drag ends, carrying the current <see cref="LeftFraction"/> (0..1).
     /// Every handle re-raises this, not just the one adjacent to the left panel: with three or more
     /// panels a middle/right handle's drag leaves <see cref="LeftFraction"/> unchanged (only the
@@ -356,46 +373,10 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
 
         // Fixed panels restart from their requested ratio so a prior single-panel renormalize
         // (which inflates a lone panel to 100%) does not compound on later structural changes.
+        var (auto, sum) = DeclaredShares(withCollapsed: false);
+        float factor = sum > 0.01f && System.Math.Abs(sum - 100f) > 0.01f ? 100f / sum : 1f;
         foreach (var p in _panels)
-            if (!p.Auto)
-                p.Size = p.Requested;
-
-        float fixedSum = 0f;
-        int autos = 0;
-        int shown = 0;
-        foreach (var p in _panels)
-        {
-            if (p.Collapsed)
-                continue;
-            shown++;
-            if (p.Auto)
-                autos++;
-            else
-                fixedSum += p.Size;
-        }
-        if (autos > 0)
-        {
-            // When the fixed panels already fill (or over-fill) the group, give each auto an even
-            // share rather than 0 so a late-added pane is visible; the renormalize below scales back.
-            float remaining = 100f - fixedSum;
-            float each = remaining > 0f ? remaining / autos : 100f / shown;
-            foreach (var p in _panels)
-                if (p.Auto && !p.Collapsed)
-                    p.Size = each;
-        }
-        foreach (var p in _panels)
-            if (p.Collapsed)
-                p.Size = 0f;
-
-        float sum = 0f;
-        foreach (var p in _panels)
-            sum += p.Size;
-        if (sum > 0.01f && System.Math.Abs(sum - 100f) > 0.01f)
-        {
-            float factor = 100f / sum;
-            foreach (var p in _panels)
-                p.Size *= factor;
-        }
+            p.Size = p.Collapsed ? 0f : (p.Auto ? auto : p.Requested) * factor;
 
         if (LonePaneAfterCollapse() is { } lone)
         {
@@ -403,6 +384,33 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
             return;
         }
         ClampToConstraints();
+    }
+
+    // The declared split before any bound: the share of each auto panel, and the sum of all the shares,
+    // which is 100 unless the fixed ones ask for more or, without an auto panel, for less.
+    private (float Auto, float Sum) DeclaredShares(bool withCollapsed)
+    {
+        float fixedSum = 0f;
+        int autos = 0;
+        int counted = 0;
+        foreach (var p in _panels)
+        {
+            if (p.Collapsed && !withCollapsed)
+                continue;
+            counted++;
+            if (p.Auto)
+                autos++;
+            else
+                fixedSum += p.Requested;
+        }
+        if (autos == 0)
+            return (0f, fixedSum);
+
+        // When the fixed panels already fill (or over-fill) the group, give each auto an even
+        // share rather than 0 so a late-added pane is visible; the caller scales the sum back to 100.
+        float remaining = 100f - fixedSum;
+        float each = remaining > 0f ? remaining / autos : 100f / counted;
+        return (each, fixedSum + autos * each);
     }
 
     // Pull every panel into its [Min, Max] then redistribute the residual across panels that still
@@ -847,6 +855,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     private float _resetElapsed;
     private float _resetFrom;
     private float _resetTo;
+    private float _resetRequest;
     private bool _resetReportsCommit; // see ResetHandle(reportCommit:)
 
     /// <param name="handleIndex">The index of the handle to reset.</param>
@@ -875,6 +884,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         if (ThemeTokens.MotionStateMs <= 0f || scheduler is null)
         {
             ApplyResize(handleIndex, target);
+            RequestShares(handleIndex, target);
             PerformLayout();
             Invalidate();
             if (reportCommit)
@@ -885,7 +895,9 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         _resetHandle = handleIndex;
         _resetElapsed = 0f;
         _resetFrom = a.Size;
-        _resetTo = target;
+        var (lo, hi) = PairRange(handleIndex);
+        _resetTo = lo <= hi ? System.Math.Clamp(target, lo, hi) : a.Size; // where the ease can really end
+        _resetRequest = target;
         _resetReportsCommit = reportCommit;
         TickScheduler = scheduler;
         scheduler.RegisterContinuous(this);
@@ -912,6 +924,8 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         float duration = ThemeTokens.MotionStateMs;
         float progress = duration <= 0f ? 1f : System.Math.Clamp(_resetElapsed / duration, 0f, 1f);
         ApplyResize(_resetHandle, _resetFrom + (_resetTo - _resetFrom) * Graphics.Easing.Movement(progress));
+        if (progress >= 1f)
+            RequestShares(_resetHandle, _resetRequest);
         PerformLayout();
         Invalidate();
         if (progress >= 1f)
@@ -929,30 +943,61 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     {
         var a = _panels[i];
         var b = _panels[i + 1];
-        // "Initial split" = the pair's sizes before the FIRST user resize touched it (structural
-        // renormalizes before that keep updating the live Size, so a capture at Normalize time
-        // would freeze a transient single-panel state). The reset paths re-enter here with
-        // Initial already set, so the capture is one-shot.
-        a.Initial ??= a.Size;
-        b.Initial ??= b.Size;
-        float pairTotal = a.Size + b.Size;
-        int usableExtent = UsableExtent();
-        var (aMin, aMax) = EffectiveBounds(a, usableExtent);
-        var (bMin, bMax) = EffectiveBounds(b, usableExtent);
-        float lo = System.Math.Max(aMin, pairTotal - bMax);
-        float hi = System.Math.Min(aMax, pairTotal - bMin);
+        // "Initial split" = the pair's declared shares before the FIRST user resize touched it, not the
+        // live ones, which a pixel floor or ceiling bends to the width the window has right now. The
+        // reset paths re-enter here with Initial already set, so the capture is one-shot.
+        var (auto, sum) = DeclaredShares(withCollapsed: false);
+        if (sum > 0.01f)
+        {
+            a.Initial ??= (a.Auto ? auto : a.Requested) * 100f / sum;
+            b.Initial ??= (b.Auto ? auto : b.Requested) * 100f / sum;
+        }
+        var (lo, hi) = PairRange(i);
         if (lo > hi)
             return;
         float newLeft = System.Math.Clamp(desiredLeft, lo, hi);
+        // Nothing moved, as at a pixel floor: the requested shares must not take the floor's over.
+        if (System.Math.Abs(newLeft - a.Size) < 0.01f)
+            return;
+        int usableExtent = UsableExtent();
         // A resize that moves the pane by a pixel ends the preferred width; one that lands where the
         // pane already was (a reset to the same split, a snap at the limit) leaves it.
         if (System.MathF.Round(newLeft * usableExtent / 100f) != System.MathF.Round(a.Size * usableExtent / 100f))
             _leftPreferredWidth = null;
+        RequestShares(i, newLeft);
+        float pairTotal = a.Size + b.Size;
         a.Size = newLeft;
-        a.Requested = newLeft;
-        a.Auto = false;
         b.Size = pairTotal - newLeft;
-        b.Requested = b.Size;
+    }
+
+    // The range the first panel of a pair can take while the pair keeps its total; inverted when the
+    // two panels' bounds cannot both hold.
+    private (float Lo, float Hi) PairRange(int i)
+    {
+        var a = _panels[i];
+        var b = _panels[i + 1];
+        float pairTotal = a.Size + b.Size;
+        int usableExtent = UsableExtent();
+        var (aMin, aMax) = EffectiveBounds(a, usableExtent);
+        var (bMin, bMax) = EffectiveBounds(b, usableExtent);
+        return (System.Math.Max(aMin, pairTotal - bMax), System.Math.Min(aMax, pairTotal - bMin));
+    }
+
+    // Splits what the pair asks for as the live sizes would be with this share on the left. The pair's own
+    // total stays as declared: the live one also carries another panel's pixel floor or collapse. A reset
+    // asks for the initial share even where a bound holds the panel off it, so a wider window shows it.
+    private void RequestShares(int i, float left)
+    {
+        var a = _panels[i];
+        var b = _panels[i + 1];
+        float pairTotal = a.Size + b.Size;
+        if (pairTotal <= 0f)
+            return;
+        float auto = DeclaredShares(withCollapsed: true).Auto;
+        float requested = (a.Auto ? auto : a.Requested) + (b.Auto ? auto : b.Requested);
+        a.Requested = left / pairTotal * requested;
+        a.Auto = false;
+        b.Requested = requested - a.Requested;
         b.Auto = false;
     }
 
