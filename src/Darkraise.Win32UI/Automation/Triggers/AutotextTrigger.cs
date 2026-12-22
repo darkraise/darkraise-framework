@@ -66,7 +66,7 @@ public sealed class AutotextTrigger
     /// <summary>Postfix behavior.</summary>
     public AutotextPostfix Postfix { get; set; } = AutotextPostfix.Character;
 
-    /// <summary>Optional scope.</summary>
+    /// <summary>Optional scope limiting which windows the trigger applies to.</summary>
     public TriggerScope? Scope { get; set; }
 
     /// <summary>Whether the trigger is enabled.</summary>

@@ -179,6 +179,16 @@ public sealed class TriggerManager : IDisposable
         return trigger;
     }
 
+    /// <summary>Adds an autotext trigger with a scope or a postfix of its own.</summary>
+    /// <remarks>
+    /// Set <see cref="AutotextTrigger.Scope"/> before adding: set later, it takes effect only at the next foreground change.
+    /// </remarks>
+    public AutotextTrigger AddAutotext(AutotextTrigger trigger)
+    {
+        Add(_autotextTriggers, trigger);
+        return trigger;
+    }
+
     /// <summary>Removes an autotext trigger.</summary>
     public bool RemoveAutotext(AutotextTrigger trigger) => Remove(_autotextTriggers, trigger);
 
@@ -480,7 +490,12 @@ public sealed class TriggerManager : IDisposable
                     SyncHooks();
                     throw;
                 }
-                if (trigger is HotkeyTrigger { Scope: not null } or MouseTrigger { Scope: not null })
+                if (
+                    trigger
+                    is HotkeyTrigger { Scope: not null }
+                        or AutotextTrigger { Scope: not null }
+                        or MouseTrigger { Scope: not null }
+                )
                     RefreshScopes();
             },
             abandonOnTimeout: true
@@ -565,10 +580,10 @@ public sealed class TriggerManager : IDisposable
             () => Counted(_environment.KeyboardHook(OnKeyboardEvent))
         );
         _mouseHook = Sync(_mouseHook, _mouseTriggers.Count > 0, () => Counted(_environment.MouseHook(OnMouseEvent)));
-        // Hotkey and mouse triggers follow the foreground window for their scopes.
+        // The other triggers follow the foreground window for their scopes.
         _winEventHook = Sync(
             _winEventHook,
-            _windowTriggers.Count > 0 || _hotkeyTriggers.Count > 0 || _mouseTriggers.Count > 0,
+            _windowTriggers.Count > 0 || _hotkeyTriggers.Count > 0 || _autotextTriggers.Count > 0 || _mouseTriggers.Count > 0,
             () => _environment.WinEventHook(OnWinEvent)
         );
     }
@@ -691,6 +706,7 @@ public sealed class TriggerManager : IDisposable
         lock (_typedCharsLock)
             typed = new string(_typedChars.ToArray());
 
+        var inScope = _inScope;
         foreach (var trigger in triggers)
         {
             if (!trigger.Enabled || (trigger.Postfix != AutotextPostfix.None) != ending)
@@ -699,6 +715,8 @@ public sealed class TriggerManager : IDisposable
             var comparison =
                 (trigger.Flags & AutotextOptions.MatchCase) != 0 ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
             if (!typed.EndsWith(trigger.Text, comparison))
+                continue;
+            if (trigger.Scope is not null && !inScope.Contains(trigger))
                 continue;
 
             lock (_typedCharsLock)
@@ -1079,24 +1097,22 @@ public sealed class TriggerManager : IDisposable
     // for a hook callback: Windows removes a low-level hook whose callback keeps exceeding LowLevelHooksTimeout.
     void RefreshScopes()
     {
-        HotkeyTrigger[] hotkeys;
-        MouseTrigger[] mice;
+        (object Trigger, TriggerScope? Scope)[] triggers;
         lock (_triggerLock)
         {
-            hotkeys = [.. _hotkeyTriggers];
-            mice = [.. _mouseTriggers];
+            triggers =
+            [
+                .. _hotkeyTriggers.Select(trigger => (trigger, trigger.Scope)),
+                .. _autotextTriggers.Select(trigger => (trigger, trigger.Scope)),
+                .. _mouseTriggers.Select(trigger => (trigger, trigger.Scope)),
+            ];
         }
 
         var window = new WindowHandle(_foreground);
         var inScope = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        foreach (var trigger in hotkeys)
+        foreach (var (trigger, scope) in triggers)
         {
-            if (trigger.Scope is { } scope && scope.Matches(window))
-                inScope.Add(trigger);
-        }
-        foreach (var trigger in mice)
-        {
-            if (trigger.Scope is { } scope && scope.Matches(window))
+            if (scope is not null && scope.Matches(window))
                 inScope.Add(trigger);
         }
         _inScope = inScope;

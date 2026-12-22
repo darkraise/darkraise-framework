@@ -232,6 +232,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the keys an expansion sends itself.
 - `KeyboardHookData.IsExtended`: whether the keyboard hook reported an extended key (`LLKHF_EXTENDED`), which tells the
   numeric keypad's Enter from the other one.
+- `TriggerManager.AddAutotext(AutotextTrigger)`: adds an autotext whose `Scope` or `Postfix` is set before it is live.
 - `TreeNode.Description`: muted text painted after the label, such as a file's folder. The label keeps its natural
   width and the description takes what is left, ending in an ellipsis; a label too wide on its own trims and no
   description shows.
@@ -1245,6 +1246,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   end of such an expansion no longer ends the hold of a later one. Held keys that do not go out within a further second,
   because Windows does not take one or the expansion has not even started, no longer hold every later key back for good;
   the release of a key still waits for its press when that is held.
+- `TriggerManager` autotext: `AutotextTrigger.Scope` is read. A trigger with one expanded in every window; it now expands
+  only while a window in its scope is in the foreground.
 - `AutomationFaults.Report` no longer throws when a trace listener does, such as one that writes to a full disk. The
   exception ended the process, or the replay of the keys an autotext expansion had held.
 - `TriggerManager`: pausing triggers (`Disabled = true`) ends every edge visit in progress, so a pause and resume
