@@ -228,7 +228,7 @@ public sealed partial class WebPage
     {
         if (_pointer is not { } at || _buttons != 0)
             return false;
-        HtmlElement? hit = Reached(frame.HitTest(at.X, at.Y));
+        HtmlElement? hit = frame.HitTest(at.X, at.Y, IsOutOfReach);
         if (ReferenceEquals(hit, _over))
             return false;
         _cursor = CursorAt(hit, at.X, at.Y);

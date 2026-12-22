@@ -80,9 +80,12 @@ public sealed class DisplayList
     /// <param name="x">The point's x from the viewport's left.</param>
     /// <param name="y">The point's y from the viewport's top.</param>
     /// <returns>The element, or null outside every box.</returns>
-    public HtmlElement? HitTest(float x, float y)
+    public HtmlElement? HitTest(float x, float y) => HitTest(x, y, passes: null);
+
+    // The topmost element the pointer does not pass through.
+    internal HtmlElement? HitTest(float x, float y, Func<HtmlElement, bool>? passes)
     {
-        HtmlElement? found = null;
+        var found = new List<HtmlElement>();
         var states = new Stack<(Vector2 Point, bool Inside)>();
         var point = new Vector2(x, y);
         bool inside = true;
@@ -91,7 +94,7 @@ public sealed class DisplayList
         {
             for (; next < _hits.Length && _hits[next].Index == i; next++)
                 if (inside && _hits[next].Radii.Contains(_hits[next].Bounds, point.X, point.Y))
-                    found = _hits[next].Element;
+                    found.Add(_hits[next].Element);
             if (i == _items.Length)
                 break;
             switch (_items[i])
@@ -119,7 +122,7 @@ public sealed class DisplayList
                     break;
             }
         }
-        return found;
+        return found.FindLast(element => passes?.Invoke(element) != true);
     }
 }
 

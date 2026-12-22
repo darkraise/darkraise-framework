@@ -920,7 +920,7 @@ public sealed partial class WebPage
     {
         if (_layout?.BorderBox(element) is null || _current?.Styles.StyleOf(element) is not { } style || !style.IsVisible())
             return false;
-        if (IsDisabledControl(element) || Modal is { } modal && !Contains(modal, element))
+        if (IsDisabledControl(element) || IsOutOfReach(element))
             return false;
         for (HtmlElement child = element; child.ParentElement is { } parent; child = parent)
             if (parent.LocalName == "details" && !parent.HasAttribute("open") && !IsSummary(child))
@@ -1379,7 +1379,7 @@ public sealed partial class WebPage
         if (_current is not { } page || _frame is not { } frame)
             return false;
         Activated(pointer);
-        HtmlElement? hit = Reached(frame.HitTest(pointer.X, pointer.Y));
+        HtmlElement? hit = frame.HitTest(pointer.X, pointer.Y, IsOutOfReach);
         HtmlElement? target = _capture ?? hit ?? (Modal is null ? page.Document.DocumentElement : null);
         switch (pointer.Action)
         {
@@ -1645,7 +1645,7 @@ public sealed partial class WebPage
         SetRange(range, range.Minimum + fraction * (range.Maximum - range.Minimum), change: false);
     }
 
-    private static HtmlTextNode? TextUnder(DisplayList frame, float x, float y)
+    private HtmlTextNode? TextUnder(DisplayList frame, float x, float y)
     {
         HtmlTextNode? found = null;
         foreach (DisplayItem item in frame.Items)
@@ -1657,7 +1657,7 @@ public sealed partial class WebPage
                 && y < run.LineBottom
             )
                 found = node;
-        return found;
+        return found?.ParentNode is HtmlElement holder && IsOutOfReach(holder) ? null : found;
     }
 
     private string CursorAt(HtmlElement? hit, float x, float y)

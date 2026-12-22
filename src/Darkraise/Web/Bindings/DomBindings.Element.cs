@@ -64,6 +64,7 @@ internal sealed partial class DomBindings
             }
         );
         ReflectBoolean(p, "hidden");
+        ReflectBoolean(p, "inert");
         Reflect(p, "title");
         Reflect(p, "lang");
         Reflect(p, "dir");
