@@ -17,3 +17,4 @@ console.log(Math.imul(3, 4), Math.imul(-5, 12), Math.imul(0xffffffff, 5), Math.i
 const randoms = Array.from({ length: 1000 }, Math.random);
 console.log(randoms.every((r) => r >= 0 && r < 1), new Set(randoms).size > 990, Math.random.length);
 console.log(Object.prototype.toString.call(Math), Math[Symbol.toStringTag], Math.abs(-"5"), Math.floor(-0.5), Math.ceil(-0.5), Math.round(-0.5000000000000001), Math.round(2 ** 52 + 0.5), Math.round(-(2 ** 52)));
+console.log([27, -27, 0.125, 64, 1000, 2, 10, 1e300, 5e-324, 1e-310, -0, NaN, -Infinity].map((x) => show(Math.cbrt(x))).join(" "));

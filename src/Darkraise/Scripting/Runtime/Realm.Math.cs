@@ -27,7 +27,7 @@ internal sealed partial class Realm
         Unary(math, "atan", Math.Atan);
         Unary(math, "atanh", Math.Atanh);
         Binary(math, "atan2", Math.Atan2);
-        Unary(math, "cbrt", Math.Cbrt);
+        Unary(math, "cbrt", Cbrt);
         Unary(math, "ceil", Math.Ceiling);
         Unary(math, "clz32", static x => BitOperations.LeadingZeroCount(Operations.ToUint32(x)));
         Unary(math, "cos", Math.Cos);
@@ -132,6 +132,41 @@ internal sealed partial class Realm
         if (x is >= -0.5 and < 0)
             return -0.0;
         return Math.Floor(x + 0.5);
+    }
+
+    // fdlibm's, as V8's: the C libraries differ in the last digit, on exact cubes too.
+    private static double Cbrt(double x)
+    {
+        const uint B1 = 715094163;
+        const uint B2 = 696219795;
+        const double P0 = 1.87595182427177009643;
+        const double P1 = -1.88497979543377169875;
+        const double P2 = 1.621429720105354466140;
+        const double P3 = -0.758397934778766047437;
+        const double P4 = 0.145996192886612446982;
+        if (!double.IsFinite(x) || x == 0)
+            return x;
+        ulong bits = BitConverter.DoubleToUInt64Bits(x);
+        ulong sign = bits & (1UL << 63);
+        uint high = (uint)(bits >> 32) & 0x7FFFFFFF;
+        // To five bits: a third of the exponent; a subnormal is scaled by 2^54 first.
+        if (high < 0x00100000)
+        {
+            uint scaled = (uint)(BitConverter.DoubleToUInt64Bits(Math.Abs(x) * 18014398509481984.0) >> 32);
+            high = scaled / 3 + B2;
+        }
+        else
+            high = high / 3 + B1;
+        double t = BitConverter.UInt64BitsToDouble(sign | ((ulong)high << 32));
+        // To 23 bits, rounded so t's square is exact.
+        double r = t * t * (t / x);
+        t *= P0 + r * (P1 + r * P2) + r * r * r * (P3 + r * P4);
+        t = BitConverter.UInt64BitsToDouble((BitConverter.DoubleToUInt64Bits(t) + 0x80000000) & 0xFFFFFFFFC0000000);
+        // One step of Newton's, to 53 bits.
+        double s = t * t;
+        r = x / s;
+        r = (r - t) / (t + t + r);
+        return t + t * r;
     }
 
     // Kahan's forms, exact near zero where exp(x) - 1 and log(1 + x) lose the digits.

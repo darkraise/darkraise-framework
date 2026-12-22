@@ -49,3 +49,7 @@ console.log(JSON.parse(deepText).length, attempt(() => JSON.stringify(deep)).sli
 let ok = [];
 for (let i = 0; i < 200; i++) ok = [ok];
 console.log(JSON.stringify(ok).length, JSON.parse(JSON.stringify({ a: [{ b: "c" }] })).a[0].b, String(JSON), JSON.parse.length, JSON.stringify.length);
+// What is wrong with a text, in V8's words.
+for (const text of ['{"a":1,}', '{', '{"a"', '{"a":', '{"a":1', '{"a":1 "b"', "[1,2", "[1,", "[1 2]", "tru", "nulx", "undefined", "NaN", "[object Object]", "01", "-", "-a", "1.", "1e+", "n1", '"a\\', '"a\\x"', '"a\\u12"', '"a\nb"', "1 2",
+  '{"abcdefghijkl":1,"abc":xbcdefghijklmnop}', "<html><head><title>Error page</title>", '{\n  "a": 1,\n  b: 2\n}'])
+  try { console.log(show(text), show(JSON.parse(text))); } catch (e) { console.log(show(text), e.name, e.message); }

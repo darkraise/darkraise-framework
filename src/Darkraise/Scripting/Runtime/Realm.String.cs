@@ -133,8 +133,12 @@ internal sealed partial class Realm
             static (realm, text, arguments) =>
             {
                 string that = Operations.ToString(realm, Argument(arguments, 0));
-                Heap.StepText(text.Length + that.Length);
-                return TextFunctions.Compare(text, that, CollationOptionsFrom(realm, Argument(arguments, 2)));
+                Heap.StepText(that.Length);
+                return TextFunctions.Compare(
+                    text,
+                    that,
+                    CollationOptionsFrom(realm, Argument(arguments, 1), Argument(arguments, 2))
+                );
             }
         );
         StringMethod(
@@ -286,6 +290,7 @@ internal sealed partial class Realm
                 var result = new StringBuilder(text);
                 for (int i = FirstLoneSurrogate(text); i < text.Length; i++)
                 {
+                    Heap.Pace(i);
                     if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
                         i++;
                     else if (char.IsSurrogate(text[i]))
@@ -359,6 +364,7 @@ internal sealed partial class Realm
     {
         for (int i = 0; i < text.Length; i++)
         {
+            Heap.Pace(i);
             if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
                 i++;
             else if (char.IsSurrogate(text[i]))
@@ -372,9 +378,9 @@ internal sealed partial class Realm
         int first = 0;
         int last = text.Length;
         while (start && first < last && NumberFormatter.IsWhiteSpace(text[first]))
-            first++;
+            Heap.Pace(first++);
         while (end && last > first && NumberFormatter.IsWhiteSpace(text[last - 1]))
-            last--;
+            Heap.Pace(last--);
         return first == 0 && last == text.Length ? text : Allocated(text[first..last]);
     }
 
@@ -549,31 +555,43 @@ internal sealed partial class Realm
         return result;
     }
 
-    private static TextFunctions.CollationOptions CollationOptionsFrom(Realm realm, JsValue options)
+    // The locale is en-US whatever is asked for, but its kn and kf keywords choose as the options they stand for do.
+    private static TextFunctions.CollationOptions CollationOptionsFrom(Realm realm, JsValue locales, JsValue options)
     {
+        string locale = Locales(realm, locales) is [string first, ..] ? first : "";
+        bool numeric = LocaleKeyword(locale, "kn") is "" or "true";
+        bool upperFirst = LocaleKeyword(locale, "kf") == "upper";
         var sensitivity = TextFunctions.Sensitivity.Variant;
-        bool numeric = false;
         bool ignorePunctuation = false;
-        bool upperFirst = false;
-        if (options.ObjectOrNull is { } settings)
+        if (!options.IsUndefined)
         {
-            numeric = Operations.ToBoolean(settings.Get("numeric"));
-            JsValue caseFirst = settings.Get("caseFirst");
-            upperFirst = !caseFirst.IsUndefined && Operations.ToString(realm, caseFirst) == "upper";
-            JsValue level = settings.Get("sensitivity");
-            if (!level.IsUndefined)
+            JsObject settings = Operations.ToObject(realm, options);
+            string? Choice(string name, params ReadOnlySpan<string> allowed)
             {
-                sensitivity = Operations.ToString(realm, level) switch
-                {
-                    "base" => TextFunctions.Sensitivity.Base,
-                    "accent" => TextFunctions.Sensitivity.Accent,
-                    "case" => TextFunctions.Sensitivity.Case,
-                    "variant" => TextFunctions.Sensitivity.Variant,
-                    var other => throw JsException.Range(
-                        $"Value {other} out of range for Intl.Collator options property sensitivity"
-                    ),
-                };
+                JsValue value = settings.Get(name);
+                if (value.IsUndefined)
+                    return null;
+                string text = Operations.ToString(realm, value);
+                return allowed.Contains(text)
+                    ? text
+                    : throw JsException.Range(
+                        $"Value {text} out of range for String.prototype.localeCompare options property {name}"
+                    );
             }
+
+            Choice("usage", "sort", "search");
+            JsValue numbers = settings.Get("numeric");
+            if (!numbers.IsUndefined)
+                numeric = Operations.ToBoolean(numbers);
+            if (Choice("caseFirst", "upper", "lower", "false") is { } caseFirst)
+                upperFirst = caseFirst == "upper";
+            sensitivity = Choice("sensitivity", "base", "accent", "case", "variant") switch
+            {
+                "base" => TextFunctions.Sensitivity.Base,
+                "accent" => TextFunctions.Sensitivity.Accent,
+                "case" => TextFunctions.Sensitivity.Case,
+                _ => TextFunctions.Sensitivity.Variant,
+            };
             ignorePunctuation = Operations.ToBoolean(settings.Get("ignorePunctuation"));
         }
         return new TextFunctions.CollationOptions(sensitivity, numeric, ignorePunctuation, upperFirst);

@@ -67,3 +67,18 @@ const option = [
 for (const o of option) console.log(show(o), "=>", e.toLocaleString("en-US", o), "|", midnight.toLocaleString("en-US", o));
 console.log(e.toLocaleDateString("en-US", { month: "short", day: "numeric" }), "|", e.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }));
 console.log(attempt(() => e.toLocaleString("en-US", { month: "huge" })), attempt(() => e.toLocaleString("en-US", { dateStyle: "short", year: "numeric" })));
+const zones = ["America/New_York", "america/los_angeles", "Asia/Tokyo", "Europe/London", "Asia/Kolkata", "GMT", "Etc/UTC", "+05:30", "-0800"];
+for (const timeZone of zones)
+  console.log(timeZone, e.toLocaleString("en-US", { timeZone }), "|", new Date(Date.UTC(2024, 6, 5, 3)).toLocaleString("en-US", { timeZone, timeZoneName: "short" }), "|", e.toLocaleTimeString("en-US", { timeZone, timeZoneName: "longOffset", hour: "numeric" }));
+for (const timeZone of ["", "Foo/Bar", "../UTC", "+5", "+24:00", "posixrules", null]) console.log(show(timeZone), attempt(() => e.toLocaleString("en-US", { timeZone })));
+for (const o of [
+  { hour: "numeric", minute: "numeric", timeZoneName: "short" }, { timeZoneName: "short" }, { timeStyle: "long" }, { dateStyle: "full", timeStyle: "full" }, { timeStyle: "long", timeZone: "America/Chicago" },
+  { timeZoneName: "long", timeZone: "America/New_York" }, { timeZoneName: "shortGeneric", timeZone: "America/Denver" }, { hour: "numeric", timeZoneName: "short", timeZone: "America/Phoenix" },
+  { minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3 }, { fractionalSecondDigits: 2 }, { fractionalSecondDigits: 4 }, { weekday: "short", hour: "numeric" }, { weekday: "long", hour: "numeric" },
+  { weekday: "short", day: "numeric" }, { second: "2-digit" }, { minute: "2-digit" }, { dateStyle: "medium", timeStyle: "short" }, { month: "long", weekday: "long", hour: "numeric" },
+])
+  console.log(show(o), "=>", attempt(() => e.toLocaleString("en-US", o)), "|", attempt(() => e.toLocaleDateString("en-US", o)), "|", attempt(() => e.toLocaleTimeString("en-US", o)));
+console.log(new Date(-1, 0, 1).toString(), "|", new Date(-1, 0, 1).toUTCString(), "|", attempt(() => e.toLocaleString("no_locale")));
+for (const zone of ["EST", "EDT", "CST", "CDT", "MST", "MDT", "PST", "pdt"]) console.log(zone, Date.parse(`Sat, 1 Jan 2000 08:00:00 ${zone}`), Date.parse(`2024-06-01 10:00 ${zone}`));
+console.log(Date.parse("1 2 3 4"), Date.parse("1 ".repeat(50)));
+console.log(new Date(2000, 1, 29, 5).setYear(99), new Date(NaN).setYear(2001), new Date(0).setYear("x"), Date.prototype.setYear.length);

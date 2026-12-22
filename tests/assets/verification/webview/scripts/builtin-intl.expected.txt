@@ -49,3 +49,20 @@ en-US,en 0
 !RangeError !TypeError
 $1,234.50 25.6%
 13 14 1,234.5,2
+ceil 3 -2 1.3 -1.2 4
+floor 2 -3 1.2 -1.3 3
+expand 3 -3 1.3 -1.3 4
+trunc 2 -2 1.2 -1.2 3
+halfCeil 3 -2 1.2 -1.3 4
+halfFloor 2 -3 1.2 -1.3 3
+halfExpand 3 -3 1.2 -1.3 4
+halfTrunc 2 -2 1.2 -1.3 3
+halfEven 2 -2 1.2 -1.3 4
+{trailingZeroDisplay: "stripIfInteger", minimumFractionDigits: 2} 5 1,234.568 0.051
+{roundingPriority: "morePrecision", maximumFractionDigits: 1, maximumSignificantDigits: 3} 5 1,234.6 0.0512
+{roundingPriority: "lessPrecision", maximumFractionDigits: 1, maximumSignificantDigits: 3} 5 1,230 0.1
+{notation: "compact", minimumFractionDigits: 1} 5.0 1.235K 0.051
+{notation: "compact"} 5 1.2K 0.051
+{notation: "scientific", style: "currency", currency: "USD"} $5E0 $1.235E3 $5.12E-2
+{"locale":"en-US","numberingSystem":"latn","style":"decimal","minimumIntegerDigits":1,"minimumFractionDigits":0,"maximumFractionDigits":0,"minimumSignificantDigits":1,"maximumSignificantDigits":2,"useGrouping":"min2","notation":"compact","compactDisplay":"short","signDisplay":"auto","roundingIncrement":1,"roundingMode":"halfExpand","roundingPriority":"morePrecision","trailingZeroDisplay":"auto"}
+!RangeError !RangeError

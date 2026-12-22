@@ -113,6 +113,8 @@ internal sealed partial class Realm
             1,
             static (realm, _, arguments) => EncodeUri(TextArgument(realm, arguments, 0), "-_.!~*'()")
         );
+        Method(GlobalObject, "escape", 1, static (realm, _, arguments) => Escape(TextArgument(realm, arguments, 0)));
+        Method(GlobalObject, "unescape", 1, static (realm, _, arguments) => Unescape(TextArgument(realm, arguments, 0)));
 
         Constructor(
             "Boolean",
@@ -202,7 +204,7 @@ internal sealed partial class Realm
         JsValue argument = Argument(arguments, 0);
         double radix = argument.IsUndefined ? 10 : Operations.ToIntegerOrInfinity(Operations.ToNumber(realm, argument));
         if (radix is < 2 or > 36)
-            throw JsException.Range("toString() radix must be between 2 and 36");
+            throw JsException.Range("toString() radix argument must be between 2 and 36");
         return radix == 10 ? NumberFormatter.ToString(x) : NumberConversions.ToRadixString(x, (int)radix);
     }
 
@@ -213,6 +215,7 @@ internal sealed partial class Realm
         Span<byte> bytes = stackalloc byte[4];
         for (int i = 0; i < text.Length; i++)
         {
+            Heap.Pace(i);
             char c = text[i];
             if (char.IsAsciiLetterOrDigit(c) || kept.Contains(c))
             {
@@ -245,6 +248,7 @@ internal sealed partial class Realm
         Span<byte> bytes = stackalloc byte[4];
         for (int i = 0; i < text.Length; i++)
         {
+            Heap.Pace(i);
             if (text[i] != '%')
             {
                 result.Append(text[i]);
@@ -285,6 +289,63 @@ internal sealed partial class Realm
         }
         Heap.Allocate(Heap.StringBytes(result.Length));
         return result.ToString();
+    }
+
+    // Annex B's escape: each code unit as %XX or %uXXXX, but the characters kept.
+    private static JsValue Escape(string text)
+    {
+        var result = new StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            Heap.Pace(i);
+            char c = text[i];
+            if (char.IsAsciiLetterOrDigit(c) || "@*_+-./".Contains(c))
+                Append(result, [c]);
+            else
+                Append(result, c < 0x100 ? $"%{(int)c:X2}" : $"%u{(int)c:X4}");
+        }
+        Heap.Allocate(Heap.HeaderBytes);
+        return result.ToString();
+    }
+
+    // What is no such sequence stays as it is.
+    private static JsValue Unescape(string text)
+    {
+        if (!text.Contains('%'))
+            return text;
+        Heap.Allocate(2 * Heap.StringBytes(text.Length));
+        var result = new StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            Heap.Pace(i);
+            ReadOnlySpan<char> rest = text.AsSpan(i);
+            if (rest is ['%', 'u', ..] && TryHex(rest[2..], 4, out char unit))
+            {
+                result.Append(unit);
+                i += 5;
+            }
+            else if (rest[0] == '%' && TryHex(rest[1..], 2, out unit))
+            {
+                result.Append(unit);
+                i += 2;
+            }
+            else
+                result.Append(rest[0]);
+        }
+        return result.ToString();
+    }
+
+    private static bool TryHex(ReadOnlySpan<char> text, int digits, out char unit)
+    {
+        unit = '\0';
+        return text.Length >= digits
+            && ushort.TryParse(
+                text[..digits],
+                System.Globalization.NumberStyles.AllowHexSpecifier,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out ushort value
+            )
+            && (unit = (char)value) == value;
     }
 
     private static int HexByte(string text, int percent)

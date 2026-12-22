@@ -66,23 +66,25 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   while its `next` is the built-in one.
 - Built-ins: `Object`, `Function`, `Array`, `String`, `Number`, `Boolean`, `Math`, `JSON`, `Symbol`, `Map`, `Set`,
   `WeakMap`, `Promise`, `Date`, `RegExp`, `Intl.NumberFormat`, the `Error` family with `AggregateError`, `structuredClone`, `parseInt`, `parseFloat`, `isNaN`, `isFinite`, the URI functions,
+  `escape`, `unescape`,
   `globalThis`, `NaN`, `Infinity`, `undefined` and `console`. Each has every function of ES2020, and the later ones
   pages use: `at`, `findLast`, `findLastIndex`, `toReversed`, `toSorted`, `toSpliced`, `with`, `Object.hasOwn`,
   `Object.groupBy`, `Map.groupBy`, `replaceAll`, `isWellFormed`, `toWellFormed`, `Math.f16round` and the set methods
   (`union`, `intersection` and the others), `Promise.try` and `Promise.withResolvers`. Left out:
   `Symbol.isConcatSpreadable`, `Array.fromAsync`, `__defineGetter__` with its kin, `WeakSet`, the HTML methods of
-  strings, `RegExp.prototype.compile`, `Intl`'s other formats. `Function` and `new Function` refuse code from strings. Errors have V8's
+  strings, `RegExp.prototype.compile`, `RegExp.$1` with its kin, `Intl`'s other formats. `Function` and `new Function` refuse code from strings. Errors have V8's
   `stack` (their `toString` and the place they were made) and `Error.captureStackTrace`.
 - Text as V8 gives it, in a process with invariant globalization: number formats round the double's exact value
   (`NumberConversions`, a radix's digits as V8 computes them), `toLocaleString` is en-US, case mapping is full
   (`SpecialCasing.g.cs`), `normalize` gives NFC and NFD from core's Unicode data (the compatibility forms are the
   canonical ones), and `localeCompare` compares as ICU's en-US collation at three levels, with the `numeric`,
   `sensitivity`, `ignorePunctuation` and `caseFirst` options (`CollationTable.g.cs`, for the Latin, Greek and Cyrillic
-  letters, punctuation and common symbols; other characters by code point). `node tools/webview/text_tables.mjs`
+  letters, punctuation and common symbols; other characters by code point), and by the `kn` and `kf` keywords of its
+  locale, which is checked and otherwise ignored. It reads both texts only up to their first difference. `node tools/webview/text_tables.mjs`
   writes both tables from Node (`--check` compares).
 - `Map` and `Set` keep insertion order; an iterator goes on past deletions and rebuilds, as V8's do. `structuredClone`
-  copies plain data (objects as plain objects, arrays, `Map`, `Set`, errors, primitive wrappers) and keeps shared values
-  shared; anything else is a `DataCloneError`.
+  copies plain data (objects as plain objects, arrays, `Map`, `Set`, errors, primitive wrappers, `Date`, `RegExp`) and keeps shared
+  values shared; anything else is a `DataCloneError`.
 - `call`, `apply` and bound functions called from script push the frame of the function behind them, so recursion
   through them reaches `MaxCallDepth`; any other built-in that calls back nests the loop.
 - `Object.freeze` and `Object.seal` keep an array dense. `ArraySorter` is a stable merge sort that asks up to 63 elements
@@ -95,20 +97,25 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   `\b`, `\d`, `\w` and `\s` with JavaScript's sets, a backreference to a group that did not take part matching empty,
   code points under `u`, `\p{…}` for general categories, Annex B's leniencies without `u`, and flags `gimsuy`. A literal's
   syntax is checked when its script is compiled, as V8 does; it is translated and built by .NET where it is first
-  evaluated, so a literal too large for .NET is a `SyntaxError` thrown there. Refused with a `SyntaxError`, because .NET cannot give their
-  meaning: a capture that can sit out an iteration of a repeated group (`(?:(a)|b)+`, which JavaScript clears at each
-  iteration), other property escapes (`\p{Script=…}`), and the `d` and `v` flags. Refused as a limit: a capture repeated
-  inside a lookaround that is itself repeated (`(?:(?=(.)+).)*`), whose captures .NET would keep for every pass. `match`, `matchAll`, `replace`,
+  evaluated, so a literal too large for .NET is a `SyntaxError` thrown there. The `i` flag is translated into classes of
+  JavaScript's own case table (`RegExpCase`), never .NET's. Where .NET would match differently, `RegExpMachine` matches
+  in its place, a backtracking matcher with the standard's rules: a repetition of what can match nothing (`(a*)*`,
+  `(.*)?`), a capture that can sit out an iteration (`(?:(a)|b)+`), a repeated capture in a repeated lookaround, a
+  backreference inside the group it names or under `i`, and `i` with `u`. It also takes over a pattern on which .NET's own
+  matcher fails. Refused with a `SyntaxError`: other property escapes (`\p{Script=…}`), and the `d` and `v` flags. `match`, `matchAll`, `replace`,
   `search` and `split` go through the `Symbol.match` family, so a script's own `exec` or pattern object is used.
 - `Date` keeps a time value in milliseconds with the standard's arithmetic; local time goes through the engine's
   `TimeZoneInfo`. `Date.parse` reads the ISO format and the forms V8's fallback reads most often (toString's and
-  toUTCString's output, `March 5, 2024 2:30 PM`, `5 Mar 2024`, `2024/03/05`, `3/5/2024`); V8's other guesses are NaN.
-  `toLocaleString` and its kin are en-US as ICU writes them, with `dateStyle`, `timeStyle` (but `full` and `long`,
-  which name the zone) and the component options.
+  toUTCString's output, `March 5, 2024 2:30 PM`, `5 Mar 2024`, `2024/03/05`, `3/5/2024`), with the zones
+  `EST` to `PDT`; V8's other guesses are NaN. `toLocaleString` and its kin are en-US as ICU writes them, with
+  `dateStyle`, `timeStyle` and the component options but `era` and `dayPeriod`, which are ignored. `timeZone` takes any
+  zone of the system by its IANA name in any letter case, or an offset (`DateZone`; on Windows without culture data, the
+  zones of its table). `timeZoneName` names the North American zones and UTC; any other is `GMT+9` or `GMT+09:00`,
+  where ICU's long and generic forms have a name.
 - `Intl.NumberFormat` and `Number.prototype.toLocaleString` are always en-US whatever locale is asked: styles `decimal`,
   `percent` and `currency` (eleven currencies by symbol, any by code), fraction and significant digits, grouping, sign
-  display, and `compact`, `scientific` and `engineering` notation, rounding the value's shortest digits half away from
-  zero as ICU does. `formatToParts` gives one literal part.
+  display, `roundingMode`, `roundingPriority` and `trailingZeroDisplay` (not `roundingIncrement`), and `compact`, `scientific` and `engineering` notation, rounding the value's shortest digits, half away
+  from zero unless asked otherwise. `formatToParts` gives one literal part.
 - `arguments` is never mapped to the parameters.
 
 ## Limits
@@ -142,7 +149,9 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
 - `JSON.parse` and its reviver keep their own stacks, so data of any depth reads. `JSON.stringify` and `structuredClone`
   recurse to a depth of 256 (`Maximum call stack size exceeded`) and throw a `TypeError` on a cycle; V8's
   `structuredClone` keeps cycles.
-- A regular expression matches with .NET's match timeout set to the task's time left, rounded down to a power of two
+- `RegExpMachine` counts a step for each of its instructions and its backtracking stack as it grows, so a pattern it
+  matches ends at the deadline or the allocation cap, on no native stack.
+- Any other regular expression matches with .NET's match timeout set to the task's time left, rounded down to a power of two
   milliseconds (one .NET `Regex` per such step, made when needed), so a catastrophic pattern ends its task as a
   deadline does. Patterns nest at most 256 groups deep and hold at most 65,536 characters (1 Mi once
   translated, checked as the translation is made). The 64 most recent patterns are kept translated. A pattern's

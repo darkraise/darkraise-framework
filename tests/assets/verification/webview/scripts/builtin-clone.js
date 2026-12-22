@@ -22,3 +22,7 @@ console.log(attempt(() => structuredClone()), structuredClone.name);
 let nested = {};
 for (let i = 0; i < 200; i++) nested = { nested };
 console.log(JSON.stringify(structuredClone(nested)).length);
+const pattern = /a(b)?/gi;
+pattern.lastIndex = 2;
+const [date, same, invalid, regexp] = structuredClone([new Date(5), new Date(5), new Date(NaN), pattern]);
+console.log(Object.prototype.toString.call(date), date.getTime(), date === same, invalid.getTime(), Object.prototype.toString.call(regexp), String(regexp), regexp.lastIndex, regexp.test("xAB"));

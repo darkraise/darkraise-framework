@@ -20,6 +20,7 @@ internal sealed partial class DomBindings
         AddStyle();
         AddStorage();
         AddClipboard();
+        AddBase64();
         JsObject global = Realm.GlobalObject;
         Method(
             global,
@@ -53,6 +54,91 @@ internal sealed partial class DomBindings
                 return new DomComputedStyle(dom._stylePrototype, dom, element, pseudo).AsValue();
             }
         );
+    }
+
+    // Text of bytes, a character each, as base64 and back.
+
+    private void AddBase64()
+    {
+        Method(
+            Realm.GlobalObject,
+            "btoa",
+            1,
+            static (realm, _, arguments) =>
+            {
+                RequireArguments(arguments, 1, "btoa", "Window");
+                string text = Text(realm, arguments[0]);
+                Heap.Allocate(Heap.HeaderBytes + text.Length + Heap.StringBytes((text.Length + 2L) / 3 * 4));
+                var bytes = new byte[text.Length];
+                for (int i = 0; i < bytes.Length; i++)
+                {
+                    Heap.Pace(i);
+                    if (text[i] > 0xFF)
+                        throw Of(realm)
+                            .Error(
+                                "InvalidCharacterError",
+                                "btoa",
+                                "Window",
+                                "The string to be encoded contains characters outside of the Latin1 range."
+                            );
+                    bytes[i] = (byte)text[i];
+                }
+                return Convert.ToBase64String(bytes);
+            }
+        );
+        Method(
+            Realm.GlobalObject,
+            "atob",
+            1,
+            static (realm, _, arguments) =>
+            {
+                RequireArguments(arguments, 1, "atob", "Window");
+                string text = Text(realm, arguments[0]);
+                Heap.Allocate(3 * Heap.StringBytes(text.Length));
+                return Decode(text)
+                    ?? throw Of(realm)
+                        .Error("InvalidCharacterError", "atob", "Window", "The string to be decoded is not correctly encoded.");
+            }
+        );
+    }
+
+    // The standard's forgiving decode: white space is skipped, and the padding may be missing.
+    private static string? Decode(string text)
+    {
+        var digits = new StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            Heap.Pace(i);
+            if (text[i] is not (' ' or '\t' or '\n' or '\f' or '\r'))
+                digits.Append(text[i]);
+        }
+        if (digits.Length % 4 == 0 && digits.Length > 0 && digits[^1] == '=')
+            digits.Length -= digits[^2] == '=' ? 2 : 1;
+        if (digits.Length % 4 == 1)
+            return null;
+        string encoded = digits.ToString();
+        var decoded = new StringBuilder(encoded.Length / 4 * 3 + 2);
+        int bits = 0;
+        for (int i = 0; i < encoded.Length; i++)
+        {
+            Heap.Pace(i);
+            int value = encoded[i] switch
+            {
+                >= 'A' and <= 'Z' and var c => c - 'A',
+                >= 'a' and <= 'z' and var c => c - 'a' + 26,
+                >= '0' and <= '9' and var c => c - '0' + 52,
+                '+' => 62,
+                '/' => 63,
+                _ => -1,
+            };
+            if (value < 0)
+                return null;
+            bits = (bits << 6 | value) & 0xFFFFFF;
+            // Four digits hold three bytes: each but the first completes one.
+            if (i % 4 != 0)
+                decoded.Append((char)(bits >> (6 - 2 * (i % 4)) & 0xFF));
+        }
+        return decoded.ToString();
     }
 
     // CSSStyleDeclaration.

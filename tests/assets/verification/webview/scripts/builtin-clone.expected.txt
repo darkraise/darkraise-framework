@@ -15,3 +15,4 @@ false true Object {x: 1} false
 DataCloneError 25 [object DOMException] true
 !TypeError structuredClone
 2202
+[object Date] 5 false NaN [object RegExp] /a(b)?/gi 0 true

@@ -25,6 +25,27 @@ public sealed partial class ElementServiceTests
     )]
     [InlineData("navigator.clipboard.writeText.name + typeof navigator.userAgent + navigator.language", "writeTextstringen-US")]
     [InlineData("document.execCommand('bold')", "false")]
+    [InlineData(
+        "[btoa(''), btoa('a'), btoa('ab'), btoa('caf\u00e9'), btoa(null), btoa.length].join('|')",
+        "|YQ==|YWI=|Y2Fm6Q==|bnVsbA==|1"
+    )]
+    [InlineData(
+        "[atob(''), atob('YQ=='), atob('YQ'), atob(' Y W\\nI= '), escape(atob('Y2Fm6Q==')), escape(atob('+/+/'))].join('|')",
+        "|a|a|ab|caf%E9|%FB%FF%BF"
+    )]
+    [InlineData(
+        "['Y', 'YQ=', 'Y=Q=', 'YWI==', '=', 'Y-Q_', '\u00e9aaa'].map(s => { try { return atob(s) } catch (e) { return e.code } }).join()",
+        "5,5,5,5,5,5,5"
+    )]
+    [InlineData(
+        "btoa('\u0142')",
+        "!InvalidCharacterError: Failed to execute 'btoa' on 'Window': The string to be encoded contains characters outside of the Latin1 range."
+    )]
+    [InlineData(
+        "atob('a')",
+        "!InvalidCharacterError: Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded."
+    )]
+    [InlineData("atob()", "!TypeError: Failed to execute 'atob' on 'Window': 1 argument required, but only 0 present.")]
     public void Members_answer_as_chromes_do(string source, string expected)
     {
         using Scripted.Page page = ElementPages.Open();
