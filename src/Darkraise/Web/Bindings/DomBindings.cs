@@ -415,7 +415,11 @@ internal sealed partial class DomBindings
             if (name.StartsWith("on", StringComparison.OrdinalIgnoreCase))
                 dom.HandlerAttributeChanged(element, name);
             if (element.LocalName == "details" && name.Equals("open", StringComparison.OrdinalIgnoreCase))
+            {
                 dom.DetailsChanged(element, oldValue is not null);
+                if (oldValue is null && element.HasAttribute("open"))
+                    dom.Page.DetailsOpened(element);
+            }
             RootOf(element);
         }
 
@@ -563,6 +567,9 @@ internal interface IScriptPage
 
     // An element that may be a radio button came to where a script put it: a checked one unchecks its group.
     void RadioCame(HtmlElement element);
+
+    // A details element opened, which closes the others of its name.
+    void DetailsOpened(HtmlElement details);
 
     // A script changed an element's attribute or, with none named, its content.
     void MarkupChanged(HtmlElement element, string? attribute);

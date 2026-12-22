@@ -415,11 +415,37 @@ public sealed partial class WebPage
     // Of the radio buttons of a group the last one checked stays so, and of the details of one name the first one open.
     private void SettleMarkup(Load load)
     {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var closed = new List<HtmlElement>();
         foreach (HtmlElement element in load.Document.DescendantElements())
         {
             if (element.LocalName == "input" && element.HasAttribute("checked"))
                 RadioCame(element);
+            else if (NameOfOpen(element) is { } name && !names.Add(name))
+                closed.Add(element);
         }
+        foreach (HtmlElement details in closed)
+            details.RemoveAttribute("open");
+    }
+
+    private static string? NameOfOpen(HtmlElement details) =>
+        details.LocalName == "details"
+        && details.HasAttribute("open")
+        && details.GetAttributeValue("name") is { Length: > 0 } name
+            ? name
+            : null;
+
+    // Of the details of one name in a tree one is open at most (HTML §4.11.1): the one that just opened.
+    private static void DetailsOpened(HtmlElement details)
+    {
+        if (NameOfOpen(details) is not { } name)
+            return;
+        List<HtmlElement> others =
+        [
+            .. DomBindings.Elements(DomBindings.RootOf(details)).Where(e => e != details && NameOfOpen(e) == name),
+        ];
+        foreach (HtmlElement other in others)
+            other.RemoveAttribute("open");
     }
 
     private void ClearInteraction()

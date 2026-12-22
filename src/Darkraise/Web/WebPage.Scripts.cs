@@ -420,6 +420,12 @@ public sealed partial class WebPage
                 _page.RadioCame(element);
         }
 
+        public void DetailsOpened(HtmlElement details)
+        {
+            WebPage.DetailsOpened(details);
+            Engine.Realm.Interpreter.RequestCheck();
+        }
+
         public void MarkupChanged(HtmlElement element, string? attribute)
         {
             if (IsShown)

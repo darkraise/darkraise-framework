@@ -1,3 +1,4 @@
+using Darkraise.Css;
 using Darkraise.Layout.Painting;
 using Darkraise.Tests.Web.Page;
 using Darkraise.Web;
@@ -482,4 +483,27 @@ public sealed class WebFormFieldTests
 
     private static bool[] Checked(WebPage page, params string[] selectors) =>
         [.. selectors.Select(selector => Field(page, selector).IsChecked)];
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<script></script>")]
+    public void Details_of_one_name_open_one_at_a_time(string script)
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<details name=f open id=d1><summary id=s1>1</summary></details><details name=f open id=d2><summary id=s2>2</summary></details>"
+                + "<details name=g open id=d3><summary>3</summary></details><details open id=d4><summary>4</summary></details>"
+                + "<details open id=d5><summary>5</summary></details>"
+                + script
+        );
+        using (page)
+        {
+            Assert.Equal("d1 d3 d4 d5", OpenDetails(page));
+            Click(page, "#s2");
+            Assert.Equal("d2 d3 d4 d5", OpenDetails(page));
+        }
+    }
+
+    private static string OpenDetails(WebPage page) =>
+        string.Join(' ', page.Document!.QuerySelectorAll("details[open]").Select(details => details.Id));
 }

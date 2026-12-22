@@ -373,10 +373,16 @@ public sealed partial class WebPage
         }
         else if (IsSummary(e))
         {
-            if (e.ParentElement!.HasAttribute("open"))
-                e.ParentElement.RemoveAttribute("open");
+            HtmlElement details = e.ParentElement!;
+            if (details.HasAttribute("open"))
+                details.RemoveAttribute("open");
             else
-                e.ParentElement.SetAttribute("open", "");
+            {
+                details.SetAttribute("open", "");
+                // The page hears of attributes through its scripts' document only.
+                if (page.Scripting is null)
+                    DetailsOpened(details);
+            }
         }
         else if (e.LocalName == "label")
             ActivateLabel(page, e, source);
