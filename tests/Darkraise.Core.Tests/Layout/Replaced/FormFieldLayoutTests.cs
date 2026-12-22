@@ -165,4 +165,18 @@ public sealed class FormFieldLayoutTests
     [InlineData("<select id=f style='width:20px;min-width:min-content'><option>abc</select>", 62)]
     public void A_width_keyword_is_a_fields_own_width(string html, float width) =>
         Assert.Equal(width, Box($"<div style='width:300px'>{html}</div>", "f").Width, 0.05f);
+
+    // What scrolls has no content minimum in a grid; a one-line field keeps its width.
+    [Theory]
+    [InlineData("width:120px;grid-template-columns:1fr", "<textarea id=f></textarea>", 120, 34)]
+    [InlineData("width:120px;grid-template-columns:auto", "<textarea id=f></textarea>", 120, 34)]
+    [InlineData("width:120px", "<select id=f size=3><option>a long option here</select>", 120, 53)]
+    [InlineData("width:120px", "<input id=f>", 275, 20)]
+    [InlineData("width:400px;height:30px;grid-template-rows:1fr", "<textarea id=f rows=5></textarea>", 400, 30)]
+    public void A_scrolling_field_shrinks_in_a_grid(string grid, string field, float width, float height)
+    {
+        LayoutRect box = Box($"<div style='display:grid;{grid}'>{field}</div>", "f");
+        Assert.Equal(width, box.Width, 0.05f);
+        Assert.Equal(height, box.Height, 0.05f);
+    }
 }

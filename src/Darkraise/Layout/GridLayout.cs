@@ -867,7 +867,7 @@ internal static class GridLayout
 
         private bool ContentBased(Item item, int index)
         {
-            if (item.Box.IsScrollContainer)
+            if (item.Box.IsScrollContainer || ReplacedLayout.Scrolls(item.Box.Replaced))
                 return false;
             Axis axis = _axes[index];
             context.Step(item.Span[index]);
@@ -901,7 +901,7 @@ internal static class GridLayout
         private float MinimumHeight(Item item, float outer)
         {
             LayoutBox child = item.Box;
-            if (child.IsAnonymous || child.Replaced != ReplacedKind.None)
+            if (child.IsAnonymous || (child.Replaced != ReplacedKind.None && !ReplacedLayout.Scrolls(child.Replaced)))
                 return outer;
             ComputedStyle style = child.Style;
             if (style.Get(BoxStyles.Height) is CssNumeric { HasPercent: false })

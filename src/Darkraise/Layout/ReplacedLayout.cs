@@ -208,6 +208,9 @@ internal static class ReplacedLayout
             ? box.Replaced is not (ReplacedKind.CheckBox or ReplacedKind.Radio)
             : IsMedia(box.Replaced) && box.Style.HasPercent(BoxStyles.MaxWidth);
 
+    // The fields that scroll their content, whose automatic minimum size in a grid is zero as any scroll container's is.
+    internal static bool Scrolls(ReplacedKind kind) => kind is ReplacedKind.TextArea or ReplacedKind.ListBox;
+
     // Whether a flex item's automatic minimum size is zero, as Chrome has it: a text area, a list box, a bar, audio
     // controls and an svg, which have no content size of their own there, and a field with a percentage width.
     internal static bool HasNoAutomaticMinimum(LayoutBox box) =>
