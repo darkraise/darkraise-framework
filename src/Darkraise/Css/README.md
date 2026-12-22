@@ -102,7 +102,9 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
 - Untrusted input is bounded: `:is()`, `:where()`, `:not()`, `:has()` and `of` lists nest 32 deep, and one complex
   selector holds at most 512 simple selectors, counted through its lists and `&`; past either it is invalid (a
   forgiving list drops the item). Descendant and sibling walks stop as soon as no candidate further up can match, and
-  `:nth-*()` positions are counted once per parent for a whole query or restyle.
+  `:nth-*()` positions are counted once per parent for a whole query or restyle. A caller that bounds its queries, as
+  the page does for its scripts, passes an `ISelectorMeter` in the `SelectorContext`: every node walked, every 256
+  characters of an attribute read and what a query keeps are counted through it, and it may throw to end the match.
 
 ## Cascade
 

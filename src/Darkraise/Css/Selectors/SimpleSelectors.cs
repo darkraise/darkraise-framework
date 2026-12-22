@@ -64,7 +64,7 @@ internal sealed class IdSelector(string id) : SimpleSelector
     internal override CssSpecificity Specificity => new(1, 0, 0);
 
     internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor) =>
-        element.GetAttributeValue("id") == Id;
+        element.GetAttributeValue("id") is { } id && context.Read(id) == Id;
 
     internal override void Write(StringBuilder builder) => CssSerializer.WriteIdentifier(builder.Append('#'), Id);
 }
@@ -74,7 +74,7 @@ internal sealed class ClassSelector(string name) : SimpleSelector
     internal string Name { get; } = name;
 
     internal override bool Matches(HtmlElement element, SelectorContext context, HtmlElement? anchor) =>
-        element.GetAttributeValue("class") is { } classes && ContainsWord(classes, Name);
+        element.GetAttributeValue("class") is { } classes && ContainsWord(context.Read(classes), Name);
 
     internal override void Write(StringBuilder builder) => CssSerializer.WriteIdentifier(builder.Append('.'), Name);
 
@@ -182,6 +182,7 @@ internal sealed class AttributeSelector(
     {
         if (element.GetAttributeValue(name) is not { } actual)
             return false;
+        context.Read(actual);
         return op switch
         {
             AttributeOperator.Exists => true,
@@ -194,8 +195,26 @@ internal sealed class AttributeSelector(
                     && actual.AsSpan(0, value.Length).Equals(value, _comparison),
             AttributeOperator.Prefix => value.Length > 0 && actual.StartsWith(value, _comparison),
             AttributeOperator.Suffix => value.Length > 0 && actual.EndsWith(value, _comparison),
-            _ => value.Length > 0 && actual.Contains(value, _comparison),
+            _ => value.Length > 0 && Contains(actual, context.Meter),
         };
+    }
+
+    // .NET's search may compare the whole value at every position, so a counted one goes a stretch of positions at a time.
+    private bool Contains(string text, ISelectorMeter? meter)
+    {
+        if (meter is null)
+            return text.Contains(value, _comparison);
+        const int Compared = 1 << 20;
+        int positions = text.Length - value.Length + 1;
+        int stretch = Math.Max(1, Compared / value.Length);
+        for (int from = 0; from < positions; from += stretch)
+        {
+            int count = Math.Min(stretch, positions - from);
+            meter.Step((int)((long)count * value.Length >> 8));
+            if (text.AsSpan(from, count + value.Length - 1).Contains(value, _comparison))
+                return true;
+        }
+        return false;
     }
 
     internal override void Write(StringBuilder builder)
@@ -270,21 +289,21 @@ internal sealed class PseudoClassSelector(PseudoClass kind, string name) : Simpl
             PseudoClass.FocusVisible => context.FocusVisible && element == context.Focused,
             PseudoClass.FocusWithin => IsInclusiveAncestor(element, context.Focused),
             PseudoClass.Checked => FormStates.IsChecked(element, context),
-            PseudoClass.Disabled => FormStates.IsDisabled(element),
-            PseudoClass.Enabled => FormStates.CanBeDisabled(element) && !FormStates.IsDisabled(element),
+            PseudoClass.Disabled => FormStates.IsDisabled(element, context.Meter),
+            PseudoClass.Enabled => FormStates.CanBeDisabled(element) && !FormStates.IsDisabled(element, context.Meter),
             PseudoClass.Link or PseudoClass.AnyLink => element.LocalName is "a" or "area" && element.HasAttribute("href"),
             PseudoClass.Visited => false,
             PseudoClass.Target => element == context.Target,
             PseudoClass.Root => element.ParentNode is HtmlDocument,
             PseudoClass.Scope => IsScope(element, context),
-            PseudoClass.Empty => IsEmpty(element),
+            PseudoClass.Empty => IsEmpty(element, context.Meter),
             PseudoClass.Defined => !element.LocalName.Contains('-'),
-            PseudoClass.FirstChild => element.PreviousElementSibling is null,
-            PseudoClass.LastChild => element.NextElementSibling is null,
-            PseudoClass.OnlyChild => element.PreviousElementSibling is null && element.NextElementSibling is null,
-            PseudoClass.FirstOfType => !HasSiblingOfType(element, forward: false),
-            PseudoClass.LastOfType => !HasSiblingOfType(element, forward: true),
-            _ => !HasSiblingOfType(element, forward: false) && !HasSiblingOfType(element, forward: true),
+            PseudoClass.FirstChild => context.PreviousOf(element) is null,
+            PseudoClass.LastChild => context.NextOf(element) is null,
+            PseudoClass.OnlyChild => context.PreviousOf(element) is null && context.NextOf(element) is null,
+            PseudoClass.FirstOfType => !HasSiblingOfType(element, context, forward: false),
+            PseudoClass.LastOfType => !HasSiblingOfType(element, context, forward: true),
+            _ => !HasSiblingOfType(element, context, forward: false) && !HasSiblingOfType(element, context, forward: true),
         };
 
     internal override void Write(StringBuilder builder) => builder.Append(':').Append(name);
@@ -300,20 +319,23 @@ internal sealed class PseudoClassSelector(PseudoClass kind, string name) : Simpl
         return false;
     }
 
-    private static bool IsEmpty(HtmlElement element)
+    private static bool IsEmpty(HtmlElement element, ISelectorMeter? meter)
     {
         for (HtmlNode? child = element.FirstChild; child is not null; child = child.NextSibling)
+        {
+            meter?.Step(1);
             if (child is HtmlElement || child is HtmlTextNode { NodeValue.Length: > 0 })
                 return false;
+        }
         return true;
     }
 
-    private static bool HasSiblingOfType(HtmlElement element, bool forward)
+    private static bool HasSiblingOfType(HtmlElement element, SelectorContext context, bool forward)
     {
         for (
-            HtmlElement? sibling = forward ? element.NextElementSibling : element.PreviousElementSibling;
+            HtmlElement? sibling = forward ? context.NextOf(element) : context.PreviousOf(element);
             sibling is not null;
-            sibling = forward ? sibling.NextElementSibling : sibling.PreviousElementSibling
+            sibling = forward ? context.NextOf(sibling) : context.PreviousOf(sibling)
         )
             if (sibling.LocalName == element.LocalName)
                 return true;
@@ -344,7 +366,7 @@ internal sealed class NthSelector(NthKind kind, int a, int b, ComplexSelector[]?
             return false;
         SiblingIndexes siblings = context.Siblings ?? new SiblingIndexes();
         int index = of is null
-            ? siblings.IndexOf(element, kind)
+            ? siblings.IndexOf(element, kind, context)
             : siblings.IndexOf(element, fromEnd: kind == NthKind.LastChild, of, context, anchor);
         return IsNth(a, b, index);
     }

@@ -36,6 +36,9 @@ public sealed partial class WebPage : IDisposable
     private bool _layoutDirty;
     private bool _paintDirty;
     private TimeSpan? _layoutStopped;
+
+    // The layout that took too long, forced by a script, is still to be painted.
+    private bool _stoppedUnpainted;
     private DisplayColor _selectionColor;
     private float _scrollX;
     private float _scrollY;
@@ -149,12 +152,18 @@ public sealed partial class WebPage : IDisposable
     public DisplayList? Update()
     {
         CheckAccess();
-        if (_current is not { } page || _layoutStopped is not null)
+        if (_current is not { } page)
             return null;
-        page.Scripting?.Dom.RunDue();
-        if (!ReferenceEquals(_current, page) || _layoutStopped is not null)
+        if (_layoutStopped is null)
+        {
+            page.Scripting?.Dom.RunDue();
+            if (!ReferenceEquals(_current, page))
+                return null;
+            LayOut(page);
+        }
+        else if (!_stoppedUnpainted)
             return null;
-        LayOut(page);
+        _stoppedUnpainted = false;
         if (ApplyPendingScroll())
             _paintDirty = true;
         if (page.Images.Advance())
@@ -270,6 +279,7 @@ public sealed partial class WebPage : IDisposable
         _layout = null;
         _frame = null;
         _layoutStopped = null;
+        _stoppedUnpainted = false;
         _scrollX = _scrollY = 0;
         ClearInteraction();
     }
@@ -426,6 +436,7 @@ public sealed partial class WebPage : IDisposable
         _layout = null;
         _frame = null;
         _layoutStopped = null;
+        _stoppedUnpainted = false;
         _scrollX = _scrollY = 0;
         ResetInteraction(load);
         _layoutDirty = true;
@@ -501,8 +512,8 @@ public sealed partial class WebPage : IDisposable
         foreach (Located item in located.OrderBy(item => item.At.Line).ThenBy(item => item.At.Column))
             log.Add(item.Severity, item.Kind, item.Message, page.LocationOf(item.At), item.Count);
         // What the scripts ran into, in the order it happened.
-        foreach ((PageIssueKind kind, string message, string? location) in page.Runtime)
-            log.Add(PageIssueSeverity.NotShown, kind, message, location);
+        foreach ((PageIssueKind kind, string message, string? location, int count) in page.Runtime.Items)
+            log.Add(PageIssueSeverity.NotShown, kind, message, location, count);
         foreach ((CssIssue issue, PageIssueKind kind, string message) in styles)
         {
             PageIssueSeverity severity =
@@ -625,7 +636,7 @@ public sealed partial class WebPage : IDisposable
         internal PageScripting? Scripting { get; set; }
 
         // What the scripts ran into: errors, limits, code that does not run.
-        internal List<(PageIssueKind Kind, string Message, string? Location)> Runtime { get; } = [];
+        internal RuntimeIssues Runtime { get; } = new();
 
         internal Dictionary<SheetKey, SheetResult> Sheets { get; } = [];
 

@@ -3,7 +3,7 @@ namespace Darkraise.Web;
 /// <summary>
 /// A host for tests: the thread that creates it is the owner thread, posts and background work wait in one queue until
 /// <see cref="RunUntilIdle"/> runs them on that thread in order, and the clock moves only through
-/// <see cref="Advance"/>. A test never awaits a page call; it runs the host and then looks at the task:
+/// <see cref="Advance"/> and <see cref="AdvancePerCheck"/>. A test never awaits a page call; it runs the host and then looks at the task:
 /// <c>var load = page.LoadAsync(path); host.RunUntilIdle(); Assert.True(load.IsCompletedSuccessfully);</c>.
 /// </summary>
 public sealed class ManualWebHost : IWebHost
@@ -13,7 +13,13 @@ public sealed class ManualWebHost : IWebHost
     private TimeSpan _now;
 
     /// <inheritdoc/>
-    public TimeSpan Now => _now;
+    public TimeSpan Now => _now += AdvancePerCheck;
+
+    /// <summary>
+    /// Gets or sets how far each reading of <see cref="Now"/> moves the clock, zero by default: a script's deadline then
+    /// falls after a fixed number of checks, however fast the machine.
+    /// </summary>
+    public TimeSpan AdvancePerCheck { get; set; }
 
     /// <summary>Gets the number of posts and background work items waiting to run.</summary>
     public int PendingCount

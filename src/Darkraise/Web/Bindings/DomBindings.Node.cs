@@ -1,4 +1,5 @@
 using Darkraise.Css;
+using Darkraise.Css.Selectors;
 using Darkraise.Scripting;
 using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
@@ -47,6 +48,7 @@ internal sealed partial class DomBindings
         }
         else
             capture = Operations.ToBoolean(options);
+        Heap.Step(listeners.Items.Count);
         int at = listeners.Items.FindIndex(l => l.Type == type && ReferenceEquals(l.Callback, callback) && l.Capture == capture);
         if (add && at < 0)
         {
@@ -104,8 +106,11 @@ internal sealed partial class DomBindings
                 if ((Argument(arguments, 0).ObjectOrNull as DomNode)?.Node is not { } other)
                     return false;
                 for (HtmlNode? n = other; n is not null; n = n.ParentNode)
+                {
+                    Heap.Step();
                     if (ReferenceEquals(n, node))
                         return true;
+                }
                 return false;
             }
         );
@@ -203,9 +208,24 @@ internal sealed partial class DomBindings
     {
         HtmlNode root = node;
         while (root.ParentNode is { } parent)
+        {
+            Heap.Step();
             root = parent;
+        }
         return root;
     }
+
+    // The nodes under one, in document order, each a step of the task.
+    private static IEnumerable<HtmlNode> Walk(HtmlNode root)
+    {
+        foreach (HtmlNode node in root.Descendants())
+        {
+            Heap.Step();
+            yield return node;
+        }
+    }
+
+    private static IEnumerable<HtmlElement> Elements(HtmlNode root) => Walk(root).OfType<HtmlElement>();
 
     private static string? NullableText(Realm realm, JsValue value) => value.IsNull ? "" : Text(realm, value);
 
@@ -219,9 +239,8 @@ internal sealed partial class DomBindings
                 return node.NodeValue!;
         }
         var text = new System.Text.StringBuilder();
-        foreach (HtmlNode descendant in node.Descendants())
+        foreach (HtmlNode descendant in Walk(node))
         {
-            Heap.Step();
             if (descendant is HtmlTextNode part)
             {
                 Heap.Allocate(2L * part.Text.Length);
@@ -271,11 +290,8 @@ internal sealed partial class DomBindings
     private static long SubtreeSize(HtmlNode node)
     {
         long bytes = SizeOf(node);
-        foreach (HtmlNode descendant in node.Descendants())
-        {
-            Heap.Step();
+        foreach (HtmlNode descendant in Walk(node))
             bytes += SizeOf(descendant);
-        }
         return bytes;
     }
 
@@ -303,8 +319,11 @@ internal sealed partial class DomBindings
         if (parent is not (HtmlDocument or HtmlDocumentFragment or HtmlElement))
             throw Error("HierarchyRequestError", method, type, "This node type does not support this method.");
         for (HtmlNode? n = parent; n is not null; n = n.ParentNode)
+        {
+            Heap.Step();
             if (ReferenceEquals(n, node))
                 throw Error("HierarchyRequestError", method, type, "The new child element contains the parent.");
+        }
         if (child is not null && !ReferenceEquals(child.ParentNode, parent))
             throw Error(
                 "NotFoundError",
@@ -326,8 +345,11 @@ internal sealed partial class DomBindings
                 type,
                 $"Nodes of type '{NodeName(node)}' may not be inserted inside nodes of type '{NodeName(parent)}'."
             );
+        if (node is HtmlDocumentFragment)
+            Heap.Step(node.ChildCount);
         if (parent is not HtmlDocument document)
             return;
+        Heap.Step(document.ChildCount);
         int elements = node switch
         {
             HtmlElement => 1,
@@ -374,31 +396,37 @@ internal sealed partial class DomBindings
         Getter(
             p,
             "data",
-            static (_, self, _) => This(self).Node.NodeValue!,
+            static (_, self, _) => CharacterDataThis(self).NodeValue!,
             static (realm, self, arguments) =>
             {
-                This(self).Node.NodeValue = NullableText(realm, Argument(arguments, 0));
+                CharacterDataThis(self).NodeValue = NullableText(realm, Argument(arguments, 0));
                 return JsValue.Undefined;
             }
         );
-        Getter(p, "length", static (_, self, _) => This(self).Node.NodeValue!.Length);
-        Getter(p, "previousElementSibling", static (realm, self, _) => Of(realm).Wrap(PreviousElement(This(self).Node)));
-        Getter(p, "nextElementSibling", static (realm, self, _) => Of(realm).Wrap(NextElement(This(self).Node)));
+        Getter(p, "length", static (_, self, _) => CharacterDataThis(self).NodeValue!.Length);
+        Getter(p, "previousElementSibling", static (realm, self, _) => Of(realm).Wrap(PreviousElement(CharacterDataThis(self))));
+        Getter(p, "nextElementSibling", static (realm, self, _) => Of(realm).Wrap(NextElement(CharacterDataThis(self))));
     }
 
     private static HtmlElement? PreviousElement(HtmlNode node)
     {
         for (HtmlNode? n = node.PreviousSibling; n is not null; n = n.PreviousSibling)
+        {
+            Heap.Step();
             if (n is HtmlElement element)
                 return element;
+        }
         return null;
     }
 
     private static HtmlElement? NextElement(HtmlNode node)
     {
         for (HtmlNode? n = node.NextSibling; n is not null; n = n.NextSibling)
+        {
+            Heap.Step();
             if (n is HtmlElement element)
                 return element;
+        }
         return null;
     }
 
@@ -410,17 +438,26 @@ internal sealed partial class DomBindings
             ReferenceEquals(p, DocumentPrototype) ? "Document"
             : ReferenceEquals(p, FragmentPrototype) ? "DocumentFragment"
             : "Element";
-        Getter(p, "children", static (realm, self, _) => Of(realm).ChildrenOf(This(self)));
-        Getter(p, "firstElementChild", static (realm, self, _) => Of(realm).Wrap(FirstElement(This(self).Node)));
-        Getter(p, "lastElementChild", static (realm, self, _) => Of(realm).Wrap(LastElement(This(self).Node)));
-        Getter(p, "childElementCount", static (_, self, _) => This(self).Node.ChildNodes.Count(c => c is HtmlElement));
+        Getter(p, "children", static (realm, self, _) => Of(realm).ChildrenOf(ParentThis(self)));
+        Getter(p, "firstElementChild", static (realm, self, _) => Of(realm).Wrap(FirstElement(ParentThis(self).Node)));
+        Getter(p, "lastElementChild", static (realm, self, _) => Of(realm).Wrap(LastElement(ParentThis(self).Node)));
+        Getter(
+            p,
+            "childElementCount",
+            static (_, self, _) =>
+            {
+                HtmlNode node = ParentThis(self).Node;
+                Heap.Step(node.ChildCount);
+                return node.ChildNodes.Count(c => c is HtmlElement);
+            }
+        );
         Method(
             p,
             "append",
             0,
             (realm, self, arguments) =>
             {
-                HtmlNode parent = This(self).Node;
+                HtmlNode parent = ParentThis(self).Node;
                 DomBindings dom = Of(realm);
                 dom.Insert(parent, dom.NodeOf(arguments, null), null, "append", type);
                 return JsValue.Undefined;
@@ -432,7 +469,7 @@ internal sealed partial class DomBindings
             0,
             (realm, self, arguments) =>
             {
-                HtmlNode parent = This(self).Node;
+                HtmlNode parent = ParentThis(self).Node;
                 DomBindings dom = Of(realm);
                 dom.Insert(parent, dom.NodeOf(arguments, null), parent.FirstChild, "prepend", type);
                 return JsValue.Undefined;
@@ -444,7 +481,7 @@ internal sealed partial class DomBindings
             0,
             (realm, self, arguments) =>
             {
-                HtmlNode parent = This(self).Node;
+                HtmlNode parent = ParentThis(self).Node;
                 DomBindings dom = Of(realm);
                 HtmlNode node = dom.NodeOf(arguments, null);
                 dom.CheckInsertion(parent, node, null, "replaceChildren", type);
@@ -452,23 +489,29 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
-        Method(p, "querySelector", 1, (realm, self, arguments) => Of(realm).QueryOne(This(self).Node, arguments, type));
-        Method(p, "querySelectorAll", 1, (realm, self, arguments) => Of(realm).QueryAll(This(self).Node, arguments, type));
+        Method(p, "querySelector", 1, (realm, self, arguments) => Of(realm).QueryOne(ParentThis(self).Node, arguments, type));
+        Method(p, "querySelectorAll", 1, (realm, self, arguments) => Of(realm).QueryAll(ParentThis(self).Node, arguments, type));
     }
 
     private static HtmlElement? FirstElement(HtmlNode node)
     {
         for (HtmlNode? n = node.FirstChild; n is not null; n = n.NextSibling)
+        {
+            Heap.Step();
             if (n is HtmlElement element)
                 return element;
+        }
         return null;
     }
 
     private static HtmlElement? LastElement(HtmlNode node)
     {
         for (HtmlNode? n = node.LastChild; n is not null; n = n.PreviousSibling)
+        {
+            Heap.Step();
             if (n is HtmlElement element)
                 return element;
+        }
         return null;
     }
 
@@ -504,12 +547,10 @@ internal sealed partial class DomBindings
     {
         RequireArguments(arguments, 1, "querySelector", type);
         CssSelector selector = Selector(Text(Realm, arguments[0]), "querySelector", type);
-        foreach (HtmlElement element in root.DescendantElements())
-        {
-            Heap.Step();
-            if (Matches(selector, element, root))
+        SelectorContext context = QueryContext(root);
+        foreach (HtmlElement element in Elements(root))
+            if (selector.Matches(element, context))
                 return Wrap(element);
-        }
         return JsValue.Null;
     }
 
@@ -518,22 +559,40 @@ internal sealed partial class DomBindings
         RequireArguments(arguments, 1, "querySelectorAll", type);
         CssSelector selector = Selector(Text(Realm, arguments[0]), "querySelectorAll", type);
         var found = new List<HtmlNode>();
-        foreach (HtmlElement element in root.DescendantElements())
-        {
-            Heap.Step();
-            if (Matches(selector, element, root))
+        SelectorContext context = QueryContext(root);
+        foreach (HtmlElement element in Elements(root))
+            if (selector.Matches(element, context))
                 found.Add(element);
-        }
         return DomList.Static(NodeListPrototype, this, found).AsValue();
     }
 
-    private static bool Matches(CssSelector selector, HtmlElement element, HtmlNode root) =>
-        selector.Matches(element, Darkraise.Css.Selectors.SelectorContext.None.WithScope(root as HtmlElement));
+    // One query's context: its elements share the sibling positions counted, and its walks count against the task.
+    private static SelectorContext QueryContext(HtmlNode root) =>
+        new() { Scope = root as HtmlElement, Meter = TaskMeter.Instance };
 
-    private CssSelector Selector(string text, string method, string type) =>
-        CssSelector.TryParse(text, out CssSelector? selector)
+    private sealed class TaskMeter : ISelectorMeter
+    {
+        public static readonly TaskMeter Instance = new();
+
+        public void Step(int count) => Heap.Step(count);
+
+        public void Allocate(long bytes) => Heap.Allocate(bytes);
+    }
+
+    private CssSelector Selector(string text, string method, string type)
+    {
+        ChargeCss(text);
+        return CssSelector.TryParse(text, out CssSelector? selector)
             ? selector
             : throw Error("SyntaxError", method, type, $"'{text}' is not a valid selector.");
+    }
+
+    // CSS text about to be parsed: a token for each character at worst.
+    private static void ChargeCss(string text)
+    {
+        Heap.Allocate(64L * text.Length);
+        Heap.Step(text.Length / 16);
+    }
 
     // ChildNode: Element, CharacterData and DocumentType.
 
@@ -549,14 +608,14 @@ internal sealed partial class DomBindings
             0,
             static (_, self, _) =>
             {
-                HtmlNode node = This(self).Node;
+                HtmlNode node = ChildThis(self).Node;
                 node.ParentNode?.RemoveChild(node);
                 return JsValue.Undefined;
             }
         );
-        Method(p, "before", 0, (realm, self, arguments) => Of(realm).Before(This(self).Node, arguments, type));
-        Method(p, "after", 0, (realm, self, arguments) => Of(realm).After(This(self).Node, arguments, type));
-        Method(p, "replaceWith", 0, (realm, self, arguments) => Of(realm).ReplaceWith(This(self).Node, arguments, type));
+        Method(p, "before", 0, (realm, self, arguments) => Of(realm).Before(ChildThis(self).Node, arguments, type));
+        Method(p, "after", 0, (realm, self, arguments) => Of(realm).After(ChildThis(self).Node, arguments, type));
+        Method(p, "replaceWith", 0, (realm, self, arguments) => Of(realm).ReplaceWith(ChildThis(self).Node, arguments, type));
     }
 
     private JsValue Before(HtmlNode node, ReadOnlySpan<JsValue> arguments, string type)
@@ -619,7 +678,7 @@ internal sealed partial class DomBindings
                 HtmlElement element = ElementThis(self);
                 RequireArguments(arguments, 1, "matches", "Element");
                 DomBindings dom = Of(realm);
-                return dom.Selector(Text(realm, arguments[0]), "matches", "Element").Matches(element);
+                return dom.Selector(Text(realm, arguments[0]), "matches", "Element").Matches(element, QueryContext(element));
             }
         );
         Method(
@@ -632,10 +691,11 @@ internal sealed partial class DomBindings
                 RequireArguments(arguments, 1, "closest", "Element");
                 DomBindings dom = Of(realm);
                 CssSelector selector = dom.Selector(Text(realm, arguments[0]), "closest", "Element");
+                SelectorContext context = QueryContext(element);
                 for (HtmlElement? candidate = element; candidate is not null; candidate = candidate.ParentElement)
                 {
                     Heap.Step();
-                    if (Matches(selector, candidate, element))
+                    if (selector.Matches(candidate, context))
                         return dom.Wrap(candidate);
                 }
                 return JsValue.Null;
@@ -666,23 +726,37 @@ internal sealed partial class DomBindings
     private JsValue ByClassName(HtmlNode root, ReadOnlySpan<JsValue> arguments, string type)
     {
         RequireArguments(arguments, 1, "getElementsByClassName", type);
-        string[] names = Text(Realm, arguments[0]).Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries);
+        string[] names = Words(Text(Realm, arguments[0]));
         return DomList
-            .Live(CollectionPrototype, this, root, r => names.Length == 0 ? [] : Collect(r, e => names.All(e.ClassList.Contains)))
+            .Live(CollectionPrototype, this, root, r => names.Length == 0 ? [] : Collect(r, e => HasClasses(e, names)))
             .AsValue();
     }
 
-    private static List<HtmlNode> Collect(HtmlNode root, Func<HtmlElement, bool> match)
+    private static readonly char[] AsciiWhitespace = [' ', '\t', '\n', '\f', '\r'];
+
+    // The words of a text, whitespace between them: one for every two characters at worst.
+    private static string[] Words(string text)
     {
-        var found = new List<HtmlNode>();
-        foreach (HtmlElement element in root.DescendantElements())
-        {
-            Heap.Step();
-            if (match(element))
-                found.Add(element);
-        }
-        return found;
+        Heap.Allocate(16L * text.Length);
+        Heap.StepText(text.Length);
+        return text.Split(AsciiWhitespace, StringSplitOptions.RemoveEmptyEntries);
     }
+
+    private static bool HasClasses(HtmlElement element, string[] names)
+    {
+        if (element.GetAttributeValue("class") is not { } classes)
+            return false;
+        foreach (string name in names)
+        {
+            Heap.Step(1 + (classes.Length >> 8));
+            if (!ClassSelector.ContainsWord(classes, name))
+                return false;
+        }
+        return true;
+    }
+
+    private static List<HtmlNode> Collect(HtmlNode root, Func<HtmlElement, bool> match) =>
+        [.. Elements(root).Where(match)];
 
     private JsValue ChildNodesOf(DomNode wrapper) =>
         (wrapper.ChildNodes ??= DomList.Live(NodeListPrototype, this, wrapper.Node, ChildList)).AsValue();
@@ -693,7 +767,7 @@ internal sealed partial class DomBindings
                 CollectionPrototype,
                 this,
                 wrapper.Node,
-                static root => [.. root.ChildNodes.Where(c => c is HtmlElement)]
+                static root => ChildList(root).FindAll(c => c is HtmlElement)
             )
         ).AsValue();
 
@@ -732,7 +806,9 @@ internal sealed partial class DomBindings
             static (realm, self, arguments) =>
             {
                 string name = Text(realm, Argument(arguments, 0));
-                foreach (HtmlNode node in ListThis(self).Items)
+                List<HtmlNode> items = ListThis(self).Items;
+                Heap.Step(items.Count);
+                foreach (HtmlNode node in items)
                     if (node is HtmlElement element && (element.Id == name || element.GetAttributeValue("name") == name))
                         return Of(realm).Wrap(element);
                 return JsValue.Null;

@@ -31,6 +31,9 @@ internal sealed class SelectorContext
     // Kept while the document and the states above stay as they are; whoever changes them clears it.
     internal SiblingIndexes? Siblings { get; private init; } = new();
 
+    // What bounds the matches made with this context, or null: the cascade's work is bounded by its document's.
+    internal ISelectorMeter? Meter { get; init; }
+
     internal SelectorContext WithScope(HtmlElement? scope) =>
         new()
         {
@@ -41,5 +44,55 @@ internal sealed class SelectorContext
             FocusVisible = FocusVisible,
             Target = Target,
             IsChecked = IsChecked,
+            Meter = Meter,
         };
+
+    // The walks of a match, each node passed counted: a long run of text lies between two elements as well.
+
+    internal HtmlElement? PreviousOf(HtmlElement element)
+    {
+        if (Meter is not { } meter)
+            return element.PreviousElementSibling;
+        for (HtmlNode? node = element.PreviousSibling; node is not null; node = node.PreviousSibling)
+        {
+            meter.Step(1);
+            if (node is HtmlElement previous)
+                return previous;
+        }
+        return null;
+    }
+
+    internal HtmlElement? NextOf(HtmlElement element)
+    {
+        if (Meter is not { } meter)
+            return element.NextElementSibling;
+        for (HtmlNode? node = element.NextSibling; node is not null; node = node.NextSibling)
+        {
+            meter.Step(1);
+            if (node is HtmlElement next)
+                return next;
+        }
+        return null;
+    }
+
+    internal IEnumerable<HtmlElement> DescendantsOf(HtmlElement element) =>
+        Meter is null ? element.DescendantElements() : Counted(element, Meter);
+
+    private static IEnumerable<HtmlElement> Counted(HtmlElement root, ISelectorMeter meter)
+    {
+        foreach (HtmlNode node in root.Descendants())
+        {
+            meter.Step(1);
+            if (node is HtmlElement element)
+                yield return element;
+        }
+    }
+
+    // An attribute's text, about to be read once.
+    internal string Read(string text)
+    {
+        if (text.Length >= 256)
+            Meter?.Step(text.Length >> 8);
+        return text;
+    }
 }

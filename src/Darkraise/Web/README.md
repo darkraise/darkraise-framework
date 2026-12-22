@@ -17,12 +17,13 @@ completes its task with a `WebLoadResult` (loaded, or why the page file was not:
 load cancels an earlier one; until it completes, the page shown so far stays. `Update()` restyles, lays out and
 paints what changed and returns the new `DisplayList`, or null; `ScrollBy` scrolls the page, `ScrollTo` puts the page
 or a scroll container at an offset, and `HitTest` finds the element at a point. `Title` is the document's title, and
-`Images.IsDecoding` says whether an image is still being decoded, which a host capturing the page waits out. A layout pass longer than `WebLimits.LayoutTimeout` (2 s) is shown and the page stops updating.
+`Images.IsDecoding` says whether an image is still being decoded, which a host capturing the page waits out. A layout
+pass longer than `WebLimits.LayoutTimeout` (2 s), a script's own included, is shown and the page stops updating.
 `Unload()` takes the page away again. `Dispose()` cancels the page's reads and drops every post that arrives later.
 
 `ManualWebHost` is the host for tests: its thread is the owner thread, posts and background work wait in one queue
-until `RunUntilIdle()` runs them there in order, and its clock moves only through `Advance`. A test never awaits a
-page call:
+until `RunUntilIdle()` runs them there in order, and its clock moves only through `Advance` and, for a test of
+deadlines, by `AdvancePerCheck` at each reading. A test never awaits a page call:
 
 ```csharp
 var host = new ManualWebHost();
@@ -124,7 +125,10 @@ creation, navigation, insertion and removal, `textContent`, clones, live `childN
 `getElementsBy*`, static `querySelectorAll`, the viewport, scrolling, `matchMedia`, `performance.now`, `location` (read
 only), timers, animation frames and `queueMicrotask`. `addEventListener` keeps its listeners; none is dispatched yet.
 Nodes a script makes are counted against the task's allocation cap, and a document's nodes are measured with the live
-heap wherever a script holds one of them.
+heap wherever a script holds one of them. A member that walks nodes counts each as a step of its task, selector queries
+through the matcher's meter, so a walk over a large document reads the clock as a script's own loop does; a layout a
+script forces is followed by the deadline check. A new member keeps to this: `Walk` and `Elements` for a subtree,
+`Heap.Step` in a loop over siblings, ancestors or a list, `ChargeCss` before CSS text is parsed.
 
 Timers and animation frames run in `Update()`, against `IWebHost.Now`: the timers due by then in order of due time and
 of scheduling, then the animation frames asked for so far, each a task with its microtask checkpoint. What they schedule
@@ -141,6 +145,6 @@ blocked network references, missing or refused files, scripts and event handler 
 (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: transitions, `will-change`, vendor-prefixed duplicates,
 `@page`, `@media print`. `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
 `Limit`) and message; the ignored properties are `CssProperties.Ignored`. Items of the document's own elements come
-first in document order, then what the scripts ran into in the order it happened, then the style sheets', then
-layout's. `@font-face` files are not loaded: a network one is
+first in document order, then what the scripts ran into in the order it happened (each name and message cut to 500
+characters, the first 256 different ones kept and the rest counted together), then the style sheets', then layout's. `@font-face` files are not loaded: a network one is
 reported blocked, a local one not supported, and the text falls back to the measurer's fonts.

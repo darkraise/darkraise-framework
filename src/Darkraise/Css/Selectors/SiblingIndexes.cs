@@ -9,6 +9,9 @@ namespace Darkraise.Css.Selectors;
 /// </summary>
 internal sealed class SiblingIndexes
 {
+    // What a place of a family takes, about.
+    private const int PlaceBytes = 64;
+
     // Past this many places kept for `of` lists they are dropped and counted again.
     private const int MaxCursors = 65_536;
 
@@ -22,11 +25,11 @@ internal sealed class SiblingIndexes
     }
 
     /// <summary>The element's 1-based index among the siblings the kind counts, from the end for the last kinds.</summary>
-    internal int IndexOf(HtmlElement element, NthKind kind)
+    internal int IndexOf(HtmlElement element, NthKind kind, SelectorContext context)
     {
         if (element.ParentNode is not { } parent)
             return 1;
-        Family family = FamilyOf(parent);
+        Family family = FamilyOf(parent, context.Meter);
         (int child, int ofType) = family.Places[element];
         return kind switch
         {
@@ -42,8 +45,12 @@ internal sealed class SiblingIndexes
     {
         if (element.ParentNode is not { } parent)
             return 1;
-        Family family = FamilyOf(parent);
-        int Counts(HtmlElement sibling) => SelectorMatcher.MatchesAny(of, sibling, context, anchor) ? 1 : 0;
+        Family family = FamilyOf(parent, context.Meter);
+        int Counts(HtmlElement sibling)
+        {
+            context.Meter?.Step(1);
+            return SelectorMatcher.MatchesAny(of, sibling, context, anchor) ? 1 : 0;
+        }
 
         if (!_cursors.TryGetValue((parent, of), out Cursor? cursor))
         {
@@ -55,38 +62,40 @@ internal sealed class SiblingIndexes
         int from = family.Places[cursor.At].Child;
         int to = family.Places[element].Child;
         for (; from < to; from++)
-            cursor.Index += Counts(cursor.At = cursor.At.NextElementSibling!);
+            cursor.Index += Counts(cursor.At = context.NextOf(cursor.At)!);
         for (; from > to; from--)
         {
             cursor.Index -= Counts(cursor.At);
-            cursor.At = cursor.At.PreviousElementSibling!;
+            cursor.At = context.PreviousOf(cursor.At)!;
         }
         if (!fromEnd)
             return cursor.Index;
         if (cursor.Total < 0)
         {
             cursor.Total = cursor.Index;
-            for (HtmlElement? next = element.NextElementSibling; next is not null; next = next.NextElementSibling)
+            for (HtmlElement? next = context.NextOf(element); next is not null; next = context.NextOf(next))
                 cursor.Total += Counts(next);
         }
         return cursor.Total - cursor.Index + 1;
     }
 
-    private Family FamilyOf(HtmlNode parent)
+    private Family FamilyOf(HtmlNode parent, ISelectorMeter? meter)
     {
         if (!_families.TryGetValue(parent, out Family? family))
-            _families[parent] = family = new Family(parent);
+            _families[parent] = family = new Family(parent, meter);
         return family;
     }
 
     private sealed class Family
     {
-        internal Family(HtmlNode parent)
+        internal Family(HtmlNode parent, ISelectorMeter? meter)
         {
             for (HtmlNode? node = parent.FirstChild; node is not null; node = node.NextSibling)
             {
+                meter?.Step(1);
                 if (node is not HtmlElement child)
                     continue;
+                meter?.Allocate(PlaceBytes);
                 First ??= child;
                 int ofType = ++CollectionsMarshal.GetValueRefOrAddDefault(Types, child.LocalName, out _);
                 Places.Add(child, (Places.Count + 1, ofType));

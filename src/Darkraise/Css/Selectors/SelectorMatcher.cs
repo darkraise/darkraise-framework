@@ -57,7 +57,7 @@ internal static class SelectorMatcher
         {
             Leave();
         }
-        Remember(selectors, element, result);
+        Remember(selectors, element, context, result);
         return result;
     }
 
@@ -84,10 +84,15 @@ internal static class SelectorMatcher
             known.Clear();
     }
 
-    private static void Remember(ComplexSelector[] list, HtmlElement element, bool result)
+    // What an entry of the memo takes, about.
+    private const int KnownBytes = 48;
+
+    private static void Remember(ComplexSelector[] list, HtmlElement element, SelectorContext context, bool result)
     {
-        if (t_listDepth > 0)
-            (t_known ??= [])[(list, element)] = result;
+        if (t_listDepth == 0)
+            return;
+        context.Meter?.Allocate(KnownBytes);
+        (t_known ??= [])[(list, element)] = result;
     }
 
     private static Result Match(
@@ -98,6 +103,7 @@ internal static class SelectorMatcher
         HtmlElement? anchor
     )
     {
+        context.Meter?.Step(1 + selector.Compounds[index].Length);
         foreach (SimpleSelector simple in selector.Compounds[index])
             if (!simple.Matches(element, context, anchor))
                 return Result.FailsLocally;
@@ -119,14 +125,14 @@ internal static class SelectorMatcher
                     ? Match(selector, index - 1, parent, context, anchor)
                     : Result.FailsCompletely;
             case Combinator.NextSibling:
-                return element.PreviousElementSibling is { } previous
+                return context.PreviousOf(element) is { } previous
                     ? Match(selector, index - 1, previous, context, anchor)
                     : Result.FailsAllSiblings;
             default:
                 for (
-                    HtmlElement? sibling = element.PreviousElementSibling;
+                    HtmlElement? sibling = context.PreviousOf(element);
                     sibling is not null;
-                    sibling = sibling.PreviousElementSibling
+                    sibling = context.PreviousOf(sibling)
                 )
                 {
                     Result result = Match(selector, index - 1, sibling, context, anchor);
@@ -152,7 +158,7 @@ internal static class SelectorMatcher
         {
             Leave();
         }
-        Remember(selectors, anchor, result);
+        Remember(selectors, anchor, context, result);
         return result;
     }
 
@@ -166,18 +172,18 @@ internal static class SelectorMatcher
 
             if (selector.Combinators[0] is Combinator.Descendant or Combinator.Child)
             {
-                foreach (HtmlElement candidate in anchor.DescendantElements())
+                foreach (HtmlElement candidate in context.DescendantsOf(anchor))
                     if (Matches(selector, candidate, context, anchor))
                         return true;
                 continue;
             }
 
-            for (HtmlElement? sibling = anchor.NextElementSibling; sibling is not null; sibling = sibling.NextElementSibling)
+            for (HtmlElement? sibling = context.NextOf(anchor); sibling is not null; sibling = context.NextOf(sibling))
             {
                 if (Matches(selector, sibling, context, anchor))
                     return true;
                 if (reachesDown)
-                    foreach (HtmlElement candidate in sibling.DescendantElements())
+                    foreach (HtmlElement candidate in context.DescendantsOf(sibling))
                         if (Matches(selector, candidate, context, anchor))
                             return true;
                 if (selector.Combinators is [Combinator.NextSibling])

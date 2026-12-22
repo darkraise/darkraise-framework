@@ -20,8 +20,8 @@ internal sealed partial class DomBindings
     {
         JsObject p = DocumentPrototype;
         Getter(p, "documentElement", static (realm, self, _) => Of(realm).Wrap(DocumentThis(self).DocumentElement));
-        Getter(p, "head", static (realm, self, _) => Of(realm).Wrap(DocumentThis(self).Head));
-        Getter(p, "body", static (realm, self, _) => Of(realm).Wrap(DocumentThis(self).Body));
+        Getter(p, "head", static (realm, self, _) => Of(realm).Wrap(HeadOf(DocumentThis(self))));
+        Getter(p, "body", static (realm, self, _) => Of(realm).Wrap(BodyOf(DocumentThis(self))));
         Getter(p, "doctype", static (realm, self, _) => Of(realm).Wrap(DocumentThis(self).DocumentType));
         Getter(p, "title", static (_, self, _) => Title(DocumentThis(self)), SetTitle);
         Getter(p, "readyState", static (realm, self, _) => Of(realm).ReadyState);
@@ -34,7 +34,7 @@ internal sealed partial class DomBindings
             {
                 HtmlDocument document = DocumentThis(self);
                 DomBindings dom = Of(realm);
-                return dom.Wrap(dom.Page.FocusedElement ?? document.Body ?? document.DocumentElement);
+                return dom.Wrap(dom.Page.FocusedElement ?? BodyOf(document) ?? document.DocumentElement);
             }
         );
         Getter(p, "currentScript", static (realm, _, _) => Of(realm).Wrap(Of(realm).CurrentScript));
@@ -56,8 +56,9 @@ internal sealed partial class DomBindings
                 HtmlDocument document = DocumentThis(self);
                 RequireArguments(arguments, 1, "getElementById", "Document");
                 string id = Text(realm, arguments[0]);
-                Heap.Step(document.ChildCount);
-                return id.Length == 0 ? JsValue.Null : Of(realm).Wrap(document.GetElementById(id));
+                return id.Length == 0
+                    ? JsValue.Null
+                    : Of(realm).Wrap(Elements(document).FirstOrDefault(element => element.GetAttributeValue("id") == id));
             }
         );
         Method(
@@ -133,14 +134,35 @@ internal sealed partial class DomBindings
         );
     }
 
+    // The html element's first child of these names: read often, so not looked for in the whole document.
+    private static HtmlElement? HeadOf(HtmlDocument document) => RootChild(document, "head", "head");
+
+    private static HtmlElement? BodyOf(HtmlDocument document) => RootChild(document, "body", "frameset");
+
+    private static HtmlElement? RootChild(HtmlDocument document, string name, string other)
+    {
+        if (document.DocumentElement is not { LocalName: "html" } root)
+            return null;
+        for (HtmlNode? node = root.FirstChild; node is not null; node = node.NextSibling)
+        {
+            Heap.Step();
+            if (node is HtmlElement element && (element.LocalName == name || element.LocalName == other))
+                return element;
+        }
+        return null;
+    }
+
+    private static HtmlElement? TitleOf(HtmlDocument document) =>
+        Elements(document).FirstOrDefault(element => element.LocalName == "title");
+
     // The first title element's text, its ASCII whitespace stripped and collapsed.
     private static string Title(HtmlDocument document)
     {
-        HtmlElement? title = document.DocumentElement?.DescendantElements().FirstOrDefault(e => e.LocalName == "title");
-        if (title is null)
+        if (TitleOf(document) is not { } title)
             return "";
-        string[] words = title.InnerText.Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries);
-        return string.Join(' ', words);
+        string text = string.Join(' ', Words(TextContent(title).ToString()));
+        Heap.Allocate(Heap.StringBytes(text.Length));
+        return text;
     }
 
     private static JsValue SetTitle(Realm realm, JsValue self, ReadOnlySpan<JsValue> arguments)
@@ -148,10 +170,10 @@ internal sealed partial class DomBindings
         HtmlDocument document = DocumentThis(self);
         DomBindings dom = Of(realm);
         string text = Text(realm, Argument(arguments, 0));
-        HtmlElement? title = document.DocumentElement?.DescendantElements().FirstOrDefault(e => e.LocalName == "title");
+        HtmlElement? title = TitleOf(document);
         if (title is null)
         {
-            if (document.Head is not { } head)
+            if (HeadOf(document) is not { } head)
                 return JsValue.Undefined;
             title = document.CreateElement("title");
             Heap.Allocate(SizeOf(title));

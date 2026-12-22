@@ -314,6 +314,21 @@ internal sealed partial class DomBindings
     internal static HtmlElement ElementThis(JsValue self) =>
         (self.ObjectOrNull as DomNode)?.Node as HtmlElement ?? throw JsException.Type("Illegal invocation");
 
+    private static HtmlNode CharacterDataThis(JsValue self) =>
+        (self.ObjectOrNull as DomNode)?.Node is { } node and (HtmlTextNode or HtmlComment)
+            ? node
+            : throw JsException.Type("Illegal invocation");
+
+    private static DomNode ParentThis(JsValue self) =>
+        self.ObjectOrNull is DomNode { Node: HtmlElement or HtmlDocument or HtmlDocumentFragment } node
+            ? node
+            : throw JsException.Type("Illegal invocation");
+
+    private static DomNode ChildThis(JsValue self) =>
+        self.ObjectOrNull is DomNode { Node: HtmlElement or HtmlTextNode or HtmlComment or HtmlDocumentType } node
+            ? node
+            : throw JsException.Type("Illegal invocation");
+
     internal static HtmlNode NodeArgument(ReadOnlySpan<JsValue> arguments, int index, string method, string type)
     {
         RequireArguments(arguments, index + 1, method, type);
@@ -334,7 +349,8 @@ internal sealed partial class DomBindings
     internal JsException Error(string name, string method, string type, string message) =>
         Realm.DomException(name, $"Failed to execute '{method}' on '{type}': {message}");
 
-    // Counts the document's mutations for the live collections, and passes each on.
+    // Counts the document's mutations for the live collections, and passes each on, then counts the steps of what the
+    // style engine did: it walks up to the root, and through a child put in or taken out.
     private sealed class Mutations(IHtmlMutationObserver? next) : IHtmlMutationObserver
     {
         public long Version;
@@ -343,24 +359,35 @@ internal sealed partial class DomBindings
         {
             Version++;
             next?.ChildInserted(parent, child);
+            Charge(parent, child);
         }
 
         public void ChildRemoved(HtmlNode parent, HtmlNode child)
         {
             Version++;
             next?.ChildRemoved(parent, child);
+            Charge(parent, child);
         }
 
         public void AttributeChanged(HtmlElement element, string name, string? oldValue)
         {
             Version++;
             next?.AttributeChanged(element, name, oldValue);
+            Charge(element, null);
         }
 
         public void CharacterDataChanged(HtmlNode node)
         {
             Version++;
             next?.CharacterDataChanged(node);
+            Charge(node, null);
+        }
+
+        private static void Charge(HtmlNode from, HtmlNode? child)
+        {
+            RootOf(from);
+            if (child?.FirstChild is not null)
+                _ = Walk(child).Count();
         }
     }
 }

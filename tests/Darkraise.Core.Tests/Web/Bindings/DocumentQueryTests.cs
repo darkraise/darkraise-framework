@@ -51,6 +51,10 @@ public sealed class DocumentQueryTests
             )
         );
         Assert.Equal(
+            "true false",
+            page.Eval("[section.matches(':scope'), section.matches(':scope section')].map(String).join(' ')")
+        );
+        Assert.Equal(
             "SyntaxError: Failed to execute 'querySelector' on 'Document': 'p[' is not a valid selector.",
             page.Throws("document.querySelector('p[')")
         );

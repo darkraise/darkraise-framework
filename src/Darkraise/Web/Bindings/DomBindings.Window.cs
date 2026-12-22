@@ -42,6 +42,9 @@ internal sealed partial class DomBindings
         }
     }
 
+    // The timers the queue holds, cleared ones among them, for tests.
+    internal int QueuedTimers => _queue.Count;
+
     private void AddWindow()
     {
         JsObject global = Realm.GlobalObject;
@@ -100,7 +103,9 @@ internal sealed partial class DomBindings
             static (realm, _, arguments) =>
             {
                 double id = Operations.ToNumber(realm, Argument(arguments, 0));
-                Of(realm)._frames.RemoveAll(frame => frame.Id == id);
+                List<(int Id, JsObject Callback)> frames = Of(realm)._frames;
+                Heap.Step(frames.Count);
+                frames.RemoveAll(frame => frame.Id == id);
                 return JsValue.Undefined;
             }
         );
@@ -159,12 +164,19 @@ internal sealed partial class DomBindings
     private sealed class Timer(int id, JsObject callback, JsValue[] arguments, TimeSpan delay, bool repeat, int nesting)
     {
         public int Id { get; } = id;
-        public JsObject Callback { get; } = callback;
-        public JsValue[] Arguments { get; } = arguments;
+        public JsObject Callback { get; private set; } = callback;
+        public JsValue[] Arguments { get; private set; } = arguments;
         public TimeSpan Delay { get; set; } = delay;
         public bool Repeat { get; } = repeat;
         public int Nesting { get; set; } = nesting;
         public long Sequence { get; set; }
+
+        // The queue may hold a cleared timer until its time: what it would have called is let go now.
+        public void Clear()
+        {
+            Callback = null!;
+            Arguments = [];
+        }
     }
 
     private bool IsLive(Timer timer, long sequence) =>
@@ -202,9 +214,26 @@ internal sealed partial class DomBindings
     private JsValue ClearTimer(Realm realm, ReadOnlySpan<JsValue> arguments)
     {
         double id = Operations.ToNumber(realm, Argument(arguments, 0));
-        if (id is >= 1 and <= int.MaxValue && id == Math.Floor(id))
-            _timers.Remove((int)id);
+        if (id is >= 1 and <= int.MaxValue && id == Math.Floor(id) && _timers.Remove((int)id, out Timer? timer))
+        {
+            timer.Clear();
+            DropCleared();
+        }
         return JsValue.Undefined;
+    }
+
+    // Each live timer has one entry in the queue; once most entries are cleared timers', it is built again.
+    private void DropCleared()
+    {
+        if (_queue.Count <= 2 * _timers.Count + 64)
+            return;
+        Heap.Step(_queue.Count);
+        (Timer, (TimeSpan, long))[] live =
+        [
+            .. _queue.UnorderedItems.Where(entry => IsLive(entry.Element, entry.Priority.Sequence)),
+        ];
+        _queue.Clear();
+        _queue.EnqueueRange(live);
     }
 
     // Runs the timers due by now, in order of due time and then of scheduling, then the animation frames asked for so
@@ -263,7 +292,7 @@ internal sealed partial class DomBindings
     private void TraceWindow(HeapTracer tracer)
     {
         _windowListeners.Trace(tracer);
-        tracer.Add((long)(_timers.Count + _frames.Count) * Heap.ObjectBytes);
+        tracer.Add((long)(_queue.Count + _frames.Count) * Heap.ObjectBytes);
         foreach (Timer timer in _timers.Values)
         {
             tracer.Visit(timer.Callback);
@@ -329,6 +358,7 @@ internal sealed partial class DomBindings
             static (_, self, arguments) =>
             {
                 MediaList list = MediaThis(self);
+                Heap.Step(list.Listeners.Items.Count);
                 if (
                     Argument(arguments, 0).ObjectOrNull is { } callback
                     && !list.Listeners.Items.Exists(l => ReferenceEquals(l.Callback, callback))
@@ -348,6 +378,7 @@ internal sealed partial class DomBindings
             {
                 MediaList list = MediaThis(self);
                 JsObject? callback = Argument(arguments, 0).ObjectOrNull;
+                Heap.Step(list.Listeners.Items.Count);
                 list.Listeners.Items.RemoveAll(l => l.Type == "change" && ReferenceEquals(l.Callback, callback));
                 return JsValue.Undefined;
             }
@@ -360,7 +391,7 @@ internal sealed partial class DomBindings
             {
                 RequireArguments(arguments, 1, "matchMedia", "Window");
                 string text = Text(realm, arguments[0]).Trim();
-                Heap.StepText(text.Length);
+                ChargeCss(text);
                 MediaQueryList query = MediaQueryList.Parse(CssDeclarationParser.Components(text));
                 var list = new MediaList(Of(realm)._mediaListPrototype, query, text);
                 list.Add("onchange", JsValue.Null, PropertyFlags.Default);

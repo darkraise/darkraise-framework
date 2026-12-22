@@ -130,11 +130,12 @@ public sealed partial class WebPage
         scripting.Dom.ReadyState = "complete";
     }
 
-    // Lays the page out when it changed, as Update does before painting; a script that scrolls asks for it.
-    private void LayOut(Load page)
+    // Lays the page out when it changed, as Update does before painting; a script that scrolls asks for it. Returns
+    // whether it did: never again once a layout took too long.
+    private bool LayOut(Load page)
     {
-        if (!_layoutDirty && !page.Styles.IsDirty)
-            return;
+        if (_layoutStopped is not null || !_layoutDirty && !page.Styles.IsDirty)
+            return false;
         TimeSpan start = _host.Now;
         CssMedia media = Media;
         _layout = DocumentLayout.Run(
@@ -154,7 +155,11 @@ public sealed partial class WebPage
         _layoutDirty = false;
         _paintDirty = true;
         if (spent > _options.Limits.LayoutTimeout)
+        {
             _layoutStopped = spent;
+            _stoppedUnpainted = true;
+        }
+        return true;
     }
 
     // Where an error stands in the page's files: its script's start, plus the error's line and column in it.
@@ -222,7 +227,9 @@ public sealed partial class WebPage
         {
             if (!ReferenceEquals(_page._current, _load))
                 return;
-            _page.LayOut(_load);
+            // A layout is one long step: the script's deadline is checked right after it.
+            if (_page.LayOut(_load))
+                Engine.Realm.Interpreter.RequestCheck();
             if (_page._layout is not { } layout)
                 return;
             layout.ScrollTo(null, x, y);
@@ -237,7 +244,8 @@ public sealed partial class WebPage
         public string Address =>
             _load.FileName is { } name ? new Uri(Path.Combine(_load.BaseDirectory, name)).AbsoluteUri : "about:blank";
 
-        public void Report(PageIssueKind kind, string message) => _load.Runtime.Add((kind, message, _load.FileName));
+        public void Report(PageIssueKind kind, string message) =>
+            _load.Runtime.Add(kind, RuntimeIssues.Cut(message), _load.FileName);
 
         public void Failed(ScriptError error) => Report(error, rejected: false);
 
@@ -251,10 +259,12 @@ public sealed partial class WebPage
                 location = origin.File is null ? $"{line}:{column}" : $"{origin.File}:{line}:{column}";
             }
             bool limit = error.Kind is ScriptErrorKind.Limit or ScriptErrorKind.Timeout;
-            string message = limit || error.Name.Length == 0 ? error.Message : $"{error.Name}: {error.Message}";
+            string message = RuntimeIssues.Cut(error.Message);
+            if (!limit && error.Name.Length > 0)
+                message = $"{RuntimeIssues.Cut(error.Name)}: {message}";
             if (rejected)
                 message = "Uncaught (in promise) " + message;
-            _load.Runtime.Add((limit ? PageIssueKind.Limit : PageIssueKind.Script, message, location));
+            _load.Runtime.Add(limit ? PageIssueKind.Limit : PageIssueKind.Script, message, location);
         }
     }
 }

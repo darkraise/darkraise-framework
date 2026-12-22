@@ -847,9 +847,9 @@ public sealed class StyleEngine : IDisposable
             return;
         if (child is HtmlElement removed)
         {
-            _styles.Remove(removed);
+            Forget(removed);
             foreach (HtmlElement descendant in removed.DescendantElements())
-                _styles.Remove(descendant);
+                Forget(descendant);
         }
         if (TouchesSheets(parent, child))
             _sheetsDirty = true;
@@ -857,6 +857,12 @@ public sealed class StyleEngine : IDisposable
             MarkDirty(element);
         else
             _allDirty = true;
+    }
+
+    private void Forget(HtmlElement element)
+    {
+        _styles.Remove(element);
+        _dirty.Remove(element);
     }
 
     private void OnAttributeChanged(HtmlElement element, string name)
