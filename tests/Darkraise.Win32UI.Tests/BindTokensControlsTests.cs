@@ -80,6 +80,12 @@ public sealed class BindTokensControlsTests : IDisposable
     }
 
     [Fact]
+    public void A_layout_the_caller_gave_a_FormGrid_stays() => AssertKeepsItsLayout(new FormGrid());
+
+    [Fact]
+    public void A_layout_the_caller_gave_an_EmptyState_stays() => AssertKeepsItsLayout(new EmptyState());
+
+    [Fact]
     public void A_font_size_the_caller_set_stays_even_one_that_equals_the_default()
     {
         var own = new CodeDisplay { FontSize = 17f };
@@ -108,6 +114,16 @@ public sealed class BindTokensControlsTests : IDisposable
 
         ChangeLive(Density.Compact, code);
         Assert.Equal(ThemeManager.Current.FontSizeBody, code.FontSize);
+    }
+
+    private static void AssertKeepsItsLayout(Control control)
+    {
+        var own = new StackLayout(Orientation.Vertical, 40);
+        control.Layout = own;
+
+        ChangeLive(Density.Spacious, control);
+
+        Assert.Same(own, control.Layout);
     }
 
     private static void ChangeLive(Density density, params Control[] controls)

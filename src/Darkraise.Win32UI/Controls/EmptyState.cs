@@ -46,6 +46,7 @@ public sealed class EmptyState : Panel, IFrameTickable
         Visible = false,
     };
     private readonly Button _action = new() { Variant = ButtonVariant.Secondary, Visible = false };
+    private StackLayout? _defaultLayout;
     private EmptyStateKind _kind;
     private bool _entered;
     private bool _animating;
@@ -54,13 +55,17 @@ public sealed class EmptyState : Panel, IFrameTickable
     /// <summary>Creates an empty state that stacks its glyph, title, description and actions in the centre.</summary>
     public EmptyState()
     {
+        // Only the control's own stack follows the tokens: a layout the caller set stays.
         BindTokens(t =>
         {
-            Layout = new StackLayout(Orientation.Vertical, t.SpacingSm)
+            if (ReferenceEquals(Layout, _defaultLayout))
             {
-                Align = StackAlign.Center,
-                Justify = StackJustify.Center,
-            };
+                Layout = _defaultLayout = new StackLayout(Orientation.Vertical, t.SpacingSm)
+                {
+                    Align = StackAlign.Center,
+                    Justify = StackJustify.Center,
+                };
+            }
             _action.Margin = Margin.Zero with { Top = t.SpacingMd - t.SpacingSm };
         });
         _action.Click += () => Action?.Invoke();
