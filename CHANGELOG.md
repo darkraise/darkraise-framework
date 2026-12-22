@@ -889,11 +889,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `KeyCode.Decimal` is `NumPadDecimal` (the key name `"Decimal"` still parses); `OsVersion.MinWin10_1607`,
     `MinWin10_1809`, `MinWin10_1903`, `MinWin11_22H2`, `MinWin11_23H2` and `MinWin11_24H2` are `MinWin10V1607`,
     `MinWin10V1809`, `MinWin10V1903`, `MinWin11V22H2`, `MinWin11V23H2` and `MinWin11V24H2`.
-  - `Darkraise.Win32UI.AutomationApp`: `IImagesCollection`, `IResolutionBasedCollection<T>` and
-    `ResolutionBasedCollection<T>` are `IImageMap`, `IResolutionMap<T>` and `ResolutionMap<T>`; `IScript.Exit`,
-    `Resume` and `Stop` are `ExitScript`, `ResumeScript` and `StopScript`; the `ResolutionKeys` constants start
-    with `R` instead of an underscore (`R1920x1080`); the protected fields `ApplicationScriptBase.Initialized`,
-    `ScriptBase.Options`, `ScriptBase.IsFirstRun` and `AutomationApplicationBase.DefaultEngine` are properties.
   - `PaintEventArgs`, `TreeDragEventArgs`, `TreeNodeRenameEventArgs`, `TabClosingEventArgs`,
     `WindowClosingEventArgs`, `DialogClosingEventArgs` and `TriggerEventArgs` derive from `System.EventArgs`.
   - Override parameters take the names their base declares (a caller passing them by name changes): `area` is
@@ -914,35 +909,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     (the overload with a colour), `Control.ResolveColor`, `Control.ResolveColorSet` and
     `Control.ResolveFontSize`.
 - **Breaking:** Windows automation and crash dumps moved from `Darkraise` to `Darkraise.Win32UI`, with new
-  namespaces: `Darkraise.Automation[.*]` → `Darkraise.Win32UI.Automation[.*]`, `Darkraise.AutomationApp[.*]` →
-  `Darkraise.Win32UI.AutomationApp[.*]`, `Darkraise.Diagnostics` → `Darkraise.Win32UI.Diagnostics`. A consumer of
-  these types now references `Darkraise.Win32UI`. `Darkraise.Win32UI` targets `net10.0-windows`, so a project
-  that used Automation from a plain `net10.0` project must retarget to `net10.0-windows` (or stay on the 1.x
-  packages). `Darkraise` is portable: it builds and its tests pass on Windows, Linux and macOS. Every package
-  moves to 2.0.0.
+  namespaces: `Darkraise.Automation[.*]` → `Darkraise.Win32UI.Automation[.*]`, `Darkraise.Diagnostics` →
+  `Darkraise.Win32UI.Diagnostics`. A consumer of these types now references `Darkraise.Win32UI`.
+  `Darkraise.Win32UI` targets `net10.0-windows`, so a project that used Automation from a plain `net10.0` project
+  must retarget to `net10.0-windows` (or stay on the 1.x packages). `Darkraise` is portable: it builds and its
+  tests pass on Windows, Linux and macOS. Every package moves to 2.0.0.
 - **Breaking:** `EpubFile.AbsolutePath`, `Href`, `MimeType` and `Content` are `required`: an `EpubTextFile` or
   `EpubByteFile` built outside the library sets all four in its initializer.
 - `DibV5.Encode` and `DibV5.EncodeLegacyDib` throw `ArgumentOutOfRangeException` for an empty size and
   `ArgumentException` for a buffer shorter than the image, instead of `FileFormatException`; the engine's PNG encoder
   does the same.
 - The DirectWrite text layouts throw `ObjectDisposedException` when used after `Dispose`.
-- `ScriptBase.ExitScript` and `Dispose` share one teardown: after `Dispose`, `ExitScript` only raises `OnExited`;
-  a body that ignores cancellation is waited for five seconds, a script disposed from its own body does not wait on
-  itself, and the logger is released.
 - A PNG's `iCCP` profile or `iTXt` XMP packet whose zlib stream is cut short, lacks its checksum or has bytes after its end is
   dropped instead of kept in part.
 - `Darkraise` (core) builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, the engine
   included. Five rules that would force a public rename or move are off for core
   (`src/Darkraise/.editorconfig`), and `CA1822` checks only non-public members.
 - `Darkraise.Win32UI` builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, with no rule
-  turned off and one suppression (`CA5350` on Cloudinary's SHA-1 request signature).
+  turned off.
 - `AlertDialog.ConfirmText` and `CancelText` override `ModalDialog`'s properties instead of hiding them, so a
   text set through a `ModalDialog` reference reaches the buttons. Their declared type is `string?`; they never
   return null, and a null assigned to them becomes the default text.
-- `DarkraiseApplication`, `ScriptBase` and `ContextMenu` implement `IDisposable` (`Dispose()` and a protected
-  virtual `Dispose(bool)`), releasing the cancellation source, triggers and popup they own; disposing a
-  running `ScriptBase` first stops the script and waits up to five seconds for it to end.
-- `ArrayBuilder` (internal) throws `ArgumentOutOfRangeException` instead of `IndexOutOfRangeException`.
+- `DarkraiseApplication` and `ContextMenu` implement `IDisposable` (`Dispose()` and a protected virtual
+  `Dispose(bool)`), releasing the cancellation source and popup they own.
 - `ScreenCapture` returns an empty image, and `ImageLoader.LoadFromFile` throws, when the native call that reads
   the pixels or the size fails, instead of returning an all-zero image.
 - `OpfReader` (reached through the EPUB readers) throws `EpubParseException` instead of `System.Exception` for
@@ -1103,8 +1092,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** the string-based git wrapper: `GitCommand`, `GitCommandExtensions`, `GitArguments`, `GitRepository`,
   `GitResult`, `GitProgressReporter`, `GitHelper` and `GitWorkingDirectory` (use the `Darkraise.Git` engine above).
   `GitConfigFile` stays.
-- `Darkraise` no longer contains `Darkraise.Automation` or `Darkraise.AutomationApp`; both continue in
-  `Darkraise.Win32UI` under `Darkraise.Win32UI.*` (see Changed).
+- `Darkraise` no longer contains `Darkraise.Automation`; it continues in `Darkraise.Win32UI` as
+  `Darkraise.Win32UI.Automation` (see Changed).
+- **Breaking:** `Darkraise.Win32UI.AutomationApp` (1.x `Darkraise.AutomationApp`), the class-based script runtime:
+  `ScriptBase`, `AutomationApplicationBase`, `ScriptScanner`, the resolution-based collections, the image and text search
+  helpers, the script loggers and notifiers, the Azure and Google OCR engines, and the registrations `AddAutomation`,
+  `AddEmailNotifier`, `AddTelegramNotifier` and the empty `AddAutomationCore`. Nothing replaces it.
+  `Darkraise.Win32UI.Automation` keeps input, windows, image search, triggers and the OCR contracts (`IOcrEngine`,
+  `OcrFinder`); `Darkraise.Telegram` and `Darkraise.Mailing` send messages.
 - `Darkraise.Win32UI.Automation.Os.TrayIcon` (1.x `Darkraise.Automation.Os.TrayIcon`): use
   `Darkraise.Win32UI.Controls.TrayIcon`, created on a thread that runs a message loop.
 - **Breaking:** the old image codec seam: `IImageCodecPlugin`, `IImageCodecBackend`, `IRasterSink`,
@@ -1216,7 +1211,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Win32UI` file dialogs: renaming an entry to a different capitalisation of its own name is one
   move instead of two through a temporary name, so a failure can no longer leave the entry under that name.
 - Win32UI reads machine-facing text culture-invariant: registry values through `RegistryHelper.GetValue<T>`,
-  numbers bound from `.draml` markup, script log file names and OCR pattern prefixes.
+  numbers bound from `.draml` markup and OCR pattern prefixes.
 - `RegistryHelper.GetValue<T>` no longer calls itself without end (a stack overflow on every call).
 - A window title, an input dialog's text and a dropped or copied file path are read at the length the system
   reports for the second read, instead of a string padded with NUL characters when that read fails or the text
@@ -1269,8 +1264,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reopened from a `.dfp` exported the source's rotation over pixels that were already turned upright. The
   `eXIf` block of a PNG source is stored on the document, but WIC does not accept its TIFF-header form, so a
   JPEG export does not carry it.
-- A script's logger is not recreated after the script's teardown, so a body that outlives the teardown wait no longer
-  holds a log file open until the process exits.
 - `Image` and `Avatar` draw their picture in offscreen captures (`Window.CaptureClient`, `ControlRasterizer`),
   which refuse retained bitmaps; the picture was missing there.
 - `TriggerManager` installs its keyboard and mouse hooks afresh when the system resumes from sleep (`WM_POWERBROADCAST`
