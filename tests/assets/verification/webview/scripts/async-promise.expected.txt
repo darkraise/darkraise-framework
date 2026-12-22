@@ -1,0 +1,77 @@
+b0
+sync end
+!TypeError
+!TypeError
+!TypeError
+function 1 Promise 2
+[object Promise] Promise
+all,allSettled,any,length,name,prototype,race,reject,resolve,try,withResolvers
+catch,constructor,finally,then
+function:1:"" function:1:""
+true true
+!TypeError
+AggregateError msg c [1, 2] true 2
+message,cause,errors
+true true tracked true
+false
+function 1 add [object Promise] false
+!TypeError
+a1
+b1
+e
+thenable called
+once first
+executor TypeError
+resolve wins
+then getter RangeError
+then not callable number
+finally ran
+all empty []
+all not iterable TypeError
+any empty AggregateError 0
+withResolvers r
+add 11
+thrower SyntaxError
+default ReferenceError
+guarded catch awaited
+guarded finally
+a2
+b2
+f
+cycle TypeError: Chaining cycle detected for promise #<Promise>
+passed through 2
+caught x
+finally threw 6
+finally not callable 9
+then threw 11
+all first one
+allSettled [{status: "fulfilled", value: 1}, {status: "rejected", reason: 2}]
+any 2
+any AggregateError [1, 2] All promises were rejected
+race fast
+all set s1,s2
+tracked 2
+after catch
+finally awaited
+method 42
+arrow this 42
+arguments 3
+destructured 3
+late handled
+a3
+c
+d
+all [1, 2, 3]
+finally result try
+map 2,4,6
+thenable value
+rejecting thenable URIError
+a4
+finally kept 3
+finally kept reason 4
+finally rejected 8
+class 2
+loop 11
+nested 50
+uncaught: 1
+uncaught: RangeError

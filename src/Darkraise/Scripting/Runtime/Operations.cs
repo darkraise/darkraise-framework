@@ -115,6 +115,12 @@ internal static class Operations
                 throw JsException.Type("Cannot convert object to primitive value");
             return result;
         }
+        return OrdinaryToPrimitive(obj, hint);
+    }
+
+    public static JsValue OrdinaryToPrimitive(JsObject obj, PreferredType hint)
+    {
+        JsValue value = obj.AsValue();
         string first = hint == PreferredType.String ? "toString" : "valueOf";
         string second = hint == PreferredType.String ? "valueOf" : "toString";
         foreach (string name in (ReadOnlySpan<string>)[first, second])

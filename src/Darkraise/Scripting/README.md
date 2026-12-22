@@ -31,7 +31,9 @@ string where = $"{error!.Message} at {error.Line}:{error.Column}";
 and returns the value of the last expression statement it ran, or a `ScriptError`: a syntax error before anything
 runs (`Syntax`), an exception no `catch` handled (`Exception`, with the error's `name`, `message` and the place it was
 made), the end of its time (`Timeout`) or of its memory (`Limit`). Scripts evaluated one after another share their
-globals.
+globals. Promise jobs wait in the engine until `RunMicrotasks` runs them all as one task; it then hands each promise
+rejected with no handler to `ScriptEngineOptions.UnhandledRejection`. `Date` reads `TimeZone` and `WallClock` (the
+system's when null).
 
 ```csharp
 var lines = new List<string>();
@@ -59,13 +61,13 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   `html += row` copies each row once. A built-in iterator (`JsIterator`) is stepped directly, without result objects,
   while its `next` is the built-in one.
 - Built-ins: `Object`, `Function`, `Array`, `String`, `Number`, `Boolean`, `Math`, `JSON`, `Symbol`, `Map`, `Set`,
-  `WeakMap`, the `Error` family, `structuredClone`, `parseInt`, `parseFloat`, `isNaN`, `isFinite`, the URI functions,
+  `WeakMap`, `Promise`, `Date`, `RegExp`, `Intl.NumberFormat`, the `Error` family with `AggregateError`, `structuredClone`, `parseInt`, `parseFloat`, `isNaN`, `isFinite`, the URI functions,
   `globalThis`, `NaN`, `Infinity`, `undefined` and `console`. Each has every function of ES2020, and the later ones
   pages use: `at`, `findLast`, `findLastIndex`, `toReversed`, `toSorted`, `toSpliced`, `with`, `Object.hasOwn`,
   `Object.groupBy`, `Map.groupBy`, `replaceAll`, `isWellFormed`, `toWellFormed`, `Math.f16round` and the set methods
-  (`union`, `intersection` and the others). Left out: `Symbol.isConcatSpreadable`, `Array.fromAsync`,
-  `__defineGetter__` with its kin, `WeakSet`, the HTML methods of strings; `match`, `matchAll`, `search` and patterns in
-  `replace` and `split` come with `RegExp`. `Function` and `new Function` refuse code from strings. Errors have V8's
+  (`union`, `intersection` and the others), `Promise.try` and `Promise.withResolvers`. Left out:
+  `Symbol.isConcatSpreadable`, `Array.fromAsync`, `__defineGetter__` with its kin, `WeakSet`, the HTML methods of
+  strings, `RegExp.prototype.compile`, `Intl`'s other formats. `Function` and `new Function` refuse code from strings. Errors have V8's
   `stack` (their `toString` and the place they were made) and `Error.captureStackTrace`.
 - Text as V8 gives it, in a process with invariant globalization: number formats round the double's exact value
   (`NumberConversions`, a radix's digits as V8 computes them), `toLocaleString` is en-US, case mapping is full
@@ -82,8 +84,26 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
 - `Object.freeze` and `Object.seal` keep an array dense. `ArraySorter` is a stable merge sort that asks up to 63 elements
   the same questions in the same order as V8, so a function that is no real comparison, `(a, b) => a > b`, leaves a
   short list as Chrome does; on a longer one the order can differ.
-- Not yet: `async` functions, `await` and regular expressions; such a script is refused with a `SyntaxError` saying so.
-  `arguments` is never mapped to the parameters.
+- `async` functions run on their own heap frame until an `await`; the frame then waits in the awaited promise's
+  reaction and a promise job resumes it, so awaits need no native stack. Jobs run in V8's order, ticks included
+  (`Realm.Promise.cs`, `JsPromise.cs`), and each is a `HeapItem` the heap walk sees, as is a waiting frame.
+- `RegExp` translates a pattern into .NET's (`RegExpTranslator`): every capture numbered as in JavaScript, `.`, `^`, `$`,
+  `\b`, `\d`, `\w` and `\s` with JavaScript's sets, a backreference to a group that did not take part matching empty,
+  code points under `u`, `\p{…}` for general categories, Annex B's leniencies without `u`, and flags `gimsuy`. A pattern
+  is checked when its script is compiled, as V8 does. Refused with a `SyntaxError`, because .NET cannot give their
+  meaning: a capture that can sit out an iteration of a repeated group (`(?:(a)|b)+`, which JavaScript clears at each
+  iteration), other property escapes (`\p{Script=…}`), and the `d` and `v` flags. `match`, `matchAll`, `replace`,
+  `search` and `split` go through the `Symbol.match` family, so a script's own `exec` or pattern object is used.
+- `Date` keeps a time value in milliseconds with the standard's arithmetic; local time goes through the engine's
+  `TimeZoneInfo`. `Date.parse` reads the ISO format and the forms V8's fallback reads most often (toString's and
+  toUTCString's output, `March 5, 2024 2:30 PM`, `5 Mar 2024`, `2024/03/05`, `3/5/2024`); V8's other guesses are NaN.
+  `toLocaleString` and its kin are en-US as ICU writes them, with `dateStyle`, `timeStyle` (but `full` and `long`,
+  which name the zone) and the component options.
+- `Intl.NumberFormat` and `Number.prototype.toLocaleString` are always en-US whatever locale is asked: styles `decimal`,
+  `percent` and `currency` (eleven currencies by symbol, any by code), fraction and significant digits, grouping, sign
+  display, and `compact`, `scientific` and `engineering` notation, rounding the value's shortest digits half away from
+  zero as ICU does. `formatToParts` gives one literal part.
+- `arguments` is never mapped to the parameters.
 
 ## Limits
 
@@ -113,6 +133,12 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
 - `JSON.parse` and its reviver keep their own stacks, so data of any depth reads. `JSON.stringify` and `structuredClone`
   recurse to a depth of 256 (`Maximum call stack size exceeded`) and throw a `TypeError` on a cycle; V8's
   `structuredClone` keeps cycles.
+- A regular expression matches with .NET's match timeout set to the task's time left, rounded down to a power of two
+  milliseconds (one .NET `Regex` per such step, made when needed), so a catastrophic pattern ends its task as a
+  deadline does. Patterns nest at most 256 groups deep and hold at most 65,536 characters (1 Mi once
+  translated), since .NET builds a literal's when its script compiles, before any task counts memory. The 64 most recent patterns are kept translated.
+- Promise jobs run as one task: `RunMicrotasks` is held to `TaskTimeout`, and an `await` loop that never ends is ended
+  there.
 - A built-in that loops over a script's data calls `Heap.Step` for each element, or once with their number, and one that
   makes a string calls `Heap.Allocate` first: that is what keeps one instruction from outrunning the caps.
 

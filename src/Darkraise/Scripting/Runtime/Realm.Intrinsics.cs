@@ -22,6 +22,10 @@ internal sealed partial class Realm
         AddJson();
         AddCollections();
         AddStructuredClone();
+        AddPromise();
+        AddRegExp();
+        AddDate();
+        AddIntl();
         AddConsole();
     }
 
@@ -49,7 +53,7 @@ internal sealed partial class Realm
             ErrorType captured = type;
             NativeFunction constructor = Constructor(
                 ErrorName(type),
-                1,
+                type == ErrorType.AggregateError ? 2 : 1,
                 prototype,
                 (realm, _, arguments) => NewError(realm, captured, arguments, null),
                 (realm, arguments, newTarget) => NewError(realm, captured, arguments, newTarget)
@@ -69,6 +73,13 @@ internal sealed partial class Realm
 
     private static JsValue NewError(Realm realm, ErrorType type, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
+        // AggregateError(errors, message, options).
+        JsValue errors = JsValue.Undefined;
+        if (type == ErrorType.AggregateError)
+        {
+            errors = Argument(arguments, 0);
+            arguments = arguments.Length > 0 ? arguments[1..] : arguments;
+        }
         var error = new JsError(PrototypeFor(newTarget, realm.ErrorPrototype(type)))
         {
             Position = realm.Interpreter.CurrentPosition,
@@ -79,7 +90,20 @@ internal sealed partial class Realm
             error.Add("message", Operations.ToString(realm, message), PropertyFlags.Hidden);
         if (Argument(arguments, 1).ObjectOrNull is { } options && options.HasProperty("cause"))
             error.Add("cause", options.Get("cause"), PropertyFlags.Hidden);
+        if (type == ErrorType.AggregateError)
+        {
+            var list = new JsArray(realm.ArrayPrototype);
+            IteratorRecord.From(realm, errors, null, IterableUse.Argument).ForEach(list.Append);
+            error.Add("errors", list.AsValue(), PropertyFlags.Hidden);
+        }
         return error.AsValue();
+    }
+
+    private JsError NewAggregateError(JsArray errors, string message)
+    {
+        JsError error = CreateError(ErrorType.AggregateError, message, Interpreter.CurrentPosition);
+        error.Add("errors", errors.AsValue(), PropertyFlags.Hidden);
+        return error;
     }
 
     private static JsValue ErrorToString(Realm realm, JsValue self)

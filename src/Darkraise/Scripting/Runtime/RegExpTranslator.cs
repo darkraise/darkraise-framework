@@ -1,0 +1,1105 @@
+using System.Globalization;
+using System.Text;
+
+namespace Darkraise.Scripting.Runtime;
+
+/// <summary>
+/// Translates a JavaScript pattern into a .NET one with the same matches: every capture group numbered as in
+/// JavaScript, `.`, `^`, `$`, `\b`, `\d`, `\w` and `\s` written out with JavaScript's sets, a backreference to a group
+/// that did not take part matching empty, and code points in place of code units under the `u` flag. A pattern that is
+/// not valid JavaScript, or whose meaning .NET cannot give, throws the message of a <c>SyntaxError</c>.
+/// </summary>
+/// <remarks>
+/// Annex B's leniencies apply without the `u` flag (a lone <c>]</c> or <c>{</c>, identity and octal escapes). Not
+/// translated, so refused: a capture group that can sit out an iteration of a repeated group (JavaScript clears it at
+/// each iteration, .NET keeps the last value), property escapes other than general categories, and the `d` and `v`
+/// flags.
+/// </remarks>
+internal sealed class RegExpTranslator
+{
+    // Nesting beyond this is refused, so the walks over the tree stay within the native stack.
+    private const int MaxDepth = 256;
+
+    // A literal is translated and parsed by .NET when its script compiles, outside any task's memory count, so the
+    // pattern and what it becomes are held to sizes .NET builds in a few megabytes.
+    public const int MaxPatternLength = 65_536;
+    private const int MaxTranslatedLength = 1 << 20;
+
+    private const string LineTerminators = @"\n\r\u2028\u2029";
+    private const string WhiteSpace = @"\t\n\v\f\r\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+    private const string WordChars = "A-Za-z0-9_";
+    private const string Pair = @"[\ud800-\udbff][\udc00-\udfff]";
+
+    private static readonly Dictionary<string, (int Low, int High)[]> s_astral = new(StringComparer.Ordinal);
+
+    private readonly string _pattern;
+    private readonly bool _unicode;
+    private readonly bool _dotAll;
+    private readonly bool _multiline;
+    private readonly List<string?> _names = [];
+    private readonly bool _namedGroups;
+    private int _position;
+    private int _depth;
+    private int _groups;
+
+    private RegExpTranslator(string pattern, string flags)
+    {
+        _pattern = pattern;
+        _unicode = flags.Contains('u');
+        _dotAll = flags.Contains('s');
+        _multiline = flags.Contains('m');
+        _namedGroups = CountGroups();
+    }
+
+    /// <summary>The .NET pattern, the number of capture groups and the name of each (null for an unnamed one).</summary>
+    public sealed record Result(string Pattern, int GroupCount, IReadOnlyList<string?> Names);
+
+    // Thrown with the reason a pattern is refused; the caller makes the SyntaxError's message.
+    public sealed class InvalidPatternException(string reason) : Exception(reason);
+
+    public static Result Translate(string pattern, string flags)
+    {
+        if (pattern.Length > MaxPatternLength)
+            throw new InvalidPatternException("Regular expression too large");
+        var translator = new RegExpTranslator(pattern, flags);
+        Node tree = translator.ParseDisjunction();
+        if (translator._position < pattern.Length)
+            throw new InvalidPatternException(pattern[translator._position] == ')' ? "Unmatched ')'" : "Unexpected character");
+        CheckRepeatedCaptures(tree, repeated: false, optional: false, depth: 0);
+        var output = new StringBuilder();
+        // Under `u`, a match never starts between the two halves of a pair.
+        if (translator._unicode)
+            output.Append(@"(?<![\ud800-\udbff](?=[\udc00-\udfff]))");
+        translator.Emit(tree, output);
+        if (output.Length > MaxTranslatedLength)
+            throw new InvalidPatternException("Regular expression too large");
+        return new Result(output.ToString(), translator._groups, translator._names);
+    }
+
+    // The tree.
+
+    private abstract class Node;
+
+    private sealed class Sequence(List<Node> items) : Node
+    {
+        public List<Node> Items { get; } = items;
+    }
+
+    private sealed class Alternation(List<Node> branches) : Node
+    {
+        public List<Node> Branches { get; } = branches;
+    }
+
+    private sealed class Raw(string text) : Node
+    {
+        public string Text { get; } = text;
+    }
+
+    private sealed class Character(int codePoint) : Node
+    {
+        public int CodePoint { get; } = codePoint;
+    }
+
+    private sealed class Group(int index, Node body, string prefix) : Node
+    {
+        // The capture's number, or 0.
+        public int Index { get; } = index;
+        public Node Body { get; } = body;
+
+        // "?:", "?=", "?!", "?<=", "?<!", or "" for a capture.
+        public string Prefix { get; } = prefix;
+    }
+
+    private sealed class Quantified(Node atom, int min, int max, bool greedy) : Node
+    {
+        public Node Atom { get; } = atom;
+        public int Min { get; } = min;
+
+        // -1 for no bound.
+        public int Max { get; } = max;
+        public bool Greedy { get; } = greedy;
+    }
+
+    private sealed class Backreference(int index) : Node
+    {
+        public int Index { get; } = index;
+    }
+
+    private sealed class CharacterClass(bool negated) : Node
+    {
+        public bool Negated { get; } = negated;
+        public List<(int Low, int High)> Ranges { get; } = [];
+
+        // .NET class text of \d, \w, \s and general categories.
+        public StringBuilder Inline { get; } = new();
+
+        // The negated escapes (\D, \W, \S, \P): each its own alternative.
+        public List<string> Excluded { get; } = [];
+
+        // Astral ranges of property escapes.
+        public List<(int Low, int High)> Astral { get; } = [];
+    }
+
+    // The parser, over code points under `u` and code units otherwise.
+
+    private bool AtEnd => _position >= _pattern.Length;
+
+    private char Peek(int offset = 0) => _position + offset < _pattern.Length ? _pattern[_position + offset] : '\0';
+
+    private int NextCodePoint()
+    {
+        char c = _pattern[_position++];
+        if (_unicode && char.IsHighSurrogate(c) && !AtEnd && char.IsLowSurrogate(_pattern[_position]))
+            return char.ConvertToUtf32(c, _pattern[_position++]);
+        return c;
+    }
+
+    private Node ParseDisjunction()
+    {
+        if (++_depth > MaxDepth)
+            throw new InvalidPatternException("Regular expression too large");
+        var branches = new List<Node> { ParseAlternative() };
+        while (Peek() == '|' && !AtEnd)
+        {
+            _position++;
+            branches.Add(ParseAlternative());
+        }
+        _depth--;
+        return branches.Count == 1 ? branches[0] : new Alternation(branches);
+    }
+
+    private Node ParseAlternative()
+    {
+        var items = new List<Node>();
+        while (!AtEnd && Peek() is not ('|' or ')'))
+            items.Add(ParseTerm());
+        return items.Count == 1 ? items[0] : new Sequence(items);
+    }
+
+    private Node ParseTerm()
+    {
+        char c = Peek();
+        Node atom;
+        bool quantifiable = true;
+        switch (c)
+        {
+            case '^':
+                _position++;
+                atom = new Raw(_multiline ? $"(?<![^{LineTerminators}])" : @"(?<![\s\S])");
+                quantifiable = false;
+                break;
+            case '$':
+                _position++;
+                atom = new Raw(_multiline ? $"(?![^{LineTerminators}])" : @"(?![\s\S])");
+                quantifiable = false;
+                break;
+            case '\\' when Peek(1) is 'b' or 'B':
+            {
+                bool boundary = Peek(1) == 'b';
+                _position += 2;
+                string w = $"[{WordChars}]";
+                atom = new Raw(boundary ? $"(?:(?<={w})(?!{w})|(?<!{w})(?={w}))" : $"(?:(?<={w})(?={w})|(?<!{w})(?!{w}))");
+                quantifiable = false;
+                break;
+            }
+            case '(':
+                atom = ParseGroup(out quantifiable);
+                break;
+            case '.':
+                _position++;
+                string any = _dotAll ? @"[\s\S]" : $"[^{LineTerminators}]";
+                atom = new Raw(_unicode ? $"(?:{Pair}|{any})" : any);
+                break;
+            case '[':
+                atom = ParseClass();
+                break;
+            case '*' or '+' or '?':
+                throw new InvalidPatternException("Nothing to repeat");
+            case '{':
+                if (_unicode || TryReadBraces(peekOnly: true, out _, out _))
+                    throw new InvalidPatternException(_unicode ? "Lone quantifier brackets" : "Nothing to repeat");
+                _position++;
+                atom = new Character('{');
+                break;
+            case '}' or ']':
+                if (_unicode)
+                    throw new InvalidPatternException("Lone quantifier brackets");
+                _position++;
+                atom = new Character(c);
+                break;
+            case '\\':
+                atom = ParseAtomEscape();
+                break;
+            default:
+                atom = new Character(NextCodePoint());
+                break;
+        }
+        return ParseQuantifier(atom, quantifiable);
+    }
+
+    private Node ParseQuantifier(Node atom, bool quantifiable)
+    {
+        int min;
+        int max;
+        switch (Peek())
+        {
+            case '*' when !AtEnd:
+                (min, max) = (0, -1);
+                _position++;
+                break;
+            case '+' when !AtEnd:
+                (min, max) = (1, -1);
+                _position++;
+                break;
+            case '?' when !AtEnd:
+                (min, max) = (0, 1);
+                _position++;
+                break;
+            case '{' when !AtEnd:
+                if (!TryReadBraces(peekOnly: false, out min, out max))
+                    return atom;
+                break;
+            default:
+                return atom;
+        }
+        if (!quantifiable)
+            throw new InvalidPatternException("Nothing to repeat");
+        bool greedy = true;
+        if (Peek() == '?' && !AtEnd)
+        {
+            greedy = false;
+            _position++;
+        }
+        return new Quantified(atom, min, max, greedy);
+    }
+
+    // {n}, {n,} or {n,m}; counts past the longest string are held to one past it.
+    private bool TryReadBraces(bool peekOnly, out int min, out int max)
+    {
+        int start = _position;
+        min = max = 0;
+        _position++;
+        if (!TryReadNumber(out min))
+        {
+            _position = start;
+            return false;
+        }
+        max = min;
+        if (Peek() == ',')
+        {
+            _position++;
+            max = TryReadNumber(out int upper) ? upper : -1;
+        }
+        if (Peek() != '}' || AtEnd)
+        {
+            _position = start;
+            return false;
+        }
+        _position++;
+        if (peekOnly)
+            _position = start;
+        else if (max >= 0 && max < min)
+            throw new InvalidPatternException("numbers out of order in {} quantifier");
+        return true;
+    }
+
+    private bool TryReadNumber(out int value)
+    {
+        long number = 0;
+        int start = _position;
+        while (!AtEnd && Peek() is >= '0' and <= '9')
+            number = Math.Min(number * 10 + (_pattern[_position++] - '0'), Realm.MaxStringLength + 1L);
+        value = (int)number;
+        return _position > start;
+    }
+
+    private Group ParseGroup(out bool quantifiable)
+    {
+        _position++;
+        quantifiable = true;
+        string prefix = "";
+        int index = 0;
+        if (Peek() == '?')
+        {
+            char kind = Peek(1);
+            if (kind is ':' or '=' or '!')
+            {
+                prefix = "?" + kind;
+                _position += 2;
+                // Annex B lets a lookahead take a quantifier.
+                quantifiable = kind == ':' || (kind != ':' && !_unicode);
+            }
+            else if (kind == '<' && Peek(2) is '=' or '!')
+            {
+                prefix = "?<" + Peek(2);
+                _position += 3;
+                quantifiable = false;
+            }
+            else if (kind == '<')
+            {
+                _position += 2;
+                string name = ReadGroupName();
+                if (_names.Contains(name))
+                    throw new InvalidPatternException("Duplicate capture group name");
+                index = ++_groups;
+                _names.Add(name);
+            }
+            else
+                throw new InvalidPatternException("Invalid group");
+        }
+        else
+        {
+            index = ++_groups;
+            _names.Add(null);
+        }
+        Node body = ParseDisjunction();
+        if (Peek() != ')' || AtEnd)
+            throw new InvalidPatternException("Unterminated group");
+        _position++;
+        return new Group(index, body, prefix);
+    }
+
+    private string ReadGroupName()
+    {
+        var name = new StringBuilder();
+        while (!AtEnd && Peek() != '>')
+        {
+            int codePoint =
+                char.IsHighSurrogate(Peek()) && char.IsLowSurrogate(Peek(1))
+                    ? char.ConvertToUtf32(_pattern[_position++], _pattern[_position++])
+                    : _pattern[_position++];
+            bool valid = name.Length == 0 ? IsIdentifierStart(codePoint) : IsIdentifierPart(codePoint);
+            if (!valid)
+                throw new InvalidPatternException("Invalid capture group name");
+            name.Append(char.ConvertFromUtf32(codePoint));
+        }
+        if (AtEnd || name.Length == 0)
+            throw new InvalidPatternException("Invalid capture group name");
+        _position++;
+        return name.ToString();
+    }
+
+    private static bool IsIdentifierStart(int codePoint) =>
+        codePoint is '$' or '_'
+        || CharUnicodeInfo.GetUnicodeCategory(codePoint)
+            is UnicodeCategory.UppercaseLetter
+                or UnicodeCategory.LowercaseLetter
+                or UnicodeCategory.TitlecaseLetter
+                or UnicodeCategory.ModifierLetter
+                or UnicodeCategory.OtherLetter
+                or UnicodeCategory.LetterNumber;
+
+    private static bool IsIdentifierPart(int codePoint) =>
+        IsIdentifierStart(codePoint)
+        || codePoint is 0x200C or 0x200D
+        || CharUnicodeInfo.GetUnicodeCategory(codePoint)
+            is UnicodeCategory.DecimalDigitNumber
+                or UnicodeCategory.NonSpacingMark
+                or UnicodeCategory.SpacingCombiningMark
+                or UnicodeCategory.ConnectorPunctuation;
+
+    // The capture groups and whether any is named, read ahead: a backreference may come before its group.
+    private bool CountGroups()
+    {
+        bool named = false;
+        bool inClass = false;
+        for (int i = 0; i < _pattern.Length; i++)
+        {
+            char c = _pattern[i];
+            if (c == '\\')
+                i++;
+            else if (inClass)
+                inClass = c != ']';
+            else if (c == '[')
+                inClass = true;
+            else if (c == '(' && i + 1 < _pattern.Length && _pattern[i + 1] == '?')
+            {
+                if (
+                    i + 2 < _pattern.Length
+                    && _pattern[i + 2] == '<'
+                    && i + 3 < _pattern.Length
+                    && _pattern[i + 3] is not ('=' or '!')
+                )
+                {
+                    named = true;
+                    _totalGroups++;
+                }
+            }
+            else if (c == '(')
+                _totalGroups++;
+        }
+        return named;
+    }
+
+    private int _totalGroups;
+
+    private Node ParseAtomEscape()
+    {
+        _position++;
+        if (AtEnd)
+            throw new InvalidPatternException("\\ at end of pattern");
+        char c = Peek();
+        if (c is >= '1' and <= '9')
+        {
+            int start = _position;
+            TryReadNumber(out int number);
+            if (_unicode || number <= _totalGroups)
+            {
+                if (number > _totalGroups)
+                    throw new InvalidPatternException("Invalid escape");
+                return new Backreference(number);
+            }
+            // Annex B: an octal escape, or the digit itself.
+            _position = start;
+            if (c >= '8')
+            {
+                _position++;
+                return new Character(c);
+            }
+            return new Character(ReadOctal());
+        }
+        if (c == 'k' && (_unicode || _namedGroups))
+        {
+            _position++;
+            if (Peek() != '<')
+                throw new InvalidPatternException("Invalid named reference");
+            _position++;
+            string name = ReadGroupName();
+            int index = IndexOfName(name);
+            if (index < 0)
+                throw new InvalidPatternException("Invalid named capture referenced");
+            return new Backreference(index);
+        }
+        if (TryClassEscape(out CharacterClass? set))
+            return set!;
+        return new Character(ReadCharacterEscape(inClass: false));
+    }
+
+    private int IndexOfName(string name)
+    {
+        // Names after the reference count too.
+        int index = _names.IndexOf(name);
+        if (index >= 0)
+            return index + 1;
+        int group = 0;
+        bool inClass = false;
+        for (int i = 0; i < _pattern.Length; i++)
+        {
+            char c = _pattern[i];
+            if (c == '\\')
+                i++;
+            else if (inClass)
+                inClass = c != ']';
+            else if (c == '[')
+                inClass = true;
+            else if (c == '(' && (i + 1 >= _pattern.Length || _pattern[i + 1] != '?'))
+                group++;
+            else if (c == '(' && i + 3 < _pattern.Length && _pattern[i + 2] == '<' && _pattern[i + 3] is not ('=' or '!'))
+            {
+                group++;
+                int end = _pattern.IndexOf('>', i + 3);
+                if (end > 0 && _pattern.AsSpan(i + 3, end - i - 3).SequenceEqual(name))
+                    return group;
+            }
+        }
+        return -1;
+    }
+
+    private int ReadOctal()
+    {
+        int value = _pattern[_position++] - '0';
+        if (Peek() is >= '0' and <= '7' && !AtEnd)
+        {
+            value = value * 8 + (_pattern[_position++] - '0');
+            if (value < 32 && Peek() is >= '0' and <= '7' && !AtEnd)
+                value = value * 8 + (_pattern[_position++] - '0');
+        }
+        return value;
+    }
+
+    // \d, \D, \w, \W, \s, \S and, under `u`, \p{…} and \P{…}, as a class.
+    private bool TryClassEscape(out CharacterClass? set)
+    {
+        set = null;
+        char c = Peek();
+        string? inline = c switch
+        {
+            'd' or 'D' => "0-9",
+            'w' or 'W' => WordChars,
+            's' or 'S' => WhiteSpace,
+            _ => null,
+        };
+        if (inline is not null)
+        {
+            _position++;
+            set = new CharacterClass(negated: false);
+            if (char.IsUpper(c))
+                set.Excluded.Add(inline);
+            else
+                set.Inline.Append(inline);
+            return true;
+        }
+        if (_unicode && c is 'p' or 'P')
+        {
+            _position++;
+            if (Peek() != '{')
+                throw new InvalidPatternException("Invalid property name");
+            int end = _pattern.IndexOf('}', _position);
+            if (end < 0)
+                throw new InvalidPatternException("Invalid property name");
+            string name = _pattern[(_position + 1)..end];
+            _position = end + 1;
+            set = new CharacterClass(negated: false);
+            string category =
+                GeneralCategory(name) ?? throw new InvalidPatternException($"Property \\p{{{name}}} is not supported");
+            if (c == 'P')
+                set.Excluded.Add(@$"\p{{{category}}}");
+            else
+            {
+                set.Inline.Append(CultureInfo.InvariantCulture, @$"\p{{{category}}}");
+                set.Astral.AddRange(AstralRanges(category));
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static readonly Dictionary<string, string> s_categories = new(StringComparer.Ordinal)
+    {
+        ["L"] = "L",
+        ["Letter"] = "L",
+        ["Lu"] = "Lu",
+        ["Uppercase_Letter"] = "Lu",
+        ["Ll"] = "Ll",
+        ["Lowercase_Letter"] = "Ll",
+        ["Lt"] = "Lt",
+        ["Titlecase_Letter"] = "Lt",
+        ["Lm"] = "Lm",
+        ["Modifier_Letter"] = "Lm",
+        ["Lo"] = "Lo",
+        ["Other_Letter"] = "Lo",
+        ["M"] = "M",
+        ["Mark"] = "M",
+        ["Mn"] = "Mn",
+        ["Nonspacing_Mark"] = "Mn",
+        ["Mc"] = "Mc",
+        ["Spacing_Mark"] = "Mc",
+        ["Me"] = "Me",
+        ["Enclosing_Mark"] = "Me",
+        ["N"] = "N",
+        ["Number"] = "N",
+        ["Nd"] = "Nd",
+        ["Decimal_Number"] = "Nd",
+        ["Nl"] = "Nl",
+        ["Letter_Number"] = "Nl",
+        ["No"] = "No",
+        ["Other_Number"] = "No",
+        ["P"] = "P",
+        ["Punctuation"] = "P",
+        ["Pc"] = "Pc",
+        ["Connector_Punctuation"] = "Pc",
+        ["Pd"] = "Pd",
+        ["Dash_Punctuation"] = "Pd",
+        ["Ps"] = "Ps",
+        ["Open_Punctuation"] = "Ps",
+        ["Pe"] = "Pe",
+        ["Close_Punctuation"] = "Pe",
+        ["Pi"] = "Pi",
+        ["Initial_Punctuation"] = "Pi",
+        ["Pf"] = "Pf",
+        ["Final_Punctuation"] = "Pf",
+        ["Po"] = "Po",
+        ["Other_Punctuation"] = "Po",
+        ["S"] = "S",
+        ["Symbol"] = "S",
+        ["Sm"] = "Sm",
+        ["Math_Symbol"] = "Sm",
+        ["Sc"] = "Sc",
+        ["Currency_Symbol"] = "Sc",
+        ["Sk"] = "Sk",
+        ["Modifier_Symbol"] = "Sk",
+        ["So"] = "So",
+        ["Other_Symbol"] = "So",
+        ["Z"] = "Z",
+        ["Separator"] = "Z",
+        ["Zs"] = "Zs",
+        ["Space_Separator"] = "Zs",
+        ["Zl"] = "Zl",
+        ["Line_Separator"] = "Zl",
+        ["Zp"] = "Zp",
+        ["Paragraph_Separator"] = "Zp",
+        ["Cc"] = "Cc",
+        ["Control"] = "Cc",
+        ["Cf"] = "Cf",
+        ["Format"] = "Cf",
+        ["Co"] = "Co",
+        ["Private_Use"] = "Co",
+    };
+
+    private static string? GeneralCategory(string name)
+    {
+        int equals = name.IndexOf('=', StringComparison.Ordinal);
+        if (equals >= 0)
+        {
+            if (name[..equals] is not ("General_Category" or "gc"))
+                return null;
+            name = name[(equals + 1)..];
+        }
+        return s_categories.GetValueOrDefault(name);
+    }
+
+    // The astral code points of a general category, read from .NET's tables once.
+    private static (int Low, int High)[] AstralRanges(string category)
+    {
+        lock (s_astral)
+        {
+            if (s_astral.TryGetValue(category, out (int, int)[]? cached))
+                return cached;
+            var ranges = new List<(int, int)>();
+            int start = -1;
+            for (int codePoint = 0x10000; codePoint <= 0x110000; codePoint++)
+            {
+                bool member =
+                    codePoint <= 0x10FFFF
+                    && Abbreviation(CharUnicodeInfo.GetUnicodeCategory(codePoint)).StartsWith(category, StringComparison.Ordinal);
+                if (member && start < 0)
+                    start = codePoint;
+                else if (!member && start >= 0)
+                {
+                    ranges.Add((start, codePoint - 1));
+                    start = -1;
+                }
+            }
+            return s_astral[category] = [.. ranges];
+        }
+    }
+
+    private static string Abbreviation(UnicodeCategory category) =>
+        category switch
+        {
+            UnicodeCategory.UppercaseLetter => "Lu",
+            UnicodeCategory.LowercaseLetter => "Ll",
+            UnicodeCategory.TitlecaseLetter => "Lt",
+            UnicodeCategory.ModifierLetter => "Lm",
+            UnicodeCategory.OtherLetter => "Lo",
+            UnicodeCategory.NonSpacingMark => "Mn",
+            UnicodeCategory.SpacingCombiningMark => "Mc",
+            UnicodeCategory.EnclosingMark => "Me",
+            UnicodeCategory.DecimalDigitNumber => "Nd",
+            UnicodeCategory.LetterNumber => "Nl",
+            UnicodeCategory.OtherNumber => "No",
+            UnicodeCategory.SpaceSeparator => "Zs",
+            UnicodeCategory.LineSeparator => "Zl",
+            UnicodeCategory.ParagraphSeparator => "Zp",
+            UnicodeCategory.Control => "Cc",
+            UnicodeCategory.Format => "Cf",
+            UnicodeCategory.Surrogate => "Cs",
+            UnicodeCategory.PrivateUse => "Co",
+            UnicodeCategory.ConnectorPunctuation => "Pc",
+            UnicodeCategory.DashPunctuation => "Pd",
+            UnicodeCategory.OpenPunctuation => "Ps",
+            UnicodeCategory.ClosePunctuation => "Pe",
+            UnicodeCategory.InitialQuotePunctuation => "Pi",
+            UnicodeCategory.FinalQuotePunctuation => "Pf",
+            UnicodeCategory.OtherPunctuation => "Po",
+            UnicodeCategory.MathSymbol => "Sm",
+            UnicodeCategory.CurrencySymbol => "Sc",
+            UnicodeCategory.ModifierSymbol => "Sk",
+            UnicodeCategory.OtherSymbol => "So",
+            _ => "Cn",
+        };
+
+    // A character escape after the backslash: control, hexadecimal, Unicode, NUL, octal (Annex B) or identity.
+    private int ReadCharacterEscape(bool inClass)
+    {
+        char c = _pattern[_position];
+        switch (c)
+        {
+            case 't':
+                _position++;
+                return '\t';
+            case 'n':
+                _position++;
+                return '\n';
+            case 'v':
+                _position++;
+                return '\v';
+            case 'f':
+                _position++;
+                return '\f';
+            case 'r':
+                _position++;
+                return '\r';
+            case 'c':
+                if (char.IsAsciiLetter(Peek(1)) || (inClass && !_unicode && (char.IsAsciiDigit(Peek(1)) || Peek(1) == '_')))
+                {
+                    _position += 2;
+                    return _pattern[_position - 1] % 32;
+                }
+                if (_unicode)
+                    throw new InvalidPatternException("Invalid unicode escape");
+                // Annex B: the backslash itself; the c is read next.
+                return '\\';
+            case '0' when !char.IsAsciiDigit(Peek(1)):
+                _position++;
+                return 0;
+            case >= '0' and <= '7' when !_unicode:
+                return ReadOctal();
+            case 'x':
+            {
+                _position++;
+                if (TryHex(2, out int value))
+                    return value;
+                if (_unicode)
+                    throw new InvalidPatternException("Invalid escape");
+                return 'x';
+            }
+            case 'u':
+            {
+                _position++;
+                if (_unicode && Peek() == '{')
+                {
+                    int end = _pattern.IndexOf('}', _position);
+                    if (
+                        end > _position + 1
+                        && int.TryParse(
+                            _pattern.AsSpan(_position + 1, end - _position - 1),
+                            NumberStyles.AllowHexSpecifier,
+                            null,
+                            out int braced
+                        )
+                        && braced <= 0x10FFFF
+                    )
+                    {
+                        _position = end + 1;
+                        return braced;
+                    }
+                    throw new InvalidPatternException("Invalid Unicode escape");
+                }
+                if (TryHex(4, out int unit))
+                {
+                    // Under `u`, \uLead\uTrail is one code point.
+                    if (
+                        _unicode
+                        && char.IsHighSurrogate((char)unit)
+                        && Peek() == '\\'
+                        && Peek(1) == 'u'
+                        && _position + 6 <= _pattern.Length
+                        && int.TryParse(_pattern.AsSpan(_position + 2, 4), NumberStyles.AllowHexSpecifier, null, out int trail)
+                        && char.IsLowSurrogate((char)trail)
+                    )
+                    {
+                        _position += 6;
+                        return char.ConvertToUtf32((char)unit, (char)trail);
+                    }
+                    return unit;
+                }
+                if (_unicode)
+                    throw new InvalidPatternException("Invalid Unicode escape");
+                return 'u';
+            }
+        }
+        if (_unicode)
+        {
+            if (
+                c is '^' or '$' or '\\' or '.' or '*' or '+' or '?' or '(' or ')' or '[' or ']' or '{' or '}' or '|' or '/'
+                || (inClass && c == '-')
+            )
+            {
+                _position++;
+                return c;
+            }
+            throw new InvalidPatternException("Invalid escape");
+        }
+        return NextCodePoint();
+    }
+
+    private bool TryHex(int digits, out int value)
+    {
+        value = 0;
+        if (_position + digits > _pattern.Length)
+            return false;
+        if (!int.TryParse(_pattern.AsSpan(_position, digits), NumberStyles.AllowHexSpecifier, null, out value))
+            return false;
+        _position += digits;
+        return true;
+    }
+
+    private CharacterClass ParseClass()
+    {
+        _position++;
+        bool negated = Peek() == '^' && !AtEnd;
+        if (negated)
+            _position++;
+        var set = new CharacterClass(negated);
+        while (true)
+        {
+            if (AtEnd)
+                throw new InvalidPatternException("Unterminated character class");
+            if (Peek() == ']')
+            {
+                _position++;
+                return set;
+            }
+            int low = ReadClassAtom(set, out bool lowIsSet);
+            if (Peek() == '-' && Peek(1) != ']' && _position + 1 < _pattern.Length)
+            {
+                _position++;
+                int high = ReadClassAtom(set, out bool highIsSet);
+                if (lowIsSet || highIsSet)
+                {
+                    // Annex B: a class escape beside a hyphen leaves the hyphen as itself.
+                    if (_unicode)
+                        throw new InvalidPatternException("Invalid character class");
+                    if (!lowIsSet)
+                        set.Ranges.Add((low, low));
+                    set.Ranges.Add(('-', '-'));
+                    if (!highIsSet)
+                        set.Ranges.Add((high, high));
+                    continue;
+                }
+                if (high < low)
+                    throw new InvalidPatternException("Range out of order in character class");
+                set.Ranges.Add((low, high));
+                continue;
+            }
+            if (!lowIsSet)
+                set.Ranges.Add((low, low));
+        }
+    }
+
+    // One code point of a class, or a class escape merged into the set (then isSet).
+    private int ReadClassAtom(CharacterClass set, out bool isSet)
+    {
+        isSet = false;
+        if (Peek() != '\\')
+            return NextCodePoint();
+        _position++;
+        if (AtEnd)
+            throw new InvalidPatternException("\\ at end of pattern");
+        char c = Peek();
+        if (c == 'b')
+        {
+            _position++;
+            return '\b';
+        }
+        if (c == 'B' && _unicode)
+            throw new InvalidPatternException("Invalid class escape");
+        if (TryClassEscape(out CharacterClass? escape))
+        {
+            isSet = true;
+            set.Inline.Append(escape!.Inline);
+            set.Excluded.AddRange(escape.Excluded);
+            set.Astral.AddRange(escape.Astral);
+            return 0;
+        }
+        if (c is >= '1' and <= '9' && _unicode)
+            throw new InvalidPatternException("Invalid class escape");
+        if (c is '8' or '9')
+        {
+            _position++;
+            return c;
+        }
+        if (c == 'k' && !_unicode)
+        {
+            _position++;
+            return 'k';
+        }
+        return ReadCharacterEscape(inClass: true);
+    }
+
+    // JavaScript clears a group's capture at each iteration of a repeated atom around it; .NET keeps the last one, so
+    // a group that can sit out an iteration would read differently.
+    // `repeated`: inside a repeated atom; `optional`: since entering one, past something an iteration may skip.
+    private static void CheckRepeatedCaptures(Node node, bool repeated, bool optional, int depth)
+    {
+        switch (node)
+        {
+            case Sequence sequence:
+                foreach (Node item in sequence.Items)
+                    CheckRepeatedCaptures(item, repeated, optional, depth + 1);
+                break;
+            case Alternation alternation:
+                foreach (Node branch in alternation.Branches)
+                    CheckRepeatedCaptures(branch, repeated, optional || repeated, depth + 1);
+                break;
+            case Group group:
+                if (group.Index > 0 && repeated && optional)
+                    throw new InvalidPatternException(
+                        "A capture group that may not take part in each repetition is not supported"
+                    );
+                CheckRepeatedCaptures(group.Body, repeated, optional || (repeated && group.Prefix is "?!" or "?<!"), depth + 1);
+                break;
+            case Quantified quantified:
+                CheckRepeatedCaptures(
+                    quantified.Atom,
+                    repeated || quantified.Max is < 0 or > 1,
+                    optional || (repeated && quantified.Min == 0),
+                    depth + 1
+                );
+                break;
+        }
+    }
+
+    // The .NET pattern.
+
+    private void Emit(Node node, StringBuilder output)
+    {
+        switch (node)
+        {
+            case Sequence sequence:
+                foreach (Node item in sequence.Items)
+                    Emit(item, output);
+                break;
+            case Alternation alternation:
+                output.Append("(?:");
+                for (int i = 0; i < alternation.Branches.Count; i++)
+                {
+                    if (i > 0)
+                        output.Append('|');
+                    Emit(alternation.Branches[i], output);
+                }
+                output.Append(')');
+                break;
+            case Raw raw:
+                output.Append(raw.Text);
+                break;
+            case Character character:
+                // Under `u`, a lone surrogate never matches half of a pair.
+                if (_unicode && character.CodePoint is >= 0xDC00 and <= 0xDFFF)
+                    output.Append(@"(?<![\ud800-\udbff])");
+                AppendCodePoint(output, character.CodePoint, grouped: true);
+                if (_unicode && character.CodePoint is >= 0xD800 and <= 0xDBFF)
+                    output.Append(@"(?![\udc00-\udfff])");
+                break;
+            case Group group:
+                output.Append('(');
+                output.Append(group.Index > 0 ? $"?<{group.Index}>" : group.Prefix);
+                Emit(group.Body, output);
+                output.Append(')');
+                break;
+            case Backreference reference:
+                output.Append(CultureInfo.InvariantCulture, $@"(?({reference.Index})\{reference.Index}|)");
+                break;
+            case CharacterClass set:
+                EmitClass(set, output);
+                break;
+            case Quantified quantified:
+                EmitQuantified(quantified, output);
+                break;
+        }
+    }
+
+    private void EmitQuantified(Quantified quantified, StringBuilder output)
+    {
+        // A count past the longest string can never be met.
+        if (quantified.Min > Realm.MaxStringLength)
+        {
+            output.Append("(?!)");
+            return;
+        }
+        output.Append("(?:");
+        Emit(quantified.Atom, output);
+        output.Append(')');
+        int max = quantified.Max > Realm.MaxStringLength ? -1 : quantified.Max;
+        output.Append(
+            (quantified.Min, max) switch
+            {
+                (0, -1) => "*",
+                (1, -1) => "+",
+                (0, 1) => "?",
+                (_, -1) => $"{{{quantified.Min},}}",
+                _ when quantified.Min == max => $"{{{max}}}",
+                _ => $"{{{quantified.Min},{max}}}",
+            }
+        );
+        if (!quantified.Greedy)
+            output.Append('?');
+    }
+
+    private void EmitClass(CharacterClass set, StringBuilder output)
+    {
+        var alternatives = new List<string>();
+        var bmp = new StringBuilder(set.Inline.ToString());
+        var astral = new List<(int, int)>(set.Astral);
+        foreach ((int low, int high) in set.Ranges)
+        {
+            if (low <= 0xFFFF)
+            {
+                AppendClassCharacter(bmp, low);
+                if (high > low)
+                {
+                    bmp.Append('-');
+                    AppendClassCharacter(bmp, Math.Min(high, 0xFFFF));
+                }
+            }
+            if (high > 0xFFFF)
+                astral.Add((Math.Max(low, 0x10000), high));
+        }
+        foreach ((int low, int high) in astral)
+            alternatives.AddRange(SurrogateRanges(low, high));
+        if (bmp.Length > 0)
+            alternatives.Add($"[{bmp}]");
+        foreach (string excluded in set.Excluded)
+            alternatives.Add(_unicode ? $"{Pair}|[^{excluded}]" : $"[^{excluded}]");
+
+        string anyCharacter = _unicode ? $"(?:{Pair}|[\\s\\S])" : @"[\s\S]";
+        if (alternatives.Count == 0)
+        {
+            output.Append(set.Negated ? anyCharacter : "(?!)");
+            return;
+        }
+        string members =
+            alternatives.Count == 1 && !alternatives[0].Contains('|') ? alternatives[0] : $"(?:{string.Join('|', alternatives)})";
+        if (!set.Negated)
+            output.Append(members);
+        else if (!_unicode && alternatives.Count == 1 && set.Excluded.Count == 0)
+            output.Append("[^").Append(bmp).Append(']');
+        else
+            output.Append("(?!").Append(members).Append(')').Append(anyCharacter);
+    }
+
+    private static IEnumerable<string> SurrogateRanges(int low, int high)
+    {
+        (char lowLead, char lowTrail) = Split(low);
+        (char highLead, char highTrail) = Split(high);
+        if (lowLead == highLead)
+        {
+            yield return $"{Unit(lowLead)}[{Unit(lowTrail)}-{Unit(highTrail)}]";
+            yield break;
+        }
+        yield return $"{Unit(lowLead)}[{Unit(lowTrail)}-\\udfff]";
+        if (highLead - lowLead > 1)
+            yield return $"[{Unit((char)(lowLead + 1))}-{Unit((char)(highLead - 1))}][\\udc00-\\udfff]";
+        yield return $"{Unit(highLead)}[\\udc00-{Unit(highTrail)}]";
+    }
+
+    private static (char Lead, char Trail) Split(int codePoint)
+    {
+        string pair = char.ConvertFromUtf32(codePoint);
+        return (pair[0], pair[1]);
+    }
+
+    private static string Unit(char c) => $"\\u{(int)c:x4}";
+
+    private static void AppendCodePoint(StringBuilder output, int codePoint, bool grouped)
+    {
+        if (codePoint > 0xFFFF)
+        {
+            (char lead, char trail) = Split(codePoint);
+            output.Append(grouped ? "(?:" : "").Append(Unit(lead)).Append(Unit(trail)).Append(grouped ? ")" : "");
+        }
+        else if (char.IsAsciiLetterOrDigit((char)codePoint))
+            output.Append((char)codePoint);
+        else
+            output.Append(Unit((char)codePoint));
+    }
+
+    private static void AppendClassCharacter(StringBuilder output, int codePoint)
+    {
+        if (char.IsAsciiLetterOrDigit((char)codePoint))
+            output.Append((char)codePoint);
+        else
+            output.Append(Unit((char)codePoint));
+    }
+}

@@ -100,6 +100,10 @@ internal sealed partial class Realm
         tracer.Visit(_stackSetter);
         TraceRegistry(tracer);
         TraceCollections(tracer);
+        TracePromises(tracer);
+        TraceRegExps(tracer);
+        tracer.Visit(_datePrototype);
+        TraceIntl(tracer);
         Interpreter.Trace(tracer);
     }
 
@@ -216,17 +220,6 @@ internal sealed partial class Realm
     public bool DeleteGlobal(string name) => !_lexicals.ContainsKey(name) && GlobalObject.Delete(name);
 
     public static JsException DeadZone(string name) => JsException.Reference($"Cannot access '{name}' before initialization");
-
-    // Microtasks: promise jobs, run in order after each task.
-
-    public Queue<Action> Microtasks { get; } = new();
-
-    public JsValue DrainMicrotasks()
-    {
-        while (Microtasks.TryDequeue(out Action? job))
-            job();
-        return JsValue.Undefined;
-    }
 
     // Helpers for built-ins.
 

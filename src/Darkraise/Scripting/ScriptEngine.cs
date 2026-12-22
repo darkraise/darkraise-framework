@@ -19,6 +19,7 @@ namespace Darkraise.Scripting;
 public sealed class ScriptEngine
 {
     private readonly Realm _realm;
+    private readonly Action<ScriptError>? _unhandledRejection;
     private int _tasks;
 
     /// <summary>Creates an engine with a fresh global environment.</summary>
@@ -28,6 +29,10 @@ public sealed class ScriptEngine
         Limits = options.Limits;
         Func<TimeSpan> clock = options.Clock ?? StopwatchClock();
         _realm = new Realm(Limits, clock, options.Console);
+        _unhandledRejection = options.UnhandledRejection;
+        _realm.TimeZone = options.TimeZone ?? TimeZoneInfo.Local;
+        if (options.WallClock is { } wallClock)
+            _realm.WallClock = wallClock;
     }
 
     /// <summary>Gets the caps scripts are held to.</summary>
@@ -73,9 +78,20 @@ public sealed class ScriptEngine
         });
     }
 
-    /// <summary>Runs the queued promise jobs until none is left, as one task.</summary>
+    /// <summary>
+    /// Runs the queued promise jobs until none is left, as one task, then hands each promise that was rejected and still
+    /// has no handler to <see cref="ScriptEngineOptions.UnhandledRejection"/>, in the order they were rejected.
+    /// </summary>
     /// <returns>The error that ended a job, or null.</returns>
-    public ScriptError? RunMicrotasks() => _realm.Microtasks.Count == 0 ? null : RunTask(_realm.DrainMicrotasks).Error;
+    public ScriptError? RunMicrotasks()
+    {
+        if (_realm.PendingMicrotasks == 0 && !_realm.HasRejections)
+            return null;
+        ScriptError? error = _realm.PendingMicrotasks == 0 ? null : RunTask(_realm.DrainMicrotasks).Error;
+        foreach (JsValue reason in _realm.TakeUnhandledRejections())
+            _unhandledRejection?.Invoke(ErrorOf(reason, default));
+        return error;
+    }
 
     // A task: the outermost one sets the deadline and counts the memory; a limit passed inside a nested one ends the
     // outermost.
@@ -127,12 +143,12 @@ public sealed class ScriptEngine
         }
     }
 
-    private ScriptError ErrorOf(JsException exception)
+    private ScriptError ErrorOf(JsException exception) => ErrorOf(_realm.Materialize(exception), exception.Position);
+
+    // A thrown or rejected value, placed where its error object was made, else at the fallback.
+    private static ScriptError ErrorOf(JsValue value, SourcePosition fallback)
     {
-        JsValue value = _realm.Materialize(exception);
-        SourcePosition position = value.ObjectOrNull is JsError { Position.IsKnown: true } error
-            ? error.Position
-            : exception.Position;
+        SourcePosition position = value.ObjectOrNull is JsError { Position.IsKnown: true } error ? error.Position : fallback;
         (int line, int column) = Locate(position);
         string name = "";
         string message;
@@ -181,6 +197,18 @@ public sealed class ScriptEngineOptions
 
     /// <summary>Gets what receives <c>console</c> messages, or null to drop them.</summary>
     public Action<ScriptConsoleLevel, string>? Console { get; init; }
+
+    /// <summary>
+    /// Gets what receives each promise rejection no handler took by the end of <see cref="ScriptEngine.RunMicrotasks"/>,
+    /// as the error it was rejected with, or null to drop them.
+    /// </summary>
+    public Action<ScriptError>? UnhandledRejection { get; init; }
+
+    /// <summary>Gets the time zone of <c>Date</c>'s local time, or null for the system's.</summary>
+    public TimeZoneInfo? TimeZone { get; init; }
+
+    /// <summary>Gets the wall clock <c>Date.now</c> and <c>new Date()</c> read, or null for the system's.</summary>
+    public Func<DateTimeOffset>? WallClock { get; init; }
 }
 
 /// <summary>What a script gave: its completion value, or the error that stopped it.</summary>

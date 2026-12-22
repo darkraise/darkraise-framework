@@ -107,14 +107,22 @@ internal sealed partial class Compiler
             case ChainExpression chain:
                 CompileChain(() => CompileExpression(chain.Expression), values: 1);
                 return;
-            case RegExpLiteral:
-                throw Unsupported("Regular expressions are not supported yet", expression);
+            case RegExpLiteral literal:
+                if (Runtime.Realm.CheckPattern(literal.Pattern, literal.Flags) is { } invalid)
+                    throw Unsupported(invalid, expression);
+                Code.At(expression.Start);
+                Code.Emit(OpCode.NewRegExp, 1, StringConstant(literal.Pattern), StringConstant(literal.Flags));
+                return;
             case ClassExpression classExpression:
                 Code.At(classExpression.Start);
                 CompileClass(classExpression.Class, name);
                 return;
-            case AwaitExpression:
-                throw Unsupported("await is not supported yet", expression);
+            case AwaitExpression awaitExpression:
+                CompileExpression(awaitExpression.Argument);
+                Code.At(awaitExpression.Start);
+                Code.Emit(OpCode.Await, 1);
+                Code.Emit(OpCode.AwaitResume, -1);
+                return;
             default:
                 throw Unsupported($"{expression.GetType().Name} is not supported yet", expression);
         }

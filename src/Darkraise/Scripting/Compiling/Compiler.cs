@@ -172,7 +172,8 @@ internal sealed partial class Compiler
         int length,
         int parameterCount,
         FunctionKind kind,
-        bool isConstructor
+        bool isConstructor,
+        bool isAsync = false
     ) =>
         new()
         {
@@ -186,6 +187,7 @@ internal sealed partial class Compiler
             MaxStack = f.Code.MaxDepth + 1,
             Strict = f.Strict,
             IsArrow = kind == FunctionKind.Arrow,
+            IsAsync = isAsync,
             IsConstructor = isConstructor,
             IsClassConstructor = kind is FunctionKind.ClassConstructor or FunctionKind.DerivedConstructor,
             IsDerivedConstructor = kind == FunctionKind.DerivedConstructor,
@@ -204,9 +206,6 @@ internal sealed partial class Compiler
     // A class's constructor has the whole class as its text.
     private FunctionTemplate CompileFunction(FunctionNode node, string name, ClassNode? @class = null)
     {
-        if (node.IsAsync)
-            throw Unsupported("Async functions are not supported yet", node);
-
         FunctionBuilder outer = _f;
         int environmentBase = _environments.Count;
         var f = new FunctionBuilder(node, outer, node.Strict) { ClassName = @class is null ? "" : name };
@@ -339,9 +338,10 @@ internal sealed partial class Compiler
         while (_environments.Count > environmentBase)
             _environments.RemoveAt(_environments.Count - 1);
         _f = outer;
-        bool isConstructor = node.Kind is FunctionKind.Normal or FunctionKind.ClassConstructor or FunctionKind.DerivedConstructor;
+        bool isConstructor =
+            !node.IsAsync && node.Kind is FunctionKind.Normal or FunctionKind.ClassConstructor or FunctionKind.DerivedConstructor;
         Node text = @class is null ? node : @class;
-        return Finish(f, name, text.Start, text.End, length, parameterCount, node.Kind, isConstructor);
+        return Finish(f, name, text.Start, text.End, length, parameterCount, node.Kind, isConstructor, node.IsAsync);
     }
 
     // Whether an arrow function inside this one (through other arrows only) reads `this` or new.target.

@@ -5,7 +5,7 @@ using System.Text;
 namespace Darkraise.Scripting.Runtime;
 
 /// <summary>
-/// Number.prototype's text forms (toFixed, toExponential, toPrecision, a radix's toString, en-US toLocaleString) and
+/// Number.prototype's text forms (toFixed, toExponential, toPrecision, a radix's toString) and
 /// the global parseInt and parseFloat. Rounding works on the double's exact value, a tie going to the larger digits,
 /// as the standard has it; .NET's own formats round a tie to even.
 /// </summary>
@@ -197,45 +197,6 @@ internal static class NumberConversions
         long bits = BitConverter.DoubleToInt64Bits(value);
         int biased = (int)((bits >> 52) & 0x7FF);
         return biased == 0 ? -1074 : biased - 1075;
-    }
-
-    // en-US with Intl's defaults: grouped thousands, at most three fraction digits rounded half up from the shortest
-    // digits of the value.
-    public static string ToLocaleString(double x)
-    {
-        if (double.IsNaN(x))
-            return "NaN";
-        if (double.IsInfinity(x))
-            return x > 0 ? "∞" : "-∞";
-        string sign = double.IsNegative(x) ? "-" : "";
-        BigInteger thousandths = BigInteger.Zero;
-        if (x != 0)
-        {
-            (string digits, int n) = NumberFormatter.ShortestDigits(Math.Abs(x));
-            BigInteger value = BigInteger.Parse(digits, CultureInfo.InvariantCulture);
-            int scale = n - digits.Length + 3;
-            if (scale >= 0)
-                thousandths = value * BigInteger.Pow(10, scale);
-            else
-            {
-                BigInteger divisor = BigInteger.Pow(10, -scale);
-                thousandths = BigInteger.DivRem(value, divisor, out BigInteger remainder);
-                if (remainder * 2 >= divisor)
-                    thousandths += 1;
-            }
-        }
-        BigInteger whole = BigInteger.DivRem(thousandths, 1000, out BigInteger part);
-        string integer = whole.ToString(CultureInfo.InvariantCulture);
-        var text = new StringBuilder(sign);
-        for (int i = 0; i < integer.Length; i++)
-        {
-            if (i > 0 && (integer.Length - i) % 3 == 0)
-                text.Append(',');
-            text.Append(integer[i]);
-        }
-        if (!part.IsZero)
-            text.Append('.').Append(((int)part).ToString("000", CultureInfo.InvariantCulture).TrimEnd('0'));
-        return text.ToString();
     }
 
     // parseInt over a string already converted; radix is ToInt32 of the argument.

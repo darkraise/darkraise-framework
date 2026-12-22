@@ -48,7 +48,11 @@ internal sealed partial class Realm
 
         NumberMethod("toExponential", 1, ToExponential);
         NumberMethod("toFixed", 1, ToFixed);
-        NumberMethod("toLocaleString", 0, static (_, x, _) => NumberConversions.ToLocaleString(x));
+        NumberMethod(
+            "toLocaleString",
+            0,
+            static (realm, x, arguments) => realm.FormatLocale(x, Argument(arguments, 0), Argument(arguments, 1))
+        );
         NumberMethod("toPrecision", 1, ToPrecision);
         NumberMethod("toString", 1, NumberToString);
         NumberMethod("valueOf", 0, static (_, x, _) => x);

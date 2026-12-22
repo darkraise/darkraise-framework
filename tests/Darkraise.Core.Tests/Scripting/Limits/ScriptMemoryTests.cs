@@ -85,6 +85,14 @@ public sealed class ScriptMemoryTests
     [InlineData("var s = 'é'; for (let i = 0; i < 16; i++) s += s; for (;;) encodeURIComponent(s);")]
     [InlineData("for (;;) JSON.parse('['.repeat(5000) + ']'.repeat(5000));")]
     [InlineData("const m = new Map(), it = m.keys(); for (;;) { m.set(1, 1); m.clear(); }")]
+    [InlineData("for (;;) Promise.resolve(1).then(() => {});")]
+    [InlineData("for (;;) (async () => { await null; })();")]
+    [InlineData("for (;;) Promise.all([1, 2, 3]);")]
+    [InlineData("for (;;) new Date(0).toISOString();")]
+    [InlineData("for (;;) /(a)(b)?/g.exec('ab');")]
+    [InlineData("for (;;) 'a,b,c'.split(/,/);")]
+    [InlineData("for (let i = 0; ; i++) new RegExp('a' + i);")]
+    [InlineData("for (;;) (1234.5).toLocaleString('en-US', { style: 'currency', currency: 'USD' });")]
     public void A_task_past_its_allocation_ends_without_catch_or_finally(string loop)
     {
         var lines = new List<string>();
@@ -184,6 +192,15 @@ public sealed class ScriptMemoryTests
     [InlineData("var held = [], n = 0", "for (let i = 0; i < 2000; i++) held.push(Symbol.for('a registered key ' + n++));")]
     [InlineData("var held = [], m = new Map()", "for (let i = 0; i < 2000; i++) { m.set(i, { i }); held.push(m.values()); }")]
     [InlineData("var m = new Map(), held = m.keys()", "for (let i = 0; i < 2000; i++) { m.set(i, i); m.clear(); }")]
+    [InlineData("var n = 0", "for (let i = 0; i < 2000; i++) Promise.resolve([i, n++]).then(() => {});")]
+    [InlineData("var n = 0", "for (let i = 0; i < 2000; i++) Promise.reject([i, n++]);")]
+    [InlineData(
+        "var hold = new Promise(() => {})",
+        "for (let i = 0; i < 2000; i++) (async () => { const a = [i, i, i]; await hold; return a; })();"
+    )]
+    [InlineData("var held = [], n = 0", "for (let i = 0; i < 2000; i++) held.push(new RegExp('pattern ' + n++));")]
+    [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held.push(new Date(i));")]
+    [InlineData("var held = []", "for (let i = 0; i < 2000; i++) held.push(new Intl.NumberFormat());")]
     public void Scripts_that_hold_too_much_stop_the_engine(string first, string task)
     {
         var engine = new ScriptEngine(Options(live: 4 * MiB));

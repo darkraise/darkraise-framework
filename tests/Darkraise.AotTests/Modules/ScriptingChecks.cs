@@ -25,7 +25,7 @@ internal static class ScriptingChecks
         checks.Add(
             new(
                 "Scripting/Runtime",
-                "Scripts run: closures, classes, iteration, exceptions, built-ins, the deadline and the memory caps",
+                "Scripts run: closures, classes, iteration, exceptions, built-ins, promises, patterns, the deadline and the memory caps",
                 Run
             )
         );
@@ -124,6 +124,23 @@ internal static class ScriptingChecks
         context.Require(
             lines is ["Apple,banana,éclair 7.50,30.00,0.38 3 7.50 1,234.5 ff 1 10 25"],
             $"the data script printed [{string.Join(" / ", lines)}]"
+        );
+
+        lines.Clear();
+        result = engine.Evaluate(
+            """
+            const found = [..."2024-05 and 1999-12".matchAll(/(?<y>\d{4})-(\d\d)/g)].map((m) => m.groups.y + m[2]).join();
+            const swapped = "John Smith".replace(/(\w+)\s(\w+)/, "$2, $1");
+            const day = new Date(Date.UTC(2024, 2, 5, 9, 5)).toISOString();
+            const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(1234.5);
+            (async () => { const v = await Promise.all([1, Promise.resolve(2)]); console.log(found, swapped, day, money, v.join("+")); })();
+            """
+        );
+        context.Require(result.Succeeded && lines.Count == 0, $"the async script failed or ran early: {result.Error}");
+        context.Require(engine.RunMicrotasks() is null, "the promise jobs failed");
+        context.Require(
+            lines is ["202405,199912 Smith, John 2024-03-05T09:05:00.000Z $1,234.50 1+2"],
+            $"the async script printed [{string.Join(" / ", lines)}]"
         );
 
         var capped = new ScriptEngine(

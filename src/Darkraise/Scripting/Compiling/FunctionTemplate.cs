@@ -28,6 +28,9 @@ internal sealed class FunctionTemplate
 
     public bool IsArrow { get; init; }
 
+    // Calls return a promise; the body runs until its first await.
+    public bool IsAsync { get; init; }
+
     public bool IsConstructor { get; init; }
 
     // A class's constructor, which only `new` and `super()` call.

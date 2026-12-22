@@ -36,6 +36,10 @@ internal sealed class Frame
     public Frame? Caller;
     public bool IsConstruct;
 
+    // An async function's promise, and whether its first await already gave that promise to its caller.
+    public JsPromise? AsyncPromise;
+    public bool Resumed;
+
     private Handler[]? _handlers;
     public int HandlerCount;
 
@@ -60,6 +64,23 @@ internal sealed class Frame
     }
 
     public Handler PopHandler() => _handlers![--HandlerCount];
+
+    public void Trace(HeapTracer tracer)
+    {
+        tracer.Add((Slots.Length + (Arguments?.LongLength ?? 0)) * Heap.ValueBytes);
+        tracer.Visit(Function);
+        tracer.Visit(Environment);
+        tracer.Visit(This);
+        tracer.Visit(NewTarget);
+        tracer.Visit(AsyncPromise);
+        // The whole operand stack: the running frame's depth is in a local of Execute.
+        foreach (ref readonly JsValue slot in Slots.AsSpan())
+            tracer.Visit(slot);
+        foreach (ref readonly JsValue argument in Arguments.AsSpan())
+            tracer.Visit(argument);
+        for (int i = 0; i < HandlerCount; i++)
+            tracer.Visit(_handlers![i].Environment);
+    }
 }
 
 /// <summary>
@@ -94,12 +115,15 @@ internal sealed partial class Interpreter(Realm realm)
             _realm.Heap.Measure();
         if (_realm.Clock() < Deadline)
             return;
-        throw new ScriptStoppedException(
+        throw TimedOut();
+    }
+
+    public ScriptStoppedException TimedOut() =>
+        new(
             ScriptErrorKind.Timeout,
             $"The script ran longer than {_realm.Limits.TaskTimeout.TotalMilliseconds:0} ms",
             CurrentPosition
         );
-    }
 
     // Makes the next instruction or step check.
     public void RequestCheck() => _budget = 0;
@@ -116,18 +140,16 @@ internal sealed partial class Interpreter(Realm realm)
     public void Trace(HeapTracer tracer)
     {
         for (Frame? f = _current; f is not null; f = f.Caller)
-        {
-            tracer.Add((f.Slots.Length + (f.Arguments?.LongLength ?? 0)) * Heap.ValueBytes);
-            tracer.Visit(f.Function);
-            tracer.Visit(f.Environment);
-            tracer.Visit(f.This);
-            tracer.Visit(f.NewTarget);
-            // The whole operand stack: the running frame's depth is in a local of Execute.
-            foreach (ref readonly JsValue slot in f.Slots.AsSpan())
-                tracer.Visit(slot);
-            foreach (ref readonly JsValue argument in f.Arguments.AsSpan())
-                tracer.Visit(argument);
-        }
+            f.Trace(tracer);
+    }
+
+    // Continues an async function past its await, with the awaited promise's result, as a promise job.
+    public void Resume(Frame frame, JsValue value, bool rejected)
+    {
+        frame.Slots[frame.Sp++] = value;
+        frame.Slots[frame.Sp++] = rejected;
+        PushFrameCount();
+        Run(frame);
     }
 
     public JsValue RunProgram(FunctionTemplate code)
@@ -192,6 +214,8 @@ internal sealed partial class Interpreter(Realm realm)
         }
         PushFrameCount();
         var frame = new Frame(template, function, function.Environment) { NewTarget = newTarget };
+        if (template.IsAsync)
+            frame.AsyncPromise = _realm.NewAsyncPromise();
         int count = Math.Min(arguments.Length, template.ParameterCount);
         arguments[..count].CopyTo(frame.Slots);
         if (template.NeedsArguments)
@@ -250,8 +274,15 @@ internal sealed partial class Interpreter(Realm realm)
                 }
                 // After the catch block, not in it: a throw inside one keeps the native stack of the loop it came
                 // from, and sixty-four nested loops unwinding would overflow a small stack.
-                if (!Unwind(thrown, entry))
-                    throw thrown;
+                switch (Unwind(thrown, entry, out JsValue result))
+                {
+                    case Unwound.Caught:
+                        continue;
+                    case Unwound.Returned:
+                        return result;
+                    default:
+                        throw thrown;
+                }
             }
         }
         finally
@@ -262,9 +293,20 @@ internal sealed partial class Interpreter(Realm realm)
         }
     }
 
-    // Finds the nearest handler for a script exception, from the current frame out to the loop's entry frame.
-    private bool Unwind(JsException exception, Frame entry)
+    private enum Unwound
     {
+        Caught,
+
+        // An async function at the loop's entry rejected its promise.
+        Returned,
+        Uncaught,
+    }
+
+    // Finds the nearest handler for a script exception, from the current frame out to the loop's entry frame. An async
+    // function the exception leaves rejects its promise, which its caller receives.
+    private Unwound Unwind(JsException exception, Frame entry, out JsValue result)
+    {
+        result = JsValue.Undefined;
         _realm.Materialize(exception);
         Frame f = _current!;
         if (!exception.Position.IsKnown)
@@ -279,10 +321,22 @@ internal sealed partial class Interpreter(Realm realm)
                 f.Sp = handler.Sp + 1;
                 f.Pc = handler.Pc;
                 _current = f;
-                return true;
+                return Unwound.Caught;
+            }
+            if (f.AsyncPromise is { } promise)
+            {
+                _realm.RejectPromise(promise, exception.Value);
+                result = f.Resumed ? JsValue.Undefined : promise.AsValue();
+                if (f == entry)
+                    return Unwound.Returned;
+                _frames--;
+                f = f.Caller!;
+                _current = f;
+                f.Slots[f.Sp++] = result;
+                return Unwound.Caught;
             }
             if (f == entry)
-                return false;
+                return Unwound.Uncaught;
             _frames--;
             f = f.Caller!;
             _current = f;
@@ -930,6 +984,14 @@ internal sealed partial class Interpreter(Realm realm)
                     JsValue value = (OpCode)code[pc - 1] == OpCode.Return ? s[--sp] : JsValue.Undefined;
                     if (f.IsConstruct && !value.IsObject)
                         value = f.This;
+                    if (f.AsyncPromise is { } asyncPromise)
+                    {
+                        realm.ResolvePromise(asyncPromise, value);
+                        // A resumed frame is its loop's entry, run by a promise job.
+                        if (f.Resumed)
+                            return JsValue.Undefined;
+                        value = asyncPromise.AsValue();
+                    }
                     // Run's finally block counts the entry frame out.
                     if (f == entry)
                         return value;
@@ -944,6 +1006,45 @@ internal sealed partial class Interpreter(Realm realm)
                     s[sp++] = value;
                     break;
                 }
+
+                case OpCode.NewRegExp:
+                    s[sp++] = realm
+                        .CreateRegExp(t.Constants[code[pc]].AsStringUnchecked, t.Constants[code[pc + 1]].AsStringUnchecked)
+                        .AsValue();
+                    pc += 2;
+                    break;
+
+                // Async functions: the frame waits in the awaited promise's reaction, and its caller goes on.
+                case OpCode.Await:
+                {
+                    JsPromise awaited = realm.PromiseForAwait(s[sp - 1]);
+                    sp--;
+                    f.Pc = pc;
+                    f.Sp = sp;
+                    realm.AwaitPromise(awaited, f);
+                    JsValue result = f.Resumed ? JsValue.Undefined : f.AsyncPromise!.AsValue();
+                    f.Resumed = true;
+                    Frame? caller = f.Caller;
+                    f.Caller = null;
+                    if (f == entry)
+                        return result;
+                    _frames--;
+                    f = caller!;
+                    _current = f;
+                    t = f.Template;
+                    code = t.Code;
+                    s = f.Slots;
+                    pc = f.Pc;
+                    sp = f.Sp;
+                    s[sp++] = result;
+                    break;
+                }
+                case OpCode.AwaitResume:
+                    sp -= 2;
+                    if (s[sp + 1].Number != 0)
+                        throw new JsException(s[sp]);
+                    sp++;
+                    break;
 
                 // Exceptions.
                 case OpCode.Throw:

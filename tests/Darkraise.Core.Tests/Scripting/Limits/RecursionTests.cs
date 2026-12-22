@@ -48,6 +48,11 @@ public sealed class RecursionTests
     [InlineData("const f = () => { n++; return 'a'.replace('a', f); }; f();")]
     [InlineData("const o = { [Symbol.iterator]() { n++; return new Set(o)[Symbol.iterator](); } }; new Set(o);")]
     [InlineData("const o = { get size() { n++; return new Set().union(o).size; }, has() {}, keys() {} }; o.size;")]
+    [InlineData("const re = /a/; re.exec = () => { n++; return 'a'.match(re); }; 'a'.match(re);")]
+    [InlineData("const f = () => { n++; return 'a'.replace(/a/, f); }; f();")]
+    [InlineData("const o = { [Symbol.split]() { n++; return 'a'.split(o); } }; 'a'.split(o);")]
+    [InlineData("const o = { valueOf() { n++; return new Intl.NumberFormat().format(o); } }; +o;")]
+    [InlineData("const o = { valueOf() { n++; return new Date(o).getTime(); } }; new Date(o);")]
     public void Recursion_through_built_ins_ends_in_a_range_error(string source)
     {
         List<string> lines = OnSmallStack(() =>

@@ -106,6 +106,15 @@ public sealed class WorkTests
     [InlineData("var m = new Map(); for (let i = 0; i < 5000; i++) m.set(i, i);", "[...m];")]
     [InlineData("var t = JSON.stringify(Array.from({ length: 5000 }, (_, i) => ({ i })));", "JSON.parse(t);")]
     [InlineData("var t = JSON.stringify(Array.from({ length: 5000 }, (_, i) => i));", "JSON.parse(t, (k, v) => v);")]
+    [InlineData(LongText, "s.match(/a/g);")]
+    [InlineData(LongText, "s.replace(/a/g, 'b');")]
+    [InlineData(LongText, "s.replace(/(a)/g, '$1$1');")]
+    [InlineData(LongText, "s.split(/a/);")]
+    [InlineData(LongText, "for (const m of s.matchAll(/ab/g)) ;")]
+    [InlineData(LongText, "Date.parse(s);")]
+    [InlineData(Elements, "Promise.all(a);")]
+    [InlineData(Elements, "Promise.allSettled(a);")]
+    [InlineData(Elements, "Promise.race(a);")]
     public void Work_over_large_data_reads_the_clock(string setup, string work)
     {
         var now = TimeSpan.Zero;

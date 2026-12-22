@@ -140,6 +140,11 @@ internal enum OpCode
     ThrowReference, // [message] → (throws a ReferenceError)
     EnterTry, // [handler] (the handler gets the exception on the stack)
     LeaveTry,
+    NewRegExp, // [source constant, flags constant] → a new RegExp
+
+    Await, // value → (the frame waits) value, rejected
+    AwaitResume, // value, rejected → value, or throws it
+
     Gosub, // [target] → return address
     Ret, // return address →
 

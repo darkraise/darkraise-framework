@@ -56,16 +56,6 @@ public sealed class LanguageErrorTests
         Assert.Equal((expected, 1, column), ($"{error.Name}: {error.Message}", error.Line, error.Column));
     }
 
-    [Theory]
-    [InlineData("async function f() {}", "Async functions are not supported yet")]
-    [InlineData("class A { async m() {} }", "Async functions are not supported yet")]
-    [InlineData("/x/", "Regular expressions are not supported yet")]
-    public void What_is_still_missing_is_a_syntax_error(string source, string message)
-    {
-        ScriptError error = Js.Error(source);
-        Assert.Equal((ScriptErrorKind.Syntax, message), (error.Kind, error.Message));
-    }
-
     [Fact]
     public void A_long_value_is_cut_in_a_message()
     {

@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Darkraise.Scripting.Runtime;
 
-// String and its prototype. match, matchAll and search, and patterns in replace and split, come with RegExp.
+// String and its prototype; match, matchAll and search are with RegExp.
 internal sealed partial class Realm
 {
     private delegate JsValue StringCall(Realm realm, string text, ReadOnlySpan<JsValue> arguments);
@@ -88,7 +88,7 @@ internal sealed partial class Realm
             1,
             static (realm, text, arguments) =>
             {
-                string search = SearchText(realm, arguments);
+                string search = SearchText(realm, arguments, "endsWith");
                 JsValue end = Argument(arguments, 1);
                 int position = end.IsUndefined ? text.Length : Clamp(Operations.ToNumber(realm, end), text.Length);
                 int start = position - search.Length;
@@ -100,7 +100,7 @@ internal sealed partial class Realm
             1,
             static (realm, text, arguments) =>
             {
-                string search = SearchText(realm, arguments);
+                string search = SearchText(realm, arguments, "includes");
                 int start = Clamp(Operations.ToNumber(realm, Argument(arguments, 1)), text.Length);
                 return new TextFunctions.Search(search).IndexOf(text, start) >= 0;
             }
@@ -172,8 +172,47 @@ internal sealed partial class Realm
                 return new StringBuilder(text.Length * (int)count).Insert(0, text, (int)count).ToString();
             }
         );
-        StringMethod("replace", 2, static (realm, text, arguments) => Replace(realm, text, arguments, all: false));
-        StringMethod("replaceAll", 2, static (realm, text, arguments) => Replace(realm, text, arguments, all: true));
+        Method(
+            StringPrototype,
+            "replace",
+            2,
+            static (realm, self, arguments) =>
+                realm.DelegatedCall(
+                    ThisCoercible(self, "replace"),
+                    Argument(arguments, 0),
+                    realm.SymbolReplace,
+                    Argument(arguments, 1)
+                )
+                ?? realm.OnText(
+                    self,
+                    "replace",
+                    arguments,
+                    static (realm, text, arguments) => Replace(realm, text, arguments, all: false)
+                )
+        );
+        Method(
+            StringPrototype,
+            "replaceAll",
+            2,
+            static (realm, self, arguments) =>
+            {
+                JsValue pattern = Argument(arguments, 0);
+                ThisCoercible(self, "replaceAll");
+                if (!pattern.IsNullish && realm.IsRegExp(pattern))
+                {
+                    JsValue flags = pattern.AsObject.Get("flags", pattern);
+                    if (flags.IsNullish || !Operations.ToString(realm, flags).Contains('g'))
+                        throw JsException.Type("replaceAll must be called with a global RegExp");
+                }
+                return realm.DelegatedCall(self, pattern, realm.SymbolReplace, Argument(arguments, 1))
+                    ?? realm.OnText(
+                        self,
+                        "replaceAll",
+                        arguments,
+                        static (realm, text, arguments) => Replace(realm, text, arguments, all: true)
+                    );
+            }
+        );
         StringMethod(
             "slice",
             2,
@@ -184,13 +223,25 @@ internal sealed partial class Realm
                 return start < end ? Allocated(text[start..end]) : "";
             }
         );
-        StringMethod("split", 2, Split);
+        Method(
+            StringPrototype,
+            "split",
+            2,
+            static (realm, self, arguments) =>
+                realm.DelegatedCall(
+                    ThisCoercible(self, "split"),
+                    Argument(arguments, 0),
+                    realm.SymbolSplit,
+                    Argument(arguments, 1)
+                ) ?? realm.OnText(self, "split", arguments, Split)
+        );
+        AddStringPatternMethods();
         StringMethod(
             "startsWith",
             1,
             static (realm, text, arguments) =>
             {
-                string search = SearchText(realm, arguments);
+                string search = SearchText(realm, arguments, "startsWith");
                 int start = Clamp(Operations.ToNumber(realm, Argument(arguments, 1)), text.Length);
                 return text.AsSpan(start).StartsWith(search, StringComparison.Ordinal);
             }
@@ -251,6 +302,14 @@ internal sealed partial class Realm
         Method(StringPrototype, "valueOf", 0, static (_, self, _) => ThisString(self, "valueOf"));
     }
 
+    // A string method's body on its `this` as text, after its pattern argument was offered its own method.
+    private JsValue OnText(JsValue self, string name, ReadOnlySpan<JsValue> arguments, StringCall call)
+    {
+        string text = Operations.ToString(this, ThisCoercible(self, name));
+        Heap.StepText(text.Length);
+        return call(this, text, arguments);
+    }
+
     private NativeFunction StringMethod(string name, int length, StringCall call) =>
         Method(
             StringPrototype,
@@ -290,9 +349,11 @@ internal sealed partial class Realm
         return (int)(index < 0 ? Math.Max(length + index, 0) : Math.Min(index, length));
     }
 
-    // A RegExp argument is refused once there are RegExps.
-    private static string SearchText(Realm realm, ReadOnlySpan<JsValue> arguments) =>
-        Operations.ToString(realm, Argument(arguments, 0));
+    // includes, startsWith and endsWith refuse a RegExp.
+    private static string SearchText(Realm realm, ReadOnlySpan<JsValue> arguments, string method) =>
+        realm.IsRegExp(Argument(arguments, 0))
+            ? throw JsException.Type($"First argument to String.prototype.{method} must not be a regular expression")
+            : Operations.ToString(realm, Argument(arguments, 0));
 
     private static int FirstLoneSurrogate(string text)
     {

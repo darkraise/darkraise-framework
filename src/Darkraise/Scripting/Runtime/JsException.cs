@@ -9,6 +9,7 @@ internal enum ErrorType
     SyntaxError,
     EvalError,
     UriError,
+    AggregateError,
 }
 
 /// <summary>

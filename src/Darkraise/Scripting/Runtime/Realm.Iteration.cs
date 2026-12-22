@@ -56,6 +56,11 @@ internal sealed partial class Realm
         symbol.Add("hasInstance", JsValue.From(SymbolHasInstance), PropertyFlags.None);
         symbol.Add("species", JsValue.From(SymbolSpecies), PropertyFlags.None);
         symbol.Add("toStringTag", JsValue.From(SymbolToStringTag), PropertyFlags.None);
+        symbol.Add("match", JsValue.From(SymbolMatch), PropertyFlags.None);
+        symbol.Add("matchAll", JsValue.From(SymbolMatchAll), PropertyFlags.None);
+        symbol.Add("replace", JsValue.From(SymbolReplace), PropertyFlags.None);
+        symbol.Add("search", JsValue.From(SymbolSearch), PropertyFlags.None);
+        symbol.Add("split", JsValue.From(SymbolSplit), PropertyFlags.None);
         AddSymbolRegistry(symbol);
     }
 
