@@ -90,7 +90,7 @@ public static class Clipboard
     }
 
     /// <summary>
-    /// Sends Ctrl+C (or Ctrl+X) and returns the clipboard text.
+    /// Sends Ctrl+C (or Ctrl+X) and returns the clipboard text, for which it waits up to a second.
     /// </summary>
     public static string Copy(bool cut = false)
     {
@@ -99,9 +99,9 @@ public static class Clipboard
         var opts = AutomationSettings.Keyboard;
         string? saved = opts.RestoreClipboard ? GetText() : null;
 
-        var sequenceBefore = NativeMethods.GetClipboardSequenceNumber();
-
         Clear();
+        // Read after Clear, which changes the number itself.
+        var sequenceBefore = NativeMethods.GetClipboardSequenceNumber();
         try
         {
             Keyboard.SendKeyCombo(ModifierKeys.Ctrl, cut ? KeyCode.X : KeyCode.C);

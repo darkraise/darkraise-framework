@@ -1258,6 +1258,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   modifier keys could not be put back.
 - `Clipboard.Copy` and `Clipboard.Paste` leave the clipboard alone while `AutomationSettings.RefuseRealInput` is in
   force. They cleared or replaced it before their keys were refused, and never put the old text back.
+- `Clipboard.Copy` waits up to a second for the copied text, as it was meant to. Its own clearing of the clipboard ended
+  the wait at once, so text that arrived a moment later was missed. A copy of nothing now takes that second.
 - `Darkraise.Imaging`: a file whose embedded profile is CMYK or Gray (a CMYK JPEG, for one) opens as an sRGB
   document instead of one tagged with a profile no document may have.
 - `Darkraise.Win32UI`: the DirectWrite text backend places centred and right-aligned point text about its anchor,
