@@ -1229,6 +1229,8 @@ public sealed partial class WebPage
             case FormFieldKind.TextField when key is "ArrowUp" or "ArrowDown" && field.IsNumber:
                 StepNumber(field, up: key == "ArrowUp");
                 return true;
+            case FormFieldKind.TextField or FormFieldKind.TextArea when field.IsReadOnly && key is "PageUp" or "PageDown":
+                return false;
             case FormFieldKind.TextField or FormFieldKind.TextArea:
                 TextKey(field, key);
                 if (key == "Enter" && field.Kind == FormFieldKind.TextField && IsLive(page))
@@ -1363,26 +1365,78 @@ public sealed partial class WebPage
 
     private bool ScrollKey(string key, bool shift)
     {
-        if (_layout is null)
-            return false;
-        float page = _layout.ViewportHeight * 0.875f;
-        (float dx, float dy) = key switch
+        Func<ScrollRange, (float X, float Y)>? by = key switch
         {
-            "ArrowDown" => (0f, 40f),
-            "ArrowUp" => (0f, -40f),
-            "ArrowRight" => (40f, 0f),
-            "ArrowLeft" => (-40f, 0f),
-            "PageDown" => (0f, page),
-            "PageUp" => (0f, -page),
-            " " => (0f, shift ? -page : page),
-            "Home" => (0f, -_scrollY),
-            "End" => (0f, _layout.ScrollHeight - _scrollY),
-            _ => (float.NaN, 0f),
+            "ArrowDown" => static _ => (0, 40),
+            "ArrowUp" => static _ => (0, -40),
+            "ArrowRight" => static _ => (40, 0),
+            "ArrowLeft" => static _ => (-40, 0),
+            "PageUp" => static range => (0, -range.Page),
+            " " when shift => static range => (0, -range.Page),
+            "PageDown" or " " => static range => (0, range.Page),
+            "Home" => static range => (0, -range.Y),
+            "End" => static range => (0, range.MaxY - range.Y),
+            _ => null,
         };
-        if (float.IsNaN(dx))
+        return by is not null && ScrollFrom(_focused ?? _pressedLast, by);
+    }
+
+    // How far the page or a scroll container is scrolled, how far it can be, and the height it shows.
+    private readonly record struct ScrollRange(float X, float Y, float MaxX, float MaxY, float Height)
+    {
+        public float Page => MathF.Floor(Height * 0.875f);
+
+        // An offset without what the overflow of an axis does not let the user scroll: hidden scrolls by script alone, and a
+        // scroll container's visible axis counts as auto (CSS Overflow 3 §3.1).
+        public static (float X, float Y) Allowed((float X, float Y) by, ComputedStyle? style) =>
+            (
+                style?.GetPropertyValue("overflow-x") is "hidden" or "clip" ? 0 : by.X,
+                style?.GetPropertyValue("overflow-y") is "hidden" or "clip" ? 0 : by.Y
+            );
+
+        public bool Moves((float X, float Y) by) =>
+            by.Y > 0 && Y < MaxY || by.Y < 0 && Y > 0 || by.X > 0 && X < MaxX || by.X < 0 && X > 0;
+    }
+
+    // Scrolls the innermost scroll container or text area around an element that can move that way, else the page. Whether
+    // one moved.
+    private bool ScrollFrom(HtmlElement? from, Func<ScrollRange, (float X, float Y)> by)
+    {
+        if (_layout is not { } layout || _current is not { } page)
             return false;
-        ScrollBy(dx, dy);
-        return true;
+        for (HtmlElement? e = from; e is not null; e = e.ParentElement)
+        {
+            if (layout.ScrollerOf(e) is not { } box)
+                continue;
+            (float width, float height) = layout.ScrollSizeOf(box);
+            var range = new ScrollRange(
+                box.ScrollX,
+                box.ScrollY,
+                Math.Max(0, width - box.ClientWidth),
+                Math.Max(0, height - box.ClientHeight),
+                box.ClientHeight
+            );
+            (float X, float Y) move = ScrollRange.Allowed(by(range), page.Styles.StyleOf(e));
+            if (range.Moves(move))
+                return ScrollElement(layout, e, box.ScrollX + move.X, box.ScrollY + move.Y);
+        }
+        var whole = new ScrollRange(
+            _scrollX,
+            _scrollY,
+            layout.ScrollWidth - layout.ViewportWidth,
+            layout.ScrollHeight - layout.ViewportHeight,
+            layout.ViewportHeight
+        );
+        (float x, float y) = ScrollRange.Allowed(by(whole), ViewportStyle(page));
+        return ScrollBy(x, y);
+    }
+
+    // The style whose overflow is the page's (CSS Overflow 3 §3.3): the root's, or where that is visible the body's.
+    private static ComputedStyle? ViewportStyle(Load page)
+    {
+        ComputedStyle? root = page.Document.DocumentElement is { } element ? page.Styles.StyleOf(element) : null;
+        bool isVisible = root?.GetPropertyValue("overflow-x") == "visible" && root.GetPropertyValue("overflow-y") == "visible";
+        return isVisible && page.Document.Body is { } body ? page.Styles.StyleOf(body) : root;
     }
 
     // The link is the element that names the address, if one does.
@@ -1762,31 +1816,11 @@ public sealed partial class WebPage
 
     private bool Wheel(HtmlElement? hit, float dx, float dy)
     {
-        if (_layout is null || !float.IsFinite(dx) || !float.IsFinite(dy))
+        if (!float.IsFinite(dx) || !float.IsFinite(dy))
             return false;
-        for (HtmlElement? e = hit; e is not null; e = e.ParentElement)
-        {
-            if (_editorOpen is { } open && open.Element == e && _options.FieldEditor?.ScrollEditor(open, dx, dy) == true)
-                return true;
-            if (_layout.ScrollerOf(e) is not { } box)
-                continue;
-            // overflow: hidden scrolls by script alone. A scroll container's visible axis counts as auto (CSS Overflow 3 §3.1).
-            ComputedStyle? style = _current?.Styles.StyleOf(e);
-            float boxX = style?.GetPropertyValue("overflow-x") is "hidden" or "clip" ? 0 : dx;
-            float boxY = style?.GetPropertyValue("overflow-y") is "hidden" or "clip" ? 0 : dy;
-            (float width, float height) = _layout.ScrollSizeOf(box);
-            float maxX = Math.Max(0, width - box.ClientWidth);
-            float maxY = Math.Max(0, height - box.ClientHeight);
-            bool moves =
-                boxY > 0 && box.ScrollY < maxY
-                || boxY < 0 && box.ScrollY > 0
-                || boxX > 0 && box.ScrollX < maxX
-                || boxX < 0 && box.ScrollX > 0;
-            if (!moves)
-                continue;
-            return ScrollElement(_layout, e, box.ScrollX + boxX, box.ScrollY + boxY);
-        }
-        return ScrollBy(dx, dy);
+        if (_editorOpen is { } open && open.Element == hit && _options.FieldEditor?.ScrollEditor(open, dx, dy) == true)
+            return true;
+        return ScrollFrom(hit, _ => (dx, dy));
     }
 
     // The host's editor over the focused text field: opened once it is painted and on top, moved with it by a layout, closed

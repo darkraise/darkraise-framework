@@ -128,6 +128,10 @@ layout is hovered with that frame, a button down or not; until then what held co
   field takes the characters of numbers only and steps on the up and down arrows; a script's value is held to neither. A
   text area has one scroll offset, which the wheel, the caret, `scrollTop` and the field editor move. Radio buttons are one
   group by name and form owner (`RadioGroups`), and one that comes checked, by a script or in the markup, unchecks the others.
+- **Scrolling.** The wheel scrolls the innermost scroll container under the pointer that can move, then the page. The
+  arrows, Space, Page Up, Page Down, Home and End do the same from the focused element, or else from what was pressed
+  last. A page whose own `overflow` is `hidden` is scrolled by scripts and by the focus alone. When nothing moves,
+  `DispatchKey` and `DispatchPointer` return false.
 - **Focus.** Tab and Shift+Tab follow the sequential focus order (positive `tabindex` first, one stop per radio group);
   `DispatchKey` returns false when the focus leaves the page. With nothing focused they go on from what was pressed last,
   from the fragment's target, or from where the element that had the focus is or stood. An element that takes the focus is
