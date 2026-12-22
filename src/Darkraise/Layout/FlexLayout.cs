@@ -441,6 +441,7 @@ internal static class FlexLayout
             float initial = FreeSpace(items, gaps);
             while (true)
             {
+                context.Step(items.Count);
                 float factors = 0;
                 bool anyOpen = false;
                 foreach (Item item in items)

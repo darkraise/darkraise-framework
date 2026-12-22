@@ -41,6 +41,9 @@ internal readonly record struct CollapsedMargins(MarginSet Top, MarginSet Bottom
 /// <summary>Block layout (CSS 2.1 §10.3.3, §10.6.3, §8.3.1): widths, heights, and block-level children stacked with collapsing margins.</summary>
 internal static class BlockLayout
 {
+    // A box laid out, or measured for its intrinsic widths, counts as this many steps of the meter.
+    private const int StepsPerLayout = 8;
+
     // What Layout works out before a box's content and keeps while the content is laid out. The steps around the
     // recursion are separate methods so that each level of a deep tree holds only this on the stack (D6: 256 levels
     // in 512 KiB in Debug).
@@ -75,6 +78,7 @@ internal static class BlockLayout
     )
     {
         context.BoxLayouts++;
+        context.Step(StepsPerLayout);
         Sizing sizing = Size(
             box,
             cbWidth,
@@ -598,6 +602,7 @@ internal static class BlockLayout
     {
         if (box.IntrinsicPass == context.Pass)
             return box.Intrinsic;
+        context.Step(StepsPerLayout);
         ComputedStyle style = box.Style;
         bool anonymous = box.IsAnonymous;
         float edges = 0;

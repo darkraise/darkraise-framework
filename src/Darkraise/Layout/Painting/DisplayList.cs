@@ -46,6 +46,9 @@ public sealed class DisplayList
     /// <summary>Whether the page's scrollbars are dark: the root element's used <c>color-scheme</c>.</summary>
     public bool UsesDarkScheme { get; init; }
 
+    // Why the list ends before everything is drawn.
+    internal DisplayListCut Cut { get; init; }
+
     // The list with some items replaced: map gives an item's replacements, or null to keep it. Hit regions move with
     // the item they were tested before.
     internal DisplayList Rewrite(Func<DisplayItem, IReadOnlyList<DisplayItem>?> map)
@@ -69,6 +72,7 @@ public sealed class DisplayList
             ScrollWidth = ScrollWidth,
             ScrollHeight = ScrollHeight,
             UsesDarkScheme = UsesDarkScheme,
+            Cut = Cut,
         };
     }
 
@@ -128,3 +132,14 @@ public sealed class DisplayList
 
 // A box's hit area, tested once the items before Index are drawn: the groups open at that point apply to it.
 internal readonly record struct HitRegion(int Index, DisplayRect Bounds, BoxRadii Radii, HtmlElement Element);
+
+internal enum DisplayListCut : byte
+{
+    None,
+
+    // It reached LayoutLimits.MaxDisplayBytes.
+    Size,
+
+    // The page's meter ended it.
+    Time,
+}

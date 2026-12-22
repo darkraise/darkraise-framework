@@ -66,6 +66,10 @@ internal static class ReportClassification
                 PageIssueKind.Limit,
                 $"A style sheet reached its limit ({subject}): the rest is left out."
             ),
+            CssIssueKind.StyleSize => (
+                PageIssueKind.Limit,
+                "The page's styles take more memory than they may: the elements left are not shown."
+            ),
             CssIssueKind.SheetNotLoaded => (
                 PageIssueKind.Css,
                 $"Style sheet {subject} not loaded: an import cycle, too deep, or a layer() or supports() condition."
@@ -104,6 +108,18 @@ internal static class ReportClassification
             LayoutIssueKind.GradientStops => (
                 PageIssueKind.Limit,
                 $"A gradient has more than {LayoutLimits.MaxGradientStops:N0} colour stops: the rest are left out."
+            ),
+            LayoutIssueKind.ContentSize => (
+                PageIssueKind.Limit,
+                "The page has more boxes and text than are laid out at once: the rest is not shown."
+            ),
+            LayoutIssueKind.LineSize => (
+                PageIssueKind.Limit,
+                "The page has more lines than are laid out at once: the rest of its text is not broken into lines."
+            ),
+            LayoutIssueKind.DisplaySize => (
+                PageIssueKind.Limit,
+                "The page draws more than one frame may hold: the rest is not drawn."
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };

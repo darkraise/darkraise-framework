@@ -55,7 +55,7 @@ internal static class Positioning
             if (child.IsOutOfFlow)
                 Place(child, x, y, frame, context);
             else if (child.Position == "relative")
-                Shift(child, Offset(child, box), null);
+                Shift(child, Offset(child, box), null, context);
             Walk(child, x, y, frame, context);
         }
     }
@@ -82,7 +82,7 @@ internal static class Positioning
             if (box.Kind is BoxKind.Text or BoxKind.LineBreak)
                 continue;
             if (box.Position == "relative")
-                Shift(box, Offset(box, container), moved);
+                Shift(box, Offset(box, container), moved, context);
             if (box.Kind == BoxKind.Inline)
             {
                 Frame inner =
@@ -117,8 +117,14 @@ internal static class Positioning
 
     // Moves a box by an offset: a block or atomic box's position, an inline box's fragments with its content's. Moved
     // inline-level boxes sum their offsets in moved, so their line fragments move in one pass over the lines.
-    private static void Shift(LayoutBox box, (float Dx, float Dy) offset, Dictionary<LayoutBox, (float Dx, float Dy)>? moved)
+    private static void Shift(
+        LayoutBox box,
+        (float Dx, float Dy) offset,
+        Dictionary<LayoutBox, (float Dx, float Dy)>? moved,
+        LayoutContext context
+    )
     {
+        context.Step(1 + (box.Fragments?.Count ?? 0));
         (float dx, float dy) = offset;
         if (dx == 0 && dy == 0)
             return;
@@ -141,7 +147,7 @@ internal static class Positioning
                 fragments[i] = fragments[i].Offset(dx, dy);
         if (box.Kind == BoxKind.Inline)
             foreach (LayoutBox child in box.Children)
-                Shift(child, offset, moved);
+                Shift(child, offset, moved, context);
     }
 
     private static void ShiftLineFragments(LayoutBox container, Dictionary<LayoutBox, (float Dx, float Dy)> moved)

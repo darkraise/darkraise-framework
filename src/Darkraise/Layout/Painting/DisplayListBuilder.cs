@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Darkraise.Css;
+using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
 using Darkraise.Text.Html.Core;
 
@@ -46,26 +47,29 @@ internal sealed class DisplayListBuilder
     // colour: transparent outside them.
     private DisplayColor _textBacking;
 
-    private DisplayListBuilder(DocumentLayout layout, LayoutContext context)
+    // What a gradient's stop, a text's shadow and a character with its advance and offset take.
+    private const int BytesPerStop = 32;
+    private const int BytesPerShadow = 32;
+    private const int BytesPerCharacter = 12;
+
+    private long _room;
+
+    private DisplayListBuilder(DocumentLayout layout, LayoutContext context, long room)
     {
+        _room = room;
         _layout = layout;
         _context = context;
     }
 
-    internal static DisplayList Build(DocumentLayout layout)
+    internal static DisplayList Build(DocumentLayout layout, long most)
     {
         DisplayItem[] items = [];
         HitRegion[] hits = [];
+        var cut = DisplayListCut.None;
         if (layout.Root is { } root && layout.Context is { } context)
         {
-            var builder = new DisplayListBuilder(layout, context);
-            var top = new Layer(root, null, stackingContext: true, z: 0, order: 0);
-            builder._layers[root] = top;
-            builder.CollectLayers(root, top, null, []);
-            builder.PaintCanvas(root);
-            builder.PaintLayer(top);
-            foreach (LayoutBox box in layout.TopLayer)
-                builder.PaintTop(box);
+            var builder = new DisplayListBuilder(layout, context, most);
+            cut = builder.Paint(root);
             items = [.. builder._items];
             hits = [.. builder._hits];
         }
@@ -76,8 +80,72 @@ internal sealed class DisplayListBuilder
             ScrollWidth = layout.ScrollWidth,
             ScrollHeight = layout.ScrollHeight,
             UsesDarkScheme = layout.Root?.Style.UsesDarkScheme ?? false,
+            Cut = cut,
         };
     }
+
+    private DisplayListCut Paint(LayoutBox root)
+    {
+        try
+        {
+            var top = new Layer(root, null, stackingContext: true, z: 0, order: 0);
+            _layers[root] = top;
+            CollectLayers(root, top, null, []);
+            PaintCanvas(root);
+            PaintLayer(top);
+            foreach (LayoutBox box in _layout.TopLayer)
+                PaintTop(box);
+            return DisplayListCut.None;
+        }
+        catch (DisplayListFullException)
+        {
+            CloseGroups();
+            return DisplayListCut.Size;
+        }
+        catch (PassEndedException)
+        {
+            CloseGroups();
+            return DisplayListCut.Time;
+        }
+    }
+
+    // A list that ends early closes what it opened, so that a painter's groups still match.
+    private void CloseGroups()
+    {
+        int open = 0;
+        foreach (DisplayItem item in _items)
+            open += item switch
+            {
+                PushClipItem or PushScrollItem or PushOpacityItem or PushTransformItem => 1,
+                PopItem => -1,
+                _ => 0,
+            };
+        for (; open > 0; open--)
+            _items.Add(PopItem.Instance);
+    }
+
+    // Bytes: what the item holds past its own fields.
+    private void Add(DisplayItem item, long bytes = 0)
+    {
+        Take(LayoutLimits.BytesPerDisplayItem + bytes);
+        _items.Add(item);
+    }
+
+    private void AddHit(HitRegion hit)
+    {
+        Take(LayoutLimits.BytesPerHit);
+        _hits.Add(hit);
+    }
+
+    private void Take(long bytes)
+    {
+        _context.Step(1 + (int)(bytes / 256));
+        _room -= bytes;
+        if (_room < 0)
+            throw new DisplayListFullException();
+    }
+
+    private sealed class DisplayListFullException : Exception;
 
     // A box of the top layer: a stacking context over everything painted before it.
     private void PaintTop(LayoutBox box)
@@ -135,6 +203,7 @@ internal sealed class DisplayListBuilder
     {
         if (child.Kind is BoxKind.Text or BoxKind.LineBreak || child.HidesContent)
             return;
+        _context.Step(1);
         ComputedStyle style = child.Style;
         string position = child.Position;
         bool positioned = position is "relative" or "absolute" or "fixed" or "sticky";
@@ -157,6 +226,7 @@ internal sealed class DisplayListBuilder
         }
         var layer = new Layer(child, container, stacking, stacking ? z ?? 0 : 0, _layers.Count);
         _layers[child] = layer;
+        _context.Step(path.Count);
         layer.Clips = ClipChain(child, context.Box, path);
         List<Layer> list =
             layer.Z < 0 ? context.Negative ??= []
@@ -312,7 +382,7 @@ internal sealed class DisplayListBuilder
 
     private void OpenGroup(DisplayItem group)
     {
-        _items.Add(group);
+        Add(group);
         _groups.Add(group);
     }
 
@@ -384,7 +454,7 @@ internal sealed class DisplayListBuilder
             int opened = 0;
             foreach (DisplayItem clip in outline.Clips)
             {
-                _items.Add(
+                Add(
                     clip switch
                     {
                         PushScrollItem scroll => new PushClipItem(scroll.Element, scroll.Viewport, scroll.Radii),
@@ -393,7 +463,7 @@ internal sealed class DisplayListBuilder
                 );
                 opened++;
             }
-            _items.Add(outline.Item);
+            Add(outline.Item);
             for (int k = 0; k < opened; k++)
                 _items.Add(PopItem.Instance);
         }
@@ -508,7 +578,7 @@ internal sealed class DisplayListBuilder
         var rect = new DisplayRect(box.PaintX, box.PaintY, box.Width, box.Height);
         ComputedStyle style = box.Style;
         if ((box.Element ?? box.HitElement) is { } element && style.TakesPointer())
-            _hits.Add(new HitRegion(_items.Count, rect, style.RadiiOf(rect.Width, rect.Height), element));
+            AddHit(new HitRegion(_items.Count, rect, style.RadiiOf(rect.Width, rect.Height), element));
         if (!style.IsVisible() || box.IsAnonymous || box.Replaced == ReplacedKind.MarkerSymbol)
             return;
         // A fieldset's start at the middle of a taller legend; a table's are its grid's, without the captions.
@@ -554,8 +624,8 @@ internal sealed class DisplayListBuilder
         {
             if (right <= left || bottom <= top)
                 return;
-            _items.Add(new PushClipItem(border.Element, new DisplayRect(left, top, right - left, bottom - top), default));
-            _items.Add(border);
+            Add(new PushClipItem(border.Element, new DisplayRect(left, top, right - left, bottom - top), default));
+            Add(border);
             _items.Add(PopItem.Instance);
         }
     }
@@ -610,6 +680,7 @@ internal sealed class DisplayListBuilder
         var paddingBox = rect.Inflate(-border.Top, -border.Right, -border.Bottom, -border.Left);
         BoxRadii paddingRadii = radii.Shrink(border.Top, border.Right, border.Bottom, border.Left);
         IReadOnlyList<CssValue> shadows = style.Get(PaintStyles.BoxShadow) is CssValueList list ? list.Items : [];
+        _context.Step(1 + shadows.Count);
         for (int i = shadows.Count - 1; i >= 0; i--)
             if (shadows[i] is CssShadow { Inset: false } shadow)
                 AddShadow(element, style, shadow, rect, radii);
@@ -623,7 +694,7 @@ internal sealed class DisplayListBuilder
         BorderSide bottom = Side(style, collapsed, 2, border.Bottom);
         BorderSide left = Side(style, collapsed, 3, border.Left);
         if (top.IsVisible || right.IsVisible || bottom.IsVisible || left.IsVisible)
-            _items.Add(new BorderItem(element, rect, radii, top, right, bottom, left));
+            Add(new BorderItem(element, rect, radii, top, right, bottom, left));
     }
 
     // A side in its own style, or in a collapsed table's or cell's in the style of the border that won its edge.
@@ -635,7 +706,7 @@ internal sealed class DisplayListBuilder
         DisplayColor color = DisplayColor.Of(shadow.Color.Resolve(style.Color, style.UsesDarkScheme));
         if (color.IsTransparent)
             return;
-        _items.Add(
+        Add(
             new BoxShadowItem(
                 element,
                 rect,
@@ -672,7 +743,9 @@ internal sealed class DisplayListBuilder
         {
             IsOutline = true,
         };
-        _outlines.Add(new Outline(item, _clips[_clipBase..].ToArray()));
+        DisplayItem[] clips = _clips[_clipBase..].ToArray();
+        Take(LayoutLimits.BytesPerDisplayItem + (long)clips.Length * nint.Size);
+        _outlines.Add(new Outline(item, clips));
     }
 
     // The background colour under the image layers, bottom layer last (CSS Backgrounds 3 §2.11); positioned against
@@ -695,7 +768,7 @@ internal sealed class DisplayListBuilder
             (DisplayRect area, BoxRadii areaRadii) = canvas is { } c
                 ? (c.Area, default)
                 : ClipBox(Pick(clips, images.Count - 1), rect, radii, border, padding);
-            _items.Add(new FillItem(element, area, areaRadii, color));
+            Add(new FillItem(element, area, areaRadii, color));
         }
         IReadOnlyList<CssValue> origins = style.Layers(PaintStyles.BackgroundOrigin);
         IReadOnlyList<CssValue> sizes = style.Layers(PaintStyles.BackgroundSize);
@@ -703,6 +776,7 @@ internal sealed class DisplayListBuilder
         IReadOnlyList<CssValue> ys = style.Layers(PaintStyles.BackgroundPositionY);
         IReadOnlyList<CssValue> repeats = style.Layers(PaintStyles.BackgroundRepeat);
         IReadOnlyList<CssValue> attachments = style.Layers(PaintStyles.BackgroundAttachment);
+        _context.Step(images.Count);
         for (int i = images.Count - 1; i >= 0; i--)
         {
             if (images[i] is CssKeyword || (canvas is null && PaintStyles.IsTextClip(Pick(clips, i))))
@@ -739,6 +813,8 @@ internal sealed class DisplayListBuilder
             return backing;
         IReadOnlyList<CssValue> images = style.Layers(PaintStyles.BackgroundImage);
         IReadOnlyList<CssValue> clips = style.Layers(PaintStyles.BackgroundClip);
+        foreach (CssValue image in images)
+            _context.Step(1 + ((image as CssGradient)?.Stops.Count ?? 0));
         if (PaintStyles.IsTextClip(Pick(clips, images.Count - 1)))
             backing = style.Color(PaintStyles.BackgroundColor).Over(backing);
         for (int i = images.Count - 1; i >= 0; i--)
@@ -796,19 +872,21 @@ internal sealed class DisplayListBuilder
         BackgroundLayer layer
     )
     {
+        _context.Step(gradient.Stops.Count);
         if (
             Tiles(style, layer, null) is not { } tiles
             || GradientResolver.Resolve(gradient, style, tiles.First.Width, tiles.First.Height) is not { } resolved
         )
             return;
-        _items.Add(
+        Add(
             new GradientItem(element, area, radii, tiles.First, resolved)
             {
                 RepeatX = tiles.RepeatX,
                 RepeatY = tiles.RepeatY,
                 SpacingX = tiles.SpacingX,
                 SpacingY = tiles.SpacingY,
-            }
+            },
+            (long)resolved.Stops.Count * BytesPerStop
         );
     }
 
@@ -828,7 +906,7 @@ internal sealed class DisplayListBuilder
             || Tiles(style, layer, natural) is not { } tiles
         )
             return;
-        _items.Add(
+        Add(
             new ImageItem(element, url.Address, tiles.First, area, style.Interpolation())
             {
                 IsBackground = true,
@@ -926,9 +1004,9 @@ internal sealed class DisplayListBuilder
         DisplayRect viewport = Viewport;
         ComputedStyle style = root.Style;
         if (root.Element is { } element && style.TakesPointer())
-            _hits.Add(new HitRegion(0, viewport, default, element));
+            AddHit(new HitRegion(0, viewport, default, element));
         CssColor canvas = (style.UsesDarkScheme ? CssSystemColor.ByName["canvas"].Dark : CssSystemColor.ByName["canvas"].Light);
-        _items.Add(new FillItem(null, viewport, default, DisplayColor.Of(canvas)));
+        Add(new FillItem(null, viewport, default, DisplayColor.Of(canvas)));
         if (!style.IsVisible())
             return;
         LayoutBox source = root;
@@ -947,7 +1025,7 @@ internal sealed class DisplayListBuilder
         BorderSide bottom = style.Side(2, root.Border.Bottom);
         BorderSide left = style.Side(3, root.Border.Left);
         if (top.IsVisible || right.IsVisible || bottom.IsVisible || left.IsVisible)
-            _items.Add(new BorderItem(root.Element, rect, radii, top, right, bottom, left));
+            Add(new BorderItem(root.Element, rect, radii, top, right, bottom, left));
         AddOutline(root.Element, style, rect, radii);
     }
 
@@ -964,7 +1042,7 @@ internal sealed class DisplayListBuilder
                 continue;
             FontInfo font = _context.FontOf(container.Style);
             float advance = _context.AdvanceOf(font, "\u2026");
-            _items.Add(
+            Add(
                 new TextRunItem(
                     container.Element,
                     "\u2026",
@@ -1021,7 +1099,7 @@ internal sealed class DisplayListBuilder
             DisplayRect rect = DisplayRect.Of(fragments[i].Offset(box.PaintX, box.PaintY));
             BoxRadii radii = style.RadiiOf(rect.Width, rect.Height);
             if (box.Element is { } element && style.TakesPointer() && !rect.IsEmpty)
-                _hits.Add(new HitRegion(_items.Count, rect, radii, element));
+                AddHit(new HitRegion(_items.Count, rect, radii, element));
             if (!visible)
                 continue;
             PaintBox(box.Element, style, rect, radii, border, padding, i == 0, i == fragments.Count - 1);
@@ -1069,11 +1147,12 @@ internal sealed class DisplayListBuilder
         float[] advances = container.PlacedAdvances ?? content.Advance;
         DisplayColor color = DisplayColor.Of(style.Color).Over(_textBacking);
         IReadOnlyList<TextShadow> shadows = style.TextShadows();
+        Take((long)shadows.Count * BytesPerShadow);
         foreach ((LineBox line, LineFragment fragment) in fragments)
         {
             DisplayRect rect = DisplayRect.Of(fragment.Rect.Offset(box.PaintX, box.PaintY));
             if (hits && !rect.IsEmpty)
-                _hits.Add(new HitRegion(_items.Count, rect, default, element!));
+                AddHit(new HitRegion(_items.Count, rect, default, element!));
             if (!visible)
                 continue;
             int end = line.EllipsisAt >= 0 ? Math.Min(fragment.End, line.EllipsisAt) : fragment.End;
@@ -1104,7 +1183,7 @@ internal sealed class DisplayListBuilder
             };
             float width = item.Width;
             AddDecorations(element, box, font, rect.X, baseline, width, over: true);
-            _items.Add(item);
+            Add(item, (long)text.Length * BytesPerCharacter);
             AddDecorations(element, box, font, rect.X, baseline, width, over: false);
         }
     }
@@ -1159,7 +1238,7 @@ internal sealed class DisplayListBuilder
                     "overline" => baseline - font.Ascent,
                     _ => baseline - font.Ascent / 3 - AutoThickness(decorating) / 2,
                 };
-                _items.Add(
+                Add(
                     new DecorationItem(
                         element,
                         new DisplayRect(x, top, width, thickness),
@@ -1240,7 +1319,7 @@ internal sealed class DisplayListBuilder
                 if (_context.ImageSizes?.Invoke(element) is { Width: > 0, Height: > 0 } natural)
                     destination = ObjectFit(style, content, natural);
                 FontInfo altFont = _context.FontOf(style);
-                _items.Add(
+                Add(
                     new ImageItem(element, source, destination, content, style.Interpolation())
                     {
                         ClipRadii = corners,
@@ -1254,7 +1333,7 @@ internal sealed class DisplayListBuilder
                 break;
             // An inline svg is drawn by the page's image store from its serialized subtree, over its content box.
             case ReplacedKind.Svg when element is not null:
-                _items.Add(new ImageItem(element, "", content, content, style.Interpolation()) { ClipRadii = corners });
+                Add(new ImageItem(element, "", content, content, style.Interpolation()) { ClipRadii = corners });
                 break;
             case ReplacedKind.MarkerSymbol:
                 PaintSymbol(box);
@@ -1280,7 +1359,7 @@ internal sealed class DisplayListBuilder
                     : box.Replaced == ReplacedKind.Progress ? Gauge.Progress(element)
                     : box.Replaced == ReplacedKind.Meter ? Gauge.Meter(element)
                     : default;
-                _items.Add(
+                Add(
                     new FormFieldItem(element, FieldKind(box.Replaced), fieldBounds, accent)
                     {
                         HasAccentColor = accentSet,
@@ -1314,7 +1393,7 @@ internal sealed class DisplayListBuilder
             box.Replaced == ReplacedKind.TextArea
                 ? content.Inflate(padding.Top, padding.Right, padding.Bottom, padding.Left)
                 : content;
-        _items.Add(new PushClipItem(element, clip, default));
+        Add(new PushClipItem(element, clip, default));
         if (box.Replaced == ReplacedKind.TextArea)
         {
             float first = content.Y + MathF.Floor((font.LineHeight - font.Ascent - font.Descent) / 2) - box.ScrollY;
@@ -1326,14 +1405,14 @@ internal sealed class DisplayListBuilder
                 if (top >= clip.Bottom)
                     break;
                 if (length > 0)
-                    _items.Add(FieldRun(element, font, text.Substring(start, length), content.X, top + font.Ascent, color));
+                    AddFieldRun(FieldRun(element, font, text.Substring(start, length), content.X, top + font.Ascent, color));
             }
         }
         else
         {
             float baseline = content.Y + MathF.Floor((content.Height - font.Ascent - font.Descent) / 2) + font.Ascent;
             float x = content.X + (box.Replaced == ReplacedKind.Select ? SelectTextInset : 0);
-            _items.Add(FieldRun(element, font, text.ReplaceLineEndings(" "), x, baseline, color));
+            AddFieldRun(FieldRun(element, font, text.ReplaceLineEndings(" "), x, baseline, color));
         }
         _items.Add(PopItem.Instance);
     }
@@ -1352,13 +1431,13 @@ internal sealed class DisplayListBuilder
         if (list.Selected >= 0)
             list.Top = Math.Clamp(list.Top, Math.Max(0, list.Selected - rows + 1), list.Selected);
         DisplayColor color = DisplayColor.Of(box.Style.Color);
-        _items.Add(new PushClipItem(element, content, default));
+        Add(new PushClipItem(element, content, default));
         for (int row = 0; row < rows && list.Top + row < list.Labels.Count; row++)
         {
             int option = list.Top + row;
             float top = content.Y + row * list.RowHeight;
             if (list.IsChosen(option))
-                _items.Add(
+                Add(
                     new FillItem(
                         element,
                         new DisplayRect(content.X, top, content.Width, list.RowHeight),
@@ -1370,10 +1449,12 @@ internal sealed class DisplayListBuilder
                 continue;
             float baseline = top + MathF.Floor((font.LineHeight - font.Ascent - font.Descent) / 2) + font.Ascent;
             DisplayColor text = list.Disabled[option] ? color with { A = color.A / 2 } : color;
-            _items.Add(FieldRun(element, font, list.Labels[option], content.X + OptionInset, baseline, text));
+            AddFieldRun(FieldRun(element, font, list.Labels[option], content.X + OptionInset, baseline, text));
         }
         _items.Add(PopItem.Instance);
     }
+
+    private void AddFieldRun(TextRunItem run) => Add(run, (long)run.Text.Length * BytesPerCharacter);
 
     private TextRunItem FieldRun(HtmlElement element, FontInfo font, string text, float x, float baseline, DisplayColor color)
     {
@@ -1456,6 +1537,6 @@ internal sealed class DisplayListBuilder
             float centre = baseline - font.Metrics.XHeight / 2;
             bounds = new DisplayRect(box.PaintX + 1, centre - size / 2, size, size);
         }
-        _items.Add(new MarkerItem(box.Element, bounds, s, DisplayColor.Of(box.Style.Color)));
+        Add(new MarkerItem(box.Element, bounds, s, DisplayColor.Of(box.Style.Color)));
     }
 }

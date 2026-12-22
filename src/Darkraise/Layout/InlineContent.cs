@@ -102,6 +102,9 @@ internal sealed class InlineContent
 
     private sealed class Builder(LayoutContext context)
     {
+        // The characters a measurer is given at once.
+        private const int MaxRun = 32 * 1024;
+
         private readonly StringBuilder _text = new();
         private readonly List<InlineItem> _items = [];
         private readonly List<CharFlags> _flags = [];
@@ -158,6 +161,7 @@ internal sealed class InlineContent
             string whiteSpace = style.Keyword(BoxStyles.WhiteSpace);
             bool collapse = whiteSpace is "normal" or "nowrap" or "pre-line";
             bool keepNewlines = whiteSpace is not ("normal" or "nowrap");
+            context.Step(box.Text.Length);
             string source = Transform(box.Text, style.Keyword(BoxStyles.TextTransform));
             int start = _text.Length;
             bool skipSpaces = false;
@@ -245,6 +249,29 @@ internal sealed class InlineContent
             if (end == start)
                 return;
             FontInfo font = context.FontOf(style);
+            for (int from = start; from < end; )
+            {
+                int to = PieceEnd(from, end);
+                Measure(style, font, from, to);
+                from = to;
+            }
+        }
+
+        // The end of the text measured at once: all of it, or in a longer one the last space of a piece, so that the clock is
+        // read between two pieces.
+        private int PieceEnd(int from, int end)
+        {
+            if (end - from <= MaxRun)
+                return end;
+            for (int i = from + MaxRun; i > from + MaxRun / 2; i--)
+                if (_text[i - 1] == ' ')
+                    return i;
+            return char.IsHighSurrogate(_text[from + MaxRun - 1]) ? from + MaxRun - 1 : from + MaxRun;
+        }
+
+        private void Measure(ComputedStyle style, FontInfo font, int start, int end)
+        {
+            context.Step(end - start);
             string run = _text.ToString(start, end - start);
             float[] carets = new float[run.Length + 1];
             context.Measurer.MeasureRun(font.Handle, run, carets, out _);
@@ -275,6 +302,7 @@ internal sealed class InlineContent
         internal InlineContent Finish()
         {
             string text = _text.ToString();
+            context.Step(text.Length);
             var breaks = new LineBreakKind[text.Length];
             context.Breaker.FindBreaks(text, breaks);
             var itemOf = new int[text.Length];
