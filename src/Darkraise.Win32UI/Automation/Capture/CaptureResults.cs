@@ -18,7 +18,11 @@ public sealed record PickedElement(WindowHandle Window, string Role, string Name
 /// <summary>A region selected on the capture overlay.</summary>
 /// <param name="Rect">The selection in screen pixels.</param>
 /// <param name="Image">The pixels of <paramref name="Rect"/> cropped from the overlay's snapshot.</param>
-public sealed record PickedRegion(AutoRect Rect, ImageData Image);
+/// <param name="Window">
+/// The top-level window under the middle of <paramref name="Rect"/> (<c>WindowBelow</c>), or a null handle over the bare
+/// desktop.
+/// </param>
+public sealed record PickedRegion(AutoRect Rect, ImageData Image, WindowHandle Window = default);
 
 /// <summary>A point picked on the capture overlay.</summary>
 /// <param name="Point">The point in screen pixels.</param>

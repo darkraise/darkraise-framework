@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `PickedRegion.Window`: the top-level window under the middle of the region, or a null handle over the bare desktop.
+  It has a default, so code that builds a `PickedRegion` from a rectangle and an image keeps compiling.
 - `Clipboard.TryGetText(out text)`: reads the clipboard text and says whether it could be read. Null is a clipboard
   without text; false is one that another process kept locked, or text its owner did not deliver, which
   `Clipboard.Text` answers with the same empty string. `Clipboard.SequenceNumber`: Windows' count of clipboard

@@ -1,5 +1,7 @@
 using Darkraise.Win32UI.Automation.Capture;
+using Darkraise.Win32UI.Automation.Screen;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Automation.Windows;
 using Darkraise.Win32UI.Tests.Automation.Support;
 
 namespace Darkraise.Win32UI.Tests.Automation.Capture;
@@ -115,6 +117,24 @@ public sealed class RegionGestureTests : IDisposable
         Assert.Equal((10, 8), (picked.Image.Width, picked.Image.Height));
         Assert.Equal(_fixture.Snapshot.SubImage(0, 0, 10, 8).Pixels, picked.Image.Pixels);
     }
+
+    // The fixture's window spans (-40, -10) to (0, 20); the rest of its screen is bare desktop.
+    [Theory]
+    [InlineData(-30, 0, -21, 9, true)]
+    [InlineData(-10, 0, 5, 9, true)] // sticks out, its middle inside
+    [InlineData(-10, 0, 15, 9, false)] // starts inside, its middle outside
+    [InlineData(10, 30, 19, 39, false)]
+    public void AConfirmedRegion_NamesTheWindowUnderItsMiddle(int left, int top, int right, int bottom, bool window)
+    {
+        var gesture = Create();
+        Drag(gesture, new AutoPoint(left, top), new AutoPoint(right, bottom));
+        gesture.Key(CaptureNative.VK_RETURN, false);
+        var picked = Assert.IsType<PickedRegion>(gesture.Result);
+        Assert.Equal(window ? new WindowHandle(CaptureGestureFixture.HandleA) : WindowHandle.Null, picked.Window);
+    }
+
+    [Fact]
+    public void ARegionMadeWithoutAWindow_HasNone() => Assert.True(new PickedRegion(default, ImageData.Empty).Window.IsNull);
 
     [Fact]
     public void EnterWithoutASelection_DoesNothing()
