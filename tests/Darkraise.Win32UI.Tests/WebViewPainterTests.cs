@@ -495,6 +495,73 @@ public sealed class WebViewPainterTests
         Assert.Contains(context.Rects, r => r.Color == new Color(118, 118, 118) && r.X >= 70);
     }
 
+    // The greys on both sides of where Chrome 150 changes the palette: the accent has less than 3:1 against the control.
+    [Theory]
+    [InlineData(FormFieldKind.Range, false, 138, false)]
+    [InlineData(FormFieldKind.Range, false, 140, true)]
+    [InlineData(FormFieldKind.Range, true, 132, false)]
+    [InlineData(FormFieldKind.Range, true, 134, true)]
+    [InlineData(FormFieldKind.Progress, false, 140, true)]
+    [InlineData(FormFieldKind.Progress, true, 132, false)]
+    [InlineData(FormFieldKind.CheckBox, false, 148, false)]
+    [InlineData(FormFieldKind.CheckBox, false, 150, true)]
+    [InlineData(FormFieldKind.CheckBox, true, 132, false)]
+    [InlineData(FormFieldKind.Radio, false, 150, true)]
+    [InlineData(FormFieldKind.Radio, true, 132, false)]
+    [InlineData(FormFieldKind.Radio, true, 134, true)]
+    public void A_control_whose_accent_would_hardly_show_takes_the_other_schemes_palette(
+        FormFieldKind kind,
+        bool darkScheme,
+        byte grey,
+        bool darkPalette
+    )
+    {
+        FormFieldItem Field(bool isChecked, bool isDisabled) =>
+            new(null, kind, new DisplayRect(10, 10, 60, 16), Css(grey, grey, grey))
+            {
+                IsChecked = isChecked,
+                IsDisabled = isDisabled,
+                HasAccentColor = true,
+                UsesDarkScheme = darkScheme,
+                Value = 0.5f,
+            };
+        var dark = new Color(59, 59, 59);
+        bool isTrack = kind is FormFieldKind.Range or FormFieldKind.Progress;
+        Color light = isTrack ? new Color(239, 239, 239) : Color.White;
+
+        RecordingDrawingContext shown = PaintItems(null, Field(isChecked: true, isDisabled: false));
+        Assert.Contains(shown.Rects, r => r.Color == (darkPalette ? dark : light));
+        Assert.DoesNotContain(shown.Rects, r => r.Color == (darkPalette ? light : dark));
+
+        // A box without its mark shows no accent, and a disabled control has none.
+        if (!isTrack)
+            Assert.Contains(
+                PaintItems(null, Field(isChecked: false, isDisabled: false)).Rects,
+                r => r.Color == (darkScheme ? dark : light)
+            );
+        Color own = darkScheme ? dark : light;
+        Assert.DoesNotContain(
+            PaintItems(null, Field(isChecked: true, isDisabled: true)).Rects,
+            r => r.Color with { A = 255 } == (own == dark ? light : dark)
+        );
+    }
+
+    [Fact]
+    public void A_meter_keeps_its_green_under_an_accent_color()
+    {
+        RecordingDrawingContext context = PaintItems(
+            null,
+            new FormFieldItem(null, FormFieldKind.Meter, new DisplayRect(0, 0, 100, 16), Css(255, 0, 0))
+            {
+                HasAccentColor = true,
+                Value = 0.6f,
+            }
+        );
+
+        Assert.Contains(context.Rects, r => r.Color == new Color(16, 124, 16));
+        Assert.DoesNotContain(context.Rects, r => r.Color == Red);
+    }
+
     [Fact]
     public void A_select_insets_its_text_and_draws_its_arrow_in_the_text_colour_at_its_padding_edge()
     {

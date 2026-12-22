@@ -1,6 +1,7 @@
 using System.Globalization;
 using Darkraise.Layout.Painting;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Theming;
 using Color = Darkraise.Win32UI.Graphics.Color;
 using CornerRadius = Darkraise.Win32UI.Graphics.CornerRadius;
 
@@ -14,12 +15,17 @@ internal sealed partial class DisplayListPainter
     private static readonly Color LightAccent = new(0, 117, 255);
     private static readonly Color DarkAccent = new(153, 200, 255);
     private static readonly Color MeterGreen = new(16, 124, 16);
+    private static readonly Color LightTrack = new(239, 239, 239);
+    private static readonly Color DarkFill = new(59, 59, 59);
 
-    private Color FieldBackground => _dark ? new Color(59, 59, 59) : Color.White;
+    // The least contrast an accent has with the control it is drawn on (WCAG's for graphics).
+    private const double AccentContrast = 3;
+
+    private Color FieldBackground => _dark ? DarkFill : Color.White;
 
     private Color FieldBorder => _dark ? new Color(133, 133, 133) : new Color(118, 118, 118);
 
-    private Color TrackFill => _dark ? new Color(59, 59, 59) : new Color(239, 239, 239);
+    private Color TrackFill => _dark ? DarkFill : LightTrack;
 
     private Color TrackBorder => _dark ? new Color(133, 133, 133) : new Color(118, 118, 118, 128);
 
@@ -35,6 +41,8 @@ internal sealed partial class DisplayListPainter
             : LightAccent;
         if (field.IsDisabled)
             accent = Faded(FieldBorder);
+        else if (field.HasAccentColor)
+            _dark = TakesDarkPalette(field, accent);
         switch (field.Kind)
         {
             case FormFieldKind.CheckBox:
@@ -53,12 +61,31 @@ internal sealed partial class DisplayListPainter
                 PaintBar(context, r, field.Value, accent);
                 break;
             case FormFieldKind.Meter:
-                PaintBar(context, r, field.Value, field.HasAccentColor ? accent : MeterGreen);
+                PaintBar(context, r, field.Value, MeterGreen);
                 break;
             case FormFieldKind.Color:
                 PaintSwatch(context, r, field.Text);
                 break;
         }
+    }
+
+    // As Chromium does: a page's accent that would hardly show on its scheme's control puts the control in the other
+    // scheme's palette, when it shows better there.
+    private static bool TakesDarkPalette(FormFieldItem field, Color accent)
+    {
+        Color light;
+        if (field.Kind is FormFieldKind.Range or FormFieldKind.Progress)
+            light = LightTrack;
+        else if (field.Kind is FormFieldKind.CheckBox or FormFieldKind.Radio && field.IsChecked)
+            light = Color.White;
+        else
+            return field.UsesDarkScheme;
+        double luminance = ColorHelper.GetLuminance(accent);
+        double onLight = ColorHelper.GetContrastRatio(luminance, ColorHelper.GetLuminance(light));
+        double onDark = ColorHelper.GetContrastRatio(luminance, ColorHelper.GetLuminance(DarkFill));
+        return field.UsesDarkScheme
+            ? onDark >= AccentContrast || onDark >= onLight
+            : onLight < AccentContrast && onLight < onDark;
     }
 
     private static Color Faded(Color color) => color with { A = (byte)(color.A * 0.45f) };
@@ -77,7 +104,7 @@ internal sealed partial class DisplayListPainter
         mark.MoveTo(r.X + r.Width * 0.22f, r.Y + r.Height * 0.52f);
         mark.LineTo(r.X + r.Width * 0.42f, r.Y + r.Height * 0.72f);
         mark.LineTo(r.X + r.Width * 0.78f, r.Y + r.Height * 0.3f);
-        context.StrokePath(mark, _dark ? new Color(59, 59, 59) : Color.White, Math.Max(1.5f, r.Width / 6.5f), 0, 1);
+        context.StrokePath(mark, FieldBackground, Math.Max(1.5f, r.Width / 6.5f), 0, 1);
     }
 
     private void PaintRadio(IDrawingContext context, DisplayRect r, bool isChecked, Color accent, bool disabled)
