@@ -20,8 +20,8 @@ internal sealed class RegExpTranslator
     // Nesting beyond this is refused, so the walks over the tree stay within the native stack.
     private const int MaxDepth = 256;
 
-    // A literal is translated and parsed by .NET when its script compiles, outside any task's memory count, so the
-    // pattern and what it becomes are held to sizes .NET builds in a few megabytes.
+    // A literal's pattern is only parsed when its script compiles, outside any task's memory count; what it becomes is
+    // made and built by .NET when it is first used, and held to a size .NET builds in a few megabytes.
     public const int MaxPatternLength = 65_536;
     private const int MaxTranslatedLength = 1 << 20;
 
@@ -30,7 +30,8 @@ internal sealed class RegExpTranslator
     private const string WordChars = "A-Za-z0-9_";
     private const string Pair = @"[\ud800-\udbff][\udc00-\udfff]";
 
-    private static readonly Dictionary<string, (int Low, int High)[]> s_astral = new(StringComparer.Ordinal);
+    // The .NET alternatives of each general category's astral code points, made once.
+    private static readonly Dictionary<string, string> s_astral = new(StringComparer.Ordinal);
 
     private readonly string _pattern;
     private readonly bool _unicode;
@@ -57,24 +58,36 @@ internal sealed class RegExpTranslator
     // Thrown with the reason a pattern is refused; the caller makes the SyntaxError's message.
     public sealed class InvalidPatternException(string reason) : Exception(reason);
 
+    // Refuses a pattern that is not valid JavaScript or that cannot be translated, without making its translation,
+    // whose size is checked only by Translate.
+    public static void Check(string pattern, string flags) => Parse(pattern, flags, out _);
+
     public static Result Translate(string pattern, string flags)
     {
-        if (pattern.Length > MaxPatternLength)
-            throw new InvalidPatternException("Regular expression too large");
-        var translator = new RegExpTranslator(pattern, flags);
-        Node tree = translator.ParseDisjunction();
-        if (translator._position < pattern.Length)
-            throw new InvalidPatternException(pattern[translator._position] == ')' ? "Unmatched ')'" : "Unexpected character");
-        CheckRepeatedCaptures(tree, repeated: false, optional: false, depth: 0);
+        Node tree = Parse(pattern, flags, out RegExpTranslator translator);
         var output = new StringBuilder();
         // Under `u`, a match never starts between the two halves of a pair.
         if (translator._unicode)
             output.Append(@"(?<![\ud800-\udbff](?=[\udc00-\udfff]))");
         translator.Emit(tree, output);
         if (output.Length > MaxTranslatedLength)
-            throw new InvalidPatternException("Regular expression too large");
+            throw TooLarge();
         return new Result(output.ToString(), translator._groups, translator._names);
     }
+
+    private static Node Parse(string pattern, string flags, out RegExpTranslator translator)
+    {
+        if (pattern.Length > MaxPatternLength)
+            throw TooLarge();
+        translator = new RegExpTranslator(pattern, flags);
+        Node tree = translator.ParseDisjunction();
+        if (translator._position < pattern.Length)
+            throw new InvalidPatternException(pattern[translator._position] == ')' ? "Unmatched ')'" : "Unexpected character");
+        CheckRepeatedCaptures(tree, repeated: false, optional: false, depth: 0);
+        return tree;
+    }
+
+    private static InvalidPatternException TooLarge() => new("Regular expression too large");
 
     // The tree.
 
@@ -136,8 +149,8 @@ internal sealed class RegExpTranslator
         // The negated escapes (\D, \W, \S, \P): each its own alternative.
         public List<string> Excluded { get; } = [];
 
-        // Astral ranges of property escapes.
-        public List<(int Low, int High)> Astral { get; } = [];
+        // The general categories of property escapes, each once, for their astral code points.
+        public List<string> Categories { get; } = [];
     }
 
     // The parser, over code points under `u` and code units otherwise.
@@ -157,7 +170,7 @@ internal sealed class RegExpTranslator
     private Node ParseDisjunction()
     {
         if (++_depth > MaxDepth)
-            throw new InvalidPatternException("Regular expression too large");
+            throw TooLarge();
         var branches = new List<Node> { ParseAlternative() };
         while (Peek() == '|' && !AtEnd)
         {
@@ -557,7 +570,7 @@ internal sealed class RegExpTranslator
             else
             {
                 set.Inline.Append(CultureInfo.InvariantCulture, @$"\p{{{category}}}");
-                set.Astral.AddRange(AstralRanges(category));
+                set.Categories.Add(category);
             }
             return true;
         }
@@ -648,14 +661,14 @@ internal sealed class RegExpTranslator
         return s_categories.GetValueOrDefault(name);
     }
 
-    // The astral code points of a general category, read from .NET's tables once.
-    private static (int Low, int High)[] AstralRanges(string category)
+    // The astral code points of a general category as .NET alternatives, read from .NET's tables once.
+    private static string AstralAlternatives(string category)
     {
         lock (s_astral)
         {
-            if (s_astral.TryGetValue(category, out (int, int)[]? cached))
+            if (s_astral.TryGetValue(category, out string? cached))
                 return cached;
-            var ranges = new List<(int, int)>();
+            var ranges = new List<string>();
             int start = -1;
             for (int codePoint = 0x10000; codePoint <= 0x110000; codePoint++)
             {
@@ -666,11 +679,11 @@ internal sealed class RegExpTranslator
                     start = codePoint;
                 else if (!member && start >= 0)
                 {
-                    ranges.Add((start, codePoint - 1));
+                    ranges.AddRange(SurrogateRanges(start, codePoint - 1));
                     start = -1;
                 }
             }
-            return s_astral[category] = [.. ranges];
+            return s_astral[category] = string.Join('|', ranges);
         }
     }
 
@@ -888,9 +901,12 @@ internal sealed class RegExpTranslator
         if (TryClassEscape(out CharacterClass? escape))
         {
             isSet = true;
-            set.Inline.Append(escape!.Inline);
+            // A category already in the class adds nothing, so a class repeating one stays the size of one.
+            if (escape!.Categories is [string category] && set.Categories.Contains(category))
+                return 0;
+            set.Inline.Append(escape.Inline);
             set.Excluded.AddRange(escape.Excluded);
-            set.Astral.AddRange(escape.Astral);
+            set.Categories.AddRange(escape.Categories);
             return 0;
         }
         if (c is >= '1' and <= '9' && _unicode)
@@ -943,8 +959,11 @@ internal sealed class RegExpTranslator
 
     // The .NET pattern.
 
+    // The size is checked as the text grows, so no node makes much more than the cap.
     private void Emit(Node node, StringBuilder output)
     {
+        if (output.Length > MaxTranslatedLength)
+            throw TooLarge();
         switch (node)
         {
             case Sequence sequence:
@@ -1020,8 +1039,18 @@ internal sealed class RegExpTranslator
     private void EmitClass(CharacterClass set, StringBuilder output)
     {
         var alternatives = new List<string>();
+        long length = output.Length;
+        void Add(string alternative)
+        {
+            length += alternative.Length + 1;
+            if (length > MaxTranslatedLength)
+                throw TooLarge();
+            alternatives.Add(alternative);
+        }
+
         var bmp = new StringBuilder(set.Inline.ToString());
-        var astral = new List<(int, int)>(set.Astral);
+        foreach (string category in set.Categories)
+            Add(AstralAlternatives(category));
         foreach ((int low, int high) in set.Ranges)
         {
             if (low <= 0xFFFF)
@@ -1034,14 +1063,15 @@ internal sealed class RegExpTranslator
                 }
             }
             if (high > 0xFFFF)
-                astral.Add((Math.Max(low, 0x10000), high));
+            {
+                foreach (string alternative in SurrogateRanges(Math.Max(low, 0x10000), high))
+                    Add(alternative);
+            }
         }
-        foreach ((int low, int high) in astral)
-            alternatives.AddRange(SurrogateRanges(low, high));
         if (bmp.Length > 0)
-            alternatives.Add($"[{bmp}]");
+            Add($"[{bmp}]");
         foreach (string excluded in set.Excluded)
-            alternatives.Add(_unicode ? $"{Pair}|[^{excluded}]" : $"[^{excluded}]");
+            Add(_unicode ? $"{Pair}|[^{excluded}]" : $"[^{excluded}]");
 
         string anyCharacter = _unicode ? $"(?:{Pair}|[\\s\\S])" : @"[\s\S]";
         if (alternatives.Count == 0)

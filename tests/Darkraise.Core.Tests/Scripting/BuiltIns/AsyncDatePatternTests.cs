@@ -25,18 +25,62 @@ public sealed class AsyncDatePatternTests
         Assert.EndsWith(reason, error!.Message, StringComparison.Ordinal);
     }
 
-    // A literal is built by .NET when its script compiles, before any task counts memory.
+    // A pattern is held to sizes .NET builds in a few megabytes, and its translation is checked as it is made.
     [Theory]
     [InlineData("new RegExp('a'.repeat(65537))")]
     [InlineData("new RegExp('\\\\b'.repeat(20000))")]
+    [InlineData("new RegExp('[\\\\p{L}]'.repeat(9000), 'u')")]
+    [InlineData("new RegExp('[^\\\\p{L}]'.repeat(9000), 'u')")]
     public void Patterns_too_large_for_dotnet_are_syntax_errors(string source)
     {
-        ScriptError? error = new ScriptEngine().Evaluate(source).Error;
+        var engine = new ScriptEngine();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        ScriptError? error = engine.Evaluate(source).Error;
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Equal(
             ("SyntaxError", true),
             (error?.Name, error?.Message.EndsWith("Regular expression too large", StringComparison.Ordinal))
         );
+        Assert.InRange(allocated, 0, 64L * 1024 * 1024);
         Assert.Equal("true", Js.Value("new RegExp('a'.repeat(65536)).test('a'.repeat(65536))"));
+    }
+
+    [Fact]
+    public void A_category_repeated_in_a_class_is_translated_once()
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(
+            "true,false",
+            Js.Value("const r = new RegExp('[' + '\\\\p{L}'.repeat(9000) + ']', 'u'); [r.test('\\u{1D400}'), r.test('1')].join()")
+        );
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 64L * 1024 * 1024);
+    }
+
+    // A literal is only checked when its script compiles, outside any task: .NET builds it where it is first used.
+    [Fact]
+    public void Literals_are_built_where_they_are_used()
+    {
+        const int Count = 20_000;
+        string Script(Func<int, string> literal) =>
+            "function unused() {\n" + string.Concat(Enumerable.Range(0, Count).Select(i => literal(i) + ";\n")) + "}";
+        long Allocated(string source)
+        {
+            var engine = new ScriptEngine();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.True(engine.Evaluate(source).Succeeded);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        long patterns = Allocated(Script(i => $"/p{i}/"));
+        long strings = Allocated(Script(i => $"'p{i}'"));
+        Assert.InRange(patterns - strings, long.MinValue, Count * 1024L);
+
+        var lines = new List<string>();
+        var engine = new ScriptEngine(new ScriptEngineOptions { Console = (_, text) => lines.Add(text) });
+        ScriptError? error = engine
+            .Evaluate($"console.log('ran');\nconst r = /{string.Concat(Enumerable.Repeat("\\b", 20000))}/;")
+            .Error;
+        Assert.Equal((ScriptErrorKind.Exception, "SyntaxError", 2), (error?.Kind, error?.Name, error?.Line));
+        Assert.Equal(["ran"], lines);
     }
 
     [Fact]

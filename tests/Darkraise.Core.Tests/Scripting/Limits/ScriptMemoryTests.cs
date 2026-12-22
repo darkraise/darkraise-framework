@@ -92,6 +92,8 @@ public sealed class ScriptMemoryTests
     [InlineData("for (;;) /(a)(b)?/g.exec('ab');")]
     [InlineData("for (;;) 'a,b,c'.split(/,/);")]
     [InlineData("for (let i = 0; ; i++) new RegExp('a' + i);")]
+    [InlineData("var s = 'ab'; for (let i = 0; i < 18; i++) s += s; /(a|b)*$/.test(s);")]
+    [InlineData("var s = 'ab'; for (let i = 0; i < 18; i++) s += s; /(?:a|ab)*$/.test(s);")]
     [InlineData("for (;;) (1234.5).toLocaleString('en-US', { style: 'currency', currency: 'USD' });")]
     public void A_task_past_its_allocation_ends_without_catch_or_finally(string loop)
     {
@@ -214,6 +216,35 @@ public sealed class ScriptMemoryTests
         Assert.Same(error, engine.StoppedBy);
         Assert.Same(error, engine.Evaluate("1").Error);
         Assert.InRange(engine.Realm.Heap.LiveBytes(), 4 * MiB, 6 * MiB);
+    }
+
+    // What a pattern was translated and built into is held by its RegExp and by the realm's cache of programs.
+    [Fact]
+    public void A_pattern_holds_what_it_was_built_into()
+    {
+        long Live(string source)
+        {
+            var engine = new ScriptEngine(Options());
+            Assert.True(engine.Evaluate(source).Succeeded);
+            return engine.Realm.Heap.LiveBytes();
+        }
+        long small = Live("var r = /x/u; r.test('x');");
+        Assert.InRange(Live("var r = new RegExp('[\\\\p{L}]', 'u'); r.test('x');") - small, 256 * 1024, 64 * MiB);
+        Assert.InRange(Live("new RegExp('[\\\\p{L}]', 'u').test('x');") - small, 256 * 1024, 64 * MiB);
+    }
+
+    // A match's backtracking memory is kept by the regular expression for the next one, so a global search over a
+    // text is charged for the text once, not at each match.
+    [Fact]
+    public void A_global_search_is_charged_for_its_text_once()
+    {
+        Assert.Equal(
+            "65536",
+            Js.Output(
+                "var s = 'a'.repeat(1 << 16), n = 0; const r = /(a)/g; while (r.exec(s)) n++; console.log(n);",
+                Options(task: 64 * MiB)
+            )
+        );
     }
 
     [Fact]

@@ -89,8 +89,9 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   (`Realm.Promise.cs`, `JsPromise.cs`), and each is a `HeapItem` the heap walk sees, as is a waiting frame.
 - `RegExp` translates a pattern into .NET's (`RegExpTranslator`): every capture numbered as in JavaScript, `.`, `^`, `$`,
   `\b`, `\d`, `\w` and `\s` with JavaScript's sets, a backreference to a group that did not take part matching empty,
-  code points under `u`, `\p{…}` for general categories, Annex B's leniencies without `u`, and flags `gimsuy`. A pattern
-  is checked when its script is compiled, as V8 does. Refused with a `SyntaxError`, because .NET cannot give their
+  code points under `u`, `\p{…}` for general categories, Annex B's leniencies without `u`, and flags `gimsuy`. A literal's
+  syntax is checked when its script is compiled, as V8 does; it is translated and built by .NET where it is first
+  evaluated, so a literal too large for .NET is a `SyntaxError` thrown there. Refused with a `SyntaxError`, because .NET cannot give their
   meaning: a capture that can sit out an iteration of a repeated group (`(?:(a)|b)+`, which JavaScript clears at each
   iteration), other property escapes (`\p{Script=…}`), and the `d` and `v` flags. `match`, `matchAll`, `replace`,
   `search` and `split` go through the `Symbol.match` family, so a script's own `exec` or pattern object is used.
@@ -136,7 +137,12 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
 - A regular expression matches with .NET's match timeout set to the task's time left, rounded down to a power of two
   milliseconds (one .NET `Regex` per such step, made when needed), so a catastrophic pattern ends its task as a
   deadline does. Patterns nest at most 256 groups deep and hold at most 65,536 characters (1 Mi once
-  translated), since .NET builds a literal's when its script compiles, before any task counts memory. The 64 most recent patterns are kept translated.
+  translated, checked as the translation is made). The 64 most recent patterns are kept translated. A pattern's
+  translation and built `Regex`es (64 bytes a character each) are counted as its task makes them and held by its
+  `RegExpProgram`, which the RegExp and the realm's cache keep. A match charges .NET's backtracking memory before it
+  starts, 16 bytes a character of the text (48 with capture groups), once for the largest text each `Regex` has
+  matched, since .NET keeps it for the next match; and after it, 16 bytes a character of a match with captures, which
+  .NET records for each repetition.
 - Promise jobs run as one task: `RunMicrotasks` is held to `TaskTimeout`, and an `await` loop that never ends is ended
   there.
 - A built-in that loops over a script's data calls `Heap.Step` for each element, or once with their number, and one that

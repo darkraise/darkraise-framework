@@ -30,6 +30,8 @@ internal sealed partial class Realm
         tracer.Visit(_regExpStringIteratorPrototype);
         tracer.Visit(_regExpConstructor);
         tracer.Visit(_regExpExec);
+        foreach (RegExpProgram program in _programs.Values)
+            tracer.Visit(program);
     }
 
     private void AddRegExp()
@@ -288,12 +290,13 @@ internal sealed partial class Realm
         return program;
     }
 
-    // Checked when a script is compiled: a literal's pattern is an early error.
+    // Checked when a script is compiled: a literal's pattern is an early error. Nothing is built here, outside any task:
+    // a pattern too large to translate, or one .NET refuses, is a SyntaxError where it is first evaluated.
     public static string? CheckPattern(string source, string flags)
     {
         try
         {
-            RegExpProgram.Create(source, flags);
+            RegExpProgram.CheckSyntax(source, flags);
             return null;
         }
         catch (JsException e)
@@ -388,10 +391,13 @@ internal sealed partial class Realm
         TimeSpan left = Interpreter.Deadline == TimeSpan.MaxValue ? Timeout.InfiniteTimeSpan : Interpreter.Deadline - Clock();
         if (left != Timeout.InfiniteTimeSpan && left <= TimeSpan.Zero)
             throw Interpreter.TimedOut();
-        Regex regex = program.RegexFor(left, sticky);
+        RegExpProgram.Matcher matcher = program.MatcherFor(left, sticky);
+        matcher.Reserve(text.Length);
         try
         {
-            return regex.Match(text, start);
+            Match match = matcher.Regex.Match(text, start);
+            Heap.Allocate(program.CaptureBytes(match));
+            return match;
         }
         catch (RegexMatchTimeoutException)
         {
@@ -821,7 +827,7 @@ internal sealed class JsRegExp : JsObject
     {
         base.Trace(tracer);
         tracer.Add(ExtraBytes);
-        tracer.VisitReference(Program.Source);
+        tracer.Visit(Program);
     }
 }
 
@@ -829,16 +835,25 @@ internal sealed class JsRegExp : JsObject
 /// A translated pattern and the .NET regular expressions made from it, one per match timeout: the task's time left,
 /// rounded down to a power of two milliseconds, so a match never runs past the deadline and few are made.
 /// </summary>
-internal sealed class RegExpProgram
+internal sealed class RegExpProgram : HeapItem
 {
     private const int Buckets = 32;
+    private const int FixedBytes = Heap.ObjectBytes + 2 * (Heap.HeaderBytes + 8 * (Buckets + 1));
 
-    private readonly Regex?[] _search = new Regex?[Buckets + 1];
-    private readonly Regex?[] _sticky = new Regex?[Buckets + 1];
+    // A match's backtracking positions, kept by the regular expression for its next match, estimated for each
+    // character of the text; with capture groups each step also records positions, and the match keeps every capture
+    // of a repeated group (.NET measured 83 to 115 bytes a character on a first match, 11 on the next).
+    private const int BacktrackBytesPerCharacter = 16;
+    private const int CaptureBacktrackBytesPerCharacter = 48;
+    private const int CaptureBytesPerCharacter = 16;
+
+    private readonly Matcher?[] _search = new Matcher?[Buckets + 1];
+    private readonly Matcher?[] _sticky = new Matcher?[Buckets + 1];
     private readonly RegexOptions _options;
     private readonly string _pattern;
 
     private RegExpProgram(string source, string flags, RegExpTranslator.Result translation)
+        : base(FixedBytes + Heap.StringBytes(translation.Pattern.Length) + (long)translation.Names.Count * Heap.ValueBytes)
     {
         Source = source;
         Flags = flags;
@@ -849,11 +864,37 @@ internal sealed class RegExpProgram
         _options = RegexOptions.CultureInvariant | (flags.Contains('i') ? RegexOptions.IgnoreCase : RegexOptions.None);
     }
 
+    /// <summary>One built regular expression and the memory it keeps.</summary>
+    internal sealed class Matcher(Regex regex, long bytes, int backtrackBytesPerCharacter)
+    {
+        public Regex Regex { get; } = regex;
+
+        // The built tree and code, and the largest backtracking estimate charged so far.
+        public long Bytes { get; private set; } = bytes;
+
+        private long _backtrackBytes;
+
+        // Charges what matching a text this long can add to what the regular expression keeps; a later match of a text
+        // no longer adds nothing, so a global search is charged once.
+        public void Reserve(int textLength)
+        {
+            long bytes = (long)backtrackBytesPerCharacter * textLength;
+            if (bytes <= _backtrackBytes)
+                return;
+            Heap.Allocate(bytes - _backtrackBytes);
+            Bytes += bytes - _backtrackBytes;
+            _backtrackBytes = bytes;
+        }
+    }
+
     public string Source { get; }
 
     public string Flags { get; }
 
     public int GroupCount { get; }
+
+    // What a match's captures took, charged once it is known.
+    public long CaptureBytes(Match match) => GroupCount > 0 ? (long)CaptureBytesPerCharacter * match.Length : 0;
 
     public IReadOnlyList<string?> Names { get; }
 
@@ -863,7 +904,38 @@ internal sealed class RegExpProgram
 
     public bool Sticky => Flags.Contains('y');
 
+    public static void CheckSyntax(string source, string flags)
+    {
+        CheckFlags(source, flags);
+        try
+        {
+            RegExpTranslator.Check(source, flags);
+        }
+        catch (RegExpTranslator.InvalidPatternException e)
+        {
+            throw Invalid(source, flags, e.Message);
+        }
+    }
+
     public static RegExpProgram Create(string source, string flags)
+    {
+        CheckFlags(source, flags);
+        RegExpTranslator.Result translation;
+        try
+        {
+            translation = RegExpTranslator.Translate(source, flags);
+        }
+        catch (RegExpTranslator.InvalidPatternException e)
+        {
+            throw Invalid(source, flags, e.Message);
+        }
+        var program = new RegExpProgram(source, flags, translation);
+        // Made once here, so a translation .NET refuses is a SyntaxError and not a later failure.
+        program.Build(Timeout.InfiniteTimeSpan, sticky: false);
+        return program;
+    }
+
+    private static void CheckFlags(string source, string flags)
     {
         foreach (char flag in flags)
         {
@@ -874,24 +946,14 @@ internal sealed class RegExpProgram
                     : JsException.Syntax($"Invalid flags supplied to RegExp constructor '{flags}'");
             }
         }
-        RegExpTranslator.Result translation;
-        try
-        {
-            translation = RegExpTranslator.Translate(source, flags);
-        }
-        catch (RegExpTranslator.InvalidPatternException e)
-        {
-            throw JsException.Syntax($"Invalid regular expression: /{source}/{flags}: {e.Message}");
-        }
-        var program = new RegExpProgram(source, flags, translation);
-        // Made once here, so a translation .NET refuses is a SyntaxError and not a later failure.
-        program.Build(Timeout.InfiniteTimeSpan, sticky: false);
-        return program;
     }
 
-    public Regex RegexFor(TimeSpan left, bool sticky)
+    private static JsException Invalid(string source, string flags, string reason) =>
+        JsException.Syntax($"Invalid regular expression: /{source}/{flags}: {reason}");
+
+    public Matcher MatcherFor(TimeSpan left, bool sticky)
     {
-        Regex?[] cache = sticky ? _sticky : _search;
+        Matcher?[] cache = sticky ? _sticky : _search;
         int bucket = Buckets;
         TimeSpan timeout = Timeout.InfiniteTimeSpan;
         if (left != Timeout.InfiniteTimeSpan)
@@ -900,22 +962,42 @@ internal sealed class RegExpProgram
             bucket = (int)Math.Min(63 - long.LeadingZeroCount(milliseconds), Buckets - 1);
             timeout = TimeSpan.FromMilliseconds(1L << bucket);
         }
-        return cache[bucket] ??= Build(timeout, sticky);
+        return cache[bucket] ??= new Matcher(
+            Build(timeout, sticky),
+            BuildBytes(sticky),
+            GroupCount > 0 ? CaptureBacktrackBytesPerCharacter : BacktrackBytesPerCharacter
+        );
     }
+
+    // The pattern's parsed tree and code, about a few dozen bytes for each character.
+    private long BuildBytes(bool sticky) => 1024 + 64L * (_pattern.Length + (sticky ? 5 : 0));
 
     private Regex Build(TimeSpan timeout, bool sticky)
     {
         string pattern = sticky ? @"\G(?:" + _pattern + ")" : _pattern;
-        // The pattern's parsed tree and code, about a few dozen bytes for each character.
-        Heap.Allocate(1024 + 64L * pattern.Length);
+        Heap.Allocate(BuildBytes(sticky));
         try
         {
             return new Regex(pattern, _options, timeout);
         }
         catch (ArgumentException e)
         {
-            throw JsException.Syntax($"Invalid regular expression: /{Source}/{Flags}: {e.Message}");
+            throw Invalid(Source, Flags, e.Message);
         }
+    }
+
+    internal override void Trace(HeapTracer tracer)
+    {
+        tracer.Add(FixedBytes + (long)Names.Count * Heap.ValueBytes);
+        tracer.VisitReference(Source);
+        tracer.VisitReference(Flags);
+        tracer.VisitReference(_pattern);
+        foreach (string? name in Names)
+            tracer.VisitReference(name);
+        foreach (Matcher? matcher in _search)
+            tracer.Add(matcher?.Bytes ?? 0);
+        foreach (Matcher? matcher in _sticky)
+            tracer.Add(matcher?.Bytes ?? 0);
     }
 }
 
