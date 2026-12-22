@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Runtime.InteropServices;
-using Darkraise.Win32UI.Automation.Capture;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
 using Darkraise.Win32UI.Core;
@@ -71,13 +69,13 @@ internal class WindowInputSink
             // The window may be gone by now (the keys can close it), so detach by the remembered thread, not the handle.
             var attached = _attachedThread != 0 ? _attachedThread : ThreadOf(top);
             _attachedThread = 0;
-            return CaptureNative.AttachThreadInput(current, attached, false);
+            return NativeMethods.AttachThreadInput(current, attached, false);
         }
 
         // A thread has no message queue until it calls a USER function, and AttachThreadInput fails without one.
         NativeMethods.PeekMessageW(out _, 0, 0, 0, NativeConstants.PM_NOREMOVE);
         var thread = ThreadOf(top);
-        if (!CaptureNative.AttachThreadInput(current, thread, true))
+        if (!NativeMethods.AttachThreadInput(current, thread, true))
             return false;
         _attachedThread = thread;
         return true;
@@ -108,9 +106,28 @@ internal class WindowInputSink
 
     public virtual uint ThreadOf(nint hwnd) => NativeMethods.GetWindowThreadProcessId(hwnd, out _);
 
-    /// <summary>Sends <c>WM_NULL</c> and waits for the window's thread to answer; false on a timeout or a hung window.</summary>
-    public virtual bool RoundTrip(nint hwnd, int timeoutMs) =>
-        NativeMethods.SendMessageTimeoutW(
+    /// <summary>
+    /// The active window of <paramref name="thread"/>'s input queue, or 0 when it has none or cannot be read. Threads whose
+    /// input queues are attached report the same window, so this sees a shared key state that thread ids do not.
+    /// </summary>
+    public virtual nint ActiveWindowOf(uint thread)
+    {
+        // GetGUIThreadInfo reads the foreground thread for 0, the id of a window that is gone.
+        if (thread == 0)
+            return 0;
+        var info = new GUITHREADINFO { CbSize = (uint)Marshal.SizeOf<GUITHREADINFO>() };
+        return NativeMethods.GetGUIThreadInfo(thread, ref info) ? info.HwndActive : 0;
+    }
+
+    /// <summary>The foreground window, or 0 when there is none.</summary>
+    public virtual nint ForegroundWindow() => NativeMethods.GetForegroundWindow();
+
+    /// <summary>
+    /// Sends <c>WM_NULL</c> once and waits up to <paramref name="timeoutMs"/> for the window's thread to answer.
+    /// </summary>
+    public virtual RoundTripAnswer RoundTripSlice(nint hwnd, int timeoutMs)
+    {
+        var answered = NativeMethods.SendMessageTimeoutW(
             hwnd,
             NativeConstants.WM_NULL,
             0,
@@ -118,17 +135,53 @@ internal class WindowInputSink
             NativeConstants.SMTO_ABORTIFHUNG,
             (uint)timeoutMs,
             out _
-        ) != 0;
+        );
+        if (answered != 0)
+            return RoundTripAnswer.Answered;
+        return Marshal.GetLastPInvokeError() == ErrorTimeout ? RoundTripAnswer.TimedOut : RoundTripAnswer.Failed;
+    }
+
+    const int ErrorTimeout = 1460;
+
+    /// <summary>
+    /// Waits up to <paramref name="timeoutMs"/> for the window's thread to answer, in slices of at most
+    /// <see cref="WindowInput.RoundTripSliceMilliseconds"/> so a cancellation is seen between them; false on a hung or
+    /// gone window, at once, or when the time runs out.
+    /// </summary>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public bool RoundTrip(nint hwnd, int timeoutMs, CancellationToken cancellationToken)
+    {
+        // Counted by the time each slice asked for, not the clock: a slice that answers ends the round trip anyway.
+        for (var left = timeoutMs; left > 0; )
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var slice = Math.Min(WindowInput.RoundTripSliceMilliseconds, left);
+            switch (RoundTripSlice(hwnd, slice))
+            {
+                case RoundTripAnswer.Answered:
+                    return true;
+                case RoundTripAnswer.Failed:
+                    return false;
+            }
+            left -= slice;
+        }
+        return false;
+    }
 
     public virtual void Wait(int ms, CancellationToken cancellationToken) => AutomationWait.Ms(ms, cancellationToken);
 
     /// <summary>
-    /// Takes the session-wide lock on <paramref name="thread"/>'s key state, so two senders, in this process or another,
-    /// never mark and restore it at once. Dispose the result on the calling thread to release it.
+    /// Takes the session-wide key-state lock before <paramref name="thread"/>'s key state is marked, so two senders, in
+    /// this process or another, never mark and restore a key state at once. Dispose the result on the calling thread to
+    /// release it.
     /// </summary>
+    /// <remarks>
+    /// One lock for every thread: two threads whose input queues are attached share one key state, and their ids do not
+    /// show it.
+    /// </remarks>
     public virtual IDisposable LockKeyState(uint thread, CancellationToken cancellationToken)
     {
-        var mutex = new Mutex(false, @"Local\Darkraise.WindowInput.KeyState." + thread.ToString(CultureInfo.InvariantCulture));
+        var mutex = new Mutex(false, @"Local\Darkraise.WindowInput.KeyState");
         try
         {
             while (true)
@@ -162,4 +215,17 @@ internal class WindowInputSink
             mutex.Dispose();
         }
     }
+}
+
+/// <summary>How one slice of a round trip ended.</summary>
+internal enum RoundTripAnswer
+{
+    /// <summary>The window's thread answered.</summary>
+    Answered,
+
+    /// <summary>The slice's timeout passed with no answer.</summary>
+    TimedOut,
+
+    /// <summary>The window is hung or gone, or the message could not be sent.</summary>
+    Failed,
 }

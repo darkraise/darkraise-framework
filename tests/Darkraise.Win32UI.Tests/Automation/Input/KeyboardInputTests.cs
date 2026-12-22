@@ -57,13 +57,13 @@ internal sealed class RecordingInputSink : InputSink, IDisposable
 
     public override bool IsKeyDown(int virtualKey) => Down.Contains((KeyCode)virtualKey);
 
-    public override void SendInput(INPUT[] inputs)
+    protected override void SendInputCore(INPUT[] inputs)
     {
         foreach (var input in inputs)
             Record(Describe(input));
     }
 
-    public override void SetCursorPos(int x, int y)
+    protected override void SetCursorPosCore(int x, int y)
     {
         Cursor = new AutoPoint(x, y);
         Record($"cursor {x},{y}");
