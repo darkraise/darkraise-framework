@@ -3,6 +3,10 @@
 The scripts are reached through their command lines and their seams only: `run` and `which` of tools/remote/servers.py,
 and `run`, `start`, `download` and `pause` of tools/remote/audit.py. The CI statements (A7, A11, A17) read the recorded
 push runs in fixtures/remote/qa-run-<id>.json, captured with gh on 2026-12-09.
+
+Two of the spec's sections were amended on 2026-12-22, when the module landed on a master whose Linux job had become
+many: the steps of §3.7 are the job `remote`, and "Remote review" of §3.9 is gate 19. A16 and A18 state the amended text;
+the recorded runs keep the old job's name, since that is what ran.
 """
 
 import contextlib
@@ -1318,6 +1322,17 @@ def job_text(text, job):
     return match.group(1)
 
 
+def jobs_of(text):
+    """The jobs of a workflow by name, in file order, each as its text."""
+    return {name: job_text(text, name) for name in re.findall(r"^  ([\w-]+):$", text.partition("\njobs:\n")[2], re.M)}
+
+
+def job_value(job, key):
+    """The value of a job's own key, a list on the lines below it included, or None."""
+    m = re.search(rf"^    {re.escape(key)}:(.*(?:\n      .*)*)", job, re.M)
+    return m.group(1).strip() if m else None
+
+
 def steps_of(text):
     """Each step of a job as a dict: name, id, if, run, uses, env (raw block), text."""
     blocks = re.split(r"^      - ", text, flags=re.M)[1:]
@@ -1350,18 +1365,18 @@ def conjuncts(condition):
 class A16Workflows(unittest.TestCase):
     def setUp(self):
         self.portable = workflow("portable-tests.yml")
-        self.linux = steps_of(job_text(self.portable, "linux"))
-        self.macos = steps_of(job_text(self.portable, "macos"))
+        self.jobs = jobs_of(self.portable)
+        self.remote = steps_of(self.jobs["remote"])
         self.ci = workflow("ci.yml")
         self.publish = workflow("publish.yml")
 
-    def step(self, name, steps=None):
-        found = [s for s in (steps or self.linux) if s["name"] == name]
+    def step(self, name):
+        found = [s for s in self.remote if s["name"] == name]
         self.assertEqual(1, len(found), name)
         return found[0]
 
     def index(self, step):
-        return self.linux.index(step)
+        return self.remote.index(step)
 
     def test_a16_ci_passes_remote_and_publish_does_not(self):
         """A16: ci.yml passes remote: ${{ startsWith(github.ref_name, 'feat/remote') }} and publish.yml does not pass remote."""
@@ -1369,26 +1384,31 @@ class A16Workflows(unittest.TestCase):
         self.assertIsNone(re.search(r"(?m)^\s+remote:", self.publish))
 
     def test_a16_tools_cache_and_start_follow_build_under_the_remote_condition(self):
-        """A16: the tools, cache and start steps follow Build under !cancelled() && inputs.remote && steps.build.outcome == 'success'."""
-        condition = {"!cancelled()", "inputs.remote", "steps.build.outcome == 'success'"}
-        build = self.step("Build")
-        self.assertEqual("build", build["id"])
-        tools = next(s for s in self.linux if "audit.py tools" in s["run"])
-        start = next(s for s in self.linux if "servers.py up" in s["run"])
-        restores = [s for s in self.linux if (s["uses"] or "").startswith("actions/cache/restore") and "remote-" in s["text"]]
+        """A16: the job runs under inputs.remote; its tools, cache and start steps follow its build and publish under !cancelled() && steps.core-tests.outcome == 'success'."""
+        self.assertEqual({"inputs.remote", "inputs.only == ''"}, conjuncts(job_value(self.jobs["remote"], "if")))
+        condition = {"!cancelled()", "steps.core-tests.outcome == 'success'"}
+        build = self.step("Build the Remote tests")
+        self.assertEqual("core-tests", build["id"])
+        self.assertIsNone(build["if"])
+        publish = self.step("Publish the Remote tests")
+        self.assertEqual("core-tests-aot", publish["id"])
+        self.assertGreater(self.index(publish), self.index(build))
+        tools = next(s for s in self.remote if "audit.py tools" in s["run"])
+        start = next(s for s in self.remote if "servers.py up" in s["run"])
+        restores = [s for s in self.remote if (s["uses"] or "").startswith("actions/cache/restore") and "remote-" in s["text"]]
         self.assertEqual(2, len(restores))
         for s in [tools, start, *restores]:
             with self.subTest(s["name"]):
-                self.assertGreater(self.index(s), self.index(build))
+                self.assertGreater(self.index(s), self.index(publish))
                 self.assertEqual(condition, conjuncts(s["if"]))
 
     def test_a16_each_cache_is_restored_before_and_saved_right_after_its_step(self):
         """A16: each cache is restored before the step that uses it and saved right after it under that step's success and a missed restore."""
         for marker, user in (("remote-tools", "audit.py tools"), ("remote-images", "servers.py up")):
             with self.subTest(marker):
-                using = next(s for s in self.linux if user in s["run"])
-                restore = next(s for s in self.linux if (s["uses"] or "").startswith("actions/cache/restore") and f"{marker}-" in s["text"])
-                save = self.linux[self.index(using) + 1]
+                using = next(s for s in self.remote if user in s["run"])
+                restore = next(s for s in self.remote if (s["uses"] or "").startswith("actions/cache/restore") and f"{marker}-" in s["text"])
+                save = self.remote[self.index(using) + 1]
                 self.assertTrue((save["uses"] or "").startswith("actions/cache/save"), save["name"])
                 self.assertLess(self.index(restore), self.index(using))
                 key = lambda s: re.search(r"key: (.+)", s["text"]).group(1).strip()
@@ -1400,30 +1420,33 @@ class A16Workflows(unittest.TestCase):
                 self.assertIn(f"steps.{using['id']}.outcome == 'success'", parts)
                 self.assertIn(f"steps.{restore['id']}.outputs.cache-hit != 'true'", parts)
 
-    def test_a16_the_test_step_runs_after_a_red_remote_step(self):
-        """A16: the existing Test step runs under !cancelled() && steps.build.outcome == 'success'."""
-        self.assertEqual({"!cancelled()", "steps.build.outcome == 'success'"}, conjuncts(self.step("Test")["if"]))
+    def test_a16_no_job_waits_for_the_remote_job(self):
+        """A16: a red Remote step skips no other suite, which since the split into jobs means that no job needs the remote job."""
+        needs = {name: set(re.findall(r"[\w-]+", job_value(job, "needs") or "")) for name, job in self.jobs.items()}
+        self.assertTrue(any(needs.values()), "no job of portable-tests.yml needs another, so this test reads nothing")
+        self.assertEqual([], [name for name, needed in needs.items() if "remote" in needed])
 
     def test_a16_the_offers_audit_and_remote_tests_conditions(self):
         """A16: the offers step, the client audit and the two Remote tests steps run under the conditions of §3.7."""
-        tools = next(s for s in self.linux if "audit.py tools" in s["run"])["id"]
-        start = next(s for s in self.linux if "servers.py up" in s["run"])["id"]
-        publish = next(s for s in self.linux if "dotnet publish tests/Darkraise.Core.Tests" in s["run"])["id"]
+        tools = next(s for s in self.remote if "audit.py tools" in s["run"])["id"]
+        start = next(s for s in self.remote if "servers.py up" in s["run"])["id"]
+        publish = next(s for s in self.remote if "dotnet publish tests/Darkraise.Core.Tests" in s["run"])["id"]
         self.assertEqual("core-tests-aot", publish)
         expected = {
             "audit.py offers": {"!cancelled()", f"steps.{start}.outcome == 'success'", f"steps.{tools}.outcome == 'success'"},
             "audit.py client": {"!cancelled()", f"steps.{tools}.outcome == 'success'"},
         }
         for marker, condition in expected.items():
-            step = next(s for s in self.linux if marker in s["run"])
+            step = next(s for s in self.remote if marker in s["run"])
             self.assertEqual(condition, conjuncts(step["if"]), marker)
         self.assertEqual({"!cancelled()", f"steps.{start}.outcome == 'success'", "steps.core-tests.outcome == 'success'"},
                          conjuncts(self.step("Remote tests (JIT)")["if"]))  # fmt: skip
         self.assertEqual({"!cancelled()", f"steps.{start}.outcome == 'success'", f"steps.{publish}.outcome == 'success'"},
                          conjuncts(self.step("Remote tests (linux-x64)")["if"]))  # fmt: skip
-        self.assertGreater(self.index(self.step("Remote tests (JIT)")), self.index(self.step("Framework runs agree")))
-        self.assertEqual(1, len([s for s in self.linux if "--scanned" in s["run"] and "audit.py offers" in s["run"]]))
-        upload = next(s for s in self.linux if "name: remote-offers" in s["text"])
+        for name in ("Remote tests (JIT)", "Remote tests (linux-x64)"):
+            self.assertGreater(self.index(self.step(name)), self.index(next(s for s in self.remote if "servers.py up" in s["run"])))
+        self.assertEqual(1, len([s for s in self.remote if "--scanned" in s["run"] and "audit.py offers" in s["run"]]))
+        upload = next(s for s in self.remote if "name: remote-offers" in s["text"])
         self.assertNotIn(f"steps.{tools}", upload["if"] or "")
 
     def test_a16_the_remote_tests_steps_and_the_two_variables(self):
@@ -1435,7 +1458,9 @@ class A16Workflows(unittest.TestCase):
             self.assertRegex(s["run"], r"--minimum-expected-tests 4(?!\d)")
             directories.append(re.search(r'--results-directory "?([^"\s]+)', s["run"]).group(1))
         self.assertEqual(2, len(set(directories)))
-        others = [re.search(r'--results-directory "?([^"\s]+)', s["run"]).group(1) for s in self.linux + self.macos if s not in remote and "--results-directory" in s["run"]]
+        everywhere = [s for job in self.jobs.values() for s in steps_of(job)]
+        others = [re.search(r'--results-directory "?([^"\s]+)', s["run"]).group(1) for s in everywhere if s not in remote and "--results-directory" in s["run"]]
+        self.assertTrue(others)
         self.assertFalse(set(directories) & set(others))
         self.assertEqual(remote[0]["env"]["DARKRAISE_REMOTE_SERVERS"], remote[1]["env"]["DARKRAISE_REMOTE_SERVERS"])
         self.assertEqual(remote[0]["env"]["DARKRAISE_REMOTE_REQUIRE"], remote[1]["env"]["DARKRAISE_REMOTE_REQUIRE"])
@@ -1449,25 +1474,30 @@ class A16Workflows(unittest.TestCase):
 
     def test_a16_the_five_framework_steps_exclude_the_trait_and_print_the_platform_line(self):
         """A16: the five steps that run darkraise-core-tests with a minimum pass --not-trait Category=RemoteServer and one number; the four with a journal print the line of §3.8."""
-        ci_steps = steps_of(self.ci)
-        candidates = [
-            s for s in self.linux + self.macos + ci_steps
+        # A step that selects one category (the Remote tests, the webview job's) has a floor of its own.
+        found = {
+            (job, s["name"]): s for text in (self.portable, self.ci) for job, body in jobs_of(text).items() for s in steps_of(body)
             if "--minimum-expected-tests" in s["run"] and ("darkraise-core-tests" in s["run"] or "Darkraise.Core.Tests" in s["run"] or "tests_exe" in s["run"])
-            and not re.search(r"(?<!not-)--trait Category=RemoteServer", s["run"])
-        ]  # fmt: skip
-        names = sorted(s["name"] for s in candidates)
+            and "--trait Category=" not in s["run"]
+        }  # fmt: skip
         self.assertEqual(
-            sorted(["Framework tests (JIT)", "Framework tests (linux-x64)", "Framework coverage", "Framework tests (JIT)", "Framework tests (${{ matrix.rid }})"]),
-            names,
-        )
+            sorted([
+                ("aot-framework", "Framework tests (JIT)"),
+                ("aot-framework", "Framework tests (linux-x64)"),
+                ("framework-coverage", "Framework coverage"),
+                ("macos", "Framework tests (JIT)"),
+                ("aot", "Framework tests (${{ matrix.rid }})"),
+            ]),
+            sorted(found),
+        )  # fmt: skip
         numbers = set()
         journals = 0
-        for s in candidates:
-            with self.subTest(s["name"]):
+        for key, s in found.items():
+            with self.subTest(key):
                 self.assertIn("--not-trait Category=RemoteServer", s["run"])
-                found = re.findall(r"--minimum-expected-tests (\d+)", s["run"])
-                self.assertEqual(1, len(found))
-                numbers.add(found[0])
+                minimum = re.findall(r"--minimum-expected-tests (\d+)", s["run"])
+                self.assertEqual(1, len(minimum))
+                numbers.add(minimum[0])
                 journal = re.search(r'--journal "?([^"\s]+)"?', s["run"])
                 if journal:
                     journals += 1
@@ -1476,16 +1506,16 @@ class A16Workflows(unittest.TestCase):
         self.assertEqual(4, journals)
 
     def test_a16_runs_agree_stop_and_summary(self):
-        """A16: Remote runs agree compares remote and remote-aot under §3.7 step 9; stop runs under always() && inputs.remote; Summary lists both suites when their directories exist."""
-        start = next(s for s in self.linux if "servers.py up" in s["run"])["id"]
+        """A16: Remote runs agree compares remote and remote-aot under §3.7 step 9; stop runs under always(), the job's own condition being inputs.remote; Summary lists both suites when their directories exist."""
+        start = next(s for s in self.remote if "servers.py up" in s["run"])["id"]
         agree = self.step("Remote runs agree")
         self.assertRegex(agree["run"], r"ci-summary\.py --same-counts remote=\S+ remote-aot=\S+")
         self.assertEqual(
             {"!cancelled()", f"steps.{start}.outcome == 'success'", "steps.core-tests.outcome == 'success'", "steps.core-tests-aot.outcome == 'success'"},
             conjuncts(agree["if"]),
         )
-        stop = next(s for s in self.linux if "servers.py down" in s["run"])
-        self.assertEqual({"always()", "inputs.remote"}, conjuncts(stop["if"]))
+        stop = next(s for s in self.remote if "servers.py down" in s["run"])
+        self.assertEqual({"always()"}, conjuncts(stop["if"]))
         summary = self.step("Summary")
         for suite, directory in (("remote", "test-results/remote"), ("remote-aot", "test-results/remote-aot")):
             self.assertRegex(summary["run"], rf'if \[ -d {re.escape(directory)} \]; then suites\+=\(--suite {re.escape(suite)}={re.escape(directory)}\); fi')
@@ -1503,7 +1533,7 @@ def gates():
         number, _, title = heading.partition(". ")
         fields, key = {}, None
         for line in body.splitlines():
-            m = re.match(r"^(Command|Green|Evidence|Applies|Why|Tier): ?(.*)$", line)
+            m = re.match(r"^(Command|Green|Evidence|Applies|Why|Tier|Budget|Paths|CI): ?(.*)$", line)
             if m:
                 key = m.group(1)
                 fields[key] = m.group(2)
@@ -1522,13 +1552,16 @@ class A18Gates(unittest.TestCase):
         self.preamble, self.sections = gates()
         self.by_number = {number: (title, fields) for number, title, fields in self.sections}
 
-    def test_a18_eleven_gates_in_order_the_eleventh_remote_review(self):
-        """A18: gates.md holds eleven gates in order, the eleventh "Remote review" with the Command, Evidence, Applies, Green and Why of §3.9."""
-        self.assertEqual([str(n) for n in range(1, 12)], [number for number, _, _ in self.sections])
-        title, fields = self.by_number["11"]
+    def test_a18_nineteen_gates_in_order_the_nineteenth_remote_review(self):
+        """A18: gates.md holds nineteen gates in order, the nineteenth "Remote review" with the fields of §3.9 and its note."""
+        self.assertEqual([str(n) for n in range(1, 20)], [number for number, _, _ in self.sections])
+        title, fields = self.by_number["19"]
         self.assertEqual("Remote review", title)
         self.assertEqual("true", fields["Command"])
-        self.assertEqual("judgment", fields["Evidence"])
+        self.assertEqual("review", fields["Evidence"])
+        self.assertEqual("branch", fields["Tier"])
+        self.assertEqual("1s", fields["Budget"])
+        self.assertEqual("src/Darkraise/Remote/* src/Darkraise.Win32UI/Remote/*", fields["Paths"])
         self.assertEqual("changes under src/Darkraise/Remote/ or src/Darkraise.Win32UI/Remote/", fields["Applies"])
         self.assertEqual(plain(
             "the reviewer names, for each kernel of Darkraise.Remote.Cryptography the change touches, every line where a secret could reach a branch, "
@@ -1544,14 +1577,13 @@ class A18Gates(unittest.TestCase):
         self.assertEqual(plain(
             "remote R5 and the constant-time rule of the programme spec's §4.5 are not machine-checked; guard RG6 sees types and not an algorithm named by "
             "value or a cipher's mode; and the guards scan Darkraise.dll only, so the Windows half's rules (§4.2) are seen only by a reviewer."), fields["Why"])  # fmt: skip
-        self.assertNotIn("Tier", fields)
 
     def test_a18_gate_7_holds_the_remote_clauses_and_every_earlier_clause(self):
         """A18: gate 7 keeps title, Command and Evidence, holds every clause it held before and the Remote clauses of §3.9."""
         title, fields = self.by_number["7"]
         self.assertEqual("Untrusted-input contract", title)
         self.assertEqual("true", fields["Command"])
-        self.assertEqual("judgment", fields["Evidence"])
+        self.assertEqual("review", fields["Evidence"])
         before_green = [
             "for each such parser or decoder, the reviewer names the line where each declared size is checked against a caller-settable cap before the "
             "allocation it sizes (for a decoder: dimensions, pixel count, frame count, decompressed size, nesting depth; for a database parser: packet, "
@@ -1582,7 +1614,7 @@ class A18Gates(unittest.TestCase):
         title, fields = self.by_number["8"]
         self.assertEqual("Documentation", title)
         self.assertEqual("true", fields["Command"])
-        self.assertEqual("judgment", fields["Evidence"])
+        self.assertEqual("review", fields["Evidence"])
         self.assertEqual("a public type added under src/", fields["Applies"])
         self.assertIn(plain(
             "each new public type is in a folder whose .editorconfig makes CS1591 an error, and each new module has a section in its folder's README.md "
@@ -1603,9 +1635,9 @@ class A18Gates(unittest.TestCase):
             "4": "remote R4 gives every namespace that parses peer or file bytes a fuzz target (guard RG8); the epic that adds the parser registers it "
                  "as a fuzz. asset, which this gate then reads.",
             "5": "for the Remote module the run, which is the push run of a branch whose name starts with feat/remote (no other branch starts the "
-                 "servers), also holds guard rules RG1 to RG8 of src/Darkraise/Remote/README.md (remote R1 to R4), the Category=RemoteServer tests under "
-                 "the JIT and as the NativeAOT binary against the same servers with matching counts and the servers' offers equal to the committed record "
-                 "(remote R6 on linux-x64), and the client audit and the Terrapin scan (remote R5, remote R26), which audit OpenSSH's client as a "
+                 "servers), also holds guard rules RG1 to RG8 of src/Darkraise/Remote/README.md (remote R1 to R4) and, in its remote job, the "
+                 "Category=RemoteServer tests under the JIT and as the NativeAOT binary against the same servers with matching counts and "
+                 "the servers' offers equal to the committed record (remote R6 on linux-x64), and the client audit and the Terrapin scan (remote R5, remote R26), which audit OpenSSH's client as a "
                  "stand-in until the transport epic puts the module's client in its place.",
         }  # fmt: skip
         for number, clause in clauses.items():
@@ -1662,11 +1694,14 @@ class A22StandInSwap(unittest.TestCase):
             with open(path, "w", encoding="utf-8") as f:
                 f.write("namespace Darkraise.Remote.Ssh;\n")
         path = os.path.join(root, ".github", "workflows", "portable-tests.yml")
-        if " -- ssh -F none " not in read_text(path):
+        text = read_text(path)
+        audit = next(s["run"] for s in steps_of(job_text(text, "remote")) if s["name"] == "Remote client audit")
+        command = audit.strip().partition(" -- ")[2]
+        self.assertTrue(command, "the Remote client audit step has no command after --")
+        if not command.startswith("ssh "):
             self.skipTest("the stand-in client audit command is gone: the transport epic swapped it, which A22 allows")
         if swap_command:
-            text = read_text(path)
-            changed = text.replace(" -- ssh -F none ", " -- dotnet tests/Remote.Client/bin/client.dll -F none ")
+            changed = text.replace(f" -- {command}", " -- dotnet tests/Remote.Client/bin/client.dll -p {port}")
             self.assertNotEqual(text, changed)
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(changed)

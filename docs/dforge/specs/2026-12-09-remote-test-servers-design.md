@@ -468,6 +468,17 @@ The macOS leg, the NativeAOT legs and the Windows job start no server: the trait
 and the Windows job, which runs the host through `tools/test.sh` with no announcement, reports the two tests
 skipped (decision 6). `tools/tests/test_workflows.py` gains the checks of A16.
 
+Note (2026-12-22): `master` had split the Linux job into some twenty, so the steps above landed as a job of their own,
+`remote`, bounded at 15 minutes and not 90. Read this section and A16 with these changes. The job's own condition is
+`${{ inputs.remote && inputs.only == '' }}`, so its steps do not repeat `inputs.remote`, and the stop step runs under
+`always()`. It builds and publishes `darkraise-core-tests` itself, before the servers start, in the steps **Build the
+Remote tests** (`core-tests`) and **Publish the Remote tests** (`core-tests-aot`); where the text says `steps.build`,
+the steps name `steps.core-tests`. The steps of 6 are in the jobs `aot-framework`, `framework-coverage` and `macos`
+and in `ci.yml`'s `aot`; the `webview` job's step selects its own category and has a floor of its own. The condition
+the Test step was to gain has no subject any more: the core suite is in other jobs, and no job needs `remote`, so a
+red Remote step skips no other suite. Nor does a red tool test stop these steps any more (§3.10): `tools` is a job of
+its own too.
+
 ### 3.8 `MLKem.IsSupported` per runner
 
 Programme spec §4.5 has this row record `MLKem.IsSupported` for each CI runner, because row 4's cross-check of the

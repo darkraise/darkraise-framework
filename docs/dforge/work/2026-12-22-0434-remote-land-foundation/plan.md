@@ -130,7 +130,7 @@ Delivers: asked 2 · Changes: `portable-tests.yml`, `ci.yml`, `test_workflows.py
   `test_remote_client_swap.py`, side by side, show no failure outside the baseline.
   `test_verification_speed_qa_acceptance.py` needs `yaml`, which this host lacks: the `tools` job proves it.
 
-### Phase 5: The acceptance tests and the documents
+### Phase 5: The acceptance tests and the documents (done)
 Delivers: asked 2 · Changes: `test_remote_test_servers_qa_acceptance.py`, `CLAUDE.md`, the test servers spec and note · about 55 KB to read
 - Point A16, A17's workflow checks and A22 at the `remote` job (D9), and A18 at the manifest as it is now: 19 gates,
   "Remote review" as 19, `Evidence: review` and its `Tier`. Tests that read a recorded run keep the old job's
@@ -225,3 +225,13 @@ Session 1: phases 1-3 · Session 2: phases 4-5 · Session 3: Verify
   `bash -e` with a stub: a red test run keeps its exit code, and a journal without the `platform:` line fails the step.
 - 2026-12-22, phase 4: A6 is close on this host. The 94 server-less tests sum to 9.8 s in Debug on a quiet machine, 5.0 s
   of it the one wait A6 names; Verify reads both times from CI.
+- 2026-12-22, phase 5: this session's prompt names the same two Owner's files; the journal is unchanged (SHA-256
+  `04d13961…`), and the fuzz seed still shows no change, as the merge records its deletion.
+- 2026-12-22, phase 5: A16's "the Test step runs after a red Remote step" became "no job of `portable-tests.yml` needs the
+  `remote` job", and its order after `Framework runs agree` became "after the servers' start", since both old subjects
+  are in other jobs. The five framework steps are found over every job of both workflows, by job and name; a step that
+  selects one category has a floor of its own and is left out. Five broken copies of the workflows were each caught.
+- 2026-12-22, phase 5: the check, run with `tools/tool-tests.py`: the seven Remote files pass, A1 to A15 included, but for
+  the CRLF failure the phase names. `test_gates_manifest.py` passes, and `test_workflows.py` fails where the baseline does.
+- 2026-12-22, phase 5: `CLAUDE.md`'s suite size counts `darkraise-core-tests` as the old 6,660 did, without Timing, Webview
+  and RemoteServer (6,850); the project's entry gives all 7,906.

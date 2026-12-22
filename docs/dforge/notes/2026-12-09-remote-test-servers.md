@@ -7,7 +7,8 @@ Plan `docs/dforge/plans/2026-12-09-remote-test-servers.md`, spec `docs/dforge/sp
 - Run 48244738848 (push of `e5cf8b2` to `feat/remote`, 2026-12-09, `ubuntu-24.04`).
 - Both caches missed: the `remote-tools` and `remote-images` caches were created by this run.
 - `Start remote servers`, uncached (three builds from the pinned tarballs, start, identification check, key and
-  password proofs): **101 s** (06:40:46Z to 06:42:27Z), against the job's 90-minute limit.
+  password proofs): **101 s** (06:40:46Z to 06:42:27Z), against the 90-minute limit of the Linux job of that day. Since
+  2026-12-22 the Remote steps are a job of their own, `remote`, bounded at 15 minutes.
 - `tools/remote/offers.json` is the run's scanned file, copied unchanged.
 
 ## Per server
