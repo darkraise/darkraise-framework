@@ -201,6 +201,36 @@ internal sealed partial class DomBindings
         return node.Field;
     }
 
+    // A copy of an input or a text area holds what a script or the user put there, as the copied one does (HTML's cloning
+    // steps); the two trees are walked side by side.
+    private void CopyFields(HtmlNode source, HtmlNode copy)
+    {
+        var pending = new Stack<(HtmlNode Source, HtmlNode Copy)>();
+        pending.Push((source, copy));
+        while (pending.TryPop(out (HtmlNode Source, HtmlNode Copy) pair))
+        {
+            Heap.Step();
+            if (
+                pair.Source is HtmlElement { LocalName: "input" or "textarea" } element
+                && Page.FieldOf(element) is { } field
+                && (field.IsDirty || field.IsCheckedDirty)
+                && FieldOf(Wrap(pair.Copy)) is { } copied
+            )
+                copied.CopyFrom(field);
+            for (
+                (HtmlNode? from, HtmlNode? to) = (pair.Source.FirstChild, pair.Copy.FirstChild);
+                from is not null && to is not null;
+                (from, to) = (from.NextSibling, to.NextSibling)
+            )
+                pending.Push((from, to));
+            if (
+                pair is
+                (HtmlElement { CreatedTemplateContent: { } content }, HtmlElement { CreatedTemplateContent: { } copiedContent })
+            )
+                pending.Push((content, copiedContent));
+        }
+    }
+
     private void AddInput(JsObject p)
     {
         AddFormMember(p);

@@ -261,6 +261,17 @@ public sealed class FormFieldState
         CommittedValue = value;
     }
 
+    // What a clone of the field's element has of it.
+    internal void CopyFrom(FormFieldState field)
+    {
+        if (field.IsDirty)
+        {
+            IsDirty = true;
+            SetText(field.Value);
+        }
+        (IsChecked, IsCheckedDirty) = (field.IsChecked, field.IsCheckedDirty);
+    }
+
     // The state the markup gives, as a form's reset does.
     internal void Reset()
     {

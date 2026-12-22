@@ -103,6 +103,10 @@ public sealed class FormListTests
         "(() => { const s = make('select', '<option>a<option>b<option>c'); s.value = 'c'; s.options[0].remove(); const a = s.value; s.options[1].remove(); return [a, s.value] })()",
         """["c","b"]"""
     )]
+    [InlineData(
+        "(() => { const d = make('div', '<input value=q><input type=checkbox><textarea>w</textarea><input type=radio name=z checked>'); d.children[0].value = 't'; d.children[1].checked = true; d.children[2].value = 'mm'; const c = d.cloneNode(true).children; c[0].setAttribute('value', 'n'); c[2].textContent = 'o'; return [c[0].value, c[1].checked, c[2].value, d.children[3].checked, c[3].checked, d.children[0].cloneNode().value] })()",
+        """["t",true,"mm",true,true,"t"]"""
+    )]
     public void Members_answer_as_chromes_do(string source, string expected)
     {
         using Scripted.Page page = Scripted.Open(Body, FieldPages.Script);

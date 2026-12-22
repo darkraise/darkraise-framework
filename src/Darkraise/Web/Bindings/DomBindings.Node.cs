@@ -189,7 +189,9 @@ internal sealed partial class DomBindings
                 if (node is HtmlDocument)
                     throw Of(realm).Error("NotSupportedError", "cloneNode", "Node", "Documents cannot be cloned.");
                 Heap.Allocate(deep ? SubtreeSize(node) : SizeOf(node));
-                return Of(realm).Wrap(node.Clone(deep));
+                HtmlNode clone = node.Clone(deep);
+                Of(realm).CopyFields(node, clone);
+                return Of(realm).Wrap(clone);
             }
         );
     }
