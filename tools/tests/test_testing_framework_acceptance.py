@@ -170,6 +170,9 @@ class TestingFrameworkAcceptance(unittest.TestCase):
                 # The webview job runs the Webview slice alone; test_webview_ci.py guards its minimum.
                 if "--trait Category=Webview" in command:
                     continue
+                # The Remote tests steps run the RemoteServer suite against servers, with a floor of their own.
+                if "--trait Category=RemoteServer" in command:
+                    continue
                 if "darkraise-core-tests" in command or "matrix.tests_exe" in command or "Darkraise.Core.Tests.csproj" in command:
                     minimums += re.findall(r"--minimum-expected-tests (\d+)", command)
             checks += re.findall(r"--minimum-expected-checks (\d+)", text)

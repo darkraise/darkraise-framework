@@ -115,7 +115,7 @@ Delivers: asked 2 · Changes: `docs/dforge/gates.md`, `test_gates_manifest.py`, 
 - Say gate 19 where the text says gate 11: `src/Darkraise/Remote/README.md`, and in the two Remote specs a dated note.
 - Check: `python -m unittest discover -s tools/tests -p "test_*gates*.py"` shows no failure outside the baseline.
 
-### Phase 4: The remote job
+### Phase 4: The remote job (done)
 Delivers: asked 2 · Changes: `portable-tests.yml`, `ci.yml`, `test_workflows.py`, `test_testing_framework_acceptance.py`, `test_nightly_sweep.py`, `test_verification_speed_qa_acceptance.py`, the testing-framework register's row 5 · about 75 KB to read
 - Tests first: rewrite the Remote tests of `test_workflows.py` for the `remote` job and see them fail.
 - Write the job (D5): host steps as `webview` has them; build; publish; tools with their cache; servers with theirs;
@@ -210,3 +210,18 @@ Session 1: phases 1-3 · Session 2: phases 4-5 · Session 3: Verify
   tests' clean environment. Only `test_remote_gates_acceptance.py` and `test_remote_client_swap.py` were red by D3.
 - 2026-12-22, phase 3: the check shows no failure outside the baseline, and the Remote gates tests pass. A test was
   added that the preamble's list of review gates equals the gates with `Evidence: review`.
+- 2026-12-22, phase 4: the floors, counted. `--list-tests json` of the merged tree's Debug host lists 7,906 tests: 96 under
+  `Darkraise.Tests.Remote`, 94 of them without a server, none of them Timing or Webview; so 5821 becomes 5915. Without
+  Timing, Webview and RemoteServer the host lists 6,850.
+- 2026-12-22, phase 4: `CheckRegistryTests.The_module_checks_exist` pinned the registry at 226 and was red since the merge;
+  it says 228 now, though the phase's list of files does not name it, because D7 raises that count.
+- 2026-12-22, phase 4: the job's conditions name `steps.core-tests` (its own build) where the old steps named
+  `steps.build`, and the stop step runs under `always()` alone, since `inputs.remote` is the job's own condition. The job
+  fetches no LFS object, as `webview` does not. The old test that the core suite's Test step runs after a red Remote step
+  went: the suite is in other jobs. The sweep test also holds that a sweep on a Remote ref runs its own leg alone.
+- 2026-12-22, phase 4: the check shows no failure outside the baseline. With PyYAML in a temporary folder the tests that
+  need it ran here too, before and after the change: no new failure in any test file that reads the workflows, and
+  `test_verification_speed_qa_acceptance.py` reads the new `startsWith` expression. The new scripts were run under
+  `bash -e` with a stub: a red test run keeps its exit code, and a journal without the `platform:` line fails the step.
+- 2026-12-22, phase 4: A6 is close on this host. The 94 server-less tests sum to 9.8 s in Debug on a quiet machine, 5.0 s
+  of it the one wait A6 names; Verify reads both times from CI.

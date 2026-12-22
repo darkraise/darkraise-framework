@@ -349,6 +349,9 @@ def events(wf):
     return wf.get("on", wf.get(True))
 
 
+# The branch the expressions are read for: not one of the Remote programme, whose refs start the SSH test servers.
+REF_NAME = "feat/fixture"
+
 TOKEN = re.compile(r"\s*(?:('(?:[^']|'')*')|(&&|\|\||==|!=|!|\(|\))|([A-Za-z_][\w.]*))")
 
 
@@ -359,6 +362,9 @@ def evaluate(expression, event, inputs):
     text = expression.strip()
     for call, value in (("always()", "true"), ("success()", "true"), ("cancelled()", "false"), ("failure()", "false")):
         text = text.replace(call, value)
+    text = re.sub(
+        r"startsWith\(github\.ref_name, '([^']*)'\)", lambda m: "true" if REF_NAME.startswith(m.group(1)) else "false", text
+    )
     wrapped = re.fullmatch(r"\$\{\{(.*)\}\}", text, re.S)
     if wrapped:
         text = wrapped.group(1).strip()

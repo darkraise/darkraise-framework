@@ -14,7 +14,7 @@ REGISTER = os.path.join(ROOT, "tests", "assets", "verification", "register.json"
 DEFAULTS = {
     "windows": False, "macos": False, "references": "", "corpus": False, "bench": False, "bench_rows": "",
     "fuzz": "", "fuzz_minutes": 60, "aot": False, "scenes": False, "scenes_args": "", "captures": "", "captures_args": "",
-    "webview": False, "sweep": False,
+    "webview": False, "sweep": False, "remote": False,
 }
 
 
@@ -125,6 +125,9 @@ class NightlySweepTests(unittest.TestCase):
         self.assertNotIn("corpus", push)
         self.assertEqual(sorted(push + ["corpus"]), inner("workflow_dispatch", {"corpus": True}))
         self.assertEqual(push, inner("workflow_dispatch", {"aot": True}))
+        # On a Remote ref ci.yml passes remote: one more job, and none beside a sweep's own leg.
+        self.assertEqual(sorted(push + ["remote"]), inner("push", {"remote": True}))
+        self.assertEqual(["aot-app"], inner("workflow_dispatch", {"aot": True, "sweep": True, "remote": True}))
 
 
 if __name__ == "__main__":

@@ -419,8 +419,8 @@ class WorkflowTests(unittest.TestCase):
                 texts = ["\n".join(step) for step in job_steps]
                 checkout = next(text for text in texts if "actions/checkout" in text)
                 self.assertNotRegex(checkout, r"lfs:\s*true")
-                if job == "webview":
-                    # The renderer's tests read only assets committed to git.
+                if job in ("webview", "remote"):
+                    # The renderer's and the Remote tests read only assets committed to git.
                     text = "\n".join(texts)
                     for absent in ("git lfs", "lfs-include"):
                         self.assertNotIn(absent, text)
@@ -1501,9 +1501,12 @@ class FrameworkTestsStepsTests(unittest.TestCase):
     DLL = "tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll"
     MINIMUM = re.compile(r"--minimum-expected-tests (\d+)")
     # Skipped tests do not count toward the minimum, so it leaves out every test that can skip.
-    FILTER = "--not-trait Category=Timing --minimum-expected-tests 5821"
+    FILTER = "--not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 5915"
     # The push run's pool leaves the renderer's tests to the webview job; macOS and the aot legs run them.
-    POOL_FILTER = "--not-trait Category=Timing --not-trait Category=Webview --minimum-expected-tests 5821"
+    POOL_FILTER = (
+        "--not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer"
+        " --minimum-expected-tests 5915"
+    )
     JIT = "dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build"
 
     @staticmethod
@@ -1681,6 +1684,15 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         )
         self.assertIn("--results test-results/aot/aot.trx", rebuilt)
         self.assertNotIn("aot-v3", rebuilt)
+        rebuilt = self.rebuilt(
+            step_script(self.named("remote")["Rebuild the Remote reports from their journals"][1]),
+            [
+                ("$RUNNER_TEMP/remote.journal", "test-results/remote/remote.trx", self.PASSED_TRX),
+                ("$RUNNER_TEMP/remote-aot.journal", "test-results/remote-aot/remote-aot.trx", self.EMPTY_TRX),
+            ],
+        )
+        self.assertIn("--results test-results/remote-aot/remote-aot.trx", rebuilt)
+        self.assertNotIn("remote.trx", rebuilt)
 
     def test_the_macos_rebuild_treats_a_report_with_no_result_as_missing(self):
         script = step_script(self.named("macos")["Rebuild reports from journals"][1])
@@ -2242,6 +2254,313 @@ class CapturesJobTests(unittest.TestCase):
             self.assertTrue(self.evaluate(portable_if, captures="Card", **{name: True}), name)
         self.assertTrue(self.evaluate(portable_if, "push"))
         self.assertTrue(self.evaluate(portable_if))
+
+
+class RemoteServersTests(unittest.TestCase):
+    """The remote job of portable-tests.yml: the SSH test servers, what they offer, the client audit and the behaviour
+    suite on both hosts. It runs on the refs of the Remote programme alone."""
+
+    JOB_IF = "${{ inputs.remote && inputs.only == '' }}"
+    BUILT_IF = "${{ !cancelled() && steps.core-tests.outcome == 'success' }}"
+    SERVERS_FILE = '--out "$RUNNER_TEMP/remote-servers.json"'
+    REMOTE_IDS = "openssh-10.6,openssh-8.9,dropbear-2026.94"
+    REMOTE_FILTER = "--trait Category=RemoteServer --minimum-expected-tests 4"
+    CORE_HOST = re.compile(r"darkraise-core-tests|Darkraise\.Core\.Tests|core-tests-\$\{\{ matrix\.rid \}\}")
+    # The compiler runs before the servers start, so the two never hold memory together.
+    ORDER = [
+        "Remove the image's .NET",
+        "Host check",
+        "Build the Remote tests",
+        "Publish the Remote tests",
+        "Restore remote tools",
+        "Remote tools",
+        "Save remote tools",
+        "Restore remote images",
+        "Start remote servers",
+        "Save remote images",
+        "Remote offers",
+        "Upload remote offers",
+        "Remote client audit",
+        "Upload remote client audit",
+        "Remote tests (JIT)",
+        "Remote tests (linux-x64)",
+        "Remote runs agree",
+        "Rebuild the Remote reports from their journals",
+        "Stop remote servers",
+        "Summary",
+        "Shut down the build server",
+    ]
+    # Each server-holding step with its cache: the step's id and script, then the restore step's name and id, the save
+    # step's name, the cached path and the hashFiles expression of the key.
+    CACHED = (
+        (
+            "Remote tools",
+            "remote-tools",
+            'python3 tools/remote/audit.py tools --dir "$RUNNER_TEMP/remote-tools"',
+            ("Restore remote tools", "remote-tools-cache", "Save remote tools"),
+            "${{ runner.temp }}/remote-tools",
+            "hashFiles('tools/remote/tools.json')",
+        ),
+        (
+            "Start remote servers",
+            "remote-servers",
+            f'python3 tools/remote/servers.py up {SERVERS_FILE} --image-cache "$RUNNER_TEMP/remote-images"',
+            ("Restore remote images", "remote-images-cache", "Save remote images"),
+            "${{ runner.temp }}/remote-images",
+            "hashFiles('tools/remote/images/**', 'tools/remote/compose.yml')",
+        ),
+    )
+
+    @staticmethod
+    def remote():
+        return DatabaseServersTests.named_steps(jobs(read("portable-tests.yml"))["remote"])
+
+    @staticmethod
+    def run_lines(step):
+        """The non-empty lines of a step's script, whether it is a `run: |` block or a one-line `run:`."""
+        script = step_script(step)
+        if script is not None:
+            return [line for line in script.splitlines() if line]
+        return [m.group(1) for line in step if (m := re.match(r"^        run: (.+)$", line))]
+
+    def command(self, step):
+        return FrameworkTestsStepsTests.flat("\n".join(self.run_lines(step)))
+
+    @staticmethod
+    def value(step, key):
+        """The value of a key of the step itself, or None."""
+        for line in step:
+            m = re.match(rf"^      (?:- |  ){re.escape(key)}:\s*(.*)$", line)
+            if m:
+                return m.group(1).strip()
+        return None
+
+    @staticmethod
+    def with_value(step, key):
+        """The value of a key of the step's `with:` block, or None."""
+        for line in step:
+            m = re.match(rf"^          {re.escape(key)}:\s*(.*)$", line)
+            if m:
+                return m.group(1).strip()
+        return None
+
+    def test_remote_runs_only_on_remote_refs(self):
+        portable = read("portable-tests.yml")
+        declared = "\n".join(top_level_block(portable, "on"))
+        self.assertRegex(
+            declared,
+            r"\n  workflow_call:\n    inputs:\n(.*\n)*?      remote:\s*\n(\s+\w.*\n)*?\s+type: boolean\s*\n\s+default: false",
+        )
+        self.assertIn("      remote: ${{ startsWith(github.ref_name, 'feat/remote') }}", jobs(read("ci.yml"))["portable"])
+        self.assertEqual([line for line in read("publish.yml") if re.match(r"^\s+remote:", line)], [])
+
+        self.assertIn("remote", jobs(portable))
+        self.assertEqual(job_value(jobs(portable)["remote"], "if"), self.JOB_IF)
+        for name in ("portable-tests.yml", "ci.yml", "publish.yml"):
+            for job, body in jobs(read(name)).items():
+                if (name, job) != ("portable-tests.yml", "remote"):
+                    self.assertNotIn("tools/remote/", "\n".join(body), f"{name} {job}")
+
+    def test_the_job_builds_and_publishes_before_the_servers_start(self):
+        body = jobs(read("portable-tests.yml"))["remote"]
+        remote = self.remote()
+        self.assertEqual(self.ORDER, list(remote))
+        self.assertEqual(job_value(body, "timeout-minutes"), "15")
+        setup = next(i for i, step in enumerate(steps(body)) if step[0] == "      - uses: ./.github/actions/setup-dotnet")
+        self.assertGreater(setup, remote["Host check"][0])
+        self.assertLess(setup, remote["Build the Remote tests"][0])
+
+        build = remote["Build the Remote tests"][1]
+        self.assertEqual(self.value(build, "id"), "core-tests")
+        self.assertIsNone(self.value(build, "if"))
+        self.assertEqual(
+            self.run_lines(build), ["dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2"]
+        )
+        publish = remote["Publish the Remote tests"][1]
+        self.assertEqual(self.value(publish, "id"), "core-tests-aot")
+        self.assertEqual(self.value(publish, "if"), self.BUILT_IF)
+        self.assertEqual(self.value(publish, "timeout-minutes"), "11")
+        self.assertEqual(
+            self.run_lines(publish),
+            [
+                "tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev",
+                "dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64"
+                ' -o "$RUNNER_TEMP/core-tests-aot" -m:2',
+            ],
+        )
+
+    def test_the_tools_and_the_servers_with_their_caches(self):
+        remote = self.remote()
+        for name, step_id, script, (restore_name, restore_id, save_name), path, key_hash in self.CACHED:
+            with self.subTest(step=name):
+                step, restore, save = remote[name][1], remote[restore_name][1], remote[save_name][1]
+                self.assertEqual(self.value(step, "id"), step_id)
+                self.assertEqual(self.value(step, "if"), self.BUILT_IF)
+                self.assertEqual(self.run_lines(step), [script])
+
+                self.assertEqual(self.value(restore, "uses"), "actions/cache/restore@v4")
+                self.assertEqual(self.value(restore, "id"), restore_id)
+                self.assertEqual(self.value(restore, "if"), self.BUILT_IF)
+                self.assertEqual(self.value(save, "uses"), "actions/cache/save@v4")
+                self.assertEqual(
+                    self.value(save, "if"),
+                    f"${{{{ !cancelled() && steps.{step_id}.outcome == 'success'"
+                    f" && steps.{restore_id}.outputs.cache-hit != 'true' }}}}",
+                )
+                for cache in (restore, save):
+                    self.assertEqual(self.with_value(cache, "path"), path)
+                    self.assertIn(key_hash, self.with_value(cache, "key"))
+                self.assertEqual(self.with_value(restore, "key"), self.with_value(save, "key"))
+
+        stop = remote["Stop remote servers"][1]
+        self.assertEqual(self.value(stop, "if"), "always()")
+        self.assertEqual(self.run_lines(stop), [f"python3 tools/remote/servers.py down {self.SERVERS_FILE}"])
+
+    def test_the_offers_step(self):
+        remote = self.remote()
+        offers = remote["Remote offers"][1]
+        self.assertEqual(
+            self.value(offers, "if"),
+            "${{ !cancelled() && steps.remote-servers.outcome == 'success' && steps.remote-tools.outcome == 'success' }}",
+        )
+        self.assertEqual(
+            self.run_lines(offers),
+            [
+                'python3 tools/remote/audit.py offers --servers "$RUNNER_TEMP/remote-servers.json"'
+                ' --tools "$RUNNER_TEMP/remote-tools" --scanned "$RUNNER_TEMP/remote-offers.json"'
+            ],
+        )
+        upload = remote["Upload remote offers"][1]
+        self.assertEqual(self.value(upload, "uses"), "actions/upload-artifact@v4")
+        self.assertEqual(self.value(upload, "if"), "${{ !cancelled() && steps.remote-servers.outcome == 'success' }}")
+        self.assertEqual(self.with_value(upload, "name"), "remote-offers")
+        self.assertEqual(self.with_value(upload, "path"), "${{ runner.temp }}/remote-offers.json*")
+        self.assertEqual(self.with_value(upload, "retention-days"), "7")
+
+    def test_the_client_audit_step(self):
+        remote = self.remote()
+        audit = remote["Remote client audit"][1]
+        self.assertEqual(self.value(audit, "if"), "${{ !cancelled() && steps.remote-tools.outcome == 'success' }}")
+        self.assertEqual(
+            self.run_lines(audit),
+            [
+                'python3 tools/remote/audit.py client --tools "$RUNNER_TEMP/remote-tools"'
+                ' --report "$RUNNER_TEMP/remote-client-audit.txt"'
+                " -- ssh -F none -p {port} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+                " 127.0.0.1"
+            ],
+        )
+        upload = remote["Upload remote client audit"][1]
+        self.assertEqual(self.value(upload, "uses"), "actions/upload-artifact@v4")
+        self.assertEqual(self.value(upload, "if"), "${{ !cancelled() && steps.remote-tools.outcome == 'success' }}")
+        self.assertEqual(self.with_value(upload, "name"), "remote-client-audit")
+        self.assertEqual(self.with_value(upload, "path"), "${{ runner.temp }}/remote-client-audit.txt")
+        self.assertEqual(self.with_value(upload, "retention-days"), "7")
+
+    def test_remote_tests_run_on_both_hosts(self):
+        remote = self.remote()
+        with open(os.path.join(ROOT, "tools", "remote", "compose.yml"), encoding="utf-8") as f:
+            compose = json.load(f)
+        self.assertEqual(sorted(self.REMOTE_IDS.split(",")), sorted(compose["services"]))
+
+        started = "!cancelled() && steps.remote-servers.outcome == 'success'"
+        for name, host_id, host, suite in (
+            ("Remote tests (JIT)", "core-tests", FrameworkTestsStepsTests.JIT, "remote"),
+            (
+                "Remote tests (linux-x64)",
+                "core-tests-aot",
+                '"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests"',
+                "remote-aot",
+            ),
+        ):
+            with self.subTest(step=name):
+                step = remote[name][1]
+                self.assertEqual(self.value(step, "if"), f"${{{{ {started} && steps.{host_id}.outcome == 'success' }}}}")
+                self.assertEqual(self.value(step, "timeout-minutes"), "10")
+                self.assertEqual(
+                    self.command(step),
+                    f'{host} {self.REMOTE_FILTER} --results-directory "$GITHUB_WORKSPACE/test-results/{suite}"'
+                    f' --report-trx --report-trx-filename {suite}.trx --journal "$RUNNER_TEMP/{suite}.journal"',
+                )
+                self.assertIn("          DARKRAISE_REMOTE_SERVERS: ${{ runner.temp }}/remote-servers.json", step)
+                self.assertIn(f"          DARKRAISE_REMOTE_REQUIRE: {self.REMOTE_IDS}", step)
+                # The framework floor is read from every line that names the core tests and a minimum.
+                for line in step:
+                    self.assertFalse(
+                        self.CORE_HOST.search(line) and "--minimum-expected-tests" in line, f"one line holds both: {line}"
+                    )
+        setters = []
+        for name in ("portable-tests.yml", "ci.yml", "publish.yml"):
+            for job, body in jobs(read(name)).items():
+                for step_name, (_, step) in DatabaseServersTests.named_steps(body).items():
+                    if any(re.search(r"\bDARKRAISE_REMOTE_(SERVERS|REQUIRE)\b", line) for line in step):
+                        setters.append((name, job, step_name))
+        self.assertEqual(
+            setters,
+            [("portable-tests.yml", "remote", "Remote tests (JIT)"), ("portable-tests.yml", "remote", "Remote tests (linux-x64)")],
+        )
+
+    def test_remote_runs_agree_rebuild_and_summary(self):
+        remote = self.remote()
+        agree = remote["Remote runs agree"][1]
+        self.assertEqual(
+            self.value(agree, "if"),
+            "${{ !cancelled() && steps.remote-servers.outcome == 'success'"
+            " && steps.core-tests.outcome == 'success' && steps.core-tests-aot.outcome == 'success' }}",
+        )
+        self.assertEqual(
+            self.run_lines(agree),
+            ["python3 tools/ci-summary.py --same-counts remote=test-results/remote remote-aot=test-results/remote-aot"],
+        )
+
+        rebuild = remote["Rebuild the Remote reports from their journals"][1]
+        self.assertEqual(self.value(rebuild, "if"), self.BUILT_IF)
+        script = step_script(rebuild)
+        self.assertIn('journals=("$RUNNER_TEMP/remote.journal" "$RUNNER_TEMP/remote-aot.journal")', script)
+        self.assertIn('reports=("test-results/remote/remote.trx" "test-results/remote-aot/remote-aot.trx")', script)
+        self.assertIn('[ -f "$journal" ] && ! grep -qs \'<UnitTestResult \' "$report"', script)
+        self.assertIn(f'dotnet {FrameworkTestsStepsTests.DLL} --report-from "$journal" --results "$report" || true', script)
+
+        summary = "\n".join(remote["Summary"][1])
+        for suite in ("remote", "remote-aot"):
+            self.assertIn(
+                f"if [ -d test-results/{suite} ]; then suites+=(--suite {suite}=test-results/{suite}); fi", summary
+            )
+
+    def test_framework_steps_leave_the_trait_out(self):
+        framework = {
+            ("aot-framework", "Framework tests (JIT)"): "$RUNNER_TEMP/core-tests.journal",
+            ("aot-framework", "Framework tests (linux-x64)"): "$RUNNER_TEMP/core-tests-aot.journal",
+            ("framework-coverage", "Framework coverage"): None,
+            ("macos", "Framework tests (JIT)"): "$RUNNER_TEMP/core-tests.journal",
+            ("aot", "Framework tests (${{ matrix.rid }})"): "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal",
+        }
+        own_floor = {
+            ("remote", "Remote tests (JIT)"),
+            ("remote", "Remote tests (linux-x64)"),
+            ("webview", "Webview tests (JIT)"),
+        }
+        found = {}
+        for name in ("portable-tests.yml", "ci.yml"):
+            for job, body in jobs(read(name)).items():
+                for step_name, (_, step) in DatabaseServersTests.named_steps(body).items():
+                    text = "\n".join(step)
+                    if self.CORE_HOST.search(text) and "--minimum-expected-tests" in text:
+                        found[(job, step_name)] = step
+        self.assertEqual(sorted(found), sorted(set(framework) | own_floor))
+        for key, journal in framework.items():
+            with self.subTest(step=key):
+                step = found[key]
+                command = self.command(step)
+                self.assertIn("--not-trait Category=RemoteServer --minimum-expected-tests ", command)
+                if journal is None:
+                    continue
+                self.assertIn(f'--journal "{journal}" || status=$?', command)
+                # The line is printed whether or not the tests passed; the step still ends with the tests' status.
+                self.assertEqual(
+                    [line.strip() for line in self.run_lines(step)[-2:]],
+                    [f"grep -h 'platform: MLKem.IsSupported=' \"{journal}\"", 'exit "${status:-0}"'],
+                )
 
 
 if __name__ == "__main__":
