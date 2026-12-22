@@ -201,7 +201,7 @@ Members for fields and lists:
 Left out, so undefined for a script: `confirm`, `history`, `getSelection` and `URLSearchParams`.
 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
-in scope; an error stands at its element. An attribute of an event outside the DOM surface is reported.
+in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.
 
 `localStorage` and `sessionStorage` are one area for each page file, in memory while the `WebPage` lives, 5 MiB of
 UTF-16 text (`QuotaExceededError` past it). Leaving the page (`location`, `click()` on a link) and

@@ -33,6 +33,11 @@ public sealed partial class ElementHandlerTests
         "function"
     )]
     [InlineData("(document.body.onclick = () => 1, String(window.onclick))", "null")]
+    [InlineData("(m.setAttribute('onsave', 'window.ran = 1'), m.dispatchEvent(new Event('save')), typeof ran)", "undefined")]
+    [InlineData(
+        "(b.setAttribute('onfocusin', 'window.ran = 1'), b.focus(), [typeof ran, typeof b.onfocusin].join())",
+        "number,undefined"
+    )]
     public void Members_answer_as_chromes_do(string source, string expected)
     {
         using Scripted.Page page = ElementPages.Open();

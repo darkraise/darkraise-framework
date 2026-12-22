@@ -61,9 +61,12 @@ internal sealed partial class DomBindings
         .. WindowEvents,
     ];
 
+    // focusin and focusout have an attribute, and no property, as in browsers.
     private static readonly HashSet<string> HandlerAttributes =
     [
         .. HandlerEvents.Concat(WindowEvents).Select(name => "on" + name),
+        "onfocusin",
+        "onfocusout",
     ];
 
     private static readonly string[] EventParameter = ["event"];
@@ -126,7 +129,11 @@ internal sealed partial class DomBindings
     {
         if (listeners.Handler(type) is not { } handler)
         {
-            if (element?.GetAttributeValue("on" + type) is not { } text)
+            if (
+                element is null
+                || !HandlerAttributes.Contains("on" + type)
+                || element.GetAttributeValue("on" + type) is not { } text
+            )
                 return null;
             // The markup's own handler comes before the listeners scripts added.
             handler = listeners.AddFirst(type, text, element);
