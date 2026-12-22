@@ -362,7 +362,8 @@ internal sealed partial class Compiler
             Code.Emit(OpCode.PushUndefined, 1);
         else
             CompileExpression(statement.Argument);
-        if (!_f.Controls.Exists(c => c is TryFinallyControl or IteratorControl))
+        // A derived constructor's result is checked once it has left its handlers, so its own catch never sees the error.
+        if (!_f.Controls.Exists(c => c is TryFinallyControl or IteratorControl || _f.IsDerived && c is TryCatchControl))
         {
             EmitReturn(_environments.Count);
             return;

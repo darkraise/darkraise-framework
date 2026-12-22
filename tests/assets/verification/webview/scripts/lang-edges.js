@@ -91,3 +91,11 @@ edge(() => { const a = [1, 2, 3]; a.length = new Number(2); a.length = [1]; retu
 edge(() => { 'use strict'; 'abc'[0] = 'z'; });
 edge(() => { 'use strict'; 'abc'.length = 1; });
 edge(() => { 'use strict'; 'abc'[5] = 'z'; });
+// A derived constructor's result is checked after its own handlers are left.
+function made(body) { edge(() => JSON.stringify(new (body(class { constructor() { this.a = 1 } }))())); }
+made(A => class extends A { constructor() { try { return } catch (e) { return { c: 1 } } } });
+made(A => class extends A { constructor() { try { return 1 } catch (e) { return { c: 1 } } } });
+made(A => class extends A { constructor() { try { return } finally { super() } } });
+made(A => class extends A { constructor() { super(); try { try { return } catch { } } finally { this.b = 2 } } });
+made(A => class extends A { constructor() { for (const v of [1]) try { return { v } } catch { } } });
+made(A => class extends A { constructor() { try { throw 1 } catch (e) { return } } });
