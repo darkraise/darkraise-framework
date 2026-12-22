@@ -119,7 +119,7 @@ public sealed partial class WebPage
             isPointer ? EventInterface.Pointer
             : type == "wheel" ? EventInterface.Wheel
             : EventInterface.Mouse;
-        DomEvent e = dom.Make(kind, type, bubbles, cancelable: bubbles);
+        DomEvent e = dom.Make(kind, type, bubbles, cancelable: bubbles && type != "pointercancel");
         SetModifiers(e, pointer.Modifiers);
         bool isMove = pointer.Action is WebPointerAction.Move or WebPointerAction.Leave;
         (string, JsValue)[] values =

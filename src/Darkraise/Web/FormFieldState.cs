@@ -347,13 +347,19 @@ public sealed class FormFieldState
 }
 
 /// <summary>
-/// How a host edits the focused text field (D14): the page asks it to lay an editor over the field's box when a text
-/// input or text area takes focus, and to remove it when the field loses focus, moves or is covered. The editor reports
-/// the user's edits through <see cref="WebPage.SetFieldValue"/> and <see cref="WebPage.SetFieldSelection"/>.
+/// How a host edits the page's fields (D14). The page asks it to lay an editor over the field's box when a text input or
+/// text area takes focus, and to remove it when the field loses focus, moves or is covered; the editor passes its keys to
+/// <see cref="WebPage.DispatchKey"/> before it acts on them, and reports the user's edits through
+/// <see cref="WebPage.SetFieldValue"/> and <see cref="WebPage.SetFieldSelection"/>. A select's options are the host's to
+/// show too.
 /// </summary>
 public interface IFieldEditorHost
 {
-    /// <summary>Lays an editor over a field, showing its value with the caret or selection the field holds.</summary>
+    /// <summary>
+    /// Lays an editor over a field, showing its value with the caret or selection the field holds. The page asks again for
+    /// the field whose editor is open when a layout moved the field or a script changed its value or selection: the editor
+    /// takes them over and stays.
+    /// </summary>
     /// <param name="field">The focused text field.</param>
     /// <param name="placement">Where the field's text goes and how it looks.</param>
     void OpenEditor(FormFieldState field, FieldEditorPlacement placement);
@@ -361,6 +367,14 @@ public interface IFieldEditorHost
     /// <summary>Removes the editor opened for a field.</summary>
     /// <param name="field">The field.</param>
     void CloseEditor(FormFieldState field);
+
+    /// <summary>
+    /// Shows a select's options for the user to choose from: a click on it or a key asked for them, and no script refused.
+    /// The choice goes to <see cref="WebPage.SetSelectedIndex"/>.
+    /// </summary>
+    /// <param name="field">The select.</param>
+    /// <param name="bounds">The select's box, in CSS pixels from the viewport's top left.</param>
+    void OpenOptions(FormFieldState field, DisplayRect bounds);
 }
 
 /// <summary>Where a field editor goes and how its text looks, in CSS pixels (the host multiplies by the zoom).</summary>

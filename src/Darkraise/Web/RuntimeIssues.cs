@@ -15,9 +15,12 @@ internal sealed class RuntimeIssues
     // The distinct issues in the order first seen, each with its first location, the rest counted in the last.
     internal IReadOnlyList<(PageIssueKind Kind, string Message, string? Location, int Count)> Items => _items;
 
+    internal int Total { get; private set; }
+
     // The message is built from texts cut with Cut.
     internal void Add(PageIssueKind kind, string message, string? location)
     {
+        Total++;
         if (!_index.TryGetValue((kind, message), out int at))
         {
             if (_items.Count > MaxDistinct)

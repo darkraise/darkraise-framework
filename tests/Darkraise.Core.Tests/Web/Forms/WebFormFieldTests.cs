@@ -245,6 +245,72 @@ public sealed class WebFormFieldTests
     }
 
     [Fact]
+    public void Setting_a_range_is_a_whole_edit()
+    {
+        (WebPage page, _) = Open(Base + "<input id=r type=range min=0 max=100 step=10 value=50>");
+        using (page)
+        {
+            List<string> events = RecordEvents(page);
+            page.SetFieldValue(Field(page, "#r"), "32");
+            page.SetFieldValue(Field(page, "#r"), "30");
+            Assert.Equal(("30", "input r, change r"), (Field(page, "#r").Value, string.Join(", ", events)));
+        }
+    }
+
+    // UX-3a: the host shows the options; a page taller than the view shows that Space does not scroll it.
+    [Fact]
+    public void A_click_enter_space_and_alt_down_ask_the_host_for_a_select_s_options()
+    {
+        var host = new RecordingEditor();
+        (WebPage page, _) = Open(
+            Base
+                + "<label id=l for=s>Size</label><select id=s><option>A<option>B</select><select id=off disabled><option>A</select>"
+                + "<p id=text>Some text</p><div style='height: 3000px'></div>",
+            Options(host)
+        );
+        using (page)
+        {
+            Click(page, "#s");
+            foreach (string key in new[] { "Enter", " " })
+                Assert.True(Key(page, key));
+            Assert.True(Key(page, "ArrowDown", WebModifiers.Alt));
+            Assert.Equal(Enumerable.Repeat("options s True", 4), host.Calls);
+            host.Calls.Clear();
+
+            page.DispatchKey(new WebKeyEvent(" ") { IsRepeat = true });
+            Click(page, "#l");
+            Click(page, "#off");
+            Drag(page, At(page, "Some text", 0), Centre(page, "#s"));
+            page.Update();
+            Assert.Empty(host.Calls);
+            Assert.Equal((0f, "A"), (page.Frame!.ScrollY, Field(page, "#s").Value));
+        }
+    }
+
+    [Theory]
+    [InlineData("keydown")]
+    [InlineData("mousedown")]
+    [InlineData("pointerdown")]
+    public void A_script_can_keep_a_select_s_options_shut(string type)
+    {
+        var host = new RecordingEditor();
+        (WebPage page, _) = Open(
+            Base
+                + "<select id=s><option>A<option>B</select><script>document.querySelector('select').addEventListener('"
+                + type
+                + "', e => e.preventDefault());</script>",
+            Options(host)
+        );
+        using (page)
+        {
+            Assert.True(page.FocusElement("#s"));
+            Assert.True(Key(page, "Enter"));
+            Click(page, "#s");
+            Assert.Equal(["options s True"], host.Calls);
+        }
+    }
+
+    [Fact]
     public void A_select_chooses_by_index_or_by_arrows_when_focused()
     {
         (WebPage page, _) = Open(Base + "<select id=s><option>A<option>B<option disabled>X<option>C</select>");

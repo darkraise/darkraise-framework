@@ -408,6 +408,30 @@ public partial class TextBox : Control, IFrameTickable
         }
     }
 
+    /// <summary>The selection in indices over <see cref="Text"/>, as <see cref="Select"/> takes them, the queued one before the EDIT exists.</summary>
+    internal (int Start, int End) SelectedRange
+    {
+        get
+        {
+            (int start, int end) = SelectionOverrideForTest ?? _pendingSelection ?? GetSelectionRange();
+            return (ToTextIndex(start), ToTextIndex(end));
+        }
+    }
+
+    /// <summary>Where the caret stands in <see cref="Text"/>: the end of the selection.</summary>
+    internal int CaretIndex => SelectedRange.End;
+
+    // The inverse of ToNativeIndex.
+    private int ToTextIndex(int nativeIndex)
+    {
+        if (!IsMultiline)
+            return Math.Min(nativeIndex, _text.Length);
+        int index = 0;
+        for (int native = 0; index < _text.Length && native < nativeIndex; index++)
+            native += _text[index] == '\n' && (index == 0 || _text[index - 1] != '\r') ? 2 : 1;
+        return index;
+    }
+
     /// <summary>Sync text from EDIT and repaint. Called after forwarding keyboard messages.</summary>
     internal void SyncAndInvalidate()
     {

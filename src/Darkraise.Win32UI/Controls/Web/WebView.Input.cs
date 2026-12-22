@@ -106,9 +106,6 @@ public sealed partial class WebView
         (float cssX, float cssY) = ToCss(x, y);
         _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Up, cssX, cssY, ButtonOf(button), Modifiers()));
         Pump();
-        // A navigation handler may have closed the page.
-        if (button == MouseButton.Left && _page?.HitTest(cssX, cssY) is { } hit)
-            OpenPopupIfSelect(hit);
     }
 
     /// <inheritdoc/>
@@ -202,14 +199,6 @@ public sealed partial class WebView
                 MoveFocusOut(shift);
             return true;
         }
-        if (
-            _page.FocusedField is { Kind: FormFieldKind.Select, IsDisabled: false } select
-            && (key is "Enter" or " " || key == "ArrowDown" && (modifiers & WebModifiers.Alt) != 0)
-        )
-        {
-            OpenPopup(select);
-            return true;
-        }
         bool used = _page.DispatchKey(new WebKeyEvent(key, modifiers));
         Pump();
         return used;
@@ -240,8 +229,6 @@ public sealed partial class WebView
         _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Down, x, y, WebPointerButton.Primary));
         _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Up, x, y, WebPointerButton.Primary));
         Pump();
-        if (_page?.HitTest(x, y) is { } hit)
-            OpenPopupIfSelect(hit);
         return true;
     }
 
@@ -400,23 +387,6 @@ public sealed partial class WebView
         CurrentCursor = cursor;
         Cursor = cursor;
         ApplyCursorNow();
-    }
-
-    private void OpenPopupIfSelect(Darkraise.Text.Html.Core.HtmlElement hit)
-    {
-        if (_page?.FocusedField is { Kind: FormFieldKind.Select, IsDisabled: false } select)
-            for (var e = hit; e is not null; e = e.ParentElement)
-                if (e == select.Element)
-                {
-                    OpenPopup(select);
-                    return;
-                }
-    }
-
-    private void OpenPopup(FormFieldState select)
-    {
-        if (_frame?.Items.OfType<FormFieldItem>().FirstOrDefault(item => item.Element == select.Element) is { } item)
-            OpenSelectPopup(select, ToControl(item.Bounds));
     }
 
     // The select's options as a menu under its box (UX-3a): the menu moves with the arrows, Enter or a click chooses,

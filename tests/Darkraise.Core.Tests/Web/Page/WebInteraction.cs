@@ -136,4 +136,7 @@ internal sealed class RecordingEditor : IFieldEditorHost
     }
 
     public void CloseEditor(FormFieldState field) => Calls.Add($"close {field.Element.Id}");
+
+    public void OpenOptions(FormFieldState field, DisplayRect bounds) =>
+        Calls.Add($"options {field.Element.Id} {bounds.Width > 0 && bounds.Height > 0}");
 }

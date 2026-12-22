@@ -11,7 +11,7 @@ namespace Darkraise.Web;
 /// </summary>
 internal static class ReportClassification
 {
-    internal const string ScriptNotRun = "Scripts do not run (scripting is not supported yet).";
+    internal const string ScriptNotRun = "Scripts do not run (the host turned them off).";
     internal const string ModuleNotRun = "Module scripts do not run.";
     internal const string FormNotSent = "Form submission is not supported: the form was not sent.";
     internal const string TimerCodeNotRun = "Timer code given as a string does not run (eval is not supported).";

@@ -262,6 +262,28 @@ public sealed partial class WebPage : IDisposable
     }
 
     /// <summary>
+    /// Gets how many issues the loaded page has met, repeated ones included. It is cheap to read: a host that shows
+    /// <see cref="Report"/> builds it again when this changed, because scripts, images and later layouts add to it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
+    /// <exception cref="ObjectDisposedException">The page was disposed.</exception>
+    public int IssueCount
+    {
+        get
+        {
+            CheckAccess();
+            return _current is { } page
+                ? page.Items.Count
+                    + page.Runtime.Total
+                    + page.Images.IssueCount
+                    + page.Styles.IssueCount
+                    + (_layout?.Issues.Count ?? 0)
+                    + (_layoutStopped is null ? 0 : 1)
+                : 0;
+        }
+    }
+
+    /// <summary>
     /// Takes the loaded page away, with its scroll position, focus and selection, and cancels a load in progress: the
     /// page then shows nothing until the next load.
     /// </summary>
@@ -392,7 +414,7 @@ public sealed partial class WebPage : IDisposable
             },
             load.Token
         );
-        Scan(load);
+        Scan(load, _options.RunsScripts);
         LoadScripts(load);
         load.Images.ReadHeaders(
             document,
@@ -477,7 +499,7 @@ public sealed partial class WebPage : IDisposable
     }
 
     // The document's scripts, handler attributes and unsupported elements, found once after parsing.
-    private static void Scan(Load load)
+    private static void Scan(Load load, bool runsScripts)
     {
         if (load.Document.DocumentElement is not { } root)
             return;
@@ -500,7 +522,7 @@ public sealed partial class WebPage : IDisposable
             string name = element.LocalName;
             if (name == "script")
             {
-                ScanScript(load, element, location);
+                ScanScript(load, element, location, runsScripts);
             }
             else if (
                 ReportClassification.UnsupportedElements.Contains(name) && (name != "audio" || element.HasAttribute("controls"))

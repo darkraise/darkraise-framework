@@ -17,6 +17,12 @@ public enum WebPointerAction
 
     /// <summary>The wheel turned: <see cref="WebPointerEvent.DeltaX"/> and <see cref="WebPointerEvent.DeltaY"/> say how far.</summary>
     Wheel,
+
+    /// <summary>
+    /// The system took the pointer away while a button was down, as when a message box opens: the press, a drag or a
+    /// selection ends where it is, without a click. The position is not read.
+    /// </summary>
+    Cancel,
 }
 
 /// <summary>A pointer button.</summary>

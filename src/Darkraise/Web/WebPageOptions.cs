@@ -33,8 +33,8 @@ public sealed class WebPageOptions
     public ISvgRasterizer? SvgRasterizer { get; init; }
 
     /// <summary>
-    /// Gets the host's editor for the focused text field. Defaults to null: text arrives through
-    /// <see cref="WebPage.DispatchTextInput"/> and the page's own keys.
+    /// Gets the host's editor for the focused text field, which also shows a select's options. Defaults to null: text
+    /// arrives through <see cref="WebPage.DispatchTextInput"/> and the page's own keys, and a select opens no list.
     /// </summary>
     public IFieldEditorHost? FieldEditor { get; init; }
 
@@ -43,6 +43,12 @@ public sealed class WebPageOptions
     /// Defaults to a translucent blue.
     /// </summary>
     public DisplayColor SelectionColor { get; init; } = new(0.2f, 0.56f, 1f, 0.4f);
+
+    /// <summary>
+    /// Gets whether the page's scripts and handler attributes run. Defaults to true; when false each script is reported as
+    /// not run and the page is shown as its markup and style sheets make it.
+    /// </summary>
+    public bool RunsScripts { get; init; } = true;
 
     /// <summary>Gets the caps. Defaults to <see cref="WebLimits.Default"/>.</summary>
     public WebLimits Limits { get; init; } = WebLimits.Default;

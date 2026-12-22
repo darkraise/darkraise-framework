@@ -25,6 +25,53 @@ public sealed class PageReportTests
         new(PageIssueSeverity.NotShown, kind, message, location, count);
 
     [Fact]
+    public void Scripts_a_host_turned_off_do_not_run_and_are_reported()
+    {
+        const string Html =
+            "<!doctype html><p id=p>markup</p><button id=b onclick=\"p.textContent = 'clicked'\">b</button>"
+            + "<script>p.textContent = 'inline'</script><script type=module>1</script><script type='text/template'>x</script>";
+        var host = new ManualWebHost();
+        using WebPage page = WebPage.Create(
+            new WebPageOptions { TextMeasurer = WebPages.Options().TextMeasurer, RunsScripts = false },
+            host
+        );
+        page.LoadHtml(Html, AppContext.BaseDirectory);
+        host.RunUntilIdle();
+        page.Update();
+        WebInteraction.Click(page, "#b");
+        page.Update();
+
+        Assert.Equal("markup", WebInteraction.Element(page, "#p").InnerText);
+        Assert.Null(page.NextWake);
+        PageReportItem item = Assert.Single(page.Report.Items);
+        Assert.Equal(
+            (PageIssueKind.Script, "Scripts do not run (the host turned them off).", 2),
+            (item.Kind, item.Message, item.Count)
+        );
+    }
+
+    [Fact]
+    public void The_issue_count_changes_when_a_script_fails_later()
+    {
+        (WebPage page, ManualWebHost host) = WebInteraction.Open(
+            "<!doctype html><button id=b onclick='missing()'>b</button><form><button id=s>send</button></form>"
+        );
+        using (page)
+        {
+            int before = page.IssueCount;
+            Assert.Equal(0, before);
+            WebInteraction.Click(page, "#b");
+            Assert.Equal(1, page.IssueCount);
+            WebInteraction.Click(page, "#b");
+            WebInteraction.Click(page, "#s");
+            Assert.Equal(3, page.IssueCount);
+            Assert.Equal(3, page.Report.Items.Sum(item => item.Count));
+            page.Unload();
+            Assert.Equal(0, page.IssueCount);
+        }
+    }
+
+    [Fact]
     public void An_inline_style_issue_counts_once_per_element_and_not_again_on_a_restyle()
     {
         using var folder = new TempFolder();

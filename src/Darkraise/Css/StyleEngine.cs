@@ -133,6 +133,9 @@ public sealed class StyleEngine : IDisposable
         }
     }
 
+    // The different issues found so far, without restyling for them.
+    internal int IssueCount => _issues.Items.Count;
+
     internal CascadeRuleSet Rules
     {
         get

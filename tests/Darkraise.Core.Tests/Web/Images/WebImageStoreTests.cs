@@ -234,6 +234,23 @@ public sealed class WebImageStoreTests
         }
     }
 
+    // It is read first, and decoded only once it is drawn.
+    [Fact]
+    public void IsDecoding_holds_while_an_image_a_script_asked_for_is_read()
+    {
+        var host = new SteppedHost();
+        using WebPage page = WebPage.Create(WebPages.Options(), host);
+        page.LoadHtml("<img><script>1</script>", Path.GetDirectoryName(ColourPage)!);
+        host.RunUntilIdle();
+        page.Update();
+        Assert.False(page.Images!.IsDecoding);
+
+        page.Dom!.Engine.Evaluate("document.querySelector('img').src = '../assets/colour/p3-swatches.jpg'");
+        Assert.True(page.Images.IsDecoding);
+        while (host.RunOne()) { }
+        Assert.False(page.Images.IsDecoding);
+    }
+
     [Fact]
     public void Images_past_the_memory_budget_wait_and_undrawn_ones_are_evicted_first()
     {

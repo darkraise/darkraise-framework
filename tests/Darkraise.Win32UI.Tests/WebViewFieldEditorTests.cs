@@ -56,6 +56,29 @@ public sealed class WebViewFieldEditorTests : IDisposable
         Assert.Equal("abc", _web.Page.FocusedField!.Value);
     }
 
+    // The caret is where the EDIT has it, counted without the carriage returns the EDIT keeps in a text area.
+    [Fact]
+    public void An_edit_in_the_middle_of_a_text_area_keeps_its_caret_while_a_script_grows_the_field()
+    {
+        _web.Load(
+            "<textarea id=t style='height: 40px'>one\ntwo</textarea><script>const t = document.querySelector('textarea');"
+                + "t.oninput = () => { t.title = t.selectionStart + ' ' + t.value.length; t.style.height = '90px'; };</script>"
+        );
+        Focus("#t");
+        TextBox editor = Editor!;
+        int height = editor.Height;
+        editor.SelectionOverrideForTest = (6, 6);
+
+        editor.SimulateTypedTextForTest("one\ntXwo");
+        _web.Settle();
+
+        Assert.Same(editor, Editor);
+        Assert.Same(editor, _router.FocusedControl);
+        Assert.Equal(height + 50, editor.Height);
+        Assert.Equal((5, 5), (_web.Page.FocusedField!.SelectionStart, _web.Page.FocusedField.SelectionEnd));
+        Assert.Equal("5 8", _web.Page.FocusedElement!.GetAttributeValue("title"));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

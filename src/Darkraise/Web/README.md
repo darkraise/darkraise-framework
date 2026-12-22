@@ -84,8 +84,9 @@ reported.
 ## Interaction
 
 The host dispatches input in CSS pixels from the viewport's top left (it divides its own coordinates by the zoom):
-`DispatchPointer` (down, move, up, leave and the wheel), `DispatchKey` and `DispatchKeyUp` (DOM `key` names) and
-`DispatchTextInput`. The page keeps hover, `:active`, focus and `:focus-visible`, `:target`, the text selection and each
+`DispatchPointer` (down, move, up, leave, the wheel, and cancel for a press the system took away), `DispatchKey` and
+`DispatchKeyUp` (DOM `key` names) and `DispatchTextInput`. `DispatchKey` returns true for a key the page used or a script
+refused: the host does nothing with it then. The page keeps hover, `:active`, focus and `:focus-visible`, `:target`, the text selection and each
 form field's state, and asks for a new frame through `Update`. What stands under a still pointer after a scroll or a new
 layout is hovered with that frame.
 
@@ -105,7 +106,7 @@ layout is hovered with that frame.
 - **Fields.** `FieldOf(element)` gives a `FormFieldState` made from the markup; clicks, Space and the arrow keys
   toggle checkboxes, move radio groups, step ranges (a range's thumb also follows a drag) and choose options;
   `SetFieldValue`, `SetFieldSelection`, `SetSelectedIndex` and `DispatchTextInput` edit as the user does, firing
-  `input` at each edit and `change` when a text field loses focus or Enter commits it. The display list paints each
+  `input` at each edit and `change` with it, but for a text field only when it loses focus or Enter commits it. The display list paints each
   field's value, placeholder (`::placeholder`) or chosen option. Tab and Shift+Tab follow the sequential focus order
   (positive `tabindex` first, one stop per radio group); `DispatchKey` returns false when the focus leaves the page.
 - **Dialogs.** `showModal()` draws the dialog over the page on its `::backdrop`, centred in the viewport (`:modal`), moves
@@ -114,11 +115,16 @@ layout is hovered with that frame.
   refuse that once until the user acts on it again.
 - **Field editor.** With `WebPageOptions.FieldEditor`, the page asks the host to lay an editor over the focused text
   field once it is painted and on top (`OpenEditor` with its content box, font and colours), and to remove it when the
-  field loses focus, moves or is covered; it opens again on the next click or focus.
+  field loses focus, scrolls away or is covered; it opens again on the next click or focus. `OpenEditor` comes again for
+  the same field when a layout moved it or a script changed its value or selection. The editor gives each key to
+  `DispatchKey` before it acts on it: the page keeps Tab, Escape and a single line's Enter, and leaves the rest to it. It
+  reports an edit with its caret (`SetFieldValue`). `OpenOptions` asks the host to show a select's options, on a click,
+  Enter, Space or Alt with an arrow that no script refused.
 
 ## Scripts
 
-The document's classic scripts run once its load completes, after its sheets, image headers and local script files
+With `WebPageOptions.RunsScripts` false no script or handler attribute runs, and each script is reported. Otherwise the
+document's classic scripts run once its load completes, after its sheets, image headers and local script files
 (`<script src>`, read in the background with the sheets) are read: in document order, then the `defer` and `async`
 ones, each followed by its microtask checkpoint, in one `Darkraise.Scripting` engine per document held to
 `WebLimits.Scripts`. The whole document is parsed first, so a script sees elements after it, where a browser would not
@@ -196,7 +202,7 @@ Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`,
 
 ## Report
 
-`WebPage.Report` lists what the loaded page could not show as a browser would (D4), deduplicated by kind and message
+`IssueCount` changes when the page met another issue, so that a host knows when to read the report again. `WebPage.Report` lists what the loaded page could not show as a browser would (D4), deduplicated by kind and message
 with a count and the first location (`file:line:column`). `NotShown` items change what the page looks like:
 unsupported CSS, unsupported elements (`iframe`, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
 blocked network references, missing or refused files, scripts and handler attributes of other events not run, script

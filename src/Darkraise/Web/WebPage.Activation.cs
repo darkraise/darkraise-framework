@@ -165,6 +165,8 @@ public sealed partial class WebPage
         }
         if (IsGone(_pressed))
             _pressed = null;
+        if (IsGone(_pressedSelect?.Element))
+            _pressedSelect = null;
         if (IsGone(_dragging?.Element))
             _dragging = null;
         if (IsGone(_scrollTarget))
@@ -191,10 +193,7 @@ public sealed partial class WebPage
     {
         _paintDirty = true;
         if (_editorOpen == field)
-        {
-            CloseEditor();
-            _editorWanted = true;
-        }
+            _editorStale = true;
     }
 
     private void SetCheckedByScript(FormFieldState field, bool value)

@@ -320,6 +320,44 @@ public sealed class EventOrderTests
         Assert.False(page.View.FieldOf(WebInteraction.Element(page.View, "#c"))!.IsChecked);
     }
 
+    // A message box a script opens while a button is down takes the pointer: its release never comes.
+    [Fact]
+    public void A_press_the_system_takes_away_ends_without_a_click()
+    {
+        using Scripted.Page page = Scripted.Open(
+            Body + "<p id=para style='position: absolute; top: 400px'>Some text to select</p>",
+            Logger
+                + "addEventListener('pointercancel', e => log.push(`cancel ${e.target.id} ${e.buttons} ${e.cancelable}`), true);"
+        );
+        WebPage view = page.View;
+        WebPointerEvent cancel = new(WebPointerAction.Cancel, 0, 0);
+        Assert.False(view.DispatchPointer(cancel));
+
+        Over(page, "#range");
+        WebInteraction.Down(view, (30, 240));
+        page.Eval("take()");
+        Assert.True(view.DispatchPointer(cancel));
+        WebInteraction.Move(view, (90, 240));
+        Expect(page, "slider", "cancel range 0 false, change range, pointermove range, mousemove range");
+        string value = page.Eval("range.value");
+
+        (float X, float Y) text = WebInteraction.At(view, "Some text", 0);
+        WebInteraction.Down(view, text);
+        WebInteraction.Move(view, (text.X + 40, text.Y), WebPointerButton.Primary);
+        string selected = view.SelectedText;
+        Assert.NotEmpty(selected);
+        view.DispatchPointer(cancel);
+        WebInteraction.Move(view, (text.X + 120, text.Y));
+        Assert.Equal((selected, value), (view.SelectedText, page.Eval("range.value")));
+
+        Over(page, "#btn");
+        WebInteraction.Down(view, WebInteraction.Centre(view, "#btn"));
+        view.DispatchPointer(cancel);
+        page.Eval("take()");
+        WebInteraction.Up(view, WebInteraction.Centre(view, "#btn"));
+        Expect(page, "a late release", "pointerup lbl, mouseup lbl");
+    }
+
     // sprite-compare's drag: the element that captured the pointer hears it wherever it goes, until the button is up.
     [Fact]
     public void A_captured_pointer_stays_with_its_element()

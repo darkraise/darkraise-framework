@@ -199,6 +199,72 @@ public sealed class WebFocusTests
         }
     }
 
+    // The page keeps the keys that leave the field; the rest are the editor's, and scroll nothing.
+    [Fact]
+    public void Keys_from_the_editor_are_the_editor_s_but_for_tab_enter_and_escape()
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(
+            Base + "<input id=t value=text><button id=b>b</button><div style='height: 3000px'></div>",
+            Options(editor)
+        );
+        using (page)
+        {
+            List<string> events = RecordEvents(page);
+            Click(page, "#t");
+            page.Update();
+            FormFieldState field = page.FocusedField!;
+            foreach (string key in new[] { "Backspace", "ArrowLeft", "Home", "PageDown", " ", "x", "ArrowDown", "Escape" })
+                Assert.False(Key(page, key), key);
+            Assert.False(Key(page, "a", WebModifiers.Control));
+            page.Update();
+            Assert.Equal(("text", 4, 0f), (field.Value, field.SelectionEnd, page.Frame!.ScrollY));
+
+            page.SetFieldValue(field, "te-xt", caret: 3);
+            Assert.Equal((3, 3), (field.SelectionStart, field.SelectionEnd));
+            Assert.True(Key(page, "Enter"));
+            Assert.Equal(["input t", "change t"], events);
+            Assert.True(Key(page, "Tab"));
+            page.Update();
+            Assert.Equal(("b", "open t, close t"), (page.FocusedElement!.Id, string.Join(", ", editor.Calls)));
+        }
+    }
+
+    // A text area that grows with its text, and a script that rewrites it, keep the editor open.
+    [Fact]
+    public void The_editor_follows_its_field_through_a_layout_and_a_script_s_change()
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(
+            Base
+                + "<textarea id=t style='height: 40px'></textarea><script>const t = document.querySelector('textarea');"
+                + "t.oninput = () => { t.style.height = 40 + 10 * t.value.length + 'px'; };</script>",
+            Options(editor)
+        );
+        using (page)
+        {
+            Click(page, "#t");
+            page.Update();
+            float before = editor.Placement!.Bounds.Height;
+
+            page.SetFieldValue(page.FocusedField!, "ab", caret: 1);
+            page.Update();
+            page.Update();
+            Assert.Equal(["open t", "open t"], editor.Calls);
+            Assert.Equal((before + 20, 1), (editor.Placement!.Bounds.Height, page.FocusedField!.SelectionStart));
+
+            page.Dom!.Engine.Evaluate("t.value = 'rewritten'");
+            page.Update();
+            page.Update();
+            Assert.Equal(["open t", "open t", "open t"], editor.Calls);
+            page.SetFieldValue(page.FocusedField!, "from the host");
+            page.Update();
+            Assert.DoesNotContain("close t", editor.Calls);
+            Assert.Equal("from the host", page.FieldOf("textarea")!.Value);
+            Assert.Null(page.FieldOf("script"));
+        }
+    }
+
     [Fact]
     public void No_editor_opens_for_a_field_that_is_not_text()
     {

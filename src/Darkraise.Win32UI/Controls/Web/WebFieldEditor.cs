@@ -67,6 +67,8 @@ public sealed partial class WebView
             view.FieldEditor.OpenEditor(field, placement);
 
         public void CloseEditor(FormFieldState field) => view.FieldEditor.CloseEditor(field);
+
+        public void OpenOptions(FormFieldState field, DisplayRect bounds) => view.FieldEditor.OpenOptions(field, bounds);
     }
 }
 
@@ -91,8 +93,10 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
             _box.Flat = true;
             _box.TextChanged += text =>
             {
-                if (!_syncing && view.Page is { } page && ReferenceEquals(_field, field))
-                    page.SetFieldValue(field, text);
+                if (_syncing || view.Page is not { } page || !ReferenceEquals(_field, field) || _box is not { } box)
+                    return;
+                page.SetFieldValue(field, text, box.CaretIndex);
+                view.Pump();
             };
             _box.KeyInterceptor = key =>
             {
@@ -107,7 +111,9 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
         {
             if (_box.Text != field.Value)
                 _box.Text = field.Value;
-            _box.Select(field.SelectionStart, field.SelectionEnd - field.SelectionStart);
+            // An input method composing at the caret would be cut off by setting the same selection again.
+            if (_box.SelectedRange != (field.SelectionStart, field.SelectionEnd))
+                _box.Select(field.SelectionStart, field.SelectionEnd - field.SelectionStart);
         }
         finally
         {
@@ -122,6 +128,8 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
         if (ReferenceEquals(_field, field))
             Close();
     }
+
+    public void OpenOptions(FormFieldState field, DisplayRect bounds) => view.OpenSelectPopup(field, view.ToControl(bounds));
 
     private void Close()
     {

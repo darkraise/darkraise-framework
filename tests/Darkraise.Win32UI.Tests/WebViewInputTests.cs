@@ -566,5 +566,7 @@ public sealed class WebViewInputTests
         }
 
         public void CloseEditor(FormFieldState field) => Calls.Add("close " + field.Element.Id);
+
+        public void OpenOptions(FormFieldState field, DisplayRect bounds) => Calls.Add("options " + field.Element.Id);
     }
 }

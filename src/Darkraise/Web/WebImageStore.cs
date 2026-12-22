@@ -115,8 +115,10 @@ public sealed class WebImageStore
         }
     }
 
-    /// <summary>Gets whether a decode or rasterization is running or waiting for its turn: the images drawn are not final yet.</summary>
-    public bool IsDecoding => DecodesInFlight > 0 || _waiting.Count > 0;
+    /// <summary>
+    /// Gets whether an image is being read, decoded or rasterized, or waits for its turn: the images drawn are not final yet.
+    /// </summary>
+    public bool IsDecoding => DecodesInFlight > 0 || _waiting.Count > 0 || _headersPending > 0;
 
     // Decodes and rasterizations started and not yet back.
     internal int DecodesInFlight { get; private set; }
@@ -292,6 +294,8 @@ public sealed class WebImageStore
     }
 
     // The report's rows, each at the element it was first found on.
+    internal int IssueCount => _entries.Sum(entry => entry.Rows.Count + (entry.OverBudget ? 1 : 0));
+
     internal IEnumerable<(HtmlSourcePosition At, PageIssueKind Kind, string Message)> Issues()
     {
         foreach (Entry entry in _entries)

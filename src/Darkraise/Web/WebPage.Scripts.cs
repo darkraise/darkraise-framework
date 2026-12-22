@@ -42,11 +42,16 @@ public sealed partial class WebPage
         public string? Text { get; set; }
     }
 
-    private static void ScanScript(Load load, HtmlElement script, HtmlSourcePosition location)
+    private static void ScanScript(Load load, HtmlElement script, HtmlSourcePosition location, bool runs)
     {
         string type = (script.GetAttributeValue("type") ?? "").Trim();
         if (!ReportClassification.ScriptTypes.Contains(type))
             return;
+        if (!runs)
+        {
+            load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.ScriptNotRun);
+            return;
+        }
         if (type.Equals("module", StringComparison.OrdinalIgnoreCase))
         {
             load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.ModuleNotRun);
@@ -118,7 +123,7 @@ public sealed partial class WebPage
     // microtask checkpoint.
     private void RunScripts(Load load)
     {
-        if (load.Scripts.Count == 0 && !load.HasHandlers)
+        if (!_options.RunsScripts || load.Scripts.Count == 0 && !load.HasHandlers)
             return;
         var scripting = new PageScripting(this, load);
         load.Scripting = scripting;

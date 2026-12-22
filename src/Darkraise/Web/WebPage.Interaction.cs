@@ -25,6 +25,9 @@ public sealed partial class WebPage
     private TextSelection? _selection;
     private HtmlElement? _focused;
     private HtmlElement? _pressed;
+
+    // The select the button went down on, which opens its options when the button comes up on it.
+    private FormFieldState? _pressedSelect;
     private bool _selecting;
     private (float X, float Y) _pressedAt;
     private bool _selectionMoved;
@@ -35,6 +38,10 @@ public sealed partial class WebPage
     private bool _editorWanted;
     private FormFieldState? _editorOpen;
     private DisplayRect _editorBounds;
+
+    // How far the field was scrolled when the editor was placed, and whether the field changed behind it since.
+    private (float X, float Y) _editorScroll;
+    private bool _editorStale;
     private string _cursor = "default";
 
     /// <summary>Raised when the user activates a link that leaves the page; the host decides what to open.</summary>
@@ -399,6 +406,7 @@ public sealed partial class WebPage
         _selection = null;
         _focused = null;
         _pressed = null;
+        _pressedSelect = null;
         _selecting = false;
         _dragging = null;
         _scrollTarget = null;
@@ -443,22 +451,40 @@ public sealed partial class WebPage
         return field;
     }
 
+    /// <summary>Gets the state of the first form field matching a selector.</summary>
+    /// <param name="selectors">A selector list.</param>
+    /// <returns>The state, or null when nothing matches or the match is not a form field.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="selectors"/> is null.</exception>
+    /// <exception cref="FormatException"><paramref name="selectors"/> is not a valid selector list.</exception>
+    /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
+    public FormFieldState? FieldOf(string selectors)
+    {
+        CheckAccess();
+        ArgumentNullException.ThrowIfNull(selectors);
+        return _current?.Document.QuerySelector(selectors) is { } element ? FieldOf(element) : null;
+    }
+
     /// <summary>
     /// Sets a field's value as the user's edit (the host's field editor reports through it): the value is sanitized for
-    /// its kind, a text field's caret goes to the end, and <c>input</c> fires when it changed; <c>change</c> fires when
-    /// the field loses focus or Enter commits it. A field of a page no longer loaded is left alone.
+    /// its kind, a text field's caret goes to the end, and <c>input</c> fires when it changed; <c>change</c> fires with it
+    /// for a range or a select, and for a text field when it loses focus or Enter commits it. A field of a page no longer
+    /// loaded is left alone.
     /// </summary>
     /// <param name="field">The field.</param>
     /// <param name="value">The new value; for a select, the value of the option to choose.</param>
+    /// <param name="caret">
+    /// Where the user's caret stands in the host's editor after the edit, in UTF-16 units of the value; null for a value
+    /// that does not come from the editor, which then takes it over.
+    /// </param>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
-    public void SetFieldValue(FormFieldState field, string value)
+    public void SetFieldValue(FormFieldState field, string value, int? caret = null)
     {
         CheckAccess();
         ArgumentNullException.ThrowIfNull(field);
         ArgumentNullException.ThrowIfNull(value);
-        if (!Hold(() => EditField(field, value)))
-            EditField(field, value);
+        if (!Hold(() => EditField(field, value, caret)))
+            EditField(field, value, caret);
     }
 
     // Whether a field is the loaded document's: a host can hold one longer than its page lives, whose scripts nothing would
@@ -466,7 +492,7 @@ public sealed partial class WebPage
     private bool IsCurrent(FormFieldState field) =>
         _current is { } page && ReferenceEquals(field.Element.OwnerDocument, page.Document);
 
-    private void EditField(FormFieldState field, string value)
+    private void EditField(FormFieldState field, string value, int? caret)
     {
         if (!IsCurrent(field))
             return;
@@ -486,7 +512,7 @@ public sealed partial class WebPage
                         out double number
                     )
                 )
-                    SetRange(field, number, change: false);
+                    SetRange(field, number, change: true);
                 return;
             case FormFieldKind.CheckBox or FormFieldKind.Radio:
                 return;
@@ -496,7 +522,8 @@ public sealed partial class WebPage
         if (sanitized == field.Value)
             return;
         field.Value = sanitized;
-        field.SelectionStart = field.SelectionEnd = sanitized.Length;
+        field.SelectionStart = field.SelectionEnd = Math.Clamp(caret ?? sanitized.Length, 0, sanitized.Length);
+        _editorStale |= caret is null && _editorOpen == field;
         Changed(field, change: false, "insertText");
     }
 
@@ -572,6 +599,7 @@ public sealed partial class WebPage
         int end = Math.Min(field.SelectionEnd, value.Length);
         field.Value = string.Concat(value.AsSpan(0, start), text, value.AsSpan(end));
         field.SelectionStart = field.SelectionEnd = start + text.Length;
+        _editorStale |= _editorOpen == field;
         Changed(field, change: false, inputType, text.Length > 0 ? text : null);
     }
 
@@ -881,10 +909,10 @@ public sealed partial class WebPage
     /// <summary>
     /// Handles a key: Tab and Shift+Tab move the focus (false when it leaves the page), the focused control takes its
     /// keys (UX-9), Enter activates a focused link, button or summary, Ctrl+Enter asks for a focused link in a new
-    /// window (UX-4), Ctrl+A selects, and the rest scroll (UX-2).
+    /// window (UX-4), Ctrl+A selects, and the rest scroll (UX-2). The page's scripts hear it first and can refuse it.
     /// </summary>
     /// <param name="key">The key.</param>
-    /// <returns>Whether the page used the key.</returns>
+    /// <returns>Whether the page used the key, or a script refused it: a host then does nothing with it itself.</returns>
     /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
     public bool DispatchKey(WebKeyEvent key)
     {
@@ -926,6 +954,8 @@ public sealed partial class WebPage
             return true;
         bool shift = (key.Modifiers & WebModifiers.Shift) != 0;
         bool control = (key.Modifiers & WebModifiers.Control) != 0;
+        if (_editorOpen is { } edited && edited.Element == _focused)
+            return EditorKey(page, edited, key.Key, shift, control);
         if (key.Key == "Tab")
             return MoveFocus(shift);
         FormFieldState? field = FocusedField;
@@ -947,6 +977,25 @@ public sealed partial class WebPage
         if (_focused is { } focused && ClickByKey(page, focused, key, newWindow: false))
             return true;
         return key.Key == "Escape" && CancelDialog(page) || ScrollKey(key.Key, shift);
+    }
+
+    // A key pressed in the host's editor: the editor types, deletes and moves the caret; what leaves the field is the page's.
+    private bool EditorKey(Load page, FormFieldState field, string key, bool shift, bool control)
+    {
+        switch (key)
+        {
+            case "Tab" when !control:
+                return MoveFocus(shift);
+            case "Enter" when !control && field.Kind == FormFieldKind.TextField:
+                Commit(field);
+                if (IsLive(page))
+                    SubmitFrom(page, field.Element);
+                return true;
+            case "Escape":
+                return CancelDialog(page);
+            default:
+                return false;
+        }
     }
 
     // Enter clicks a focused link, Enter and Space a button or a summary (browsers wait for Space to come up).
@@ -1001,6 +1050,10 @@ public sealed partial class WebPage
                     return false;
                 SetRange(field, value, change: true);
                 return true;
+            case FormFieldKind.Select when key is "Enter" or " " || key is "ArrowUp" or "ArrowDown" && IsAlt(press):
+                if (!press.IsRepeat)
+                    OpenOptions(field);
+                return true;
             case FormFieldKind.Select or FormFieldKind.ListBox when key is "ArrowUp" or "ArrowDown":
             case FormFieldKind.ListBox when key is "Home" or "End":
                 int direction = key is "ArrowDown" or "Home" ? 1 : -1;
@@ -1021,6 +1074,17 @@ public sealed partial class WebPage
                 return true;
         }
         return false;
+    }
+
+    private static bool IsAlt(WebKeyEvent key) => (key.Modifiers & WebModifiers.Alt) != 0;
+
+    private void OpenOptions(FormFieldState select)
+    {
+        if (
+            _options.FieldEditor is { } host
+            && _frame?.Items.OfType<FormFieldItem>().FirstOrDefault(item => item.Element == select.Element) is { } item
+        )
+            host.OpenOptions(select, item.Bounds);
     }
 
     // The keys a text field takes when no host editor does: deleting, moving the caret, Enter.
@@ -1176,6 +1240,8 @@ public sealed partial class WebPage
                 return Press(page, frame, hit, target, pointer);
             case WebPointerAction.Up:
                 return Release(page, hit, target, pointer);
+            case WebPointerAction.Cancel:
+                return CancelPress(page);
         }
         return false;
     }
@@ -1195,6 +1261,7 @@ public sealed partial class WebPage
         _buttons |= ButtonMask(pointer.Button);
         _pressCount = pointer.ClickCount;
         _pressed = null;
+        _pressedSelect = null;
         _selectionMoved = false;
         bool goes = IsLive(page) && FirePointer(page, target, "pointerdown", pointer);
         // A disabled control takes no pointer input: the press changes nothing, focus included.
@@ -1214,12 +1281,14 @@ public sealed partial class WebPage
         page.Styles.SetActive(hit);
         if (!goes)
             return true;
-        FormFieldState? slider = hit is null ? null : FieldOf(hit);
-        if (slider is { Kind: FormFieldKind.Range })
+        FormFieldState? field = hit is null ? null : FieldOf(hit);
+        if (field is { Kind: FormFieldKind.Select })
+            _pressedSelect = field;
+        if (field is { Kind: FormFieldKind.Range })
         {
-            _dragging = slider;
-            _dragStart = slider.Value;
-            DragRange(slider, pointer.X);
+            _dragging = field;
+            _dragStart = field.Value;
+            DragRange(field, pointer.X);
             if (!IsLive(page))
                 return true;
         }
@@ -1231,7 +1300,7 @@ public sealed partial class WebPage
         if (focusable is not null && FieldOf(focusable) is { IsText: true, IsReadOnly: false })
             _editorWanted = true;
         _pressedAt = (pointer.X, pointer.Y);
-        if (!IsLive(page) || slider is { Kind: FormFieldKind.Range })
+        if (!IsLive(page) || field is { Kind: FormFieldKind.Range })
             return true;
         if (hit is not null && FieldOf(hit) is { List: not null } options)
             ChooseRow(options, frame, pointer.Y);
@@ -1297,7 +1366,9 @@ public sealed partial class WebPage
         if (_buttons == 0)
             _capture = null;
         HtmlElement? pressed = _pressed;
+        FormFieldState? select = _pressedSelect;
         _pressed = null;
+        _pressedSelect = null;
         _selecting = false;
         page.Styles.SetActive(null);
         if (_dragging is { } range)
@@ -1327,7 +1398,39 @@ public sealed partial class WebPage
                 Click(page, clicked, new ClickSource(pointer, NewWindow: newWindow), _pressCount, !_selectionMoved);
                 if (_pressCount == 2 && IsLive(page))
                     FirePointer(page, clicked, "dblclick", pointer, detail: 2);
+                if (select is not null && clicked == select.Element && IsLive(page) && _focused == clicked)
+                    OpenOptions(select);
                 break;
+        }
+        return true;
+    }
+
+    // The buttons are taken as up: what the press began stays where it got to, and nothing is clicked.
+    private bool CancelPress(Load page)
+    {
+        if (_buttons == 0)
+            return false;
+        HtmlElement? target = _capture ?? _over ?? page.Document.DocumentElement;
+        _buttons = 0;
+        FirePointer(
+            page,
+            target,
+            "pointercancel",
+            new WebPointerEvent(WebPointerAction.Cancel, _pointer?.X ?? 0, _pointer?.Y ?? 0)
+        );
+        if (!IsLive(page))
+            return true;
+        _capture = null;
+        _mouseBlocked = false;
+        _pressed = null;
+        _pressedSelect = null;
+        _selecting = false;
+        page.Styles.SetActive(null);
+        if (_dragging is { } range)
+        {
+            _dragging = null;
+            if (range.Value != _dragStart)
+                FireChange(range.Element);
         }
         return true;
     }
@@ -1418,8 +1521,8 @@ public sealed partial class WebPage
         return ScrollBy(dx, dy);
     }
 
-    // The host's editor over the focused text field: opened once it is painted and on top, closed when it loses
-    // focus, moves or is covered (it opens again on a click or a new focus).
+    // The host's editor over the focused text field: opened once it is painted and on top, moved with it by a layout, closed
+    // when it loses focus, scrolls away or is covered (it opens again on a click or a new focus).
     private void SyncEditor()
     {
         if (_options.FieldEditor is not { } editor || _frame is not { } frame)
@@ -1430,14 +1533,18 @@ public sealed partial class WebPage
             : frame.Items.OfType<FormFieldItem>().FirstOrDefault(i => i.Element == field.Element);
         if (_editorOpen is { } open)
         {
-            bool stays = open == field && item is not null && item.Bounds == _editorBounds && OnTop(frame, item);
-            if (stays)
+            bool stays = open == field && item is not null && OnTop(frame, item);
+            bool moved = item?.Bounds != _editorBounds;
+            if (stays && !moved && !_editorStale)
                 return;
-            CloseEditor();
-            if (open == field)
+            if (!stays || moved && ScrollOf(open.Element) != _editorScroll)
             {
-                _editorWanted = false;
-                return;
+                CloseEditor();
+                if (open == field)
+                {
+                    _editorWanted = false;
+                    return;
+                }
             }
         }
         if (field is null || item is null || !OnTop(frame, item) || _current is not { } page)
@@ -1453,7 +1560,19 @@ public sealed partial class WebPage
         );
         _editorOpen = field;
         _editorBounds = item.Bounds;
+        _editorScroll = ScrollOf(field.Element);
+        _editorStale = false;
         editor.OpenEditor(field, placement);
+    }
+
+    // How far an element is scrolled by the page and the containers it is in.
+    private (float X, float Y) ScrollOf(HtmlElement element)
+    {
+        (float x, float y) = (_scrollX, _scrollY);
+        for (HtmlElement? e = element.ParentElement; e is not null && _scrolled.Count > 0; e = e.ParentElement)
+            if (_scrolled.TryGetValue(e, out (float X, float Y) offset))
+                (x, y) = (x + offset.X, y + offset.Y);
+        return (x, y);
     }
 
     private static bool OnTop(DisplayList frame, FormFieldItem item) =>
