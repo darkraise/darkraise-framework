@@ -142,6 +142,18 @@ public sealed class TableLayoutTests
         Assert.InRange(grid.ColumnWidths.Count, 0, LayoutLimits.MaxTableColumns - 1);
     }
 
+    // Chrome's widths of two columns in a 300 px table: what is left goes to a fixed column before a percentage one.
+    [Theory]
+    [InlineData("100px", "30%", 210, 90)]
+    public void Fixed_and_percentage_columns_share_a_table(string first, string second, float a, float b)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<style>td {{ padding: 0 }}</style><table style='border-spacing:0;width:300px'><td id=a style='width:{first}'>a<td id=b style='width:{second}'>b</table>"
+        );
+        float Width(string id) => layout.BorderBox(document.GetElementById(id)!)!.Value.Width;
+        Assert.Equal((a, b), (Width("a"), Width("b")));
+    }
+
     private static IEnumerable<LayoutBox> Boxes(LayoutBox root)
     {
         var pending = new Stack<LayoutBox>([root]);

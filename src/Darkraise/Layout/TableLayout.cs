@@ -480,10 +480,10 @@ internal static class TableLayout
                     if (columns[i].Percent is null)
                         columns[i].Percent = othersMax > 0 ? surplus * columns[i].Max / othersMax : surplus / others;
         }
-        Distribute(columns, start, end, Math.Max(0, contribution.Min - between), constrainedTarget: true);
+        Distribute(columns, start, end, Math.Max(0, contribution.Min - between));
         for (int i = start; i < end; i++)
             columns[i].Min = Math.Max(columns[i].Min, columns[i].Width);
-        Distribute(columns, start, end, Math.Max(0, contribution.Max - between), constrainedTarget: true);
+        Distribute(columns, start, end, Math.Max(0, contribution.Max - between));
         for (int i = start; i < end; i++)
             columns[i].Max = Math.Max(Math.Max(columns[i].Min, columns[i].Max), columns[i].Width);
     }
@@ -505,7 +505,7 @@ internal static class TableLayout
     // says which columns grow from the previous guess, each in proportion to its own growth; past the max-content guess
     // the auto columns grow in proportion to their max-content widths, else the fixed ones, else the percentage ones.
     // Each column's share is truncated to layout units, and what rounding leaves goes to the last growing column.
-    private static void Distribute(TableColumn[] columns, int start, int end, float target, bool constrainedTarget)
+    private static void Distribute(TableColumn[] columns, int start, int end, float target)
     {
         int percentCount = 0;
         int fixedCount = 0;
@@ -646,7 +646,7 @@ internal static class TableLayout
                 // 0: auto columns grow, 1: fixed ones, 2: percentage ones.
                 int growing =
                     autoCount > 0 ? 0
-                    : fixedCount > 0 && (constrainedTarget || percentCount == 0) ? 1
+                    : fixedCount > 0 ? 1
                     : 2;
                 for (int i = start; i < end; i++)
                 {
@@ -735,7 +735,7 @@ internal static class TableLayout
         float sy = grid.SpacingY;
         int count = columns.Length;
         float assignable = Math.Max(0, contentWidth - (count > 0 ? (count + 1) * sx : 0));
-        Distribute(columns, 0, count, assignable, constrainedTarget: false);
+        Distribute(columns, 0, count, assignable);
         var left = new float[count + 1];
         left[0] = table.ContentLeft + sx;
         for (int c = 0; c < count; c++)
