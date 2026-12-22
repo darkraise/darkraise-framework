@@ -126,15 +126,15 @@ internal static class ServingEncoderTable
             _ => new(19.25, 1.25),
         };
 
-    // The widest format, 16-bit RGBA, sets every row. LZW codes noise past its raw size, and the PackBits encode holds
-    // about twice its file at its peak.
+    // The widest format, 16-bit RGBA, sets every row: an encode holds its file and one strip's output buffer, and LZW
+    // codes noise past its raw size.
     private static EncoderCost Tiff(TiffEncoderOptions options) =>
         options.Compression switch
         {
             TiffCompression.None => new(8.75, 8.5),
-            TiffCompression.PackBits => new(18.25, 8.5),
-            TiffCompression.Zip => new(11.75, 8.5),
-            _ => new(15.5, 11.75),
+            TiffCompression.PackBits => new(9.75, 8.5),
+            TiffCompression.Zip => new(10, 8.5),
+            _ => new(13.5, 11.75),
         };
 
     // 4:2:2 takes the 4:4:4 rows: its chroma is between the two.

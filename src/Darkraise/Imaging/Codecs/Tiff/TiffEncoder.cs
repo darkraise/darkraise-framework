@@ -61,10 +61,11 @@ internal static class TiffEncoder
 
         var layout = new StripLayout(buffer);
         var strips = new byte[layout.Strips][];
+        var scratch = new StripScratch(layout, options.Compression);
         for (int strip = 0; strip < layout.Strips; strip++)
         {
             TiffCheckpoints.Check(TiffCheckpoint.EncodeStrip, strip, cancellationToken);
-            strips[strip] = Strip(buffer, layout, strip, options.Compression);
+            strips[strip] = Strip(buffer, layout, strip, options.Compression, scratch);
         }
 
         byte[] head = Directory(buffer, layout, options, strips, nameof(frames));
@@ -184,12 +185,18 @@ internal static class TiffEncoder
 
     private static bool Predicted(TiffCompression compression) => compression is TiffCompression.Lzw or TiffCompression.Zip;
 
-    // One strip's rows as stored, then compressed.
-    private static byte[] Strip(PixelBuffer buffer, StripLayout layout, int strip, TiffCompression compression)
+    // One strip's rows as stored, then compressed into the scratch output, which every strip reuses.
+    private static byte[] Strip(
+        PixelBuffer buffer,
+        StripLayout layout,
+        int strip,
+        TiffCompression compression,
+        StripScratch scratch
+    )
     {
         int first = strip * layout.RowsPerStrip;
         int rows = Math.Min(layout.RowsPerStrip, buffer.Height - first);
-        var row = new byte[layout.RowBytes];
+        byte[] row = scratch.Row;
         switch (compression)
         {
             case TiffCompression.None:
@@ -204,7 +211,8 @@ internal static class TiffEncoder
             }
             case TiffCompression.PackBits:
             {
-                var packed = new ArrayBufferWriter<byte>(rows * (layout.RowBytes + 1));
+                ArrayBufferWriter<byte> packed = scratch.Output!;
+                packed.ResetWrittenCount();
                 for (int y = 0; y < rows; y++)
                 {
                     StoredRow(buffer, layout, first + y, row);
@@ -215,7 +223,8 @@ internal static class TiffEncoder
             }
             case TiffCompression.Lzw:
             {
-                var lzw = new ArrayBufferWriter<byte>(rows * layout.RowBytes / 2 + 16);
+                ArrayBufferWriter<byte> lzw = scratch.Output!;
+                lzw.ResetWrittenCount();
                 var encoder = new LzwEncoder(LzwOptions.Tiff, lzw);
                 for (int y = 0; y < rows; y++)
                 {
@@ -229,7 +238,8 @@ internal static class TiffEncoder
             }
             default:
             {
-                using var deflated = new MemoryStream();
+                MemoryStream deflated = scratch.Deflated!;
+                deflated.SetLength(0);
                 using (var zlib = new ZLibStream(deflated, CompressionLevel.Optimal, leaveOpen: true))
                 {
                     for (int y = 0; y < rows; y++)
@@ -336,6 +346,42 @@ internal static class TiffEncoder
 
     private static bool StartsRepeat(ReadOnlySpan<byte> row, int at) =>
         at + 2 < row.Length && row[at] == row[at + 1] && row[at] == row[at + 2];
+
+    // One stored row, and an output that holds the largest strip's worst case, so no strip regrows or discards a buffer.
+    // PackBits adds a header byte to each literal of at most 128 bytes, and a replicate packet is shorter than its run.
+    // An LZW code of at most 12 bits stands for one byte or more, beside the first Clear, a Clear each 3,836 codes and
+    // the end code. zlib-ng's deflateBound for any level is an eighth over the input, plus its blocks and wrapper.
+    private sealed class StripScratch
+    {
+        public StripScratch(StripLayout layout, TiffCompression compression)
+        {
+            Row = new byte[layout.RowBytes];
+            long stored = (long)layout.RowsPerStrip * layout.RowBytes;
+            switch (compression)
+            {
+                case TiffCompression.PackBits:
+                    long literals = (layout.RowBytes + MaxPacket - 1) / MaxPacket;
+                    Output = new ArrayBufferWriter<byte>(Capacity(stored + (layout.RowsPerStrip * literals)));
+                    break;
+                case TiffCompression.Lzw:
+                    long codes = stored + (stored / 3836) + 3;
+                    Output = new ArrayBufferWriter<byte>(Capacity(((codes * 12) + 7) / 8));
+                    break;
+                case TiffCompression.Zip:
+                    Deflated = new MemoryStream(Capacity(stored + (stored / 8) + 64));
+                    break;
+            }
+        }
+
+        public byte[] Row { get; }
+
+        public ArrayBufferWriter<byte>? Output { get; }
+
+        public MemoryStream? Deflated { get; }
+
+        // Capped at the largest array: a strip that compresses past it fails as it grows, as before.
+        private static int Capacity(long bytes) => (int)Math.Min(bytes, Array.MaxLength);
+    }
 
     // The page's samples, the bytes of one stored row and the rows of a strip: as many as about 256 KiB holds, at least
     // one and at most the image's height.
