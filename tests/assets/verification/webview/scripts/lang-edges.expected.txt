@@ -89,3 +89,9 @@ throws TypeError
 throws TypeError
 throws TypeError
 throws TypeError
+throws ReferenceError
+throws TypeError
+{"a":1}
+{"a":1,"b":2}
+{"v":1}
+throws ReferenceError

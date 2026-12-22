@@ -45,6 +45,38 @@ public sealed class HtmlFragmentTests
         Assert.Equal("<p>a</p>", fragment.InnerHtml);
     }
 
+    [Theory]
+    [InlineData("textarea", "<b>a</b> &amp; </textarea>b", "<b>a</b> & </textarea>b")]
+    [InlineData("title", "a<b>c", "a<b>c")]
+    [InlineData("style", "a{content:\"<b>&amp;\"}", "a{content:\"<b>&amp;\"}")]
+    [InlineData("script", "<p>1</p>", "<p>1</p>")]
+    [InlineData("iframe", "<p>1</p>", "<p>1</p>")]
+    [InlineData("plaintext", "<p>1</plaintext>", "<p>1</plaintext>")]
+    public void The_text_of_a_raw_text_context_is_not_markup(string context, string html, string text)
+    {
+        var fragment = HtmlParser.ParseFragmentInto(html, new HtmlElement(context));
+
+        Assert.Equal(text, Assert.IsType<HtmlTextNode>(Assert.Single(fragment.ChildNodes)).Text);
+    }
+
+    // The context element is not among the open elements.
+    [Theory]
+    [InlineData("p", "<div>x</div>y", "<div>x</div>y")]
+    [InlineData("p", "a</p>b", "a<p></p>b")]
+    [InlineData("li", "a</li><li>b</li>c", "a<li>b</li>c")]
+    [InlineData("h1", "<h2>x</h2>y", "<h2>x</h2>y")]
+    [InlineData("ul", "a</ul><li>b", "a<li>b</li>")]
+    [InlineData("td", "a</td>b<td>c", "abc")]
+    [InlineData("table", "<tr><td>x</table>y", "<tbody><tr><td>xy</td></tr></tbody>")]
+    [InlineData("thead", "x<tr>y<td>z", "x<tr><td>z</td></tr>y")]
+    [InlineData("tr", "a</table>b", "ab")]
+    [InlineData("colgroup", "<col>x</colgroup><col>", "<col><col>")]
+    [InlineData("option", "<option>b", "<option>b</option>")]
+    public void Nothing_in_a_fragment_closes_its_context(string context, string html, string expected)
+    {
+        Assert.Equal(expected, HtmlParser.ParseFragmentInto(html, new HtmlElement(context)).InnerHtml);
+    }
+
     [Fact]
     public void Appending_a_fragment_moves_its_children_and_leaves_it_empty()
     {

@@ -107,6 +107,9 @@ internal enum TokenKind : byte
     Void,
     While,
     With,
+
+    // A keyword written with an escape: a property name and nothing else.
+    EscapedKeyword,
 }
 
 internal struct Token

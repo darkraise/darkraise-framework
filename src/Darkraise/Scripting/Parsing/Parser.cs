@@ -24,8 +24,9 @@ internal sealed partial class Parser
     private FunctionState _function;
     private bool _allowIn = true;
 
-    // The first `{a = 1}` shorthand initializer not yet taken into a pattern, or -1.
-    private int _shorthandAssign = -1;
+    // The first thing read that only a pattern may hold, or more than once, not yet taken into one: a `{a = 1}`
+    // shorthand initializer, or a second `__proto__: value`.
+    private CoverError? _coverError;
 
     // The labels that apply to the statement being read, when it follows them directly.
     private List<Label>? _labelChain;
@@ -36,6 +37,8 @@ internal sealed partial class Parser
         _limits = limits;
         _lexer = new Lexer(source, cancellationToken);
     }
+
+    private sealed record CoverError(int Offset, string Message);
 
     private sealed class Label(string name)
     {
@@ -56,6 +59,9 @@ internal sealed partial class Parser
         public bool InIteration;
         public bool InSwitch;
         public List<Label>? Labels;
+
+        // Where `await` was read in what may turn out to be an arrow function's parameters, or is an async function's.
+        public int? Await;
     }
 
     public static ScriptProgram Parse(string source, ScriptLimits limits, CancellationToken cancellationToken)
@@ -104,6 +110,7 @@ internal sealed partial class Parser
     private ScriptProgram ParseProgram()
     {
         _scope = new Scope(ScopeKind.Program, null, null);
+        _lexer.SkipHashbang();
         Next();
         List<Statement> body = [];
         ParseDirectivesAndBody(body, TokenKind.EndOfInput, onStrict: null);
@@ -195,6 +202,8 @@ internal sealed partial class Parser
             return;
         if (_token.Kind is TokenKind.RightBrace or TokenKind.EndOfInput || _token.NewlineBefore)
             return;
+        if (_previous is { Kind: TokenKind.Identifier, Escaped: false, Value: "await" } && !_function.InAsync)
+            throw Error("await is only valid in async functions and the top level bodies of modules", _previous.Start);
         throw Unexpected(_token);
     }
 
@@ -207,6 +216,7 @@ internal sealed partial class Parser
     {
         if (++_depth > _limits.MaxNesting)
             throw NestingError(_token.Start);
+        Interpreter.EnsureStack();
     }
 
     private void Leave() => _depth--;
@@ -282,6 +292,7 @@ internal sealed partial class Parser
             TokenKind.String => "Unexpected string",
             TokenKind.Template => "Unexpected template string",
             TokenKind.Enum => "Unexpected reserved word",
+            TokenKind.EscapedKeyword => "Keyword must not contain escaped characters",
             _ => $"Unexpected token '{Text(token)}'",
         };
         return Error(message, token.Start);
@@ -345,7 +356,7 @@ internal sealed partial class Parser
                 throw Error($"Identifier '{name}' has already been declared", at);
             return existing;
         }
-        if (_scope.HasVarName(name))
+        if (_scope.HasVarName(name) || _scope.Kind == ScopeKind.FunctionBody && _scope.Parent!.Find(name) is not null)
             throw Error($"Identifier '{name}' has already been declared", at);
         return _scope.Add(name, kind);
     }
@@ -381,6 +392,16 @@ internal sealed partial class Parser
                 break;
         }
     }
+
+    private static bool HasExpressions(Expression pattern) =>
+        pattern switch
+        {
+            AssignmentPattern => true,
+            ArrayPattern array => array.Elements.Exists(e => e is not null && HasExpressions(e))
+                || array.Rest is not null && HasExpressions(array.Rest),
+            ObjectPattern obj => obj.Properties.Exists(p => p.Computed || HasExpressions(p.Value)),
+            _ => false,
+        };
 
     private static void CollectNames(Expression pattern, List<Identifier> names)
     {

@@ -22,7 +22,7 @@ internal sealed partial class Parser
                 return ParseFunctionDeclaration(start, isAsync: true);
             }
             default:
-                return ParseStatement();
+                return ParseStatement(FunctionBodies.Labelled);
         }
     }
 
@@ -62,17 +62,29 @@ internal sealed partial class Parser
         return Finish(declaration, start);
     }
 
-    private Statement ParseStatement()
+    // Where sloppy code may have a function declaration as a statement on its own (Annex B.3.2 and B.3.4).
+    private enum FunctionBodies
+    {
+        None,
+
+        // Behind a label.
+        Labelled,
+
+        // As an if's branch, with no label.
+        Branch,
+    }
+
+    private Statement ParseStatement(FunctionBodies functions)
     {
         Enter();
         List<Label>? labels = _labelChain;
         _labelChain = null;
-        Statement statement = ParseStatementCore(labels);
+        Statement statement = ParseStatementCore(labels, functions);
         Leave();
         return statement;
     }
 
-    private Statement ParseStatementCore(List<Label>? labels)
+    private Statement ParseStatementCore(List<Label>? labels, FunctionBodies functions)
     {
         Token start = _token;
         switch (_token.Kind)
@@ -153,13 +165,8 @@ internal sealed partial class Parser
             case TokenKind.Export:
                 throw Error("Unexpected token 'export'", _token.Start);
             case TokenKind.Function:
-                // Annex B: in sloppy code, `if (x) function f() {}` is a function in a block of its own.
-                if (_function.Strict)
-                    throw Error(
-                        "In strict mode code, functions can only be declared at top level or inside a block.",
-                        _token.Start
-                    );
-                return ParseFunctionInOwnBlock(start);
+                CheckFunctionAllowed(functions == FunctionBodies.Branch);
+                return ParseFunctionInOwnBlock();
             case TokenKind.Class:
                 throw Unexpected(_token);
             case TokenKind.Const:
@@ -169,7 +176,7 @@ internal sealed partial class Parser
             case TokenKind.Identifier when IsAsyncFunction():
                 throw Error("Async functions can only be declared at the top level or inside a block.", _token.Start);
             default:
-                return ParseExpressionOrLabeledStatement(start, labels);
+                return ParseExpressionOrLabeledStatement(start, labels, functions);
         }
     }
 
@@ -181,7 +188,7 @@ internal sealed partial class Parser
             label.IsLoop = true;
     }
 
-    private Statement ParseExpressionOrLabeledStatement(Token start, List<Label>? labels)
+    private Statement ParseExpressionOrLabeledStatement(Token start, List<Label>? labels, FunctionBodies functions)
     {
         Expression expression = ParseExpression();
         if (
@@ -203,16 +210,12 @@ internal sealed partial class Parser
             Statement body;
             if (_token.Kind == TokenKind.Function)
             {
-                if (_function.Strict)
-                    throw Error(
-                        "In strict mode code, functions can only be declared at top level or inside a block.",
-                        _token.Start
-                    );
                 _labelChain = null;
-                body = ParseFunctionInOwnBlock(_token);
+                CheckFunctionAllowed(functions == FunctionBodies.Labelled);
+                body = ParseFunctionDeclaration(_token, isAsync: false);
             }
             else
-                body = ParseStatement();
+                body = ParseStatement(functions == FunctionBodies.Labelled ? functions : FunctionBodies.None);
             _labelChain = null;
             stack.RemoveAt(stack.Count - 1);
             return Finish(new LabeledStatement(identifier.Name, body), start);
@@ -221,8 +224,21 @@ internal sealed partial class Parser
         return Finish(new ExpressionStatement(expression), start);
     }
 
-    private BlockStatement ParseFunctionInOwnBlock(Token start)
+    private void CheckFunctionAllowed(bool allowed)
     {
+        if (_function.Strict)
+            throw Error("In strict mode code, functions can only be declared at top level or inside a block.", _token.Start);
+        if (!allowed)
+            throw Error(
+                "In non-strict mode code, functions can only be declared at top level, inside a block, or as the body of an if statement.",
+                _token.Start
+            );
+    }
+
+    // In sloppy code, `if (x) function f() {}` is a function in a block of its own.
+    private BlockStatement ParseFunctionInOwnBlock()
+    {
+        Token start = _token;
         Scope scope = PushScope(ScopeKind.Block);
         Statement declaration = ParseFunctionDeclaration(start, isAsync: false);
         PopScope(scope);
@@ -262,7 +278,7 @@ internal sealed partial class Parser
     {
         bool inIteration = _function.InIteration;
         _function.InIteration = true;
-        Statement body = ParseStatement();
+        Statement body = ParseStatement(FunctionBodies.None);
         _function.InIteration = inIteration;
         return body;
     }
@@ -272,8 +288,8 @@ internal sealed partial class Parser
         Token start = _token;
         Next();
         Expression test = ParseParenthesizedCondition();
-        Statement consequent = ParseStatement();
-        Statement? alternate = Eat(TokenKind.Else) ? ParseStatement() : null;
+        Statement consequent = ParseStatement(FunctionBodies.Branch);
+        Statement? alternate = Eat(TokenKind.Else) ? ParseStatement(FunctionBodies.Branch) : null;
         return Finish(new IfStatement(test, consequent, alternate), start);
     }
 
@@ -306,8 +322,8 @@ internal sealed partial class Parser
         }
         else
         {
-            int outerShorthand = _shorthandAssign;
-            _shorthandAssign = -1;
+            CoverError? outerCover = _coverError;
+            _coverError = null;
             Token expressionStart = _token;
             Expression expression = ParseExpression(cover: true);
             if (_token.Kind == TokenKind.In || IsContextual("of"))
@@ -320,16 +336,17 @@ internal sealed partial class Parser
                     && !_parenthesized.Contains(expression)
                 )
                     throw Error("The left-hand side of a for-of loop may not be 'async'.", expressionStart.Start);
+                if (IsContextual("of") && expressionStart is { Kind: TokenKind.Identifier, Escaped: false, Value: "let" })
+                    throw Error("The left-hand side of a for-of loop may not start with 'let'.", expressionStart.Start);
                 init = ToAssignmentTarget(expression, inPattern: false, forLoop: true);
-                _shorthandAssign = -1;
+                _coverError = null;
             }
             else
             {
-                if (_shorthandAssign >= 0)
-                    throw Error("Invalid shorthand property initializer", _shorthandAssign);
+                RefuseCover();
                 init = expression;
             }
-            _shorthandAssign = outerShorthand;
+            _coverError = outerCover;
         }
         _allowIn = allowIn;
 

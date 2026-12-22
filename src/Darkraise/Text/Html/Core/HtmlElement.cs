@@ -8,7 +8,8 @@ namespace Darkraise.Text.Html.Core;
 /// </summary>
 public class HtmlElement : HtmlNode
 {
-    private readonly Dictionary<string, HtmlAttribute> _attributes = new(StringComparer.OrdinalIgnoreCase);
+    // In the order they were added, whichever were removed since.
+    private readonly OrderedDictionary<string, HtmlAttribute> _attributes = new(StringComparer.OrdinalIgnoreCase);
 
     private HtmlDocumentFragment? _templateContent;
 

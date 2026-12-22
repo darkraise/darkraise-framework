@@ -19,9 +19,13 @@ string where = $"{error!.Message} at {error.Line}:{error.Column}";
 
 - The lexer reads one token at a time; the parser tells it where a `/` starts a regular expression and where a `}`
   continues a template. Arrow parameters and destructuring targets are read as expressions first and converted.
+- A first line that starts with `#!` is a comment. A keyword spelled with an escape is a property name and nothing else.
 - Declarations are entered into scopes as they are read, with the early errors of redeclaration, strict mode and
   Annex B's allowances (`catch (e) { var e }`, duplicate sloppy parameters, legacy octal). A function declared in a
   block is block-scoped in sloppy code too: Annex B's extra var binding is not made.
+- When a parameter has a default or a computed key, the body's declarations have a scope of their own inside the
+  parameters', so a default never sees them; a body `var` of a parameter's name starts with the parameter's value. Such
+  parameters are in their dead zone until they are bound, left to right.
 - `ScopeResolver` then binds every identifier to its binding, or to none for a global, marks the bindings inner
   functions capture, makes `arguments` only where it is used, and marks where `this` is used and captured.
 
@@ -126,8 +130,8 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
 - An exception that is no script's (a fault of the engine, or of a host function a script called) ends the task and stops
   the engine the same way, with a `ScriptError` of kind `Internal` at the place the script was, and its full text goes to
   `Console`. The test processes turn that off (`ScriptEngine.ContainsFaultsByDefault`), so that a fault fails its test.
-- A script sees the other caps as a `RangeError` it can catch: `MaxCallDepth` and 64 levels of a built-in calling back
-  into script (`Maximum call stack size exceeded`), strings of 2^26 code units (`Invalid string length`) and dense
+- A script sees the other caps as a `RangeError` it can catch: `MaxCallDepth`, 64 levels of a built-in calling back
+  into script and 256 built-ins running inside each other (`Maximum call stack size exceeded`), strings of 2^26 code units (`Invalid string length`) and dense
   arrays of 2^24 elements (`Invalid array length`).
 - Memory is counted by `Heap` at an estimated size, within a fifth of .NET's own on ordinary data. Every `HeapItem`
   (objects, environments, ropes, iterators) counts itself when it is made, and element and property storage as it
@@ -156,6 +160,12 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
   there.
 - A built-in that loops over a script's data calls `Heap.Step` for each element, or once with their number, and one that
   makes a string calls `Heap.Allocate` first: that is what keeps one instruction from outrunning the caps.
+
+- A script must not end the host's process by overflowing the native stack, which .NET cannot catch. Besides those caps,
+  what recurses over a script's text or data (the parser, `ScopeResolver`, the compiler, the pattern translator,
+  `JSON.stringify`) calls `Interpreter.EnsureStack` at each level and gives the same `RangeError` (a pattern: "too
+  large") when the stack is short. A built-in starts only with `Interpreter.StackReserve` bytes left, which a host sets
+  for work of its own that does not check; `NativeStack.Has` measures more.
 
 Because the tree's height is capped, every walk over it (scopes, the compiler) recurses at most 128 levels: a nested
 function costs four or five levels, a left-to-right chain such as `a + b + c` or `a.b.c` one level per link, while

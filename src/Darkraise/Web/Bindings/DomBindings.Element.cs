@@ -237,10 +237,17 @@ internal sealed partial class DomBindings
         element.SetAttribute(name, value);
     }
 
+    // The attributes keep their order, so removing one moves those after it.
+    internal static void RemoveAttribute(HtmlElement element, string name)
+    {
+        Heap.Step(element.AttributeCount);
+        element.RemoveAttribute(name);
+    }
+
     private static void SetFlag(HtmlElement element, string name, bool value)
     {
         if (!value)
-            element.RemoveAttribute(name);
+            RemoveAttribute(element, name);
         else if (!element.HasAttribute(name))
             SetAttribute(element, name, "");
     }
@@ -305,7 +312,7 @@ internal sealed partial class DomBindings
             {
                 HtmlElement element = ElementThis(self);
                 RequireArguments(arguments, 1, "removeAttribute", "Element");
-                element.RemoveAttribute(Text(realm, arguments[0]));
+                RemoveAttribute(element, Text(realm, arguments[0]));
                 return JsValue.Undefined;
             }
         );
@@ -941,7 +948,7 @@ internal sealed class DomDataset(JsObject prototype, DomBindings dom, HtmlElemen
     {
         if (key.IsSymbol || HasDashedLetter(key.Name))
             return base.Delete(key);
-        element.RemoveAttribute(AttributeOf(key.Name));
+        DomBindings.RemoveAttribute(element, AttributeOf(key.Name));
         return true;
     }
 

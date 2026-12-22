@@ -387,6 +387,20 @@ public static class HtmlConstants
         name.Equals("title", StringComparison.OrdinalIgnoreCase) || name.Equals("textarea", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Returns whether <paramref name="name"/> names an element whose <c>innerHTML</c> is taken as text, with neither
+    /// markup nor character references (WHATWG HTML §13.4). <c>noscript</c> is one because a fragment's parser is asked
+    /// for by a script. The comparison ignores case.
+    /// </summary>
+    /// <param name="name">The element name.</param>
+    internal static bool IsFragmentRawTextElement(string name) =>
+        IsRawTextElement(name)
+        || name.Equals("iframe", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("noembed", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("noframes", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("noscript", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("plaintext", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// The DOCTYPE declaration used for HTML5 documents.
     /// </summary>
     public const string Html5Doctype = "<!DOCTYPE html>";

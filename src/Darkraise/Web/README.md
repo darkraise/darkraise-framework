@@ -167,7 +167,9 @@ Nodes a script makes are counted against the task's allocation cap, and a docume
 heap wherever a script holds one of them. A member that walks nodes counts each as a step of its task, selector queries
 through the matcher's meter, so a walk over a large document reads the clock as a script's own loop does; a layout a
 script forces is followed by the deadline check. A new member keeps to this: `Walk` and `Elements` for a subtree,
-`Heap.Step` in a loop over siblings, ancestors or a list, `ChargeCss` before CSS text is parsed.
+`Heap.Step` in a loop over siblings, ancestors or a list, `ChargeCss` before CSS text is parsed. A member starts with
+512 KiB of native stack left at least, and a layout from inside a script with 1 MiB, else the script gets a `RangeError`;
+a walk that recurses over elements stops at `WebLimits.MaxTreeDepth`, since scripts nest them deeper than the parser does.
 
 Timers and animation frames run in `Update()`, against `IWebHost.Now`: the events queued and the timers due by then, in
 order of due time and of scheduling, then what a frame brings: `resize`, `scroll`, media queries that turned, and the

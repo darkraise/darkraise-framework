@@ -147,13 +147,16 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles)
         if (Range() is not ({ } start, { } end) || start == end)
             return "";
         var text = new StringBuilder();
-        Walk(document, start, end, new Collector(text));
+        Walk(document, start, end, new Collector(text), depth: 0);
         return text.ToString().TrimEnd('\n');
     }
 
     // By document order, not by meeting the end points: either may be in text that is not shown now.
-    private void Walk(HtmlNode parent, TextPoint start, TextPoint end, Collector state)
+    private void Walk(HtmlNode parent, TextPoint start, TextPoint end, Collector state, int depth)
     {
+        // Nothing deeper is laid out.
+        if (depth > WebLimits.MaxTreeDepth)
+            return;
         Dictionary<HtmlTextNode, int> order = Order();
         for (HtmlNode? node = parent.FirstChild; node is not null; node = node.NextSibling)
         {
@@ -187,7 +190,7 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles)
                     bool block = !IsInline(style);
                     if (block || element.LocalName == "br")
                         state.Break();
-                    Walk(element, start, end, state);
+                    Walk(element, start, end, state, depth + 1);
                     if (state.Done)
                         return;
                     if (block)

@@ -1,5 +1,6 @@
 using Darkraise.Scripting;
 using Darkraise.Scripting.Parsing;
+using Darkraise.Scripting.Runtime;
 using Darkraise.Tests.Scripting.Parser;
 using Darkraise.Tests.Scripting.Vm;
 
@@ -110,6 +111,54 @@ public sealed class RecursionTests
                     """
                 )
             )
+        );
+    }
+
+    // A callback made with bind is a built-in called by a built-in, with no script between them.
+    [Fact]
+    public void Built_ins_that_call_each_other_nest_to_a_cap()
+    {
+        Assert.Equal(
+            ["200 ran", "300 RangeError: Maximum call stack size exceeded", "20000 RangeError: Maximum call stack size exceeded"],
+            Js.Lines(
+                """
+                for (const depth of [200, 300, 20000]) {
+                  let result = "", f = () => { result = "ran"; };
+                  for (let i = 0; i < depth; i++) f = [].forEach.bind([1], f);
+                  try { f(); } catch (e) { result = e; }
+                  console.log(depth, String(result));
+                }
+                """
+            )
+        );
+    }
+
+    // A pattern is read when little stack may be left.
+    [Fact]
+    public void A_nested_pattern_read_deep_in_calls_ends_in_an_error()
+    {
+        List<string> lines = OnSmallStack(() =>
+            Js.Lines(
+                """
+                const seen = new Set();
+                for (let depth = 0; depth < 300; depth += 10) {
+                  let f = RegExp.bind(null, "(?:a|".repeat(200) + depth + ")*".repeat(200));
+                  for (let i = 0; i < depth; i++) f = [].forEach.bind([1], f);
+                  try { f(); } catch (e) { seen.add(e.name); }
+                }
+                console.log([...seen].sort().join());
+                """
+            )
+        );
+        Assert.Equal(["RangeError,SyntaxError"], lines);
+    }
+
+    [Fact]
+    public void The_native_stack_left_is_measured()
+    {
+        Assert.Equal(
+            (true, false, true),
+            OnSmallStack(() => (NativeStack.Has(128 * 1024), NativeStack.Has(StackSize), NativeStack.Has(0)))
         );
     }
 

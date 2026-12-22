@@ -95,21 +95,27 @@ internal sealed class Frame
 /// <summary>
 /// The stack machine. Script-to-script calls push heap frames inside one dispatch loop, so script recursion needs no
 /// native stack; a native built-in that calls back into script starts a nested loop, at most
-/// <see cref="MaxNativeReentry"/> deep. Every <see cref="StepsPerCheck"/> instructions it reads the clock and ends the
-/// task past its deadline.
+/// <see cref="MaxNativeReentry"/> deep, and built-ins that call each other nest at most <see cref="MaxNativeCalls"/>
+/// deep. Every <see cref="StepsPerCheck"/> instructions it reads the clock and ends the task past its deadline.
 /// </summary>
 internal sealed partial class Interpreter(Realm realm)
 {
     public const int StepsPerCheck = 4096;
     public const int MaxNativeReentry = 64;
+    public const int MaxNativeCalls = 256;
 
     private readonly Realm _realm = realm;
     private int _budget = StepsPerCheck;
     private int _frames;
     private int _reentry;
+    private int _nativeCalls;
     private Frame? _current;
 
     public TimeSpan Deadline { get; set; } = TimeSpan.MaxValue;
+
+    // The native stack a built-in starts with at least, besides what .NET needs: a host whose built-ins parse, restyle or
+    // lay out asks for more.
+    public int StackReserve { get; set; }
 
     // What is left of the running task's time, for a built-in that can stop at a deadline of its own; MaxValue outside
     // a task.
@@ -186,21 +192,42 @@ internal sealed partial class Interpreter(Realm realm)
         return Run(frame);
     }
 
-    // A built-in may call another through a conversion (Error.prototype.toString reading a name whose toString is
-    // itself) without passing through Run, so the native stack is checked here too.
+    // A built-in may call another without passing through Run: through a conversion (Error.prototype.toString reading a
+    // name whose toString is itself), or as a callback made with bind.
     public JsValue CallNative(NativeCall call, JsValue thisValue, ReadOnlySpan<JsValue> arguments)
     {
-        EnsureStack();
-        return call(_realm, thisValue, arguments);
+        EnterNative();
+        try
+        {
+            return call(_realm, thisValue, arguments);
+        }
+        finally
+        {
+            _nativeCalls--;
+        }
     }
 
     public JsValue ConstructNative(NativeConstruct construct, ReadOnlySpan<JsValue> arguments, JsObject newTarget)
     {
-        EnsureStack();
-        return construct(_realm, arguments, newTarget);
+        EnterNative();
+        try
+        {
+            return construct(_realm, arguments, newTarget);
+        }
+        finally
+        {
+            _nativeCalls--;
+        }
     }
 
-    // For a built-in that recurses over a script's data.
+    private void EnterNative()
+    {
+        if (_nativeCalls >= MaxNativeCalls || !NativeStack.Has(StackReserve))
+            throw JsException.Range("Maximum call stack size exceeded");
+        _nativeCalls++;
+    }
+
+    // For what recurses over a script's data or its text.
     public static void EnsureStack()
     {
         if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())

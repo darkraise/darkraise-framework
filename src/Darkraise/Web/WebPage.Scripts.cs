@@ -1,6 +1,7 @@
 using Darkraise.Css;
 using Darkraise.Layout;
 using Darkraise.Scripting;
+using Darkraise.Scripting.Runtime;
 using Darkraise.Text.Html.Core;
 using Darkraise.Web.Bindings;
 
@@ -135,12 +136,19 @@ public sealed partial class WebPage
         scripting.Dom.Loaded();
     }
 
+    // More native stack than a layout takes at the depth boxes are laid out to: 0.8 MiB for nested inline-flex boxes in a
+    // debug build.
+    private const int LayoutStack = 1024 * 1024;
+
     // Lays the page out when it changed, as Update does before painting; a script that scrolls asks for it. Returns
     // whether it did: never again once a layout took too long.
     private bool LayOut(Load page)
     {
         if (_layoutStopped is not null || !_layoutDirty && !page.Styles.IsDirty)
             return false;
+        // Scripts ask for it from inside their own calls.
+        if (IsBusy && !NativeStack.Has(LayoutStack))
+            throw JsException.Range("Maximum call stack size exceeded");
         TimeSpan start = _host.Now;
         CssMedia media = Media;
         _layout = DocumentLayout.Run(

@@ -20,6 +20,9 @@ internal sealed partial class DomBindings
     private const int NodeBytes = 96;
     private const int ElementBytes = 128;
 
+    // Native stack kept for the parsing or restyling a member may start. A layout asks for more itself.
+    private const int StackReserve = 512 * 1024;
+
     private readonly Mutations _mutations;
 
     public DomBindings(ScriptEngine engine, HtmlDocument document, IScriptPage page)
@@ -32,6 +35,7 @@ internal sealed partial class DomBindings
         document.MutationObserver = _mutations;
         Realm.Host = this;
         Realm.TraceHost = Trace;
+        Realm.Interpreter.StackReserve = StackReserve;
 
         JsObject objectPrototype = Realm.ObjectPrototype;
         EventTargetPrototype = new JsObject(objectPrototype);

@@ -61,6 +61,10 @@ internal sealed class HtmlTokenizer
         CDATASectionEnd,
         ScriptData,
         RawText,
+
+        // The whole input is one text: with character references, and without.
+        FragmentRcdata,
+        FragmentRawText,
     }
 
     // -------------------------------------------------------------------------
@@ -156,6 +160,22 @@ internal sealed class HtmlTokenizer
         _column = 1;
         _tokenLine = 1;
         _tokenColumn = 1;
+    }
+
+    /// <summary>
+    /// Starts in the state of a fragment's context element (WHATWG HTML §13.4): the text of a raw-text element holds no
+    /// markup, and with no start tag read no end tag ends it.
+    /// </summary>
+    internal void StartInside(string contextName)
+    {
+        if (HtmlConstants.IsEscapableTextElement(contextName))
+        {
+            _state = TokenizerState.FragmentRcdata;
+        }
+        else if (HtmlConstants.IsFragmentRawTextElement(contextName))
+        {
+            _state = TokenizerState.FragmentRawText;
+        }
     }
 
     /// <summary>The caps of the options the tokenizer reached so far: the input length and attributes per element.</summary>
@@ -281,6 +301,7 @@ internal sealed class HtmlTokenizer
                 TokenizerState.CDATASectionBracket => HandleCDATASectionBracket(c),
                 TokenizerState.CDATASectionEnd => HandleCDATASectionEnd(c),
                 TokenizerState.ScriptData or TokenizerState.RawText => HandleRawContent(c),
+                TokenizerState.FragmentRcdata or TokenizerState.FragmentRawText => HandleFragmentText(c),
                 _ => SkipUnknownState(),
             };
 
@@ -1074,6 +1095,21 @@ internal sealed class HtmlTokenizer
         return null;
     }
 
+    private HtmlToken? HandleFragmentText(char c)
+    {
+        Advance();
+        if (c == '&' && _state == TokenizerState.FragmentRcdata)
+        {
+            _rawBuffer.Append(ConsumeCharacterReference(inAttributeValue: false));
+        }
+        else
+        {
+            _rawBuffer.Append(c);
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// Returns whether the <c>&lt;</c> at the current position starts the end tag of the current raw region:
     /// <c>&lt;/</c>, the region's element name in any case, then ASCII whitespace, <c>/</c> or <c>&gt;</c>.
@@ -1209,6 +1245,8 @@ internal sealed class HtmlTokenizer
 
             case TokenizerState.ScriptData:
             case TokenizerState.RawText:
+            case TokenizerState.FragmentRcdata:
+            case TokenizerState.FragmentRawText:
             {
                 var raw = _rawBuffer.ToString();
                 _rawBuffer.Clear();

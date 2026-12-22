@@ -54,6 +54,27 @@ public sealed class ParserErrorTests
     [InlineData("f({a = 1})", "Invalid shorthand property initializer", 1, 6)]
     [InlineData("for (a + b of c);", "Invalid left-hand side in for-loop", 1, 6)]
     [InlineData("for (let a, b of c);", "Invalid left-hand side in for-of loop: Must have a single binding.", 1, 6)]
+    [InlineData("for (let.x of [])", "The left-hand side of a for-of loop may not start with 'let'.", 1, 6)]
+    [InlineData("a || b => c", "Malformed arrow function parameter list", 1, 3)]
+    [InlineData("1 + x => 1", "Malformed arrow function parameter list", 1, 3)]
+    [InlineData("typeof x => 1", "Malformed arrow function parameter list", 1, 1)]
+    [InlineData("new x => 1", "Malformed arrow function parameter list", 1, 1)]
+    [InlineData("({__proto__: 1, __proto__: 2})", "Duplicate __proto__ fields are not allowed in object literals", 1, 17)]
+    [InlineData("({...a,} = {})", "Rest element must be last element", 1, 3)]
+    [InlineData("async (...a,) => 1", "Rest parameter must be last formal parameter", 1, 8)]
+    [InlineData("v\\u0061r x", "Keyword must not contain escaped characters", 1, 1)]
+    [InlineData("({\\u0069f})", "Keyword must not contain escaped characters", 1, 3)]
+    [InlineData("var x = await y", "await is only valid in async functions and the top level bodies of modules", 1, 9)]
+    [InlineData(
+        "[1].forEach(x => { const r = await x; })",
+        "await is only valid in async functions and the top level bodies of modules",
+        1,
+        30
+    )]
+    [InlineData("await 1", "await is only valid in async functions and the top level bodies of modules", 1, 1)]
+    [InlineData("async function f(a = await 1) {}", "Illegal await-expression in formal parameters of async function", 1, 22)]
+    [InlineData("async () => { (a = await 1) => 1 }", "Illegal await-expression in formal parameters of async function", 1, 20)]
+    [InlineData("class A extends B { constructor() { new super() } }", "'super' keyword unexpected here", 1, 41)]
     [InlineData("for (let a = 1 of c);", "for-of loop variable declaration may not have an initializer.", 1, 6)]
     [InlineData("for (const a;;);", "Missing initializer in const declaration", 1, 12)]
     [InlineData("const a;", "Missing initializer in const declaration", 1, 8)]
@@ -155,6 +176,7 @@ public sealed class ParserErrorTests
     [InlineData("function* g() {}", "Generators are not supported", 1, 9)]
     [InlineData("({ *g() {} })", "Generators are not supported", 1, 4)]
     [InlineData("class A { *g() {} }", "Generators are not supported", 1, 11)]
+    [InlineData("class A { static { } }", "Class static blocks are not supported", 1, 11)]
     [InlineData("with (a) {}", "with statements are not supported", 1, 1)]
     [InlineData("tag`x`", "Tagged templates are not supported", 1, 4)]
     [InlineData("class A { x = 1 }", "Class fields are not supported", 1, 11)]
@@ -172,7 +194,27 @@ public sealed class ParserErrorTests
     }
 
     [Theory]
+    [InlineData("while (0) function f() {}", 11)]
+    [InlineData("for (;;) a: function f() {}", 13)]
+    [InlineData("if (1) a: b: function f() {}", 14)]
+    public void A_function_is_no_statement_of_a_loop_nor_a_labelled_one_of_an_if(string source, int column)
+    {
+        AssertError(
+            source,
+            "In non-strict mode code, functions can only be declared at top level, inside a block, or as the body of an if statement.",
+            1,
+            column
+        );
+    }
+
+    [Theory]
     [InlineData("var a; var a; function a() {}")]
+    [InlineData("#!/usr/bin/env node\nvar a;")]
+    [InlineData("a: b: function f() {}")]
+    [InlineData("({__proto__: a, __proto__: b}) => 1")]
+    [InlineData("a ? b => 1 : c => 1")]
+    [InlineData("for (let.x in {});")]
+    [InlineData("var await; await\n(1); (a = await) => 1")]
     [InlineData("function f(a, a) {}")]
     [InlineData("try {} catch (e) { var e; }")]
     [InlineData("{ function f() {} function f() {} }")]

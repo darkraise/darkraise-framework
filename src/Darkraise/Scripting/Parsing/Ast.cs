@@ -74,8 +74,15 @@ internal sealed class FunctionNode(Identifier? name, FunctionKind kind, bool isA
     // Every parameter is a plain identifier: no default, pattern or rest.
     public bool HasSimpleParameters { get; set; } = true;
 
-    // Parameters, var declarations, hoisted functions and the body's top-level lexical declarations.
+    // A parameter has a default or a computed key.
+    public bool HasParameterExpressions { get; set; }
+
+    // The parameters and, unless BodyScope holds them, what the body declares at its top level: vars, functions and
+    // lexical declarations.
     public Scope Scope { get; set; } = null!;
+
+    // What the body declares, when the parameters contain expressions; null when it declares nothing.
+    public Scope? BodyScope { get; set; }
 
     // A named function expression's own name, in a scope between the outer one and Scope.
     public Scope? NameScope { get; set; }

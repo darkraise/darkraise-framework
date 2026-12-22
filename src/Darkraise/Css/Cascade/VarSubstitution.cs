@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Css.Values;
 
 namespace Darkraise.Css.Cascade;
@@ -269,7 +270,7 @@ internal sealed class VarResolver(
         extent.Nesting = Math.Max(extent.Nesting, level + 1);
         if (!Fits(extent))
             return null;
-        if (_open >= MaxOpen)
+        if (_open >= MaxOpen || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
         {
             Fail(CssIssueKind.InvalidVariable, "var() substitution nested too deep");
             return null;
