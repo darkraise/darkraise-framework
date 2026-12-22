@@ -267,7 +267,7 @@ public class ComboBox : Control, IFrameTickable
     /// distinctly lighter than a disabled combo's <see cref="ThemeTokens.DisabledOpacity"/>; no
     /// per-token recolor branch is needed since the border and chevron already paint through that layer.
     /// Orthogonal to <see cref="IsBusy"/>: either flag alone suppresses opening, and setting both keeps the
-    /// busy spinner's own transient look layered on top of the read-only dim.
+    /// busy spinner's own transient look layered on top of the read-only dim. Setting it true closes an open dropdown.
     /// </summary>
     public bool IsReadOnly
     {
@@ -277,7 +277,10 @@ public class ComboBox : Control, IFrameTickable
             if (_isReadOnly == value)
                 return;
             _isReadOnly = value;
-            Invalidate();
+            InvalidateBoxStyle(animate: false); // before the close, whose own style change would fade the border
+            if (value && _popover is not null)
+                _popover.IsOpen = false;
+            Invalidate(); // the dim is no part of the box style
         }
     }
 

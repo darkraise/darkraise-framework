@@ -1253,6 +1253,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   enumerating its children, which threw "Collection was modified" when a `ColorPicker` was built during the first
   measure; the close button now stays last as children are added.
 - `Collapsible`: a title wider than its header now ends in an ellipsis instead of being hard-clipped.
+- `ComboBox`: setting `IsReadOnly` on a focused box changes its border at once, both ways, where the old one stayed
+  until the pointer or the focus moved; setting it to true closes an open dropdown, which could still change the value.
 - `TriggerManager`: autotext with `AutotextPostfix.Character` or `Key` (the default) never fired, because Space, Tab
   and Enter resolved to characters before the ending check. It now fires on those keys; without
   `AutotextOptions.DontErase` the ending key is swallowed and the typed text erased first.
