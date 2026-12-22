@@ -17,8 +17,8 @@ public sealed partial class WebView
     private long _watchedVersion = -1;
 
     /// <summary>
-    /// Gets or sets whether the page reloads when its file, or a local style sheet or image it read, changes on disk:
-    /// 200 ms after the change, keeping the scroll position.
+    /// Gets or sets whether the page reloads when its file, or a local style sheet, script or image it read, changes on
+    /// disk: 200 ms after the change, keeping the scroll position.
     /// </summary>
     public bool AutoReload
     {
@@ -74,14 +74,14 @@ public sealed partial class WebView
             return;
         }
         if (_keepScroll is { } scroll && page.Update() is not null)
-            page.ScrollBy(scroll.X, scroll.Y);
+            page.ScrollTo(null, scroll.X, scroll.Y);
         _keepScroll = null;
         if (page.Update() is { } list)
         {
             _frame = null;
             Accept(list);
         }
-        _reportedIssues = page.IssueCount;
+        (_reportedIssues, _shownTitle) = (page.IssueCount, page.Title);
         Loaded?.Invoke(this, EventArgs.Empty);
     }
 

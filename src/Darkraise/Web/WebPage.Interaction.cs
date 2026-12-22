@@ -37,7 +37,7 @@ public sealed partial class WebPage
     private bool _scrollTargetIsFragment;
     private bool _editorWanted;
     private FormFieldState? _editorOpen;
-    private DisplayRect _editorBounds;
+    private FieldEditorPlacement? _editorPlacement;
 
     // How far the field was scrolled when the editor was placed, and whether the field changed behind it since.
     private (float X, float Y) _editorScroll;
@@ -1209,7 +1209,8 @@ public sealed partial class WebPage
     /// <summary>
     /// Handles a pointer event: hover and the cursor, focus, text selection by drag and by double and triple click,
     /// a range's thumb, the activation of what was clicked (UX-4, UX-5, UX-9), and the wheel, which scrolls the innermost
-    /// scroll container under the pointer that can move, else the page (UX-1).
+    /// scroll container under the pointer that can move, else the page (UX-1). With Ctrl held the wheel scrolls nothing: the
+    /// page's listeners hear it, and the host zooms when the answer is false.
     /// </summary>
     /// <param name="pointer">The event.</param>
     /// <returns>Whether the page changed.</returns>
@@ -1262,9 +1263,10 @@ public sealed partial class WebPage
                 _cursor = "default";
                 return true;
             case WebPointerAction.Wheel:
+                // With Ctrl the wheel zooms, which is the host's.
                 return !FirePointer(page, target, "wheel", pointer)
                     || !IsLive(page)
-                    || Wheel(hit, pointer.DeltaX, pointer.DeltaY);
+                    || (pointer.Modifiers & WebModifiers.Control) == 0 && Wheel(hit, pointer.DeltaX, pointer.DeltaY);
             case WebPointerAction.Down:
                 return Press(page, frame, hit, target, pointer);
             case WebPointerAction.Up:
@@ -1527,6 +1529,8 @@ public sealed partial class WebPage
             return false;
         for (HtmlElement? e = hit; e is not null; e = e.ParentElement)
         {
+            if (_editorOpen is { } open && open.Element == e && _options.FieldEditor?.ScrollEditor(open, dx, dy) == true)
+                return true;
             if (_layout.ScrollerOf(e) is not { } box)
                 continue;
             // overflow: hidden scrolls by script alone. A scroll container's visible axis counts as auto (CSS Overflow 3 §3.1).
@@ -1563,9 +1567,7 @@ public sealed partial class WebPage
         if (_editorOpen is { } open)
         {
             bool stays = open == field && item is not null && OnTop(frame, item);
-            bool moved = item?.Bounds != _editorBounds;
-            if (stays && !moved && !_editorStale)
-                return;
+            bool moved = item?.Bounds != _editorPlacement?.Bounds;
             if (!stays || moved && ScrollOf(open.Element) != _editorScroll)
             {
                 CloseEditor();
@@ -1588,8 +1590,10 @@ public sealed partial class WebPage
             field.IsPassword,
             _layout?.Context?.FontOf(style).LineHeight ?? 0
         );
+        if (_editorOpen == field && !_editorStale && placement == _editorPlacement)
+            return;
         _editorOpen = field;
-        _editorBounds = item.Bounds;
+        _editorPlacement = placement;
         _editorScroll = ScrollOf(field.Element);
         _editorStale = false;
         editor.OpenEditor(field, placement);

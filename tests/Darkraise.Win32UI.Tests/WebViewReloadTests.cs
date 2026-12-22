@@ -222,4 +222,20 @@ public sealed class WebViewReloadTests : IDisposable
         }
         catch (IOException) { }
     }
+
+    // Its scripts ran before the position is put back: a page that scrolls itself does not move further at each reload.
+    [Fact]
+    public void A_page_that_scrolls_itself_comes_back_to_the_kept_position()
+    {
+        using WebViewHarness web = Open();
+        web.View.ScrollBy(0, 700);
+        web.Settle();
+
+        Write("page.html", Page("second") + "<script>onload = () => scrollTo(0, 500);</script>");
+        web.Change();
+        web.Advance(TimeSpan.FromMilliseconds(200));
+
+        Assert.NotNull(web.View.BoxOf("#second"));
+        Assert.Equal(-700, web.View.BoxOf("#top")!.Value.Y);
+    }
 }

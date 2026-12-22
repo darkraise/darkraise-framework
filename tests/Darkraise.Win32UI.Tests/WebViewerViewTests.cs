@@ -307,4 +307,31 @@ public sealed class WebViewerViewTests : IDisposable
                 (parsed.Page, parsed.RunsScripts)
             );
     }
+
+    // location.reload() and a link to the page itself, as a Reset button does it.
+    [Theory]
+    [InlineData("<a id=go href='page.html'>go</a>")]
+    [InlineData("<a id=go onclick='location.reload()'>go</a>")]
+    public void A_link_to_the_page_itself_loads_it_again_and_is_no_step_back(string link)
+    {
+        Open(Write("", "page.html", link));
+
+        _view.Page.ClickElement("#go");
+        Settle();
+
+        Assert.Equal(2, _loaded);
+        Assert.False(_view.HandleKey(new KeyChord(0x25, false, false, true)));
+    }
+
+    [Fact]
+    public void The_window_s_title_follows_the_page_s()
+    {
+        var titles = new List<string>();
+        _view.TitleChanged += titles.Add;
+        Open(Write("", "page.html", "<title>One</title><a id=go onclick='document.title = `Two`'>go</a>"));
+        _view.Page.ClickElement("#go");
+        Settle();
+
+        Assert.Equal(["One — page.html", "Two — page.html"], titles);
+    }
 }

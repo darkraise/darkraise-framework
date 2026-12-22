@@ -275,4 +275,95 @@ public sealed class WebViewFieldEditorTests : IDisposable
 
         Assert.True(Editor!.IsPassword);
     }
+
+    // Typing goes on in a search box of the host while the page behind it changes.
+    [Theory]
+    [InlineData("t.value = 'new'")]
+    [InlineData("t.style.marginTop = '40px'")]
+    [InlineData("u.focus()")]
+    public void A_script_does_not_take_the_focus_from_another_control(string change)
+    {
+        _web.Load(
+            $"<input id=t><input id=u><script>const [t, u] = document.querySelectorAll('input'); setTimeout(() => {{ {change}; }}, 100);</script>"
+        );
+        Focus("#t");
+        _router.SetFocus(_before);
+
+        _web.Run(TimeSpan.FromMilliseconds(200));
+
+        Assert.Same(_before, _router.FocusedControl);
+        Assert.NotNull(Editor);
+        // Back in the page, the field is ready to type in.
+        _router.SetFocus(_web.View);
+        _web.Settle();
+        Assert.Same(Editor, _router.FocusedControl);
+    }
+
+    [Theory]
+    [InlineData("color: rgb(255, 0, 0)")]
+    [InlineData("font-family: Georgia")]
+    [InlineData("line-height: 21px; height: 60px")]
+    public void The_editor_takes_a_look_the_page_gives_its_field_later(string style)
+    {
+        _web.Load(
+            "<style>textarea { height: 60px; width: 100px }</style><textarea id=t>ab</textarea><script>setTimeout(() => {"
+                + $" document.querySelector('#t').style.cssText = '{style}'; }}, 100);</script>"
+        );
+        Focus("#t");
+        TextBox editor = Editor!;
+        HostTextStyle? before = editor.HostText;
+
+        _web.Run(TimeSpan.FromMilliseconds(200));
+
+        Assert.Same(editor, Editor);
+        Assert.NotEqual(before, editor.HostText);
+    }
+
+    // The editor is a control over the page, the pointer in it is still over the field: hover, moves and clicks go on.
+    [Fact]
+    public void The_pointer_in_the_editor_is_over_the_field_for_the_page()
+    {
+        _web.Load(
+            "<style>#c { width: 200px; padding: 20px } #t { width: 150px; height: 40px } #c:hover { margin-left: 7px }</style>"
+                + "<div id=c><textarea id=t></textarea></div><script>const log = []; const c = document.querySelector('#c');"
+                + "for (const t of ['mouseenter', 'mouseleave', 'mousedown', 'mouseup', 'click']) c.addEventListener(t, () => { log.push(t); document.title = log.join(' '); });</script>"
+        );
+        Focus("#t");
+        (int x, int y) = _web.Centre("#t");
+
+        _router.HandleMouseMove(15, y);
+        _web.Settle();
+        _router.HandleMouseMove(x, y);
+        _web.Settle();
+        Assert.Same(Editor, _router.HoveredControl);
+        Assert.Equal(7, _web.View.BoxOf("#c")!.Value.X);
+
+        Editor!.HostPointer!(new HostPointerInput(HostPointerKind.Down, X: 5, Y: 5));
+        Editor!.HostPointer!(new HostPointerInput(HostPointerKind.Up, X: 5, Y: 5));
+        Assert.Equal("mouseenter mousedown mouseup click", _web.View.Title);
+
+        _router.HandleMouseMove(10, 310);
+        _web.Settle();
+        Assert.Equal("mouseenter mousedown mouseup click mouseleave", _web.View.Title);
+        Assert.Equal(0, _web.View.BoxOf("#c")!.Value.X);
+    }
+
+    // Windows' EDIT is still handling the key when its change is told: it goes once that is done.
+    [Fact]
+    public void An_editor_an_input_handler_closes_is_disposed_of_after_its_change()
+    {
+        _web.Load("<input id=t><script>const t = document.querySelector('#t'); t.oninput = () => t.remove();</script>");
+        Focus("#t");
+        TextBox editor = Editor!;
+        bool? disposed = null;
+        editor.TextChanged += _ => disposed = editor.IsDisposed;
+
+        editor.SimulateTypedTextForTest("x");
+
+        Assert.False(disposed);
+        Assert.Null(Editor);
+        _web.Settle();
+        Assert.True(editor.IsDisposed);
+        Assert.Same(_web.View, _router.FocusedControl);
+    }
 }

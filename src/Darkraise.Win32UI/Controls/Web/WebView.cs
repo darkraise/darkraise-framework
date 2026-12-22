@@ -56,6 +56,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     private TimeSpan? _wakeAt;
     private System.Threading.Timer? _wakeTimer;
     private int _reportedIssues;
+    private string _shownTitle = "";
     private TimeSpan? _reportedAt;
     private TimeSpan? _reportDue;
     private bool _elementFocused;
@@ -87,6 +88,9 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     /// <see cref="Report"/> reads it again; four times a second at most.
     /// </summary>
     public event EventHandler? ReportChanged;
+
+    /// <summary>Raised when a script changed <see cref="Title"/> after <see cref="Loaded"/>.</summary>
+    public event EventHandler? TitleChanged;
 
     /// <summary>Raised when <see cref="Zoom"/> changed, by code, Ctrl+wheel or Ctrl+=, Ctrl+- and Ctrl+0.</summary>
     public event EventHandler? ZoomChanged;
@@ -464,7 +468,16 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         SyncWatch();
         SyncFocusRing();
         SyncReport();
+        SyncTitle();
         ScheduleTicks();
+    }
+
+    private void SyncTitle()
+    {
+        if (_loading is not null || Title == _shownTitle)
+            return;
+        _shownTitle = Title;
+        TitleChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void SyncReport()

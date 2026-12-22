@@ -53,6 +53,7 @@ internal sealed class WebViewerView : LPC.DockPanel
         Page = View.WebView().AutoReload().Build();
         Page.Loaded += (_, _) => OnLoaded();
         Page.ReportChanged += (_, _) => Refresh();
+        Page.TitleChanged += (_, _) => ShowTitle();
         Page.LoadFailed += (_, e) => ShowMissing(e.Path, e.Reason);
         Page.NavigationRequested += (_, e) => Follow(e.Location);
 
@@ -252,6 +253,11 @@ internal sealed class WebViewerView : LPC.DockPanel
         // Once: a reload keeps where the user scrolled since.
         _fragment = null;
         Refresh();
+        ShowTitle();
+    }
+
+    private void ShowTitle()
+    {
         string name = System.IO.Path.GetFileName(_path ?? "");
         TitleChanged?.Invoke(Page.Title.Length > 0 ? $"{Page.Title} — {name}" : name);
     }
@@ -296,6 +302,14 @@ internal sealed class WebViewerView : LPC.DockPanel
             )
         )
         {
+            // location.reload() and a link to the page itself load it again, which is no step back.
+            if (file == Page.Source && !_failed)
+            {
+                _fragment = fragment;
+                _viewerIssues.Clear();
+                Page.Reload();
+                return;
+            }
             if (_path is not null)
                 _back.Push((_path, CurrentScroll()));
             Open(file, fragment);

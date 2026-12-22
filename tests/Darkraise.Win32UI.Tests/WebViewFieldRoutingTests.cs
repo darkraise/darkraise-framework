@@ -255,6 +255,22 @@ public sealed class WebViewFieldRoutingTests : IDisposable
         Assert.Same(_web.View, _router.FocusedControl);
     }
 
+    // The innermost box that can move takes the wheel (UX-1): the field's text, then the page.
+    [Fact]
+    public void The_wheel_scrolls_the_edited_text_before_the_page()
+    {
+        _web.Load("<textarea id=t></textarea><div style='height: 3000px'></div>");
+        Focus("#t");
+        _editor.Lines = 1;
+
+        Assert.True(_web.Wheel(_web.Centre("#t"), -120));
+        Assert.Equal(0, _web.View.Frame!.ScrollY);
+        Assert.True(_web.Wheel(_web.Centre("#t"), -120));
+
+        Assert.Equal(48, _web.View.Frame!.ScrollY);
+        Assert.Equal(["open t", "scroll t 48", "scroll t 48", "close t"], _editor.Calls);
+    }
+
     private sealed class RecordingEditor : IFieldEditorHost
     {
         internal List<string> Calls { get; } = [];
@@ -270,6 +286,15 @@ public sealed class WebViewFieldRoutingTests : IDisposable
         }
 
         public void CloseEditor(FormFieldState field) => Calls.Add("close " + field.Element.Id);
+
+        // How often the text can still scroll.
+        internal int Lines { get; set; }
+
+        public bool ScrollEditor(FormFieldState field, float deltaX, float deltaY)
+        {
+            Calls.Add($"scroll {field.Element.Id} {deltaY}");
+            return Lines-- > 0;
+        }
 
         public void OpenOptions(FormFieldState field, DisplayRect bounds) => Calls.Add("options " + field.Element.Id);
     }

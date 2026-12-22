@@ -39,12 +39,31 @@ public sealed partial class WebView
         (_editor, _edited, _editorAt) = (null, null, null);
         InputRouter? router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
         bool focused = router?.FocusedControl is { } control && ReferenceEquals(control, editor);
-        Remove(editor);
+        Detach(editor);
         // Removing the focused editor leaves the window without a focus; the page's keys go on.
         if (focused && !IsDisposed)
             router!.SetFocus(this, focusVisible: false);
         Invalidate();
     }
+
+    /// <inheritdoc/>
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        // The editor a script opened while the focus was elsewhere takes it now, once this change of focus is over.
+        if (_editor is not null)
+            Host.Post(() =>
+            {
+                if (IsFocused && _editor is { } editor)
+                    (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(editor);
+            });
+    }
+
+    // Whether the keyboard is the page's: nothing else in the window has the focus.
+    internal bool HoldsFocus =>
+        (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.FocusedControl is not { } focused
+        || ReferenceEquals(focused, this)
+        || ReferenceEquals(focused, _editor);
 
     private void ArrangeEditor()
     {
@@ -83,6 +102,9 @@ public sealed partial class WebView
 
         public void CloseEditor(FormFieldState field) => view.FieldEditor.CloseEditor(field);
 
+        public bool ScrollEditor(FormFieldState field, float deltaX, float deltaY) =>
+            view.FieldEditor.ScrollEditor(field, deltaX, deltaY);
+
         public void OpenOptions(FormFieldState field, DisplayRect bounds) => view.FieldEditor.OpenOptions(field, bounds);
     }
 }
@@ -117,6 +139,7 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
             };
             _box.HostKeyDown = view.EditorKeyDown;
             _box.HostKeyUp = view.ReleaseKey;
+            _box.HostPointer = view.EditorPointer;
         }
         TextBox box = _box!;
         (int Start, int End) selection = (field.SelectionStart, field.SelectionEnd);
@@ -135,8 +158,11 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
         {
             _syncing = false;
         }
+        // Asked first: an editor this one takes the place of loses the focus to the view.
+        bool takesFocus = view.HoldsFocus;
         view.AttachEditor(box, field.Element, placement);
-        box.Focus();
+        if (takesFocus)
+            box.Focus();
         if (selects)
             box.ScrollToCaret();
     }
@@ -147,6 +173,12 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
             Close();
     }
 
+    public bool ScrollEditor(FormFieldState field, float deltaX, float deltaY) =>
+        ReferenceEquals(_field, field) && _box is Textarea area && area.ScrollByLines(deltaY / LinePixels);
+
+    // Three lines to a notch of the wheel, as the page's own 48 pixels (UX-1).
+    private const float LinePixels = 16;
+
     public void OpenOptions(FormFieldState field, DisplayRect bounds) => view.OpenSelectPopup(field, view.ToControl(bounds));
 
     private void Close()
@@ -154,7 +186,11 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
         if (_box is { } box)
         {
             view.DetachEditor(box);
-            box.Dispose();
+            // A page's input handler can close the editor whose EDIT is still handling the key that raised it.
+            if (box.IsReportingChange)
+                view.Host.Post(box.Dispose);
+            else
+                box.Dispose();
         }
         _box = null;
         _field = null;

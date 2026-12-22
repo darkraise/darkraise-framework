@@ -79,6 +79,15 @@ public partial class TextBox : Control, IFrameTickable
     /// <summary>Told of every key released in the field, for the host of <see cref="HostKeyDown"/>.</summary>
     internal Action<int>? HostKeyUp { get; set; }
 
+    /// <summary>
+    /// Told of the pointer over the field in the field's coordinates, before the field acts on a press, for the host of
+    /// <see cref="HostKeyDown"/>. It may dispose of the field.
+    /// </summary>
+    internal Action<HostPointerInput>? HostPointer { get; set; }
+
+    /// <summary>Whether the field is telling of a change its EDIT is still making, so that the EDIT has to stay.</summary>
+    internal bool IsReportingChange { get; private set; }
+
     /// <summary>The first step of a key-down in the EDIT: true when the host took the key, or closed this field on it.</summary>
     internal bool OfferKeyToHost(int vk) => HostKeyDown is { } host && (host(vk) || IsDisposed);
 
@@ -470,7 +479,7 @@ public partial class TextBox : Control, IFrameTickable
     internal void SimulateTypedTextForTest(string text)
     {
         _text = text;
-        TextChanged?.Invoke(_text);
+        ReportChange();
         Invalidate();
     }
 
@@ -1084,6 +1093,19 @@ public partial class TextBox : Control, IFrameTickable
         return base.HandleMessage(msg, wParam, lParam);
     }
 
+    private void ReportChange()
+    {
+        IsReportingChange = true;
+        try
+        {
+            TextChanged?.Invoke(_text);
+        }
+        finally
+        {
+            IsReportingChange = false;
+        }
+    }
+
     private void SyncTextFromEdit()
     {
         if (_editHandle == IntPtr.Zero)
@@ -1094,7 +1116,7 @@ public partial class TextBox : Control, IFrameTickable
         if (len == 0)
         {
             _text = "";
-            TextChanged?.Invoke(_text);
+            ReportChange();
             Invalidate();
             return;
         }
@@ -1130,7 +1152,7 @@ public partial class TextBox : Control, IFrameTickable
         // The EDIT stores CRLF; the public value uses bare LF. Single-line text has neither.
         _text = IsMultiline ? raw.Replace("\r\n", "\n") : raw;
 
-        TextChanged?.Invoke(_text);
+        ReportChange();
         Invalidate();
     }
 
@@ -1468,6 +1490,7 @@ public partial class TextBox : Control, IFrameTickable
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        HostPointer?.Invoke(new HostPointerInput(HostPointerKind.Leave));
         if (_clearHovered)
         {
             _clearHovered = false;
@@ -1489,6 +1512,9 @@ public partial class TextBox : Control, IFrameTickable
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
+        HostPointer?.Invoke(new HostPointerInput(HostPointerKind.Down, button, x, y));
+        if (IsDisposed)
+            return;
 
         if (button == MouseButton.Right)
         {
@@ -1555,11 +1581,13 @@ public partial class TextBox : Control, IFrameTickable
     {
         base.OnMouseUp(button, x, y);
         _isDragging = false;
+        HostPointer?.Invoke(new HostPointerInput(HostPointerKind.Up, button, x, y));
     }
 
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
+        HostPointer?.Invoke(new HostPointerInput(HostPointerKind.Move, X: x, Y: y));
 
         if (ShowClearButton && !_isDragging)
         {

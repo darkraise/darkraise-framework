@@ -806,5 +806,15 @@ public class Textarea : TextBox, IScrollable
         return true;
     }
 
+    // Scrolls down by lines, at least one; false when the text is at its end already.
+    internal bool ScrollByLines(float lines)
+    {
+        if (lines == 0 || NativeEditHandle == IntPtr.Zero || !ContentOverflows())
+            return false;
+        int before = FirstVisibleLine(NativeEditHandle);
+        ScrollToLine(before + Math.Sign(lines) * Math.Max(1, (int)Math.Round(Math.Abs(lines))));
+        return FirstVisibleLine(NativeEditHandle) != before;
+    }
+
     private static bool Contains(Rectangle r, int x, int y) => x >= r.X && x < r.Right && y >= r.Y && y < r.Bottom;
 }

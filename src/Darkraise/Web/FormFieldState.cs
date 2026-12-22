@@ -357,8 +357,8 @@ public interface IFieldEditorHost
 {
     /// <summary>
     /// Lays an editor over a field, showing its value with the caret or selection the field holds. The page asks again for
-    /// the field whose editor is open when a layout moved the field or a script changed its value or selection: the editor
-    /// takes them over and stays.
+    /// the field whose editor is open when the field moved or looks different, or a script changed its value or selection:
+    /// the editor takes them over and stays.
     /// </summary>
     /// <param name="field">The focused text field.</param>
     /// <param name="placement">Where the field's text goes and how it looks.</param>
@@ -367,6 +367,13 @@ public interface IFieldEditorHost
     /// <summary>Removes the editor opened for a field.</summary>
     /// <param name="field">The field.</param>
     void CloseEditor(FormFieldState field);
+
+    /// <summary>Scrolls the text of the open editor, for the wheel over its field.</summary>
+    /// <param name="field">The field.</param>
+    /// <param name="deltaX">How far to the right, in CSS pixels.</param>
+    /// <param name="deltaY">How far down.</param>
+    /// <returns>Whether the text moved; when it did not, the page scrolls.</returns>
+    bool ScrollEditor(FormFieldState field, float deltaX, float deltaY) => false;
 
     /// <summary>
     /// Shows a select's options for the user to choose from: a click on it or a key asked for them, and no script refused.

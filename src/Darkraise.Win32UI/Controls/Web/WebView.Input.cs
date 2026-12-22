@@ -28,7 +28,9 @@ public sealed partial class WebView
 
     // Holds the first half of a character outside the basic plane, which WM_CHAR brings in two messages.
     private char _highSurrogate;
-    private WebPointerButton _held;
+
+    // The buttons down, in the order they were pressed.
+    private readonly List<WebPointerButton> _held = [];
     private int _clicks;
     private TimeSpan _lastPressTime;
     private (int X, int Y) _lastPressAt;
@@ -58,8 +60,52 @@ public sealed partial class WebView
             _bars.PointerOver(null, overBar);
             Invalidate();
         }
-        _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Move, cssX, cssY, _held, Modifiers()));
+        _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Move, cssX, cssY, Held, Modifiers()));
         Pump();
+    }
+
+    private WebPointerButton Held => _held.Count > 0 ? _held[0] : WebPointerButton.None;
+
+    // The live editor lies over its field as a child of this view, and the pointer over it is over the page: scripts and
+    // :hover follow it, and a press in it clicks the field. The secondary button opens the editor's own menu.
+    internal void EditorPointer(HostPointerInput input)
+    {
+        if (_page is null || _frame is null || _editor is not { } editor)
+            return;
+        (float cssX, float cssY) = ToCss(editor.X + input.X, editor.Y + input.Y);
+        switch (input.Kind)
+        {
+            case HostPointerKind.Leave:
+                if (!ReferenceEquals(HoverTarget, this))
+                    _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Leave, 0, 0));
+                break;
+            case HostPointerKind.Move:
+                _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Move, cssX, cssY, Held, Modifiers()));
+                break;
+            case HostPointerKind.Down when input.Button != MouseButton.Right:
+                CountClick(input.Button, editor.X + input.X, editor.Y + input.Y);
+                Hold(input.Button);
+                _page.DispatchPointer(
+                    new WebPointerEvent(WebPointerAction.Down, cssX, cssY, ButtonOf(input.Button), Modifiers(), _clicks)
+                );
+                break;
+            case HostPointerKind.Up when _held.Remove(ButtonOf(input.Button)):
+                _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Up, cssX, cssY, ButtonOf(input.Button), Modifiers()));
+                break;
+            default:
+                return;
+        }
+        Pump();
+    }
+
+    // Where the pointer goes as it leaves a control, while that control is told.
+    private Control? HoverTarget => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.IncomingHoverTarget;
+
+    private void Hold(MouseButton button)
+    {
+        WebPointerButton held = ButtonOf(button);
+        if (!_held.Contains(held))
+            _held.Add(held);
     }
 
     /// <inheritdoc/>
@@ -73,6 +119,9 @@ public sealed partial class WebView
             _bars.PointerOver(null, false);
             Invalidate();
         }
+        // Onto the live editor the pointer stays in the page, which hears of its move there.
+        if (_editor is { } editor && ReferenceEquals(HoverTarget, editor))
+            return;
         _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Leave, 0, 0));
         Pump();
     }
@@ -87,10 +136,10 @@ public sealed partial class WebView
         (float cssX, float cssY) = ToCss(x, y);
         if (button == MouseButton.Left && StartThumbDrag(cssX, cssY))
             return;
-        _held = ButtonOf(button);
+        Hold(button);
         CaptureMouse();
         Control? open = _editor;
-        _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Down, cssX, cssY, _held, Modifiers(), _clicks));
+        _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Down, cssX, cssY, ButtonOf(button), Modifiers(), _clicks));
         Pump();
         // The press that opened the live editor puts its caret, as a press in it does.
         if (button == MouseButton.Left && _editor is TextBox box && !ReferenceEquals(box, open))
@@ -108,8 +157,9 @@ public sealed partial class WebView
             return;
         }
         // Before the page is looked at: a load may have failed since the press.
-        _held = WebPointerButton.None;
-        ReleaseMouseCapture();
+        _held.Remove(ButtonOf(button));
+        if (_held.Count == 0)
+            ReleaseMouseCapture();
         if (_page is null || _frame is null)
             return;
         (float cssX, float cssY) = ToCss(x, y);
@@ -122,7 +172,7 @@ public sealed partial class WebView
     {
         base.OnMouseCaptureLost();
         _thumbDrag = null;
-        _held = WebPointerButton.None;
+        _held.Clear();
         if (_page is null)
             return;
         // The release never comes: the press ends without a click, also when a message box of the page took the capture.
@@ -137,14 +187,6 @@ public sealed partial class WebView
             return false;
         (float localX, float localY) = CoordinateMapper.FromWindow(this, e.X, e.Y);
         (float cssX, float cssY) = ToCss((int)localX, (int)localY);
-        if ((e.Modifiers & KeyModifiers.Ctrl) != 0)
-        {
-            double next = WebZoom.Step(_zoom, Math.Sign(e.Delta));
-            if (next == _zoom)
-                return true;
-            SetZoom(next, cssX, cssY);
-            return true;
-        }
         // Positive is to the right for a horizontal wheel, and away from the user, so up or left, for any other.
         bool rightward = e.Horizontal && (e.Modifiers & KeyModifiers.Shift) == 0;
         float notches = (rightward ? e.Delta : -e.Delta) / (float)WheelNotch;
@@ -153,9 +195,15 @@ public sealed partial class WebView
             DeltaX = e.Horizontal ? notches * NotchPixels : 0,
             DeltaY = e.Horizontal ? 0 : notches * NotchPixels,
         };
-        bool moved = _page.DispatchPointer(wheel);
+        bool zooms = (e.Modifiers & KeyModifiers.Ctrl) != 0;
+        if (zooms)
+            wheel = wheel with { Modifiers = wheel.Modifiers | WebModifiers.Control };
+        bool used = _page.DispatchPointer(wheel);
         Pump();
-        return moved;
+        if (!zooms || used)
+            return used;
+        SetZoom(WebZoom.Step(_zoom, Math.Sign(e.Delta)), cssX, cssY);
+        return true;
     }
 
     /// <inheritdoc/>
@@ -334,6 +382,9 @@ public sealed partial class WebView
     {
         if (_page is null || !_page.FocusElement(selectors))
             return false;
+        // The host asks for the focus: the field's editor takes it from whatever else in the window has it.
+        if (!HoldsFocus)
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this);
         Pump();
         return true;
     }

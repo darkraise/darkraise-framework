@@ -701,4 +701,82 @@ public sealed class WebViewInputTests
 
         public void OpenOptions(FormFieldState field, DisplayRect bounds) => Calls.Add("options " + field.Element.Id);
     }
+
+    // Ctrl and the wheel are the page's first, as Ctrl+= is: a page that enlarges a picture itself keeps the page's zoom.
+    // A zoom keeps the point under the pointer where it is, and nothing else scrolls.
+    [Theory]
+    [InlineData("e.preventDefault()", 1, 0)]
+    [InlineData("0", 1.1, 100 - 100 / 1.1)]
+    public void Ctrl_wheel_zooms_unless_the_page_refuses_it(string listener, double zoom, double scrolled)
+    {
+        using var web = new WebViewHarness().Load(
+            Tall
+                + "<script>addEventListener('wheel', e => { document.title = e.ctrlKey + ' ' + e.deltaY; LISTENER; }, { passive: false });</script>".Replace(
+                    "LISTENER",
+                    listener
+                )
+        );
+
+        Assert.True(web.Wheel((100, 100), 120, KeyModifiers.Ctrl));
+
+        Assert.Equal(zoom, web.View.Zoom, 6);
+        Assert.Equal("true -48", web.View.Title);
+        Assert.Equal(scrolled, web.View.Frame!.ScrollY, 3);
+    }
+
+    // As in a browser, a drag goes on until its own button is up, whatever other button is pressed meanwhile.
+    [Fact]
+    public void Another_button_does_not_end_a_drag()
+    {
+        using var web = new WebViewHarness().Load(
+            Tall
+                + "<script>const log = []; for (const t of ['pointerdown', 'pointermove', 'pointerup']) addEventListener(t, e => { log.push(e.buttons); document.title = log.join(' '); });</script>"
+        );
+
+        web.View.OnMouseDown(MouseButton.Left, 100, 100);
+        web.View.OnMouseDown(MouseButton.Right, 100, 100);
+        web.View.OnMouseUp(MouseButton.Right, 100, 100);
+        web.Move((120, 100));
+        web.View.OnMouseUp(MouseButton.Left, 120, 100);
+        web.Settle();
+
+        Assert.Equal("1 3 1 1 0", web.View.Title);
+    }
+
+    [Fact]
+    public void Dragging_a_range_moves_its_thumb_and_changes_it_once_on_release()
+    {
+        using var web = new WebViewHarness().Load(
+            "<style>input { width: 200px; margin: 20px }</style><input id=r type=range value=0>"
+                + "<script>const log = []; for (const t of ['input', 'change']) addEventListener(t, e => { log.push(t[0] + e.target.value); document.title = log.join(' '); });</script>"
+        );
+        Rectangle box = web.View.BoxOf("#r")!.Value;
+        int y = box.Y + box.Height / 2;
+
+        web.View.OnMouseDown(MouseButton.Left, box.X, y);
+        web.Move((box.X + 100, y));
+        // Past the view's edge the range stays at its end.
+        web.Move((box.Right + 300, y));
+        web.View.OnMouseUp(MouseButton.Left, box.Right + 300, y);
+        web.Settle();
+
+        Assert.Equal("i50 i100 c100", web.View.Title);
+        Assert.Equal("100", web.Page.FocusedField!.Value);
+    }
+
+    [Fact]
+    public void A_title_a_script_sets_after_the_load_is_told()
+    {
+        using var web = new WebViewHarness();
+        var titles = new List<string>();
+        web.View.TitleChanged += (_, _) => titles.Add(web.View.Title);
+
+        web.Load(
+            "<title>First</title><script>document.title = 'Script'; setTimeout(() => document.title = 'Later', 100);</script>"
+        );
+        Assert.Empty(titles);
+        web.Run(TimeSpan.FromMilliseconds(200));
+
+        Assert.Equal(["Later"], titles);
+    }
 }

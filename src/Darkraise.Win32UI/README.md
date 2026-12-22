@@ -166,8 +166,8 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
   takes, a shortcut the window's `PreviewKeyDown` claims, or Ctrl+A in the live editor.
 - The focused text field gets a live text box over it, for the caret, the selection and input methods; with
   `UsesLiveEditor = false`, as for a capture, the page draws the field and takes what is typed itself.
-- `AutoReload` loads the page again 200 ms after its file, or a local style sheet or image it read, changes, with the
-  scroll position kept. `LoadFailed` says why a page could not be read; the view then shows no page.
+- `AutoReload` loads the page again 200 ms after its file, or a local style sheet, script or image it read, changes, with
+  the scroll position kept. `LoadFailed` says why a page could not be read; the view then shows no page.
 - `Source`, `LoadHtml` and the other members belong to the UI thread.
 
 `samples/Darkraise.WebViewer` is a viewer around it (`darkraise-webview PAGE.html`).
