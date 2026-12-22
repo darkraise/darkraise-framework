@@ -89,7 +89,7 @@ public sealed partial class WebPage
         if (!Fire(page, dialog, EventInterface.Event, "cancel", bubbles: false, cancelable: !_cancelSpent))
             _cancelSpent = true;
         else if (IsLive(page) && ReferenceEquals(Modal, dialog))
-            CloseDialog(page, dialog, null);
+            CloseDialog(page, dialog, "");
         return true;
     }
 

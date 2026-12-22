@@ -188,6 +188,15 @@ public sealed class DialogTests
         );
     }
 
+    [Fact]
+    public void Escape_leaves_no_return_value_of_an_earlier_close()
+    {
+        using Scripted.Page page = Scripted.Open(Body, Script);
+        page.Eval("[dlg.showModal(), dlg.close('first'), dlg.showModal()]");
+        Press(page, "Escape");
+        Assert.Equal("false|", page.Eval("dlg.open + '|' + dlg.returnValue"));
+    }
+
     // An inert part of the page is passed through by the pointer and over by the focus; a modal dialog in it is not part of it.
     [Fact]
     public void An_inert_part_is_out_of_reach()
