@@ -154,7 +154,7 @@ internal sealed class HtmlTokenizer
             LimitsHit |= HtmlParseLimits.InputLength;
         }
 
-        _source = source;
+        _source = _options.BrowserLineBreaks ? source.Replace("\r\n", "\n").Replace('\r', '\n') : source;
         _state = TokenizerState.Data;
         _line = 1;
         _column = 1;

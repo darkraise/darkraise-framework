@@ -38,6 +38,8 @@ public sealed partial class WebPage : IDisposable
     private DisplayList? _frame;
     private bool _layoutDirty;
 
+    private static readonly HtmlParserOptions ParserOptions = new() { BrowserLineBreaks = true };
+
     // The version of the styles the layout was made with.
     private int _laidOutStyles;
     private bool _paintDirty;
@@ -129,7 +131,10 @@ public sealed partial class WebPage : IDisposable
                         _loading = null;
                     return;
                 }
-                Start(load, HtmlDocument.Parse(new MemoryStream(result.Content.ToArray(), writable: false)));
+                Start(
+                    load,
+                    HtmlDocument.Parse(new MemoryStream(result.Content.ToArray(), writable: false), options: ParserOptions)
+                );
             });
         });
         return load.Task;
@@ -148,7 +153,7 @@ public sealed partial class WebPage : IDisposable
         ArgumentNullException.ThrowIfNull(html);
         ArgumentNullException.ThrowIfNull(baseDirectory);
         Load load = Begin(Path.GetFullPath(baseDirectory), null, CancellationToken.None);
-        Start(load, HtmlDocument.Parse(html));
+        Start(load, HtmlDocument.Parse(html, ParserOptions));
         return load.Task;
     }
 

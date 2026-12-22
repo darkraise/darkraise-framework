@@ -185,7 +185,7 @@ public sealed class FormFieldState
         switch (fieldKind)
         {
             case FormFieldKind.TextArea:
-                field.Value = AreaText(element);
+                field.Value = element.InnerText;
                 break;
             case FormFieldKind.Select or FormFieldKind.ListBox:
                 field.ReadOptions();
@@ -227,7 +227,7 @@ public sealed class FormFieldState
                     Value = Format(Snap(value));
                 return;
             case FormFieldKind.TextArea when attribute is null && !IsDirty:
-                SetText(AreaText(Element));
+                SetText(Element.InnerText);
                 return;
             case FormFieldKind.TextField or FormFieldKind.Color when attribute == "value" && !IsDirty:
                 SetText(Sanitize(Element.GetAttributeValue("value") ?? ""));
@@ -383,13 +383,6 @@ public sealed class FormFieldState
             : _selectedIndex
         );
         return true;
-    }
-
-    // The parser leaves a newline that starts the content; the standard drops it.
-    private static string AreaText(HtmlElement element)
-    {
-        string text = element.InnerText;
-        return text.StartsWith('\n') ? text[1..] : text;
     }
 
     private static bool IsHidden(HtmlElement element) =>

@@ -535,13 +535,7 @@ internal sealed partial class DomBindings
                 return JsValue.Undefined;
             }
         );
-        Getter(
-            p,
-            "defaultValue",
-            static (_, self, _) =>
-                TextContent(ElementThis(self)).ToString() is var text && text.StartsWith('\n') ? text[1..] : text,
-            SetText
-        );
+        Getter(p, "defaultValue", static (_, self, _) => TextContent(ElementThis(self)), SetText);
     }
 
     private void AddSelect(JsObject p)

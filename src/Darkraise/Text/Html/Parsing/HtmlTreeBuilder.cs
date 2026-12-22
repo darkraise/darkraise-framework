@@ -221,6 +221,9 @@ internal sealed class HtmlTreeBuilder
     // The element a fragment is parsed for; null for a document.
     private HtmlElement? _context;
 
+    // A line feed that starts the next token is not text: it follows the start tag of a pre, listing or textarea.
+    private bool _dropsLineFeed;
+
     /// <summary>
     /// When <see langword="true"/>, newly inserted nodes are directed to the foster parent
     /// instead of the current node (used inside table elements for out-of-place content).
@@ -289,7 +292,7 @@ internal sealed class HtmlTreeBuilder
                     break;
                 }
 
-                DispatchToken(token);
+                Take(token);
             }
             catch (Exception exception) when (Recoverable(exception))
             {
@@ -418,7 +421,7 @@ internal sealed class HtmlTreeBuilder
                     break;
                 }
 
-                DispatchToken(token);
+                Take(token);
             }
             catch (Exception exception) when (Recoverable(exception))
             {
@@ -451,6 +454,7 @@ internal sealed class HtmlTreeBuilder
         _originalMode = InsertionMode.Initial;
         _headElement = null;
         _context = null;
+        _dropsLineFeed = false;
         _fosterParentingEnabled = false;
         _nodeCount = 0;
         _templateModes.Clear();
@@ -461,6 +465,24 @@ internal sealed class HtmlTreeBuilder
     // =========================================================================
     // Token dispatch
     // =========================================================================
+
+    // The next token of the markup.
+    private void Take(HtmlToken token)
+    {
+        bool dropsLineFeed = _dropsLineFeed;
+        _dropsLineFeed = false;
+        if (dropsLineFeed && token is TextToken { Text: ['\n', .. var rest] })
+        {
+            if (rest.Length == 0)
+            {
+                return;
+            }
+
+            token = new TextToken(rest) { Line = token.Line + 1, Column = 1 };
+        }
+
+        DispatchToken(token);
+    }
 
     private void DispatchToken(HtmlToken token)
     {
@@ -2418,7 +2440,12 @@ internal sealed class HtmlTreeBuilder
         ContentOf(target).AppendChild(node);
     }
 
-    private HtmlElement InsertElement(StartTagToken tag) => InsertAndPush(CreateElementFromTag(tag));
+    private HtmlElement InsertElement(StartTagToken tag)
+    {
+        HtmlElement element = CreateElementFromTag(tag);
+        _dropsLineFeed = _options.BrowserLineBreaks && element.LocalName is ("pre" or "listing" or "textarea");
+        return InsertAndPush(element);
+    }
 
     private HtmlElement InsertElementByTagName(string tagName) => InsertAndPush(NewElement(tagName));
 

@@ -601,4 +601,16 @@ public sealed class WebFormFieldTests
 
     private static string OpenDetails(WebPage page) =>
         string.Join(' ', page.Document!.QuerySelectorAll("details[open]").Select(details => details.Id));
+
+    // As browsers read a file with Windows line endings.
+    [Fact]
+    public void Line_endings_are_line_feeds()
+    {
+        (WebPage page, _) = Open(
+            "<textarea id=a>\r\none\r\ntwo\rthree</textarea><pre id=p>\r\na\r\nb</pre><div id=d></div>"
+                + "<script>d.innerHTML = '<pre>\\r\\nx\\r\\ny</pre>'; var seen = JSON.stringify([a.value, p.textContent, d.textContent])</script>"
+        );
+        using (page)
+            Assert.Equal("""["one\ntwo\nthree","a\nb","x\ny"]""", page.Dom!.Engine.Evaluate("seen").Value.ToString());
+    }
 }

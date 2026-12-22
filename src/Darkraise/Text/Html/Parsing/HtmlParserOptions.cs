@@ -35,6 +35,14 @@ public sealed class HtmlParserOptions
     public bool TrimWhitespace { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether line breaks are read as browsers read them: every CR LF pair and every lone CR as
+    /// LF (WHATWG HTML §13.2.3.5), and without the line feed that follows a <c>pre</c>, <c>listing</c> or
+    /// <c>textarea</c> start tag (§13.2.6.4.7). Defaults to <see langword="false"/>, which keeps them all, so that
+    /// markup written from the document holds what was read.
+    /// </summary>
+    public bool BrowserLineBreaks { get; init; }
+
+    /// <summary>
     /// Gets the <see cref="StringComparison"/> used when comparing tag names.
     /// Defaults to <see cref="StringComparison.OrdinalIgnoreCase"/> to match HTML5 case-insensitivity rules.
     /// </summary>

@@ -441,7 +441,7 @@ internal sealed partial class DomBindings
             fragment = HtmlParser.ParseFragmentInto(
                 markup,
                 context,
-                new HtmlParserOptions { MaxNodes = (int)nodes },
+                new HtmlParserOptions { MaxNodes = (int)nodes, BrowserLineBreaks = true },
                 deadline?.Token ?? CancellationToken.None
             );
         }
