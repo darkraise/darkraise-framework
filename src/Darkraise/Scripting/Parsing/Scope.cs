@@ -1,3 +1,5 @@
+using Darkraise.Scripting.Runtime;
+
 namespace Darkraise.Scripting.Parsing;
 
 internal enum ScopeKind
@@ -60,6 +62,8 @@ internal sealed class Binding(string name, BindingKind kind, Scope scope)
 /// </summary>
 internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? function)
 {
+    private const int BindingBytes = 128;
+
     private readonly Dictionary<string, Binding> _lookup = new(StringComparer.Ordinal);
 
     // Names var-declared in this scope or in a scope inside it that hoist through it.
@@ -93,6 +97,7 @@ internal sealed class Scope(ScopeKind kind, Scope? parent, FunctionNode? functio
 
     public Binding Add(string name, BindingKind kind)
     {
+        Heap.Allocate(BindingBytes);
         var binding = new Binding(name, kind, this);
         _lookup.Add(name, binding);
         Bindings.Add(binding);

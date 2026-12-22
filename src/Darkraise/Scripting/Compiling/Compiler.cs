@@ -37,6 +37,9 @@ internal sealed partial class Compiler
 
     private readonly record struct Location(LocationKind Kind, int Index, int Environment);
 
+    // About what a function's builder and its template take besides their instructions.
+    private const int FunctionBytes = 1024;
+
     private sealed class FunctionBuilder(FunctionNode? node, FunctionBuilder? parent, bool strict)
     {
         public readonly FunctionNode? Node = node;
@@ -206,6 +209,7 @@ internal sealed partial class Compiler
     // A class's constructor has the whole class as its text.
     private FunctionTemplate CompileFunction(FunctionNode node, string name, ClassNode? @class = null)
     {
+        Heap.Allocate(FunctionBytes);
         FunctionBuilder outer = _f;
         int environmentBase = _environments.Count;
         var f = new FunctionBuilder(node, outer, node.Strict) { ClassName = @class is null ? "" : name };

@@ -7,6 +7,7 @@ namespace Darkraise.Scripting.Runtime;
 internal sealed class Frame
 {
     private const int CountedFrom = 256;
+    private const int FrameBytes = 160;
 
     public Frame(FunctionTemplate template, ScriptFunction? function, Environment? environment)
     {
@@ -14,7 +15,8 @@ internal sealed class Frame
         Function = function;
         Environment = environment;
         int size = template.RegisterCount + template.MaxStack;
-        // Ordinary frames are few at a time and die young; only one a script made huge counts as its memory.
+        // Ordinary frames are few at a time and die young; only one a script made huge counts as its memory, and one that
+        // waits (CountWaiting).
         if (size > CountedFrom)
             Heap.Allocate((long)size * Heap.ValueBytes);
         Slots = new JsValue[size];
@@ -50,6 +52,13 @@ internal sealed class Frame
         public Environment? Environment;
     }
 
+    // An async function's frame outlives its call from its first await on: a script can keep any number of them.
+    public void CountWaiting()
+    {
+        if (!Resumed && Slots.Length <= CountedFrom)
+            Heap.Allocate(FrameBytes + (long)Slots.Length * Heap.ValueBytes);
+    }
+
     public void PushHandler(int pc, int sp)
     {
         _handlers ??= new Handler[4];
@@ -67,7 +76,7 @@ internal sealed class Frame
 
     public void Trace(HeapTracer tracer)
     {
-        tracer.Add((Slots.Length + (Arguments?.LongLength ?? 0)) * Heap.ValueBytes);
+        tracer.Add(FrameBytes + (Slots.Length + (Arguments?.LongLength ?? 0)) * Heap.ValueBytes);
         tracer.Visit(Function);
         tracer.Visit(Environment);
         tracer.Visit(This);
@@ -216,7 +225,8 @@ internal sealed partial class Interpreter(Realm realm)
                     : $"Class constructor {template.Name} cannot be invoked without 'new'"
             );
         }
-        PushFrameCount();
+        if (_frames >= _realm.Limits.MaxCallDepth)
+            throw JsException.Range("Maximum call stack size exceeded");
         var frame = new Frame(template, function, function.Environment) { NewTarget = newTarget };
         if (template.IsAsync)
             frame.AsyncPromise = _realm.NewAsyncPromise();
@@ -235,6 +245,8 @@ internal sealed partial class Interpreter(Realm realm)
                 : thisValue.IsObject ? thisValue
                 : Operations.ToObject(_realm, thisValue).AsValue();
         }
+        // Counted once nothing here can end the task any more: Run takes the count back.
+        _frames++;
         return frame;
     }
 
@@ -790,6 +802,10 @@ internal sealed partial class Interpreter(Realm realm)
                 case OpCode.Negate:
                     s[sp - 1] = -Operations.ToNumber(realm, s[sp - 1]);
                     break;
+                case OpCode.ToText:
+                    if (s[sp - 1].Tag != JsTag.String)
+                        s[sp - 1] = Operations.ToStringValue(realm, s[sp - 1]);
+                    break;
                 case OpCode.ToNumber:
                     if (s[sp - 1].Tag != JsTag.Number)
                         s[sp - 1] = Operations.ToNumber(realm, s[sp - 1]);
@@ -1024,6 +1040,7 @@ internal sealed partial class Interpreter(Realm realm)
                 // Async functions: the frame waits in the awaited promise's reaction, and its caller goes on.
                 case OpCode.Await:
                 {
+                    f.CountWaiting();
                     JsPromise awaited = realm.PromiseForAwait(s[sp - 1]);
                     sp--;
                     f.Pc = pc;

@@ -34,6 +34,8 @@ public sealed class ScriptDifferentialTests
                 UnhandledRejection = error => lines.Add($"uncaught: {Describe(error)}"),
                 // Node runs the scripts with TZ=UTC.
                 TimeZone = TimeZoneInfo.Utc,
+                // What a script prints is compared here, not how long a busy machine takes to run it.
+                Limits = new ScriptLimits { TaskTimeout = TimeSpan.FromSeconds(30) },
             }
         );
         foreach (string file in new[] { Prelude, name })

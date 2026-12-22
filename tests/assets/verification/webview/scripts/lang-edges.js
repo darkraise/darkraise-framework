@@ -82,3 +82,12 @@ edge(() => { class A { static get prototype2() { return 3 } static constructor()
 edge(() => { try { class A { static ['prototype']() {} } } catch (e) { return e.name }; });
 edge(() => { class A { get a() { return 1 } set a(v) { this.b = v } } class B extends A { get a() { return super.a + 1 } set a(v) { super.a = v * 2 } } let b = new B(); b.a = 5; return b.a + '' + b.b; });
 edge(() => { class A { get a() { return this.v || 1 } set a(v) { this.v = v } } class B extends A { inc() { super.a++; super.a += 5; return --super.a } } return new B().inc(); });
+edge(() => { const q = [3, 1, 2]; return `before ${q}, after ${q.sort()}`; });
+edge(() => { const q = [1, 2, 3]; return `${q} -> ${q.shift()} -> ${q}`; });
+edge(() => { let s = ''; const t = n => ({ toString() { s += n; return n } }); `${t('a')}${(s += '-', t('b'))}`; return s; });
+edge(() => `${Symbol('x')}${unreached_}`);
+edge(() => { const a = [1, 2, 3]; a.length = { valueOf() { return 1 } }; return a.length + '' + a; });
+edge(() => { const a = [1, 2, 3]; a.length = new Number(2); a.length = [1]; return a.length; });
+edge(() => { 'use strict'; 'abc'[0] = 'z'; });
+edge(() => { 'use strict'; 'abc'.length = 1; });
+edge(() => { 'use strict'; 'abc'[5] = 'z'; });

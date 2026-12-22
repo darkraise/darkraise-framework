@@ -238,13 +238,12 @@ internal sealed partial class Interpreter
 
     // Joins a template's parts. A part that makes up most of a long text is joined, not copied, so a page that grows
     // its text with `${html}<li>…` copies each row once, as `html += …` does.
-    private JsValue Concatenate(Span<JsValue> parts)
+    private static JsValue Concatenate(ReadOnlySpan<JsValue> parts)
     {
         long length = 0;
         int longest = 0;
         for (int i = 0; i < parts.Length; i++)
         {
-            parts[i] = Operations.ToStringValue(_realm, parts[i]);
             length += parts[i].StringLength;
             if (length > Realm.MaxStringLength)
                 throw JsException.Range("Invalid string length");

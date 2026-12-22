@@ -324,4 +324,60 @@ public sealed class ScriptMemoryTests
         Assert.Equal("The script allocated more than 1 MiB in one task", innerError?.Message);
         Assert.Equal("The script allocated more than 8 MiB in one task", outer.Evaluate("for (;;) ({});").Error?.Message);
     }
+
+    // An async function's frame stays while its promise waits, however small it is.
+    [Fact]
+    public void Functions_that_wait_count_as_memory()
+    {
+        string locals = string.Join(',', Enumerable.Range(0, 200).Select(i => $"a{i}"));
+        string script =
+            $"const never = new Promise(() => {{}}); async function f() {{ var {locals}; await never; return a1 }} for (let i = 0; i < 5000; i++) f();";
+
+        Assert.Equal(ScriptErrorKind.Limit, new ScriptEngine(Options(task: 16 * MiB)).Evaluate(script).Error!.Kind);
+        ScriptEngine held = new(Options(live: 16 * MiB));
+        held.Evaluate(script);
+        Assert.Equal(ScriptErrorKind.Limit, held.StoppedBy!.Kind);
+    }
+
+    // The cap can end a task anywhere: what it leaves behind still has to be right.
+    [Fact]
+    public void An_object_a_task_left_at_the_cap_still_finds_its_keys()
+    {
+        for (int cap = 6; cap <= 12; cap++)
+        {
+            var engine = new ScriptEngine(Options(task: cap * MiB));
+            Assert.Equal(
+                ScriptErrorKind.Limit,
+                engine
+                    .Evaluate("var m = {}, n = 0; for (;;) { m['k' + n] = n; if (n >= 3000) delete m['k' + (n - 3000)]; n++; }")
+                    .Error!.Kind
+            );
+            Assert.Equal(
+                "0",
+                engine
+                    .Evaluate("Object.keys(m).filter(k => m[k] !== +k.slice(1)).length + (Object.keys(m).length < 2900 ? 1 : 0)")
+                    .Value.ToString()
+            );
+        }
+    }
+
+    [Fact]
+    public void A_task_the_cap_ends_leaves_the_whole_call_depth()
+    {
+        string locals = string.Join(',', Enumerable.Range(0, 300).Select(i => $"a{i}"));
+        var engine = new ScriptEngine(Options(task: 8 * MiB));
+        engine.Evaluate($"function big() {{ var {locals}; }} var d; function deep(n) {{ d = n; deep(n + 1); }}");
+        const string Depth = "try { deep(1) } catch (e) {} d";
+        string before = engine.Evaluate(Depth).Value.ToString();
+        for (int i = 0; i < 5; i++)
+        {
+            engine.Evaluate(
+                "const p = Promise.resolve(); for (let i = 0; i < 3000; i++) p.then(big)"
+                    .Replace("const p", $"var p{i}")
+                    .Replace("p.then", $"p{i}.then")
+            );
+            Assert.Equal(ScriptErrorKind.Limit, engine.RunMicrotasks()!.Kind);
+        }
+        Assert.Equal(before, engine.Evaluate(Depth).Value.ToString());
+    }
 }

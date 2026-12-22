@@ -389,6 +389,8 @@ internal static class Operations
         {
             case JsTag.Object:
                 obj = target.AsObject;
+                if (value.IsObject && obj is JsArray && !key.IsSymbol && key.Name == "length")
+                    value = ToNumber(realm, value);
                 break;
             case JsTag.Undefined or JsTag.Null:
                 throw JsException.Type(
@@ -400,6 +402,8 @@ internal static class Operations
         }
         if (obj.Set(key, value, target) || !strict)
             return;
+        if (target.Tag == JsTag.String && obj.HasOwnProperty(key))
+            throw JsException.Type($"Cannot assign to read only property '{KeyText(key)}' of string '{Describe(target)}'");
         if (target.Tag != JsTag.Object)
             throw JsException.Type($"Cannot create property '{KeyText(key)}' on {TypeOf(target)} '{Describe(target)}'");
         throw RefusedAssignment(obj, key);

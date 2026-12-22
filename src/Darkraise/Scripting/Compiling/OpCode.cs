@@ -114,7 +114,8 @@ internal enum OpCode
     Void,
     Increment,
     Decrement,
-    TemplateConcat, // [count] values… → string
+    ToText, // value → string
+    TemplateConcat, // [count] strings… → string
 
     // Control.
     Jump, // [target]

@@ -145,6 +145,7 @@ internal sealed class PropertyMap
                     text += name.Length;
             }
             Heap.Step((int)Math.Min(text >> 8, int.MaxValue));
+            Heap.Allocate(2L * (_count - _removed) * IndexBytes);
         }
         int write = 0;
         for (int read = 0; read < _count; read++)
@@ -156,12 +157,17 @@ internal sealed class PropertyMap
         _count = write;
         _removed = 0;
         if (_index is not null)
-            BuildIndex();
+            FillIndex();
     }
 
     private void BuildIndex()
     {
         Heap.Allocate(2L * _count * IndexBytes);
+        FillIndex();
+    }
+
+    private void FillIndex()
+    {
         _index = new Dictionary<PropertyKey, int>(_count * 2);
         for (int i = 0; i < _count; i++)
         {

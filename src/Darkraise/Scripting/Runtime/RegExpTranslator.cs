@@ -20,10 +20,13 @@ internal sealed class RegExpTranslator
     // Nesting beyond this is refused, so the walks over the tree stay within the native stack.
     private const int MaxDepth = 256;
 
-    // A literal's pattern is only parsed when its script compiles, outside any task's memory count; what it becomes is
-    // made and built by .NET when it is first used, and held to a size .NET builds in a few megabytes.
+    // A literal's pattern is only parsed when its script compiles; what it becomes is made and built by .NET when it is
+    // first used, and held to a size .NET builds in a few megabytes.
     public const int MaxPatternLength = 65_536;
     private const int MaxTranslatedLength = 1 << 20;
+
+    // About what the pattern's tree takes for each of its characters.
+    private const int BytesPerCharacter = 64;
 
     private const string LineTerminators = @"\n\r\u2028\u2029";
     private const string WhiteSpace = @"\t\n\v\f\r\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
@@ -100,6 +103,8 @@ internal sealed class RegExpTranslator
     {
         if (pattern.Length > MaxPatternLength)
             throw TooLarge();
+        Heap.Step(pattern.Length);
+        Heap.Allocate(pattern.Length * (long)BytesPerCharacter);
         translator = new RegExpTranslator(pattern, flags);
         Node tree = translator.ParseDisjunction();
         if (translator._position < pattern.Length)

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using Darkraise.Scripting.Compiling;
 using Darkraise.Scripting.Parsing;
 using Darkraise.Scripting.Runtime;
@@ -90,24 +91,49 @@ public sealed class ScriptEngine
         ArgumentNullException.ThrowIfNull(source);
         if (StoppedBy is not null)
             return new ScriptResult(JsValue.Undefined, StoppedBy);
-        ParseResult parsed = ScriptParser.Parse(source, Limits, cancellationToken);
-        if (parsed.Error is { } syntaxError)
-            return new ScriptResult(JsValue.Undefined, syntaxError.WithOrigin(origin));
         var script = new ScriptSource(source) { Origin = origin };
-        ProgramCode program;
-        try
-        {
-            program = Compiler.Compile(parsed.Program!, script);
-        }
-        catch (ScriptSyntaxException e)
-        {
-            return new ScriptResult(JsValue.Undefined, e.ToError().WithOrigin(origin));
-        }
+        (ProgramCode? program, ScriptError? error) = Read(
+            () =>
+            {
+                ParseResult parsed = ScriptParser.Parse(source, Limits, cancellationToken);
+                return parsed.Error is { } syntaxError ? (null, syntaxError) : (Compiler.Compile(parsed.Program!, script), null);
+            },
+            origin
+        );
+        if (program is null)
+            return new ScriptResult(JsValue.Undefined, error);
         return RunTask(() =>
         {
             _realm.DeclareGlobals(program, new SourcePosition(script, 0));
             return _realm.Interpreter.RunProgram(program.Code);
         });
+    }
+
+    // Reads and compiles a script as a task of its own, held to the time and the memory of one: the lexer, the parser, the
+    // scope resolver and the compiler count their steps and their nodes on the running task's heap.
+    private (ProgramCode? Program, ScriptError? Error) Read(Func<(ProgramCode?, ScriptError?)> read, object? origin)
+    {
+        ProgramCode? program = null;
+        ScriptError? error = null;
+        ExceptionDispatchInfo? cancelled = null;
+        ScriptResult task = RunTask(() =>
+        {
+            try
+            {
+                (program, error) = read();
+            }
+            catch (ScriptSyntaxException e)
+            {
+                error = e.ToError();
+            }
+            catch (OperationCanceledException e)
+            {
+                cancelled = ExceptionDispatchInfo.Capture(e);
+            }
+            return JsValue.Undefined;
+        });
+        cancelled?.Throw();
+        return (task.Error is null ? program : null, (task.Error ?? error)?.WithOrigin(origin));
     }
 
     // An event handler attribute's text as a function of these parameters, its free names looked up in the scope's objects
@@ -122,16 +148,13 @@ public sealed class ScriptEngine
     {
         if (StoppedBy is not null)
             return (null, StoppedBy);
-        ProgramCode code;
-        try
-        {
-            ScriptProgram program = ScriptParser.ParseHandler(source, name, parameters, Limits);
-            code = Compiler.Compile(program, new ScriptSource(source) { Origin = origin, Scope = scope });
-        }
-        catch (ScriptSyntaxException e)
-        {
-            return (null, e.ToError().WithOrigin(origin));
-        }
+        var script = new ScriptSource(source) { Origin = origin, Scope = scope };
+        (ProgramCode? code, ScriptError? error) = Read(
+            () => (Compiler.Compile(ScriptParser.ParseHandler(source, name, parameters, Limits), script), null),
+            origin
+        );
+        if (code is null)
+            return (null, error);
         ScriptResult made = RunTask(() => _realm.Interpreter.RunProgram(code.Code));
         return (made.Value.ObjectOrNull as JsFunction, made.Error);
     }

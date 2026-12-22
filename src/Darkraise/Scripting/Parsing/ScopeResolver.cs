@@ -1,3 +1,5 @@
+using Darkraise.Scripting.Runtime;
+
 namespace Darkraise.Scripting.Parsing;
 
 /// <summary>
@@ -30,6 +32,7 @@ internal sealed class ScopeResolver
 
     private void Visit(Node? node)
     {
+        Heap.Step();
         switch (node)
         {
             case null:

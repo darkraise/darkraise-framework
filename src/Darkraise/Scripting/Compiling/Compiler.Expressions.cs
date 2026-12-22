@@ -153,6 +153,9 @@ internal sealed partial class Compiler
             if (i < template.Expressions.Count)
             {
                 CompileExpression(template.Expressions[i]);
+                // Each value becomes text before the next expression runs, which may change it.
+                Code.At(template.Expressions[i].Start);
+                Code.Emit(OpCode.ToText, 0);
                 count++;
             }
         }

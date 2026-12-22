@@ -1,3 +1,5 @@
+using Darkraise.Scripting.Runtime;
+
 namespace Darkraise.Scripting.Compiling;
 
 /// <summary>
@@ -100,8 +102,13 @@ internal sealed class Emitter
 
     public int[] PositionOffsets => [.. _positionOffsets];
 
+    // About what an instruction takes with its operands and its position.
+    private const int InstructionBytes = 24;
+
     private void Adjust(int delta)
     {
+        Heap.Step();
+        Heap.Allocate(InstructionBytes);
         Depth += delta;
         if (Depth > MaxDepth)
             MaxDepth = Depth;

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text;
+using Darkraise.Scripting.Runtime;
 
 namespace Darkraise.Scripting.Parsing;
 
@@ -99,6 +100,7 @@ internal sealed class Lexer
     public Token Next()
     {
         _cancellationToken.ThrowIfCancellationRequested();
+        Heap.Step();
         bool newline = SkipTrivia();
         var token = new Token
         {

@@ -107,7 +107,7 @@ public sealed class VmTests
             "try { while (true) {} } catch (e) { console.log('caught'); } finally { console.log('finally'); }",
             options
         );
-        Assert.Equal(["Timeout: TimeoutError: The script ran longer than 1000 ms (1:7)"], lines);
+        Assert.Equal(["Timeout: TimeoutError: The script ran longer than 1000 ms (1:20)"], lines);
 
         // The engine runs the next task with a fresh deadline.
         var engine = new ScriptEngine(options);

@@ -1,3 +1,5 @@
+using Darkraise.Scripting.Runtime;
+
 namespace Darkraise.Scripting.Parsing;
 
 /// <summary>
@@ -232,8 +234,12 @@ internal sealed partial class Parser
         return node;
     }
 
+    // About what a node takes, its lists and its place in its parent among it.
+    private const int NodeBytes = 96;
+
     private void SetHeight(Node node)
     {
+        Heap.Allocate(NodeBytes);
         int height = 0;
         foreach (Node? child in node.Children())
         {
