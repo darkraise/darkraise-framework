@@ -299,7 +299,9 @@ internal static class NativeConstants
     internal const uint EM_GETLINE = 0x00C4;
     internal const uint EM_SETLIMITTEXT = 0x00C5;
     internal const uint EM_LINEFROMCHAR = 0x00C9;
+    internal const uint EM_EMPTYUNDOBUFFER = 0x00CD;
     internal const uint EM_GETFIRSTVISIBLELINE = 0x00CE;
+    internal const uint EM_SETREADONLY = 0x00CF;
     internal const uint EM_POSFROMCHAR = 0x00D6;
     internal const uint EM_CHARFROMPOS = 0x00D7;
 
