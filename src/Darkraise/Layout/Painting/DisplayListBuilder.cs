@@ -32,6 +32,9 @@ internal sealed class DisplayListBuilder
     // The body whose background went to the canvas: its own box paints none.
     private LayoutBox? _canvasSource;
 
+    // Inside a transform a fixed background moves with its box, as in browsers.
+    private bool _isTransformed;
+
     private readonly Dictionary<LayoutBox, Dictionary<LayoutBox, List<(LineBox Line, LineFragment Fragment)>>> _texts = new(
         ReferenceEqualityComparer.Instance
     );
@@ -223,6 +226,7 @@ internal sealed class DisplayListBuilder
                 clips++;
         LayoutBox box = layer.Box;
         int effects = 0;
+        bool isTransformed = _isTransformed;
         int clipBase = _clipBase;
         int outlineBase = _outlines.Count;
         if (layer.IsStackingContext)
@@ -254,6 +258,7 @@ internal sealed class DisplayListBuilder
         }
         Pop(effects);
         Pop(clips);
+        _isTransformed = isTransformed;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -277,6 +282,7 @@ internal sealed class DisplayListBuilder
         if (box.Kind != BoxKind.Inline && style.HasTransform())
         {
             OpenGroup(new PushTransformItem(element, style.TransformOf(border.X, border.Y, border.Width, border.Height)));
+            _isTransformed = true;
             count++;
         }
         if (style.ClipPathOf(border) is var (bounds, radii))
@@ -696,6 +702,7 @@ internal sealed class DisplayListBuilder
         IReadOnlyList<CssValue> xs = style.Layers(PaintStyles.BackgroundPositionX);
         IReadOnlyList<CssValue> ys = style.Layers(PaintStyles.BackgroundPositionY);
         IReadOnlyList<CssValue> repeats = style.Layers(PaintStyles.BackgroundRepeat);
+        IReadOnlyList<CssValue> attachments = style.Layers(PaintStyles.BackgroundAttachment);
         for (int i = images.Count - 1; i >= 0; i--)
         {
             if (images[i] is CssKeyword || (canvas is null && PaintStyles.IsTextClip(Pick(clips, i))))
@@ -703,7 +710,10 @@ internal sealed class DisplayListBuilder
             (DisplayRect area, BoxRadii areaRadii) = canvas is { } c
                 ? (c.Area, default)
                 : ClipBox(Pick(clips, i), rect, radii, border, padding);
-            DisplayRect positioning = canvas?.Origin ?? ClipBox(Pick(origins, i), rect, radii, border, padding).Bounds;
+            DisplayRect positioning =
+                !_isTransformed && Pick(attachments, i) is CssKeyword { Name: "fixed" }
+                    ? Viewport
+                    : canvas?.Origin ?? ClipBox(Pick(origins, i), rect, radii, border, padding).Bounds;
             var layer = new BackgroundLayer(Pick(sizes, i), Pick(xs, i), Pick(ys, i), Pick(repeats, i), positioning);
             if (images[i] is CssGradient gradient)
                 AddGradient(element, style, gradient, area, areaRadii, layer);
@@ -906,12 +916,14 @@ internal sealed class DisplayListBuilder
         return (start + offset, 0, repeat is "repeat" or "round");
     }
 
+    private DisplayRect Viewport => new(0, 0, _layout.ViewportWidth, _layout.ViewportHeight);
+
     // The canvas: the Canvas system colour, then the root's background, or the body's when the root's is transparent
     // with no image (CSS Backgrounds 3 §2.11.2), over the whole viewport, its images positioned against the root's box;
     // then the root's border and outline.
     private void PaintCanvas(LayoutBox root)
     {
-        var viewport = new DisplayRect(0, 0, _layout.ViewportWidth, _layout.ViewportHeight);
+        DisplayRect viewport = Viewport;
         ComputedStyle style = root.Style;
         if (root.Element is { } element && style.TakesPointer())
             _hits.Add(new HitRegion(0, viewport, default, element));

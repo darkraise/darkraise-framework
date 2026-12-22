@@ -90,7 +90,7 @@ is reported); it is drawn again when its serialization changes.
 `IsBackground` is set, with the area it paints (`Clip`, `ClipRadii`), its first image (`Destination`) and how it repeats
 from there. An address is relative to the style sheet that writes it. The file is read once a box that shows it is
 painted, so its image comes after the page has loaded; one that cannot be read is reported and shows nothing.
-`background-attachment: fixed` scrolls with its box.
+A `background-attachment: fixed` layer is placed in the viewport, except inside a transform.
 
 ## Interaction
 

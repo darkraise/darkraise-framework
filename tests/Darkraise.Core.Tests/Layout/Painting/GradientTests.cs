@@ -109,6 +109,29 @@ public sealed class GradientTests
         Assert.Equal(Blue, conic.ColorAt(conic.OffsetAt(40, 50)));
     }
 
+    // The page's own, a box's, and a box's inside a transform, scrolled by 50 pixels.
+    [Fact]
+    public void A_fixed_layer_is_placed_in_the_viewport_except_inside_a_transform()
+    {
+        const string Gradient = "linear-gradient(red, blue) fixed";
+        (_, Darkraise.Layout.DocumentLayout layout) = WebUnitLayout.Load(
+            $"""
+            <body id=page style='margin:0;height:5000px;background:{Gradient}'>
+            <div id=box style='width:100px;height:100px;background:{Gradient}'></div>
+            <div style='transform:rotate(1deg)'><div id=turned style='width:100px;height:100px;background:{Gradient}'></div></div>
+            </body>
+            """
+        );
+        layout.ScrollTo(null, 0, 50);
+        DisplayList list = layout.Paint();
+        var viewport = new DisplayRect(0, 0, list.Width, list.Height);
+
+        Assert.Equal(viewport, Paint.Single<GradientItem>(list, "page").Tile);
+        GradientItem box = Paint.Single<GradientItem>(list, "box");
+        Assert.Equal((viewport, new DisplayRect(0, -50, 100, 100)), (box.Tile, box.Bounds));
+        Assert.Equal(new DisplayRect(0, 50, 100, 100), Paint.Single<GradientItem>(list, "turned").Tile);
+    }
+
     [Fact]
     public void Gradient_layers_take_size_position_and_repeat()
     {

@@ -26,6 +26,7 @@ internal static class PaintStyles
     internal static readonly CssProperty BackgroundSize = P("background-size");
     internal static readonly CssProperty BackgroundRepeat = P("background-repeat");
     internal static readonly CssProperty BackgroundOrigin = P("background-origin");
+    internal static readonly CssProperty BackgroundAttachment = P("background-attachment");
     internal static readonly CssProperty BackgroundClip = P("background-clip");
     internal static readonly CssProperty OutlineStyle = P("outline-style");
     internal static readonly CssProperty OutlineWidth = P("outline-width");
