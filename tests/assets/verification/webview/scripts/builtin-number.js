@@ -43,3 +43,5 @@ console.log(decodeURI(encodeURI(uri)) === uri, decodeURIComponent(encodeURICompo
 for (const bad of ["%", "%4", "%zz", "%C3", "%C3%28", "%FF", "%E0%A4%A", "%ED%A0%80"])
   console.log(attempt(() => decodeURIComponent(bad)), attempt(() => decodeURI(bad)));
 console.log(attempt(() => encodeURIComponent("\ud800")), attempt(() => encodeURI("a\udc00b")), encodeURIComponent("\ud83d\ude00"), encodeURIComponent("-_.!~*'()"), encodeURI(";,/?:@&=+$#"));
+try { (5).toString(1); } catch (e) { console.log(e.name, e.message); }
+console.log(escape("aZ09@*_+-./ \u00e9\u0416\u{1f600}%"), unescape("%41%u0416%zz%u00%E9%"), show(unescape(escape("caf\u00e9 \u4e2d"))), escape.length, unescape.name);

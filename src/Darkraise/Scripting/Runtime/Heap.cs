@@ -66,6 +66,14 @@ internal sealed class Heap(Realm realm)
             Step(length >> 8);
     }
 
+    // For a loop over a text's characters, which can last longer than a task: steps at each 1,024th of them, so the
+    // clock is read every few milliseconds however long the text is.
+    public static void Pace(int index)
+    {
+        if ((index & 1023) == 0)
+            Step(256);
+    }
+
     public static long StringBytes(long length) => HeaderBytes + 2 * length;
 
     private Interpreter Interpreter => realm.Interpreter;

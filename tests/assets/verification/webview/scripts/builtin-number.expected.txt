@@ -147,3 +147,5 @@ true true %3B%2F%3fAé ;/?Aé
 !URIError !URIError
 !URIError !URIError
 !URIError !URIError %F0%9F%98%80 -_.!~*'() ;,/?:@&=+$#
+RangeError toString() radix argument must be between 2 and 36
+aZ09@*_+-./%20%E9%u0416%uD83D%uDE00%25 AЖ%zz%u00é% "café 中" 1 unescape

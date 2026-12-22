@@ -143,7 +143,7 @@ time a script reaches a node and kept on it, and Chrome's exceptions (`DOMExcept
 document and node-tree members of the plan's DOM surface are there: lookups, selector queries, element and text
 creation, navigation, insertion and removal, `textContent`, clones, live `childNodes`, `children` and
 `getElementsBy*`, static `querySelectorAll`, the viewport, scrolling, `matchMedia`, `performance.now`, `location`,
-timers, animation frames and `queueMicrotask`. An element is a member of the window by its `id` too (an image or a form
+timers, animation frames, `queueMicrotask`, `btoa` and `atob`. An element is a member of the window by its `id` too (an image or a form
 also by its `name`), behind the window's own members and the scripts' variables (`WindowNames`).
 
 Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML` and `insertAdjacentHTML` (written by
