@@ -442,6 +442,10 @@ internal sealed partial class Realm
                         copy.Table.Set(Clone(key), map.Table.HasValues ? Clone(value) : JsValue.Undefined);
                     return copy;
                 }
+                case JsDate date:
+                    return new JsDate(realm._datePrototype!, date.Time);
+                case JsRegExp regExp:
+                    return realm.CreateRegExp(regExp.Source, regExp.Flags);
                 case JsFunction or JsPrimitiveObject:
                     throw realm.DataCloneError($"{Operations.Describe(source.AsValue())} could not be cloned.");
             }

@@ -79,8 +79,8 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   locale, which is checked and otherwise ignored. It reads both texts only up to their first difference. `node tools/webview/text_tables.mjs`
   writes both tables from Node (`--check` compares).
 - `Map` and `Set` keep insertion order; an iterator goes on past deletions and rebuilds, as V8's do. `structuredClone`
-  copies plain data (objects as plain objects, arrays, `Map`, `Set`, errors, primitive wrappers) and keeps shared values
-  shared; anything else is a `DataCloneError`.
+  copies plain data (objects as plain objects, arrays, `Map`, `Set`, errors, primitive wrappers, `Date`, `RegExp`) and keeps shared
+  values shared; anything else is a `DataCloneError`.
 - `call`, `apply` and bound functions called from script push the frame of the function behind them, so recursion
   through them reaches `MaxCallDepth`; any other built-in that calls back nests the loop.
 - `Object.freeze` and `Object.seal` keep an array dense. `ArraySorter` is a stable merge sort that asks up to 63 elements
