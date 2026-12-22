@@ -62,19 +62,19 @@ Everything is `internal` in `Darkraise.Remote.Cryptography`; a kernel validates 
 
 ## Phases
 
-### Phase 1: Vectors
+### Phase 1: Vectors (done)
 Delivers: asked 3 · Changes: `tests/assets/verification/remote-vectors`, `tools/remote/vectors.py` with its tool test, the register, the notices
 - `python tools/remote/vectors.py` downloads the pinned originals and writes the extracts; `--check` compares the
   committed files with their recorded hashes without a network.
 - Check: the tool's test, and `--check` exits 0.
 
-### Phase 2: Kernels, side by side
+### Phase 2: Kernels, side by side (done)
 Delivers: asked 3 · Changes: `src/Darkraise/Remote/Cryptography`, `tests/Darkraise.Core.Tests/Remote/Cryptography`
 - Five groups that share no file: curves; ChaCha20, Poly1305 and AES-CTR; Keccak and ML-KEM; the key derivations; the
   finite-field groups. Each group writes its tests from the specification first.
 - Check: the group's tests under the JIT and as a native binary, with the scalar, 128-bit and 256-bit paths each forced.
 
-### Phase 3: The NativeAOT checks, the guards and the documents
+### Phase 3: The NativeAOT checks, the guards and the documents (done)
 Delivers: asked 3 · Changes: `tests/Darkraise.AotTests`, `SimdGuard`'s list, the check counts, `README.md`, `CLAUDE.md`
 - Check: `darkraise-aot` passes natively on this host at the default and the `x86-64-v3` instruction set, and the guard
   tests pass.
@@ -106,3 +106,16 @@ As part 1: 1, 2, 3, 12, 14 by script; 7, 8 and 19 by the reviewer; 5, 15 and 16 
 
 - 2026-12-22: the design's rule "no stacked parts" gave way to the owner's instruction to implement the whole programme:
   landing on `master` stays the owner's, so each part's branch is cut from the one before it.
+- 2026-12-22, about 20:30: the dev host stopped under this session's parallel builds and restarted at 20:53. No file was damaged; the
+  agents that were cut off had left their work on disk. The owner's order after it: few `dotnet` commands, one compiler at a time, wait
+  in a queue. Since then every heavy command goes through one gate that lets one run at a time, waits for the compilers of other
+  sessions, starts no `VBCSCompiler` and keeps to eight logical processors; one agent at a time builds, the others read and write.
+- 2026-12-22, phase 2: the curve and cipher groups were built by agents that never reported; the reviewers checked these two without a
+  builder's word. Review: 31 findings, 5 Medium and 26 Low, none refused. The Medium ones: arrays that keep a key longer than a call are now
+  pinned, because a garbage collection that moves one leaves a copy no `Dispose` can clear (ChaCha20, AES-CTR, Argon2); the ML-KEM pair
+  drops the platform's key on `Dispose`; no test noticed a private key that is only partly random; the bcrypt tests took 3.2 s.
+- 2026-12-22, phase 2: 77 faults planted in copies of the sources, all caught by the tests as they are now; seven of them only by tests
+  the review added.
+- 2026-12-22, phase 3: the check app went from 228 to 242 checks, one more than the plan's list: a probe stuck at a narrow width gives
+  the same answers, so a check of its own holds `KernelAcceleration`.
+- 2026-12-23: the emitted code and the cost were read last, on the committed sources (A5, A6). No change came of it.
