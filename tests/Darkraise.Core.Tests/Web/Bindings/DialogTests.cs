@@ -148,6 +148,27 @@ public sealed class DialogTests
         Assert.Equal(id, frame.HitTest(2, 598)!.Closest("dialog")!.Id);
     }
 
+    // The page may give a modal dialog a display and a position that make no box of their own: it is a block all the same.
+    [Theory]
+    [InlineData("table-column")]
+    [InlineData("table-column-group")]
+    [InlineData("table-row")]
+    [InlineData("table-cell")]
+    [InlineData("table-caption")]
+    [InlineData("contents")]
+    [InlineData("inline")]
+    [InlineData("inline-flex")]
+    [InlineData("inline-table")]
+    public void A_modal_dialog_of_any_display_is_drawn(string display)
+    {
+        using Scripted.Page page = Scripted.Open(
+            $"<style>#d {{ position: static; display: {display} }} #d::backdrop {{ display: {display} }}</style><dialog id=d>text</dialog>"
+        );
+        page.Eval("document.getElementById('d').showModal()");
+        Assert.NotNull(page.View.Update());
+        Assert.True(page.View.Layout!.BorderBox(WebInteraction.Element(page.View, "#d"))!.Value.Width > 0);
+    }
+
     [Fact]
     public void Only_a_modal_dialog_matches_modal()
     {

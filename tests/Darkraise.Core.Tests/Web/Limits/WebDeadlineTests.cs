@@ -177,6 +177,71 @@ public sealed class WebDeadlineTests
         Assert.Equal("next", page.Eval("log"));
     }
 
+    private const string Copier =
+        "var heard = 0, said = ''; addEventListener('keydown', () => heard++); const copy = () => navigator.clipboard.writeText('x').then(() => said = 'copied', e => said = e.name);";
+
+    // Input that came while the script waited is for the page it was made on, and counts from when it was made.
+    [Fact]
+    public void Input_held_for_a_page_is_not_the_next_ones()
+    {
+        using Scripted.Page page = Scripted.Open("", "addEventListener('click', () => alert('wait'));");
+        page.Host.AlertShown = _ =>
+        {
+            page.View.LoadHtml($"<script>{Copier}</script>", AppContext.BaseDirectory);
+            page.Host.RunUntilIdle();
+            page.View.DispatchKey(new WebKeyEvent("a"));
+            page.View.DispatchPointer(new WebPointerEvent(WebPointerAction.Down, 5, 5, WebPointerButton.Primary));
+        };
+        WebInteraction.Click(page.View, (5, 5));
+        page.Host.RunUntilIdle();
+        page.View.Update();
+        page.Eval("copy()");
+        page.View.Dom!.Engine.RunMicrotasks();
+        Assert.Equal("0 NotAllowedError", page.Eval("heard + ' ' + said"));
+    }
+
+    [Fact]
+    public void Held_input_activates_the_page_from_when_it_was_made()
+    {
+        using Scripted.Page page = Scripted.Open("", Copier + "addEventListener('click', () => alert('wait'));");
+        page.Host.AlertShown = _ =>
+        {
+            page.View.DispatchKey(new WebKeyEvent("a"));
+            page.Host.Advance(TimeSpan.FromSeconds(6));
+        };
+        WebInteraction.Click(page.View, (5, 5));
+        page.Host.RunUntilIdle();
+        page.Eval("copy()");
+        page.View.Dom!.Engine.RunMicrotasks();
+        Assert.Equal("1 NotAllowedError", page.Eval("heard + ' ' + said"));
+    }
+
+    // A host may keep a field while the page changes, as a select's open list does: the old page's scripts, whose tasks
+    // nothing would end any more, do not hear of it.
+    [Fact]
+    public void A_field_of_a_page_that_is_gone_tells_nobody()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<select id=s><option>a<option>b</select><input id=t>",
+            "var heard = 0; for (const t of ['input', 'change', 'focus']) addEventListener(t, () => heard++, true);"
+        );
+        ScriptEngine old = page.View.Dom!.Engine;
+        FormFieldState select = page.View.FieldOf(WebInteraction.Element(page.View, "#s"))!;
+        FormFieldState text = page.View.FieldOf(WebInteraction.Element(page.View, "#t"))!;
+        page.View.LoadHtml(
+            "<select id=s><option>a<option>b</select><script>var heard = 0; addEventListener('input', () => heard++, true);</script>",
+            AppContext.BaseDirectory
+        );
+        page.Host.RunUntilIdle();
+        page.View.Update();
+        page.View.SetSelectedIndex(select, 1);
+        page.View.SetFieldValue(text, "typed");
+        Assert.Equal("0", old.Evaluate("String(heard)").Value.ToString());
+        Assert.Equal("0", page.Eval("heard"));
+        Assert.Equal(0, select.SelectedIndex);
+        Assert.Equal("", text.Value);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -420,7 +420,7 @@ public sealed partial class WebPage : IDisposable
             if (ReferenceEquals(_loading, load))
                 Complete(load);
         }
-        if (load.SheetsRead && load.HeadersRead && load.ScriptsRead && !Hold(Now))
+        if (load.SheetsRead && load.HeadersRead && load.ScriptsRead && !HoldLoad(Now))
             Now();
     }
 

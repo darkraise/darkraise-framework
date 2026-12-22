@@ -264,7 +264,7 @@ internal sealed partial class DomBindings
             return false;
         for (HtmlNode? node = target; node is not null; node = node.ParentNode)
         {
-            if ((node.RuntimeData as DomNode)?.Listeners?.Of(type) is not null)
+            if (WrapperOf(node)?.Listeners?.Of(type) is not null)
                 return true;
             if (node is HtmlElement element && element.HasAttribute("on" + type) && !IsWindows(element, type))
                 return true;
@@ -428,7 +428,7 @@ internal sealed partial class DomBindings
         // A body's handlers of the window's events are the window's.
         if (element is not null && (IsWindows(element, e.Type) || !element.HasAttribute("on" + e.Type)))
             element = null;
-        EventListeners? listeners = (node.RuntimeData as DomNode)?.Listeners;
+        EventListeners? listeners = WrapperOf(node)?.Listeners;
         if (listeners is null && element is not null)
             listeners = ListenersOf(Wrap(node), create: true);
         if (listeners is not null)

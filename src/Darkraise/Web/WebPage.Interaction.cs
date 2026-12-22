@@ -446,7 +446,7 @@ public sealed partial class WebPage
     /// <summary>
     /// Sets a field's value as the user's edit (the host's field editor reports through it): the value is sanitized for
     /// its kind, a text field's caret goes to the end, and <c>input</c> fires when it changed; <c>change</c> fires when
-    /// the field loses focus or Enter commits it.
+    /// the field loses focus or Enter commits it. A field of a page no longer loaded is left alone.
     /// </summary>
     /// <param name="field">The field.</param>
     /// <param name="value">The new value; for a select, the value of the option to choose.</param>
@@ -461,8 +461,15 @@ public sealed partial class WebPage
             EditField(field, value);
     }
 
+    // Whether a field is the loaded document's: a host can hold one longer than its page lives, whose scripts nothing would
+    // keep to their time any more.
+    private bool IsCurrent(FormFieldState field) =>
+        _current is { } page && ReferenceEquals(field.Element.OwnerDocument, page.Document);
+
     private void EditField(FormFieldState field, string value)
     {
+        if (!IsCurrent(field))
+            return;
         switch (field.Kind)
         {
             case FormFieldKind.Select or FormFieldKind.ListBox:
@@ -511,7 +518,7 @@ public sealed partial class WebPage
     }
 
     /// <summary>Chooses a select's option, as choosing it in its popup does: <c>input</c> and <c>change</c> fire when it changed.</summary>
-    /// <param name="field">A select.</param>
+    /// <param name="field">A select of the loaded page; one of an earlier page is left alone.</param>
     /// <param name="index">The option's index among <see cref="FormFieldState.Options"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="field"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not an option's index.</exception>
@@ -528,7 +535,7 @@ public sealed partial class WebPage
 
     private void Choose(FormFieldState field, int index)
     {
-        if (index == field.SelectedIndex || index >= field.OptionElements.Count)
+        if (!IsCurrent(field) || index == field.SelectedIndex || index >= field.OptionElements.Count)
             return;
         field.SelectedIndex = index;
         field.Value = FormFieldState.OptionValue(field.OptionElements[index]);

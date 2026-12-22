@@ -61,7 +61,7 @@ public sealed partial class WebPage
 
     private void Activate()
     {
-        _activatedAt = _host.Now;
+        _activatedAt = _inputAt ?? _host.Now;
         _alertsShown = 0;
         _cancelSpent = false;
     }

@@ -302,6 +302,24 @@ public sealed class EventOrderTests
         Assert.Equal("click r2 true false true", page.Eval("take()"));
     }
 
+    // A click that comes from a label activates its control and no further label, so a chain of them, of any length, ends
+    // there.
+    [Fact]
+    public void A_label_clicks_its_control_and_no_further_label()
+    {
+        const int Length = 20_000;
+        string chain = string.Concat(
+            Enumerable.Range(1, Length).Select(i => $"<label for=o{i + 1}><output id=o{i}></output></label>")
+        );
+        using Scripted.Page page = Scripted.Open(
+            $"<label id=first for=o1>first</label><div hidden>{chain}<input type=checkbox id=o{Length + 1}></div>"
+                + "<label id=near for=o>near</label><label for=c><output id=o>o</output></label><input type=checkbox id=c>"
+        );
+        WebInteraction.Click(page.View, "#first");
+        WebInteraction.Click(page.View, "#near");
+        Assert.False(page.View.FieldOf(WebInteraction.Element(page.View, "#c"))!.IsChecked);
+    }
+
     // sprite-compare's drag: the element that captured the pointer hears it wherever it goes, until the button is up.
     [Fact]
     public void A_captured_pointer_stays_with_its_element()

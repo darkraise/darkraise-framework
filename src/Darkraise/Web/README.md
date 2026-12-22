@@ -170,7 +170,8 @@ No script holds the page (D10):
   scrolling and selection go on without them. Both are reported.
 - While a script runs, input the host dispatches and a load that finishes wait for its end, and `Update()` gives null: a
   host whose message box runs a message loop, or that calls the page from `NavigationRequested`, cannot get into a running
-  script. The time in the message box is not the script's. A page unloaded or disposed meanwhile is gone at once for its
+  script. Input waits for the page it was made on, and counts as the user's action from when it was made. The time in the
+  message box is not the script's. A page unloaded or disposed meanwhile is gone at once for its
   script, and closed when the script ends.
 - An exception that is no script's, a fault of this library or of a host's callback, stops the page's scripts and is
   reported as `InternalError: …`, with the exception's full text on the scripts' console, instead of reaching the host.

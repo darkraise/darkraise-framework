@@ -143,9 +143,17 @@ internal sealed class BoxTreeBuilder(StyleEngine styles, IReadOnlyList<HtmlEleme
         if (backdrop.Keyword(BoxStyles.Display) != "none")
             _top.Add(new LayoutBox(BoxKind.Block, backdrop, null) { IsOutOfFlow = true, HitElement = element });
         var holder = new LayoutBox(BoxKind.Block, style, null);
-        string display = style.Keyword(BoxStyles.Display);
-        AddBox(element, style, display == "contents" ? "block" : display, holder, [], depth);
-        LayoutBox box = holder.Children[0];
+        // Blockified (CSS Display 3 §2.7), whatever position the page gives it: a column or a contents has no box of its own.
+        string display = style.Keyword(BoxStyles.Display) switch
+        {
+            "flex" or "inline-flex" => "flex",
+            "grid" or "inline-grid" => "grid",
+            "table" or "inline-table" => "table",
+            _ => "block",
+        };
+        AddBox(element, style, display, holder, [], depth);
+        if (holder.Children is not [var box])
+            return;
         box.IsOutOfFlow = true;
         _top.Add(box);
     }

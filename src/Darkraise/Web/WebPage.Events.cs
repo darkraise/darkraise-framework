@@ -14,7 +14,13 @@ public sealed partial class WebPage
     // The engine of the document loaded last: a load completes between tasks, so no other can be running.
     private ScriptEngine? _engine;
 
-    private readonly LinkedList<(Action Run, bool IsMove)> _held = new();
+    // What waits for the running script to end: input, with the page it was made on and when, and (no page) a finished load.
+    private readonly record struct Held(Load? Page, Action Run, bool IsMove, TimeSpan At);
+
+    private readonly LinkedList<Held> _held = new();
+
+    // When the held input that runs now was made.
+    private TimeSpan? _inputAt;
 
     // The pointer's last place in the view, the element told of it, the buttons down, and the element that captured it.
     private (float X, float Y)? _pointer;
@@ -27,7 +33,6 @@ public sealed partial class WebPage
     // A key whose keydown a script cancelled types no text.
     private bool _textBlocked;
 
-    private readonly HashSet<HtmlElement> _labels = new(ReferenceEqualityComparer.Instance);
     private HtmlElement? _submitting;
 
     // The offsets the last scroll events told of.
@@ -45,19 +50,44 @@ public sealed partial class WebPage
             RunHeld();
             return false;
         }
+        // Input on a page that is gone by now is nobody's.
+        if (_current is not { } page)
+            return true;
+        var held = new Held(page, action, isMove, _host.Now);
         if (isMove && _held.Last is { Value.IsMove: true } last)
-            last.Value = (action, true);
+            last.Value = held;
         else
-            _held.AddLast((action, isMove));
+            _held.AddLast(held);
         return true;
     }
 
+    private bool HoldLoad(Action complete)
+    {
+        if (IsBusy)
+            _held.AddLast(new Held(null, complete, IsMove: false, TimeSpan.Zero));
+        else
+            RunHeld();
+        return _held.Count > 0;
+    }
+
+    // Input whose page was replaced or taken away while it waited is dropped: the next page is not what the user acted on.
     private void RunHeld()
     {
         while (!_disposed && !IsBusy && Environment.CurrentManagedThreadId == _ownerThread && _held.First is { } next)
         {
             _held.RemoveFirst();
-            next.Value.Run();
+            (Load? page, Action run, _, TimeSpan at) = next.Value;
+            if (page is not null && !IsLive(page))
+                continue;
+            _inputAt = page is null ? null : at;
+            try
+            {
+                run();
+            }
+            finally
+            {
+                _inputAt = null;
+            }
         }
     }
 
@@ -222,9 +252,14 @@ public sealed partial class WebPage
 
     // Clicks.
 
-    // Where a click comes from: the pointer event it follows (none for a key or a script), whether a script made it, and
-    // whether a link opens in a new window.
-    private readonly record struct ClickSource(WebPointerEvent? Pointer, bool ByScript = false, bool NewWindow = false);
+    // Where a click comes from: the pointer event it follows (none for a key or a script), whether a script made it, whether
+    // a link opens in a new window, and whether a label passed it on.
+    private readonly record struct ClickSource(
+        WebPointerEvent? Pointer,
+        bool ByScript = false,
+        bool NewWindow = false,
+        bool ViaLabel = false
+    );
 
     // What a click is about to activate, with the checkedness it changed beforehand.
     private sealed class ClickActivation(HtmlElement element)
@@ -259,7 +294,7 @@ public sealed partial class WebPage
     // cancels the event; whatever else the nearest element that can be activated does follows the event (DOM §2.9).
     private bool Click(Load page, HtmlElement target, Func<bool> dispatch, ClickSource source, bool activates = true)
     {
-        ClickActivation? activation = activates ? BeforeClick(target) : null;
+        ClickActivation? activation = activates ? BeforeClick(target, source.ViaLabel) : null;
         bool goes = dispatch();
         if (activation is null || !IsLive(page))
             return goes;
@@ -270,7 +305,8 @@ public sealed partial class WebPage
         return goes;
     }
 
-    private ClickActivation? BeforeClick(HtmlElement target)
+    // A click a label passed on goes to no further label: a page can chain any number of them.
+    private ClickActivation? BeforeClick(HtmlElement target, bool viaLabel)
     {
         for (HtmlElement? e = target; e is not null; e = e.ParentElement)
         {
@@ -295,7 +331,9 @@ public sealed partial class WebPage
                 }
                 return activation;
             }
-            if (IsSummary(e) || e.LocalName == "label" || IsButton(e))
+            if (e.LocalName == "label")
+                return viaLabel ? null : new ClickActivation(e);
+            if (IsSummary(e) || IsButton(e))
                 return new ClickActivation(e);
         }
         return null;
@@ -357,20 +395,12 @@ public sealed partial class WebPage
         HtmlElement? control = label.GetAttributeValue("for") is { } id
             ? page.Document.GetElementById(id)
             : label.DescendantElements().FirstOrDefault(IsLabelable);
-        // A control inside another label, whose control is inside this one, would click without end.
-        if (control is null || !IsLabelable(control) || !_labels.Add(label))
+        if (control is null || !IsLabelable(control))
             return;
-        try
-        {
-            if (IsFocusable(control))
-                Focus(control, visible: false, byKey: false);
-            if (IsLive(page) && !IsDisabledControl(control))
-                Click(page, control, source);
-        }
-        finally
-        {
-            _labels.Remove(label);
-        }
+        if (IsFocusable(control))
+            Focus(control, visible: false, byKey: false);
+        if (IsLive(page) && !IsDisabledControl(control))
+            Click(page, control, source with { ViaLabel = true });
     }
 
     // Forms.

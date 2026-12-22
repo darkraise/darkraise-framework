@@ -141,12 +141,16 @@ internal sealed partial class DomBindings
     {
         if (node is null)
             return JsValue.Null;
-        if (node.RuntimeData is DomNode existing)
+        if (WrapperOf(node) is { } existing)
             return existing.AsValue();
         var wrapper = new DomNode(PrototypeOf(node), node, this);
         node.RuntimeData = wrapper;
         return wrapper.AsValue();
     }
+
+    // A node's wrapper if it is this document's: another's scripts run on an engine whose task has not begun.
+    private DomNode? WrapperOf(HtmlNode node) =>
+        node.RuntimeData is DomNode wrapper && ReferenceEquals(wrapper.Dom, this) ? wrapper : null;
 
     private JsObject PrototypeOf(HtmlNode node) =>
         node switch
