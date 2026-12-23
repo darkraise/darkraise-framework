@@ -67,7 +67,7 @@ public sealed class ClipboardOwnerTests : IDisposable
         return 0;
     }
 
-    static nint Block(byte[] data)
+    internal static nint Block(byte[] data)
     {
         var block = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)data.Length);
         Marshal.Copy(data, 0, NativeMethods.GlobalLock(block), data.Length);
@@ -124,6 +124,7 @@ public sealed class ClipboardOwnerTests : IDisposable
     // one that another thread is reading, and that crash cannot be caught. So it has to go before anybody else gets in.
     [Theory]
     [InlineData("text")]
+    [InlineData("text of a control")]
     [InlineData("text and data")]
     [InlineData("html")]
     [InlineData("files")]
@@ -176,10 +177,11 @@ public sealed class ClipboardOwnerTests : IDisposable
             Assert.NotNull(value);
         });
 
-    static bool Write(string kind) =>
+    bool Write(string kind) =>
         kind switch
         {
             "text" or "text for a control" => Clipboard.TrySetText("mine"),
+            "text of a control" => CodeClipboard.SetText("mine", _owner.Handle),
             "text and data" => Clipboard.SetTextAndData("mine", PrivateFormat, [1, 2]),
             "html" => Clipboard.SetHtml("<p>mine</p>"),
             "files" => Clipboard.SetFiles(@"C:\temp\mine.txt"),

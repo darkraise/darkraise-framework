@@ -12,7 +12,7 @@ namespace Darkraise.Win32UI.Tests;
 public sealed class TextareaImeCollectionDefinition;
 
 // Textarea computes its caret from a live EDIT, so these give it one: a multi-line EDIT under a message-only window
-// (no visible window and no message pump needed, as CodeClipboardTests does for the clipboard), driven synchronously.
+// (no visible window and no message pump needed), driven synchronously.
 [Collection("TextareaIme")]
 public sealed class TextareaImeTests
 {

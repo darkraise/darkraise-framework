@@ -1,6 +1,6 @@
+using System.Text;
 using Darkraise.Win32UI.Automation;
 using Darkraise.Win32UI.Automation.Input;
-using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Tests.Automation.Windows;
 
@@ -47,18 +47,27 @@ public sealed class ClipboardCopyTests : IDisposable
             _writer.Start();
         };
 
-    void AfterTheKeysTheApplicationWrites(string text, int milliseconds) =>
-        AfterTheKeys(milliseconds, () => CodeClipboard.SetText(text, _application.Handle));
-
     string CopyOf(string text, int milliseconds = 0)
     {
-        AfterTheKeysTheApplicationWrites(text, milliseconds);
+        AfterTheKeys(milliseconds, () => TheApplicationWrites(text));
         return Clipboard.Copy();
     }
 
     /// <summary>Opens the clipboard on this thread, which must close it, and keeps every other user out.</summary>
-    void TheApplicationOpensTheClipboard() =>
-        Assert.True(SpinWait.SpinUntil(() => NativeMethods.OpenClipboard(_application.Handle), TimeSpan.FromSeconds(5)));
+    bool TheApplicationOpensTheClipboard() =>
+        SpinWait.SpinUntil(() => NativeMethods.OpenClipboard(_application.Handle), TimeSpan.FromSeconds(5));
+
+    void TheApplicationWrites(string text)
+    {
+        if (!TheApplicationOpensTheClipboard())
+            return;
+        NativeMethods.EmptyClipboard();
+        NativeMethods.SetClipboardData(
+            NativeConstants.CF_UNICODETEXT,
+            ClipboardOwnerTests.Block(Encoding.Unicode.GetBytes(text + '\0'))
+        );
+        NativeMethods.CloseClipboard();
+    }
 
     /// <summary>Waits for the restore of a copy or paste that has just ended.</summary>
     internal static void AssertComesBack(string text)
@@ -92,7 +101,7 @@ public sealed class ClipboardCopyTests : IDisposable
             {
                 Clipboard.Clear();
                 Thread.Sleep(100);
-                CodeClipboard.SetText("copied", _application.Handle);
+                TheApplicationWrites("copied");
             }
         );
 
@@ -149,7 +158,7 @@ public sealed class ClipboardCopyTests : IDisposable
     public void ACopyWhileAnotherProgramHoldsTheClipboard_NeitherAnswersNorWipesTheOldText(bool restore)
     {
         AutomationSettings.Keyboard.RestoreClipboard = restore;
-        TheApplicationOpensTheClipboard();
+        Assert.True(TheApplicationOpensTheClipboard());
         _onKeys = () => NativeMethods.CloseClipboard();
 
         Assert.Equal("", Clipboard.Copy());
@@ -163,7 +172,7 @@ public sealed class ClipboardCopyTests : IDisposable
     {
         Assert.Equal("cell 1", CopyOf("cell 1"));
         _sink.Events.Clear();
-        TheApplicationOpensTheClipboard();
+        Assert.True(TheApplicationOpensTheClipboard());
         try
         {
             Clipboard.Paste("typed");

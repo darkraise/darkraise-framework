@@ -56,7 +56,7 @@
       "pinvoke": 1
     },
     "Controls/CodeHighlighting/CodeClipboard.cs": {
-      "pinvoke": 10
+      "pinvoke": 1
     },
     "Controls/ComboBox.cs": {
       "constant": 1

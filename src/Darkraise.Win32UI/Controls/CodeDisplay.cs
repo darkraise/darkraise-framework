@@ -224,7 +224,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 
     // Clipboard access, indirected so editing tests can substitute an in-memory clipboard. ClipboardSet
     // returns whether the write reached the clipboard, so callers can surface a failure instead of
-    // silently swallowing it; its default is wired in the constructor because it needs the owner HWND.
+    // silently swallowing it; its default is wired in the constructor because it needs the control's window.
     internal Func<string?> ClipboardGet { get; set; } = () => CodeClipboard.GetText();
 
     // Separate from ClipboardGet because availability is asked far more often than text is read, and a
@@ -360,13 +360,9 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         _document.Changed += OnDocumentChanged;
         _vScroller.Moved = OnScrollerMoved;
         _hScroller.Moved = OnScrollerMoved;
-        ClipboardSet = text => CodeClipboard.SetText(text, ClipboardOwnerHandle());
+        ClipboardSet = text => CodeClipboard.SetText(text, (OwnerWindow ?? FindOwnerWindow())?.Handle ?? Handle);
         KeyboardLayout = () => NativeMethods.GetKeyboardLayout(0);
     }
-
-    // A clipboard write needs a real, thread-owned HWND as owner (a NULL owner makes SetClipboardData
-    // fail). Prefer the top-level window's handle; fall back to this control's own handle.
-    private IntPtr ClipboardOwnerHandle() => (OwnerWindow ?? FindOwnerWindow())?.Handle ?? Handle;
 
     // ── Public API ──
 
