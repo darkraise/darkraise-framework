@@ -69,6 +69,11 @@ the scope list, whose items these are:
 - Not carried from the register: row 25 (closed), rows 29 and 30 (settled by ruling), row 27 (the full core suite
   runs on CI by today's rules, not on this host), and row 28's mutation check (dforge 6 has none; A2 to A8 are themselves tests that
   must report a planted fault).
+- A known host that shows another key is refused without a question, unless the application asks to be asked
+  (`KnownHostsVerifier.AsksAboutChangedKeys`, false by default) — the owner, 2026-12-23. It changes the spec's §4.3, which has the
+  application asked about a changed key as about an unknown one. Part 11 builds it and amends the spec.
+- The host key verifier is a required argument of `SshConnectionOptions` — the owner, 2026-12-23. It changes the spec's §4.3, where a
+  connect without one throws `InvalidOperationException`. Part 11 builds it and amends the spec.
 
 ## Not doing
 

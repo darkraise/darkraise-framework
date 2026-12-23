@@ -15,9 +15,9 @@ touch, and gate 4 waits for fuzz campaigns that have not run.
 - **Open for the owner:** a server that asks for nothing shows as the method `none` with no attempts. A server that accepts a key without asking for a
   signature, or keyboard-interactive without a question, is not reported as such; the documentation of `SshConnectionInfo.AuthenticationMethod` says so,
   the README only that no method proves the server has checked who the user is.
-- **Open for the owner**, from the later reading of the public API; both change the approved spec: shall a known host that shows another key be refused
-  without a question unless the application asks to be asked (recommended: yes), and shall the host key verifier be a required argument of
-  `SshConnectionOptions` (recommended: yes)?
+- **Decided by the owner on 2026-12-23**, after this branch was built; both change the approved spec and are built in part 11, not here: a known host that
+  shows another key is refused without a question unless the application asks to be asked, and the host key verifier becomes a required argument of
+  `SshConnectionOptions`. On this branch the callback is still asked about a changed key, and a missing verifier is still found at the connect.
 
 ## Asked items
 
