@@ -194,6 +194,7 @@ public sealed class KnownHostsFileTests : IDisposable
             ($"@revoked #a,{Host} {Old}", 22, HostKeyStatus.Revoked),
             ($"{Host} {Old}\n@revoked #a,{Host} {Old}", 22, HostKeyStatus.Revoked),
             ($"#@revoked {Host} {Old}", 22, HostKeyStatus.Unknown),
+            ($"#a,{Host} {Old}", 22, HostKeyStatus.Unknown),
             // It is about its hosts and its key alone.
             ($"{Host} {Old}\n@revoked {Host} {New}", 22, HostKeyStatus.Trusted),
             ($"{Host} {Old}\n@revoked other.example.org {Old}", 22, HostKeyStatus.Trusted),

@@ -353,6 +353,33 @@ public sealed class KnownHostsFileWriteTests : IDisposable
         Assert.Equal(["known_hosts"], _folder.Names);
     }
 
+    // What is over a limit stays so, and is not tried again: no time passes on this clock.
+    [Fact(Timeout = 30_000)]
+    public async Task A_file_that_grows_past_its_limit_during_an_edit_is_left_alone()
+    {
+        _folder.Write("# mine\n");
+        var limits = new RemoteLimits { MaxKnownHostsFileLength = 100 };
+        var file = new KnownHostsFile(_folder.FilePath, limits) { Time = new ManualClock() };
+        string grown = new('#', 101);
+
+        RemoteException error = await Assert.ThrowsAsync<RemoteException>(() =>
+            KnownHostsFileStorage.UpdateAsync(
+                file,
+                (_, output) =>
+                {
+                    _folder.Write(grown);
+                    output.WriteBytes("# ours\n"u8);
+                    return 0;
+                },
+                Token
+            )
+        );
+
+        Assert.StartsWith("MaxKnownHostsFileLength is 100;", error.Message, StringComparison.Ordinal);
+        Assert.Equal(grown, _folder.Read());
+        Assert.Equal(["known_hosts"], _folder.Names);
+    }
+
     // Whoever links the file to such a device wants nothing to be remembered. A rename would put a plain file in the place of
     // the device, for every program of the machine.
     [Theory(Timeout = 30_000)]
@@ -527,6 +554,41 @@ public sealed class KnownHostsFileWriteTests : IDisposable
 
         await AdvanceUntilDoneAsync(adding, clock);
         Assert.Equal($"{content}{line}{Host} {New}\n", _folder.Read());
+        Assert.Equal(["known_hosts"], _folder.Names);
+    }
+
+    // A program that shares the file with nobody comes after the edit has read it.
+    [Fact(Timeout = 30_000)]
+    public async Task A_program_that_takes_the_file_for_itself_during_an_edit_is_waited_for_on_windows()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses to rename over an open file.");
+        var clock = new ManualClock();
+        _folder.Write("# mine\n");
+        var file = new KnownHostsFile(_folder.FilePath) { Time = clock };
+        FileStream? alone = null;
+        Task<int> editing;
+        try
+        {
+            editing = KnownHostsFileStorage.UpdateAsync(
+                file,
+                (content, output) =>
+                {
+                    alone ??= new FileStream(_folder.FilePath, FileMode.Open, FileAccess.Read, FileShare.None);
+                    output.WriteBytes(content.Span);
+                    output.WriteBytes("# ours\n"u8);
+                    return 0;
+                },
+                Token
+            );
+            await clock.AdvanceWhenArmedAsync(TimeSpan.Zero);
+        }
+        finally
+        {
+            alone?.Dispose();
+        }
+
+        await AdvanceUntilDoneAsync(editing, clock);
+        Assert.Equal("# mine\n# ours\n", _folder.Read());
         Assert.Equal(["known_hosts"], _folder.Names);
     }
 

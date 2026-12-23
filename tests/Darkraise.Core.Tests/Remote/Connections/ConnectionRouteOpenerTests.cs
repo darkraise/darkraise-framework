@@ -220,6 +220,40 @@ public sealed class ConnectionRouteOpenerTests
         await closed.Task.WaitAsync(Token);
     }
 
+    // It may be there because the time is up, from a route that ends its own work on its token and gives what it has. It is
+    // closed, and not on the way out of the connect, because closing may take its time.
+    [Fact(Timeout = 30_000)]
+    public async Task A_stream_that_its_routes_token_brings_is_closed_apart_from_the_connect()
+    {
+        using RemoteDeadline deadline = Start();
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Whoever waits for this one goes on inside SetResult.
+        var opened = new TaskCompletionSource<Stream>();
+        using var isGiven = new ThreadLocal<bool>();
+        var route = new RecordingRoute(
+            (_, _) =>
+            {
+                asked.SetResult();
+                return opened.Task;
+            }
+        );
+        Task<Stream> opening = ConnectionRouteOpener.OpenAsync(route, new ConnectionRequest(Target), deadline);
+        await asked.Task.WaitAsync(Token);
+        // The last registration runs first, so the stream is there before the opener hears of the time.
+        using CancellationTokenRegistration registration = deadline.Token.Register(() =>
+        {
+            isGiven.Value = true;
+            opened.SetResult(new ClosingStream(() => closed.SetResult(isGiven.Value)));
+            isGiven.Value = false;
+        });
+
+        _clock.Advance(Limit);
+
+        await Assert.ThrowsAsync<RemoteTimeoutException>(() => opening.WaitAsync(Token));
+        Assert.False(await closed.Task.WaitAsync(Token));
+    }
+
     // Such as what its socket throws once it is closed, or, from a route of this module, the timeout itself. The caller gets one
     // timeout, and not one inside another.
     [Theory(Timeout = 30_000)]
