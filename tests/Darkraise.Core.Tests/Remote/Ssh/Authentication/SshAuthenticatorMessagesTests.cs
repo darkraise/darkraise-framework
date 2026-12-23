@@ -127,6 +127,31 @@ public sealed class SshAuthenticatorMessagesTests
         Assert.Equal(Peer, error.Endpoint);
     }
 
+    // The application may dispose of a password on another thread while the login writes it, and a request with zeros in its
+    // place must not go to the server. Here it happens where the buffer grows, between the look at the secret and its copy.
+    [Fact]
+    public void A_secret_that_is_cleared_while_it_is_written_is_not_sent()
+    {
+        var secret = new RemoteSecret(new byte[300]);
+        using var message = new WireBuffer(16);
+        int requests = 0;
+        RemoteBuffers.RequestedForTests = _ =>
+        {
+            requests++;
+            secret.Dispose();
+        };
+        try
+        {
+            Assert.Throws<ObjectDisposedException>(() => SshAuthenticatorMessages.WriteSecret(message, secret));
+        }
+        finally
+        {
+            RemoteBuffers.RequestedForTests = null;
+        }
+
+        Assert.Equal(1, requests);
+    }
+
     private static bool IsRefused(Func<byte[], string> read, byte[] payload)
     {
         try

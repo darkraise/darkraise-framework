@@ -96,6 +96,42 @@ public sealed class SshAuthenticatorTests
         Assert.Equal(["none", "password p", "password p", "password p", "interactive"], login.Heard);
     }
 
+    // A user who logs in with the third key wants to know why the first two were not good enough, so a success tells its
+    // attempts as a failure does.
+    [Fact(Timeout = Limit)]
+    public async Task A_login_that_succeeds_says_what_was_tried()
+    {
+        await using var login = new ScriptedLogin();
+
+        string method = await login.RunAsync(
+            [new SshPublicKeyAuthentication(LoginKeys.SmallRsa, LoginKeys.Ed25519, LoginKeys.P256)],
+            message =>
+                message.ToString() switch
+                {
+                    "query p256 ecdsa-sha2-nistp256" => [PublicKeyOk(message)],
+                    "sign p256 ecdsa-sha2-nistp256" => [Success],
+                    _ => [Failure("publickey")],
+                }
+        );
+
+        Assert.Equal("publickey", method);
+        Assert.Equal(
+            ["publickey rsa1024 NotTried", "publickey ed25519 Refused", "publickey p256 Accepted"],
+            Describe(login.Attempts!)
+        );
+        Assert.Contains("policy", login.Attempts![0].WhyNotTried, StringComparison.Ordinal);
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task A_login_that_needs_no_method_has_no_attempts()
+    {
+        await using var login = new ScriptedLogin();
+
+        await login.RunAsync([new LoginApplication().Password("p")], _ => [Success]);
+
+        Assert.Empty(login.Attempts!);
+    }
+
     // sshd with `AuthenticationMethods publickey,keyboard-interactive` names only the first of the two at first. A walk that
     // went on from the key would never come back to the method in front of it.
     [Fact(Timeout = Limit)]
@@ -433,7 +469,7 @@ public sealed class SshAuthenticatorTests
         [
             ("password", "refused"),
             ("password", "accepted"),
-            ("publickey", "not tried"),
+            ("publickey", "no verdict"),
             ("publickey", "accepted"),
             ("keyboard-interactive", "accepted"),
         ];
@@ -454,6 +490,8 @@ public sealed class SshAuthenticatorTests
         Assert.All(lines, line => Assert.DoesNotContain("secret", line, StringComparison.Ordinal));
     }
 
-    private static IEnumerable<string> Describe(SshAuthenticationException error) =>
-        error.Attempts.Select(attempt => $"{attempt.Method} {LoginKeys.NameOf(attempt.KeyFingerprint)} {attempt.Outcome}");
+    private static IEnumerable<string> Describe(SshAuthenticationException error) => Describe(error.Attempts);
+
+    private static IEnumerable<string> Describe(IReadOnlyList<SshAuthenticationAttempt> attempts) =>
+        attempts.Select(attempt => $"{attempt.Method} {LoginKeys.NameOf(attempt.KeyFingerprint)} {attempt.Outcome}");
 }

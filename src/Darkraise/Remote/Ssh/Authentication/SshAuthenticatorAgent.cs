@@ -14,6 +14,10 @@ internal sealed class SshAuthenticatorAgent(
     IReadOnlyList<SshPublicKey>? onlyKeys
 ) : SshAuthenticatorKeys(walk, name)
 {
+    // The keys of the agent's first list in this login. One that it lists only later is not offered: an agent that always has a
+    // new one and a server that accepts each and wants more would keep the login going for ever.
+    private HashSet<SshPublicKey>? _listed;
+
     public override async Task<SshAuthenticationOutcome> TakeTurnAsync()
     {
         (SshAgentClient? client, IReadOnlyList<SshAgentIdentity> identities, string? fault) = await ListInTimeAsync()
@@ -35,7 +39,13 @@ internal sealed class SshAuthenticatorAgent(
 
     private async Task<SshAuthenticationOutcome> OfferAllAsync(SshAgentClient client, IReadOnlyList<SshAgentIdentity> identities)
     {
-        SshAgentIdentity[] wanted = [.. identities.Where(identity => onlyKeys is null || onlyKeys.Contains(identity.Key))];
+        _listed ??= [.. identities.Select(identity => identity.Key)];
+        SshAgentIdentity[] wanted =
+        [
+            .. identities.Where(identity =>
+                _listed.Contains(identity.Key) && (onlyKeys is null || onlyKeys.Contains(identity.Key))
+            ),
+        ];
         if (!Array.Exists(wanted, identity => AlgorithmsFor(identity.Key).Length > 0))
         {
             return NotTried("The SSH agent holds no key that may be used.");

@@ -8,8 +8,8 @@ public enum SshAuthenticationOutcome
 {
     /// <summary>
     /// The server has not judged it. The key could not be read, may not be used or was not signed with; no agent answered; a
-    /// callback gave nothing; or the server did not accept the method when its turn came.
-    /// <see cref="SshAuthenticationAttempt.WhyNotTried"/> says which.
+    /// callback gave nothing; the password has expired and no new one took its place; or the server did not accept the method
+    /// when its turn came. <see cref="SshAuthenticationAttempt.WhyNotTried"/> says which.
     /// </summary>
     NotTried,
 

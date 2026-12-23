@@ -98,7 +98,7 @@ public sealed class SshConnectionOptions
     public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// How long each answer of the server may take while the user is logged in. The default is 120 seconds, because a server may
+    /// How long the server may take for each of its answers during the login. The default is 120 seconds, because a server may
     /// hold an answer until the user has approved the login on another device.
     /// </summary>
     public TimeSpan AuthenticationTimeout { get; set; } = TimeSpan.FromSeconds(120);
@@ -124,13 +124,15 @@ public sealed class SshConnectionOptions
 
     /// <summary>
     /// How long the open connection may be silent before the server is asked whether it is still there. The default is 30
-    /// seconds; <see cref="TimeSpan.Zero"/> turns the questions off.
+    /// seconds; <see cref="TimeSpan.Zero"/> turns the questions off. Without them a call that waits for a host that is gone ends
+    /// only when its token is cancelled.
     /// </summary>
     public TimeSpan KeepAliveInterval { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// How many of these questions in a row may stay unanswered. The last of them ends the connection with a
-    /// <see cref="RemoteTimeoutException"/>. The default is 3, and the least is 1.
+    /// <see cref="RemoteTimeoutException"/>. The default is 3, and the least is 1. With the defaults a host that is gone is
+    /// noticed after two minutes: one interval of silence and one for each question.
     /// </summary>
     public int KeepAliveMaxUnanswered { get; set; } = 3;
 
@@ -152,8 +154,9 @@ public sealed class SshConnectionOptions
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This is untrusted text as it came: <see cref="RemoteText.Escape(string, int, bool)"/>, which can keep the line breaks,
-    /// makes it fit to be shown in a terminal.
+    /// This is untrusted text as it came. <c>RemoteText.Escape(text, int.MaxValue, keepLineBreaks: true)</c> makes it fit to be
+    /// shown in a terminal, line breaks and all. By default <see cref="RemoteText.Escape(string, int, bool)"/> keeps 256
+    /// characters, which is less than most banners have; <see cref="RemoteLimits.MaxBannerLength"/> bounds them already.
     /// </para>
     /// <para>
     /// The callback runs on the flow of the connect, before the question that follows the text and on whatever thread that is,

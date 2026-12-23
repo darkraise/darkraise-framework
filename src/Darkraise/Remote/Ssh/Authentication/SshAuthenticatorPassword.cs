@@ -14,6 +14,8 @@ internal sealed class SshAuthenticatorPassword(
     int maxAttempts
 ) : SshAuthenticatorMethod(walk, name)
 {
+    private const string NoNewPassword = "The password has expired, and no new one was given.";
+
     // How often each callback was asked, in the whole login: a server that is never content comes to an end by it.
     private int _asked;
     private int _askedToChange;
@@ -71,19 +73,26 @@ internal sealed class SshAuthenticatorPassword(
             outcome = await ChangeAsync(password).ConfigureAwait(false);
         }
 
-        return Walk.Record(Name, null, outcome.Value);
+        return outcome is SshAuthenticationOutcome.NotTried ? outcome.Value : Walk.Record(Name, null, outcome.Value);
     }
 
     // The server takes the password only in exchange for a new one. Returns what it makes of the new one, null when that is not
-    // good enough for it. Without a new one the password counts as refused, and the next request ends the server's question.
+    // good enough for it. Without a new one the server has neither accepted nor refused the password, and asking the user for
+    // the same one again would lead here again: the attempt is noted as not tried, and the next request ends the server's
+    // question.
     private async Task<SshAuthenticationOutcome?> ChangeAsync(RemoteSecret password)
     {
         string prompt = Authenticator.Read(
             static (answer, _, endpoint) => SshAuthenticatorMessages.ReadPasswordChange(answer.Span, endpoint)
         );
-        if (change is not { } callback || _askedToChange >= maxAttempts)
+        if (change is not { } callback)
         {
-            return SshAuthenticationOutcome.Refused;
+            return NotTried(NoNewPassword);
+        }
+
+        if (_askedToChange >= maxAttempts)
+        {
+            return NotTried("The password has expired, and the server took no new one.");
         }
 
         var question = new SshPasswordChangeRequest(Walk.Link.Endpoint, Walk.Options.UserName, ++_askedToChange, prompt);
@@ -95,7 +104,7 @@ internal sealed class SshAuthenticatorPassword(
         {
             if (changed is null)
             {
-                return SshAuthenticationOutcome.Refused;
+                return NotTried(NoNewPassword);
             }
 
             WireBuffer request = Walk.NewRequest(Name);

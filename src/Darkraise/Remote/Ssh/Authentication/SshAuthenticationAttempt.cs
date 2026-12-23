@@ -37,8 +37,8 @@ public sealed record SshAuthenticationAttempt(string Method, string? KeyFingerpr
 
     /// <summary>
     /// Why the server has not judged it, in a sentence that can be shown to the user: which key file did not open, that no agent
-    /// answered, that the server does not accept the method. What it quotes of a file or an agent is escaped. Null unless
-    /// <see cref="Outcome"/> is <see cref="SshAuthenticationOutcome.NotTried"/>.
+    /// answered, that the server does not accept the method, that the password has expired. What it quotes of a file or an agent
+    /// is escaped. Null for an attempt that the server has judged.
     /// </summary>
     public string? WhyNotTried { get; init; }
 

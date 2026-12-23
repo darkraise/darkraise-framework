@@ -6,7 +6,8 @@ namespace Darkraise.Remote.Ssh.Authentication;
 /// <remarks>
 /// The password goes to the server as it is, under the connection's encryption. So it is only as safe as the host key check
 /// that comes before the login, and a server that asks for one-time codes as well wants
-/// <see cref="SshKeyboardInteractiveAuthentication"/> instead.
+/// <see cref="SshKeyboardInteractiveAuthentication"/> instead. Some servers take the same password only through that method, so
+/// a program that asks a person for it gives both.
 /// </remarks>
 [Experimental("DRREMOTE001")]
 public sealed class SshPasswordAuthentication : SshAuthenticationMethod
@@ -16,8 +17,8 @@ public sealed class SshPasswordAuthentication : SshAuthenticationMethod
 
     /// <summary>Logs in with a password that is known.</summary>
     /// <param name="password">
-    /// The password. It stays the caller's, who keeps it until the connect has ended, and is offered once: a server that
-    /// refuses it is not asked again.
+    /// The password. It stays the caller's, who keeps it until the connect has ended, and is offered once, and once more when the
+    /// server has accepted another method in between and wants more.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="password"/> is null.</exception>
     public SshPasswordAuthentication(RemoteSecret password)
@@ -29,9 +30,10 @@ public sealed class SshPasswordAuthentication : SshAuthenticationMethod
     /// <summary>Logs in with a password that is asked for when the server wants one.</summary>
     /// <param name="password">
     /// <para>
-    /// Gives the password, or null to give up. It is asked again after a refusal, up to <see cref="MaxAttempts"/> times in one
-    /// login, so a callback that has only a stored password returns null when <see cref="SshPasswordRequest.Attempt"/> is above
-    /// 1. The secret it returns becomes the module's, which disposes of it.
+    /// Gives the password, or null to give this method up; the login goes on with the next one. It is asked again after a
+    /// refusal, up to <see cref="MaxAttempts"/> times in one login, so a callback that has only a stored password returns null
+    /// when <see cref="SshPasswordRequest.Attempt"/> is above 1. The secret it returns becomes the module's, which disposes of
+    /// it.
     /// </para>
     /// <para>
     /// It runs on the flow of the connect, on whatever thread that is, and <see cref="SshAuthenticationMethod"/> says what else
@@ -65,7 +67,8 @@ public sealed class SshPasswordAuthentication : SshAuthenticationMethod
 
     /// <summary>
     /// Gives a new password when the server says that the old one has expired, or null to give up. Null, returned or in place
-    /// of the callback, counts as a refusal of the password.
+    /// of the callback, ends the turn of this method: the server has neither accepted nor refused the password, nobody is asked
+    /// for it again, and the attempt counts as <see cref="SshAuthenticationOutcome.NotTried"/> with the reason.
     /// </summary>
     /// <remarks>
     /// The module sends the password it has just used as the old one. When the server finds the new one not good enough, the

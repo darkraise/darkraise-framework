@@ -79,7 +79,7 @@ public sealed class SshInteractiveRequest  // Name, Instruction and Prompts: unt
     RemoteEndpoint Endpoint;  string UserName;  int Attempt;  string Name;  string Instruction;  IReadOnlyList<SshInteractivePrompt> Prompts; }
 public sealed class SshInteractivePrompt { SshInteractivePrompt(string text, bool echo);  string Text;  bool Echo; }
 public enum SshAuthenticationOutcome { NotTried, Refused, PartiallyAccepted, Accepted }
-public sealed record SshAuthenticationAttempt(string Method, string? KeyFingerprint, SshAuthenticationOutcome Outcome) { string? WhyNotTried {init}; }  // a sentence that a user can read, null unless NotTried
+public sealed record SshAuthenticationAttempt(string Method, string? KeyFingerprint, SshAuthenticationOutcome Outcome) { string? WhyNotTried {init}; }  // a sentence that a user can read, null for an attempt that the server has judged
 public sealed class SshAuthenticationException : RemoteAuthenticationException  // AcceptedMethods: the server's latest list
 {   internal SshAuthenticationException(string message, IReadOnlyList<SshAuthenticationAttempt> attempts, IReadOnlyList<string> acceptedMethods, RemoteEndpoint endpoint, Exception? innerException = null);
     IReadOnlyList<SshAuthenticationAttempt> Attempts;  IReadOnlyList<string> AcceptedMethods; }
@@ -98,6 +98,7 @@ A1. The walk. It asks for `ssh-userauth`, tries `none` once to learn the accepte
     the next in the same walk, because it counts every refusal; one an agent would not sign with still is. When nothing is left the login fails with an `SshAuthenticationException`.
 A2. `Attempts` holds in order what the server judged (a key, a password, a run of keyboard-interactive) and what was `NotTried`; the `none` probe is no attempt. A configured method no list named is one `NotTried` at the end.
     `WhyNotTried` is what the log says of it (which key file did not open and the type of its exception, that no agent answered, that the server names no such method), and the exception's message ends with the first three.
+    The attempts of a login that succeeded stand in `SshConnectionInfo.AuthenticationAttempts`, in the same order; the last of them is the accepted one, and with `none` there is none.
 A3. Public keys: the query without a signature first, then the signed request, with an algorithm of `Algorithms.UserKeys`. An Ed25519 or ECDSA key has one algorithm and is offered with it whatever `server-sig-algs` says. An RSA key is offered
     with the strongest allowed algorithm among those `server-sig-algs` lists; when the server sent no such list, or one that holds neither RSA name (OpenSSH 7.4), each allowed one in turn. A key without an allowed algorithm, or an RSA key below
     `MinimumRsaKeySize`, is `NotTried`. A PK_OK must carry the blob of the key asked about, else the connection ends with a `RemoteProtocolException` and nothing is signed; its algorithm name is not compared: some servers send the key type.
@@ -106,12 +107,14 @@ A4. The walk goes over offers (key blob, algorithm, signer), not keys. A key fil
 A5. An agent never ends a login. Where there is none, or one that does not answer in time, hangs up, answers nonsense or holds no usable key, `SshAgentAuthentication` is one attempt `NotTried`; a key it refuses to sign with (the user said no),
     or for which it signs with another algorithm than asked, is `NotTried` too. The walk goes on with the next key or method. Connecting and listing are bounded by the round trip's deadline; a signature is not, because the agent may be asking
     its user: it ends with the answer, the connect's token or the link. `SshAgentException` reaches an application only from `SshAgentClient` used directly.
+    A login offers only keys of the first list the agent gave it: one that turns up in a later walk is passed over, else an agent and a server that work together keep the login going for ever.
 A6. Every answer belongs to the one request that waits for it. 51, 52 and 60 with nothing outstanding, 60 after `none` or after a signed request, a second SERVICE_ACCEPT and any number from 80 up before 52 (RFC 4252 6) end the connection with a
     `RemoteProtocolException`; for any other number `OnPacket` returns false. The method that succeeded is that of the answered request, `none` when the server let the first probe in; the documentation of `SshConnectionInfo.AuthenticationMethod`
-    says what that means: this server never checked the user, and a password prompt in its shell is the server's own.
+    says that no method proves that the server checked the user: `none` asked for nothing, and a server can accept a key without a signature or keyboard-interactive without a question. A password prompt in its shell is always the server's own.
 A7. The receive loop and the walk meet in one place that holds one message: `OnPacket` copies an answer there, which it takes only while a request waits for one, and wakes the walk. Banners (untrusted) queue apart, each counted against
     `MaxBannerLength` with its whole payload, for empty ones are not free either. A banner wakes the walk too, which calls `Banner` as soon as no other callback is running, and before the prompt that follows it.
-A8. Password change (RFC 4252 8): on PASSWD_CHANGEREQ `ChangePassword` is asked; null, or no callback, counts as a refusal and the walk goes on. The answer is the password request with TRUE, the password just sent as the old one, and the new
+A8. Password change (RFC 4252 8): on PASSWD_CHANGEREQ `ChangePassword` is asked; null, or no callback, makes the attempt `NotTried` with `The password has expired, and no new one was given.`: the server has
+    neither accepted nor refused it, so nobody is asked for the password again and the walk goes on with the next method. The answer is the password request with TRUE, the password just sent as the old one, and the new
     one. Another PASSWD_CHANGEREQ (the new one was not good enough) asks again, `MaxAttempts` times in all. 51 with partial success means changed and more to come, without it not changed.
 A9. Keyboard-interactive. A request without prompts is answered with zero responses by the method itself (sshd sends one at the end of every successful PAM conversation); the callback is asked for it only when `Name` or `Instruction` is not
     empty, so that they can be shown, and what it returns then is disposed and ignored. A list whose length is not that of the prompts is an `InvalidOperationException` out of the connect, and nothing is sent; null gives the method up. More
@@ -182,6 +185,7 @@ C10. How a channel ends, and what its callers see. Each of these sets the state 
   which follows it leaves behind that CLOSE.
 - The connection's end (`OnClosed`): reads drain, then throw the cause on that call and every later one, or return 0 when EOF or CLOSE had come first; writes, requests and opens throw the cause; `Completion` faults with it unless the channel had
   closed. A null cause, this side disposed the connection, becomes a `RemoteConnectionException` that says so, not transient: a cut stream never looks like a whole one.
+  Every caller gets the same instance, and its stack trace does not grow with the calls: one faulted task is made when the end is set, and the late paths await that one. Test: the trace after 10 and after 1,000 late calls is as long.
 - `DisposeAsync` of the channel, or of what stands over it: waiting and later reads, writes and requests throw `ObjectDisposedException`, the buffered segments go back to the pool, CLOSE is sent, and `Completion`, when still open, completes at
   once with the exit that has come, else empty. It only sets state and requests a send, so it completes synchronously, never throws, and may be called again and from any thread.
 C11. `exit-status` and `exit-signal` complete `Completion` when the channel closes, on every kind of session; a close without either gives an empty `TerminalExit`. `ExitCode` is the 32 bits of the status as an int, unchecked (0xC000013A from a
@@ -193,7 +197,8 @@ C13. Extended data shares the channel's one window (RFC 4254 5.2) and is never l
      `Discard` (`SshSubsystem`, `OpenTcpAsync`, forwards), and any other type everywhere: dropped as it arrives, its window given back at once, so that log lines never stop a channel. Test: 5 MiB each of type 1 and type 7 on a subsystem.
 C14. A sink takes the place of the data's receive buffer, which `ReadAsync` then refuses with an `InvalidOperationException`: `OnData` gets each packet's bytes on the receive loop, under no lock, and they count as consumed when it returns; it
      may write to the channel or dispose it. `OnEnd` comes at the peer's EOF or CLOSE with null, or with the connection's cause: when this side disposed the connection, that is the `RemoteConnectionException` of C10, never null and never
-     silence, because null reads as an end that the server chose. After the channel's own `DisposeAsync` neither is called any more. Test: dispose the connection, and the sink has that exception.
+     silence, because null reads as an end that the server chose. After the channel's own `DisposeAsync` at most one call still starts, the one that the receive
+     loop was about to make: a sink looks at a mark of its own first. Test: dispose the connection, and the sink has that exception.
 C15. `SshChannelStream`. Reads and writes are the channel's `ValueTask`s. `Flush` and `FlushAsync` do nothing, since nothing is held back; the synchronous `Read` and `Write` throw `NotSupportedException` with the asynchronous member's name (R3);
      seeking, `Length` and `Position` are not supported, nor the direction a kind or a sink does not have. Disposing `Input` sends EOF: `Dispose` queues it without waiting, `DisposeAsync` waits until it is in a packet. Disposing `Output` or
      `Error` stops reading that one: what still arrives is discarded and its window given back, and the channel stays open. Disposing `Tunnel`, in either way, closes the channel.
@@ -207,9 +212,9 @@ public sealed class SshConnectionOptions
     SshAlgorithms Algorithms {set} = SshAlgorithms.Modern;  ConnectionRoute Route {set} = ConnectionRoute.Direct;  RemoteLimits Limits {set} = RemoteLimits.Default;  TimeSpan ConnectTimeout {set} = 30 s;
     TimeSpan AuthenticationTimeout {set} = 120 s;  TimeSpan RekeyTimeout {set} = 60 s;  TimeSpan RekeyAfter {set} = 1 h;  long RekeyAfterBytes {set} = 1 GiB;  TimeSpan KeepAliveInterval {set} = 30 s;  int KeepAliveMaxUnanswered {set} = 3;
     ISimpleLogger? Logger {set};  IProgress<RemoteProgress>? Progress {set};  Action<string>? Banner {set};  internal TimeProvider Time {set} = TimeProvider.System; }  // 120 s is OpenSSH's LoginGraceTime: a server may wait for a push approval
-public sealed class SshConnectionInfo  // internal constructor; SshAlgorithms.NameOf gives the texts; the identification is untrusted; a MAC is null under an AEAD cipher; AuthenticationMethod: A6
+public sealed class SshConnectionInfo  // internal constructor; SshAlgorithms.NameOf gives the texts; the identification is untrusted; a MAC is null under an AEAD cipher; AuthenticationMethod: A6, AuthenticationAttempts: A2
 {   string ServerIdentification;  SshPublicKey HostKey;  SshKeyExchangeAlgorithm KeyExchange;  SshSignatureAlgorithm HostKeyAlgorithm;  SshCipherAlgorithm CipherToServer;  SshCipherAlgorithm CipherToClient;  SshMacAlgorithm? MacToServer;
-    SshMacAlgorithm? MacToClient;  bool StrictKeyExchange;  string AuthenticationMethod; }
+    SshMacAlgorithm? MacToClient;  bool StrictKeyExchange;  string AuthenticationMethod;  IReadOnlyList<SshAuthenticationAttempt> AuthenticationAttempts; }
 public sealed class SshConnection : IAsyncDisposable
 {   static Task<SshConnection> ConnectAsync(SshConnectionOptions options, CancellationToken cancellationToken = default);  SshConnectionInfo Info;  Task Closed;  // the link's
     Task<SshShell> OpenShellAsync(SshShellOptions? options = null, CancellationToken cancellationToken = default);

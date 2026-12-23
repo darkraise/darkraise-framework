@@ -42,13 +42,16 @@ public sealed class SshCommand : IAsyncDisposable
     public Stream StandardInput { get; }
 
     /// <summary>
-    /// What the command writes to its standard output, for reading. Disposing it drops what is there and what still comes.
+    /// What the command writes to its standard output, for reading. Disposing it drops what is there and what still comes. Read
+    /// it at the same time as <see cref="StandardError"/>, or dispose one of them: they share one window, and the bytes of an
+    /// output that nobody reads hold up the other one.
     /// </summary>
     public Stream StandardOutput { get; }
 
     /// <summary>
-    /// What the command writes to its standard error, for reading. Disposing it drops what is there and what still comes. A
-    /// command in a terminal writes nothing here.
+    /// What the command writes to its standard error, for reading. Disposing it drops what is there and what still comes. Read
+    /// it at the same time as <see cref="StandardOutput"/>, or dispose one of them: they share one window, and the bytes of an
+    /// output that nobody reads hold up the other one. A command in a terminal writes nothing here.
     /// </summary>
     public Stream StandardError { get; }
 

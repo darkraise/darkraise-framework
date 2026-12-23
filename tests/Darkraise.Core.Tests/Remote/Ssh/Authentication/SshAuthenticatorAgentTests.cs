@@ -343,6 +343,31 @@ public sealed class SshAuthenticatorAgentTests
         await agent.Closed.WaitAsync(login.Token);
     }
 
+    // An agent that has another key at each look, and a server that takes each of them and wants one more: the login would ask
+    // both for ever, and an agent may ask its user each time.
+    [Fact(Timeout = Limit)]
+    public async Task A_key_that_the_agent_lists_only_later_is_not_offered()
+    {
+        SshPrivateKey[] keys = [LoginKeys.Ed25519, LoginKeys.P256, LoginKeys.Other];
+        int connections = 0;
+        var connector = new StubConnector(_ =>
+            Task.FromResult<Stream>(new AgentStream(new SigningAgent(keys[connections++ % keys.Length]).Answer))
+        );
+        await using var login = new ScriptedLogin();
+
+        SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
+            login.RunAsync(
+                [new SshAgentAuthentication(connector)],
+                message => message.IsFlagged ? [Partial("publickey")] : Take(message)
+            )
+        );
+
+        Assert.Equal(["none", "query ed25519 ssh-ed25519", "sign ed25519 ssh-ed25519"], login.Heard);
+        Assert.Equal(["publickey ed25519 PartiallyAccepted", "publickey  NotTried"], Describe(error));
+        Assert.Equal("The SSH agent holds no key that may be used.", error.Attempts[1].WhyNotTried);
+        Assert.Equal(2, connections);
+    }
+
     private static byte[][] Take(LoginMessage message) =>
         message.Method != "publickey" ? [Failure("publickey")]
         : message.IsFlagged ? [Success]

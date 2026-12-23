@@ -33,12 +33,12 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
 
     public SshAuthenticationOptions Options { get; } = options;
 
-    // Returns the name of the method that let the user in.
-    public async Task<string> RunAsync()
+    public async Task<SshAuthenticationResult> RunAsync()
     {
         try
         {
-            return await WalkAsync().ConfigureAwait(false);
+            string method = await WalkAsync().ConfigureAwait(false);
+            return new SshAuthenticationResult(method, _attempts);
         }
         catch (RemoteConnectionException e) when (IsRefusal(e))
         {
@@ -103,6 +103,7 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
         ReferenceEquals(error, Authenticator.Cause)
         && (!error.IsTransient || _attempts.Exists(static attempt => attempt.Outcome == SshAuthenticationOutcome.Refused));
 
+    // Returns the name of the method that let the user in.
     private async Task<string> WalkAsync()
     {
         await Authenticator.RequestServiceAsync().ConfigureAwait(false);

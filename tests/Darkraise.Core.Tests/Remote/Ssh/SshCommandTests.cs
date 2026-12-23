@@ -543,6 +543,11 @@ public sealed class SshCommandTests
             connection.OpenTcpAsync(new RemoteEndpoint("db.internal", 5432), Token)
         );
         Assert.Equal(SshChannelOpenFailure.AdministrativelyProhibited, refused.Reason);
+        Assert.StartsWith(
+            "The server did not open a tunnel to db.internal:5432, because it does not allow it.",
+            refused.Message,
+            StringComparison.Ordinal
+        );
         Assert.False(refused.IsTransient);
         Assert.Equal(new RemoteEndpoint(SshFace.Host, 22), refused.Endpoint);
         Assert.Equal(0, (await connection.RunCommandAsync("id", cancellationToken: Token)).Exit.ExitCode);

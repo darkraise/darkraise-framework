@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
 
@@ -12,7 +13,7 @@ namespace Darkraise.Remote.Ssh;
 [Experimental("DRREMOTE001")]
 public sealed class SshConnectionInfo
 {
-    internal SshConnectionInfo(SshTransportInfo transport, string authenticationMethod)
+    internal SshConnectionInfo(SshTransportInfo transport, SshAuthenticationResult login)
     {
         KexAgreement agreement = transport.Agreement;
         ServerIdentification = transport.ServerIdentification;
@@ -24,7 +25,8 @@ public sealed class SshConnectionInfo
         MacToServer = agreement.MacToServer;
         MacToClient = agreement.MacToClient;
         StrictKeyExchange = transport.StrictKeyExchange;
-        AuthenticationMethod = authenticationMethod;
+        AuthenticationMethod = login.Method;
+        AuthenticationAttempts = [.. login.Attempts];
     }
 
     /// <summary>
@@ -67,9 +69,20 @@ public sealed class SshConnectionInfo
     public bool StrictKeyExchange { get; }
 
     /// <summary>
-    /// The method that logged the user in: <c>publickey</c> for a key file or an agent, <c>password</c>,
-    /// <c>keyboard-interactive</c>, or <c>none</c>. The last means that the server let the user in without asking for anything.
-    /// It has not checked who the user is, and a password that something in the session asks for is that program's own question.
+    /// The method whose request the server accepted: <c>publickey</c> for a key file or an agent, <c>password</c>,
+    /// <c>keyboard-interactive</c>, or <c>none</c>. Where the server wanted several, it is the last of them.
     /// </summary>
+    /// <remarks>
+    /// It is no proof that the server checked the user: with <c>none</c> it asked for nothing, and it can also accept a key
+    /// without a signature, or keyboard-interactive without a question. A password or passphrase that something in the session
+    /// asks for is always that program's own question, never this module's.
+    /// </remarks>
     public string AuthenticationMethod { get; }
+
+    /// <summary>
+    /// The attempts of the login, in order. The last is the one that let the user in, and those before it say which key or
+    /// password the server refused, which it accepted before it wanted more, and what was not tried. Empty when
+    /// <see cref="AuthenticationMethod"/> is <c>none</c>.
+    /// </summary>
+    public IReadOnlyList<SshAuthenticationAttempt> AuthenticationAttempts { get; }
 }

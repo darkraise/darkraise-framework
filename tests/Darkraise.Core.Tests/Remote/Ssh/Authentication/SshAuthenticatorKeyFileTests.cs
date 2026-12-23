@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
+using Darkraise.Remote.Ssh.Keys.Parsers;
 using Darkraise.Tests.Remote.Ssh.Keys;
 using static Darkraise.Tests.Remote.Ssh.Authentication.LoginWire;
 
@@ -34,6 +36,31 @@ public sealed class SshAuthenticatorKeyFileTests : IDisposable
         Assert.Equal("publickey", method);
         Assert.Equal(["none", "query file ssh-ed25519", "sign file ssh-ed25519"], login.Heard);
         Assert.Equal(["ssh-ed25519?", "ssh-ed25519!"], _application.Asked);
+    }
+
+    // A plain file has its private key in the clear. It is read twice, for its public half and for the signature.
+    [Fact(Timeout = Limit)]
+    public async Task Nothing_of_a_key_file_stays_in_memory_behind_the_login()
+    {
+        var buffers = new ConcurrentBag<byte[]>();
+        string path = Write("id", OpenSshKeyFileTests.Ed25519);
+        await using var login = new ScriptedLogin();
+        SecretBuffer.CreatedInFlowForTests.Value = buffers.Add;
+        try
+        {
+            await login.RunAsync([Files(null, path)], Take);
+        }
+        finally
+        {
+            SecretBuffer.CreatedInFlowForTests.Value = null;
+        }
+
+        Assert.Equal(["none", "query file ssh-ed25519", "sign file ssh-ed25519"], login.Heard);
+
+        // At least the file twice and the seed of the key.
+        Assert.True(buffers.Count >= 3);
+        Assert.Equal(2, buffers.Count(buffer => buffer.Length == OpenSshKeyFileTests.Ed25519.Length + 1));
+        Assert.All(buffers, buffer => Assert.False(buffer.AsSpan().ContainsAnyExcept((byte)0)));
     }
 
     // `?` is the server being asked about a key and `!` the signed request, between the questions to the application.

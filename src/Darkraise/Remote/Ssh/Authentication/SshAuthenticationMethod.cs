@@ -25,6 +25,10 @@ namespace Darkraise.Remote.Ssh.Authentication;
 /// them, and what they return later is disposed. What a callback throws closes the connection and comes out of the connect
 /// unchanged.
 /// </para>
+/// <para>
+/// A callback that returns null gives its method up, and the login goes on with the next one. When the user wants no login at
+/// all, the application cancels the token of the connect, or the callback throws an <see cref="OperationCanceledException"/>.
+/// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
 public abstract class SshAuthenticationMethod

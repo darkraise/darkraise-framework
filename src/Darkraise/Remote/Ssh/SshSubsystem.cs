@@ -22,7 +22,8 @@ public sealed class SshSubsystem : IAsyncDisposable
     /// What is written here goes to the subsystem, and what it writes is read here. The stream is asynchronous only, and one read
     /// and any number of writes may be under way at the same time. Its failures are <see cref="RemoteException"/>s, which are
     /// <see cref="IOException"/>s. Text that the server sends beside the subsystem's own output is dropped. Disposing the stream
-    /// closes the subsystem.
+    /// closes the subsystem and is the only way to end this side of it: a protocol in which one side closes its half and reads on
+    /// cannot be spoken through it.
     /// </summary>
     public Stream Stream { get; }
 

@@ -14,12 +14,16 @@ internal sealed class SecretBuffer : IDisposable
     [ThreadStatic]
     internal static Action<byte[]>? CreatedForTests;
 
+    // The same for each buffer made in the flow that set it: a login makes its buffers on the threads of the pool.
+    internal static readonly AsyncLocal<Action<byte[]>?> CreatedInFlowForTests = new();
+
     public SecretBuffer(int length)
     {
         RemoteBuffers.RequestedForTests?.Invoke(length);
         Bytes = GC.AllocateArray<byte>(length, pinned: true);
         Length = length;
         CreatedForTests?.Invoke(Bytes);
+        CreatedInFlowForTests.Value?.Invoke(Bytes);
     }
 
     // The whole array, for RSAParameters and ECParameters, which take arrays of the exact size.

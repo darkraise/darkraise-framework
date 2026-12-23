@@ -347,6 +347,28 @@ public sealed class SshConnectionTests
         Assert.Equal("publickey", connection.Info.AuthenticationMethod);
     }
 
+    // Why the password or the first key was of no use is what a user wants to know who got in with the second.
+    [Fact(Timeout = Limit)]
+    public async Task The_connection_says_what_was_tried_on_the_way_in()
+    {
+        await using var peer = new SshServerPeer();
+        SshConnectionOptions options = SshFace.OptionsFor(peer.Route);
+        options.Authentication =
+        [
+            new SshPasswordAuthentication(SshFace.WrongPassword),
+            new SshPublicKeyAuthentication(PeerKeys.OtherEd25519Host, PeerKeys.Ed25519User),
+        ];
+        await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+
+        SshAuthenticationAttempt[] expected =
+        [
+            new("password", null, SshAuthenticationOutcome.Refused),
+            new("publickey", PeerKeys.OtherEd25519Host.PublicKey.Fingerprint, SshAuthenticationOutcome.Refused),
+            new("publickey", PeerKeys.Ed25519User.PublicKey.Fingerprint, SshAuthenticationOutcome.Accepted),
+        ];
+        Assert.Equal(expected, connection.Info.AuthenticationAttempts);
+    }
+
     // The application disposes of the key and the password as soon as it has the connection. Nothing after that needs them, a
     // change of the connection's keys included.
     [Fact(Timeout = Limit)]
@@ -379,6 +401,7 @@ public sealed class SshConnectionTests
         await using var peer = new SshServerPeer(new SshServerPeerOptions { Methods = ["none"] });
         await using SshConnection connection = await SshFace.ConnectAsync(peer);
         Assert.Equal("none", connection.Info.AuthenticationMethod);
+        Assert.Empty(connection.Info.AuthenticationAttempts);
     }
 
     [Fact(Timeout = Limit)]
@@ -913,6 +936,9 @@ public sealed class SshConnectionTests
         options.KeepAliveMaxUnanswered = 1;
         await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
         Task<byte[]> asked = peer.ReceivedAsync(SshMessage.GlobalRequest, Token);
+
+        // The connect may be over a moment before the time of the silence begins to run, but no answer comes before that.
+        await connection.RunCommandAsync("true", cancellationToken: Token);
         clock.Advance(TimeSpan.FromSeconds(6.999));
         Assert.False(asked.IsCompleted);
         clock.Advance(TimeSpan.FromSeconds(0.001));

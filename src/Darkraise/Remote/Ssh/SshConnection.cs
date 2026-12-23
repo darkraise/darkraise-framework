@@ -28,6 +28,11 @@ namespace Darkraise.Remote.Ssh;
 /// connection that breaks does the same with its cause. Nobody connects again by themselves, and connections are not shared or
 /// kept behind the application's back.
 /// </para>
+/// <para>
+/// Once the connection has ended, every call throws the exception that ended it. Its
+/// <see cref="RemoteException.IsTransient"/> speaks of a new connect then and not of the same call: only after an
+/// <see cref="SshChannelException"/> can the same call succeed on this connection.
+/// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
 public sealed class SshConnection : IAsyncDisposable
@@ -74,7 +79,10 @@ public sealed class SshConnection : IAsyncDisposable
     /// </param>
     /// <returns>The connection. The caller disposes it.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
-    /// <exception cref="ArgumentException">A value in the options is not allowed. The message starts with its name.</exception>
+    /// <exception cref="ArgumentException">
+    /// A value in the options is not allowed, and the message starts with its name; or the user name, a password or an answer is
+    /// too long for a message, which holds 32,768 bytes.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The options have no <see cref="SshConnectionOptions.HostKeyVerifier"/>.
     /// </exception>
@@ -118,10 +126,10 @@ public sealed class SshConnection : IAsyncDisposable
                 Banner = settings.Banner,
             };
             RemoteDiagnostics.Report(settings.Progress, RemotePhase.Authentication, endpoint);
-            string method = await SshAuthenticator
+            SshAuthenticationResult result = await SshAuthenticator
                 .AuthenticateAsync(transport, login, channels, cancellationToken)
                 .ConfigureAwait(false);
-            return new SshConnection(transport, channels, new SshConnectionInfo(transport.Info, method));
+            return new SshConnection(transport, channels, new SshConnectionInfo(transport.Info, result));
         }
         catch
         {
@@ -171,7 +179,10 @@ public sealed class SshConnection : IAsyncDisposable
     /// The server refused the terminal, the command or the session, of which OpenSSH allows ten at a time on one connection. One
     /// counts until shortly after it has closed.
     /// </exception>
-    /// <exception cref="RemoteException">The connection has ended.</exception>
+    /// <exception cref="RemoteException">
+    /// The connection has ended. The command may run or have run all the same, whatever
+    /// <see cref="RemoteException.IsTransient"/> says, so repeat only one that may run twice.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The connection is disposed.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public async Task<SshCommand> StartCommandAsync(
@@ -189,7 +200,8 @@ public sealed class SshConnection : IAsyncDisposable
     /// <summary>Runs a command to its end, without input, and returns its status and what it wrote.</summary>
     /// <remarks>
     /// A status other than 0 is a result and no exception. Of each output the first
-    /// <see cref="SshCommandOptions.MaxOutputLength"/> bytes are kept.
+    /// <see cref="SshCommandOptions.MaxOutputLength"/> bytes are kept. Both outputs are read at the same time, which a program
+    /// that starts the command itself has to do too, as <see cref="SshCommand"/> says.
     /// </remarks>
     /// <param name="command">
     /// The command line. The server hands it to the user's shell, which splits it into words, so what comes from elsewhere has to
@@ -210,7 +222,10 @@ public sealed class SshConnection : IAsyncDisposable
     /// The server refused the terminal, the command or the session, of which OpenSSH allows ten at a time on one connection. One
     /// counts until shortly after it has closed.
     /// </exception>
-    /// <exception cref="RemoteException">The connection ended before the command did.</exception>
+    /// <exception cref="RemoteException">
+    /// The connection ended before the command did. The command may have run or may still run, whatever
+    /// <see cref="RemoteException.IsTransient"/> says, so repeat only one that may run twice.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The connection is disposed.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public async Task<SshCommandResult> RunCommandAsync(
@@ -251,6 +266,10 @@ public sealed class SshConnection : IAsyncDisposable
     /// Has the server connect to a host as it sees it, and returns a stream that leads there, as <c>ssh -W</c> does. The way from
     /// here to the server is encrypted, the way from the server to the target is not.
     /// </summary>
+    /// <remarks>
+    /// Disposing the stream is the only way to end this side of it, and it ends the other side too. A protocol in which one side
+    /// closes its half and reads on cannot be spoken through it.
+    /// </remarks>
     /// <param name="target">The host and port the server connects to. The server looks the name up.</param>
     /// <param name="cancellationToken">Cancels the call. It has no effect on a stream that was returned.</param>
     /// <returns>
@@ -269,7 +288,14 @@ public sealed class SshConnection : IAsyncDisposable
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(target);
         SshChannel channel = await _channels
-            .OpenAsync("direct-tcpip", TargetOf(target), SshErrorOutput.Discard, sink: null, cancellationToken)
+            .OpenAsync(
+                "direct-tcpip",
+                $"a tunnel to {RemoteText.Escape(target.ToString())}",
+                TargetOf(target),
+                SshErrorOutput.Discard,
+                sink: null,
+                cancellationToken
+            )
             .ConfigureAwait(false);
         return new SshChannelStream(channel, SshStreamKind.Tunnel);
     }

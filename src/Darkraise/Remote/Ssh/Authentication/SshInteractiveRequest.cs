@@ -76,9 +76,9 @@ public sealed class SshInteractiveRequest
     public string Name { get; }
 
     /// <summary>
-    /// What the server says about the questions, often empty. It may have line breaks, which
-    /// <see cref="RemoteText.Escape(string, int, bool)"/> can keep. That makes it fit to be shown in a terminal: this is
-    /// untrusted text as it came.
+    /// What the server says about the questions, often empty and often of several lines. This is untrusted text as it came:
+    /// <c>RemoteText.Escape(text, int.MaxValue, keepLineBreaks: true)</c> makes it fit to be shown in a terminal, line breaks and
+    /// all, where <see cref="RemoteText.Escape(string, int, bool)"/> keeps 256 characters by default.
     /// </summary>
     public string Instruction { get; }
 

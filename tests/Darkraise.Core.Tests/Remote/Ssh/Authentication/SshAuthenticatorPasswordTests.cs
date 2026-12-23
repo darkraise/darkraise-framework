@@ -153,11 +153,12 @@ public sealed class SshAuthenticatorPasswordTests
         Assert.Equal(expected, login.Messages[^1].Payload);
     }
 
-    // Without a new password the server's question stays open, and the next request ends it (RFC 4252 section 5).
+    // Without a new password the server's question stays open, and the next request ends it (RFC 4252 section 5). The server has
+    // not refused the old password, so nobody is asked for one again, and the failure says what is the matter with it.
     [Theory(Timeout = Limit)]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Without_a_new_password_the_old_one_counts_as_refused(bool hasCallback)
+    public async Task Without_a_new_password_the_old_one_has_no_verdict(bool hasCallback)
     {
         var application = new LoginApplication();
         await using var login = new ScriptedLogin();
@@ -165,7 +166,7 @@ public sealed class SshAuthenticatorPasswordTests
         SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
             login.RunAsync(
                 [
-                    new SshPasswordAuthentication((request, _) => application.Password(request, ["one", null]))
+                    new SshPasswordAuthentication((request, _) => application.Password(request, ["one", "two"]))
                     {
                         ChangePassword = hasCallback ? application.NewPassword((string?)null) : null,
                     },
@@ -176,13 +177,21 @@ public sealed class SshAuthenticatorPasswordTests
         );
 
         Assert.Equal(["none", "password one", "query ed25519 ssh-ed25519"], login.Heard);
-        string[] asked = hasCallback ? ["password 1", "new password 1: Expired.", "password 2"] : ["password 1", "password 2"];
+        string[] asked = hasCallback ? ["password 1", "new password 1: Expired."] : ["password 1"];
         Assert.Equal(asked, application.Asked);
-        Assert.Equal(new SshAuthenticationAttempt("password", null, SshAuthenticationOutcome.Refused), error.Attempts[0]);
+        Assert.Equal(
+            new SshAuthenticationAttempt("password", null, SshAuthenticationOutcome.NotTried)
+            {
+                WhyNotTried = "The password has expired, and no new one was given.",
+            },
+            error.Attempts[0]
+        );
+        Assert.Equal(["NotTried", "Refused"], error.Attempts.Select(attempt => attempt.Outcome.ToString()));
+        Assert.Contains("The password has expired", error.Message, StringComparison.Ordinal);
         Assert.Equal(0, application.Undisposed);
     }
 
-    // The limit holds for the whole login, not for each password.
+    // A server that finds no new password good enough comes to an end, and nobody is asked for the old one again.
     [Fact(Timeout = Limit)]
     public async Task A_new_password_is_asked_for_as_often_as_the_limit_allows()
     {
@@ -202,9 +211,41 @@ public sealed class SshAuthenticatorPasswordTests
             )
         );
 
-        Assert.Equal(["none", "password one", "password one > n", "password one > n", "password two"], login.Heard);
-        Assert.Equal(["password 1", "new password 1: ", "new password 2: ", "password 2"], application.Asked);
-        Assert.Equal(2, error.Attempts.Count);
+        Assert.Equal(["none", "password one", "password one > n", "password one > n"], login.Heard);
+        Assert.Equal(["password 1", "new password 1: ", "new password 2: "], application.Asked);
+        SshAuthenticationAttempt attempt = Assert.Single(error.Attempts);
+        Assert.Equal(SshAuthenticationOutcome.NotTried, attempt.Outcome);
+        Assert.Equal("The password has expired, and the server took no new one.", attempt.WhyNotTried);
+        Assert.Equal(0, application.Undisposed);
+    }
+
+    // The limit holds for the whole login, not for each password.
+    [Fact(Timeout = Limit)]
+    public async Task The_limit_of_new_passwords_counts_over_partial_successes()
+    {
+        var application = new LoginApplication();
+        await using var login = new ScriptedLogin();
+        int changes = 0;
+
+        SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
+            login.RunAsync(
+                [
+                    new SshPasswordAuthentication((request, _) => application.Password(request, ["one", "two"]))
+                    {
+                        MaxAttempts = 2,
+                        ChangePassword = application.NewPassword("n"),
+                    },
+                ],
+                message =>
+                    message.Method != "password" ? [Failure("password")]
+                    : message.IsFlagged && ++changes == 1 ? [Partial("password")]
+                    : [PasswordChange("")]
+            )
+        );
+
+        Assert.Equal(["none", "password one", "password one > n", "password two", "password two > n"], login.Heard);
+        Assert.Equal(["password 1", "new password 1: ", "password 2", "new password 2: "], application.Asked);
+        Assert.Equal(["PartiallyAccepted", "NotTried"], error.Attempts.Select(attempt => attempt.Outcome.ToString()));
         Assert.Equal(0, application.Undisposed);
     }
 
@@ -287,7 +328,7 @@ public sealed class SshAuthenticatorPasswordTests
             Methods = [method],
             RoundTripTimeout = TimeSpan.FromSeconds(10),
         };
-        Task<string> login = SshAuthenticator.AuthenticateAsync(link, options, new NextLayer(), token);
+        Task<SshAuthenticationResult> login = SshAuthenticator.AuthenticateAsync(link, options, new NextLayer(), token);
         await link.WaitForRequestAsync(token);
         Assert.Equal("service ssh-userauth", link.Take()?.ToString());
         link.Handler.OnPacket(ServiceAccept);
@@ -303,7 +344,7 @@ public sealed class SshAuthenticatorPasswordTests
             Assert.Equal($"password {text}", link.Take()?.ToString());
             Assert.Equal(-1, request.Span.IndexOf(secret));
             link.Handler.OnPacket(Success);
-            Assert.Equal("password", await login.WaitAsync(token));
+            Assert.Equal("password", (await login.WaitAsync(token)).Method);
         }
         else
         {

@@ -106,7 +106,7 @@ public static class RemoteAuthenticationTarget
         var link = new ScriptedLink(script, new RemoteLimits { MaxBannerLength = 4_096 });
         var next = new NextLayer();
 
-        Task<string> login = SshAuthenticator.AuthenticateAsync(link, options, next, cancellationToken);
+        Task<SshAuthenticationResult> login = SshAuthenticator.AuthenticateAsync(link, options, next, cancellationToken);
 
         if (!login.IsCompleted)
         {
@@ -119,7 +119,7 @@ public static class RemoteAuthenticationTarget
             throw new InvalidOperationException("The login has handed the link on without a success, or not with one.");
         }
 
-        string method = login.GetAwaiter().GetResult();
+        string method = login.GetAwaiter().GetResult().Method;
         if (method != link.LastMethod)
         {
             throw new InvalidOperationException("The login names another method than the one that succeeded.");

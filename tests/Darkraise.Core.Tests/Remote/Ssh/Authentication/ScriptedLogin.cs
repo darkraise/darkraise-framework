@@ -50,20 +50,24 @@ internal sealed class ScriptedLogin : IAsyncDisposable
     // The same in a few words each (LoginMessage), without the request for the service, which every login starts with.
     public IEnumerable<string> Heard => _messages.Skip(1).Select(message => message.ToString());
 
-    public Task<string> Start(IReadOnlyList<SshAuthenticationMethod> methods, CancellationToken cancellationToken = default) =>
-        SshAuthenticator.AuthenticateAsync(
-            Link,
-            new SshAuthenticationOptions
-            {
-                UserName = UserName,
-                Methods = methods,
-                RoundTripTimeout = RoundTripTimeout,
-                Banner = Banner,
-                Scheduler = Scheduler,
-            },
-            Next,
-            cancellationToken
-        );
+    // The attempts of a login that has succeeded. Those of one that failed are in its exception.
+    public IReadOnlyList<SshAuthenticationAttempt>? Attempts { get; private set; }
+
+    // Completes with the method that let the user in.
+    public async Task<string> Start(IReadOnlyList<SshAuthenticationMethod> methods, CancellationToken cancellationToken = default)
+    {
+        var options = new SshAuthenticationOptions
+        {
+            UserName = UserName,
+            Methods = methods,
+            RoundTripTimeout = RoundTripTimeout,
+            Banner = Banner,
+            Scheduler = Scheduler,
+        };
+        SshAuthenticationResult result = await SshAuthenticator.AuthenticateAsync(Link, options, Next, cancellationToken);
+        Attempts = result.Attempts;
+        return result.Method;
+    }
 
     // The client's next message.
     public async Task<LoginMessage> ReceiveAsync()

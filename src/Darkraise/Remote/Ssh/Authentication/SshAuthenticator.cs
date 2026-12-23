@@ -85,10 +85,9 @@ internal sealed class SshAuthenticator : ISshPacketHandler, IDisposable
     // What ended the link, or null while it is open.
     public RemoteException? Cause => _cause;
 
-    // Returns the name of the method that let the user in, "none" when the server asked for nothing. `next` is attached inside
-    // the OnPacket of USERAUTH_SUCCESS, so no packet falls between the two layers. The link stays its owner's, who closes it
-    // after a failure; the login itself ends it only for a server that breaks the protocol.
-    public static async Task<string> AuthenticateAsync(
+    // `next` is attached inside the OnPacket of USERAUTH_SUCCESS, so no packet falls between the two layers. The link stays its
+    // owner's, who closes it after a failure; the login itself ends it only for a server that breaks the protocol.
+    public static async Task<SshAuthenticationResult> AuthenticateAsync(
         ISshPacketLink link,
         SshAuthenticationOptions options,
         ISshPacketHandler next,

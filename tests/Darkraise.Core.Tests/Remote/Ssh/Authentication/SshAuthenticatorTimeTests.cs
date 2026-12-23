@@ -74,7 +74,7 @@ public sealed class SshAuthenticatorTimeTests
             Methods = [new SshPasswordAuthentication(password)],
             RoundTripTimeout = RoundTrip,
         };
-        Task<string> login = SshAuthenticator.AuthenticateAsync(link, options, new NextLayer(), token);
+        Task<SshAuthenticationResult> login = SshAuthenticator.AuthenticateAsync(link, options, new NextLayer(), token);
         await link.WaitForRequestAsync(token);
         Assert.Equal("service ssh-userauth", link.Take()?.ToString());
         Assert.Null(link.Take());
@@ -105,7 +105,7 @@ public sealed class SshAuthenticatorTimeTests
             Methods = [],
             RoundTripTimeout = RoundTrip,
         };
-        Task<string> login = SshAuthenticator.AuthenticateAsync(link, options, next, token);
+        Task<SshAuthenticationResult> login = SshAuthenticator.AuthenticateAsync(link, options, next, token);
         await link.WaitForRequestAsync(token);
         Assert.Equal("service ssh-userauth", link.Take()?.ToString());
         link.Handler.OnPacket(ServiceAccept);
@@ -150,7 +150,7 @@ public sealed class SshAuthenticatorTimeTests
                 read.Task.Wait(token);
             },
         };
-        Task<string> login = SshAuthenticator.AuthenticateAsync(link, options, new NextLayer(), token);
+        Task<SshAuthenticationResult> login = SshAuthenticator.AuthenticateAsync(link, options, new NextLayer(), token);
         Assert.Equal("Closed for today", await shown.Task.WaitAsync(token));
 
         clock.Advance(TimeSpan.FromSeconds(5) - Moment);
