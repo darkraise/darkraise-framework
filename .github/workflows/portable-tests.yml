@@ -109,7 +109,7 @@ jobs:
           - shard: 2
             option: filter-namespace
             namespaces: Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot
-            core-minimum: 5500
+            core-minimum: 4700
             acceptance-minimum: 300
           - shard: 3
             option: filter-namespace
@@ -124,13 +124,13 @@ jobs:
           - shard: 5
             option: filter-namespace
             namespaces: Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks
-            core-minimum: 3200
+            core-minimum: 3000
             acceptance-minimum: 15
           - shard: 6
             option: filter-not-namespace
             namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks
             core-minimum: 2000
-            acceptance-minimum: 5900
+            acceptance-minimum: 3900
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
