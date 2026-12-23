@@ -77,6 +77,9 @@ internal static partial class NativeMethods
     internal static partial IntPtr CreateBitmap(int nWidth, int nHeight, uint nPlanes, uint nBitCount, IntPtr lpBits);
 
     // Font creation
+    [LibraryImport("gdi32.dll")]
+    internal static partial nint CreateFontIndirectW(in LOGFONT lplf);
+
     [LibraryImport("gdi32.dll", EntryPoint = "CreateFontW", StringMarshalling = StringMarshalling.Utf16)]
     internal static partial IntPtr CreateFontW(
         int cHeight,

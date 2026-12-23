@@ -24,7 +24,7 @@ namespace Darkraise.Win32UI.Automation.Dialog;
 /// The message loop runs on the calling thread, which must be an STA thread.
 /// <c>AutomationDialog.ShowInput</c> runs this on a dedicated STA thread.
 /// </remarks>
-internal static partial class InputDialogHelper
+internal static class InputDialogHelper
 {
     // -------------------------------------------------------------------------
     // P/Invoke surface (local — not exposed to the rest of the codebase)
@@ -32,48 +32,6 @@ internal static partial class InputDialogHelper
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern nint SendDlgItemMessageW(nint hDlg, int nIDDlgItem, uint msg, nint wParam, nint lParam);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool IsDialogMessageW(nint hDlg, in MSG msg);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool IsChild(nint parent, nint window);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SystemParametersInfoForDpi(
-        uint action,
-        uint size,
-        ref NONCLIENTMETRICSW metrics,
-        uint update,
-        uint dpi
-    );
-
-    [LibraryImport("gdi32.dll")]
-    private static partial nint CreateFontIndirectW(in LOGFONT font);
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct NONCLIENTMETRICSW
-    {
-        public uint cbSize;
-        public int iBorderWidth;
-        public int iScrollWidth;
-        public int iScrollHeight;
-        public int iCaptionWidth;
-        public int iCaptionHeight;
-        public LOGFONT lfCaptionFont;
-        public int iSmCaptionWidth;
-        public int iSmCaptionHeight;
-        public LOGFONT lfSmCaptionFont;
-        public int iMenuWidth;
-        public int iMenuHeight;
-        public LOGFONT lfMenuFont;
-        public LOGFONT lfStatusFont;
-        public LOGFONT lfMessageFont;
-        public int iPaddedBorderWidth;
-    }
 
     // -------------------------------------------------------------------------
     // Win32 constants
@@ -287,7 +245,7 @@ internal static partial class InputDialogHelper
         // Standard message loop — runs until PostQuitMessage is called.
         while (NativeMethods.GetMessage(out var msg, nint.Zero, 0, 0) > 0)
         {
-            if (IsDialogMessageW(hWnd, in msg))
+            if (NativeMethods.IsDialogMessageW(hWnd, in msg))
                 continue;
             NativeMethods.TranslateMessage(in msg);
             NativeMethods.DispatchMessageW(in msg);
@@ -309,8 +267,8 @@ internal static partial class InputDialogHelper
     static unsafe void UseScale(uint dpi)
     {
         var metrics = new NONCLIENTMETRICSW { cbSize = (uint)sizeof(NONCLIENTMETRICSW) };
-        _font = SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, metrics.cbSize, ref metrics, 0, dpi)
-            ? CreateFontIndirectW(in metrics.lfMessageFont)
+        _font = NativeMethods.SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, metrics.cbSize, ref metrics, 0, dpi)
+            ? NativeMethods.CreateFontIndirectW(in metrics.lfMessageFont)
             : 0;
         _layout = InputDialogLayout.For(dpi, _font == 0 ? 0 : Math.Abs(metrics.lfMessageFont.lfHeight));
     }
@@ -401,7 +359,7 @@ internal static partial class InputDialogHelper
             // Activated again, the window itself gets the focus, and hands it on.
             case NativeConstants.WM_ACTIVATE when ((uint)wParam & 0xFFFF) == WA_INACTIVE:
                 var focused = NativeMethods.GetFocus();
-                if (IsChild(hWnd, focused))
+                if (NativeMethods.IsChild(hWnd, focused))
                     _focus = focused;
                 break;
 

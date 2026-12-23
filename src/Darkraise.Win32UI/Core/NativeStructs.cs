@@ -76,6 +76,27 @@ internal struct MSG
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct NONCLIENTMETRICSW
+{
+    public uint cbSize;
+    public int iBorderWidth;
+    public int iScrollWidth;
+    public int iScrollHeight;
+    public int iCaptionWidth;
+    public int iCaptionHeight;
+    public LOGFONT lfCaptionFont;
+    public int iSmCaptionWidth;
+    public int iSmCaptionHeight;
+    public LOGFONT lfSmCaptionFont;
+    public int iMenuWidth;
+    public int iMenuHeight;
+    public LOGFONT lfMenuFont;
+    public LOGFONT lfStatusFont;
+    public LOGFONT lfMessageFont;
+    public int iPaddedBorderWidth;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal unsafe struct PAINTSTRUCT
 {
     public IntPtr hdc;
