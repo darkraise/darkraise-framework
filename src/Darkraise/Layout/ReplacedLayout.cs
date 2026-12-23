@@ -1,6 +1,7 @@
 using System.Globalization;
 using Darkraise.Css;
 using Darkraise.Css.Values;
+using Darkraise.Layout.Painting;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Layout;
@@ -52,7 +53,7 @@ internal static class ReplacedLayout
     private const float ScrollbarWidth = 15;
 
     // Chrome's drop-down arrow area, and the padding at an option's sides in a list box.
-    private const float SelectArrow = 20;
+    internal const float SelectArrow = 20;
     private const float OptionPadding = 4;
 
     // What a list box insets a group's options more than its label.
@@ -142,7 +143,12 @@ internal static class ReplacedLayout
                     return (0, 0, null);
                 return (size.Width, size.Height, size.Width > 0 && size.Height > 0 ? size.Width / size.Height : null);
             case ReplacedKind.Svg:
-                return (null, null, ViewBoxRatio(element.GetAttributeValue("viewBox")));
+                (float? svgWidth, float? svgHeight) = (SvgSide(element, "width", style), SvgSide(element, "height", style));
+                return (
+                    svgWidth,
+                    svgHeight,
+                    svgWidth > 0 && svgHeight > 0 ? svgWidth / svgHeight : ViewBoxRatio(element.GetAttributeValue("viewBox"))
+                );
             case ReplacedKind.Embedded:
                 return (300, 150, 2);
             case ReplacedKind.Audio:
@@ -355,6 +361,14 @@ internal static class ReplacedLayout
             CssValueList { Separator: CssSeparator.Space } => natural ?? style.Ratio(),
             _ => style.Ratio() ?? natural,
         };
+
+    // A percentage is no natural size.
+    private static float? SvgSide(HtmlElement svg, string name, ComputedStyle style) =>
+        svg.GetAttributeValue(name) is { } text && !text.Contains('%')
+            ? SvgReader.Length(text, 0, style.Lengths.FontSize) is >= 0 and var length
+                ? length
+                : null
+            : null;
 
     private static double? ViewBoxRatio(string? viewBox)
     {

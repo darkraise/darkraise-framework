@@ -47,8 +47,9 @@ them. The unit pages under `tests/assets/verification/webview/units/` hold Chrom
 
 Internal: `ReplacedLayout` sizes replaced elements and form fields by CSS 2.1 §10.3.2, §10.6.2 and §10.4's min and max
 table: an image's natural size comes from the host (`DocumentLayout.Run`'s image sizes, already turned for EXIF
-orientations 5-8; none known is an empty box), an outer `svg` has its `viewBox` ratio only and fills its line when no
-size is set (300x150 without either), `video`, `iframe`, `embed` and `object` are 300x150, and a `canvas` shows its
+orientations 5-8; none known is an empty box), an outer `svg` has the sizes of its `width` and
+`height` attributes, percentages apart, and their ratio, or the `viewBox`'s when one is missing; without a size it fills its
+line (300x150 without a ratio either), `video`, `iframe`, `embed` and `object` are 300x150, and a `canvas` shows its
 fallback content while scripts do not run. Fields take Chrome 150's sizes from their font: a text field is `size`
 average characters wide (rounded up) and one line high, a text area `cols` characters and a 15 px scrollbar (unless
 `overflow-y` hides it) wide and `rows` lines high, a select its widest option and 20 px, a list box its widest row and one row of at least 1.2em per
