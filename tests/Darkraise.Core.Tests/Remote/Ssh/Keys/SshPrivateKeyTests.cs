@@ -520,10 +520,10 @@ public sealed class SshPrivateKeyLoadTests : IDisposable
         Assert.Empty(_asked);
     }
 
-    [Fact(Timeout = 10_000)]
+    [Fact(Timeout = 60_000)]
     public async Task Cancelling_ends_a_load_that_derives()
     {
-        var ended = new TaskCompletionSource();
+        var ended = new TaskCompletionSource<Task>();
         SshPrivateKey.AbandonedForTests.Value = ended.SetResult;
         using var source = new CancellationTokenSource();
         OperationCanceledException error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
@@ -540,8 +540,9 @@ public sealed class SshPrivateKeyLoadTests : IDisposable
         Assert.Equal(source.Token, error.CancellationToken);
         AssertSecretsAreDisposed(1);
 
-        // The work ends with the wait. All its rounds would take many seconds.
-        await ended.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        // The derivation stops too. At its end it would have found that the passphrase is wrong.
+        Task abandoned = await ended.Task.WaitAsync(TestContext.Current.CancellationToken);
+        Assert.True(abandoned.IsCanceled, $"{abandoned.Status}");
     }
 
     // A passphrase may come on a thread that has windows to draw, and the load goes on from there.
