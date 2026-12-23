@@ -100,7 +100,8 @@ public sealed class KeyboardOptions
 
     /// <summary>
     /// Whether <see cref="Input.Clipboard.Copy"/> and <see cref="Input.Clipboard.Paste"/> put the text back that was on the
-    /// clipboard before. Default true.
+    /// clipboard before. Default true. Switched off, it does not cancel a restore that an earlier call left pending; the next
+    /// call takes that over.
     /// </summary>
     public bool RestoreClipboard { get; set; } = true;
 }
