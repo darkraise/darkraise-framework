@@ -35,7 +35,7 @@ public sealed class WebViewReadmeTests
         List<string> links = [],
             issues = [];
         SynchronizationContext? before = SynchronizationContext.Current;
-        SynchronizationContext.SetSynchronizationContext(new SynchronizationContext());
+        SynchronizationContext.SetSynchronizationContext(new NoLoopContext());
         try
         {
             // README:web-pages
@@ -57,5 +57,11 @@ public sealed class WebViewReadmeTests
         }
         Assert.Empty(links);
         Assert.Empty(issues);
+    }
+
+    // The base context posts to the thread pool, where a page may not be used.
+    private sealed class NoLoopContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) { }
     }
 }
