@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Buffers.Binary;
+
 namespace Darkraise.IO.Compression;
 
 // How the lines of a fax image are coded.
@@ -23,7 +25,9 @@ internal enum CcittFaxCoding : byte
     Group4,
 }
 
-internal readonly record struct CcittFaxOptions(CcittFaxCoding Coding);
+// ByteAligned: every line begins on a byte boundary (a PDF's EncodedByteAlign), the bits before it being fill. The EOL of
+// a Group 3 line may begin or end on the boundary, and the line's codes follow it at once.
+internal readonly record struct CcittFaxOptions(CcittFaxCoding Coding, bool ByteAligned = false);
 
 // What CcittFaxDecoder.ReadLine gave.
 internal enum CcittFaxLine : byte
@@ -46,15 +50,24 @@ internal enum CcittFaxLine : byte
 // decoding goes on at the next line. When the data ends early or a line holds more runs than libtiff's arrays, the
 // line is left as libtiff leaves it and every later line is zero samples. Group 3 data whose EOLs turn out to be
 // missing is decoded again from its start without them, into the lines from the current one on, as libtiff retries it.
+// Byte-aligned data, which libtiff does not read, is not searched for EOLs before a line begins with one: its fill and
+// its codes together can look like one.
 //
-// Restart begins the next strip or tile of the same image as Fax3PreDecode begins one. That EOLs are missing and the
-// contents of the run arrays carry over, as they do across the strips of one TIFF directory in libtiff, where a
-// damaged line can read runs a previous line left behind.
+// Restart begins the next strip or tile of the same image as Fax3PreDecode begins one. That EOLs are missing (unless the
+// data is byte-aligned) and the contents of the run arrays carry over, as they do across the strips of one TIFF
+// directory in libtiff, where a damaged line can read runs a previous line left behind.
 internal sealed class CcittFaxDecoder
 {
     private static readonly byte[] Reversed = BuildReversed();
 
+    // The zeros of an EOL, which are all a line that begins with one has read of it.
+    private const int EolZeros = 11;
+
+    // T.6's end of block: two EOLs.
+    private const uint EndOfFacsimileBlock = 0x001001;
+
     private readonly CcittFaxCoding _coding;
+    private readonly bool _byteAligned;
     private readonly int _width;
     private readonly int _runCapacity;
     private readonly uint[] _first;
@@ -65,20 +78,25 @@ internal sealed class CcittFaxDecoder
     private int _position;
     private uint _bitAccumulator;
     private int _bitsAvailable;
+    private int _bitsPastEnd;
     private int _eolCount;
     private bool _withoutEols;
     private bool _ended;
 
-    public CcittFaxDecoder(ReadOnlyMemory<byte> data, CcittFaxOptions options, int width)
+    // maxRuns: the most runs a line can hold where the caller knows of fewer than the width allows. A line with more is
+    // damaged, as one past libtiff's arrays is.
+    public CcittFaxDecoder(ReadOnlyMemory<byte> data, CcittFaxOptions options, int width, int maxRuns = int.MaxValue)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan((int)options.Coding, (int)CcittFaxCoding.Group4, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRuns, 1);
         bool twoDimensional = options.Coding is CcittFaxCoding.Group3TwoDimensional or CcittFaxCoding.Group4;
 
         // Fax3SetupState's nruns. Each array holds one run more, where _TIFFFax3fillruns may append a zero run.
-        long runs = ((width + 1L + 31) / 32 * 32) * (twoDimensional ? 2 : 1);
+        long runs = Math.Min(((width + 1L + 31) / 32 * 32) * (twoDimensional ? 2 : 1), maxRuns);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(runs, Array.MaxLength - 1L, nameof(width));
         _coding = options.Coding;
+        _byteAligned = options.ByteAligned;
         _width = width;
         _runCapacity = (int)runs;
         _first = AllocationHook.Allocate<uint>(runs + 1);
@@ -91,14 +109,22 @@ internal sealed class CcittFaxDecoder
     // The first problem of the line the last ReadLine call reported as damaged, or null.
     public string? Problem { get; private set; }
 
+    // Whether the last ReadLine call met the end of the block where a line should begin: an EOL in Group 4 data, a second
+    // EOL in Group 3 data. Its line is reported as damaged; the lines before it are all the block has. False where the
+    // data ends without one.
+    public bool EndOfBlock { get; private set; }
+
     public void Restart(ReadOnlyMemory<byte> data)
     {
         _data = data;
         _position = 0;
         _bitAccumulator = 0;
         _bitsAvailable = 0;
+        _bitsPastEnd = 0;
         _eolCount = 0;
+        _withoutEols |= _byteAligned;
         _ended = false;
+        EndOfBlock = false;
         _current = _first;
         if (_second.Length > 0)
         {
@@ -115,6 +141,7 @@ internal sealed class CcittFaxDecoder
         ArgumentOutOfRangeException.ThrowIfLessThan(row.Length, rowBytes, nameof(row));
         row = row[..rowBytes];
         Problem = null;
+        EndOfBlock = false;
         if (_ended)
         {
             row.Clear();
@@ -126,9 +153,15 @@ internal sealed class CcittFaxDecoder
             Position = _position,
             Accumulator = _bitAccumulator,
             Available = _bitsAvailable,
+            PastEnd = _bitsPastEnd,
             EolCount = _eolCount,
             WithoutEols = _withoutEols,
         };
+        if (_byteAligned && line.WithoutEols)
+        {
+            BeginOnByteBoundary(ref line);
+        }
+
         bool goesOn = _coding switch
         {
             CcittFaxCoding.ModifiedHuffman => DecodeModifiedHuffman(ref line, row),
@@ -139,6 +172,7 @@ internal sealed class CcittFaxDecoder
         _position = line.Position;
         _bitAccumulator = line.Accumulator;
         _bitsAvailable = line.Available;
+        _bitsPastEnd = line.PastEnd;
         _eolCount = line.EolCount;
         _withoutEols = line.WithoutEols;
         if (!goesOn)
@@ -151,7 +185,60 @@ internal sealed class CcittFaxDecoder
         }
 
         Problem = line.Problem;
+        EndOfBlock = line.EndOfBlock;
         return line.Problem is null ? CcittFaxLine.Whole : CcittFaxLine.Damaged;
+    }
+
+    // The bytes of the block since Restart, once its last line is read: an end of block that follows the lines, or that
+    // the last ReadLine met, belongs to it, and so do the bits left in its last byte. For Group 4.
+    public int FinishBlock()
+    {
+        long position = (_position * 8L) - Math.Max(0, _bitsAvailable - _bitsPastEnd);
+        if (EndOfBlock)
+        {
+            position -= EolZeros;
+        }
+        else if (_byteAligned)
+        {
+            position = (position + 7) & ~7L;
+        }
+
+        ulong next = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            long at = (position >> 3) + i;
+            next = (next << 8) | (at < _data.Length ? _data.Span[(int)at] : 0u);
+        }
+
+        if (((next >> (8 - (int)(position & 7))) & 0xFFFFFF) == EndOfFacsimileBlock)
+        {
+            position += 24;
+        }
+
+        return (int)Math.Min((position + 7) >> 3, _data.Length);
+    }
+
+    // Drops the fill before a line. No line's codes begin with eleven zeros, so there they are an EOL, and the block's lines
+    // have EOLs: from then on SyncEol finds each line's, whichever end of it is on the boundary, and passes over the fill.
+    private void BeginOnByteBoundary(ref LineState line)
+    {
+        int left = Math.Max(0, line.Available - line.PastEnd);
+        line.ClearBits(left & 7);
+        ReadOnlySpan<byte> next = _data.Span[(line.Position - (left >> 3))..];
+        if (next.IsEmpty)
+        {
+            // Bits made up past the end would be read as line after line.
+            line.ClearBits(line.Available);
+        }
+
+        if (
+            _coding is CcittFaxCoding.Group3OneDimensional or CcittFaxCoding.Group3TwoDimensional
+            && next.Length >= 2
+            && BinaryPrimitives.ReadUInt16BigEndian(next) >> (16 - EolZeros) == 0
+        )
+        {
+            line.WithoutEols = false;
+        }
     }
 
     // Fax3DecodeRLE's loop body: the line, then the bits left in its last byte dropped (FAXMODE_BYTEALIGN).
@@ -175,7 +262,7 @@ internal sealed class CcittFaxDecoder
     }
 
     // Fax3Decode1D's and Fax3Decode2D's loop bodies.
-    private static bool DecodeGroup3(ref LineState line, Span<byte> row, bool twoDimensional)
+    private bool DecodeGroup3(ref LineState line, Span<byte> row, bool twoDimensional)
     {
         while (!line.WithoutEols)
         {
@@ -185,7 +272,8 @@ internal sealed class CcittFaxDecoder
                 break;
             }
 
-            if (sync == Sync.EndOfData)
+            // Byte-aligned data is known to have EOLs here, so without another one zeros are all that is left of it.
+            if (sync == Sync.EndOfData || _byteAligned)
             {
                 return EndAtLineStart(ref line, row);
             }
@@ -196,6 +284,7 @@ internal sealed class CcittFaxDecoder
             line.Position = 0;
             line.Accumulator = 0;
             line.Available = 0;
+            line.PastEnd = 0;
             line.EolCount = 0;
         }
 
@@ -341,6 +430,7 @@ internal sealed class CcittFaxDecoder
                 {
                     case CcittFaxState.Eol:
                         line.EolCount = 1;
+                        line.EndOfBlock = line.AtStart && !line.ReadPastEnd;
                         goto Done;
                     case CcittFaxState.TermW:
                         if (!line.SetValue(entry.Param))
@@ -530,18 +620,24 @@ internal sealed class CcittFaxDecoder
                     line.Extension();
                     goto LineEnd;
                 case CcittFaxState.Eol:
+                    bool atStart = line.AtStart;
                     line.Runs[line.RunIndex++] = (uint)(line.Width - line.A0);
                     if (!line.NeedBits8(4))
                     {
                         goto EndOfData;
                     }
 
-                    if (line.GetBits(4) != 0)
+                    bool zeros = line.GetBits(4) == 0;
+                    line.ClearBits(4);
+                    if (zeros)
+                    {
+                        line.EndOfBlock = atStart && !line.ReadPastEnd;
+                    }
+                    else
                     {
                         line.Unexpected();
                     }
 
-                    line.ClearBits(4);
                     line.EolCount = 1;
                     goto LineEnd;
                 default:
@@ -677,6 +773,9 @@ internal sealed class CcittFaxDecoder
 
         public int Available;
 
+        // How many of the available bits NeedBits8 and NeedBits16 made up after the data's end.
+        public int PastEnd;
+
         public int EolCount;
 
         public bool WithoutEols;
@@ -693,6 +792,15 @@ internal sealed class CcittFaxDecoder
 
         public string? Problem;
 
+        public bool EndOfBlock;
+
+        // Whether no code of the line has been read.
+        public readonly bool AtStart => A0 == 0 && RunLength == 0 && RunIndex == 0;
+
+        // Whether a bit made up after the data's end has been read. Zeros of the last byte's fill, completed with such
+        // bits, look like an EOL's.
+        public readonly bool ReadPastEnd => PastEnd > Available;
+
         // NeedBits8: when the data has ended inside the bits asked for, the rest read as zeros.
         public bool NeedBits8(int n)
         {
@@ -705,6 +813,7 @@ internal sealed class CcittFaxDecoder
                         return false;
                     }
 
+                    PastEnd += n - Available;
                     Available = n;
                 }
                 else
@@ -728,6 +837,7 @@ internal sealed class CcittFaxDecoder
                         return false;
                     }
 
+                    PastEnd += n - Available;
                     Available = n;
                 }
                 else
@@ -737,6 +847,7 @@ internal sealed class CcittFaxDecoder
                     {
                         if (Position >= _data.Length)
                         {
+                            PastEnd += n - Available;
                             Available = n;
                         }
                         else
