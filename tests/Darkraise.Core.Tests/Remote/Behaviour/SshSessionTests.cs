@@ -1,11 +1,12 @@
 using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh;
+using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
 
 namespace Darkraise.Tests.Remote.Behaviour;
 
-// Commands and shells on a host that runs them.
+// Commands, shells and tunnels on a host that has them.
 [Trait("Category", "RemoteServer")]
 [Collection("RemoteServers")]
 public sealed class SshSessionTests
@@ -69,6 +70,28 @@ public sealed class SshSessionTests
         await ReadAsync(shell, until: null);
 
         Assert.Equal(new TerminalExit(7), await shell.Completion.WaitAsync(Token));
+    }
+
+    // The tunnel leads to the server's own port, as the server sees it, so that nothing else has to run there. Through it the
+    // server introduces itself as it has done here, and goes on once it has read who is speaking.
+    [Theory(Timeout = 60000)]
+    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    public async Task A_tunnel_leads_to_a_port_that_the_server_reaches(string server)
+    {
+        RemoteServer announced = AnnouncedServers.Get(server);
+        await using SshConnection connection = await SshConnection.ConnectAsync(announced.ConnectOptions(), Token);
+        await using Stream tunnel = await connection.OpenTcpAsync(new RemoteEndpoint("127.0.0.1", 22), Token);
+
+        byte[] identification = new byte[Encoding.UTF8.GetByteCount(connection.Info.ServerIdentification)];
+        await tunnel.ReadExactlyAsync(identification, Token);
+        await tunnel.WriteAsync("SSH-2.0-Darkraise\r\n"u8.ToArray(), Token);
+
+        // The end of that line, and the first packet: its length, the length of its padding, and its message number.
+        byte[] rest = new byte[8];
+        await tunnel.ReadExactlyAsync(rest, Token);
+        Assert.Equal(connection.Info.ServerIdentification, Encoding.UTF8.GetString(identification));
+        Assert.Equal("\r\n"u8.ToArray(), rest[..2]);
+        Assert.Equal(SshMessage.KexInit, rest[7]);
     }
 
     // Reads until a text has come, or up to the end when there is none to wait for.

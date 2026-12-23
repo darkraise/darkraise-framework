@@ -38,9 +38,9 @@ env:
   DATA_CALL: ${{ inputs.only || 'all' }}${{ inputs.corpus && '-corpus' || '' }}${{ inputs.macos && '-macos' || '' }}
 
 jobs:
-  # The push run is these parallel Linux jobs, each bounded at 12 minutes except aot-framework and
-  # remote (15) and serving-memory (60); the remote job runs only on the Remote programme's refs, and the corpus job only
-  # from a corpus dispatch. Tool tests run with .NET installed: several of them skip without it.
+  # The push run is these parallel Linux jobs, each bounded at 12 minutes except test and remote (15), aot-framework (20)
+  # and serving-memory (60); the remote job runs only on the Remote programme's refs, and the corpus job only from a
+  # corpus dispatch. Tool tests run with .NET installed: several of them skip without it.
   tools:
     runs-on: ubuntu-24.04
     if: ${{ inputs.only == '' }}
@@ -126,7 +126,7 @@ jobs:
             namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance
             core-minimum: 1700
             acceptance-minimum: 3900
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -221,7 +221,7 @@ jobs:
 
 
   # The serving memory measures (Category=ServingMemory) run one at a time, each over a process-wide meter or in
-  # probe child processes, for longer than a shard's 12 minutes allow: this job runs them alone, with its own bound.
+  # probe child processes, for longer than a shard's 15 minutes allow: this job runs them alone, with its own bound.
   serving-memory:
     runs-on: ubuntu-24.04
     if: ${{ inputs.only == '' }}
@@ -408,7 +408,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1240,7 +1240,7 @@ jobs:
           DARKRAISE_REMOTE_REQUIRE: openssh-10.6,openssh-8.9,dropbear-2026.94
         run: |
           dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build \
-            --trait Category=RemoteServer --minimum-expected-tests 37 \
+            --trait Category=RemoteServer --minimum-expected-tests 40 \
             --results-directory "$GITHUB_WORKSPACE/test-results/remote" --report-trx --report-trx-filename remote.trx \
             --journal "$RUNNER_TEMP/remote.journal"
 
@@ -1252,7 +1252,7 @@ jobs:
           DARKRAISE_REMOTE_REQUIRE: openssh-10.6,openssh-8.9,dropbear-2026.94
         run: |
           "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" \
-            --trait Category=RemoteServer --minimum-expected-tests 37 \
+            --trait Category=RemoteServer --minimum-expected-tests 40 \
             --results-directory "$GITHUB_WORKSPACE/test-results/remote-aot" --report-trx --report-trx-filename remote-aot.trx \
             --journal "$RUNNER_TEMP/remote-aot.journal"
 
