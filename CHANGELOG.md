@@ -1167,6 +1167,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `OcrFinder.Find`, `FindAll` and `Wait` return the place of the text they found; they returned the rectangle of
   everything that was read, so `OcrResult.MouseClick` clicked its middle. `skip` finds the later places, counted in
   reading order, and `FindAll` returns one result for each.
+- `Resizable`: `minPixels` and `maxPixels` hold at every layout, also when the room one pane gives or takes brings
+  another to its own bound. What a `maxPixels` leaves over goes to a pane without any share too, not to an empty band.
 - `LogView`: once a key or a scrollbar drag has scrolled the log under a resting pointer, the line now under it is hovered
   and clicked instead of the one that was there. A key pressed between a resize and its paint scrolls by the new height.
 - `Window`: a press on a control no longer activates a window styled `WS_EX_NOACTIVATE`, so with
