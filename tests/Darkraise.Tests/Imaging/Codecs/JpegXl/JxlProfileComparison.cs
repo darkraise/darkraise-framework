@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Text;
 
 namespace Darkraise.Imaging.Tests.Codecs.JpegXl;
 
@@ -206,7 +205,7 @@ public static class JxlProfileComparison
         ReadOnlySpan<byte> tag = profile.Slice(offset, length);
         if (tag.Length < 12)
             return;
-        string type = Encoding.ASCII.GetString(tag[..4]);
+        string type = System.Text.Encoding.ASCII.GetString(tag[..4]);
         switch (type)
         {
             case "curv":
@@ -312,7 +311,7 @@ public static class JxlProfileComparison
         int start = (int)BinaryPrimitives.ReadUInt32BigEndian(data[24..]);
         if (start < 0 || length < 0 || start + length > data.Length)
             return null;
-        return Encoding.BigEndianUnicode.GetString(data.Slice(start, length));
+        return System.Text.Encoding.BigEndianUnicode.GetString(data.Slice(start, length));
     }
 
     private static bool TryReadTags(byte[] profile, out List<Tag> tags)
@@ -330,7 +329,7 @@ public static class JxlProfileComparison
             uint length = BinaryPrimitives.ReadUInt32BigEndian(entry[8..]);
             if (offset > profile.Length || length > profile.Length - offset)
                 return false;
-            tags.Add(new Tag(Encoding.ASCII.GetString(entry[..4]), (int)offset, (int)length));
+            tags.Add(new Tag(System.Text.Encoding.ASCII.GetString(entry[..4]), (int)offset, (int)length));
         }
         return true;
     }

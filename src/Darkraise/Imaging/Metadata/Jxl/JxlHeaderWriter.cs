@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+using Darkraise.Imaging.Codecs.JpegXl.Encoding.Bitstream;
 
 namespace Darkraise.Imaging.Metadata.Jxl;
 
@@ -53,20 +54,33 @@ internal static class JxlHeaderWriter
         var writer = new JxlBitWriter();
         if (layout.MetadataAllDefault)
         {
-            writer.CopyBits(prefix, 0, layout.ImageMetadata.Start);
+            CopyBits(writer, prefix, 0, layout.ImageMetadata.Start);
             WriteDefaultMetadata(writer);
-            writer.CopyBits(prefix, layout.ImageMetadata.End, layout.IccStreamStart);
+            CopyBits(writer, prefix, layout.ImageMetadata.End, layout.IccStreamStart);
         }
         else
         {
-            writer.CopyBits(prefix, 0, layout.ColorEncoding.Start);
+            CopyBits(writer, prefix, 0, layout.ColorEncoding.Start);
             WriteIccColorEncoding(writer, ColorSpace(prefix, layout.ColorEncoding));
-            writer.CopyBits(prefix, layout.ColorEncoding.End, layout.IccStreamStart);
+            CopyBits(writer, prefix, layout.ColorEncoding.End, layout.IccStreamStart);
         }
 
         WriteIccStream(writer, JxlIccPredictor.Predict(icc));
         writer.ZeroPadToByte();
-        return writer.ToArray();
+        return writer.Written.ToArray();
+    }
+
+    // Bits [start, end) of the source, in order.
+    private static void CopyBits(JxlBitWriter writer, ReadOnlyMemory<byte> source, long start, long end)
+    {
+        var reader = new JxlBitReader(source);
+        reader.Skip(checked((int)start));
+        for (long remaining = end - start; remaining > 0; )
+        {
+            int count = (int)Math.Min(remaining, 32);
+            writer.WriteBits(reader.ReadBits(count), count);
+            remaining -= count;
+        }
     }
 
     // An all_default ImageMetadata spelled out: 8-bit integer samples, no extra channels, XYB, and no tone mapping or

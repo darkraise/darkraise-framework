@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Darkraise.AotTests.Modules;
@@ -102,7 +101,11 @@ public sealed class JxlIdentifyTests
         if (boxes.Contains("Exif"))
             Assert.True(Assert.IsType<byte[]>(info.Exif)[0] is (byte)'M' or (byte)'I', "the Exif block starts at its byte order");
         if (boxes.Contains("xml "))
-            Assert.Contains("x:xmpmeta", Encoding.UTF8.GetString(Assert.IsType<byte[]>(info.Xmp)), StringComparison.Ordinal);
+            Assert.Contains(
+                "x:xmpmeta",
+                System.Text.Encoding.UTF8.GetString(Assert.IsType<byte[]>(info.Xmp)),
+                StringComparison.Ordinal
+            );
         if (boxes.Contains("brob"))
             Assert.True(info.Exif is not null || info.Xmp is not null, "a brob box gives its Exif or XMP block");
     }
@@ -139,7 +142,7 @@ public sealed class JxlIdentifyTests
                 ? BinaryPrimitives.ReadUInt16LittleEndian(head.AsSpan(8))
                 : (int)BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(8));
         int start = head[6] == 1 ? 10 : 12;
-        string header = Encoding.ASCII.GetString(head, start, Math.Min(length, read - start));
+        string header = System.Text.Encoding.ASCII.GetString(head, start, Math.Min(length, read - start));
         var match = Regex.Match(header, @"'shape':\s*\(([^)]*)\)");
         Assert.True(match.Success, $"{path}: no shape in {header}");
         return

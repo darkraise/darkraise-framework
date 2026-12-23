@@ -3,10 +3,10 @@ using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Color;
 using Darkraise.Imaging.Codecs.JpegXl.Container;
+using Darkraise.Imaging.Codecs.JpegXl.Encoding.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
 using Darkraise.Imaging.Codecs.JpegXl.Modular;
 using Darkraise.Imaging.Codecs.JpegXl.VarDct;
-using Darkraise.Imaging.Metadata.Jxl;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
@@ -229,13 +229,14 @@ public sealed class JxlLimitsTests
             writer.WriteBool(true);
             writer.WriteBool(true);
             writer.WriteBits(0, 2);
+            writer.ZeroPadToByte();
             var image = new JxlModularImage(Width, 2, 8);
             image.Channels.Add(JxlChannel.Placeholder(Width, 2, 0, 0));
             var budget = new JxlDecodeBudget(DecodeLimits.Default with { MaxDecompressedBytes = bytes });
             try
             {
                 JxlModularDecoder.Decode(
-                    new JxlBitReader(writer.ToArray()),
+                    new JxlBitReader(writer.Written.ToArray()),
                     image,
                     0,
                     Width,
@@ -287,7 +288,8 @@ public sealed class JxlLimitsTests
         JxlHandBuilt.WriteEntropyHeader(writer, new uint[JxlPermutation.Contexts]);
         for (int i = 0; i < 8; i++)
             writer.WriteBits(0, 32);
-        byte[] toc = writer.ToArray();
+        writer.ZeroPadToByte();
+        byte[] toc = writer.Written.ToArray();
         long histograms = Histograms(JxlPermutation.Contexts);
 
         Assert.Equal([0, 1, 2, 3], JxlToc.Read(new JxlBitReader(toc), 4, Budget(histograms)).Ids);
