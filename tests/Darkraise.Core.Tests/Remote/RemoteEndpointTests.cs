@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using Darkraise.Remote;
 
 namespace Darkraise.Tests.Remote;
@@ -32,11 +33,17 @@ public class RemoteEndpointTests
         "invisible characters",
         "\u061C\u200B\u200C\u200D\u200E\u200F\u202A\u202B\u202C\u202D\u202E\u2060\u2066\u2067\u2068\u2069\uFEFF"
     )]
+    // A lookup drops these, and finds the host of the name without them, for which known_hosts may have another key.
+    [InlineData(
+        "what shows nothing",
+        "\u00AD\u034F\u180B\u180C\u180D\u180E\u180F\u2061\u2062\u2063\u2064\uFE00\uFE07\uFE0E\uFE0F"
+            + "\U0001BCA0\U0001BCA1\U0001BCA2\U0001BCA3\U000E0000\U000E0001\U000E0061\U000E007F\U000E0100\U000E01EF\U000E0FFF"
+    )]
     [InlineData("only in an IPv6 literal", ":[]%")]
     public void Constructor_RefusesEachOfTheseCharactersInAName(string kind, string characters)
     {
         var accepted = new List<string>();
-        foreach (char refused in characters)
+        foreach (Rune refused in characters.EnumerateRunes())
         {
             foreach (
                 string host in new[] { $"{refused}", $"{refused}example.org", $"exam{refused}ple.org", $"example.org{refused}" }
@@ -44,12 +51,23 @@ public class RemoteEndpointTests
             {
                 if (Record.Exception(() => new RemoteEndpoint(host, 22)) is not ArgumentException { ParamName: "Host" })
                 {
-                    accepted.Add($"{kind}: U+{(int)refused:X4} at {host.IndexOf(refused)}");
+                    accepted.Add($"{kind}: U+{refused.Value:X4} at {host.IndexOf($"{refused}", StringComparison.Ordinal)}");
                 }
             }
         }
 
         Assert.True(accepted.Count == 0, string.Join("; ", accepted));
+    }
+
+    [Fact]
+    public void Constructor_TakesTheNeighboursOfTheCharactersThatShowNothing()
+    {
+        const string Neighbours = "\u00AC\u00AE\u034E\u0350\u180A\u1810\uFDFF\uFE10\U0001BC9F\U0001BCA4\U000DFFFD\U000E1000";
+        foreach (Rune taken in Neighbours.EnumerateRunes())
+        {
+            string host = $"exam{taken}ple.org";
+            Assert.Equal(host, new RemoteEndpoint(host, 22).Host);
+        }
     }
 
     // A SOCKS5 request carries a name of 255 bytes at most, and a character may take several of them.

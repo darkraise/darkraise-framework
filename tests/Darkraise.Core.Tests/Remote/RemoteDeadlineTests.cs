@@ -7,29 +7,32 @@ public sealed class RemoteDeadlineTests
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan Tick = TimeSpan.FromTicks(1);
     private static readonly RemoteEndpoint Endpoint = new("example.org", 22);
+    private static readonly RemoteEndpoint Proxy = new("proxy.example", 1080);
 
     private readonly ManualClock _clock = new();
 
     [Fact]
-    public void The_limit_cancels_the_token_and_is_reported_with_the_phase_of_that_moment()
+    public void The_limit_cancels_the_token_and_is_reported_with_the_phase_and_the_host_of_that_moment()
     {
         using RemoteDeadline deadline = Start(Limit);
 
         _clock.Advance(Limit - Tick);
         Assert.False(deadline.Token.IsCancellationRequested);
         Assert.False(deadline.IsExpired);
-        deadline.Phase = RemotePhase.KeyExchange;
+        deadline.Enter(RemotePhase.ProxyHandshake, Proxy);
         _clock.Advance(Tick);
 
         Assert.True(deadline.Token.IsCancellationRequested);
         Assert.True(deadline.IsExpired);
-        deadline.Phase = RemotePhase.HostKeyVerification;
+        deadline.Enter(RemotePhase.HostKeyVerification, Endpoint);
         var cancelled = new OperationCanceledException(deadline.Token);
         var timeout = Assert.IsType<RemoteTimeoutException>(deadline.Translate(cancelled));
-        Assert.Equal(RemotePhase.KeyExchange, timeout.Phase);
-        Assert.Contains("KeyExchange", timeout.Message, StringComparison.Ordinal);
+        Assert.Equal(RemotePhase.ProxyHandshake, deadline.Phase);
+        Assert.Equal(RemotePhase.ProxyHandshake, timeout.Phase);
+        Assert.Equal(Proxy, timeout.Endpoint);
+        Assert.Contains("ProxyHandshake", timeout.Message, StringComparison.Ordinal);
+        Assert.Contains("proxy.example:1080", timeout.Message, StringComparison.Ordinal);
         Assert.Contains("30 s", timeout.Message, StringComparison.Ordinal);
-        Assert.Equal(Endpoint, timeout.Endpoint);
         Assert.Same(cancelled, timeout.InnerException);
     }
 

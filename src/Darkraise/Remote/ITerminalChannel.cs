@@ -7,7 +7,8 @@ namespace Darkraise.Remote;
 /// session, a serial port) is used through this one interface.
 /// </summary>
 /// <remarks>
-/// Disposing the channel closes it. Cancellation is never a failure of the channel: a cancelled operation throws
+/// Disposing the channel closes it: a call that waits then, and every later one, throws an
+/// <see cref="ObjectDisposedException"/>. Cancellation is never a failure of the channel: a cancelled operation throws
 /// <see cref="OperationCanceledException"/>.
 /// </remarks>
 [Experimental("DRREMOTE001")]
@@ -30,24 +31,42 @@ public interface ITerminalChannel : IAsyncDisposable
     /// <paramref name="buffer"/> is empty: the 0 it could give would look like the end of output.
     /// </exception>
     /// <exception cref="InvalidOperationException">Another read is waiting. A channel has one reader at a time.</exception>
+    /// <exception cref="RemoteException">The channel failed, and what it had received before is read.</exception>
+    /// <exception cref="ObjectDisposedException">The channel is disposed.</exception>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default);
 
     /// <summary>Sends input to the far end.</summary>
     /// <param name="data">The bytes to send.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns>A task that completes when the channel has accepted every byte.</returns>
+    /// <exception cref="RemoteException">The channel has ended or failed.</exception>
+    /// <exception cref="ObjectDisposedException">The channel is disposed.</exception>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default);
 
     /// <summary>Tells the far end that the terminal has a new size.</summary>
     /// <param name="size">The new size.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>A task that completes when the request has been sent.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A number of <paramref name="size"/> is negative, or larger than the protocol of the endpoint can carry.
+    /// </exception>
+    /// <exception cref="RemoteException">The channel has ended or failed.</exception>
+    /// <exception cref="ObjectDisposedException">The channel is disposed.</exception>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     ValueTask ResizeAsync(TerminalSize size, CancellationToken cancellationToken = default);
 
     /// <summary>Asks the far end to signal a break.</summary>
     /// <param name="duration">How long the break lasts, for an endpoint that takes a length.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>True when the break was sent, false when the endpoint has no break.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="duration"/> is negative, or longer than the protocol of the endpoint can carry.
+    /// </exception>
+    /// <exception cref="RemoteException">The channel has ended or failed.</exception>
+    /// <exception cref="ObjectDisposedException">The channel is disposed.</exception>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     ValueTask<bool> SendBreakAsync(TimeSpan duration, CancellationToken cancellationToken = default);
 
     /// <summary>

@@ -40,8 +40,8 @@ public sealed class SshPrivateKey : IDisposable
 
     /// <summary>
     /// The comment in the file, which <c>ssh-keygen</c> fills with the user and the host that made the key, or an empty text when
-    /// the file has none: only OpenSSH's own format has one. It is untrusted text: escape its control characters before showing
-    /// or logging it.
+    /// the file has none: only OpenSSH's own format has one. It is untrusted text: pass it through
+    /// <see cref="RemoteText.Escape(string, int, bool)"/> before showing or logging it.
     /// </summary>
     public string Comment { get; }
 

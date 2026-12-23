@@ -49,6 +49,36 @@ public sealed class RemoteTextTests
         Assert.Equal(@"a\n…(+3 chars)", RemoteText.Escape("a\nbcd", 2));
     }
 
+    // For a text that is shown in lines. A carriage return stays only as a part of a line break: alone it takes a terminal back
+    // to the start of the line, and what follows writes over it.
+    [Theory]
+    [InlineData("a\nb\tc\r\nd\r\n", "a\nb\tc\r\nd\r\n")]
+    [InlineData("a\rb", @"a\rb")]
+    [InlineData("a\r\r\nb", "a\\r\r\nb")]
+    [InlineData("a\n\rb", "a\n\\rb")]
+    [InlineData("a\r", @"a\r")]
+    [InlineData("\u001B[2J\r\n\\\u202E\u2028", "\\u001B[2J\r\n\\\\\\u202E\\u2028")]
+    [InlineData("", "")]
+    public void Keeps_line_breaks_and_tabs_when_it_is_asked_to(string value, string expected) =>
+        Assert.Equal(expected, RemoteText.Escape(value, keepLineBreaks: true));
+
+    [Fact]
+    public void A_carriage_return_at_the_cut_is_escaped()
+    {
+        Assert.Equal("ab\\r…(+3 chars)", RemoteText.Escape("ab\r\ncd", 3, keepLineBreaks: true));
+        Assert.Equal("ab\r\n…(+2 chars)", RemoteText.Escape("ab\r\ncd", 4, keepLineBreaks: true));
+    }
+
+    [Fact]
+    public void A_text_with_nothing_to_escape_is_given_back_itself()
+    {
+        string plain = new('x', 100);
+        string lines = "a\r\n\tb\n" + plain;
+
+        Assert.Same(plain, RemoteText.Escape(plain));
+        Assert.Same(lines, RemoteText.Escape(lines, keepLineBreaks: true));
+    }
+
     // Every character that is a character by itself, against the list it is escaped from.
     [Fact]
     public void Escapes_these_characters_and_no_other()

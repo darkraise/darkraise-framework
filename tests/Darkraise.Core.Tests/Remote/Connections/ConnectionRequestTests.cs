@@ -66,11 +66,12 @@ public sealed class ConnectionRequestTests
     [Fact]
     public void Entering_a_phase_moves_the_deadline_on_and_tells_the_application()
     {
+        var clock = new ManualClock();
         using var deadline = new RemoteDeadline(
             TimeSpan.FromSeconds(1),
             RemotePhase.Connecting,
             Target,
-            new ManualClock(),
+            clock,
             CancellationToken.None
         );
         var progress = new RecordingProgress();
@@ -80,5 +81,8 @@ public sealed class ConnectionRequestTests
 
         Assert.Equal(RemotePhase.ProxyHandshake, deadline.Phase);
         Assert.Equal([new RemoteProgress(RemotePhase.ProxyHandshake, Proxy)], progress.Steps);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var timeout = Assert.IsType<RemoteTimeoutException>(deadline.Translate(new OperationCanceledException(deadline.Token)));
+        Assert.Equal(Proxy, timeout.Endpoint);
     }
 }

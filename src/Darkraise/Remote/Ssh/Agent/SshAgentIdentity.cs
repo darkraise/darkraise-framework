@@ -23,7 +23,8 @@ public sealed class SshAgentIdentity
 
     /// <summary>
     /// What the agent says about the key, often the address or the file it was made with, or an empty string. This is
-    /// untrusted text and may hold control characters: escape them before it is shown in a terminal or logged.
+    /// untrusted text and may hold control characters: pass it through <see cref="RemoteText.Escape(string, int, bool)"/>
+    /// before it is shown in a terminal or logged.
     /// </summary>
     public string Comment { get; }
 }

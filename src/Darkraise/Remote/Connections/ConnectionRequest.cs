@@ -55,11 +55,7 @@ public sealed record ConnectionRequest(RemoteEndpoint Target)
     // Moves the connect on to its next phase: what a timeout names, and what the application is told.
     internal void Enter(RemotePhase phase, RemoteEndpoint endpoint)
     {
-        if (Deadline is { } deadline)
-        {
-            deadline.Phase = phase;
-        }
-
+        Deadline?.Enter(phase, endpoint);
         RemoteDiagnostics.Report(Progress, phase, endpoint);
     }
 

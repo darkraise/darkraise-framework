@@ -5,10 +5,14 @@ namespace Darkraise.Remote;
 
 /// <summary>
 /// Caps on what a peer or a file may ask of this side. The module holds every number it reads from one against its cap
-/// before it sizes a buffer or does work for it. A peer that passes a cap ends its connection with a
-/// <see cref="RemoteProtocolException"/> that names the member.
+/// before it sizes a buffer or does work for it.
 /// </summary>
 /// <remarks>
+/// <para>
+/// A server or a proxy that passes a cap ends its connection with a <see cref="RemoteProtocolException"/>. A key file, a
+/// <c>known_hosts</c> file or an SSH agent that passes one makes the call that reads it fail, with the exception that this
+/// call documents, and one channel too many fails its opening alone. The message names the member.
+/// </para>
 /// <para>
 /// A value is from 1 to 1,073,741,824 (1 GiB), but for <see cref="MaxTotalWindow"/>, which goes up to 1 TiB, and
 /// <see cref="MaxPacketLength"/>, which starts at 35,000. An initializer given anything else throws
@@ -121,7 +125,8 @@ public sealed record RemoteLimits
     } = 2_048;
 
     /// <summary>
-    /// The most iterations of PBKDF2 that a private key file may ask for. Default 10,000,000, which take about a second.
+    /// The most iterations of PBKDF2 that a private key file may ask for. Default 10,000,000, which take from one to several
+    /// seconds.
     /// </summary>
     public int MaxKeyDerivationIterations
     {

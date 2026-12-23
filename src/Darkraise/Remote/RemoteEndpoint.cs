@@ -8,13 +8,20 @@ namespace Darkraise.Remote;
 
 /// <summary>The host and port a remote connection is made to.</summary>
 /// <remarks>
+/// <para>
 /// The host is checked here once and for all, because it is written into proxy requests, <c>known_hosts</c> lines, prompts
 /// and log lines as it is. It is at most 255 bytes long in UTF-8 and does not start with <c>-</c>. It holds no white space,
-/// no control character (bidirectional controls and zero-width characters count as such) and none of
-/// <c>' ` " $ \ ; &amp; &lt; &gt; | ( ) { } , * ? ! # @ /</c>. A colon, a square bracket or a percent sign appears only in
-/// an IPv6 literal, which may stand in one pair of brackets and may name a zone, as <c>[fe80::1%eth0]</c> does. A name beyond
-/// US-ASCII is looked up, and handed to a proxy, as it is written. Its ASCII form, which starts with <c>xn--</c>, is understood
-/// everywhere, and is the only one for a name with a zero-width joiner in it.
+/// no control character (bidirectional controls count as such), no character that shows nothing, such as a soft hyphen or a
+/// zero-width space, and none of <c>' ` " $ \ ; &amp; &lt; &gt; | ( ) { } , * ? ! # @ /</c>. A colon, a square bracket or a
+/// percent sign appears only in an IPv6 literal, which may stand in one pair of brackets and may name a zone, as
+/// <c>[fe80::1%eth0]</c> does. A name beyond US-ASCII is looked up, and handed to a proxy, as it is written. Its ASCII form,
+/// which starts with <c>xn--</c>, is understood everywhere, and is the only one for a name with a zero-width joiner in it.
+/// </para>
+/// <para>
+/// Two endpoints are equal when their hosts and their ports are written alike, so the case of a letter, the brackets and the
+/// form of an address count. Whoever keeps something by host brings the name into one form first, as the module does for
+/// <c>known_hosts</c>.
+/// </para>
 /// </remarks>
 /// <param name="Host">The host name or address literal. It is neither null nor empty.</param>
 /// <param name="Port">The port, from 1 to 65535.</param>
@@ -62,12 +69,13 @@ public sealed record RemoteEndpoint(string Host, int Port)
             throw new ArgumentException("A host does not start with a hyphen, which would make an option of it.", paramName);
         }
 
-        foreach (char c in host)
+        foreach (Rune rune in host.EnumerateRunes())
         {
-            if (char.IsWhiteSpace(c) || RemoteText.IsEscaped(c) || RefusedCharacters.Contains(c))
+            if (IsRefused(rune))
             {
                 throw new ArgumentException(
-                    $"A host with white space, a control character or one of {RefusedCharacters} in it is refused.",
+                    "A host with white space, a control character, a character that shows nothing or one of "
+                        + $"{RefusedCharacters} in it is refused.",
                     paramName
                 );
             }
@@ -83,6 +91,20 @@ public sealed record RemoteEndpoint(string Host, int Port)
 
         return host;
     }
+
+    // The ranges at the end show nothing, and a lookup drops them where known_hosts would not: a name with one of them in it
+    // reaches the host it seems to name, whose keys are then not found.
+    private static bool IsRefused(Rune rune) =>
+        Rune.IsWhiteSpace(rune)
+        || (rune.IsBmp && (RemoteText.IsEscaped((char)rune.Value) || RefusedCharacters.Contains((char)rune.Value)))
+        || rune.Value
+            is 0xAD
+                or 0x34F
+                or (>= 0x180B and <= 0x180F)
+                or (>= 0x2061 and <= 0x2064)
+                or (>= 0xFE00 and <= 0xFE0F)
+                or (>= 0x1BCA0 and <= 0x1BCA3)
+                or (>= 0xE0000 and <= 0xE0FFF);
 
     private static int RequirePort(int port)
     {

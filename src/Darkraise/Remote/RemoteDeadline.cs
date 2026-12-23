@@ -24,7 +24,6 @@ internal sealed class RemoteDeadline : IDisposable
     private readonly Lock _gate = new();
     private readonly CancellationTokenSource _source = new();
     private readonly TimeSpan _limit;
-    private readonly RemoteEndpoint? _endpoint;
     private readonly TimeProvider _time;
     private readonly CancellationToken _caller;
     private readonly CancellationTokenRegistration _registration;
@@ -37,7 +36,11 @@ internal sealed class RemoteDeadline : IDisposable
     private long _startedAt;
     private bool _paused;
     private volatile State _state;
+
+    // What a timeout names. Both are written under the lock and only while the deadline runs, so whoever has seen that it
+    // ran out reads what it was in then.
     private volatile RemotePhase _phase;
+    private RemoteEndpoint? _endpoint;
 
     // Timeout.InfiniteTimeSpan is no limit. A caller's token that is cancelled already cancels Token here.
     public RemoteDeadline(
@@ -80,19 +83,19 @@ internal sealed class RemoteDeadline : IDisposable
     // The limit has run out, and the caller had not cancelled before.
     public bool IsExpired => _state == State.Expired;
 
-    // What a timeout names. The flow that the deadline bounds moves it on, until the deadline ends: a limit that ran out in
-    // one phase is not reported with the next. Any thread may read it.
-    public RemotePhase Phase
+    // The phase a timeout names. Any thread may read it.
+    public RemotePhase Phase => _phase;
+
+    // The flow that the deadline bounds moves on what a timeout names, the phase and the host it is about, until the
+    // deadline ends: a limit that ran out in one phase is not reported with the next.
+    public void Enter(RemotePhase phase, RemoteEndpoint? endpoint)
     {
-        get => _phase;
-        set
+        lock (_gate)
         {
-            lock (_gate)
+            if (_state == State.Running)
             {
-                if (_state == State.Running)
-                {
-                    _phase = value;
-                }
+                _phase = phase;
+                _endpoint = endpoint;
             }
         }
     }
