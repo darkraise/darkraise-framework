@@ -4,15 +4,18 @@ Programme plan: `docs/dforge/plans/2026-12-16-portable-media-stack.md` (waves B 
 
 ## TIFF branch (`feat/imaging-tiff-codec`)
 
-- Pushed at `3f17d59d9` on 2026-12-23. The push run of `190f56cae` was green; the Windows dispatch failed one test (a cut deflate strip WIC accepts) and the nightly 51258981403 failed two jobs (osx-arm64 publish timeout; `av1-frame`'s budget for a narrow frame's plane). All three are fixed in `3f17d59d9`. Runs on it: push 51300041349, and the dispatches 51300039735 and 51300045379 (Windows and the `av1-frame` campaign).
+- Pushed at `3f17d59d9` on 2026-12-23. The push run of `190f56cae` was green; the Windows dispatch failed one test (a cut deflate strip WIC accepts) and the nightly 51258981403 failed two jobs (osx-arm64 publish timeout; `av1-frame`'s budget for a narrow frame's plane). All three are fixed in `3f17d59d9`. Runs on it: push 51300041349, and the dispatches 51300039735 (Windows), 51300045379 (`av1-frame`), 51305682917 and 51305688086 (`avif-encode` and `avif-decode`, whose first campaigns ended just short of the hour).
+- Committed and not pushed: the data session's campaigns (cherry-picked from its branch, `d72b02914`) and ten campaigns of nightly 51258981403; the fuzz tests pass on them.
 - The TIFF branch is checked out in the temporary worktree `wt/int` of the scratch folder.
-- Next, in the order of "Exit of every wave": all three green; take the campaigns (`tools/fuzz/run.py take`) of tiff-decode, ccitt-fax, serving, avif-encode, pnm-decode (nightly 51258981403), av1-frame (its own dispatch) and every other target `tools/gates/fuzz_floor.py` names, in one commit, with the refreshed TIFF `verify.md`; push; push run and gate 13; gate 14; merge into local `master`; tell the data session, whose nightly waits for the avif-encode and pnm-decode fixes.
+- Next, in the order of "Exit of every wave": all three green; take the three campaigns of the dispatches, check with `tools/gates/fuzz_floor.py`, in one commit, with the refreshed TIFF `verify.md`; push; push run and gate 13; gate 14; merge into local `master`; tell the data session, whose nightly waits for the avif-encode and pnm-decode fixes.
 - `master` and tags are pushed by the owner only. `origin/master` holds 8 commits local `master` lacks; the owner reconciles them.
 
 ## Wave B build (branch `feat/imaging-wave-b`, cut from the TIFF branch at `190f56cae`)
 
 - The home checkout is the build area: five workflows of one script (`wf/build-epic.js` in the scratch folder) write the parts side by side, uncommitted, then review and fix them. Runs: jbig2 `wf_22453913-aec`, dng `wf_dd97b0fc-aa5`, heic-encode `wf_afcd973c-66b`, jpeg2000 `wf_43dbaeb8-2b6`, jxl-encode `wf_4c264c99-8e0`. Resume one with `Workflow({scriptPath, args, resumeFromRunId})`; the args are in its journal folder's launch record and in the epic's part table.
-- When an epic's workflow ends: read its report, commit the epic's own folders (code, tests, corpus, `tools/conformance` files) by explicit path, then run its integration brief (`briefs/<epic>-integration.md`; for JPEG XL the "integration files" of its plan) in a temporary worktree of this branch, where the repository's own projects build without the half-written files of the other epics. One integration at a time, because all edit the same shared lists.
+- When an epic's workflow ends: save its result as `reports/<epic>.json` in the scratch folder, commit the epic's own folders (code, tests, corpus, `tools/conformance` files) by explicit path on `feat/imaging-wave-b`, merge that into `feat/imaging-wave-b-int` (worktree `wt/wb`, which also holds the TIFF branch, so the repository's own projects build there without half-written files), and run `wf/integrate-epic.js` there. One integration at a time, because all edit the same shared lists.
+- Ported files carry the five-line header with the owner's attestation (spec section 5, rule 2); `bin/attest.py` adds it. The briefs of the first parts asked for three lines, so run it over every epic before its commit.
+- JBIG2: built and committed (`df72c19de`, `a2ea4bfa5`, `f09eac837`); integration run `wf_20725786-69f`.
 - After the last: whole builds, warnings, NativeAOT check app, focused suites, then "Exit of every wave".
 
 ## Tools
