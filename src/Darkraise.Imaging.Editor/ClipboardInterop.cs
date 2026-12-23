@@ -133,8 +133,6 @@ public sealed partial class ClipboardInterop(Func<IntPtr> ownerWindow) : IClipbo
 
     public string? ReadText()
     {
-        if (!IsClipboardFormatAvailable(CfUnicodeText))
-            return null;
         Open();
         try
         {
