@@ -51,7 +51,9 @@
     "ignoredProperties": [
       "transition", "transition-property", "transition-duration", "transition-timing-function", "transition-delay",
       "transition-behavior", "will-change", "contain", "-webkit-font-smoothing", "-moz-osx-font-smoothing",
-      "-ms-interpolation-mode", "-webkit-user-drag", "touch-action"
+      "-ms-interpolation-mode", "-webkit-user-drag", "touch-action", "font-kerning", "text-rendering",
+      "text-size-adjust", "print-color-adjust", "break-before", "break-after", "break-inside", "page-break-before",
+      "page-break-after", "page-break-inside", "orphans", "widows"
     ],
     "functions": [
       "var", "calc", "min", "max", "clamp", "rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch",

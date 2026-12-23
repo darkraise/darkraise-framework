@@ -80,6 +80,18 @@ internal static class CssProperties
         "-ms-interpolation-mode",
         "-webkit-user-drag",
         "touch-action",
+        "font-kerning",
+        "text-rendering",
+        "text-size-adjust",
+        "print-color-adjust",
+        "break-before",
+        "break-after",
+        "break-inside",
+        "page-break-before",
+        "page-break-after",
+        "page-break-inside",
+        "orphans",
+        "widows",
     };
 
     /// <summary>Whether a property is read and has no effect, as itself or as one of Chrome's aliases of it.</summary>
