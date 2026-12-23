@@ -770,6 +770,10 @@ public partial class Window : ContainerControl
         NativeMethods.ShowWindow(Handle, NativeMethods.IsIconic(Handle) ? NativeConstants.SW_RESTORE : NativeConstants.SW_SHOW);
         Visible = true;
         NativeMethods.SetForegroundWindow(Handle);
+        // Hidden and shown again without another window becoming active in between, it lost the keyboard focus but gets no
+        // WM_ACTIVATE, which would give it back; every key would then arrive as a WM_SYSKEYDOWN that nothing handles.
+        if (NativeFocus() == IntPtr.Zero && ForegroundWindow() == Handle)
+            TakeNativeFocus(Handle);
     }
 
     /// <summary>Toggle between maximized and normal state.</summary>

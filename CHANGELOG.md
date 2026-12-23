@@ -1206,6 +1206,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Window.Activate`: a window that was hidden and shown again while no other one became active gets the keyboard focus
+  back. Every key it was sent did nothing until it was clicked.
 - `WindowHandle.SetAlwaysOnTop(true)` also takes effect on a window that was never placed before: Windows reported
   success and left it below the others.
 - `AutomationDialog.ShowInput`: the dialog works by keyboard and follows the display scale. It opens with its text
