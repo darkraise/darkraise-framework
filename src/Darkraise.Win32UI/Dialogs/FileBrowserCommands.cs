@@ -122,9 +122,8 @@ internal static class FileBrowserCommands
         paths.Count > 0 && Automation.Input.Clipboard.SetFiles([.. paths]);
 
     /// <summary>Files on the clipboard as a CF_HDROP list, ready for a Paste — empty when the clipboard
-    /// holds no file-drop payload.</summary>
-    public static string[] PasteSources() =>
-        Automation.Input.Clipboard.ContainsFiles() ? Automation.Input.Clipboard.GetFiles() ?? [] : [];
+    /// holds no file-drop payload or stays busy.</summary>
+    public static string[] PasteSources() => Automation.Input.Clipboard.GetFiles() ?? [];
 
     private static void CopyDirectory(string source, string target)
     {

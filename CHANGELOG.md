@@ -1200,6 +1200,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   lose it to one. Such a read answered as if the clipboard were empty, and such a write left it empty or half written;
   Windows also kept a USER object for each block it then refused until the user signed out, and enough of those keep every
   program from opening a window.
+- `Clipboard.GetFiles`, `Clipboard.GetHtml`, `ImageSource.FromClipboard`, and pasting into `CodeDisplay`, `TagsInput` and
+  the file browser of `FileDialogs`: they wait, for up to half a second, for a program that is in the middle of writing to
+  the clipboard. They answered as if there were nothing on it.
 - Copying from `CodeDisplay` no longer leaves its window as the clipboard's owner. When that window closed while another
   thread of the program was reading the clipboard, Windows freed the data under it, which could end the program. The copy
   also waits for up to half a second for a clipboard that another program has open; it gave up after about 50 ms.

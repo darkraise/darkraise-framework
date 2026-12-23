@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation.Input;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Dialogs;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Tests.Automation.Windows;
 
 namespace Darkraise.Win32UI.Tests.Automation.Input;
@@ -177,6 +179,41 @@ public sealed class ClipboardOwnerTests : IDisposable
             Assert.NotNull(value);
         });
 
+    // A program empties the clipboard before it writes, and what Windows makes itself, such as the DIB of a bitmap, is there only
+    // when the program closes it. Until then the clipboard seems to hold nothing.
+    [Theory]
+    [InlineData("text")]
+    [InlineData("text for a control")]
+    [InlineData("text and data")]
+    [InlineData("html")]
+    [InlineData("files")]
+    [InlineData("files for a file browser")]
+    [InlineData("image")]
+    [InlineData("image bytes")]
+    public void ARead_WaitsForAWriteThatHasBegun(string kind) =>
+        ClipboardTests.RoundTrip(() =>
+        {
+            var (format, read) = Reading(kind);
+            Assert.True(Write(kind));
+            var data = Clipboard.GetData(format);
+            Assert.NotNull(data);
+            object? value = null;
+            var reader = new Thread(() => value = read());
+
+            TheOwnerOpensTheClipboard();
+            NativeMethods.EmptyClipboard();
+            reader.Start();
+            Thread.Sleep(50);
+            if (kind == "image")
+                NativeMethods.SetClipboardData(NativeConstants.CF_BITMAP, NativeMethods.CreateBitmap(1, 1, 1, 32, 0));
+            else
+                NativeMethods.SetClipboardData(format, Block(data));
+            NativeMethods.CloseClipboard();
+            reader.Join();
+
+            Assert.NotNull(value);
+        });
+
     bool Write(string kind) =>
         kind switch
         {
@@ -184,7 +221,7 @@ public sealed class ClipboardOwnerTests : IDisposable
             "text of a control" => CodeClipboard.SetText("mine", _owner.Handle),
             "text and data" => Clipboard.SetTextAndData("mine", PrivateFormat, [1, 2]),
             "html" => Clipboard.SetHtml("<p>mine</p>"),
-            "files" => Clipboard.SetFiles(@"C:\temp\mine.txt"),
+            "files" or "files for a file browser" => Clipboard.SetFiles(@"C:\temp\mine.txt"),
             "image" => Clipboard.SetImage([1, 2, 3, 255], 1, 1),
             "image bytes" => Clipboard.SetImageBytes([1, 2, 3, 4]),
             _ => Clipboard.Clear(),
@@ -197,6 +234,8 @@ public sealed class ClipboardOwnerTests : IDisposable
             "text for a control" => (NativeConstants.CF_UNICODETEXT, CodeClipboard.GetText),
             "html" => (Clipboard.RegisterFormat("HTML Format"), Clipboard.GetHtml),
             "files" => (NativeConstants.CF_HDROP, Clipboard.GetFiles),
+            "files for a file browser" => (NativeConstants.CF_HDROP, () => FileBrowserCommands.PasteSources().FirstOrDefault()),
+            "image" => (NativeConstants.CF_DIB, () => ImageSource.FromClipboard()),
             "image bytes" => (NativeConstants.CF_DIB, Clipboard.GetImageBytes),
             _ => (PrivateFormat, () => Clipboard.GetData(PrivateFormat)),
         };

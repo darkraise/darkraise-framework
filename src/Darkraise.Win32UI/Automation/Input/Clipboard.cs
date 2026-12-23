@@ -8,6 +8,11 @@ namespace Darkraise.Win32UI.Automation.Input;
 /// <summary>
 /// Static class for clipboard operations.
 /// </summary>
+/// <remarks>
+/// A read or a write opens the clipboard and waits, for up to half a second, while another program has it open.
+/// <see cref="ContainsText"/>, <see cref="ContainsImage"/>, <see cref="ContainsFiles"/> and <see cref="HasFormat"/> do not open
+/// it, so they can answer no while another program is still writing.
+/// </remarks>
 public static class Clipboard
 {
     // Lazy-initialized registered format ID for the "HTML Format" clipboard type.
@@ -230,7 +235,7 @@ public static class Clipboard
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// Gets the CF_DIB clipboard data as a raw byte array, or null if no image is present.
+    /// Gets the CF_DIB clipboard data as a raw byte array, or null when there is no image or the clipboard stays busy.
     /// The returned bytes include the BITMAPINFOHEADER followed by the pixel data.
     /// </summary>
     public static byte[]? GetImageBytes() => GetData(NativeConstants.CF_DIB);
@@ -339,13 +344,10 @@ public static class Clipboard
 
     /// <summary>
     /// Gets the list of file paths from the CF_HDROP clipboard format,
-    /// or null if no file drop list is present.
+    /// or null when there is no file drop list or the clipboard stays busy.
     /// </summary>
     public static string[]? GetFiles()
     {
-        if (!NativeMethods.IsClipboardFormatAvailable(NativeConstants.CF_HDROP))
-            return null;
-
         if (!TryOpenClipboard(out var window))
             return null;
         try
@@ -420,7 +422,7 @@ public static class Clipboard
 
     /// <summary>
     /// Gets the "HTML Format" clipboard data as a string,
-    /// or null if the format is not present.
+    /// or null when the format is not present or the clipboard stays busy.
     /// The returned string is the raw CF_HTML payload including its header.
     /// </summary>
     public static string? GetHtml()
@@ -492,9 +494,6 @@ public static class Clipboard
     /// </summary>
     public static byte[]? GetData(uint format)
     {
-        if (!NativeMethods.IsClipboardFormatAvailable(format))
-            return null;
-
         if (!TryOpenClipboard(out var window))
             return null;
         try

@@ -9,7 +9,7 @@ internal static class CodeClipboard
     private const uint CF_UNICODETEXT = 13;
 
     /// <summary>Read Unicode text from the clipboard, or <c>null</c> when it holds no text or cannot be read.</summary>
-    public static string? GetText() => HasText() && Clipboard.TryGetText(out var text) ? text : null;
+    public static string? GetText() => Clipboard.TryGetText(out var text) ? text : null;
 
     /// <summary>
     /// Whether the clipboard holds Unicode text. Asks for the format without opening the clipboard, so
