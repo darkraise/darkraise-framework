@@ -120,6 +120,7 @@ internal sealed class SshAuthenticatorKeyFiles(
             using SecretBuffer file = await ReadAsync(path + ".pub", limits, cancellationToken).ConfigureAwait(false);
             foreach (string line in Encoding.UTF8.GetString(file.Span).Split('\n', StringSplitOptions.TrimEntries))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (line.Length > 0 && line[0] != '#' && SshPublicKey.TryParse(line, out SshPublicKey? key))
                 {
                     return (key, null);
