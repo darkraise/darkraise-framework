@@ -208,13 +208,19 @@ public sealed class SshAuthenticatorInteractiveTests
         Assert.Equal(SshAuthenticationOutcome.Refused, error.Attempts[1].Outcome);
     }
 
-    // The method is started again after a refusal, and each question of a run has the number of its start.
-    [Fact(Timeout = Limit)]
-    public async Task The_method_is_started_again_after_each_refusal_up_to_its_limit()
+    // The method is started again after a refusal, and each question of a run has the number of its start. The limit is 3 unless
+    // the application sets another.
+    [Theory(Timeout = Limit)]
+    [InlineData(null, 3)]
+    [InlineData(1, 1)]
+    [InlineData(5, 5)]
+    public async Task The_method_is_started_again_after_each_refusal_up_to_its_limit(int? maxAttempts, int starts)
     {
         var application = new LoginApplication();
         await using var login = new ScriptedLogin();
-        SshKeyboardInteractiveAuthentication asked = application.Interactive(["a"]);
+        SshKeyboardInteractiveAuthentication asked = maxAttempts is { } limit
+            ? new(application.Answer(["a"])) { MaxAttempts = limit }
+            : new(application.Answer(["a"]));
 
         SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
             login.RunAsync(
@@ -228,11 +234,9 @@ public sealed class SshAuthenticatorInteractiveTests
             )
         );
 
-        Assert.Equal(
-            ["interactive 1: //[Password: ]", "interactive 2: //[Password: ]", "interactive 3: //[Password: ]"],
-            application.Asked
-        );
-        Assert.Equal(3, error.Attempts.Count);
+        Assert.Equal(Enumerable.Range(1, starts).Select(attempt => $"interactive {attempt}: //[Password: ]"), application.Asked);
+        Assert.Equal(starts, login.Heard.Count(sent => sent == "interactive"));
+        Assert.Equal(starts, error.Attempts.Count);
         Assert.All(error.Attempts, attempt => Assert.Equal(SshAuthenticationOutcome.Refused, attempt.Outcome));
         Assert.Equal(0, application.Undisposed);
     }

@@ -1,5 +1,6 @@
 using Darkraise.Logging;
 using Darkraise.Remote;
+using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
 
@@ -11,6 +12,24 @@ public sealed class SshTransportLogTests
     private const string Host = "peer.test:22";
 
     private readonly ManualClock _clock = new();
+
+    // What a server agrees on that has other algorithms for what it sends than for what it receives.
+    internal static SshTransportInfo TwoWays =>
+        new()
+        {
+            ServerIdentification = "SSH-2.0-Peer_1.0",
+            HostKey = PeerKeys.Ed25519Host.PublicKey,
+            Agreement = new KexAgreement
+            {
+                KeyExchange = SshKeyExchangeAlgorithm.Curve25519Sha256,
+                HostKey = SshSignatureAlgorithm.Ed25519,
+                CipherToServer = SshCipherAlgorithm.Aes128Ctr,
+                CipherToClient = SshCipherAlgorithm.Aes256Ctr,
+                MacToServer = SshMacAlgorithm.HmacSha256Etm,
+                MacToClient = SshMacAlgorithm.HmacSha512Etm,
+            },
+            StrictKeyExchange = true,
+        };
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -52,6 +71,22 @@ public sealed class SshTransportLogTests
         Assert.Equal(9, debug.Length);
         Assert.Empty(logger.LinesAt(LogLevel.Warning));
         Assert.Empty(logger.LinesAt(LogLevel.Trace));
+    }
+
+    // The two directions are agreed on each by itself.
+    [Fact]
+    public void Each_direction_is_named_with_its_own_algorithms()
+    {
+        var logger = new TransportLogger(LogLevel.Information);
+
+        TransportLog.Connected(logger, TransportRun.Endpoint, TwoWays);
+
+        Assert.Equal(
+            $"Connected to {Host}, which is \"SSH-2.0-Peer_1.0\": curve25519-sha256 (strict), ssh-ed25519,"
+                + " aes128-ctr with hmac-sha2-256-etm@openssh.com to the server,"
+                + " aes256-ctr with hmac-sha2-512-etm@openssh.com to the client.",
+            Assert.Single(logger.LinesAt(LogLevel.Information))
+        );
     }
 
     // The size of a packet is on the wire for all to see, while that of its payload would say how long the password is. This

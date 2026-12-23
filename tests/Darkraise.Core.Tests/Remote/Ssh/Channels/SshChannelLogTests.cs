@@ -21,7 +21,10 @@ public sealed class SshChannelLogTests
 
         await channel.WriteAsync("secret"u8.ToArray(), Token);
         await server.ReceiveAsync();
-        Assert.Contains("used up", Assert.Single(logger.Take()), StringComparison.Ordinal);
+        Assert.Equal(
+            new[] { "Debug: Channel 0 to peer.test:22 waits for the server: this side has used up the window." },
+            logger.Take()
+        );
         server.Send(SshMessage.ChannelData, channel.Id, new byte[40_000]);
         server.Send(SshMessage.ChannelRequest, channel.Id, "exit-status", false, 0);
         server.Send(SshMessage.ChannelClose, channel.Id);
@@ -32,7 +35,7 @@ public sealed class SshChannelLogTests
         await server.SettleAsync(await server.OpenAsync());
 
         string[] lines = logger.Take();
-        Assert.Contains("used up", lines[0], StringComparison.Ordinal);
+        Assert.Equal("Debug: Channel 0 to peer.test:22 waits for its reader: the server has used up the window.", lines[0]);
         Assert.Equal("Debug: Channel 0 to peer.test:22 is closed. Its type was session.", lines[1]);
         Assert.Equal(@"Debug: peer.test:22 asked for a channel of the type x11\u001B[2J and was refused.", lines[2]);
         Assert.Equal(4, lines.Length);

@@ -327,6 +327,40 @@ public sealed class SshTransportHostileTests
         await Assert.ThrowsAnyAsync<IOException>(() => rekey);
     }
 
+    // A goodbye has its place there too: whoever sends one is not going to send its NEWKEYS any more.
+    [Fact(Timeout = 30_000)]
+    public async Task A_server_may_say_goodbye_behind_its_later_KEXINIT()
+    {
+        bool hasLoggedIn = false;
+        byte[] goodbye = TransportMessage.Of(
+            SshMessage.Disconnect,
+            static message =>
+            {
+                message.WriteUInt32(11);
+                message.WriteText("Restarting.");
+                message.WriteText("");
+            }
+        );
+        var server = new SshServerPeerOptions
+        {
+            Time = _clock,
+            Outgoing = payload =>
+                payload.Span[0] == SshMessage.KexInit && Volatile.Read(ref hasLoggedIn) ? [payload, goodbye] : [payload],
+        };
+        await using var run = new TransportRun(_clock, server);
+        TransportHandler handler = await run.LogInAsync();
+        Volatile.Write(ref hasLoggedIn, true);
+
+        Task rekey = run.Peer.RekeyAsync();
+
+        RemoteConnectionException end = await Assert.ThrowsAsync<RemoteConnectionException>(() => run.Transport.Closed);
+        Assert.Equal(11, end.DisconnectCode);
+        Assert.Equal("Restarting.", end.DisconnectMessage);
+        Assert.True(end.IsTransient);
+        Assert.Same(end, await handler.Closed);
+        await Assert.ThrowsAnyAsync<IOException>(() => rekey);
+    }
+
     // The verifier is not asked again, so another key, however well it signs, is refused before this side changes to the new
     // keys.
     [Theory(Timeout = 30_000)]

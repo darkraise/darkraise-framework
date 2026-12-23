@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Darkraise.Remote;
@@ -361,6 +362,57 @@ public sealed class SshTransportCloseTests
         Assert.False(run.Wire.IsWriting);
         Assert.False(run.Wire.IsReading);
         Assert.Null(await handler.Closed);
+    }
+
+    // A clock keeps what its timers refer to, and that would be the whole connection. The end comes here in the middle of an
+    // exchange, when each of the three timers runs.
+    [Fact(Timeout = 30_000)]
+    public async Task The_end_leaves_no_timer_behind()
+    {
+        bool hasLoggedIn = false;
+        var server = new SshServerPeerOptions
+        {
+            Time = _clock,
+            Outgoing = payload => payload.Span[0] == SshMessage.KexInit && Volatile.Read(ref hasLoggedIn) ? [] : [payload],
+        };
+        await using var run = new TransportRun(_clock, server)
+        {
+            RekeyAfter = TimeSpan.FromHours(1),
+            KeepAliveInterval = TimeSpan.FromSeconds(30),
+        };
+        await run.LogInAsync();
+        await run.Peer.ReceivedAsync(SshMessage.KexInit, Token);
+        Volatile.Write(ref hasLoggedIn, true);
+        run.Transport.RequestRekey();
+        await run.Peer.ReceivedAsync(SshMessage.KexInit, Token);
+        Assert.Equal(3, _clock.Armed);
+
+        await run.Transport.DisposeAsync();
+
+        // The close itself has waited on the clock, and such a wait may take back its timer a moment after it is over.
+        _clock.Advance(Grace);
+        Assert.Equal(0, _clock.Armed);
+    }
+
+    // What the caller of the connect has in its flow, such as the scope of its logger, is not that of a connection which goes on
+    // behind the call.
+    [Fact(Timeout = 30_000)]
+    public async Task The_loops_do_not_carry_the_async_locals_of_the_caller()
+    {
+        var local = new AsyncLocal<string?> { Value = "of the caller" };
+        var seen = new ConcurrentDictionary<string, string?>();
+        await using var run = new TransportRun(_clock);
+        TransportHandler handler = await run.LogInAsync();
+        handler.Receiving = _ => seen["receiving"] = local.Value;
+        handler.Taking = () => seen["sending"] = local.Value;
+        handler.Closing = () => seen["closing"] = local.Value;
+
+        await run.RoundTripAsync();
+        await run.EndAsync();
+
+        Assert.Equal("of the caller", local.Value);
+        Assert.Equal(["closing", "receiving", "sending"], seen.Keys.Order());
+        Assert.All(seen.Values, Assert.Null);
     }
 
     // An application's route may return a stream that goes on reading when it is disposed. The close leaves it alone after

@@ -12,6 +12,7 @@ using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
 using Darkraise.Tests.Remote.Connections;
+using Darkraise.Tests.Remote.Ssh.Transport;
 
 namespace Darkraise.Tests.Remote.Ssh;
 
@@ -294,6 +295,17 @@ public sealed class SshConnectionTests
         Assert.Equal(SshMacAlgorithm.HmacSha256Etm, info.MacToServer);
         Assert.Equal(SshMacAlgorithm.HmacSha256Etm, info.MacToClient);
         Assert.False(info.StrictKeyExchange);
+    }
+
+    [Fact]
+    public void Each_direction_has_its_own_algorithms()
+    {
+        var info = new SshConnectionInfo(SshTransportLogTests.TwoWays, new SshAuthenticationResult("none", []));
+
+        Assert.Equal(SshCipherAlgorithm.Aes128Ctr, info.CipherToServer);
+        Assert.Equal(SshCipherAlgorithm.Aes256Ctr, info.CipherToClient);
+        Assert.Equal(SshMacAlgorithm.HmacSha256Etm, info.MacToServer);
+        Assert.Equal(SshMacAlgorithm.HmacSha512Etm, info.MacToClient);
     }
 
     // The default route, over a socket.

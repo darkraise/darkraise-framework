@@ -3,6 +3,7 @@ using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Tests.Remote.Connections;
+using Darkraise.Tests.Remote.Ssh.Keys;
 using static Darkraise.Tests.Remote.Ssh.Authentication.LoginWire;
 
 namespace Darkraise.Tests.Remote.Ssh.Authentication;
@@ -312,6 +313,63 @@ public sealed class SshAuthenticatorTests
 
         Assert.Equal(["none", "password a", "query ed25519 ssh-ed25519", "interactive"], login.Heard);
         Assert.Equal(["hostbased"], error.AcceptedMethods);
+    }
+
+    // A method that has more to offer stops in the middle of it, for a server counts every request, those too for a method that
+    // it does not take any more.
+    [Theory(Timeout = Limit)]
+    [InlineData("two keys", "query ed25519 ssh-ed25519")]
+    [InlineData("two keys of an agent", "query ed25519 ssh-ed25519")]
+    [InlineData("two key files", "query file ssh-ed25519")]
+    [InlineData("one key with two algorithms", "query rsa rsa-sha2-512")]
+    [InlineData("a second try", "interactive, answer a")]
+    public async Task A_method_stops_where_the_latest_list_does_not_name_it(string has, string sent)
+    {
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("darkraise-login-");
+        try
+        {
+            SshAuthenticationMethod method = has switch
+            {
+                "two keys" => new SshPublicKeyAuthentication(LoginKeys.Ed25519, LoginKeys.P256),
+                "two keys of an agent" => new SshAgentAuthentication(
+                    new SigningAgent(LoginKeys.Ed25519, LoginKeys.P256).Connector
+                ),
+                "two key files" => new SshPublicKeyAuthentication([
+                    Write("first", OpenSshKeyFileTests.Ed25519),
+                    Write("second", OpenSshKeyFileTests.P256),
+                ]),
+                "one key with two algorithms" => new SshPublicKeyAuthentication(LoginKeys.Rsa),
+                _ => new LoginApplication().Interactive(["a"]),
+            };
+            await using var login = new ScriptedLogin();
+
+            SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
+                login.RunAsync(
+                    [method],
+                    message =>
+                        message.ToString() switch
+                        {
+                            "none" => [Failure("publickey", "keyboard-interactive")],
+                            "interactive" => [Questions("", "", ("Password: ", false))],
+                            _ => [Failure("password")],
+                        }
+                )
+            );
+
+            Assert.Equal($"none, {sent}", string.Join(", ", login.Heard));
+            Assert.Equal(SshAuthenticationOutcome.Refused, Assert.Single(error.Attempts).Outcome);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+
+        string Write(string name, string text)
+        {
+            string path = Path.Combine(folder.FullName, name);
+            File.WriteAllText(path, text);
+            return path;
+        }
     }
 
     // The server counts every refusal. A key that one method had refused costs nothing more in the next.

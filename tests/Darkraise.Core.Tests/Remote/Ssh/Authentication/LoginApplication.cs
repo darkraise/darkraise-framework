@@ -82,21 +82,23 @@ internal sealed class LoginApplication
             return ValueTask.FromResult(Give(At(answers, request.Attempt)));
         };
 
+    public SshKeyboardInteractiveAuthentication Interactive(params string[]?[] answers) => new(Answer(answers));
+
     // Each answer is a list of its own, with one entry for each prompt.
-    public SshKeyboardInteractiveAuthentication Interactive(params string[]?[] answers)
+    public Func<SshInteractiveRequest, CancellationToken, ValueTask<IReadOnlyList<RemoteSecret>?>> Answer(
+        params string[]?[] answers
+    )
     {
         int asked = 0;
-        return new(
-            (request, _) =>
-            {
-                Assert.Equal("peer.test:22", request.Endpoint.ToString());
-                Assert.Equal(ScriptedLogin.UserName, request.UserName);
-                string prompts = string.Concat(request.Prompts.Select(prompt => $"[{prompt.Text}{(prompt.Echo ? "+" : "")}]"));
-                Note($"interactive {request.Attempt}: {request.Name}/{request.Instruction}/{prompts}");
-                IReadOnlyList<RemoteSecret>? given = At(answers, ++asked)?.Select(answer => Give(answer)!).ToArray();
-                return ValueTask.FromResult(given);
-            }
-        );
+        return (request, _) =>
+        {
+            Assert.Equal("peer.test:22", request.Endpoint.ToString());
+            Assert.Equal(ScriptedLogin.UserName, request.UserName);
+            string prompts = string.Concat(request.Prompts.Select(prompt => $"[{prompt.Text}{(prompt.Echo ? "+" : "")}]"));
+            Note($"interactive {request.Attempt}: {request.Name}/{request.Instruction}/{prompts}");
+            IReadOnlyList<RemoteSecret>? given = At(answers, ++asked)?.Select(answer => Give(answer)!).ToArray();
+            return ValueTask.FromResult(given);
+        };
     }
 
     public Func<SshPassphraseRequest, CancellationToken, ValueTask<RemoteSecret?>> Passphrase(params string?[] answers) =>

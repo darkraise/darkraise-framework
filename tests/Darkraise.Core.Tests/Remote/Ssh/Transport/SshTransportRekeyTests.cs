@@ -432,6 +432,35 @@ public sealed class SshTransportRekeyTests
         Assert.Same(late, await handler.Closed);
     }
 
+    // An exchange that the server begins and does not go on with has the same limit. It would hold up everything else for ever.
+    [Fact(Timeout = 30_000)]
+    public async Task A_server_that_begins_an_exchange_and_does_not_end_it_is_a_timeout()
+    {
+        bool hasLoggedIn = false;
+        var server = new SshServerPeerOptions
+        {
+            Time = _clock,
+            Outgoing = payload =>
+                payload.Span[0] is SshMessage.KexReply or SshMessage.NewKeys && Volatile.Read(ref hasLoggedIn) ? [] : [payload],
+        };
+        await using var run = new TransportRun(_clock, server);
+        TransportHandler handler = await run.LogInAsync();
+        Volatile.Write(ref hasLoggedIn, true);
+
+        Task rekey = run.Peer.RekeyAsync();
+        await OfferAsync(run);
+        await OfferAsync(run);
+        Assert.Equal(1, _clock.Armed);
+        _clock.Advance(RekeyTimeout - Tick);
+        Assert.False(run.Transport.Closed.IsCompleted);
+        _clock.Advance(Tick);
+
+        RemoteTimeoutException late = await Assert.ThrowsAsync<RemoteTimeoutException>(() => run.Transport.Closed);
+        Assert.Equal(RemotePhase.Rekeying, late.Phase);
+        Assert.Same(late, await handler.Closed);
+        await Assert.ThrowsAnyAsync<IOException>(() => rekey);
+    }
+
     // From a server that does not read the KEXINIT never leaves, and the time is up all the same.
     [Fact(Timeout = 30_000)]
     public async Task A_server_that_does_not_read_a_KEXINIT_is_a_timeout()

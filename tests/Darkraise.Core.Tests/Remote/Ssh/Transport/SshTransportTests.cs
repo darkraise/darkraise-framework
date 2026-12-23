@@ -558,7 +558,8 @@ internal sealed class TransportLogger(LogLevel lowest) : ISimpleLogger
     public void Log(LogEvent logEvent) => Log(logEvent.Level, logEvent.RenderedMessage);
 }
 
-// The client's end of a wire, which a test looks into and gets in the way of.
+// The client's end of a wire, which a test looks into and gets in the way of. Like a route's stream that has a buffer of its own,
+// it keeps what is written until it is flushed.
 internal sealed class WatchedStream(Stream inner) : Stream
 {
     private readonly Lock _gate = new();
@@ -566,6 +567,7 @@ internal sealed class WatchedStream(Stream inner) : Stream
     private readonly HashSet<byte[]> _readBuffers = [];
     private readonly HashSet<byte[]> _writeBuffers = [];
     private readonly MemoryStream _written = new();
+    private readonly MemoryStream _unflushed = new();
     private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile TaskCompletionSource? _held;
     private volatile bool _isHolding;
@@ -573,6 +575,7 @@ internal sealed class WatchedStream(Stream inner) : Stream
     private long _bytesRead;
     private int _readsUnderWay;
     private int _writesUnderWay;
+    private int _flushes;
     private int _disposals;
 
     // Its calls go on when it is disposed, as those of a careless route's stream may.
@@ -637,6 +640,8 @@ internal sealed class WatchedStream(Stream inner) : Stream
             }
         }
     }
+
+    public int Flushes => Volatile.Read(ref _flushes);
 
     // How often DisposeAsync was called.
     public int Disposals => Volatile.Read(ref _disposals);
@@ -712,7 +717,33 @@ internal sealed class WatchedStream(Stream inner) : Stream
                 ObjectDisposedException.ThrowIf(_disposed.Task.IsCompleted, this);
             }
 
-            await inner.WriteAsync(buffer, cancellationToken);
+            lock (_gate)
+            {
+                _unflushed.Write(buffer.Span);
+            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _writesUnderWay);
+        }
+    }
+
+    public override async Task FlushAsync(CancellationToken cancellationToken)
+    {
+        Assert.False(cancellationToken.CanBeCanceled);
+        Interlocked.Increment(ref _flushes);
+        byte[] unflushed;
+        lock (_gate)
+        {
+            unflushed = _unflushed.ToArray();
+            _unflushed.SetLength(0);
+        }
+
+        Interlocked.Increment(ref _writesUnderWay);
+        try
+        {
+            await inner.WriteAsync(unflushed, cancellationToken);
+            await inner.FlushAsync(cancellationToken);
         }
         finally
         {
@@ -732,9 +763,7 @@ internal sealed class WatchedStream(Stream inner) : Stream
         await base.DisposeAsync();
     }
 
-    public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-    public override void Flush() { }
+    public override void Flush() => throw new NotSupportedException();
 
     public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 

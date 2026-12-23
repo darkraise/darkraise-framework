@@ -1,3 +1,4 @@
+using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
 
@@ -29,6 +30,24 @@ public sealed class SshTransportSendTests
 
         Assert.Equal([4 * 32_804, 4 * 32_804, 32_804], run.Wire.Writes[writes..]);
         await run.EndAsync();
+    }
+
+    // A route's stream may keep what it is given until it is flushed, and this server waits for the first line. Every other test
+    // of the transport needs the flushes too, but would only wait for a server that never answers.
+    [Fact(Timeout = 30_000)]
+    public async Task Each_write_is_flushed()
+    {
+        var wire = new MemoryDuplex();
+        var watched = new WatchedStream(wire.First);
+        await using var run = new TransportRun(_clock);
+        Task<SshTransport> connect = run.ConnectAsync(watched);
+        await TransportRun.UntilAsync(() => watched.Writes.Length == 1);
+
+        wire.Second.EndWriting();
+
+        await Assert.ThrowsAsync<RemoteConnectionException>(() => connect);
+        Assert.Single(watched.Writes);
+        Assert.Equal(1, watched.Flushes);
     }
 
     // What the transport owes goes ahead of what the layer above has waiting, or a busy transfer would keep it for ever. A PONG
