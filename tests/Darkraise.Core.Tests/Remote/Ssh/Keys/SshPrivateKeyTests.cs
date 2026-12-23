@@ -150,7 +150,21 @@ public sealed class SshPrivateKeyTests
         {
             SshPrivateKey key = Read(file);
             var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            Task<int>[] signers = [.. Enumerable.Range(0, 4).Select(_ => Task.Run(() => SignUntilDisposed(key, started)))];
+            // On threads of their own: they sign until the key is disposed, and what disposes it needs a thread of the pool. Four of
+            // them held the whole pool of a machine with four processors, and every other test waited with this one.
+            Task<int>[] signers =
+            [
+                .. Enumerable
+                    .Range(0, 4)
+                    .Select(_ =>
+                        Task.Factory.StartNew(
+                            () => SignUntilDisposed(key, started),
+                            CancellationToken.None,
+                            TaskCreationOptions.LongRunning,
+                            TaskScheduler.Default
+                        )
+                    ),
+            ];
             await started.Task.WaitAsync(TestContext.Current.CancellationToken);
             key.Dispose();
             int[] signatures = await Task.WhenAll(signers);
