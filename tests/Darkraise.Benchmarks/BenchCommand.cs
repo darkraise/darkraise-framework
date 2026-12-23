@@ -88,6 +88,8 @@ internal static class BenchCommand
                 AvifRows.RunDecode(CodecRegistry.CreateDefault(), inputs, options, warmup, passes),
             TakesOptions: true
         ),
+        Heic(HeicRows.SlowId, fast: false),
+        Heic(HeicRows.FastId, fast: true),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
@@ -140,6 +142,14 @@ internal static class BenchCommand
             id,
             (inputs, options, warmup, passes) =>
                 AvifRows.Run(CodecRegistry.CreateDefault(), inputs, options, speed, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow Heic(string id, bool fast) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                HeicRows.Run(CodecRegistry.CreateDefault(), inputs, options, fast, warmup, passes),
             TakesOptions: true
         );
 

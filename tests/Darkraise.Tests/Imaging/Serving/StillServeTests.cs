@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
+using Darkraise.Imaging.Codecs.Heic;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Tiff;
@@ -110,10 +111,25 @@ public sealed class StillServeTests
         Assert.True(keptAvif.AsSpan().IndexOf("urn:mpeg:mpegB:cicp:systems:auxiliary:alpha"u8) >= 0);
     }
 
-    // A served AVIF is the bytes AvifCodec writes for the same pixels and options: a PNG source at its own size passes
-    // the resampler and the sRGB colour step unchanged.
-    [Fact]
-    public void Avif_output_is_the_codecs_encode_of_the_same_pixels()
+    public static TheoryData<string, EncoderOptions?> CodecOutputs() =>
+        new()
+        {
+            {
+                "avif",
+                new AvifEncoderOptions { Speed = 9, Quality = 60 }
+            },
+            {
+                "heic",
+                new HeicEncoderOptions { Fast = true, Quality = 60 }
+            },
+            { "heic", null },
+        };
+
+    // A served AVIF or HEIC is the bytes its codec writes for the same pixels and options: a PNG source at its own size
+    // passes the resampler and the sRGB colour step unchanged.
+    [Theory]
+    [MemberData(nameof(CodecOutputs))]
+    public void An_output_is_the_codecs_encode_of_the_same_pixels(string format, EncoderOptions? options)
     {
         using var image = PixelBuffer.Allocate(40, 24, PixelFormat.Rgb8);
         for (int y = 0; y < 24; y++)
@@ -126,17 +142,60 @@ public sealed class StillServeTests
                 row[(x * 3) + 2] = (byte)((x + y) * 4);
             }
         }
-        var options = new AvifEncoderOptions { Speed = 9, Quality = 60 };
-        var avif = new MemoryStream();
+        var output = new MemoryStream();
 
         ImageServer.Serve(
             ByteSource.FromMemory(Encode("png", image, new PngEncoderOptions())),
-            new ServeRequest { Outputs = [Output("avif", 40, avif) with { Encoder = options }] },
+            new ServeRequest { Outputs = [Output(format, 40, output) with { Encoder = options }] },
             Codecs,
             Ct
         );
 
-        Assert.Equal(Encode("avif", image, options), avif.ToArray());
+        Assert.Equal(Encode(format, image, options ?? new EncoderOptions()), output.ToArray());
+    }
+
+    public static TheoryData<string, EncoderOptions> BlockCodecs() =>
+        new()
+        {
+            {
+                "avif",
+                new AvifEncoderOptions { Speed = 9, Quality = 100 }
+            },
+            {
+                "heic",
+                new HeicEncoderOptions { Fast = true, Quality = 100 }
+            },
+            {
+                "jpeg",
+                new JpegEncoderOptions { Quality = 100 }
+            },
+            {
+                "jpeg",
+                new JpegEncoderOptions { Quality = 100, Subsampling = ChromaSubsampling.Y444 }
+            },
+        };
+
+    // Two columns of noise fill blocks eight or sixteen samples wide, so the file is several times what its pixels alone
+    // would take.
+    [Theory]
+    [MemberData(nameof(BlockCodecs))]
+    public void A_thin_noisy_output_fits_its_reservation(string format, EncoderOptions options)
+    {
+        using var image = PixelBuffer.Allocate(2, 16_000, PixelFormat.Rgba16);
+        var noise = new Random(4);
+        for (int y = 0; y < image.Height; y++)
+            noise.NextBytes(image.GetRow(0, y));
+        var output = new MemoryStream();
+
+        ImageServer.Serve(
+            ByteSource.FromMemory(Encode("png", image, new PngEncoderOptions())),
+            new ServeRequest { Outputs = [Output(format, 16_000, output) with { Encoder = options }] },
+            Codecs,
+            Ct
+        );
+
+        ImageInfo info = Identify(output.ToArray());
+        Assert.Equal((2, 16_000), (info.Width, info.Height));
     }
 
     [Fact]

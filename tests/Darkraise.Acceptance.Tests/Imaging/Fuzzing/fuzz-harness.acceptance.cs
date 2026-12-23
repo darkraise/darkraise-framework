@@ -69,6 +69,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "avif-decode",
         "av1-frame",
         "heic-decode",
+        "heic-encode",
         "hevc-stream",
         "font-sfnt",
         "font-woff2",
@@ -335,6 +336,7 @@ public sealed class FuzzHarnessAcceptanceTests
                     or "jxl-jbrd"
                     or "avif-decode"
                     or "heic-decode"
+                    or "heic-encode"
                     or "tiff-decode"
             )
             {

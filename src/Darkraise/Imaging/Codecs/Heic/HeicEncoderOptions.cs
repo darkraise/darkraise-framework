@@ -1,12 +1,15 @@
-namespace Darkraise.Imaging.Codecs.Heic.Encoding;
+namespace Darkraise.Imaging.Codecs.Heic;
 
 /// <summary>Options for a HEIC encode: an HEVC intra picture, 4:2:0 for colour and 4:0:0 for gray.</summary>
 /// <remarks>The output bytes depend only on the pixels and these options.</remarks>
-internal sealed record HeicEncoderOptions : EncoderOptions
+public sealed record HeicEncoderOptions : EncoderOptions
 {
     private readonly int _quality = 50;
     private readonly int? _alphaQuality;
     private readonly int? _bitDepth;
+
+    /// <summary>Creates options for an encode at quality 50 with the full search and no metadata.</summary>
+    public HeicEncoderOptions() { }
 
     /// <summary>The colour quality, 0-100; 50 by default, as heif-enc's. Every two steps are one step of HEVC's quantiser.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is outside 0-100.</exception>

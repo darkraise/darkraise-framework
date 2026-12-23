@@ -1,10 +1,12 @@
 """Writes the reference of the HEIC encoder, conformance/heic-encode: for each case of CASES the planes the encoder is
 given, the HEVC stream Kvazaar 2.3.1 writes for them, and the decisions behind it. The C# encoder must write the same
 slice NAL unit, byte for byte; its parameter sets are its own, since Kvazaar's describe a video. Needs
-heic_encode_build.py and hevc_build.py's programs; Linux only.
+heic_encode_build.py and hevc_build.py's programs, which only --out builds when they are missing; Linux only.
 
     python3 tools/conformance/heic_encode_generate.py                 write the corpus
     python3 tools/conformance/heic_encode_generate.py --check         fail when a run now gives other bytes
+    python3 tools/conformance/heic_encode_generate.py --out DIR       write the corpus into a new folder (generate.py)
+    python3 tools/conformance/heic_encode_generate.py --inputs        the committed files it reads, one a line
     python3 tools/conformance/heic_encode_generate.py --random N [--seed S] [--keep DIR]
         N random pictures, sizes and settings through Kvazaar twice (vector and generic kernels) and both decoders;
         writes nothing but the inputs of a failure, or everything into DIR
@@ -43,7 +45,8 @@ A trace is a sequence of records, little-endian, no padding: kind (one byte), wi
                   Cb and Cr 1024 each, a TU's levels together in z-order. Stage 1: the samples the SAO search reads (all
                   but the right and bottom edges deblocked), then SAO for luma and for chroma: type, edge class, merge
                   left, merge up, two band positions, ten offsets: i32. Stage 2: contexts after it is coded.
-contexts are 169 bytes in HevcContexts' order, 0xff where an intra slice of Kvazaar holds none."""
+contexts are 169 bytes in HevcContexts' order, 0xff where an intra slice of Kvazaar holds none; but the 15 chroma states
+of sig_coeff_flag stand at 122, where Kvazaar has them, and HevcContexts has them at 123."""
 
 import argparse
 import gzip
@@ -60,6 +63,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
+import avif_build  # noqa: E402
+import generate  # noqa: E402
 import heic_encode_build  # noqa: E402
 import hevc_build  # noqa: E402
 
@@ -459,14 +464,34 @@ def judge(folder):
     return 1 if failures else 0
 
 
+def inputs():
+    folder = os.path.relpath(os.path.join(OUT, SOURCES), REPO).replace(os.sep, "/")
+    return [f"{folder}/{name}.png" for name in sorted({case[0] for case in CASES} - {"smooth"})]
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--out", metavar="DIR")
+    parser.add_argument("--inputs", action="store_true")
     parser.add_argument("--random", type=int, metavar="N")
     parser.add_argument("--seed", default="1")
     parser.add_argument("--keep", metavar="DIR")
     parser.add_argument("--judge", metavar="DIR")
     args = parser.parse_args(argv)
+    if args.inputs:
+        print("\n".join(inputs()))
+        return 0
+    if args.out:
+        if os.path.lexists(args.out):
+            print(f"out-dir exists: {args.out}", file=sys.stderr)
+            return 1
+        try:
+            heic_encode_build.build(heic_encode_build.load_pins())
+            hevc_build.build(hevc_build.load_pins())
+        except (hevc_build.BuildError, avif_build.BuildError, generate.GenerateError) as error:
+            print(error, file=sys.stderr)
+            return 1
     problems = heic_encode_build.check(heic_encode_build.load_pins()) + hevc_build.check(hevc_build.load_pins())
     if problems:
         print("\n".join(problems), file=sys.stderr)
@@ -487,12 +512,13 @@ def main(argv):
         for name in differing:
             print(f"{name} differs", file=sys.stderr)
         return 1 if differing else 0
+    out = os.path.abspath(args.out or OUT)
     for name, content in files.items():
-        path = os.path.join(OUT, name)
+        path = os.path.join(out, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as f:
             f.write(content)
-    print(f"{len(files)} files, {sum(map(len, files.values()))} bytes in {OUT}")
+    print(f"{len(files)} files, {sum(map(len, files.values()))} bytes in {out}")
     return 0
 
 

@@ -28,9 +28,10 @@ internal sealed class HevcPictureEncoder(HevcEncoderSettings settings)
     }
 
     // Runs on the calling thread. For each CTU in raster order it searches, chooses SAO and codes, checking
-    // cancellationToken before each. The slice equals Kvazaar's for the same planes, QP and effort byte for byte; the
-    // parameter sets are HevcParameterSets'. finished is a test's: it gets the picture after its last CTU, whose Deblocked
-    // with Sao applied is what a decoder must give, and which the next call overwrites.
+    // cancellationToken before each. The slice equals Kvazaar's for the same planes, QP and effort byte for byte, followed
+    // by cabac_zero_words when its bins need them (HevcBitWriter.ToNalUnit), which Kvazaar does not write; the parameter
+    // sets are HevcParameterSets'. finished is a test's: it gets the picture after its last CTU, whose Deblocked with Sao
+    // applied is what a decoder must give, and which the next call overwrites.
     internal HevcEncodedPicture Encode(
         HevcEncoderInput input,
         CancellationToken cancellationToken,

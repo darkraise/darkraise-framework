@@ -10,6 +10,7 @@ internal static class ServingFormatLimits
             "webp" => 16_383,
             "gif" => 65_535,
             "avif" => 65_536,
+            "heic" => 1_048_576,
             "jpeg" => 65_535,
             "png" => int.MaxValue,
             _ => null,

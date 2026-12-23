@@ -86,8 +86,10 @@ public sealed class HeicStillEncoderTests
 
     // Level 6.2 holds 35,651,584 samples and sides of 16,888, both counted after rounding the sides up to eight.
     [Theory]
+    [InlineData(1, 1, 2, 2)]
     [InlineData(2, 2, 2, 2)]
-    [InlineData(16888, 2, 16888, 2)]
+    [InlineData(16887, 2, 16888, 2)]
+    [InlineData(16889, 2, 3392, 64)]
     [InlineData(16888, 2104, 16888, 2104)] // 35,532,352 samples
     [InlineData(16888, 2110, 3392, 2112)] // rounded to 2112, 35,667,456 samples
     [InlineData(2110, 16888, 2112, 3392)]
@@ -101,14 +103,18 @@ public sealed class HeicStillEncoderTests
     [InlineData(1048576, 2, 4096, 64)]
     [InlineData(2, 1048576, 64, 4096)]
     public void A_picture_is_cut_where_no_level_holds_it(int width, int height, int tileWidth, int tileHeight) =>
-        Assert.Equal(new SizeI(tileWidth, tileHeight), HeicStillEncoder.TileSize(width, height));
+        Assert.Equal(new SizeI(tileWidth, tileHeight), HeicStillEncoder.TileSize(width, height, "frames"));
 
+    // The refusal names the caller's own size, not the even one the planes have.
     [Theory]
-    [InlineData(1048578, 2)] // 257 tiles of 4,096
-    [InlineData(2, 1048578)]
-    [InlineData(46340, 46342)] // 2,147,488,280 samples
-    public void A_picture_no_grid_or_array_holds_is_refused(int width, int height) =>
-        Assert.Throws<ArgumentException>(() => HeicStillEncoder.TileSize(width, height));
+    [InlineData(1048577, 1, "too few for 1048577 samples")] // 257 tiles of 4,096
+    [InlineData(1, 1048577, "too few for 1048577 samples")]
+    [InlineData(46339, 46341, "of a 46339x46341 picture")] // 46,340 x 46,342 is 2,147,488,280 samples
+    public void A_picture_no_grid_or_array_holds_is_refused(int width, int height, string reason)
+    {
+        var refusal = Assert.Throws<ArgumentException>("frames", () => HeicStillEncoder.TileSize(width, height, "frames"));
+        Assert.Contains(reason, refusal.Message, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void A_refused_size_requests_no_memory()
@@ -119,7 +125,11 @@ public sealed class HeicStillEncoderTests
         AllocationHook.Requested = requests.Add;
         try
         {
-            Assert.Throws<ArgumentException>(() => Encode(output, source, new HeicEncoderOptions(), CancellationToken.None));
+            var refusal = Assert.Throws<ArgumentException>(
+                "frames",
+                () => Encode(output, source, new HeicEncoderOptions(), CancellationToken.None)
+            );
+            Assert.Contains("too few for 1048577 samples", refusal.Message, StringComparison.Ordinal);
         }
         finally
         {
@@ -196,16 +206,17 @@ public sealed class HeicStillEncoderTests
         Assert.Equal(0, output.Length);
     }
 
+    // The file is large enough that its own buffer grows after the last picture is coded.
     [Fact]
     public void A_token_cancelled_at_any_request_for_memory_leaves_the_stream_empty()
     {
         using PixelBuffer source = HeicStills.Source("alpha");
         using var output = new MemoryStream();
-        var options = new HeicEncoderOptions { Fast = true };
+        var options = new HeicEncoderOptions { Fast = true, Quality = 90 };
         int requests = Requests(source, options, output, int.MaxValue, out Exception? none);
         Assert.Null(none);
         Assert.InRange(requests, 1, 100);
-        Assert.NotEqual(0, output.Length);
+        Assert.InRange(output.Length, 2049, int.MaxValue);
         output.SetLength(0);
 
         for (int request = 1; request <= requests; request++)
@@ -366,7 +377,7 @@ public sealed class HeicStillEncoderTests
         PixelBuffer source,
         HeicEncoderOptions options,
         CancellationToken cancellationToken
-    ) => HeicStillEncoder.Encode(output, new EncodeFrame(source), options, cancellationToken);
+    ) => HeicStillEncoder.Encode([new EncodeFrame(source)], output, options, cancellationToken);
 
     private sealed class FullStream : MemoryStream
     {

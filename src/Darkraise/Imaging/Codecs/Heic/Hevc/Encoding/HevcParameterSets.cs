@@ -15,7 +15,8 @@ namespace Darkraise.Imaging.Codecs.Heic.Hevc.Encoding;
 // Monochrome profiles (4, with their constraint flags) for 4:0:0. The file's colr property holds the colour, so the VUI
 // says full range and no more.
 //
-// The slice is Kvazaar's byte for byte, so every field its syntax or its decoding depends on has Kvazaar's value:
+// The slice is Kvazaar's byte for byte but for the zero words that may follow it, so every field its syntax or its decoding
+// depends on has Kvazaar's value:
 //   SPS  CTB 64, smallest CB 8, TBs of 4 to 32, max_transform_hierarchy_depth_intra 0; sample_adaptive_offset_enabled_flag
 //        1; scaling lists, PCM, long-term references and strong_intra_smoothing_enabled_flag 0.
 //   PPS  init_qp_minus26 is Qp - 26, not 0, because slice_qp_delta is 0; sign_data_hiding_enabled_flag 1; the loop

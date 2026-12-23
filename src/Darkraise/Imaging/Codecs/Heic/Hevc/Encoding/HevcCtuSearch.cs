@@ -120,7 +120,7 @@ internal sealed partial class HevcCtuSearch
         // The flag's bits count even where the picture's edge makes the split inferred.
         var counter = new HevcBitCounter(_states, isAdapting: true);
         if (depth < MaxDepth)
-            counter.Bin(SplitContext(x, y, depth), 1);
+            counter.Bin(HevcEncoderSyntax.SplitContext(_picture, x, y, depth), 1);
         else
             counter.Bin(HevcContexts.PartSize, 0);
         double cost = counter.Bits / BitUnits * _lambda;
@@ -261,11 +261,6 @@ internal sealed partial class HevcCtuSearch
         int size = HevcCtu.Size >> depth;
         return x + size <= _picture.Width && y + size <= _picture.Height;
     }
-
-    private int SplitContext(int x, int y, int depth) =>
-        HevcContexts.SplitCuFlag
-        + (x > 0 && _picture.CellAt(x - 1, y).Depth > depth ? 1 : 0)
-        + (y > 0 && _picture.CellAt(x, y - 1).Depth > depth ? 1 : 0);
 
     // The side of a component's TU at a transform depth: four 4x4 luma units share one 4x4 unit of each chroma component.
     private static int Log2Size(int component, int transformDepth) =>

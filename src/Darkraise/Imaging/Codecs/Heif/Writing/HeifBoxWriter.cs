@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using System.Buffers.Binary;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Heif.Writing;
 
@@ -82,7 +83,9 @@ internal sealed class HeifBoxWriter
             long needed = (long)Offset + count;
             if (needed > Array.MaxLength)
                 throw new ArgumentException($"A file of {needed} bytes is past the largest array.");
-            Array.Resize(ref _buffer, (int)Math.Min(Array.MaxLength, Math.Max(needed, (long)_buffer.Length * 2)));
+            byte[] larger = AllocationHook.Allocate<byte>(Math.Min(Array.MaxLength, Math.Max(needed, (long)_buffer.Length * 2)));
+            Written.CopyTo(larger);
+            _buffer = larger;
         }
 
         Span<byte> span = _buffer.AsSpan(Offset, count);

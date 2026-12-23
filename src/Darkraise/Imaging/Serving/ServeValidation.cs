@@ -2,6 +2,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Heic;
 using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
@@ -27,6 +28,7 @@ internal static class ServeValidation
         ["bmp"] = typeof(BmpEncoderOptions),
         ["cur"] = typeof(CurEncoderOptions),
         ["gif"] = typeof(GifEncoderOptions),
+        ["heic"] = typeof(HeicEncoderOptions),
         ["ico"] = typeof(IcoEncoderOptions),
         ["jpeg"] = typeof(JpegEncoderOptions),
         ["png"] = typeof(PngEncoderOptions),

@@ -22,19 +22,23 @@ internal static class HeifStillWriter
 
     // A file whose images have one tile each, without a clean aperture and in AVIF's types, equals the one libavif writes.
     // Throws ArgumentException, before anything is written, when the format cannot hold the still or its file would pass
-    // the largest array or, with tiles, 4 GiB.
-    internal static void Write(Stream output, HeifStill still)
+    // the largest array or, with tiles, 4 GiB. The token is checked once the file's boxes are built: a cancelled call
+    // writes nothing.
+    internal static void Write(Stream output, HeifStill still, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(still);
         if (still.Colour.Tiles.Count == 1 && still.Alpha is null or { Tiles.Count: 1 })
         {
-            Build(still).CopyTo(output);
+            HeifBoxWriter file = Build(still);
+            cancellationToken.ThrowIfCancellationRequested();
+            file.CopyTo(output);
             return;
         }
 
         (HeifBoxWriter header, List<Entry> items) = WriteHeader(still);
         List<byte[]> chunks = PlaceMediaData(header, items);
+        cancellationToken.ThrowIfCancellationRequested();
         header.CopyTo(output);
         foreach (byte[] chunk in chunks)
             output.Write(chunk);
@@ -566,21 +570,23 @@ internal static class HeifStillWriter
         return end <= uint.MaxValue ? end : throw new ArgumentException($"A HEIF still of {end} bytes is past 4 GiB.");
     }
 
-    // avifEncoderDataCreateExifItem: the payload is the offset of the TIFF header within the block, then the block.
-    private static byte[] ExifPayload(byte[] exif)
+    // The offset of the first TIFF header in an EXIF block, which at least a byte must follow. Throws ArgumentException
+    // when there is none; an encoder asks before it codes the picture that the block goes with.
+    internal static int TiffHeader(byte[] exif)
     {
-        int offset = -1;
         for (int i = 0; i + 4 < exif.Length; i++)
         {
             if (exif.AsSpan(i, 4).SequenceEqual("MM\0*"u8) || exif.AsSpan(i, 4).SequenceEqual("II*\0"u8))
-            {
-                offset = i;
-                break;
-            }
+                return i;
         }
 
-        if (offset < 0)
-            throw new ArgumentException("The EXIF block holds no TIFF header.", nameof(exif));
+        throw new ArgumentException("The EXIF block holds no TIFF header.", nameof(exif));
+    }
+
+    // avifEncoderDataCreateExifItem: the payload is the offset of the TIFF header within the block, then the block.
+    private static byte[] ExifPayload(byte[] exif)
+    {
+        int offset = TiffHeader(exif);
         var payload = new byte[4 + exif.Length];
         BinaryPrimitives.WriteUInt32BigEndian(payload, (uint)offset);
         exif.CopyTo(payload, 4);

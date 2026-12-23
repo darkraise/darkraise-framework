@@ -169,6 +169,9 @@ internal sealed class AvifPushSession : IPushEncodeSession
             _format = buffer.Format;
             _size = size;
             _orientation = buffer.Orientation;
+            // The container refuses such a block too, but only once every frame is coded.
+            if (_options.Metadata?.Exif is { Length: > 0 } exif)
+                HeifStillWriter.TiffHeader(exif);
         }
         else if (buffer.Format != _format || size != _size)
         {

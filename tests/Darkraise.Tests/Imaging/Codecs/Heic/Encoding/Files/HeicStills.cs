@@ -50,7 +50,7 @@ internal static class HeicStills
     )
     {
         using var output = new MemoryStream();
-        HeicStillEncoder.Encode(output, new EncodeFrame(source), options, cancellationToken, finished);
+        HeicStillEncoder.Encode([new EncodeFrame(source)], output, options, cancellationToken, finished);
         return output.ToArray();
     }
 

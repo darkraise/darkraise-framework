@@ -1,16 +1,18 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Heic;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Serving;
 
-// An encoder's working bytes and its output's bytes, each per target pixel of one frame.
+// An encoder's working bytes and its output's bytes, each per pixel of ServingEncoderTable.CodedPixels in one frame.
 internal readonly record struct EncoderCost(double WorkingBytesPerPixel, double EncodedBytesPerPixel);
 
 // A measured row of the table: its format and the options it is measured at, the top of its quality band.
@@ -26,10 +28,11 @@ internal static class ServingEncoderTable
     // Every row is measured: each entry is the largest of its photograph, noise, widest-format noise and animation
     // measures over two Release runs on linux-x64, sampling at 1/1024 of the warm-up encode's allocated bytes, times
     // 1.05 for the in-process meter's jitter, rounded up to 0.25 (2026-12-12; the 16-bit, float and BMP to PNM rows
-    // 2026-12-13; PNG 2026-12-19, once the meter counted CodecBuffers' large store; TIFF 2026-12-22). Serving keeps a 16-bit or
-    // float source's sample type, so PNG, AVIF and TIFF rows cover 16-bit pixels and PNM covers PFM. WebP and GIF working bytes
-    // grow with the target's pixels and with its detail: noise needs several times what a photograph does. BMP, ICO, CUR,
-    // TGA, QOI, PNM and TIFF build the whole file before writing it, so their working bytes include it.
+    // 2026-12-13; PNG 2026-12-19, once the meter counted CodecBuffers' large store; TIFF 2026-12-22; HEIC 2026-12-23).
+    // Serving keeps a 16-bit or float source's sample type, so PNG, AVIF, HEIC and TIFF rows cover 16-bit pixels and PNM
+    // covers PFM. WebP and GIF working bytes grow with the target's pixels and with its detail: noise needs several times
+    // what a photograph does. BMP, ICO, CUR, TGA, QOI, PNM, TIFF and HEIC build the whole file before writing it, so their
+    // working bytes include it.
     public static IReadOnlyList<EncoderRow> MeasuredRows { get; } =
     [
         new("webp-lossless", "webp", new WebPEncoderOptions { Lossless = true }),
@@ -52,6 +55,12 @@ internal static class ServingEncoderTable
         new("avif-q0-49-s9", "avif", new AvifEncoderOptions { Quality = 49, Speed = 9 }),
         new("avif-q50-89-s9", "avif", new AvifEncoderOptions { Quality = 89, Speed = 9 }),
         new("avif-q90-100-s9", "avif", new AvifEncoderOptions { Quality = 100, Speed = 9 }),
+        new("heic-q0-49", "heic", new HeicEncoderOptions { Quality = 49 }),
+        new("heic-q50-89", "heic", new HeicEncoderOptions { Quality = 89 }),
+        new("heic-q90-100", "heic", new HeicEncoderOptions { Quality = 100 }),
+        new("heic-q0-49-fast", "heic", new HeicEncoderOptions { Quality = 49, Fast = true }),
+        new("heic-q50-89-fast", "heic", new HeicEncoderOptions { Quality = 89, Fast = true }),
+        new("heic-q90-100-fast", "heic", new HeicEncoderOptions { Quality = 100, Fast = true }),
         new("png-interlaced", "png", new PngEncoderOptions { Interlace = true }),
         new("bmp", "bmp", new EncoderOptions()),
         new("ico", "ico", new EncoderOptions()),
@@ -79,6 +88,7 @@ internal static class ServingEncoderTable
             "png" => new(21.25, 8.5),
             "gif" => new(112.5, 1),
             "avif" => Avif(options as AvifEncoderOptions ?? new AvifEncoderOptions()),
+            "heic" => Heic(options as HeicEncoderOptions ?? new HeicEncoderOptions()),
             "bmp" => new(4.25, 4.2),
             "ico" or "cur" => new(29.5, 4.5),
             "tga" => new(4.25, 4.2),
@@ -89,6 +99,21 @@ internal static class ServingEncoderTable
             _ => Unknown,
         };
     }
+
+    // The pixels a cost counts for a target of this size: these encoders code whole blocks, and in a thin picture most of
+    // a block can lie past its edge and still cost bytes.
+    public static long CodedPixels(string formatId, EncoderOptions options, SizeI size)
+    {
+        int block = formatId switch
+        {
+            "jpeg" => options is JpegEncoderOptions { Subsampling: ChromaSubsampling.Y444 } ? 8 : 16,
+            "avif" or "heic" => 8,
+            _ => 1,
+        };
+        return RoundUp(size.Width, block) * RoundUp(size.Height, block);
+    }
+
+    private static long RoundUp(int side, int block) => ((long)side + block - 1) / block * block;
 
     // Replaces one format's row for the calling flow until the result is disposed.
     internal static IDisposable OverrideForTest(string formatId, EncoderCost cost)
@@ -124,6 +149,16 @@ internal static class ServingEncoderTable
             (_, _, >= 90) => new(29.75, 5),
             (_, _, >= 50) => new(24.5, 2.25),
             _ => new(19.25, 1.25),
+        };
+
+    // The planes, the coded picture and its records set the working bytes, whatever the search; the file adds the rest.
+    // Alpha is a second picture as large, so the better of the two qualities covers both.
+    private static EncoderCost Heic(HeicEncoderOptions options) =>
+        Math.Max(options.Quality, options.AlphaQuality ?? 0) switch
+        {
+            >= 90 => new(19.25, 3.5),
+            >= 50 => new(19, 3),
+            _ => new(17.5, 1.5),
         };
 
     // The widest format, 16-bit RGBA, sets every row: an encode holds its file and one strip's output buffer, and LZW

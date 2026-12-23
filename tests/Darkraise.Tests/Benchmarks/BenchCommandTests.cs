@@ -140,6 +140,8 @@ public sealed class BenchCommandTests : IDisposable
             "avif.encode.s6",
             "avif.encode.s9",
             "avif.decode",
+            "heic.encode.slow",
+            "heic.encode.fast",
             "data.postgres.driver.bykey",
             "data.postgres.driver.list",
             "data.postgres.driver.insert",
@@ -323,13 +325,15 @@ public sealed class BenchCommandTests : IDisposable
             : id.StartsWith("webp.", StringComparison.Ordinal) ? _webpFiles
             : id[..4] is "bmp." or "tga." or "pnm." or "qoi." ? _simpleFiles
             : [_file];
-        // The WebP encode, resampling, colour, serve and AVIF rows take the options rows.json gives them; every other
-        // row reached here takes none.
+        // The WebP encode, resampling, colour, serve, AVIF and HEIC rows take the options rows.json gives them; every
+        // other row reached here takes none.
         bool resampleOrColour =
             id.StartsWith("resample.", StringComparison.Ordinal) || id.StartsWith("colour.", StringComparison.Ordinal);
-        bool serveOrAvif = id.StartsWith("serve.", StringComparison.Ordinal) || id.StartsWith("avif.", StringComparison.Ordinal);
+        bool avif = id.StartsWith("avif.", StringComparison.Ordinal);
+        bool heic = id.StartsWith("heic.", StringComparison.Ordinal);
+        bool servesOrEncodesStills = id.StartsWith("serve.", StringComparison.Ordinal) || avif || heic;
         string options =
-            id.StartsWith("webp.encode.", StringComparison.Ordinal) || resampleOrColour || serveOrAvif
+            id.StartsWith("webp.encode.", StringComparison.Ordinal) || resampleOrColour || servesOrEncodesStills
                 ? RowOptionsText(id)
                 : "{}";
         var (exit, output, error) = Run(["run", id, "--warmup", "0", "--passes", "1", "--options", options, .. files]);
@@ -350,11 +354,12 @@ public sealed class BenchCommandTests : IDisposable
             return;
         }
 
-        if (id.StartsWith("avif.", StringComparison.Ordinal))
+        if (avif || heic)
         {
-            // An AVIF row encodes the first eight photographs its options name, so one PNG reaches only its count.
+            // An AVIF or HEIC row encodes the first eight photographs its options name, so one PNG reaches only its count.
             Assert.Equal(2, exit);
-            Assert.Equal("an AVIF row encodes 8 photographs and was given 1 inputs", error.TrimEnd());
+            string row = avif ? "an AVIF row" : "a HEIC row";
+            Assert.Equal($"{row} encodes 8 photographs and was given 1 inputs", error.TrimEnd());
             return;
         }
 

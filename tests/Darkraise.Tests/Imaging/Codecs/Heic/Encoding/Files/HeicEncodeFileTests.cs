@@ -321,7 +321,7 @@ public sealed class HeicEncodeFileTests
     // Every decoder's planes: the pictures' reconstructions in raster order, cut to the size.
     private static ushort[][] Assemble(IReadOnlyList<(ushort[] Samples, int Stride)[]> pictures, int width, int height)
     {
-        SizeI tile = HeicStillEncoder.TileSize(width, height);
+        SizeI tile = HeicStillEncoder.TileSize(width, height, "frames");
         int columns = (width + tile.Width - 1) / tile.Width;
         ushort[][] planes = [.. pictures[0].Select((_, c) => new ushort[c == 0 ? width * height : width * height / 4])];
         for (int i = 0; i < pictures.Count; i++)

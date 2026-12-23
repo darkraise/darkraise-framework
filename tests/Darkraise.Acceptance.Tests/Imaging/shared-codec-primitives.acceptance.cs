@@ -3022,11 +3022,14 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
             "fbx-read",
             "svg-read",
             "unity-meta",
+            "avif-encode",
             "av1-frame",
+            "heic-encode",
             "hevc-stream",
             "jxl-decode",
             "jxl-jbrd",
             "text-paragraph",
+            "serving",
             "ccitt-fax",
         ];
         Assert.All(

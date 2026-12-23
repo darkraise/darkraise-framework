@@ -31,7 +31,7 @@ from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. Raw decoding reache
 | `Darkraise.Imaging.Formats` | `Darkfoto.Engine.Formats` | `.dfp`, PSD, `DocumentFormats`, DCP, export, `IRawDecoder` |
 | `Darkraise.IO` | new | `IByteSource` and `ByteSource`: thread-safe reads at any offset over memory, files and streams |
 | `Darkraise.Imaging.Pixels` | new | `PixelFormat`, `PixelBuffer`, `PixelConverter` |
-| `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Ico`, `.Gif`, `.Jpeg`, `.JpegXl`, `.WebP`, `.Tga`, `.Pnm`, `.Qoi`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`, `PaletteQuantizer`, `PaletteDither`; the PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM and QOI codecs and the JPEG DCTs |
+| `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Ico`, `.Gif`, `.Jpeg`, `.JpegXl`, `.WebP`, `.Tga`, `.Pnm`, `.Qoi`, `.Dds`, `.Avif`, `.Heic`, `.Tiff`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`, `PaletteQuantizer`, `PaletteDither`; the PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC and TIFF codecs and the JPEG DCTs |
 | `Darkraise.Imaging.Ops` | `Darkfoto.Engine.Ops` | painting, healing, inpainting |
 | `Darkraise.Imaging.Selections` | `Darkfoto.Engine.Selections` | selections and their commands |
 | `Darkraise.Imaging.Text` | `Darkfoto.Engine.Text` | text layers and the text backend seam |
@@ -810,7 +810,8 @@ resampling, colour and metadata modules and uses no document model; nothing else
 - **Budget:** `ServeRequest.MemoryBudget` (256 MiB by default) bounds the bytes a serve holds live, the codec's copy
   of the source included. Before decoding, Serving reserves its own buffers exactly from the target sizes, the
   encoders' working and encoded bytes from a table measured per format and options, and gives the decoder the rest as
-  `MaxDecompressedBytes`; a request that cannot fit is refused with `ImageLimitExceededException` before any pixel is
+  `MaxDecompressedBytes`. JPEG, AVIF and HEIC code whole blocks, so the table counts a target's sides rounded up to 8
+  samples, or to 16 for a JPEG with subsampled chroma. A request that cannot fit is refused with `ImageLimitExceededException` before any pixel is
   read. The caller's `IByteSource`, arrays idle in the shared `ArrayPool`s after their return and the native zlib
   state of the PNG encoder and of TIFF's Deflate are outside the budget and outside its measure. The decoder shares, the encoder table and the
   sinks' bounds are measured on linux-x64 in Release; other platforms are not measured yet.
@@ -921,11 +922,12 @@ using PixelBuffer image = sink.TakeBuffer();
 
 ## HEIC
 
-`HeicCodec` (in the default registry) decodes HEIC: HEIF images whose items are HEVC intra pictures. Its HEVC decoder
+`HeicCodec` (in the default registry) decodes and encodes HEIC: HEIF images whose items are HEVC intra pictures. It
+encodes one still, as [HEIC encoding](#heic-encoding) says; this section is about decoding. Its HEVC decoder
 is a port of the reference software HM-18.0 for the Main, Main 10 and Main Still Picture profiles, with 4:0:0 for alpha
 and depth items, and its planes are bit-exact with HM's and libde265's on the conformance corpora (`conformance/hevc`,
 `conformance/heic`, and the JCT-VC streams of `conformance/hevc-jctvc` in the nightly corpus). The container is the
-shared HEIF layer AVIF uses. It decodes only: `Encode` throws `NotSupportedException`.
+shared HEIF layer AVIF uses.
 
 - **What it decodes:** one intra picture per item in 4:2:0 or 4:0:0 at 8 to 10 bits, with every Main tool (tiles,
   wavefront entry points, slices and dependent slice segments, PCM, transform skip, scaling lists, sign hiding,
@@ -964,6 +966,50 @@ HeicAuxiliaryImage depth = auxiliary.First(a => a.Kind == HeicAuxiliaryKind.Dept
 using var depthSink = new BufferSink();
 codec.DecodeAuxiliary(source, depth.Index, new DecodeRequest(), depthSink, CancellationToken.None);
 using PixelBuffer depthMap = depthSink.TakeBuffer();
+```
+
+### HEIC encoding
+
+`HeicCodec` encodes one frame of 8- or 16-bit gray, RGB or RGBA pixels. Its HEVC encoder is a port of Kvazaar 2.3.1's
+intra encoder with everything that needs another picture or a second pass left out, and it writes Kvazaar's slices
+byte for byte (`conformance/heic-encode`); the file around them follows libavif's writer.
+
+- **Options** (`HeicEncoderOptions`): `Quality` 0-100 (50; every two steps are one step of HEVC's quantiser),
+  `AlphaQuality` (`Quality` by default), `Fast` (false; less search, so a shorter encode and a somewhat larger file)
+  and `BitDepth` 8 or 10 (8 for 8-bit input and 10 for 16-bit input by default). Any other options encode with these
+  defaults and their own metadata.
+- **Pixels:** RGB is converted to BT.601 full-range Y'CbCr and coded 4:2:0, gray is coded 4:0:0. Alpha is straight, an
+  auxiliary 4:0:0 image, and left out when every sample is opaque. The stream is Main, Main 10 or, for gray, the
+  4:0:0 profiles of the range extensions.
+- **Colour:** without an ICC profile the file names BT.709's primaries and the sRGB transfer (`nclx` 1/13/6, full
+  range). With one, the profile says what the colours are and `nclx` leaves the primaries and the transfer unspecified
+  (2/2/6): it states only how the planes were made. Pixels are not converted.
+- **Sizes:** an odd side is coded one sample longer, and a clean aperture gives the picture its own size. A picture of
+  more than 35,651,584 samples, or with a side longer than 16,888, is coded as a grid of equal tiles of at most 4,096
+  samples a side; more than 256 tiles along a side is an `ArgumentException`, before anything is coded.
+- **Level:** the level in the file covers the picture's size only. A very noisy picture at a high quality can hold more
+  bits than that level's coded picture buffer, as in files libheif writes with x265. A picture whose slice would pass
+  H.265's limit on bins per byte ends in zero words, which decoders skip.
+- **Metadata:** the ICC profile, EXIF and XMP of `EncoderOptions.Metadata` are written, and the frame's orientation as
+  `irot` and `imir` and in the EXIF block. An EXIF block without a TIFF header is an `ArgumentException`. IPTC is not
+  written.
+- **Not written:** image sequences (a second frame is an `ArgumentException`), thumbnails, depth and gain maps, 4:2:2
+  and 4:4:4, 12-bit samples and lossless files (quality 100 still quantises).
+- **Determinism:** the bytes depend only on the pixels, the orientation, the metadata and the options, at every vector
+  width, under the JIT and NativeAOT.
+- **Cancellation and failure:** the token is checked per 64x64 coding tree unit and per converted band. The file is
+  written only once every picture is coded, so a cancelled or failed encode writes nothing.
+- **Through a `CodecRegistry`,** as in the sample, only the refusal of a second frame stays an `ArgumentException`: every
+  other `ArgumentException` above arrives as a `CodecFaultException` with it as the `InnerException`.
+
+```csharp
+using var heic = new MemoryStream();
+var options = new HeicEncoderOptions
+{
+    Quality = 60,
+    Metadata = new ImageMetadata { Exif = exif },
+};
+CodecRegistry.CreateDefault().Encode("heic", [new EncodeFrame(image)], heic, options);
 ```
 
 ## TIFF

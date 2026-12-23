@@ -177,7 +177,7 @@ internal sealed partial class HevcCtuSearch
     {
         var counter = new HevcBitCounter(_states, isAdapting: true);
         if (depth < MaxDepth)
-            counter.Bin(SplitContext(x, y, depth), 0);
+            counter.Bin(HevcEncoderSyntax.SplitContext(_picture, x, y, depth), 0);
         else if (depth == MaxDepth)
             counter.Bin(HevcContexts.PartSize, 1);
         CountMode(ref counter, unit, x, y, isCodingUnit: depth < UnitDepth);
@@ -206,7 +206,7 @@ internal sealed partial class HevcCtuSearch
     private double WholeCost(ReadOnlySpan<HevcCtuSearchUnit> quarters, int x, int y)
     {
         var counter = new HevcBitCounter(_committed, isAdapting: false);
-        counter.Bin(SplitContext(x, y, 0), 0);
+        counter.Bin(HevcEncoderSyntax.SplitContext(_picture, x, y, 0), 0);
         CountMode(ref counter, quarters[0], x, y, isCodingUnit: false);
         double cost = counter.Bits / BitUnits * _lambda;
 
