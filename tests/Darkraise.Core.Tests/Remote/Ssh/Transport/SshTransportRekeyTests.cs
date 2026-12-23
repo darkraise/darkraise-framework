@@ -355,6 +355,55 @@ public sealed class SshTransportRekeyTests
         await run.EndAsync();
     }
 
+    // An answer to a PING and the question whether the server is still there may be owed already when an exchange begins, here
+    // because the server did not read. The scripted server ends a connection that sends either between KEXINIT and NEWKEYS.
+    [Theory(Timeout = 30_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_the_transport_owes_by_itself_waits_for_the_new_keys(bool isAnswer)
+    {
+        await using var run = new TransportRun(_clock)
+        {
+            KeepAliveInterval = isAnswer ? TimeSpan.Zero : TimeSpan.FromSeconds(30),
+        };
+        TransportHandler handler = await run.LogInAsync();
+        await TransportRun.UntilAsync(() => _clock.Armed == (isAnswer ? 0 : 1));
+        await run.StopWritingAsync();
+        if (isAnswer)
+        {
+            // Behind the marker the PING was taken in.
+            await run.Peer.SendAsync(TransportMessage.Text(SshMessage.Ping, "in time"));
+            await run.Peer.SendAsync(TransportMessage.GlobalRequest("marker@peer.test", wantsReply: false));
+            await handler.ReceiveAsync(SshMessage.GlobalRequest);
+        }
+        else
+        {
+            _clock.Advance(TimeSpan.FromSeconds(30));
+        }
+
+        run.Transport.RequestRekey();
+        run.Wire.GoOnWriting();
+
+        await OfferAsync(run);
+        await OfferAsync(run);
+        if (isAnswer)
+        {
+            Assert.Equal(TransportMessage.Text(SshMessage.Pong, "in time"), await run.Peer.ReceivedAsync(SshMessage.Pong, Token));
+        }
+        else
+        {
+            // The first one is what the server did not read.
+            await run.Peer.ReceivedAsync(SshMessage.GlobalRequest, Token);
+            Assert.Equal(
+                TransportMessage.GlobalRequest("keepalive@openssh.com", wantsReply: true),
+                await run.Peer.ReceivedAsync(SshMessage.GlobalRequest, Token)
+            );
+        }
+
+        await run.RoundTripAsync();
+        await run.EndAsync();
+    }
+
     // The time runs from the moment the exchange is due.
     [Fact(Timeout = 30_000)]
     public async Task A_server_that_does_not_answer_a_KEXINIT_is_a_timeout()

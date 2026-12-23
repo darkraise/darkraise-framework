@@ -190,12 +190,17 @@ public sealed class SshTransportMessageTests
         await run.RoundTripAsync();
 
         int answers = 0;
-        while (run.Peer.ReceivedAsync(SshMessage.Pong, Token) is { IsCompletedSuccessfully: true })
+        Task<byte[]> pong;
+        while ((pong = run.Peer.ReceivedAsync(SshMessage.Pong, Token)).IsCompletedSuccessfully)
         {
             answers++;
         }
 
         Assert.Equal(owed, answers);
+
+        // The answers that have left make room for others.
+        await run.Peer.SendAsync(ping);
+        Assert.Equal(TransportMessage.Data(SshMessage.Pong, length), await pong);
         await run.EndAsync();
     }
 
@@ -283,6 +288,35 @@ public sealed class SshTransportMessageTests
         // Both notes are gone, so an answer now is for nobody.
         await run.Peer.SendAsync(new byte[] { SshMessage.RequestSuccess });
         await run.Peer.SendAsync(TransportMessage.GlobalRequest("marker@peer.test", wantsReply: false));
+        await handler.ReceiveAsync(SshMessage.GlobalRequest);
+        await run.EndAsync();
+    }
+
+    // It says which packet it means, and may mean one that was no request, or one that was refused before. SERVICE_REQUEST was
+    // packet 0 under these keys and the login packet 1.
+    [Fact(Timeout = 30_000)]
+    public async Task An_UNIMPLEMENTED_refuses_the_packet_that_it_names()
+    {
+        var server = new SshServerPeerOptions { Time = _clock, Outgoing = WithoutAnswers };
+        await using var run = new TransportRun(_clock, server);
+        TransportHandler handler = await run.LogInAsync();
+        handler.Send(
+            TransportMessage.GlobalRequest("first@peer.test", wantsReply: true),
+            TransportMessage.GlobalRequest("second@peer.test", wantsReply: true)
+        );
+        await run.Peer.ReceivedAsync(SshMessage.GlobalRequest, Token);
+        await run.Peer.ReceivedAsync(SshMessage.GlobalRequest, Token);
+
+        foreach (uint packet in (uint[])[1, 3, 3])
+        {
+            await run.Peer.SendAsync(TransportMessage.Number(SshMessage.Unimplemented, packet));
+        }
+
+        await run.Peer.SendAsync(TransportMessage.Text(SshMessage.RequestSuccess, "for the first"));
+        await run.Peer.SendAsync(TransportMessage.GlobalRequest("marker@peer.test", wantsReply: false));
+
+        Assert.Equal(new byte[] { SshMessage.RequestFailure }, await handler.ReceiveAsync());
+        Assert.Equal(TransportMessage.Text(SshMessage.RequestSuccess, "for the first"), await handler.ReceiveAsync());
         await handler.ReceiveAsync(SshMessage.GlobalRequest);
         await run.EndAsync();
     }

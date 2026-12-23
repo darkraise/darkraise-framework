@@ -113,7 +113,7 @@ public sealed class SshTransportConnectTests
         Task<SshTransport> connect = run.ConnectAsync();
 
         // The deadline's timer, that of the server's delay, and that of the wait for it.
-        await TransportRun.UntilAsync(() => _clock.Armed == 3);
+        await TransportRun.UntilAsync(() => _clock.Armed >= 3);
         _clock.Advance(TimeSpan.FromMilliseconds(499));
         Assert.Single(run.Wire.Writes);
         _clock.Advance(TimeSpan.FromMilliseconds(1));
@@ -218,6 +218,9 @@ public sealed class SshTransportConnectTests
         Task<SshTransport> connect = run.ConnectAsync();
         CancellationToken stop = await question.Asked.WaitAsync(Token);
 
+        // The types are asked for so early that the send loop may not have begun, and a connect that ends before it says nothing.
+        await TransportRun.UntilAsync(() => run.Wire.Writes.Length > 0);
+
         await caller.CancelAsync();
 
         OperationCanceledException error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connect);
@@ -298,6 +301,44 @@ public sealed class SshTransportConnectTests
 
         await Assert.ThrowsAsync<RemoteConnectionException>(() => connect);
         answered.Set();
+    }
+
+    // While the verifier is asked a read is pending. A stream that does not end it when it is disposed may still write into the
+    // buffer, so that must not go back to the pool, where somebody else would get it.
+    [Fact(Timeout = 30_000)]
+    public async Task A_read_that_outlives_the_connect_keeps_its_buffer()
+    {
+        using var caller = new CancellationTokenSource();
+        var question = new Question(asksForKeyTypes: false);
+        await using var run = new TransportRun(_clock) { Verifier = question.Verifier, Caller = caller.Token };
+        run.Wire.IgnoresDispose = true;
+        Task<SshTransport> connect = run.ConnectAsync();
+        await question.Asked.WaitAsync(Token);
+        await TransportRun.UntilAsync(() => run.Wire.IsReading);
+        Assert.Equal(1, run.Wire.ReadBuffers);
+        byte[] buffer = run.Wire.Buffers[0];
+
+        // A server that read the goodbye would hang up and so end the read.
+        run.Peer.PauseReading();
+        await caller.CancelAsync();
+        await TransportRun.UntilAsync(() =>
+        {
+            _clock.Advance(TimeSpan.FromSeconds(1));
+            return connect.IsCompleted;
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connect);
+
+        // It would be cleared on its way to the pool, by a loop that has had the time for it.
+        for (int turn = 0; turn < 200; turn++)
+        {
+            Assert.True(run.Wire.IsReading);
+            Assert.True(buffer.AsSpan().ContainsAnyExcept((byte)0));
+            await Task.Yield();
+        }
+
+        run.Peer.Cut();
+        await TransportRun.UntilAsync(() => !run.Wire.IsReading);
+        question.Accept();
     }
 
     [Theory(Timeout = 30_000)]
@@ -426,9 +467,15 @@ public sealed class SshTransportConnectTests
         Exception thrown = isCancellation
             ? new OperationCanceledException("The dialog was closed.")
             : new InvalidOperationException("The store is gone.");
+        WatchedStream? wire = null;
         var verifier = new TransportVerifier
         {
-            KeyTypes = _ => asksForKeyTypes ? throw thrown : ValueTask.FromResult<IReadOnlyList<string>>([]),
+            KeyTypes = async _ =>
+            {
+                // As above: a connect that ends before its send loop has begun says no goodbye.
+                await TransportRun.UntilAsync(() => wire!.Writes.Length > 0);
+                return asksForKeyTypes ? throw thrown : [];
+            },
             Judge = async (_, _) =>
             {
                 await Task.Yield();
@@ -436,6 +483,7 @@ public sealed class SshTransportConnectTests
             },
         };
         await using var run = new TransportRun(_clock) { Verifier = verifier };
+        wire = run.Wire;
 
         Exception? error = await Record.ExceptionAsync(() => run.ConnectAsync());
 

@@ -65,6 +65,12 @@ public sealed class SshTransportHostileTests
             {
                 HostKeys = static () => [PeerKeys.Rsa1024Host],
             },
+        ["an RSA key of 1,024 bits that signs with SHA-256"] = static () =>
+            InReply("has 1024 bits; at least 2048") with
+            {
+                HostKeys = static () => [PeerKeys.Rsa1024Host],
+                HostKeyAlgorithms = ["rsa-sha2-256"],
+            },
 
         // Another blob is another fingerprint, so a key that was revoked would come back as an unknown one.
         ["an RSA key with a needless zero byte"] = static () =>
@@ -107,6 +113,7 @@ public sealed class SshTransportHostileTests
             Markers = MarkersFor(isStrict),
             HostKeys = row.HostKeys(),
             KeyExchanges = row.KeyExchanges,
+            HostKeyAlgorithms = row.HostKeyAlgorithms,
             Outgoing = payload =>
                 payload.Span[0] == row.Number
                     ? [.. row.Instead(payload.ToArray()).Select(static part => (ReadOnlyMemory<byte>)part)]
@@ -454,6 +461,8 @@ public sealed class SshTransportHostileTests
         public string? Limit { get; init; }
 
         public string[]? KeyExchanges { get; init; }
+
+        public string[]? HostKeyAlgorithms { get; init; }
 
         public Func<IReadOnlyList<SshPrivateKey>> HostKeys { get; init; } = static () => [PeerKeys.Ed25519Host];
     }

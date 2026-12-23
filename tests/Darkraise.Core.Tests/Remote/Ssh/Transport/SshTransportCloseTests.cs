@@ -144,6 +144,34 @@ public sealed class SshTransportCloseTests
         Assert.Equal(2u, TransportMessage.DisconnectCode(await run.Peer.ReceivedAsync(SshMessage.Disconnect, Token)));
     }
 
+    // What was sealed in the same round has used its numbers, and without it the server could not open the DISCONNECT behind.
+    [Fact(Timeout = 30_000)]
+    public async Task What_left_the_handler_before_it_threw_still_goes_out()
+    {
+        await using var run = new TransportRun(_clock);
+        TransportHandler handler = await run.LogInAsync();
+        await run.StopWritingAsync();
+        int calls = 0;
+        handler.Taking = () =>
+        {
+            if (++calls == 2)
+            {
+                throw new InvalidOperationException("Not ours.");
+            }
+        };
+        handler.Send(TransportMessage.GlobalRequest("before@peer.test", wantsReply: false));
+
+        run.Wire.GoOnWriting();
+
+        await Assert.ThrowsAsync<RemoteProtocolException>(() => run.Transport.Closed);
+        await run.Peer.ReceivedAsync(SshMessage.GlobalRequest, Token);
+        Assert.Equal(
+            TransportMessage.GlobalRequest("before@peer.test", wantsReply: false),
+            await run.Peer.ReceivedAsync(SshMessage.GlobalRequest, Token)
+        );
+        Assert.Equal(2u, TransportMessage.DisconnectCode(await run.Peer.ReceivedAsync(SshMessage.Disconnect, Token)));
+    }
+
     // A handler that calls back from another thread and waits for it would hang if a lock were held during its call.
     [Fact(Timeout = 30_000)]
     public async Task No_lock_is_held_while_the_handler_is_called()
