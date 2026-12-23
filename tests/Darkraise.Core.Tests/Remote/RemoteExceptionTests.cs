@@ -42,6 +42,82 @@ public class RemoteExceptionTests
         Assert.False(new RemoteConnectionException("m", false).IsTransient);
     }
 
+    // The module hands out streams, and code that uses a Stream catches IOException.
+    [Fact]
+    public void WhoeverCatchesAnIOException_CatchesEveryFailureUnchanged()
+    {
+        RemoteException[] failures =
+        [
+            new("m", true),
+            Create("connection", "m", null, null),
+            Create("protocol", "m", null, null),
+            Create("host key", "m", null, null),
+            Create("authentication", "m", null, null),
+            Create("timeout", "m", null, null),
+        ];
+
+        foreach (RemoteException failure in failures)
+        {
+            IOException caught = Assert.ThrowsAny<IOException>(() => Throw(failure));
+            Assert.Same(failure, caught);
+        }
+
+        static void Throw(Exception failure) => throw failure;
+    }
+
+    [Fact]
+    public void AConnectionException_CarriesThePhaseAndTheFarEndsDisconnect()
+    {
+        var bare = new RemoteConnectionException("m", true);
+        Assert.Null(bare.Phase);
+        Assert.Null(bare.DisconnectCode);
+        Assert.Null(bare.DisconnectMessage);
+
+        var full = new RemoteConnectionException("m", false)
+        {
+            Phase = RemotePhase.ProxyHandshake,
+            DisconnectCode = unchecked((int)0xFFFFFFFE),
+            DisconnectMessage = @"Too many authentication failures\r\n",
+        };
+        Assert.Equal(RemotePhase.ProxyHandshake, full.Phase);
+        Assert.Equal(-2, full.DisconnectCode);
+        Assert.Equal(@"Too many authentication failures\r\n", full.DisconnectMessage);
+    }
+
+    [Fact]
+    public void ATimeoutException_CarriesThePhase() =>
+        Assert.Equal(RemotePhase.Rekeying, new RemoteTimeoutException("m") { Phase = RemotePhase.Rekeying }.Phase);
+
+    // RFC 4253 section 11.1: 2 is SSH_DISCONNECT_PROTOCOL_ERROR, 5 SSH_DISCONNECT_MAC_ERROR.
+    [Fact]
+    public void AProtocolException_IsAProtocolErrorUnlessItSaysOtherwise()
+    {
+        var broken = new RemoteProtocolException("m");
+        Assert.Equal(2, broken.CodeToSend);
+        Assert.Null(broken.Limit);
+
+        Assert.Equal(5, new RemoteProtocolException("m") { CodeToSend = 5 }.CodeToSend);
+    }
+
+    [Fact]
+    public void AnExceededLimit_IsNamedWithTheValueItHas()
+    {
+        var endpoint = new RemoteEndpoint("example.org", 22);
+
+        RemoteProtocolException exceeded = RemoteProtocolException.Exceeds(
+            nameof(RemoteLimits.MaxTotalWindow),
+            RemoteLimits.Default.MaxTotalWindow,
+            endpoint
+        );
+
+        Assert.Contains("MaxTotalWindow is 268435456", exceeded.Message, StringComparison.Ordinal);
+        Assert.Equal("MaxTotalWindow", exceeded.Limit);
+        Assert.Equal(endpoint, exceeded.Endpoint);
+        Assert.Equal(2, exceeded.CodeToSend);
+        Assert.False(exceeded.IsTransient);
+        Assert.Null(RemoteProtocolException.Exceeds(nameof(RemoteLimits.MaxKeyFileLength), 1, null).Endpoint);
+    }
+
     private static RemoteException Create(string kind, string message, RemoteEndpoint? endpoint, Exception? inner) =>
         kind switch
         {

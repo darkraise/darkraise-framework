@@ -26,6 +26,10 @@ public interface ITerminalChannel : IAsyncDisposable
     /// <param name="buffer">The buffer that receives the output.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The number of bytes written to <paramref name="buffer"/>, or 0 at an orderly end of output.</returns>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="buffer"/> is empty: the 0 it could give would look like the end of output.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">Another read is waiting. A channel has one reader at a time.</exception>
     ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default);
 
     /// <summary>Sends input to the far end.</summary>

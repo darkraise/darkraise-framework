@@ -1,0 +1,29 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace Darkraise.Remote.Ssh.Keys;
+
+/// <summary>
+/// How an SSH key signs, when a host proves itself or a user logs in. The type of a key decides which of these it can make: an
+/// RSA key makes two, every other key one.
+/// </summary>
+[Experimental("DRREMOTE001")]
+public enum SshSignatureAlgorithm
+{
+    /// <summary><c>ssh-ed25519</c>: Ed25519 (RFC 8709).</summary>
+    Ed25519,
+
+    /// <summary><c>ecdsa-sha2-nistp256</c>: ECDSA over NIST P-256 with SHA-256 (RFC 5656).</summary>
+    EcdsaNistP256,
+
+    /// <summary><c>ecdsa-sha2-nistp384</c>: ECDSA over NIST P-384 with SHA-384.</summary>
+    EcdsaNistP384,
+
+    /// <summary><c>ecdsa-sha2-nistp521</c>: ECDSA over NIST P-521 with SHA-512.</summary>
+    EcdsaNistP521,
+
+    /// <summary><c>rsa-sha2-512</c>: RSA with SHA-512 and PKCS#1 v1.5 padding (RFC 8332).</summary>
+    RsaSha512,
+
+    /// <summary><c>rsa-sha2-256</c>: the same with SHA-256.</summary>
+    RsaSha256,
+}

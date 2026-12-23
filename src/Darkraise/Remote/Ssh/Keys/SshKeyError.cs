@@ -1,0 +1,23 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace Darkraise.Remote.Ssh.Keys;
+
+/// <summary>Why a key could not be read.</summary>
+[Experimental("DRREMOTE001")]
+public enum SshKeyError
+{
+    /// <summary>It is no key, or a damaged one, or one written in another way than the one its format allows.</summary>
+    Malformed,
+
+    /// <summary>It is of a format, a type or a cipher that this module does not have. The message names it.</summary>
+    Unsupported,
+
+    /// <summary>The file is encrypted and the passphrase does not open it.</summary>
+    WrongPassphrase,
+
+    /// <summary>The file is encrypted and no passphrase was given.</summary>
+    PassphraseRequired,
+
+    /// <summary>It passes a limit: of <see cref="RemoteLimits"/>, or the longest RSA key this module takes.</summary>
+    TooLarge,
+}

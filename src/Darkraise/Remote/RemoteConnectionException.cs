@@ -18,4 +18,19 @@ public class RemoteConnectionException : RemoteException
         Exception? innerException = null
     )
         : base(message, isTransient, endpoint, innerException) { }
+
+    /// <summary>What the connect was doing when it failed, or null when the connection had been open.</summary>
+    public RemotePhase? Phase { get; init; }
+
+    /// <summary>
+    /// The reason code of the far end's own disconnect message, or null when it sent none. A code is 32 bits without a
+    /// sign on the wire, so one of 2,147,483,648 or more is negative here.
+    /// </summary>
+    public int? DisconnectCode { get; init; }
+
+    /// <summary>
+    /// The text of the far end's own disconnect message, or null when it sent none. Its control characters are escaped, so it
+    /// can be shown and logged as it is.
+    /// </summary>
+    public string? DisconnectMessage { get; init; }
 }

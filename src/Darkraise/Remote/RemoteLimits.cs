@@ -1,0 +1,223 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+
+namespace Darkraise.Remote;
+
+/// <summary>
+/// Caps on what a peer or a file may ask of this side. The module holds every number it reads from one against its cap
+/// before it sizes a buffer or does work for it. A peer that passes a cap ends its connection with a
+/// <see cref="RemoteProtocolException"/> that names the member.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A value is from 1 to 1,073,741,824 (1 GiB), but for <see cref="MaxTotalWindow"/>, which goes up to 1 TiB, and
+/// <see cref="MaxPacketLength"/>, which starts at 35,000. An initializer given anything else throws
+/// <see cref="ArgumentOutOfRangeException"/>. A default that OpenSSH has too says so.
+/// </para>
+/// <para>
+/// The members about channels have to fit together, which an SSH connection checks before it connects:
+/// <see cref="MaxChannelPacketLength"/> is at most <see cref="InitialChannelWindow"/> and at most
+/// <see cref="MaxPacketLength"/> less 1,024, <see cref="InitialChannelWindow"/> is at most <see cref="MaxChannelWindow"/>, and
+/// <see cref="MaxTotalWindow"/> is at least <see cref="MaxChannels"/> times <see cref="MaxChannelPacketLength"/>.
+/// </para>
+/// </remarks>
+[Experimental("DRREMOTE001")]
+public sealed record RemoteLimits
+{
+    private const int Largest = 1024 * 1024 * 1024;
+    private const long LargestTotalWindow = 1024L * Largest;
+
+    // RFC 4253 section 6.1: every implementation takes packets of this length.
+    private const int SmallestPacketLength = 35_000;
+
+    /// <summary>The limits that hold where none are given: every member at its default.</summary>
+    public static RemoteLimits Default { get; } = new();
+
+    /// <summary>
+    /// The longest identification line in bytes, its line end included. Default 255, the most that RFC 4253 section 4.2
+    /// allows.
+    /// </summary>
+    public int MaxIdentificationLength
+    {
+        get;
+        init => field = Checked(value);
+    } = 255;
+
+    /// <summary>
+    /// The most lines a server may send before its identification. Default 1,024, which is OpenSSH's value.
+    /// </summary>
+    public int MaxLinesBeforeIdentification
+    {
+        get;
+        init => field = Checked(value);
+    } = 1_024;
+
+    /// <summary>
+    /// The longest line in bytes that a server may send before its identification. Default 8,192, which is OpenSSH's value.
+    /// </summary>
+    public int MaxLineLengthBeforeIdentification
+    {
+        get;
+        init => field = Checked(value);
+    } = 8_192;
+
+    /// <summary>
+    /// The longest packet in bytes, as its length field states it. Default 256 KiB, which is OpenSSH's value. It is at least
+    /// 35,000, the length that RFC 4253 section 6.1 asks every implementation to take.
+    /// </summary>
+    public int MaxPacketLength
+    {
+        get;
+        init => field = Checked(value, SmallestPacketLength);
+    } = 256 * 1024;
+
+    /// <summary>The longest list of names in bytes, such as the algorithms a peer offers. Default 32 KiB.</summary>
+    public int MaxNameListLength
+    {
+        get;
+        init => field = Checked(value);
+    } = 32 * 1024;
+
+    /// <summary>The most replies this side owes a peer that does not read them. Default 1,024.</summary>
+    public int MaxPendingReplies
+    {
+        get;
+        init => field = Checked(value);
+    } = 1_024;
+
+    /// <summary>The longest answer of a proxy in bytes. Default 16 KiB.</summary>
+    public int MaxProxyResponseLength
+    {
+        get;
+        init => field = Checked(value);
+    } = 16 * 1024;
+
+    /// <summary>The longest line of a <c>known_hosts</c> file in bytes. Default 64 KiB.</summary>
+    public int MaxKnownHostsLineLength
+    {
+        get;
+        init => field = Checked(value);
+    } = 64 * 1024;
+
+    /// <summary>The longest <c>known_hosts</c> file in bytes. Default 64 MiB.</summary>
+    public int MaxKnownHostsFileLength
+    {
+        get;
+        init => field = Checked(value);
+    } = 64 * 1024 * 1024;
+
+    /// <summary>The longest private key file in bytes. Default 1 MiB, which is OpenSSH's value.</summary>
+    public int MaxKeyFileLength
+    {
+        get;
+        init => field = Checked(value);
+    } = 1024 * 1024;
+
+    /// <summary>The most rounds of bcrypt that a private key file may ask for. Default 2,048.</summary>
+    public int MaxKeyDerivationRounds
+    {
+        get;
+        init => field = Checked(value);
+    } = 2_048;
+
+    /// <summary>
+    /// The most iterations of PBKDF2 that a private key file may ask for. Default 10,000,000, which take about a second.
+    /// </summary>
+    public int MaxKeyDerivationIterations
+    {
+        get;
+        init => field = Checked(value);
+    } = 10_000_000;
+
+    /// <summary>The longest message in bytes to or from an SSH agent. Default 256 KiB, which is OpenSSH's value.</summary>
+    public int MaxAgentMessageLength
+    {
+        get;
+        init => field = Checked(value);
+    } = 256 * 1024;
+
+    /// <summary>The most keys an SSH agent may list. Default 2,048, which is OpenSSH's value.</summary>
+    public int MaxAgentIdentities
+    {
+        get;
+        init => field = Checked(value);
+    } = 2_048;
+
+    /// <summary>The most prompts a server may put in one request of a login. Default 64.</summary>
+    public int MaxAuthenticationPrompts
+    {
+        get;
+        init => field = Checked(value);
+    } = 64;
+
+    /// <summary>The most requests a server may make in one run of a login method. Default 64.</summary>
+    public int MaxAuthenticationRequests
+    {
+        get;
+        init => field = Checked(value);
+    } = 64;
+
+    /// <summary>The most bytes a server may send as banners in one login, all of them together. Default 64 KiB.</summary>
+    public int MaxBannerLength
+    {
+        get;
+        init => field = Checked(value);
+    } = 64 * 1024;
+
+    /// <summary>The most channels a connection holds at a time, whichever side opened them. Default 1,024.</summary>
+    public int MaxChannels
+    {
+        get;
+        init => field = Checked(value);
+    } = 1_024;
+
+    /// <summary>
+    /// The window a channel opens with, in bytes: what its peer may send before this side has read any of it. Default 2 MiB,
+    /// which is OpenSSH's value.
+    /// </summary>
+    public int InitialChannelWindow
+    {
+        get;
+        init => field = Checked(value);
+    } = 2 * 1024 * 1024;
+
+    /// <summary>The largest window in bytes that a channel grows to while its reader keeps up. Default 32 MiB.</summary>
+    public int MaxChannelWindow
+    {
+        get;
+        init => field = Checked(value);
+    } = 32 * 1024 * 1024;
+
+    /// <summary>
+    /// The sum in bytes that the windows of a connection's channels never pass, and so the most it buffers of what it
+    /// receives. Default 256 MiB.
+    /// </summary>
+    public long MaxTotalWindow
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1, nameof(MaxTotalWindow));
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, LargestTotalWindow, nameof(MaxTotalWindow));
+            field = value;
+        }
+    } = 256L * 1024 * 1024;
+
+    /// <summary>
+    /// The most data in bytes that one packet of a channel carries, as this side announces and sends it. Default 32 KiB,
+    /// which is OpenSSH's value.
+    /// </summary>
+    public int MaxChannelPacketLength
+    {
+        get;
+        init => field = Checked(value);
+    } = 32 * 1024;
+
+    // In an init accessor the caller's name is the property's, which is the name the exception has to carry.
+    private static int Checked(int value, int smallest = 1, [CallerMemberName] string property = "")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(value, smallest, property);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(value, Largest, property);
+        return value;
+    }
+}

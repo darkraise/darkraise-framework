@@ -6,8 +6,13 @@ namespace Darkraise.Remote;
 /// The base of every failure the Remote module reports. Cancellation is never one: a cancelled operation throws
 /// <see cref="OperationCanceledException"/>.
 /// </summary>
+/// <remarks>
+/// It is an <see cref="IOException"/> because the module hands out streams, and code that works on any
+/// <see cref="Stream"/> catches that type. A stream of the module throws the <see cref="RemoteException"/> itself, never
+/// one wrapped in another exception.
+/// </remarks>
 [Experimental("DRREMOTE001")]
-public class RemoteException : Exception
+public class RemoteException : IOException
 {
     /// <summary>Creates the exception.</summary>
     /// <param name="message">The message.</param>
