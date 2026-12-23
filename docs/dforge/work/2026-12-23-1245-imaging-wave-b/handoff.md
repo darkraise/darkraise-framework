@@ -6,7 +6,7 @@ Programme plan: `docs/dforge/plans/2026-12-16-portable-media-stack.md` (waves B 
 
 - Pushed at `6f8ab5c43` on 2026-12-23 with every campaign taken; `fuzz_floor.py` is met for all 61 targets and gates 1, 2, 3, 12 and 13 pass on it. Its Windows evidence is dispatch 51300039735 (only a timing test of the test framework failed). Running: push 51326378238 and the nightly 51326399579.
 - The TIFF branch is checked out in the temporary worktree `wt/int` of the scratch folder.
-- Next: both runs green (a leg that fails by chance is rerun with `gh run rerun <id> --failed` once its run has ended), gate 14, merge into local `master`, tell the data session, whose nightly waits for the avif-encode and pnm-decode fixes; its campaigns (`d72b02914`) came along as a cherry-pick.
+- Next: rerun the failed legs of both runs once each has ended (`gh run rerun <id> --failed`): `aot-framework` of the push run hit its 15-minute bound while publishing, and the nightly's `corpus` job lost a download to an outage of entropymine.com. Then gate 14, merge into local `master`, tell the data session, whose nightly waits for the avif-encode and pnm-decode fixes; its campaigns (`d72b02914`) came along as a cherry-pick.
 - `master` and tags are pushed by the owner only. `origin/master` holds 8 commits local `master` lacks; the owner reconciles them.
 
 ## Wave B build (branch `feat/imaging-wave-b`, cut from the TIFF branch at `190f56cae`)
@@ -21,6 +21,11 @@ Programme plan: `docs/dforge/plans/2026-12-16-portable-media-stack.md` (waves B 
 - `7807076b3` adds the DNG corpus rows in JPEG XL that the first DNG commit left out.
 - `wt/heic`, `wt/dng` and `wt/j2k` hold the TIFF branch and one epic each, cherry-picked. When an integration ends, commit it there as its own commits and cherry-pick only those onto `feat/imaging-wave-b-int`; expect conflicts in the count of AOT checks, the default codec lists, `register.json` and `rows.json`.
 - After the last: whole builds, warnings, NativeAOT check app, focused suites, then "Exit of every wave".
+
+## Wave C design (started 2026-12-24)
+
+- `wf/design-epic.js` in the scratch folder designs one epic (architect, critic, corrections): vendor raw `wf_e05ff44b-feb` (plan in `docs/dforge/work/2026-12-24-0100-vendor-raw`), codec hardening with the engine's export rows `wf_fc7d5e65-675` (plan in `docs/dforge/work/2026-12-24-0110-codec-hardening`). The vector canvas is designed after them.
+- Building starts when wave B's integrations are joined on `feat/imaging-wave-b-int`.
 
 ## Tools
 
