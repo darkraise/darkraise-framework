@@ -251,18 +251,19 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
 - **Audio/** - MP3 through Media Foundation's source reader (`MediaFoundationAudioDecoder`; imports in `NativeMethods.Mfplat.cs`/`.Mfreadwrite.cs`), `WithWindowsAudio()` on an `AudioDecoderRegistry`, DI `AddWindowsAudio()`, namespace `Darkraise.Win32UI.Audio`.
 - **Automation/** - Low-level Windows automation primitives (zero deps):
   - `Elements/` - `UIElement`, `UIElementFinder`, `ElementRole`, `ElementState`
-  - `Windows/` - `WindowHandle` (Find, properties, actions), `WindowFinder`, `ChildWindowFinder`, `WildcardMatcher`
-  - `Input/` - `Clipboard`, `Keyboard`, `Mouse`, `InputBlocker`, `KeyCode`, `RegisteredHotkey`
-  - `Screen/` - `ScreenCapture`, `ScreenInfo`, `ImageFinder`, `ImageData`, `PixelColor`, `ColorFinder`
+  - `Windows/` - `WindowHandle` (Find, properties, actions; an action that takes a token posts its request and returns a `WindowActionResult`, so a hung window cannot hold the caller), `WindowFinder`, `ChildWindowFinder`, `WildcardMatcher`
+  - `Input/` - `Clipboard` (each call opens it with a message-only window of its own), `Keyboard`, `Mouse`, `InputBlocker`, `KeyCode`, `RegisteredHotkey`, `InputBlockedException` (thrown for input Windows does not take when `AutomationSettings.ThrowOnBlockedInput` is set)
+  - `Screen/` - `ScreenCapture`, `ScreenInfo`, `ImageFinder` (`TemplateMatcher`: averages of pixel blocks rule positions out, and the rest are scored exactly, so it finds what scoring every position finds), `ImageData`, `PixelColor`, `ColorFinder`
+  - `Screen/`, graphics capture - `CaptureOptions.GraphicsCapture` reads a window through Windows Graphics Capture by vtable slots (`GraphicsCaptureInterop`), also while it is covered; `WindowCaptures` keeps at most four captures open, one per window
+  - `Capture/` - `WindowPicker`, `ElementPicker`, `RegionPicker` (`PickedRegion.Window`: the window the region lies in), `PointPicker` over a full-screen snapshot
   - `Ocr/` - `OcrFinder`, `OcrText`, `OcrResult`, `OcrWord`; `IOcrEngine` with `WindowsOcrEngine` (Windows.Media.Ocr by vtable slots, `WindowsOcrInterop`; `OcrTiles` for large pictures) and `TesseractOcrEngine` (an installed one, by function pointers)
-  - `Triggers/` - `TriggerManager`, `HotkeyTrigger`, `AutotextTrigger`, `MouseTrigger`, `WindowTrigger`, `WinEventHook`
+  - `Triggers/` - `TriggerManager`, `HotkeyTrigger`, `AutotextTrigger` (its `Scope` is followed; `AddAutotext` takes one that has it set), `MouseTrigger`, `WindowTrigger`, `WinEventHook`
   - `Dialog/` - `AutomationDialog` (MessageBox, input, file dialogs, color picker, font chooser)
   - `FileSystem/` - `FileSystemHelper`, `ShortcutFile`, `SpecialFolders`, `PathName`, `FileWatcher`
   - `Os/` - `RegistryHelper`, `Sound`, `Computer`, `OsVersion`, `UacInfo`, `Osd`, `PopupMenu`
-  - `Process/` - `ProcessHelper`, `ProcessLauncher`, `ProcessMemory`
+  - `Process/` - `ProcessHelper`, `ProcessLauncher` (`ProcessOutput.StartError`), `ConsoleProgram` (runs a console program without a window and returns its output as bytes), `ProcessMemory`
   - `Types/` - `AutoPoint`, `AutoRect`, `Coord`
   - `AutomationSettings`, `AutomationWait`, `Timer`, `PerfTimer`
-- **AutomationApp/** - Higher-level automation framework: `AutomationApplicationBase`, `ScriptBase`, `ScriptScanner`, `AutomationSetup`. OCR engines, notifications, resolution-based collections.
 
 ### Testing Framework (`Darkraise.Testing`, `Darkraise.Testing.Generators`, `Darkraise.Testing.Platform`)
 
@@ -790,4 +791,4 @@ Namespaces follow folder structure. Root: `Darkraise`. Key sub-namespaces:
 
 WpfEx root namespace: `Darkraise.WpfEx`. Key sub-namespaces: `Theming`, `Mvvm`, `Dialogs` (`.ViewModels`, `.Views`) (types exported to root namespace via file-scoped `namespace Darkraise.WpfEx`).
 
-Win32UI root namespace: `Darkraise.Win32UI`. Key sub-namespaces: `Application`, `Controls`, `Builder`, `Layout`, `Graphics` (`.Direct2D`), `Theming`, `Mvvm`, `Binding`, `Dialogs`, `Core`, `Input`, `Registration`, `Audio`, `Imaging`, `Rendering`, `Automation` (+sub), `AutomationApp` (+sub), `Diagnostics`.
+Win32UI root namespace: `Darkraise.Win32UI`. Key sub-namespaces: `Application`, `Controls`, `Builder`, `Layout`, `Graphics` (`.Direct2D`), `Theming`, `Mvvm`, `Binding`, `Dialogs`, `Core`, `Input`, `Registration`, `Audio`, `Imaging`, `Rendering`, `Automation` (+sub), `Diagnostics`.
