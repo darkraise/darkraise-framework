@@ -118,6 +118,8 @@ internal static class BenchCommand
         new(SqlServerOrmRows.PageId, SqlServerOrmRows.PageAsync, TakesOptions: true),
         new(SqlServerOrmRows.ProjectionId, SqlServerOrmRows.ProjectionAsync, TakesOptions: true),
         new(SqlServerOrmRows.InsertId, SqlServerOrmRows.InsertAsync, TakesOptions: true),
+        new(RemoteRows.ConnectEd25519Id, RemoteRows.ConnectAsync, TakesOptions: true),
+        new(RemoteRows.ConnectMlKemId, RemoteRows.ConnectAsync, TakesOptions: true),
     ];
 
     private static BenchRow WebPDecode(string id, WebPInputKind kind) =>

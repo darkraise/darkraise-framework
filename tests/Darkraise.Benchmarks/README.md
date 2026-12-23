@@ -17,6 +17,7 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
 | `tools/benchmarks/jpeg_bench.c` (`jpeg_bench`) | libjpeg-turbo's side of the JPEG rows: `<decode\|decode.progressive\|decode.scaled8\|encode\|encode.progressive> --warmup <w> --passes <p> --options {} <file>...`, printing the same keys plus the library version (and the quality, subsampling and progressive settings for encode); built by `run.py` on the runner |
 | `tools/benchmarks/webp_bench.c` (`webp_bench`) | libwebp's side of the WebP rows: `<decode.lossy\|decode.lossless\|decode.alpha\|decode.anim\|encode.lossy\|encode.lossless> --warmup <w> --passes <p> --options <json> <file>...`, printing the same keys plus the library version; built by `run.py` on the runner |
 | `tools/benchmarks/simple_bench.c` (`simple_bench`) | the side of the BMP, TGA, PNM and QOI rows (libnsbmp, stb, libnetpbm, `qoi.h`): `<decode\|encode>.<bmp\|tga\|pnm\|qoi> --warmup <w> --passes <p> --options <json> <file>...`, reading only the files of its format |
+| `tools/benchmarks/openssh_bench.py` | OpenSSH's side of the remote rows: `build <out>`, `serve <dir>` and `stop <dir>` for the build and the server that `run.py` owns, and `<operation> --warmup <w> --passes <p> --options <json> <connection file>`, printing the same keys plus the client's version and the options it forced |
 | `tests/Darkraise.Benchmarks/rows.json` | the row table: each row's corpus, native tool, operation, compare mode, options, bar and `gated` flag, and each native tool's source, build recipe and required tools |
 | `tools/benchmarks/run.py` | the orchestrator: preflight, rounds, checks, statistics, report, job summary and ledger |
 | `tests/Darkraise.Benchmarks/results.jsonl` | the ledger of kept baselines, one compact JSON line per dispatch |
@@ -38,7 +39,10 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
 - `run.py` runs only on Linux: on any other `platform.system()` it stops with a harness error before reading `/proc`.
 - Every selected row runs `--rounds` rounds (default 5). Odd rounds run the managed side first, even rounds the native
   side first, so neither side always runs warm.
-- Each process is pinned with `taskset` to one CPU, the highest in the job's affinity mask (`host.pinnedCpu`).
+- Each process is pinned with `taskset` to one CPU, the highest in the job's affinity mask (`host.pinnedCpu`), or on a
+  remote row with the key `cpus` to so many of the highest. Two CPUs are for a row that moves data over SFTP: `sftp` is
+  two processes, itself and the `ssh` it starts, and the module moves data on two threads, so that one CPU would time how
+  they take turns.
 - Inside a process, the side runs the whole corpus `--warmup` times untimed (default 1), then `--passes` times timed
   (default 5), each pass timed on its own.
 - `managedMs` and `nativeMs` are the medians of all timed passes of that side across its rounds; `ratio` is
@@ -82,10 +86,11 @@ itself (`run`, `host_block`, `report_row`, `summary_lines` and `ledger_line`):
     before any row ran holds `cc` only.
   - per row: `id`, `compare`, `managedMs`, `nativeMs`, `ratio`, `spread`, `bar`, `gated`, `overBar`, `sizeRatio`,
     `nativeSettings`, `bytesOut` (round one's sizes per side, encode rows only), `checksum`, `passesMs`, `stderr`
-    (each side's last 20 non-empty stderr lines of round one) and `error`.
+    (each side's last 20 non-empty stderr lines of round one) and `error`; `allocBytesPerOp` on the data and the remote
+    rows, and `cpus` on a remote row that has the key. `bar` is null on a remote row without a bar.
 - **Ledger line:** `commit`, `runId`, `runAttempt`, `startedUtc`, `hostname`, `cpu`, `pinnedCpu`, `virtualization`,
   `natives`, `runtime`, `simd`, `protocol`, and per row `id`, `managedMs`, `nativeMs`, `ratio`, `spread`, `sizeRatio`
-  and `nativeSettings`.
+  and `nativeSettings`, with `allocBytesPerOp` and `cpus` where the report has them.
 
 `python3 tools/benchmarks/run.py ledger <report.json> tests/Darkraise.Benchmarks/results.jsonl` appends one line and
 refuses, leaving the file unchanged: a report it cannot read or that lacks a key, one with harness errors or a row
@@ -423,3 +428,49 @@ which a cold-start runner writes `first-row`, and returns a `RowResult` whose `A
 allocations per unit of work (`run.py` refuses a steady data row without one). The Darkraise side may use its own
 statement cache, since that is its default; the reference runs the vendor driver as shipped, with no explicit
 `PrepareAsync`.
+
+## Remote rows
+
+The `remote.*` rows time the SSH client of the Remote module (`Rows/RemoteRows.cs`, over its public API) against
+OpenSSH's own programs. Both are clients of one server in one job, so a ratio says what the client costs, not what the
+network does.
+
+| Row | One pass, the same on both sides | Read it for | Bar |
+|---|---|---|---|
+| `remote.connect-ed25519` | ten times, one after another: connect with the key exchange `curve25519-sha256`, check the host key, log in with an Ed25519 key, run `true`, disconnect | the time to connect, which may be 1.25 times that of `ssh` | 1.25 |
+| `remote.connect-mlkem` | the same with `mlkem768x25519-sha256` | the same with the post-quantum key exchange, OpenSSH's and the module's default | none |
+
+**Keys.** A row with `"ssh": true` in `rows.json` runs against the SSH server; its `corpus` is null, and it has neither
+`provider` nor `managed`. Only such a row may have `cpus`, 1 or 2 (§Protocol), and only such a row that is not gated may
+have a `bar` that is null: it has no target, the summary prints `-`, and `overBar` is false.
+
+**The server.** The native `openssh` is `tools/benchmarks/openssh_bench.py`, whose build makes OpenSSH from the tarball
+that `tools/remote/compose.yml` pins for `openssh-10.6`, checked against its SHA-256. `run.py` has it start `sshd`
+before the first remote row (`serve`) and stop it when the rows are done, also after a failure or an interruption
+(`stop`); a server that does not start fails the remote rows and no other. It listens on `127.0.0.1` as the runner's
+user, with two fresh Ed25519 keys and everything it reads and writes in a folder of `/dev/shm`. It runs on the CPUs
+below the two highest of the affinity mask, so that it shares none with a side; the report names them with the server's
+version and address in `host.servers`. Both sides take one input, `ssh-connection.json` (mode 0600): `host`, `port`,
+`user`, `keyFile`, `knownHosts`, `payload` (a file of 1 GiB of random bytes, for a row that moves data), `payloadSha256`,
+`scratch` (the folder for the files of a pass) and `library`.
+
+**What both sides force.** The host key `ssh-ed25519` checked against that one known_hosts file, a login with that one
+key, read from its file at each connect, and one algorithm of each kind: where a row's options name no other, the key
+exchange `curve25519-sha256` and the cipher `aes256-gcm@openssh.com`. No keep-alive runs. The reference reports its
+options as `nativeSettings`. The checksum of a connect row is taken over the names of the key exchange, the host key and
+the two ciphers that the last connection negotiated, so that a side which took another algorithm fails the row.
+
+**Reading the numbers.**
+
+- The reference's times hold the start of its programs, one `ssh` for every connection, under `timeout`. The managed
+  side is one process for all of its passes, as in an application.
+- What the server does in a connect counts on both sides alike.
+- `allocBytesPerOp` is `{"managed": <bytes>, "native": null}`, per connection: the reference is another program, in
+  which there is nothing to count.
+- The load warning (§Protocol) counts the server too, so it says nothing on these rows.
+- The module's kernels are those of 256 bits here, as in every row. An application published with NativeAOT's default
+  instruction set has the 128-bit ones.
+
+```bash
+gh workflow run ci.yml --ref <branch> -f bench=true -f bench_rows='remote.*'
+```

@@ -171,6 +171,8 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                 "data.sqlserver.orm.page",
                 "data.sqlserver.orm.projection",
                 "data.sqlserver.orm.insert",
+                "remote.connect-ed25519",
+                "remote.connect-mlkem",
             ],
             stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r'))
         );

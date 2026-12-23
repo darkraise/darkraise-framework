@@ -81,6 +81,15 @@
         "perl"
       ],
       "lossy": true
+    },
+    "openssh": {
+      "source": "tools/benchmarks/openssh_bench.py",
+      "build": "python3 {source} build {out}",
+      "tools": [
+        "cc=gcc",
+        "make",
+        "pkg:libcrypto=libssl-dev"
+      ]
     }
   },
   "rows": [
@@ -1034,6 +1043,34 @@
       "gated": false,
       "provider": "sqlite",
       "managed": "pending"
+    },
+    {
+      "id": "remote.connect-ed25519",
+      "corpus": null,
+      "native": "openssh",
+      "operation": "connect",
+      "compare": "exact",
+      "options": {
+        "kex": "curve25519-sha256",
+        "connections": 10
+      },
+      "bar": 1.25,
+      "gated": false,
+      "ssh": true
+    },
+    {
+      "id": "remote.connect-mlkem",
+      "corpus": null,
+      "native": "openssh",
+      "operation": "connect",
+      "compare": "exact",
+      "options": {
+        "kex": "mlkem768x25519-sha256",
+        "connections": 10
+      },
+      "bar": null,
+      "gated": false,
+      "ssh": true
     }
   ],
   "servers": {

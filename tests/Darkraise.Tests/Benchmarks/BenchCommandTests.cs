@@ -170,6 +170,8 @@ public sealed class BenchCommandTests : IDisposable
             "data.sqlserver.orm.page",
             "data.sqlserver.orm.projection",
             "data.sqlserver.orm.insert",
+            "remote.connect-ed25519",
+            "remote.connect-mlkem",
         ];
         Assert.Equal(string.Concat(ids.Select(id => id + Environment.NewLine)), output);
     }
@@ -371,6 +373,15 @@ public sealed class BenchCommandTests : IDisposable
             }
 
             Assert.Contains(error.TrimEnd(), RowOptionNames(id).Select(name => $"option {name} must be a positive integer"));
+            return;
+        }
+
+        if (id.StartsWith("remote.", StringComparison.Ordinal))
+        {
+            // A remote row needs its options and the connection file of the SSH server, so an empty object reaches only
+            // the row's own option check.
+            Assert.Equal(2, exit);
+            Assert.StartsWith("option ", error.TrimEnd(), StringComparison.Ordinal);
             return;
         }
 

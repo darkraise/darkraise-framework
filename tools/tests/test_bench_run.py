@@ -7,6 +7,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -87,6 +88,22 @@ STUB = textwrap.dedent(
             sys.exit(behaviour["exit"])
         print(json.dumps({"serverVersion": behaviour.get("serverVersion", "1.0 " + provider)}))
         sys.exit(0)
+    if SIDE == "native" and args[:1] in (["serve"], ["stop"]):
+        verb, directory = args
+        with open(os.path.join(stub, "calls.log"), "a") as f:
+            f.write(f"native {verb} {os.path.isdir(directory)}\\n")
+        behaviour = config.get(verb, {})
+        if verb == "serve" and not behaviour.get("noConnection"):
+            path = os.path.join(directory, "ssh-connection.json")
+            with open(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
+                json.dump({"host": "127.0.0.1"}, f)
+        for line in behaviour.get("stderr", []):
+            print(line, file=sys.stderr, flush=True)
+        time.sleep(behaviour.get("sleep", 0))
+        started = {"serverVersion": "OpenSSH_10.6p2", "address": "127.0.0.1:40022", "cpuset": "0-1"}
+        if verb == "serve":
+            print(behaviour.get("raw", json.dumps(started)))
+        sys.exit(behaviour.get("exit", 0))
     if SIDE == "managed":
         row, rest = args[1], args[2:]
     else:
@@ -138,6 +155,8 @@ STUB = textwrap.dedent(
         if os.path.basename(path).startswith("connection-"):
             with open(path) as f:
                 named = "data." + json.load(f)["provider"] + "." + row
+        if SIDE == "native" and os.path.basename(path) == "ssh-connection.json":
+            named = "openssh." + row
     result = {
         "row": behaviour.get("row", named),
         "side": behaviour.get("side", SIDE),
@@ -380,8 +399,8 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(
             proc.stdout.strip(),
-            "cc=gcc pkg-config=pkg-config pkg:libpng=libpng-dev cmake nasm perl clang pkg:zlib=zlib1g-dev python3 git-lfs "
-            "taskset=util-linux",
+            "cc=gcc pkg-config=pkg-config pkg:libpng=libpng-dev cmake nasm perl make pkg:libcrypto=libssl-dev clang "
+            "pkg:zlib=zlib1g-dev python3 git-lfs taskset=util-linux",
         )
         fixture = Fixture(self)
         fixture.table["natives"]["other"] = {"source": "x.c", "build": "true", "tools": ["cc=gcc", "make"]}
@@ -1247,6 +1266,266 @@ class DataRunTests(unittest.TestCase):
                 self.assertTrue(path.startswith("/dev/shm/"), path)
                 self.assertEqual(existed, "True")
                 self.assertFalse(os.path.exists(path))
+
+
+def ssh_row(row_id, **changes):
+    return {"id": row_id, "corpus": None, "native": "openssh", "operation": "connect", "compare": "exact", "options": {},
+            "bar": 1.25, "gated": False, "ssh": True, **changes}
+
+
+def ssh_fixture(test, *rows):
+    """The PNG fixture plus an openssh native, the given ssh rows and a managed side that reports allocations."""
+    fixture = Fixture(test)
+    fixture.table["natives"]["openssh"] = dict(fixture.table["natives"]["png"], tools=[])
+    fixture.table["rows"] += rows
+    fixture.config["list"] += [row["id"] for row in rows]
+    fixture.config["managed"] = {"default": {"alloc": [1024]}}
+    return fixture
+
+
+def is_running(pid):
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except FileNotFoundError:
+        return False
+
+
+class SshRowTests(unittest.TestCase):
+    @staticmethod
+    def server_calls(fixture):
+        return [line for line in fixture.call_lines() if line.split()[1] in ("serve", "stop")]
+
+    def test_real_table_holds_the_remote_rows(self):
+        with open(REAL_TABLE, encoding="utf-8") as f:
+            table = json.load(f)
+        self.assertEqual(table["natives"]["openssh"], {
+            "source": "tools/benchmarks/openssh_bench.py",
+            "build": "python3 {source} build {out}",
+            "tools": ["cc=gcc", "make", "pkg:libcrypto=libssl-dev"],
+        })
+        rows = [row for row in table["rows"] if row.get("ssh")]
+        self.assertEqual(rows[:2], [
+            ssh_row("remote.connect-ed25519", options={"kex": "curve25519-sha256", "connections": 10}),
+            ssh_row("remote.connect-mlkem", options={"kex": "mlkem768x25519-sha256", "connections": 10}, bar=None),
+        ])
+
+    def test_table_keys(self):
+        module = load_run_module()
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, True)
+        path = os.path.join(directory, "rows.json")
+        plain = SPEC_TABLE["rows"][0]
+        good = [
+            ssh_row("a"),
+            ssh_row("a", bar=None),
+            ssh_row("a", cpus=1),
+            ssh_row("a", cpus=2),
+        ]
+        bad = [
+            ssh_row("a", ssh=False),
+            ssh_row("a", ssh=1),
+            ssh_row("a", corpus="benchmark.png"),
+            ssh_row("a", provider="sqlite"),
+            ssh_row("a", managed="pending"),
+            ssh_row("a", bar=None, gated=True),
+            ssh_row("a", bar=0),
+            *(ssh_row("a", cpus=value) for value in (0, 3, True, 2.0, "2", None)),
+            {**plain, "id": "a", "bar": None},
+            {**plain, "id": "a", "corpus": None},
+            {**plain, "id": "a", "cpus": 2},
+        ]
+        for rows, valid in ((good, True), (bad, False)):
+            for row in rows:
+                with self.subTest(row):
+                    table = json.loads(json.dumps(SPEC_TABLE))
+                    table["natives"]["openssh"] = dict(table["natives"]["png"], tools=[])
+                    table["rows"].append(row)
+                    Fixture.write_json(path, table)
+                    if valid:
+                        module.load_table(path)
+                    else:
+                        with self.assertRaises(ValueError):
+                            module.load_table(path)
+
+    def test_bar_text(self):
+        module = load_run_module()
+        texts = {None: "-", 2.0: "2.0", 1.2: "1.2", 0.5: "0.5", 1.25: "1.25", 1.1111: "1.11"}
+        for bar, text in texts.items():
+            with self.subTest(bar):
+                self.assertEqual(module.bar_text(bar), text)
+
+    def test_one_server_for_all_rows_and_the_report(self):
+        fixture = ssh_fixture(self, ssh_row("remote.one"), ssh_row("remote.two", operation="move", bar=None, cpus=2))
+        fixture.config["managed"] = {"default": {"alloc": [1024, 4096, 2048], "passesMs": [3.0]}}
+        fixture.config["native"] = {"default": {"recordInputs": True, "settings": "-F none"}, "decode": {"recordInputs": False}}
+        summary = os.path.join(fixture.dir, "summary.md")
+        proc = fixture.run("--rows", "png.decode,remote.*", "--rounds", "3", "--passes", "1", "--summary", summary,
+                           env={"GITHUB_RUN_ID": "4242"})
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+        # The build directory still stands when the server is stopped: it holds what the tool knows of the server.
+        self.assertEqual(self.server_calls(fixture), ["native serve True", "native stop True"])
+        calls = [line.split() for line in fixture.call_lines()]
+        self.assertEqual(calls[-1][1], "stop")
+        first = next(i for i, call in enumerate(calls) if call[-1] == "files=ssh-connection.json")
+        self.assertEqual(calls[first - 1][1], "serve")
+
+        cpus = sorted(os.sched_getaffinity(0))
+        for operation, expected in (("remote.one", cpus[-1:]), ("connect", cpus[-1:]), ("remote.two", cpus[-2:]),
+                                    ("move", cpus[-2:])):
+            sides = [call for call in calls if call[1] == operation]
+            self.assertEqual(len(sides), 3)
+            for call in sides:
+                self.assertEqual(call[2], f"cpus={','.join(str(cpu) for cpu in expected)}")
+                self.assertEqual(call[-1], "files=ssh-connection.json")
+        for line in read_lines(os.path.join(fixture.dir, "inputs.jsonl")):
+            self.assertEqual(json.loads(line)[0]["mode"], 0o600)
+
+        report = fixture.report()
+        self.assertEqual(report["host"]["servers"], [
+            {"id": "openssh", "version": "OpenSSH_10.6p2", "address": "127.0.0.1:40022", "cpuset": "0-1"}])
+        one, two = fixture.row(report, "remote.one"), fixture.row(report, "remote.two")
+        for row in (one, two):
+            self.assertIsNone(row["error"])
+            # The stub's native side reports a number, which counts for nothing here.
+            self.assertEqual(row["allocBytesPerOp"], {"managed": 2048, "native": None})
+        self.assertEqual((one["bar"], one["overBar"]), (1.25, True))
+        self.assertEqual((two["bar"], two["overBar"]), (None, False))
+        self.assertNotIn("cpus", one)
+        self.assertEqual(two["cpus"], 2)
+        for key in ("cpus", "allocBytesPerOp"):
+            self.assertNotIn(key, fixture.row(report, "png.decode"))
+
+        lines = {line.split(" | ")[0]: line for line in read_lines(summary) if line.startswith("| remote.")}
+        self.assertIn("| 3.00, over 1.25x (not gated) |", lines["| remote.one"])
+        self.assertTrue(lines["| remote.one"].endswith("| 1.25 | no |"), lines)
+        self.assertIn("| 3.00 |", lines["| remote.two"])
+        self.assertTrue(lines["| remote.two"].endswith("| - | no |"), lines)
+
+        fixture.write_json(fixture.out, with_host_facts(report))
+        ledger = os.path.join(fixture.dir, "results.jsonl")
+        proc = LedgerTests.ledger(fixture.out, ledger)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        line = json.loads(read_lines(ledger)[0])
+        self.assertEqual(line["servers"], report["host"]["servers"])
+        rows = {row["id"]: row for row in line["rows"]}
+        self.assertEqual(list(rows["png.decode"]), LEDGER_ROW_KEYS)
+        self.assertEqual(list(rows["remote.one"]), LEDGER_ROW_KEYS + ["allocBytesPerOp"])
+        self.assertEqual(list(rows["remote.two"]), LEDGER_ROW_KEYS + ["allocBytesPerOp", "cpus"])
+
+    def test_a_selection_without_ssh_rows_starts_no_server(self):
+        fixture = ssh_fixture(self, ssh_row("remote.one"))
+        proc = fixture.run("--rows", "png.decode", "--rounds", "1")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(self.server_calls(fixture), [])
+        self.assertNotIn("servers", fixture.report()["host"])
+
+    def test_a_server_that_does_not_start_fails_the_ssh_rows_alone(self):
+        cases = [
+            ("exit", {"exit": 1, "stderr": ["log line", "openssh_bench: sshd exited 255"]},
+             "log line\nopenssh_bench: sshd exited 255"),
+            ("no JSON", {"raw": "ready"}, "serve printed no serverVersion, address, cpuset"),
+            ("a key is missing", {"raw": '{"serverVersion": "x"}'}, "serve printed no serverVersion, address, cpuset"),
+            ("no connection file", {"noConnection": True}, "serve wrote no ssh-connection.json"),
+        ]
+        for case, behaviour, lines in cases:
+            with self.subTest(case):
+                fixture = ssh_fixture(self, ssh_row("remote.one"), ssh_row("remote.two"))
+                fixture.config["serve"] = behaviour
+                proc = fixture.run("--rows", "png.decode,remote.*", "--rounds", "1")
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                report = fixture.report()
+                for row_id in ("remote.one", "remote.two"):
+                    self.assertEqual(fixture.row(report, row_id)["error"], f"the SSH server did not start\n{lines}")
+                self.assertIsNone(fixture.row(report, "png.decode")["error"])
+                self.assertEqual(report["host"]["servers"], [])
+                self.assertEqual(self.server_calls(fixture), ["native serve True", "native stop True"])
+                self.assertFalse([line for line in fixture.call_lines() if "ssh-connection.json" in line])
+
+    def test_a_server_that_hangs_is_ended_and_stopped(self):
+        fixture = ssh_fixture(self, ssh_row("remote.one"))
+        fixture.config["serve"] = {"sleep": 20, "stderr": ["starting"]}
+        module = load_run_module()
+        with mock.patch.object(module, "SSH_SERVER_TIMEOUT", 2):
+            code, stdout = fixture.run_here("--rows", "remote.*", "--rounds", "1", module=module)
+        self.assertEqual(code, 1, stdout)
+        self.assertEqual(fixture.row(fixture.report(), "remote.one")["error"],
+                         "the SSH server did not start\nserve timed out after 2 s\nstarting")
+        self.assertEqual(self.server_calls(fixture), ["native serve True", "native stop True"])
+
+    def test_a_failed_side_fails_its_row_and_the_server_is_stopped(self):
+        cases = [
+            ("exit", {"native": {"connect": {"exit": 1, "stderr": ["no route"]}}}, "native process exited 1\nno route"),
+            ("hang", {"native": {"connect": {"sleep": 20}}}, "native process timed out after 1 s"),
+            ("other algorithms", {"native": {"connect": {"checksum": "2222222222222222"}}},
+             "checksum mismatch: managed 1111111111111111, native 2222222222222222"),
+            ("no allocations", {"managed": {}}, "managed returned an invalid allocBytesPerOp: expected a number of bytes"),
+        ]
+        for case, config, message in cases:
+            with self.subTest(case):
+                fixture = ssh_fixture(self, ssh_row("remote.one"))
+                fixture.config.update(config)
+                extra = ("--timeout", "1") if case == "hang" else ()
+                proc = fixture.run("--rows", "remote.*", "--rounds", "1", *extra)
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                self.assertEqual(fixture.row(fixture.report(), "remote.one")["error"], message)
+                self.assertEqual(self.server_calls(fixture), ["native serve True", "native stop True"])
+
+    def test_a_stop_that_fails_is_a_warning(self):
+        fixture = ssh_fixture(self, ssh_row("remote.one"))
+        fixture.config["stop"] = {"exit": 1, "stderr": ["it does not end"]}
+        proc = fixture.run("--rows", "remote.*", "--rounds", "1")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("::warning::stopping the SSH server: it does not end", proc.stdout.splitlines())
+
+    def test_an_interrupted_run_stops_the_server(self):
+        fixture = ssh_fixture(self, ssh_row("remote.one"))
+        fixture.config["native"] = {"connect": {"sleep": 20}}
+        fixture.write_json(fixture.table_path, fixture.table)
+        fixture.write_json(os.path.join(fixture.dir, "config.json"), fixture.config)
+        command = [sys.executable, RUN, "--managed", fixture.managed, "--out", fixture.out, "--assets-root", fixture.assets,
+                   "--table", fixture.table_path, "--rows", "remote.*", "--rounds", "1"]
+        with subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              env=environment(fixture.dir)) as proc:
+            try:
+                for _ in range(150):
+                    if any(line.startswith("native connect ") for line in fixture.call_lines()):
+                        break
+                    time.sleep(0.1)
+                proc.send_signal(signal.SIGTERM)
+                self.assertEqual(proc.wait(30), 128 + signal.SIGTERM)
+            finally:
+                proc.kill()
+        self.assertEqual([line.split()[1] for line in fixture.call_lines()], ["serve", "remote.one", "connect", "stop"])
+
+    def test_a_session_ends_with_all_it_started(self):
+        module = load_run_module()
+        proc = module.run_session([sys.executable, "-c", "import sys; print('out'); print('err', file=sys.stderr); sys.exit(3)"], 20)
+        self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (3, "out\n", "err\n"))
+
+        # The parent has a last word on SIGTERM; its child, which it leaves running, goes with the group.
+        parent = textwrap.dedent(
+            """\
+            import signal, subprocess, sys, time
+            child = subprocess.Popen(["sleep", "20"])
+            def asked(*_):
+                print(f"{child.pid} asked", file=sys.stderr, flush=True)
+                sys.exit(0)
+            signal.signal(signal.SIGTERM, asked)
+            time.sleep(20)
+            """
+        )
+        with self.assertRaises(subprocess.TimeoutExpired) as raised:
+            module.run_session([sys.executable, "-c", parent], 2)
+        pid, word = raised.exception.stderr.split()
+        self.assertEqual(word, "asked")
+        for _ in range(50):
+            if not is_running(pid):
+                break
+            time.sleep(0.1)
+        else:
+            self.fail(f"the child {pid} still runs")
 
 
 COLD_CHILD = textwrap.dedent(
