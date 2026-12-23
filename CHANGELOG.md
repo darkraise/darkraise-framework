@@ -17,9 +17,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   outside the caller's job, and returns a `ConsoleOutput` with its exit code and what it wrote to both outputs, as
   bytes. The program inherits no handle but its standard ones. A time limit or a cancellation ends that program and
   nothing it started, and a program left running with the output open delays the result by half a second at most.
-- `PickedRegion.Window`: the top-level window under the middle of the region, or a null handle over the bare desktop.
-  It has a default, so code that builds a `PickedRegion` from a rectangle and an image keeps compiling; code that takes
-  one apart (`var (rect, image) = region`) needs a third variable.
 - `Clipboard.TryGetText(out text)`: reads the clipboard text and says whether it could be read. Null is a clipboard
   without text; false is one that another process kept locked, or text its owner did not deliver, which
   `Clipboard.Text` answers with the same empty string. `Clipboard.SequenceNumber`: Windows' count of clipboard
@@ -232,7 +229,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `KeyboardHookData.IsInjected`: whether the keyboard hook reported the event as injected (`LLKHF_INJECTED`), such as
   the keys an expansion sends itself.
 - `KeyboardHookData.IsExtended`: whether the keyboard hook reported an extended key (`LLKHF_EXTENDED`), which tells the
-  numeric keypad's Enter from the other one. Code that takes the record apart into variables needs one more.
+  numeric keypad's Enter from the other one. With `IsInjected`, code that takes the record apart into variables needs
+  two more.
 - `TriggerManager.AddAutotext(AutotextTrigger)`: adds an autotext whose `Scope` or `Postfix` is set before it is live.
 - `TreeNode.Description`: muted text painted after the label, such as a file's folder. The label keeps its natural
   width and the description takes what is left, ending in an ellipsis; a label too wide on its own trims and no
@@ -257,10 +255,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Win32UI` automation capture pickers (`Darkraise.Win32UI.Automation.Capture`): `WindowPicker`,
   `ElementPicker`, `RegionPicker` and `PointPicker` show a full-screen, per-monitor-v2 overlay that paints a snapshot
   of the virtual screen, and return a `PickedWindow`, a `PickedElement` (with a path `UIElementFinder.WithPath`
-  resolves), a `PickedRegion` (the pixels cropped from the snapshot; `RegionPickerOptions.MatchMinScore` shows a live
-  match count) or a `PickedPoint`, or null when the user cancels (Esc, a right-click) or the token is cancelled. A
-  pick completes on the button's release, so no click reaches the window beneath. Elements are read on abandonable
-  worker threads; a pick whose element cannot be read within 2 s faults with `TimeoutException`.
+  resolves), a `PickedRegion` (the pixels cropped from the snapshot, and in `Window` the top-level window under the
+  region's middle, or a null handle over the bare desktop; `RegionPickerOptions.MatchMinScore` shows a live match
+  count) or a `PickedPoint`, or null when the user cancels (Esc, a right-click) or the token is cancelled. A pick
+  completes on the button's release, so no click reaches the window beneath. Elements are read on abandonable worker
+  threads; a pick whose element cannot be read within 2 s faults with `TimeoutException`.
 - `Darkraise.Win32UI` automation, for NativeAOT element and image automation: `ElementRoleNames` maps every
   `ElementRole` to and from its canonical English MSAA role name (`push button`, `editable text`, …) whatever the
   display language. `UIElement.Path` names an element from its window's client root (`window "Save"/push button
