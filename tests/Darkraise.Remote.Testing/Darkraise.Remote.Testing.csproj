@@ -13,6 +13,9 @@
     <NoWarn>$(NoWarn);DRREMOTE001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="darkraise-core-tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
   </ItemGroup>
 </Project>

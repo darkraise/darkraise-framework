@@ -1,0 +1,343 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
+using System.Text;
+using Darkraise.Remote.Ssh.Keys;
+using Darkraise.Remote.Ssh.Transport;
+
+namespace Darkraise.Remote.Testing;
+
+// The key exchanges of a scripted server, the first and the later ones alike (RFC 4253 sections 7 to 9). Either side may
+// begin one, or both at once, and it is over when both NEWKEYS have passed.
+// The receiving loop alone calls OnPacket and what is said to be its own. The lock guards what others see, and is never held
+// while something is sent.
+[Experimental("DRREMOTE001")]
+internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshServerPeerSender sender)
+{
+    private readonly Lock _gate = new();
+    private readonly byte[] _serverLine = Encoding.UTF8.GetBytes(options.Identification);
+
+    // Our KEXINIT, from the moment it is put in the queue to the end of the exchange.
+    private KexInit? _own;
+    private bool _ownKeysPassed;
+    private bool _clientKeysPassed;
+    private TaskCompletionSource _over = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _hasSession;
+    private bool _hasEnded;
+
+    // The receiving loop's: the client's KEXINIT, from its arrival to its NEWKEYS; what the two agree on, until the client's
+    // value came; the cipher of what follows its NEWKEYS.
+    private KexInit? _client;
+    private KexAgreement? _agreement;
+    private PacketCipher? _next;
+    private bool _dropsGuess;
+
+    private volatile IReadOnlyList<SshPrivateKey> _hostKeys = options.HostKeys;
+
+    // What an exchange proves the host with. The next exchange uses the keys that are set by then.
+    public IReadOnlyList<SshPrivateKey> HostKeys
+    {
+        get => _hostKeys;
+        set => _hostKeys = value;
+    }
+
+    // The client's identification, which the receiving loop sets.
+    public ReadOnlyMemory<byte> ClientLine { get; set; }
+
+    // The first exchange hash, for good, and whether both sides have strict key exchange. The first exchange settles both.
+    public ReadOnlyMemory<byte> SessionId { get; private set; }
+
+    public bool IsStrict { get; private set; }
+
+    // From the client's KEXINIT to its NEWKEYS, in which it may send nothing but the exchange, and before the first of them.
+    public bool IsClientInExchange => _client is not null || SessionId.IsEmpty;
+
+    // Before the first NEWKEYS of the client.
+    public bool IsFirst { get; private set; } = true;
+
+    // The server's part of the first exchange, once it knows who the client is.
+    public void BeginFirst()
+    {
+        lock (_gate)
+        {
+            Begin(isFirst: true);
+        }
+
+        sender.Flush();
+    }
+
+    // Begins an exchange unless one is under way.
+    public void BeginIfIdle()
+    {
+        lock (_gate)
+        {
+            if (!_hasSession || _own is not null || _hasEnded)
+            {
+                return;
+            }
+
+            Begin(isFirst: false);
+        }
+
+        sender.Flush();
+    }
+
+    // One whole exchange that begins after this call: behind one that is under way, the first included.
+    public async Task RekeyAsync()
+    {
+        while (true)
+        {
+            Task over;
+            bool isOurs;
+            lock (_gate)
+            {
+                isOurs = _hasSession && _own is null && !_hasEnded;
+                if (isOurs)
+                {
+                    Begin(isFirst: false);
+                }
+
+                over = _over.Task;
+            }
+
+            sender.Flush();
+            await over.ConfigureAwait(false);
+            if (isOurs)
+            {
+                return;
+            }
+        }
+    }
+
+    // The sender's word that our NEWKEYS leaves.
+    public void OnNewKeysSealed() => Pass(isOwn: true);
+
+    // KEXINIT, NEWKEYS or a message of the method, with the number that its packet had.
+    public void OnPacket(ReadOnlySpan<byte> payload, uint sequenceNumber, PacketOpener opener)
+    {
+        switch (payload[0])
+        {
+            case SshMessage.KexInit:
+                OnKexInit(payload, sequenceNumber);
+                break;
+            case SshMessage.NewKeys:
+                Require(_next is not null && payload.Length == 1, "a NEWKEYS out of its order or with a body");
+                opener.ChangeKeys(_next, IsStrict);
+                _next = null;
+                _client = null;
+                IsFirst = false;
+                Pass(isOwn: false);
+                break;
+            default:
+                Require(_agreement is not null, "a key exchange message out of its order");
+                if (_dropsGuess)
+                {
+                    _dropsGuess = false;
+                }
+                else
+                {
+                    Answer(payload, _agreement);
+                }
+
+                break;
+        }
+    }
+
+    // The connection has ended, and so has every exchange somebody waits for.
+    public void End()
+    {
+        TaskCompletionSource over;
+        lock (_gate)
+        {
+            _hasEnded = true;
+            over = _over;
+        }
+
+        _next?.Dispose();
+        if (over.TrySetException(new IOException("The connection ended before the key exchange did.")))
+        {
+            // Nobody may be waiting for it.
+            _ = over.Task.Exception;
+        }
+    }
+
+    private static void Require([DoesNotReturnIf(false)] bool isRight, string fault)
+    {
+        if (!isRight)
+        {
+            throw new RemoteProtocolException($"The client broke the protocol: it sent {fault}.") { CodeToSend = 3 };
+        }
+    }
+
+    // Under the lock.
+    private void Begin(bool isFirst)
+    {
+        KexLists lists = Offer();
+        _own = KexInit.Create(isFirst ? lists : lists.ForRekey(), options.Guesses);
+        sender.EnqueueKexInit(_own.Payload.Span);
+        if (options.Guesses)
+        {
+            sender.EnqueueInExchange(Guess());
+        }
+    }
+
+    private KexLists Offer()
+    {
+        IReadOnlyList<string> ciphers =
+            options.Ciphers ?? [.. SshAlgorithms.Modern.Ciphers.Select(static cipher => SshAlgorithms.NameOf(cipher))];
+        IReadOnlyList<string> macs =
+            options.Macs ?? [.. SshAlgorithms.Modern.Macs.Select(static mac => SshAlgorithms.NameOf(mac))];
+        IReadOnlyList<string> exchanges =
+            options.KeyExchanges
+            ?? [.. SshAlgorithms.Modern.KeyExchanges.Select(static exchange => SshAlgorithms.NameOf(exchange))];
+        return new KexLists
+        {
+            KeyExchanges = [.. exchanges, .. options.Markers],
+            HostKeys =
+                options.HostKeyAlgorithms
+                ??
+                [
+                    .. HostKeys
+                        .SelectMany(static key => key.PublicKey.SignatureAlgorithms)
+                        .Distinct()
+                        .Select(static algorithm => SshAlgorithms.NameOf(algorithm)),
+                ],
+            CiphersToServer = ciphers,
+            CiphersToClient = ciphers,
+            MacsToServer = macs,
+            MacsToClient = macs,
+        };
+    }
+
+    // Looks like the answer to a value that the client has not sent, which is all that a server can guess.
+    private byte[] Guess()
+    {
+        using var reply = new WireBuffer();
+        reply.WriteByte(SshMessage.KexReply);
+        reply.WriteString(HostKeys[0].PublicKey.Blob.Span);
+        reply.WriteString(new byte[32]);
+        reply.WriteString(new byte[64]);
+        return reply.Span.ToArray();
+    }
+
+    private void OnKexInit(ReadOnlySpan<byte> payload, uint sequenceNumber)
+    {
+        Require(_client is null, "a second KEXINIT in one key exchange");
+        KexInit client = KexInit.Read(payload, options.Limits);
+        _client = client;
+
+        // The client may be the one that begins.
+        BeginIfIdle();
+        KexInit own;
+        lock (_gate)
+        {
+            own = _own!;
+        }
+
+        if (IsFirst)
+        {
+            IsStrict = KexNegotiation.IsStrict(client.Lists, own.Lists);
+            Require(!IsStrict || sequenceNumber == 0, "something in front of its KEXINIT under strict key exchange");
+        }
+
+        _agreement = KexNegotiation.Negotiate(client.Lists, own.Lists);
+        _dropsGuess = client.FirstPacketFollows && _agreement.GuessIsWrong;
+    }
+
+    // Q_C came: answers with KEXREPLY and NEWKEYS, and knows from here on what the client's NEWKEYS will change to.
+    private void Answer(ReadOnlySpan<byte> payload, KexAgreement agreement)
+    {
+        var reader = new WireReader(payload, "The client's key exchange message");
+        Require(reader.ReadByte() == SshMessage.KexFirst, "a key exchange message that its method does not have");
+        ReadOnlySpan<byte> clientValue = reader.ReadString();
+        reader.ExpectEnd();
+
+        KexInit client = _client!;
+        KexInit own;
+        lock (_gate)
+        {
+            own = _own!;
+        }
+
+        (HashAlgorithmName hash, byte[] serverValue, byte[] secret) = PeerKeyAgreement.Answer(agreement.KeyExchange, clientValue);
+        (SshPrivateKey key, SshSignatureAlgorithm algorithm) = HostKeyFor(agreement.HostKey);
+        ReadOnlySpan<byte> hostKey = key.PublicKey.Blob.Span;
+        using var hashFields = new WireBuffer();
+        hashFields.WriteString(clientValue);
+        hashFields.WriteString(serverValue);
+        byte[] exchangeHash = ExchangeHash.Compute(
+            hash,
+            ClientLine.Span,
+            _serverLine,
+            client.Payload.Span,
+            own.Payload.Span,
+            hostKey,
+            hashFields.Span,
+            secret
+        );
+        if (IsFirst)
+        {
+            SessionId = exchangeHash;
+        }
+
+        ReadOnlySpan<byte> sessionId = SessionId.Span;
+        _agreement = null;
+        _next = KeyDerivation.CreateCipher(agreement, toServer: true, hash, secret, exchangeHash, sessionId);
+        PacketCipher toClient = KeyDerivation.CreateCipher(agreement, toServer: false, hash, secret, exchangeHash, sessionId);
+
+        using var reply = new WireBuffer();
+        reply.WriteByte(SshMessage.KexReply);
+        reply.WriteString(hostKey);
+        reply.WriteString(serverValue);
+        reply.WriteString(key.Sign(algorithm, exchangeHash));
+        sender.EnqueueInExchange(reply.Span);
+        sender.EnqueueInExchange([SshMessage.NewKeys], toClient, IsStrict);
+
+        // RFC 8308 section 2.4: right behind the first NEWKEYS, to a client that said it takes one.
+        if (IsFirst && options.SignatureAlgorithms is { } names && client.Lists.KeyExchanges.Contains(KexLists.ExtInfoClient))
+        {
+            using var extensions = new WireBuffer();
+            extensions.WriteByte(SshMessage.ExtInfo);
+            extensions.WriteUInt32(1);
+            extensions.WriteText("server-sig-algs");
+            extensions.WriteNameList(names);
+            sender.EnqueueInExchange(extensions.Span);
+        }
+
+        sender.Flush();
+    }
+
+    // A key that signs as agreed. A test that offers an algorithm which none of its keys can make gets its first key all the
+    // same.
+    private (SshPrivateKey Key, SshSignatureAlgorithm Algorithm) HostKeyFor(SshSignatureAlgorithm agreed)
+    {
+        IReadOnlyList<SshPrivateKey> keys = HostKeys;
+        SshPrivateKey? able = keys.FirstOrDefault(key => key.PublicKey.SignatureAlgorithms.Contains(agreed));
+        return able is null ? (keys[0], keys[0].PublicKey.SignatureAlgorithms[0]) : (able, agreed);
+    }
+
+    private void Pass(bool isOwn)
+    {
+        TaskCompletionSource? over = null;
+        lock (_gate)
+        {
+            if (_hasEnded)
+            {
+                return;
+            }
+
+            _hasSession = true;
+            _ownKeysPassed |= isOwn;
+            _clientKeysPassed |= !isOwn;
+            if (_ownKeysPassed && _clientKeysPassed)
+            {
+                _own = null;
+                _ownKeysPassed = false;
+                _clientKeysPassed = false;
+                over = _over;
+                _over = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            }
+        }
+
+        over?.TrySetResult();
+    }
+}

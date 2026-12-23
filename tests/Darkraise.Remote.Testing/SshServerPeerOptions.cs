@@ -1,0 +1,78 @@
+using System.Diagnostics.CodeAnalysis;
+using Darkraise.Remote.Ssh.Keys;
+
+namespace Darkraise.Remote.Testing;
+
+// What a scripted server is, offers and allows. What is not set makes a correct server that allows everything.
+[Experimental("DRREMOTE001")]
+internal sealed class SshServerPeerOptions
+{
+    // The line without its end. The lines in front of it are text for a person, which RFC 4253 section 4.2 allows a server.
+    public string Identification { get; init; } = "SSH-2.0-Peer_1.0";
+
+    public IReadOnlyList<string> LinesBefore { get; init; } = [];
+
+    public IReadOnlyList<SshPrivateKey> HostKeys { get; init; } = [PeerKeys.Ed25519Host];
+
+    public TimeProvider Time { get; init; } = TimeProvider.System;
+
+    // What the server reads within.
+    public RemoteLimits Limits { get; init; } = RemoteLimits.Default;
+
+    // The lists of the KEXINIT, by their names on the wire, each cipher and MAC in both directions. Null: those of
+    // SshAlgorithms.Modern, and for the host key algorithms those that HostKeys can make. When a client agrees on one that
+    // none of them can, the first key proves the host with an algorithm of its own.
+    public IReadOnlyList<string>? KeyExchanges { get; init; }
+
+    public IReadOnlyList<string>? HostKeyAlgorithms { get; init; }
+
+    public IReadOnlyList<string>? Ciphers { get; init; }
+
+    public IReadOnlyList<string>? Macs { get; init; }
+
+    // What stands behind the key exchanges in the first KEXINIT, and in no later one.
+    public IReadOnlyList<string> Markers { get; init; } = ["ext-info-s", "kex-strict-s", "kex-strict-s-v00@openssh.com"];
+
+    // server-sig-algs, in an EXT_INFO right behind the first NEWKEYS, for a client that takes one. Null: no EXT_INFO.
+    public IReadOnlyList<string>? SignatureAlgorithms { get; init; }
+
+    // From the client's identification to the first KEXINIT, on Time.
+    public TimeSpan KexInitDelay { get; init; }
+
+    // Each KEXINIT says that a guessed message follows, and a KEXREPLY that answers nothing does.
+    public bool Guesses { get; init; }
+
+    // The server begins a key exchange whenever it has sent so many packets under the same keys.
+    public long? RekeyAfterPackets { get; init; }
+
+    // Who may log in, and with what. Keyboard-interactive asks for the password in one prompt, "Password: ".
+    public string UserName { get; init; } = "user";
+
+    public string Password { get; init; } = "password";
+
+    public IReadOnlyList<SshPublicKey> UserKeys { get; init; } = [PeerKeys.Ed25519User.PublicKey];
+
+    // The methods that a refusal names. One of them suffices, or all are needed in any order, with a partial success after
+    // each but the last. "none" may be among them, and lets a client in that asks what the server accepts.
+    public IReadOnlyList<string> Methods { get; init; } = ["publickey", "password", "keyboard-interactive"];
+
+    public bool RequiresAllMethods { get; init; }
+
+    // Sent in front of the first answer to the login.
+    public string? Banner { get; init; }
+
+    // What runs on a channel. Null: a program that sends its input back and ends with status 0 behind it.
+    public Func<PeerSession, Task>? Program { get; init; }
+
+    // True refuses a channel type, with reason 1, or a type of request, of a channel or of the connection.
+    public Func<string, bool>? Refuses { get; init; }
+
+    // How many sessions may be open at once. Those beyond are refused with reason 4.
+    public int MaxSessions { get; init; } = 1_024;
+
+    // Sees a copy of each payload before it is sealed and returns what is sent in its place: none drops it, more repeat it or
+    // inject something. An empty payload makes a packet without one. The keys change behind the server's NEWKEYS where it is
+    // sent. It runs on whatever flow sends, one call at a time, and what it throws ends the connection as the server's own
+    // error.
+    public Func<ReadOnlyMemory<byte>, IReadOnlyList<ReadOnlyMemory<byte>>>? Outgoing { get; init; }
+}

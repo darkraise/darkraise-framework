@@ -23,6 +23,7 @@
     <InternalsVisibleTo Include="Darkraise.Imaging.Testing" />
     <InternalsVisibleTo Include="darkraise-aot" />
     <InternalsVisibleTo Include="Darkraise.Data.Testing" />
+    <InternalsVisibleTo Include="Darkraise.Remote.Testing" />
     <InternalsVisibleTo Include="darkraise-core-tests" />
     <InternalsVisibleTo Include="darkraise-memory-probe" />
   </ItemGroup>
