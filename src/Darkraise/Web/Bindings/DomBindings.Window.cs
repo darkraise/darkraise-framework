@@ -639,25 +639,20 @@ internal sealed partial class DomBindings
         NativeCall itself = NavigateTo(static (dom, _) => dom.Page.Address);
         NativeCall host = NavigateTo(
             static (dom, value) =>
-                dom.AddressUri() is { } uri ? $"file://{value.Split('/', '\\', '?', '#')[0]}{uri.AbsolutePath}" : dom.Page.Address
+                dom.FileAddress() is { } file ? $"file://{value.Split('/', '\\', '?', '#')[0]}{file.Path}" : dom.Page.Address
         );
-        Getter(
-            location,
-            "protocol",
-            static (realm, _, _) => Of(realm).AddressUri() is { } uri ? uri.Scheme + ":" : "about:",
-            itself
-        );
+        Getter(location, "protocol", static (realm, _, _) => Of(realm).FileAddress() is null ? "about:" : "file:", itself);
         Getter(location, "host", static (_, _, _) => "", host);
         Getter(location, "hostname", static (_, _, _) => "", host);
         Getter(location, "port", static (_, _, _) => "", itself);
-        Getter(location, "origin", static (realm, _, _) => Of(realm).AddressUri() is { } uri ? uri.Scheme + "://" : "null");
+        Getter(location, "origin", static (realm, _, _) => Of(realm).FileAddress() is null ? "null" : "file://");
         Getter(
             location,
             "pathname",
-            static (realm, _, _) => Of(realm).AddressUri() is { } uri ? uri.AbsolutePath : "blank",
+            static (realm, _, _) => Of(realm).FileAddress()?.Path ?? "blank",
             NavigateTo(
                 static (dom, value) =>
-                    dom.AddressUri() is null
+                    dom.FileAddress() is null
                         ? dom.Page.Address
                         : $"file://{(value.StartsWith('/') ? "" : "/")}{EscapeHash(value).Replace("?", "%3F", StringComparison.Ordinal)}"
             )
@@ -701,5 +696,6 @@ internal sealed partial class DomBindings
 
     private string Href() => Page.Address + Hash;
 
-    private Uri? AddressUri() => Uri.TryCreate(Page.Address, UriKind.Absolute, out Uri? uri) && uri.IsFile ? uri : null;
+    // Not a Uri: its path of a Windows file lacks the slash before the drive.
+    private WebAddress? FileAddress() => WebAddress.Parse(Page.Address, null) is { Scheme: "file" } file ? file : null;
 }

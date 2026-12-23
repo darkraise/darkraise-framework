@@ -161,7 +161,7 @@ public sealed class WindowMemberTests
         {
             string expected = new Uri(path).AbsoluteUri;
             Assert.Equal(
-                $"{expected},file:,{new Uri(path).AbsolutePath},{expected},true,#a,true",
+                $"{expected},file:,{expected["file://".Length..]},{expected},true,#a,true",
                 view.Dom!.Engine.Evaluate("where.join()").Value.ToString()
             );
         }

@@ -307,7 +307,7 @@ public sealed class ActivationTests
                 [
                     expected.Length == 0 ? path
                     : expected[0] == '/' ? Path.GetFullPath(expected)
-                    : expected + new Uri(path).AbsolutePath,
+                    : expected + new Uri(path).AbsoluteUri["file://".Length..],
                 ],
                 left
             );

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Darkraise.Tests.Web.Page;
 using Darkraise.Web;
+using Darkraise.Web.Bindings;
 
 namespace Darkraise.Tests.Web.Bindings;
 
@@ -69,6 +70,21 @@ public sealed class LinkAddressTests
         Assert.Equal(expected, page.Eval($"set({string.Join(", ", arguments)})"));
     }
 
+    [Theory]
+    [InlineData("", "file:///C:/a/b/page.html")]
+    [InlineData("x.html?q#h", "file:///C:/a/b/x.html?q#h")]
+    [InlineData("../../../x.html", "file:///C:/x.html")]
+    [InlineData("/x.html", "file:///C:/x.html")]
+    [InlineData("file:/x.html", "file:///C:/x.html")]
+    [InlineData("file:///x.html", "file:///x.html")]
+    [InlineData("file:///D:/x.html", "file:///D:/x.html")]
+    [InlineData("file:D|/x.html", "file:///D:/x.html")]
+    [InlineData("//host/x.html", "file://host/x.html")]
+    public void An_address_read_from_a_page_on_a_drive_keeps_the_drive(string href, string expected)
+    {
+        Assert.Equal(expected, WebAddress.Parse(href, WebAddress.Parse("file:///C:/a/b/page.html", null))?.ToString());
+    }
+
     [Fact]
     public void A_relative_address_is_read_from_the_pages_file()
     {
@@ -81,8 +97,10 @@ public sealed class LinkAddressTests
         using var page = new Scripted.Page(WebPage.Create(Scripted.Options([]), host), host, []);
         _ = page.View.LoadAsync(file);
         host.RunUntilIdle();
+        // On Windows an address without a drive keeps the page's.
+        string root = new Uri(Path.GetPathRoot(file)!).AbsoluteUri;
         Assert.Equal(
-            "sub/x.html?q#h|page.html#f|page.html?q|page.html|file://host/p|file:///p|https://a.b/",
+            $"sub/x.html?q#h|page.html#f|page.html?q|page.html|file://host/p|{root}p|https://a.b/",
             page.Eval("['./sub/y/../x.html?q#h', '#f', '?q', '', '//host/p', 'file:/p', 'https://a.b'].map(read).join('|')")
         );
     }
