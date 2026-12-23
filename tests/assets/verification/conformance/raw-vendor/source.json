@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "set": "commit",
+  "generator": "tools/conformance/raw_vendor_cut.py",
+  "note": "The reference of the vendor raw corpora. No code of LibRaw is built into the product by this set: it is run as a test tool.",
+  "sources": [
+    {
+      "name": "LibRaw",
+      "kind": "library",
+      "url": "https://www.libraw.org/data/LibRaw-0.22.1.tar.gz",
+      "sha256": "a789dc4e2409e2901d93793a4e0b80c7b49d0d97cf6ad71c850eb7616acfd786",
+      "size": 1682411,
+      "version": "0.22.1",
+      "origin": "LibRaw 0.22.1 release source archive; raw_vendor_reference links it with its X3F reader: raw samples, layout, levels and colour facts",
+      "licence": "LGPL-2.1 or CDDL-1.0; run as a test tool"
+    },
+    {
+      "name": "gpr",
+      "kind": "library",
+      "url": "https://github.com/gopro/gpr/archive/446c736a38fb14f51343605c0780d347dc602f89.tar.gz",
+      "sha256": "ddb09f4910f07f43e7d93dbda41d20a6af572be5ac7032052f2fa24b33aeeb0c",
+      "size": 25071229,
+      "version": "446c736a38fb14f51343605c0780d347dc602f89",
+      "origin": "GoPro's gpr of 2026-05-05; its VC-5 decoder gives the samples of a GPR, which LibRaw does not read",
+      "licence": "MIT or Apache-2.0"
+    },
+    {
+      "name": "dcraw",
+      "kind": "archive",
+      "url": "https://dechifro.org/dcraw/dcraw.c",
+      "sha256": "d18d9e43a096eea04eee2148e53068f8fa45ce95395d97128b1aa37b477eab43",
+      "size": 344284,
+      "version": "9.28",
+      "origin": "dcraw 9.28 by Dave Coffin; raw_vendor_cameras.py takes the camera table from it. Nothing is compiled from it here",
+      "licence": "free for all uses without its restricted functions (THIRD-PARTY-NOTICES.md)"
+    }
+  ]
+}
