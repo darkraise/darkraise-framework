@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `ProcessOutput.StartError`: why `ProcessLauncher.RunCapture` could not start the process, as the `Win32Exception` with
   Windows' error code, and null for a process that ran, so a failed start no longer looks like the exit code -1. A start
   that failed before Windows was asked, as with an empty file name, has the code 87 (invalid parameter).
+- `WindowInput.HoldsFocus(window)`: whether the window itself has its thread's keyboard focus, and not a control inside
+  it. `SendText` and `SendKeys` return the window when no control inside it has the focus, which can mean that nothing
+  takes the keys. In a Chromium, Electron or Qt app, which draws its own controls, it is the normal case after a click;
+  a program that would treat that answer as a miss asks `HoldsFocus` first: true means the keys reach the app.
 - `Button.ShowsChevron`: draws a small ▾ in the icon's colour, right of the icon when it sits above the label or the
   button is icon-only, otherwise after the label, for a button that opens a menu. It has no hit area of its own and
   widens the measured button by its width, so an icon-only button with it is no longer square. Default false.
