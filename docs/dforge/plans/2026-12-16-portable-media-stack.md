@@ -1,22 +1,20 @@
 # Portable media stack — programme plan
 
-**Asked:** 1. Raster codecs for the remaining popular formats: AVIF and HEIC decode and encode, JPEG XL, TIFF, camera raw 2. Fonts and vector: shaping, glyph rasterization, vector canvas, SVG, a portable text backend 3. PDF read, render, write and edit 4. Ebooks, documents and the layout engine 5. OCR 6. Video and audio 7. Hardening and release — all under the owner's 2026-12-14 rescope (codecs and popular formats first, darkcloud adoption deferred, lighter gates, 4-5 parallel lanes (replaced by D6), finished work merged before new branches)
+**Asked:** 1. Raster codecs for the remaining popular formats: AVIF and HEIC decode and encode, JPEG XL, TIFF, camera raw 2. Fonts and vector: shaping, glyph rasterization, vector canvas, SVG, a portable text backend 3. PDF read, render, write and edit 4. Ebooks, documents and the layout engine 5. OCR 6. Video and audio 7. Hardening and release — all under the owner's 2026-12-14 rescope (codecs and popular formats first, darkcloud adoption deferred, lighter gates, 4-5 parallel lanes (replaced by D6, since 2026-12-23 by D8), finished work merged before new branches)
 **Spec:** docs/dforge/specs/2026-11-24-portable-media-stack-design.md (requirements §6, epic dependencies §8, milestone exit criteria §9)
 **Panel:** none for this tracker; each epic plan runs its own panel
-**Approved:** 2026-12-16 by the owner, decisions 1-5 as recommended; revised 2026-12-22 by the owner, decisions 6-8 as recommended and decision 9
+**Approved:** 2026-12-16 by the owner, decisions 1-5 as recommended; revised 2026-12-22 by the owner, decisions 6-8 as recommended and decision 9; revised again 2026-12-23 at the owner's request, with decisions 10-12 answered and 13-31 open on their recommendations
 
-## What reading the code found (2026-12-22)
+## What reading the code found (2026-12-23)
 
-- M0 Discovery, M1 Foundations and M2 Web formats and serving are closed (M2 audit 2026-12-15: 123 met, 157 deferred to hardening; the darkcloud epic deferred by the rescope).
-- M3: font parsing (2026-12-16) and shaping and layout (wave A, 2026-12-19) are merged; glyph rasterization, the portable text backend, the vector canvas and the SVG renderer are not started. The only `ITextBackend` under `src/` is `DirectWriteTextBackend` in Win32UI (the tests use a fake one), and `Imaging/Svg` reads an SVG's size without drawing it.
-- M8: AVIF encode (built in the M2 serving pipeline epic) and the AVIF, HEIC and JPEG XL decoders (wave A) are merged; HEIC encode and JPEG XL encode are not started.
-- In code: portable decode and encode for JPEG, PNG/APNG, GIF, WebP, BMP, ICO/CUR, TGA, PNM, QOI and AVIF; portable decode only for HEIC, JPEG XL and DDS; TIFF only through WIC on Windows (`WicTiffCodec`; core's `Codecs/Tiff` holds only its encoder options), its metadata read and written by the portable metadata module since 2026-12-22.
-- Other programmes built parts of later phases. The webview programme (milestone A merged 2026-12-21) built `Css` (syntax, values, selectors, cascade) and `Layout` (block and inline, replaced elements, lists, positioning, scrolling, flex, grid, tables, painting) and hardened the HTML parser: parts of R74, R75 and R76. The asset viewer programme built portable WAV and Vorbis decoding in `Audio`: two of R62's six formats. `Imaging/Vector` (`ScanlineRasterizer`, `StrokeBuilder`, the shape layers) is the engine's existing fill and stroke code, a starting point for R40.
-- `origin/master` is `db408f9eb` (pushed 2026-12-21, local time); local `master` is ahead of it; only the owner pushes it.
-- The TIFF codec epic is in flight: `docs/dforge/work/2026-12-22-1322-tiff-codec/plan.md` on `feat/imaging-tiff-codec`. This revision and decision 8's RW2 fix are merged into local `master`.
-- M13's frozen register holds its four epics (rows 1-4) and 12 carried rows (5-16: PNG, WebP and serving findings, WIC caps, format reader caps, documentation leftovers; row 10 was already done before the move); what came after is under Open items.
-- dforge 6.16.0 is installed: roadmaps, registers, `next-step`, `closing-a-milestone` and the 5.x scripts are gone. New work goes in `docs/dforge/work/<YYYY-MM-DD-HHMM>-<name>/` (`plan.md`, `verify.md`, `handoff.md`); a plan already in `docs/dforge/plans/`, this one included, stays there until it closes. The imaging roadmap and registers feed no gate script (the start gate reads only the framework-improvement roadmap); `tools/tests/test_media_epic_dependencies.py` ties spec §8 to the parallel-tracks table and stays.
-- The host has 18 GB of RAM and 20 cores; each `tools/test.sh` run caps itself at 6 GB, earlyoom kills overlapping core suites, and the data (`../darkraise-framework-ef`) and webview (`../darkraise-framework-webview`) programmes build and test on the same host. A dforge auto run is one per checkout and never pushes or merges.
+- **Merged:** M0, M1 and M2 are closed. M3 has font parsing and shaping. M8 has AVIF decode and encode, HEIC decode and JPEG XL decode. Core decodes and encodes JPEG, PNG/APNG, GIF, WebP, BMP, ICO/CUR, TGA, PNM, QOI and AVIF, and only decodes HEIC, JPEG XL and DDS.
+- **TIFF:** the portable codec is built and verified on `feat/imaging-tiff-codec` (`docs/dforge/work/2026-12-22-1322-tiff-codec/verify.md`). The branch holds local `master` and is not pushed: its push run, `windows=true` dispatch and nightly are still to come. On the same branch, uncommitted, are the fixes for two nightly fuzz findings (`pnm-decode` `crash-454ee76a72fb`, `avif-encode` `crash-a4f8d252ab67`) and for the report's Low findings.
+- **`master` has diverged:** `origin/master` (`94977d8fe`) holds 8 Win32UI and input commits that local `master` (`93113d775`) lacks, and local holds 79 that origin lacks. Only the owner reconciles and pushes `master`.
+- **Not started:** every other epic of the phases below. Four audits of 2026-12-23 compared the requirements with the code (D7 for all phases); their results are the epic entries under Phases. No canvas, glyph rasterizer, PDF, OCR, archive, video or raw pixel decoder exists.
+- **Built by other programmes:** `Css`, `Layout`, `Web` and the HTML parser (webview) meet most of R75 and R76 and the parser half of R74; WAV and Vorbis decode, a simple Vorbis encoder and a WAV encoder (asset viewer) meet part of R62 and R66; `Documents/Epub` meets part of R69. `feat/webview-scripting` is in its last verification and not merged.
+- **Speed (R4's bar is 2 times native):** over it are `colour.rgb.table16` 11.46, `colour.rgb.matrix` 6.74, `resample.*` 5.98 to 6.87, `colour.cmyk.table` 4.24, `avif.decode` 4.20, `avif.encode` 3.46 and 4.40, TIFF LZW 3.2 to 3.9 and CCITT G4 about 24. 23 benchmark rows have no baseline; HEIC, JPEG XL and TIFF have no row.
+- **Host:** Debian 13, 24 GB of memory, 24 cores (measured 2026-12-23; 18 GB and 20 cores when D6 was decided), shared with the data, webview and darkpanel sessions; about 24 GB of disk free. Present: gcc, make, Node, ffmpeg 7.1.5 (with dav1d, libaom, libvpx, SVT-AV1, Opus, x264 and x265), tesseract 5.5.0, poppler-utils, Google Chrome. Absent: cmake on the PATH (`tools/conformance` fetches a pinned one), Java, 7z, LibreOffice, calibre; run those from the local `debian:13` image.
+- Work follows dforge 6: one folder per epic, `docs/dforge/work/<YYYY-MM-DD-HHMM>-<name>/`. `tools/tests/test_media_epic_dependencies.py` holds spec §8 equal to §4 of `docs/dforge/specs/2026-11-30-imaging-parallel-tracks-design.md`.
 
 ## Design decisions
 
@@ -24,10 +22,20 @@
 - D2: Each epic is its own dforge plan in a work folder, `docs/dforge/work/<YYYY-MM-DD-HHMM>-<name>/plan.md`, with its `verify.md` report beside it (dforge 6.16; the wave A plans used the old `docs/dforge/plans/` layout and stay there). An epic is done when its report is clean and it is merged into `master`.
 - D3: A milestone closes with the gates run from a `feat/**` branch created at `master`'s commit with `GATES_BASE=all` (`docs/dforge/gates.md`; gate 10 applies only there), one `dforge:verifying` pass over its asked items and one Opus review (the rescope's lighter reviews, with decision 7), replacing `closing-a-milestone`. A milestone closes without its darkcloud rows, deferred by the rescope, as M2 did.
 - D4: Gates stay the project's: each epic plan names the gates of `docs/dforge/gates.md` its changed files call for; one-hour fuzz campaigns batch into the nightly; port-and-vector tests instead of bit-exact native references.
-- D5: Order is codecs first, then the M3 chain, then camera raw, PDF, documents, OCR, video, with one exception: the vector canvas is built second in wave B, ahead of the HEIC and JPEG XL encoders, because glyph rasterization, the SVG renderer and the PDF renderer wait for it (decision 6). The spec §8 dependency table still decides when an epic may start.
-- D6: One imaging epic is built at a time, in this worktree, on a `feat/**` branch cut from `master`, and merged into `master` before the next one starts. Why: the host's limits above leave room for one imaging suite beside the data and webview programmes; an auto run cannot merge between lanes; wave A ran this way (ruling 20 of `docs/dforge/records/2026-12-16-heif-shared-layer-rulings.md`). This replaces the rescope's 4-5 parallel lanes until the host changes.
-- D7: Work another programme already merged counts toward this plan's asks only after an audit at the start of its phase: the phase's first epic lists each requirement of the spec as met, partly met or not met by the merged code, and plans only the rest.
-- Out of scope: darkcloud adoption epics (deferred by the rescope); H.264, HEVC video and AAC until the licensing ruling.
+- D5: Order is codecs first, then the M3 chain, then camera raw, PDF, documents, OCR, video, with one exception: the vector canvas is built second in wave B, ahead of the HEIC and JPEG XL encoders, because glyph rasterization, the SVG renderer and the PDF renderer wait for it (decision 6). The spec §8 dependency table still decides when an epic may start. (2026-12-23: decision 12 puts every image codec, camera raw included, ahead of the canvas; the exception is dropped.)
+- D6 (replaced 2026-12-23 by D8): One imaging epic is built at a time, in this worktree, on a `feat/**` branch cut from `master`, and merged into `master` before the next one starts. Why: the host's limits above leave room for one imaging suite beside the data and webview programmes; an auto run cannot merge between lanes; wave A ran this way (ruling 20 of `docs/dforge/records/2026-12-16-heif-shared-layer-rulings.md`). This replaces the rescope's 4-5 parallel lanes until the host changes.
+- D7: Work another programme already merged counts toward this plan's asks only after an audit at the start of its phase: the phase's first epic lists each requirement of the spec as met, partly met or not met by the merged code, and plans only the rest. (2026-12-23: done for every remaining phase by four audits.)
+- D8 (2026-12-23, replaces D6): epics are built in **waves**, one branch per wave, `feat/imaging-wave-<x>`, in this worktree.
+  - *Lanes.* Inside a wave several agents build at the same time. Each owns disjoint folders and compiles only its own files in a small project over prebuilt assemblies: about 2 s and under 1 GB, against 45 s and 1.6 GB for a core build. Agents run no Git command that changes anything.
+  - *Main session.* It alone builds the repository's projects, one at a time, edits the shared files, commits epic by epic and pushes the wave branch for CI at the wave's end, in the order of "Exit of every wave". The full suites run on CI only.
+  - *Host rule.* Every `dotnet` and native compile, of any size, goes through one wrapper that counts the commands of every session on the host and shares the lock `/var/tmp/webview-dn.lock` with the webview session. Its limits today, kept although the host has grown, until they are measured again: a lane build waits while 3 of ours or 9 in all run, or under 4 GB is free; a repository build waits while 1 of ours or 6 in all run, or under 6.5 GB is free. Each command has a memory cap (3 GB and 6 GB), a CPU quota and a timeout; native builds use `-j4`. Never shut down the compiler server or kill a process another session started.
+  - *Where the tools are.* `dn.sh`, `lane.py`, `lane.sh` and `snapshot.sh` are in the session's scratch folder (`/var/tmp/claude/claude-0/s/342469330342/scratchpad/bin`), which a reboot can clear. Wave B moves them to `tools/lanes/`; until then a session that finds them gone rebuilds them from this decision before any agent compiles.
+  - *Open:* building in waves replaces an owner rule and is decision 31.
+  - *Stacking.* A finished wave whose CI is green is merged into local `master` by the main session (decision 10). When a merge has to wait, the next wave is cut from the unmerged branch, so nothing waits.
+- D9 (2026-12-23): the steps of a wave are: architecture (oracle running, corpus, speed spike, contracts as compiling files, the epic's `plan.md`); review of each `plan.md` and its contracts by an Opus reviewer who did not write them, repeated until no finding above Low is left (decision 7); build; review by an agent that did not write the code; fixes; integration; `verify.md`; CI and merge in the order of "Exit of every wave", which takes at least two pushes and usually two nightlies (the last five on `master` took 3.5 to 7 hours each). A part is 1,000 to 3,000 lines. A refactoring of merged code that a wave needs is its first step, proved by the existing tests.
+- D10 (2026-12-23): an epic is in a later wave than everything it waits for (spec §8). Inside a wave a dependency is allowed only between the numbered steps an entry names. The wave that builds an epic makes the matching change in spec §8 and the design's §4 together: PDF image filters split into JPEG 2000 and JBIG2; the PDF renderer waits for text extraction too, so the content interpreter and PDF fonts are written once; the PDF writer waits for the PDF parser and for font subsetting, no longer for the whole text backend; the SVG renderer, the PDF renderer and the layout engine wait for the text backend's `FontCollection`; JBIG2 waits for JPEG 2000's MQ coder; the engine on managed codecs waits for the HEIC and JPEG XL encoders; Kindle waits for EPUB polish (the section interface); Markdown waits only for the sanitizer; conversion to EPUB 3 waits for EPUB polish and no longer for pagination; the words "the licensing ruling" leave the H.264 and HEVC, audio decode and audio encode rows, and §10's patent-pool risk names decision 11 instead. Both tables define "Waits for" as merged into `master`; that becomes "present in the branch the epic is built on", because waves are stacked (D8). Spec §7 changes with them: the module is `Darkraise.Text.Html`, not `Darkraise.Html`, and audio stays in `Darkraise.Audio`.
+- D11 (2026-12-23): folders of the webview programme (`Css`, `Layout`, `Web`, `Text/Html`) are touched only after `feat/webview-scripting` is merged into `master`. The parts that need them are marked **[webview]**; when the merge has not happened, such a part moves to the next wave and the rest of its epic goes on.
+- Out of scope: darkcloud adoption epics (deferred by the rescope). H.264, HEVC video and AAC were out until the licensing ruling; decision 11 of 2026-12-23 brings them in.
 
 ## Decisions for the owner
 
@@ -46,6 +54,36 @@ Answered 2026-12-22, all as recommended:
 8. The metadata-rewrite fuzz crash on a Panasonic RW2 file (Open items) is fixed on its own small branch before wave B starts, rather than inside the TIFF epic.
 9. R57: the media stack is a module of the framework, so it ships in one tagged release at the end (phase 9), not in a release per feature milestone; the versions spec §9 names per milestone are not tagged. Answered by the owner, against the option of tagging at each D3 close.
 
+Answered 2026-12-23 (recorded from the main session's rules for its agents):
+
+10. Merge authority: yes. The main session merges a wave or epic branch whose CI is green into local `master`. `master` and tags are pushed by the owner only.
+11. Licensing: H.264, HEVC video and AAC may be built too. They come after every image codec, in the video and audio waves; nothing waits for a ruling any more.
+12. Order: image codecs first (HEIC encode, JPEG XL encode, JPEG 2000, JBIG2, DNG, vendor raw), ahead of vector, PDF, documents, OCR, audio and video. Another kind of epic shares a wave with them only when it delays none of them.
+
+Open. Each is built on its recommendation, recorded as "Owner choice" in the Log when its wave starts, and can still be changed; the cost of a later "no" is stated where it is not small.
+
+13. **Wave B, HEIC encode:** 4:2:0 and monochrome, 8 and 10 bits, no lossless mode, because the merged decoder refuses the range extensions the rest needs. Recommended: yes.
+14. **Wave B, JPEG XL encode:** the behaviour of efforts 3 to 7, default 7, without patches, dots, noise and the butteraugli loop; the size difference against `cjxl` on screenshots is recorded. Recommended: yes.
+15. **Wave B, DNG:** the managed raw decoder is the engine's default and a host's `IRawDecoder` replaces it; nothing is ported from the Adobe DNG SDK, whose licence has an indemnity clause (it is only a test tool). Recommended: yes to both.
+16. **Wave C, decoders only LibRaw has** (CR3's CRX, compressed RAF, Panasonic 5 to 8, newer Olympus and Sony forms, camera rows after 2018): port them under spec §5.2 with LibRaw's CDDL-1.0 option named per file, never LGPL. Recommended: yes. The MIT package then holds some CDDL-1.0 files. Built meanwhile: everything from dcraw, `gpr` and `x3f-tools` first; the CDDL files last and in files of their own, so a "no" removes only them. **Wanted before the release.**
+17. **Wave C, list of raw formats:** CR2, CR3, NEF, NRW, ARW, RAF, ORF, RW2, PEF, SRW, CRW, GPR, IIQ, 3FR/FFF and RWL first; Kodak, Leaf, Minolta, Epson and Sigma X3F as the epic's last part. Nikon High Efficiency and Sony's newest lossy sizes are refused with a clear message. Recommended: yes; it fixes the epic's end.
+18. **Speed bars (R4):** resampling and colour are held to 2 times native; AV1 stills accepted up to 4; PDF pages without large images up to 3; video and its encoders recorded and not gated, with 1080p at 30 frames per second, 8 bit, as the decode target. Recommended: yes.
+19. **Waves D and E, fonts:** core ships no fallback text font (a host adds a folder or stream); the PDF renderer ships PDFium's 14 standard Foxit fonts (265 KB) and no CJK font. Recommended: yes.
+20. **Wave F, the CMS ruling:** a managed CMS, about 1,500 lines over `System.Formats.Asn1`, which is in the shared framework, instead of the `System.Security.Cryptography.Pkcs` package. Recommended: managed.
+21. **Wave F, PDF forms:** no XFA filling and no document scripts; XFA data is kept, XFA-only forms are refused. Recommended: yes.
+22. **Wave F, archives:** passwords for 7z only; encrypted ZIP and RAR are detected and refused. Recommended: yes.
+23. **Wave F, EPUB validation:** every container, package, navigation, resource, link and overlay rule under epubcheck's ids, without full RELAX NG content models; the share of epubcheck's cases matched is reported. Recommended: yes.
+24. **Wave G, "write" for Office files:** new documents from the model, and metadata of existing files; no editing of an existing body, no charts, macros, pivots or formula evaluation. Recommended: yes.
+25. **Wave G, KFX samples:** only two or three free KFX files exist. A few DRM-free ones from the owner would make the claim testable; without them KFX is built last on the public samples and its row closes with that limit stated.
+26. **Wave H, vertical writing:** in block, inline and list content; flex, grid and tables stay horizontal and are reported. Recommended: yes.
+27. **Wave H, OCR models:** not in the package; the caller passes a file or stream, and the README names pinned `tessdata_fast` files (1.4 to 4.1 MB a language). Recommended: yes.
+28. **Waves J to M, codecs with patent pools** (H.264, HEVC video, AAC): registered only by an explicit call, never in a default registry, and the README tells distributors to clear their own licences. Recommended: yes (an engineering view, not legal advice).
+29. **Wave L, royalty-free video encode:** VP9 first with one good and one fast preset, then AV1 with one fast preset, each within about 15% BD-rate of its reference at the same preset. Recommended: yes.
+30. **Wave N, hardening:** R3's 24 hours count cumulatively over runs on unchanged target sources; WIC stays unfuzzed once its two allocations are capped; the fixed caps of the DCP, DFP and sniffing readers and PNG's 600-case encode matrix are accepted; HEVC range extensions and AAT shaping stay out of the release and are listed as unsupported; R7 covers `Imaging/Formats` and the exception types now, and the editor engine's older types become a task outside the release. Recommended: yes to each.
+31. **All waves, waves instead of one epic at a time (D8):** several epics are built in parallel lanes on one branch, with one CI sequence (two pushes, D9) and one merge per wave. This replaces decision 6's one-at-a-time rule, ruling 20 and the owner's rule of 2026-11-29 that CI runs once per epic. Recommended: yes. The cost: a red epic holds the whole wave's merge. After a "no", the lanes stay inside one epic and each epic is pushed and merged alone, in the same order. `CLAUDE.md`'s CI sentence changes at an integration once this is answered.
+
+Only the owner can do these; none stops a wave: reconcile and push `master`; HEIC phone files; KFX files (25); say whether the test inputs that ESET flags as `MS04-028` stay on `master` (recommended: they stay, they are inert inputs of our own readers); tag the release.
+
 ## Phases
 
 ### Phase 1: Move the tracker to dforge 6 (done)
@@ -59,77 +97,180 @@ Delivers: asked 1, 2 · Changes: `Imaging/Codecs/Avif`, `Heif`, `Heic`, `JpegXl`
 - AVIF decode, HEIC decode, JPEG XL decode and Shaping and layout, one plan each (`docs/dforge/plans/2026-12-16-{avif-decode,heic-decode,jpeg-xl-decode,text-shaping}.md`), built as one sequential auto run on `feat/imaging-wave-a` (wrapper plan `2026-12-16-imaging-wave-a.md`).
 - Check: each epic's verification report clean, its push run green; merged into `master` at `e704c9753` (2026-12-19), the follow-ups fast-forwarded onto `master` by 2026-12-20.
 
-Every later phase is built through its epics, one at a time (D6). An epic's check: its plan's `verify.md` has every row done and checked or ruled by the owner, its push run is green, and it is merged into `master`; a milestone's close adds D3's pass.
+Every later phase is one wave (D8). A wave is a letter; a milestone is M with a number.
 
-### Phase 3: Wave B (decision 6)
-Delivers: asked 1, 2 · Changes: the metadata rewrite code the RW2 fix touches, `Imaging/Codecs/Tiff`, the canvas module (its plan picks the folder, starting from `Imaging/Vector`), `Imaging/Codecs/Heic`, `Imaging/Codecs/JpegXl`
-- First, on its own branch merged before the TIFF epic starts, decision 8's fix for the RW2 crash, checked by the crash input added to the metadata-rewrite target's seeds and replaying clean; and the untaken fuzz campaigns of Open items taken into the ledger, checked by `python3 tools/gates/fuzz_floor.py` printing `fuzz floor: met` (run in the background with its 4500 s budget).
-- TIFF codec (R21 with CCITT G3/G4, decision 2): portable decode and encode; the WIC TIFF codec then either sits behind it in `AddWindowsCodecs()` or is skipped there as WIC JPEG and WIC GIF are (the epic's plan decides). A change to `src/Darkraise.Win32UI/` makes it meet gates 13 and 18 and need the `windows=true` dispatch (about an hour) for the WIC TIFF tests, with `tools/ci-capture.sh` for any capture.
-- Vector canvas (R40). Gate 17 (asset sweep) applies to `Imaging/Vector/`, and its local manifest does not exist yet: `tools/assets-sweep.sh manifest` comes first.
-- HEIC encode (R27): an HEVC intra encoder over the wave A HEIF layer.
-- JPEG XL encode (R28's encode half, with lossless JPEG recompression), split from JPEG XL decode in wave A.
-- Check: each epic's check above.
+| Wave | Phase | Epics | Lines | Closes |
+|---|---|---|---|---|
+| B | 3 | TIFF landing, HEIC encode, JPEG XL encode, JPEG 2000, JBIG2, DNG | 47,000 | M8 |
+| C | 4 | Vendor raw, engine formats, hardening of merged code, vector canvas | 27,000 | M9 |
+| D | 5 | Glyph rasterization, text backend and subsetting, SVG, PDF parser | 31,000 | M3 |
+| E | 6 | PDF text extraction, renderer, writer | 29,500 | M4 |
+| F | 7 | PDF editing, EPUB and FictionBook, archives and comics | 28,700 | M5 |
+| G | 8 | Kindle, DjVu, Office, audio metadata, HTML and Markdown | 33,100 | M6 |
+| H | 9 | CSS and layout completion, OCR, conversion to EPUB 3 | 29,300 | - |
+| I | 10 | Pagination and EPUB to PDF, searchable PDF, containers, audio decode | 31,900 | M7, M10 |
+| J | 11 | AV1, VP9 and VP8 decode, AAC decode, streaming | 31,800 | - |
+| K | 12 | H.264 and HEVC decode, audio encode | 42,000 | M11 |
+| L | 13 | VP9 and AV1 encode | 42,000 | - |
+| M | 14 | H.264 and HEVC encode, transcoding | 31,200 | M12 |
+| N | 15 | Hardening and release | 5,400 | M13, M14 |
 
-### Phase 4: Close M3 and M8
-Delivers: asked 1, 2 · Changes: glyph rasterization, the portable text backend and subsetting, the SVG renderer
-- First, D7's audit of R36 and R38 against webview's text seam `Layout/Text` (`ITextMeasurer`, `FontFileTextMeasurer`, and the measurer over `TextShaper` its plan slots in behind the same interfaces), so the portable text backend does not build a second one.
-- Glyph rasterization (R36, waits for the vector canvas), the portable text backend and subsetting (R38, R39), the SVG renderer (R41).
-- Check: each epic's check; the engine's text layers render on Linux through the portable backend; M3 and M8 close (D3) without their darkcloud rows.
+About 410,000 lines in all. How to read an entry:
+- Folders are under `src/Darkraise/` unless they say otherwise. The number is lines of product code. "Side by side" names the parts built at the same time; a "step" waits for the one before it. An entry holds what the audits found; the wave's architecture step checks it and writes the epic's `plan.md`.
+- **Shared files, edited only at integration:** `THIRD-PARTY-NOTICES.md`, `CLAUDE.md`, the module READMEs, `Codecs/CodecRegistry.cs` and `KnownSignatures.cs`, `tests/assets/verification/register.json` and `tolerances.json`, `tools/conformance/generate.py`, `Fuzzing/FuzzTargets.cs`, `tests/Darkraise.AotTests` with its count pins, `tests/Darkraise.Benchmarks/rows.json`, `PortedFileHeaderTests`, `.github/workflows/`, `.gitattributes` (a corpus's `sources/**` line is committed before its files, or they enter plain Git instead of LFS), spec §8 with the design's §4. An entry names only what comes on top.
+- **Check of every epic:** its reference matches on its corpus (R5), a fuzz target for each reader of outside input, an AOT check, a README section with a tested sample, a benchmark row where a native reference exists, and a `verify.md` with every row done and checked or ruled.
+- **Exit of every wave**, in this order, because taking a campaign is a commit and gate 14 accepts a branch nightly only for the exact head:
+  1. Each epic's check is met. Merge `master` in (gate 1), push the final code, and start the push run, `windows=true` when Win32UI or the editor changed, and a first nightly (`gh workflow run nightly.yml --ref feat/imaging-wave-<x>`, gates 4 and 6). This push run's `tools` job is expected red on `A20FuzzLedger` when `Codecs/Jpeg`, `Codecs/Png` or a shared file they hash changed (waves B and C); any other red, or a fuzz finding, is fixed and this step starts again.
+  2. Take the campaign of every new or voided target with `tools/fuzz/run.py take`, in one commit. No source change after it.
+  3. Push again: the push run is green (gates 5, 15, 16), then gate 13.
+  4. Gate 14: a second branch nightly on that commit, unless `master`'s newest nightly is green and under 36 hours old.
+  5. Merge that exact commit into local `master`. When `master` moved meanwhile, merge it in and repeat 3 and 4, and 2 when it voided a target.
+  6. Close the milestones named (D3). The entry's own exit line comes on top.
 
-### Phase 5: Camera raw (M9)
-Delivers: asked 1 · Changes: DNG decode, then vendor raw decode, each through `IRawDecoder`
-- DNG decode waits for the TIFF codec; the metadata module already reads CR3 and RAF.
-- Check: each epic's check; M9 closes (D3).
+### Phase 3: Wave B — image codecs (building)
+Delivers: asked 1, 3 · Branch: `feat/imaging-wave-b`, cut from `feat/imaging-tiff-codec` · about 47,000 lines · closes M8
+- **TIFF codec lands first** (R21, built): commit the open fixes, re-shard CI (next line), then the order of "Exit of every wave". Wave B does not wait for it.
+- **CI first, before the TIFF branch's first push:** re-shard the portable `test` job into 5 or 6 shards, with `Conformance` and `Fuzzing` in shards of their own and the last shard cut, adjust `--minimum-expected-tests`, and split the `tools` job. In push run 51226920638 of 2026-12-23 `test (4/4)` took 707 s and `test (1/4)` 660 s of the 720 s bound, `tools` 586 s, and neither held the 345 TIFF cases or anything of wave B.
+- **HEIC encode** (R27; 7,500). Folder: `Imaging/Codecs/Heic/Hevc/{Encoding,Search,Quant}`; the still writer in `Codecs/Heif`. Origin: Kvazaar 2.3.1 (BSD-3-Clause), HM 18.0 (BSD-3-Clause) for syntax; x265 and libheif are never copied. Oracle: Kvazaar intra-only, one thread, no assembly, 8- and 10-bit builds, byte-equal streams; HM, libde265 and libheif decode every output to the encoder's own picture. Corpus: the sources of `conformance/avif-encode` and Kodak crops. Step 1: move `AvifBoxWriter` and `AvifStillWriter` into `Codecs/Heif`, split RGB-to-YUV from `Av1Picture` in `AvifColourInput`, give `HevcDeblocking` and `HevcSaoFilter` a small maps type. Side by side: bitstream and CABAC; transform, quantiser and RDOQ with SIMD; CTU search and SAO decision; container, options, alpha and grid. Out: 4:4:4, lossless.
+- **JPEG XL encode** (R28's encode half; 15,000). Folder: `Imaging/Codecs/JpegXl/Encoding/{Bitstream,Modular,VarDct,Jpeg}`. Origin: libjxl 0.11.2 (BSD-3-Clause). Oracle: `cjxl`, `djxl` and `ssimulacra2` 0.11.2, pinned: `djxl` reads every output, lossless is exact, recompressed JPEGs return byte for byte; lossy is judged by score and size against `cjxl`. Corpus: the avif-encode PNGs, `conformance/jpeg`. Side by side after the token interface: bitstream and entropy; modular; VarDCT; JPEG recompression; container, animation and push session. Commits: lossless and recompression first, VarDCT second. Also: one bit writer, moved here from `Metadata/Jxl`. Fuzz: the JPEG-to-JXL path. Out: decision 14's list, streaming mode, the effort 1 path.
+- **JPEG 2000** (R22; 13,500). Folder: `Imaging/Codecs/Jpeg2000`; `MqDecoder` and `MqEncoder` in `IO/Compression` are its step 1 and JBIG2 uses them. Origin: OpenJPEG 2.5.4 (BSD-2-Clause). Oracle: OpenJPEG 2.5.4 built from the pinned archive. Corpus: SerenityOS `Tests/LibGfx` JP2 files (BSD-2-Clause, commit gate); the ITU T.803 streams and OpenJPEG's inputs are fetched, never committed. Side by side: tier 1 and wavelets with SIMD; codestream, packets and boxes; the encoder's rate control. An internal entry returns raw component planes for PDF. Measure tier 1's speed first. Out: High-Throughput JPEG 2000 (refused).
+- **JBIG2 and CCITT for PDF** (R23; 5,000). Folder: `Imaging/Codecs/Jbig2`, `IO/Compression/CcittFaxDecoder.cs`. Origin: PDFium `fxcodec/jbig2` (BSD-3-Clause and Apache-2.0); jbig2dec is AGPL and not used. Oracle: PDFium 161.0.8216 through pypdfium2 5.16.0. Corpus: SerenityOS's 118 JBIG2 files. Parts: segments and regions; the standalone codec; CCITT byte alignment, consumed position, `BlackIs1` and damaged rows; a faster G4 path (24 times libtiff today). Symbol and region sizes need cumulative caps.
+- **DNG decode** (R29; 6,000). Folder: `Imaging/Formats/Raw/{Dng,Compression,Correction,Demosaic}`. Origin: the DNG 1.7.1 specification; dcraw 9.28 without its Foveon functions for demosaic (take Debian's source archive). Oracle: LibRaw 0.22 for raw samples (exact) and demosaic; Adobe `dng_validate` for opcode lists (its Linux build is untried). Corpus: synthetic DNGs committed (under 10 MB), 15 to 20 CC0 files of raw.pixls.us nightly. Contract: `RawFrame` (samples, CFA pattern, levels, crops, colour), frozen here for wave C. Side by side: structure, levels and opcodes; compressions; demosaic; facade. Shared: `IRawDecoder` gains an `IByteSource` overload with `DecodeLimits`, `EngineOptions` a default decoder, the JPEG and JPEG XL codecs internal raw-sample entries (integration, after the JPEG XL epic). Check: `RawCameraColor` agrees with LibRaw on the same files.
+- Integration also moves the lane tools to `tools/lanes/` (D8).
+- **Exit:** each new codec has its conformance rows, fuzz target and AOT check; the engine opens a DNG without a host decoder; M8 closes (D3).
 
-### Phase 6: PDF (M4, M5)
-Delivers: asked 3 · Changes: parser and security, image filters (JBIG2, JPEG 2000), text extraction, renderer, writer, editing and forms (CMS ruling), engine on managed codecs
-- Check: each epic's check; M4 and M5 close (D3).
+### Phase 4: Wave C — vendor raw, engine formats, codec hardening, canvas
+Delivers: asked 1, 2, 7 · about 27,000 lines · closes M9 · Waits: wave B
+- **Vendor raw decode** (R30; 13,000). Folder: `Imaging/Formats/Raw/<Maker>` and `Raw/Cameras`. Origin: dcraw 9.28; `gopro/gpr` (MIT or Apache-2.0); `x3f-tools` (BSD-3-Clause); LibRaw by decision 16. Oracle: LibRaw 0.22 `unprocessed_raw`, exact. Corpus: 60 to 70 CC0 files of raw.pixls.us nightly (about 1.5 GB), cropped or synthetic streams committed (about 15 MB in LFS). Side by side: Canon; Nikon and Sony; Fujifilm; Panasonic, Olympus, Pentax and Samsung; medium format and legacy; camera table and sniffing. Fixes a present defect: `DocumentFormatSniffer` classes CR3, CRW, ORF, RAF, RW2 and X3F as Other, so they never reach a raw decoder. One fuzz target per compression family.
+- **Engine on managed codecs** (R56; 900). Folder: `Imaging/Formats/Export`, `src/Darkraise.Imaging.Editor/Dialogs`. Export rows for BMP, TGA, PNM, QOI, ICO, AVIF, HEIC, JPEG XL and JPEG 2000; engine open tests for AVIF, HEIC, JPEG XL, JBIG2 and JPEG 2000. Old preset files must still load. Check: export, decode through the registry, compare pixels; editor suite by `windows=true`.
+- **Hardening of merged code** (R2, R4, R5, R33; 2,600). Side by side: `Win32UI/Imaging/Wic` (row 5); format readers with fuzz targets for DFP, PSD and DCP, and cancellation (rows 6, 9); `Sharpening` (row 8); PNG, WebP and ICO (rows 11, 12, 16); serving and CI (rows 13, 15, `AssertCovers`); the JPEG XL memory bound and nits; `Color/Icc` (row 14 and speed); `Resampling` speed; TIFF LZW speed. Rows are listed under Open items. Check: each defect has a test that failed before; `resample.*` and `colour.*` within 2 times native.
+- **Vector canvas** (R40; 10,500), the one epic of another kind. When the epics above are ready first, it moves to wave D as that wave's step 1, and what draws through it follows. Folder: `src/Darkraise/Graphics` (`Paths`, `Rasterization`, `Paints`, `Compositing`, `PathOperations`), which may name only the BCL, `IO`, `Imaging.Pixels` and `Imaging.Primitives` (layering test). Origin: tiny-skia 0.12.0 (BSD-3-Clause) for strokes, dashes and gradients, its sweep gradient included (0.11.4 has none), never its supersampling; FreeType 2.15.0 `ftgrays` (FTL) for coverage; path-bool 1.0.5 (MIT). Oracle: FreeType (coverage, exact), skia-python 144.1 (conic gradients too), PDFium (meshes). Corpus: about 150 own scenes. The canvas is one concrete class with an open paint class (`Fill(x, y, span)`), double-precision matrices, linear, radial, conic (sweep) and mesh gradients, tiling and image paints, clips by path, mask and glyph outlines, layers with isolated and knockout groups, opacity, the 16 blend modes and alpha or luminosity masks with a transfer function, zero-width hairlines, band rendering, limits. Out: `Imaging/Vector`, `Selections` and `Compositing` stay untouched, so gate 17 does not apply.
+- **Exit:** the engine opens every format of decision 17 without a host decoder; M9 closes.
 
-### Phase 7: Documents and layout (M6, M7)
-Delivers: asked 4 · Changes: the M6 and M7 epics of spec §8
-- First, D7's audit of R74, R75 and R76 against `Text/Html`, `Css` and `Layout`. An epic that changes those folders starts once the webview plan's milestone B (`feat/webview-scripting`) is merged into `master`.
-- Check: each epic's check; M6 and M7 close (D3).
+### Phase 5: Wave D — text, SVG, PDF parser
+Delivers: asked 2, 3 · about 31,000 lines · closes M3 · Waits: canvas
+- **Glyph rasterization** (R36; 7,000). Folder: `Text/Fonts/TrueType/Hinting`, `Text/Fonts/{Color,Bitmaps}`, `Graphics/Text`. Origin: fontations `skrifa` (MIT or Apache-2.0). Oracle: FreeType 2.15.0 (hinted outlines exact in 26.6, grey bitmaps), Skia for COLR v1. Corpus: about 1 MB of fontations' test fonts, `googlefonts/color-fonts`. Step 1: hinting with `cvar`, colour graph, bitmap strikes; step 2: glyph painter, cache, synthetic styles. Default is unhinted with subpixel positions; hinting (FreeType's v40 rules) is an option. Out: CFF hinting.
+- **Portable text backend and subsetting** (R38, R39; 5,000). Step 1: `Text/Fonts/Subsetting` (origin typst `subsetter` 0.2.6, MIT or Apache-2.0; oracle fontTools and FreeType) and `FontCollection` in `Text/FontCollections` (scan, match, aliases, fallback order, cache): the one font source for the backend, SVG, PDF and pages. Step 3, over the glyph painter: `Imaging/Text/Portable` and `EngineOptions.UsePortableText()`. A machine without fonts fails with `TextBackendUnavailableException`; tests register committed fonts only.
+- **SVG renderer** (R41 and SVG in OpenType; 11,500). Folder: `Graphics/Svg`. Origin: resvg and usvg 0.45.1 (Apache-2.0 or MIT); librsvg is not used. Oracle and corpus: resvg's 1,713 files with their PNGs, about 300 committed, the rest nightly; a tolerance per file. Step 1: parsing and resolved tree; filters. Step 2: rendering. Step 3: SVG text and SVG glyphs. Expansion is capped by total work. Shared: default rasterizer in `Assets` (gate 17; `tools/assets-sweep.sh manifest` first) and, **[webview]**, in `Web`, with one path-data reader for both. Out: switching Win32UI away from Direct2D.
+- **PDF parser and security** (R42; 7,500). Folder: `src/Darkraise/Pdf/{Objects,Filters,Security}`; tests in `Darkraise.Core.Tests/Pdf`. Origin: PDFium `core/fpdfapi/parser` (BSD-3-Clause and Apache-2.0); PdfPig and qpdf (Apache-2.0) as references. Oracle: PDFium, qpdf 12.2. Corpus: PDFium's 354 PDFs committed; qpdf's, veraPDF's and pdf.js's nightly. The object API serves five later epics, so it is reviewed before they start. Caps are cumulative per document. Three fuzz targets.
+- CI first: `aot-framework` runs the framework tests twice under a 15-minute bound and took 651 s on 2026-12-17, so split it by `--shard` before the PDF tests land.
+- **Exit:** the engine's text layers render on Linux; the SVG corpus is within tolerance; M3 closes.
 
-### Phase 8: OCR, video and audio (M10-M12)
-Delivers: asked 5, 6 · Changes: the M10, M11 and M12 epics of spec §8
-- Audio decode starts with D7's audit of R62 against `Audio` (WAV and Vorbis are portable; MP3 goes only through Media Foundation on Windows). Licensed parts wait for the ruling.
-- Check: each epic's check; M10, M11 and M12 close (D3).
+### Phase 6: Wave E — PDF read, render and write
+Delivers: asked 3 · about 29,500 lines · closes M4 · Waits: waves B, C, D
+- **Text extraction** (R43; 9,000). Folder: `Pdf/{Content,Fonts,Text}`. Origin: PDFium `fpdfapi/font` and `fpdftext`; PdfPig's layout analysis (Apache-2.0); Adobe `cmap-resources` (BSD-3-Clause). Oracle: PDFium, `pdftotext`. Step 1: `Content` (operators to an internal sink) and `Fonts`; step 2: words, lines, blocks, reading order, outlines, attachments. Index `CffCharset.FindGlyph` first (a linear search). Reading order is pinned to hand-checked pages.
+- **PDF renderer** (R44; 13,500). Folder: `Pdf/{Color,Rendering}`. Origin: PDFium `fpdfapi/page` and `render`; its rasterizer is not ported. Oracle: PDFium; the tolerance is a share of differing pixels set from a first run. Corpus: PDFium's pixel files committed, `pdfium_tests` and pdf.js nightly. Step 1: colour spaces and functions, images, and a speed measure of a text, a vector and an image page; step 2, over text extraction's `Content` and `Fonts`: core, shadings and patterns, groups (isolated and knockout) and masks, Type3 and substitute fonts, optional content (the default configuration or the caller's choice), annotation appearance streams. PDFium's two Multiple Master fonts are unreadable for `FontFile`, so weight and width are matched another way.
+- **PDF writer** (R45; 7,000). Folder: `Pdf/Writing`, serializer in `Pdf/Objects`. Origin: PDFium `fpdfapi/edit`, PdfPig's writer, qpdf (Apache-2.0). Oracle: PDFium, `qpdf --check` and poppler read every output. Side by side: serializer, incremental save and encryption; content builder; fonts; images; document. Output is byte-deterministic by option. The API is tried against forms, OCR layers and ebooks before it is fixed. Out: PDF/A, tagged PDF.
+- **Exit:** the committed PDFs render within tolerance; written files pass all three readers; M4 closes.
 
-### Phase 9: Hardening and release (M13, M14)
-Delivers: asked 7 · Changes: every fuzz campaign, the performance budget, the notice audit, documentation, M13's carried rows and the rows of Open items; the single tagged release (decision 9)
-- Check: M13 and M14 close (D3); the owner tags the programme's one release.
+### Phase 7: Wave F — PDF editing, EPUB and FictionBook, archives
+Delivers: asked 3, 4 · about 28,700 lines · closes M5 · Waits: wave E for PDF editing
+- **PDF editing, forms and signatures** (R46; 8,500). Folder: `Pdf/{Editing,Forms,Signatures}`, CMS in `Signatures/Cms`. Origin: PDFium `fpdfdoc`, qpdf, dotnet/runtime's Pkcs (MIT), RFC 5652, 5035 and 3161. Oracle: `pdfsig`, openssl, pyHanko 0.38.2, PDFium. A verification reports coverage and later changes, never one boolean; it is offline by default. Fuzz: `pdf-signature`.
+- **EPUB polish and FictionBook** (R69, R71; 9,200). Folder: `Documents/Epub/{Validation,Overlays,Protection}`, `Documents/FictionBook`. Origin: own work; epubcheck 5.4.0's rules (BSD-3-Clause), the FB2 schema. Oracle: epubcheck 5.4.0 in a container. Corpus: epubcheck's test files, own FB2 files. Fixes merged defects first: a new book gets no navigation document and no `dcterms:modified`; one remote or missing manifest item fails the whole book; font obfuscation is refused as DRM; non-linear spine items vanish; `EpubException` is no `FileFormatException`. Fixes the section-and-resource interface that Kindle, conversion and the book renderer use.
+- **Archives and comics** (R73; 11,000). Folder: `src/Darkraise/Archives`, `Documents/Comics`. Origin: libarchive 3.8.12 (BSD-2-Clause) for RAR 4 and 5; LZMA SDK 26.06 (public domain); SharpCompress (MIT) only for BZip2 and 7z AES. Never libunrar or SharpCompress's RAR code. Oracle: 7zip, unar, libarchive in a container; SHA-256 per entry. Corpus: libarchive's and SharpCompress's files. Side by side after the root interface: compression; 7z; RAR 5; RAR 4; ZIP and tar; comics. One fuzz target per decoder. Out: writing archives.
+- **Exit:** signed files validate in pyHanko and `pdfsig`; a new EPUB passes epubcheck; M5 closes.
+
+### Phase 8: Wave G — Kindle, DjVu, Office, audio tags, HTML and Markdown
+Delivers: asked 4 · about 33,100 lines · closes M6 · Waits: wave F for the section interface
+- **Kindle formats** (R70; 6,500). Folder: `Documents/Kindle/{Mobi,Kf8,Ion,Kfx}`. Origin: foliate-js `mobi.js` (MIT); Amazon's public Ion specification, with `kfx_converter` and `ebook-rs` (MIT) only for symbol numbers and structure. Never KindleUnpack, calibre, boko or libmobi. Oracle: `mobitool` 0.12, calibre 8.5 as tools. KFX last. DRM is detected and refused.
+- **DjVu** (R72; 5,200). Folder: `Documents/Djvu`. Origin: `djvu-rs` 0.43.0 and its codec crates (MIT), the DjVu 3 specification; the DjVu.js library is GPL and not used, and page compositing is own work. Oracle: DjVuLibre 3.5.28 as a tool. Side by side after ZP and BZZ: JB2; IW44; document; hidden text; rendering.
+- **Office documents** (R80; 10,000). Folder: `Documents/Office/{Packaging,Word,Spreadsheet,Presentation}`; `Packaging` is step 1. Origin: own work from ECMA-376; shapes after python-docx, python-pptx and calamine (MIT). Oracle: python-docx, openpyxl, LibreOffice in a container, `OpenXmlValidator` as a dev tool. Scope by decision 24.
+- **Audio metadata** (R81; 5,000). Folder: `Audio/Metadata/{Id3,Mp4,Flac,Ogg}`. Origin: ATL (MIT); mutagen and TagLib# are not used. Oracle: ffprobe and ffmpeg, with the hash of the audio packets unchanged after a rewrite. Gate 17 applies.
+- **HTML sanitizer, HTML conformance and Markdown** (R74, R79; 6,400) **[webview]**. Folder: `Text/Html/Sanitizing`, `Text/Html/Parsing`, `Documents/Markdown`. Origin: own work after mganss/HtmlSanitizer (MIT) and DOMPurify (Apache-2.0); cmark 0.31.2 and cmark-gfm (BSD-2-Clause). Oracle: html5lib-tests, Chrome, the CommonMark examples. Step 1: sanitizer; quirks mode and html5lib failures; XPath `lang()` and `namespace-uri()`; the Markdown parser; step 2: the sanitized renderer. The parser fixes must keep the Webview tests green.
+- **Exit:** every module passes its corpus and fuzz target; M6 closes.
+
+### Phase 9: Wave H — layout completion, OCR, conversion
+Delivers: asked 4, 5 · about 29,300 lines · Waits: waves D, F, G
+- **CSS and layout completion** (R75, R76; 9,300) **[webview]**. Folder: `Css`, `Layout`, new `Text/Hyphenation`. Origin: own work; `hyphenation/tex-hyphen` files under MIT, BSD or like terms only. Oracle: Chrome through `tools/webview/reference.mjs`. Step 1: the properties books need, `@page`, `@layer`, print media, counters; hyphenation; `ShapedTextMeasurer` and the UAX #14 breaker over `FontCollection`, which also return glyph runs. Step 2: floats. Step 3, alone: bidi and writing modes. A property lands with its layout or stays reported. Out: columns, ruby, subgrid.
+- **OCR** (R47, R48, R49; 18,500). Folder: `Numerics/Inference`, `src/Darkraise/Ocr/{Models,Preprocessing,Layout,Orientation,Recognition}`. Origin: Tesseract 5.5.0 (Apache-2.0), Leptonica 1.84.1 (BSD-2-Clause). Oracle: tesseract 5.5.0 on this host. Corpus: pages rendered by Chrome in seven languages, with degraded copies. Step 1: kernels and network; preprocessing and components; the unicharset, dictionary and beam search. Step 2: lines, words, reading order; orientation and script. Step 3: line recognition and the public API. Tesseract's column finding is not ported whole; its orientation model needs the old static classifier. Check: the character error rate against tesseract, first per line, then per page; one line's speed measured first.
+- **Conversion to EPUB 3** (R78's first half; 1,500). Folder: `Documents/Conversion`. FB2, Kindle and DjVu to EPUB 3. Oracle: epubcheck on every output, and equal text.
+- **Exit:** OCR is within its bound in the seven languages; layout stays within 1 CSS px of Chrome on its cases.
+
+### Phase 10: Wave I — pages, containers, audio decode
+Delivers: asked 3, 4, 5, 6 · about 31,900 lines · closes M7 and M10 · Waits: waves D to H
+- **Pagination, page rendering and EPUB to PDF** (R77, R78's second half; 9,200) **[webview]**. Folder: `Layout/Paging`, `Documents/Rendering`, `Documents/Conversion`. Oracle: Chrome's `printToPDF` read by poppler. Corpus: about 10 public-domain books, fetched. Step 1: fragmentation; the raster and PDF painters over `DisplayList`; step 2: book renderer with settings, positions and incremental page counts; step 3: EPUB to PDF.
+- **Searchable PDF** (R50; 700). Folder: `Pdf/Ocr`. Origin: Tesseract's `pdfrenderer.cpp`. Oracle: `pdftotext -bbox`, Chrome.
+- **Media containers** (R59; 9,500). Folder: `src/Darkraise/Media`, `Media/Containers/{Mp4,Matroska,MpegTs,Ogg}`. Origin: own work from the specifications; libwebm 1.0.0.31 (BSD-3-Clause). Oracle: `ffprobe -show_packets`. Step 1: the packet, track and limits contract; `Audio/Vorbis/OggPages` moves out. Step 2: the four formats side by side, demux and mux, plus IVF and Annex B. Changes to `IO/Containers` void the AVIF, `isobmff` and Vorbis campaigns.
+- **Audio decode without AAC** (R62; 12,500). Folder: `Audio/{Flac,Mpeg,Opus}`. Origin: libFLAC 1.5.0 and libopus 1.5.2 (BSD-3-Clause), minimp3 (CC0). Oracle: ffmpeg; FLAC exact, Opus by RFC 8251's comparison. Step 1: FLAC, MP3, Opus's CELT and SILK; step 2, over the containers: packet input, Ogg mapping, chained Vorbis. `WithWindowsAudio()` then sits behind the portable MP3 decoder. Gate 17 applies.
+- **Exit:** a reference set of books paginates within tolerance of Chrome; M7 and M10 close.
+
+### Phase 11: Wave J — royalty-free video decode, AAC, streaming
+Delivers: asked 6 · about 31,800 lines · Waits: wave I
+- **Royalty-free video decode** (R60; 22,000). Folder: `Media/Video/{Vp9,Vp8}`, AV1 inter in `Imaging/Codecs/Avif/Av1/Inter`. Origin: libaom 3.14.1 (BSD-2-Clause, AOM patent licence), dav1d 1.5.1 (BSD-2-Clause) as model, libvpx 1.15.0 (BSD-3-Clause). Oracle: ffmpeg `framemd5`, exact. Corpus: the aom and libvpx test vectors, fetched. Speed spike first. Step 1: `Imaging/Codecs/WebP/Vp8*`, core's only VP8 decoder, exposes its key-frame decoder and reference planes to `Media/Video/Vp8` (R12), proved by the existing WebP tests; this voids the `webp-decode` campaign. Side by side after it: VP9; AV1 motion vectors and modes; AV1 prediction; VP8 inter; the API with frame pool, reference buffers, seek and threads.
+- **AAC decode** (R62; 7,000): LC and HE. Folder: `Audio/Aac`. Origin: PacketVideo's decoder (Apache-2.0) or own work; never FAAD2 (GPL). Oracle: ffmpeg.
+- **Streaming packaging** (R63; 2,800). Folder: `Media/Streaming`. Fragmented MP4 and TS segments, HLS, DASH, codec strings, byte ranges. Oracle: ffmpeg, Chrome's Media Source Extensions. Out: an ASP.NET endpoint.
+- **Exit:** every fetched stream decodes to the reference checksums; Chrome plays a packaged file.
+
+### Phase 12: Wave K — H.264 and HEVC decode, audio encode
+Delivers: asked 6 · about 42,000 lines · closes M11 · Waits: wave J
+- **H.264 and HEVC decode** (R61; 20,500). Folder: `Media/Video/H264`, `Imaging/Codecs/Heic/Hevc/Inter`. Origin: OpenH264 2.5.0 (BSD-2-Clause), own work for interlaced and 10-bit H.264, HM 18.0. FFmpeg and libde265 are oracles only. Corpus: the ITU and JCT-VC conformance streams, fetched, never committed.
+- **Audio encode** (R66; 21,500). Folder: `Audio/{Opus,Flac,Vorbis,Aac}` beside the decoders, over a streaming `IAudioEncoder`. Origin: libopus, libFLAC, vo-aacenc 0.1.3 (Apache-2.0); Vorbis is own work extended with short blocks and coupling. Oracle: ffmpeg decodes every output; FLAC exact; quality at equal bitrate.
+- **Exit:** conformance streams are exact; M11 closes.
+
+### Phase 13: Wave L — royalty-free video encode
+Delivers: asked 6 · about 42,000 lines · Waits: wave J
+- **VP9, then AV1** (R64). Folder: `Media/Video/Encoding` (motion search, lookahead, rate control: step 1), `Media/Video/Vp9/Encoding`, `Imaging/Codecs/Avif/Av1/Inter/Encoding`. Origin: libvpx 1.15.0, libaom 3.14.1. Oracle: libvpx and dav1d decode to our own pictures; BD-rate by ffmpeg over a few pinned clips. Spike first; scope by decision 29.
+- **Exit:** both encoders are within decision 29's bound.
+
+### Phase 14: Wave M — H.264 and HEVC encode, transcoding
+Delivers: asked 6 · about 31,200 lines · closes M12 · Waits: waves B, J, K, L
+- **H.264 and HEVC encode** (R65; 27,000). Folder: `Media/Video/H264/Encoding`, `Heic/Hevc/Inter/Encoding`. Origin: OpenH264, Kvazaar 2.3.1. x264 and x265 only measure. Interlaced H.264 encode is out.
+- **Transcoding pipeline** (R67; 4,200). Folder: `Media/Transcoding`, `Media/Video/Scaling`, `Audio/Resampling`. Step 1: the planar scaler and the audio resampler; step 2: bounded graph, ladder, stream copy, posters, time and memory caps. Oracle: ffmpeg's same ladder. Check: measured rates in the README.
+- **Exit:** one file becomes an HLS and DASH ladder that Chrome plays; M12 closes.
+
+### Phase 15: Wave N — hardening and release (M13, M14)
+Delivers: asked 7 · about 5,400 lines · Waits: every wave; code frozen
+- Fuzz campaigns (R2, R3): 24 CPU-hours for each media target on its final code, as runs of up to 5 hours that pass the corpus on (`ci.yml` and `nightly.yml` change). About 35 of today's targets need some 850 runner-hours, and the waves add more. Every finding is closed.
+- Performance (R4, R5): baselines for the rows without one, rows for every new module, misses closed or ruled (decision 18).
+- Notices (R6): read for ported files without an origin header, add a guard test over all of `src/Darkraise`, check that the NuGet package carries the texts.
+- Documentation (R7): decision 30's scope, a README section with a tested sample for each module, an API comparison between releases.
+- **Exit:** M13 and M14 close (D3); the owner tags the one release (decision 9).
 
 ## Sessions
 
-Session 1: phase 1 · Session 2: phase 2 — every later phase is built through its epics' own plans and sessions (D2, D6); this tracker is updated when an epic merges and is never auto-run.
+Session 1: phase 1 · Session 2: phase 2 · from session 3 on: one wave after another, phase 3 first. A session takes the first wave that is not merged, reads its branch and the `plan.md`, `verify.md` and `handoff.md` of its epics, and goes on from there. This tracker is updated when an epic or a wave merges and is never auto-run.
 
 ## Acceptance
 
-- A1 (asked 1): AVIF, HEIC and JPEG XL decode and encode, TIFF, DNG and vendor raw each have a clean verification report and pass their conformance corpus.
+- A1 (asked 1): AVIF, HEIC and JPEG XL decode and encode, TIFF, JPEG 2000, JBIG2 (decode only), DNG and vendor raw each have a clean verification report and pass their conformance corpus.
 - A2 (asked 2): text renders on Linux through the portable backend; SVG renders its corpus.
-- A3-A6 (asked 3-6): each milestone's exit criteria in spec §9 apart from its darkcloud rows and its release version (decision 9), checked by its close (D3); D7's audits say which requirements other programmes already met.
+- A3-A6 (asked 3-6): each milestone's exit criteria in spec §9 apart from its darkcloud rows and its release version (decision 9), checked by its close (D3); D7's audits say which requirements other programmes already met. A3 is waves B, D, E and F; A4 waves F to I; A5 waves H and I; A6 waves I to M.
 - A7 (asked 7): M13's four epics, its carried rows and every row of Open items closed or ruled; release tagged by the owner.
 
 ## Gates
 
-- Per epic: the gates of `docs/dforge/gates.md` whose Applies line its changed files meet, branch gates locally. Gates 1, 2, 3, 12 and 14 apply always; gate 7 to every parser or decoder of external input; gate 8 to a new public type; gate 13 (scene budgets) to changes under `src/Darkraise/` outside `Data/` and under `src/Darkraise.Win32UI/`; gate 17 (asset sweep) to changes under `Imaging/Vector/`, `Audio/` or `Imaging/Codecs/Dds/`; gate 18 (visual capture) to changes under `src/Darkraise.Win32UI/` or `samples/Darkraise.Win32UIDemo/` that alter what is drawn.
+- Per epic: the gates of `docs/dforge/gates.md` whose Applies line its changed files meet, branch gates locally. Gates 1, 2, 3, 12 and 14 apply always; gate 7 to every parser or decoder of external input; gate 8 to a new public type; gate 13 (scene budgets) to changes under `src/Darkraise/` outside `Data/` and under `src/Darkraise.Win32UI/`; gate 17 (asset sweep, over a local manifest that `tools/assets-sweep.sh manifest` writes first) to changes under `Assets/`, `Audio/`, `Models/`, `Imaging/Vector/` or `Imaging/Codecs/Dds/`; gate 18 (visual capture) to changes under `src/Darkraise.Win32UI/` or `samples/Darkraise.Win32UIDemo/` that alter what is drawn.
+- The gates run once per wave, on the wave branch at its end, over the union of its epics, in the order of "Exit of every wave".
 - Push run: gates 5, 15 and 16; gate 13 is a branch gate that waits with the push run and can dispatch its own scenes run.
-- Nightly sweep: gates 4, 6 and 10. Gate 14 holds each merge until the newest `master` nightly succeeded within 36 hours, or one dispatched on the branch at its head did.
+- Nightly sweep: gates 4, 6 and 10. Gate 14 holds each merge until the newest `master` nightly succeeded within 36 hours, or one dispatched on the branch at its head did; a wave branch usually needs the second way, on the commit that holds its campaigns.
 
 ## Open items
 
-Carried here from the Log and the 2026-12-22 review; phase 9 closes or rules every row that no earlier epic takes.
+Refreshed 2026-12-23 against the code. Each row names the wave that closes it.
 
-- Metadata-rewrite fuzz crash on a Panasonic RW2 file (nightly 50645491842, finding `crash-0496775c01d574cfd9b77b59e8945c8b0838393a`): fixed on `feat/imaging-metadata-rw2` (`9a8ee11e1`, decision 8), merged into local `master` on 2026-12-22 before any push run. Closed when the first push run on `master` is green. Cause: properties read an RW2's own IFDs, but a rewrite put changed entries only in the JpgFromRaw EXIF, so a tag both held read back with its old value (a capture date edit on the committed RW2 sample did too). Repro `metadata-rewrite/repros/crash-477258e89648`.
-- Fuzz campaigns: jxl-decode and jxl-jbrd were taken from the 2026-12-21 nightly (run 50765832250, `bbedeb0cd`). metadata-read, metadata-rewrite, xmp, jxl-header and serving hash `src/Darkraise/Imaging/Metadata`, which the RW2 fix changed, so they need a campaign at the new code: the first `master` nightly after the owner pushes the fix (owner, 2026-12-22), taken with `tools/fuzz/run.py take`. Gate 4's floor is not met for them until then.
-- `ServeBudgetTests.AssertCovers` takes the least of five readings, which can pass a small overrun (wave A follow-up M5).
-- The JPEG XL frame bound charges nominal bytes against about 15 times that in float planes, and the frame scan could refuse before decoding (follow-up M1).
-- Nits: `JxlMaTree.NodeBytes` is 32 against about 40; the JPEG XL worst-seed bound equals libFuzzer's timeout; `CLAUDE.md` says every CI job has a Summary step; "retains" in `GraphBlockTests` names; the bench natives' mirrors may be pruned.
-- The `data-selection` and `tools` CI jobs each hit their 12-minute bound once.
-- HEIC phone files for the HEIC conformance set wait on the owner (HEIC plan decision 4).
-- Deferred from wave A with no epic yet: HEIC range extensions (HEIC plan), AAT shaping (shaping plan).
-- Waiting on the owner's rulings: the licensing ruling for H.264, HEVC video and AAC (M11, M12; phase 8); the CMS ruling for PDF editing, forms and signatures (M5; phase 6).
-- Outside this plan, seen in the review: `publish.yml` failed in its "Core tests" step on the `master` pushes `ca252e5ef` (2026-12-20) and `db408f9eb` (2026-12-21, local time). On `db408f9eb` (run 50663878018) the failures were `AvifCorpusLicenceTests` (`av1-streams`, `avif-decode`), the Don't Starve `AnimCorpusIndexTests` locked-folder test and acceptance A29: the three fixes of `feat/imaging-windows-test-fixes` (`116f59861`), on local `master` and not yet pushed. Closed when a publish run after the owner's next push is green.
+**Now, with the TIFF branch**
+- Fuzz findings `pnm-decode` `crash-454ee76a72fb` and `avif-encode` `crash-a4f8d252ab67`: fixes in the checkout, to be committed with their repros and proved by the branch's nightly.
+- First campaigns for `tiff-decode` and `ccitt-fax`, and new ones for `metadata-read`, `metadata-rewrite`, `xmp`, `jxl-header` and `serving`, whose sources the RW2 fix changed: from the branch's nightly, taken with `tools/fuzz/run.py take`. This replaces waiting for a `master` nightly.
+- The RW2 fix (`9a8ee11e1`) and the three Windows test fixes (`116f59861`) are on local `master` without a push run. The wave branches carry them: closed by the first green push run and `windows=true` dispatch; the `publish.yml` failure of 2026-12-21 closes with the owner's next push of `master`.
+- The `test` shards, `tools` and `data-selection` run close to their 12-minute bound; the last two each hit it once. The first two are re-cut before the TIFF branch's first push (phase 3); `data-selection` (556 s on 2026-12-23) is split in the same change if it still nears the bound.
+
+**Wave C, hardening of merged code** (M13's carried rows 5-16; row 10 is done, and so are PNG rows 11 and 13 of row 11 and serving rows 18 and 26 of row 13)
+- Row 5: `WicColorProfile.cs:63` and `WicMetadataBlocks.cs:334` allocate a size taken from the file outside `DecodeLimits`; `WicDecoder.DecodeToSink` is called only by tests, so delete it. Needs `windows=true`.
+- Rows 6 and 9: no fuzz target for DFP, PSD and DCP; `DcpReader` takes no token, and `CameraProfileStore.cs:435` passes none.
+- Row 8: `Math.Clamp` lets NaN through at `Sharpening.cs:216` and `:279`, and `SimdChecks.Detail.cs` hides it.
+- Row 11: PNG rows 6 (one `Walk` class does three jobs), 7 (buffers rented per frame, `PngCodec.cs:617`) and 12 (needs a Windows run).
+- Row 12: WebP: animation time wraps past 2^31 ms (`WebPPushSession.cs:115`), VP8 planes allocated outside the hook (`Vp8Decoder.cs:256`), the alpha hint read again per key frame (`WebPCodec.cs:326`), a repeated table size (`Vp8LDecoder.cs:59`), a stale comment (`DecodeLimitsExtensions.cs:8`).
+- Row 13: serving rows 17 (`MaxSide` lacks ico, cur and tga), 19 (GIF at 112.5 bytes per pixel), 20 (`AvifPushSession.cs:106` holds sample 0), 21, 22, 23 and 24 (`ci.yml` lacks the serving seeds line and two systems), 25, 27, 28.
+- Rows 14 and 15: eight ICC cases still excluded; `MeasuredPlatform` skips all but linux-x64. Row 16: `IconFile.cs:292` decodes a PNG entry under the caller's full limits.
+- The JPEG XL frame bound counts nominal bytes against about 15 times that in float planes, and the frame scan could refuse before decoding: the most serious row here. With it `JxlMaTree.NodeBytes` (32 against about 40) and the worst-seed bound that equals libFuzzer's timeout.
+- `ServeBudgetTests.AssertCovers` takes the least of five readings; "retains" in `GraphBlockTests` names; `CLAUDE.md` says every CI job has a Summary step; the bench natives' mirrors may be pruned.
+
+**Later waves**
+- Wave F: the EPUB defects its entry lists. Wave G: XPath `lang()` always returns false.
+- Wave N: row 7 (XML documentation of `ImageLimitExceededException` and `CodecUnavailableException`, CS1591 for `Imaging/Formats`, documentation and a README section for `Win32UI/Imaging`); decision 30's rulings.
+- Optional, outside the release: joining the three private coverage rasterizers (`Imaging/Vector`, `Selections`, `Models/Rendering`) with the canvas, because it moves golden images.
+
+**Waiting on the owner:** the last paragraph of Decisions for the owner.
 
 ## Log
 
@@ -149,3 +290,9 @@ Carried here from the Log and the 2026-12-22 review; phase 9 closes or rules eve
 - 2026-12-22, phase 3: decision 8's RW2 fix built on `feat/imaging-metadata-rw2` (`9a8ee11e1`; tests `Rw2_capture_date_edit_reads_back`, `Rw2_gps_edit_reads_back` and the repro), and the jxl-decode and jxl-jbrd campaigns taken (`bbedeb0cd`); not merged.
 - 2026-12-22, phase 3: the owner ruled that the RW2 fix merges into local `master` now, without waiting for a push run, and that the five fuzz targets it voided (metadata-read, metadata-rewrite, xmp, jxl-header, serving) get their campaigns from the first `master` nightly after the owner's next push.
 - 2026-12-22, phase 3: the TIFF codec epic's plan (`docs/dforge/work/2026-12-22-1322-tiff-codec/plan.md`) approved by the owner. The portable codec takes TIFF over from WIC on Windows; old-style JPEG (compression 6) is refused, so previews of Canon CR2 and Sony ARW files wait for the camera raw epics; speed is measured once against libtiff. The panel ran on Opus, with one round by Fable at the owner's request.
+- 2026-12-23, review: the owner asked for the programme's progress to be analysed, the plan revised and the work continued to the end, with regard for the other sessions and without too many compilers at once. Four audits read the code against every remaining requirement; the code findings and Open items are rewritten from them, D6 is replaced by D8 (waves), D9 to D11 are added, and phases 3-9 become waves B to N: old phase 3 is phases 3-4, 4 is 4-5, 5 is 3-4, 6 is 3-7, 7 is 7-10, 8 is 9-14, 9 is 15.
+- 2026-12-23: the owner's answers on merge authority, licensing and order recorded as decisions 10-12. Decision 12 moves camera raw, JPEG 2000 and JBIG2 ahead of the vector canvas and so replaces D5's exception and decision 6's order.
+- 2026-12-23: decisions 13-30 opened with recommendations. Wave B builds on 13, 14 and 15 as recommended (Owner choice).
+- 2026-12-23: origin corrections from the audits: the DjVu.js library is GPL, so `djvu-rs` (MIT) replaces it; libarchive's BSD-2-Clause RAR readers make libunrar unnecessary.
+- 2026-12-23: line counts are judgements from the size of the origins, without tests and generated tables; no trial port was made. Not checked by the audits, and first tasks of their epics: Kvazaar's determinism without assembly, a Linux build of `dng_validate`, a LibRaw 0.22 build here, PDFium blending every group in RGB, and the licences of single sample files (DjVu, libmobi, boko, ATL, FLAC, Opus and Matroska sets).
+- 2026-12-23, review: a critic checked the revision and all ten findings were right and are folded in: the exit order of a wave (campaigns taken before the last push), CI re-sharded before the TIFF branch's push, a review of each epic plan in D9, decision 31 for the waves themselves, D10's dependency list, the canvas's conic gradient (tiny-skia 0.12.0), the PDF renderer's optional content and annotations, `.gitattributes` as a shared file, the host's size, and the VP8 step of wave J. The waves and their epics did not change.
