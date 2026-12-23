@@ -35,7 +35,7 @@ internal static class FlexLayout
         int count = 0;
         foreach (LayoutBox child in box.Children)
         {
-            if (child.IsOutOfFlow)
+            if (child.IsOutOfFlow || ReferenceEquals(child, box.Legend))
                 continue;
             (float childMin, float childMax) = BlockLayout.Intrinsic(child, context);
             if (row)
@@ -183,6 +183,8 @@ internal static class FlexLayout
                     child.StaticY = box.ContentTop;
                     continue;
                 }
+                if (ReferenceEquals(child, box.Legend))
+                    continue;
                 var item = new Item(child);
                 Setup(item);
                 _items.Add(item);
@@ -232,8 +234,8 @@ internal static class FlexLayout
             LayoutBox child = item.Box;
             ComputedStyle style = child.Style;
             bool anonymous = child.IsAnonymous;
-            BoxEdges border = anonymous ? default : style.BorderWidths();
-            BoxEdges padding = anonymous ? default : style.PaddingEdges(width);
+            BoxEdges border = TableLayout.BorderOf(child);
+            BoxEdges padding = TableLayout.PaddingOf(child, width);
             child.Border = border;
             child.Padding = padding;
             float? top = anonymous ? 0 : style.Margin(0, width);
@@ -257,12 +259,15 @@ internal static class FlexLayout
             string align = anonymous ? "auto" : style.Keyword(BoxStyles.AlignSelf);
             if (align == "auto")
                 align = _style.Keyword(BoxStyles.AlignItems);
-            item.Align = align == "normal" ? "stretch" : align;
+            item.Align =
+                align == "normal" ? "stretch"
+                : align is "baseline" or "last baseline" && (item.CrossStart is null || item.CrossEnd is null) ? "flex-start"
+                : align;
             CssProperty crossSize = _row ? BoxStyles.Height : BoxStyles.Width;
-            float? crossBasis = _row ? definiteHeight : width;
+            // A percentage of an indefinite height is no auto height: it stretches nothing.
             item.Stretch =
                 item.Align == "stretch"
-                && (anonymous || style.LengthOrNull(crossSize, crossBasis) is null && !style.IsSizingKeyword(crossSize))
+                && (anonymous || style.IsAuto(crossSize) && !style.IsSizingKeyword(crossSize))
                 && item.CrossStart is not null
                 && item.CrossEnd is not null;
 
@@ -270,7 +275,9 @@ internal static class FlexLayout
             CssProperty minSize = _row ? BoxStyles.MinWidth : BoxStyles.MinHeight;
             CssProperty maxSize = _row ? BoxStyles.MaxWidth : BoxStyles.MaxHeight;
             float? specified = anonymous ? null : MainSize(item, mainSize);
-            if (child.Replaced != ReplacedKind.None && specified is null)
+            if (_row && specified is { } keyword && style.IsSizingKeyword(mainSize))
+                specified = RatioMain(item) ?? RatioClamp(item, keyword);
+            if (child.Replaced != ReplacedKind.None && (specified is null || style.IsSizingKeyword(mainSize)))
                 specified = ReplacedMain(item);
             item.Max = anonymous ? float.PositiveInfinity : MainSize(item, maxSize) ?? float.PositiveInfinity;
             item.Min = anonymous ? 0 : Math.Max(0, MainSize(item, minSize) ?? 0);
@@ -299,14 +306,54 @@ internal static class FlexLayout
         [MethodImpl(MethodImplOptions.NoInlining)]
         private void Measure(Item item)
         {
-            item.Base = item.Basis ?? ContentMain(item, maxContent: true);
-            // The automatic minimum size (§4.5): the content size, or the specified size when smaller.
+            float? transferred = RatioMain(item);
+            item.Base = item.Basis ?? transferred ?? RatioClamp(item, ContentMain(item, maxContent: true));
+            // The automatic minimum size (§4.5): the content size, or the specified size when smaller. An aspect ratio makes a
+            // column item's content as high as its width asks.
             if (item.AutoMin)
-                item.Min = Math.Min(
-                    Math.Min(ContentMain(item, maxContent: false), item.Specified ?? float.PositiveInfinity),
-                    item.Max
-                );
+            {
+                float content = ContentMain(item, maxContent: false);
+                if (!_row || transferred is null)
+                    content = RatioClamp(item, Math.Max(content, transferred ?? 0));
+                item.Min = Math.Min(Math.Min(content, item.Specified ?? float.PositiveInfinity), item.Max);
+            }
             item.Hypothetical = Clamp(item.Base, item.Min, item.Max);
+        }
+
+        // The content main size an aspect ratio gives an item whose cross size is known before its content is (§9.2 step 3B):
+        // a row's from a height given or stretched into a definite line, a column's from the item's width. A replaced box's
+        // own sizes hold its ratio.
+        private float? RatioMain(Item item)
+        {
+            LayoutBox child = item.Box;
+            if (child.IsAnonymous || child.Replaced != ReplacedKind.None || child.Style.Ratio() is not { } ratio)
+                return null;
+            if (!_row)
+                return child.Style.Transfer(CrossContent(item, null), 1 / ratio, item.MainBp, item.CrossBp);
+            float? cross = Adjust(child.Style.LengthOrNull(BoxStyles.Height, definiteHeight), item.BorderBox, item.CrossBp);
+            if (cross is null && item.Stretch && !_wrap)
+                cross = definiteHeight - (item.CrossStart ?? 0) - (item.CrossEnd ?? 0) - item.CrossBp;
+            return cross is { } height ? child.Style.Transfer(CrossLimit(item, height), ratio, item.MainBp, item.CrossBp) : null;
+        }
+
+        // A content main size within what an aspect ratio makes of the min and max cross sizes. A column's width holds them
+        // already, so its content is held to the most of them alone.
+        private float RatioClamp(Item item, float main)
+        {
+            LayoutBox child = item.Box;
+            if (child.IsAnonymous || child.Replaced != ReplacedKind.None || child.Style.Ratio() is not { } ratio)
+                return main;
+            if (_row)
+            {
+                (float least, float most) = BlockLayout.RatioLimits(child, definiteHeight, item.MainBp, item.CrossBp);
+                return Clamp(main, least, most);
+            }
+            float available = width - (item.CrossStart ?? 0) - (item.CrossEnd ?? 0) - item.CrossBp;
+            return
+                BlockLayout.ContentWidth(child, BoxStyles.MaxWidth, width, available, item.CrossBp, item.BorderBox, context)
+                    is { } widest
+                ? Math.Min(main, child.Style.Transfer(widest, 1 / ratio, item.MainBp, item.CrossBp))
+                : main;
         }
 
         private static float Clamp(float value, float min, float max) => Math.Max(min, Math.Min(value, max));
@@ -363,7 +410,7 @@ internal static class FlexLayout
 
         // A column item's content width: its specified width, the line's cross size when stretched, or the container
         // width when it stretches in a single-line container, else fit-content in the container width.
-        private float CrossContent(Item item, float? lineCross)
+        private float CrossContent(Item item, float? lineCross, float? main = null)
         {
             LayoutBox child = item.Box;
             bool anonymous = child.IsAnonymous;
@@ -374,12 +421,15 @@ internal static class FlexLayout
                     : BlockLayout.ContentWidth(child, property, width, available, item.CrossBp, item.BorderBox, context);
             float min = Math.Max(0, Specified(BoxStyles.MinWidth) ?? 0);
             float max = Specified(BoxStyles.MaxWidth) ?? float.PositiveInfinity;
-            if (Specified(BoxStyles.Width) is { } given)
+            bool followsHeight = !anonymous && child.Replaced == ReplacedKind.None && child.Style.Ratio() is not null;
+            if (!(followsHeight && child.Style.IsAuto(BoxStyles.Width)) && Specified(BoxStyles.Width) is { } given)
                 return Clamp(given, min, max);
             if (child.Replaced != ReplacedKind.None && !(item.Stretch && (lineCross is not null || !_wrap)))
                 return BlockLayout.ReplacedSize(child, width, definiteHeight, available, context).Width;
             if (item.Stretch && (lineCross is not null || !_wrap))
                 return Clamp(Math.Max(0, available), min, max);
+            if (!anonymous && child.Style.Ratio() is { } ratio && (main ?? item.Specified) is { } height)
+                return Clamp(child.Style.Transfer(height, ratio, item.CrossBp, item.MainBp), min, max);
             (float least, float most) = BlockLayout.ContentIntrinsic(child, context);
             return Clamp(Math.Min(Math.Max(least, available), most), min, max);
         }
@@ -527,9 +577,9 @@ internal static class FlexLayout
                 item.Cross = child.Height;
             }
             else
-                item.Cross = CrossContent(item, null) + item.CrossBp;
+                item.Cross = CrossContent(item, null, item.Target) + item.CrossBp;
             if (_row && item.Align is "baseline" or "last baseline")
-                item.Ascent = (item.CrossStart ?? 0) + (BlockLayout.FirstBaseline(child) ?? child.Height);
+                item.Ascent = (item.CrossStart ?? 0) + (BlockLayout.FirstBaseline(child, context) ?? child.Height);
         }
 
         private bool Baseline(Item item) => _row && item.Align is "baseline" or "last baseline";
@@ -791,7 +841,7 @@ internal static class FlexLayout
             List<Item> first = _lines[0].Items;
             Item item = first.Find(Baseline) ?? first[0];
             LayoutBox child = item.Box;
-            box.ContainerBaseline = child.Y + (BlockLayout.FirstBaseline(child) ?? child.Height);
+            box.ContainerBaseline = child.Y + (BlockLayout.FirstBaseline(child, context) ?? child.Height);
         }
     }
 }

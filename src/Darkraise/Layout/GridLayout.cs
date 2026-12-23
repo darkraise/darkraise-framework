@@ -330,7 +330,8 @@ internal static class GridLayout
                     child.StaticY = box.ContentTop;
                     continue;
                 }
-                _items.Add(new Item(child));
+                if (!ReferenceEquals(child, box.Legend))
+                    _items.Add(new Item(child));
             }
             Place();
             BuildTracks(Columns);
@@ -853,8 +854,8 @@ internal static class GridLayout
                 || style.IsSizingKeyword(BoxStyles.MinWidth)
             )
                 return minContent;
-            BoxEdges border = style.BorderWidths();
-            BoxEdges padding = style.PaddingEdges(width);
+            BoxEdges border = TableLayout.BorderOf(child);
+            BoxEdges padding = TableLayout.PaddingOf(child, width);
             float edges = border.Horizontal + padding.Horizontal + (style.Margin(1, width) ?? 0) + (style.Margin(3, width) ?? 0);
             if (style.Get(BoxStyles.MinWidth) is CssNumeric)
             {
@@ -867,7 +868,7 @@ internal static class GridLayout
 
         private bool ContentBased(Item item, int index)
         {
-            if (item.Box.IsScrollContainer)
+            if (item.Box.IsScrollContainer || ReplacedLayout.Scrolls(item.Box.Replaced))
                 return false;
             Axis axis = _axes[index];
             context.Step(item.Span[index]);
@@ -901,7 +902,7 @@ internal static class GridLayout
         private float MinimumHeight(Item item, float outer)
         {
             LayoutBox child = item.Box;
-            if (child.IsAnonymous || child.Replaced != ReplacedKind.None)
+            if (child.IsAnonymous || (child.Replaced != ReplacedKind.None && !ReplacedLayout.Scrolls(child.Replaced)))
                 return outer;
             ComputedStyle style = child.Style;
             if (style.Get(BoxStyles.Height) is CssNumeric { HasPercent: false })
@@ -947,7 +948,7 @@ internal static class GridLayout
         private bool IsBaseline(Item item) =>
             SelfAlignment(item.Box, inline: false) is "baseline" or "first baseline" or "last baseline";
 
-        private static float Ascent(LayoutBox child) => child.Margin.Top + (BlockLayout.FirstBaseline(child) ?? child.Height);
+        private float Ascent(LayoutBox child) => child.Margin.Top + (BlockLayout.FirstBaseline(child, context) ?? child.Height);
 
         // The size of an item's grid area: its tracks, the gaps and the space content alignment put between them.
         private static float AreaSize(Axis axis, Item item, int index)
@@ -970,8 +971,8 @@ internal static class GridLayout
                 return Math.Min(Math.Max(narrow, area), wide);
             }
             ComputedStyle style = child.Style;
-            BoxEdges border = style.BorderWidths();
-            BoxEdges padding = style.PaddingEdges(area);
+            BoxEdges border = TableLayout.BorderOf(child);
+            BoxEdges padding = TableLayout.PaddingOf(child, area);
             float bp = border.Horizontal + padding.Horizontal;
             bool borderBox = style.IsBorderBox();
             float? left = style.Margin(3, area);
@@ -990,9 +991,8 @@ internal static class GridLayout
                 && BlockSize(item, area, areaHeight) is { } height
             )
             {
-                float bpHeight = border.Vertical + padding.Vertical;
-                double ratioWidth = borderBox ? (height + bpHeight) * ratio - bp : height * ratio;
-                return Math.Max(min, Math.Min(Math.Max(0, BoxStyles.Snap(ratioWidth)), max));
+                float ratioWidth = style.Transfer(height, ratio, bp, border.Vertical + padding.Vertical);
+                return Math.Max(min, Math.Min(ratioWidth, max));
             }
             bool stretch = StretchesInline(child, area);
             if (child.Replaced != ReplacedKind.None && !stretch)
@@ -1017,8 +1017,8 @@ internal static class GridLayout
             ComputedStyle style = item.Box.Style;
             if (style.LengthOrNull(BoxStyles.Height, areaHeight) is null)
                 return areaHeight is { } height ? StretchedHeight(item, areaWidth, height) : null;
-            BoxEdges border = style.BorderWidths();
-            BoxEdges padding = style.PaddingEdges(areaWidth);
+            BoxEdges border = TableLayout.BorderOf(item.Box);
+            BoxEdges padding = TableLayout.PaddingOf(item.Box, areaWidth);
             return ContentSize(
                 style.LengthOrNull(BoxStyles.Height, areaHeight),
                 style.IsBorderBox(),
@@ -1580,8 +1580,8 @@ internal static class GridLayout
             float? bottom = style.Margin(2, areaWidth);
             if (top is null || bottom is null)
                 return null;
-            BoxEdges border = style.BorderWidths();
-            BoxEdges padding = style.PaddingEdges(areaWidth);
+            BoxEdges border = TableLayout.BorderOf(child);
+            BoxEdges padding = TableLayout.PaddingOf(child, areaWidth);
             float bp = border.Vertical + padding.Vertical;
             bool borderBox = style.IsBorderBox();
             float min = Math.Max(0, ContentSize(style.LengthOrNull(BoxStyles.MinHeight, areaHeight), borderBox, bp) ?? 0);
@@ -1640,7 +1640,7 @@ internal static class GridLayout
             if (first is null)
                 return;
             LayoutBox child = first.Box;
-            box.ContainerBaseline = child.Y + (BlockLayout.FirstBaseline(child) ?? child.Height);
+            box.ContainerBaseline = child.Y + (BlockLayout.FirstBaseline(child, context) ?? child.Height);
         }
     }
 }

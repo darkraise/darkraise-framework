@@ -194,8 +194,8 @@ internal static class Positioning
         float staticX = flowX + box.StaticX - rect.X;
         float staticY = flowY + box.StaticY - rect.Y;
 
-        BoxEdges border = style.BorderWidths();
-        BoxEdges padding = style.PaddingEdges(cbWidth);
+        BoxEdges border = TableLayout.BorderOf(box);
+        BoxEdges padding = TableLayout.PaddingOf(box, cbWidth);
         float bpWidth = border.Horizontal + padding.Horizontal;
         float bpHeight = border.Vertical + padding.Vertical;
         bool borderBox = style.IsBorderBox();
@@ -210,7 +210,8 @@ internal static class Positioning
 
         float? width = ContentSize(style, BoxStyles.Width, cbWidth, borderBox, bpWidth);
         float? height = ContentSize(style, BoxStyles.Height, cbHeight, borderBox, bpHeight);
-        bool replaced = box.Replaced != ReplacedKind.None;
+        // A field stretches between its insets as any box does; media keep their size.
+        bool replaced = box.Replaced != ReplacedKind.None && !ReplacedLayout.StretchesAsBox(box.Replaced);
         if (replaced)
         {
             float available = cbWidth - (left ?? 0) - (right ?? 0) - (marginLeft ?? 0) - (marginRight ?? 0) - bpWidth;
@@ -226,12 +227,17 @@ internal static class Positioning
                 : null;
         // An aspect ratio gives an auto width from the height, or an auto height from the width, rather than stretching.
         bool keywordWidth = style.IsSizingKeyword(BoxStyles.Width);
-        if (!replaced && style.Ratio() is { } ratio)
+        (float least, float most) = (0, float.PositiveInfinity);
+        if (!replaced && style.Ratio() is not null)
         {
             if (width is null && (height ?? (left is null || right is null || keywordWidth ? stretched : null)) is { } known)
-                width = RatioWidth(box, ratio, known, cbHeight, bpWidth, bpHeight, context);
+                width = BlockLayout.RatioWidth(box, known, cbHeight, bpWidth, bpHeight, context);
             else
+            {
                 stretched = null;
+                if (width is null)
+                    (least, most) = BlockLayout.RatioLimits(box, cbHeight, bpWidth, bpHeight);
+            }
         }
 
         // Horizontally (§10.3.7): no inset given starts the box at its static position.
@@ -239,7 +245,9 @@ internal static class Positioning
             left = staticX;
         float room = cbWidth - (left ?? 0) - (right ?? 0) - (marginLeft ?? 0) - (marginRight ?? 0) - bpWidth;
         if (keywordWidth)
-            width ??= BlockLayout.ContentWidth(box, BoxStyles.Width, cbWidth, room, bpWidth, borderBox, context);
+            width ??= BlockLayout.ContentWidth(box, BoxStyles.Width, cbWidth, room, bpWidth, borderBox, context) is { } keyword
+                ? Math.Max(least, Math.Min(keyword, most))
+                : null;
         float usedWidth;
         bool fills = false;
         if (width is null)
@@ -252,7 +260,8 @@ internal static class Positioning
                 (float min, float max) = BlockLayout.ContentIntrinsic(box, context);
                 auto = Math.Min(Math.Max(min, room), max);
             }
-            usedWidth = BlockLayout.ClampWidth(box, auto, cbWidth, room, bpWidth, borderBox, context);
+            float limited = Math.Max(least, Math.Min(auto, most));
+            usedWidth = BlockLayout.ClampWidth(box, limited, cbWidth, room, bpWidth, borderBox, context);
             fills = usedWidth == auto;
         }
         else
@@ -310,28 +319,6 @@ internal static class Positioning
         );
         box.X = rect.X + left.Value + marginLeft.Value - flowX;
         box.Y = rect.Y + top.Value + marginTop.Value - flowY;
-    }
-
-    // The content width an aspect ratio gives a content height, at least the min-content width under an auto minimum
-    // (CSS Sizing 4 §5.1).
-    private static float RatioWidth(
-        LayoutBox box,
-        double ratio,
-        float height,
-        float cbHeight,
-        float bpWidth,
-        float bpHeight,
-        LayoutContext context
-    )
-    {
-        ComputedStyle style = box.Style;
-        bool borderBox = style.IsBorderBox();
-        height = Math.Min(height, ContentSize(style, BoxStyles.MaxHeight, cbHeight, borderBox, bpHeight) ?? height);
-        height = Math.Max(height, ContentSize(style, BoxStyles.MinHeight, cbHeight, borderBox, bpHeight) ?? 0);
-        float width = Math.Max(0, BoxStyles.Snap(borderBox ? (height + bpHeight) * ratio - bpWidth : height * ratio));
-        return style.IsAuto(BoxStyles.MinWidth) && !box.IsScrollContainer
-            ? Math.Max(width, BlockLayout.ContentIntrinsic(box, context).Min)
-            : width;
     }
 
     private static float? ContentSize(ComputedStyle style, CssProperty property, float basis, bool borderBox, float bp) =>

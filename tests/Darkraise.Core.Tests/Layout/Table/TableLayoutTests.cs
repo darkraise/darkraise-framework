@@ -97,6 +97,92 @@ public sealed class TableLayoutTests
         Assert.Equal((LayoutIssueKind.TableSpans, 1), (issue.Kind, issue.Count));
     }
 
+    // Chrome's column widths under col and colgroup: they span, a col without a width takes its group's, a group that holds
+    // no col is one itself, and a column with a width counts without a cell.
+    [Theory]
+    [InlineData("", "<col style='width:100px'><col width=50>", 100, 50, 16)]
+    [InlineData("width:400px", "<col style='width:100px'><col style='width:30%'>", 100, 120, 180)]
+    [InlineData("", "<col span=2 style='width:60px'><col style='min-width:80px'>", 60, 60, 80)]
+    [InlineData("", "<colgroup span=2 style='width:60px'></colgroup><col width=30>", 60, 60, 30)]
+    [InlineData("", "<colgroup width=70><col><col style='width:20px'></colgroup>", 70, 20, 16)]
+    [InlineData("", "<colgroup span=2 style='width:60px'><col></colgroup>", 60, 16, 16)]
+    [InlineData("width:200px", "<col span=4 style='width:50px'>", 50, 50, 50)]
+    [InlineData("width:300px", "<col style='width:20%'><col style='width:30%'><col style='width:50px'>", 60, 90, 150)]
+    public void Columns_take_the_widths_of_col_and_colgroup(string table, string columns, float first, float second, float third)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<style>td {{ padding: 0 }}</style><table style='border-spacing:0;{table}'>{columns}<tr><td id=a>a<td id=b>b<td id=c>c</table>"
+        );
+        float Width(string id) => layout.BorderBox(document.GetElementById(id)!)!.Value.Width;
+        Assert.Equal((first, second, third), (Width("a"), Width("b"), Width("c")));
+    }
+
+    // A column no cell starts in is kept for its width alone, and what spanning columns keep counts as the page's content.
+    [Fact]
+    public void Spanning_columns_are_kept_for_their_widths_within_the_pages_content()
+    {
+        const string bare = "<table><col span=1000><tr><td></table>";
+        const string wide = "<table style='width:9px'><col span=1000 style='width:1px'><tr><td></table>";
+        (_, DocumentLayout layout) = WebUnitLayout.Load(bare + wide);
+        LayoutBox[] tables =
+        [
+            .. Boxes(layout.Root!).Where(box => box.Table is not null).OrderBy(table => table.Table!.Columns.Length),
+        ];
+        Assert.Equal([1, 1000], tables.Select(table => table.Table!.Columns.Length));
+
+        // The style of a table of a width serves as a column's.
+        var column = new LayoutBox(BoxKind.Block, tables[1].Style, null) { Part = TablePart.Column };
+        LayoutBox[] columns = [.. Enumerable.Repeat(column, LayoutLimits.MaxTableColumns + 1)];
+        long spanned = 0;
+        var budget = new LayoutBudget(meter: null, part: 100);
+        TableGrid grid = TableLayout.Build(tables[0], (_, _) => { }, ref spanned, budget, [.. columns]);
+        Assert.Equal(LayoutLimits.MaxTableColumns, grid.ColumnWidths.Count);
+        while (!budget.IsContentCut)
+            grid = TableLayout.Build(tables[0], (_, _) => { }, ref spanned, budget, [.. columns]);
+        Assert.InRange(grid.ColumnWidths.Count, 0, LayoutLimits.MaxTableColumns - 1);
+    }
+
+    // Chrome's widths of two columns in a 300 px table: what is left goes to a fixed column before a percentage one, and
+    // percentages end at 100.
+    [Theory]
+    [InlineData("100px", "30%", 210, 90)]
+    [InlineData("60%", "60%", 180, 120)]
+    public void Fixed_and_percentage_columns_share_a_table(string first, string second, float a, float b)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<style>td {{ padding: 0 }}</style><table style='border-spacing:0;width:300px'><td id=a style='width:{first}'>a<td id=b style='width:{second}'>b</table>"
+        );
+        float Width(string id) => layout.BorderBox(document.GetElementById(id)!)!.Value.Width;
+        Assert.Equal((a, b), (Width("a"), Width("b")));
+    }
+
+    // Shrink-to-fit around a table of a percentage width is as wide as its columns' percentages ask: 64 px are 30%.
+    [Theory]
+    [InlineData("")]
+    [InlineData("width:100%")]
+    public void A_percentage_column_widens_what_shrinks_around_its_table(string width)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<style>td {{ padding: 0 }}</style><div id=x style='display:inline-block'><table style='border-spacing:0;{width}'><td style='width:30%'>word<td>two words</table></div>"
+        );
+        Assert.Equal(213.33f, layout.BorderBox(document.GetElementById("x")!)!.Value.Width, 0.05f);
+    }
+
+    // A collapsed table's border box is as wide as its container under each layout that sizes it.
+    [Theory]
+    [InlineData("display:flex", "")]
+    [InlineData("display:flex;flex-direction:column", "")]
+    [InlineData("display:grid", "")]
+    [InlineData("position:relative", "position:absolute")]
+    public void A_collapsed_table_of_full_width_fills_its_container(string container, string table)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='width:300px;{container}'><table id=t style='width:100%;border:6px solid;border-collapse:collapse;{table}'><td>a</table></div>"
+        );
+        LayoutRect rect = layout.BorderBox(document.GetElementById("t")!)!.Value;
+        Assert.Equal((300f, 30f), (rect.Width, rect.Height));
+    }
+
     private static IEnumerable<LayoutBox> Boxes(LayoutBox root)
     {
         var pending = new Stack<LayoutBox>([root]);

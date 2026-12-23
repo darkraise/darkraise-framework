@@ -56,6 +56,9 @@ internal sealed class TableGrid
 
     internal List<TableCell> Cells { get; } = [];
 
+    // The widths the document's columns and column groups give to the grid's first columns.
+    internal List<TableLayout.Contribution> ColumnWidths { get; } = [];
+
     internal int ColumnCount { get; set; }
 
     internal bool Collapse { get; init; }
@@ -82,7 +85,8 @@ internal static class TableLayout
         LayoutBox table,
         Action<LayoutIssueKind, string> report,
         ref long spanArea,
-        LayoutBudget? budget = null
+        LayoutBudget? budget = null,
+        List<LayoutBox>? columns = null
     )
     {
         budget ??= new LayoutBudget(meter: null);
@@ -118,6 +122,10 @@ internal static class TableLayout
         grid.Sections.AddRange(bodies);
         if (foot is not null)
             grid.Sections.Add(foot);
+
+        foreach (LayoutBox column in columns ?? [])
+            AddColumn(grid, column, null, budget);
+        grid.ColumnCount = grid.ColumnWidths.Count;
 
         // Slots (HTML's table model): a cell takes the first column of its row no earlier cell's row span holds. A
         // column holds until the section row its last span ends before, so a row costs its own cells alone.
@@ -177,18 +185,63 @@ internal static class TableLayout
         return grid;
     }
 
-    // A column no cell starts in joins the one before it, with no width and no spacing of its own (CSS Tables 3's track
-    // merging, as Chrome does it), which leaves at most a column for each cell.
+    // A column's box gives its widths to each column it spans, a column group's to the columns it spans when it holds none,
+    // and its width to those it holds that have none.
+    private static void AddColumn(TableGrid grid, LayoutBox box, Contribution? group, LayoutBudget budget)
+    {
+        Contribution widths = ColumnWidths(box, group);
+        if (box.Children.Count > 0)
+        {
+            foreach (LayoutBox column in box.Children)
+                AddColumn(grid, column, widths, budget);
+            return;
+        }
+        int span = Math.Min(
+            Math.Max(1, Span(box, "span", LayoutLimits.MaxColumnSpan)),
+            LayoutLimits.MaxTableColumns - grid.ColumnWidths.Count
+        );
+        budget.Step(1 + span);
+        // A few bytes can span a thousand columns, each kept where it has a width.
+        if (!budget.TakeContent((long)span * LayoutLimits.BytesPerColumn))
+            return;
+        for (int i = 0; i < span; i++)
+            grid.ColumnWidths.Add(widths);
+    }
+
+    private static Contribution ColumnWidths(LayoutBox box, Contribution? group)
+    {
+        ComputedStyle style = box.Style;
+        float? Fixed(CssProperty property) =>
+            style.Get(property) is CssNumeric { HasPercent: false } numeric
+                ? Math.Max(0, BoxStyles.Snap(numeric.Resolve(style.Lengths, 0)))
+                : null;
+        float min = Fixed(BoxStyles.MinWidth) ?? 0;
+        float? width = Fixed(BoxStyles.Width);
+        if (width is null && group is { Constrained: true } given)
+            width = given.Max;
+        return new Contribution(min, Math.Max(min, width ?? 0), Percent(style), width is not null);
+    }
+
+    // A column no cell starts in and no width is given to joins the one before it, with no width and no spacing of its own
+    // (CSS Tables 3's track merging, as Chrome does it), which leaves at most a column for each cell and each given width.
     private static void MergeColumns(TableGrid grid)
     {
         int[] merged = new int[grid.ColumnCount];
         foreach (TableCell cell in grid.Cells)
             merged[cell.Column] = 1;
+        for (int c = 0; c < grid.ColumnWidths.Count; c++)
+            if (grid.ColumnWidths[c] is { Constrained: true, Max: > 0 } or { Percent: > 0 })
+                merged[c] = 1;
         int count = 0;
         for (int c = 0; c < merged.Length; c++)
             merged[c] = (count += merged[c]) - 1;
         if (count == merged.Length)
             return;
+        int kept = 0;
+        for (int c = 0; c < grid.ColumnWidths.Count; c++)
+            if (merged[c] == kept)
+                grid.ColumnWidths[kept++] = grid.ColumnWidths[c];
+        grid.ColumnWidths.RemoveRange(kept, grid.ColumnWidths.Count - kept);
         foreach (TableCell cell in grid.Cells)
         {
             int last = merged[cell.Column + cell.ColumnSpan - 1];
@@ -203,11 +256,14 @@ internal static class TableLayout
             ? (BoxStyles.Snap(x.Resolve(style.Lengths, 0)), BoxStyles.Snap(y.Resolve(style.Lengths, 0)))
             : (0, 0);
 
-    // A td's or th's colspan or rowspan (HTML §4.9.11): a non-negative integer, 1 when missing or invalid; colspan 0
-    // is 1, rowspan 0 spans the rest of the row group.
-    private static int Span(LayoutBox cell, string name, int max)
+    // A td's or th's colspan or rowspan (HTML §4.9.11), or a col's or colgroup's span: a non-negative integer, 1 when missing
+    // or invalid; colspan 0 is 1, rowspan 0 spans the rest of the row group.
+    private static int Span(LayoutBox box, string name, int max)
     {
-        if (cell.Element is not { LocalName: "td" or "th" } element || element.GetAttributeValue(name) is not { } text)
+        if (
+            box.Element is not { LocalName: "td" or "th" or "col" or "colgroup" } element
+            || element.GetAttributeValue(name) is not { } text
+        )
             return 1;
         ReadOnlySpan<char> digits = text.AsSpan().TrimStart(" \t\n\f\r");
         int end = digits.IndexOfAnyExceptInRange('0', '9');
@@ -236,7 +292,7 @@ internal static class TableLayout
 
     // Intrinsic widths.
 
-    private readonly record struct Contribution(float Min, float Max, float? Percent, bool Constrained);
+    internal readonly record struct Contribution(float Min, float Max, float? Percent, bool Constrained);
 
     // A table's min-content and max-content content-box widths: its columns' and its spacing (and its captions').
     internal static (float Min, float Max) Intrinsic(LayoutBox table, LayoutContext context)
@@ -251,8 +307,8 @@ internal static class TableLayout
             min += column.Min;
             max += column.Max;
         }
-        // An auto-width table is as wide as its percentage columns need to be their percentages.
-        if (table.Style.IsAuto(BoxStyles.Width))
+        // A table of no fixed width is as wide as its percentage columns need to be their percentages.
+        if (table.Style.LengthOrNull(BoxStyles.Width, null) is null)
         {
             float percents = 0;
             float widest = 0;
@@ -305,11 +361,14 @@ internal static class TableLayout
     private static TableColumn[] Columns(LayoutBox table, LayoutContext context)
     {
         TableGrid grid = table.Table!;
+        context.Step(grid.ColumnCount / 8);
         if (grid.ColumnsPass == context.Pass)
             return grid.Columns;
         var columns = new TableColumn[grid.ColumnCount];
         for (int i = 0; i < columns.Length; i++)
             columns[i] = new TableColumn();
+        for (int i = 0; i < grid.ColumnWidths.Count; i++)
+            Encompass(columns[i], grid.ColumnWidths[i]);
         List<(TableCell Cell, Contribution Contribution)>? spanning = null;
         foreach (TableCell cell in grid.Cells)
         {
@@ -327,6 +386,12 @@ internal static class TableLayout
                 context.Step(8 * cell.ColumnSpan);
                 DistributeSpanning(columns, cell, contribution, grid.SpacingX);
             }
+        }
+        float percents = 0;
+        foreach (TableColumn column in columns)
+        {
+            if (column.Percent is { } percent)
+                percents += (column.Percent = Math.Min(percent, 100 - percents)).Value;
         }
         grid.Columns = columns;
         grid.ColumnsPass = context.Pass;
@@ -351,9 +416,7 @@ internal static class TableLayout
                     ? Math.Max(v, bp)
                     : v + bp
                 : null;
-        float? percent = style.Get(BoxStyles.Width) is CssNumericLiteral { Unit: CssUnit.Percent, Value: var p }
-            ? (float)Math.Clamp(p, 0, 100)
-            : null;
+        float? percent = Percent(style);
         float? width = Fixed(BoxStyles.Width);
         min = Math.Max(min, Fixed(BoxStyles.MinWidth) ?? 0);
         max = width is { } w ? Math.Max(min, w) : Math.Max(min, max);
@@ -361,6 +424,11 @@ internal static class TableLayout
             max = Math.Max(min, Math.Min(max, maxWidth));
         return new Contribution(min, max, percent, width is not null);
     }
+
+    private static float? Percent(ComputedStyle style) =>
+        style.Get(BoxStyles.Width) is CssNumericLiteral { Unit: CssUnit.Percent, Value: var percent }
+            ? (float)Math.Clamp(percent, 0, 100)
+            : null;
 
     // A column takes the widest of its cells' contributions; a constrained column's max-content width comes from its
     // constrained cells alone.
@@ -418,10 +486,10 @@ internal static class TableLayout
                     if (columns[i].Percent is null)
                         columns[i].Percent = othersMax > 0 ? surplus * columns[i].Max / othersMax : surplus / others;
         }
-        Distribute(columns, start, end, Math.Max(0, contribution.Min - between), constrainedTarget: true);
+        Distribute(columns, start, end, Math.Max(0, contribution.Min - between));
         for (int i = start; i < end; i++)
             columns[i].Min = Math.Max(columns[i].Min, columns[i].Width);
-        Distribute(columns, start, end, Math.Max(0, contribution.Max - between), constrainedTarget: true);
+        Distribute(columns, start, end, Math.Max(0, contribution.Max - between));
         for (int i = start; i < end; i++)
             columns[i].Max = Math.Max(Math.Max(columns[i].Min, columns[i].Max), columns[i].Width);
     }
@@ -443,7 +511,7 @@ internal static class TableLayout
     // says which columns grow from the previous guess, each in proportion to its own growth; past the max-content guess
     // the auto columns grow in proportion to their max-content widths, else the fixed ones, else the percentage ones.
     // Each column's share is truncated to layout units, and what rounding leaves goes to the last growing column.
-    private static void Distribute(TableColumn[] columns, int start, int end, float target, bool constrainedTarget)
+    private static void Distribute(TableColumn[] columns, int start, int end, float target)
     {
         int percentCount = 0;
         int fixedCount = 0;
@@ -584,7 +652,7 @@ internal static class TableLayout
                 // 0: auto columns grow, 1: fixed ones, 2: percentage ones.
                 int growing =
                     autoCount > 0 ? 0
-                    : fixedCount > 0 && (constrainedTarget || percentCount == 0) ? 1
+                    : fixedCount > 0 ? 1
                     : 2;
                 for (int i = start; i < end; i++)
                 {
@@ -673,7 +741,7 @@ internal static class TableLayout
         float sy = grid.SpacingY;
         int count = columns.Length;
         float assignable = Math.Max(0, contentWidth - (count > 0 ? (count + 1) * sx : 0));
-        Distribute(columns, 0, count, assignable, constrainedTarget: false);
+        Distribute(columns, 0, count, assignable);
         var left = new float[count + 1];
         left[0] = table.ContentLeft + sx;
         for (int c = 0; c < count; c++)
@@ -763,7 +831,8 @@ internal static class TableLayout
         LayoutBox box = cell.Box;
         float bp = BorderOf(box).Horizontal + PaddingOf(box, width).Horizontal;
         BlockLayout.Layout(box, width, null, context, formattingRoot: true, contentWidth: Math.Max(0, width - bp));
-        cell.Baseline = Align(box) == "baseline" ? BlockLayout.FirstBaseline(box) ?? box.ContentTop + box.ContentExtent : null;
+        cell.Baseline =
+            Align(box) == "baseline" ? BlockLayout.FirstBaseline(box, context) ?? box.ContentTop + box.ContentExtent : null;
     }
 
     // Row heights: a row's specified height, its cells' heights, and its baseline-aligned cells' ascent and descent

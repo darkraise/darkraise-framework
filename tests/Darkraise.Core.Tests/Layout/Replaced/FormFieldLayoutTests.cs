@@ -136,4 +136,54 @@ public sealed class FormFieldLayoutTests
         LayoutRect box = layout.BorderBox(document.GetElementById("f")!)!.Value;
         Assert.Equal((9f, 7f), (box.Width, box.Height));
     }
+
+    // Chrome's top of a field aligned by its baseline with 40 px text on 50 px lines: a text area's is its first line's, a
+    // list box's its first row's, and a range has none.
+    [Theory]
+    [InlineData("<input id=f>", 23)]
+    [InlineData("<textarea id=f></textarea>", 23)]
+    [InlineData("<select id=f><option>a</select>", 24)]
+    [InlineData("<select id=f size=3><option>a</select>", 25)]
+    [InlineData("<div id=f><input></div>", 23)]
+    [InlineData("<input id=f type=range>", 21)]
+    public void A_field_in_a_flex_or_grid_line_aligns_by_its_text(string field, float top)
+    {
+        foreach (string display in new[] { "flex", "grid;grid-auto-flow:column;justify-content:start" })
+        {
+            string html =
+                $"<div style='display:{display};align-items:baseline'><b id=t style='font-size:40px;line-height:50px'>y</b>{field}</div>";
+            Assert.Equal(top, Box(html, "f").Y, 0.05f);
+            Assert.Equal(0, Box(html, "t").Y);
+        }
+    }
+
+    // A sizing keyword is a field's own width, as a limit too.
+    [Theory]
+    [InlineData("<input id=f style='width:100px;min-width:max-content'>", 275)]
+    [InlineData("<input id=f style='width:100%;max-width:fit-content'>", 275)]
+    [InlineData("<div style='display:flex'><input id=f style='width:max-content'></div>", 275)]
+    [InlineData("<select id=f style='width:20px;min-width:min-content'><option>abc</select>", 62)]
+    public void A_width_keyword_is_a_fields_own_width(string html, float width) =>
+        Assert.Equal(width, Box($"<div style='width:300px'>{html}</div>", "f").Width, 0.05f);
+
+    // What scrolls has no content minimum in a grid; a one-line field keeps its width.
+    [Theory]
+    [InlineData("width:120px;grid-template-columns:1fr", "<textarea id=f></textarea>", 120, 34)]
+    [InlineData("width:120px;grid-template-columns:auto", "<textarea id=f></textarea>", 120, 34)]
+    [InlineData("width:120px", "<select id=f size=3><option>a long option here</select>", 120, 53)]
+    [InlineData("width:120px", "<input id=f>", 275, 20)]
+    [InlineData("width:400px;height:30px;grid-template-rows:1fr", "<textarea id=f rows=5></textarea>", 400, 30)]
+    public void A_scrolling_field_shrinks_in_a_grid(string grid, string field, float width, float height)
+    {
+        LayoutRect box = Box($"<div style='display:grid;{grid}'>{field}</div>", "f");
+        Assert.Equal(width, box.Width, 0.05f);
+        Assert.Equal(height, box.Height, 0.05f);
+    }
+
+    [Theory]
+    [InlineData("auto", 288)]
+    [InlineData("hidden", 273)]
+    [InlineData("clip", 273)]
+    public void A_text_area_keeps_room_for_a_scrollbar_it_can_show(string overflow, float width) =>
+        Assert.Equal(width, Box($"<textarea id=f style='overflow:{overflow}'></textarea>", "f").Width, 0.05f);
 }

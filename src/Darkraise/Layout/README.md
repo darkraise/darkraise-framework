@@ -33,8 +33,9 @@ Internal: `BoxTreeBuilder` makes the box tree (anonymous blocks around inline co
 contents` and `none`, `::before` and `::after` with string content, a block inside an inline kept on a line of its
 own, its margins collapsing as a block-level child's do); `BlockLayout` lays out widths, heights, `aspect-ratio` and
 collapsing margins, and its `ContentWidth` resolves `min-content`, `max-content` and `fit-content` widths for flex
-items, grid items and positioned boxes too (as a height they are the content height; on `min-height`, `max-height` and
-replaced boxes they do nothing); `InlineContent` processes white space, `text-transform`, letter and word spacing and
+items, grid items and positioned boxes too (as a height they are the content height; on `min-height` and `max-height`
+they do nothing; a replaced element or field takes its own width for each). An `aspect-ratio` gives an auto width from a
+definite height, down to the min-content width, and turns min and max heights into limits of the width; `InlineContent` processes white space, `text-transform`, letter and word spacing and
 break opportunities; `InlineLayout` breaks lines, places inline boxes, inline blocks and text, aligns them
 (`vertical-align`, `text-align`, `text-indent`) and marks `text-overflow` and `-webkit-line-clamp` ellipses;
 `DocumentLayout` answers each element's border box and line count. Rules taken from Chrome: ascent and descent round
@@ -49,15 +50,16 @@ table: an image's natural size comes from the host (`DocumentLayout.Run`'s image
 orientations 5-8; none known is an empty box), an outer `svg` has its `viewBox` ratio only and fills its line when no
 size is set (300x150 without either), `video`, `iframe`, `embed` and `object` are 300x150, and a `canvas` shows its
 fallback content while scripts do not run. Fields take Chrome 150's sizes from their font: a text field is `size`
-average characters wide (rounded up) and one line high, a text area `cols` characters and a 15 px scrollbar wide and
-`rows` lines high, a select its widest option and 20 px, a list box its widest row and one row of at least 1.2em per
+average characters wide (rounded up) and one line high, a text area `cols` characters and a 15 px scrollbar (unless
+`overflow-y` hides it) wide and `rows` lines high, a select its widest option and 20 px, a list box its widest row and one row of at least 1.2em per
 line; checkboxes and radios are 13x13 and ranges 129x16; the user agent sheet sizes colour inputs, progress bars and
 meters. `TypedFields` sizes the inputs Chrome builds from parts: a number field with `min` and `max` by the longest of
 them and its `step`, a date or time field by its fields and indicator (`DateFieldValue` parses their values), a file
 input by its button and label, which `DisplayListBuilder` paints. A checkbox or radio button with `appearance: none`
 is an ordinary box, and such a select has no arrow. A percentage width leaves a replaced element or field no
 min-content width, and a percentage `max-width` a replaced element, so a fluid image never widens its track or item;
-checkboxes, radios and ranges sit on their bottom border edge and text fields and selects on their text's baseline.
+checkboxes, radios and ranges sit on their bottom border edge and text fields and selects on their text's baseline,
+which a flex or grid line aligns too (a text area's and a list box's first line there, their bottom edge in a line of text).
 Button inputs are inline blocks around their label; a button centres its content in its height, and as a block is as
 wide as its content. `ListMarkers` numbers list items (`ol` `start` and `reversed`, `li` `value`), formats `disc
 circle square decimal decimal-leading-zero lower-alpha upper-alpha lower-roman upper-roman none`, strings and
@@ -66,7 +68,8 @@ item's line and an outside one before its first line, where an item with no line
 the flow: relative offsets, then absolutely positioned and fixed boxes in their containing blocks (the padding box of
 the nearest positioned or transformed ancestor; for fixed boxes the nearest transformed one or the viewport) from the
 static position the flow noted; a box that was inline-level keeps its place on its line and a block-level one starts
-the next line, as in Chrome. Content nested deeper than `LayoutLimits.MaxTreeDepth` (256 elements, the root included,
+its line when nothing is before it there, else the next one, as in Chrome. A field stretches between its insets as an
+ordinary box does; other replaced elements keep their size. Content nested deeper than `LayoutLimits.MaxTreeDepth` (256 elements, the root included,
 the parser's own cap) gets no box and is reported in `DocumentLayout.Issues`; each level of layout's recursion keeps a
 small frame, so a tree at the limit lays out on a 512 KiB stack in Debug.
 
@@ -116,7 +119,7 @@ which painting follows too. `FlexLayout` takes the flex base size from `flex-bas
 content for `content` or a percentage of an indefinite size), clamps it by the min and max sizes with the automatic
 minimum size (§4.5: the min-content width on a row, the content height on a column, the specified size when smaller; a
 replaced item's natural size; none for scroll containers, text areas, list boxes, bars and fields with a percentage
-width), gathers lines (`flex-wrap`, `wrap-reverse`), grows and shrinks the items with §9.7's freezing loop, and lays
+width; an `aspect-ratio` makes the content size of the cross size the item has or is stretched to), gathers lines (`flex-wrap`, `wrap-reverse`), grows and shrinks the items with §9.7's freezing loop, and lays
 each item out as a formatting context root at its used size. Lines take their items' largest cross size or, with
 `align-items: baseline` on a row, their largest ascent and descent; a single-line container's line takes the
 container's definite cross size. `align-content`, `justify-content` (`safe` and `unsafe`, `left` and `right`, `start`
@@ -146,7 +149,7 @@ after it take `grid-auto-columns` and `-rows` in turn. Placement resolves number
 (§8.3), then auto-places the rest (§8.5, `grid-auto-flow` row or column, sparse or `dense`). The track sizing
 algorithm (§12) runs on the columns at the content width and then on the rows, each item laid out at its area's width
 for its height: fixed, `auto`, `min-content`, `max-content`, `fit-content()` and `minmax()` tracks take their items'
-contributions (the automatic minimum for `auto` minimums), spanning items distribute what they need over their tracks
+contributions (the automatic minimum for `auto` minimums, none for text areas and list boxes), spanning items distribute what they need over their tracks
 in order of span, free space grows the tracks to their limits, `fr` tracks share what is left (a flexible track larger
 than its share becomes inflexible), and auto tracks stretch under `normal` content alignment. An auto height sizes the
 rows in an indefinite height, and again in the min or max height when that clamps it, so a `1fr` row or auto rows fill
@@ -167,7 +170,8 @@ Tables follow CSS Tables 3 as Chrome's TablesNG does. The box tree gives each ta
 wraps stray content in anonymous row groups, rows and cells; `TableLayout` builds the grid with the tree: HTML's slot
 model places each cell at the first free column of its row, `colspan` and `rowspan` capped as HTML caps them, `rowspan=0`
 running to the end of its row group, the header group first and the footer group last; a column no cell starts in joins
-the one before it. Columns take their cells'
+the one before it unless a `col` or `colgroup` gives it a width. Columns take the `width` and `min-width` of `col` and
+`colgroup` (`span` included; a `col` without a width takes its group's) and their cells'
 min-content and max-content widths (spanning cells distributed in order of span), the table's width comes from them
 and from its own `width`, and the free width is shared as TablesNG shares it. Rows take their cells' heights and the
 baselines of their baseline-aligned cells; a cell spanning rows grows them in proportion to their heights. Cells align
@@ -175,13 +179,15 @@ by `vertical-align`. Captions sit above or below the grid by `caption-side`. In 
 border that wins among the cells, rows, row groups and the table meeting there (§17.6.2.1), and cells and the table
 lay out with half of it. Painting draws the table's background and border on its grid, then the row groups, rows and
 cells in that order, and a collapsed side in the winning border's style. Not done: `table-layout: fixed` (laid out as
-auto), boxes for `col` and `colgroup`, and an anonymous table around stray table parts. `LayoutLimits` caps a table at
+auto), boxes, backgrounds and borders of `col` and `colgroup`, and an anonymous table around stray table parts. `LayoutLimits` caps a table at
 10,000 columns (`TableColumns`) and a document's spanning cells at 2^24 slots together (`TableSpans`), past which cells
 span one slot, so overlapping spans stay linear.
 
 A fieldset's first in-flow `legend` sits shrink-to-fit in its block-start border: the border is centred on a taller
 legend, whose excess height goes into the padding and comes out of any height the fieldset is given (its own, a
-stretched or a flexed one), and a taller border centres the legend; Chrome drops the legend's top margin. A closed
+stretched or a flexed one), and a taller border centres the legend; Chrome drops the legend's top margin, and auto side
+margins move it along the border. A flex or grid fieldset's legend is none of its items, and a fieldset keeps its
+content's margins inside it. A closed
 `details` element shows its first `summary`; the rest is laid out after it in an anonymous formatting context of no
 height, which keeps its boxes (`getBoundingClientRect()` finds them in Chrome too) but is neither painted nor hit.
 

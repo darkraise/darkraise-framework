@@ -48,7 +48,7 @@ internal readonly record struct ImageSize(float Width, float Height);
 /// </summary>
 internal static class ReplacedLayout
 {
-    // Chrome's overlay-free scrollbar, which a text area reserves in its width.
+    // Chrome's overlay-free scrollbar, which a text area that can show one reserves in its width.
     private const float ScrollbarWidth = 15;
 
     // Chrome's drop-down arrow area, and the padding at an option's sides in a list box.
@@ -167,7 +167,8 @@ internal static class ReplacedLayout
                 return (WholePixels(SizeAttribute(element, "size", 20) * charWidth), font.LineHeight, null);
             case ReplacedKind.TextArea:
                 float columns = WholePixels(SizeAttribute(element, "cols", 20) * charWidth);
-                return (columns + ScrollbarWidth, SizeAttribute(element, "rows", 2) * font.LineHeight, null);
+                float scrollbar = box.Style.Keyword(BoxStyles.OverflowY) is "hidden" or "clip" ? 0 : ScrollbarWidth;
+                return (columns + scrollbar, SizeAttribute(element, "rows", 2) * font.LineHeight, null);
             case ReplacedKind.Select:
                 float widest = WholePixels(WidestOption(element, font, context, isList: false) ?? 0);
                 return DrawsArrow(box)
@@ -208,6 +209,9 @@ internal static class ReplacedLayout
             ? box.Replaced is not (ReplacedKind.CheckBox or ReplacedKind.Radio)
             : IsMedia(box.Replaced) && box.Style.HasPercent(BoxStyles.MaxWidth);
 
+    // The fields that scroll their content, whose automatic minimum size in a grid is zero as any scroll container's is.
+    internal static bool Scrolls(ReplacedKind kind) => kind is ReplacedKind.TextArea or ReplacedKind.ListBox;
+
     // Whether a flex item's automatic minimum size is zero, as Chrome has it: a text area, a list box, a bar, audio
     // controls and an svg, which have no content size of their own there, and a field with a percentage width.
     internal static bool HasNoAutomaticMinimum(LayoutBox box) =>
@@ -241,6 +245,29 @@ internal static class ReplacedLayout
             default:
                 return null;
         }
+    }
+
+    // The first or last baseline a field has as a block or an item: its text's, which a text area and a list box have at
+    // their first row alone; null without one.
+    internal static float? BlockBaseline(LayoutBox box, bool first, LayoutContext context)
+    {
+        FontInfo Font() => context.FontOf(box.Style);
+        return box.Replaced switch
+        {
+            ReplacedKind.CheckBox or ReplacedKind.Radio or ReplacedKind.Range => null,
+            ReplacedKind.TextArea when first => box.ContentTop + ListMarkers.Above(Font()),
+            ReplacedKind.ListBox when first && HasRow(box.Element!) => box.ContentTop + Font().Ascent,
+            _ => Baseline(box, context),
+        };
+    }
+
+    // Whether a select's list has a row to show.
+    private static bool HasRow(HtmlElement select)
+    {
+        for (HtmlElement? child = select.FirstElementChild; child is not null; child = child.NextElementSibling)
+            if (child.LocalName is "option" or "optgroup")
+                return true;
+        return false;
     }
 
     // The used content width and height (CSS 2.1 §10.3.2 and §10.6.2, with §10.4's table when a ratio ties them).

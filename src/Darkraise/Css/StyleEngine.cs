@@ -749,7 +749,7 @@ public sealed class StyleEngine : IDisposable
     {
         string name = element.LocalName;
         bool replaced = name is "img" or "video" or "canvas" or "svg" || (name == "input" && IsImageInput(element));
-        if (!replaced && name is not ("table" or "td" or "th" or "col" or "tr"))
+        if (!replaced && name is not ("table" or "td" or "th" or "col" or "colgroup" or "tr"))
             return "";
         string? width = Dimension(ReadAttribute(element, "width"), allowZero: replaced);
         string? height =

@@ -562,7 +562,7 @@ internal static class InlineLayout
             float lineStart = x;
             var texts = new List<(int Item, int Start, int End, float X, float Width, int Entry)>();
             var objects = new List<(int Entry, int Char, float X)>();
-            var outOfFlow = new List<(LayoutBox Box, float X)>();
+            var outOfFlow = new List<(LayoutBox Box, float X, bool AtStart)>();
             LayoutBox? blockInInline = null;
             int textItem = -1;
             int textStart = 0;
@@ -583,7 +583,7 @@ internal static class InlineLayout
                 int current = _openEntries.Count > 0 ? _openEntries[^1] : 0;
                 if (item.Kind == InlineItemKind.OutOfFlow)
                 {
-                    outOfFlow.Add((item.Box, x));
+                    outOfFlow.Add((item.Box, x, AtStart: textItem < 0 && texts.Count == 0 && objects.Count == 0));
                     continue;
                 }
                 if (c < 0)
@@ -759,14 +759,14 @@ internal static class InlineLayout
         }
 
         // An out-of-flow box that was inline-level stays where it is on the line; a block-level one goes to the start of
-        // the next line, as Chrome places them.
-        private void SetStaticPositions(List<(LayoutBox Box, float X)> boxes, float lineTop, float lineHeight)
+        // the line when it is the first thing there, else of the next line, as Chrome places them.
+        private void SetStaticPositions(List<(LayoutBox Box, float X, bool AtStart)> boxes, float lineTop, float lineHeight)
         {
-            foreach ((LayoutBox box, float x) in boxes)
+            foreach ((LayoutBox box, float x, bool atStart) in boxes)
             {
                 bool inline = box.Style.OriginallyInline;
                 box.StaticX = inline ? container.ContentLeft + x : container.ContentLeft;
-                box.StaticY = inline ? lineTop : lineTop + lineHeight;
+                box.StaticY = inline || atStart ? lineTop : lineTop + lineHeight;
             }
         }
 
