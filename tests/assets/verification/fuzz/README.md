@@ -300,6 +300,13 @@ counts the module's buffers against them.
   for a request with and without a reply, 5 and 6 to stop reading the data and the error output, 7 for a global request, and
   for a new channel where that one is closed. The bits of the selector: 1 a server that confirms each channel by itself, 2 a
   client that reads now and then, 4 a clock that moves, 8 a link that takes packets now and then.
+- `remote-sftp-replies`: two selector bytes, then what an SFTP server sends, message behind message with their lengths.
+  The first byte is the most bytes that arrive at a time, 0 for no limit. When the second is even, the client opens its
+  session: the server's `VERSION` comes first, and behind it the answer about its limits, which has the id 1. When it is
+  odd, ten requests with the ids 1 to 10 are open: `OPEN`, `READ`, `READDIR`, `REALPATH`, `STAT`, `REMOVE`, one for a
+  volume, one for the names of two users and a group, and an `OPEN` and a `READ` that nobody waits for any more. A
+  message has at most 34,000 bytes. Each answer is read as the client reads it, and each name in it goes through the
+  rules for local names of Windows and of Unix.
 - `remote-telnet-stream`: a selector byte, then what a Telnet server sends, at most 64 KiB. The bits of the selector: 1
   a session that begins with its offers, 2 `BINARY` among them, 4 variables that a server may ask for; its four high
   bits are the length of a cut less one. One session reads the bytes in blocks of 4 KiB, a second one reads each block

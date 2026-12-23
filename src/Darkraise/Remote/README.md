@@ -1,13 +1,13 @@
 # Darkraise.Remote
 
-The Remote module is a client for remote hosts over SSH 2: shells, commands, subsystems and tunnels, with host keys,
-logins and proxies. It also opens terminals over Telnet and over a bare TCP connection, which nothing encrypts. It is
-written against .NET alone, without a package or a native import, runs on Windows, Linux and macOS, and can be
-published with NativeAOT.
+The Remote module is a client for remote hosts over SSH 2: shells, commands, files over SFTP, subsystems and tunnels,
+with host keys, logins and proxies. It also opens terminals over Telnet and over a bare TCP connection, which nothing
+encrypts. It is written against .NET alone, without a package or a native import, runs on Windows, Linux and macOS,
+and can be published with NativeAOT.
 
-It is a client and no server. It has no type for SFTP, for port forwards that listen or for `ssh_config` files, and
-none for SCP or FTP. It registers nothing in a container and draws nothing: an application makes the objects below and
-shows what they give it.
+It is a client and no server. It has no type for port forwards that listen or for `ssh_config` files, and none for SCP
+or FTP. It registers nothing in a container and draws nothing: an application makes the objects below and shows what
+they give it.
 
 Every public type carries `[Experimental("DRREMOTE001")]`, so a project that uses the module adds `DRREMOTE001` to its
 `NoWarn`.
@@ -53,6 +53,7 @@ for it.
 | `Darkraise.Remote.Ssh.Agent` | `SshAgentConnector`, `SshAgentClient`, `SshAgentIdentity`, `SshAgentException`, `SshAgentError` |
 | `Darkraise.Remote.Ssh.Transport` | `SshAlgorithms`, `SshKeyExchangeAlgorithm`, `SshCipherAlgorithm`, `SshMacAlgorithm` |
 | `Darkraise.Remote.Ssh.Channels` | `SshChannelException`, `SshChannelOpenFailure` |
+| `Darkraise.Remote.Sftp` | `SftpClient`, `SftpExtensions`; `SftpEntry`, `SftpAttributes`, `SftpFileType`, `SftpOwnerNames`, `SftpVolume`, `SftpPath`; `SftpFileStream`; `SftpTransferOptions`, `SftpTransferResult`, `SftpProgress`; `SftpTreeResult`, `SftpTransferProblem`, `SftpProblemKind`; `SftpException`, `SftpError` |
 | `Darkraise.Remote.Telnet` | `TelnetTerminal`, `TelnetTerminalOptions`, `TelnetMode`, `TelnetCommand`; `TcpTerminal`, `TcpTerminalOptions` |
 
 ## Connecting
@@ -311,6 +312,178 @@ Disposing the stream is the only way to end this side of it, and it ends the oth
 side closes its half and reads on cannot be spoken through it. The same holds for a subsystem. All streams of the module
 are asynchronous only: a synchronous read or write is a `NotSupportedException`.
 
+## SFTP
+
+`SftpClient` works on the files of a host over a connection that is open: it lists, reads, writes, copies and renames
+them, one at a time or a whole tree. It speaks version 3 of the protocol, as nearly every server does, with the
+extensions of OpenSSH. `Extensions` says which of them this server has, and the documentation of a member that needs one
+says what it does without it.
+
+- **A client is a session of its own** and counts where a server limits the sessions of a connection. The server answers
+  one session in order, so a listing beside a transfer waits for all that the transfer has asked for. An application
+  that shows directories while files move opens a second client on the same connection.
+- **A refusal ends the one call.** It is an `SftpException`, whose `Reason` and `Path` say why and what. A server that
+  breaks the protocol ends the client, whose `Completion` then faults, and leaves the connection and what else runs on
+  it.
+- **No call has a time limit,** because a server may work on a request for minutes. A connection that is dead ends by
+  its keep-alive questions, and for a server that is only slow the token is the way out. A cancelled call ends at once,
+  but its request is on the way by then, and the server may carry it out all the same.
+- **A server that begins with other text** than SFTP runs, as a rule, a login script of the user that prints something.
+  `OpenAsync` then throws a `RemoteProtocolException` that shows how that text begins.
+
+### Browsing
+
+```csharp
+await using SftpClient files = await SftpClient.OpenAsync(connection, cancellationToken);
+
+// The path is relative, so it starts in the home directory of the user.
+await foreach (SftpEntry entry in files.EnumerateAsync("projects", cancellationToken))
+{
+    // The name is the server's and can hold anything.
+    ShowRow(RemoteText.Escape(entry.Name), entry.Attributes);
+}
+```
+
+`connection` is an open `SshConnection`, and `ShowRow` a method of the application.
+
+- **A path** is separated by `/`, whatever system the server runs on. One that does not start with `/` starts in the
+  directory that the server gives the user, the home directory as a rule. `~` names a home directory in
+  `GetRealPathAsync` alone. `SftpPath` puts paths together and takes them apart; `Path` goes by the rules of the system
+  that the application runs on.
+- **A name is bytes** to a server. They are read and written as UTF-8, and a byte that is no UTF-8 becomes an unpaired
+  surrogate from U+DC80 to U+DCFF, which is that byte again on the way back. So every name that is listed can be opened,
+  renamed and deleted.
+- **A name is also untrusted text.** It can drive a terminal or hide a part of itself, and on Windows `..\x`, `C:x` and
+  `NUL` lead elsewhere. Escape it before it is shown, and never make a local path of it unchecked. The download of a
+  tree checks each one.
+- **A link** is listed as a link, with attributes of its own. `GetAttributesAsync` gives those of what it leads to,
+  unless `followLinks` is false.
+- **What is not there** is null from `TryGetAttributesAsync` and `TryOpenFileAsync`, and false from the two members that
+  delete. Whoever asks first and opens then pays a round trip, and the file can go in between.
+- **`DeleteDirectoryAsync` deletes an empty directory.** No member deletes one with all that is in it.
+- **`OpenFileAsync` gives a stream** that reads, writes and seeks, asynchronously alone and one call at a time. It works
+  on the file itself. `FileMode.Create` and `FileMode.Truncate` empty it at once, and when the connection ends half way
+  it stays half written. `UploadFileAsync(Stream, …)` replaces a file only once the new one is whole.
+- **Nobody looks at what a path leads to** before `OpenFileAsync` opens it: a named pipe holds up everything that the
+  client does until another program opens its other end. A download looks first, and refuses what is no regular file.
+
+### Transfers
+
+```csharp
+// A call that is cut off keeps what it has, and the next one goes on from there.
+var options = new SftpTransferOptions { Resume = true, PreserveTimes = true };
+var progress = new Progress<SftpProgress>(report => ShowProgress(report.FileBytes, report.FileLength));
+SftpTransferResult result = await files.DownloadFileAsync(
+    "backup.tar",
+    localPath,
+    options,
+    progress,
+    cancellationToken
+);
+```
+
+`files` is the client of Browsing, `localPath` the path that the file is to have, and `ShowProgress` a method of the
+application. The reports come at most ten times a second, from the threads that move the bytes, so an
+`IProgress<SftpProgress>` of the application's own must not block. When the transfer is cut off, the same call goes on
+where it ended, over a new connection as well.
+
+A file that is there already is replaced, also when it is the newer one, unless `Overwrite` is false.
+
+**The target is never half a file.** The bytes go into a new file beside it, `<name>.<16 hex digits>.part`, which takes
+the name of the target once it is whole. Whoever reads the target sees the old content or the new one. A call that fails
+or is cancelled deletes its `.part` file. After an upload whose connection is gone nobody can, and the file stays on the
+server. When only the last step fails, as it does on Windows while a program has the target open, the `.part` file is
+whole and stays, and the message names it.
+
+- The new file has the permissions of the one that it replaces, and where there is none those of the source less the
+  umask. It is never open to more people while it is written. Its owner, its access lists and its other names are those
+  of a new file. On Windows a downloaded file has the access list that its folder gives it.
+- A link at the target is replaced by a download, and followed by an upload and a copy.
+- `InPlace` has an upload write the target itself. That keeps the owner, the access lists and the other names, and it
+  works in a directory that takes no new or no renamed files. But the old content is gone from the first moment on, and
+  an upload that fails leaves the file cut short.
+- With `Overwrite = false` a file that is there ends the call before the first byte, with an `SftpException` whose
+  reason is `FileAlreadyExists`. That is so on either side, and `Path` is then the local path for a file here.
+- `FlushToDisk` forces the content onto the disk before the file takes its name, so that not even a power cut leaves
+  half a file under it. A server needs an extension for that, and `FlushedToDisk` of the result says whether it was
+  done.
+- On Unix an upload does not open a local file whose length is 0, because a named pipe says so too, and opening one
+  could wait for good. The files of `/proc` and `/sys` arrive empty for that reason. The overload that takes a stream
+  uploads what is in them.
+
+**Replacing a file in steps.** A server with `posix-rename@openssh.com` replaces a file in one step. Another one may
+refuse to give a file a name that is taken. Then an upload, a copy and `RenameAsync` with `overwrite` take three steps:
+the old file is renamed to `<name>.<16 hex digits>.old`, the new one takes its place, and the old one is deleted. For a
+moment nothing is at the target. From the first of these steps on the token no longer counts. A call that stops between
+two of them throws a `RemoteException` whose message names the files that are left, with the cause inside. The new
+content is always under one of these names, and so is the old one until it is deleted.
+
+**Resume.** With `Resume` a transfer that is cut off keeps its `.part` file, and the next one goes on from there. The 16
+digits stand for the server, both paths and the length and time of the source, so a call finds what an earlier one of
+the same file has left, and never what belongs to another file or to another version of this one. Before it goes on it
+compares the last 256 KiB that are there with the source. What does not fit is deleted, and the transfer starts from the
+beginning. `ResumedFrom` says where it went on: a download at the end of what is there, an upload up to 4 MiB before it,
+because some servers do not write in order what they are sent. Four things it cannot see:
+
+- a source that was rewritten within the same second, with the same length and the same bytes in those 256 KiB;
+- a source that a program writes through a memory mapping, whose time Windows may leave as it was;
+- a file of that name that somebody else has put there who may write to the directory;
+- a crash or a power cut of the machine that keeps the `.part` file, which may then have its length without all its
+  bytes.
+
+Let one call at a time transfer a file to the same place. A second download finds the `.part` file in use and fails, but
+a second upload cannot see the first, and one of the two fails in the end. A source without a time is always transferred
+as a whole. When the source changes after a transfer was cut off, no later call looks for what that one has left, and it
+stays until somebody deletes it.
+
+**What the result says.** `SourceChanged` is true when the length or the time of the source changed while it was read. A
+log that grew arrives up to the end that it had, but a file that was rewritten may be a mixture of both contents.
+`AttributesRefused` is true when the file is whole and its times or permissions were refused.
+
+### Trees
+
+```csharp
+var options = new SftpTransferOptions { Resume = true, PreserveTimes = true };
+SftpTreeResult result = await files.DownloadTreeAsync(
+    "site",
+    localFolder,
+    options,
+    cancellationToken: cancellationToken
+);
+foreach (SftpTransferProblem problem in result.Problems)
+{
+    // As in "LinkSkipped: site/latest". The path is made of the server's names.
+    ShowProblem($"{problem.Kind}: {RemoteText.Escape(problem.Path)}");
+}
+```
+
+`localFolder` is a path of the application's, and `ShowProblem` a method of it. What `site` holds goes into that folder
+itself, and not into a folder `site` in it. `UploadTreeAsync` goes the other way. Neither deletes anything, also not
+what has no counterpart on the other side. A file that is there already is replaced, also when it is the newer one,
+unless `Overwrite` is false. An upload follows a link that has the name of a file too, and the file that it leads to is
+replaced, also when that lies outside the remote directory. With both options of the sample a second call brings the
+copy up to date: it passes over each file whose target has the length and the time of its source, and counts it in
+`FilesUnchanged`. `MaxConcurrentFiles` files move at a time, 8 by default, which speeds up many small ones and does
+nothing for large ones.
+
+**What was left out is in `Problems`,** the first 1,000 of them, and `ProblemCount` has the number of all. An entry that
+goes wrong does not stop the others. An exception ends the call when the connection ends, when the root cannot be read
+or made, and when the directories pass a limit. The problems met until then are lost with the result.
+
+| Kind | What it says |
+|---|---|
+| `LinkSkipped`, `LinkLoop` | It is a symbolic link. With `FollowLinks` a link counts as what it leads to, and only one that leads back to a directory it lies in is left out. A server that does not say what a link leads to has it reported as `Failed`. |
+| `NameRefused` | The other side cannot hold the name, or reads it in another way. No name is ever changed. A download refuses control characters and bytes that are no text, and on Windows also a character that Windows keeps for itself, such as `:`, a dot or a space at the end, and the name of a device, such as `NUL` or `com1.txt`. |
+| `NameCollision` | In a download: the name is the same here as that of an earlier entry of its directory, as `A` is after `a` on Windows and macOS, or the disk takes it for that of another file, as one without case does on Linux too, and Windows with the short name of a longer one. Whatever stands already in a folder that takes files but does not let itself be listed counts as such a file too. Nothing is replaced. An upload cannot know what the server's disk tells apart: where it is one file, the one that arrived last stays. |
+| `LocalLink` | A directory is needed there, but the local folder has a link of that name. It could lead anywhere, so nothing goes through it. The folder that was given may itself be a link. |
+| `NotRegular` | It is a device, a pipe or a socket. |
+| `TooDeep` | The directory lies below the levels that `MaxDirectoryDepth` allows, or is a link inside eight others that were followed. |
+| `Exists`, `Failed` | Something is there and `Overwrite` is false, or one of the two sides refused the entry: `Failure` has the reason. |
+| `SourceChanged`, `AttributesRefused` | The file was transferred, with the flaw that the result of a single file has under this name. |
+
+The entry can be a directory. With every kind but `AttributesRefused` nothing in it was transferred then, and what lies
+in it has no problem of its own. Only with `SourceChanged` and `AttributesRefused` is the entry there.
+
 ## Telnet and raw TCP
 
 Nothing in a Telnet or a raw TCP session is encrypted: whoever is on the way to the host reads all that is typed and
@@ -464,6 +637,11 @@ takes a changed copy, as in `RemoteLimits.Default with { MaxChannels = 64 }`.
 | `MaxChannelWindow` | 32 MiB | what the window of one channel grows to |
 | `MaxTotalWindow` | 256 MiB | the sum of all windows, which is the most that a connection buffers of what it receives |
 | `MaxChannelPacketLength` | 32 KiB (OpenSSH's value) | the data in one packet of a channel, as this side announces and sends it |
+| `MaxSftpMessageLength` | 256 KiB (OpenSSH's value), at least 34,000 | a message to or from an SFTP server |
+| `MaxSftpRequests` | 2,048 | the requests that an SFTP client has open at a time; one more waits |
+| `MaxTransferWindow` | 32 MiB | what a transfer over SFTP, a whole tree included, has asked for and not used yet, or sent and not seen acknowledged |
+| `MaxDirectoryEntries`, `MaxDirectoryBytes` | 1,000,000, 256 MiB (OpenSSH's value) | the entries that one listing gives, and that the download of a tree holds at a time; the memory for the names that it holds |
+| `MaxDirectoryDepth` | 64 (OpenSSH's value) | the levels of directories below the root of a tree |
 
 A member holds 1 to 1 GiB, `MaxTotalWindow` up to 1 TiB. Those about channels have to fit together, which `ConnectAsync`
 checks: `MaxChannelPacketLength` is at most `InitialChannelWindow` and at most `MaxPacketLength` less 1,024,
@@ -475,6 +653,9 @@ checks: `MaxChannelPacketLength` is at most `InitialChannelWindow` and at most `
   message names the channel.
 - A file or an agent that passes one fails the call that reads it, and a login passes the key over.
 - One channel too many fails alone, with an `SshChannelException`. The connection goes on.
+- SFTP is an exception: a server that passes `MaxSftpMessageLength` ends its SFTP client and not the connection. A
+  directory that passes `MaxDirectoryEntries` or `MaxDirectoryBytes` ends the one call that met it, and one below
+  `MaxDirectoryDepth` is left out of its tree.
 - A write to a `known_hosts` file that would pass a limit leaves the file as it was.
 
 No buffer is sized by a number from outside before that number is checked. A few bounds are fixed: an RSA key has 1,024
@@ -497,6 +678,7 @@ is one.
 | `RemoteHostKeyException` | The host may not be the one it says it is. It is always an `SshHostKeyException`, with the key in `Context` and in `Status` what was known about it, or null when a `known_hosts` file could not be read or nothing says so. | no |
 | `RemoteAuthenticationException` | The user was not let in. An `SshAuthenticationException` is about the host, and has the `Attempts` and the `AcceptedMethods`. Any other one is about a proxy, which is its `Endpoint`. | no |
 | `SshChannelException` | One shell, command or tunnel was refused, or the server has closed it. The connection goes on. `Reason` says why it was not opened. | for `ConnectFailed` and `ResourceShortage` |
+| `SftpException` | The SFTP server refused a request, or a request cannot be made of this server or this file. The client and the connection go on. `Reason` says what kind of refusal it is, `Path` what was refused, and `ServerMessage` what the server said about it. | no |
 | `SshKeyException` | A key could not be read. `Reason` is `Malformed`, `Unsupported`, `PassphraseRequired`, `WrongPassphrase` or `TooLarge`. Only a program that loads keys itself meets it. | no |
 | `SshAgentException` | An agent could not be reached (`Unavailable`), said no (`Refused`) or made no sense (`Malformed`). Only a program that uses `SshAgentClient` itself meets it. | for `Unavailable` |
 
@@ -512,9 +694,10 @@ that is lost earlier, while the user types the first password say, stays a `Remo
 What is no `RemoteException`: `OperationCanceledException` for a cancelled call, `ArgumentException` and
 `InvalidOperationException` for options that cannot work, before anything is sent, `ObjectDisposedException` for an
 object that the caller has disposed, what the file system throws when a program uses `KnownHostsFile` or `SshPrivateKey`
-itself, and whatever a callback of the application throws. An `ArgumentException` also ends a login whose user name,
-password or answer is longer than a message, 32,768 bytes. What is no exception at all: a command that ends with another
-status than 0, and a login method that is refused while another one is left.
+itself or a transfer over SFTP reads or writes a local file, and whatever a callback of the application throws. An
+`ArgumentException` also ends a login whose user name, password or answer is longer than a message, 32,768 bytes. What
+is no exception at all: a command that ends with another status than 0, and a login method that is refused while another
+one is left.
 
 ### What to tell the user
 
@@ -543,12 +726,14 @@ was tried and which key file did not open.
 - `Closed` of a connection completes when it was disposed and faults with the cause when it broke. The module never
   connects again by itself, and it shares or keeps no connection behind the application's back.
 - When a connection ends, everything on it ends: what had arrived is read first, and then the cause is thrown. After its
-  disposal the connection's own calls throw `ObjectDisposedException`, and its shells, commands and streams a
-  `RemoteConnectionException` that is not transient.
+  disposal the connection's own calls throw `ObjectDisposedException`, and its shells, commands, streams and SFTP
+  clients a `RemoteConnectionException` that is not transient.
 - One reader and any number of writers may use a channel at the same time; the writes go out one after the other.
-- Servers limit the sessions of one connection, which are its shells, commands and subsystems. OpenSSH allows ten, and
-  one counts until shortly after it has closed. One too many is an `SshChannelException`. Whoever needs more makes
-  another connection. Tunnels do not count.
+- An SFTP client belongs to whoever opened it, and disposing it leaves the connection open. Its streams are disposed
+  before it: what one of them has not written yet is lost with the client.
+- Servers limit the sessions of one connection, which are its shells, commands, subsystems and SFTP clients. OpenSSH
+  allows ten, and one counts until shortly after it has closed. One too many is an `SshChannelException`. Whoever
+  needs more makes another connection. Tunnels do not count.
 - Disposing a connection says goodbye to the server and waits at most two seconds for that. It never throws.
 
 ## Untrusted text, secrets and diagnostics
@@ -566,9 +751,9 @@ was tried and which key file did not open.
 | Level | Lines |
 |---|---|
 | Information | connected, with the server's identification and the algorithms; logged in, with the method; closed, with the cause; a Telnet or raw TCP session connected, with the words that it is not encrypted, and ended, with the cause |
-| Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a `ModeChanged` that threw |
-| Debug | each step of the route, of the identification and of a key exchange with the lists of both sides; the wait for the verifier; each attempt of a login, with the key's fingerprint and the outcome; new keys; a message that the server did not know; a channel opened, closed or refused; a window that is used up, with the side that waits; a variable that the server refused; each option and each sub-negotiation of a Telnet session, sent or received, by name and length, each change of its mode and each new size; an option of the TCP connection that the system does not take; a Telnet or raw TCP connection that failed as it was closed |
-| Trace | the number and the size of each packet; the length of each read and each write of a Telnet or raw TCP session, and the Telnet commands without an option |
+| Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a `ModeChanged` that threw; names of an SFTP listing that were left out, their number and the first of them; writes that failed after the `Dispose` of an SFTP stream |
+| Debug | each step of the route, of the identification and of a key exchange with the lists of both sides; the wait for the verifier; each attempt of a login, with the key's fingerprint and the outcome; new keys; a message that the server did not know; a channel opened, closed or refused; a window that is used up, with the side that waits; a variable that the server refused; each option and each sub-negotiation of a Telnet session, sent or received, by name and length, each change of its mode and each new size; an option of the TCP connection that the system does not take; a Telnet or raw TCP connection that failed as it was closed; an SFTP session opened, with its lengths and extensions, and closed, with the cause; the end of each transfer, with both paths, the bytes and the time; a `.part` file that was of no use; a refusal that nobody waited for |
+| Trace | the number and the size of each packet; the length of each read and each write of a Telnet or raw TCP session, and the Telnet commands without an option; the type, the id and the length of each SFTP message |
 
 `KnownHostsVerifier` has a `Logger` of its own for the host key that could not be stored.
 
@@ -576,8 +761,8 @@ was tried and which key file did not open.
 
 ### Layers
 
-Everything is under `src/Darkraise/Remote`, namespace by folder. `Ssh.Forwarding`, `Ssh.Configuration` and `Sftp`
-hold no type: their rows say what the guard rules allow there.
+Everything is under `src/Darkraise/Remote`, namespace by folder. `Ssh.Forwarding` and `Ssh.Configuration` hold no
+type: their rows say what the guard rules allow there.
 
 | Namespace | Holds | May reference, besides the BCL and `Darkraise.Logging` |
 |---|---|---|
@@ -720,6 +905,22 @@ back, so room is kept for the channels that are still to come. With P = `MaxChan
   server asks for come on top, capped by `MaxPendingReplies`.
 - A read and a key that is typed allocate nothing once the session is warm.
 
+**An SFTP transfer** has a window of its own beside that of its channel: the bytes that it has asked for and not used
+yet, or sent and not seen acknowledged. A tree has one for all its files, and so has each open stream.
+
+- It starts at 2 MiB, which is 64 requests of 32 KiB, or 8 of the 255 KiB that OpenSSH's server gives and takes at a
+  time. It doubles, up to `MaxTransferWindow`, when all of it came back within two round trips while the transfer was
+  short of room. So the distance to a server does not slow a transfer down, and on a slow line a listing beside it waits
+  for no more than 2 MiB.
+- The client has no window for all of its transfers, because a stream that the application has stopped reading would
+  hold up the others.
+- An answer keeps its share of the window until its bytes were written. So a slow disk slows the server down, and never
+  the receive loop. What the server has acknowledged holds none, so an upload whose source stands still holds up nobody.
+- Whoever holds an answer asks for more only where there is room at once. Files on one window that each held a part of
+  it while they waited for more would wait for each other for good.
+- Messages of up to 4 KiB that wait together leave in one write of at most 32 KiB. Two writes are under way at a time,
+  so that the channel goes from one to the next without waiting for a thread of this side.
+
 ### Guard rules
 
 `tests/Darkraise.Tests/Remote/Guards` holds the rules as tests. RG1 to RG6 run through the data module's
@@ -802,6 +1003,10 @@ Where each kind of test goes:
   end of a Telnet session, with its bytes in the notation of `TelnetScript`; and `SshServerPeer`, a scripted SSH server
   for one connection. That server is correct unless its options say otherwise, takes a client's breach of the protocol
   for an error, and is itself checked by OpenSSH's client (`OpenSshClientTests`, skipped without `ssh` on the PATH).
+  `SftpServerPeer` is a scripted SFTP server on files in memory (`SftpPeerFiles`), alone or as a program of that
+  server. It answers as OpenSSH's does, or with the habits of other servers that `SftpServerHabits` names.
+  `SftpServerProcessTests` takes the steps of its tests with an installed `sftp-server`, so that the two cannot drift
+  apart.
 - **A test that starts an installed program,** `ssh` or `ssh-keygen` say, does it through `LimitedProgram`, which bounds
   how many run at a time, how many there are in all and how long each may take.
 - **Published vectors** for the kernels are extracts under `tests/assets/verification/remote-vectors`, whose README
@@ -809,18 +1014,19 @@ Where each kind of test goes:
   `--check` compares them with their recorded hashes.
 - **Fuzz targets** feed each parser what a server, a proxy, an agent or a file could send: `remote-connections-proxies`,
   `remote-telnet-stream`, `remote-ssh-transport-packets`, `remote-ssh-keys-public`, `remote-ssh-keys-private`,
-  `remote-ssh-knownhosts-file`, `remote-ssh-agent-messages`, `remote-ssh-authentication-messages` and
-  `remote-ssh-channels-messages`.
+  `remote-ssh-knownhosts-file`, `remote-ssh-agent-messages`, `remote-ssh-authentication-messages`,
+  `remote-ssh-channels-messages` and `remote-sftp-replies`.
 - **The NativeAOT check app** (`tests/Darkraise.AotTests`) checks the root namespace's types and the kernels, each
   kernel on a known answer and the vector kernels at every width, and nothing else of this module.
 - **Behaviour tests** run the module's client against real servers: a login by key file, by password and by answering a
   question; every algorithm that a server shares with `Modern`; commands with their status and both outputs, signals and
   the size of a terminal; many channels at once and one after another; a tunnel; large transfers both ways while the keys
-  are replaced; and keep-alive questions. Each is an ordinary theory of the same host, in
-  `Darkraise.Tests.Remote.Behaviour`, with the trait `Category=RemoteServer`, the collection `RemoteServers` and one row
-  per announced server; with no server announced it has the one placeholder row `(none)`, which skips.
-  `RemoteServer.ConnectOptions()` gives the options for one: a login with its key file, and a verifier that takes the
-  announced host keys and no other.
+  are replaced; keep-alive questions; and over SFTP listings, links, renames and attributes, 64 MiB each way with the
+  AEAD ciphers, a transfer that is cut off and goes on over a new connection, and a tree with odd names. Each is an
+  ordinary theory of the same host, in `Darkraise.Tests.Remote.Behaviour`, with the trait `Category=RemoteServer`, the
+  collection `RemoteServers` and one row per announced server; with no server announced it has the one placeholder row
+  `(none)`, which skips. `RemoteServer.ConnectOptions()` gives the options for one: a login with its key file, and a
+  verifier that takes the announced host keys and no other.
 - **Guards** stay in `tests/Darkraise.Tests/Remote` (Guard rules above).
 - **The time to connect** is measured beside OpenSSH's own client by the rows `remote.connect-ed25519`, whose bar of
   1.25 is reported and not gated, and `remote.connect-mlkem` (`tests/Darkraise.Benchmarks/README.md`, Remote rows).
@@ -831,11 +1037,11 @@ OpenSSH 8.9p1 (`openssh-8.9`, before the post-quantum default and strict key exc
 (`dropbear-2026.94`). `python3 tools/remote/servers.py up` builds and starts them, proves each with OpenSSH's own client
 by key and by password, and writes the servers file. Both OpenSSH servers are built with PAM, so that they ask by
 keyboard-interactive, and `openssh-10.6` exempts every address from its connection penalties, which refused logins would
-earn the tests. The servers run only in the Linux CI job, on a push of a branch whose name starts with `feat/remote`;
-Windows and macOS skip these tests. `tools/remote/offers.json` records what each server offers (key exchange, host key,
-cipher and MAC lists, strict key exchange), read by `ssh-audit` and checked on every such push. The same job points the
-module's own client at `ssh-audit` and at the Terrapin scanner, and compares what it offers with
-`tools/remote/modern.json`.
+earn the tests. Dropbear has no SFTP server of its own, so its image has that of Debian's OpenSSH. The servers run only
+in the Linux CI job, on a push of a branch whose name starts with `feat/remote`; Windows and macOS skip these tests.
+`tools/remote/offers.json` records what each server offers (key exchange, host key, cipher and MAC lists, strict key
+exchange), read by `ssh-audit` and checked on every such push. The same job points the module's own client at
+`ssh-audit` and at the Terrapin scanner, and compares what it offers with `tools/remote/modern.json`.
 
 Two variables announce the servers to the tests. `DARKRAISE_REMOTE_SERVERS` names the servers file and
 `DARKRAISE_REMOTE_REQUIRE` the comma-separated ids that must be in it. With neither set the behaviour tests skip

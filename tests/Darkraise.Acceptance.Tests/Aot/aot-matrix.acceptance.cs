@@ -1407,6 +1407,7 @@ public sealed class AotMatrixAcceptanceTests
             ["Data"] = "the data module's own app",
             ["Jobs/Storage/Database"] = "the data module's own app",
             ["Remote/Connections"] = "its tests run natively in darkraise-core-tests",
+            ["Remote/Sftp"] = "its tests run natively in darkraise-core-tests",
             ["Remote/Ssh"] = "its tests run natively in darkraise-core-tests",
             ["Remote/Telnet"] = "its tests run natively in darkraise-core-tests",
             ["Imaging/Codecs/Avif/Av1/Bitstream"] = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end",

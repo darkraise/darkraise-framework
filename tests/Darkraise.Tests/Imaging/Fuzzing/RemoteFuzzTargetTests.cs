@@ -32,6 +32,7 @@ public sealed class RemoteFuzzTargetTests
         ("remote-ssh-authentication-messages", ListOfManyMethods),
         ("remote-ssh-channels-messages", OutputOnReopenedChannels),
         ("remote-ssh-channels-messages", ChannelsClosedAndOpened),
+        ("remote-sftp-replies", ListingOfShortNames),
         ("remote-telnet-stream", SizeAskedForAgainAndAgain),
         ("remote-telnet-stream", RequestsForEveryVariable),
     ];
@@ -251,6 +252,17 @@ public sealed class RemoteFuzzTargetTests
     // The session has offered its variables, and answers each request with all of them.
     private static byte[] RequestsForEveryVariable() =>
         Filled(1 + RemoteTelnetStreamTarget.MaxInputBytes, [5], [255, 250, 39, 1, 255, 240]);
+
+    // As many names as one message of the server holds, each with one letter, and then a path of bytes that are no text.
+    private static byte[] ListingOfShortNames()
+    {
+        byte[] entry = [.. Text("a"u8), .. Text([]), .. Number(0)];
+        int count = (RemoteLimits.SmallestSftpMessageLength - 9) / entry.Length;
+        byte[] listing = [104, .. Number(3), .. Number(count), .. Enumerable.Repeat(entry, count).SelectMany(bytes => bytes)];
+        byte[] path = [.. Enumerable.Repeat((byte)0xFF, RemoteSftpTarget.MaxInputBytes - listing.Length - 29)];
+        byte[] real = [104, .. Number(4), .. Number(1), .. Text(path), .. Text([]), .. Number(0)];
+        return [0, 1, .. Text(listing), .. Text(real)];
+    }
 
     private static FuzzTarget Find(string id) =>
         FuzzTargets.Find(id) ?? throw new InvalidOperationException($"There is no target {id}.");

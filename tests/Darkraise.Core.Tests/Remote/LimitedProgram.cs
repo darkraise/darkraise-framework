@@ -42,8 +42,15 @@ internal sealed class LimitedProgram
     {
         string? path = Find(name);
         Assert.SkipWhen(path is null, $"{name} is not on PATH.");
-        Assert.SkipWhen(Timeout is null && Perl is null, "Neither timeout nor perl is on PATH to end a program that hangs.");
-        return new LimitedProgram(path, limit ?? Limit);
+        return Create(path, limit ?? Limit);
+    }
+
+    // The same for a program that no PATH leads to, such as sftp-server. It takes the first of the folders that has it.
+    public static LimitedProgram RequireIn(string[] folders, string name)
+    {
+        string? path = Find(name, folders);
+        Assert.SkipWhen(path is null, $"{name} is not in {string.Join(" or ", folders)}.");
+        return Create(path, Limit);
     }
 
     // Runs it to its end. Behind the input there is no more, so nothing answers a question.
@@ -53,10 +60,9 @@ internal sealed class LimitedProgram
         params (string Name, string? Value)[] environment
     )
     {
-        await Room.WaitAsync(TestContext.Current.CancellationToken);
+        Process process = await StartWhenFreeAsync(arguments, environment);
         try
         {
-            using Process process = Start(arguments, environment);
             using var output = new MemoryStream();
             Task reading = process.StandardOutput.BaseStream.CopyToAsync(output);
             Task<string> error = process.StandardError.ReadToEndAsync();
@@ -75,7 +81,7 @@ internal sealed class LimitedProgram
         }
         finally
         {
-            Room.Release();
+            _ = LeaveAsync(process);
         }
     }
 
@@ -87,25 +93,29 @@ internal sealed class LimitedProgram
         params (string Name, string? Value)[] environment
     )
     {
-        await Room.WaitAsync(TestContext.Current.CancellationToken);
+        Process process = await StartWhenFreeAsync(arguments, environment);
         try
         {
-            using Process process = Start(arguments, environment);
             process.StandardInput.Close();
-            try
-            {
-                await test(process);
-            }
-            finally
-            {
-                await EndAsync(process);
-            }
+            await test(process);
         }
         finally
         {
-            Room.Release();
+            try
+            {
+                await EndAsync(process);
+            }
+            finally
+            {
+                _ = LeaveAsync(process);
+            }
         }
     }
+
+    // Starts it in a folder, for a test that talks to it over its input and its output. That is for a program which ends by
+    // itself at the end of its input, and so on Windows too.
+    public async Task<RunningProgram> StartAsync(string folder, params string[] arguments) =>
+        new(await StartWhenFreeAsync(arguments, [], folder), _limit + Reserve, ended: () => Room.Release());
 
     public static async Task EndAsync(Process process)
     {
@@ -126,7 +136,41 @@ internal sealed class LimitedProgram
         }
     }
 
-    private Process Start(string[] arguments, (string Name, string? Value)[] environment)
+    private static LimitedProgram Create(string path, TimeSpan limit)
+    {
+        Assert.SkipWhen(Timeout is null && Perl is null, "Neither timeout nor perl is on PATH to end a program that hangs.");
+        return new LimitedProgram(path, limit);
+    }
+
+    // Waits for a place first. The program has it from then on, until it has ended and whatever the test does.
+    private async Task<Process> StartWhenFreeAsync(
+        string[] arguments,
+        (string Name, string? Value)[] environment,
+        string folder = ""
+    )
+    {
+        await Room.WaitAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            return Start(arguments, environment, folder);
+        }
+        catch
+        {
+            Room.Release();
+            throw;
+        }
+    }
+
+    // The test is done with the program, which has ended by then, all but always. One that has not keeps its place until its
+    // limit ends it, and nobody waits for that here.
+    private static async Task LeaveAsync(Process process)
+    {
+        await process.WaitForExitAsync();
+        Room.Release();
+        process.Dispose();
+    }
+
+    private Process Start(string[] arguments, (string Name, string? Value)[] environment, string folder)
     {
         TakeStart(ref _started);
         // An alarm takes whole seconds, and 0 of them would be none at all.
@@ -135,6 +179,7 @@ internal sealed class LimitedProgram
         ProcessStartInfo start = Timeout is not null
             ? new ProcessStartInfo(Timeout, ["-k", "2", seconds, Path, .. arguments])
             : new ProcessStartInfo(Perl!, ["-e", "alarm shift; exec { $ARGV[0] } @ARGV or die $!", seconds, Path, .. arguments]);
+        start.WorkingDirectory = folder;
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
         start.RedirectStandardInput = true;
@@ -155,13 +200,19 @@ internal sealed class LimitedProgram
     // The timeout.exe of Windows itself only waits.
     private static string? Find(string name)
     {
-        string file = OperatingSystem.IsWindows() ? $"{name}.exe" : name;
         string? passed = OperatingSystem.IsWindows() && name == "timeout" ? Environment.SystemDirectory : null;
-        return (Environment.GetEnvironmentVariable("PATH") ?? "")
-            .Split(System.IO.Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Where(folder => !string.Equals(folder.TrimEnd('\\'), passed, StringComparison.OrdinalIgnoreCase))
-            .Select(folder => System.IO.Path.Combine(folder, file))
-            .FirstOrDefault(File.Exists);
+        return Find(
+            name,
+            (Environment.GetEnvironmentVariable("PATH") ?? "")
+                .Split(System.IO.Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+                .Where(folder => !string.Equals(folder.TrimEnd('\\'), passed, StringComparison.OrdinalIgnoreCase))
+        );
+    }
+
+    private static string? Find(string name, IEnumerable<string> folders)
+    {
+        string file = OperatingSystem.IsWindows() ? $"{name}.exe" : name;
+        return folders.Select(folder => System.IO.Path.Combine(folder, file)).FirstOrDefault(File.Exists);
     }
 }
 
@@ -169,4 +220,57 @@ internal sealed record LimitedProgramResult(int ExitCode, byte[] Output, string 
 {
     // All that it wrote.
     public string Text => Encoding.UTF8.GetString(Output) + Error;
+}
+
+// What LimitedProgram.StartAsync has started.
+internal sealed class RunningProgram : IAsyncDisposable
+{
+    private readonly Process _process;
+    private readonly TimeSpan _patience;
+
+    public RunningProgram(Process process, TimeSpan patience, Action ended)
+    {
+        _process = process;
+        _patience = patience;
+        Input = process.StandardInput.BaseStream;
+        Output = process.StandardOutput.BaseStream;
+        Error = process.StandardError.ReadToEndAsync();
+        Exit = EndAsync(process, ended);
+    }
+
+    // Its standard input. Closing it tells the program to end.
+    public Stream Input { get; }
+
+    // Its standard output.
+    public Stream Output { get; }
+
+    // All that it writes to its standard error, once it has ended.
+    public Task<string> Error { get; }
+
+    // Its exit code.
+    public Task<int> Exit { get; }
+
+    // Closes its input and waits for its end.
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await Input.DisposeAsync();
+        }
+        catch (IOException)
+        {
+            // It has ended already, and what was still to be written has nowhere to go.
+        }
+
+        await Exit.WaitAsync(_patience);
+        _process.Dispose();
+    }
+
+    // `ended` frees the program's place, so nothing but its end may lead there.
+    private static async Task<int> EndAsync(Process process, Action ended)
+    {
+        await process.WaitForExitAsync();
+        ended();
+        return process.ExitCode;
+    }
 }

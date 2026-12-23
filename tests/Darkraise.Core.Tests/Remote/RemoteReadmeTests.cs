@@ -3,6 +3,8 @@ using System.Net.Sockets;
 using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Connections;
+using Darkraise.Remote.Sftp;
+using Darkraise.Remote.Sftp.Protocol;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Authentication;
@@ -39,6 +41,9 @@ public sealed class RemoteReadmeTests
             { "Shells", Here, "shell" },
             { "Commands", Here, "command" },
             { "Tunnels", Here, "tunnel" },
+            { "Browsing", Here, "sftp-browse" },
+            { "Transfers", Here, "sftp-download" },
+            { "Trees", Here, "sftp-tree" },
             { "A Telnet session", TelnetSamples, "telnet-session" },
             { "A raw TCP session", TelnetSamples, "tcp-session" },
             { "What to tell the user", Here, "failures" },
@@ -366,6 +371,143 @@ public sealed class RemoteReadmeTests
     }
 
     [Fact(Timeout = Limit)]
+    public async Task A_directory_of_the_host()
+    {
+        CancellationToken cancellationToken = Token;
+        var host = new SftpPeerFiles();
+        host.AddDirectory("projects/site");
+        host.AddFile("projects/notes\u001B[2J.txt", "hello"u8);
+        await using SshServerPeer peer = HostWith(host);
+        await using SshConnection connection = await SshFace.ConnectAsync(peer);
+        var rows = new List<string>();
+
+        // README:sftp-browse
+        await using SftpClient files = await SftpClient.OpenAsync(connection, cancellationToken);
+
+        // The path is relative, so it starts in the home directory of the user.
+        await foreach (SftpEntry entry in files.EnumerateAsync("projects", cancellationToken))
+        {
+            // The name is the server's and can hold anything.
+            ShowRow(RemoteText.Escape(entry.Name), entry.Attributes);
+        }
+        // README:end
+
+        rows.Sort(StringComparer.Ordinal);
+        Assert.Equal(["Directory site", "File notes\\u001B[2J.txt"], rows);
+
+        void ShowRow(string name, SftpAttributes attributes) => rows.Add($"{attributes.Type} {name}");
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task A_download_that_goes_on_where_it_was_cut_off()
+    {
+        CancellationToken cancellationToken = Token;
+        byte[] content = new byte[1024 * 1024];
+        SftpPeerFiles.FillPattern(0, content);
+        var written = new DateTimeOffset(2026, 3, 4, 5, 6, 7, TimeSpan.Zero);
+        var host = new SftpPeerFiles();
+        host.AddFile("backup.tar", content, time: written);
+
+        // At first nothing behind the middle of the file can be read.
+        bool isBroken = true;
+        var server = new SftpServerPeerOptions
+        {
+            Script = request =>
+                isBroken && request.Type == SftpMessageType.Read && request.Offset > content.Length / 2
+                    ? new SftpPeerAnswer(SftpPeerMessages.Status(request.Id, SftpError.Failure))
+                    : null,
+        };
+        await using SshServerPeer peer = HostWith(host, server);
+        await using SshConnection connection = await SshFace.ConnectAsync(peer);
+        await using SftpClient files = await SftpClient.OpenAsync(connection, cancellationToken);
+        using var folder = new KnownHostsFolder();
+        string localPath = folder.PathOf("backup.tar");
+        var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await Assert.ThrowsAsync<SftpException>(() => DownloadAsync());
+        Assert.EndsWith(".part", Assert.Single(folder.Names), StringComparison.Ordinal);
+
+        isBroken = false;
+        SftpTransferResult resumed = await DownloadAsync();
+        Assert.InRange(resumed.ResumedFrom, 1, content.Length - 1);
+        Assert.Equal(["backup.tar"], folder.Names);
+        Assert.Equal(content, await File.ReadAllBytesAsync(localPath, cancellationToken));
+        Assert.Equal(written.UtcDateTime, File.GetLastWriteTimeUtc(localPath));
+        await shown.Task.WaitAsync(cancellationToken);
+
+        async Task<SftpTransferResult> DownloadAsync()
+        {
+            // README:sftp-download
+            // A call that is cut off keeps what it has, and the next one goes on from there.
+            var options = new SftpTransferOptions { Resume = true, PreserveTimes = true };
+            var progress = new Progress<SftpProgress>(report => ShowProgress(report.FileBytes, report.FileLength));
+            SftpTransferResult result = await files.DownloadFileAsync(
+                "backup.tar",
+                localPath,
+                options,
+                progress,
+                cancellationToken
+            );
+            // README:end
+            return result;
+        }
+
+        void ShowProgress(long bytes, long? length)
+        {
+            if (bytes == length)
+            {
+                shown.TrySetResult();
+            }
+        }
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task A_tree_that_is_brought_up_to_date()
+    {
+        CancellationToken cancellationToken = Token;
+        var host = new SftpPeerFiles();
+        host.AddFile("site/index.html", "<p>hello</p>"u8);
+        host.AddFile("site/images/logo.svg", "<svg/>"u8);
+        host.AddLink("site/latest", "images");
+        await using SshServerPeer peer = HostWith(host);
+        await using SshConnection connection = await SshFace.ConnectAsync(peer);
+        await using SftpClient files = await SftpClient.OpenAsync(connection, cancellationToken);
+        using var folder = new KnownHostsFolder();
+        string localFolder = folder.PathOf("copy");
+        var problems = new List<string>();
+
+        SftpTreeResult first = await DownloadAsync();
+        Assert.Equal((2, 0), (first.Files, first.FilesUnchanged));
+        Assert.Equal(["LinkSkipped: site/latest"], problems);
+        string logo = Path.Combine(localFolder, "images", "logo.svg");
+        Assert.Equal("<svg/>", await File.ReadAllTextAsync(logo, cancellationToken));
+
+        SftpTreeResult second = await DownloadAsync();
+        Assert.Equal((0, 2), (second.Files, second.FilesUnchanged));
+
+        async Task<SftpTreeResult> DownloadAsync()
+        {
+            // README:sftp-tree
+            var options = new SftpTransferOptions { Resume = true, PreserveTimes = true };
+            SftpTreeResult result = await files.DownloadTreeAsync(
+                "site",
+                localFolder,
+                options,
+                cancellationToken: cancellationToken
+            );
+            foreach (SftpTransferProblem problem in result.Problems)
+            {
+                // As in "LinkSkipped: site/latest". The path is made of the server's names.
+                ShowProblem($"{problem.Kind}: {RemoteText.Escape(problem.Path)}");
+            }
+            // README:end
+            return result;
+        }
+
+        void ShowProblem(string text) => problems.Add(text);
+    }
+
+    [Fact(Timeout = Limit)]
     public async Task Failures_in_words_for_the_user()
     {
         using var folder = new KnownHostsFolder();
@@ -452,6 +594,10 @@ public sealed class RemoteReadmeTests
 
     private static ValueTask<ProxyCredentials?> AskForProxyLoginAsync(CancellationToken cancellationToken) =>
         ValueTask.FromResult<ProxyCredentials?>(TestLogin.Create("guest", "letmein"));
+
+    // A host whose SFTP server is the scripted one, with these files.
+    private static SshServerPeer HostWith(SftpPeerFiles files, SftpServerPeerOptions? options = null) =>
+        new(new SshServerPeerOptions { Program = session => SftpServerPeer.ServeAsync(session, files, options) });
 
     // The C# blocks of the README, each with the heading that it stands under.
     private static List<(string Heading, string[] Lines)> Blocks()

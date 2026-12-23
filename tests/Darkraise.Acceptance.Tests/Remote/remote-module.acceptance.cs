@@ -967,6 +967,7 @@ public sealed class RemoteModuleAcceptanceTests
         Dictionary<string, string> allowlist = new()
         {
             ["Remote/Connections"] = "its tests run natively in darkraise-core-tests",
+            ["Remote/Sftp"] = "its tests run natively in darkraise-core-tests",
             ["Remote/Ssh"] = "its tests run natively in darkraise-core-tests",
             ["Remote/Telnet"] = "its tests run natively in darkraise-core-tests",
         };

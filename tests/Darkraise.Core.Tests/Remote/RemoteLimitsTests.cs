@@ -105,6 +105,23 @@ public sealed class RemoteLimitsTests
             l => l.MaxChannelPacketLength,
             v => new() { MaxChannelPacketLength = v }
         ),
+        new(
+            nameof(RemoteLimits.MaxSftpMessageLength),
+            256 * KiB,
+            l => l.MaxSftpMessageLength,
+            v => new() { MaxSftpMessageLength = v },
+            34_000
+        ),
+        new(nameof(RemoteLimits.MaxSftpRequests), 2_048, l => l.MaxSftpRequests, v => new() { MaxSftpRequests = v }),
+        new(nameof(RemoteLimits.MaxTransferWindow), 32 * MiB, l => l.MaxTransferWindow, v => new() { MaxTransferWindow = v }),
+        new(
+            nameof(RemoteLimits.MaxDirectoryEntries),
+            1_000_000,
+            l => l.MaxDirectoryEntries,
+            v => new() { MaxDirectoryEntries = v }
+        ),
+        new(nameof(RemoteLimits.MaxDirectoryBytes), 256 * MiB, l => l.MaxDirectoryBytes, v => new() { MaxDirectoryBytes = v }),
+        new(nameof(RemoteLimits.MaxDirectoryDepth), 64, l => l.MaxDirectoryDepth, v => new() { MaxDirectoryDepth = v }),
     ];
 
     [Fact]

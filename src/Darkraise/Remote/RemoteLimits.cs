@@ -25,12 +25,20 @@ namespace Darkraise.Remote;
 /// <see cref="MaxPacketLength"/> less 1,024, <see cref="InitialChannelWindow"/> is at most <see cref="MaxChannelWindow"/>, and
 /// <see cref="MaxTotalWindow"/> is at least <see cref="MaxChannels"/> times <see cref="MaxChannelPacketLength"/>.
 /// </para>
+/// <para>
+/// An SFTP server never ends the connection with what it passes. With <see cref="MaxSftpMessageLength"/>, which starts at
+/// 34,000, it ends the SFTP client, and with <see cref="MaxDirectoryEntries"/> or <see cref="MaxDirectoryBytes"/> the one call
+/// that reads the directory.
+/// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
 public sealed record RemoteLimits
 {
     private const int Largest = 1024 * 1024 * 1024;
     private const long LargestTotalWindow = 1024L * Largest;
+
+    // draft-ietf-secsh-filexfer-02 section 3: every server takes messages of this length.
+    internal const int SmallestSftpMessageLength = 34_000;
 
     // RFC 4253 section 6.1: every implementation takes packets of this length.
     private const int SmallestPacketLength = 35_000;
@@ -235,6 +243,66 @@ public sealed record RemoteLimits
         get;
         init => field = Checked(value);
     } = 32 * 1024;
+
+    /// <summary>
+    /// The longest message in bytes to or from an SFTP server. Default 256 KiB, which is OpenSSH's value. It is at least
+    /// 34,000, the length that the protocol asks every server to take. One read or write carries at most 1,024 bytes less.
+    /// </summary>
+    public int MaxSftpMessageLength
+    {
+        get;
+        init => field = Checked(value, SmallestSftpMessageLength);
+    } = 256 * 1024;
+
+    /// <summary>
+    /// The most requests that an SFTP client has open at a time, cancelled ones included until their answer has come. One more
+    /// waits. Default 2,048.
+    /// </summary>
+    public int MaxSftpRequests
+    {
+        get;
+        init => field = Checked(value);
+    } = 2_048;
+
+    /// <summary>
+    /// The most bytes that one transfer, a whole tree included, has asked for and not consumed, or sent and not seen
+    /// acknowledged. A transfer comes near it where the connection is fast and the server far. Default 32 MiB.
+    /// </summary>
+    public int MaxTransferWindow
+    {
+        get;
+        init => field = Checked(value);
+    } = 32 * 1024 * 1024;
+
+    /// <summary>
+    /// The most entries that one listing of a directory gives, and that the download of a tree holds at a time, those of all
+    /// levels together. Default 1,000,000.
+    /// </summary>
+    public int MaxDirectoryEntries
+    {
+        get;
+        init => field = Checked(value);
+    } = 1_000_000;
+
+    /// <summary>
+    /// The most memory in bytes for the names of those entries, counted as two bytes a character and 64 an entry. Default
+    /// 256 MiB, which is OpenSSH's value.
+    /// </summary>
+    public int MaxDirectoryBytes
+    {
+        get;
+        init => field = Checked(value);
+    } = 256 * 1024 * 1024;
+
+    /// <summary>
+    /// The most levels of directories below the root of a tree that a transfer goes into. What lies deeper is left out and
+    /// reported. Default 64, which is OpenSSH's value.
+    /// </summary>
+    public int MaxDirectoryDepth
+    {
+        get;
+        init => field = Checked(value);
+    } = 64;
 
     // In an init accessor the caller's name is the property's, which is the name the exception has to carry.
     private static int Checked(int value, int smallest = 1, [CallerMemberName] string property = "")

@@ -13,6 +13,7 @@ internal interface IRemoteByteSink
     // The next bytes, in order, never two calls at once. The span is valid during the call only.
     void OnData(ReadOnlySpan<byte> data);
 
-    // Called once, after the last OnData: null when the stream ended in order, else what ended it.
+    // Called once, after the last OnData: null when the stream ended in order, else what ended it. After this side has closed the
+    // stream one more call of either member may still start, so a sink looks at a mark of its own first.
     void OnEnd(RemoteException? cause);
 }

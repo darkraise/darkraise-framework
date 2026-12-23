@@ -13,10 +13,13 @@ RUN curl -fsSL --retry 3 -o dropbear.tar.bz2 "https://matt.ucc.asn.au/dropbear/r
  && make -j"$(nproc)" PROGRAMS="dropbear dropbearkey" \
  && make install PROGRAMS="dropbear dropbearkey"
 
+# Dropbear has no SFTP server of its own. It starts /usr/libexec/sftp-server, which here is Debian's build of OpenSSH's.
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 RUN apt-get update \
- && apt-get install -y --no-install-recommends zlib1g \
+ && apt-get install -y --no-install-recommends openssh-sftp-server zlib1g \
  && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /usr/libexec \
+ && ln -s /usr/lib/openssh/sftp-server /usr/libexec/sftp-server \
  && useradd --create-home --shell /bin/bash darkraise \
  && install -d -m 0700 -o darkraise -g darkraise /home/darkraise/.ssh \
  && install -d -m 0700 /etc/dropbear

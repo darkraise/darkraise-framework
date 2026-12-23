@@ -70,6 +70,7 @@ public static class FuzzTargets
         RemoteAgentTarget.Target,
         RemoteAuthenticationTarget.Target,
         RemoteChannelsTarget.Target,
+        RemoteSftpTarget.Target,
         RemoteTelnetStreamTarget.Target,
         .. SelfTestTargets.All,
     ];
