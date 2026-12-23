@@ -16,7 +16,12 @@ internal static class KnownSignatures
     {
         if (header.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]))
             return "jpeg";
-        if (header.StartsWith("II*\0"u8) || header.StartsWith("MM\0*"u8) || header.StartsWith("II+\0"u8) || header.StartsWith("MM\0+"u8))
+        if (
+            header.StartsWith("II*\0"u8)
+            || header.StartsWith("MM\0*"u8)
+            || header.StartsWith("II+\0"u8)
+            || header.StartsWith("MM\0+"u8)
+        )
             return "tiff";
         if (header.StartsWith("GIF87a"u8) || header.StartsWith("GIF89a"u8))
             return "gif";
@@ -29,7 +34,12 @@ internal static class KnownSignatures
         if (header.Length >= 12 && header[4..8].SequenceEqual("ftyp"u8))
         {
             ReadOnlySpan<byte> brand = header[8..12];
-            if (brand.SequenceEqual("heic"u8) || brand.SequenceEqual("heix"u8) || brand.SequenceEqual("hevc"u8) || brand.SequenceEqual("mif1"u8))
+            if (
+                brand.SequenceEqual("heic"u8)
+                || brand.SequenceEqual("heix"u8)
+                || brand.SequenceEqual("hevc"u8)
+                || brand.SequenceEqual("mif1"u8)
+            )
                 return "heif";
             if (brand.SequenceEqual("avif"u8) || brand.SequenceEqual("avis"u8))
                 return "avif";
