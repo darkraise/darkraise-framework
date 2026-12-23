@@ -225,6 +225,18 @@ public sealed class SshPublicKeyTests
         Assert.NotEqual(key.Fingerprint, other.Fingerprint);
         Assert.False(key.Equals(null));
         Assert.False(key.Equals((object)key.ToString()));
+
+        // The operators say what Equals does, and not whether both are one object.
+        SshPublicKey? none = null;
+        Assert.True(key == same);
+        Assert.False(key != same);
+        Assert.False(key == other);
+        Assert.True(key != other);
+        Assert.False(key == none);
+        Assert.False(none == key);
+        Assert.True(none != key);
+        Assert.True(none == null);
+        Assert.False(none != null);
     }
 
     [Fact]

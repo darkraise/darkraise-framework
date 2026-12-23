@@ -65,6 +65,18 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
     // Those the key can make, the strongest first; none for a type the module does not know.
     internal IReadOnlyList<SshSignatureAlgorithm> SignatureAlgorithms { get; }
 
+    /// <summary>Whether two keys are equal, as <see cref="Equals(SshPublicKey?)"/> says.</summary>
+    /// <param name="left">A key, or null.</param>
+    /// <param name="right">A key, or null.</param>
+    /// <returns>Whether both are null or their blobs are equal.</returns>
+    public static bool operator ==(SshPublicKey? left, SshPublicKey? right) => left is null ? right is null : left.Equals(right);
+
+    /// <summary>Whether two keys differ, as <see cref="Equals(SshPublicKey?)"/> says.</summary>
+    /// <param name="left">A key, or null.</param>
+    /// <param name="right">A key, or null.</param>
+    /// <returns>Whether one alone is null or their blobs differ.</returns>
+    public static bool operator !=(SshPublicKey? left, SshPublicKey? right) => !(left == right);
+
     /// <summary>Reads a key from its blob, which is copied.</summary>
     /// <param name="blob">The key as it stands in an SSH message.</param>
     /// <returns>The key.</returns>
