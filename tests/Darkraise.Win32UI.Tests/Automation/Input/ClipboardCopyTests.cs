@@ -153,6 +153,22 @@ public sealed class ClipboardCopyTests : IDisposable
     }
 
     [Theory]
+    [InlineData("copy")]
+    [InlineData("paste")]
+    public void ACallWithTheRestoreOff_SoonAfterACopy_StillBringsTheFirstTextBack(string second)
+    {
+        Assert.Equal("cell 1", CopyOf("cell 1"));
+        AutomationSettings.Keyboard.RestoreClipboard = false;
+
+        if (second == "copy")
+            Assert.Equal("cell 2", CopyOf("cell 2"));
+        else
+            Clipboard.Paste("typed");
+
+        AssertComesBack(_kept);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ACopyWhileAnotherProgramHoldsTheClipboard_NeitherAnswersNorWipesTheOldText(bool restore)

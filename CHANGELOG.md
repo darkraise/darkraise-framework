@@ -1316,8 +1316,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   takes that second and returns an empty string, also when another program kept `Copy` from clearing the old text.
 - `Clipboard.Copy` and `Clipboard.Paste` call off the restore that an earlier one left pending. It came 200 ms later,
   over the text of the next paste, and passed for the text of the next copy. After several in a row, the text from before
-  the first comes back; anything else `Clipboard` writes meanwhile stays, and an old text that could not be read is no
-  longer replaced with an empty one.
+  the first comes back, even when `RestoreClipboard` is off by the later call; anything else `Clipboard` writes meanwhile
+  stays, and an old text that could not be read is no longer replaced with an empty one.
 - `Darkraise.Imaging`: a file whose embedded profile is CMYK or Gray (a CMYK JPEG, for one) opens as an sRGB
   document instead of one tagged with a profile no document may have.
 - `Darkraise.Win32UI`: the DirectWrite text backend places centred and right-aligned point text about its anchor,

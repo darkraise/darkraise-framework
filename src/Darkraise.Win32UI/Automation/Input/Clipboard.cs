@@ -86,8 +86,9 @@ public static class Clipboard
     /// </summary>
     /// <remarks>
     /// With <see cref="KeyboardOptions.RestoreClipboard"/>, the text from before comes back 200 ms after the call. A
-    /// <see cref="Copy"/> or <see cref="Paste"/> before that takes the restore over, so after several in a row the text from
-    /// before the first comes back; anything else this class puts on the clipboard before that stays there.
+    /// <see cref="Copy"/> or <see cref="Paste"/> before that takes the restore over, even with the option off by then, so
+    /// after several in a row the text from before the first comes back; anything else this class puts on the clipboard
+    /// before that stays there.
     /// </remarks>
     public static string Copy(bool cut = false)
     {
@@ -96,7 +97,7 @@ public static class Clipboard
         var opts = AutomationSettings.Keyboard;
         // Left pending, the restore of an earlier call would pass for the copied text.
         var pending = TakePendingRestore();
-        string? saved = opts.RestoreClipboard ? pending ?? TextToRestore() : null;
+        string? saved = pending ?? (opts.RestoreClipboard ? TextToRestore() : null);
 
         Clear();
         // Read after Clear, which changes the number itself.
@@ -109,7 +110,7 @@ public static class Clipboard
         finally
         {
             // Also when Windows blocks the keys.
-            if (saved is not null && opts.RestoreClipboard)
+            if (saved is not null)
                 DeferRestore(saved);
         }
     }
@@ -124,7 +125,7 @@ public static class Clipboard
         InputSink.ThrowIfRefused();
         var opts = AutomationSettings.Keyboard;
         var pending = TakePendingRestore();
-        string? saved = opts.RestoreClipboard ? pending ?? TextToRestore() : null;
+        string? saved = pending ?? (opts.RestoreClipboard ? TextToRestore() : null);
 
         if (!SetText(text))
         {
@@ -144,7 +145,7 @@ public static class Clipboard
         finally
         {
             // Also when Windows blocks the keys.
-            if (saved is not null && opts.RestoreClipboard)
+            if (saved is not null)
                 DeferRestore(saved);
         }
     }
