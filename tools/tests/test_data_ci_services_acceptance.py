@@ -762,7 +762,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertRegex(text, r"workflow_call:\s+inputs:(?:.|\n)*?\n      database:\n(?:        .+\n)*?        type: boolean")
 
     def test_A10_the_core_test_step_excludes_the_database_category(self):
-        step = step_named("Test (${{ matrix.shard }}/4)", "test")
+        step = step_named("Test (${{ matrix.shard }}/6)", "test")
 
         self.assertIn("Darkraise.Tests.dll", step)
         self.assertRegex(step, r'--filter-not-trait "Category=Database"')
@@ -794,7 +794,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertRegex(data, r"--timeout \d+s")
         self.assertRegex(data, r'--results-directory "\$GITHUB_WORKSPACE/test-results/[a-z]+"')
         data_directory = re.search(r"--results-directory \"\$GITHUB_WORKSPACE/(test-results/[a-z]+)\"", data).group(1)
-        for other in (step_named("Test (${{ matrix.shard }}/4)", "test"), step_named("Corpus tests", "corpus")):
+        for other in (step_named("Test (${{ matrix.shard }}/6)", "test"), step_named("Corpus tests", "corpus")):
             self.assertNotIn(data_directory + '"', other)
         native = step_named("Data tests (NativeAOT)", "data-aot")
         for name in ("DARKRAISE_DATA_SERVERS", "DARKRAISE_DATA_REQUIRE"):

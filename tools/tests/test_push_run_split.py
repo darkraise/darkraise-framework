@@ -119,7 +119,7 @@ class PushRunSplitTests(unittest.TestCase):
 
     def test_test_shards_partition_the_suite(self):
         body, step, n = shard_job()
-        self.assertIn(n, (3, 4))
+        self.assertIn(n, range(3, 7))
         entries = matrix_entries(body)
         self.assertEqual([str(k) for k in range(1, n + 1)], [entry.get("shard") for entry in entries])
         included = [entry for entry in entries if entry["option"] == "filter-namespace"]

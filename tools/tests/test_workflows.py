@@ -69,7 +69,7 @@ CORPUS_JOB_IF = "${{ inputs.corpus }}"
 CORPUS_STEP_IF = "${{ !cancelled() && steps.build.outcome == 'success' }}"
 LFS_INCLUDE ="$(python3 tools/lfs-include.py ${{ inputs.corpus && '--all' || '--gate commit' }})"
 COMMIT_LFS_INCLUDE = '$(python3 tools/lfs-include.py --gate commit)'
-SHARD_TEST = "Test (${{ matrix.shard }}/4)"
+SHARD_TEST = "Test (${{ matrix.shard }}/6)"
 
 
 def read(name):
