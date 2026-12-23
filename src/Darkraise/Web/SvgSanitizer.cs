@@ -21,7 +21,8 @@ internal sealed record SvgSanitized(byte[]? Document, IReadOnlyList<SvgRemoval> 
 /// <c>url()</c> that is neither a <c>#fragment</c> nor a <c>data:</c> URI are removed; a <c>data:</c> URI holding SVG is
 /// decoded and sanitized the same way, to a nesting depth of 4, the document itself counting 1, and any other
 /// <c>data:</c> URI is kept only as a PNG, JPEG, GIF, WebP or BMP image whose bytes start as its type says. Style text
-/// that still holds an <c>@import</c> or a reference after that, in any spelling the CSS tokenizer reads, is removed.
+/// that still holds an <c>@import</c> or a reference after that, in any spelling the CSS tokenizer reads, is removed, and so
+/// is what lies more than <see cref="WebLimits.MaxTreeDepth"/> elements deep.
 /// </summary>
 internal static class SvgSanitizer
 {
@@ -104,8 +105,16 @@ internal static class SvgSanitizer
     {
         var open = new Stack<string>();
         bool root = true;
+        bool tooDeep = false;
         while (reader.Read())
         {
+            // A rasterizer may take stack for every level.
+            int level = reader.NodeType is XmlNodeType.Element or XmlNodeType.EndElement ? reader.Depth + 1 : reader.Depth;
+            if (level > WebLimits.MaxTreeDepth)
+            {
+                tooDeep = true;
+                continue;
+            }
             switch (reader.NodeType)
             {
                 case XmlNodeType.ProcessingInstruction:
@@ -149,6 +158,8 @@ internal static class SvgSanitizer
         }
         if (root)
             throw new Refused("The document's root is not an SVG svg element.");
+        if (tooDeep)
+            pass.Removed.Add(new SvgRemoval(false, $"the content nested more than {WebLimits.MaxTreeDepth} elements deep"));
     }
 
     // The text and CDATA of a style element up to its end, which is read; elements inside it are removed.
