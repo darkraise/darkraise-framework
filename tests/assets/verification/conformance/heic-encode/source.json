@@ -1,0 +1,16 @@
+{
+  "set": "commit",
+  "byteCap": 8388608,
+  "generator": "tools/conformance/heic_encode_generate.py",
+  "sources": "conformance/avif-encode/sources, with their origin and licence in that folder's source.json",
+  "kvazaar": "kvazaar -n 1 -p 1 --gop 0 --no-info --hash none --no-psnr --intra-qp-offset 0 --owf 0 --no-wpp --threads 0 --signhide --rdoq --sao full",
+  "speeds": {
+    "slow": "--rd 2 --pu-depth-intra 1-4",
+    "fast": "--rd 1 --pu-depth-intra 1-4"
+  },
+  "archive": {
+    "url": "https://github.com/ultravideo/kvazaar/releases/download/v2.3.1/kvazaar-2.3.1.tar.xz",
+    "sha256": "ca30575026d2f1a1201af4b94697bb0fcd05913388008631dc3332bae94122bd",
+    "licence": "BSD-3-Clause"
+  }
+}

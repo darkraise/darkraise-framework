@@ -1,0 +1,198 @@
+--- a/src/encoderstate.c
++++ b/src/encoderstate.c
+@@ -42,6 +42,7 @@
+ 
+ #include "cabac.h"
+ #include "context.h"
++#include "darkraise_trace.h"
+ #include "encode_coding_tree.h"
+ #include "encoder_state-bitstream.h"
+ #include "filter.h"
+@@ -659,6 +660,7 @@
+   kvz_search_lcu(state, lcu->position_px.x, lcu->position_px.y, state->tile->hor_buf_search, state->tile->ver_buf_search);
+ 
+   encoder_state_recdata_to_bufs(state, lcu, state->tile->hor_buf_search, state->tile->ver_buf_search);
++  dr_trace_lcu(state, lcu->position_px.x, lcu->position_px.y, 0);
+ 
+   if (state->frame->max_qp_delta_depth >= 0) {
+     int last_qp = state->last_qp;
+@@ -678,6 +680,7 @@
+                                              state->tile->hor_buf_before_sao,
+                                              state->tile->ver_buf_before_sao);
+     kvz_sao_search_lcu(state, lcu->position.x, lcu->position.y);
++    dr_trace_lcu(state, lcu->position_px.x, lcu->position_px.y, 1);
+     encoder_sao_reconstruct(state, lcu);
+   }
+ 
+@@ -692,6 +695,8 @@
+ 
+   //Encode coding tree
+   kvz_encode_coding_tree(state, lcu->position.x * LCU_WIDTH, lcu->position.y * LCU_WIDTH, 0);
++
++  dr_trace_lcu(state, lcu->position_px.x, lcu->position_px.y, 2);
+ 
+   // Coeffs are not needed anymore.
+   state->coeff = NULL;
+--- a/src/rdo.c
++++ b/src/rdo.c
+@@ -38,6 +38,7 @@
+ #include <pthread.h>
+ 
+ #include "cabac.h"
++#include "darkraise_trace.h"
+ #include "context.h"
+ #include "encode_coding_tree.h"
+ #include "encoder.h"
+@@ -257,6 +258,18 @@
+                        scan_mode,
+                        0,
+                        &bits);
++  if (dr_trace_wants('C', width)) {
++    dr_trace_begin('C', width);
++    dr_trace_i32(type);
++    dr_trace_i32(scan_mode);
++    dr_trace_i32(state->encoder_control->cfg.signhide_enable);
++    dr_trace_i32(state->encoder_control->cfg.trskip_enable);
++    dr_trace_contexts(&state->search_cabac);
++    dr_trace_bytes(coeff, sizeof(coeff_t) * width * width);
++    dr_trace_f64(bits);
++    dr_trace_i32(cabac_copy.update);
++    dr_trace_contexts(&cabac_copy);
++  }
+   if(cabac_copy.update) {
+     memcpy((cabac_data_t *)&state->search_cabac, &cabac_copy, sizeof(cabac_copy));
+   }
+@@ -658,7 +671,28 @@
+  * coding engines using probability models like CABAC
+  * From HM 12.0
+  */
++static void rdoq_untraced(encoder_state_t * const state, coeff_t *coef, coeff_t *dest_coeff, int32_t width,
++           int32_t height, int8_t type, int8_t scan_mode, int8_t block_type, int8_t tr_depth);
++
+ void kvz_rdoq(encoder_state_t * const state, coeff_t *coef, coeff_t *dest_coeff, int32_t width,
++           int32_t height, int8_t type, int8_t scan_mode, int8_t block_type, int8_t tr_depth)
++{
++  rdoq_untraced(state, coef, dest_coeff, width, height, type, scan_mode, block_type, tr_depth);
++  if (dr_trace_wants('R', width)) {
++    dr_trace_begin('R', width);
++    dr_trace_i32(type);
++    dr_trace_i32(scan_mode);
++    dr_trace_i32(tr_depth);
++    dr_trace_i32(state->encoder_control->cfg.signhide_enable);
++    dr_trace_i32(state->qp);
++    dr_trace_f64(state->lambda);
++    dr_trace_contexts(&state->cabac);
++    dr_trace_bytes(coef, sizeof(coeff_t) * width * width);
++    dr_trace_bytes(dest_coeff, sizeof(coeff_t) * width * width);
++  }
++}
++
++static void rdoq_untraced(encoder_state_t * const state, coeff_t *coef, coeff_t *dest_coeff, int32_t width,
+            int32_t height, int8_t type, int8_t scan_mode, int8_t block_type, int8_t tr_depth)
+ {
+   const encoder_control_t * const encoder = state->encoder_control;
+--- a/src/search_intra.c
++++ b/src/search_intra.c
+@@ -35,6 +35,7 @@
+ #include <limits.h>
+ 
+ #include "cabac.h"
++#include "darkraise_trace.h"
+ #include "encoder.h"
+ #include "encoderstate.h"
+ #include "image.h"
+@@ -131,6 +132,12 @@
+   #define PARALLEL_BLKS 2
+   unsigned satd_costs[PARALLEL_BLKS] = { 0 };
+   satd_twin_func(preds, orig_block, PARALLEL_BLKS, satd_costs);
++  if (dr_trace_wants('S', width)) {
++    dr_trace_begin('S', width);
++    dr_trace_block(orig_block, width, width, width);
++    dr_trace_block(preds[0], width, width, width);
++    dr_trace_i32(satd_costs[0]);
++  }
+   costs_out[0] = (double)satd_costs[0];
+   costs_out[1] = (double)satd_costs[1];
+ 
+@@ -530,6 +537,21 @@
+ 
+   #undef PARALLEL_BLKS
+ 
++  if (dr_trace_wants('M', width)) {
++    dr_trace_begin('M', width);
++    for (int i = 0; i < 3; ++i) dr_trace_i32(intra_preds[i]);
++    dr_trace_i32(cfg->trskip_enable);
++    dr_trace_f64(state->lambda_sqrt);
++    dr_trace_contexts(&state->search_cabac);
++    dr_trace_block(orig_block, width, width, width);
++    dr_trace_block(refs->ref.left, 2 * width + 1, 2 * width + 1, 1);
++    dr_trace_block(refs->ref.top, 2 * width + 1, 2 * width + 1, 1);
++    dr_trace_i32(modes_selected);
++    for (int i = 0; i < modes_selected; ++i) {
++      dr_trace_i32(modes[i]);
++      dr_trace_f64(costs[i]);
++    }
++  }
+   return modes_selected;
+ }
+ 
+--- a/src/strategies/generic/quant-generic.c
++++ b/src/strategies/generic/quant-generic.c
+@@ -33,6 +33,9 @@
+ #include "strategies/generic/quant-generic.h"
+ 
+ #include <stdlib.h>
++#include <string.h>
++
++#include "darkraise_trace.h"
+ 
+ #include "encoder.h"
+ #include "rdo.h"
+@@ -208,6 +211,14 @@
+   ALIGNED(64) coeff_t coeff[TR_MAX_WIDTH * TR_MAX_WIDTH];
+ 
+   int has_coeffs = 0;
++  const int traced = dr_trace_wants('Q', width);
++
++  kvz_pixel traced_pred[TR_MAX_WIDTH * TR_MAX_WIDTH];
++  coeff_t traced_coeff[TR_MAX_WIDTH * TR_MAX_WIDTH];
++
++  if (traced) {
++    for (int y = 0; y < width; ++y) memcpy(&traced_pred[y * width], &pred_in[y * in_stride], sizeof(kvz_pixel) * width);
++  }
+ 
+   assert(width <= TR_MAX_WIDTH);
+   assert(width >= TR_MIN_WIDTH);
+@@ -229,6 +240,8 @@
+   else {
+     kvz_transform2d(state->encoder_control, residual, coeff, width, color, cur_cu->type);
+   }
++
++  if (traced) memcpy(traced_coeff, coeff, sizeof(coeff_t) * width * width);
+ 
+   // Quantize coeffs. (coeff -> coeff_out)
+   if (state->encoder_control->cfg.rdoq_enable &&
+@@ -288,6 +301,23 @@
+     }
+   }
+ 
++  if (traced) {
++    dr_trace_begin('Q', width);
++    dr_trace_i32(color);
++    dr_trace_i32(scan_order);
++    dr_trace_i32(use_trskip);
++    dr_trace_i32(cur_cu->tr_depth - cur_cu->depth + (cur_cu->part_size == SIZE_NxN ? 1 : 0));
++    dr_trace_i32(state->encoder_control->cfg.signhide_enable);
++    dr_trace_i32(state->encoder_control->cfg.rdoq_enable);
++    dr_trace_i32(state->qp);
++    dr_trace_f64(state->lambda);
++    dr_trace_contexts(&state->cabac);
++    dr_trace_block(ref_in, in_stride, width, width);
++    dr_trace_block(traced_pred, width, width, width);
++    dr_trace_bytes(traced_coeff, sizeof(coeff_t) * width * width);
++    dr_trace_bytes(coeff_out, sizeof(coeff_t) * width * width);
++    dr_trace_block(rec_out, out_stride, width, width);
++  }
+   return has_coeffs;
+ }
+ 

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "kvazaar": {
+    "name": "kvazaar",
+    "version": "2.3.1",
+    "url": "https://github.com/ultravideo/kvazaar/releases/download/v2.3.1/kvazaar-2.3.1.tar.xz",
+    "sha256": "ca30575026d2f1a1201af4b94697bb0fcd05913388008631dc3332bae94122bd",
+    "size": 696144,
+    "licence": "BSD-3-Clause",
+    "cflags": ["-DKVZ_BIT_DEPTH={depth}", "-ffp-contract=off"],
+    "options": ["-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_TESTS=OFF"]
+  },
+  "patches": {
+    "0001-darkraise-trace.patch": "b94a658a51af1eac7bf39c4dcc578a7e678688cb433bc8f9774ead5ccb36dfc7",
+    "0002-monochrome-conformance-window.patch": "8f8ecc1392cf571dbcfbcc97f4ed2acf45fd5c87181eb212faec79d3d2f3e75f",
+    "0003-padding-of-deep-samples.patch": "edcf9210f6ab3de49bcaab6458622f4e49fe96f3ee03f898205baec712f208b0"
+  }
+}
