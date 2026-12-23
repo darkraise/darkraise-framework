@@ -29,6 +29,11 @@ public sealed class PnmCodec : IImageCodec
     public PnmCodec() { }
 
     internal const int BandRows = 256;
+
+    // A header of a few bytes may declare the longest rows the limits allow, and 256 of those are tens of megabytes,
+    // so a band is held to this size as well.
+    private const int BandBytes = 1 << 20;
+
     internal const string TruncatedCode = "pnm.truncated";
     internal const string CorruptSampleCode = "pnm.corrupt-sample";
 
@@ -95,9 +100,10 @@ public sealed class PnmCodec : IImageCodec
     }
 
     /// <summary>
-    /// Decodes the image into <paramref name="sink"/> in bands of at most 256 rows. A raster that ends early keeps
-    /// the pixels the file holds whole, zeroes the rest and adds a <c>pnm.truncated</c> warning; a plain token that
-    /// is no number reads as 0 and a sample above the maxval as the maxval, and the first of them adds
+    /// Decodes the image into <paramref name="sink"/> in bands of at most 256 rows and 1 MiB, or of one row where a
+    /// row is longer. A raster that ends early keeps the pixels the file holds whole, zeroes the rest and adds a
+    /// <c>pnm.truncated</c> warning; a plain token that is no number reads as 0 and a sample above the maxval as the
+    /// maxval, and the first of them adds
     /// <c>pnm.corrupt-sample</c>.
     /// </summary>
     /// <param name="source">The encoded image.</param>
@@ -214,6 +220,8 @@ public sealed class PnmCodec : IImageCodec
 
     private static int Scale(int sample, int maxValue, int full) => (int)((((long)sample * full) + (maxValue / 2)) / maxValue);
 
+    private static int RowsPerBand(int height, int outStride) => Math.Clamp(BandBytes / outStride, 1, Math.Min(BandRows, height));
+
     // Rows are stored without padding. A PFM stores the image's last row first, so each band's rows are one
     // contiguous block read backwards. Returns the offset of the first sample above the maxval, or -1.
     private static long DecodeRaw(IByteSource source, in PnmHeader pnm, IPixelSink sink, CancellationToken ct)
@@ -221,7 +229,7 @@ public sealed class PnmCodec : IImageCodec
         int height = pnm.Height;
         int stride = pnm.StoredRowBytes;
         int outStride = pnm.Width * pnm.PixelBytes;
-        int bandRows = Math.Min(BandRows, height);
+        int bandRows = RowsPerBand(height, outStride);
         bool bottomUp = pnm.IsFloat;
         long corruptAt = -1;
         byte[] input = CodecBuffers.Rent(stride * bandRows);
@@ -232,7 +240,7 @@ public sealed class PnmCodec : IImageCodec
             for (int bandY = 0, rows; bandY < height; bandY += rows)
             {
                 CodecCheckpoints.Check(CodecCheckpoints.PnmBand, bandY, ct);
-                rows = Math.Min(BandRows, height - bandY);
+                rows = Math.Min(bandRows, height - bandY);
                 int firstStoredRow = bottomUp ? height - bandY - rows : bandY;
                 long offset = pnm.RasterOffset + ((long)firstStoredRow * stride);
                 int length = (int)Math.Clamp(source.Length - offset, 0, (long)rows * stride);
@@ -341,10 +349,11 @@ public sealed class PnmCodec : IImageCodec
     {
         int height = pnm.Height;
         int outStride = pnm.Width * pnm.PixelBytes;
+        int bandRows = RowsPerBand(height, outStride);
         bool whole = true;
         long corruptAt;
         byte[] buffer = CodecBuffers.Rent(InputBytes);
-        byte[] band = CodecBuffers.Rent(outStride * Math.Min(BandRows, height));
+        byte[] band = CodecBuffers.Rent(outStride * bandRows);
         try
         {
             var tokens = new Tokens(source, buffer, pnm.RasterOffset, ct);
@@ -352,7 +361,7 @@ public sealed class PnmCodec : IImageCodec
             for (int bandY = 0, rows; bandY < height; bandY += rows)
             {
                 CodecCheckpoints.Check(CodecCheckpoints.PnmBand, bandY, ct);
-                rows = Math.Min(BandRows, height - bandY);
+                rows = Math.Min(bandRows, height - bandY);
                 Span<byte> pixels = band.AsSpan(0, rows * outStride);
                 if (whole)
                     whole = Fill(ref tokens, in pnm, pixels);

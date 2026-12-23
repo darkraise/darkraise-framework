@@ -33,7 +33,6 @@ internal readonly record struct PnmHeader(
 
     private const int FirstRead = 512;
     private const int MaxScaleBytes = 64;
-    private const int MaxBandRows = 256;
 
     private static readonly PixelFormat GrayFloat = new(ColorModel.Gray, SampleType.Float32);
     private static readonly PixelFormat RgbFloat = new(ColorModel.Rgb, SampleType.Float32, channelOrder: ChannelOrder.Rgb);
@@ -171,9 +170,9 @@ internal readonly record struct PnmHeader(
             throw new MalformedFileException($"The PNM maxval {maxValue} is not 1 to 65,535.");
         limits.CheckImage(width, height);
         var header = new PnmHeader(raster, width, height, channels, maxValue, bigEndian, rasterOffset);
-        // A band is one buffer. Only limits raised far above their defaults let a width through that fails this.
-        if ((long)width * header.PixelBytes * Math.Min(height, MaxBandRows) > Array.MaxLength)
-            throw new ImageLimitExceededException($"A PNM {width} pixels wide is too wide to decode in bands.");
+        // A row is one buffer. Only limits raised far above their defaults let a width through that fails this.
+        if ((long)width * header.PixelBytes > Array.MaxLength)
+            throw new ImageLimitExceededException($"A PNM {width} pixels wide is too wide to decode.");
         return header;
     }
 
