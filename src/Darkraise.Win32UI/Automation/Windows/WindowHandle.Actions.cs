@@ -162,10 +162,18 @@ public readonly partial struct WindowHandle
     public void SetEnabled(bool enabled) => NativeMethods.EnableWindow(_handle, enabled);
 
     /// <summary>Sets or clears the always-on-top (topmost) style.</summary>
-    public void SetAlwaysOnTop(bool topmost) =>
+    public void SetAlwaysOnTop(bool topmost)
+    {
+        // Windows can report success and leave a window that no SetWindowPos has placed yet as it was; placing it first helps.
+        if (topmost && !IsTopMost)
+            PlaceAfter(NativeConstants.HWND_NOTOPMOST);
+        PlaceAfter(topmost ? NativeConstants.HWND_TOPMOST : NativeConstants.HWND_NOTOPMOST);
+    }
+
+    void PlaceAfter(nint window) =>
         NativeMethods.SetWindowPos(
             _handle,
-            topmost ? NativeConstants.HWND_TOPMOST : NativeConstants.HWND_NOTOPMOST,
+            window,
             0,
             0,
             0,

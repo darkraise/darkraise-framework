@@ -1206,6 +1206,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `WindowHandle.SetAlwaysOnTop(true)` also takes effect on a window that was never placed before: Windows reported
+  success and left it below the others.
 - `AutomationDialog.ShowInput`: the dialog works by keyboard and follows the display scale. It opens with its text
   focused and selected, Tab and Shift+Tab go through the text box, OK and Cancel, Enter accepts, or cancels on Cancel, and
   Escape cancels. Its sizes and Windows' message font are those of the monitor's scale, whatever the DPI awareness of
