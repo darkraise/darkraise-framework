@@ -34,7 +34,8 @@ public sealed record ConformanceCase(
     string? Exception = null
 );
 
-// The names a manifest's pixelFormat may give: PixelFormat's static members, and the two float formats PFM decodes to.
+// The names a manifest's pixelFormat may give: PixelFormat's static members, the float formats PFM and TIFF decode to,
+// Lab, and the premultiplied forms of the alpha formats (a "Premultiplied" suffix).
 public static class ConformancePixelFormats
 {
     private static readonly (string Name, PixelFormat Format)[] Known =
@@ -48,9 +49,34 @@ public static class ConformancePixelFormats
         (nameof(PixelFormat.Rgb16), PixelFormat.Rgb16),
         (nameof(PixelFormat.Rgba8), PixelFormat.Rgba8),
         (nameof(PixelFormat.Rgba16), PixelFormat.Rgba16),
+        (nameof(PixelFormat.Bgra16), PixelFormat.Bgra16),
+        (nameof(PixelFormat.Cmyk8), PixelFormat.Cmyk8),
+        (nameof(PixelFormat.Cmyk16), PixelFormat.Cmyk16),
+        ("Lab8", new PixelFormat(ColorModel.Lab, SampleType.UInt8)),
+        ("Lab16", new PixelFormat(ColorModel.Lab, SampleType.UInt16)),
+        ("GrayFloat16", new PixelFormat(ColorModel.Gray, SampleType.Float16)),
+        ("RgbFloat16", new PixelFormat(ColorModel.Rgb, SampleType.Float16, channelOrder: ChannelOrder.Rgb)),
         ("GrayFloat32", new PixelFormat(ColorModel.Gray, SampleType.Float32)),
         ("RgbFloat32", new PixelFormat(ColorModel.Rgb, SampleType.Float32, channelOrder: ChannelOrder.Rgb)),
+        .. Alpha("GrayAlpha8", ColorModel.Gray, SampleType.UInt8),
+        .. Alpha("GrayAlpha16", ColorModel.Gray, SampleType.UInt16),
+        .. Alpha("Rgba8", ColorModel.Rgb, SampleType.UInt8),
+        .. Alpha("Rgba16", ColorModel.Rgb, SampleType.UInt16),
+        .. Alpha("GrayAlphaFloat16", ColorModel.Gray, SampleType.Float16),
+        .. Alpha("RgbaFloat16", ColorModel.Rgb, SampleType.Float16),
+        .. Alpha("GrayAlphaFloat32", ColorModel.Gray, SampleType.Float32),
+        .. Alpha("RgbaFloat32", ColorModel.Rgb, SampleType.Float32),
     ];
+
+    // A straight float form, and the premultiplied form of every alpha format; the integer straight forms are the
+    // static members above, which keep their names.
+    private static IEnumerable<(string, PixelFormat)> Alpha(string name, ColorModel model, SampleType sample)
+    {
+        var order = model == ColorModel.Rgb ? ChannelOrder.Rgb : ChannelOrder.None;
+        if (sample is SampleType.Float16 or SampleType.Float32)
+            yield return (name, new PixelFormat(model, sample, AlphaMode.Straight, order));
+        yield return (name + "Premultiplied", new PixelFormat(model, sample, AlphaMode.Premultiplied, order));
+    }
 
     public static bool TryParse(string name, out PixelFormat format)
     {

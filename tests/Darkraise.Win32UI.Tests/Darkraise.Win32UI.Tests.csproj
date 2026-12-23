@@ -63,7 +63,7 @@
     <EmbeddedResource Include="Assets\solid.png" LogicalName="Darkraise.Win32UI.Tests.Assets.solid.png" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Per-Windows-build export hashes (ExportGoldenTests); re-recorded with DARKRAISE_IMAGING_EXPORT_GOLDENS=record. -->
+    <!-- Export hashes (ExportGoldenTests); re-recorded with DARKRAISE_IMAGING_EXPORT_GOLDENS=record. -->
     <None
       Include="Imaging/Formats/ExportGoldens.json"
       CopyToOutputDirectory="PreserveNewest"

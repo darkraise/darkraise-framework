@@ -162,6 +162,7 @@ public static class ConformanceRunner
             : null;
         PixelBuffer? reference = decodeRow && !floatRow ? PamFile.Read(referencePath!, out tupleType) : null;
         bool cmyk = tupleType == "CMYK";
+        bool lab = tupleType == "LAB";
         int? denominator = row.Decode is null ? null : Denominator(row);
 
         using var source = ByteSource.FromFile(Path.Combine(formatDirectory, row.Input));
@@ -172,7 +173,7 @@ public static class ConformanceRunner
         FileFormatException? refusal = null;
         try
         {
-            (decoded, info) = DecodeRow(registry, source, extension, denominator, native: cmyk || floatRow);
+            (decoded, info) = DecodeRow(registry, source, extension, denominator, native: cmyk || lab || floatRow);
         }
         catch (FileFormatException ex) when (ex is not CodecFaultException)
         {
@@ -197,8 +198,14 @@ public static class ConformanceRunner
                 return $"refused where the reference decoded: {refusal.GetType().Name}: {refusal.Message}";
             if (cmyk && decoded!.Format.ColorModel != ColorModel.Cmyk)
                 return $"decoded {decoded.Format} where the reference is CMYK";
+            if (lab && (decoded!.Format.ColorModel != ColorModel.Lab || decoded.Format.ChannelCount != 3))
+                return $"decoded {decoded.Format} where the reference is Lab";
             return FormatDisagreement(row, info!)
-                ?? (floatRow ? CompareFloats(decoded!, floats!, row) : Compare(ToTesting(decoded!), reference!.Value, tolerance))
+                ?? (
+                    floatRow ? CompareFloats(decoded!, floats!, row)
+                    : lab ? CompareLab(decoded!, reference!.Value, tolerance)
+                    : Compare(ToTesting(decoded!), reference!.Value, tolerance)
+                )
                 ?? WarningsDisagreement(row, info!)
                 ?? InfoDisagreement(registry, source, extension, info!);
         }
@@ -348,10 +355,12 @@ public static class ConformanceRunner
             );
     }
 
-    // A PFM reference: every float compared by its bits, so -0 differs from 0 and each NaN payload counts.
+    // A float reference: every float compared by its bits, so -0 differs from 0 and each NaN payload counts. Float16
+    // samples widen to Float32 first, which is exact.
     private static string? CompareFloats(EnginePixelBuffer decoded, float[] reference, ConformanceCase row)
     {
-        if (decoded.Format.SampleType != SampleType.Float32 || decoded.Format.ChannelCount != row.Channels)
+        bool half = decoded.Format.SampleType == SampleType.Float16;
+        if ((decoded.Format.SampleType != SampleType.Float32 && !half) || decoded.Format.ChannelCount != row.Channels)
             return $"decoded {decoded.Format} where the reference has {row.Channels} float channels";
         if (decoded.Width != row.Width || decoded.Height != row.Height)
             return string.Create(
@@ -361,20 +370,39 @@ public static class ConformanceRunner
         int perRow = decoded.Width * row.Channels!.Value;
         for (int y = 0; y < decoded.Height; y++)
         {
-            ReadOnlySpan<float> samples = MemoryMarshal.Cast<byte, float>(decoded.GetRow(0, y))[..perRow];
+            ReadOnlySpan<byte> line = decoded.GetRow(0, y);
             for (int i = 0; i < perRow; i++)
             {
+                float sample = half
+                    ? (float)MemoryMarshal.Read<Half>(line[(i * 2)..])
+                    : MemoryMarshal.Read<float>(line[(i * 4)..]);
                 int index = y * perRow + i;
-                int a = BitConverter.SingleToInt32Bits(samples[i]),
+                int a = BitConverter.SingleToInt32Bits(sample),
                     e = BitConverter.SingleToInt32Bits(reference[index]);
                 if (a != e)
                     return string.Create(
                         CultureInfo.InvariantCulture,
-                        $"sample {index} differs: {samples[i]:R} (0x{a:X8}) vs {reference[index]:R} (0x{e:X8})"
+                        $"sample {index} differs: {sample:R} (0x{a:X8}) vs {reference[index]:R} (0x{e:X8})"
                     );
             }
         }
         return null;
+    }
+
+    // A Lab reference holds L, a and b as the codec's Lab format of the reference's depth holds them.
+    private static string? CompareLab(EnginePixelBuffer decoded, PixelBuffer reference, ToleranceSpec tolerance)
+    {
+        bool wide = decoded.Format.SampleType == SampleType.UInt16;
+        if ((reference.Depth == BitDepth.Sixteen) != wide)
+            return $"decoded {decoded.Format} where the reference has {(reference.Depth == BitDepth.Sixteen ? 16 : 8)}-bit Lab samples";
+        var buffer = PixelBuffer.Allocate(decoded.Width, decoded.Height, 3, reference.Depth);
+        for (int y = 0; y < decoded.Height; y++)
+        {
+            ReadOnlySpan<byte> row = decoded.GetRow(0, y);
+            for (int i = 0; i < decoded.Width * 3; i++)
+                buffer.SetSample(i / 3, y, i % 3, wide ? MemoryMarshal.Read<ushort>(row[(i * 2)..]) : row[i]);
+        }
+        return Compare(buffer, reference, tolerance);
     }
 
     private static string? WarningsDisagreement(ConformanceCase row, ImageInfo info)
@@ -540,7 +568,7 @@ public static class ConformanceRunner
             return null;
         for (int y = 0; y < actual.Height; y++)
         for (int x = 0; x < actual.Width; x++)
-        for (int c = 0; c < 4; c++)
+        for (int c = 0; c < actual.Channels; c++)
         {
             int a = actual.SampleAt(x, y, c),
                 e = reference.SampleAt(x, y, c);

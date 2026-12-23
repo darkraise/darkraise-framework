@@ -3,8 +3,8 @@
 The tiled, layered image engine darkfoto is built on, moved into the framework
 (spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
 has no native import and runs on every OS. Every flat image format is an `IImageCodec` in a `CodecRegistry` (below):
-PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM and QOI are portable codecs; TIFF comes from the WIC codecs in `Darkraise.Win32UI.Imaging`,
-and text from its DirectWrite backend. Raw decoding reaches the engine through `IRawDecoder`, supplied by the host.
+PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC and TIFF are portable codecs, and text comes
+from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. Raw decoding reaches the engine through `IRawDecoder`, supplied by the host.
 
 ## Namespaces
 
@@ -40,7 +40,7 @@ and text from its DirectWrite backend. Raw decoding reaches the engine through `
 | `Darkraise.Imaging.Transforms` | `Darkfoto.Engine.Transforms` | free transform, crop, rotate, resize |
 | `Darkraise.Imaging.Viewports` | `Darkfoto.Engine.Viewports` | render director and viewport rendering |
 | `Darkraise.Imaging.Recovery` | `Darkfoto.Engine.Recovery` | autosave, crash recovery, storage hygiene |
-| `Darkraise.Win32UI.Imaging` | `Darkfoto.Engine.Interop` and the Windows backends | the WIC JPEG, TIFF and GIF codecs (`AddWindowsCodecs` adds only TIFF to the default registry: JPEG and GIF decode portably), DirectWrite text and interop (in `Darkraise.Win32UI`) |
+| `Darkraise.Win32UI.Imaging` | `Darkfoto.Engine.Interop` and the Windows backends | the WIC JPEG, TIFF and GIF codecs (`AddWindowsCodecs` adds none of them to the default registry, whose JPEG, GIF and TIFF codecs decode and encode), DirectWrite text and interop (in `Darkraise.Win32UI`) |
 
 Every string the engine writes that names an application derives from one application name (editor spec
 D-ED6, D-ED10): the recovery root (`%LOCALAPPDATA%\<name>\recovery`, overridable by `<NAME>_RECOVERY_ROOT`),
@@ -58,15 +58,16 @@ darkfoto's design documents remain its design record: `docs/design/` in the dark
 `Darkraise.IO`, `Darkraise.Imaging.Pixels` and `Darkraise.Imaging.Codecs*` form a portable module that depends on
 nothing else in the engine. A `CodecRegistry` finds the codec for some bytes by their content (an extension is only
 a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps any unexpected failure inside a codec
-as `CodecFaultException`. `CreateDefault()` holds fourteen codecs, in this order: PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM,
-QOI, DDS, AVIF and HEIC (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
+as `CodecFaultException`. `CreateDefault()` holds fifteen codecs, in this order: PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM,
+QOI, DDS, AVIF, HEIC and TIFF (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
 Codecs of equal priority resolve in the order they were added, so a host codec for a built-in format (a host WebP
 codec, say) is added above `CodecPriority.Default`, or the built-in codec keeps the format.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
 `UseWindowsImaging()` adds the WIC codecs to it at `CodecPriority.SystemFallback`, so a portable codec for the same
-format wins: a WIC codec is skipped when a codec of its format already does everything it does, so JPEG and GIF decode
-and encode portably on Windows too, and only TIFF goes through WIC. A host that wants WIC for JPEG or GIF adds
-`WicJpegCodec` or `WicGifCodec` itself above `CodecPriority.Default`. Layered formats (`.dfp`, layered PSD) are not codecs: they stay with the document model,
+format wins: a WIC codec is skipped when a codec of its format already does everything it does, so JPEG, GIF and TIFF
+decode and encode portably on Windows too. A host that wants WIC for one of them adds `WicJpegCodec`, `WicGifCodec` or
+`WicTiffCodec` itself above `CodecPriority.Default`; WIC then reads every file of that format it can, not only those the
+portable codec refuses. Layered formats (`.dfp`, layered PSD) are not codecs: they stay with the document model,
 listed by `DocumentFormats.All`. A new codec implements `IImageCodec`; [Adding a format](../../../docs/assets/adding-a-format.md)
 lists what it needs to be catalogued, previewed and verified.
 
@@ -810,8 +811,8 @@ resampling, colour and metadata modules and uses no document model; nothing else
   of the source included. Before decoding, Serving reserves its own buffers exactly from the target sizes, the
   encoders' working and encoded bytes from a table measured per format and options, and gives the decoder the rest as
   `MaxDecompressedBytes`; a request that cannot fit is refused with `ImageLimitExceededException` before any pixel is
-  read. The caller's `IByteSource`, arrays idle in the shared `ArrayPool`s after their return and the PNG encoder's
-  native zlib state are outside the budget and outside its measure. The decoder shares, the encoder table and the
+  read. The caller's `IByteSource`, arrays idle in the shared `ArrayPool`s after their return and the native zlib
+  state of the PNG encoder and of TIFF's Deflate are outside the budget and outside its measure. The decoder shares, the encoder table and the
   sinks' bounds are measured on linux-x64 in Release; other platforms are not measured yet.
 - **JPEG floor:** the JPEG decoder checks its full stored decoded size against its share even when it decodes scaled,
   so a JPEG served at 1/8 still needs that size to fit.
@@ -963,6 +964,68 @@ HeicAuxiliaryImage depth = auxiliary.First(a => a.Kind == HeicAuxiliaryKind.Dept
 using var depthSink = new BufferSink();
 codec.DecodeAuxiliary(source, depth.Index, new DecodeRequest(), depthSink, CancellationToken.None);
 using PixelBuffer depthMap = depthSink.TakeBuffer();
+```
+
+## TIFF
+
+`TiffCodec` (in the default registry) decodes and encodes TIFF and BigTIFF in either byte order. It reads strips and
+tiles, chunky and planar, FillOrder 1 and 2; the compressions None, PackBits, LZW (both variants), Deflate (codes 8 and
+32946), CCITT Modified Huffman, Group 3 one- and two-dimensional and Group 4 (a port of libtiff 4.7.1's decoder), and
+JPEG (compression 7, through the managed JPEG decoder); the predictors 2 and 3; and gray, palette, RGB, CMYK, YCbCr,
+CIELab and ICCLab pages of 1 to 32 bits, unsigned, signed or float. Its pixels equal libtiff's on the conformance
+corpora (`conformance/tiff`, and `conformance/tiff-full` in the nightly corpus).
+
+- **Pages:** each directory of the main chain is a page (SubIFDs are not). `Identify` counts them and describes page
+  0; `Decode` delivers `DecodeRequest.Frame` and `DecodeFrames` every page in order, each with its own size, format,
+  orientation and ICC profile in its `ImageHeader`. `Animation` stays null, so Serving and the editor treat a
+  multi-page file as a still. A later directory that cannot be read ends the chain with the warning
+  `tiff.directory-damaged`; a file whose page 0 is refused opens at no page.
+- **Pixels:** integers of 1 to 8 bits arrive as 8-bit formats and of 9 to 16 bits as 16-bit ones, scaled to the full
+  range; 17 to 32 bits as `Float32` in 0 to 1; floats of 16 bits as `Float16`, of 24 and 32 as `Float32`. Palettes
+  arrive as `Rgb8`, CMYK as stored, CIELab and ICCLab in the Lab encodings `ColorTransform` reads, with RGB of the same
+  depth offered beside them, converted from D50 Lab to sRGB, so `DecodeToBuffer` and the thumbnails take Lab too.
+  ExtraSamples 1 is premultiplied alpha and 2 straight; any other extra sample, and any on CMYK or Lab, is dropped
+  without a warning.
+- **Damage:** a fax or JPEG segment recovers as libtiff's does, with the warning `tiff.fax-damaged` or
+  `tiff.jpeg-damaged`; a None, PackBits, LZW or Deflate segment that ends early or does not decompress fails the decode
+  with `MalformedFileException`, the rows before it delivered.
+- **Refused** with `UnsupportedFormatException`, which names the tag and value: old-style JPEG (compression 6), CCITT
+  RLE with word alignment (32771), ThunderScan, NeXT, PixarLog, SGILog, JBIG, JPEG 2000, LZMA, Zstandard, WebP, LERC and
+  JPEG XL compression; the transparency mask (4), LogL, LogLuv, ITULab, CFA and LinearRaw photometrics; samples of more
+  than 32 bits, complex samples, floats of other than 16, 24 or 32 bits and a BitsPerSample that differs per channel;
+  CMYK of floats or above 16 bits and ink sets other than CMYK; palette indices above 16 bits or not unsigned; Lab of
+  other than 8 or 16 bits; YCbCr of other than 8 bits (or 12 in chunky JPEG), and planar and subsampled; and a predictor
+  that does not fit its samples (2 on other than 8, 16 or 32 bits, 3 on integers). Camera raw files belong to raw
+  decoding: through the registry a CR2, ARW or PEF is refused and a NEF or DNG gives its first directory's small picture.
+- **Metadata:** ICC, XMP and IPTC, and an EXIF block built from IFD0 and its Exif, GPS and Interop directories, without
+  the maker note; `MetadataReader` reads the full set.
+- **Encoding:** classic little-endian TIFF, one page in strips of about 256 KiB, from `Gray8`, `Gray16`, `GrayAlpha8`,
+  `GrayAlpha16`, `Rgb8`, `Rgb16`, `Rgba8`, `Rgba16`, `Bgra8` and `Bgra16` (alpha written straight, BGR as RGB).
+  `TiffEncoderOptions.Compression` is LZW by default, or Deflate, PackBits or none; LZW and Deflate take predictor 2.
+  ICC, XMP, IPTC and EXIF are written, orientation goes to its own tag, and the resolution comes from the EXIF block,
+  else 96 dpi, so a decode and encode of a file with no metadata but its resolution loses it. A file past 4 GiB is
+  refused with `ArgumentException` before anything is written.
+- **Untrusted input:** the directories (at most `MaxFrames`, 4,096 entries each, `MaxMetadataBytes` of parsed entries
+  in all), each page's size, its segment table and the bytes it decompresses (a running total of the call, against
+  `MaxDecompressedBytes`, which a JPEG segment's coefficient store and a JPEG tile's decoded samples share while they
+  are held) and the bytes read (against `MaxInputBytes`) are checked before they allocate or run, and a JPEG strip or
+  tile holds at most the larger of `MaxPixels` and 1,048,576 pixels. Failures are `MalformedFileException`,
+  `UnsupportedFormatException` and `ImageLimitExceededException`.
+- **Cancellation:** the token is checked per directory, per band of rows, per tile and per fax line.
+- **On Windows** the portable codec decodes and encodes TIFF too; a host that wants WIC adds `WicTiffCodec` above
+  `CodecPriority.Default`, which then reads every TIFF WIC reads.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using IByteSource source = ByteSource.FromMemory(tiff);
+ImageInfo info = registry.Identify(source);
+using var sink = new BufferSink();
+registry.Decode(source, new DecodeRequest { Frame = (info.FrameCount ?? 1) - 1 }, sink);
+using PixelBuffer lastPage = sink.TakeBuffer();
+
+using var output = new MemoryStream();
+var deflate = new TiffEncoderOptions { Compression = TiffCompression.Zip };
+registry.Encode("tiff", [new EncodeFrame(lastPage)], output, deflate);
 ```
 
 ## Performance floor

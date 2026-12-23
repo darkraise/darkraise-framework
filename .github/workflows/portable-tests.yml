@@ -33,7 +33,7 @@ env:
   DATA_CALL: ${{ inputs.only || 'all' }}${{ inputs.corpus && '-corpus' || '' }}${{ inputs.macos && '-macos' || '' }}
 
 jobs:
-  # The push run is these parallel Linux jobs, each bounded at 12 minutes except aot-framework and data-selection (15) and
+  # The push run is these parallel Linux jobs, each bounded at 12 minutes except test, aot-framework, data-selection and tools (15) and
   # serving-memory (60); the corpus job runs only from a corpus dispatch. Tool tests run with .NET installed: several
   # of them skip without it.
   tools:
@@ -42,7 +42,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -96,32 +96,42 @@ jobs:
     permissions:
       contents: read
       actions: read
-    name: test (${{ matrix.shard }}/4)
+    name: test (${{ matrix.shard }}/6)
     strategy:
       fail-fast: false
       matrix:
         include:
           - shard: 1
             option: filter-namespace
-            namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot
-            core-minimum: 21800
-            acceptance-minimum: 200
+            namespaces: Darkraise.Imaging.Tests.Fuzzing
+            core-minimum: 35000
+            acceptance-minimum: 60
           - shard: 2
             option: filter-namespace
-            namespaces: Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms
-            core-minimum: 6600
-            acceptance-minimum: 200
+            namespaces: Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot
+            core-minimum: 4700
+            acceptance-minimum: 300
           - shard: 3
+            option: filter-namespace
+            namespaces: Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms
+            core-minimum: 28000
+            acceptance-minimum: 200
+          - shard: 4
             option: filter-namespace
             namespaces: Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance
             core-minimum: 5400
             acceptance-minimum: 750
-          - shard: 4
+          - shard: 5
+            option: filter-namespace
+            namespaces: Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks
+            core-minimum: 3000
+            acceptance-minimum: 15
+          - shard: 6
             option: filter-not-namespace
-            namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance
-            core-minimum: 1700
+            namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance Darkraise.Tests.Fonts Darkraise.Tests.Shaping Darkraise.Tests.Unicode Darkraise.Tests.Portability Darkraise.Tests.Web Darkraise.Tests.Benchmarks
+            core-minimum: 2000
             acceptance-minimum: 3900
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -165,7 +175,7 @@ jobs:
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; the corpus tests read LFS and run in the
       # corpus job; the SQLite fault matrix runs in the sqlite-reference job. A relative --results-directory resolves
       # against the dll's directory, not the workspace.
-      - name: Test (${{ matrix.shard }}/4)
+      - name: Test (${{ matrix.shard }}/6)
         timeout-minutes: 11
         env:
           DARKRAISE_CONFORMANCE_GATES: commit
@@ -406,7 +416,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 226
+          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 229
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
       # Not gated on the default publish, so one red leg does not hide the other.
@@ -422,7 +432,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 226
+          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 229
           --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
 
       - name: Test the assertion code fix

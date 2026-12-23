@@ -227,13 +227,13 @@ public sealed class ServeRobustnessTests
     }
 
     [Theory]
-    [InlineData("tiff", typeof(CodecUnavailableException))]
+    [InlineData("psd", typeof(CodecUnavailableException))]
     [InlineData("random", typeof(UnsupportedFormatException))]
     public void Unsupported_sources(string kind, Type expected)
     {
         byte[] file = kind switch
         {
-            "tiff" => [.. "II*\0"u8, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            "psd" => [.. "8BPS"u8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             _ => RandomBytes(64),
         };
         using IByteSource source = ByteSource.FromMemory(file);

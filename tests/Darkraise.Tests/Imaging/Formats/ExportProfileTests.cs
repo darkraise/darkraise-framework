@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
@@ -25,7 +26,7 @@ public sealed class ExportProfileTests
         .Matrix(4, curve: IccProfileBuilder.GammaCurveTag(1.8))
         .Build();
 
-    private static readonly string[] Formats = ["jpeg", "png", "webp", "gif"];
+    private static readonly string[] Formats = ["jpeg", "png", "webp", "gif", "tiff"];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -139,6 +140,7 @@ public sealed class ExportProfileTests
             "png" => new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
             "webp" => new WebPOptions(Lossless: true, Quality: 100),
             "gif" => new GifOptions(Dither: false),
+            "tiff" => new TiffOptions(TiffCompression.Lzw, PixelDepthOption.Bpc8),
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
         };
 

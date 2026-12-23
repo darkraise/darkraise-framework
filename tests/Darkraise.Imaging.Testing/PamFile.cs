@@ -7,11 +7,14 @@ public static class PamFile
 {
     private const string TuplePrefix = "TUPLTYPE ";
 
-    // The references' 16-bit RGB_ALPHA and CMYK, and the 8-bit RGB and GRAYSCALE of the encode corpus inputs.
+    // The references' 16-bit RGB_ALPHA and CMYK, their 8 and 16-bit LAB (L, a and b as the codec's Lab formats hold
+    // them), and the 8-bit RGB and GRAYSCALE of the encode corpus inputs.
     private static readonly (string Tuple, int Depth, int MaxVal)[] Supported =
     [
         ("RGB_ALPHA", 4, 65535),
         ("CMYK", 4, 65535),
+        ("LAB", 3, 255),
+        ("LAB", 3, 65535),
         ("RGB", 3, 255),
         ("GRAYSCALE", 1, 255),
     ];

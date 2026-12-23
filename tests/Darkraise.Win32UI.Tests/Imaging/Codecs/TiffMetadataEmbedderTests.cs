@@ -172,6 +172,16 @@ public sealed class TiffMetadataEmbedderTests
         Assert.Null(blocks.Exif);
     }
 
+    // The portable TiffCodec writes its files by the same rules in core, which cannot reference this copy.
+    [Fact]
+    public void The_carried_ifd0_tags_are_the_portable_codecs()
+    {
+        Assert.Equal(
+            TiffMetadataEmbedder.CarriedIfd0Tags.Order(),
+            Darkraise.Imaging.Codecs.Tiff.TiffMetadataWriter.CarriedIfd0Tags.Order()
+        );
+    }
+
     [Fact]
     public void Nothing_to_write_leaves_the_file_alone()
     {

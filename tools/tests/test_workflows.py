@@ -69,7 +69,7 @@ CORPUS_JOB_IF = "${{ inputs.corpus }}"
 CORPUS_STEP_IF = "${{ !cancelled() && steps.build.outcome == 'success' }}"
 LFS_INCLUDE ="$(python3 tools/lfs-include.py ${{ inputs.corpus && '--all' || '--gate commit' }})"
 COMMIT_LFS_INCLUDE = '$(python3 tools/lfs-include.py --gate commit)'
-SHARD_TEST = "Test (${{ matrix.shard }}/4)"
+SHARD_TEST = "Test (${{ matrix.shard }}/6)"
 
 
 def read(name):
@@ -354,14 +354,14 @@ class WorkflowTests(unittest.TestCase):
         )
 
     def test_simple_encode_formats_get_a_dotnet_host(self):
-        # The five simple encode corpora write their outputs through tools/conformance/simple-encode-host.
+        # The five simple encode corpora and tiff-encode write their outputs through tools/conformance/simple-encode-host.
         job_steps = steps(jobs(read("ci.yml"))["references"])
         dotnet = [step for step in job_steps if any("uses: ./.github/actions/setup-dotnet" in line for line in step)]
         conditions = [line.strip() for step in dotnet for line in step if line.strip().startswith(("- if:", "if:"))]
         self.assertEqual(
             conditions[1:],
             ["- if: contains(fromJSON('[\"bmp-encode\", \"ico-encode\", \"tga-encode\", \"pnm-encode\","
-             " \"qoi-encode\"]'), steps.value.outputs.format)",
+             " \"qoi-encode\", \"tiff-encode\"]'), steps.value.outputs.format)",
              # The metadata rewrite cases run through tools/conformance/metadata-rewrite-host.
              "- if: steps.value.outputs.format == 'metadata-rewrite' || steps.value.outputs.format == 'metadata-raw'"],
         )
@@ -978,6 +978,10 @@ class FuzzJobTests(unittest.TestCase):
             fetch,
         )
         self.assertIn(
+            'if [ "$FUZZ" = tiff-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.tiff)"; fi',
+            fetch,
+        )
+        self.assertIn(
             'if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi', fetch
         )
         self.assertIn(
@@ -1008,6 +1012,8 @@ class FuzzJobTests(unittest.TestCase):
             'if [ "$FUZZ" = av1-frame ]; then seeds=(--seeds tests/assets/verification/fuzz/av1-frame/seeds); fi',
             'if [ "$FUZZ" = heic-decode ]; then seeds=(--seeds tests/assets/verification/conformance/heic/cases --seeds tests/assets/verification/fuzz/heic-decode/seeds); fi',
             'if [ "$FUZZ" = hevc-stream ]; then seeds=(--seeds tests/assets/verification/fuzz/hevc-stream/seeds); fi',
+            'if [ "$FUZZ" = tiff-decode ]; then seeds=(--seeds tests/assets/verification/conformance/tiff/cases --seeds tests/assets/verification/fuzz/tiff-decode/seeds); fi',
+            'if [ "$FUZZ" = ccitt-fax ]; then seeds=(--seeds tests/assets/verification/fuzz/ccitt-fax/seeds); fi',
             'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi',
             'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',
             'if [ "$FUZZ" = jxl-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-decode/seeds); fi',
@@ -1855,7 +1861,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
 
         publish = self.text(named, "Publish the framework tests")
         self.assertIn("        id: core-tests-publish", publish)
-        self.assertIn("        timeout-minutes: 15", publish)
+        self.assertIn("        timeout-minutes: 20", publish)
         self.assertIn("!cancelled()", publish)
         self.assertIn(
             "dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r ${{ matrix.rid }}"
@@ -1908,6 +1914,13 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn("tools/test.sh --project core", core)
         self.assertIn('--trx "$GITHUB_WORKSPACE/test-results/core"', core)
         self.assertIn('--suite core="$GITHUB_WORKSPACE/test-results/core"', self.text(windows, "Summary"))
+
+    def test_the_windows_job_keeps_its_results_after_a_green_run(self):
+        # An epic's Verify reads named Windows tests from the uploaded TRX, so a green run keeps it too.
+        upload = self.text(self.named("windows", "ci.yml"), "Upload test results")
+        self.assertIn("if: ${{ !cancelled() }}", upload)
+        self.assertIn("path: test-results", upload)
+        self.assertIn("retention-days: 7", upload)
 
 
 class WindowsMySqlTests(unittest.TestCase):

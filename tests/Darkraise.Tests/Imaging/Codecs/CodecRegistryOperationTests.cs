@@ -13,12 +13,7 @@ public sealed class CodecRegistryOperationTests
 {
     private static readonly byte[] FakeHeader = [0xFA, 0x4E, 0x01, 0x02];
 
-    public static TheoryData<string, byte[]> KnownButUnclaimed() =>
-        new()
-        {
-            { "tiff", Padded((byte)'I', (byte)'I', 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00) },
-            { "psd", Padded([.. "8BPS"u8, 0, 1]) },
-        };
+    public static TheoryData<string, byte[]> KnownButUnclaimed() => new() { { "psd", Padded([.. "8BPS"u8, 0, 1]) } };
 
     [Theory]
     [MemberData(nameof(KnownButUnclaimed))]
