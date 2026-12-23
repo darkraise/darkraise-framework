@@ -555,17 +555,16 @@ public sealed class MlKem768Tests
         byte[] dk = new byte[MlKem768.DecapsulationKeySize];
         byte[] c = new byte[MlKem768.CiphertextSize];
         byte[] k = new byte[MlKem768.SharedSecretSize];
-        long before = 0;
-        for (int round = 0; round < 3; round++)
+
+        long allocated = AllocatedBytes.Of(() =>
         {
-            before = GC.GetAllocatedBytesForCurrentThread();
             MlKem768.KeyGen(seed, seed, ek, dk);
             Assert.True(MlKem768.IsValidEncapsulationKey(ek));
             MlKem768.Encaps(ek, seed, c, k);
             MlKem768.Decaps(dk, c, k);
-        }
+        });
 
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, allocated);
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_decapsulationKey")]

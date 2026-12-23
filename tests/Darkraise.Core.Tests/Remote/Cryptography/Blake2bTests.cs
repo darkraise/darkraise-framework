@@ -187,9 +187,7 @@ public sealed class Blake2bTests
         byte[] digest = new byte[64];
         Blake2b.Hash(message, digest);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Blake2b.Hash(message, digest);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, AllocatedBytes.Of(() => Blake2b.Hash(message, digest)));
     }
 
     [Fact]

@@ -123,14 +123,16 @@ public sealed class AesCtrTests
         cipher.Transform(large);
         cipher.Transform(small);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 200; i++)
+        long allocated = AllocatedBytes.Of(() =>
         {
-            cipher.Transform(small);
-            cipher.Transform(large);
-        }
+            for (int i = 0; i < 200; i++)
+            {
+                cipher.Transform(small);
+                cipher.Transform(large);
+            }
+        });
 
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, allocated);
     }
 
     [Fact]

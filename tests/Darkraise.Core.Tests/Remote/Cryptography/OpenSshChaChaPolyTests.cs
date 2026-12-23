@@ -146,13 +146,15 @@ public sealed class OpenSshChaChaPolyTests
         byte[] tag = new byte[OpenSshChaChaPoly.TagSize];
         Exchange();
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 10; i++)
+        long allocated = AllocatedBytes.Of(() =>
         {
-            Exchange();
-        }
+            for (int i = 0; i < 10; i++)
+            {
+                Exchange();
+            }
+        });
 
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, allocated);
 
         void Exchange()
         {

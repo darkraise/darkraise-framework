@@ -223,11 +223,13 @@ public sealed class PacketSealerTests
         Exchange(32_777, 2);
         Exchange(10, 200);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Exchange(32_777, 2);
-        Exchange(10, 200);
+        long allocated = AllocatedBytes.Of(() =>
+        {
+            Exchange(32_777, 2);
+            Exchange(10, 200);
+        });
 
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, allocated);
 
         void Exchange(int payloadLength, int packets)
         {

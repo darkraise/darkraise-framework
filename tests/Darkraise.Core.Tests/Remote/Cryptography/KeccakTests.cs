@@ -206,17 +206,16 @@ public sealed class KeccakTests
         );
         byte[] message = new byte[400];
         byte[] output = new byte[400];
-        long before = 0;
-        for (int round = 0; round < 3; round++)
+
+        long allocated = AllocatedBytes.Of(() =>
         {
-            before = GC.GetAllocatedBytesForCurrentThread();
             Keccak.Sha3_256(message, output.AsSpan(0, Keccak.Sha3_256Size));
             Keccak.Sha3_512(message, output.AsSpan(0, Keccak.Sha3_512Size));
             Keccak.Shake256(message, output);
             Shake128InOnePiece(message, output);
-        }
+        });
 
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, allocated);
     }
 
     private static void Shake128InOnePiece(ReadOnlySpan<byte> message, Span<byte> output)

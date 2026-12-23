@@ -116,13 +116,15 @@ public sealed class AsyncSignalTests
         var signal = new AsyncSignal();
         Exchange();
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
+        long allocated = AllocatedBytes.Of(() =>
         {
-            Exchange();
-        }
+            for (int i = 0; i < 100; i++)
+            {
+                Exchange();
+            }
+        });
 
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, allocated);
 
         void Exchange()
         {
