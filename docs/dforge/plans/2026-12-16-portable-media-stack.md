@@ -264,6 +264,7 @@ Refreshed 2026-12-23 against the code. Each row names the wave that closes it.
 - Rows 14 and 15: eight ICC cases still excluded; `MeasuredPlatform` skips all but linux-x64. Row 16: `IconFile.cs:292` decodes a PNG entry under the caller's full limits.
 - The JPEG XL frame bound counts nominal bytes against about 15 times that in float planes, and the frame scan could refuse before decoding: the most serious row here. With it `JxlMaTree.NodeBytes` (32 against about 40) and the worst-seed bound that equals libFuzzer's timeout.
 - One-bit TIFF rows expand one pixel at a time through `SampleOf` in `TiffSampleRows.cs` (about 24 times libtiff): expand eight pixels at a time.
+- JBIG2: a file of 21 KB can cost about 71 s of one core through `DecodeFrames` at the default limits (stated in the epic's D6 and the README). Charging two units per arithmetic pixel would halve it, and halve the pages a call may hold.
 - `ServeBudgetTests.AssertCovers` takes the least of five readings; "retains" in `GraphBlockTests` names; `CLAUDE.md` says every CI job has a Summary step; the bench natives' mirrors may be pruned.
 
 **Later waves**
