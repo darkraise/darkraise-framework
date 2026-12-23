@@ -671,11 +671,14 @@ jobs:
         id: webview
         run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2
 
+      # Under Persian, whose minus sign and decimal mark are its own: a page's number that follows the system's language fails.
       - name: Webview tests (JIT)
         if: ${{ !cancelled() && steps.webview.outcome == 'success' }}
         timeout-minutes: 10
+        env:
+          LC_ALL: fa_IR.UTF-8
         run: |
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --trait Category=Webview --not-trait Category=Timing --minimum-expected-tests 3149 \
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --trait Category=Webview --not-trait Category=Timing --minimum-expected-tests 3848 \
             --results-directory "$GITHUB_WORKSPACE/test-results/webview" --report-trx --report-trx-filename webview.trx \
             --journal "$RUNNER_TEMP/webview.journal"
 
