@@ -31,14 +31,14 @@ their first version; a judge accepted 79 texts, merged 42 duplicates into them a
 
 ## Phases
 
-### Phase 1: The first eight packages
+### Phase 1: The first eight packages (done)
 Root types, routes, host keys, known_hosts, packets, key exchange, key files, the agent. Written side by side without a compiler, then compiled,
 repaired and proved by one builder after another, then read by three reviewers with planted faults.
 
-### Phase 2: The other five packages
+### Phase 2: The other five packages (done)
 The scripted server, the transport, channels, login, the public face; in the same way, with four reviewers.
 
-### Phase 3: The wiring
+### Phase 3: The wiring (done)
 Fuzz lists, guards, the CI's client audit on the module's own client, the behaviour tests against the three servers, the benchmark rows
 `remote.connect-ed25519` and `remote.connect-mlkem`, the README and `CLAUDE.md`. It lands in one commit with the types that need it.
 
@@ -66,3 +66,9 @@ Fuzz lists, guards, the CI's client audit on the module's own client, the behavi
   scripted server with every algorithm both know. Nothing has run on Linux or macOS yet.
 - 2026-12-23, amended while building: transport T11 (`Phase` names the login after the key exchange), login C4 (a channel is queued once more at its end), `SshServerPeerOptions.LaterMarkers`.
 - 2026-12-23, 13:23: the drive with the worktree dropped out of Windows and came back after a power cycle. Every file and every object of the branch was compared afterwards with a copy made on another drive: no difference.
+- 2026-12-23, phase 2: four readers (the wire, concurrency, security, files) judged packages 5 to 13. With phase 1 that makes 74 findings on the SSH client (1 high, 19 medium, 54 low); none was refused, all are
+  carried out. The agent client now bounds a signature itself (da7fecefb), which closes the point phase 1 left open.
+- 2026-12-23, phase 3: wired in: the fuzz lists and their targets, the guards, the client audit on the module's own client, the behaviour tests, the two benchmark rows, the README and `CLAUDE.md`. Two readers of the
+  gates and the documents found six more things (440330016 and the four commits before it): a tunnel is now opened on each server, the floor of the server tests is 40, `aot-framework` has 20 minutes and `test` 15.
+- 2026-12-23, phase 3, on this Windows PC in Release: 2,403 tests of the module pass and 18 are skipped (no server announced, or Unix only), under the JIT, natively and natively with x86-64-v3; the guards 56 of 56.
+- 2026-12-23, 18:13: pushed at 440330016 for the push run. Everything that needs Linux runs there for the first time: the three servers, the client audit, the OpenSSH rows of the benchmark, the Unix paths of `known_hosts`.
