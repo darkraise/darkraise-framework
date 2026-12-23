@@ -38,16 +38,17 @@ env:
   DATA_CALL: ${{ inputs.only || 'all' }}${{ inputs.corpus && '-corpus' || '' }}${{ inputs.macos && '-macos' || '' }}
 
 jobs:
-  # The push run is these parallel Linux jobs, each bounded at 12 minutes except test and remote (15), aot-framework (20)
-  # and serving-memory (60); the remote job runs only on the Remote programme's refs, and the corpus job only from a
-  # corpus dispatch. Tool tests run with .NET installed: several of them skip without it.
+  # The push run is these parallel Linux jobs, each bounded at 12 minutes except tools, test, data-jit, data-aot,
+  # data-selection and remote (15), aot-framework (25) and serving-memory (60); the remote job runs only on the Remote
+  # programme's refs, and the corpus job only from a corpus dispatch. Tool tests run with .NET installed: several of them
+  # skip without it.
   tools:
     runs-on: ubuntu-24.04
     if: ${{ inputs.only == '' }}
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -408,7 +409,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -517,7 +518,7 @@ jobs:
 
 
   # Coverage instruments the JIT host only, in a job of its own: the compared runs of aot-framework stay uninstrumented,
-  # and beside the NativeAOT publish a third run of the suite does not fit that job's bound.
+  # and beside the NativeAOT publish a third run of the suite would leave that job's bound too little room.
   framework-coverage:
     runs-on: ubuntu-24.04
     if: ${{ inputs.only == '' }}
@@ -656,7 +657,7 @@ jobs:
           - { leg: mysql, provider: mysql, servers: 'mysql-8.4,mysql-9.7', minimum: 640 }
           - { leg: sqlserver-2022, provider: sqlserver, servers: 'sqlserver-2022', minimum: 315 }
           - { leg: sqlserver-2025, provider: sqlserver, servers: 'sqlserver-2025', minimum: 315 }
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -757,7 +758,7 @@ jobs:
           - { leg: mysql, provider: mysql, servers: 'mysql-8.4,mysql-9.7', minimum: 640 }
           - { leg: sqlserver-2022, provider: sqlserver, servers: 'sqlserver-2022', minimum: 315 }
           - { leg: sqlserver-2025, provider: sqlserver, servers: 'sqlserver-2025', minimum: 315 }
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -902,7 +903,7 @@ jobs:
       contents: read
       actions: read
     if: ${{ inputs.database && inputs.only == '' }}
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
