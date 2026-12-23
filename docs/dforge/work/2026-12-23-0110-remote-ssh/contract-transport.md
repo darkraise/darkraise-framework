@@ -30,7 +30,7 @@ public class RemoteProtocolException { RemoteProtocolException(string message, R
     internal int CodeToSend {init} = 2; }  // of the DISCONNECT for it: 3 out of a key exchange, 5 for a tag or MAC
 public sealed record RemoteEndpoint(string Host, int Port) { internal IPAddress? Address; }  // computed: the literal without its brackets, null for a name
 // Helpers of the module, all internal.
-static class RemoteText { static string Escape(string text, int maxLength = 256);  static string Escape(ReadOnlySpan<byte> utf8, int maxLength = 256); }  // L6
+public static class RemoteText { static string Escape(string text, int maxLength = 256, bool keepLineBreaks = false);  internal static string Escape(ReadOnlySpan<byte> utf8, int maxLength = 256); }  // L6; the one public type here
 static class RemotePattern { static bool Matches(ReadOnlySpan<char> text, ReadOnlySpan<char> pattern, bool ignoreCase); }  // one pattern of * and ?; an iterative walk, no recursion and no Regex, because a line may hold 64 KiB of *
 static class RemoteBuffers { static Action<long>? RequestedForTests;  static byte[] Rent(int length);  static void Return(byte[] buffer, bool clear = false); }  // each buffer sized from a peer's or a file's number; the first, a [ThreadStatic] field, sees each request
 static class RemoteDiagnostics  // the one door to the application's logger and progress: what either throws is caught here and ends nothing
@@ -42,7 +42,7 @@ interface IRemoteByteSink  // the end of a byte stream that a receive loop pushe
 {   void OnData(ReadOnlySpan<byte> data);  void OnEnd(RemoteException? cause); }  // OnEnd: once, after the last OnData; null when the output ended in order
 sealed class RemoteDeadline : IDisposable  // the clock of a phase or a round trip, which stands while an application callback runs
 {   RemoteDeadline(TimeSpan limit, RemotePhase phase, RemoteEndpoint? endpoint, TimeProvider time, CancellationToken caller);  void Pause();  void Resume();  // Timeout.InfiniteTimeSpan: no limit; a pause is never nested
-    CancellationToken Token;  bool IsExpired;  RemotePhase Phase {set};  // cancelled by the caller's token or by the limit; the limit has fired; what a timeout names, which moves on while the clock runs
+    CancellationToken Token;  bool IsExpired;  RemotePhase Phase;  void Enter(RemotePhase phase, RemoteEndpoint? endpoint);  // cancelled by the caller's token or by the limit; the limit has fired; what a timeout names, phase and host together, which Enter moves on while the clock runs
     Exception Translate(OperationCanceledException cancelled); }  // for Token alone, never around a callback: the RemoteTimeoutException when the limit fired, else a cancellation with the caller's token
 ref struct WireReader  // RFC 4251 5; reads nothing past the end; every failure is a RemoteProtocolException that names `what`
 {   WireReader(ReadOnlySpan<byte> data, string what, RemoteEndpoint? endpoint = null);  int Remaining;  bool End;  void ExpectEnd();  byte ReadByte();  bool ReadBoolean();  uint ReadUInt32();  ulong ReadUInt64();  // any byte but 0 is true
@@ -52,7 +52,7 @@ sealed class WireBuffer : IDisposable  // a growing builder over RemoteBuffers; 
 {   WireBuffer(int capacity = 256);  int Length;  ReadOnlySpan<byte> Span;  ReadOnlyMemory<byte> Memory;  void Reset();  void WriteByte(byte value);  void WriteBoolean(bool value);  void WriteUInt32(uint value);  void WriteUInt64(ulong value);
     void WriteBytes(ReadOnlySpan<byte> value);  void WriteString(ReadOnlySpan<byte> value);  void WriteText(string value);  void WriteUnsignedMpint(ReadOnlySpan<byte> bigEndian);  void WriteNameList(IEnumerable<string> names); }
 ```
-L1. The constructor of `RemoteEndpoint` refuses, with an `ArgumentException`, a host that is longer than 255 bytes in UTF-8, starts with `-`, or holds white space, a control character or one of `` ' ` " $ \ ; & < > | ( ) { } , * ? ! # @ / ``;
+L1. The constructor of `RemoteEndpoint` refuses, with an `ArgumentException`, a host that is longer than 255 bytes in UTF-8, starts with `-`, or holds white space, a control character, one that shows nothing (L6's, U+00AD, U+034F, U+180B to U+180F, U+2061 to U+2064, U+FE00 to U+FE0F, U+1BCA0 to U+1BCA3, U+E0000 to U+E0FFF: a lookup drops them, and known_hosts would not) or one of `` ' ` " $ \ ; & < > | ( ) { } , * ? ! # @ / ``;
     `:` `[` `]` `%` only in an IPv6 literal, bare or whole in one pair of brackets (`[::1]:22` is none, though `IPAddress.TryParse` takes it). Every route, prompt, log line and known_hosts entry has its host from this type, so nothing checks it
     again: `a,*,b.evil.example` would write a line that trusts one key for every host, a CR LF would add headers to a CONNECT. `Host` and `Port` stay get-only. Test: a row for each refused character.
 L2. No buffer is sized from a number of a peer or a file before that number was held against its limit. For a peer that passes one, `Exceeds(nameof(RemoteLimits.MaxPacketLength), value, endpoint)` makes the exception: its message names the
@@ -66,7 +66,7 @@ L5. **Application callbacks** (the verifier, every prompt, `ChangePassword`, `Cr
     `ConnectAsync` unchanged, an `OperationCanceledException` of its own included. `Progress` and `Logger` may be called from a loop: their documentation says that they must not block.
 L6. `Escape` replaces what the database drivers' `LogText` replaces: the backslash, CR, LF and TAB by their short forms, and by `\uXXXX` every other control character (C1 included: U+009B alone starts a terminal sequence), U+2028, U+2029,
     U+061C, U+200B to U+200F, U+202A to U+202E, U+2060, U+2066 to U+2069 and U+FEFF. It never splits a surrogate pair and says how much it left out; the cases of `LogTextTests` are repeated. Text of a peer or a file passes through it on its way
-    into a message or a log line; a member documented as untrusted gives it as it came.
+    into a message or a log line; a member documented as untrusted gives it as it came and names `Escape`, which is public for that. `keepLineBreaks` leaves LF, CR directly before LF, and TAB, for a banner that is shown in lines.
 L7. `ReadNameList` is the only reader of name-lists. One longer than `maxLength` has passed `MaxNameListLength`; a name that is not 1 to 64 printable US-ASCII characters (RFC 4251 6) is left out, so no list carries an escape anywhere.
 
 ## `Darkraise.Remote.Connections`
@@ -86,15 +86,16 @@ N1. `DirectRoute` dials a literal (`Address`) without a lookup. A name goes to `
     cancelled, and a socket that connects late is closed.
 N2. `DirectRoute` returns a `NetworkStream` that owns its socket, `NoDelay` on. A proxy route opens `Via` to the proxy and returns that very stream, not a wrapper (a relay shuts down one side of the socket, a terminal sets its options), at the
     first byte of the tunnel, so it reads nothing behind the proxy's answer. A failure disposes the stream.
-N3. A failed lookup or connect is a transient `RemoteConnectionException` with its phase that names every address tried. A proxy's refusal is one of phase `ProxyHandshake`, not transient, with the proxy's words escaped, or its code in words. An
-    answer that is none of its protocol is a `RemoteProtocolException`, one longer than `MaxProxyResponseLength` its `Exceeds`.
+N3. A failed lookup or connect is a transient `RemoteConnectionException` with its phase that names every address tried. A proxy's refusal is one of phase `ProxyHandshake`, with the proxy's words escaped, or its code in words; it is transient when the
+    proxy says that it could not reach the host (SOCKS5 1, 3, 4, 5 and 6, HTTP 5xx), as that failure is without a proxy. A refused login is a `RemoteAuthenticationException` whose `Endpoint` is the proxy: `FF`; method 2 for a route without
+    `Credentials`, or whose callback gave null; a login status other than 0; HTTP 407. An answer that is none of its protocol is a `RemoteProtocolException`, one longer than `MaxProxyResponseLength` its `Exceeds`.
 N4. SOCKS5 (bytes in hexadecimal). To the proxy `05 01 00`, with `Credentials` `05 02 00 02`; from it `05` and the method. For method 2 the callback is asked, then `01`, length, user name, length, password, answered by `01 00`. `FF`, a method
-    not offered and null are refusals. Then `05 01 00`, type, address, port: type 1 or 4 for a literal, 3 with a length byte for a name. The answer `05`, code, `00`, type, address, port is read whole; 0 is success, 1 to 8 refusals.
+    not offered and null are refusals (N3). Then `05 01 00`, type, address, port: type 1 or 4 for a literal, 3 with a length byte for a name. The answer `05`, code, `00`, type, address, port is read whole; 0 is success, 1 to 8 refusals.
 N5. HTTP. `CONNECT host:port HTTP/1.1` and `Host: host:port`, an IPv6 literal in brackets, and, when `Credentials` gave some, `Proxy-Authorization: Basic` with the first request. 1xx answers are skipped. Any 2xx is the tunnel, its Content-Length
     and Transfer-Encoding ignored; any other status is a refusal that quotes the status line.
-N6. What the proxy's protocol cannot carry is an `ArgumentException` before a byte of it is sent, never a cut length: for SOCKS5 a user name or password that is empty or longer than 255 bytes in UTF-8, for HTTP a colon in the user name. The
-    credentials are disposed as soon as they are sent. The documentation of both routes says that they reach the proxy in the clear and that the proxy resolves the name, so that `localhost` and private names are the proxy's.
-N7. A route pauses `Deadline` around `Credentials`. Tests: a callback that takes longer than the connect timeout on a manual clock still connects; a silent proxy is a `RemoteTimeoutException` of phase `ProxyHandshake`.
+N6. What the proxy's protocol cannot carry is never sent with a cut length. A target with a zone is an `ArgumentException` before the proxy is dialled. Credentials it cannot carry (for SOCKS5 a user name or password that is empty or longer than
+    255 bytes in UTF-8, for HTTP a colon in the user name) are what a person typed and no argument of the caller: N3's refused login, which says what is wrong with them. The credentials are disposed as soon as they are sent. The documentation of both routes says that they reach the proxy in the clear and that the proxy resolves the name, so that `localhost` and private names are the proxy's.
+N7. A route pauses `Deadline` around `Credentials`. Tests: a callback that takes longer than the connect timeout on a manual clock still connects; a silent proxy is a `RemoteTimeoutException` of phase `ProxyHandshake` that names the proxy, as one that cannot be reached is of phase `Connecting`.
 
 ## `Darkraise.Remote.Ssh.Keys`: public halves and the verifier contract
 ```csharp
@@ -325,18 +326,22 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier  // no file: an accept
 ```
 K1. Matching. Host patterns: comma lists, `*` and `?`, `!` negation, `[host]:port`, hashed `|1|salt|hash` in base64: HMAC-SHA1 of the name under 20 random bytes. The name is `host` for port 22, else `[host]:port`; a `@revoked` line is matched
     against the bare host too, so it holds on every port. ASCII letters are lowered on both sides, also before hashing; a literal is matched in its canonical form (`Address`). A line covers a host when one of its patterns matches and none of its
-    negated ones does. A `@cert-authority` line is kept, and a host covered only by one is unknown. A line with another marker, or one the module cannot read (its written type is not its blob's, say), is kept and never matches.
+    negated ones does. A `#` starts a comment only where the line starts; behind a marker it belongs to the patterns. A `@cert-authority` line is kept, and a host covered only by one is unknown. A line with another marker, or one the module cannot read (its written type is not its blob's, say), is kept and never matches.
 K2. Status. The verifier's one answer covers every file (`LookupAsync` gives the same for its one), and no walk stops at the first match. It compares keys, not types, over the host's own lines, those without a marker, in this order. `Revoked`: a
     `@revoked` line that covers the host holds the offered key; it is rejected without asking. `Trusted`: one of the host's own lines holds it. `Changed`: the host has lines of its own and none holds it, whatever the types, because the transport
     asked for the known types first: a server that shows an Ed25519 key for a host known by its RSA key has changed, as in OpenSSH. `Unknown`: the host has no line of its own. The documentation of `HostKeyPrompt` says that `Changed` is what an
     attack looks like and must not be shown as a first contact. Tests: a file with only the RSA key and a server that offers only Ed25519; trusted in the user's file and revoked in a read-only one; revoked without a port and connected on 2222.
 K3. For every no the verifier throws the `SshHostKeyException` itself, with the status it found and, for a revoked key, file and line in the message.
 K4. A file that does not exist holds nothing. One that exists and cannot be read to its end, or that passes `MaxKnownHostsFileLength` or `MaxKnownHostsLineLength`, never makes a host unknown: the methods of `KnownHostsFile` throw what the file
-    system threw, or a `RemoteException`, not transient, that names the limit, and `VerifyAsync` an `SshHostKeyException` with that inside. `GetKnownKeyTypesAsync` answers with none then: there is no key yet that the exception could carry.
+    system threw, or a `RemoteException`, not transient, that names the limit, and `VerifyAsync` an `SshHostKeyException` with that inside, whose message names the file and the exception's type. `GetKnownKeyTypesAsync` answers with none then: there is no key yet that the exception could carry.
 K5. Two connects that the same host offers the same key, through one verifier, ask once: the first asks under its own token, the others wait, each under its own, and take its answer. When the first ends without one (cancelled, its server gone,
     an exception from the prompt), that end stays its own and the next one waiting asks. A different key asks again. So an application makes one verifier for all its connections; the documentation and the README's sample say so.
+    An answer that accepts holds for the status that was shown: the verifier judges once more before it acts on it, and when the status has changed meanwhile it asks again, with the new one. Test: a first contact that another program stores
+    under another key while the question is open is asked again as `Changed`.
 K6. Writes. A write re-reads the file and replaces it atomically, keeping every line it does not change byte for byte, line ends included. Writes to one file take turns in the process, one gate per full path, and read the file inside it. The
     path is resolved through symbolic links first (`ResolveLinkTarget(returnFinalTarget: true)`), since a rename over a link would cut the user off from the file it names. The temporary file is made new beside the real one, mode 0600 until it
-    takes the old file's mode, flushed, and renamed over it. A new file is 0600, a new `~/.ssh` 0700.
+    takes the old file's mode, flushed, and renamed over it. A new file is 0600, a new `~/.ssh` 0700. Right before the rename the file is read once more: when it is not what the edit was made from, another program has written to it, and the
+    edit starts again from the new content, five times at most, then it is an `IOException` (no program that writes this file takes a lock, so a gap of microseconds stays; documented). On Unix a path under `/dev/` is refused before anything
+    is made, or root would replace `/dev/null` by a file; on Windows the file is opened for writing first, so that access rules which forbid it hold.
 K7. After `AddAsync` the host's other keys of that type are no longer trusted for it, and no other host's answer has changed: a line that names this host alone is replaced, in a list its name is taken out, and a line that covers it by a wildcard
     gets `,!name` appended; an entry already there is not written again. `RemoveAsync` does the same to all the host's own lines. Marker lines never change. A failed write leaves the connection accepted once, is logged and calls `WriteFailed`.

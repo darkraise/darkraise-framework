@@ -79,7 +79,7 @@ public sealed class SshInteractiveRequest  // Name, Instruction and Prompts: unt
     RemoteEndpoint Endpoint;  string UserName;  int Attempt;  string Name;  string Instruction;  IReadOnlyList<SshInteractivePrompt> Prompts; }
 public sealed class SshInteractivePrompt { SshInteractivePrompt(string text, bool echo);  string Text;  bool Echo; }
 public enum SshAuthenticationOutcome { NotTried, Refused, PartiallyAccepted, Accepted }
-public sealed record SshAuthenticationAttempt(string Method, string? KeyFingerprint, SshAuthenticationOutcome Outcome);
+public sealed record SshAuthenticationAttempt(string Method, string? KeyFingerprint, SshAuthenticationOutcome Outcome) { string? WhyNotTried {init}; }  // a sentence that a user can read, null unless NotTried
 public sealed class SshAuthenticationException : RemoteAuthenticationException  // AcceptedMethods: the server's latest list
 {   internal SshAuthenticationException(string message, IReadOnlyList<SshAuthenticationAttempt> attempts, IReadOnlyList<string> acceptedMethods, RemoteEndpoint endpoint, Exception? innerException = null);
     IReadOnlyList<SshAuthenticationAttempt> Attempts;  IReadOnlyList<string> AcceptedMethods; }
@@ -96,6 +96,7 @@ A1. The walk. It asks for `ssh-userauth`, tries `none` once to learn the accepte
     with the new list: what the server has refused may be offered once more, what it has accepted in this login is not offered again, and `MaxAttempts` counts for the whole login. A key the server refused under one method is not offered again by
     the next in the same walk, because it counts every refusal; one an agent would not sign with still is. When nothing is left the login fails with an `SshAuthenticationException`.
 A2. `Attempts` holds in order what the server judged (a key, a password, a run of keyboard-interactive) and what was `NotTried`; the `none` probe is no attempt. A configured method no list named is one `NotTried` at the end.
+    `WhyNotTried` is what the log says of it (which key file did not open and the type of its exception, that no agent answered, that the server names no such method), and the exception's message ends with the first three.
 A3. Public keys: the query without a signature first, then the signed request, with an algorithm of `Algorithms.UserKeys`. An Ed25519 or ECDSA key has one algorithm and is offered with it whatever `server-sig-algs` says. An RSA key is offered
     with the strongest allowed algorithm among those `server-sig-algs` lists; when the server sent no such list, or one that holds neither RSA name (OpenSSH 7.4), each allowed one in turn. A key without an allowed algorithm, or an RSA key below
     `MinimumRsaKeySize`, is `NotTried`. A PK_OK must carry the blob of the key asked about, else the connection ends with a `RemoteProtocolException` and nothing is signed; its algorithm name is not compared: some servers send the key type.
@@ -117,7 +118,8 @@ A9. Keyboard-interactive. A request without prompts is answered with zero respon
 A10. `Endpoint` and `UserName` of a request come from the options, never from the server. The documentation tells the application to show them beside the server's text, as OpenSSH does (`(user@host) prompt`), because behind a jump host two
      servers ask through the same code; and that a callback with a stored password returns null when `Attempt` is above 1, because the server counts every refusal.
 A11. Each server round trip has `RoundTripTimeout` on the link's `Time`, else a `RemoteTimeoutException` of phase `Authentication`; time in a callback does not count, and a banner does not restart the clock. When the server closes or the caller
-     cancels while a prompt is open, the walk ends at once. A `RemoteConnectionException` that ends the link during the login comes out inside an `SshAuthenticationException` with the attempts so far; any other cause comes out as it is.
+     cancels while a prompt is open, the walk ends at once. A `RemoteConnectionException` that ends the link during the login comes out inside an `SshAuthenticationException` with the attempts so far when the server had refused one or the cause is not transient (too many
+     failures); else it comes out as it is, with phase `Authentication`, for a link that is lost while a person types is no refused login. Any other cause comes out as it is.
 A12. Two messages are read leniently, because servers in use send them so: bytes after the language of a banner are ignored (Huawei), and a SERVICE_ACCEPT without a name is accepted.
 A13. Ownership. What an application passes in stays its own: the `RemoteSecret` of `SshPasswordAuthentication`, the keys of `SshPublicKeyAuthentication`, the passphrase of `Parse`, a connector. What a callback returns is the module's, which
      disposes it as soon as it is used or not needed, on every path. Once `ConnectAsync` has returned or thrown, no key, secret or method of the options is touched again (a rekey needs none), so `using` around the connect is right. One options
@@ -174,7 +176,8 @@ C9. EOF and CLOSE as RFC 4254 5.3: a close is answered once, a local id is used 
 C10. How a channel ends, and what its callers see. Each of these sets the state under the channel's lock and completes the waiters after leaving it; a later call finds the state and gets the same answer, so none waits for an event that has
      passed. Test: dispose the connection while a read waits on another task, and the read throws.
 - The peer's EOF: reads drain what is buffered, then return 0; writes go on.
-- The peer's CLOSE: reads as after EOF; waiting and later writes, EOFs and requests throw an `SshChannelException` that says the channel is closed; `Completion` completes.
+- The peer's CLOSE: reads as after EOF; waiting and later writes, EOFs and requests throw an `SshChannelException` that says the channel is closed; `Completion` completes, once this side's CLOSE is queued, so that the open
+  which follows it leaves behind that CLOSE.
 - The connection's end (`OnClosed`): reads drain, then throw the cause on that call and every later one, or return 0 when EOF or CLOSE had come first; writes, requests and opens throw the cause; `Completion` faults with it unless the channel had
   closed. A null cause, this side disposed the connection, becomes a `RemoteConnectionException` that says so, not transient: a cut stream never looks like a whole one.
 - `DisposeAsync` of the channel, or of what stands over it: waiting and later reads, writes and requests throw `ObjectDisposedException`, the buffered segments go back to the pool, CLOSE is sent, and `Completion`, when still open, completes at
@@ -242,7 +245,8 @@ F2. The connect: the route's stream, `SshTransport.ConnectAsync` over it, a mult
     trips' alone. The route's request carries `Limits`, `Logger`, `Time`, that deadline and a progress that moves its `Phase` too, for a timeout to name. The login is reported as `Authentication`. Every failure closes what was opened.
 F3. The requests that start a session are sent without waiting for one another: `pty-req`, every `env`, then `shell`, `exec` or `subsystem`, their replies awaited afterwards, so a session opens in two round trips whatever the number of
     variables. Only an `exec` waits for the answer to its `pty-req`, because a command must not run without the terminal it was to have. A variable the server refuses is logged at Debug and is no error; a refused pty, shell, exec or subsystem is
-    an `SshChannelException`. An open that fails or is cancelled after its channel was confirmed disposes that channel before it throws, or it would hold one of the server's sessions (OpenSSH allows ten) until the connection ends.
+    an `SshChannelException`. An open that fails or is cancelled after its channel was confirmed disposes that channel before it throws, or it would hold one of the server's sessions (OpenSSH allows ten) until the connection ends. A refused `session` says in its
+    message that servers limit the sessions of one connection; the documentation of `SshConnection` and of each open says so too, with OpenSSH's ten and that one counts until shortly after it has closed.
 F4. `RunCommandAsync` sends EOF on standard input as soon as the command is accepted, reads both outputs at the same time to their end and returns when the channel has closed. A non-zero status or a signal is a result, not an exception. Of each
     output the first `MaxOutputLength` bytes are kept; the rest is read and dropped, so that the command still ends and its status is known, and `IsTruncated` is true. Cancelling closes the channel before it throws; that does not kill the remote
     process (`StartCommandAsync` and `SendSignalAsync` do). Test: a command one byte over the limit.
