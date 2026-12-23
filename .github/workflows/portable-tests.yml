@@ -4,11 +4,12 @@ name: Portable tests
 # The Linux leg always runs on ubuntu-24.04; pushes to feat/** reach it through ci.yml. The macOS leg runs only when
 # the caller asks for it: ci.yml from its macos dispatch input, publish.yml always, so publishing gates on Linux and
 # macOS. Wall-clock gates (Category=Timing) stay out, and so do the LFS corpus tests (Category=Corpus) unless the
-# caller passes corpus, which adds them on Linux as a suite of their own. Each leg fetches only the commit gate's LFS
-# objects (register.json) unless the caller passes corpus; publish.yml inherits the same fetch and gate. The Linux
-# run is the gate; the dev host runs only filtered checks. With database, the Linux leg
-# then starts the database servers and runs the Category=Database tests as the suite data. With remote, the remote job
-# starts the SSH test servers and runs the Category=RemoteServer tests; publish.yml never passes it.
+# caller passes corpus, which adds them on Linux as a suite of their own. Each leg fetches at most the commit gate's LFS
+# objects (register.json) unless the caller passes corpus, the framework jobs only the one asset that their tests read;
+# publish.yml inherits the same fetch and gate. The Linux run is the gate; the dev host runs only filtered checks. With
+# database, the Linux leg then starts the database servers and runs the Category=Database tests as the suite data. With
+# remote, the remote job starts the SSH test servers and runs the Category=RemoteServer tests; publish.yml never passes
+# it.
 on:
   workflow_call:
     inputs:
@@ -33,15 +34,15 @@ on:
         type: string
         default: ''
 
-# Artifact names are per run, so each call's data results carry what sets the call apart.
+# Artifact names are per run, so each call's data and framework results carry what sets the call apart.
 env:
   DATA_CALL: ${{ inputs.only || 'all' }}${{ inputs.corpus && '-corpus' || '' }}${{ inputs.macos && '-macos' || '' }}
 
 jobs:
-  # The push run is these parallel Linux jobs, each bounded at 12 minutes except tools, test, data-jit, data-aot,
-  # data-selection and remote (15), aot-framework (25) and serving-memory (60); the remote job runs only on the Remote
-  # programme's refs, and the corpus job only from a corpus dispatch. Tool tests run with .NET installed: several of them
-  # skip without it.
+  # The push run is these parallel Linux jobs, each bounded at 12 minutes except tools, test, data-jit, data-aot and
+  # data-selection (15), remote and framework-aot (20) and serving-memory (60); the remote job runs only on the Remote
+  # programme's refs, and the corpus job only from a corpus dispatch. Tool tests run with .NET installed: several of
+  # them skip without it.
   tools:
     runs-on: ubuntu-24.04
     if: ${{ inputs.only == '' }}
@@ -403,13 +404,15 @@ jobs:
         run: dotnet build-server shutdown || true
 
 
-  aot-framework:
+  # The framework tests run on both hosts, each in a job of its own because one job for both took longer than the push
+  # run may: under the JIT here, as the NativeAOT binary in framework-aot. framework-agree compares the two runs.
+  framework-jit:
     runs-on: ubuntu-24.04
     if: ${{ inputs.only == '' }}
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 25
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -425,8 +428,7 @@ jobs:
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
-      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
-      # fetch everything.
+      # The Vorbis corpus is the only LFS asset the framework tests read. --skip-smudge leaves the others as pointers.
       - name: LFS objects
         run: |
           tools/ci-tool-check.sh git-lfs
@@ -435,8 +437,9 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py --gate commit)"
-          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis)"
+          [ -n "$include" ] || { echo "::error::conformance.vorbis names no LFS files"; exit 1; }
+          git lfs pull --include "$include"
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
           echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
@@ -457,10 +460,91 @@ jobs:
           grep -h 'platform: MLKem.IsSupported=' "$RUNNER_TEMP/core-tests.journal"
           exit "${status:-0}"
 
+      # What framework-agree reads, as the run left it: a report that is rebuilt from the journal comes later, so that it
+      # cannot stand in for one that the host never wrote. A missing journal or listing fails the step.
+      - name: Gather the JIT run
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        run: |
+          mkdir -p test-results/core-tests
+          cp "$RUNNER_TEMP/core-tests.journal" "$RUNNER_TEMP/core-tests.list.json" test-results/core-tests/
+
+      - name: Upload core-tests-results
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-tests-results-${{ env.DATA_CALL }}
+          path: test-results/core-tests
+          if-no-files-found: error
+          retention-days: 7
+
+      # A host that crashed leaves a journal and no report, or under the platform a report with no result; the rebuilt
+      # report shows how far it got. A failed rebuild never fails the job, so the red step stays the run's own.
+      - name: Rebuild reports from journals
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        run: |
+          journal="$RUNNER_TEMP/core-tests.journal" report="test-results/core-tests/core-tests.trx"
+          if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
+            dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
+          fi
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          suites=()
+          if [ "${{ steps.core-tests.outcome }}" = success ]; then suites+=(--suite core-tests=test-results/core-tests); fi
+          python3 tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+  framework-aot:
+    runs-on: ubuntu-24.04
+    if: ${{ inputs.only == '' }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      # The Vorbis corpus is the only LFS asset the framework tests read. --skip-smudge leaves the others as pointers.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --asset conformance.vorbis)"
+          [ -n "$include" ] || { echo "::error::conformance.vorbis names no LFS files"; exit 1; }
+          git lfs pull --include "$include"
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
+      # No build comes before it, so its bound holds the compiler's time as well.
       - name: Publish the framework tests
         id: core-tests-aot
-        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
-        timeout-minutes: 11
+        timeout-minutes: 14
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
           dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/core-tests-aot" -m:2
@@ -476,30 +560,31 @@ jobs:
           grep -h 'platform: MLKem.IsSupported=' "$RUNNER_TEMP/core-tests-aot.journal"
           exit "${status:-0}"
 
-      # Compare total counts and ordered discovery separately from the selected cases' outcomes.
-      - name: Framework runs agree
-        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' && steps.core-tests-aot.outcome == 'success' }}
+      # What framework-agree reads, as the run left it: a report that is rebuilt from the journal comes later, so that it
+      # cannot stand in for one that the host never wrote. A missing journal or listing fails the step.
+      - name: Gather the native run
+        if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}
         run: |
-          python3 tools/ci-summary.py --same-counts core-tests=test-results/core-tests core-tests-aot=test-results/core-tests-aot
-          python3 tools/ci-list-uids.py "$RUNNER_TEMP/core-tests.list.json" "$RUNNER_TEMP/core-tests-aot.list.json"
+          mkdir -p test-results/core-tests-aot
+          cp "$RUNNER_TEMP/core-tests-aot.journal" "$RUNNER_TEMP/core-tests-aot.list.json" test-results/core-tests-aot/
 
-      - name: Framework outcomes agree by test ID
-        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' && steps.core-tests-aot.outcome == 'success' }}
-        run: python3 tools/ci-journal-outcomes.py "$RUNNER_TEMP/core-tests.journal" "$RUNNER_TEMP/core-tests-aot.journal"
+      - name: Upload core-tests-aot-results
+        if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-tests-aot-results-${{ env.DATA_CALL }}
+          path: test-results/core-tests-aot
+          if-no-files-found: error
+          retention-days: 7
 
-      # A host that crashed leaves a journal and no report, or under the platform a report with no result; the rebuilt
-      # report shows how far it got. A failed rebuild never fails the job, so the red step stays the run's own.
-      - name: Rebuild reports from journals
-        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+      # As in framework-jit. The published host rebuilds the report, because this job builds no other.
+      - name: Rebuild the native report from its journal
+        if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}
         run: |
-          journals=("$RUNNER_TEMP/core-tests.journal" "$RUNNER_TEMP/core-tests-aot.journal")
-          reports=("test-results/core-tests/core-tests.trx" "test-results/core-tests-aot/core-tests-aot.trx")
-          for i in "${!journals[@]}"; do
-            journal="${journals[$i]}" report="${reports[$i]}"
-            if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
-              dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
-            fi
-          done
+          journal="$RUNNER_TEMP/core-tests-aot.journal" report="test-results/core-tests-aot/core-tests-aot.trx"
+          if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
+            "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --report-from "$journal" --results "$report" || true
+          fi
 
       - name: Summary
         if: always()
@@ -508,7 +593,6 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           suites=()
-          if [ "${{ steps.core-tests.outcome }}" = success ]; then suites+=(--suite core-tests=test-results/core-tests); fi
           if [ "${{ steps.core-tests-aot.outcome }}" = success ]; then suites+=(--suite core-tests-aot=test-results/core-tests-aot); fi
           python3 tools/ci-summary.py "${suites[@]}"
 
@@ -516,9 +600,48 @@ jobs:
         if: always()
         run: dotnet build-server shutdown || true
 
+  # Compares what the two framework jobs uploaded, whether or not their tests passed. A missing artifact fails the
+  # download, and a report, listing or journal that is missing in it fails its comparison: the job is green only when all
+  # of them were compared.
+  framework-agree:
+    runs-on: ubuntu-24.04
+    needs: [framework-jit, framework-aot]
+    permissions:
+      contents: read
+      actions: read
+    if: ${{ inputs.only == '' && !cancelled() }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
 
-  # Coverage instruments the JIT host only, in a job of its own: the compared runs of aot-framework stay uninstrumented,
-  # and beside the NativeAOT publish a third run of the suite would leave that job's bound too little room.
+      - name: Download core-tests-results
+        id: jit-results
+        uses: actions/download-artifact@v4
+        with:
+          name: core-tests-results-${{ env.DATA_CALL }}
+          path: test-results/core-tests
+
+      - name: Download core-tests-aot-results
+        id: aot-results
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v4
+        with:
+          name: core-tests-aot-results-${{ env.DATA_CALL }}
+          path: test-results/core-tests-aot
+
+      # Compare total counts and ordered discovery separately from the selected cases' outcomes.
+      - name: Framework runs agree
+        if: ${{ !cancelled() && steps.jit-results.outcome == 'success' && steps.aot-results.outcome == 'success' }}
+        run: |
+          python3 tools/ci-summary.py --same-counts core-tests=test-results/core-tests core-tests-aot=test-results/core-tests-aot
+          python3 tools/ci-list-uids.py test-results/core-tests/core-tests.list.json test-results/core-tests-aot/core-tests-aot.list.json
+
+      - name: Framework outcomes agree by test ID
+        if: ${{ !cancelled() && steps.jit-results.outcome == 'success' && steps.aot-results.outcome == 'success' }}
+        run: python3 tools/ci-journal-outcomes.py test-results/core-tests/core-tests.journal test-results/core-tests-aot/core-tests-aot.journal
+
+  # Coverage instruments the JIT host only, in a job of its own: the run that framework-agree compares stays
+  # uninstrumented.
   framework-coverage:
     runs-on: ubuntu-24.04
     if: ${{ inputs.only == '' }}
@@ -578,7 +701,7 @@ jobs:
 
 
   # The renderer's tests (Category=Webview: the Css, Layout, Scripting and Web namespaces of the framework tests) run
-  # here alone, under the JIT only; aot-framework and the shards leave them out, and the AOT check app proves the
+  # here alone, under the JIT only; the framework jobs and the shards leave them out, and the AOT check app proves the
   # renderer under NativeAOT. Their assets are committed to git, so the job fetches no LFS object.
   webview:
     runs-on: ubuntu-24.04
@@ -614,7 +737,7 @@ jobs:
             --results-directory "$GITHUB_WORKSPACE/test-results/webview" --report-trx --report-trx-filename webview.trx \
             --journal "$RUNNER_TEMP/webview.journal"
 
-      # As in aot-framework: a crashed host leaves a journal and no result, and the rebuilt report shows how far it got.
+      # As in framework-jit: a crashed host leaves a journal and no result, and the rebuilt report shows how far it got.
       - name: Rebuild the Webview report from its journal
         if: ${{ !cancelled() && steps.webview.outcome == 'success' }}
         run: |
@@ -1133,7 +1256,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -1261,7 +1384,7 @@ jobs:
         if: ${{ !cancelled() && steps.remote-servers.outcome == 'success' && steps.core-tests.outcome == 'success' && steps.core-tests-aot.outcome == 'success' }}
         run: python3 tools/ci-summary.py --same-counts remote=test-results/remote remote-aot=test-results/remote-aot
 
-      # As in aot-framework: a crashed host leaves a journal and no result, and the rebuilt report shows how far it got.
+      # As in framework-jit: a crashed host leaves a journal and no result, and the rebuilt report shows how far it got.
       - name: Rebuild the Remote reports from their journals
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         run: |

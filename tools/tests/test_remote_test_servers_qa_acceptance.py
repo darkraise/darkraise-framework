@@ -1482,8 +1482,8 @@ class A16Workflows(unittest.TestCase):
         }  # fmt: skip
         self.assertEqual(
             sorted([
-                ("aot-framework", "Framework tests (JIT)"),
-                ("aot-framework", "Framework tests (linux-x64)"),
+                ("framework-jit", "Framework tests (JIT)"),
+                ("framework-aot", "Framework tests (linux-x64)"),
                 ("framework-coverage", "Framework coverage"),
                 ("macos", "Framework tests (JIT)"),
                 ("aot", "Framework tests (${{ matrix.rid }})"),

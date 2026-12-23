@@ -67,6 +67,7 @@ CORPUS_JOB_IF = "${{ inputs.corpus }}"
 CORPUS_STEP_IF = "${{ !cancelled() && steps.build.outcome == 'success' }}"
 LFS_INCLUDE ="$(python3 tools/lfs-include.py ${{ inputs.corpus && '--all' || '--gate commit' }})"
 COMMIT_LFS_INCLUDE = '$(python3 tools/lfs-include.py --gate commit)'
+FRAMEWORK_LFS_INCLUDE = "$(python3 tools/lfs-include.py --asset conformance.vorbis)"
 SHARD_TEST = "Test (${{ matrix.shard }}/4)"
 
 
@@ -412,7 +413,12 @@ class WorkflowTests(unittest.TestCase):
         lines = read("portable-tests.yml")
         call = "\n".join(top_level_block(lines, "on"))
         self.assertRegex(call, r"corpus:\s*\n(\s+\w.*\n)*?\s+type: boolean\s*\n\s+default: false")
-        includes = {"macos": LFS_INCLUDE, "corpus": "$(python3 tools/lfs-include.py --all)"}
+        includes = {
+            "macos": LFS_INCLUDE,
+            "corpus": "$(python3 tools/lfs-include.py --all)",
+            "framework-jit": FRAMEWORK_LFS_INCLUDE,
+            "framework-aot": FRAMEWORK_LFS_INCLUDE,
+        }
         for job, body in jobs(lines).items():
             with self.subTest(job=job):
                 job_steps = steps(body)
@@ -425,8 +431,8 @@ class WorkflowTests(unittest.TestCase):
                     for absent in ("git lfs", "lfs-include"):
                         self.assertNotIn(absent, text)
                     continue
-                if job == "data-agree":
-                    # It only compares the two data jobs' downloaded result folders: no LFS, no .NET, no build.
+                if job in ("data-agree", "framework-agree"):
+                    # They only compare two jobs' downloaded result folders: no LFS, no .NET, no build.
                     text = "\n".join(texts)
                     for absent in ("git lfs", "setup-dotnet", "dotnet "):
                         self.assertNotIn(absent, text)
@@ -441,6 +447,9 @@ class WorkflowTests(unittest.TestCase):
                     'echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"',
                 ):
                     self.assertIn(fragment, lfs)
+                if includes.get(job) == FRAMEWORK_LFS_INCLUDE:
+                    # Without the corpus its tests would read pointers, so a name that finds nothing fails the step.
+                    self.assertIn('[ -n "$include" ] || { echo "::error::conformance.vorbis names no LFS files"; exit 1; }', lfs)
                 if job != "macos":
                     names = [re.sub(r"^\s*- (name|uses): ", "", step[0]) for step in job_steps]
                     lfs_index = texts.index(lfs)
@@ -1534,22 +1543,26 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn(f'--results-directory "$GITHUB_WORKSPACE/test-results/{results}"', command)
         return command
 
-    def test_pool_builds_runs_publishes_and_compares_the_framework_tests(self):
-        linux = self.named("aot-framework")
-        order = [
-            "Build the framework tests",
-            "Framework tests (JIT)",
-            "Publish the framework tests",
-            "Framework tests (linux-x64)",
-            "Framework runs agree",
-        ]
-        positions = [linux[name][0] for name in order if name in linux]
-        self.assertEqual(len(positions), len(order), sorted(linux))
-        self.assertEqual(positions, sorted(positions))
-        body = jobs(read("portable-tests.yml"))["aot-framework"]
-        setup = next(i for i, step in enumerate(steps(body)) if step[0] == "      - uses: ./.github/actions/setup-dotnet")
-        self.assertGreater(positions[0], setup)
-        self.assertFalse([name for name in linux if name.startswith("Publish the data") or "database servers" in name])
+    def test_the_framework_jobs_build_publish_and_run_the_framework_tests(self):
+        linux, published = self.named("framework-jit"), self.named("framework-aot")
+        portable = jobs(read("portable-tests.yml"))
+        self.assertNotIn("aot-framework", portable)
+        for job, named, minutes, order in (
+            ("framework-jit", linux, "12", ["Build the framework tests", "Framework tests (JIT)"]),
+            ("framework-aot", published, "20", ["Publish the framework tests", "Framework tests (linux-x64)"]),
+        ):
+            with self.subTest(job=job):
+                positions = [named[name][0] for name in order if name in named]
+                self.assertEqual(len(positions), len(order), sorted(named))
+                self.assertEqual(positions, sorted(positions))
+                body = portable[job]
+                setup = next(i for i, step in enumerate(steps(body)) if step[0] == "      - uses: ./.github/actions/setup-dotnet")
+                self.assertGreater(positions[0], setup)
+                self.assertFalse([name for name in named if name.startswith("Publish the data") or "database servers" in name])
+                self.assertEqual(job_value(body, "if"), "${{ inputs.only == '' }}")
+                self.assertEqual(job_value(body, "timeout-minutes"), minutes)
+                # Neither host waits for the other or hides it.
+                self.assertIsNone(job_value(body, "needs"))
 
         build = self.text(linux, "Build the framework tests")
         self.assertIn("        id: core-tests", build)
@@ -1564,17 +1577,18 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn('--journal "$RUNNER_TEMP/core-tests.journal"', command)
         self.assertIn(f'dotnet {self.DLL} --list-tests json > "$RUNNER_TEMP/core-tests.list.json"', jit)
 
-        publish = self.text(linux, "Publish the framework tests")
+        # The publish has no build before it, so its bound holds both.
+        publish = self.text(published, "Publish the framework tests")
         self.assertIn("        id: core-tests-aot", publish)
-        self.assertIn("        timeout-minutes: 11", publish)
-        self.assertIn("if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}", publish)
+        self.assertIn("        timeout-minutes: 14", publish)
+        self.assertNotIn("        if:", publish)
         self.assertIn(
             'dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64'
             ' -o "$RUNNER_TEMP/core-tests-aot" -m:2',
             publish,
         )
 
-        native = self.text(linux, "Framework tests (linux-x64)")
+        native = self.text(published, "Framework tests (linux-x64)")
         self.assertIn("if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}", native)
         self.assertIn("        timeout-minutes: 10", native)
         self.assertIn('"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests"', native)
@@ -1591,23 +1605,9 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         )
         self.assertEqual(self.minimum(jit), self.minimum(native))
 
-        agree = self.text(linux, "Framework runs agree")
-        self.assertIn("!cancelled()", agree)
-        self.assertIn("steps.core-tests.outcome == 'success'", agree)
-        self.assertIn("steps.core-tests-aot.outcome == 'success'", agree)
-        self.assertIn(
-            "python3 tools/ci-summary.py --same-counts core-tests=test-results/core-tests"
-            " core-tests-aot=test-results/core-tests-aot",
-            agree,
-        )
-        self.assertIn(
-            'python3 tools/ci-list-uids.py "$RUNNER_TEMP/core-tests.list.json" "$RUNNER_TEMP/core-tests-aot.list.json"',
-            agree,
-        )
-        self.assertNotIn("cmp ", agree)
-
     def test_the_pool_measures_coverage_outside_the_compared_runs(self):
-        self.assertNotIn("Framework coverage", self.named("aot-framework"))
+        for job in ("framework-jit", "framework-aot", "framework-agree"):
+            self.assertNotIn("Framework coverage", self.named(job))
         pool = self.named("framework-coverage")
         self.assertLess(pool["Build"][0], pool["Framework coverage"][0])
         self.assertIn("        id: core-tests", self.text(pool, "Build"))
@@ -1618,7 +1618,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn("--coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml", command)
         self.assertNotIn("--report-trx", command)
         self.assertIn(self.POOL_FILTER, command)
-        self.assertEqual(self.minimum(coverage), self.minimum(self.text(self.named("aot-framework"), "Framework tests (JIT)")))
+        self.assertEqual(self.minimum(coverage), self.minimum(self.text(self.named("framework-jit"), "Framework tests (JIT)")))
         self.assertIn(
             "grep -q 'src/Darkraise/' \"$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml\"",
             coverage,
@@ -1667,14 +1667,20 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         # Under the platform a crashed test host leaves an empty TRX at the report path, so a guard on the file's
         # existence alone would never rebuild it.
         rebuilt = self.rebuilt(
-            step_script(self.named("aot-framework")["Rebuild reports from journals"][1]),
-            [
-                ("$RUNNER_TEMP/core-tests.journal", "test-results/core-tests/core-tests.trx", self.EMPTY_TRX),
-                ("$RUNNER_TEMP/core-tests-aot.journal", "test-results/core-tests-aot/core-tests-aot.trx", self.PASSED_TRX),
-            ],
+            step_script(self.named("framework-jit")["Rebuild reports from journals"][1]),
+            [("$RUNNER_TEMP/core-tests.journal", "test-results/core-tests/core-tests.trx", self.EMPTY_TRX)],
         )
         self.assertIn("--results test-results/core-tests/core-tests.trx", rebuilt)
-        self.assertNotIn("core-tests-aot.trx", rebuilt)
+        for content, calls in ((self.EMPTY_TRX, 1), (None, 1), (self.PASSED_TRX, 0)):
+            with self.subTest(native=content):
+                # The published host rebuilds its own report.
+                rebuilt = self.rebuilt(
+                    step_script(self.named("framework-aot")["Rebuild the native report from its journal"][1]),
+                    [("$RUNNER_TEMP/core-tests-aot.journal", "test-results/core-tests-aot/core-tests-aot.trx", content)],
+                    stubs=["core-tests-aot/darkraise-core-tests"],
+                )
+                self.assertEqual(calls, len(rebuilt.splitlines()), rebuilt)
+                self.assertEqual(calls, rebuilt.count("--results test-results/core-tests-aot/core-tests-aot.trx"), rebuilt)
         rebuilt = self.rebuilt(
             step_script(self.named("aot-app")["Rebuild the AOT app report from its journal"][1]),
             [
@@ -1741,36 +1747,41 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn("for report in test-results/aot/aot.trx test-results/aot-v3/aot.trx; do", app_script)
         self.assertIn('journal="$report.journal"', app_script)
 
-        linux = self.named("aot-framework")
-        self.assertIn("Rebuild reports from journals", linux)
-        at, step = linux["Rebuild reports from journals"]
-        self.assertGreater(at, linux["Framework runs agree"][0])
-        self.assertIn("        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}", step)
-        script = step_script(step)
-        for journal, report in (
-            ("$RUNNER_TEMP/core-tests.journal", "test-results/core-tests/core-tests.trx"),
-            ("$RUNNER_TEMP/core-tests-aot.journal", "test-results/core-tests-aot/core-tests-aot.trx"),
+        rebuilds = [(app_step, app_script, self.DLL)]
+        for job, run, rebuild, suite, host in (
+            ("framework-jit", "Framework tests (JIT)", "Rebuild reports from journals", "core-tests", self.DLL),
+            (
+                "framework-aot",
+                "Framework tests (linux-x64)",
+                "Rebuild the native report from its journal",
+                "core-tests-aot",
+                '"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests"',
+            ),
         ):
-            self.assertIn(f'"{journal}"', script)
-            self.assertIn(f'"{report}"', script)
-        for rebuild, text in ((step, script), (app_step, app_script)):
+            with self.subTest(job=job):
+                named = self.named(job)
+                self.assertIn(rebuild, named)
+                at, step = named[rebuild]
+                self.assertGreater(at, named[run][0])
+                self.assertIn(f"        if: ${{{{ !cancelled() && steps.{suite}.outcome == 'success' }}}}", step)
+                script = step_script(step)
+                self.assertIn(f'journal="$RUNNER_TEMP/{suite}.journal" report="test-results/{suite}/{suite}.trx"', script)
+                rebuilds.append((step, script, host))
+                self.assertGreater(named["Summary"][0], at)
+                # A suite whose host was built is listed even with no report, so the table shows it as `no results`.
+                self.assertIn(
+                    f'if [ "${{{{ steps.{suite}.outcome }}}}" = success ]; then'
+                    f" suites+=(--suite {suite}=test-results/{suite}); fi",
+                    step_script(named["Summary"][1]),
+                )
+        for rebuild, text, host in rebuilds:
             self.assertNotIn("continue-on-error", "\n".join(rebuild))
-            self.assertIn(self.DLL, text)
+            self.assertIn(host, text)
             self.assertIn('--report-from "$journal" --results "$report" || true', text)
             self.assertIn('[ -f "$journal" ] && ! grep -qs \'<UnitTestResult \' "$report"', text)
             for line in text.splitlines():
                 if "--report-from" in line:
                     self.assertTrue(line.rstrip().endswith("|| true"), line)
-
-        self.assertGreater(linux["Summary"][0], at)
-        summary = step_script(linux["Summary"][1])
-        # A suite whose host was built is listed even with no report, so the table shows it as `no results`.
-        for suite in ("core-tests", "core-tests-aot"):
-            self.assertIn(
-                f'if [ "${{{{ steps.{suite}.outcome }}}}" = success ]; then'
-                f" suites+=(--suite {suite}=test-results/{suite}); fi",
-                summary,
-            )
 
     def test_macos_runs_the_framework_tests_under_the_jit(self):
         macos = self.named("macos")
@@ -1783,7 +1794,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn(self.FILTER, command)
         self.assertIn("--report-trx --report-trx-filename core-tests.trx", command)
         self.assertIn('--journal "$RUNNER_TEMP/core-tests.journal"', command)
-        self.assertEqual(self.minimum(jit), self.minimum(self.text(self.named("aot-framework"), "Framework tests (JIT)")))
+        self.assertEqual(self.minimum(jit), self.minimum(self.text(self.named("framework-jit"), "Framework tests (JIT)")))
         rebuild = self.text(macos, "Rebuild reports from journals")
         self.assertIn("steps.core-tests.outcome == 'success'", rebuild)
         self.assertIn('journal="$RUNNER_TEMP/core-tests.journal" report="test-results/core-tests/core-tests.trx"', rebuild)
@@ -1838,7 +1849,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
             ' --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"',
             self.flat(run),
         )
-        self.assertEqual(self.minimum(run), self.minimum(self.text(self.named("aot-framework"), "Framework tests (JIT)")))
+        self.assertEqual(self.minimum(run), self.minimum(self.text(self.named("framework-jit"), "Framework tests (JIT)")))
 
         # The check app's journals are rebuilt even when the framework publish failed, by the JIT host.
         rebuild = self.text(named, "Rebuild reports from journals")
@@ -1863,6 +1874,124 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn("tools/test.sh --project core", core)
         self.assertIn('--trx "$GITHUB_WORKSPACE/test-results/core"', core)
         self.assertIn('--suite core="$GITHUB_WORKSPACE/test-results/core"', self.text(windows, "Summary"))
+
+
+class FrameworkAgreeTests(unittest.TestCase):
+    """The framework-agree job of portable-tests.yml, and what the two framework jobs upload for it."""
+
+    SUITES = (("framework-jit", "core-tests", "jit-results", "JIT"), ("framework-aot", "core-tests-aot", "aot-results", "native"))
+    COMPARED_IF = (
+        "        if: ${{ !cancelled() && steps.jit-results.outcome == 'success' && steps.aot-results.outcome == 'success' }}"
+    )
+    ORDER = [
+        "Download core-tests-results",
+        "Download core-tests-aot-results",
+        "Framework runs agree",
+        "Framework outcomes agree by test ID",
+    ]
+
+    def setUp(self):
+        self.portable = jobs(read("portable-tests.yml"))
+        self.agree = DatabaseServersTests.named_steps(self.portable["framework-agree"])
+
+    def test_the_job_waits_for_both_hosts_and_runs_whatever_their_tests_did(self):
+        body = self.portable["framework-agree"]
+        self.assertEqual(job_value(body, "needs"), "[framework-jit, framework-aot]")
+        self.assertEqual(job_value(body, "if"), "${{ inputs.only == '' && !cancelled() }}")
+        self.assertEqual(job_value(body, "timeout-minutes"), "5")
+        self.assertEqual(list(self.agree), self.ORDER)
+
+    def test_each_host_uploads_its_report_its_listing_and_its_journal(self):
+        for job, suite, step_id, host in self.SUITES:
+            with self.subTest(job=job):
+                named = DatabaseServersTests.named_steps(self.portable[job])
+                gather_at, gather = named[f"Gather the {host} run"]
+                upload_at, upload = named[f"Upload {suite}-results"]
+                run = "Framework tests (JIT)" if suite == "core-tests" else "Framework tests (linux-x64)"
+                rebuild = next(at for name, (at, _) in named.items() if name.startswith("Rebuild "))
+                # A rebuilt report would hide from the comparison that the host wrote none.
+                self.assertEqual([named[run][0] + 1, named[run][0] + 2, named[run][0] + 3], [gather_at, upload_at, rebuild])
+                self.assertEqual(
+                    step_script(gather).strip().splitlines(),
+                    [
+                        f"mkdir -p test-results/{suite}",
+                        f'cp "$RUNNER_TEMP/{suite}.journal" "$RUNNER_TEMP/{suite}.list.json" test-results/{suite}/',
+                    ],
+                )
+                for step in (gather, upload):
+                    self.assertIn(f"        if: ${{{{ !cancelled() && steps.{suite}.outcome == 'success' }}}}", step)
+                    self.assertNotIn("continue-on-error", "\n".join(step))
+                self.assertIn("        uses: actions/upload-artifact@v4", upload)
+                self.assertIn(f"          name: {suite}-results-${{{{ env.DATA_CALL }}}}", upload)
+                self.assertIn(f"          path: test-results/{suite}", upload)
+                self.assertIn("          if-no-files-found: error", upload)
+
+                download = self.agree[f"Download {suite}-results"][1]
+                self.assertIn(f"        id: {step_id}", download)
+                self.assertIn("        uses: actions/download-artifact@v4", download)
+                # A download by name fails when the artifact is missing; one by pattern would find nothing and pass.
+                self.assertIn(f"          name: {suite}-results-${{{{ env.DATA_CALL }}}}", download)
+                self.assertNotIn("pattern:", "\n".join(download))
+                self.assertIn(f"          path: test-results/{suite}", download)
+        self.assertNotIn("continue-on-error", "\n".join(self.portable["framework-agree"]))
+        self.assertIn("        if: ${{ !cancelled() }}", self.agree["Download core-tests-aot-results"][1])
+
+    def test_the_runs_are_compared_by_counts_uids_and_outcomes(self):
+        runs, outcomes = (self.agree[name][1] for name in self.ORDER[2:])
+        for step in (runs, outcomes):
+            self.assertIn(self.COMPARED_IF, step)
+        self.assertEqual(
+            step_script(runs).strip().splitlines(),
+            [
+                "python3 tools/ci-summary.py --same-counts core-tests=test-results/core-tests"
+                " core-tests-aot=test-results/core-tests-aot",
+                "python3 tools/ci-list-uids.py test-results/core-tests/core-tests.list.json"
+                " test-results/core-tests-aot/core-tests-aot.list.json",
+            ],
+        )
+        self.assertIn(
+            "        run: python3 tools/ci-journal-outcomes.py test-results/core-tests/core-tests.journal"
+            " test-results/core-tests-aot/core-tests-aot.journal",
+            outcomes,
+        )
+
+    def test_a_missing_or_different_file_fails_the_comparison(self):
+        scripts = [step_script(self.agree["Framework runs agree"][1])]
+        scripts += [line.removeprefix("        run: ") for line in self.agree["Framework outcomes agree by test ID"][1] if " run: " in line]
+        self.assertEqual(2, len(scripts))
+        trx = '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results>{}</Results></TestRun>'
+        result = '<UnitTestResult testName="{}" outcome="Passed" />'
+        journal = "darkraise-journal\t1\t1\ncase\ta\tA\nstart\ta\nend\ta\t{}\t1\t\t\n"
+        for broken, content, expected in (
+            (None, None, [0, 0]),
+            ("trx", None, [1, 0]),
+            ("trx", trx.format(""), [1, 0]),
+            ("list.json", None, [1, 0]),
+            ("list.json", '{"tests": [{"uid": "b"}]}', [1, 0]),
+            ("journal", None, [0, 1]),
+            ("journal", journal.format("Failed"), [0, 1]),
+        ):
+            with self.subTest(broken=broken, content=content), tempfile.TemporaryDirectory() as work:
+                shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(work, "tools"), ignore=lambda *_: ["tests", "remote", "data"])
+                for suite in ("core-tests", "core-tests-aot"):
+                    os.makedirs(os.path.join(work, "test-results", suite))
+                    files = {
+                        "trx": trx.format(result.format("a")),
+                        "list.json": '{"tests": [{"uid": "a"}]}',
+                        "journal": journal.format("Passed"),
+                    }
+                    if suite == "core-tests-aot" and broken is not None:
+                        files[broken] = content
+                    for extension, text in files.items():
+                        if text is not None:
+                            path = os.path.join(work, "test-results", suite, f"{suite}.{extension}")
+                            with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                                handle.write(text)
+                codes = [
+                    subprocess.run(["bash", "-e", "-c", script], cwd=work, capture_output=True, text=True, timeout=60).returncode
+                    for script in scripts
+                ]
+                self.assertEqual(expected, codes)
 
 
 class WindowsMySqlTests(unittest.TestCase):
@@ -2365,7 +2494,7 @@ class RemoteServersTests(unittest.TestCase):
         body = jobs(read("portable-tests.yml"))["remote"]
         remote = self.remote()
         self.assertEqual(self.ORDER, list(remote))
-        self.assertEqual(job_value(body, "timeout-minutes"), "15")
+        self.assertEqual(job_value(body, "timeout-minutes"), "20")
         setup = next(i for i, step in enumerate(steps(body)) if step[0] == "      - uses: ./.github/actions/setup-dotnet")
         self.assertGreater(setup, remote["Host check"][0])
         self.assertLess(setup, remote["Build the Remote tests"][0])
@@ -2529,8 +2658,8 @@ class RemoteServersTests(unittest.TestCase):
 
     def test_framework_steps_leave_the_trait_out(self):
         framework = {
-            ("aot-framework", "Framework tests (JIT)"): "$RUNNER_TEMP/core-tests.journal",
-            ("aot-framework", "Framework tests (linux-x64)"): "$RUNNER_TEMP/core-tests-aot.journal",
+            ("framework-jit", "Framework tests (JIT)"): "$RUNNER_TEMP/core-tests.journal",
+            ("framework-aot", "Framework tests (linux-x64)"): "$RUNNER_TEMP/core-tests-aot.journal",
             ("framework-coverage", "Framework coverage"): None,
             ("macos", "Framework tests (JIT)"): "$RUNNER_TEMP/core-tests.journal",
             ("aot", "Framework tests (${{ matrix.rid }})"): "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal",

@@ -77,9 +77,9 @@ class WebviewJobTests(unittest.TestCase):
         self.assertGreaterEqual(minimum, facts(), "raise the webview job's --minimum-expected-tests")
 
     def test_the_pool_and_the_shards_leave_the_webview_tests_out(self):
-        pool = named(self.portable["aot-framework"])
+        jit, native = named(self.portable["framework-jit"]), named(self.portable["framework-aot"])
         coverage = named(self.portable["framework-coverage"])
-        for job, name in ((pool, "Framework tests (JIT)"), (pool, "Framework tests (linux-x64)"), (coverage, "Framework coverage")):
+        for job, name in ((jit, "Framework tests (JIT)"), (native, "Framework tests (linux-x64)"), (coverage, "Framework coverage")):
             with self.subTest(step=name):
                 self.assertIn("--not-trait Category=Timing --not-trait Category=Webview ", flat(job[name][1]))
         shard = "\n".join(next(step for step in steps(self.portable["test"]) if step[0].startswith("      - name: Test (")))

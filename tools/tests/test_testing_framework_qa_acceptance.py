@@ -149,8 +149,10 @@ class Workflows(unittest.TestCase):
         parts = re.split(r"^\s+- name: ", text, flags=re.M)[1:]
         return {part.splitlines()[0].strip(): part for part in parts}
 
-    def test_a22_the_pool_job_builds_runs_publishes_runs_and_compares(self):
-        steps = self.steps("portable-tests.yml", "aot-framework")
+    def test_a22_the_pool_jobs_build_run_publish_run_and_compare(self):
+        # A job for each host, and one that compares what the two uploaded.
+        by_job = {job: self.steps("portable-tests.yml", job) for job in ("framework-jit", "framework-aot", "framework-agree")}
+        steps = {name: part for named in by_job.values() for name, part in named.items()}
         self.assertIn("dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj", steps["Build the framework tests"])
         jit = steps["Framework tests (JIT)"]
         self.assertIn("darkraise-core-tests.dll", jit)
@@ -163,14 +165,18 @@ class Workflows(unittest.TestCase):
         agree = steps["Framework runs agree"]
         self.assertIn("--same-counts", agree)
         self.assertRegex(agree, r"ci-list-uids\.py\s+\S*core-tests\.list\.json\S*\s+\S*core-tests-aot\.list\.json")
-        order = list(steps)
-        for earlier, later in [
-            ("Build the framework tests", "Framework tests (JIT)"),
-            ("Framework tests (JIT)", "Publish the framework tests"),
-            ("Publish the framework tests", "Framework tests (linux-x64)"),
-            ("Framework tests (linux-x64)", "Framework runs agree"),
+        for job, earlier, later in [
+            ("framework-jit", "Build the framework tests", "Framework tests (JIT)"),
+            ("framework-jit", "Framework tests (JIT)", "Upload core-tests-results"),
+            ("framework-aot", "Publish the framework tests", "Framework tests (linux-x64)"),
+            ("framework-aot", "Framework tests (linux-x64)", "Upload core-tests-aot-results"),
+            ("framework-agree", "Download core-tests-results", "Framework runs agree"),
+            ("framework-agree", "Download core-tests-aot-results", "Framework runs agree"),
         ]:
+            order = list(by_job[job])
             self.assertLess(order.index(earlier), order.index(later))
+        text = read(".github/workflows/portable-tests.yml")
+        self.assertRegex(text, r"\n  framework-agree:\n    runs-on: \S+\n    needs: \[framework-jit, framework-aot\]\n")
 
     def test_a23_hosted_legs_publish_and_run_the_framework_tests_and_macos_runs_the_jit(self):
         text = read(".github/workflows/ci.yml")
@@ -186,11 +192,18 @@ class Workflows(unittest.TestCase):
     def test_a34_a_failed_run_without_a_trx_is_followed_by_a_rebuild_step_and_the_summary_reads_it(self):
         for job, run, rebuild_name, journals, suite in (
             (
-                "aot-framework",
-                "Framework tests (linux-x64)",
+                "framework-jit",
+                "Framework tests (JIT)",
                 "Rebuild reports from journals",
-                ("core-tests.journal", "core-tests-aot.journal"),
-                "test-results/core-tests",
+                ("core-tests.journal",),
+                "--suite core-tests=test-results/core-tests",
+            ),
+            (
+                "framework-aot",
+                "Framework tests (linux-x64)",
+                "Rebuild the native report from its journal",
+                ("core-tests-aot.journal",),
+                "--suite core-tests-aot=test-results/core-tests-aot",
             ),
             (
                 "aot-app",

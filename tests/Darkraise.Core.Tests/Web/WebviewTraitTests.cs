@@ -2,8 +2,8 @@ using Darkraise.Testing.Running;
 
 namespace Darkraise.Tests.Web;
 
-// The push run's aot-framework job leaves Category=Webview out and the webview job runs only it, so a renderer test
-// without the trait would run in the wrong job and one with it elsewhere would leave aot-framework.
+// The push run's framework jobs leave Category=Webview out and the webview job runs only it, so a renderer test
+// without the trait would run in the wrong job and one with it elsewhere would leave the framework jobs.
 [Trait("Category", "Webview")]
 public sealed class WebviewTraitTests
 {

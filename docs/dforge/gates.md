@@ -263,8 +263,9 @@ Paths: src/Darkraise/* src/Darkraise.Win32UI/* src/Darkraise.Win32UI.Generators/
 CI: ci.yml
 Applies: changes under gate 5's programme paths
 Why: the portable core suite (`Darkraise.Tests`, `Darkraise.Acceptance.Tests` and `darkraise-core-tests`) runs in the
-  push run's `test` shards and `aot-framework` job, the run gate 5 waits for; a plan whose `**Integration check:**` is
-  this command and whose `**CI:**` line names `ci.yml` has it covered by that run and does not run it on the dev host.
+  push run's `test` shards and its jobs `framework-jit` and `framework-aot`, the run gate 5 waits for; a plan whose
+  `**Integration check:**` is this command and whose `**CI:**` line names `ci.yml` has it covered by that run and does
+  not run it on the dev host.
 
 ## 16. Tool tests
 Command: `python3 tools/tool-tests.py`
