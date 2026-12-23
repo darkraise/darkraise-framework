@@ -28,7 +28,7 @@ public static class RemoteAuthenticationTarget
     private const long MaxRequest = 32_768;
 
     // The most heap goes to questions: a prompt takes five bytes of input and makes a prompt, a secret and their lists here,
-    // and a login answers thousands of them.
+    // and a login answers thousands of them. That is 2.3 MB for requests that are full of empty prompts.
     private const long MaxHeap = 8 * 1024 * 1024;
 
     public static FuzzTarget Target { get; } =

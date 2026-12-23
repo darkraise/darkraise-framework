@@ -76,6 +76,58 @@ public sealed class SshConnectionLifetimeTests
         never.SetResult();
     }
 
+    // A resize and a signal have no answer: the call ends when its message is in a packet. While the network takes no more it
+    // waits, and ends with the connection as everything else does.
+    [Theory(Timeout = Limit)]
+    [InlineData("a resize", false)]
+    [InlineData("a resize", true)]
+    [InlineData("a signal to a shell", false)]
+    [InlineData("a signal to a shell", true)]
+    [InlineData("a signal to a command", false)]
+    [InlineData("a signal to a command", true)]
+    public async Task What_the_network_does_not_take_ends_with_the_connection(string what, bool isDisposed)
+    {
+        await using var peer = new SshServerPeer();
+        Transport.WatchedStream? wire = null;
+        var clock = new ManualClock();
+        SshConnectionOptions options = SshFace.OptionsFor(
+            new RecordingRoute(
+                async (request, token) => wire = new Transport.WatchedStream(await peer.Route.OpenAsync(request, token))
+            )
+        );
+        options.Time = clock;
+        await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+        SshShell shell = await connection.OpenShellAsync(cancellationToken: Token);
+        SshCommand command = await connection.StartCommandAsync("cat", cancellationToken: Token);
+        wire!.HoldWrites();
+        await shell.WriteAsync(new byte[1], Token);
+        await Transport.TransportRun.UntilAsync(() => wire.IsHolding);
+
+        Task waiting = what switch
+        {
+            "a resize" => shell.ResizeAsync(new TerminalSize(100, 30), Token).AsTask(),
+            "a signal to a shell" => shell.SendSignalAsync("TERM", Token).AsTask(),
+            _ => command.SendSignalAsync("TERM", Token).AsTask(),
+        };
+        Assert.False(waiting.IsCompleted);
+        ValueTask ending = default;
+        if (isDisposed)
+        {
+            ending = connection.DisposeAsync();
+        }
+        else
+        {
+            peer.Cut();
+        }
+
+        // The close waits a while for the write that is under way.
+        await clock.AdvanceUntilAsync(connection.Closed, TimeSpan.FromSeconds(1));
+        await ending;
+        RemoteConnectionException ended = await Assert.ThrowsAsync<RemoteConnectionException>(() => waiting.WaitAsync(Token));
+        Assert.Equal(!isDisposed, ended.IsTransient);
+        Assert.Same(isDisposed ? null : ended, await Record.ExceptionAsync(() => connection.Closed));
+    }
+
     // Nobody waits for an event that has passed: a call that comes after the loss gets the same cause at once.
     [Fact(Timeout = Limit)]
     public async Task After_the_loss_every_call_gets_its_cause()
