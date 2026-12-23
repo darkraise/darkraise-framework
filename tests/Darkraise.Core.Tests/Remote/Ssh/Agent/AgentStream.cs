@@ -6,11 +6,14 @@ namespace Darkraise.Tests.Remote.Ssh.Agent;
 
 // The client's end of a connection to an agent, in memory. The test is the agent: it takes the requests the client wrote and
 // sends bytes back, or gives a script that answers each request inside the write that completes it. Then every read finds its
-// bytes, and a call of the client runs to its end on the thread that makes it.
-internal sealed class AgentStream(Func<byte[], byte[]>? script = null) : Stream
+// bytes, and a call of the client runs to its end on the thread that makes it. With `endsReadsInline` what waits for a read goes
+// on inside the call that ends the read, and has done all it can when that call returns.
+internal sealed class AgentStream(Func<byte[], byte[]>? script = null, bool endsReadsInline = false) : Stream
 {
     private readonly Channel<byte[]> _requests = Channel.CreateUnbounded<byte[]>();
-    private readonly Channel<byte[]> _arriving = Channel.CreateUnbounded<byte[]>();
+    private readonly Channel<byte[]> _arriving = Channel.CreateUnbounded<byte[]>(
+        new UnboundedChannelOptions { AllowSynchronousContinuations = endsReadsInline }
+    );
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly List<byte> _written = [];
     private bool _holdsBack;
@@ -27,8 +30,12 @@ internal sealed class AgentStream(Func<byte[], byte[]>? script = null) : Stream
 
     public Exception? CloseError { get; init; }
 
-    // How a read ends that still waits when the stream is closed. A socket's ends as one of a disposed object.
-    public Exception PendingError { get; init; } = new ObjectDisposedException(nameof(AgentStream));
+    // How a read ends that still waits when the stream is closed. A socket's ends as one of a disposed object. With null it goes
+    // on waiting.
+    public Exception? PendingError { get; init; } = new ObjectDisposedException(nameof(AgentStream));
+
+    // Where the last read puts its bytes.
+    public Memory<byte> Destination { get; private set; }
 
     // What the stream waits for before it is done with closing.
     public Task Closing { get; init; } = Task.CompletedTask;
@@ -105,6 +112,7 @@ internal sealed class AgentStream(Func<byte[], byte[]>? script = null) : Stream
             throw new InvalidOperationException("The client reads before it has flushed its request.");
         }
 
+        Destination = buffer;
         CancellationToken token = IgnoresToken ? CancellationToken.None : cancellationToken;
         while (_arrived.IsEmpty)
         {
@@ -150,7 +158,11 @@ internal sealed class AgentStream(Func<byte[], byte[]>? script = null) : Stream
     protected override void Dispose(bool disposing)
     {
         _closed.TrySetResult();
-        _arriving.Writer.TryComplete(PendingError);
+        if (PendingError is not null)
+        {
+            _arriving.Writer.TryComplete(PendingError);
+        }
+
         base.Dispose(disposing);
         if (CloseError is not null)
         {

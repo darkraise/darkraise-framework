@@ -42,6 +42,9 @@ public sealed class SshAgentClient : IAsyncDisposable
     private bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
     /// <summary>Connects to an agent.</summary>
+    /// <remarks>
+    /// It has no time limit of its own: a connector that takes its time is waited for until the token is cancelled.
+    /// </remarks>
     /// <param name="connector">
     /// How the agent is reached, or null for <see cref="SshAgentConnector.Default"/>. It stays the caller's.
     /// </param>
@@ -89,8 +92,13 @@ public sealed class SshAgentClient : IAsyncDisposable
 
     /// <summary>Asks which keys the agent holds.</summary>
     /// <remarks>
+    /// <para>
     /// The keys come in the agent's order. One of a type this module cannot use is among them, with
     /// <see cref="SshPublicKey.IsSupported"/> false; one that is no key at all is left out. A locked agent may list none.
+    /// </para>
+    /// <para>
+    /// It has no time limit of its own: an agent that does not answer is waited for until the token is cancelled.
+    /// </para>
     /// </remarks>
     /// <param name="cancellationToken">
     /// Cancels the request. When it is under way already, this closes the connection.
@@ -111,8 +119,8 @@ public sealed class SshAgentClient : IAsyncDisposable
             .ConfigureAwait(false);
 
     // The wire blob of a signature over the data. It has no time limit of its own, because the agent may be asking its user.
-    // The next key can still be tried after an SshAgentException for a refusal, for a signature of another algorithm than the
-    // one asked for (the agent has answered), and for a request over the limit (nothing was sent).
+    // The next key can still be tried after an SshAgentException for a refusal, for a signature that is too long or of another
+    // algorithm than the one asked for (the agent has answered), and for a request over the limit (nothing was sent).
     internal async Task<byte[]> SignAsync(
         SshAgentIdentity identity,
         SshSignatureAlgorithm algorithm,

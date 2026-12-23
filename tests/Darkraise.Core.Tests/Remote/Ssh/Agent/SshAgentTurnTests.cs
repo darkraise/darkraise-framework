@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Keys;
 using static Darkraise.Tests.Remote.Ssh.Agent.RecordedAgent;
@@ -154,12 +156,32 @@ public sealed class SshAgentTurnTests
         await AssertUnavailableAsync(() => client.GetIdentitiesAsync(Token));
     }
 
+    // A stream that does not look at its token may still write into the buffer of the cancelled call, so nobody else gets it.
+    [Fact(Timeout = Limit)]
+    public async Task The_buffer_of_a_read_that_goes_on_is_not_given_to_another()
+    {
+        var stream = new AgentStream(endsReadsInline: true) { IgnoresToken = true, PendingError = null };
+        SshAgentClient client = await ConnectAsync(stream);
+        using var cancel = new CancellationTokenSource();
+        Task<IReadOnlyList<SshAgentIdentity>> list = client.GetIdentitiesAsync(cancel.Token);
+        stream.Send(Message(KeyList)[..^1]);
+        Assert.True(MemoryMarshal.TryGetArray<byte>(stream.Destination, out ArraySegment<byte> destination));
+
+        // The pool gives a thread the array that it has returned last. So all of this has to stay on one thread.
+        cancel.Cancel();
+        byte[] next = RemoteBuffers.Rent(KeyList.Length);
+
+        Assert.NotSame(destination.Array, next);
+        RemoteBuffers.Return(next);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => list);
+    }
+
     // The read of the cancelled call ends when its stream does, and nobody waits for it any more.
     [Fact(Timeout = Limit)]
     public async Task What_a_cancelled_call_leaves_behind_is_observed() =>
         await LateFailure.IsObservedAsync(async late =>
         {
-            var stream = new AgentStream { IgnoresToken = true, PendingError = late };
+            var stream = new AgentStream(endsReadsInline: true) { IgnoresToken = true, PendingError = late };
             SshAgentClient client = await ConnectAsync(stream);
             using var cancel = new CancellationTokenSource();
             Task<IReadOnlyList<SshAgentIdentity>> list = client.GetIdentitiesAsync(cancel.Token);
@@ -232,13 +254,14 @@ public sealed class SshAgentTurnTests
         await AssertUnavailableAsync(() => client.GetIdentitiesAsync(Token));
     }
 
-    // Both are whole answers. An agent that cannot use one key may well sign with the next.
+    // All three are whole answers. An agent that cannot use one key may well sign with the next.
     [Fact(Timeout = Limit)]
-    public async Task A_refusal_and_a_signature_of_another_algorithm_leave_the_connection_open()
+    public async Task A_refusal_and_a_signature_that_is_not_the_wanted_one_leave_the_connection_open()
     {
         var answers = new Queue<byte[]>([
             [5],
             [14, .. Field(Signature(Rsa, 0))],
+            [14, .. Field([.. Field("ssh-ed25519"), .. Field(new byte[40_000])])],
             SignAnswer,
             KeyList,
         ]);
@@ -247,9 +270,11 @@ public sealed class SshAgentTurnTests
 
         SshAgentException refused = await Assert.ThrowsAsync<SshAgentException>(() => SignAsync(client, Token));
         SshAgentException other = await Assert.ThrowsAsync<SshAgentException>(() => SignAsync(client, Token));
+        SshAgentException tooLong = await Assert.ThrowsAsync<SshAgentException>(() => SignAsync(client, Token));
 
         Assert.Equal(SshAgentError.Refused, refused.Reason);
         Assert.Equal(SshAgentError.Malformed, other.Reason);
+        Assert.Equal(SshAgentError.Malformed, tooLong.Reason);
         Assert.Equal(Signature(Ed25519, 0), await SignAsync(client, Token));
         Assert.Equal(4, (await client.GetIdentitiesAsync(Token)).Count);
         Assert.False(stream.Closed.IsCompleted);

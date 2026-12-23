@@ -173,6 +173,23 @@ public sealed class SshAgentConnectorTests : IDisposable
         Assert.IsType<SocketException>(cause.InnerException);
     }
 
+    // The user chose the agent of the variable. When it is gone, the keys of another one are no answer.
+    [Fact(Timeout = Limit)]
+    public async Task No_other_agent_is_asked_when_the_one_of_the_variable_is_gone()
+    {
+        Assert.SkipUnless(Socket.OSSupportsUnixDomainSockets, NoSockets);
+        foreach (bool isWindows in new[] { true, false })
+        {
+            var connector = new SshAgentEnvironmentConnector(() => SocketPath, isWindows);
+
+            RemoteConnectionException error = await Assert.ThrowsAsync<RemoteConnectionException>(() =>
+                connector.ConnectAsync(Token)
+            );
+
+            Assert.Contains(RemoteText.Escape(SocketPath), error.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task A_cancelled_connect_is_no_failure_of_the_agent()
     {

@@ -28,6 +28,10 @@ internal static class SshAgentMessages
     private const string Answer = "The SSH agent's answer";
     private const int MaxNameLength = 64;
 
+    // An RSA key of 16,384 bits, the longest there is here, signs in 2,068 bytes. What is much longer is no signature, and might
+    // not fit into a message to the server.
+    private const int MaxSignatureLength = 4_096;
+
     public static byte[] WriteListRequest() => [0, 0, 0, 1, RequestIdentities];
 
     // The agent finds its key by the blob it listed.
@@ -135,6 +139,11 @@ internal static class SshAgentMessages
     // whatever it was asked for, and some hold keys that they sign with in a way of their own.
     public static void ExpectAlgorithm(ReadOnlySpan<byte> signature, SshSignatureAlgorithm algorithm)
     {
+        if (signature.Length > MaxSignatureLength)
+        {
+            throw new SshAgentException("The SSH agent's signature is too long.", SshAgentError.Malformed);
+        }
+
         string wanted = SshSignatureAlgorithms.NameOf(algorithm);
         try
         {
