@@ -17,8 +17,10 @@ namespace Darkraise.Remote.Connections;
 /// password of <see cref="Credentials"/>. What runs through the tunnel is as safe as its own protocol makes it.
 /// </para>
 /// <para>
-/// A proxy that refuses is a <see cref="RemoteConnectionException"/> that is not transient and quotes the proxy's status line.
-/// One that does not speak HTTP/1.x is a <see cref="RemoteProtocolException"/>.
+/// A proxy that refuses is a <see cref="RemoteConnectionException"/> that quotes the proxy's status line. It is transient when the
+/// status is one of 500 to 599, which says that the proxy could not reach the target. Status 407, where the proxy wants a login
+/// or another one, is a <see cref="RemoteAuthenticationException"/> whose endpoint is the proxy. A proxy that does not speak
+/// HTTP/1.x is a <see cref="RemoteProtocolException"/>.
 /// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
@@ -58,8 +60,8 @@ public sealed class HttpConnectRoute : ConnectionRoute
     /// <para>
     /// It is asked before the proxy is connected to, because a proxy soon hangs up on a client that sends no request. The route
     /// disposes what the callback returns, as soon as it has been sent. Null means that the request goes without any. A user
-    /// name with a colon, which this kind of login cannot carry, fails the connect with an <see cref="ArgumentException"/>
-    /// before anything is sent.
+    /// name with a colon, which this kind of login cannot carry, fails the connect before anything is sent, with a
+    /// <see cref="RemoteAuthenticationException"/>, as a login that the proxy does not take fails it.
     /// </para>
     /// <para>
     /// The callback runs on a thread of the connect and not on the one that <see cref="ConnectionRoute.OpenAsync"/> was called
@@ -71,6 +73,7 @@ public sealed class HttpConnectRoute : ConnectionRoute
     public Func<CancellationToken, ValueTask<ProxyCredentials?>>? Credentials { get; init; }
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentException">The target is an IPv6 literal with a zone.</exception>
     public override async Task<Stream> OpenAsync(ConnectionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -83,7 +86,16 @@ public sealed class HttpConnectRoute : ConnectionRoute
                 given = await ProxyCredentialsPrompt
                     .AskAsync(credentials, request.Deadline, hangUp: null, cancellationToken)
                     .ConfigureAwait(false);
-                RequireUserNameWithoutColon(given);
+
+                // The colon ends the user name in what Basic authentication sends, so the proxy would read another name and
+                // another password.
+                if (given is not null && given.UserName.Contains(':'))
+                {
+                    throw ConnectionRouteLog.Failed(
+                        request,
+                        ProxyExchange.LoginNotSent(Proxy, "an HTTP proxy takes no user name with a colon in it")
+                    );
+                }
             }
 
             return await ProxyExchange
@@ -111,15 +123,6 @@ public sealed class HttpConnectRoute : ConnectionRoute
         credentials?.Dispose();
         using var answer = new HttpConnectRouteAnswer(Proxy, request.Target, request.Limits);
         await exchange.ReceiveAsync(answer).ConfigureAwait(false);
-    }
-
-    // The colon ends the user name in what Basic authentication sends, so the proxy would read another name and password.
-    private static void RequireUserNameWithoutColon(ProxyCredentials? credentials)
-    {
-        if (credentials is not null && credentials.UserName.Contains(':'))
-        {
-            throw new ArgumentException("An HTTP proxy takes no user name with a colon in it.", nameof(credentials));
-        }
     }
 
     // The target is written as RemoteEndpoint formats it, an IPv6 literal in brackets. That type refuses every character

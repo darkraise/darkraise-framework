@@ -48,12 +48,15 @@ internal abstract class ProxyAnswer(RemoteEndpoint proxy, RemoteEndpoint target,
     // Looks at the next bytes, at most Wanted of them, and returns how many the answer still has for certain.
     protected abstract int Read(ReadOnlySpan<byte> part);
 
-    // `reason` is the proxy's own words, escaped, or its code in words.
-    protected RemoteConnectionException Refused(string reason) =>
-        new($"The proxy {proxy} refused a tunnel to {target}: {reason}.", isTransient: false, proxy)
-        {
-            Phase = RemotePhase.ProxyHandshake,
-        };
+    // `reason` is the proxy's own words, escaped, or its code in words. A refusal is transient when the proxy says that it
+    // could not reach the host, as that failure is without a proxy.
+    protected RemoteConnectionException Refused(string reason, bool isTransient = false) =>
+        new(Refusal(reason), isTransient, proxy) { Phase = RemotePhase.ProxyHandshake };
+
+    // The proxy did not take the login, or wants one where there is none. The same connect will not fare better.
+    protected RemoteAuthenticationException NotLoggedIn(string reason) => new(Refusal(reason), proxy);
 
     protected RemoteProtocolException Malformed(string fault) => new($"The proxy {proxy} {fault}.", proxy);
+
+    private string Refusal(string reason) => $"The proxy {proxy} refused a tunnel to {target}: {reason}.";
 }

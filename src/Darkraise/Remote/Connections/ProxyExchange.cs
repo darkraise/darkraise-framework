@@ -39,6 +39,11 @@ internal sealed class ProxyExchange
         }
     }
 
+    // For a user name or a password that the proxy's protocol cannot carry. A person has typed them, so the message says what is
+    // wrong with them and quotes neither.
+    public static RemoteAuthenticationException LoginNotSent(RemoteEndpoint proxy, string rule) =>
+        new($"The login at the proxy {proxy} was not sent: {rule}.", proxy);
+
     // Reaches the proxy, has the route shake hands with it and returns the stream at the first byte of the tunnel. A failure
     // closes the stream.
     public static async Task<Stream> OpenAsync(

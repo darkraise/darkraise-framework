@@ -28,6 +28,7 @@ public static class RemoteProxiesTarget
             [
                 "tests/Darkraise.Imaging.Testing/Fuzzing/RemoteProxiesTarget.cs",
                 "src/Darkraise/Remote/Connections",
+                "src/Darkraise/Remote/RemoteAuthenticationException.cs",
                 "src/Darkraise/Remote/RemoteConnectionException.cs",
                 "src/Darkraise/Remote/RemotePhase.cs",
                 .. RemoteRun.SharedSources,

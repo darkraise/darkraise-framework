@@ -122,7 +122,36 @@ public sealed class ProxyRouteTests
 
         var timeout = await Assert.ThrowsAsync<RemoteTimeoutException>(() => open.WaitAsync(token));
         Assert.Equal(RemotePhase.ProxyHandshake, timeout.Phase);
+        Assert.Equal(proxy.Endpoint, timeout.Endpoint);
         await proxy.Script;
+    }
+
+    // The proxy that does not answer is the one to look at, and not the host behind it.
+    [Theory(Timeout = 30_000)]
+    [InlineData("socks5")]
+    [InlineData("http")]
+    public async Task A_proxy_that_cannot_be_reached_is_the_host_that_the_timeout_names(string kind)
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        var proxy = new RemoteEndpoint("proxy.example", 1080);
+        var clock = new ManualClock();
+        using var deadline = new RemoteDeadline(ConnectTimeout, RemotePhase.Resolving, Target, clock, token);
+        var via = new RecordingRoute(
+            async (request, cancellationToken) =>
+            {
+                request.Enter(RemotePhase.Connecting, request.Target);
+                await new TaskCompletionSource().Task.WaitAsync(cancellationToken);
+                throw new InvalidOperationException("The wait ends with its token alone.");
+            }
+        );
+
+        Task<Stream> open = Route(kind, proxy, via: via)
+            .OpenAsync(new ConnectionRequest(Target) { Time = clock, Deadline = deadline }, deadline.Token);
+        clock.Advance(ConnectTimeout);
+
+        var timeout = await Assert.ThrowsAsync<RemoteTimeoutException>(() => open.WaitAsync(token));
+        Assert.Equal(RemotePhase.Connecting, timeout.Phase);
+        Assert.Equal(proxy, timeout.Endpoint);
     }
 
     [Theory(Timeout = 30_000)]

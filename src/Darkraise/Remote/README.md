@@ -220,10 +220,10 @@ One exception family, as in the data module:
 | Type | Raised when | `IsTransient` |
 |---|---|---|
 | `RemoteException` | the base; carries `IsTransient`: the same call, unchanged, may succeed later | |
-| `RemoteConnectionException` | name resolution, connect, a proxy's refusal, a lost link, a disconnect the server sent (its reason code and its message, escaped, are carried) | true, but false for a proxy's refusal and by reason code for a server's disconnect |
+| `RemoteConnectionException` | name resolution, connect, a proxy's refusal, a lost link, a disconnect the server sent (its reason code and its message, escaped, are carried) | true, but by reason code for a server's disconnect, and for a proxy's refusal only when the proxy says that it could not reach the host |
 | `RemoteProtocolException` | the peer broke the protocol or a limit, or no algorithm could be agreed (both lists named) | false |
 | `RemoteHostKeyException` | the verifier rejected the key; carries the context | false |
-| `RemoteAuthenticationException` | every method was refused, or the server disconnected during authentication; carries each attempt made (the method, and the key's fingerprint for a key) and the methods the server still accepted | false |
+| `RemoteAuthenticationException` | every method was refused, or the server disconnected during authentication; carries each attempt made (the method, and the key's fingerprint for a key) and the methods the server still accepted. Also a proxy that did not take the login, or wants one that there is not: `Endpoint` is the proxy then | false |
 | `RemoteTimeoutException` | a connect, authentication, rekey or keep-alive deadline passed; names the phase | true |
 
 A server that disconnects during authentication, as one does when an agent offers more keys than it allows, is an
@@ -255,9 +255,10 @@ a `Try` form. Cancellation surfaces as `OperationCanceledException`. Invalid opt
 
 - Text a peer supplies (the identification string, banners, disconnect and SFTP status messages,
   keyboard-interactive prompts, file names) is data. Before it enters a log line or an exception message its
-  control characters are escaped, by a helper of the module's own (the module may not reference `Darkraise.Data`,
-  whose internal `LogText` does the same for server messages). An application that shows it in a terminal gets it
-  through a member documented as untrusted.
+  control characters are escaped, by `RemoteText.Escape`, a helper of the module's own (the module may not reference
+  `Darkraise.Data`, whose internal `LogText` does the same for server messages). An application that shows it in a
+  terminal gets it through a member documented as untrusted, and passes it through the same helper, which is public
+  for that and can keep the line breaks of a banner.
 - A password, passphrase or private key never crosses the public API as a `string`. The root namespace will hold
   one secret type that owns a buffer and clears it on disposal; callbacks hand secrets over in it. Nothing logs it.
 - What is logged is fixed here, so that a trace never becomes the place a secret leaks. Information: connected (the

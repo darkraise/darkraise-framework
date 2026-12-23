@@ -13,6 +13,9 @@ internal sealed class HttpConnectRouteAnswer(RemoteEndpoint proxy, RemoteEndpoin
     // "HTTP/1.1 200": the part of a status line that is always there.
     private const int StatusLineHead = 12;
 
+    // The proxy wants a login, or another one (RFC 9110 section 15.5.8).
+    private const int ProxyAuthenticationRequired = 407;
+
     // 0 while the status line is still being read.
     private int _status;
 
@@ -77,7 +80,13 @@ internal sealed class HttpConnectRouteAnswer(RemoteEndpoint proxy, RemoteEndpoin
         int status = ((line[9] - '0') * 100) + ((line[10] - '0') * 10) + (line[11] - '0');
         if (status is < 100 or > 299)
         {
-            throw Refused(RemoteText.Escape(line.TrimEnd((byte)'\r')));
+            string words = RemoteText.Escape(line.TrimEnd((byte)'\r'));
+            if (status == ProxyAuthenticationRequired)
+            {
+                throw NotLoggedIn(words);
+            }
+
+            throw Refused(words, isTransient: status is >= 500 and <= 599);
         }
 
         _status = status;

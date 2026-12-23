@@ -78,18 +78,24 @@ public sealed class HttpConnectRouteTests
     [Fact(Timeout = 30_000)]
     public async Task A_colon_in_the_user_name_is_refused_before_the_proxy_is_reached()
     {
+        var proxy = new RemoteEndpoint("proxy.example", 3128);
         ProxyCredentials credentials = TestLogin.Create("domain:user");
         var via = new RecordingRoute();
-        var route = new HttpConnectRoute(new RemoteEndpoint("proxy.example", 3128))
+        var logger = new RecordingLogger();
+        var route = new HttpConnectRoute(proxy)
         {
             Via = via,
             Credentials = _ => ValueTask.FromResult<ProxyCredentials?>(credentials),
         };
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            route.OpenAsync(new ConnectionRequest(Target), TestContext.Current.CancellationToken)
+        var refusal = await Assert.ThrowsAsync<RemoteAuthenticationException>(() =>
+            route.OpenAsync(new ConnectionRequest(Target) { Logger = logger }, TestContext.Current.CancellationToken)
         );
 
+        Assert.Equal(proxy, refusal.Endpoint);
+        Assert.Contains("colon", refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("domain", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal([refusal.Message], logger.Lines);
         Assert.Null(via.Request);
         Assert.True(TestLogin.IsDisposed(credentials));
     }
@@ -111,7 +117,7 @@ public sealed class HttpConnectRouteTests
 
         Assert.Equal(
             answer.StartsWith("HTTP", StringComparison.Ordinal)
-                ? typeof(RemoteConnectionException)
+                ? typeof(RemoteAuthenticationException)
                 : typeof(RemoteProtocolException),
             thrown?.GetType()
         );

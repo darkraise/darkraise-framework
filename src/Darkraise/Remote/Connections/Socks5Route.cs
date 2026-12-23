@@ -16,8 +16,10 @@ namespace Darkraise.Remote.Connections;
 /// password of <see cref="Credentials"/>. What runs through the tunnel is as safe as its own protocol makes it.
 /// </para>
 /// <para>
-/// A proxy that refuses is a <see cref="RemoteConnectionException"/> that is not transient and says why. One that does not
-/// speak SOCKS5 is a <see cref="RemoteProtocolException"/>.
+/// A proxy that refuses is a <see cref="RemoteConnectionException"/> that says why. It is transient when the proxy could not
+/// reach the target, and not when it will not. A login that the proxy does not take, or wants and does not get, is a
+/// <see cref="RemoteAuthenticationException"/> whose endpoint is the proxy. A proxy that does not speak SOCKS5 is a
+/// <see cref="RemoteProtocolException"/>.
 /// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
@@ -58,8 +60,9 @@ public sealed class Socks5Route : ConnectionRoute
     /// <remarks>
     /// <para>
     /// The route disposes what the callback returns, as soon as it has been sent. Null means that there are none after all, and
-    /// the proxy counts as having refused. SOCKS5 carries a user name and a password of 1 to 255 bytes each in UTF-8; others
-    /// fail the connect with an <see cref="ArgumentException"/> before any of them is sent.
+    /// the connect fails with a <see cref="RemoteAuthenticationException"/>, as after a login that the proxy did not take.
+    /// SOCKS5 carries a user name and a password of 1 to 255 bytes each in UTF-8; others fail the connect in the same way, and
+    /// nothing of them is sent.
     /// </para>
     /// <para>
     /// The callback runs on a thread of the connect and not on the one that <see cref="ConnectionRoute.OpenAsync"/> was called
@@ -75,6 +78,7 @@ public sealed class Socks5Route : ConnectionRoute
     private static ReadOnlySpan<byte> GreetingWithLogin => [0x05, 0x02, 0x00, 0x02];
 
     /// <inheritdoc/>
+    /// <exception cref="ArgumentException">The target is an IPv6 literal with a zone.</exception>
     public override async Task<Stream> OpenAsync(ConnectionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -127,14 +131,10 @@ public sealed class Socks5Route : ConnectionRoute
         {
             if (given is null)
             {
-                throw new RemoteConnectionException(
+                throw new RemoteAuthenticationException(
                     $"The proxy {Proxy} wants a user name and a password, and none were given.",
-                    isTransient: false,
                     Proxy
-                )
-                {
-                    Phase = RemotePhase.ProxyHandshake,
-                };
+                );
             }
 
             message.Reset();
@@ -148,18 +148,18 @@ public sealed class Socks5Route : ConnectionRoute
     }
 
     // RFC 1929 section 2: a version of its own, then the user name and the password, each behind a byte with its length.
-    private static void WriteLogin(WireBuffer message, ProxyCredentials credentials)
+    private void WriteLogin(WireBuffer message, ProxyCredentials credentials)
     {
         byte[] userName = Encoding.UTF8.GetBytes(credentials.UserName);
         ReadOnlySpan<byte> password = credentials.Password.Span;
         if (userName.Length is < 1 or > 255)
         {
-            throw new ArgumentException("SOCKS5 carries a user name of 1 to 255 bytes in UTF-8.", nameof(credentials));
+            throw ProxyExchange.LoginNotSent(Proxy, "SOCKS5 carries a user name of 1 to 255 bytes in UTF-8");
         }
 
         if (password.Length is < 1 or > 255)
         {
-            throw new ArgumentException("SOCKS5 carries a password of 1 to 255 bytes in UTF-8.", nameof(credentials));
+            throw ProxyExchange.LoginNotSent(Proxy, "SOCKS5 carries a password of 1 to 255 bytes in UTF-8");
         }
 
         message.WriteByte(0x01);

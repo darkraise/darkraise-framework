@@ -58,17 +58,21 @@ public sealed class HttpConnectRouteAnswerTests
         }
     }
 
-    // The fields behind the status line are not waited for: the refusal is known without them.
+    // The fields behind the status line are not waited for: the refusal is known without them. It may pass when the proxy says
+    // with 5xx that it could not do what it was asked for.
     [Theory]
-    [InlineData("HTTP/1.1 407 Proxy Authentication Required\r\n", "HTTP/1.1 407 Proxy Authentication Required")]
-    [InlineData("HTTP/1.1 403 Forbidden\n", "HTTP/1.1 403 Forbidden")]
-    [InlineData("HTTP/1.0 502\r\n", "HTTP/1.0 502")]
-    [InlineData("HTTP/1.1 301 Moved Permanently\r\n", "HTTP/1.1 301 Moved Permanently")]
-    [InlineData("HTTP/1.1 300 Multiple Choices\r\n", "HTTP/1.1 300 Multiple Choices")]
-    [InlineData("HTTP/1.1 099 Early\r\n", "HTTP/1.1 099 Early")]
-    [InlineData("HTTP/1.1 999 Busy\r\n", "HTTP/1.1 999 Busy")]
-    [InlineData("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 503 Service Unavailable\r\n", "HTTP/1.1 503 Service Unavailable")]
-    public void Any_other_status_is_a_refusal_that_quotes_the_status_line(string text, string statusLine)
+    [InlineData("HTTP/1.1 403 Forbidden\n", "HTTP/1.1 403 Forbidden", false)]
+    [InlineData("HTTP/1.1 499 x\r\n", "HTTP/1.1 499 x", false)]
+    [InlineData("HTTP/1.1 500 Internal Server Error\r\n", "HTTP/1.1 500 Internal Server Error", true)]
+    [InlineData("HTTP/1.0 502\r\n", "HTTP/1.0 502", true)]
+    [InlineData("HTTP/1.1 599 x\r\n", "HTTP/1.1 599 x", true)]
+    [InlineData("HTTP/1.1 600 x\r\n", "HTTP/1.1 600 x", false)]
+    [InlineData("HTTP/1.1 301 Moved Permanently\r\n", "HTTP/1.1 301 Moved Permanently", false)]
+    [InlineData("HTTP/1.1 300 Multiple Choices\r\n", "HTTP/1.1 300 Multiple Choices", false)]
+    [InlineData("HTTP/1.1 099 Early\r\n", "HTTP/1.1 099 Early", false)]
+    [InlineData("HTTP/1.1 999 Busy\r\n", "HTTP/1.1 999 Busy", false)]
+    [InlineData("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 503 Service Unavailable\r\n", "HTTP/1.1 503 Service Unavailable", true)]
+    public void Any_other_status_is_a_refusal_that_quotes_the_status_line(string text, string statusLine, bool isTransient)
     {
         byte[] bytes = Encoding.ASCII.GetBytes(text);
         foreach (int chunk in new[] { 1, bytes.Length })
@@ -78,11 +82,22 @@ public sealed class HttpConnectRouteAnswerTests
             var refusal = Assert.Throws<RemoteConnectionException>(() => Feed(answer, bytes, chunk));
 
             Assert.Equal(RemotePhase.ProxyHandshake, refusal.Phase);
-            Assert.False(refusal.IsTransient);
-            Assert.Equal(Proxy, refusal.Endpoint);
-            Assert.EndsWith(": " + statusLine + ".", refusal.Message, StringComparison.Ordinal);
-            Assert.Contains("proxy.example:3128", refusal.Message, StringComparison.Ordinal);
-            Assert.Contains("host.example:22", refusal.Message, StringComparison.Ordinal);
+            Assert.Equal(isTransient, refusal.IsTransient);
+            AssertQuotes(refusal, statusLine);
+        }
+    }
+
+    // An application asks for another password after this one, and after no other refusal.
+    [Fact]
+    public void A_login_that_the_proxy_does_not_take_is_told_from_other_refusals()
+    {
+        const string StatusLine = "HTTP/1.1 407 Proxy Authentication Required";
+        byte[] bytes = Encoding.ASCII.GetBytes(StatusLine + "\r\n");
+        foreach (int chunk in new[] { 1, bytes.Length })
+        {
+            using HttpConnectRouteAnswer answer = Answer();
+
+            AssertQuotes(Assert.Throws<RemoteAuthenticationException>(() => Feed(answer, bytes, chunk)), StatusLine);
         }
     }
 
@@ -203,6 +218,14 @@ public sealed class HttpConnectRouteAnswerTests
 
     private static HttpConnectRouteAnswer Answer(int limit = 16 * 1024) =>
         new(Proxy, Target, new RemoteLimits { MaxProxyResponseLength = limit });
+
+    private static void AssertQuotes(RemoteException refusal, string statusLine)
+    {
+        Assert.Equal(Proxy, refusal.Endpoint);
+        Assert.EndsWith(": " + statusLine + ".", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("proxy.example:3128", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("host.example:22", refusal.Message, StringComparison.Ordinal);
+    }
 
     private static void Feed(ProxyAnswer answer, byte[] bytes, int chunk)
     {

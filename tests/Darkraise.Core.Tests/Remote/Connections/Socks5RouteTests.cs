@@ -98,7 +98,7 @@ public sealed class Socks5RouteTests
     }
 
     [Fact(Timeout = 30_000)]
-    public async Task A_proxy_that_wants_a_login_nobody_has_counts_as_a_refusal()
+    public async Task A_proxy_that_wants_a_login_nobody_has_did_not_take_one()
     {
         await using ScriptedProxy proxy = Proxy(("05020002", "0502"));
         var via = new RecordingRoute();
@@ -108,12 +108,10 @@ public sealed class Socks5RouteTests
             Credentials = _ => ValueTask.FromResult<ProxyCredentials?>(null),
         };
 
-        var refusal = await Assert.ThrowsAsync<RemoteConnectionException>(() =>
+        var refusal = await Assert.ThrowsAsync<RemoteAuthenticationException>(() =>
             route.OpenAsync(new ConnectionRequest(Target), TestContext.Current.CancellationToken)
         );
 
-        Assert.Equal(RemotePhase.ProxyHandshake, refusal.Phase);
-        Assert.False(refusal.IsTransient);
         Assert.Equal(proxy.Endpoint, refusal.Endpoint);
         Assert.False(via.Opened?.CanRead);
         await proxy.Script;
@@ -139,23 +137,25 @@ public sealed class Socks5RouteTests
         await proxy.Script;
     }
 
-    public static TheoryData<string, string> LoginsOfTheWrongLength =>
+    public static TheoryData<string, string, string> LoginsOfTheWrongLength =>
         new()
         {
-            { "", "password" },
-            { "user", "" },
-            { new string('u', 256), "password" },
-            { "user", new string('p', 256) },
-            { string.Concat(Enumerable.Repeat("\u00EB", 128)), "password" },
-            { "user", string.Concat(Enumerable.Repeat("\u00A3", 128)) },
+            { "", "password", "a user name" },
+            { "user", "", "a password" },
+            { new string('u', 256), "password", "a user name" },
+            { "user", new string('p', 256), "a password" },
+            { string.Concat(Enumerable.Repeat("\u00EB", 128)), "password", "a user name" },
+            { "user", string.Concat(Enumerable.Repeat("\u00A3", 128)), "a password" },
         };
 
-    // 128 characters of two bytes each are 256 bytes. The proxy hears nothing after it has asked for a login.
+    // 128 characters of two bytes each are 256 bytes. The proxy hears nothing after it has asked for a login, and the message
+    // says which of the two a person has to type again without quoting it.
     [Theory(Timeout = 30_000)]
     [MemberData(nameof(LoginsOfTheWrongLength))]
     public async Task A_login_that_the_protocol_cannot_carry_is_refused_before_a_byte_of_it_is_sent(
         string userName,
-        string password
+        string password,
+        string wrong
     )
     {
         await using ScriptedProxy proxy = Proxy(("05020002", "0502"));
@@ -167,10 +167,15 @@ public sealed class Socks5RouteTests
             Credentials = _ => ValueTask.FromResult<ProxyCredentials?>(credentials),
         };
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        var refusal = await Assert.ThrowsAsync<RemoteAuthenticationException>(() =>
             route.OpenAsync(new ConnectionRequest(Target), TestContext.Current.CancellationToken)
         );
 
+        Assert.Equal(proxy.Endpoint, refusal.Endpoint);
+        Assert.Equal(
+            $"The login at the proxy {proxy.Endpoint} was not sent: SOCKS5 carries {wrong} of 1 to 255 bytes in UTF-8.",
+            refusal.Message
+        );
         Assert.True(TestLogin.IsDisposed(credentials));
         Assert.False(via.Opened?.CanRead);
         await proxy.Script;

@@ -31,7 +31,8 @@ public abstract class ConnectionRoute
     /// <returns>The stream. The caller disposes it.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="request"/> is null.</exception>
     /// <exception cref="RemoteException">
-    /// The target could not be reached. A <see cref="RemoteConnectionException"/> names the phase that failed.
+    /// The target could not be reached. A <see cref="RemoteConnectionException"/> names the phase that failed. A
+    /// <see cref="RemoteAuthenticationException"/> is a proxy that did not take the login, and names it as its endpoint.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public abstract Task<Stream> OpenAsync(ConnectionRequest request, CancellationToken cancellationToken = default);

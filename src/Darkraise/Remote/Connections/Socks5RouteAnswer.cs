@@ -94,11 +94,11 @@ internal sealed class Socks5RouteAnswer : ProxyAnswer
         {
             NoLogin => method,
             PasswordLogin when _offersPassword => method,
-            PasswordLogin => throw Refused("it wants a user name and a password, and the route has none"),
-            NoneAcceptable when _offersPassword => throw Refused(
+            PasswordLogin => throw NotLoggedIn("it wants a user name and a password, and the route has none"),
+            NoneAcceptable when _offersPassword => throw NotLoggedIn(
                 "it takes neither a user name and a password nor a client without them"
             ),
-            NoneAcceptable => throw Refused("it takes no client without a login, and the route has no credentials"),
+            NoneAcceptable => throw NotLoggedIn("it takes no client without a login, and the route has no credentials"),
             _ => throw Refused(
                 string.Create(CultureInfo.InvariantCulture, $"it wants login method 0x{method:X2}, which was not offered")
             ),
@@ -106,7 +106,8 @@ internal sealed class Socks5RouteAnswer : ProxyAnswer
         return 0;
     }
 
-    private int ReadLogin(byte status) => status == 0 ? 0 : throw Refused("it does not accept the user name and the password");
+    private int ReadLogin(byte status) =>
+        status == 0 ? 0 : throw NotLoggedIn("it does not accept the user name and the password");
 
     private int ReadReply(ReadOnlySpan<byte> answer)
     {
@@ -140,12 +141,12 @@ internal sealed class Socks5RouteAnswer : ProxyAnswer
     private RemoteException NotConnected(byte code) =>
         code switch
         {
-            0x01 => Refused("general SOCKS server failure"),
+            0x01 => Refused("general SOCKS server failure", isTransient: true),
             0x02 => Refused("connection not allowed by ruleset"),
-            0x03 => Refused("network unreachable"),
-            0x04 => Refused("host unreachable"),
-            0x05 => Refused("connection refused"),
-            0x06 => Refused("TTL expired"),
+            0x03 => Refused("network unreachable", isTransient: true),
+            0x04 => Refused("host unreachable", isTransient: true),
+            0x05 => Refused("connection refused", isTransient: true),
+            0x06 => Refused("TTL expired", isTransient: true),
             0x07 => Refused("command not supported"),
             0x08 => Refused("address type not supported"),
             _ => Malformed(string.Create(CultureInfo.InvariantCulture, $"sent a SOCKS5 reply with the unknown code 0x{code:X2}")),

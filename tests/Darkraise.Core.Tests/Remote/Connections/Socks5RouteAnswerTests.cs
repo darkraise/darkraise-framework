@@ -72,23 +72,19 @@ public sealed class Socks5RouteAnswerTests
         Assert.Equal(method, answer.Method);
     }
 
+    // Transient is what may pass: that the proxy could not reach the host, and not that it will not.
     [Theory]
-    [InlineData("greeting", "05FF", "neither")]
-    [InlineData("greeting without a login", "05FF", "no credentials")]
-    [InlineData("greeting without a login", "0502", "user name and a password")]
-    [InlineData("greeting", "0501", "0x01")]
-    [InlineData("greeting", "0580", "0x80")]
-    [InlineData("login", "0101", "user name and the password")]
-    [InlineData("login", "01FF", "user name and the password")]
-    [InlineData("connect", "0501", "general SOCKS server failure")]
-    [InlineData("connect", "0502", "connection not allowed by ruleset")]
-    [InlineData("connect", "0503", "network unreachable")]
-    [InlineData("connect", "0504", "host unreachable")]
-    [InlineData("connect", "0505", "connection refused")]
-    [InlineData("connect", "0506", "TTL expired")]
-    [InlineData("connect", "0507", "command not supported")]
-    [InlineData("connect", "0508", "address type not supported")]
-    public void A_refusal_says_why_and_is_known_at_its_code(string question, string hex, string words)
+    [InlineData("greeting", "0501", "0x01", false)]
+    [InlineData("greeting", "0580", "0x80", false)]
+    [InlineData("connect", "0501", "general SOCKS server failure", true)]
+    [InlineData("connect", "0502", "connection not allowed by ruleset", false)]
+    [InlineData("connect", "0503", "network unreachable", true)]
+    [InlineData("connect", "0504", "host unreachable", true)]
+    [InlineData("connect", "0505", "connection refused", true)]
+    [InlineData("connect", "0506", "TTL expired", true)]
+    [InlineData("connect", "0507", "command not supported", false)]
+    [InlineData("connect", "0508", "address type not supported", false)]
+    public void A_refusal_says_why_and_is_known_at_its_code(string question, string hex, string words, bool isTransient)
     {
         byte[] bytes = Convert.FromHexString(hex);
         foreach (int chunk in new[] { 1, bytes.Length })
@@ -98,11 +94,26 @@ public sealed class Socks5RouteAnswerTests
             var refusal = Assert.Throws<RemoteConnectionException>(() => Feed(answer, bytes, chunk));
 
             Assert.Equal(RemotePhase.ProxyHandshake, refusal.Phase);
-            Assert.False(refusal.IsTransient);
-            Assert.Equal(Proxy, refusal.Endpoint);
-            Assert.Contains(words, refusal.Message, StringComparison.Ordinal);
-            Assert.Contains("proxy.example:1080", refusal.Message, StringComparison.Ordinal);
-            Assert.Contains("host.example:22", refusal.Message, StringComparison.Ordinal);
+            Assert.Equal(isTransient, refusal.IsTransient);
+            AssertNames(refusal, words);
+        }
+    }
+
+    // An application asks for another password after one of these, and after no other refusal.
+    [Theory]
+    [InlineData("greeting", "05FF", "neither")]
+    [InlineData("greeting without a login", "05FF", "no credentials")]
+    [InlineData("greeting without a login", "0502", "user name and a password")]
+    [InlineData("login", "0101", "user name and the password")]
+    [InlineData("login", "01FF", "user name and the password")]
+    public void A_login_that_the_proxy_does_not_take_is_told_from_other_refusals(string question, string hex, string words)
+    {
+        byte[] bytes = Convert.FromHexString(hex);
+        foreach (int chunk in new[] { 1, bytes.Length })
+        {
+            using Socks5RouteAnswer answer = AnswerTo(question);
+
+            AssertNames(Assert.Throws<RemoteAuthenticationException>(() => Feed(answer, bytes, chunk)), words);
         }
     }
 
@@ -173,6 +184,14 @@ public sealed class Socks5RouteAnswerTests
             "connect" => Socks5RouteAnswer.ToConnect(Proxy, Target, limits),
             _ => throw new ArgumentOutOfRangeException(nameof(question), question, "Unknown question."),
         };
+    }
+
+    private static void AssertNames(RemoteException refusal, string words)
+    {
+        Assert.Equal(Proxy, refusal.Endpoint);
+        Assert.Contains(words, refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("proxy.example:1080", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("host.example:22", refusal.Message, StringComparison.Ordinal);
     }
 
     private static void Feed(ProxyAnswer answer, byte[] bytes, int chunk)
