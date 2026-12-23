@@ -66,9 +66,10 @@ public sealed class TiffWindowsRegistryTests
     }
 
     // Each corpus file that WIC decodes and the portable codec refuses goes to the test's output, so a Windows run
-    // lists what a host loses with WIC behind the portable codec; each must be a feature refused as unsupported.
+    // lists what a host loses with WIC behind the portable codec; each must be a feature refused as unsupported, or a
+    // damaged file that libtiff refuses too: WIC decodes some of those without an error.
     [Fact]
-    public void Corpus_files_only_wic_decodes_are_unsupported_features()
+    public void Corpus_files_only_wic_decodes_are_unsupported_or_damaged()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "WIC exists only on Windows");
         CodecRegistry wic = WithoutPortableTiff();
@@ -80,6 +81,13 @@ public sealed class TiffWindowsRegistryTests
             string root = VerificationAssets.Path(corpus);
             if (!Directory.Exists(root))
                 continue;
+            HashSet<string> damaged =
+            [
+                .. SimpleCorpus
+                    .LoadManifest(corpus.Split('/')[1])
+                    .Cases.Where(row => row.Exception == nameof(MalformedFileException))
+                    .Select(row => Path.GetFileName(row.Input)),
+            ];
             foreach (string path in Directory.EnumerateFiles(root).Order(StringComparer.Ordinal))
             {
                 byte[] file = File.ReadAllBytes(path);
@@ -91,7 +99,7 @@ public sealed class TiffWindowsRegistryTests
                     continue;
                 string line = $"{corpus}/{Path.GetFileName(path)}: {refusal.GetType().Name}: {refusal.Message}";
                 TestContext.Current.TestOutputHelper?.WriteLine(line);
-                if (refusal is not UnsupportedFormatException)
+                if (refusal is not UnsupportedFormatException && !damaged.Contains(Path.GetFileName(path)))
                     unexpected.Add(line);
             }
         }
