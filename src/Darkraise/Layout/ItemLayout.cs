@@ -14,7 +14,7 @@ internal static class ItemLayout
         float? ContainerHeight,
         float ContentWidth,
         float? ContentHeight = null,
-        bool IndefiniteHeight = false
+        HeightUse Height = HeightUse.Definite
     );
 
     // What a layout leaves on the box itself, which the container overwrites when it places the item.
@@ -109,7 +109,7 @@ internal static class ItemLayout
             formattingRoot: true,
             contentWidth: sizes.ContentWidth,
             contentHeight: sizes.ContentHeight,
-            indefiniteHeight: sizes.IndefiniteHeight
+            heightUse: sizes.Height
         );
         memory.Remember(box, sizes, measure, context);
         return true;

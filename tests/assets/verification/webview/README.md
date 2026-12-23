@@ -8,6 +8,7 @@ gate commit). Everything here was made for this repository; nothing is copied fr
 | `pages/*.html` | The 15 corpus pages of the review and compare patterns, plus `script-error.html` (a `TypeError` at 14:22) and `report-worst.html` (40 unsupported features, listed in its opening comment), which are not compared with Chrome |
 | `blind/*.html` | Six pages written by agents given only an ordinary request; `blind/tally.json` is `tools/webview/feature_tally.py`'s count of what they use |
 | `units/<feature>/*.html` | Small pages the layout phases add for their features (`block`, `inline`, …), each at 1280x800 in the light scheme, compared with Chrome as the corpus is |
+| `measured/*.txt` | Small flex, grid, block and positioned containers, one to a line, each followed by Chrome 159's boxes at one or more device scales, for `MeasuredBoxesTests`; `tools/webview/measured.mjs` describes the format |
 | `*/<page>.variants.json` | The variants each compared page is captured in |
 | `assets/` | Every image the pages load, drawn by `tools/webview/make_assets.py` |
 | `WebBox.ttf` | The box font of the references, written by `tools/webview/make_box_font.py` |
@@ -78,6 +79,7 @@ uncaught exception or unhandled rejection. The context holds the ECMAScript buil
 
 ## Regenerating
 
+- `CHROME=<chrome 159> node tools/webview/measured.mjs` writes the boxes of `measured/`; `--check` compares.
 - `python3 tools/webview/make_assets.py` writes `assets/` (needs Pillow 12.3.0); `--check` compares a fresh build with
   the committed files.
 - `python3 tools/webview/make_box_font.py` writes `WebBox.ttf` in the pinned fontTools environment of

@@ -1772,7 +1772,7 @@
       "pathGlob": "webview/**",
       "storage": "git",
       "gate": "commit",
-      "provenance": "written for the webview programme: the corpus pages by hand (dense-2000.html and report-worst.html generated once), the blind pages by agents given only an ordinary request; images drawn by tools/webview/make_assets.py (Pillow 12.3.0, a Display P3 profile written from the published primaries) and WebBox.ttf by tools/webview/make_box_font.py (fontTools 4.69.1); no outside file",
+      "provenance": "written for the webview programme: the corpus pages by hand (dense-2000.html and report-worst.html generated once), the blind pages by agents given only an ordinary request; the containers of measured/ by hand and by a generator of random ones, their boxes read from Chrome by tools/webview/measured.mjs; images drawn by tools/webview/make_assets.py (Pillow 12.3.0, a Display P3 profile written from the published primaries) and WebBox.ttf by tools/webview/make_box_font.py (fontTools 4.69.1); no outside file",
       "passCriteriaRef": "webview/README.md"
     }
   ]

@@ -43,6 +43,18 @@ internal readonly record struct BoxEdges(float Top, float Right, float Bottom, f
     internal float Vertical => Top + Bottom;
 }
 
+// Which of a box's edges its static position is for: the box then lies after the point, around it or before it.
+internal enum StaticEdge : byte
+{
+    Start,
+    Center,
+    End,
+}
+
+// justify-self of a block in a block container: the edge it is put at, whether it then stays inside the container, and whether
+// an auto width is its content's or, whatever a ratio makes of the height, the container's.
+internal readonly record struct Justification(StaticEdge Edge, bool IsSafe, bool FitsContent, bool Stretches = false);
+
 /// <summary>
 /// One axis of a grid as laid out: each track's size, the index of the template's first track (implicit ones may come
 /// before it) and how often an auto repetition repeated.
@@ -87,8 +99,14 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A text box's DOM node; null for generated text.
     internal HtmlNode? Node { get; init; }
 
+    // The element whose ::before or ::after a generated text box is; null for any other box.
+    internal HtmlElement? Origin { get; init; }
+
     // An anonymous block: its non-inherited properties take their initial values.
     internal bool IsAnonymous { get; init; }
+
+    // An anonymous block after a block in flow: its first line is not the first one of the element.
+    internal bool FollowsBlock { get; init; }
 
     internal string Text { get; init; } = "";
 
@@ -114,6 +132,26 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     internal float StaticX { get; set; }
 
     internal float StaticY { get; set; }
+
+    // The edges that position is for: other than the start only in a flex or grid container, whose alignment places it.
+    internal StaticEdge StaticEdgeX { get; private set; }
+
+    internal StaticEdge StaticEdgeY { get; private set; }
+
+    // The static position of a child aligned in a rectangle of its container.
+    internal void SetStaticPosition(LayoutRect area, StaticEdge x, StaticEdge y)
+    {
+        (StaticX, StaticY) = (area.X + At(x, area.Width), area.Y + At(y, area.Height));
+        (StaticEdgeX, StaticEdgeY) = (x, y);
+
+        float At(StaticEdge edge, float size) =>
+            edge switch
+            {
+                StaticEdge.Center => new LayoutUnits(Style).Part(size, 2),
+                StaticEdge.End => size,
+                _ => 0,
+            };
+    }
 
     // An out-of-flow box's containing block (Positioning); null for the initial containing block, or for a fixed box the
     // viewport.
@@ -149,11 +187,9 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // A table's rows, cells and columns (TableLayout), built with the box tree; null for any other box.
     internal TableGrid? Table { get; set; }
 
-    // A table's or a cell's border widths in the collapsing border model: half of each collapsed edge (TableLayout).
+    // A table's or a cell's border widths in the collapsing border model: half of each collapsed edge, which the table
+    // paints (TableLayout).
     internal BoxEdges? CollapsedBorder { get; set; }
-
-    // The border each side of a collapsing table or cell paints: the style that won the edge, and its side.
-    internal (ComputedStyle Style, int Side)[]? CollapsedEdges { get; set; }
 
     // A table's grid, its border box without the captions, relative to the table's border box.
     internal LayoutRect GridArea { get; set; }
@@ -211,6 +247,18 @@ internal sealed class LayoutBox(BoxKind kind, ComputedStyle style, HtmlElement? 
     // The content height percentages of the box's content resolve against: null while it depends on the content. An
     // anonymous block passes on its parent's.
     internal float? DefiniteHeight { get; set; }
+
+    // Whether the width of this box or of one in it follows a height, through a ratio or as the lines of a wrapping column do.
+    // Such a box knows its content height, and the height that percentages of its own are of, before it is laid out: null where
+    // nothing gives them yet (StyledHeights).
+    internal bool HoldsFollowingWidth { get; set; }
+
+    internal float? StyledHeight { get; set; }
+
+    internal float? HeightBasis { get; set; }
+
+    // Where a block container puts this block, which would else start at its start and fill it.
+    internal Justification? Justify { get; set; }
 
     // A flex or grid item's remembered layouts.
     internal ItemLayout.Memory? Item { get; set; }

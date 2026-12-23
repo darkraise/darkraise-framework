@@ -334,8 +334,52 @@ internal sealed class BoxTreeBuilder(
         if (box.Style.IsFlexContainer() || box.Style.IsGridContainer())
             FixItems(box);
         else
+        {
             FixChildren(box);
+            if (!box.ChildrenInline)
+                JustifyChildren(box);
+        }
     }
+
+    // Blocks take justify-self too, auto taken from the container's justify-items (CSS Box Alignment 3 §6.1), and where neither
+    // says anything the edge that center and the align attribute ask for through text-align.
+    private static void JustifyChildren(LayoutBox box)
+    {
+        string items = box.IsAnonymous ? "" : box.Style.Keyword(BoxStyles.JustifyItems);
+        StaticEdge? text = box.Style.Keyword(BoxStyles.TextAlign) switch
+        {
+            "-webkit-center" => StaticEdge.Center,
+            "-webkit-right" => StaticEdge.End,
+            _ => null,
+        };
+        foreach (LayoutBox child in box.Children)
+        {
+            if (child.IsAnonymous || !child.IsBlockLevel)
+                continue;
+            string value = child.Style.Keyword(BoxStyles.JustifySelf);
+            if (value is "auto" or "")
+                value = items;
+            if (value.StartsWith("legacy", StringComparison.Ordinal))
+                value = value.Length > 7 ? value[7..] : "";
+            if (value is "" or "normal" or "auto")
+                child.Justify = text is { } edge ? new Justification(edge, IsSafe: true, FitsContent: false) : null;
+            else if (value == "stretch")
+                child.Justify = new Justification(StaticEdge.Start, IsSafe: true, FitsContent: false, Stretches: true);
+            else
+            {
+                bool safe = value.StartsWith("safe ", StringComparison.Ordinal);
+                child.Justify = new Justification(EdgeOf(value[(value.LastIndexOf(' ') + 1)..]), safe, FitsContent: true);
+            }
+        }
+    }
+
+    private static StaticEdge EdgeOf(string position) =>
+        position switch
+        {
+            "center" => StaticEdge.Center,
+            "end" or "self-end" or "flex-end" or "right" => StaticEdge.End,
+            _ => StaticEdge.Start,
+        };
 
     private static TablePart PartOf(string display) =>
         display switch
@@ -463,7 +507,14 @@ internal sealed class BoxTreeBuilder(
         var box = new LayoutBox(kind, style, null) { Part = PartOf(display), IsOutOfFlow = IsOutOfFlow(style) };
         IReadOnlyList<ComputedStyle> inner = Propagate(decorations, style, kind);
         if (_budget.TakeText(text) is { Length: > 0 } shown)
-            box.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = shown, Decorations = inner });
+            box.Children.Add(
+                new LayoutBox(BoxKind.Text, style, null)
+                {
+                    Text = shown,
+                    Origin = element,
+                    Decorations = inner,
+                }
+            );
         if (kind != BoxKind.Inline)
             Fix(box);
         into.Children.Add(box);
@@ -517,6 +568,7 @@ internal sealed class BoxTreeBuilder(
         var children = new List<LayoutBox>(box.Children);
         box.Children.Clear();
         LayoutBox? run = null;
+        bool followsBlock = false;
         foreach (LayoutBox child in children)
         {
             // An out-of-flow box keeps its place: in the inline run it follows, else among the blocks.
@@ -524,9 +576,18 @@ internal sealed class BoxTreeBuilder(
             {
                 Close(box, ref run, IsCollapsibleWhiteSpace);
                 box.Children.Add(child);
+                // The rest of an open details is a block of its own in Chrome.
+                followsBlock |=
+                    child.IsBlockLevel
+                    && (box.Element, child.Element) is not ({ LocalName: "details" }, { LocalName: "summary" });
                 continue;
             }
-            run ??= new LayoutBox(BoxKind.Block, box.Style, null) { IsAnonymous = true, ChildrenInline = true };
+            run ??= new LayoutBox(BoxKind.Block, box.Style, null)
+            {
+                IsAnonymous = true,
+                ChildrenInline = true,
+                FollowsBlock = followsBlock,
+            };
             run.Children.Add(child);
         }
         Close(box, ref run, IsCollapsibleWhiteSpace);

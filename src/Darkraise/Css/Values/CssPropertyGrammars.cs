@@ -267,6 +267,16 @@ internal static class CssPropertyGrammars
         return null;
     }
 
+    // Chrome has no last baseline for content.
+    private static CssKeyword? FirstBaseline(CssValueReader reader)
+    {
+        int start = reader.Position;
+        if (Baseline(reader) is { Name: "baseline" } baseline)
+            return baseline;
+        reader.Position = start;
+        return null;
+    }
+
     // [safe | unsafe]? <position>, as one keyword with its prefix.
     private static Func<CssValueReader, CssValue?> Positional(string positions)
     {
@@ -291,7 +301,7 @@ internal static class CssPropertyGrammars
 
     internal static readonly Func<CssValueReader, CssValue?> AlignContent = Or(
         Keywords("normal space-between space-around space-evenly stretch"),
-        Baseline,
+        FirstBaseline,
         Positional(ContentPositions)
     );
 
