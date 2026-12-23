@@ -443,9 +443,7 @@ public sealed class TiffMappingTests
     {
         byte[] original = Picture(id);
         byte[] segment =
-            app == 0xE0
-                ? [0xFF, 0xE0, 0x00, 0x10, .. "JFIF"u8, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]
-                : [0xFF, 0xEE, 0x00, 0x0E, .. "Adobe"u8, 0x00, 0x64, 0x00, 0x00, 0x00, 0x00, 0x02];
+            app == 0xE0 ? JfifApp0 : [0xFF, 0xEE, 0x00, 0x0E, .. "Adobe"u8, 0x00, 0x64, 0x00, 0x00, 0x00, 0x00, 0x02];
 
         (PixelFormat expectedFormat, byte[] expected) = Decode(original);
         (PixelFormat format, byte[] pixels) = Decode(WithFirstStripPrefixed(original, [before, .. segment]));
@@ -453,6 +451,50 @@ public sealed class TiffMappingTests
         Assert.Equal(expectedFormat, format);
         Assert.Equal(expected, pixels);
     }
+
+    // libjpeg skips a fill byte before a marker and a stray byte after a segment, here D9: once the APP0 between them is
+    // removed the two must not read as an EOI.
+    [Fact]
+    public void A_fill_byte_before_a_removed_APPn_does_not_join_the_byte_after_it_into_a_marker()
+    {
+        byte[] original = Picture("jpeg-rgb");
+
+        Assert.Equal(Decode(original).Pixels, Decode(WithFirstStripPrefixed(original, [0xFF, .. JfifApp0, 0xD9])).Pixels);
+    }
+
+    // libtiff reverses the bits of a FillOrder 2 segment for every compression but JPEG.
+    [Fact]
+    public void A_JPEG_page_in_FillOrder_2_reads_its_bytes_as_stored()
+    {
+        byte[] expected = Decode(GrayJpegPage().Build()).Pixels;
+        TiffTestFile tiff = GrayJpegPage();
+        tiff.Chain[0].Short(266, 2);
+
+        Assert.Equal(expected, Decode(tiff.Build()).Pixels);
+    }
+
+    // A 16x16 gray page of one strip, a JPEG of a horizontal gradient.
+    private static TiffTestFile GrayJpegPage()
+    {
+        using PixelBuffer gray = PixelBuffer.Allocate(16, 16, PixelFormat.Gray8);
+        for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++)
+            gray.GetRow(0, y)[x] = (byte)(x * 17);
+        using var stream = new MemoryStream();
+        new Darkraise.Imaging.Codecs.Jpeg.JpegCodec().Encode(
+            [new EncodeFrame(gray)],
+            stream,
+            new EncoderOptions(),
+            CancellationToken.None
+        );
+
+        var tiff = new TiffTestFile();
+        tiff.Add(tiff.Page(16, 16)).Remove(259).Short(259, 7).Strip(stream.ToArray());
+        return tiff;
+    }
+
+    private static byte[] JfifApp0 =>
+        [0xFF, 0xE0, 0x00, 0x10, .. "JFIF"u8, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00];
 
     // The classic file with its first strip appended at its end as the strip's SOI, prefix and the rest of the strip,
     // and IFD0's first StripOffsets and StripByteCounts values pointing at it.

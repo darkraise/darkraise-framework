@@ -179,7 +179,8 @@ internal static class TiffJpegStream
 
     // The segment after its SOI, without its APPn segments before the first scan, wherever they sit: the bytes before
     // each marker, fill bytes and anything that is not a marker, are kept as stored, so the decoder skips them as libjpeg
-    // does; from the first scan on, everything as stored.
+    // does, except the fill bytes right before a removed segment, which would join a stray byte after it into a marker;
+    // from the first scan on, everything as stored.
     private static void CopySegment(ReadOnlySpan<byte> segment, List<byte> output)
     {
         int at = 2;
@@ -192,7 +193,8 @@ internal static class TiffJpegStream
                 return;
             }
 
-            output.AddRange(segment[start..(at - 2)]);
+            ReadOnlySpan<byte> before = segment[start..(at - 2)];
+            output.AddRange(IsApp(marker) ? before.TrimEnd((byte)0xFF) : before);
             if (marker is Sos or Eoi)
             {
                 output.AddRange(segment[(at - 2)..]);

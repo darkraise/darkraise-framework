@@ -989,11 +989,14 @@ corpora (`conformance/tiff`, and `conformance/tiff-full` in the nightly corpus).
 - **Damage:** a fax or JPEG segment recovers as libtiff's does, with the warning `tiff.fax-damaged` or
   `tiff.jpeg-damaged`; a None, PackBits, LZW or Deflate segment that ends early or does not decompress fails the decode
   with `MalformedFileException`, the rows before it delivered.
-- **Refused** with `UnsupportedFormatException`, which names the tag and value: old-style JPEG (compression 6),
-  ThunderScan, NeXT, PixarLog, SGILog, JBIG, JPEG 2000, LZMA, Zstandard, WebP, LERC and JPEG XL compression, the LogL,
-  LogLuv, ITULab, CFA and LinearRaw photometrics, 64-bit and complex samples, float CMYK, subsampled planar YCbCr and
-  a BitsPerSample that differs per channel. Camera raw files belong to raw decoding: through the registry a CR2, ARW or
-  PEF is refused and a NEF or DNG gives its first directory's small picture.
+- **Refused** with `UnsupportedFormatException`, which names the tag and value: old-style JPEG (compression 6), CCITT
+  RLE with word alignment (32771), ThunderScan, NeXT, PixarLog, SGILog, JBIG, JPEG 2000, LZMA, Zstandard, WebP, LERC and
+  JPEG XL compression; the transparency mask (4), LogL, LogLuv, ITULab, CFA and LinearRaw photometrics; samples of more
+  than 32 bits, complex samples, floats of other than 16, 24 or 32 bits and a BitsPerSample that differs per channel;
+  CMYK of floats or above 16 bits and ink sets other than CMYK; palette indices above 16 bits or not unsigned; Lab of
+  other than 8 or 16 bits; YCbCr of other than 8 bits (or 12 in chunky JPEG), and planar and subsampled; and a predictor
+  that does not fit its samples (2 on other than 8, 16 or 32 bits, 3 on integers). Camera raw files belong to raw
+  decoding: through the registry a CR2, ARW or PEF is refused and a NEF or DNG gives its first directory's small picture.
 - **Metadata:** ICC, XMP and IPTC, and an EXIF block built from IFD0 and its Exif, GPS and Interop directories, without
   the maker note; `MetadataReader` reads the full set.
 - **Encoding:** classic little-endian TIFF, one page in strips of about 256 KiB, from `Gray8`, `Gray16`, `GrayAlpha8`,

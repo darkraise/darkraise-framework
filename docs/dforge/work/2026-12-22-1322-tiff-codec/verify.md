@@ -67,26 +67,28 @@ Confirmed and fixed, each fix confirmed by the judge:
 
 Refuted: R5-F2 (the `tiff-encode` corpus's 62 rows pin all ten formats, so a format leaving `EncodeFormats` fails `Tiff_encodes_to_its_recorded_hash`); R6-F7 (the README's `generate.py tiff --build-only` works and builds the reader the encode check uses).
 
-**Low, listed and not fixed:**
-- R1-F1, R4-F2: `plan.md:163`: A7 names `TiffMalformedTests` and `TiffCancellationTests`, which do not exist; for `Decode` the three-type rule is held only by the `tiff-decode` oracle and its replay of the commit cases (`TiffLimitsTests.cs:159` covers `Identify`).
-- R1-F2: `src/Darkraise/Imaging/Codecs/CodecRegistry.cs:443`: D2a's other half, wrapping any other parameter name or frame 0 as `CodecFaultException`, has no test.
-- R1-F3: `src/Darkraise/Imaging/README.md:992`: the refused list leaves out compression 32771, photometric 4 and CMYK above 16 bits; `TiffCodec.cs:15` lists fewer still.
-- R4-F3: `tests/Darkraise.Tests/Imaging/Codecs/Tiff/TiffMetadataTests.cs:105`: no test reads `tiff.metadata-ignored` from `Decode` (added at `TiffCodec.cs:336`).
-- R4-F4: `tests/Darkraise.Tests/Imaging/Codecs/Tiff/TiffTestFile.cs:202` (and `:157`): a big-endian BigTIFF count-1 LONG is written as 8 bytes and reads as 0; no caller decodes such a file yet.
-- R4-F5: `tests/Darkraise.Tests/Imaging/Codecs/Tiff/TiffIdentifyTests.cs:54`: a refusal message without "page 0: " is checked only for "BitsPerSample".
-- R4-F6: `tests/Darkraise.Tests/Imaging/Codecs/Tiff/TiffCorpusFloorTests.cs:23`: no floor entry requires planar YCbCr.
-- R4-F7: `tests/Darkraise.Tests/Imaging/Codecs/Tiff/TiffCorpusFloorTests.cs:177`: the `pixelFormat` check reads the commit manifest only.
-- R5-F3: `tests/Darkraise.Tests/Imaging/Fuzzing/CcittFaxTargetTests.cs:99`: "decodes without damage" is promised and not checked.
-- R5-F4: `tests/Darkraise.Tests/Imaging/Fuzzing/TiffDecodeTargetTests.cs:158`: the worst seed runs under the 60 s theory deadline, not the harness's 10 s.
-- R6-F1: `tools/conformance/tiff_reference.c:475`: division by zero for a planar multi-row file with RowsPerStrip 2^32-1.
-- R6-F2: `tools/conformance/tiff_reference.c:855`: a looped chain prints `chain`, the last read's messages are dropped, and a page keeps at most 64 messages.
-- R6-F3: `tools/conformance/tiff_generate.py:664`: no JPEG case in FillOrder 2 or in a single strip.
-- R6-F4: `tools/conformance/tiff_reference.c:878`: the first proof reads with stop-on-error off.
-- R6-F5: `tools/conformance/generate.py:528`: `generate.py tiff-encode --build-only` always fails.
-- R6-F6: `tools/conformance/generate.py:4017`: the build cache key leaves out libjpeg-turbo's cmake options, `-O2` and the version define.
-- F-new-1 (from the fixes): `src/Darkraise/Imaging/Codecs/Tiff/TiffJpegStream.cs:195`: a fill `FF` kept before a dropped APPn can join a stray byte after it into a marker that was not there (`FF FF E0 <APP0> D9` gives an early EOI).
-- F-new-2 (from the fixes): `tests/Darkraise.Tests/Imaging/Codecs/Tiff/TiffLimitsTests.cs:687`: `MaxPixels` equals the 1,048,576 floor, so the test cannot tell the larger of the two from either one.
-- F-new-3 (from the fixes): `tests/Darkraise.Tests/Imaging/Fuzzing/CcittFaxTargetTests.cs:109`: after a take, `inputs.Length > 40` needs 18 or more corpus units.
+**Low, fixed after this report (2026-12-23, checked in a partial build, not by the full suites):**
+- R1-F2: `CodecRegistryFrameTests` holds which region refusals of a codec pass `DecodeRegion` and which are wrapped, frame 0 included.
+- R1-F3: the README's refused list names compression 32771, photometric 4, CMYK above 16 bits and the other refusals of `TiffPage`; `TiffCodec`'s remarks say what is read and point to it.
+- R4-F3: `TiffMetadataTests` reads `tiff.metadata-ignored`, with its reason, from `Decode`.
+- R4-F4: `TiffTestFile` writes a count-1 offset or pointer in its own type's size; both byte orders of BigTIFF now decode in `TiffIdentifyTests`.
+- R4-F5: a refusal libtiff itself raises is checked against the tag its message quotes.
+- R4-F6: the floor requires planar YCbCr with and without JPEG; the committed corpus already held both.
+- R4-F7: the `pixelFormat` check reads the `tiff-full` manifest too.
+- R5-F3: each fax seed's lines are decoded and are all whole, except in the cut and damaged cases.
+- R5-F4: the worst `tiff-decode` seed runs under the 10 s a campaign gives an input.
+- R6-F1: `tiff_reference` reads RowsPerStrip 2^32-1 as one strip a plane; the old build crashed on such a planar file.
+- R6-F2: `tiff_reference` prints `loop` for a looped chain, the messages of the read that ends a chain, and every message of a page.
+- R6-F4: the first proof reads with stop-on-error on; both corpora regenerate unchanged with it.
+- R6-F5: `generate.py tiff-encode --build-only` builds the tool from the `tiff` pins.
+- R6-F6: the build cache key holds libjpeg-turbo's cmake options, the compile flags and the version define.
+- F-new-1: the fill bytes before a removed APPn go with it; the new `TiffMappingTests` row failed before and equals libtiff's pixels.
+- F-new-2: the JPEG tile cap is tested with `MaxPixels` below and above the 1,048,576 floor, and with a tile of exactly `MaxPixels`.
+- F-new-3: the seeds are counted on their own, and the corpus only has to hold a unit.
+
+**Low, not fixed:**
+- R1-F1, R4-F2: `plan.md:163`: A7 names `TiffMalformedTests` and `TiffCancellationTests`, which do not exist; for `Decode` the three-type rule is held only by the `tiff-decode` oracle and its replay of the commit cases (`TiffLimitsTests` covers `Identify`).
+- R6-F3: the corpus still has no JPEG case in FillOrder 2 or in a single strip. The FillOrder 2 rule is now held by a `TiffMappingTests` row that libtiff agrees with, so a corpus case adds little. The single-strip rule differs from libtiff: a single JPEG strip taller than its page (a 16x16 frame, page height 8, RowsPerStrip 16) is refused here (the Log, phase 7), and libtiff 4.7.1 warns and crops it; D9's own text allows it too. Whether to accept it is open.
 
 ## Not in scope, noticed
 

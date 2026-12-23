@@ -102,7 +102,9 @@ public sealed class TiffMetadataTests
     {
         byte[] file = Crafted[name]();
         Assert.Equal(4, TiffIdentifyTests.Identify(file).Width);
-        Assert.NotNull(Read(file).Ignored);
+        string? reason = Read(file).Ignored;
+        Assert.NotNull(reason);
+        Assert.Equal([new DecodeWarning("tiff.metadata-ignored", reason)], DecodeWarnings(file));
     }
 
     [Theory]
@@ -111,8 +113,12 @@ public sealed class TiffMetadataTests
     [InlineData("unknown-type-entry")]
     [InlineData("duplicate-tags")]
     [InlineData("exif-gps-interop-le")]
-    public void Sound_metadata_the_block_does_not_carry_gives_no_reason(string name) =>
-        Assert.Null(Read(Crafted[name]()).Ignored);
+    public void Sound_metadata_the_block_does_not_carry_gives_no_reason(string name)
+    {
+        byte[] file = Crafted[name]();
+        Assert.Null(Read(file).Ignored);
+        Assert.Empty(DecodeWarnings(file));
+    }
 
     [Fact]
     public void An_exif_value_over_one_mebibyte_is_left_out_as_the_module_leaves_it_out()
@@ -280,6 +286,12 @@ public sealed class TiffMetadataTests
         int index = directory.Entries.FindIndex(e => e.Tag == tag);
         directory.Entries[index] = directory.Entries[index] with { Field = offset };
         return tiff.Build();
+    }
+
+    private static IReadOnlyList<DecodeWarning> DecodeWarnings(byte[] file)
+    {
+        using IByteSource source = ByteSource.FromMemory(file);
+        return new TiffCodec().Decode(source, new DecodeRequest(), new MemoryPixelSink(), CancellationToken.None).Warnings;
     }
 
     private static (ImageMetadata Blocks, string? Ignored) Read(byte[] file)

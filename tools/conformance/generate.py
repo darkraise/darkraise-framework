@@ -241,6 +241,8 @@ ZLIB_SOURCES = ("adler32.c", "compress.c", "crc32.c", "deflate.c", "infback.c", 
 LIBTIFF_CONFIGURE = ("--disable-shared", "--disable-lzma", "--disable-zstd", "--disable-webp", "--disable-jbig",
                      "--disable-lerc", "--disable-libdeflate", "--disable-old-jpeg", "--disable-cxx", "--disable-docs",
                      "--disable-tests", "--disable-contrib", "--disable-tools")
+LIBTIFF_JPEG_CMAKE = ("-DCMAKE_BUILD_TYPE=Release", "-DWITH_SIMD=0", "-DENABLE_SHARED=0", "-DWITH_TURBOJPEG=0")
+LIBTIFF_CC = ("cc", "-O2")
 LIBTIFF_BUILD_TIMEOUT_SECONDS = 1800
 # The metadata module's references (spec section 8), pinned in metadata_tools.json; metadata_tools builds or unpacks one.
 METADATA_TOOLS = os.path.join(HERE, "metadata_tools.json")
@@ -525,7 +527,7 @@ def main(argv):
                     print(f"{name}={path}")
                 return 0
             if spec["build"] == "libtiff":
-                print(f"tiff_reference={build_libtiff(source)}")
+                print(f"tiff_reference={build_libtiff(reference_pin(source, args.root))}")
                 return 0
             if spec["build"] == "libnsgif-giflib":
                 reference, check = build_libnsgif_giflib(source)
@@ -4014,7 +4016,9 @@ def build_libtiff(source):
     if sorted(libraries) != sorted(LIBTIFF_LIBRARIES):
         raise GenerateError(f"source.json must list exactly the library sources {', '.join(LIBTIFF_LIBRARIES)}")
     tool_source = os.path.join(HERE, "tiff_reference.c")
-    key = hashlib.sha256(b"libtiff\n" + " ".join(LIBTIFF_CONFIGURE + ZLIB_SOURCES).encode() + b"\n")
+    version = f'-DREFERENCE_JPEG_VERSION="{libraries["libjpeg-turbo"]["version"]}"'
+    flags = LIBTIFF_CONFIGURE + ZLIB_SOURCES + LIBTIFF_JPEG_CMAKE + LIBTIFF_CC + (version,)
+    key = hashlib.sha256(b"libtiff\n" + " ".join(flags).encode() + b"\n")
     for name in LIBTIFF_LIBRARIES:
         key.update(libraries[name]["sha256"].encode() + b"\n")
     key.update(file_sha256(tool_source).encode())
@@ -4035,7 +4039,7 @@ def build_libtiff(source):
         objects = []
         for name in ZLIB_SOURCES:
             obj = os.path.join(zlib_out, name[:-2] + ".o")
-            run(["cc", "-O2", "-c", os.path.join(zlib_tree, name), "-o", obj], timeout=timeout)
+            run([*LIBTIFF_CC, "-c", os.path.join(zlib_tree, name), "-o", obj], timeout=timeout)
             objects.append(obj)
         run(["ar", "rcs", os.path.join(zlib_out, "libz.a"), *objects], timeout=timeout)
         for header in ("zlib.h", "zconf.h"):
@@ -4043,8 +4047,7 @@ def build_libtiff(source):
 
         jpeg_tree = unpack_library(fetched["libjpeg-turbo"], os.path.join(work, "libjpeg-turbo"))
         jpeg_build = os.path.join(work, "libjpeg-turbo-build")
-        run(["cmake", "-S", jpeg_tree, "-B", jpeg_build, "-G", "Unix Makefiles", "-DCMAKE_BUILD_TYPE=Release",
-             "-DWITH_SIMD=0", "-DENABLE_SHARED=0", "-DWITH_TURBOJPEG=0"], timeout=timeout)
+        run(["cmake", "-S", jpeg_tree, "-B", jpeg_build, "-G", "Unix Makefiles", *LIBTIFF_JPEG_CMAKE], timeout=timeout)
         run(["cmake", "--build", jpeg_build, "--target", "jpeg-static", "-j", "4"], timeout=timeout)
         jpeg_headers = os.path.join(jpeg_tree, "src") if os.path.isfile(
             os.path.join(jpeg_tree, "src", "jpeglib.h")) else jpeg_tree
@@ -4070,8 +4073,7 @@ def build_libtiff(source):
 
         staged = os.path.join(work, "tools")
         os.makedirs(staged)
-        version = f'-DREFERENCE_JPEG_VERSION="{libraries["libjpeg-turbo"]["version"]}"'
-        run(["cc", "-O2", version, f"-I{os.path.join(tiff_tree, 'libtiff')}", f"-I{os.path.join(tiff_build, 'libtiff')}",
+        run([*LIBTIFF_CC, version, f"-I{os.path.join(tiff_tree, 'libtiff')}", f"-I{os.path.join(tiff_build, 'libtiff')}",
              *includes, "-o", os.path.join(staged, "tiff_reference"), tool_source,
              os.path.join(tiff_build, "libtiff", ".libs", "libtiff.a"), os.path.join(jpeg_build, "libjpeg.a"),
              os.path.join(zlib_out, "libz.a"), "-lm"], timeout=timeout)

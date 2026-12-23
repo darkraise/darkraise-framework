@@ -34,10 +34,10 @@ public sealed class TiffDecodeTargetTests(ITestOutputHelper output)
     private static string StorePath(params string[] parts) =>
         VerificationAssets.Path(Path.Combine(["fuzz", "tiff-decode", .. parts]));
 
-    private static FuzzVerdict Evaluate(byte[] input)
+    private static FuzzVerdict Evaluate(byte[] input, TimeSpan? deadline = null)
     {
         using var oracle = new FuzzOracle();
-        return oracle.Evaluate(TiffDecode, input, FuzzOracle.TheoryDeadline);
+        return oracle.Evaluate(TiffDecode, input, deadline ?? FuzzOracle.TheoryDeadline);
     }
 
     [Fact]
@@ -153,11 +153,12 @@ public sealed class TiffDecodeTargetTests(ITestOutputHelper output)
     public void Worst_seed_is_built_by_its_builder() =>
         Assert.Equal(OverlappingDirectories(400), File.ReadAllBytes(StorePath("seeds", "fuzz-worst.tif")));
 
-    // D17's worst seed: Identify walks the overlapping directories until the parsed entries pass 1 MiB.
+    // D17's worst seed: Identify walks the overlapping directories until the parsed entries pass 1 MiB, within the 10 s a
+    // campaign gives an input.
     [Fact]
     public void Worst_seed_is_stopped_by_the_parsed_entry_total()
     {
-        FuzzVerdict verdict = Evaluate(File.ReadAllBytes(StorePath("seeds", "fuzz-worst.tif")));
+        FuzzVerdict verdict = Evaluate(File.ReadAllBytes(StorePath("seeds", "fuzz-worst.tif")), FuzzOracle.ReplayDeadline);
         Assert.True(verdict.Kind == FuzzKind.Pass, $"{verdict.Kind}: {verdict.Message}");
         Assert.Equal(typeof(ImageLimitExceededException).FullName, verdict.ExceptionType);
         Assert.Contains("MaxMetadataBytes", verdict.Message ?? "", StringComparison.Ordinal);

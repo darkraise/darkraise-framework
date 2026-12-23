@@ -154,7 +154,7 @@ internal sealed class TiffTestFile(bool little = true, bool bigTiff = false)
             if (entry.Child is { } child)
             {
                 Place(child, output, nextFields);
-                Write(field, fieldSize, (ulong)child.Offset);
+                Write(field, InlineSize(entry, fieldSize), (ulong)child.Offset);
             }
             else if (entry.Field is { } raw)
             {
@@ -199,7 +199,8 @@ internal sealed class TiffTestFile(bool little = true, bool bigTiff = false)
             int offset = output.Count;
             output.AddRange(data);
             int field = directory.Offset + countSize + (index * (BigTiff ? 20 : 12)) + (BigTiff ? 12 : 8);
-            Write(CollectionsMarshal.AsSpan(output).Slice(field, fieldSize), fieldSize, (ulong)offset);
+            int size = InlineSize(directory.Entries[index], fieldSize);
+            Write(CollectionsMarshal.AsSpan(output).Slice(field, size), size, (ulong)offset);
         }
 
         foreach ((int index, byte[][] blocks) in directory.SegmentData)
@@ -220,6 +221,9 @@ internal sealed class TiffTestFile(bool little = true, bool bigTiff = false)
             encoded.CopyTo(CollectionsMarshal.AsSpan(output).Slice(arrayAt, encoded.Length));
         }
     }
+
+    // The bytes of its value field that a count-1 value takes, the first ones in either byte order.
+    private static int InlineSize(TiffTestEntry entry, int fieldSize) => Math.Min(TypeSize(entry.Type), fieldSize);
 
     private static void Align(List<byte> output)
     {

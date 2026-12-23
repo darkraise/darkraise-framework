@@ -133,9 +133,9 @@ public sealed class TiffCorpusFloorTests
         "compression-g4",
     ];
 
-    private static readonly Lazy<ConformanceManifest> Manifest = new(() =>
-        ConformanceManifest.Load(VerificationAssets.Path(Path.Combine("conformance", "tiff", "manifest.json")))
-    );
+    private static readonly Lazy<ConformanceManifest> Manifest = new(() => Load(TiffCorpus.Commit));
+
+    private static ConformanceManifest Load(string set) => ConformanceManifest.Load(TiffCorpus.PathOf(set, "manifest.json"));
 
     private static bool Has(string outcome, params string[] groups) =>
         Manifest.Value.Cases.Any(c => c.Outcome == outcome && groups.All(g => c.Groups?.Contains(g) == true));
@@ -165,6 +165,13 @@ public sealed class TiffCorpusFloorTests
     }
 
     [Fact]
+    public void Planar_YCbCr_has_a_case_in_JPEG_and_without_it()
+    {
+        Assert.True(Has("decode", "d3-ycbcr", "layout-planar", "ycbcr-1x1"));
+        Assert.True(Has("decode", "d3-ycbcr", "layout-planar", "compression-jpeg"));
+    }
+
+    [Fact]
     public void Every_refusal_has_a_case()
     {
         string[] missing = [.. Refused.Where(group => !Has("refuse", group))];
@@ -174,7 +181,8 @@ public sealed class TiffCorpusFloorTests
     [Fact]
     public void Every_decode_row_names_its_pixel_format_and_the_tolerance_is_zero()
     {
-        Assert.Empty(Manifest.Value.Cases.Where(c => c.Outcome == "decode" && c.PixelFormat is null).Select(c => c.Id));
+        ConformanceCase[] cases = [.. Manifest.Value.Cases, .. Load(TiffCorpus.Nightly).Cases];
+        Assert.Empty(cases.Where(c => c.Outcome == "decode" && c.PixelFormat is null).Select(c => c.Id));
         var tolerances = ToleranceTable.Load(VerificationAssets.Path("tolerances.json"));
         var row = tolerances.For("conformance", "tiff", BitDepth.Sixteen);
         Assert.Equal((0d, 0d), (row.MaxPerChannelDelta, row.MeanDelta ?? 0d));

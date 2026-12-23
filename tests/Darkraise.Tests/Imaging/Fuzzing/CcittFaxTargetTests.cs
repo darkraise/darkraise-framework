@@ -63,8 +63,8 @@ public sealed class CcittFaxTargetTests(ITestOutputHelper output)
     }
 
     // A seed is its case's first strip or tile behind the selector of the case's coding and width, so the target
-    // decodes the lines the codec decodes; a case stored in FillOrder 2 has none, since the target reads bits highest
-    // first.
+    // decodes the lines the codec decodes, every one whole but in the cut and damaged cases; a case stored in FillOrder 2
+    // has none, since the target reads bits highest first.
     [Theory]
     [MemberData(nameof(FaxCases))]
     public void Seeds_are_the_cases_first_segments(string id)
@@ -82,6 +82,12 @@ public sealed class CcittFaxTargetTests(ITestOutputHelper output)
         Assert.Equal(expected, File.ReadAllBytes(seed));
         if (!Campaigned)
             Assert.Equal(expected, File.ReadAllBytes(StorePath("corpus", id)));
+
+        var decoder = new CcittFaxDecoder(first.Data, new CcittFaxOptions((CcittFaxCoding)first.Coding), first.Width);
+        var row = new byte[(first.Width + 7) / 8];
+        int broken = Enumerable.Range(0, first.Rows).Count(_ => decoder.ReadLine(row) != CcittFaxLine.Whole);
+        bool damaged = id.EndsWith("-cut", StringComparison.Ordinal) || id.EndsWith("-damaged", StringComparison.Ordinal);
+        Assert.True(damaged == broken > 0, $"{id}: {broken} of {first.Rows} lines are not whole");
     }
 
     // The widest line of a two-dimensional coding sizes the decoder's two run arrays at 131,073 entries of 4 bytes each,
@@ -96,18 +102,18 @@ public sealed class CcittFaxTargetTests(ITestOutputHelper output)
         Assert.True(verdict.Kind == FuzzKind.Pass, $"{verdict.Kind}: {verdict.Message}");
     }
 
-    // Every seed and corpus input passes, the worst one included, and every one but the cut and damaged cases decodes
-    // without damage.
+    // Every seed and corpus input passes, the worst and the damaged ones included.
     [Fact]
     public void Seeds_and_corpus_pass()
     {
-        string[] inputs =
+        string[] seeds = Directory.GetFiles(StorePath("seeds"));
+        string[] corpus =
         [
-            .. Directory.EnumerateFiles(StorePath("seeds")),
             .. Directory.EnumerateFiles(StorePath("corpus")).Where(path => !Path.GetFileName(path).StartsWith('.')),
         ];
-        Assert.True(inputs.Length > 40, $"{inputs.Length} inputs");
-        foreach (string input in inputs)
+        Assert.True(seeds.Length > 20, $"{seeds.Length} seeds");
+        Assert.NotEmpty(corpus);
+        foreach (string input in (string[])[.. seeds, .. corpus])
         {
             FuzzVerdict verdict = Evaluate(File.ReadAllBytes(input));
             Assert.True(verdict.Kind == FuzzKind.Pass, $"{input}: {verdict.Kind} {verdict.Message}\n{verdict.StackTrace}");
@@ -206,7 +212,7 @@ public sealed class CcittFaxTargetTests(ITestOutputHelper output)
         return [CcittFaxTarget.Selector(3, split: false, 1024), .. data.WrittenSpan];
     }
 
-    private sealed record Segment(int Coding, int Width, int FillOrder, byte[] Data);
+    private sealed record Segment(int Coding, int Width, int Rows, int FillOrder, byte[] Data);
 
     // The first strip or tile of a fax page, with the coding its Compression and T4Options give.
     private static Segment FirstSegment(byte[] file)
@@ -214,6 +220,8 @@ public sealed class CcittFaxTargetTests(ITestOutputHelper output)
         Dictionary<ushort, ulong[]> tags = TiffTags(file);
         bool tiled = tags.ContainsKey(322);
         int width = (int)tags[tiled ? (ushort)322 : (ushort)256][0];
+        ulong height = tags[257][0];
+        int rows = (int)(tiled ? tags[323][0] : Math.Min(height, tags.TryGetValue(278, out ulong[]? strip) ? strip[0] : height));
         ulong compression = tags[259][0];
         ulong t4 = tags.TryGetValue(292, out ulong[]? options) ? options[0] : 0;
         int coding =
@@ -224,7 +232,7 @@ public sealed class CcittFaxTargetTests(ITestOutputHelper output)
         int fill = tags.TryGetValue(266, out ulong[]? order) ? (int)order[0] : 1;
         long offset = (long)tags[tiled ? (ushort)324 : (ushort)273][0];
         long count = (long)tags[tiled ? (ushort)325 : (ushort)279][0];
-        return new Segment(coding, width, fill, file.AsSpan((int)offset, (int)count).ToArray());
+        return new Segment(coding, width, rows, fill, file.AsSpan((int)offset, (int)count).ToArray());
     }
 
     // IFD0's SHORT and LONG entries of a classic TIFF.

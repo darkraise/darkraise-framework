@@ -11,10 +11,10 @@
  * the samples the portable codec delivers (decision D3 of the TIFF codec plan). Page i goes to <out-prefix>-<i>.pam
  * (rgba16, or CMYK or LAB in the codec's native form) or <out-prefix>-<i>.f32 (raw little-endian floats). It prints
  * one line per page, "page <i> <width> <height> <pixel format> <file> <channels>", "diag <i> <error|warning>
- * <message>" for each libtiff message of that page, and "end <chain|loop|damaged> <message>" for how the chain
- * ended. Exit 2: the first page is refused (libtiff's error, or a D3/D15 refusal), its message on stderr. Exit 3: a
- * later page is refused. A failed fax segment keeps what libtiff wrote before the damage; any other failed segment
- * refuses the page.
+ * <message>" for each libtiff message of that page (those of the read that ends the chain carry the next page's
+ * number), and "end <chain|loop|damaged> <message>" for how the chain ended. Exit 2: the first page is refused
+ * (libtiff's error, or a D3/D15 refusal), its message on stderr. Exit 3: a later page is refused. A failed fax
+ * segment keeps what libtiff wrote before the damage; any other failed segment refuses the page.
  *
  * --write writes a file from a spec of "key value" lines (see tiff_generate.py); --rgba writes page 0 through
  * TIFFReadRGBAImageOriented as an 8-bit RGB_ALPHA PAM.
@@ -30,12 +30,15 @@
 #include <jpeglib.h>
 #include <zlib.h>
 
-#define MAX_DIAG 64
-
 static char last_error[2048];
-static char diag_text[MAX_DIAG][512];
-static int diag_error[MAX_DIAG];
-static int diag_count;
+static struct
+{
+    int error;
+    char text[512];
+} *diags;
+static int diag_count, diag_room;
+
+static void fail(int code, const char *fmt, ...);
 
 static void on_message(int error, const char *module, const char *fmt, va_list ap)
 {
@@ -46,11 +49,15 @@ static void on_message(int error, const char *module, const char *fmt, va_list a
             *c = ' ';
     if (error)
         snprintf(last_error, sizeof last_error, "%s: %s", module ? module : "libtiff", text);
-    if (diag_count < MAX_DIAG)
+    if (diag_count == diag_room)
     {
-        snprintf(diag_text[diag_count], sizeof diag_text[0], "%s: %s", module ? module : "libtiff", text);
-        diag_error[diag_count++] = error;
+        diag_room = diag_room ? diag_room * 2 : 64;
+        diags = realloc(diags, (size_t)diag_room * sizeof *diags);
+        if (!diags)
+            fail(1, "out of memory (%d messages)", diag_room);
     }
+    snprintf(diags[diag_count].text, sizeof diags->text, "%s: %s", module ? module : "libtiff", text);
+    diags[diag_count++].error = error;
 }
 
 static void on_error(const char *module, const char *fmt, va_list ap) { on_message(1, module, fmt, ap); }
@@ -472,7 +479,10 @@ static int read_segments(TIFF *tif, const Page *p, Stored *s, char *why, size_t 
         return snprintf(why, whylen, "segment size: %s", last_error), 0;
     uint8_t *segment = zalloc((size_t)size);
     uint32_t across = p->tiled ? (p->width + p->tw - 1) / p->tw : 1;
-    uint32_t down = p->tiled ? (p->height + p->th - 1) / p->th : (p->height + p->rps - 1) / p->rps;
+    /* RowsPerStrip 2^32-1 is one strip a plane: rounding up from it would wrap to none. */
+    uint32_t down = p->tiled           ? (p->height + p->th - 1) / p->th
+                    : p->rps >= p->height ? 1
+                                          : (p->height + p->rps - 1) / p->rps;
     int per_plane = (int)(across * down);
     for (int n = 0; n < count; n++)
     {
@@ -495,7 +505,7 @@ static int read_segments(TIFF *tif, const Page *p, Stored *s, char *why, size_t 
         }
         if (fax(p->compression))
             for (int d = before; d < diag_count; d++)
-                if (diag_error[d] || strstr(diag_text[d], "Premature") || strstr(diag_text[d], "mismatch"))
+                if (diags[d].error || strstr(diags[d].text, "Premature") || strstr(diags[d].text, "mismatch"))
                     s->damaged = 1;
 
         uint8_t *dst = s->data[plane];
@@ -822,7 +832,7 @@ static int write_reference(TIFF *tif, const Page *p, const Stored *s, const char
 static void print_diags(int page, int from)
 {
     for (int d = from; d < diag_count; d++)
-        printf("diag\t%d\t%s\t%s\n", page, diag_error[d] ? "error" : "warning", diag_text[d]);
+        printf("diag\t%d\t%s\t%s\n", page, diags[d].error ? "error" : "warning", diags[d].text);
 }
 
 static int decode(const char *input, const char *prefix)
@@ -852,13 +862,18 @@ static int decode(const char *input, const char *prefix)
             free(s.data[i]);
         diag_count = 0;
         last_error[0] = 0;
-        if (!TIFFReadDirectory(tif))
+        int more = TIFFReadDirectory(tif);
+        print_diags(page + 1, 0);
+        if (!more)
         {
-            const char *how = !last_error[0] ? "chain" : strstr(last_error, "loop") ? "loop" : "damaged";
-            printf("end\t%s\t%s\n", how, last_error);
+            const char *how = last_error[0] ? "damaged" : "chain", *message = last_error;
+            /* libtiff ends a looped chain with a warning and no error. */
+            for (int d = 0; !last_error[0] && d < diag_count; d++)
+                if (strstr(diags[d].text, "looping"))
+                    how = "loop", message = diags[d].text;
+            printf("end\t%s\t%s\n", how, message);
             break;
         }
-        print_diags(page + 1, 0);
         diag_count = 0;
         page++;
     }
@@ -875,7 +890,7 @@ static int rgba(const char *input, const char *output)
     TIFFGetField(tif, TIFFTAG_IMAGEWIDTH, &w);
     TIFFGetField(tif, TIFFTAG_IMAGELENGTH, &h);
     uint32_t *raster = zalloc((size_t)w * h * 4);
-    if (!TIFFReadRGBAImageOriented(tif, w, h, raster, ORIENTATION_TOPLEFT, 0))
+    if (!TIFFReadRGBAImageOriented(tif, w, h, raster, ORIENTATION_TOPLEFT, 1))
         fail(2, "%s", last_error[0] ? last_error : "TIFFReadRGBAImageOriented failed");
     uint8_t *body = zalloc((size_t)w * h * 4);
     for (size_t i = 0; i < (size_t)w * h; i++)

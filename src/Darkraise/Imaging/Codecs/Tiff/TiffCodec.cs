@@ -12,9 +12,11 @@ namespace Darkraise.Imaging.Codecs.Tiff;
 /// before it.
 /// </summary>
 /// <remarks>
-/// <see cref="Identify"/> describes page 0. A file whose page 0 uses a feature the codec does not read (old-style JPEG,
-/// the log, CFA and linear raw photometrics, 64-bit or complex samples, an ink set other than CMYK, a different bit depth
-/// per sample) is refused with <see cref="UnsupportedFormatException"/>, so it opens at no page.
+/// <see cref="Identify"/> describes page 0. A file whose page 0 uses a feature the codec does not read is refused with
+/// <see cref="UnsupportedFormatException"/>, so it opens at no page. It reads the compressions none, PackBits, LZW,
+/// Deflate, JPEG (7, not the old-style 6) and CCITT (2, 3 and 4); the photometrics gray, RGB, palette, CMYK, YCbCr,
+/// CIELab and ICCLab; and integer or float samples of up to 32 bits, one depth for every sample. The engine's README
+/// lists the combinations of these that it refuses, such as CMYK of floats or above 16 bits.
 /// </remarks>
 public sealed class TiffCodec : IImageCodec
 {

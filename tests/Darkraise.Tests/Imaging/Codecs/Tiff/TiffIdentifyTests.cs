@@ -51,7 +51,10 @@ public sealed class TiffIdentifyTests
         var refused = Assert.Throws<UnsupportedFormatException>(() => Identify(file));
         string reference = row.ReferenceMessage!;
         const string Page0 = "page 0: ";
-        string expected = reference.StartsWith(Page0, StringComparison.Ordinal) ? reference[Page0.Length..] : "BitsPerSample";
+        // libtiff's own refusal of a directory quotes the tag it refuses.
+        string expected = reference.StartsWith(Page0, StringComparison.Ordinal)
+            ? reference[Page0.Length..]
+            : reference.Split('"')[1];
         Assert.Contains(expected, refused.Message, StringComparison.Ordinal);
     }
 
@@ -76,16 +79,22 @@ public sealed class TiffIdentifyTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void Both_byte_orders_of_classic_and_big_tiff_identify(bool little, bool bigTiff)
+    public void Both_byte_orders_of_classic_and_big_tiff_identify_and_decode(bool little, bool bigTiff)
     {
         var tiff = new TiffTestFile(little, bigTiff);
         tiff.Add(tiff.Page(300, 200, bitsPerSample: 16, samples: 3, photometric: 2)).Short(274, 6);
-        tiff.Add(tiff.Page(3, 2));
+        tiff.Add(tiff.Page(3, 2)).Strip([1, 2, 3, 4, 5, 6]);
+        byte[] file = tiff.Build();
 
-        ImageInfo info = Identify(tiff.Build());
+        ImageInfo info = Identify(file);
 
         Assert.Equal((300, 200, 16, 2, 6), (info.Width, info.Height, info.BitsPerSample, info.FrameCount, info.Orientation));
         Assert.Equal(PixelFormat.Rgb16, info.PixelFormat);
+
+        using IByteSource source = ByteSource.FromMemory(file);
+        var second = new MemoryPixelSink();
+        new TiffCodec().Decode(source, new DecodeRequest { Frame = 1 }, second, CancellationToken.None);
+        Assert.Equal([1, 2, 3, 4, 5, 6], second.Pixels);
     }
 
     [Fact]
