@@ -46,7 +46,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Resizable.LeftRequestedFraction` (read-only, 0..1): the first pane's share as declared, set or moved by the user,
   without what the panes' pixel bounds or a collapse make of it. It is the one to store: `LeftFraction` reads the live
   split, which a narrow window's `minPixels` raises, so a host that stored it opened with a wider pane. A drag or key that
-  a bound keeps from moving the pane leaves it. While `LeftPreferredWidth` applies, it is the share that width gives.
+  a bound keeps from moving the pane leaves it. In a split of more than two panes moving another handle can change it
+  too. While `LeftPreferredWidth` applies, it is the share that width gives.
 - `Control.TakesTextInput` (virtual, default `CapturesNativeInput`): whether the user types into the control. A press on
   one that returns true activates a window styled `WS_EX_NOACTIVATE`, which a press on any other control leaves inactive.
   A control of your own that keeps the characters `OnChar` brings should return true.
@@ -1167,6 +1168,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `OcrFinder.Find`, `FindAll` and `Wait` return the place of the text they found; they returned the rectangle of
   everything that was read, so `OcrResult.MouseClick` clicked its middle. `skip` finds the later places, counted in
   reading order, and `FindAll` returns one result for each.
+- `Resizable`: in a split of three or more panes a drag or an arrow key moves the two panes beside its handle and no
+  other, also off a pixel bound, and the split stays as it was left until the window's size changes. A reset of the only
+  handle moved brings back the declared split at every size.
 - `Resizable`: `minPixels` and `maxPixels` hold at every layout, also when the room one pane gives or takes brings
   another to its own bound. What a `maxPixels` leaves over goes to a pane without any share too, not to an empty band.
 - `LogView`: once a key or a scrollbar drag has scrolled the log under a resting pointer, the line now under it is hovered

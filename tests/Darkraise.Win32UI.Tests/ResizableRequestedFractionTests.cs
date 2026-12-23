@@ -219,7 +219,7 @@ public class ResizableRequestedFractionTests
         r.HandleForTest(0).OnKeyDown(VkReturn, shift: false);
         Assert.Equal(400, LeftWidth(r));
         ((IFrameTickable)r).OnFrameTick(ThemeTokens.MotionStateMs / 2);
-        Assert.InRange(LeftWidth(r), 201, 399);
+        Assert.InRange(LeftWidth(r), 299, 301); // half way to the floor, not to the 171 px of the declared share
         ((IFrameTickable)r).OnFrameTick(ThemeTokens.MotionStateMs);
 
         Assert.Equal(200, LeftWidth(r));
