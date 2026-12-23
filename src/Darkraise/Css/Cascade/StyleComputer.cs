@@ -11,6 +11,9 @@ internal struct CascadeSlot
     // The value comes from the element's own style or presentational attributes, not from a sheet.
     internal bool IsAttribute;
 
+    // The value comes from the page rather than from the user agent's sheet.
+    internal bool IsAuthor;
+
     internal readonly bool IsSet => Value is not null || Pending is not null;
 }
 
@@ -66,6 +69,7 @@ internal static class StyleComputer
     private static readonly CssProperty Opacity = CssProperties.Find("opacity")!;
     private static readonly CssProperty TextAlign = CssProperties.Find("text-align")!;
     private static readonly CssProperty OutlineWidth = CssProperties.Find("outline-width")!;
+    private static readonly CssProperty OutlineOffset = CssProperties.Find("outline-offset")!;
 
     private static readonly (CssProperty Width, CssProperty Style)[] Borders =
     [
@@ -100,6 +104,25 @@ internal static class StyleComputer
         ),
         .. new[] { "top-left", "top-right", "bottom-right", "bottom-left" }.Select(corner =>
             CssProperties.Find($"border-{corner}-radius")!
+        ),
+    ];
+
+    // What ends a form control's own frame where the page sets it, as in Chrome, whose list lacks background-repeat.
+    private static readonly CssProperty[] ControlFrame =
+    [
+        .. new[] { "top", "right", "bottom", "left" }.SelectMany(side =>
+            new[]
+            {
+                CssProperties.Find($"border-{side}-width")!,
+                CssProperties.Find($"border-{side}-style")!,
+                CssProperties.Find($"border-{side}-color")!,
+            }
+        ),
+        .. new[] { "top-left", "top-right", "bottom-right", "bottom-left" }.Select(corner =>
+            CssProperties.Find($"border-{corner}-radius")!
+        ),
+        .. new[] { "color", "image", "position-x", "position-y", "size", "origin", "attachment", "clip" }.Select(part =>
+            CssProperties.Find($"background-{part}")!
         ),
     ];
 
@@ -151,6 +174,7 @@ internal static class StyleComputer
         )
         {
             Meter = environment.Meter,
+            DevicePixelRatio = environment.Media.DevicePixelRatio,
         };
 
         values[ColorScheme.Id] = Inherit(specified, ColorScheme, parent) ?? specified[ColorScheme.Id]!;
@@ -170,11 +194,13 @@ internal static class StyleComputer
         }
 
         AdjustControl(values, cascaded.UserAgent?[Appearance.Id].Value, lengths, dark);
-        FixBorderWidths(values);
-        (values[OverflowX.Id], values[OverflowY.Id]) = (
-            BesideOverflow(values[OverflowX.Id], values[OverflowY.Id]),
-            BesideOverflow(values[OverflowY.Id], values[OverflowX.Id])
-        );
+        FixBorderWidths(values, environment.Media.DevicePixelRatio);
+        (values[OverflowX.Id], values[OverflowY.Id]) = values[Display.Id] is CssKeyword { Name: "table" or "inline-table" }
+            ? TableOverflow(values[OverflowX.Id], values[OverflowY.Id])
+            : (
+                BesideOverflow(values[OverflowX.Id], values[OverflowY.Id]),
+                BesideOverflow(values[OverflowY.Id], values[OverflowX.Id])
+            );
         bool originallyInline =
             values[Display.Id] is CssKeyword { Name: var original } && original.StartsWith("inline", StringComparison.Ordinal);
         values[Display.Id] = Blockify(values[Display.Id], values[Position.Id], parent, isRoot);
@@ -206,12 +232,23 @@ internal static class StyleComputer
         )
         {
             DeclaredPlacing = declared,
+            KeepsControlFrame = KeepsControlFrame(values, cascaded),
             CustomBytes = variables.TableBytes,
             ValueBytes = OwnBytes(values, cascaded, parent, out List<CssValue>? large),
             LargeValues = large ?? [],
             LargeCustomValues = variables.LargeValues,
         };
     }
+
+    // As in Chrome, a table hides what overflows if both axes do, clips it on either one, and never scrolls it.
+    private static (CssValue X, CssValue Y) TableOverflow(CssValue x, CssValue y) =>
+        (x, y)
+            is
+                (CssKeyword { Name: "hidden" }, CssKeyword { Name: "hidden" })
+                or
+                (CssKeyword { Name: "visible" or "clip" }, CssKeyword { Name: "visible" or "clip" })
+            ? (x, y)
+            : (CssKeyword.Of("visible"), CssKeyword.Of("visible"));
 
     // CSS Overflow 3 §3.1: an axis cannot show or merely clip what overflows while the other one can scroll.
     private static CssValue BesideOverflow(CssValue value, CssValue other) =>
@@ -475,22 +512,38 @@ internal static class StyleComputer
                 values[property.Id] = Absolutize(InitialValues[property.Id], lengths, dark);
     }
 
-    // A border whose style draws nothing has no width; a width snaps to whole device pixels, a
-    // thinner one than a pixel rounding up to one (CSS Values 4 §6.1.3, as Chrome computes it).
-    private static void FixBorderWidths(CssValue[] values)
+    private static bool KeepsControlFrame(CssValue[] values, CascadedValues cascaded) =>
+        cascaded.UserAgent?[Appearance.Id].Value is CssKeyword { Name: not "none" }
+        && values[Appearance.Id] is not CssKeyword { Name: "none" }
+        && Array.TrueForAll(
+            ControlFrame,
+            property =>
+                cascaded.Slots[property.Id] is { IsAuthor: false } or { Value: CssKeyword { Name: "revert" or "revert-layer" } }
+        );
+
+    // A border whose style draws nothing has no width; a width, and an outline's distance on either side of the edge, is
+    // rounded down to whole device pixels, less than a pixel rounding up to one (CSS Values 4 §6.1.3, as Chrome computes it).
+    private static void FixBorderWidths(CssValue[] values, double devicePixelRatio)
     {
         foreach ((CssProperty width, CssProperty style) in Borders)
-            values[width.Id] = Snap(values[width.Id], values[style.Id] is CssKeyword { Name: "none" or "hidden" });
+            values[width.Id] = Snap(
+                values[width.Id],
+                values[style.Id] is CssKeyword { Name: "none" or "hidden" },
+                devicePixelRatio
+            );
         // Chrome keeps an outline's width when its style is none.
-        values[OutlineWidth.Id] = Snap(values[OutlineWidth.Id], none: false);
+        values[OutlineWidth.Id] = Snap(values[OutlineWidth.Id], none: false, devicePixelRatio);
+        values[OutlineOffset.Id] = Snap(values[OutlineOffset.Id], none: false, devicePixelRatio);
     }
 
-    private static CssNumericLiteral Snap(CssValue width, bool none)
+    private static CssNumericLiteral Snap(CssValue length, bool none, double devicePixelRatio)
     {
-        double value = width is CssNumericLiteral literal ? literal.Value : 0;
-        if (none || value <= 0)
+        double value = length is CssNumericLiteral literal ? literal.Value : 0;
+        if (none || value == 0)
             return CssNumeric.Zero;
-        return CssNumeric.Px(value < 1 ? 1 : Math.Floor(value));
+        // The decimals drop what multiplying leaves below a whole number: 20 px at 1.15 are 22.999999999999996.
+        double pixels = Math.Max(1, Math.Floor(Math.Round(Math.Abs(value) * devicePixelRatio, 6)));
+        return CssNumeric.Px(Math.CopySign(pixels, value) / devicePixelRatio);
     }
 
     // CSS Display §2.7: the root, absolutely positioned boxes and flex and grid items are block-level; a child of a

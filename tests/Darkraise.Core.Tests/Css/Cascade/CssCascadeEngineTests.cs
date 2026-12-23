@@ -72,6 +72,12 @@ public sealed class CssCascadeEngineTests
     [InlineData("overflow-x: clip; overflow-y: scroll", "hidden scroll")]
     [InlineData("overflow-x: hidden; overflow-y: clip", "hidden hidden")]
     [InlineData("overflow-x: clip", "clip visible")]
+    [InlineData("display: table; overflow: hidden", "hidden hidden")]
+    [InlineData("display: inline-table; overflow: clip", "clip clip")]
+    [InlineData("display: table; overflow: auto", "visible visible")]
+    [InlineData("display: table; overflow-x: hidden", "visible visible")]
+    [InlineData("display: table; overflow-x: clip", "clip visible")]
+    [InlineData("display: table; overflow: hidden clip", "visible visible")]
     [InlineData("overflow: clip", "clip clip")]
     public void An_axis_beside_one_that_scrolls_can_scroll(string declarations, string expected)
     {
@@ -445,6 +451,97 @@ public sealed class CssCascadeEngineTests
         Assert.Equal("rgb(0, 0, 0)", Value(engine, document, "a", "background-color"));
     }
 
+    // getComputedStyle in Chrome 150 at --force-device-scale-factor.
+    [Theory]
+    [InlineData(1.0, "1px 1px 2px 3px 1px")]
+    [InlineData(1.1, "0.909091px 0.909091px 1.81818px 2.72727px 0.909091px")]
+    [InlineData(1.25, "0.8px 0.8px 2.4px 2.4px 0.8px")]
+    [InlineData(1.5, "0.666667px 0.666667px 2.66667px 2.66667px 0.666667px")]
+    [InlineData(1.75, "0.571429px 0.571429px 2.28571px 2.85714px 0.571429px")]
+    [InlineData(2.0, "1px 0.5px 2.5px 3px 1px")]
+    public void Borders_and_outlines_are_whole_device_pixels_wide(double ratio, string expected)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<div id=a style='border:solid;border-width:1px 0.5px 2.7px medium;outline:1px solid'></div>"
+        );
+        engine.Media = new CssMedia { DevicePixelRatio = ratio };
+        string[] widths =
+        [
+            .. new[]
+            {
+                "border-top-width",
+                "border-right-width",
+                "border-bottom-width",
+                "border-left-width",
+                "outline-width",
+            }.Select(property => Value(engine, document, "a", property)),
+        ];
+        Assert.Equal(expected, string.Join(' ', widths));
+    }
+
+    // As above, for -0.3px, -1.5px, 0, 0.3px and 3px.
+    [Theory]
+    [InlineData(1.0, "-1px -1px 0px 1px 3px")]
+    [InlineData(1.25, "-0.8px -0.8px 0px 0.8px 2.4px")]
+    [InlineData(1.5, "-0.666667px -1.33333px 0px 0.666667px 2.66667px")]
+    public void An_outline_is_whole_device_pixels_away_from_its_box(double ratio, string expected)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            string.Concat(
+                new[] { "-0.3px", "-1.5px", "0", "0.3px", "3px" }.Select(
+                    (offset, i) => $"<div id=a{i} style='outline-offset:{offset}'></div>"
+                )
+            ),
+            new CssMedia { DevicePixelRatio = ratio }
+        );
+        Assert.Equal(
+            expected,
+            string.Join(' ', Enumerable.Range(0, 5).Select(i => Value(engine, document, $"a{i}", "outline-offset")))
+        );
+    }
+
+    // 20 px at 1.15 multiply to a little less than 23.
+    [Fact]
+    public void A_border_of_whole_device_pixels_keeps_its_width()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<div id=a style='border:20px solid'></div>",
+            new CssMedia { DevicePixelRatio = 1.15 }
+        );
+        Assert.Equal("20px", Value(engine, document, "a", "border-top-width"));
+    }
+
+    // matchMedia in Chrome 150 at --force-device-scale-factor.
+    [Theory]
+    [InlineData("(resolution)", 1.0, true)]
+    [InlineData("(resolution: 1.5dppx)", 1.5, true)]
+    [InlineData("(resolution: 1.5dppx)", 1.0, false)]
+    [InlineData("(resolution: 120dpi)", 1.25, true)]
+    [InlineData("(min-resolution: 1.25dppx)", 1.25, true)]
+    [InlineData("(min-resolution: 1.25dppx)", 1.1, false)]
+    [InlineData("(min-resolution: 144dpi)", 1.75, true)]
+    [InlineData("(max-resolution: 1.5x)", 1.5, true)]
+    [InlineData("(max-resolution: 1.5x)", 1.75, false)]
+    [InlineData("(resolution >= 56.7dpcm)", 1.5, true)]
+    [InlineData("(resolution >= 56.7dpcm)", 1.25, false)]
+    [InlineData("(resolution: 56.6dpcm)", 1.5, true)]
+    [InlineData("(resolution: 56.5dpcm)", 1.5, false)]
+    [InlineData("(min-resolution: 56.8DPCM)", 1.5, true)]
+    [InlineData("(min-resolution: 57dpcm)", 1.5, false)]
+    [InlineData("(max-resolution: 56.5dpcm)", 1.5, false)]
+    [InlineData("(max-resolution: 1.499dppx)", 1.5, false)]
+    [InlineData("(1dppx < resolution <= 2dppx)", 2.0, true)]
+    [InlineData("(1dppx < resolution <= 2dppx)", 1.0, false)]
+    [InlineData("(resolution: 1.65dppx)", 1.1 * 1.5, true)]
+    public void The_resolution_feature_reads_the_device_pixel_ratio(string query, double ratio, bool matches)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>@media {query} {{ #a {{ width: 7px }} }}</style><div id=a style='height:1px'></div>",
+            new CssMedia { DevicePixelRatio = ratio }
+        );
+        Assert.Equal(matches ? "7px" : "auto", Value(engine, document, "a", "width"));
+    }
+
     [Fact]
     public void Report_items_name_what_the_page_will_not_show()
     {
@@ -484,6 +581,34 @@ public sealed class CssCascadeEngineTests
         );
         CssIssue flot = engine.Issues.Single(i => i.Subject == "flot");
         Assert.Equal(2, flot.FirstLocation.Line);
+    }
+
+    // They stay in the computed style. The other font features would name themselves on nearly every page.
+    [Fact]
+    public void Small_capitals_and_font_widths_are_reported_as_not_shown()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            """
+            <style>
+            #a { font-variant: small-caps tabular-nums }
+            i { font-variant-caps: small-caps }
+            b { font: small-caps condensed 20px serif }
+            u { font-stretch: condensed }
+            s { font: 16px serif; font-variant: normal; font-stretch: 100%; font-variant-caps: inherit }
+            q { font-variant-numeric: tabular-nums; font-variant-ligatures: none; font-feature-settings: "tnum" }
+            </style>
+            <p id=a>x</p>
+            """
+        );
+        Assert.Equal("small-caps", Value(engine, document, "a", "font-variant-caps"));
+        string[] items = [.. engine.Issues.Select(i => $"{i.Severity} {i.Kind} {i.Subject} x{i.Count}")];
+        Assert.Equal(
+            [
+                "NotShown UnsupportedValue font-variant-caps: small-caps x3",
+                "NotShown UnsupportedValue font-stretch: condensed x2",
+            ],
+            items
+        );
     }
 
     [Fact]
@@ -655,6 +780,7 @@ public sealed class CssCascadeEngineTests
         Assert.Throws<ArgumentException>(() => engine.GetComputedStyle(document.GetElementById("a")!, "::first-line"));
         Assert.Throws<ArgumentNullException>(() => engine.Media = null!);
         Assert.Throws<ArgumentOutOfRangeException>(() => new CssMedia { ViewportWidth = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CssMedia { DevicePixelRatio = double.NaN });
         engine.Dispose();
         Assert.Null(document.MutationObserver);
         Assert.Throws<ObjectDisposedException>(() => engine.GetComputedStyle(document.GetElementById("a")!));

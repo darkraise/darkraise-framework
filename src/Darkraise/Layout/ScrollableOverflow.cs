@@ -146,9 +146,15 @@ internal sealed class ScrollableOverflow
             );
         if (content is { } overflow)
             area = area.Union(overflow);
-        box.ScrollWidth = Math.Max(padding.Width, area.Right - padding.X);
-        box.ScrollHeight = Math.Max(padding.Height, area.Bottom - padding.Y);
+        double ratio = box.Style.Lengths.DevicePixelRatio;
+        box.ScrollWidth = Length(padding.Width, area.Right - padding.X, ratio);
+        box.ScrollHeight = Length(padding.Height, area.Bottom - padding.Y, ratio);
     }
+
+    // The scrollable length of a view whose content ends at an edge. Both are sums of floats: less than half of 1/64 device
+    // pixel, the smallest length there is, is no overflow.
+    internal static float Length(float view, float edge, double devicePixelRatio) =>
+        (edge - view) * devicePixelRatio < 1 / 128.0 ? view : edge;
 
     // The in-flow children's margin boxes, or the lines, of a box at (x, y).
     private static LayoutRect? InFlowBounds(LayoutBox box, float x, float y)

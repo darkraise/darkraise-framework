@@ -86,6 +86,23 @@ public sealed class WebElementQueryTests
         }
     }
 
+    // As in Chrome, a page stops on whole device pixels: what is asked for goes to the nearest one.
+    [Theory]
+    [InlineData(1, 100.3f, 100)]
+    [InlineData(1.1, 48, (float)(53 / 1.1))]
+    [InlineData(1.5, 100.3f, 100)]
+    public void ScrollTo_ends_on_a_device_pixel(double deviceScale, float asked, float offset)
+    {
+        (WebPage page, _) = Open(Page);
+        using (page)
+        {
+            page.SetViewport(800, 600, deviceScale);
+            page.Update();
+            page.ScrollTo(null, 0, asked);
+            Assert.Equal(offset, page.Update()!.ScrollY);
+        }
+    }
+
     [Fact]
     public void Title_is_the_first_title_text_with_white_space_collapsed()
     {

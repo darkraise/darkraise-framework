@@ -175,7 +175,7 @@ internal static class MediaFeature
     private static Func<CssMedia, bool?>? Boolean(string name) =>
         name switch
         {
-            "width" or "height" or "device-width" or "device-height" => m => true,
+            "width" or "height" or "device-width" or "device-height" or "resolution" => m => true,
             "color" or "hover" or "any-hover" or "pointer" or "any-pointer" => m => Discrete(name, null, m),
             "monochrome" or "grid" or "inverted-colors" or "forced-colors" => m => false,
             "prefers-reduced-motion" => m => m.PrefersReducedMotion,
@@ -208,18 +208,25 @@ internal static class MediaFeature
                 "height" or "device-height" => m.ViewportHeight,
                 "aspect-ratio" => m.ViewportWidth / m.ViewportHeight,
                 "color" => 8,
-                "resolution" => 1,
+                // As floats: a zoom of 1.1 on a display at 150 % is not 1.65 to the last bit.
+                "resolution" => (float)m.DevicePixelRatio,
                 _ => null,
             };
             double? expected = name switch
             {
                 "aspect-ratio" => Ratio(value),
                 "color" => value is [CssToken { Kind: CssTokenKind.Number } n] ? n.NumericValue : null,
-                "resolution" => Resolution(value),
+                "resolution" => (float?)Resolution(value),
                 _ => Length(value, m),
             };
             if (actual is not { } a || expected is not { } e)
                 return null;
+            // No density is a whole number of dots to the centimetre: two decimals of the ratio count, as in Chrome.
+            if (
+                value is [CssToken { Kind: CssTokenKind.Dimension } unit]
+                && unit.Unit.Equals("dpcm", StringComparison.OrdinalIgnoreCase)
+            )
+                (a, e) = (Math.Floor(a * 100 + 0.5), Math.Floor(e * 100 + 0.5));
             return op switch
             {
                 Op.Equal => a == e,

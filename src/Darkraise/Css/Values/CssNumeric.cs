@@ -15,6 +15,9 @@ internal readonly record struct CssLengthContext(
 {
     // Counts the terms of the long values resolved against this; null counts nothing.
     internal ISelectorMeter? Meter { get; init; }
+
+    // The device pixels a CSS pixel is wide, which lines are painted in whole ones of.
+    internal double DevicePixelRatio { get; init; } = 1;
 }
 
 /// <summary>

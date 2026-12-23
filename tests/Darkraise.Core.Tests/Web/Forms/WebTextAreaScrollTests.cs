@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Layout.Painting;
 using Darkraise.Tests.Web.Bindings;
 using Darkraise.Tests.Web.Page;
@@ -42,6 +43,23 @@ public sealed class WebTextAreaScrollTests
         page.Eval("(t.scrollTop = 45, t.style.marginTop = '10px')");
         Assert.Equal("l2 l3 l4 l5", Painted(page.View));
         Assert.Equal("45", page.Eval("t.scrollTop"));
+    }
+
+    // Chrome 150: six lines of 22.5 pixels in three.
+    [Theory]
+    [InlineData(1.0, 67)]
+    [InlineData(1.25, 68)]
+    [InlineData(1.5, 68)]
+    [InlineData(1.75, 67.42857)]
+    public void The_text_ends_a_whole_number_of_device_pixels_down(double scale, double end)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<textarea id=t rows=3 style='display: block; font: 15px/1.5 sans-serif; padding: 0; border: 0'></textarea>",
+            Script + "t.value = lines(6);"
+        );
+        page.View.SetViewport(1280, 800, scale);
+        page.Eval("t.scrollTop = 1000");
+        Assert.Equal(end, double.Parse(page.Eval("t.scrollTop"), CultureInfo.InvariantCulture), 0.0001);
     }
 
     [Fact]

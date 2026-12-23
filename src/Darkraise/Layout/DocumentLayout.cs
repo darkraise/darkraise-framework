@@ -98,6 +98,9 @@ internal sealed class DocumentLayout
         layout.ScrollHeight = viewportHeight;
         if (root is not null)
         {
+            StyledHeights.Assign(root, viewportHeight, context);
+            foreach (LayoutBox box in layout.TopLayer)
+                StyledHeights.Assign(box, viewportHeight, context);
             BlockLayout.Layout(root, viewportWidth, viewportHeight, context, formattingRoot: true);
             root.X = root.Margin.Left;
             root.Y = root.Margin.Top;
@@ -105,8 +108,9 @@ internal sealed class DocumentLayout
             foreach (LayoutBox box in layout.TopLayer)
                 Positioning.RunTop(box, context);
             LayoutRect area = ScrollableOverflow.Measure(root, viewportWidth, viewportHeight);
-            layout.ScrollWidth = Math.Max(viewportWidth, area.Right);
-            layout.ScrollHeight = Math.Max(viewportHeight, area.Bottom);
+            double ratio = root.Style.Lengths.DevicePixelRatio;
+            layout.ScrollWidth = ScrollableOverflow.Length(viewportWidth, area.Right, ratio);
+            layout.ScrollHeight = ScrollableOverflow.Length(viewportHeight, area.Bottom, ratio);
             layout.Collect();
         }
         if (context.BudgetSpent)
@@ -267,7 +271,7 @@ internal sealed class DocumentLayout
     internal FieldLines LinesOf(LayoutBox area, string text)
     {
         if (!_areaLines.TryGetValue(area, out FieldLines? lines) || !lines.IsOf(text))
-            _areaLines[area] = lines = new FieldLines(Context!, Context!.FontOf(area.Style), text, area.ContentWidth);
+            _areaLines[area] = lines = new FieldLines(Context!, area, text);
         return lines;
     }
 
@@ -296,7 +300,8 @@ internal sealed class DocumentLayout
         if (box.Replaced == ReplacedKind.TextArea)
         {
             FieldLines lines = LinesOf(box, AreaText(box));
-            return (box.ClientWidth, Math.Max(box.ClientHeight, lines.Count * lines.LineHeight + box.Padding.Vertical));
+            float bottom = lines.Count * lines.LineHeight + box.Padding.Vertical;
+            return (box.ClientWidth, ScrollableOverflow.Length(box.ClientHeight, bottom, box.Style.Lengths.DevicePixelRatio));
         }
         if (box.IsScrollContainer)
             return (box.ScrollWidth, box.ScrollHeight);
@@ -321,14 +326,14 @@ internal sealed class DocumentLayout
             return false;
         if (element is null || ReferenceEquals(element, Root.Element))
         {
-            ScrollX = Clamp(x, ScrollWidth - ViewportWidth);
-            ScrollY = Clamp(y, ScrollHeight - ViewportHeight);
+            ScrollX = Clamp(x, ScrollLimit(ScrollWidth, ViewportWidth));
+            ScrollY = Clamp(y, ScrollLimit(ScrollHeight, ViewportHeight));
         }
         else if (_scrollers.TryGetValue(element, out LayoutBox? box))
         {
             (float width, float height) = ScrollSizeOf(box);
-            box.ScrollX = Clamp(x, width - box.ClientWidth);
-            box.ScrollY = Clamp(y, height - box.ClientHeight);
+            box.ScrollX = Clamp(x, ScrollLimit(width, box.ClientWidth));
+            box.ScrollY = Clamp(y, ScrollLimit(height, box.ClientHeight));
             // No box stands in a text area's text.
             if (box.Replaced == ReplacedKind.TextArea)
                 return true;
@@ -339,7 +344,21 @@ internal sealed class DocumentLayout
         return true;
     }
 
-    private static float Clamp(float value, float max) => Math.Max(0, Math.Min(value, Math.Max(0, max)));
+    // How far a view can be scrolled over an area: as in Chrome, what is between their lengths in whole device pixels.
+    internal float ScrollLimit(float area, float view)
+    {
+        double ratio = Root!.Style.Lengths.DevicePixelRatio;
+        return (float)(Math.Max(0, Whole(area * ratio) - Whole(view * ratio)) / ratio);
+    }
+
+    // As in Chrome, an offset is a whole number of device pixels: between two, boxes and text would round apart.
+    private float Clamp(float value, float limit)
+    {
+        double ratio = Root!.Style.Lengths.DevicePixelRatio;
+        return Math.Clamp((float)(Whole(value * ratio) / ratio), 0, limit);
+    }
+
+    private static double Whole(double pixels) => Math.Floor(pixels + 0.5);
 
     private void Add(HtmlElement? element, LayoutRect rect)
     {

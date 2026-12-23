@@ -58,7 +58,8 @@ double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1
   `transition*`, `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect; a
   value holding `var()` or `env()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
   (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
-  other prefixed name is unknown.
+  other prefixed name is unknown. Text looks the same whatever `font-variant-caps`, `font-stretch`, `font-variant-numeric`,
+  `font-variant-ligatures` and `font-feature-settings` say; of these only small capitals and widths are reported.
 - `all` takes the CSS-wide keywords and sets every property of the subset; custom properties keep their values.
 - Units: px, pt, pc, in, cm, mm, Q, em, rem, ex, ch, %, vw, vh, vmin, vmax (the dynamic, small and large viewport
   units as these), fr, deg, rad, grad, turn, s, ms. `calc()`, `min()`, `max()` and `clamp()` fold what they can (a
@@ -93,7 +94,8 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
   combinators, `&`, `:is() :where() :not() :has()`, `:nth-child() :nth-last-child()` (with `of`),
   `:nth-of-type() :nth-last-of-type()`, the child and type positions, `:root :scope :empty :defined`, `:link
   :any-link :visited` (never matches), `:target`, `:hover :active :focus :focus-visible :focus-within`, `:checked
-  :disabled :enabled`, `:modal` (a dialog the page runtime shows as modal); pseudo-elements `::before ::after ::marker ::placeholder ::selection ::backdrop`, the legacy
+  :disabled :enabled`, `:indeterminate` (a progress bar without a value and a checkbox a script put in that state; not
+  a radio group with nothing chosen), `:modal` (a dialog the page runtime shows as modal); pseudo-elements `::before ::after ::marker ::placeholder ::selection ::backdrop`, the legacy
   `:before` and `:after`. `::first-line`, `::first-letter` and `::-webkit-` names keep a rule valid and never match,
   as in Chrome; any other unknown name makes the selector invalid.
 - Chrome 150 gives the same verdict and the same matches for every case of
@@ -141,7 +143,7 @@ string size = style.GetPropertyValue("font-size");
   property that is one `var()` shares the value it names and adds nothing. An invalid value falls back to the
   property's inherited or initial value, as in Chrome. `env()` is substituted with it: the `safe-area-inset-*`
   variables are `0px`, and any other name takes its fallback.
-- `@media` reads `CssMedia` (width, height, aspect ratio, orientation, `prefers-color-scheme`,
+- `@media` reads `CssMedia` (width, height, aspect ratio, orientation, `resolution`, `prefers-color-scheme`,
   `prefers-reduced-motion`, `hover`, `pointer`; plain, `min-`/`max-` and range forms); `@supports` answers from what
   the value grammar reads, and `selector()` from the selector parser. `link` elements and `@import` are loaded only by
   the page runtime; here they are reported. A restyle follows at most 256 `@import` rules, 16 deep, and the rest are
@@ -151,7 +153,8 @@ string size = style.GetPropertyValue("font-size");
   other shows the base style (D3). `!important` in a keyframe is ignored.
 - Computed values: font sizes with Chrome's keyword tables (13 px medium for `font-family: monospace` alone), weights
   with `bolder` and `lighter`, relative lengths in px, colours resolved (a value with `currentColor` keeps it, so an
-  inherited shadow takes the child's colour), border widths snapped to whole pixels, flex and grid items and positioned
+  inherited shadow takes the child's colour), border and outline widths rounded down to whole device pixels of
+  `CssMedia.DevicePixelRatio` (`1px` is `0.8px` at 1.25), flex and grid items and positioned
   boxes blockified. `ex` and `ch` are half an em until layout supplies the font's measures. Chrome 150 gives the same
   values for the 116 elements of `tests/Darkraise.Core.Tests/Css/Cascade/CssCascadeChromeCases.cs`.
 - The parsed declarations of `style` attributes are kept by their text, up to 4,096 texts and about 16 MiB, then dropped

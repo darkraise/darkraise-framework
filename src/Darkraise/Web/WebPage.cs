@@ -64,6 +64,7 @@ public sealed partial class WebPage : IDisposable
         _ownerThread = Environment.CurrentManagedThreadId;
         _viewWidth = options.Media.ViewportWidth;
         _viewHeight = options.Media.ViewportHeight;
+        _deviceScale = options.Media.DevicePixelRatio;
         _colorScheme = options.Media.ColorScheme;
         _selectionColor = options.SelectionColor;
     }

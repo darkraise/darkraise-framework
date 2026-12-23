@@ -53,6 +53,9 @@ public sealed class ComputedStyle
         return false;
     }
 
+    // A form control the user agent draws, whose border and background no rule of the page sets.
+    internal bool KeepsControlFrame { get; init; }
+
     // The table of custom properties this style made rather than took from its parent, as VarResolver measures it.
     internal long CustomBytes { get; init; }
 

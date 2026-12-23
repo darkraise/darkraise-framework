@@ -271,6 +271,23 @@ public sealed class EventDispatchTests
     }
 
     [Fact]
+    public void A_media_list_hears_of_the_displays_scale()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "",
+            """
+            var log = [];
+            matchMedia('(min-resolution: 1.5dppx)').onchange = e => log.push(e.matches + ' ' + devicePixelRatio);
+            """
+        );
+        page.View.SetViewport(800, 600, deviceScale: 2);
+        page.View.Update();
+        page.View.SetViewport(800, 600, deviceScale: 1.25);
+        page.View.Update();
+        Assert.Equal("true 2,false 1.25", page.Eval("log"));
+    }
+
+    [Fact]
     public void Details_and_the_hash_tell_of_their_changes_later()
     {
         using Scripted.Page page = Scripted.Open(

@@ -21,8 +21,9 @@ public sealed class WebPageOptions
     public IResourceLoader ResourceLoader { get; init; } = LocalResourceLoader.Instance;
 
     /// <summary>
-    /// Gets the environment: the viewport in CSS pixels, the colour scheme, reduced motion and whether the pointer can
-    /// hover. Defaults to <see cref="CssMedia.Default"/>.
+    /// Gets the environment: the viewport in CSS pixels and its device scale, both until <see cref="WebPage.SetViewport"/>
+    /// gives others, the colour scheme, reduced motion and whether the pointer can hover. Defaults to
+    /// <see cref="CssMedia.Default"/>.
     /// </summary>
     public CssMedia Media { get; init; } = CssMedia.Default;
 

@@ -1,4 +1,5 @@
 using Darkraise.Css;
+using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Tests.Web.Bindings;
 using Darkraise.Tests.Web.Page;
@@ -54,6 +55,27 @@ public sealed class WebViewportTests
             // The document point under (0, 100) is 1,100; at twice the zoom the same host point is 50 CSS pixels down.
             page.SetZoom(2, 0, 100);
             Assert.Equal(1050, Assert.IsType<DisplayList>(page.Update()).ScrollY);
+        }
+    }
+
+    // Chrome 150: the box is 21.6 px high at 1.25 and 21 1/3 px at 1.5, the zoom counting as the display's scale does.
+    [Theory]
+    [InlineData(1.0, 1.0, 22)]
+    [InlineData(1.25, 1.0, 21.6f)]
+    [InlineData(1.0, 1.5, 21.333333f)]
+    [InlineData(1.25, 1.2, 21.333333f)]
+    public void A_border_is_whole_pixels_of_the_zoomed_display(double deviceScale, double zoom, float height)
+    {
+        (WebPage page, _) = Open("<style>#b { height: 20px; border: 1px solid }</style><div id=b></div>" + Tall);
+        using (page)
+        {
+            page.ScrollBy(0, 1000);
+            page.Update();
+            page.SetViewport(800, 600, deviceScale);
+            page.Zoom = zoom;
+            page.Update();
+            Assert.Equal(height, Box(page, "#b").Height, 0.001f);
+            Assert.Equal(1000, page.Frame!.ScrollY, 0.01f);
         }
     }
 
@@ -133,6 +155,22 @@ public sealed class WebViewportTests
     }
 
     [Fact]
+    public void A_switch_to_less_motion_restyles_a_page_that_queries_it()
+    {
+        (WebPage page, _) = Open(Tall + "<style>@media (prefers-reduced-motion: reduce) { #x { height: 44px } }</style>");
+        using (page)
+        {
+            Assert.False(page.PrefersReducedMotion);
+            page.PrefersReducedMotion = true;
+            Assert.NotNull(page.Update());
+            Assert.Equal(44, Box(page, "#x").Height);
+            page.PrefersReducedMotion = false;
+            page.Update();
+            Assert.Equal(10, Box(page, "#x").Height);
+        }
+    }
+
+    [Fact]
     public void Images_are_wanted_at_their_drawn_size_in_device_pixels()
     {
         (WebPage page, _) = Open("<img src='a.png' width=200 height=100>");
@@ -145,6 +183,12 @@ public sealed class WebViewportTests
             page.Update();
             item = page.Frame!.Items.OfType<ImageItem>().Single();
             Assert.Equal((600, 300), page.Images!.DrawnSize(item));
+            // 200 * 1.1 is a little more than 220.
+            page.Zoom = 1;
+            page.SetViewport(800, 600, deviceScale: 1.1);
+            page.Update();
+            item = page.Frame!.Items.OfType<ImageItem>().Single();
+            Assert.Equal((220, 110), page.Images!.DrawnSize(item));
         }
     }
 
@@ -194,6 +238,103 @@ public sealed class WebViewportTests
             page.Zoom = 1.5;
             frame = Assert.IsType<DisplayList>(page.Update());
             Assert.Equal(50, frame.Items.OfType<PushScrollItem>().First(item => item.Element?.Id == "s").ScrollY);
+        }
+    }
+
+    // Chrome 150: seventeen lines of 22.5 pixels in 300 end at 83 at a scale of 1, and where nothing is left to scroll, a hair
+    // of rounding included, the page takes the wheel and the keys.
+    [Theory]
+    [InlineData("max-height: 300px; font: 15px/1.5 monospace", 17, 1.0, 83)]
+    [InlineData("max-height: 300px; font: 15px/1.5 monospace", 17, 1.25, 82.4f)]
+    [InlineData("max-height: 300px; font: 15px/1.5 monospace", 17, 1.5, 82.66667f)]
+    [InlineData("max-height: 300px; font: 15px/1.5 monospace", 17, 1.75, 82.28571f)]
+    [InlineData("padding: 16px; font: 14px/1.6 monospace", 11, 1.0, 0)]
+    [InlineData("padding: 16px; font: 14px/1.6 monospace", 11, 1.25, 0)]
+    [InlineData("padding: 16px; font: 14px/1.6 monospace", 11, 1.5, 0)]
+    [InlineData("padding: 16px; font: 13px/1.45 monospace", 7, 1.75, 0)]
+    [InlineData("padding: 16px; font: 14px/1.4 monospace", 7, 1.25, 0)]
+    public void A_scroller_at_its_end_leaves_the_wheel_and_the_keys_to_the_page(string style, int lines, double scale, float end)
+    {
+        string text = string.Join('\n', Enumerable.Repeat("code", lines));
+        (WebPage page, _) = Open(
+            $"<style>body {{ margin: 0 }} pre {{ margin: 0; overflow: auto; {style} }}</style>"
+                + $"<pre id=s tabindex=0>{text}</pre><div style='height: 5000px'></div>"
+        );
+        using (page)
+        {
+            page.SetViewport(1280, 800, scale);
+            page.Update();
+            (float X, float Y) inside = Centre(page, "#s");
+            page.ScrollTo("#s", 0, 1000);
+            page.Update();
+            LayoutBox scroller = page.Layout!.ScrollerOf(Element(page, "#s"))!;
+            Assert.Equal(end, scroller.ScrollY, 0.001f);
+            Assert.Equal(end > 0, scroller.ScrollHeight > scroller.ClientHeight);
+            Assert.True(Wheel(page, inside, 48));
+            page.Update();
+            Assert.Equal(48, page.Frame!.ScrollY, 0.5f);
+
+            page.ScrollBy(0, -1000);
+            page.Update();
+            Click(page, "#s");
+            Assert.True(Key(page, "PageDown"));
+            page.Update();
+            Assert.Equal(end, page.Layout!.ScrollerOf(Element(page, "#s"))!.ScrollY, 0.001f);
+            Assert.True(page.Frame!.ScrollY > 600);
+        }
+    }
+
+    // Chrome 150: twenty steps of 0.4 pixels, as a touchpad moved slowly sends them, scroll 8 at any scale.
+    [Theory]
+    [InlineData(1.0, "#s")]
+    [InlineData(1.25, "#s")]
+    [InlineData(1.5, "#s")]
+    [InlineData(1.0, "#below")]
+    [InlineData(1.5, "#below")]
+    [InlineData(0.25, "#below")]
+    public void Wheel_steps_of_less_than_a_device_pixel_add_up(double scale, string over)
+    {
+        (WebPage page, _) = Open(
+            "<style>body { margin: 0 } #s { height: 100px; overflow: auto }</style>"
+                + "<div id=s><div style='height: 500px'></div></div><div id=below style='height: 5000px'></div>"
+        );
+        using (page)
+        {
+            page.SetViewport(1280, 800, scale);
+            page.Update();
+            (float X, float Y) at = over == "#s" ? Centre(page, "#s") : (50, 300);
+            for (int i = 0; i < 20; i++)
+                Assert.True(Wheel(page, at, 0.4f));
+            page.Update();
+            float scrolled = over == "#s" ? page.Layout!.ScrollerOf(Element(page, "#s"))!.ScrollY : page.Frame!.ScrollY;
+            Assert.Equal(8, scrolled, 0.001f);
+
+            for (int i = 0; i < 20; i++)
+                Wheel(page, at, -0.4f);
+            page.Update();
+            Assert.Equal(0, over == "#s" ? page.Layout!.ScrollerOf(Element(page, "#s"))!.ScrollY : page.Frame!.ScrollY);
+        }
+    }
+
+    // Chrome 150, in device pixels: 0.5 reads 1, 1.5 reads 2 and 10.5 reads 11.
+    [Theory]
+    [InlineData(1.0, 0.5f, 1f)]
+    [InlineData(1.0, 1.5f, 2f)]
+    [InlineData(1.0, 2.5f, 3f)]
+    [InlineData(1.0, 10.5f, 11f)]
+    [InlineData(1.0, 10.49f, 10f)]
+    [InlineData(1.25, 0.5f, 0.8f)]
+    [InlineData(2.0, 0.25f, 0.5f)]
+    [InlineData(2.0, 1.25f, 1.5f)]
+    public void An_offset_between_two_device_pixels_goes_to_the_next(double scale, float to, float expected)
+    {
+        (WebPage page, _) = Open(Tall);
+        using (page)
+        {
+            page.SetViewport(1280, 800, scale);
+            page.Update();
+            page.ScrollTo(null, 0, to);
+            Assert.Equal(expected, Assert.IsType<DisplayList>(page.Update()).ScrollY);
         }
     }
 
@@ -250,7 +391,7 @@ public sealed class WebViewportTests
         {
             float top = Box(page, "#t").Y;
             Click(page, "#go");
-            Assert.Equal(top - 30, Assert.IsType<DisplayList>(page.Update()).ScrollY);
+            Assert.Equal(MathF.Floor(top - 30 + 0.5f), Assert.IsType<DisplayList>(page.Update()).ScrollY);
             Assert.Equal("rgb(255, 0, 0)", Computed(page, "#t", "color"));
         }
     }

@@ -24,7 +24,7 @@ public sealed class StyleEngine : IDisposable
     private static readonly CssProperty AnimationDirection = CssProperties.Find("animation-direction")!;
     private static readonly CssProperty AnimationFillMode = CssProperties.Find("animation-fill-mode")!;
 
-    // Attributes that pseudo-classes, presentational hints and the sheets read, whatever the selectors name.
+    // Attributes that pseudo-classes, presentational hints, the sheets and text-transform read, whatever the selectors name.
     private static readonly HashSet<string> StateAttributes = new(StringComparer.OrdinalIgnoreCase)
     {
         "id",
@@ -44,6 +44,7 @@ public sealed class StyleEngine : IDisposable
         "multiple",
         "size",
         "label",
+        "lang",
         "fill",
         "stroke",
         "stroke-width",
@@ -602,6 +603,8 @@ public sealed class StyleEngine : IDisposable
     {
         if (important ? !block.HasImportant : !block.HasNormal)
             return;
+        // The user agent's normal rules come first and its sheet has no important ones.
+        bool isAuthor = cascaded.UserAgent is not null;
         foreach (CascadeDeclaration declaration in block.Items)
         {
             if (declaration.Important != important)
@@ -614,11 +617,16 @@ public sealed class StyleEngine : IDisposable
                     break;
                 case CssDeclarationStatus.Valid:
                     foreach (CssPropertyValue value in parsed.Values)
-                        cascaded.Slots[value.Property.Id] = new CascadeSlot { Value = value.Value, IsAttribute = isAttribute };
+                        cascaded.Slots[value.Property.Id] = new CascadeSlot
+                        {
+                            Value = value.Value,
+                            IsAttribute = isAttribute,
+                            IsAuthor = isAuthor,
+                        };
                     break;
                 case CssDeclarationStatus.NeedsSubstitution:
                     foreach (CssProperty longhand in parsed.Property!.Longhands)
-                        cascaded.Slots[longhand.Id] = new CascadeSlot { Pending = declaration };
+                        cascaded.Slots[longhand.Id] = new CascadeSlot { Pending = declaration, IsAuthor = isAuthor };
                     break;
             }
         }
