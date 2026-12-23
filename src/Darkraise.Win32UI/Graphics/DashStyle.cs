@@ -1,6 +1,6 @@
 ﻿namespace Darkraise.Win32UI.Graphics;
 
-/// <summary>Dash pattern (lengths in DIPs) plus an animation offset. FX-05 (marching-ants selection).</summary>
+/// <summary>Dash pattern plus an animation offset, all in widths of the line. FX-05 (marching-ants selection).</summary>
 public readonly struct DashStyle : IEquatable<DashStyle>
 {
     /// <summary>Value equality over the pattern and offset, so a resolved dash can be compared to <see cref="Solid"/>.</summary>

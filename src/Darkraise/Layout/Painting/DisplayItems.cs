@@ -132,7 +132,10 @@ public sealed class BoxShadowItem : DisplayItem
     /// <summary>The vertical offset.</summary>
     public float OffsetY { get; }
 
-    /// <summary>The blur radius: the shadow's edge fades over twice this distance, centred on the sharp edge.</summary>
+    /// <summary>
+    /// The blur radius: the shadow's edge fades over twice this distance, centred on the sharp edge; past 256 device pixels
+    /// it is drawn as 256.
+    /// </summary>
     public float Blur { get; }
 
     /// <summary>The spread distance; negative shrinks the shadow.</summary>
@@ -143,6 +146,12 @@ public sealed class BoxShadowItem : DisplayItem
 
     /// <summary>Whether the shadow is inset.</summary>
     public bool IsInset { get; }
+
+    /// <summary>
+    /// Whether the box has an opaque background colour. An outer shadow then reaches one device pixel under the box, so that
+    /// nothing shows between the two along a round corner.
+    /// </summary>
+    public bool IsBoxOpaque { get; init; }
 }
 
 /// <summary>
@@ -161,7 +170,11 @@ public sealed class GradientItem : DisplayItem
     /// <summary>The area's corner radii.</summary>
     public BoxRadii Radii { get; }
 
-    /// <summary>One image of the gradient; the gradient's own coordinates start at its top left.</summary>
+    /// <summary>
+    /// One image of the gradient; the gradient's own coordinates start at its top left. Its size comes from the device pixels
+    /// the box covers at the page's <c>devicePixelRatio</c>, so an image that fills the box ends with it. A host draws each
+    /// image between the device pixels nearest to its edges.
+    /// </summary>
     public DisplayRect Tile { get; }
 
     /// <summary>The gradient.</summary>
@@ -209,7 +222,8 @@ public sealed class ImageItem : DisplayItem
     public string Source { get; }
 
     /// <summary>
-    /// Where the whole image is drawn, after <c>object-fit</c> and <c>object-position</c>; a background's first image.
+    /// Where the whole image is drawn, after <c>object-fit</c> and <c>object-position</c>; a background's first image, whose
+    /// size is measured as that of <see cref="GradientItem.Tile"/>.
     /// </summary>
     public DisplayRect Destination { get; }
 
@@ -315,8 +329,9 @@ public sealed class TextRunItem : DisplayItem
     /// <summary>The run's shadows, in the order <c>text-shadow</c> lists them (the first is on top).</summary>
     public IReadOnlyList<TextShadow> Shadows { get; init; } = [];
 
-    // The DOM text node the run shows and each unit's offset in its data, for selection; null for generated text, a
-    // field's value and a hyphen. LineTop and LineBottom bound the run's line fragment.
+    // The DOM text node the run shows and each unit's offset in its data, for selection; null for generated text and a
+    // hyphen. A field's text has no node, and offsets, into its value, only where text-transform moved its characters.
+    // LineTop and LineBottom bound the run's line fragment.
     internal HtmlTextNode? Node { get; init; }
 
     internal int[]? Offsets { get; init; }
@@ -324,6 +339,16 @@ public sealed class TextRunItem : DisplayItem
     internal float LineTop { get; init; }
 
     internal float LineBottom { get; init; }
+
+    internal TextRunItem WithColor(DisplayColor color) =>
+        new(Element, Text, Font, X, Baseline, _advances, color)
+        {
+            Shadows = Shadows,
+            Node = Node,
+            Offsets = Offsets,
+            LineTop = LineTop,
+            LineBottom = LineBottom,
+        };
 
     /// <summary>The run's width: the sum of its advances.</summary>
     public float Width
@@ -338,7 +363,10 @@ public sealed class TextRunItem : DisplayItem
     }
 }
 
-/// <summary>A text decoration line (underline, overline or line-through) filling <see cref="Bounds"/> in its style.</summary>
+/// <summary>
+/// A text decoration line (underline, overline or line-through) filling <see cref="Bounds"/> in its style. Its shadows,
+/// those of its text, are drawn first, the last one lowest.
+/// </summary>
 public sealed class DecorationItem : DisplayItem
 {
     internal DecorationItem(HtmlElement? element, DisplayRect bounds, DecorationLineStyle style, DisplayColor color)
@@ -352,6 +380,9 @@ public sealed class DecorationItem : DisplayItem
 
     /// <summary>The colour.</summary>
     public DisplayColor Color { get; }
+
+    /// <summary>The line's shadows, in the order <c>text-shadow</c> lists them (the first is on top).</summary>
+    public IReadOnlyList<TextShadow> Shadows { get; init; } = [];
 }
 
 /// <summary>The shape of a list marker the renderer draws rather than a character.</summary>
@@ -452,6 +483,9 @@ public sealed class FormFieldItem : DisplayItem
 
     /// <summary>Whether a checkbox or radio button is checked.</summary>
     public bool IsChecked { get; init; }
+
+    /// <summary>Whether a checkbox shows a dash in place of its check mark, whatever <see cref="IsChecked"/> says.</summary>
+    public bool IsIndeterminate { get; init; }
 
     /// <summary>Whether the control is disabled.</summary>
     public bool IsDisabled { get; init; }

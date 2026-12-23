@@ -8,8 +8,9 @@ public sealed record GradientRaster(int Width, int Height, byte[] Pixels);
 
 /// <summary>
 /// Rasterizes gradients in core, so every host draws the same pixels: a linear gradient as a one-pixel strip along its
-/// line, which the host stretches across the image; a radial or conic one at the size it is drawn at, but at most
-/// <see cref="MaxPixels"/> pixels, beyond which it is rasterized smaller and the host scales it up.
+/// line, which the host stretches across the image; a radial or conic one, or a linear one whose image a host needs whole,
+/// at the size it is drawn at, but at most <see cref="MaxPixels"/> pixels, beyond which it is rasterized smaller and the
+/// host scales it up.
 /// </summary>
 public static class GradientRasterizer
 {

@@ -50,10 +50,38 @@ public sealed class BackgroundImageTests
         ImageItem spaced = Layer("url(a.png) space");
         Assert.Equal((20f, 0f), (spaced.SpacingX, spaced.SpacingY));
 
-        // Two and a half images become three (CSS rounds a half up), and the auto height keeps their ratio.
+        // Two and a half images become three (CSS rounds a half up), and the auto height keeps their ratio. Both sides are cut
+        // to 1/64 px, as Chrome's are.
         ImageItem round = Layer("url(a.png) round no-repeat");
-        Assert.Equal(100f / 3, round.Destination.Width, 0.001f);
-        Assert.Equal(50f / 3, round.Destination.Height, 0.001f);
+        Assert.Equal((33.328125f, 16.65625f), (round.Destination.Width, round.Destination.Height));
+    }
+
+    // Where Chrome 150 draws a picture of 30 by 20 in a box 25 px wide and 33 px high at 3 px from the top: its start and height
+    // in device pixels. One smaller than the box takes its percentage of the exact height.
+    [Theory]
+    [InlineData(1.5, "0 0 / 100% 100%", 5, 49)]
+    [InlineData(1.5, "0 50% / 60% 60% no-repeat", 14.40625f, 29.6875f)]
+    [InlineData(1, "0 0 / contain", 3, 17)]
+    [InlineData(1.25, "0 0 / contain", 4, 21)]
+    [InlineData(1.5, "0 0 / contain", 5, 25)]
+    [InlineData(1.5, "center / cover", 5, 49)]
+    public void A_picture_is_measured_on_the_device_pixels_its_box_covers(
+        double devicePixelRatio,
+        string place,
+        float start,
+        float height
+    )
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='margin:0;padding-top:3px'>"
+                + $"<div id=g style='width:25px;height:33px;background:url(a.png) {place}'></div>",
+            background: new ImageSize(30, 20),
+            devicePixelRatio: devicePixelRatio
+        );
+
+        DisplayRect image = Paint.Single<ImageItem>(list, "g").Destination;
+        Assert.Equal(start, image.Y * (float)devicePixelRatio, 0.001f);
+        Assert.Equal(height, image.Height * (float)devicePixelRatio, 0.001f);
     }
 
     [Fact]

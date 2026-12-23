@@ -1,4 +1,5 @@
 ﻿using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
 
 namespace Darkraise.Win32UI.Tests;
 
@@ -23,13 +24,16 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
         float Baseline,
         Color Color,
         int Sequence,
-        bool Outlined = false
+        bool Outlined = false,
+        float? Deviation = null
     );
 
     /// <summary>Every <see cref="IShapedTextContext.Shape"/> call, in call order.</summary>
     public List<RecordedShape> Shapes { get; } = [];
 
-    /// <summary>Every <see cref="IShapedTextContext.Draw"/> and <see cref="IShapedTextContext.DrawOutlined"/> call, its origin through the current transform.</summary>
+    /// <summary>Every <see cref="IShapedTextContext.Draw"/>, <see cref="IShapedTextContext.DrawOutlined"/> and
+    /// <see cref="IShapedTextContext.DrawShadow"/> call, its origin through the current transform. Only a shadow has a
+    /// deviation, untransformed.</summary>
     public List<RecordedGlyphs> ShapedDraws { get; } = [];
 
     // Process-wide, because a painter may draw a run shaped on one recorder into another.
@@ -41,10 +45,27 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
         float advance = 0;
         foreach (TextCluster cluster in clusters)
             advance += cluster.Advance;
-        var shaped = new ShapedText([], [], emSize * 0.8f, emSize * 0.2f, advance);
+        // Stands for the run an emoji font would shape.
+        GlyphRunData[] runs = text.Any(char.IsSurrogate) ? [ColorRun(emSize)] : [];
+        var shaped = new ShapedText(runs, [], emSize * 0.8f, emSize * 0.2f, advance);
         ShapedTexts.AddOrUpdate(shaped, text);
         return shaped;
     }
+
+    private static GlyphRunData ColorRun(float emSize) =>
+        new()
+        {
+            HasColorGlyphs = true,
+            EmSize = emSize,
+            X = 0,
+            Y = 0,
+            BidiLevel = 0,
+            TextStart = 0,
+            Indices = [],
+            ClusterMap = [],
+            Advances = [],
+            Offsets = [],
+        };
 
     public void Draw(ShapedText text, float x, float baseline, Color foreground)
     {
@@ -62,8 +83,20 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
         ShapedDraws.Add(new RecordedGlyphs(shapedText!, tx, ty, foreground, NextSequence(), Outlined: true));
     }
 
+    public void DrawShadow(ShapedText text, float x, float baseline, Color color, float deviation)
+    {
+        ObjectDisposedException.ThrowIf(text.IsDisposed, text);
+        var (tx, ty) = TransformPoint(x, baseline);
+        ShapedTexts.TryGetValue(text, out string? shapedText);
+        ShapedDraws.Add(new RecordedGlyphs(shapedText!, tx, ty, color, NextSequence(), Outlined: true, deviation));
+    }
+
     /// <summary>Path clips, each recorded as its transformed bounding box; they take part in <see cref="ClipDepth"/>.</summary>
     public List<RecordedRect> PathClips { get; } = [];
+
+    /// <summary>The untransformed vertices of each path clip, parallel to <see cref="PathClips"/>; an arc contributes the
+    /// corners of its ellipse's bounding box, as in <see cref="PathPoints"/>.</summary>
+    public List<IReadOnlyList<(float X, float Y)>> ClipPathPoints { get; } = [];
 
     internal readonly record struct RecordedRect(
         string Op,
@@ -178,6 +211,10 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
     /// matched by a ResetClip — tests use this to catch an unbalanced clip bracket.</summary>
     public int ClipDepth => _clipStack.Count;
     public List<float> OpacityPushes { get; } = [];
+
+    /// <summary>Paint-order sequence number recorded for each <see cref="PopOpacity"/> call, to tell what is drawn inside an
+    /// opacity layer from what follows it.</summary>
+    public List<int> OpacityPopSequences { get; } = [];
     public List<int> PathPointCounts { get; } = [];
 
     /// <summary>
@@ -191,6 +228,19 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
     /// <summary>Every string passed to MeasureText, in call order.</summary>
     public List<string> MeasuredTexts { get; } = [];
     public List<DashStyle> Dashes { get; } = [];
+
+    // Direct2D documents nothing for such a length, so the test that draws one fails there and then.
+    private void RecordDash(in DashStyle dash)
+    {
+        foreach (float length in dash.Pattern)
+            if (!float.IsFinite(length) || length < 0)
+                throw new ArgumentOutOfRangeException(
+                    nameof(dash),
+                    FormattableString.Invariant($"A dash or gap of {length} line widths is not finite or is negative.")
+                );
+        Dashes.Add(dash);
+    }
+
     public List<RecordedShadow> Shadows { get; } = [];
     public List<RecordedImage> Images { get; } = [];
     public List<RecordedGradient> Gradients { get; } = [];
@@ -367,7 +417,7 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
 
     public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness, in DashStyle dash)
     {
-        Dashes.Add(dash);
+        RecordDash(dash);
         Record("DrawRectangle", x, y, w, h, color, thickness);
     }
 
@@ -379,7 +429,7 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
 
     public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness, in DashStyle dash)
     {
-        Dashes.Add(dash);
+        RecordDash(dash);
         DrawLine(x1, y1, x2, y2, color, thickness);
     }
 
@@ -455,7 +505,7 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
 
     public void StrokePath(IPathBuilder path, Color color, float thickness, in DashStyle dash, int lineCap = 0, int lineJoin = 0)
     {
-        Dashes.Add(dash);
+        RecordDash(dash);
         RecordPath("StrokePath", path, color, thickness);
     }
 
@@ -584,6 +634,7 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
             maxY = MathF.Max(maxY, ty);
         }
         PathClips.Add(new RecordedRect("SetClipPath", minX, minY, maxX - minX, maxY - minY, default, Sequence: NextSequence()));
+        ClipPathPoints.Add(rp.Points.ToArray());
         PushClip(minX, minY, maxX - minX, maxY - minY);
     }
 
@@ -611,7 +662,7 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
 
     public void PushOpacity(float opacity) => OpacityPushes.Add(opacity);
 
-    public void PopOpacity() { }
+    public void PopOpacity() => OpacityPopSequences.Add(NextSequence());
 
     public void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow)
     {
@@ -684,6 +735,15 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
                 ActiveClip: ActiveClip
             )
         );
+    }
+
+    /// <summary>Every <see cref="IDrawingContext.RefreshImageData"/> call that covers a whole array, by the array.</summary>
+    public List<byte[]> WholeImageRefreshes { get; } = [];
+
+    public void RefreshImageData(byte[] bgraPremultiplied, int width, int height, int x, int y, int regionWidth, int regionHeight)
+    {
+        if ((x, y, regionWidth, regionHeight) == (0, 0, width, height))
+            WholeImageRefreshes.Add(bgraPremultiplied);
     }
 
     public void DrawRetainedBitmap(

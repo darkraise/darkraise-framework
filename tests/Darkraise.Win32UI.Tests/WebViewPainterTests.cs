@@ -7,6 +7,7 @@ using Darkraise.Text.Fonts;
 using Darkraise.Web;
 using Darkraise.Win32UI.Controls.Web;
 using Darkraise.Win32UI.Graphics;
+using static Darkraise.Win32UI.Tests.WebViewPainting;
 using Color = Darkraise.Win32UI.Graphics.Color;
 using CornerRadius = Darkraise.Layout.Painting.CornerRadius;
 
@@ -14,95 +15,21 @@ namespace Darkraise.Win32UI.Tests;
 
 public sealed class WebViewPainterTests
 {
-    private const string Sheet = "<style>* { font-family: WebBox; } body { margin: 0; }</style>";
-
-    private const string RedPixels =
-        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGP4z8DwH4QZYAwAR8oH+WdZbrcAAAAASUVORK5CYII=";
-
-    private static readonly Color Blue = new(0, 0, 255);
-    private static readonly Color Red = new(255, 0, 0);
-    private static readonly Color ChromeAccent = new(0, 117, 255);
-
-    private static readonly Lazy<FontFace> BoxFont = new(() =>
-        FontFile.Load(File.ReadAllBytes(VerificationAssets.Path("webview/WebBox.ttf"))).Faces[0]
-    );
-
-    // A page loaded through a manual host and painted once, with the measurer the painter draws through.
-    private sealed class Page : IDisposable
+    private static RecordingDrawingContext PaintAt(double deviceScale, string html)
     {
-        internal Page(string html, float width = 400, float height = 300)
-        {
-            Measurer = WebTextMeasurers.Wrap(new FontFileTextMeasurer(BoxFont.Value));
-            Web = WebPage.Create(
-                new WebPageOptions
-                {
-                    TextMeasurer = Measurer,
-                    Media = new CssMedia { ViewportWidth = width, ViewportHeight = height },
-                },
-                Host
-            );
-            Task<WebLoadResult> load = Web.LoadHtml(Sheet + html, AppContext.BaseDirectory);
-            Host.RunUntilIdle();
-            Assert.True(load.IsCompletedSuccessfully);
-            Assert.NotNull(Web.Update());
-            Painter = new DisplayListPainter(Measurer);
-        }
-
-        internal ManualWebHost Host { get; } = new();
-
-        internal WebPage Web { get; }
-
-        internal IWebTextMeasurer Measurer { get; }
-
-        internal DisplayListPainter Painter { get; }
-
-        internal DisplayList List => Web.Frame!;
-
-        // Runs background work (decodes) and paints the next frame of the page.
-        internal void Settle()
-        {
-            Host.RunUntilIdle();
-            Web.Update();
-        }
-
-        internal RecordingDrawingContext Paint(WebPaintOptions? options = null)
-        {
-            var context = new RecordingDrawingContext();
-            Painter.Paint(context, List, Web.Images, options ?? new WebPaintOptions());
-            return context;
-        }
-
-        internal T Item<T>(string id)
-            where T : DisplayItem => List.Items.OfType<T>().First(item => item.Element?.Id == id);
-
-        public void Dispose()
-        {
-            Painter.Dispose();
-            Web.Dispose();
-        }
+        using var page = new Page(html);
+        page.Web.SetViewport(400, 300, deviceScale: deviceScale);
+        page.Web.Update();
+        return page.Paint(new WebPaintOptions { DeviceScale = (float)deviceScale });
     }
 
-    private static IWebTextMeasurer Measurer() => WebTextMeasurers.Wrap(new FontFileTextMeasurer(BoxFont.Value));
-
-    // Paints items built by hand, for cases a page does not reach easily.
-    private static RecordingDrawingContext PaintItems(WebPaintOptions? options, params DisplayItem[] items)
+    // Compares places and lengths, one after the other, in device pixels.
+    private static void NearSpans(float[] expected, double deviceScale, IEnumerable<(float Start, float Length)> actual)
     {
-        var context = new RecordingDrawingContext();
-        using var painter = new DisplayListPainter(Measurer());
-        painter.Paint(context, new DisplayList(items, [], 400, 300), null, options ?? new WebPaintOptions());
-        return context;
-    }
-
-    private static DisplayColor Css(byte r, byte g, byte b, float a = 1) => new(r / 255f, g / 255f, b / 255f, a);
-
-    private static void Near(float expected, float actual) => Assert.InRange(actual, expected - 0.01f, expected + 0.01f);
-
-    private static void NearRect(DisplayRect expected, RecordingDrawingContext.RecordedRect actual)
-    {
-        Near(expected.X, actual.X);
-        Near(expected.Y, actual.Y);
-        Near(expected.Width, actual.W);
-        Near(expected.Height, actual.H);
+        float[] spans = [.. actual.SelectMany(span => new[] { span.Start, span.Length })];
+        Assert.Equal(expected.Length, spans.Length);
+        for (int i = 0; i < spans.Length; i++)
+            Near(expected[i], spans[i] * (float)deviceScale);
     }
 
     [Fact]
@@ -151,162 +78,496 @@ public sealed class WebViewPainterTests
         NearRect(page.Item<BorderItem>("a").Bounds, stroke);
     }
 
+    // Chrome 150 draws a side over the whole of a corner that a later one covers as far as their mitre: where the mitre cuts a
+    // pixel only the two colours mix, and nothing under the box shows.
     [Fact]
-    public void Sides_of_different_colours_fill_one_trapezoid_each_in_side_order()
+    public void Sides_of_different_colours_cover_the_corners_they_share_in_side_order()
     {
         using var page = new Page(
-            "<div id=a style='width:100px;height:40px;border:4px solid;"
+            "<div style='width:100px;height:40px;border:4px solid;"
                 + "border-color:rgb(255,0,0) rgb(0,255,0) rgb(0,0,255) rgb(255,255,0)'></div>"
         );
 
         RecordingDrawingContext context = page.Paint();
 
-        DisplayRect box = page.Item<BorderItem>("a").Bounds;
-        RecordingDrawingContext.RecordedRect[] sides = [.. context.Rects.Where(r => r.Op == "FillPath")];
-        Assert.Equal([Red, new Color(0, 255, 0), Blue, new Color(255, 255, 0)], sides.Select(s => s.Color));
-        NearRect(new DisplayRect(box.X, box.Y, box.Width, 4), sides[0]);
-        NearRect(new DisplayRect(box.Right - 4, box.Y, 4, box.Height), sides[1]);
+        Color[] colors = [Red, new Color(0, 255, 0), Blue, new Color(255, 255, 0)];
+        Assert.Equal(colors, context.Rects.Where(r => r.Op == "FillPath").Select(r => r.Color));
+        (float X, float Y)[][] sides =
+        [
+            [(0, 0), (108, 0), (108, 4), (0, 4)],
+            [(108, 0), (108, 48), (104, 48), (104, 4)],
+            [(108, 48), (0, 48), (0, 44), (104, 44)],
+            [(0, 48), (0, 0), (4, 4), (4, 44)],
+        ];
+        for (int side = 0; side < 4; side++)
+            Assert.Equal(sides[side], context.PathPoints[side]);
     }
 
+    // The same with corners that are round outside alone, as those of a pie drawn with borders.
     [Fact]
-    public void A_dashed_border_strokes_each_side_along_its_middle_with_dashes_three_widths_long()
-    {
-        using var page = new Page("<div id=a style='width:100px;height:40px;border:2px dashed rgb(0,0,255)'></div>");
-
-        RecordingDrawingContext context = page.Paint();
-
-        RecordingDrawingContext.RecordedRect[] lines = [.. context.Rects.Where(r => r.Op == "DrawLine" && r.Color == Blue)];
-        Assert.Equal(4, lines.Length);
-        Assert.All(lines, line => Assert.Equal(2f, line.Thickness));
-        DisplayRect box = page.Item<BorderItem>("a").Bounds;
-        Near(box.Y + 1, lines[0].Y);
-        Assert.All(context.Dashes, dash => Assert.Equal((3f, 3f, 0f), dash.Describe()));
-    }
-
-    [Fact]
-    public void A_run_is_shaped_in_its_measured_font_with_the_layout_advances_and_drawn_on_its_baseline()
-    {
-        using var page = new Page("<p id=a style='margin:0;font-size:20px;font-weight:700;color:rgb(0,128,0)'>Hello world</p>");
-
-        RecordingDrawingContext context = page.Paint();
-
-        TextRunItem run = page.List.Items.OfType<TextRunItem>().Single();
-        RecordingDrawingContext.RecordedShape shape = Assert.Single(context.Shapes);
-        Assert.Equal(("Hello world", "WebBox", 20f, 700 << 16), (shape.Text, shape.FontFamily, shape.EmSize, shape.FontStyle));
-        Assert.Equal(run.Advances, shape.Clusters.Select(c => c.Advance));
-        RecordingDrawingContext.RecordedGlyphs glyphs = Assert.Single(context.ShapedDraws);
-        Assert.Equal(("Hello world", new Color(0, 128, 0)), (glyphs.Text, glyphs.Color));
-        Near(run.X, glyphs.X);
-        Near(run.Baseline, glyphs.Baseline);
-    }
-
-    [Fact]
-    public void Two_weights_of_one_size_are_each_shaped_in_their_own()
-    {
-        using var page = new Page("<p style='margin:0;font-size:14px'><b>bold</b> plain</p>");
-
-        RecordingDrawingContext context = page.Paint();
-
-        Assert.Equal([700 << 16, 400 << 16], context.Shapes.Select(shape => shape.FontStyle));
-    }
-
-    [Theory]
-    [InlineData(1f, 0.4f, 0f, 16f)]
-    [InlineData(1f, 0.6f, 1f, 17f)]
-    [InlineData(1.5f, 0.6f, 1f, 25f)]
-    public void Boxes_and_baselines_are_drawn_on_device_pixels(float zoom, float offset, float top, float baseline)
+    public void Sides_with_square_inner_corners_cover_the_corners_they_share_on_a_round_box_too()
     {
         using var page = new Page(
-            FormattableString.Invariant(
-                $"<p id=a style='position:absolute;left:0;top:{offset}px;margin:0;font-size:20px;line-height:20px;background:rgb(255,0,0)'>a</p>"
-            )
-        );
-
-        RecordingDrawingContext context = page.Paint(new WebPaintOptions { Zoom = zoom });
-
-        Near(top, Assert.Single(context.Rects, r => r.Color == Red).Y);
-        Near(baseline, Assert.Single(context.ShapedDraws).Baseline);
-    }
-
-    [Theory]
-    [InlineData(6, 0.25)]
-    [InlineData(9, 0.375)]
-    [InlineData(14, 0.5563)]
-    [InlineData(22, 0.8063)]
-    [InlineData(36, 1.125)]
-    [InlineData(72, 2.25)]
-    public void Synthetic_bold_strokes_a_glyph_as_wide_as_chrome_does(float size, float width) =>
-        Assert.Equal(width, ShapedText.SyntheticBoldWidth(size), 0.001f);
-
-    // Measured in Windows Chrome: the coverage it draws where a glyph's edge covers 0.38 of a pixel, by text colour.
-    [Theory]
-    [InlineData(228, 231, 237, 0.55)]
-    [InlineData(162, 168, 156, 0.5)]
-    [InlineData(102, 112, 133, 0.38)]
-    [InlineData(17, 24, 39, 0.38)]
-    public void Light_text_gets_fuller_edges_as_chromes_gamma_gives_it(byte red, byte green, byte blue, float coverage)
-    {
-        float lift = ShapedText.EdgeLift(new Color(red, green, blue));
-
-        Assert.Equal(coverage, 0.38f + lift * 0.38f * (1 - 0.38f), 0.06f);
-    }
-
-    [Fact]
-    public void A_run_past_the_shaping_limit_is_shaped_in_pieces_that_continue_its_advance()
-    {
-        string text = new('a', ShapedText.MaximumTextLength + 100);
-        using var page = new Page($"<p style='margin:0;white-space:nowrap'>{text}</p>");
-
-        RecordingDrawingContext context = page.Paint();
-
-        TextRunItem run = page.List.Items.OfType<TextRunItem>().Single();
-        Assert.Equal([ShapedText.MaximumTextLength, 100], context.Shapes.Select(s => s.Text.Length));
-        float first = context.Shapes[0].Clusters.Sum(c => c.Advance);
-        Assert.Equal(2, context.ShapedDraws.Count);
-        Near(run.X + first, context.ShapedDraws[1].X);
-    }
-
-    [Fact]
-    public void Text_shadows_are_drawn_under_the_text_the_last_one_first()
-    {
-        using var page = new Page(
-            "<p style='margin:0;color:rgb(0,0,0);text-shadow:1px 2px rgb(255,0,0), 3px 4px rgb(0,0,255)'>Shade</p>"
+            "<div style='width:0;height:0;border:40px solid;"
+                + "border-color:rgb(255,0,0) rgb(0,255,0) rgb(0,0,255) rgb(255,255,0);border-radius:50%'></div>"
         );
 
         RecordingDrawingContext context = page.Paint();
 
-        TextRunItem run = page.List.Items.OfType<TextRunItem>().Single();
-        Assert.Equal([Blue, Red, Color.Black], context.ShapedDraws.Select(d => d.Color));
-        Near(run.X + 3, context.ShapedDraws[0].X);
-        Near(run.Baseline + 4, context.ShapedDraws[0].Baseline);
-        Near(run.X + 1, context.ShapedDraws[1].X);
+        (float X, float Y)[] first = [(0, 0), (80, 0), (80, 40), (0, 40)];
+        (float X, float Y)[] last = [(0, 80), (0, 0), (40, 40), (40, 40)];
+        Assert.Equal(4, context.ClipPathPoints.Count);
+        Assert.Equal(first, context.ClipPathPoints[0]);
+        Assert.Equal(last, context.ClipPathPoints[3]);
     }
 
     [Fact]
-    public void Page_text_and_its_shadows_are_drawn_as_outlines_at_their_positions()
+    public void An_opaque_side_covers_the_ends_of_the_translucent_ones_beside_it()
     {
-        using var page = new Page("<p style='margin:0;text-shadow:1px 2px rgb(255,0,0)'>Shade</p>");
+        using var page = new Page(
+            "<div style='box-sizing:border-box;width:100px;height:80px;border:10px solid rgba(255,0,0,.5);"
+                + "border-left-color:rgb(0,0,255)'></div>"
+        );
 
         RecordingDrawingContext context = page.Paint();
 
-        Assert.Equal(2, context.ShapedDraws.Count);
-        Assert.All(context.ShapedDraws, draw => Assert.True(draw.Outlined));
+        (float X, float Y)[] under = [(0, 0), (100, 0), (100, 80), (0, 80), (0, 70), (90, 70), (90, 10), (0, 10)];
+        (float X, float Y)[] over = [(0, 80), (0, 0), (10, 10), (10, 70)];
+        Assert.Equal(under, context.PathPoints[0]);
+        Assert.Equal(over, context.PathPoints[1]);
+        Assert.Empty(context.OpacityPushes);
+    }
+
+    // Chrome 150 blends such sides with the page as one picture: a corner two of them fill is no darker than the rest.
+    [Fact]
+    public void Sides_of_one_opacity_are_drawn_opaque_into_one_group()
+    {
+        const string box = "box-sizing:border-box;width:100px;height:80px;";
+        using var dashed = new Page($"<div style='{box}border:10px dashed rgba(0,0,0,.5)'></div>");
+        using var mixed = new Page(
+            $"<div style='{box}border:10px solid;border-color:rgba(255,0,0,.5) rgba(0,0,255,.5) rgb(0,0,0)'></div>"
+        );
+
+        RecordingDrawingContext lines = dashed.Paint();
+        RecordingDrawingContext sides = mixed.Paint();
+
+        var black = new Color(0, 0, 0);
+        Near(0.5f, Assert.Single(lines.OpacityPushes));
+        Assert.Equal([black, black, black, black], Drawn(lines, "StrokePath", isInGroup: true));
+        Assert.Empty(lines.PathClips);
+        Near(0.5f, Assert.Single(sides.OpacityPushes));
+        Assert.Equal([Red, Blue, Blue], Drawn(sides, "FillPath", isInGroup: true));
+        Assert.Equal([black], Drawn(sides, "FillPath", isInGroup: false));
+
+        static IEnumerable<Color> Drawn(RecordingDrawingContext context, string op, bool isInGroup) =>
+            context
+                .Rects.Where(r => r.Op == op && r.Sequence < Assert.Single(context.OpacityPopSequences) == isInGroup)
+                .Select(r => r.Color);
+    }
+
+    // Around a corner the outer shade of a ridge goes on under the inner one and would show through it. As Chrome 150 does,
+    // that is so only for a side that meets none of its opacity and covers no fainter one.
+    [Theory]
+    [InlineData("6px ridge;border-color:#000 rgba(30,60,200,.5) rgba(30,60,200,.5) #147828;border-radius:4px", 2)]
+    [InlineData(
+        "4px groove rgba(200,30,30,.5);border-left:1px ridge rgba(20,120,40,.3);border-right:1px ridge rgba(20,120,40,.3);"
+            + "border-radius:6px",
+        4
+    )]
+    [InlineData("6px ridge #000;border-right-color:rgba(30,60,200,.5);border-radius:4px", 0)]
+    [InlineData("6px ridge;border-color:#000 rgba(30,60,200,.5) rgba(30,60,200,.5) #147828", 0)]
+    public void The_shades_of_translucent_sides_around_a_corner_are_drawn_opaque_into_one_group(string border, int fills)
+    {
+        using var page = new Page($"<div style='width:100px;height:80px;border:{border}'></div>");
+
+        RecordingDrawingContext context = page.Paint();
+
+        Assert.Equal(Enumerable.Repeat(0.5f, Math.Sign(fills)), context.OpacityPushes.Select(o => MathF.Round(o, 2)));
+        int end = context.OpacityPopSequences.FirstOrDefault();
+        Assert.Equal(
+            Enumerable.Repeat((byte)255, fills),
+            context.Rects.Where(r => r.Op == "FillPath" && r.Sequence < end).Select(r => r.Color.A)
+        );
+    }
+
+    // A line along the middle of a border is square at a corner smaller than half its width, so those borders are rings.
+    [Theory]
+    [InlineData("10px solid rgb(255,0,0);border-radius:4px", "FillPath")]
+    [InlineData("10px solid rgb(255,0,0);border-radius:20px 20px 4px 20px", "FillPath")]
+    [InlineData("10px solid rgb(255,0,0);border-radius:20px/12px", "FillPath")]
+    [InlineData("10px solid rgb(255,0,0);border-radius:5px", "DrawRoundedRect")]
+    [InlineData("10px solid rgb(255,0,0);border-radius:20px 20px 0 0", "StrokePath")]
+    public void A_round_border_is_a_line_where_its_corners_leave_room_for_one(string border, string op)
+    {
+        using var page = new Page($"<div style='width:100px;height:80px;border:{border}'></div>");
+
+        RecordingDrawingContext context = page.Paint();
+
+        Assert.Equal(op, Assert.Single(context.Rects, r => r.Color == Red).Op);
+    }
+
+    // A group is as large as the clip around it, which without one of its own would be the window.
+    [Fact]
+    public void The_group_of_a_round_borders_sides_is_no_larger_than_the_box()
+    {
+        using var page = new Page(
+            "<div style='width:100px;height:80px;border:10px solid;border-radius:20px;"
+                + "border-color:rgba(255,0,0,.5) rgba(0,0,255,.5)'></div>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        Near(0.5f, Assert.Single(context.OpacityPushes));
+        Assert.Contains((-1f, -1f, 122f, 102f), context.ClipsF.Select(clip => (clip.X, clip.Y, clip.W, clip.H)));
+        Assert.Equal(0, context.ClipDepth);
+    }
+
+    // Chrome 150 lets lines of one colour run on to the corner of the box, and one that a solid side is to cover. It cuts the
+    // others on the mitre, also beside a transparent side.
+    [Theory]
+    [InlineData("border-color:rgb(255,0,0) rgb(0,0,255)", 4)]
+    [InlineData("border-left-color:transparent", 2)]
+    [InlineData("border-left:10px solid rgb(0,0,255)", 0)]
+    [InlineData("border-width:10px 0;border-bottom-color:rgb(0,0,255)", 0)]
+    public void A_dashed_side_is_cut_where_it_meets_an_unlike_one_on_the_mitre(string unlike, int cut)
+    {
+        using var page = new Page(
+            $"<div style='box-sizing:border-box;width:100px;height:80px;border:10px dashed rgb(255,0,0);{unlike}'></div>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        Assert.Equal(cut, context.PathClips.Count);
+        // The top side's mitre with the left one ends at the inner corner.
+        Assert.All(context.ClipPathPoints.Take(1), points => Assert.Contains((10f, 10f), points));
+        Assert.Equal(0, context.ClipDepth);
+    }
+
+    // Chrome's picture of each: like sides are one ring around the corners, and an unlike one is its part of the ring as far
+    // as the mitres through the inner corners.
+    [Fact]
+    public void A_round_border_with_one_unlike_side_follows_its_corners()
+    {
+        using var page = new Page(
+            "<div style='box-sizing:border-box;width:80px;height:80px;border:1px solid rgb(0,0,255);"
+                + "border-left:4px solid rgb(255,0,0);border-radius:12px'></div>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        RecordingDrawingContext.RecordedRect[] rings = [.. context.Rects.Where(r => r.Op == "FillPath")];
+        Assert.Equal([Blue, Red], rings.Select(ring => ring.Color));
+        // The inner edge's straight top starts after a corner 8 px wide and 11 px high.
+        Assert.All(context.PathPoints, points => Assert.Contains((12f, 1f), points));
+        Assert.Equal(2, context.PathClips.Count);
+        NearRect(new DisplayRect(0, 0, 80, 80), context.PathClips[0]);
+        NearRect(new DisplayRect(0, 0, 10.77f, 80), context.PathClips[1]);
+        Assert.Equal(0, context.ClipDepth);
+    }
+
+    [Theory]
+    [InlineData("border:1px solid rgb(0,0,255);border-left-width:4px")]
+    [InlineData("border:1px solid rgb(0,0,255);border-left-width:4px;border-radius:12px")]
+    [InlineData("border:solid rgb(0,0,255);border-width:4px 0;border-radius:12px")]
+    public void Solid_sides_of_one_colour_are_one_fill_without_seams(string border)
+    {
+        using var page = new Page($"<div style='box-sizing:border-box;width:80px;height:80px;{border}'></div>");
+
+        RecordingDrawingContext context = page.Paint();
+
+        RecordingDrawingContext.RecordedRect ring = Assert.Single(context.Rects, r => r.Color == Blue);
+        Assert.Equal("FillPath", ring.Op);
+        NearRect(new DisplayRect(0, 0, 80, 80), ring);
+        Assert.Empty(context.PathClips);
+        Assert.Empty(context.RoundedClips);
     }
 
     [Fact]
-    public void Characters_the_shaper_refuses_become_spaces_and_negative_advances_carry_into_the_next()
+    public void A_transparent_side_keeps_its_corners()
     {
-        IWebTextMeasurer measurer = Measurer();
-        FontHandle font = measurer.ResolveFont(new FontQuery(["WebBox"], 16));
-        var run = new TextRunItem(null, "a\u0001\u2028b\uD800", font, 10, 50, [5, -2, 5, 5, 5], new DisplayColor(0, 0, 0, 1));
-        var context = new RecordingDrawingContext();
-        using var painter = new DisplayListPainter(measurer);
+        using var ring = new Page(
+            "<div style='box-sizing:border-box;width:40px;height:40px;border:4px solid transparent;"
+                + "border-top-color:rgb(0,0,255);border-radius:50%'></div>"
+        );
+        using var triangle = new Page(
+            "<div style='width:0;height:0;border:10px solid transparent;border-bottom-color:rgb(0,0,255)'></div>"
+        );
 
-        painter.Paint(context, new DisplayList([run], [], 400, 300), null, new WebPaintOptions());
+        RecordingDrawingContext spinner = ring.Paint();
+        RecordingDrawingContext arrow = triangle.Paint();
 
-        RecordingDrawingContext.RecordedShape shape = Assert.Single(context.Shapes);
-        Assert.Equal("a  b\uFFFD", shape.Text);
-        Assert.Equal([5f, 0f, 3f, 5f, 5f], shape.Clusters.Select(c => c.Advance));
+        Assert.Single(spinner.Rects, r => r.Color == Blue);
+        NearRect(new DisplayRect(0, 0, 40, 12), Assert.Single(spinner.PathClips));
+        (float X, float Y)[] tip = [(20, 20), (0, 20), (10, 10), (10, 10)];
+        Assert.Equal(tip, Assert.Single(arrow.PathPoints));
+    }
+
+    [Fact]
+    public void A_dashed_side_beside_a_thinner_one_stays_inside_the_ring()
+    {
+        using var page = new Page(
+            "<div style='box-sizing:border-box;width:80px;height:80px;border:1px solid rgb(255,0,0);"
+                + "border-left:4px dashed rgb(0,0,255);border-radius:12px'></div>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        RecordingDrawingContext.RecordedRect line = Assert.Single(context.Rects, r => r.Color == Blue);
+        Assert.Equal(("StrokePath", 4f), (line.Op, line.Thickness));
+        NearRect(new DisplayRect(2, 0.5f, 77.5f, 79), line);
+        // The dashed side's mitres, the ring around it, and the mitres of the others, which are drawn after it.
+        Assert.Equal([10.77f, 80f, 80f], context.PathClips.Select(clip => MathF.Round(clip.W, 2)));
+    }
+
+    // Three device pixels are 2.4 CSS pixels here; Chrome draws thinner double lines as one and dashes them longer.
+    [Fact]
+    public void A_lines_look_goes_by_its_width_in_device_pixels()
+    {
+        using var page = new Page(
+            "<div style='width:100px;border-top:3px double rgb(0,0,255);border-bottom:3px dashed rgb(255,0,0)'></div>"
+        );
+        page.Web.SetViewport(400, 300, deviceScale: 1.25);
+        page.Web.Update();
+
+        RecordingDrawingContext context = page.Paint(new WebPaintOptions { DeviceScale = 1.25f });
+
+        RecordingDrawingContext.RecordedRect[] lines = [.. context.Rects.Where(r => r.Color == Blue)];
+        Assert.Equal(2, lines.Length);
+        NearRect(new DisplayRect(0, 0, 100, 0.8f), lines[0]);
+        NearRect(new DisplayRect(0, 1.6f, 100, 0.8f), lines[1]);
+        Near(2, Assert.Single(context.Dashes).Describe().Dash);
+    }
+
+    // Chrome 150's stripes, from the top of the box: a line of a double side is a third of it, rounded, and an odd pixel goes to
+    // the upper half of a groove.
+    [Theory]
+    [InlineData(1, "border-top:4px double", new[] { 0f, 1, 3, 1 })]
+    [InlineData(1, "border-top:5px double", new[] { 0f, 2, 3, 2 })]
+    [InlineData(1.25, "border-top:4px double", new[] { 0f, 2, 3, 2 })]
+    [InlineData(1, "border-top:3px groove", new[] { 0f, 2, 2, 1 })]
+    [InlineData(1, "border-bottom:3px groove", new[] { 12f, 1, 10, 2 })]
+    public void The_stripes_of_a_side_are_whole_device_pixels(double deviceScale, string border, float[] stripes)
+    {
+        RecordingDrawingContext context = PaintAt(deviceScale, $"<div style='height:10px;{border} rgb(255,0,0)'></div>");
+
+        NearSpans(stripes, deviceScale, context.Rects.Where(r => r.Op == "FillPath").Select(r => (r.Y, r.H)));
+    }
+
+    // The outer line of the double border ends a pixel in, and the inner half of the groove starts there: Chrome 150 gives an
+    // odd pixel to that half on a round box.
+    [Theory]
+    [InlineData("4px double", 0)]
+    [InlineData("3px groove", 1)]
+    public void The_stripes_around_round_corners_are_whole_pixels_too(string border, int fill)
+    {
+        using var page = new Page($"<div style='width:100px;height:80px;border:{border} rgb(0,0,255);border-radius:20px'></div>");
+
+        RecordingDrawingContext context = page.Paint();
+
+        Assert.Contains((20f, 1f), context.PathPoints[fill]);
+    }
+
+    // In Chrome 150 the page shows only on the mitres between a dark side and a light one: those of one shade are one ring
+    // around their corner, and the outer shade goes on under the inner one.
+    [Fact]
+    public void A_round_groove_has_no_seams_between_its_like_sides_and_its_halves()
+    {
+        using var page = new Page(
+            "<div style='width:100px;height:80px;border:4px groove rgb(255,0,0);border-radius:20px'></div>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        var dark = new Color(0xAB, 0, 0);
+        Assert.Equal([Red, dark, dark, Red], context.Rects.Where(r => r.Op == "FillPath").Select(r => r.Color));
+        Assert.Equal(2, context.PathClips.Count);
+        // Each fill reaches the inner edge of the border.
+        Assert.All(context.PathPoints, points => Assert.Contains((20f, 4f), points));
+    }
+
+    [Theory]
+    [InlineData("2px double", 2)]
+    [InlineData("1px groove", 1)]
+    [InlineData("1px ridge", 1)]
+    public void A_side_too_thin_for_two_lines_or_shades_is_solid_in_its_own_colour(string border, float width)
+    {
+        using var page = new Page($"<div style='height:10px;border-top:{border} rgb(255,0,0)'></div>");
+
+        RecordingDrawingContext.RecordedRect side = Assert.Single(page.Paint().Rects, r => r.Op == "FillPath");
+
+        Assert.Equal((Red, width), (side.Color, side.H));
+    }
+
+    // The first box's 112 px are the sum of two borders of 2.4 px and the 107.2 px between them. The second box starts at
+    // 192.5 device pixels, which Chrome 150 draws at 193.
+    [Fact]
+    public void A_box_that_starts_on_half_a_device_pixel_starts_on_the_next()
+    {
+        using var page = new Page(
+            """
+            <div style='display:flex;gap:22px;padding-left:20px'>
+            <div style='flex:none;box-sizing:border-box;width:112px;height:20px;border:3px solid'></div>
+            <div style='flex:none;width:100px;height:20px;background:rgb(255,0,0)'></div></div>
+            """
+        );
+        page.Web.SetViewport(400, 300, deviceScale: 1.25);
+        page.Web.Update();
+
+        RecordingDrawingContext context = page.Paint(new WebPaintOptions { DeviceScale = 1.25f });
+
+        Near(193, 1.25f * Assert.Single(context.Rects, r => r.Color == Red).X);
+    }
+
+    // What would round away covers one device pixel, as in Chrome, unless it is hardly there.
+    [Theory]
+    [InlineData(1, "0.3px", 1)]
+    [InlineData(1.5f, "0.2px", 1)]
+    [InlineData(1, "0.05px", 0)]
+    public void A_hairline_covers_a_device_pixel(float scale, string height, float pixels)
+    {
+        using var page = new Page($"<div style='width:100px;height:{height};background:rgb(255,0,0)'></div>");
+        page.Web.SetViewport(400, 300, deviceScale: scale);
+        page.Web.Update();
+
+        RecordingDrawingContext context = page.Paint(new WebPaintOptions { DeviceScale = scale });
+
+        Near(pixels, scale * context.Rects.Where(r => r.Color == Red).Sum(r => r.H));
+    }
+
+    // The top and left sides of an outset border and the other two, as Chromium 159 shades them.
+    [Theory]
+    [InlineData("rgb(0,0,0)", 0xA8A8A8, 0x545454)]
+    [InlineData("rgb(32,32,32)", 0xC8C8C8, 0x747474)]
+    [InlineData("rgb(51,51,51)", 0x878787, 0x000000)]
+    [InlineData("rgb(80,80,80)", 0xA4A4A4, 0x000000)]
+    [InlineData("rgb(0,0,128)", 0x0000D4, 0x00002C)]
+    [InlineData("rgb(255,0,0)", 0xFF0000, 0xAB0000)]
+    [InlineData("rgb(148,163,184)", 0xCDE2FF, 0x505864)]
+    [InlineData("rgb(235,235,235)", 0xFFFFFF, 0x979797)]
+    [InlineData("rgb(238,238,238)", 0xEEEEEE, 0x9A9A9A)]
+    public void A_bevels_shades_stand_out_from_each_other(string color, int light, int dark)
+    {
+        using var page = new Page($"<div style='width:40px;height:40px;border:4px outset {color}'></div>");
+
+        RecordingDrawingContext context = page.Paint();
+
+        Color[] shades = [Rgb(dark), Rgb(light)];
+        Assert.Equal(shades, context.Rects.Where(r => r.Op == "FillPath").Select(r => r.Color));
+
+        static Color Rgb(int value) => new((byte)(value >> 16), (byte)(value >> 8), (byte)value);
+    }
+
+    // Dash and gap in line widths, as Chrome fits them into a side of 150 px and one of 60 px.
+    [Theory]
+    [InlineData("1px dashed", 3, 2.069f, 3, 2.182f)]
+    [InlineData("2px dashed", 3, 2.143f, 3, 2.4f)]
+    [InlineData("4px dashed", 2, 0.958f, 2, 1.25f)]
+    [InlineData("5px dotted", 0, 1.931f, 0, 1.831f)]
+    public void Dashes_and_round_dots_fill_each_side_from_corner_to_corner(
+        string border,
+        float acrossDash,
+        float acrossGap,
+        float downDash,
+        float downGap
+    )
+    {
+        using var page = new Page(
+            $"<div id=a style='box-sizing:border-box;width:150px;height:60px;border:{border} rgb(0,0,255)'></div>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        RecordingDrawingContext.RecordedRect[] lines = [.. context.Rects.Where(r => r.Color == Blue)];
+        Assert.Equal(["StrokePath", "StrokePath", "StrokePath", "StrokePath"], lines.Select(line => line.Op));
+        float width = border[0] - '0';
+        // A round dot reaches half its width past the line's end.
+        float inset = border.EndsWith("dotted", StringComparison.Ordinal) ? width / 2 : 0;
+        NearRect(new DisplayRect(inset, width / 2, 150 - 2 * inset, 0), lines[0]);
+        NearRect(new DisplayRect(150 - width / 2, inset, 0, 60 - 2 * inset), lines[1]);
+        NearRect(new DisplayRect(inset, 60 - width / 2, 150 - 2 * inset, 0), lines[2]);
+        NearRect(new DisplayRect(width / 2, inset, 0, 60 - 2 * inset), lines[3]);
+        for (int side = 0; side < 4; side++)
+        {
+            (float dash, float gap, _) = context.Dashes[side].Describe();
+            Near(side % 2 == 0 ? acrossDash : downDash, dash);
+            Near(side % 2 == 0 ? acrossGap : downGap, gap);
+        }
+    }
+
+    // Three dashes would leave gaps of 8 px and four leave 2 px, both as far from the 5 px wanted.
+    [Theory]
+    [InlineData("width:46px;border-top:5px dashed", 0.4f)]
+    [InlineData("width:86px;border-top:7px dashed", 0.571f)]
+    public void Of_two_gaps_as_near_a_dashed_line_takes_the_narrow_one(string style, float gap)
+    {
+        using var page = new Page($"<div style='height:10px;{style} rgb(0,0,255)'></div>");
+
+        Near(gap, Assert.Single(page.Paint().Dashes).Describe().Gap);
+    }
+
+    [Fact]
+    public void A_thin_dotted_side_fills_its_ends_and_centres_the_square_dots_between_them()
+    {
+        using var page = new Page(
+            "<div style='box-sizing:border-box;width:150px;height:60px;border-left:2px dotted rgb(0,0,255)'></div>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        RecordingDrawingContext.RecordedRect[] lines = [.. context.Rects.Where(r => r.Color == Blue)];
+        Assert.Equal([(0f, 2f), (3f, 54f), (58f, 2f)], lines.Select(line => (line.Y, line.H)));
+        Assert.Equal((1f, 1f, 0f), context.Dashes[1].Describe());
+    }
+
+    // The first dot, the row of those between and the last one, as Chrome 150 places them.
+    [Theory]
+    [InlineData(1.25, 20, 1, new[] { 0f, 1, 2, 21, 24, 1 })]
+    [InlineData(1, 4, 1, new[] { 0f, 1, 1, 1, 3, 1 })]
+    [InlineData(1, 15, 2, new[] { 0f, 2, 5, 6, 13, 2 })]
+    [InlineData(1, 14, 3, new[] { 0f, 3, 5, 3, 11, 3 })]
+    [InlineData(1, 16, 3, new[] { 0f, 3, 7, 3, 13, 3 })]
+    [InlineData(1, 18, 3, new[] { 0f, 4, 7, 3, 14, 4 })]
+    public void The_square_dots_of_a_side_are_whole_device_pixels(double deviceScale, int length, int width, float[] dots)
+    {
+        RecordingDrawingContext context = PaintAt(
+            deviceScale,
+            $"<div style='width:{length}px;height:10px;border-top:{width}px dotted rgb(0,0,255)'></div>"
+        );
+
+        NearSpans(dots, deviceScale, context.Rects.Where(r => r.Color == Blue).Select(line => (line.X, line.W)));
+    }
+
+    // The short sides are as long as two dots, which touch: Chrome 150 draws one line with round ends.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.25)]
+    public void Round_dots_with_no_gap_between_them_are_one_line(double deviceScale)
+    {
+        RecordingDrawingContext context = PaintAt(deviceScale, "<hr style='margin:0;border:5px dotted rgb(0,0,255)'>");
+
+        Assert.Equal([false, true, false, true], context.Dashes.Select(dash => dash == DashStyle.Solid));
+    }
+
+    [Theory]
+    [InlineData("2px dashed", 12, 3, 2.04f)]
+    [InlineData("4px dashed", 20, 2, 1.009f)]
+    [InlineData("5px dotted", 12, 0, 2.017f)]
+    public void A_dashed_border_with_round_corners_is_one_line_around_the_box(string border, float radius, float dash, float gap)
+    {
+        using var page = new Page(
+            $"<div style='box-sizing:border-box;width:150px;height:60px;border:{border} rgb(0,0,255);border-radius:{radius}px'></div>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        float half = (border[0] - '0') / 2f;
+        RecordingDrawingContext.RecordedRect line = Assert.Single(context.Rects, r => r.Color == Blue);
+        NearRect(new DisplayRect(half, half, 150 - 2 * half, 60 - 2 * half), line);
+        // The first dash starts where the top left corner ends.
+        Assert.Equal((radius, half), context.PathPoints[0][0]);
+        (float drawn, float between, _) = Assert.Single(context.Dashes).Describe();
+        Near(dash, drawn);
+        Near(gap, between);
     }
 
     [Fact]
@@ -318,13 +579,13 @@ public sealed class WebViewPainterTests
         RecordingDrawingContext context = PaintItems(
             null,
             new PushClipItem(null, square, default),
-            new FillItem(null, new DisplayRect(0, 0, 400, 300), default, Css(255, 0, 0)),
+            new FillItem(null, new DisplayRect(0, 0, 400, 300), default, Rgb(255, 0, 0)),
             PopItem.Instance,
             new PushClipItem(null, square, new BoxRadii(circle, circle, circle, circle)),
             PopItem.Instance,
             new PushClipItem(null, square, new BoxRadii(ellipse, ellipse, ellipse, ellipse)),
             PopItem.Instance,
-            new FillItem(null, new DisplayRect(0, 0, 5, 5), default, Css(0, 0, 255))
+            new FillItem(null, new DisplayRect(0, 0, 5, 5), default, Rgb(0, 0, 255))
         );
 
         RecordingDrawingContext.RecordedClip clip = Assert.Single(context.ClipsF);
@@ -336,13 +597,34 @@ public sealed class WebViewPainterTests
         Assert.Equal(0, context.ClipDepth);
     }
 
+    // Direct2D widens a rectangular clip to the box around it once its sides leave the axes.
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(90, true)]
+    [InlineData(180, true)]
+    public void A_square_clip_is_a_path_inside_a_group_turned_off_the_axes(float degrees, bool isRectangle)
+    {
+        RecordingDrawingContext context = PaintItems(
+            null,
+            new PushTransformItem(null, Matrix3x2.CreateRotation(degrees * MathF.PI / 180, new Vector2(100, 100))),
+            new PushClipItem(null, new DisplayRect(80, 80, 40, 20), default),
+            PopItem.Instance,
+            PopItem.Instance,
+            new PushClipItem(null, new DisplayRect(80, 80, 40, 20), default),
+            PopItem.Instance
+        );
+
+        Assert.Equal(isRectangle ? 2 : 1, context.ClipsF.Count);
+        Assert.Equal(isRectangle ? 0 : 1, context.PathClips.Count);
+    }
+
     [Fact]
     public void An_opacity_group_pushes_a_layer_around_its_items()
     {
         RecordingDrawingContext context = PaintItems(
             null,
             new PushOpacityItem(null, 0.5f),
-            new FillItem(null, new DisplayRect(0, 0, 5, 5), default, Css(255, 0, 0)),
+            new FillItem(null, new DisplayRect(0, 0, 5, 5), default, Rgb(255, 0, 0)),
             PopItem.Instance
         );
 
@@ -357,13 +639,106 @@ public sealed class WebViewPainterTests
         RecordingDrawingContext context = PaintItems(
             new WebPaintOptions { Zoom = 2 },
             new PushTransformItem(null, turn),
-            new FillItem(null, new DisplayRect(0, 0, 10, 20), default, Css(255, 0, 0)),
+            new FillItem(null, new DisplayRect(0, 0, 10, 20), default, Rgb(255, 0, 0)),
             PopItem.Instance,
-            new FillItem(null, new DisplayRect(0, 0, 1, 1), default, Css(0, 0, 255))
+            new FillItem(null, new DisplayRect(0, 0, 1, 1), default, Rgb(0, 0, 255))
         );
 
         NearRect(new DisplayRect(160, 0, 40, 20), context.Rects.Single(r => r.Color == Red));
         NearRect(new DisplayRect(0, 0, 2, 2), context.Rects.Single(r => r.Color == Blue));
+    }
+
+    // Where each matrix takes a box of 40 by 20 at (100, 100) on a page of 400 by 300: moved, flipped, turned, magnified,
+    // flattened, and to no place at all.
+    [Theory]
+    [InlineData(1, 0, 0, 1, 299, 0, true)]
+    [InlineData(1, 0, 0, 1, 400, 0, false)]
+    [InlineData(1, 0, 0, 1, 0, -119, true)]
+    [InlineData(1, 0, 0, 1, 0, -200, false)]
+    [InlineData(-1, 0, 0, 1, 139, 0, true)]
+    [InlineData(-1, 0, 0, 1, 0, 0, false)]
+    [InlineData(-1, 0, 0, -1, 139, 119, true)]
+    [InlineData(0, 1, -1, 0, 119, 0, true)]
+    [InlineData(0, 1, -1, 0, 0, 0, false)]
+    [InlineData(20, 0, 0, 20, -2000, -2000, true)]
+    [InlineData(20, 0, 0, 20, 0, 0, false)]
+    [InlineData(1, 0, 0, 0, 0, 150, false)]
+    [InlineData(0, 0, 0, 0, 200, 150, false)]
+    [InlineData(float.PositiveInfinity, 0, 0, 1, 0, 0, true)]
+    [InlineData(float.NaN, 0, 0, 1, 0, 0, true)]
+    public void A_transformed_box_and_its_shadow_are_drawn_only_where_they_can_show(
+        float m11,
+        float m12,
+        float m21,
+        float m22,
+        float x,
+        float y,
+        bool isDrawn
+    )
+    {
+        var box = new DisplayRect(100, 100, 40, 20);
+
+        RecordingDrawingContext context = PaintItems(
+            null,
+            new PushTransformItem(null, new Matrix3x2(m11, m12, m21, m22, x, y)),
+            new BoxShadowItem(null, box, default, 0, 4, 12, 0, Rgb(0, 0, 0), false),
+            new FillItem(null, box, default, Rgb(255, 0, 0)),
+            PopItem.Instance
+        );
+
+        Assert.Equal((isDrawn, isDrawn), (context.Images.Count > 0, context.Rects.Any(r => r.Color == Red)));
+    }
+
+    [Fact]
+    public void The_clip_around_a_transform_bounds_what_shows_in_it_and_after_it()
+    {
+        var box = new DisplayRect(0, 0, 20, 20);
+        DisplayColor hidden = Rgb(0, 255, 0);
+
+        RecordingDrawingContext context = PaintItems(
+            null,
+            new PushClipItem(null, new DisplayRect(100, 100, 100, 100), default),
+            new PushTransformItem(null, Matrix3x2.CreateTranslation(110, 110)),
+            new PushClipItem(null, new DisplayRect(0, 0, 10, 10), default),
+            new FillItem(null, box, default, Rgb(255, 0, 0)),
+            new FillItem(null, box with { X = 200 }, default, hidden),
+            PopItem.Instance,
+            PopItem.Instance,
+            new FillItem(null, box, default, hidden),
+            new FillItem(null, box with { X = 150, Y = 150 }, default, Rgb(0, 0, 255)),
+            PopItem.Instance,
+            new FillItem(null, box, default, Rgb(255, 0, 0))
+        );
+
+        Assert.Equal([Red, Blue, Red], context.Rects.Select(r => r.Color));
+    }
+
+    // The second line of the double one, and the lower part of the thumb of a slider lower than it.
+    [Fact]
+    public void What_reaches_onto_the_page_from_bounds_outside_it_is_drawn()
+    {
+        RecordingDrawingContext context = PaintItems(
+            null,
+            new DecorationItem(null, new DisplayRect(10, -25, 100, 10), DecorationLineStyle.Double, Rgb(0, 0, 255)),
+            new FormFieldItem(null, FormFieldKind.Range, new DisplayRect(10, -6, 100, 4), default) { Value = 0.5f }
+        );
+
+        Assert.Equal([-25f, -5f], context.Rects.Where(r => r.Color == Blue).Select(r => r.Y));
+        Near(4, Assert.Single(context.Rects, r => r.Op == "FillEllipse").Bottom());
+    }
+
+    [Fact]
+    public void A_shadow_on_the_page_shows_of_a_line_outside_it()
+    {
+        RecordingDrawingContext context = PaintItems(
+            null,
+            new DecorationItem(null, new DisplayRect(10, -20, 100, 2), DecorationLineStyle.Solid, Rgb(0, 0, 255))
+            {
+                Shadows = [new TextShadow(0, 30, 0, Rgb(255, 0, 0))],
+            }
+        );
+
+        NearRect(new DisplayRect(10, 10, 100, 2), Assert.Single(context.Rects, r => r.Color == Red));
     }
 
     [Fact]
@@ -381,325 +756,17 @@ public sealed class WebViewPainterTests
     }
 
     [Fact]
-    public void An_image_draws_its_pixels_over_its_destination_clipped_to_its_content_box()
-    {
-        using var page = new Page(
-            $"<img id=a src='{RedPixels}' style='display:block;width:40px;height:20px;object-fit:contain'>"
-                + $"<img id=b src='{RedPixels}' style='display:block;width:8px;height:8px;image-rendering:pixelated'>"
-        );
-
-        Assert.Empty(page.Paint().Images);
-        page.Settle();
-        RecordingDrawingContext context = page.Paint();
-
-        ImageItem a = page.Item<ImageItem>("a");
-        RecordingDrawingContext.RecordedImage[] images = [.. context.Images];
-        Assert.Equal(2, images.Length);
-        Assert.Equal((2, 2, BitmapInterpolation.Linear), (images[0].PixelWidth, images[0].PixelHeight, images[0].Interpolation));
-        Assert.Equal(
-            (a.Destination.X, a.Destination.Y, a.Destination.Width),
-            (images[0].DestX, images[0].DestY, images[0].DestW)
-        );
-        Assert.Equal((a.Clip.X, a.Clip.Y, a.Clip.Width, a.Clip.Height), images[0].ActiveClip);
-        Assert.Equal(BitmapInterpolation.NearestNeighbor, images[1].Interpolation);
-    }
-
-    [Theory]
-    [InlineData("border-radius:20px", 20, 40)]
-    [InlineData("border-radius:20px;border:4px solid;padding:6px", 10, 40)]
-    [InlineData("border-radius:50%;object-fit:cover", 20, 40)]
-    public void An_images_corners_are_rounded_with_its_box(string style, float radius, float size)
-    {
-        using var page = new Page($"<img id=a src='{RedPixels}' style='display:block;width:40px;height:40px;{style}'>");
-        page.Paint();
-        page.Settle();
-        RecordingDrawingContext context = page.Paint();
-
-        Assert.Single(context.Images);
-        RecordingDrawingContext.RecordedRect clip = Assert.Single(context.RoundedClips);
-        Assert.Equal((size, size, radius), (clip.W, clip.H, clip.Radius));
-    }
-
-    [Fact]
-    public void A_broken_image_draws_its_icon_with_its_alt_text_or_in_a_silver_frame_without_one()
-    {
-        using var page = new Page(
-            "<img id=a src='missing.png' alt='Gone' width=120 height=40 style='display:block;color:rgb(0,0,255);font:10px/30px a'>"
-                + "<img id=b src='missing.png' width=120 height=40 style='display:block'>"
-        );
-        page.Settle();
-
-        RecordingDrawingContext context = page.Paint();
-
-        ImageItem a = page.Item<ImageItem>("a");
-        Assert.Equal(WebImageState.Broken, page.Web.Images!.StateOf(a));
-        RecordingDrawingContext.RecordedRect frame = Assert.Single(context.Rects, r => r.Color == new Color(192, 192, 192));
-        Assert.Equal(("DrawRectangle", 1f), (frame.Op, frame.Thickness));
-        NearRect(page.Item<ImageItem>("b").Clip, frame);
-        var icon = new DisplayRect(a.Clip.X, a.Clip.Y, 16, 16);
-        Assert.Contains(
-            context.Rects,
-            r => r.Color == Color.White && r.X >= icon.X && r.Right() <= icon.Right && r.Y >= icon.Y && r.Bottom() <= icon.Bottom
-        );
-        RecordingDrawingContext.RecordedGlyphs alt = Assert.Single(context.ShapedDraws);
-        Assert.Equal(("Gone", Blue), (alt.Text, alt.Color));
-        Near(a.Clip.X + 16, alt.X);
-        Near(a.Clip.Y + 18, alt.Baseline);
-    }
-
-    [Fact]
-    public void Gradients_draw_a_strip_along_a_linear_line_and_a_raster_of_a_radial_one_at_the_device_size()
-    {
-        using var page = new Page(
-            "<div style='width:100px;height:50px;background:linear-gradient(to right, rgb(255,0,0), rgb(0,0,255))'></div>"
-                + "<div style='width:100px;height:50px;background:radial-gradient(rgb(255,0,0), rgb(0,0,255))'></div>"
-        );
-
-        RecordingDrawingContext context = page.Paint(new WebPaintOptions { Zoom = 2 });
-
-        Assert.Equal([(200, 1), (200, 100)], context.Images.Select(i => (i.PixelWidth, i.PixelHeight)));
-        Assert.Equal(BitmapInterpolation.Linear, context.Images[0].Interpolation);
-    }
-
-    [Fact]
-    public void A_background_image_is_tiled_over_its_area_from_a_sheet_of_copies()
-    {
-        using var page = new Page(
-            $"<div id=a style='width:300px;height:40px;background:url({RedPixels})'></div>"
-                + $"<div id=b style='width:40px;height:20px;background:url({RedPixels}) 5px 6px no-repeat;border-radius:4px'></div>"
-        );
-
-        // Its header gives the tile's size and a new layout, whose paint has the pixels decoded.
-        Assert.Empty(page.Paint().Images);
-        page.Settle();
-        Assert.Empty(page.Paint().Images);
-        page.Settle();
-        RecordingDrawingContext context = page.Paint();
-
-        RecordingDrawingContext.RecordedImage[] images = [.. context.Images];
-        Assert.Equal(3, images.Length);
-        // A 2x2 image is repeated 128 times each way into one 256x256 bitmap; 300 pixels take two of them.
-        Assert.Equal(
-            [(256, 256, 0f, 0f, 256f), (256, 256, 256f, 0f, 256f)],
-            images[..2].Select(i => (i.PixelWidth, i.PixelHeight, i.DestX, i.DestY, i.DestW))
-        );
-        Assert.Equal((0f, 0f, 300f, 40f), images[0].ActiveClip);
-        Assert.Equal(
-            (2, 2, 5f, 46f, 2f),
-            (images[2].PixelWidth, images[2].PixelHeight, images[2].DestX, images[2].DestY, images[2].DestW)
-        );
-    }
-
-    [Fact]
-    public void A_missing_background_image_draws_nothing()
-    {
-        using var page = new Page("<div style='width:40px;height:40px;background:url(missing.png)'></div>");
-        page.Settle();
-
-        RecordingDrawingContext context = page.Paint();
-
-        Assert.Empty(context.Images);
-        Assert.Equal((400f, 300f), Assert.Single(context.Rects.Select(r => (r.W, r.H))));
-    }
-
-    // Direct2D's bitmaps end at 16,384 pixels on most hardware; a longer strip would not be drawn at all.
-    [Fact]
-    public void A_gradient_longer_than_a_bitmap_is_drawn_from_a_shorter_strip()
-    {
-        using var page = new Page("<div style='height:30000px;background:linear-gradient(rgb(255,0,0), rgb(0,0,255))'></div>");
-
-        RecordingDrawingContext context = page.Paint(new WebPaintOptions { Zoom = 2 });
-
-        Assert.Equal((16384, 1), Assert.Single(context.Images.Select(i => (i.PixelWidth, i.PixelHeight))));
-    }
-
-    [Fact]
-    public void A_small_repeating_gradient_over_a_huge_box_draws_only_the_tiles_on_screen()
-    {
-        using var page = new Page(
-            "<div style='width:100000px;height:100000px;background:radial-gradient(rgb(255,0,0), rgb(0,0,255)) 2px 2px / 4px 4px'></div>"
-        );
-
-        RecordingDrawingContext context = page.Paint(new WebPaintOptions());
-
-        // Columns at -2, 2, 6, ... 398 and rows at -2, 2, ... 298 reach the 400x300 view; the rest of the box is skipped.
-        Assert.Equal(101 * 76, context.Images.Count);
-    }
-
-    [Fact]
-    public void A_checked_checkbox_fills_the_browser_accent_with_a_white_mark_unless_accent_color_is_set()
-    {
-        var box = new DisplayRect(10, 10, 13, 13);
-        RecordingDrawingContext context = PaintItems(
-            null,
-            new FormFieldItem(null, FormFieldKind.CheckBox, box, Css(0, 0, 0)) { IsChecked = true },
-            new FormFieldItem(null, FormFieldKind.CheckBox, box with { X = 40 }, Css(255, 0, 0))
-            {
-                IsChecked = true,
-                HasAccentColor = true,
-            },
-            new FormFieldItem(null, FormFieldKind.CheckBox, box with { X = 70 }, Css(0, 0, 0))
-        );
-
-        RecordingDrawingContext.RecordedRect accent = Assert.Single(context.Rects, r => r.Color == ChromeAccent);
-        NearRect(box, accent);
-        Assert.Contains(
-            context.Rects,
-            r => r.Op == "StrokePath" && r.Color == Color.White && r.X > box.X && r.Right() < box.Right
-        );
-        Assert.Contains(context.Rects, r => r.Color == Red && r.X == 40);
-        Assert.Contains(context.Rects, r => r.Color == Color.White && r.X >= 70 && r.Op == "FillRoundedRect");
-        Assert.Contains(context.Rects, r => r.Color == new Color(118, 118, 118) && r.X >= 70);
-    }
-
-    // The greys on both sides of where Chrome 150 changes the palette: the accent has less than 3:1 against the control.
-    [Theory]
-    [InlineData(FormFieldKind.Range, false, 138, false)]
-    [InlineData(FormFieldKind.Range, false, 140, true)]
-    [InlineData(FormFieldKind.Range, true, 132, false)]
-    [InlineData(FormFieldKind.Range, true, 134, true)]
-    [InlineData(FormFieldKind.Progress, false, 140, true)]
-    [InlineData(FormFieldKind.Progress, true, 132, false)]
-    [InlineData(FormFieldKind.CheckBox, false, 148, false)]
-    [InlineData(FormFieldKind.CheckBox, false, 150, true)]
-    [InlineData(FormFieldKind.CheckBox, true, 132, false)]
-    [InlineData(FormFieldKind.Radio, false, 150, true)]
-    [InlineData(FormFieldKind.Radio, true, 132, false)]
-    [InlineData(FormFieldKind.Radio, true, 134, true)]
-    public void A_control_whose_accent_would_hardly_show_takes_the_other_schemes_palette(
-        FormFieldKind kind,
-        bool darkScheme,
-        byte grey,
-        bool darkPalette
-    )
-    {
-        FormFieldItem Field(bool isChecked, bool isDisabled) =>
-            new(null, kind, new DisplayRect(10, 10, 60, 16), Css(grey, grey, grey))
-            {
-                IsChecked = isChecked,
-                IsDisabled = isDisabled,
-                HasAccentColor = true,
-                UsesDarkScheme = darkScheme,
-                Value = 0.5f,
-            };
-        var dark = new Color(59, 59, 59);
-        bool isTrack = kind is FormFieldKind.Range or FormFieldKind.Progress;
-        Color light = isTrack ? new Color(239, 239, 239) : Color.White;
-
-        RecordingDrawingContext shown = PaintItems(null, Field(isChecked: true, isDisabled: false));
-        Assert.Contains(shown.Rects, r => r.Color == (darkPalette ? dark : light));
-        Assert.DoesNotContain(shown.Rects, r => r.Color == (darkPalette ? light : dark));
-
-        // A box without its mark shows no accent, and a disabled control has none.
-        if (!isTrack)
-            Assert.Contains(
-                PaintItems(null, Field(isChecked: false, isDisabled: false)).Rects,
-                r => r.Color == (darkScheme ? dark : light)
-            );
-        Color own = darkScheme ? dark : light;
-        Assert.DoesNotContain(
-            PaintItems(null, Field(isChecked: true, isDisabled: true)).Rects,
-            r => r.Color with { A = 255 } == (own == dark ? light : dark)
-        );
-    }
-
-    // Chrome 150's colours, light and dark, and its bar: half the element's height with a pixel of border.
-    [Theory]
-    [InlineData("value=0.6", false, 16, 124, 16)]
-    [InlineData("max=100 low=30 high=70 optimum=90 value=50", false, 255, 185, 0)]
-    [InlineData("max=100 low=30 high=70 optimum=90 value=20", false, 216, 59, 1)]
-    [InlineData("value=0.6", true, 116, 179, 116)]
-    [InlineData("max=100 low=30 high=70 optimum=90 value=50", true, 242, 200, 18)]
-    [InlineData("max=100 low=30 high=70 optimum=90 value=20", true, 233, 143, 109)]
-    public void A_meters_colour_tells_how_far_its_value_is_from_the_optimum(string attributes, bool dark, int r, int g, int b)
-    {
-        using var page = new Page(
-            $"<meter id=m {attributes} style='display:block;width:102px;height:16px;accent-color:red;color-scheme:{(dark ? "dark" : "light")}'></meter>"
-        );
-
-        RecordingDrawingContext context = page.Paint();
-
-        FormFieldItem item = page.Item<FormFieldItem>("m");
-        RecordingDrawingContext.RecordedRect fill = Assert.Single(
-            context.Rects,
-            rect => rect.Color == new Color((byte)r, (byte)g, (byte)b)
-        );
-        Assert.Equal((0f, 4f, 8f), (fill.X, fill.Y, fill.H));
-        Near(1 + item.Value * 100, fill.W);
-        Assert.DoesNotContain(context.Rects, rect => rect.Color == Red);
-    }
-
-    [Fact]
-    public void A_progress_bar_fills_to_its_value()
-    {
-        using var page = new Page("<progress value=30 max=40 style='display:block;width:102px;height:16px'></progress>");
-
-        RecordingDrawingContext context = page.Paint();
-
-        Near(76, Assert.Single(context.Rects, rect => rect.Color == new Color(0, 117, 255)).W);
-    }
-
-    [Fact]
-    public void A_select_insets_its_text_and_draws_its_arrow_in_the_text_colour_at_its_padding_edge()
-    {
-        using var page = new Page(
-            "<select id=s style='position:absolute;left:0;top:0;width:100px;padding:0 8px;border:0;accent-color:rgb(255,0,0);color:rgb(0,0,255)'>"
-                + "<option>ab</select>"
-        );
-
-        RecordingDrawingContext context = page.Paint();
-
-        Near(12, Assert.Single(context.ShapedDraws).X);
-        Near(100, page.Item<FormFieldItem>("s").Bounds.Right);
-        Assert.Equal(Blue, Assert.Single(context.Rects, r => r.Op == "StrokePath").Color);
-    }
-
-    [Fact]
-    public void A_text_areas_lines_show_through_its_padding()
-    {
-        using var page = new Page(
-            "<textarea id=t style='position:absolute;left:0;top:0;width:100px;height:10px;padding:5px;border:0;font:10px/10px a'>a\nb\nc</textarea>"
-        );
-
-        RecordingDrawingContext context = page.Paint();
-
-        Assert.Equal(["a", "b"], context.ShapedDraws.Select(run => run.Text));
-        Assert.Equal(20, page.Item<PushClipItem>("t").Bounds.Height);
-    }
-
-    [Fact]
-    public void A_range_puts_its_thumb_at_its_value_and_a_select_draws_its_arrow_at_the_end()
-    {
-        var range = new DisplayRect(0, 0, 116, 16);
-        var select = new DisplayRect(0, 40, 100, 20);
-        RecordingDrawingContext context = PaintItems(
-            null,
-            new FormFieldItem(null, FormFieldKind.Range, range, Css(0, 0, 0)) { Value = 0.3f },
-            new FormFieldItem(null, FormFieldKind.Select, select, Css(0, 0, 0))
-        );
-
-        RecordingDrawingContext.RecordedRect thumb = context.Rects.Last(r => r.Op == "FillEllipse");
-        Near(16 / 2f + 0.3f * (116 - 16), thumb.X + thumb.W / 2);
-        // The page follows the drag of the box the painter fills, in a lower control too.
-        DisplayRect low = FormFieldItem.RangeThumb(range with { Y = 10, Height = 4 }, 0.3f);
-        Assert.Equal((thumb.X, 4, 16, 16), (low.X, low.Y, low.Width, low.Height));
-        RecordingDrawingContext.RecordedRect arrow = Assert.Single(context.Rects, r => r.Op == "StrokePath");
-        Assert.InRange(arrow.X, select.Right - 16, select.Right);
-        Assert.InRange(arrow.Y, select.Y, select.Bottom);
-    }
-
-    [Fact]
     public void Markers_and_decorations_draw_their_shapes_in_their_bounds()
     {
         var square = new DisplayRect(10, 10, 8, 8);
         RecordingDrawingContext context = PaintItems(
             null,
-            new MarkerItem(null, square, MarkerShape.Disc, Css(255, 0, 0)),
-            new MarkerItem(null, square with { X = 30 }, MarkerShape.Square, Css(255, 0, 0)),
-            new MarkerItem(null, square with { X = 50 }, MarkerShape.DisclosureClosed, Css(255, 0, 0)),
-            new DecorationItem(null, new DisplayRect(10, 40, 100, 2), DecorationLineStyle.Solid, Css(0, 0, 255)),
-            new DecorationItem(null, new DisplayRect(10, 60, 100, 2), DecorationLineStyle.Double, Css(0, 0, 255)),
-            new DecorationItem(null, new DisplayRect(10, 80, 100, 2), DecorationLineStyle.Wavy, Css(0, 0, 255))
+            new MarkerItem(null, square, MarkerShape.Disc, Rgb(255, 0, 0)),
+            new MarkerItem(null, square with { X = 30 }, MarkerShape.Square, Rgb(255, 0, 0)),
+            new MarkerItem(null, square with { X = 50 }, MarkerShape.DisclosureClosed, Rgb(255, 0, 0)),
+            new DecorationItem(null, new DisplayRect(10, 40, 100, 2), DecorationLineStyle.Solid, Rgb(0, 0, 255)),
+            new DecorationItem(null, new DisplayRect(10, 60, 100, 2), DecorationLineStyle.Double, Rgb(0, 0, 255)),
+            new DecorationItem(null, new DisplayRect(10, 80, 100, 2), DecorationLineStyle.Wavy, Rgb(0, 0, 255))
         );
 
         Assert.Equal(["FillEllipse", "FillRectangle", "FillPath"], context.Rects.Where(r => r.Color == Red).Select(r => r.Op));
@@ -715,27 +782,41 @@ public sealed class WebViewPainterTests
     }
 
     [Fact]
-    public void Box_shadows_pass_their_offsets_blur_spread_colour_and_inset_to_the_context()
+    public void The_shadows_of_a_line_are_drawn_before_it_the_last_one_first()
     {
-        var radius = new CornerRadius(4, 4);
         RecordingDrawingContext context = PaintItems(
             null,
-            new BoxShadowItem(
-                null,
-                new DisplayRect(10, 10, 50, 30),
-                new BoxRadii(radius, radius, radius, radius),
-                2,
-                3,
-                6,
-                1,
-                Css(0, 0, 0, 0.5f),
-                false
-            )
+            new DecorationItem(null, new DisplayRect(10, 40, 100, 2), DecorationLineStyle.Solid, Rgb(0, 255, 0))
+            {
+                Shadows = [new TextShadow(2, 3, 0, Rgb(255, 0, 0)), new TextShadow(-1, 0, 0, Rgb(0, 0, 255)), default],
+            }
         );
 
-        RecordingDrawingContext.RecordedShadow shadow = Assert.Single(context.Shadows);
-        Assert.Equal((10f, 10f, 50f, 30f, 4f), (shadow.X, shadow.Y, shadow.W, shadow.H, shadow.Radius));
-        Assert.Equal(new BoxShadow(2, 3, 6, 1, new Color(0, 0, 0, 128)), shadow.Shadow);
+        Assert.Equal([Blue, Red, new Color(0, 255, 0)], context.Rects.Select(r => r.Color));
+        NearRect(new DisplayRect(9, 40, 100, 2), context.Rects[0]);
+        NearRect(new DisplayRect(12, 43, 100, 2), context.Rects[1]);
+        NearRect(new DisplayRect(10, 40, 100, 2), context.Rects[2]);
+    }
+
+    // A blur of 8 px is a Gaussian with a deviation of 4.
+    [Fact]
+    public void A_lines_blurred_shadow_is_made_of_faint_lines_around_its_place()
+    {
+        RecordingDrawingContext context = PaintItems(
+            null,
+            new DecorationItem(null, new DisplayRect(10, 40, 100, 2), DecorationLineStyle.Solid, Rgb(0, 0, 255))
+            {
+                Shadows = [new TextShadow(20, 30, 8, Rgb(255, 0, 0))],
+            }
+        );
+
+        RecordingDrawingContext.RecordedRect[] copies = [.. context.Rects.SkipLast(1)];
+        Assert.Equal(Blue, context.Rects[^1].Color);
+        Assert.All(copies, copy => Assert.Equal(new Color(255, 0, 0, copy.Color.A), copy.Color));
+        Assert.All(copies, copy => Assert.InRange(copy.Color.A, 1, 60));
+        Assert.Equal(30f, copies.Average(copy => copy.X), 0.8f);
+        Assert.Equal(70f, copies.Average(copy => copy.Y), 0.8f);
+        Assert.Equal(4, Math.Sqrt(copies.Average(copy => Math.Pow(copy.Y - 70, 2))), 0.6);
     }
 
     [Fact]
@@ -823,11 +904,4 @@ public sealed class WebViewPainterTests
         Assert.Equal((7f, 9f), context.TransformPoint(0, 0));
         Assert.Equal((8f, 9f), context.TransformPoint(1, 0));
     }
-}
-
-internal static class RecordedRectExtensions
-{
-    internal static float Right(this RecordingDrawingContext.RecordedRect rect) => rect.X + rect.W;
-
-    internal static float Bottom(this RecordingDrawingContext.RecordedRect rect) => rect.Y + rect.H;
 }

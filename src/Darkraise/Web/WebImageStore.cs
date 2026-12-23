@@ -716,8 +716,8 @@ public sealed class WebImageStore
 
     private static SizeI DeviceSize(ImageItem item, double scale) =>
         new(
-            (int)Math.Clamp(Math.Ceiling(item.Destination.Width * scale - 1e-6), 1, SvgRasterRequest.MaxSide),
-            (int)Math.Clamp(Math.Ceiling(item.Destination.Height * scale - 1e-6), 1, SvgRasterRequest.MaxSide)
+            (int)Math.Clamp(Math.Ceiling(item.Destination.Width * scale - 1 / 128.0), 1, SvgRasterRequest.MaxSide),
+            (int)Math.Clamp(Math.Ceiling(item.Destination.Height * scale - 1 / 128.0), 1, SvgRasterRequest.MaxSide)
         );
 
     private static bool NeedsDecode(Entry entry)

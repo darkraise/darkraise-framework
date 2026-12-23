@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 
@@ -132,6 +133,23 @@ public sealed class GradientTests
         Assert.Equal(new DisplayRect(0, 50, 100, 100), Paint.Single<GradientItem>(list, "turned").Tile);
     }
 
+    // What is thinner than a device pixel shows as one in Chrome, unless it is hardly there.
+    [Theory]
+    [InlineData(0.3f, 1)]
+    [InlineData(0.05f, 0)]
+    public void A_hairline_has_a_gradient_one_device_pixel_high(float height, int count)
+    {
+        (_, DisplayList list) = Paint.Load(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"<body style='margin:0'><div id=g style='width:100px;height:{height}px;background:linear-gradient(red,blue)'></div>"
+            )
+        );
+        GradientItem[] layers = [.. list.Items.OfType<GradientItem>().Where(item => item.Tile.Height > 0)];
+        Assert.Equal(count, layers.Length);
+        Assert.All(layers, layer => Assert.Equal(new DisplayRect(0, 0, 100, 1), layer.Tile));
+    }
+
     [Fact]
     public void Gradient_layers_take_size_position_and_repeat()
     {
@@ -145,10 +163,37 @@ public sealed class GradientTests
         Assert.Equal(5, spaced.SpacingX, 0.001f);
         Assert.Equal(new DisplayRect(0, 0, 30, 30), spaced.Tile);
 
+        // 2.5 images become three, and a third of the area is cut to 1/64 px, both as in Chrome.
         GradientItem round = Layer("linear-gradient(red, blue) 0 0 / 30px 40px round");
-        Assert.Equal(100f / 3, round.Tile.Width, 0.001f);
-        // 2.5 images become three, as in Chrome.
-        Assert.Equal(100f / 3, round.Tile.Height, 0.001f);
+        Assert.Equal((33.328125f, 33.328125f), (round.Tile.Width, round.Tile.Height));
+    }
+
+    // The first image's start and height in device pixels, for a box 33 px high at 3 px from the top. All but the last row are
+    // where Chrome 150 draws them. It places the last one from the area's exact height, half a pixel lower, and cuts it off.
+    [Theory]
+    [InlineData(1.5, "", 5, 49)]
+    [InlineData(1.5, "0 0 / 100% 50%", 5, 24.5f)]
+    [InlineData(1.5, "0 5px / 100% 15px", 12.5f, 22.5f)]
+    [InlineData(1.25, "0 0 / 100% 15px", 4, 18.75f)]
+    [InlineData(1.25, "0 0 / 100% 50%", 4, 20.5f)]
+    [InlineData(1.1, "0 0 / 100% 7px", 3, 7.6875f)]
+    [InlineData(1.5, "bottom / 100% 10px", 39, 15)]
+    public void Images_are_measured_on_the_device_pixels_their_box_covers(
+        double devicePixelRatio,
+        string place,
+        float start,
+        float height
+    )
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='margin:0;padding-top:3px'>"
+                + $"<div id=g style='height:33px;background:linear-gradient(red, blue) {place}'></div>",
+            devicePixelRatio: devicePixelRatio
+        );
+
+        DisplayRect image = Paint.Single<GradientItem>(list, "g").Tile;
+        Assert.Equal(start, image.Y * (float)devicePixelRatio, 0.001f);
+        Assert.Equal(height, image.Height * (float)devicePixelRatio, 0.001f);
     }
 
     [Fact]

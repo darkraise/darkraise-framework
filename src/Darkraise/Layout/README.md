@@ -3,7 +3,8 @@
 `Darkraise.Layout` lays out a document that `Darkraise.Css`'s `StyleEngine` styled, for the webview renderer
 (`docs/dforge/plans/2026-12-17-webview.md`, D6 and D7). It references only the BCL, `Darkraise.Css`,
 `Darkraise.Text.Html` and `Darkraise.Text.Fonts`. Lengths are CSS pixels in `float`, stored as Chrome stores them
-(1/64 px, truncated).
+(1/64 px, truncated); those that follow from fonts and borders of whole device pixels, and the shares of flex items, table
+columns and rows, are in units of 1/64 device pixel.
 
 ## Text
 
@@ -13,10 +14,13 @@ The text seam (`Darkraise.Layout.Text`) is what layout asks of a text engine, at
   `FontLineMetrics`, and measures a run of text in one font as caret offsets. Layout measures each run of text in one
   style once and breaks lines on the offsets.
 - `ILineBreaker` gives the break opportunities of a paragraph (`LineBreakKind`), before the CSS properties apply:
-  layout applies `white-space`, `word-break`, `overflow-wrap` and `hyphens` itself, the same way for any breaker.
-- `SimpleLineBreaker` breaks after spaces, hyphens, slashes and dashes, around ideographs and atomic inlines (U+FFFC),
-  and after newlines, never inside an emoji sequence; it is not UAX #14. `FontFileTextMeasurer` measures from one font
-  face's advances with no shaping, exact for the box font the tests use.
+  layout applies `white-space`, `word-break`, `overflow-wrap` and `hyphens` itself, the same way for any breaker, and
+  ends no line inside a character of several units (a letter with its marks, a surrogate pair, an emoji sequence).
+- `SimpleLineBreaker` breaks after spaces, hyphens, dashes and newlines, around ideographs, emoji and atomic inlines
+  (U+FFFC), and between two ASCII characters where Chrome does: after a question mark, after a hyphen but before a digit
+  only behind a letter or digit (`2024-01-15`, not `a -5`), never after a slash. No break comes inside a flag or an emoji
+  sequence. It is not UAX #14 and has no dictionary: Thai and Lao break at their spaces alone. `FontFileTextMeasurer`
+  measures from one font face's advances with no shaping, exact for the box font the tests use.
 
 ```csharp
 var measurer = new FontFileTextMeasurer(FontFile.Load(fontBytes).Faces[0]);
@@ -38,10 +42,13 @@ they do nothing; a replaced element or field takes its own width for each). An `
 definite height, down to the min-content width, and turns min and max heights into limits of the width; `InlineContent` processes white space, `text-transform`, letter and word spacing and
 break opportunities; `InlineLayout` breaks lines, places inline boxes, inline blocks and text, aligns them
 (`vertical-align`, `text-align`, `text-indent`) and marks `text-overflow` and `-webkit-line-clamp` ellipses;
-`DocumentLayout` answers each element's border box and line count. Rules taken from Chrome: ascent and descent round
-to whole pixels and a normal line height is their sum; every text fragment is 1/64 px wider than its glyphs, so two
+`DocumentLayout` answers each element's border box and line count. Rules taken from Chrome: ascent, descent and line gap
+round to whole device pixels and a normal line height is their sum; every text fragment is 1/64 px wider than its glyphs, so two
 fragments that fill a line exactly do not fit; a break after spaces follows the `white-space` of the character before
-them. The unit pages under `tests/assets/verification/webview/units/` hold Chrome's boxes for these features.
+them. `text-transform: uppercase` and `lowercase` follow the nearest `lang` for Turkish, Azerbaijani, Lithuanian and Greek,
+whose polytonic letters keep their accents; `capitalize` changes the first letter of each word, and a word is what
+`WordScan` says, for a double click too (`in_progress`, `don't` and `3.14` are one, `foo-bar` two).
+The unit pages under `tests/assets/verification/webview/units/` hold Chrome's boxes for these features.
 
 ## Replaced elements, lists and positioning
 
@@ -53,14 +60,15 @@ line (300x150 without a ratio either), `video`, `iframe`, `embed` and `object` a
 fallback content while scripts do not run. Fields take Chrome 150's sizes from their font: a text field is `size`
 average characters wide (rounded up) and one line high, a text area `cols` characters and a 15 px scrollbar (unless
 `overflow-y` hides it) wide and `rows` lines high, a select its widest option and 20 px, a list box its widest row and one row of at least 1.2em per
-line; checkboxes and radios are 13x13 and ranges 129x16; the user agent sheet sizes colour inputs, progress bars and
-meters. `TypedFields` sizes the inputs Chrome builds from parts: a number field with `min` and `max` by the longest of
-them and its `step`, a date or time field by its fields and indicator (`DateFieldValue` parses their values), a file
-input by its button and label, which `DisplayListBuilder` paints. A checkbox or radio button with `appearance: none`
-is an ordinary box, and such a select has no arrow. A percentage width leaves a replaced element or field no
-min-content width, and a percentage `max-width` a replaced element, so a fluid image never widens its track or item;
-checkboxes, radios and ranges sit on their bottom border edge and text fields and selects on their text's baseline,
-which a flex or grid line aligns too (a text area's and a list box's first line there, their bottom edge in a line of text).
+line, both with the case and the spacing the select shows its options in; checkboxes and radios are 13x13 and ranges
+129x16; the user agent sheet sizes colour inputs, progress bars and meters. `TypedFields` sizes the inputs Chrome builds
+from parts: a number field with `min` and `max` by the longest of them and its `step`, a date or time field by its fields
+and indicator (`DateFieldValue` parses their values), a file input by its button and label, which `DisplayListBuilder`
+paints. A checkbox or radio button with `appearance: none` is an ordinary box, and such a select has no arrow. A percentage
+width leaves a replaced element or field no min-content width, and a percentage `max-width` a replaced element, so a fluid
+image never widens its track or item; checkboxes, radios and ranges sit on their bottom border edge and text fields and
+selects on their text's baseline, which a flex or grid line aligns too (a text area's and a list box's first line there,
+their bottom edge in a line of text).
 Button inputs are inline blocks around their label; a button centres its content in its height, and as a block is as
 wide as its content. `ListMarkers` numbers list items (`ol` `start` and `reversed`, `li` `value`), formats `disc
 circle square decimal decimal-leading-zero lower-alpha upper-alpha lower-roman upper-roman none`, strings and
@@ -104,7 +112,8 @@ nothing; `overflow: clip` keeps its content's overflow on its axis. The document
 margin box and overflow, and the absolute boxes whose containing block is the initial one.
 
 `DocumentLayout.ScrollTo(element, x, y)` scrolls a scroll container, or the page for null or the root element, to an
-offset clamped to its area, as `scrollTo` does, and moves the boxes without laying them out again. Boxes in a scroll
+offset clamped to its area and rounded to whole device pixels, as `scrollTo` does, and moves the boxes without laying them
+out again. Boxes in a scroll
 container move with its offset; an absolute box moves with its containing block's content and a fixed box with
 nothing. A sticky box (CSS Position 3 §3.4) is offset when it is collected, in Chrome's order (right, left, bottom,
 top): each inset keeps its border box inside the view rectangle, which is the nearest scroll container's padding box
@@ -132,8 +141,15 @@ and its items grow into that height; a percentage inside an item resolves agains
 column's height, or the item's own height or basis, is definite. A container's baseline is its first line's first
 baseline-aligned item's, else its first item's, synthesized from the item's bottom border edge when it has none; an
 inline flex container sits on it. Its intrinsic widths sum its items' contributions on a row (the largest min-content
-one when it wraps) and take the largest on a column. An absolutely positioned child is placed from the content box's
-start (Chrome places it as the only item would be).
+one when it wraps) and take the largest on a column. An absolutely positioned child is placed as the only item would be.
+An item whose basis is its content's size is measured without its own height, and percentages in it are then `auto`. A
+container whose height comes from an `aspect-ratio`, or from a keyword's `min-height`, grows with its content before its
+items shrink, stretch and are aligned.
+
+Sizes and free space are shared in whole layout units, 1/64 of a device pixel (`LayoutUnits`), as Chrome does. A box whose
+width follows from its height (an `aspect-ratio`, or an image at a percentage height) takes it from the height that is
+known where the width is asked for (`StyledHeights`). `MeasuredBoxesTests` holds these rules against Chrome's boxes of some
+500 small containers at three device scales.
 
 Flex and grid items are measured, then laid out at their used sizes, and the containers inside them do the same each
 time. `ItemLayout` keeps that from doubling the work with each level: an item remembers its last measure and the sizes
@@ -162,8 +178,12 @@ the row by the shift. The container's baseline is its first item in row-major or
 columns sized under a min-content and a max-content constraint. Lines past `LayoutLimits.MaxGridTracks` (10,000 tracks
 on each axis) are clamped to it, placement keeps a bit for each cell taken and starts a dense search where the last item
 of the same size and lines went, so its cost follows what it places, and items measured and laid out again
-count against the pass's box layout budget as flex items do. An absolutely positioned child is placed from the content
-box's start, and its containing block is the container's padding box, never a grid area.
+count against the pass's box layout budget as flex items do. An absolutely positioned child is placed as the only item
+would be, and its containing block is the container's padding box, never a grid area. An `auto-fill` or `auto-fit`
+repetition counted against a minimum size makes the fewest tracks that fill it.
+
+`align-content` also moves the content of a block container in a height that is not its own, and makes it a formatting
+context; in a table cell it replaces `vertical-align`. `justify-self` moves a block narrower than its container.
 
 ## Tables, fieldsets and details
 
@@ -175,12 +195,18 @@ the one before it unless a `col` or `colgroup` gives it a width. Columns take th
 `colgroup` (`span` included; a `col` without a width takes its group's) and their cells'
 min-content and max-content widths (spanning cells distributed in order of span), the table's width comes from them
 and from its own `width`, and the free width is shared as TablesNG shares it. Rows take their cells' heights and the
-baselines of their baseline-aligned cells; a cell spanning rows grows them in proportion to their heights. Cells align
+baselines of their baseline-aligned cells; a cell spanning rows grows them in proportion to their heights. The rows of a
+table that is higher than they are (`height`, `min-height`, or stretched by a flex or grid container) share the rest as
+Chrome shares it: the row groups between the header and the footer first, one without rows too, and in a group the rows
+without a height. A table is never lower than its rows, `max-height` or not, and insets do not stretch it. Cells align
 by `vertical-align`. Captions sit above or below the grid by `caption-side`. In the collapsing model each edge takes the
 border that wins among the cells, rows, row groups and the table meeting there (§17.6.2.1), and cells and the table
 lay out with half of it. Painting draws the table's background and border on its grid, then the row groups, rows and
-cells in that order, and a collapsed side in the winning border's style. Not done: `table-layout: fixed` (laid out as
-auto), boxes, backgrounds and borders of `col` and `colgroup`, and an anonymous table around stray table parts. `LayoutLimits` caps a table at
+cells in that order, a row's and a row group's background in its visible cells alone, and last a collapsed table's edges,
+each once in the winning border's style, over the cells but under those that a layer of their own lifts out. Not done:
+`table-layout: fixed` (laid out as auto), a `height` on a row group, boxes, backgrounds and borders of `col` and `colgroup`,
+an anonymous table around stray table parts, and Chrome's rule that a spanning cell leaves a row with a height as it is
+where another spanned row has none. `LayoutLimits` caps a table at
 10,000 columns (`TableColumns`) and a document's spanning cells at 2^24 slots together (`TableSpans`), past which cells
 span one slot, so overlapping spans stay linear.
 
@@ -212,7 +238,14 @@ The items: the canvas (the `Canvas` colour, then the root's background, or the b
 `GradientItem`, `ImageItem` (after `object-fit` and `object-position`, `image-rendering` as its interpolation; a
 background layer's image too, once `DocumentLayout.Run`'s `backgroundSizes` knows its natural size),
 `TextRunItem` (text, font handle, baseline, per-unit advances with spacing and justification, colour, shadows),
-`DecorationItem` (underlines and overlines under the text, line-throughs over it), `MarkerItem` and `FormFieldItem`.
+`DecorationItem` (underlines and overlines under the text, line-throughs over it, each with the shadows of its text),
+`MarkerItem` and `FormFieldItem`. What a text field, a text area, a select or a file input shows is a run too, in the case,
+spacing, `text-indent`, decorations and shadows of its style. `FieldLines` breaks a text area's text as it is shown into lines,
+which are places in its value; where `text-transform` made several characters of one, the run's offsets lead back to it.
+A text field, drop-down select or button whose border, background and `appearance` the page's rules leave alone gets
+Chrome's own fill and thin rounded frame as its `FillItem` and `BorderItem`, not the border `getComputedStyle()` reports.
+A `box-shadow` ends that for a text field and a drop-down select, not for a button.
+The frame looks the same under the pointer, where Chrome darkens it.
 A `background-clip: text` layer is not drawn, since no item clips to letters: the text inside it is drawn in its own
 colour over the layer's average colour, and `DocumentLayout.Issues` reports it. `DisplayList.HitTest` answers the
 element at a point as `elementFromPoint` does, through the same clips and transforms, leaving out `visibility: hidden`
@@ -231,8 +264,19 @@ a round one.
 Gradients are resolved for their image size (`DisplayGradient`: line, ellipse or centre, stops fixed up and colour
 hints expanded, premultiplied sRGB interpolation; stops past `LayoutLimits.MaxGradientStops`, 1,000, are left out and
 reported) and rasterized in core by `GradientRasterizer`, so every host draws
-the same pixels: a linear gradient as a one-pixel strip along its line, a radial or conic one at its drawn size up to
-`GradientRasterizer.MaxPixels`, smaller beyond. A host walks the list with a stack of open groups:
+the same pixels: a linear gradient as a one-pixel strip along its line, a radial or conic one, or a linear one whose image
+a host needs whole, at its drawn size up to `GradientRasterizer.MaxPixels`, smaller beyond. A layer's first image
+(`GradientItem.Tile`, a background's `ImageItem.Destination`) is measured on the device pixels the box covers at
+`CssMedia.DevicePixelRatio`: an image that fills the box ends with it, and a length keeps its fraction of a pixel, so that a
+pattern does not drift. The host draws each image between the device pixels nearest to its edges.
+A blurred box shadow is rasterized in core too, as Chrome draws it: a
+Gaussian of half the blur radius, 128 device pixels at most, an outer shadow cut out under its box (up to one device pixel in
+where `BoxShadowItem.IsBoxOpaque`), an inset one clipped to it. `ShadowShape.Of` gives a shadow at a device scale the shape it
+shares with others of its kind, `ShadowRasterizer.Rasterize` that shape's corners and edges once, and
+`ShadowRaster.PartsFor` the parts to draw for one box. A shadow of more than `ShadowRasterizer.MaxPixels`, as a wide spread or
+blur makes it, has `ShadowShape.NeedsClip` set: its parts run on past the box's edge, where the host clips them itself. The host
+also puts parts that meet on whole device pixels, on which those of a shadow rasterized smaller do not end. It draws a shadow
+without blur itself, as a filled shape. A host walks the list with a stack of open groups:
 
 ```csharp
 var open = new Stack<DisplayItem>();

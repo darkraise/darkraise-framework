@@ -111,9 +111,17 @@ internal static class PaintStyles
     internal static BorderSide Side(this ComputedStyle style, int side, float width)
     {
         BorderLineStyle line = LineStyle(style.Keyword(BorderStyles[side]));
-        return line == BorderLineStyle.None || width <= 0
-            ? new BorderSide(0, BorderLineStyle.None, default)
-            : new BorderSide(width, line, style.Color(BorderColors[side]));
+        if (line == BorderLineStyle.None || width <= 0)
+            return new BorderSide(0, BorderLineStyle.None, default);
+        // Chrome shades a bevel that would take the text's colour from a light grey instead.
+        bool isBevel = line is BorderLineStyle.Groove or BorderLineStyle.Ridge or BorderLineStyle.Inset or BorderLineStyle.Outset;
+        return new BorderSide(
+            width,
+            line,
+            isBevel && style.Get(BorderColors[side]) is CssCurrentColor
+                ? new DisplayColor(238 / 255f, 238 / 255f, 238 / 255f, 1)
+                : style.Color(BorderColors[side])
+        );
     }
 
     // The border box's corner radii (CSS Backgrounds 3 §5.3), scaled down together where adjacent ones would overlap

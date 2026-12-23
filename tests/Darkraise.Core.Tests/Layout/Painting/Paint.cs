@@ -12,7 +12,8 @@ internal static class Paint
         float width = 1280,
         float height = 800,
         Func<HtmlElement, ImageSize?>? images = null,
-        ImageSize? background = null
+        ImageSize? background = null,
+        double devicePixelRatio = 1
     )
     {
         (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
@@ -20,7 +21,8 @@ internal static class Paint
             width,
             height,
             images: images,
-            background: background
+            background: background,
+            devicePixelRatio: devicePixelRatio
         );
         return (document, layout.Paint());
     }
