@@ -176,7 +176,9 @@ public sealed class OpenSshClientTests : IDisposable
     private static string[] Method(string names, params string[] options) =>
         ["-o", $"PreferredAuthentications={names}", "-o", "NumberOfPasswordPrompts=1", .. options];
 
-    private void RequireSsh() => _ssh ??= LimitedProgram.Require("ssh");
+    // The peer runs on the thread pool of all the tests. On a machine with few processors it can be many seconds until it has a
+    // thread and says its first word, and ConnectTimeout counts those too.
+    private void RequireSsh() => _ssh ??= LimitedProgram.Require("ssh", TimeSpan.FromSeconds(40));
 
     // Those of the names that `ssh -Q` lists too.
     private async Task<string[]> KnownAsync(string kind, IEnumerable<string> names)
@@ -238,7 +240,7 @@ public sealed class OpenSshClientTests : IDisposable
             "-o",
             "IdentityAgent=none",
             "-o",
-            "ConnectTimeout=10",
+            "ConnectTimeout=30",
             .. row.Arguments,
             "user@127.0.0.1",
             "a command",
