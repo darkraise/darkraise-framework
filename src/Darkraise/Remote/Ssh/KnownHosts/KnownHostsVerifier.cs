@@ -37,9 +37,12 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
 
     private readonly Lock _gate = new();
 
-    // The questions that are open, by the name of the host and its key. Each ends with the answer, or with null when whoever
-    // asked it went without one.
-    private readonly Dictionary<(string Host, SshPublicKey Key), TaskCompletionSource<HostKeyAnswer?>> _open = [];
+    // The questions that are open, by the name of the host and its key. Each ends with the answer and the status it was about,
+    // or with no answer when whoever asked it went without one.
+    private readonly Dictionary<
+        (string Host, SshPublicKey Key),
+        TaskCompletionSource<(HostKeyAnswer? Answer, HostKeyStatus Status)>
+    > _open = [];
 
     /// <summary>Makes a verifier over the user's own file.</summary>
     /// <param name="file">
@@ -131,12 +134,11 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
         }
 
         (string, SshPublicKey) question = (KnownHostsFileName.Of(context.Endpoint).Text, context.Key);
-        HostKeyStatus status = finding.Status;
-        HostKeyAnswer? answer = _prompt is null ? HostKeyAnswer.Reject : null;
-        while (answer is null)
+        (HostKeyAnswer? Answer, HostKeyStatus Status) outcome = (_prompt is null ? HostKeyAnswer.Reject : null, finding.Status);
+        while (outcome.Answer is null)
         {
-            TaskCompletionSource<HostKeyAnswer?> own = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            TaskCompletionSource<HostKeyAnswer?>? other;
+            TaskCompletionSource<(HostKeyAnswer?, HostKeyStatus)>? other;
+            TaskCompletionSource<(HostKeyAnswer?, HostKeyStatus)> own = new(TaskCreationOptions.RunContinuationsAsynchronously);
             lock (_gate)
             {
                 if (!_open.TryGetValue(question, out other))
@@ -147,14 +149,14 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
 
             if (other is not null)
             {
-                answer = await other.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                outcome = await other.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
             try
             {
-                (answer, status) = await AskUntilItHoldsAsync(context, cancellationToken).ConfigureAwait(false);
-                if (answer is null)
+                outcome = await AskUntilItHoldsAsync(context, cancellationToken).ConfigureAwait(false);
+                if (outcome.Answer is null)
                 {
                     return HostKeyDecision.Accept;
                 }
@@ -167,13 +169,13 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
                     _open.Remove(question);
                 }
 
-                own.SetResult(answer);
+                own.SetResult(outcome);
             }
         }
 
-        return answer is HostKeyAnswer.AcceptOnce or HostKeyAnswer.AcceptAndRemember
+        return outcome.Answer is HostKeyAnswer.AcceptOnce or HostKeyAnswer.AcceptAndRemember
             ? HostKeyDecision.Accept
-            : throw Refused(context, status);
+            : throw Refused(context, outcome.Status);
     }
 
     /// <inheritdoc/>
@@ -225,7 +227,7 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
 
             // The answer is given, so a connect that ends now does not take it back: hence no token.
             finding = await JudgeAsync(context, CancellationToken.None).ConfigureAwait(false);
-            if (finding.IsKnown || finding.Status != shown)
+            if (finding.Status != shown)
             {
                 continue;
             }

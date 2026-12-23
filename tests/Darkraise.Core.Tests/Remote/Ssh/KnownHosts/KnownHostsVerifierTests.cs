@@ -469,6 +469,43 @@ public sealed class KnownHostsVerifierTests : IDisposable
         Assert.Equal(3, person.Asked);
     }
 
+    // They take the answer to the last question, and not the one that no longer held.
+    [Fact(Timeout = 30_000)]
+    public async Task Connects_that_wait_hear_what_the_question_that_counted_was_about()
+    {
+        KnownHostsFile file = _folder.Write("");
+        KnownHostsVerifier? verifier = null;
+        Task<SshHostKeyException>[] others = [];
+        int asked = 0;
+        verifier = new KnownHostsVerifier(
+            file,
+            async (_, _) =>
+            {
+                if (Interlocked.Increment(ref asked) > 1)
+                {
+                    return HostKeyAnswer.Reject;
+                }
+
+                others = [.. Enumerable.Range(0, 4).Select(_ => RefusedAsync(verifier!, Context(New)))];
+                // The reads of one file take turns, so theirs are over by then. One that comes late all the same asks for
+                // itself and hears the same.
+                await file.GetKeysAsync(Endpoint, Token);
+                _folder.Write($"{Host} {Old}\n");
+                return HostKeyAnswer.AcceptAndRemember;
+            }
+        )
+        {
+            ReadOnlyFiles = [],
+        };
+
+        SshHostKeyException first = await RefusedAsync(verifier, Context(New));
+
+        SshHostKeyException[] refused = [first, .. await Task.WhenAll(others)];
+        Assert.Equal(5, refused.Length);
+        Assert.All(refused, refusal => Assert.Equal(HostKeyStatus.Changed, refusal.Status));
+        Assert.Equal($"{Host} {Old}\n", _folder.Read());
+    }
+
     // Whichever answer is carried out first, the other one is about a host that is known by then.
     [Fact(Timeout = 30_000)]
     public async Task Of_two_keys_accepted_at_once_for_a_new_host_one_is_asked_about_again()
