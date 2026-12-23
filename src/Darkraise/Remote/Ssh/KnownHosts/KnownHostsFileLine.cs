@@ -42,7 +42,9 @@ internal readonly ref struct KnownHostsFileLine
             hosts = NextField(ref rest);
         }
 
-        if (hosts.IsEmpty || hosts[0] is (byte)'#' or (byte)'@')
+        // A '#' makes a comment only of a line that starts with it. Behind the marker it is a part of the hosts, and a line that
+        // revokes a key is not to be missed.
+        if (hosts.IsEmpty || hosts[0] == (byte)'@' || (!isRevoked && hosts[0] == (byte)'#'))
         {
             return false;
         }

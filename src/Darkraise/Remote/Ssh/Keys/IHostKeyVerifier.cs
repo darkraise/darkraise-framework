@@ -13,9 +13,10 @@ namespace Darkraise.Remote.Ssh.Keys;
 /// that several connects share is asked by all of them at the same time.
 /// </para>
 /// <para>
-/// The connect's deadline stands still while a method runs, so a person may take the time to compare a fingerprint. The token
-/// is cancelled when the caller cancels the connect or the connection ends. The connect then fails at once and does not wait
-/// for a method that ignores its token: what that one returns or throws later changes nothing.
+/// The connect's deadline stands still while a method runs, so a person may take the time to compare a fingerprint. The server
+/// has a limit of its own, two minutes for the whole login with OpenSSH, and closes the connection then. The token is cancelled
+/// when the caller cancels the connect or the connection ends. The connect then fails at once and does not wait for a method
+/// that ignores its token: what that one returns or throws later changes nothing.
 /// </para>
 /// <para>
 /// What a method throws in time ends the connect and comes out of it unchanged, an <see cref="OperationCanceledException"/>

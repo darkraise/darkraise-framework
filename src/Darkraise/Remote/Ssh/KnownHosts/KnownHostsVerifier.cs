@@ -6,7 +6,7 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 
 /// <summary>
 /// Judges host keys by <c>known_hosts</c> files, as OpenSSH does, and asks the application about those that the files do not
-/// trust.
+/// trust. Unlike OpenSSH by default, it also asks when a known host shows another key.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -20,8 +20,13 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 /// then.
 /// </para>
 /// <para>
+/// An answer that accepts a key holds for what the prompt was told. The files are read again before it counts. When they say
+/// something else by then, because another program has stored a key for the host, say, the prompt is asked once more, and a key
+/// that was revoked meanwhile is refused.
+/// </para>
+/// <para>
 /// For every key that is not accepted, <see cref="VerifyAsync"/> throws an <see cref="SshHostKeyException"/>, whose
-/// <see cref="SshHostKeyException.Status"/> says what was known.
+/// <see cref="SshHostKeyException.Status"/> says what was known, unless a file could not be read.
 /// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
@@ -39,16 +44,20 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
     /// <summary>Makes a verifier over the user's own file.</summary>
     /// <param name="file">
     /// The file whose keys are trusted and which takes the keys to remember, <see cref="KnownHostsFile.DefaultPath"/> for the one
-    /// the user's OpenSSH has. Null for none: then a key is accepted once at most.
+    /// the user's OpenSSH has. Null, which is how to remember nothing: then a key is accepted once at most.
     /// </param>
     /// <param name="prompt">
     /// <para>
-    /// Asked about a key that is not known to be the host's. Null rejects every such key, which is the way of a program without a
-    /// person at it.
+    /// Asked at a first contact (<see cref="HostKeyStatus.Unknown"/>), and when a known host shows another key
+    /// (<see cref="HostKeyStatus.Changed"/>), which is what an attack looks like. A callback that answers without a person
+    /// accepts the first alone:
+    /// <c>prompt.Status == HostKeyStatus.Unknown ? HostKeyAnswer.AcceptAndRemember : HostKeyAnswer.Reject</c>. Null rejects both,
+    /// which is the way of a program without a person at it.
     /// </para>
     /// <para>
     /// It runs on the flow of the connect that asks, on whatever thread that is: an application with a user interface moves to
-    /// its own thread first. The connect's deadline stands still meanwhile. The token is cancelled when the connect ends, because
+    /// its own thread first. The connect's deadline stands still meanwhile, but the server has a limit of its own, two minutes
+    /// for the whole login with OpenSSH, and closes the connection then. The token is cancelled when the connect ends, because
     /// its caller gave up or the host closed the connection. What the prompt answers after that is ignored. What it throws comes
     /// out of the connect unchanged.
     /// </para>
@@ -68,7 +77,9 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
     /// </summary>
     public bool HashNewHosts { get; init; }
 
-    /// <summary>The logger the verifier writes to, or null for none. It must not block.</summary>
+    /// <summary>
+    /// The logger the verifier writes to, or null for none: that of a connection is not used here. It must not block.
+    /// </summary>
     public ISimpleLogger? Logger { get; init; }
 
     /// <summary>
@@ -100,6 +111,9 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
         }
     } = OperatingSystem.IsWindows() ? [] : [new("/etc/ssh/ssh_known_hosts"), new("/etc/ssh/ssh_known_hosts2")];
 
+    // All that count, the one for the keys to remember first.
+    private IEnumerable<KnownHostsFile> Files => _file is null ? ReadOnlyFiles : ReadOnlyFiles.Prepend(_file);
+
     /// <inheritdoc/>
     /// <returns><see cref="HostKeyDecision.Accept"/>. Every other outcome is an exception.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="context"/> is null.</exception>
@@ -117,6 +131,7 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
         }
 
         (string, SshPublicKey) question = (KnownHostsFileName.Of(context.Endpoint).Text, context.Key);
+        HostKeyStatus status = finding.Status;
         HostKeyAnswer? answer = _prompt is null ? HostKeyAnswer.Reject : null;
         while (answer is null)
         {
@@ -138,17 +153,10 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
 
             try
             {
-                // Somebody may have stored the key since this connect read the files, while it waited for another one's answer.
-                finding = await JudgeAsync(context, cancellationToken).ConfigureAwait(false);
-                if (finding.IsKnown)
+                (answer, status) = await AskUntilItHoldsAsync(context, cancellationToken).ConfigureAwait(false);
+                if (answer is null)
                 {
                     return HostKeyDecision.Accept;
-                }
-
-                answer = await AskAsync(context, finding, cancellationToken).ConfigureAwait(false);
-                if (answer is HostKeyAnswer.AcceptAndRemember)
-                {
-                    await StoreAsync(context).ConfigureAwait(false);
                 }
             }
             finally
@@ -165,7 +173,7 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
 
         return answer is HostKeyAnswer.AcceptOnce or HostKeyAnswer.AcceptAndRemember
             ? HostKeyDecision.Accept
-            : throw Refused(context, finding.Status);
+            : throw Refused(context, status);
     }
 
     /// <inheritdoc/>
@@ -178,34 +186,81 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
     )
     {
         ArgumentNullException.ThrowIfNull(endpoint);
+        var finding = new KnownHostsFileFinding(endpoint, offered: null);
         try
         {
-            KnownHostsFileFinding finding = await FindAsync(endpoint, null, cancellationToken).ConfigureAwait(false);
-            return [.. finding.Keys.Select(static key => key.KeyType).Distinct()];
+            foreach (KnownHostsFile file in Files)
+            {
+                await file.ReadAsync(finding, cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (Exception error) when (KnownHostsFileStorage.IsFailure(error))
         {
             // There is no key yet that a refusal could name. VerifyAsync reads the files again and refuses.
             return [];
         }
+
+        return [.. finding.Keys.Select(static key => key.KeyType).Distinct()];
+    }
+
+    // The answer, and the status it is about. An answer that accepts holds for what was shown: the person who takes a host for
+    // new has not said that its key may change. So the files are read again before it counts, and the question is put once more
+    // when they say something else. The answer is null when one of them lists the key: every connect that waits sees that for
+    // itself.
+    private async Task<(HostKeyAnswer? Answer, HostKeyStatus Status)> AskUntilItHoldsAsync(
+        HostKeyContext context,
+        CancellationToken cancellationToken
+    )
+    {
+        // Somebody may have stored the key since this connect read the files, while it waited for another one's answer.
+        KnownHostsFileFinding finding = await JudgeAsync(context, cancellationToken).ConfigureAwait(false);
+        while (!finding.IsKnown)
+        {
+            HostKeyStatus shown = finding.Status;
+            HostKeyAnswer answer = await AskAsync(context, finding, cancellationToken).ConfigureAwait(false);
+            if (answer is not (HostKeyAnswer.AcceptOnce or HostKeyAnswer.AcceptAndRemember))
+            {
+                return (answer, shown);
+            }
+
+            // The answer is given, so a connect that ends now does not take it back: hence no token.
+            finding = await JudgeAsync(context, CancellationToken.None).ConfigureAwait(false);
+            if (finding.IsKnown || finding.Status != shown)
+            {
+                continue;
+            }
+
+            if (answer == HostKeyAnswer.AcceptOnce || await TryStoreAsync(context, shown).ConfigureAwait(false))
+            {
+                return (answer, shown);
+            }
+
+            finding = await JudgeAsync(context, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return (null, HostKeyStatus.Trusted);
     }
 
     // What all files say about a key, unless it is that the key is revoked or that a file cannot be read.
     private async Task<KnownHostsFileFinding> JudgeAsync(HostKeyContext context, CancellationToken cancellationToken)
     {
-        KnownHostsFileFinding finding;
-        try
+        var finding = new KnownHostsFileFinding(context.Endpoint, context.Key);
+        foreach (KnownHostsFile file in Files)
         {
-            finding = await FindAsync(context.Endpoint, context.Key, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception error) when (KnownHostsFileStorage.IsFailure(error))
-        {
-            throw new SshHostKeyException(
-                $"The host key of {context.Endpoint}, {Describe(context)}, was refused: a known_hosts file could not be read.",
-                context,
-                status: null,
-                error
-            );
+            try
+            {
+                await file.ReadAsync(finding, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception error) when (KnownHostsFileStorage.IsFailure(error))
+            {
+                throw new SshHostKeyException(
+                    $"The host key of {context.Endpoint}, {Describe(context)}, was refused: "
+                        + $"{file.Path} could not be read ({error.GetType().Name}).",
+                    context,
+                    status: null,
+                    error
+                );
+            }
         }
 
         return finding.RevokedAt is null
@@ -215,26 +270,6 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
                 context,
                 HostKeyStatus.Revoked
             );
-    }
-
-    private async Task<KnownHostsFileFinding> FindAsync(
-        RemoteEndpoint endpoint,
-        SshPublicKey? key,
-        CancellationToken cancellationToken
-    )
-    {
-        var finding = new KnownHostsFileFinding(endpoint, key);
-        if (_file is not null)
-        {
-            await _file.ReadAsync(finding, cancellationToken).ConfigureAwait(false);
-        }
-
-        foreach (KnownHostsFile file in ReadOnlyFiles)
-        {
-            await file.ReadAsync(finding, cancellationToken).ConfigureAwait(false);
-        }
-
-        return finding;
     }
 
     // Ends with the token, whether or not the prompt does: the next connect that waits must be able to ask. What the prompt
@@ -264,17 +299,18 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
         return await _prompt!(prompt, cancellationToken).ConfigureAwait(false);
     }
 
-    // The answer is given, so a connect that ends now does not take it back: hence no token.
-    private async Task StoreAsync(HostKeyContext context)
+    // False when the file has come to say something else than was shown, and nothing is stored then. A key that cannot be stored
+    // is accepted once.
+    private async Task<bool> TryStoreAsync(HostKeyContext context, HostKeyStatus shown)
     {
         if (_file is null)
         {
-            return;
+            return true;
         }
 
         try
         {
-            await _file.AddAsync(context.Endpoint, context.Key, HashNewHosts, CancellationToken.None).ConfigureAwait(false);
+            return await _file.TryAddAsync(context, shown, HashNewHosts).ConfigureAwait(false);
         }
         catch (Exception error) when (KnownHostsFileStorage.IsFailure(error))
         {
@@ -285,6 +321,7 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
                 error
             );
             WriteFailed?.Invoke(new KnownHostsWriteFailure(context, error));
+            return true;
         }
     }
 

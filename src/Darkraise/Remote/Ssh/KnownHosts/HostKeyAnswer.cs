@@ -14,7 +14,7 @@ public enum HostKeyAnswer
 
     /// <summary>
     /// The connect goes on, and the key is stored for the host in place of its other keys of the same type. When it cannot be
-    /// stored, the key is accepted once.
+    /// stored, the key is accepted once, and <see cref="KnownHostsVerifier.WriteFailed"/> is told, if it is set.
     /// </summary>
     AcceptAndRemember,
 }

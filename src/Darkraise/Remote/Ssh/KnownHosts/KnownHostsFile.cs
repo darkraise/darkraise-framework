@@ -28,6 +28,11 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 /// belongs to the user the process runs as; on Windows it has the permissions that its folder gives a new file. The writes of a
 /// process to one file take turns, whichever object makes them.
 /// </para>
+/// <para>
+/// Right before it replaces the file, a write reads it once more. When another program has written to it meanwhile, the write
+/// starts again from what the file holds then. No program that writes such a file takes a lock, OpenSSH included, so what one
+/// writes in the microseconds between that look and the replacement is lost.
+/// </para>
 /// <para>All members may be called from any thread.</para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
@@ -126,7 +131,8 @@ public sealed class KnownHostsFile
     /// No other host is known by other keys afterwards. A line about this host alone is replaced, a list of hosts loses this one,
     /// and a line that covers it by a wildcard gets it as an exception, as in <c>*.example.org,!host.example.org</c>. When one of
     /// the host's own lines holds the key already, no line is added. Lines with a marker never change, so a key that one of them
-    /// revokes stays revoked. The file is made when it does not exist, for its owner alone, and so is its directory.
+    /// revokes stays revoked. A file that does not exist is made, and so is its directory: on Linux and macOS for their owner
+    /// alone, on Windows with the permissions of the folder they are made in.
     /// </remarks>
     /// <param name="endpoint">The host and the port it was reached on.</param>
     /// <param name="key">The key.</param>
@@ -142,20 +148,17 @@ public sealed class KnownHostsFile
     /// <exception cref="RemoteException">
     /// The file or a line of it is longer than its limit, or would be. The message names the limit, and the file is as it was.
     /// </exception>
-    /// <exception cref="IOException">The file could not be read to its end or not be replaced. It is as it was.</exception>
+    /// <exception cref="IOException">
+    /// The file could not be read to its end or not be replaced, which holds also for a device such as <c>/dev/null</c> and for a
+    /// file that another program keeps writing to. It is as it was.
+    /// </exception>
     /// <exception cref="UnauthorizedAccessException">The file may not be read or not be replaced. It is as it was.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public Task AddAsync(RemoteEndpoint endpoint, SshPublicKey key, bool hashHost, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentNullException.ThrowIfNull(key);
-        var editor = new KnownHostsFileEditor(this, endpoint, cancellationToken);
-        byte[] salt = hashHost ? RandomNumberGenerator.GetBytes(KnownHostsFileName.SaltSize) : [];
-        return KnownHostsFileStorage.UpdateAsync(
-            this,
-            (content, output) => editor.Add(content.Span, key, salt, output),
-            cancellationToken
-        );
+        return KnownHostsFileStorage.UpdateAsync(this, Adding(endpoint, key, hashHost, cancellationToken), cancellationToken);
     }
 
     /// <summary>Forgets a host: it is taken out of every line of its own.</summary>
@@ -172,7 +175,9 @@ public sealed class KnownHostsFile
     /// <exception cref="RemoteException">
     /// The file or a line of it is longer than its limit, or would be. The message names the limit, and the file is as it was.
     /// </exception>
-    /// <exception cref="IOException">The file could not be read to its end or not be replaced. It is as it was.</exception>
+    /// <exception cref="IOException">
+    /// The file could not be read to its end or not be replaced, or another program keeps writing to it. It is as it was.
+    /// </exception>
     /// <exception cref="UnauthorizedAccessException">The file may not be read or not be replaced. It is as it was.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public Task<int> RemoveAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken = default)
@@ -191,6 +196,34 @@ public sealed class KnownHostsFile
         System.IO.Path.IsPathFullyQualified(home)
             ? System.IO.Path.Combine(home, ".ssh", "known_hosts")
             : throw new InvalidOperationException("The current user has no home directory to keep a known_hosts file in.");
+
+    // Lists the key that was accepted when a person was shown `shown`. False, with nothing written, when the file says something
+    // else about it by now. That it says nothing is no difference: what was shown may stand in another file.
+    internal async Task<bool> TryAddAsync(HostKeyContext context, HostKeyStatus shown, bool hashHost)
+    {
+        Func<WireBuffer, WireBuffer, int> add = Adding(context.Endpoint, context.Key, hashHost, CancellationToken.None);
+        bool holds = false;
+        await KnownHostsFileStorage
+            .UpdateAsync(
+                this,
+                (content, output) =>
+                {
+                    var finding = new KnownHostsFileFinding(context.Endpoint, context.Key);
+                    finding.Read(content.Span, this, CancellationToken.None);
+                    holds = finding.Status == HostKeyStatus.Unknown || finding.Status == shown;
+                    if (holds)
+                    {
+                        return add(content, output);
+                    }
+
+                    output.WriteBytes(content.Span);
+                    return 0;
+                },
+                CancellationToken.None
+            )
+            .ConfigureAwait(false);
+        return holds;
+    }
 
     // Adds what this file says to a finding, which may hold what others say.
     internal async Task ReadAsync(KnownHostsFileFinding finding, CancellationToken cancellationToken)
@@ -218,6 +251,19 @@ public sealed class KnownHostsFile
                 string.Create(CultureInfo.InvariantCulture, $"line {number} of {Path}")
             );
         }
+    }
+
+    // The edit that lists the key, which may be made several times before the file is replaced.
+    private Func<WireBuffer, WireBuffer, int> Adding(
+        RemoteEndpoint endpoint,
+        SshPublicKey key,
+        bool hashHost,
+        CancellationToken cancellationToken
+    )
+    {
+        var editor = new KnownHostsFileEditor(this, endpoint, cancellationToken);
+        byte[] salt = hashHost ? RandomNumberGenerator.GetBytes(KnownHostsFileName.SaltSize) : [];
+        return (content, output) => editor.Add(content.Span, key, salt, output);
     }
 
     private static RemoteException Exceeds(string limit, int value, string what) =>

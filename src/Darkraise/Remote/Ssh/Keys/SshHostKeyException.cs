@@ -24,6 +24,11 @@ public sealed class SshHostKeyException : RemoteHostKeyException
     /// <summary>The host and the key it has shown.</summary>
     public HostKeyContext Context { get; }
 
-    /// <summary>What the verifier knew about the key, or null when it only rejected it.</summary>
+    /// <summary>What the verifier knew about the key, or null when nothing says so.</summary>
+    /// <remarks>
+    /// It is null in three cases: the verifier said no more than <see cref="HostKeyDecision.Reject"/>, a <c>known_hosts</c> file
+    /// could not be read, for which <see cref="Exception.InnerException"/> has the reason, or the host showed another key when
+    /// the keys of the connection were exchanged again.
+    /// </remarks>
     public HostKeyStatus? Status { get; }
 }

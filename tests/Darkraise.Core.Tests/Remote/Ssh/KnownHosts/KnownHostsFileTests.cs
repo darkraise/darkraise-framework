@@ -190,6 +190,10 @@ public sealed class KnownHostsFileTests : IDisposable
             ($"{Host} {Old}\n@revoked {Host} {Old}", 22, HostKeyStatus.Revoked),
             ($"@revoked\t*\t{Old}\n{Host} {Old}", 22, HostKeyStatus.Revoked),
             ($"{Host} {New}\n@revoked {Host} {Old}", 22, HostKeyStatus.Revoked),
+            // A '#' behind the marker makes no comment of the line.
+            ($"@revoked #a,{Host} {Old}", 22, HostKeyStatus.Revoked),
+            ($"{Host} {Old}\n@revoked #a,{Host} {Old}", 22, HostKeyStatus.Revoked),
+            ($"#@revoked {Host} {Old}", 22, HostKeyStatus.Unknown),
             // It is about its hosts and its key alone.
             ($"{Host} {Old}\n@revoked {Host} {New}", 22, HostKeyStatus.Trusted),
             ($"{Host} {Old}\n@revoked other.example.org {Old}", 22, HostKeyStatus.Trusted),

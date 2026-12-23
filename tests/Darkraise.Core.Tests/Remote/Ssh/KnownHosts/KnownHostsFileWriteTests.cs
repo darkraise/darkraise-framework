@@ -1,3 +1,6 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.KnownHosts;
@@ -245,6 +248,137 @@ public sealed class KnownHostsFileWriteTests : IDisposable
         Assert.Equal(["known_hosts"], _folder.Names);
     }
 
+    // The question said what the files knew when it was put.
+    [Fact]
+    public async Task An_accepted_key_is_stored_where_the_file_says_what_was_shown_or_nothing()
+    {
+        const string entry = $"{Host} {New}\n";
+        (string Before, HostKeyStatus Shown, string? After)[] rows =
+        [
+            ("", HostKeyStatus.Unknown, entry),
+            // The keys that were shown stand in another file.
+            ("", HostKeyStatus.Changed, entry),
+            ($"{Host} {Old}\n", HostKeyStatus.Changed, entry),
+            ($"{Host} {Rsa}\n", HostKeyStatus.Changed, $"{Host} {Rsa}\n{entry}"),
+            ($"{Host} {Old}\n", HostKeyStatus.Unknown, null),
+            ($"{Host} {Rsa}\n", HostKeyStatus.Unknown, null),
+            ($"{Host} {Old}\n*.example.org {New}\n", HostKeyStatus.Changed, null),
+            ($"@revoked * {New}\n", HostKeyStatus.Unknown, null),
+            ($"{Host} {Old}\n@revoked * {New}\n", HostKeyStatus.Changed, null),
+        ];
+        List<string> wrong = [];
+        foreach ((string before, HostKeyStatus shown, string? after) in rows)
+        {
+            KnownHostsFile file = _folder.Write(before);
+
+            bool isStored = await file.TryAddAsync(new HostKeyContext(Endpoint, Key(New)), shown, hashHost: false);
+
+            Check($"{shown}: {before}", $"{after is not null}\n{after ?? before}", $"{isStored}\n{_folder.Read()}", wrong);
+        }
+
+        Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+        Assert.Equal(["known_hosts"], _folder.Names);
+    }
+
+    // The turns of a file bind the writers of this process alone, and no other program that writes it takes a lock.
+    [Fact]
+    public async Task What_another_program_writes_during_an_edit_is_kept()
+    {
+        (string? Before, string? Meanwhile)[] rows =
+        [
+            ($"other.example.org {Old}\n", $"other.example.org {Old}\n@revoked * {Third}\n"),
+            ($"other.example.org {Old}\n", ""),
+            ($"other.example.org {Old}\n", null),
+            (null, $"other.example.org {Old}\n"),
+        ];
+        foreach ((string? before, string? meanwhile) in rows)
+        {
+            Put(before);
+            var file = new KnownHostsFile(_folder.FilePath);
+            int edits = 0;
+
+            int result = await KnownHostsFileStorage.UpdateAsync(
+                file,
+                (content, output) =>
+                {
+                    if (++edits == 1)
+                    {
+                        Put(meanwhile);
+                    }
+
+                    output.WriteBytes(content.Span);
+                    output.WriteBytes("# ours\n"u8);
+                    return edits;
+                },
+                Token
+            );
+
+            Assert.Equal(2, result);
+            Assert.Equal($"{meanwhile}# ours\n", _folder.Read());
+            Assert.Equal(["known_hosts"], _folder.Names);
+        }
+
+        void Put(string? content)
+        {
+            File.Delete(_folder.FilePath);
+            if (content is not null)
+            {
+                _folder.Write(content);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_file_that_another_program_never_stops_writing_to_is_left_to_it()
+    {
+        KnownHostsFile file = _folder.Write("");
+        int edits = 0;
+
+        IOException error = await Assert.ThrowsAsync<IOException>(() =>
+            KnownHostsFileStorage.UpdateAsync(
+                file,
+                (content, output) =>
+                {
+                    File.AppendAllText(_folder.FilePath, $"# {++edits}\n");
+                    output.WriteBytes(content.Span);
+                    output.WriteBytes("# ours\n"u8);
+                    return edits;
+                },
+                Token
+            )
+        );
+
+        Assert.Contains(file.Path, error.Message, StringComparison.Ordinal);
+        Assert.Equal("# 1\n# 2\n# 3\n# 4\n# 5\n", _folder.Read());
+        Assert.Equal(["known_hosts"], _folder.Names);
+    }
+
+    // Whoever links the file to such a device wants nothing to be remembered. A rename would put a plain file in the place of
+    // the device, for every program of the machine.
+    [Theory(Timeout = 30_000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_device_holds_nothing_and_is_never_replaced(bool isLinked)
+    {
+        Assert.SkipWhen(!OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess, "A failure would replace the device.");
+        Assert.SkipWhen(OperatingSystem.IsWindows() && isLinked, "On Windows a link leads to no device.");
+        string device = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
+        if (isLinked)
+        {
+            File.CreateSymbolicLink(_folder.FilePath, device);
+        }
+
+        var file = new KnownHostsFile(isLinked ? _folder.FilePath : device);
+
+        Assert.Equal(HostKeyStatus.Unknown, await file.LookupAsync(Endpoint, Key(New), Token));
+        IOException error = await Assert.ThrowsAsync<IOException>(() =>
+            file.AddAsync(Endpoint, Key(New), hashHost: false, Token)
+        );
+        Assert.Contains("device", error.Message, StringComparison.Ordinal);
+        Assert.Equal(HostKeyStatus.Unknown, await file.LookupAsync(Endpoint, Key(New), Token));
+        Assert.Equal(isLinked ? ["known_hosts"] : [], _folder.Names);
+    }
+
     [Fact]
     public async Task A_new_file_and_its_directory_are_for_their_owner_alone()
     {
@@ -327,6 +461,72 @@ public sealed class KnownHostsFileWriteTests : IDisposable
         }
 
         Assert.Equal(content, _folder.Read());
+        Assert.Equal(["known_hosts"], _folder.Names);
+    }
+
+    // Access rules that forbid writing say what the read-only attribute says, and a rename does not ask for them either.
+    [Fact(Timeout = 30_000)]
+    public async Task A_file_whose_access_rules_forbid_writing_is_left_alone_on_windows()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Only Windows has such rules.");
+            return;
+        }
+
+        string content = $"other.example.org {Old}\n";
+        _folder.Write(content);
+        var info = new FileInfo(_folder.FilePath);
+        FileSecurity rules = info.GetAccessControl();
+        rules.AddAccessRule(
+            new FileSystemAccessRule(
+                new SecurityIdentifier(WellKnownSidType.WorldSid, null),
+                FileSystemRights.WriteData | FileSystemRights.AppendData,
+                AccessControlType.Deny
+            )
+        );
+        info.SetAccessControl(rules);
+        var clock = new ManualClock();
+        var file = new KnownHostsFile(_folder.FilePath) { Time = clock };
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            AdvanceUntilDoneAsync(file.AddAsync(Endpoint, Key(New), hashHost: false, Token), clock)
+        );
+
+        Assert.Equal(content, _folder.Read());
+        Assert.Equal(["known_hosts"], _folder.Names);
+    }
+
+    // An ssh that stores a host of its own appends a line. The rename is refused until it has closed the file, and by then the
+    // line is there.
+    [Fact(Timeout = 30_000)]
+    public async Task What_another_program_writes_before_it_closes_the_file_is_kept_on_windows()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses to rename over an open file.");
+        string content = $"other.example.org {Old}\n";
+        string line = $"@revoked * {Third}\n";
+        var clock = new ManualClock();
+        _folder.Write(content);
+        var file = new KnownHostsFile(_folder.FilePath) { Time = clock };
+
+        Task adding;
+        using (
+            var appending = new FileStream(
+                _folder.FilePath,
+                FileMode.Append,
+                FileAccess.Write,
+                FileShare.ReadWrite | FileShare.Delete
+            )
+        )
+        {
+            adding = file.AddAsync(Endpoint, Key(New), hashHost: false, Token);
+            // Moves no time: it only waits until the first try has failed.
+            await clock.AdvanceWhenArmedAsync(TimeSpan.Zero);
+            appending.Write(Encoding.ASCII.GetBytes(line));
+        }
+
+        await AdvanceUntilDoneAsync(adding, clock);
+        Assert.Equal($"{content}{line}{Host} {New}\n", _folder.Read());
         Assert.Equal(["known_hosts"], _folder.Names);
     }
 

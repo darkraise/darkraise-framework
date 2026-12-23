@@ -10,6 +10,7 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 internal static class KnownHostsFileStorage
 {
     private const int ChunkSize = 16 * 1024;
+    private const int EditAttempts = 5;
     private const int MoveAttempts = 5;
 
     // Whoever holds the turn of a file reads or replaces it; the key is its path behind every symbolic link. Two reads could
@@ -37,7 +38,8 @@ internal static class KnownHostsFileStorage
     }
 
     // `edit` is given what the file holds and writes what it is to hold, and the result is its own. A file that stays the same is
-    // not written.
+    // not written. The turn binds this process alone, so the edit is made again, from the new content, when another program has
+    // written to the file meanwhile.
     public static async Task<int> UpdateAsync(
         KnownHostsFile file,
         Func<WireBuffer, WireBuffer, int> edit,
@@ -49,15 +51,21 @@ internal static class KnownHostsFileStorage
         await turn.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            using WireBuffer content = await ReadPathAsync(path, file, cancellationToken).ConfigureAwait(false);
-            using var edited = new WireBuffer(content.Length + ChunkSize);
-            int result = edit(content, edited);
-            if (!edited.Span.SequenceEqual(content.Span))
+            for (int attempt = 1; attempt <= EditAttempts; attempt++)
             {
-                await ReplaceAsync(path, edited.Memory, file.Time, cancellationToken).ConfigureAwait(false);
+                using WireBuffer content = await ReadPathAsync(path, file, cancellationToken).ConfigureAwait(false);
+                using var edited = new WireBuffer(content.Length + ChunkSize);
+                int result = edit(content, edited);
+                if (
+                    edited.Span.SequenceEqual(content.Span)
+                    || await TryReplaceAsync(path, content.Memory, edited.Memory, file, cancellationToken).ConfigureAwait(false)
+                )
+                {
+                    return result;
+                }
             }
 
-            return result;
+            throw new IOException($"{file.Path} was not changed, because another program kept writing to it.");
         }
         finally
         {
@@ -130,17 +138,30 @@ internal static class KnownHostsFileStorage
     }
 
     // Whoever reads the file at any moment sees all of the old one or all of the new one. The new one is made beside it,
-    // because a rename is one step only inside a file system.
-    private static async Task ReplaceAsync(
+    // because a rename is one step only inside a file system. False when the file does not hold `expected` any more: it is
+    // left alone then.
+    private static async Task<bool> TryReplaceAsync(
         string path,
+        ReadOnlyMemory<byte> expected,
         ReadOnlyMemory<byte> content,
-        TimeProvider time,
+        KnownHostsFile file,
         CancellationToken cancellationToken
     )
     {
+        // A link to /dev/null is a way to remember nothing. The rename would put a plain file in the place of the device, for
+        // every program of the machine. On Windows the path of a device has no folder.
+        if (
+            Path.GetDirectoryName(path) is not { } folder
+            || (!OperatingSystem.IsWindows() && path.StartsWith("/dev/", StringComparison.Ordinal))
+        )
+        {
+            throw new IOException($"{path} is the place of a device, which no file replaces.");
+        }
+
         UnixFileMode? mode = ModeOf(path);
-        CreateFolder(Path.GetDirectoryName(path)!);
+        CreateFolder(folder);
         string temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        bool isReplaced = false;
         try
         {
             FileStream stream = CreateTemporary(temporary);
@@ -155,12 +176,15 @@ internal static class KnownHostsFileStorage
                 stream.Flush(flushToDisk: true);
             }
 
-            await MoveAsync(temporary, path, time, cancellationToken).ConfigureAwait(false);
+            isReplaced = await TryMoveAsync(temporary, path, expected, file, cancellationToken).ConfigureAwait(false);
+            return isReplaced;
         }
-        catch
+        finally
         {
-            DeleteQuietly(temporary);
-            throw;
+            if (!isReplaced)
+            {
+                DeleteQuietly(temporary);
+            }
         }
     }
 
@@ -169,18 +193,18 @@ internal static class KnownHostsFileStorage
     // wants it to stay as it is.
     private static UnixFileMode? ModeOf(string path)
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return null;
-        }
-
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
-            return File.GetUnixFileMode(stream.SafeFileHandle);
+            return OperatingSystem.IsWindows() ? null : File.GetUnixFileMode(stream.SafeFileHandle);
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {
+            return null;
+        }
+        catch (IOException) when (OperatingSystem.IsWindows())
+        {
+            // Another program has it open and shares it with nobody. TryMoveAsync waits for that to end.
             return null;
         }
     }
@@ -216,21 +240,37 @@ internal static class KnownHostsFileStorage
     }
 
     // Windows refuses while another program has either file open, which a virus scanner or an ssh that starts does for a moment:
-    // the last try comes 375 ms after the first.
-    private static async Task MoveAsync(string source, string target, TimeProvider time, CancellationToken cancellationToken)
+    // the last try comes 375 ms after the first. The other program may have written before it closed the file, so each try
+    // looks first. No program that writes such a file takes a lock: what one writes between the look and the rename is lost.
+    private static async Task<bool> TryMoveAsync(
+        string source,
+        string target,
+        ReadOnlyMemory<byte> expected,
+        KnownHostsFile file,
+        CancellationToken cancellationToken
+    )
     {
         for (int attempt = 1; ; attempt++)
         {
             try
             {
+                using WireBuffer found = await ReadPathAsync(target, file, cancellationToken).ConfigureAwait(false);
+                if (!found.Span.SequenceEqual(expected.Span))
+                {
+                    return false;
+                }
+
                 File.Move(source, target, overwrite: true);
-                return;
+                return true;
             }
             catch (Exception error)
-                when (OperatingSystem.IsWindows() && attempt < MoveAttempts && error is IOException or UnauthorizedAccessException
+                when (OperatingSystem.IsWindows()
+                    && attempt < MoveAttempts
+                    && error is (IOException and not RemoteException) or UnauthorizedAccessException
                 )
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(25 << (attempt - 1)), time, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(25 << (attempt - 1)), file.Time, cancellationToken)
+                    .ConfigureAwait(false);
             }
         }
     }
