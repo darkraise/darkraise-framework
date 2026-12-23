@@ -109,8 +109,17 @@ internal sealed class LocalResourceLoader : IResourceLoader
             FileSystemInfo info = Directory.Exists(next) ? new DirectoryInfo(next) : new FileInfo(next);
             if (info.LinkTarget is { } target)
             {
-                if (OperatingSystem.IsWindows() && MayNameDevice(target))
-                    return @"\\?\" + target;
+                // As it is: normalizing one may already ask the server it names.
+                if (RootRefusalOf(target) is not null)
+                    return target;
+                if (OperatingSystem.IsWindows() && MayNameDevice(target) && !IsRelative(info, target, prefix))
+                {
+                    if (!IsMountedVolume(target))
+                        return @"\\?\" + target;
+                    // The same path goes on inside the volume.
+                    prefix = next;
+                    continue;
+                }
                 string resolved = Path.GetFullPath(target, prefix);
                 return parts.Length == i + 1 ? resolved : Path.Combine([resolved, .. parts[(i + 1)..]]);
             }
@@ -131,6 +140,25 @@ internal sealed class LocalResourceLoader : IResourceLoader
         if (normalized.Length > 2 && char.IsAsciiLetter(normalized[0]) && normalized[1..3] == ":/")
             return false;
         return normalized.Split('/')[0] is not ("." or "..");
+    }
+
+    // Whether an absolute target is a volume mounted in a folder, which is a disk of this computer: Volume{…}\.
+    internal static bool IsMountedVolume(string target) =>
+        target.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase)
+        && Guid.TryParseExact(target.AsSpan("Volume".Length).TrimEnd('\\'), "B", out _);
+
+    // Whether a link's target is one relative to the link's folder or drive: .NET joins such a target to that folder, and
+    // gives an absolute one as LinkTarget does.
+    private static bool IsRelative(FileSystemInfo link, string target, string folder)
+    {
+        try
+        {
+            return link.ResolveLinkTarget(returnFinalTarget: false)?.ToString() == Path.Join(folder, target);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static bool IsNetworkDrive(string path)

@@ -1,5 +1,6 @@
 using Darkraise.Tests.Web.Page;
 using Darkraise.Web;
+using Darkraise.Web.Bindings;
 
 namespace Darkraise.Tests.Web.Bindings;
 
@@ -159,7 +160,7 @@ public sealed class WindowMemberTests
         (WebPage view, _) = WebPages.Load(host, path);
         using (view)
         {
-            string expected = new Uri(path).AbsoluteUri;
+            string expected = WebAddress.OfFile(path);
             Assert.Equal(
                 $"{expected},file:,{expected["file://".Length..]},{expected},true,#a,true",
                 view.Dom!.Engine.Evaluate("where.join()").Value.ToString()

@@ -20,6 +20,8 @@ public sealed class LinkAddressTests
     [InlineData("mailto:a b@c.d?subject=x y", "mailto:a b@c.d?subject=x%20y")]
     [InlineData("javascript:alert(1 + 2)", "javascript:alert(1 + 2)")]
     [InlineData("data:text/html,<b>x y</b>#a b", "data:text/html,<b>x y</b>#a%20b")]
+    [InlineData("data:text/plain,a\nb#c\td", "data:text/plain,a%0Ab#c%09d")]
+    [InlineData("DATA:text/plain,a\nb", "data:text/plain,ab")]
     [InlineData("urn:isbn:1 2?3#4", "urn:isbn:1 2?3#4")]
     [InlineData("HTTP://EX.com:80/a/../b/./c", "http://ex.com/b/c")]
     [InlineData("https:\\\\ex.com\\a\\b?c\\d#e\\f", "https://ex.com/a/b?c\\d#e\\f")]
@@ -85,6 +87,15 @@ public sealed class LinkAddressTests
         Assert.Equal(expected, WebAddress.Parse(href, WebAddress.Parse("file:///C:/a/b/page.html", null))?.ToString());
     }
 
+    [Theory]
+    [InlineData(@"C:\Users\Nguyễn\My%20Project\a b.html", "file:///C:/Users/Nguy%E1%BB%85n/My%2520Project/a%20b.html")]
+    [InlineData("/tmp/báo%20cáo.html", "file:///tmp/b%C3%A1o%2520c%C3%A1o.html")]
+    [InlineData("/100% #1?;[x].html", "file:///100%25%20%231%3F%3B[x].html")]
+    [InlineData(@"/a\b.html", "file:///a%5Cb.html")]
+    [InlineData(@"\\server\share\a b.html", "file://server/share/a%20b.html")]
+    public void A_file_has_the_address_chrome_gives_it(string path, string address) =>
+        Assert.Equal(address, WebAddress.OfFile(path));
+
     [Fact]
     public void A_relative_address_is_read_from_the_pages_file()
     {
@@ -98,7 +109,7 @@ public sealed class LinkAddressTests
         _ = page.View.LoadAsync(file);
         host.RunUntilIdle();
         // On Windows an address without a drive keeps the page's.
-        string root = new Uri(Path.GetPathRoot(file)!).AbsoluteUri;
+        string root = WebAddress.OfFile(Path.GetPathRoot(file)!);
         Assert.Equal(
             $"sub/x.html?q#h|page.html#f|page.html?q|page.html|file://host/p|{root}p|https://a.b/",
             page.Eval("['./sub/y/../x.html?q#h', '#f', '?q', '', '//host/p', 'file:/p', 'https://a.b'].map(read).join('|')")

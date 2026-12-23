@@ -1,5 +1,6 @@
 using Darkraise.Tests.Web.Page;
 using Darkraise.Web;
+using Darkraise.Web.Bindings;
 
 namespace Darkraise.Tests.Web.Bindings;
 
@@ -288,6 +289,7 @@ public sealed class ActivationTests
     [InlineData("location.port = 81", "")]
     [InlineData("location.protocol = 'https:'", "")]
     [InlineData("location.href = ''", "")]
+    [InlineData("location.href = location.pathname", "")]
     [InlineData("document.querySelector('a').click()", "")]
     [InlineData("location.pathname = '/x y'", "/x y")]
     [InlineData("location.pathname = 'x?a#b'", "/x?a#b")]
@@ -306,11 +308,30 @@ public sealed class ActivationTests
             Assert.Equal(
                 [
                     expected.Length == 0 ? path
-                    : expected[0] == '/' ? Path.GetFullPath(expected)
-                    : expected + new Uri(path).AbsoluteUri["file://".Length..],
+                    : expected[0] == '/' ? Path.GetFullPath(expected, folder.Path)
+                    : expected + WebAddress.OfFile(path)["file://".Length..],
                 ],
                 left
             );
+        }
+    }
+
+    [Theory]
+    [InlineData("location.reload()")]
+    [InlineData("location.href = location.href")]
+    [InlineData("location.href = location.pathname")]
+    public void A_page_whose_name_holds_an_escape_leads_back_to_itself(string source)
+    {
+        using var folder = new TempFolder();
+        string path = folder.Write("b\u00e1o%20c\u00e1o #1.html", "<script></script>");
+        (WebPage page, _) = WebPages.Load(new ManualWebHost(), path);
+        using (page)
+        {
+            var left = new List<string>();
+            page.NavigationRequested += (_, e) => left.Add(e.Location);
+            page.DispatchKey(new WebKeyEvent("a"));
+            Assert.Null(page.Dom!.Engine.Evaluate(source).Error);
+            Assert.Equal([path], left);
         }
     }
 

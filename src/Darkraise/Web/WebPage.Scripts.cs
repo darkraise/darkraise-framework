@@ -444,7 +444,7 @@ public sealed partial class WebPage
 
         public CssMedia Media => _page.Media;
 
-        public double DevicePixelRatio => _page._zoom * _page._deviceScale;
+        public double DevicePixelRatio => _page.Media.DevicePixelRatio;
 
         public (float X, float Y) Scroll
         {
@@ -610,6 +610,12 @@ public sealed partial class WebPage
             Engine.Realm.Interpreter.RequestCheck();
         }
 
+        public void SetIndeterminate(FormFieldState field, bool value)
+        {
+            _changedByScript = true;
+            _page.SetIndeterminate(field, value);
+        }
+
         // It reads the whole tree of a radio button that came.
         private void SettleRadios()
         {
@@ -680,7 +686,7 @@ public sealed partial class WebPage
         // A control loses the focus at once when it is disabled; what else that does waits for the next key or frame.
         public HtmlElement? FocusedElement => IsShown && _page._focused is { } at && !IsDisabledControl(at) ? at : null;
 
-        public string Address => _load.FilePath is { } file ? new Uri(file).AbsoluteUri : "about:blank";
+        public string Address => _load.FilePath is { } file ? WebAddress.OfFile(file) : "about:blank";
 
         public void Report(PageIssueKind kind, string message) =>
             _load.Runtime.Add(kind, RuntimeIssues.Cut(message), _load.FileName);

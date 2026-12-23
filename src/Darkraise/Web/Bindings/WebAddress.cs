@@ -20,6 +20,7 @@ internal sealed record WebAddress
     private static readonly SearchValues<char> InQuery = Plain(ForQuery);
     private static readonly SearchValues<char> InSpecialQuery = Plain(ForQuery + "'");
     private static readonly SearchValues<char> InPath = Plain(ForPath);
+    private static readonly SearchValues<char> InFileName = Plain(ForPath + ";\\");
     private static readonly SearchValues<char> InCredentials = Plain(ForPath + "/:;=@[\\]");
     private static readonly SearchValues<char> LineBreaks = SearchValues.Create("\t\n\r");
     private static readonly SearchValues<char> SchemeCharacters = SearchValues.Create(
@@ -69,7 +70,9 @@ internal sealed record WebAddress
     /// <summary>Reads a text as an address, a relative one from another; null when it is none.</summary>
     public static WebAddress? Parse(string text, WebAddress? basis)
     {
-        ReadOnlySpan<char> rest = Unbroken(text.AsSpan().Trim(Blanks));
+        ReadOnlySpan<char> rest = text.AsSpan().Trim(Blanks);
+        if (rest.ContainsAny(LineBreaks))
+            rest = Unbroken(rest.ToString());
         string? fragment = null;
         if (rest.IndexOf('#') is >= 0 and var hash)
         {
@@ -141,7 +144,7 @@ internal sealed record WebAddress
     /// <summary>The address with another part, by its name on a link; null when it does not take the value.</summary>
     public WebAddress? With(string part, string value)
     {
-        ReadOnlySpan<char> text = Unbroken(value);
+        ReadOnlySpan<char> text = Joined(value);
         switch (part)
         {
             case "protocol":
@@ -491,9 +494,11 @@ internal sealed record WebAddress
     private static ReadOnlySpan<char> Blanks =>
         "\0\u0001\u0002\u0003\u0004\u0005\u0006\a\b\t\n\v\f\r\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f ";
 
-    // Line breaks and tabs in an address are not of it.
-    private static ReadOnlySpan<char> Unbroken(ReadOnlySpan<char> text) =>
-        text.ContainsAny(LineBreaks) ? string.Concat(text.ToString().Split('\t', '\n', '\r')) : text;
+    /// <summary>An address without the tabs and line breaks in it, which are not of it. Chrome keeps those of data.</summary>
+    public static string Unbroken(string text) => text.StartsWith("data:", StringComparison.Ordinal) ? text : Joined(text);
+
+    private static string Joined(string text) =>
+        text.AsSpan().ContainsAny(LineBreaks) ? string.Concat(text.Split('\t', '\n', '\r')) : text;
 
     // The characters that stand for themselves where these others are escaped.
     private static SearchValues<char> Plain(string escaped) =>
@@ -516,6 +521,23 @@ internal sealed record WebAddress
             next = text.IndexOfAnyExcept(plain);
         }
         return encoded.Append(text).ToString();
+    }
+
+    /// <summary>
+    /// The address of a file by its full path, as Chrome writes it. <see cref="Uri"/> would decode the <c>%20</c> of a name
+    /// that also has a letter outside ASCII, which is then another file.
+    /// </summary>
+    public static string OfFile(string path)
+    {
+        bool hasDrive = StartsWithDrive(path);
+        // \\server\share, from which a host's own loader may read.
+        bool isShare = path.StartsWith(@"\\", StringComparison.Ordinal);
+        string name = (hasDrive || isShare ? path.Replace('\\', '/') : path).Replace("%", "%25", StringComparison.Ordinal);
+        string start =
+            hasDrive ? "file:///"
+            : isShare ? "file:"
+            : "file://";
+        return start + Encode(name, InFileName);
     }
 
     /// <summary>Whether a data: address reads as it is written.</summary>

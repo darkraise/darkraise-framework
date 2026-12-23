@@ -34,7 +34,49 @@ public sealed class ResourcePathTests
         WebReference resolved = WebReference.Resolve(reference, Base);
 
         Assert.Equal(WebReferenceKind.Local, resolved.Kind);
-        Assert.Equal(Path.GetFullPath(expected), resolved.Location);
+        Assert.Equal(Path.GetFullPath(expected, Base), resolved.Location);
+    }
+
+    [Theory]
+    [InlineData("images/\npic.png", "images/pic.png")]
+    [InlineData("images/pic\t.p\r\nng", "images/pic.png")]
+    [InlineData("data:image/svg+xml,<svg\nxmlns='x'/>", "data:image/svg+xml,<svg\nxmlns='x'/>")]
+    public void Line_breaks_and_tabs_are_not_of_a_reference_but_of_data(string reference, string same)
+    {
+        WebReference resolved = WebReference.Resolve(reference, Base);
+
+        Assert.True(resolved.IsLoadable);
+        Assert.Equal(WebReference.Resolve(same, Base), resolved);
+        Assert.Equal(same.Contains('\n'), resolved.Location.Contains('\n'));
+    }
+
+    // The forms that "file://" + path and location.pathname give on Windows, and browsers' others.
+    [Theory]
+    [InlineData("file:///C:/pages/a.css")]
+    [InlineData("file://C:/pages/a.css")]
+    [InlineData(@"file://C:\pages\a.css")]
+    [InlineData("file:////C:/pages/a.css")]
+    [InlineData("file:/C:/pages/a.css")]
+    [InlineData("file:C:/pages/a.css")]
+    [InlineData("file:///C|/pages/a.css")]
+    [InlineData("file://localhost/C:/pages/a.css")]
+    [InlineData("/C:/pages/a.css")]
+    [InlineData(@"\C:\pages\a.css")]
+    [InlineData("//C:/pages/a.css?q#h")]
+    public void An_address_with_a_drive_is_the_file_on_it(string reference) =>
+        Assert.Equal(WebReference.Resolve("C:/pages/a.css", Base), WebReference.Resolve(reference, Base));
+
+    [Theory]
+    [InlineData("/shared/a.css")]
+    [InlineData(@"\shared\a.css")]
+    [InlineData("file:/shared/a.css")]
+    public void A_reference_from_the_root_stays_on_the_pages_drive(string reference)
+    {
+        string root = OperatingSystem.IsWindows() ? @"Q:\" : "/";
+        Assert.Equal(
+            Path.Combine(root, "shared", "a.css"),
+            WebReference.Resolve(reference, Path.Combine(root, "pages", "2026")).Location
+        );
     }
 
     [Theory]
@@ -62,6 +104,8 @@ public sealed class ResourcePathTests
     [InlineData("chrome://settings", "The chrome: scheme is not supported.")]
     [InlineData("file://server/share/a.css", "A file on another computer (file://host/) is not read.")]
     [InlineData("a%00b.css", "The path is not valid.")]
+    // Refused by its text: normalizing it, which would fail here, asks the server on Windows.
+    [InlineData("file:////server/share/%00~x.png", "Network paths are not read.")]
     [InlineData("   ", "The reference is empty.")]
     [InlineData("file:%5C%3F%3F%5CUNC%5Cserver%5Cshare%5Cx.png", "Device paths are not read.")]
     [InlineData("file:%5C%5Cserver%5Cshare%5Cx.png", "Network paths are not read.")]
@@ -150,6 +194,17 @@ public sealed class ResourcePathTests
     [InlineData(@"\\server\share", false)]
     public void A_windows_link_target_that_could_name_a_device_is_told_from_a_path(string target, bool device) =>
         Assert.Equal(device, LocalResourceLoader.MayNameDevice(target));
+
+    [Theory]
+    [InlineData(@"Volume{0a1b2c3d-0000-0000-0000-100000000000}\", true)]
+    [InlineData("volume{0A1B2C3D-0000-0000-0000-100000000000}", true)]
+    [InlineData(@"Volume{0a1b2c3d-0000-0000-0000-100000000000}\pages", false)]
+    [InlineData(@"Volume{0a1b}\", false)]
+    [InlineData(@"Volume\", false)]
+    [InlineData(@"GLOBALROOT\Device", false)]
+    [InlineData(@"\Device\Mup\server\share", false)]
+    public void Only_a_volumes_own_name_is_a_volume_mounted_in_a_folder(string target, bool isVolume) =>
+        Assert.Equal(isVolume, LocalResourceLoader.IsMountedVolume(target));
 
     [Fact]
     public void A_link_loop_is_refused()

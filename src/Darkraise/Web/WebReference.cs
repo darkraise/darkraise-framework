@@ -1,3 +1,5 @@
+using Darkraise.Web.Bindings;
+
 namespace Darkraise.Web;
 
 internal enum WebReferenceKind : byte
@@ -37,7 +39,7 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
 
     internal static WebReference Resolve(string reference, string baseDirectory)
     {
-        string trimmed = reference.Trim(' ', '\t', '\n', '\f', '\r');
+        string trimmed = WebAddress.Unbroken(reference.Trim(' ', '\t', '\n', '\f', '\r'));
         if (trimmed.Length == 0)
             return Refuse("The reference is empty.");
         if (SchemeOf(trimmed) is { } scheme)
@@ -48,22 +50,22 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
                 return new(WebReferenceKind.Network, trimmed, "network access is off");
             if (!scheme.Equals("file", StringComparison.OrdinalIgnoreCase))
                 return Refuse($"The {scheme.ToLowerInvariant()}: scheme is not supported.");
-            return FileUrl(trimmed[(scheme.Length + 1)..].Replace('\\', '/'));
+            return FileUrl(trimmed[(scheme.Length + 1)..].Replace('\\', '/'), baseDirectory);
         }
         // Decoded before the network test, so %2F%2Fhost/ is a network reference too.
-        string path = Decode(StripQuery(trimmed.Replace('\\', '/'))).Replace('\\', '/');
+        string path = FromDrive(Decode(StripQuery(trimmed.Replace('\\', '/'))).Replace('\\', '/'));
         if (path.StartsWith("//", StringComparison.Ordinal))
             return new(WebReferenceKind.Network, trimmed, "network access is off");
-        return Local(Path.Combine(baseDirectory, path));
+        return Local(path, baseDirectory);
     }
 
     // A reference cut to a length a report row can show.
     internal static string Shown(string reference) =>
         reference.Length <= MaxShown ? reference : string.Concat(reference.AsSpan(0, MaxShown), "…");
 
-    private static WebReference FileUrl(string rest)
+    private static WebReference FileUrl(string rest, string baseDirectory)
     {
-        rest = StripQuery(rest);
+        rest = FromDrive(StripQuery(rest));
         if (rest.StartsWith("//", StringComparison.Ordinal))
         {
             int slash = rest.IndexOf('/', 2);
@@ -73,23 +75,32 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
             rest = slash < 0 ? "/" : rest[slash..];
         }
         // Again after decoding, which brings escaped backslashes back.
-        string path = Decode(rest).Replace('\\', '/');
-        // file:///C:/x is the Windows path C:/x.
-        if (path.Length >= 3 && path[0] == '/' && char.IsAsciiLetter(path[1]) && path[2] == ':')
-            path = path[1..];
-        return Local(path);
+        return Local(FromDrive(Decode(rest).Replace('\\', '/')), baseDirectory);
     }
 
-    private static WebReference Local(string path)
+    // An address has slashes before a Windows file's drive (/C:/x, //C:/x, ///C|/x); the file's path has none.
+    private static string FromDrive(string path)
+    {
+        int drive = path.AsSpan().IndexOfAnyExcept('/');
+        return drive > 0 && char.IsAsciiLetter(path[drive]) && path.AsSpan(drive + 1) is [':' or '|'] or [':' or '|', '/', ..]
+            ? $"{path[drive]}:{path[(drive + 2)..]}"
+            : path;
+    }
+
+    // From the base's folder, or from its drive where the path starts with a slash.
+    private static WebReference Local(string reference, string baseDirectory)
     {
         try
         {
-            string full = Path.GetFullPath(path);
             // A host's own loader is never given a network or device path, however the reference spelled it. The path
-            // is tested as written too: each system's normalization hides a prefix another one honours.
-            if ((LocalResourceLoader.RootRefusalOf(path) ?? LocalResourceLoader.RootRefusalOf(full)) is { } refusal)
-                return Refuse(refusal);
-            return new(WebReferenceKind.Local, full, null);
+            // is tested as written too: each system's normalization hides a prefix another one honours, and Windows asks
+            // the server a path names for the long name of one with a tilde.
+            if (LocalResourceLoader.RootRefusalOf(Path.Combine(baseDirectory, reference)) is { } written)
+                return Refuse(written);
+            string full = Path.GetFullPath(reference, Path.GetFullPath(Path.Combine(".", baseDirectory)));
+            return LocalResourceLoader.RootRefusalOf(full) is { } refusal
+                ? Refuse(refusal)
+                : new(WebReferenceKind.Local, full, null);
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
         {
@@ -121,7 +132,7 @@ internal readonly record struct WebReference(WebReferenceKind Kind, string Locat
         // Most references are none: they are not copied to find out.
         if (start == end || (reference[start] | 0x20) != 'j')
             return null;
-        string address = string.Concat(reference[start..end].Split('\t', '\n', '\r'));
+        string address = WebAddress.Unbroken(reference[start..end]);
         return address.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase) ? Decode(address[Scheme.Length..]) : null;
     }
 
