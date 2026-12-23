@@ -2,8 +2,8 @@
 
 **Plan:** docs/dforge/work/2026-12-22-1920-remote-kernels/plan.md · **Branch:** feat/remote-kernels · **Head:** b24fee9cf, pushed · **Date:** 2026-12-23
 
-The asked item is built and proved on this Windows host, under the JIT and natively. Linux waits for the push run, arm64 and macOS for a
-dispatch. Gate 14 is red, for a reason on `master` that this branch does not touch.
+The asked item is built and proved on this Windows host and, by the push run, on Linux, under the JIT and natively on both. arm64 and
+macOS wait for a dispatch. Gate 14 is red, for a reason on `master` that this branch does not touch.
 
 ## Choices made for the owner
 
@@ -40,7 +40,7 @@ dispatch. Gate 14 is red, for a reason on `master` that this branch does not tou
 | 12 Ratchet held | `GATES_BASE=origin/master python tools/gates/ratchet_held.py` | pass | 0.5 s |
 | 14 Last sweep green | `python tools/gates/sweep_green.py` | **fail** (at base: yes): nightly 51017440678 of `master` failed in `Framework tests (osx-arm64)` and in the `pnm-decode` fuzz campaign; the nightly before it passed on the same commit | 2.5 s |
 | 19 Remote review | the reviewers | pass: the lines are named in the workflow's reviews; tags are compared with `FixedTimeEquals` before anything is decrypted; keys are cleared and, where kept longer than a call, pinned; Blowfish and the later part of Argon2id read memory by secret values, by definition, and the README says so | - |
-| 5, 15, 16 Push run, core suite, tool tests | `tools/ci-wait.sh --event push` | started with the push of `b24fee9cf`; its result is entered when it is known | - |
+| 5, 15, 16 Push run, core suite, tool tests | `tools/ci-wait.sh --event push` | pass: run 51130673929 of `b24fee9cf`, 23 jobs green. `tools` and `data-selection` were cancelled at their own limits of 12 minutes in the first attempt and passed in the second, in 504 s and 694 s | the longest gated job 694 s, `serving-memory` 1302 s |
 
 Guard and acceptance tests on this host, Release: 489 passed in `Darkraise.Tests` (the Aot, Remote, portability and architecture
 classes), 381 passed and 3 skipped by design in `Darkraise.Acceptance.Tests`. The whole core suite is the push run's.
@@ -52,12 +52,13 @@ refused, and all are fixed (`2e7d294b3`). 77 faults planted in copies of the sou
 
 **Not shown:**
 
-- arm64, macOS and Linux, until CI runs them. `Poly1305.Multiply` has a branch of its own for arm64.
+- arm64 and macOS, until a dispatch runs them. `Poly1305.Multiply` has a branch of its own for arm64.
 - BLAKE2b and Argon2 have no platform or OpenSSH twin; their second proof is the pinned answers of other implementations.
 - Secrets left in registers and spill slots cannot be cleared from C#.
 - One overflow check of the modular exponentiation has no test: it would need two buffers of 512 MiB.
 
 ## Not in scope, noticed
 
+- `portable / data-selection` takes 694 s of its 720 s, so a slow runner cancels it, as it did here.
 - `master`'s nightly is red (gate 14), so no branch passes the merge gates until one succeeds.
 - `origin/feat/webview-scripting` pins 232 native checks. Whoever merges second sets the sum of both sides, 248.
