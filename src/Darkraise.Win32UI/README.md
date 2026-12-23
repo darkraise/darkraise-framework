@@ -168,7 +168,9 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
 - The focused text field gets a live text box over it, for the caret, the selection and input methods; with
   `UsesLiveEditor = false`, as for a capture, the page draws the field and takes what is typed itself.
 - `AutoReload` loads the page again 200 ms after its file, or a local style sheet, script or image it read, changes, with
-  the scroll position kept. `LoadFailed` says why a page could not be read; the view then shows no page.
+  the scroll position kept; where the folder was replaced or its drive tells of no changes, up to a second later. A file
+  that is written without a pause loads the page about once a second. `LoadFailed` says why a page could not be read; the view
+  then shows no page.
 - `prefers-color-scheme` follows the theme at once, and `prefers-reduced-motion` the system's "Show animations" setting
   (`MotionSettings`) as it is when a page loads.
 - `Source`, `LoadHtml` and the other members belong to the UI thread.
@@ -186,11 +188,19 @@ What looks or acts differently from Chrome on Windows:
   `letter-spacing` in text with right-to-left letters, or a capital that is two letters (`ß`) or the page's language's own (a
   Turkish `i`). That of a text area shows no `letter-spacing`, `text-transform` or `text-indent` at all.
 - In a one-line field the Up and Down keys move the caret by a character, not to the start or the end.
-- A character the first font lacks comes from the system's fallback fonts, not from the page's next one, and leaves a line of
-  `line-height: normal` as high as the first font makes it. A Chinese character has one national form whatever `lang` says.
+- A character the first font lacks does not come from the page's next one: a symbol or a punctuation mark comes from Times New
+  Roman, Chrome's standard font, and where that lacks it too, as any letter, from the system's fallback fonts. A line of
+  `line-height: normal` stays as high as the first font makes it. Each character is looked up by itself, so a symbol beside
+  other symbols, or a mark beside Japanese or Chinese text, can be in another font (a larger ⌘ or ①), where Chrome takes the font
+  it found for the first of them. A Chinese character has one national form whatever `lang` says.
 - `system-ui` is always Segoe UI, where Chrome takes the font of the system's menus.
 - An underline runs through the tails of g, j, p, q and y, where Chrome leaves a gap around each.
 - Text over 1,024 px is not drawn, and a double click selects a word without the space after it.
+- Text is smoothed in grey, where Chrome uses ClearType's coloured edges.
+- Bold text in a light family such as `Segoe UI Light` takes the family's real bold, where Chrome thickens the light letters,
+  so it is a little wider.
+- A missing image keeps its box and shows its `alt` text on one line inside it, and has no size without `width` and `height`;
+  Chrome puts an icon and the text into the line instead.
 
 `samples/Darkraise.WebViewer` is a viewer around it (`darkraise-webview PAGE.html`).
 

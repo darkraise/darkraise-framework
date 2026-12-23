@@ -3,12 +3,16 @@ namespace Darkraise.Win32UI.Graphics.Direct2D;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using Darkraise.Win32UI.Controls.Web;
 
 // The fonts a web page's symbols come from where the page's own font lacks them, as Chromium chooses them on Windows
-// (font_fallback_win.cc and font_cache_skia_win.cc). DirectWrite alone draws a warning sign or a check mark as an emoji.
+// (font_fallback_list.cc, font_fallback_win.cc and font_cache_skia_win.cc). DirectWrite alone draws
+// a warning sign or a check mark as an emoji.
 internal static unsafe class SymbolFallback
 {
     private const string EmojiFont = "Segoe UI Emoji";
+    private const string SymbolFont = "Segoe UI Symbol";
+    private const string MathFont = "Cambria Math";
 
     // Unicode's Emoji_Presentation property: the characters that are pictures unless the text says otherwise.
     internal const string Pictures =
@@ -20,13 +24,32 @@ internal static unsafe class SymbolFallback
         + "1F680-1F6C5 1F6CC 1F6D0-1F6D2 1F6D5-1F6D7 1F6DC-1F6DF 1F6EB-1F6EC 1F6F4-1F6FC 1F7E0-1F7EB 1F7F0 1F90C-1F93A "
         + "1F93C-1F945 1F947-1F9FF 1FA70-1FA7C 1FA80-1FA89 1FA8F-1FAC6 1FACE-1FADC 1FADF-1FAE9 1FAF0-1FAF8";
 
+    // Hands and people that stand for themselves as text by Unicode, and that Chromium draws as pictures all the same.
+    private const string PicturesOfPeople = "261D 26F9 270C-270D 1F3CB-1F3CC 1F574-1F575 1F590";
+
     // Blocks: arrows of all kinds, mathematics, technical signs and geometric shapes; then the other symbols.
     private const string Mathematics = "2190-23FF 25A0-25FF 27C0-27FF 2900-2AFF 1D400-1D7FF 1EE00-1EEFF 1F780-1F7FF";
     private const string Symbols = "2600-27BF 2B00-2BFF 10330-1034F 1F0A0-1F0FF 1F100-1F1FF 1F202 1F237 1F300-1F64F 1F680-1F77F";
 
-    // Punctuation, currency signs, letterlike and enclosed characters, box drawing. The gaps hold spaces, characters without a
-    // shape and marks that combine.
-    private const string Common = "2010-2027 2030-205E 2070-20CF 2100-218F 2460-259F";
+    // Punctuation, currency signs, letterlike and enclosed characters, box drawing, units in one square. The gaps hold spaces,
+    // characters without a shape and marks that combine.
+    private const string Common =
+        "2010-2027 2030-205E 2070-20CF 2100-218F 2400-259F " + "3220-3243 3251-325F 3280-32CB 32FF 3358-33FE FFE0-FFE6 FFE8-FFEE";
+
+    // With the circled, the squared and the half-width ones, and the marks written with those.
+    private const string Kana = "3041-309F 30A0-30FF 31F0-31FF 32D0-32FE 3300-3357 FF61-FF9F";
+
+    private const string Thai = "0E01-0E3A 0E40-0E5B";
+
+    private static readonly string[] KanaFonts =
+    [
+        "Noto Sans JP",
+        "Noto Sans CJK JP",
+        "Meiryo",
+        "Yu Gothic",
+        "MS PGothic",
+        "Microsoft YaHei",
+    ];
 
     private static readonly string[] Broad =
     [
@@ -98,11 +121,14 @@ internal static unsafe class SymbolFallback
             void** make = *(void***)factory2;
             Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)make[26])(factory2, &system));
             Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)make[27])(factory2, &builder));
-            // The first mapping that holds a character and has a font with it wins.
-            Add(builder, Parse(Pictures), [EmojiFont]);
-            Add(builder, EmojiSequences.Symbols.Concat(Parse(Symbols)), ["Segoe UI Symbol", .. Broad]);
-            Add(builder, Parse(Mathematics), ["Cambria Math", .. Broad]);
-            Add(builder, Parse(Common), ["Lucida Sans Unicode", .. Broad]);
+            // The first mapping that holds a character and has a font with it wins. Each has one font: from a list of
+            // them DirectWrite was seen to take a later one.
+            foreach ((string characters, string[] families) in Choices(FontRegistry.IsFamilyInstalled(MathFont)))
+            {
+                (uint First, uint Last)[] ranges = [.. CharactersOf(characters)];
+                foreach (string family in families)
+                    Add(builder, ranges, family);
+            }
             void** table = *(void***)builder;
             Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int>)table[4])(builder, system));
             IntPtr fallback;
@@ -118,36 +144,49 @@ internal static unsafe class SymbolFallback
         }
     }
 
-    private static void Add(IntPtr builder, IEnumerable<(uint First, uint Last)> characters, string[] families)
+    // The fonts for a character in the order they are tried: those of each set that holds it.
+    internal static IEnumerable<string> FamiliesFor(uint character, bool hasMathFont) =>
+        from choice in Choices(hasMathFont)
+        where CharactersOf(choice.Characters).Any(range => range.First <= character && character <= range.Last)
+        from family in choice.Families
+        select family;
+
+    // As Chromium does, the browser's standard font is asked before the system's, and only one font for mathematics before the
+    // broad ones. A missing letter is left to the system: Chromium finds it in the generic family most lists end in.
+    private static (string Characters, string[] Families)[] Choices(bool hasMathFont) =>
+        [
+            (Pictures, [EmojiFont]),
+            (PicturesOfPeople, [EmojiFont]),
+            (Symbols, [WebTextMeasurers.DefaultFamily, SymbolFont, .. Broad]),
+            (Mathematics, [WebTextMeasurers.DefaultFamily, hasMathFont ? MathFont : SymbolFont, .. Broad]),
+            (Common, [WebTextMeasurers.DefaultFamily, "Lucida Sans Unicode", .. Broad]),
+            (Kana, KanaFonts),
+            (Thai, ["Tahoma"]),
+        ];
+
+    private static IEnumerable<(uint First, uint Last)> CharactersOf(string set) =>
+        set == Symbols ? EmojiSequences.Symbols.Concat(Parse(set)) : Parse(set);
+
+    private static void Add(IntPtr builder, (uint First, uint Last)[] characters, string family)
     {
         DWRITE_UNICODE_RANGE[] ranges = [.. characters.Select(range => new DWRITE_UNICODE_RANGE(range.First, range.Last))];
-        IntPtr[] names = [.. families.Select(Marshal.StringToHGlobalUni)];
-        try
+        fixed (DWRITE_UNICODE_RANGE* first = ranges)
+        fixed (char* name = family)
         {
-            fixed (DWRITE_UNICODE_RANGE* first = ranges)
-            fixed (IntPtr* name = names)
-            {
-                var addMapping = (delegate* unmanaged[Stdcall]<
-                    IntPtr,
-                    DWRITE_UNICODE_RANGE*,
-                    uint,
-                    IntPtr*,
-                    uint,
-                    IntPtr,
-                    IntPtr,
-                    IntPtr,
-                    float,
-                    int>)
-                    (*(void***)builder)[3];
-                Marshal.ThrowExceptionForHR(
-                    addMapping(builder, first, (uint)ranges.Length, name, (uint)names.Length, 0, 0, 0, 1)
-                );
-            }
-        }
-        finally
-        {
-            foreach (IntPtr name in names)
-                Marshal.FreeHGlobal(name);
+            char* names = name;
+            var addMapping = (delegate* unmanaged[Stdcall]<
+                IntPtr,
+                DWRITE_UNICODE_RANGE*,
+                uint,
+                char**,
+                uint,
+                IntPtr,
+                IntPtr,
+                IntPtr,
+                float,
+                int>)
+                (*(void***)builder)[3];
+            Marshal.ThrowExceptionForHR(addMapping(builder, first, (uint)ranges.Length, &names, 1, 0, 0, 0, 1));
         }
     }
 
