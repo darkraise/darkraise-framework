@@ -25,7 +25,7 @@ Programme plan: `docs/dforge/plans/2026-12-16-portable-media-stack.md` (waves B 
 
 ## Wave C design (started 2026-12-24)
 
-- `wf/design-epic.js` in the scratch folder designs one epic (architect, critic, corrections): vendor raw `wf_e05ff44b-feb` (plan in `docs/dforge/work/2026-12-24-0100-vendor-raw`), codec hardening with the engine's export rows `wf_fc7d5e65-675` (plan in `docs/dforge/work/2026-12-24-0110-codec-hardening`). The vector canvas is designed after them.
+- `wf/design-epic.js` in the scratch folder designs one epic (architect, critic, corrections): vendor raw `wf_e05ff44b-feb` (plan in `docs/dforge/work/2026-12-24-0100-vendor-raw`), codec hardening with the engine's export rows, done (plan in `docs/dforge/work/2026-12-24-0110-codec-hardening`: nine parts side by side and an integration, briefs `codec-hardening-*.md` in the scratch folder; its result `reports/codec-hardening-design.json` lists what is still unproved; the void campaigns are counted again on the joined branch). The vector canvas is designed after them.
 - Building starts when wave B's integrations are joined on `feat/imaging-wave-b-int`.
 
 ## Tools
