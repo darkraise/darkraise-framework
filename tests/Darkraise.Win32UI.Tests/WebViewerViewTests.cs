@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Text.Json;
 using Darkraise.Imaging.Testing;
 using Darkraise.Layout.Text;
 using Darkraise.Samples.WebViewer;
@@ -156,6 +158,93 @@ public sealed class WebViewerViewTests : IDisposable
     }
 
     [Fact]
+    public void A_link_that_does_not_open_is_reported_with_the_start_of_its_address()
+    {
+        string query = new('q', 300);
+        Open(
+            Write(
+                "",
+                "page.html",
+                $"<a id=web href='https://example.invalid/?{query}'>web</a><a id=data href='data:text/plain,{query}'>data</a>"
+            )
+        );
+        var asked = new List<string>();
+        _view.OpenExternal = address =>
+        {
+            asked.Add(address);
+            // As Process.Start words it.
+            throw new Win32Exception(
+                5,
+                $"An error occurred trying to start process '{address}' with working directory 'C:\\x'. Access is denied."
+            );
+        };
+
+        _view.Page.ClickElement("#web");
+        _view.Page.ClickElement("#data");
+        Settle();
+
+        Assert.Equal([$"https://example.invalid/?{query}"], asked);
+        Assert.Equal(
+            [
+                $"File\tCould not open {$"https://example.invalid/?{query}"[..256]}…: {new Win32Exception(5).Message}\t\t1",
+                $"File\tDid not open {$"data:text/plain,{query}"[..256]}…: only web addresses and local HTML files open\t\t1",
+            ],
+            _view.IssuesText().Split("\r\n", StringSplitOptions.RemoveEmptyEntries)
+        );
+    }
+
+    // The shell reads a quote as the end of an argument.
+    [Fact]
+    public void The_browser_gets_an_address_as_it_would_write_it_itself()
+    {
+        string page = Write(
+            "",
+            "page.html",
+            """
+            <a id=quotes href='https://example.com/?q="exact phrase"&x=1'>q</a><a id=slashes href='https:\\host\x'>s</a>
+            <a id=none href='https://[bad/" --switch="v'>n</a><a id=other href='//example.com/x.html'>o</a>
+            """
+        );
+        Open(page);
+        var asked = new List<string>();
+        _view.OpenExternal = asked.Add;
+
+        foreach (string link in (string[])["#quotes", "#slashes", "#none", "#other"])
+            _view.Page.ClickElement(link);
+        Settle();
+
+        Assert.Equal(["https://example.com/?q=%22exact%20phrase%22&x=1", "https://host/x"], asked);
+        Assert.Equal(page, _view.Page.Source);
+        Assert.Equal(
+            [
+                "File\tDid not open about:blank: only web addresses and local HTML files open\t\t1",
+                "File\tDid not open file://example.com/x.html: only web addresses and local HTML files open\t\t1",
+            ],
+            _view.IssuesText().Split("\r\n", StringSplitOptions.RemoveEmptyEntries)
+        );
+    }
+
+    [Fact]
+    public async Task A_capture_that_fails_in_any_way_ends_with_1_and_the_reason()
+    {
+        var errors = new StringWriter();
+        Assert.Equal(1, await WebCapture.RunAsync(() => throw new ArgumentException("no such font"), errors));
+        Assert.Equal("darkraise-webview: no such font", errors.ToString().Trim());
+        Assert.Equal(0, await WebCapture.RunAsync(() => Task.CompletedTask, errors));
+    }
+
+    // The page's alert keeps the thread that runs the step.
+    [Fact]
+    public void A_step_that_does_not_come_back_ends_the_capture_after_its_own_time()
+    {
+        using var ended = new ManualResetEventSlim();
+        using (WebCapture.Limit(JsonDocument.Parse("""{"advance":600000}""").RootElement, TimeSpan.Zero, ended.Set))
+            Assert.False(ended.Wait(TimeSpan.FromMilliseconds(100)));
+        using (WebCapture.Limit(JsonDocument.Parse("""{"click":"#go"}""").RootElement, TimeSpan.Zero, ended.Set))
+            Assert.True(ended.Wait(TimeSpan.FromSeconds(30)));
+    }
+
+    [Fact]
     public void Escape_closes_the_panel_from_the_panel_and_its_strip_only()
     {
         Open(PagePath("network-refs.html"));
@@ -265,6 +354,38 @@ public sealed class WebViewerViewTests : IDisposable
         Assert.Equal("abc\U0001F600", _view.Page.Page!.FocusedField!.Value);
         Assert.Null(await WebScenario.ApplyAsync(_view.Page, steps[^1]));
     }
+
+    // A capture run ends with a reason, where it waited for ever.
+    [Theory]
+    [InlineData("""{ "type": { "text": "a" } }""", "cannot run")]
+    [InlineData("""{ "scroll": { "selector": "page", "x": 0 } }""", "cannot run")]
+    [InlineData("""{ "advance": "soon" }""", "cannot run")]
+    [InlineData("""{ "advance": 1e300 }""", "cannot run")]
+    [InlineData("""{ "advance": -1 }""", "cannot advance by -1")]
+    public async Task A_scenario_s_step_that_cannot_run_says_why(string step, string reason)
+    {
+        using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(step);
+        Assert.Contains(reason, await WebScenario.ApplyAsync(_view.Page, document.RootElement), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{ \"steps\": [ }")]
+    [InlineData("{ \"steps\": 1 }")]
+    [InlineData("[]")]
+    public void A_scenario_file_that_holds_no_steps_is_a_format_error(string content)
+    {
+        string file = Path.Combine(_folder, "steps.json");
+        File.WriteAllText(file, content);
+        Assert.StartsWith(file, Assert.Throws<FormatException>(() => WebScenario.Read(file)).Message, StringComparison.Ordinal);
+    }
+
+    // A letter keeps its accent and a joined emoji its parts.
+    [Fact]
+    public void A_path_breaks_between_characters() =>
+        Assert.Equal(
+            "e\u0301\u200B\\\u200B\U0001F468\u200D\U0001F469\u200Bx",
+            WebViewerView.Breakable("e\u0301\\\U0001F468\u200D\U0001F469x")
+        );
 
     private static readonly KeyChord Escape = new(0x1B, false, false, false);
 

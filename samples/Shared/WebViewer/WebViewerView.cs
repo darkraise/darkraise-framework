@@ -1,5 +1,6 @@
 namespace Darkraise.Samples.WebViewer;
 
+using System.ComponentModel;
 using System.Globalization;
 using System.Text;
 using Darkraise.Web;
@@ -21,6 +22,7 @@ internal sealed class WebViewerView : LPC.DockPanel
     private const int StripHeight = 32;
     private const float MinPageShare = 0.6f;
     private const int MaxShownCount = 999;
+    private const int MaxShownAddress = 256;
     private static readonly TimeSpan CopiedFor = TimeSpan.FromSeconds(1.5);
 
     private readonly LPC.DockPanel _strip = new() { LastChildFill = false };
@@ -265,11 +267,20 @@ internal sealed class WebViewerView : LPC.DockPanel
     private void ShowMissing(string path, string reason)
     {
         _failed = true;
-        // A path breaks at any character: a zero-width space after each one.
-        _missingPath.Text = string.Join('\u200B', path.EnumerateRunes());
+        _missingPath.Text = Breakable(path);
         _missingReason.Text = reason;
         Arrange();
         TitleChanged?.Invoke(System.IO.Path.GetFileName(path));
+    }
+
+    // A path breaks at any character: a zero-width space between them, but none before a mark that joins its letter.
+    internal static string Breakable(string path)
+    {
+        int[] starts = StringInfo.ParseCombiningCharacters(path);
+        return string.Join(
+            '\u200B',
+            starts.Select((start, i) => path[start..(i + 1 < starts.Length ? starts[i + 1] : path.Length)])
+        );
     }
 
     private void Retry()
@@ -290,12 +301,24 @@ internal sealed class WebViewerView : LPC.DockPanel
             || location.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
         )
         {
-            OpenExternal(location);
+            try
+            {
+                OpenExternal(location);
+            }
+            // The shell has no program for the address, may not start it, or finds it too long.
+            catch (Exception e) when (e is Win32Exception or InvalidOperationException)
+            {
+                // .NET's own message repeats the whole address.
+                string reason = e is Win32Exception refusal ? new Win32Exception(refusal.NativeErrorCode).Message : e.Message;
+                AddIssue($"Could not open {Shown(location)}: {reason}");
+            }
             return;
         }
         (string file, string? fragment) = SplitFragment(location);
         if (
             System.IO.Path.IsPathFullyQualified(file)
+            // Another computer's.
+            && !(file.Length > 1 && file[0] is '/' or '\\' && file[1] is '/' or '\\')
             && (
                 file.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
                 || file.EndsWith(".htm", StringComparison.OrdinalIgnoreCase)
@@ -315,7 +338,15 @@ internal sealed class WebViewerView : LPC.DockPanel
             Open(file, fragment);
             return;
         }
-        string message = $"Did not open {location}: only web addresses and local HTML files open";
+        AddIssue($"Did not open {Shown(location)}: only web addresses and local HTML files open");
+    }
+
+    // A data: address can hold a whole file.
+    private static string Shown(string location) =>
+        location.Length <= MaxShownAddress ? location : string.Concat(location.AsSpan(0, MaxShownAddress), "…");
+
+    private void AddIssue(string message)
+    {
         int known = _viewerIssues.FindIndex(item => item.Message == message);
         if (known >= 0)
             _viewerIssues[known] = _viewerIssues[known] with { Count = _viewerIssues[known].Count + 1 };
@@ -387,7 +418,7 @@ internal sealed class WebViewerView : LPC.DockPanel
         var text = new LPC.StackPanel { Gap = LPC.StackGap.Xs, Padding = new(8, 0, 8, 0) };
         text.Add(View.Label(item.Message).Wrap().Build());
         if (item.Location is { } location)
-            text.Add(View.Label(string.Join('\u200B', location.EnumerateRunes())).Muted().Wrap().Build());
+            text.Add(View.Label(Breakable(location)).Muted().Wrap().Build());
         row.Add(text);
         _shown.Add((item, row, count));
         return row;

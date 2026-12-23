@@ -62,58 +62,58 @@ internal sealed partial class ViewerApp(WebViewerArguments arguments) : Darkrais
         rootWindow.PreviewKeyDown += view.HandleKey;
         view.OpenExternal = address => Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })?.Dispose();
         if (arguments.CapturePath is { } capture)
-            MessageLoop.BeginInvoke(() => _ = CaptureAsync(rootWindow, view, capture));
+            MessageLoop.BeginInvoke(() => _ = CaptureAndExitAsync(rootWindow, view, capture));
         else
             view.Open(arguments.Page);
     }
 
+    private async Task CaptureAndExitAsync(Window window, WebViewerView view, string capture) =>
+        MessageLoop.Exit(await WebCapture.RunAsync(() => CaptureAsync(window, view, capture), Console.Error));
+
     private async Task CaptureAsync(Window window, WebViewerView view, string capture)
     {
-        int code = 1;
-        try
-        {
-            view.PageOnly = true;
-            Native.ResizeClient(window.Handle, arguments.Width, arguments.Height);
-            if (Math.Abs(window.DpiScale - 1) > 0.001f)
-                throw new InvalidOperationException($"a capture needs the display at 100 % scale, not {window.DpiScale:P0}");
+        view.PageOnly = true;
+        Native.ResizeClient(window.Handle, arguments.Width, arguments.Height);
+        if (Math.Abs(window.DpiScale - 1) > 0.001f)
+            throw new InvalidOperationException($"a capture needs the display at 100 % scale, not {window.DpiScale:P0}");
 
-            WebView page = view.Page;
-            // The page draws its fields itself, as every capture's comparison needs (plan D15).
-            page.UsesLiveEditor = false;
-            string? failure = await LoadAsync(page);
-            if (failure is not null)
-                throw new InvalidOperationException(failure);
-            if (arguments.ScenarioPath is { } scenario)
+        WebView page = view.Page;
+        // The page draws its fields itself, as every capture's comparison needs (plan D15).
+        page.UsesLiveEditor = false;
+        string? failure = await LoadAsync(page);
+        if (failure is not null)
+            throw new InvalidOperationException(failure);
+        if (arguments.ScenarioPath is { } scenario)
+        {
+            foreach (var step in WebScenario.Read(scenario))
             {
-                foreach (var step in WebScenario.Read(scenario))
-                {
+                using (WebCapture.Limit(step, WebCapture.StepTimeout, () => GiveUp($"{scenario}: the step {step} does not end")))
                     if (await WebScenario.ApplyAsync(page, step) is { } problem)
                         throw new InvalidOperationException($"{scenario}: {problem}");
-                    await Task.Delay(SettleStep);
-                }
-                await Task.Delay(ScrollbarsHide);
+                await Task.Delay(SettleStep);
             }
-            await SettleAsync(page);
+            await Task.Delay(ScrollbarsHide);
+        }
+        await SettleAsync(page);
 
-            byte[] pixels =
-                window.CaptureClient(out int width, out int height)
-                ?? throw new InvalidOperationException("the window has no client area to capture");
-            if (width < arguments.Width || height < arguments.Height)
-                throw new InvalidOperationException(
-                    $"the client area is {width}x{height}, smaller than {arguments.Width}x{arguments.Height}"
-                );
-            byte[] cropped = Crop(pixels, width, arguments.Width, arguments.Height);
-            string? folder = Path.GetDirectoryName(Path.GetFullPath(capture));
-            if (folder is not null)
-                Directory.CreateDirectory(folder);
-            File.WriteAllBytes(capture, CapturePng.Encode(cropped, arguments.Width, arguments.Height));
-            code = 0;
-        }
-        catch (Exception e) when (e is InvalidOperationException or IOException or FormatException or UnauthorizedAccessException)
-        {
-            Console.Error.WriteLine($"darkraise-webview: {e.Message}");
-        }
-        MessageLoop.Exit(code);
+        byte[] pixels =
+            window.CaptureClient(out int width, out int height)
+            ?? throw new InvalidOperationException("the window has no client area to capture");
+        if (width < arguments.Width || height < arguments.Height)
+            throw new InvalidOperationException(
+                $"the client area is {width}x{height}, smaller than {arguments.Width}x{arguments.Height}"
+            );
+        byte[] cropped = Crop(pixels, width, arguments.Width, arguments.Height);
+        string? folder = Path.GetDirectoryName(Path.GetFullPath(capture));
+        if (folder is not null)
+            Directory.CreateDirectory(folder);
+        File.WriteAllBytes(capture, CapturePng.Encode(cropped, arguments.Width, arguments.Height));
+    }
+
+    private static void GiveUp(string reason)
+    {
+        Console.Error.WriteLine($"darkraise-webview: {reason}");
+        Environment.Exit(1);
     }
 
     // Loads the page, with the box font for every element when --font-override names one: layout measures that font
