@@ -1,6 +1,4 @@
 using System.Buffers.Binary;
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Remote.Cryptography;
@@ -198,44 +196,8 @@ public sealed class BcryptPbkdfTests
 
     private static async Task RunSshKeygenAsync(params string[] arguments)
     {
-        var start = new ProcessStartInfo("ssh-keygen", arguments)
-        {
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        using Process? process = TryStart(start);
-        Assert.SkipUnless(process is not null, "ssh-keygen is not on the PATH.");
-
-        CancellationToken cancellation = TestContext.Current.CancellationToken;
-        try
-        {
-            process.StandardInput.Close();
-            Task<string> output = process.StandardOutput.ReadToEndAsync(cancellation);
-            string error = await process.StandardError.ReadToEndAsync(cancellation);
-            await process.WaitForExitAsync(cancellation);
-            Assert.True(process.ExitCode == 0, $"ssh-keygen ended with {process.ExitCode}: {await output}{error}");
-        }
-        finally
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-            }
-        }
-    }
-
-    private static Process? TryStart(ProcessStartInfo start)
-    {
-        try
-        {
-            return Process.Start(start);
-        }
-        catch (Win32Exception)
-        {
-            return null;
-        }
+        LimitedProgramResult result = await LimitedProgram.Require("ssh-keygen").RunAsync([], arguments);
+        Assert.True(result.ExitCode == 0, $"ssh-keygen ended with {result.ExitCode}: {result.Text}");
     }
 
     private static void AssertCancelled(CancellationTokenSource source, int rounds, int keyLength)
