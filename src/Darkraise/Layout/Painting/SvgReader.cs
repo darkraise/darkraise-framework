@@ -49,9 +49,12 @@ internal ref struct SvgReader(ReadOnlySpan<char> text)
     // As many numbers as asked for; false when one is missing.
     internal bool TryNumbers(scoped Span<float> values)
     {
-        foreach (ref float value in values)
-            if (!TryNumber(out value))
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (!TryNumber(out float value))
                 return false;
+            values[i] = value;
+        }
         return true;
     }
 
