@@ -566,6 +566,7 @@ internal sealed partial class DomBindings
     {
         end = Math.Min(end, field.Value.Length);
         start = Math.Min(start, end);
+        field.SelectionsAsked++;
         if ((start, end) == (field.SelectionStart, field.SelectionEnd))
             return;
         (field.SelectionStart, field.SelectionEnd) = (start, end);

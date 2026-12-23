@@ -54,6 +54,9 @@ public sealed class FormFieldState
     /// </summary>
     public int SelectionStart { get; internal set; }
 
+    // How often a script set the selection, the one the field had included.
+    internal int SelectionsAsked { get; set; }
+
     /// <summary>Gets where a text field's selection ends, in UTF-16 units.</summary>
     public int SelectionEnd { get; internal set; }
 

@@ -1684,6 +1684,7 @@ public sealed partial class WebPage
             _start = new FocusStart(ReferenceEquals(text?.ParentNode, hit) ? text : hit);
         }
         (int, int) selected = (field?.SelectionStart ?? 0, field?.SelectionEnd ?? 0);
+        int asked = field?.SelectionsAsked ?? 0;
         Focus(focusable, visible: false, byKey: false);
         if (focusable is not null && FieldOf(focusable) is { IsText: true, IsReadOnly: false })
             _editorWanted = true;
@@ -1691,7 +1692,12 @@ public sealed partial class WebPage
         if (!IsLive(page) || field is { Kind: FormFieldKind.Range })
             return true;
         // What a focus listener selected stays, and the host's editor places its caret itself.
-        if (field is { IsText: true } && field != _editorOpen && selected == (field.SelectionStart, field.SelectionEnd))
+        if (
+            field is { IsText: true }
+            && field != _editorOpen
+            && asked == field.SelectionsAsked
+            && selected == (field.SelectionStart, field.SelectionEnd)
+        )
             PlaceCaret(field, frame, pointer.X, pointer.Y);
         if (field is { List: not null })
             ChooseRow(field, frame, pointer.Y);

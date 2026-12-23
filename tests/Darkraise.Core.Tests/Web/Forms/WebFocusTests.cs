@@ -153,6 +153,28 @@ public sealed class WebFocusTests
         }
     }
 
+    // The same selection set again is one the page asked for: the press leaves it.
+    [Theory]
+    [InlineData("this.select()", 0, 2)]
+    [InlineData("this.setSelectionRange(0, 2)", 0, 2)]
+    [InlineData("", 2, 2)]
+    public void A_press_leaves_the_selection_a_focus_listener_sets(string listener, int start, int end)
+    {
+        (WebPage page, _) = Open(Base + $"<input id=t value=ab onfocus=\"{listener}\"><button id=b>b</button>");
+        using (page)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                (float X, float Y) box = (Box(page, "#t").X, Box(page, "#t").Y);
+                Click(page, (box.X + 100, box.Y + 5));
+                page.Update();
+                Assert.Equal((start, end), (page.FieldOf("#t")!.SelectionStart, page.FieldOf("#t")!.SelectionEnd));
+                Click(page, "#b");
+                page.Update();
+            }
+        }
+    }
+
     // A browser's tabs, or a tab control around the page, change with it.
     [Fact]
     public void Ctrl_Tab_is_left_to_the_host()
