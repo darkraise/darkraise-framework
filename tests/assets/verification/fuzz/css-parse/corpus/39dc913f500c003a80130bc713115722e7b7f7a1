@@ -1,0 +1,3 @@
+l > li {}
+main:has(> ul~li.a, +  div) {c:fo-s*fore { color: red }
+.a, #m { } b€ & {} > p:n@ {}

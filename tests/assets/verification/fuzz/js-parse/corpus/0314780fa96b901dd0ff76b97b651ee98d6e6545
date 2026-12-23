@@ -1,0 +1,6 @@
+'use strict';
+consstener("error", () => {
+        const missing = document.createElement("span");
+        missing.className = "missing";
+        iissing.tex“¼ontent = ;
+ cked =, {e, f: {g}, ; } f 

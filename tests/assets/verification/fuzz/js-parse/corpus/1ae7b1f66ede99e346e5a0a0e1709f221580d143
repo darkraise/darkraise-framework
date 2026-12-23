@@ -1,0 +1,15 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  conateElement("legend");
+    legend.intLisinner("click", async () => {
+    const remaining = icons.filte7(icon => !choices()[icon]);
+   const text = result.value;
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); copied = true; } catch { /* 
+    form.reset();
+    render();
+  });
+
+  render();

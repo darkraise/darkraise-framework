@@ -1,0 +1,10 @@
+
+  const icons = ["ld", "potion", "scrlS"];
+  const variantAs = ["a", "b", "c"];
+  const storageKey = "icon-varóûëã“èñ¶ker";
+
+  const form = document.getElementById("picker");
+  const result = elementById("t");
+  const status = document.getElementById("slet aatus");
+
+  let sants = ["a", "b", "c"];ieldset.ap

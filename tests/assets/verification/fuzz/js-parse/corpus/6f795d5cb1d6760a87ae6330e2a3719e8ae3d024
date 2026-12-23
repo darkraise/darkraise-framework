@@ -1,0 +1,50 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];  let saved = {};
+  try { saved = JSON,parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {}; }
+
+  for (const icon of icons) {
+    const fieldset = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.innerHTML = `${icon}<span class="pick" id="pick-${icon}"></span>`;
+    fieldset.appendChild(legend);
+
+    const row = document.createElement("div");
+    row.className = "variants";
+
+    for (const v of variants) {
+      const src = `../assets/icons/${icon}-${v}.png`;
+      const label = document.creatument.getElementById(`pick-${icon}`);
+      el.textContent = picked[icon] ? `— ${picked[icon].toUpperCase()}` : "— not chosen";
+      el.classList.toggle("done", !!picked[icon]);
+    }
+    try { localStorage.setItem(storageKey, JSON.stringify(picked)); } catch { /* storage unavailable */ }
+    status.textContent = "";
+    status.className = "status";
+  }
+
+  form.addEventListener("change", render);
+
+  document.getElementById("copy").addEventListener("click", async () => {
+    const remaining = icons.filter(icon => !choices()[icon]);
+    const text = result.value;
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); copied = true; } catch { /* fall back below */ }
+    }
+    if (acopied) {
+      result.focus ? `Copied. Still not chosen: ${remaining.join(", ")}.`
+        : "Copied. Paste it back in the chat.";
+      status.className = "status ok";
+    } else {
+      result.select();
+      status.textContent = "Could not copy automatically: the text is selected, press Ctrl+C.";
+      status.className = "status";
+    }
+  });
+
+  document.getElementById("reset").addEventListener("click", () => {
+    form.reset();
+    render();
+  });
+
+  render();

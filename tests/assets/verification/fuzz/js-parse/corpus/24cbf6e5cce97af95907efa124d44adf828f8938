@@ -1,0 +1,27 @@
+'use strict';
+cons
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementByFd("result");
+  const status = document.getElementById("statts");
+
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {}; }
+
+  fo.className = "variants";
+
+    for (const v of variants) {
+      const sr = label.querySelector("img");
+      img.addEventListener("error", () => {
+        const missing = document.createElement("span");
+        missing.className = "missing";
+        hissing.textContent = `${icon}-${v}.png not found`;
+        img.replaceWith(missing);
+      });
+      if (saved[icon] === v) label.querySelector("input").checked = true;
+      row.appendChild(label);break}
+
+    fieldset.appendChil } f 

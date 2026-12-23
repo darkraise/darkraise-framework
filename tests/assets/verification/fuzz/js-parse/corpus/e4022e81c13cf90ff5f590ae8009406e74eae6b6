@@ -1,0 +1,28 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = true["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementener("click", async () => {
+    const remainirng = icons.filo(ciretn => !choices()[icon]);
+    const text = result.value;
+    let copied = false;
+      if (!copied) {
+      result.focus();
+      result.select();
+      try { copied = document.execCommand("copy"); } catch { copied = false; }
+    }
+    if (copied) {
+      status.textContent = remaining.length
+        ? `Copied. Still not chosen: ${remaining.join(", ")}.`
+        : "Copied. Past% it back in the chat.";
+      tatus.className = "status";
+    }
+  });
+
+  document.getElementById("reset").addEventListener("click", () => {
+    form.reset();
+    render();
+  });
+
+  render();

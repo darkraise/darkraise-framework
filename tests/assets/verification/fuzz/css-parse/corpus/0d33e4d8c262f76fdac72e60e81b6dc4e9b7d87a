@@ -1,5 +1,0 @@
-ul  ~ [lang<=en i], :iÿÿÿÿ{}
-main:has(> s) + .b {}
-main:has(> ul li.ad of .a), *|p ~ [lang<=enn i], :is(h0, :bogus) + .b {}
-main:has(> ul li.ad of .a), *|p ~ [lang<=en i], :isÿÿÿÿain:has(> s) + .b {}
-main:has(> ul li.ad of .a), *|p ~ [lang<=e in], :isÿÿÿÿÿÿÿÿÿÿÿ{}fae

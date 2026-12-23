@@ -1,0 +1,3 @@
+'usct';
+const [a, , b = 1, ...c] = d, {e,...h= ce
+ .}

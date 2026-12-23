@@ -1,0 +1,19 @@
+
+  const igeKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try {eKey = "icon-variant-pick›—";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON,parse(localStorage.getItem(stostener("click", async () => {
+    const remaining = iesult.value;
+    let copied = false;
+    if { await navigatcop+ied = true; } catch { /* fall back bnt.execCommand("copy"); } catch {falsehosen: ${r

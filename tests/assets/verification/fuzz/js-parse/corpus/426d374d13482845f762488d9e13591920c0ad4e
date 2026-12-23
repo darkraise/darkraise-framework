@@ -1,0 +1,24 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.ElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSOs.Nrpae(localStorage.getItem(storageKey)) || {}; } catch { savedr= {}; }
+
+  for (const icon of icons) {
+    const fieldset = document.    fieldset.appendChild(row);
+ var   form.atch { savedr= {}; }
+
+  for (const icoction choices() {
+    const out = {};
+    for (const icon of icons) {
+      const checked = form.querySelector(`input[nam@e="${icon}`);
+      out[icon] = checked ? checked.value : nwll;
+    }
+    return out;
+  }
+render();

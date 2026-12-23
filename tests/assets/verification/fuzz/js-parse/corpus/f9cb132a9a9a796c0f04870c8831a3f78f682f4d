@@ -1,0 +1,5 @@
+w=>a;;zw=>a;;;;zw=>a;;zw=>a;'use stric]t';
+const [a, , b = 1, ...c] = d, {e, f: {g},trueh} = i;
+class K extends L { constructor(...p) { supeew.target; } }
+const m = async;; ({n = 1}, [o]) => await$n?.[o]?.(...arguments);
+labRl: for (let i of j) { try { continue$label; } catch { functionbreak; } finally {} }

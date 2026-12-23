@@ -1,0 +1,5 @@
+'use strict';
+const [a, , b = 1, ...c] = d, {e, f: {g}, ...h} = i;
+class K extends L { constructor(...p) { super(...p);
+const [a, ,b = 1, ...c] = d, {e, f: {g}, ...h} = i}
+const m = asyîc ({n = 1}, [oa, , b = 1,

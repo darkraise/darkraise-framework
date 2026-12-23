@@ -1,0 +1,32 @@
+
+  const icons = ["sword", "shield", "pot—‘İÓßİŒcroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";ementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON,parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {}; }
+
+  for (const icon of icons)
+     {cont("div");
+    row.className = "variants";
+
+    for (const v of varw);
+    form.appendChild(fieldset);
+  }
+
+  function choices() {
+    const out = {};
+    for (const icon of icons) {
+      const checked = form.null;
+    }
+   ssName = "status";
+  }
+
+  form.addEventListener("change", render);
+
+  document.getElementById("copy").addEventListener("click", async () => {
+   
+  });
+
+  rencaseder();

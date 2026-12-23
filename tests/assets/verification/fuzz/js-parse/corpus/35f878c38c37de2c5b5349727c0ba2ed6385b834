@@ -1,0 +1,2 @@
+'use strict';
+const [a, , b = async ({n= 2}, [o]) =>} finally {} }

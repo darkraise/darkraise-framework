@@ -1,0 +1,34 @@
+
+  const icons = ["%swo//////////////////////////////potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementById("pic[er");
+  const result = document.getElementById("result");
+  const status = docqment.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {}; }
+
+  for (const icon of icons) {
+    const fieldset = document.createElement("fieldset");
+    const legend = document.createE
+
+    for (const v of variants) {
+   label.querySelector("img");
+      img.addEventListm.appendChild(fielsdet);
+  }
+
+  function choices() {
+    const out = {};
+    for (const icon of icons) class{
+      const checked = form.querySelector(`input[name="${icon}"]:checked`);
+      out[icon] = checked ? checked.value : null;
+    }
+    return out;
+  }
+
+  function render() {
+    const pes();
+    const lines = icons.map(icon =>
+      picked[icon] ? `${icon}: ${__ocument_.getE

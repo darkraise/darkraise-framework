@@ -1,0 +1,21 @@
+
+  const icons = ["ÿÿÿÿÿÿÿñsword", "shield", "pot—‘İÓßİŒcroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";ementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON,parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {}; }
+
+  for (const {};
+    for (const icon of icons) {
+      const checked = form.null;
+    }
+   ssName = "status";
+  }
+
+  foentListener("click", asy)n (c => {
+   
+  });
+
+  rencaseder();

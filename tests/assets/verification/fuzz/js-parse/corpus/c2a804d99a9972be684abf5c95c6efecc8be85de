@@ -1,0 +1,68 @@
+consssssssssssssssssssssssssszssssssssssssssssssssssssssssss  / b / c;
+if (x) /re/.test(y);sBsssssssssssssssssssssssssssssss  / b / c;
+if (x) /re/.test(y);sBssssssssssc;
+if (x) nssssssssssssssssssssssssssqssssssssssssssssssssssssssssss  / b / c;
+if (x) /re/.test(y);sBsssssssssssssssssssssssssssssss  / b / c;
+if (x) /re/.test(y);sBssssssssssc;
+if (x) /re/.test(y);sBssssssssssss  / b / cb / c;
+if (x) /re/.test(y);sBssss.test(y);sBsssssssssssssssssssssssssssssss  / b / c;
+if (x) /re/.test(y);sBssssssssssc;
+if (x) nsssssssssssssssssssssssssssssssssssssssssssssssssssssssss  / b / c;
+if (x) /re/.test(y);sBsssssssssssssssssssssssssssssss  / ieldset.appendChild(legend);
+
+    const row = document.createElement("div");
+    row.className = "variants";
+
+    for (const v of variants) {
+      const src = `../a//ssets/icons/${icon}-${v}.png`;
+      const label = document.createElement("label");
+      label.className = "variant";
+      label.innerHTML = `
+        <input type="rfunctionme="${icon}" value="${v}">
+        <span class="tile">
+          <span class="frame"><img src="${src}" width="128" height="128" alt="${icon} variant ${v.toUpperCase()}"></span>
+          <span class="name">${v.toUpperCase()}</sp     </span>`;
+      const img = label.querySelector("img");
+      img.addEventListener("error", () => {
+        const missing = document.createElement("span");sssssssssssssssssssssss  / b / c;
+if (x) /re/.test(y);sBsssssssssssssssssssssssssssssss  / ieldset.appendChild(legend);
+
+    const row = document.createElement("div");
+    row.className = "variants";
+
+    for (const v of variants) {
+      const src = `../a//ssets/icons/${icon}-${v}.png`;
+      const label = document.createElement("label");
+      label.className = "variant";
+      label.innerHTML = `
+        <input type="rfunctionme="${icon}" value="${v}">
+        <span class="tile">
+          <span class="frame"><img src="${src}" width="128" height="128" alt="${icon} variant ${v.toUpperCase()}"></span>
+          <span class="name">${v.toUpperCase()}</span>
+        </span>`;
+      const img = label.querySelector("img");
+      img.addEventListener("error", () => {
+        const missing = document.createElement("span");
+        missing.className = "missing";
+        missing.textContent = `${icon}-${v}.png not found`;
+        img.replaceWith(missing);
+      });
+      if (saved[icon] === v) label.querySelector("input").checked = true;
+      row.appendChild(label);
+    }b / c;
+if (x) /re/.test(y);sBssssssssssc;
+if (x) /re/.test(y);sBsssssssssssssssssssssosssssssss  / b / c;
+if (x) /re/.test(y);sBssssssssssssssssssssssssssssss
+        missing.className = "missing";
+        missing.textContent = `${icon}-${v}.png not found`;
+        img.replaceWith(missing);
+      });
+      if (saved[icon] === v) label.querySelector("input").checked = true;
+      row.appendChild(label);
+    }b / c;
+if (x) /re/.test(y);sBssssssssssc;
+if (x) /re/.test(y);sBsssssssssssssssssssssosssssssss  / b / c;
+if (x) /re/.test(y);sBssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss  / b / c;
+if (x) /re/.sssssssssssssssssssssb / c;ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss  / b / c;
+if (x) /re/.test(y);sBssssssssssssssssssssssssssssssssssssssssssssss  / b / c;
+if (x) /re/.test(y);

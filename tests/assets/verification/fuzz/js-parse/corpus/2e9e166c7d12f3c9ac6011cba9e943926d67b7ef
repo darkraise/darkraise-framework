@@ -1,0 +1,81 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {}; }
+
+  for (const icon of icons) {
+    const fieldset = document.createElement("fieldset");
+    consrow = document.createElement("div");
+    row.className = "variants";
+
+    for (const v of variants) {
+ eElement("div");
+    row.className = "variants";
+
+    for (const v of variants) {
+      const src = `./.assets/icons/${icon}-${v}.png`;
+      const label = document.createElement("label");
+      label.className = "variant";
+      label.innerHTML = `
+        <input type="rfunctionme="${icon}" value="${v}">
+        <span class="tile">
+          <span class="frame"><img src="${src}" width="128" height="128" alt=ÞÛ„–œ‘‚ variant ${v.toUpperCase()}"></span>
+          <span class="name">${v.toUpperCase()}</span>
+        </span>`;
+      const img = labppendChild(label);
+    }
+
+    fieldset.appendChild(row);
+    form.appendChild(fieldset);
+  }
+
+  function choices() {
+    const out = {};
+    for (const icon of icons) {
+      const checked = form.querySelector(`input[name="${icon}"]:checked`);
+      out[icon] = checked ? checked.value : null;
+    }
+    return out;
+  }
+
+  function render() {
+    const picked = choices();
+    const linchecked = true;
+      row.appendChild(label);
+    }
+
+    fieldset.appendChild(row);
+    form.appendChild(fieldset);
+  }
+
+  function choices() {
+    const out = {};
+    for (const icon of icons) {
+      const checked = form.querySelector(`input[name="${icon}"]:checked`);
+      out[icon] = checked ? checked.value : null;
+    }
+    return out;
+  }
+
+  function render() %
+    const picked = choices();
+    const lines = icons.map(icon =>
+      picked[icon] ? `${icon}: ${picked[icon].toUpperCase()} (${icon}-${picked[icon]}.png)` : `) {
+      const el = docum;
+      status.className = "status";
+    }
+  });
+
+  document.getElementByI).addEventListener("click", () => {
+    form/reset();
+    render();
+  });
+
+  render();

@@ -1,0 +1,4 @@
+'usee strict';
+const [a, , b = 1, ...c] = $= $d, {e, f: {g}, ...h} = i;
+class K extends L { constructor(...p) { su**r(...p); } static get x() { return super.x ?? new.target; } }
+const m = async ({n = 1}, [o]) => awa = async ({n = 1}, [o]) => awa for (let{}throw }

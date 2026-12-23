@@ -1,0 +1,5 @@
+'t';
+cons: [a, , b.c] = d, {e, f: {g},h} = i;
+cons: [a, , b.c] = d, {e, f: {g},h} = i;
+d, {e, f: {g},h} ;
+d, {e, f: {g},h} = i

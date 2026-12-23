@@ -1,0 +1,4 @@
+'use strict';
+const [a, , b = 1, ...c] = class K extends L { consor(...p) { } }
+c||t|ù;-/*22T}
+100

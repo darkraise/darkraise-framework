@@ -1,0 +1,3 @@
+'use strict';
+const [a, , f = 1, ...c] = d, {e, f: {g}, ...h} = i;
+class K extends L { constructor(...pi { e(p..p)t m

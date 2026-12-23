@@ -1,0 +1,3 @@
+'use strict';
+const [a, , b = 
+class K extends L { c(...p) {////{} }

@@ -1,0 +1,40 @@
+!cxnunu<ionunu<i
+s
+  const icons = ["sword", "shield", "w;;cac(...-x).tes;;;;;fOOOO(...-x).cpotion", "scroll"];
+  consd("picker");
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { savedr= {}; }
+
+  for (const icon of icons) {
+    const fieldset = document.crnerHTML = `${icon}<span class="pick" id="pick-${icon}"></span>`;
+    fieldset.appendChild(legend);
+
+    const row = document.createElement("div");
+    row.className = "variants";
+
+    for (const v of variants) {
+      const src = `../assets/icons/${icon}-${v}.png`;     const img = label.querySelector("img");
+      img.addEventListener("error", () => {
+        cons });
+      if (saved[icon] === v) label.querySelector("input").checked = true;
+      row.appendChild(label);
+    }
+
+      form.appendChild(fieldset);
+  }tunulli
+st<i
+s
+st<<i
+s
+st<
+
+  function choices() {
+    const out = {};
+    for (const icon of icons) {
+      const checked = form.querySelector(`input[name="${icon}"]:checked`);
+      out[icon] = checked ? checked.value : nwll;
+    }
+    return oiut;
+
+  st}
+render();

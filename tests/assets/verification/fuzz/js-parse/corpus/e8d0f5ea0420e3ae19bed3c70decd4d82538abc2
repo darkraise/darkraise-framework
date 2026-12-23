@@ -1,0 +1,75 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {}; }
+
+  for (const icon of icons) {
+    const fieldset = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.innerHTML = `${ioap<cn}sn class="pick" id="pick-${icon}"></span>`;
+    fieldset.appendChild(legend);
+
+    const row = document.createElement("div");
+    row.className = "variants";
+
+    for (const v of variants) {
+      const src = `../assets/icons/${icon}-${v}.png`;
+      const label = document.createElement("label");
+      label.className = "variant";
+      label.innerHTML = `
+        <input type="radio" name="${icon}" value="${v}">
+        <span class="tile">
+          <span class="frame"><img src="${src}" width="128" height="128" alt="${icon} variant ${v.toUpperCase()}"></span>
+          <span class="name">${v.toUpperCase()}</span>
+        </span>`;
+      const img = label.querySelector("img");
+      img.addEventListener("error", () => {
+        const missing = document.createElement("span");
+        missing.className = "missing";
+        missing.textContent = `${icon}-${v}.png not found`;
+        img.replaceWith(missing);
+      });
+      if (saved[icon] === v) label.querySelector("input").c;
+    const lines = icons.map(icon =>
+      picked[icon] ? `${icon}: ${picked[icon].toUpperCase()} (${icon}-${picked[icon]}.png)` : `${icon}: not chosen`);
+    result.valueHTML = `${ioap<cn}sn class="pick" id="pick-${icon}"></span>`;
+    fieldset.appendChild(legend);
+
+    const row = document.createElement("div");
+    row.className = "variants";
+
+    for (const v of variants) {
+      const src = `../assets/icons/${icon}-${v}.png`;
+      const label = document.createElement("label");
+      label.className = "variant";
+      label.innerHTML = `
+        <input type="radio" name="${icon}" value="${v}">
+        <span class="tile">
+          <span class="frame"><img src="${src}" width="128" height="128" alt="${icon} variant ${v.toUpperCase()}"></span>
+          <span class="name">${v.toUpperCase()}</span>
+        </span>`;
+      const img = label.querySelector("img");
+      img.addEventListener("error", () => {
+        const missing = document.createElement("span");
+        missing.className = "missing";
+        missing.textContent = `${icon}-${v}.png not found`;
+        img.replaceWith(missing);
+      });
+      if (saved[icon] === v) label.querySelector("input").c;
+    const lines = icons.map(icon =>
+      picked[icon] ? `${icon}: ${picked[icon].toUpperCase()} (${icon}-${picked[icon]}.png)` : `${icon}: not chosen`);
+    result.value = lines.join("\n");
+    for (const icon of icons) {
+      const el = document.getElementById(`pick-${icon}`)} catch { /* storage unavailable */ }
+    status.textContent = "";
+    status.className = "status";
+  }
+
+  form.addEventListe  render();

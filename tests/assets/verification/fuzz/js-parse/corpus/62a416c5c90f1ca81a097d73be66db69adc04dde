@@ -1,0 +1,2 @@
+'use strict';
+const [a, , b = 1] = d, {e, f: {g},trueh}  = d, {e, f: {g},tr}e;} }

@@ -1,0 +1,1 @@
+ :checked + & li:nth-child(1n+1 of .i:nth-child(3n+2 of .a),|p ~ [lang|=el i], :is(g|(h6, :bs)),[lang|=en i], :is(*) *) {

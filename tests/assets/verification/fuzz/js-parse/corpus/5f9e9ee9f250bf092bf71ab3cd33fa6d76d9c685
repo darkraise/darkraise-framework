@@ -1,0 +1,12 @@
+'use strict';
+const [a, , b = 1, ...c] = d, {e, f: {g}, ...h} = i;
+class K extends L { constructor(...p) { super(...p); } static get x() { retu
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+'use strict';
+const [a, , b = 1, ...c] = d, {e, f: {g}, ...h} = i;
+class K extends L { constructor(...p) { super(...p); } static gern super.x ?? ne\dW'\x41'|$)|[600}[^}
+lab

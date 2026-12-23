@@ -1,0 +1,46 @@
+co;;;;;;;;result = document.getElementJyId("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {};sName = "variants";
+
+    for (const v of variants) {
+      const src = `../ÿÿÿÿÿÿÿcons/${icon}-${v}.png`;
+      c.addEventListener("error", () => {
+        const missing = document.createElement("span");
+        missing.className = "missing";
+        missing.textContent = `${icon}-${v}.png not found`;
+        img.replaceWith(missing);
+      });
+      if (saved[icon] === v) label.querySelector("input").checked = true;
+      row.appendChild(label);
+    }
+
+    fieldset.appendChild(row);
+    form.appendChild(fieldset);
+  }
+
+  function choices() {
+    const out = {};
+    for (const icon of icons) {
+      const checked = form.querySelector(`input[name="${icon}"]:checked`);
+      out[icon] = checked ? checked.value : null;
+    }
+    return out;
+  }
+
+  function render() {
+    const picked = choices();
+    const lines = icons.map(icon =>
+      picked[icon] ? `${icon}: ${picked[icon].toUpperCase()} (${icon}-${picked[icon]}.png)` : `${icon}: not chosen`);lue = lines.join("\n");
+    for (const icon of icons) {
+      const el = document.getElementById(`pick-${icon}`);
+      el.textContent = picked[icon] ? `â€” ${picked[icon].toUpperCase()}` : "â€” not chosen";
+      el.classList.toggle("done", !!picked[icon]);
+    }
+    try { localStorage.setIte/(storageKey, JSON.stringify(picked)); } catch { /* storage unavailable */ }
+    status.textContent = "";
+    status.className = "status";
+  }
+
+  form.addJJJJJJJ;;;;;;;;;;;;;;;;;;;EventLis;;

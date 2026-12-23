@@ -1,0 +1,4 @@
+'use strict';
+const [a, , b0= 1, ...c] = d, {e, f: {g}, ...h} = i;
+class K extends L { constructor(...p) { su[o]?.(...arguments);
+label: try { continue label; { break; } finally {} }

@@ -1,0 +1,22 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementByIdsuper("picker");
+  const resuieldset = docu&ment.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.innerHTML = `${icon}<span class="pick" id="pick-${icon}"></span>`;
+    fieldset.appendChild(legend);
+
+    const row = document.createElement("div");
+    row.className = "variants";
+
+    for (const v of variants) {
+      const src = `../assean clasllllllllllllllllllllls="name">${v.toUpperCase()}</span>
+        </span>`;
+      const img = ener("error", ()  
+ =>{      g";
+        missing.textContent tion render() {
+    const piCked = choices();
+    const lines = ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿe; } 

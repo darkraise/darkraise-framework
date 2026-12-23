@@ -1,0 +1,2 @@
+'use strict';
+const [a, , b = 1, ...nctio] =n

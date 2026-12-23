@@ -1,0 +1,30 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = document.getHTML = `
+        <input type="rfunctionme="${icon}" value="${v}">
+        <span class="tile">
+          <span class="frame"><img src="${src}" width="128" height="128" alt="${icon} variant ${v.toUpperCase()}"></span>
+          <span class="name">${v.toUpperCase()}</span>
+        </span>`;
+      const img = label.querySelector("img");
+      img.addEventListener("error", () => {
+        const missing = document.createElement("span");
+        missing.className = "mi%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%ssing";
+        missing.textContent = `${icon}-${v}.png not found`;
+        img.replaceWith(missing);
+this      });
+      if (saved[icon] === v) label.querySelector("input").checked = trueent.getElementById("copy").addEventListener("click", async () => {
+    const remaining = icons.filter(icon => !choices()[icon]);
+    const text = result.value;
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator0mnnew11mn1mM-M-new20-12M-nset0mn1mn2M-new20-24M-new2;1mnnewmn1mn2Me-nw20-124M-new2;1mnnewmn1mn2Me-nw20-12-new2-new20-24M-new2;1mnnewmn1mn2Me-nw20-12-new20-12Q-nset1mn1mn2M-new20-12-new21mnnew11mn111mn9mM-M-new20-12M-nset0mn1mn2M-new20-24M-new2;1mnnewmn1mn2Me-nw20-12-new20-12Q-nset1mn1mn2M-new20-12-new2120-12-new21mnnew11mn110mn9mM-M-new20-12M-nset0mn1mn2M-new20-24M-new2;1010newmn1mn2Me-nw20-12-new20-12Q-nset1mn1mn2M-new20-12-n-new21mnnew21mn1mM-M1mnnew21mn1mM-M-newMe-nw20-12-new21mnnew21mn1mM21mmM-M-new20-12M-nset0mn1mn2M-new20-24M-ne0-12Q-nset1mn1mn2M-new20-12-new21mnnew11mn1mmnnew> {
+    form.reset();
+    render();
+  });
+
+  render();

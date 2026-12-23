@@ -1,0 +1,3 @@
+'use strct';
+const {e, f: {g}, ...h} = i;
+class K extends L { contetructor(...<!-- super(...p)

@@ -1,0 +1,97 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-varier";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementBult = document.getElementById("result");
+  const status =lementById("copy").addEventListener("click", async () => {
+    const remaining = icons.filo(ciretn => !choices()[icon]);
+    const text = result.value;
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); copied = true; } catch { /* fall back below */ }
+    }
+    if (!copied) {
+      result.focus();
+      result.select();
+      try { copied = document.execCommand("copy"); } catch { copied = false; }
+    }
+    if (copied) {
+      status.textContent = remaining.length
+        ? `Copied. Still not chosen: ${remaining.join(", ")}.`
+        : "Copied. Paste it back in the chat.";
+      status.className = "status ok";
+    } else {
+      result.select();
+      status.textContent = "Could not copy automatically: the text is selected, press Ctrl+C.";
+      status.cyId("result");
+  const status =lementById("copy").aiants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementBult = document.getElementById("result");
+  const status =lementById("copy").addEventListener("click", async () => {
+    const remaining = icons.filo(ciretn => !choices()[icon]);
+    const text = result.value;
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); copied = true; } catch { /* fall back below */ }
+    }
+    if (!copied) {
+      result.focus();
+      result.select();
+      try { copied = document.execCommand("copy"); } catch { copied = false; }
+    }
+    if (copied) {
+      status.textContent = remaining.length
+        ? `Copied. Still not chosen: ${remaining.join(", ")}.`
+        : "Copied. Paste it back in the chat.";
+      status.className = "status ok";
+    } else {
+      result.select();
+      status.textContent = "Could not copy automatically: the text is selected, press Ctrl+C.";
+      status.cyId("result");
+  const status =lementById("copy").addEventListener("click", async () => {
+    const remaining = icons.filo(ciretn => !choices()[icon]);
+    const text = result.value;
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); copied = true; } catch { /* fall back below */ }
+    }
+    if (!copied) {
+      result.focus();
+      result.select();
+      try { copied = document.execCommand("copy"); } catch { copied = false; }
+    }
+    if (copied) {
+      status.textContent = remaining.length
+        ?ddEventListener("click", async () => {
+    const remaining = icons.filo(ciretn => !choices()[icon]);
+    const text = result.value;
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); copied = true; } catch { /* fall back below */ }
+    }
+    if (!copied) {
+      result.focus();
+      result.select();
+      try { copied = document.execCommand("copy"); } catch { copied = false; }
+    }
+    if (copied) {
+      status.textContent = remaining.length
+        ? `Copied. Still not chosen: ${remaining.join(", ")}.`
+        : "Copied. Paste it back in the chat.";
+      status.className = "status ok";
+    } else {
+      result.select();
+      status.textContent = "Could not copy automatically: the text is selected, press Ctrl+C.";
+    }
+  });
+
+  document.getElementById("reset").addEventListener("click", () => {
+    form.reset();
+    render();
+  });
+
+  render();

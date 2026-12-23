@@ -1,0 +1,3 @@
+ul {}
+main:has(> ul li.a, ÕÝp):not(:where(#m) div) .c:focus-within:hover::before { coloin:has(> ul li.a, ÕÝp):not(:where(A#m) div) .c:focus-within:hover+ .b {}
+main:has(> ul li.a, ÕÝp:where(#m) div) .c:focus-within:hover::be { colois(:i e}

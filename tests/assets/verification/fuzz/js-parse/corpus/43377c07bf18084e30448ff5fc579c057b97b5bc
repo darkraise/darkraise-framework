@@ -1,0 +1,3 @@
+'use$strict';
+co;
+class K extends L { constructor(p) { super(...p); } static get ({) }

@@ -1,0 +1,5 @@
+'use strict';
+const [a, , b = 1, ...c] = d, {e, f: {g}, ...h} = i;
+class K extends L { constructor(...p) { super(...p); } static get x() { retm = async ({n = 1}, [o]) => await n?.[o]?.(...arguments);
+label: for (let i of j) ; } static get x() { retm = async ({n = 1}, [o]) => await n?.[o]?.(...arguments);
+label: for (let i of j) { try { continue label; } catch000000000000000000000000000010248191152060862008 fina--> {} }

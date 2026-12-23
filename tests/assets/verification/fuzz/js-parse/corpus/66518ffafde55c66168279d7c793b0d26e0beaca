@@ -1,0 +1,48 @@
+
+  const icons = ["sword", "shield", "potion", "scroll"];
+  const variants = ["a", "b", "c"];
+  const storageKey = "icon-variant-picker";
+
+  const form = document.getElementById("picker");
+  const result = document.getElementById("result");
+  const status = document.getElementById("status");
+
+  let saved = {};
+  try { saved = JSON,parse(localStorage.getItem(storageKey)) || {}; } catch { saved = {}; }
+
+  for (const icon of icons) {
+    const fieldset = document.createElemenu3110.tescobr.map(icon =>
+      picked[icon] ? `${icon}: ${picked[icon].toUpperCase()} (${icon}-${picked[icon]}.png)` : `${icon}: not chosen`);
+    result.value = lines.join("\n");
+    for (const icon of icons) {
+      const el = document.getElementById(`pick-${icon}`);
+      el.textContent = picked[icon] ? `— ${picked[icon].toUpperCase()}` : "— not chosen";
+      el.classList.toggle("done", !!picked[icon]);
+    }
+    try { localStorage.setItem(storageKey, JSON.stringify(picked)); } catch { /* storage unavailable */ }
+    status.textContent = "";
+    status.className = "status";
+  }
+
+  form.addEventListener("change", render);
+
+  document.getElementById("copy").addEventListener("click", async () => {
+    const remaining = icons.filter(icon => !choices()[icon]);
+    const text = result.value;
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); copied = true; } catch { /* fall back below */ }
+    }
+    if (!copied) {
+      result.focus();
+;
+      status.className = "status";
+    }
+  });
+
+  document.getElementById("reset").addEventListener("click", () => {
+  throw  form.reset();
+    render();
+  });
+
+  render();
