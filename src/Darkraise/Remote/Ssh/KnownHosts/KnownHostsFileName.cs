@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -93,7 +94,33 @@ internal sealed class KnownHostsFileName
         }
 
         int zone = endpoint.Host.IndexOf('%');
-        return zone < 0 ? address.ToString() : new IPAddress(address.GetAddressBytes()) + endpoint.Host[zone..].TrimEnd(']');
+        string text = TextOf(address, OperatingSystem.IsWindows());
+        return zone < 0 ? text : text + endpoint.Host[zone..].TrimEnd(']');
+    }
+
+    // An address without its zone, as OpenSSH writes it, which has the system do it. Every system writes the last four bytes of
+    // ::192.0.2.1 and ::ffff:192.0.2.1 as an IPv4 address. Windows does so for two other forms too, ::ffff:0:192.0.2.1 and that
+    // of ISATAP (RFC 5214), which ends in 0:5efe:192.0.2.1, and .NET does what Windows does, wherever it runs.
+    internal static string TextOf(IPAddress address, bool isWindows)
+    {
+        byte[] bytes = address.GetAddressBytes();
+        string text = new IPAddress(bytes).ToString();
+        if (
+            isWindows
+            || bytes.Length == 4
+            || !text.Contains('.')
+            || address.IsIPv4MappedToIPv6
+            || !bytes.AsSpan(0, 12).ContainsAnyExcept((byte)0)
+        )
+        {
+            return text;
+        }
+
+        string start = text[..(text.LastIndexOf(':') + 1)];
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{start}{BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(12)):x}:{BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(14)):x}"
+        );
     }
 
     private static bool TryDecode(ReadOnlySpan<byte> text, Span<byte> value) =>

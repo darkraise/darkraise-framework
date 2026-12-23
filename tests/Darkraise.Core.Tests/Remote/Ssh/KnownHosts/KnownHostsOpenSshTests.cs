@@ -128,6 +128,33 @@ public sealed class KnownHostsOpenSshTests : IDisposable
         Assert.Equal(before, removed[1]);
     }
 
+    // ssh writes a host under the name that -G shows. It connects to nothing for that, and -F none has it read no configuration.
+    [Fact(Timeout = 60_000)]
+    public async Task Ssh_writes_an_address_as_this_side_does()
+    {
+        LimitedProgram ssh = LimitedProgram.Require("ssh");
+        string[] addresses =
+        [
+            "2001:DB8:0:0::1",
+            "::ffff:c000:201",
+            "::ffff:0:c000:201",
+            "fe80::5efe:c000:201",
+            "2001:db8:1:2:0:5efe:c000:201",
+            "64:ff9b::192.0.2.1",
+        ];
+        string[] theirs = await Task.WhenAll(addresses.Select(WrittenAsync));
+        string[] ours = [.. addresses.Select(address => KnownHostsFileName.Of(new RemoteEndpoint(address, 22)).Text)];
+        Assert.Equal(theirs, ours);
+
+        async Task<string> WrittenAsync(string address)
+        {
+            LimitedProgramResult shown = await ssh.RunAsync([], ["-F", "none", "-G", address]);
+            const string Name = "hostname ";
+            string[] lines = shown.Text.Split('\n', StringSplitOptions.TrimEntries);
+            return Assert.Single(lines, line => line.StartsWith(Name, StringComparison.Ordinal))[Name.Length..];
+        }
+    }
+
     private static string KeyOf(int line)
     {
         // An Ed25519 key of 32 equal bytes, in the wire form that the blob of a line has.

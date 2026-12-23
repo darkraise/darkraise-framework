@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Keys;
@@ -110,6 +111,23 @@ public sealed class KnownHostsFileTests : IDisposable
         }
 
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+    }
+
+    // What the inet_ntop of Windows and that of glibc write for them.
+    [Theory]
+    [InlineData("192.0.2.1", "192.0.2.1", "192.0.2.1")]
+    [InlineData("2001:DB8:0:0::1", "2001:db8::1", "2001:db8::1")]
+    [InlineData("::1", "::1", "::1")]
+    [InlineData("::c000:201", "::192.0.2.1", "::192.0.2.1")]
+    [InlineData("::ffff:c000:201", "::ffff:192.0.2.1", "::ffff:192.0.2.1")]
+    [InlineData("::ffff:0:c000:201", "::ffff:0:192.0.2.1", "::ffff:0:c000:201")]
+    [InlineData("fe80::5efe:192.0.2.1", "fe80::5efe:192.0.2.1", "fe80::5efe:c000:201")]
+    [InlineData("2001:db8:1:2:0:5efe:a01:203", "2001:db8:1:2:0:5efe:10.1.2.3", "2001:db8:1:2:0:5efe:a01:203")]
+    [InlineData("64:ff9b::192.0.2.1", "64:ff9b::c000:201", "64:ff9b::c000:201")]
+    public void An_address_is_written_as_the_system_writes_it(string address, string onWindows, string elsewhere)
+    {
+        Assert.Equal(onWindows, KnownHostsFileName.TextOf(IPAddress.Parse(address), isWindows: true));
+        Assert.Equal(elsewhere, KnownHostsFileName.TextOf(IPAddress.Parse(address), isWindows: false));
     }
 
     [Fact]
