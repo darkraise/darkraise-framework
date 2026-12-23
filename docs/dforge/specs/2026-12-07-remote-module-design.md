@@ -504,6 +504,14 @@ to 256 KiB). The rules:
 - Rekeying is transparent to channels: writes wait, reads continue. A key exchange the peer does not finish
   within the rekey deadline (§4.3) ends the connection with `RemoteTimeoutException`.
 
+Note (2026-12-23), what the transport and the channels decided. The writer serves the channels in turn, one packet
+each, and gathers what is waiting into one output buffer of 132 KiB, which it writes at once: room for two packets
+instead of four halved the throughput of a large transfer. So a keystroke waits behind at most one output buffer
+(four packets) and one packet of each other channel, never behind the rest of a queued transfer. When nothing else is
+waiting it is one packet, sent at once. Data beyond a channel's window ends the connection with
+`RemoteProtocolException`. An open that would pass the cap on the sum of the windows gets a smaller window, never
+below one packet (`RemoteLimits.MaxChannelPacketLength`), and only the cap on the number of channels refuses one.
+
 ### 4.8 Failure model
 
 One exception family, as in the data module:

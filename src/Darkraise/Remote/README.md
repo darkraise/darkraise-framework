@@ -1,69 +1,208 @@
 # Darkraise.Remote
 
-The Remote module is the framework's client for remote hosts: SSH (shells, commands, forwarding), SFTP, Telnet and
-raw TCP, written against .NET only, with no package and no native import, and publishable with NativeAOT.
+The Remote module is a client for remote hosts over SSH 2: shells, commands, subsystems and tunnels, with host keys,
+logins and proxies. It is written against .NET alone, without a package or a native import, runs on Windows, Linux and
+macOS, and can be published with NativeAOT.
 
-**Status.** The module is being built epic by epic. Its public types today are the root namespace's contracts, which
-two or more protocols share:
+It is a client and no server. It has no type for SFTP, for port forwards that listen, for Telnet or for `ssh_config`
+files, and none for SCP or FTP. It registers nothing in a container and draws nothing: an application makes the objects
+below and shows what they give it.
 
-- `ITerminalChannel`, the endpoint a terminal emulator drives;
-- `TerminalSize`, a terminal's size in cells and, optionally, pixels;
-- `TerminalExit`, how a session ended: an exit status, a signal name, or neither;
-- `RemoteEndpoint`, a host and a port from 1 to 65535;
-- `RemoteException` and the five exceptions derived from it: `RemoteConnectionException`,
-  `RemoteProtocolException`, `RemoteHostKeyException`, `RemoteAuthenticationException` and `RemoteTimeoutException`.
+Every public type carries `[Experimental("DRREMOTE001")]`, so a project that uses the module adds `DRREMOTE001` to its
+`NoWarn`.
 
-Beside them it holds the cryptography the protocols need and .NET 10 lacks, all of it internal (Cryptography below). No
-protocol or parser code exists yet, so nothing uses that cryptography but its tests. Every public type carries
-`[Experimental("DRREMOTE001")]`, so a project that uses the module adds `DRREMOTE001` to its `NoWarn`. The sections
-from Algorithm policy to Untrusted text, secrets and diagnostics state rules the module is built to; apart from the
-cryptography, the code they bind arrives with later epics.
+The first sections, up to Untrusted text, secrets and diagnostics, are for a program that uses the module. Inside the
+module, at the end, is for whoever changes it.
 
-## Layers
+## Getting started
 
-Everything is under `src/Darkraise/Remote`, namespace by folder. Only the first two rows hold types today.
+```csharp
+// One verifier for all connections. It keeps the keys that the user accepts in a file of the application.
+var verifier = new KnownHostsVerifier(new KnownHostsFile(knownHosts), AskAboutKeyAsync) { ReadOnlyFiles = [] };
 
-| Namespace | Holds | May reference, besides the BCL and `Darkraise.Logging` |
+var options = new SshConnectionOptions(host, "deploy")
+{
+    Port = port,
+    HostKeyVerifier = verifier,
+    Authentication = [new SshPasswordAuthentication(AskForPasswordAsync)],
+};
+await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
+
+SshCommandResult result = await connection.RunCommandAsync("uname -a", cancellationToken: cancellationToken);
+string text = Encoding.UTF8.GetString(result.Output.Span);
+```
+
+`host`, `port` and `knownHosts`, the path of a file, are the application's. `AskAboutKeyAsync` and `AskForPasswordAsync`
+are its callbacks: Host keys shows the first one, and Logging in says what holds for the second.
+
+`ConnectAsync` returns a connection whose host key was accepted and whose user is logged in, or throws and leaves
+nothing open. A connect without a `HostKeyVerifier` is an `InvalidOperationException`, because there is no safe default
+for it.
+
+## Namespaces
+
+| Namespace | Public types |
+|---|---|
+| `Darkraise.Remote` | `RemoteEndpoint` (a host and a port), `RemoteLimits`, `RemoteSecret`, `RemoteText`, `RemotePhase`, `RemoteProgress`; `ITerminalChannel`, `TerminalSize`, `TerminalExit`; `RemoteException`, `RemoteConnectionException`, `RemoteProtocolException`, `RemoteHostKeyException`, `RemoteAuthenticationException`, `RemoteTimeoutException` |
+| `Darkraise.Remote.Connections` | `ConnectionRoute` and `ConnectionRequest`; `DirectRoute`, `Socks5Route`, `HttpConnectRoute`; `ProxyCredentials` |
+| `Darkraise.Remote.Ssh` | `SshConnection`, `SshConnectionOptions`, `SshConnectionInfo`; `SshShell`, `SshShellOptions`, `SshTerminalOptions`, `SshTerminalMode`; `SshCommand`, `SshCommandOptions`, `SshCommandResult`; `SshSubsystem` |
+| `Darkraise.Remote.Ssh.Keys` | `SshPublicKey`, `SshPrivateKey`, `SshPassphraseRequest`, `SshSignatureAlgorithm`; `IHostKeyVerifier`, `HostKeyContext`, `HostKeyDecision`, `HostKeyStatus`; `SshKeyException`, `SshKeyError`, `SshHostKeyException` |
+| `Darkraise.Remote.Ssh.KnownHosts` | `KnownHostsFile`, `KnownHostsVerifier`, `HostKeyPrompt`, `HostKeyAnswer`, `KnownHostsWriteFailure` |
+| `Darkraise.Remote.Ssh.Authentication` | `SshAuthenticationMethod`; `SshPasswordAuthentication`, `SshPasswordRequest`, `SshPasswordChangeRequest`; `SshPublicKeyAuthentication`; `SshAgentAuthentication`; `SshKeyboardInteractiveAuthentication`, `SshInteractiveRequest`, `SshInteractivePrompt`; `SshAuthenticationException`, `SshAuthenticationAttempt`, `SshAuthenticationOutcome` |
+| `Darkraise.Remote.Ssh.Agent` | `SshAgentConnector`, `SshAgentClient`, `SshAgentIdentity`, `SshAgentException`, `SshAgentError` |
+| `Darkraise.Remote.Ssh.Transport` | `SshAlgorithms`, `SshKeyExchangeAlgorithm`, `SshCipherAlgorithm`, `SshMacAlgorithm` |
+| `Darkraise.Remote.Ssh.Channels` | `SshChannelException`, `SshChannelOpenFailure` |
+
+## Connecting
+
+`SshConnectionOptions` holds where to connect to, as whom, and how. `ConnectAsync` copies the options and checks the
+copy before it does anything else: a value that is not allowed is an `ArgumentException` whose message starts with the
+name of the property. One object serves any number of connects, also at the same time.
+
+| Option | Default | What it limits |
 |---|---|---|
-| `Darkraise.Remote` | what two or more protocols share: the terminal endpoint, `RemoteEndpoint`, the exception family, and later the limits and the secret type | nothing |
-| `Darkraise.Remote.Cryptography` | the internal kernels and their constant-time helpers; no public type | nothing, and not `Darkraise.Logging` |
-| `Darkraise.Remote.Connections` | resolving and connecting: name resolution, the TCP connect, the SOCKS5 and HTTP CONNECT clients, the abstract `ConnectionRoute` and its direct and proxy routes | root |
-| `Darkraise.Remote.Ssh.Transport` | packets, key exchange, ciphers, rekeying, keep-alive, the packet seam, `SshAlgorithms` and the members that name an algorithm | root, `Cryptography`, `Connections`, `Ssh.Keys` |
-| `Darkraise.Remote.Ssh.Keys` | public and private key types, key file parsers, signatures, certificates, the host key verifier contract | root, `Cryptography` |
-| `Darkraise.Remote.Ssh.KnownHosts` | the `known_hosts` store and the built-in verifier | root, `Ssh.Keys` |
-| `Darkraise.Remote.Ssh.Agent` | the agent protocol client | root, `Ssh.Keys` |
-| `Darkraise.Remote.Ssh.Authentication` | the authentication methods | root, `Ssh.Transport`, `Ssh.Keys`, `Ssh.Agent` |
-| `Darkraise.Remote.Ssh.Channels` | the channel multiplexer and flow control | root, `Ssh.Transport` |
-| `Darkraise.Remote.Ssh.Forwarding` | forwards and the SOCKS5 listener | root, `Ssh.Channels`, `Connections` |
-| `Darkraise.Remote.Ssh.Configuration` | the `ssh_config` parser; it produces plain data | root |
-| `Darkraise.Remote.Ssh` | the public face: `SshConnection`, its options, sessions, the resolver from `ssh_config` data to options | every `Ssh.*` row, root, `Connections` |
-| `Darkraise.Remote.Sftp` | the SFTP client, transfers, the remote file system | root, `Ssh` |
-| `Darkraise.Remote.Telnet` | the Telnet and raw TCP endpoints | root, `Connections` |
+| `ConnectTimeout` | 30 seconds | reaching the host, agreeing on keys and checking the host's key, all together |
+| `AuthenticationTimeout` | 120 seconds | each answer of the server during the login, because one may wait until the user has approved the login on another device |
+| `RekeyTimeout` | 60 seconds | replacing the keys of the open connection |
+| `RekeyAfter`, `RekeyAfterBytes` | 1 hour, 1 GiB | how long, and for how many bytes in one direction, the same keys are used |
+| `KeepAliveInterval`, `KeepAliveMaxUnanswered` | 30 seconds, 3 | how long the server may be silent before it is asked whether it is there, and how many of these questions in a row may stay unanswered |
 
-Rules the table implies, each checked by a guard rule below:
+A time is above zero and at most 4,294,967,294 milliseconds, or `Timeout.InfiniteTimeSpan` for no limit. A
+`KeepAliveInterval` of zero turns the questions off. With the defaults a host that is gone is noticed after two minutes;
+without the questions a call that waits for it ends only when its token is cancelled. A few old servers ignore the
+request for new keys, which ends the connection after `RekeyTimeout`: they need `RekeyAfter = Timeout.InfiniteTimeSpan`.
 
-- A namespace references only what its row lists, and itself. The lists are complete as written: a row does not
-  inherit what the rows it lists may reference, so `Ssh.Authentication` reaches no kernel although `Ssh.Transport`
-  does. A sub-namespace takes its parent's row.
-- `Cryptography` references nothing else in the module and nothing references it but `Ssh.Transport` and
-  `Ssh.Keys`. It has no public type: an application gets cryptography from .NET, not from this module.
-- `Telnet` and the `Ssh` rows never reference each other, and nothing references `Sftp`: an application that uses
-  only Telnet reaches no SSH code, and the trimmer drops the rest.
-- The module references nothing else in core but `Darkraise.Logging`, which every row but `Cryptography` may use
-  (a kernel logs nothing): not `Darkraise.Net`, `Darkraise.IO` or `Darkraise.DependencyInjection`.
-- Every public type of the module carries `[Experimental("DRREMOTE001")]` until the module's API is declared
-  stable.
+The time that a callback of the application takes counts against none of these. The server has a limit of its own, two
+minutes for the whole login with OpenSSH, and closes the connection then. Callbacks run on the flow of the connect, one
+at a time and on whatever thread that is, so an application with a user interface moves to its own thread first. Their
+token is cancelled when the connect ends before they have answered, and the connect does not wait for them. What a
+callback throws ends the connect and comes out of it unchanged.
 
-`Ssh.Transport` hands decrypted packet payloads to the layers above it, and takes payloads from them, through one
-internal interface (the packet seam). `Ssh.Authentication` and `Ssh.Channels` use only that interface, and SFTP
-reaches the transport only through a channel, so their tests and fuzz targets supply an in-memory implementation of
-it and no test-only cipher exists in the module.
+`Progress` is told of each phase as the connect enters it: `Resolving`, `Connecting`, `ProxyHandshake`,
+`Identification`, `KeyExchange`, `HostKeyVerification`, `Authentication`. So an application can say where a slow connect
+stands. `Banner` is given the text that a server wants shown before the login. `Info` of the connection says afterwards
+which key the host has, which algorithms were agreed on, and how the user got in: `AuthenticationAttempts` has every
+attempt in order, the accepted one last, and `AuthenticationMethod` is the last method that the server wanted, or `none`
+when it asked for nothing. No method proves that the server has checked who the user is.
+
+A `ConnectionRoute` makes the way to the host. `DirectRoute`, the default, resolves the name and tries the addresses,
+IPv6 and IPv4 in turn, another one every 250 milliseconds; it can be held to one address family or to a local address.
+An application's own route derives from `ConnectionRoute` and returns a stream that carries bytes both ways.
+
+### Through a proxy
+
+```csharp
+var options = new SshConnectionOptions("build.internal", "deploy")
+{
+    HostKeyVerifier = verifier,
+    Authentication = [new SshPasswordAuthentication(AskForPasswordAsync)],
+    Route = new Socks5Route(proxy) { Credentials = AskForProxyLoginAsync },
+};
+await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
+```
+
+`proxy` is the `RemoteEndpoint` of a SOCKS5 proxy. `HttpConnectRoute` goes through an HTTP proxy in the same way, and
+`Via` of either is the route to the proxy itself, which may lead through another proxy.
+
+The proxy looks up the host's name, so a name of its private network works, and `localhost` is the proxy's own machine.
+Host keys are checked for the host and never for the proxy. Nothing on the way to the proxy is encrypted: whoever can
+read that traffic reads the host's name and the proxy's user name and password.
+
+`Credentials` returns a new `ProxyCredentials` at each call, because the route disposes it, or null when there is none
+to give. `Socks5Route` asks for it when the proxy wants a login, `HttpConnectRoute` before it connects.
+
+## Host keys
+
+The host proves with its key that it is the one the user means. `KnownHostsVerifier` judges the key by files in the
+format of OpenSSH's `known_hosts`, and asks a prompt about a key that they do not list:
+
+```csharp
+async ValueTask<HostKeyAnswer> AskAboutKeyAsync(HostKeyPrompt prompt, CancellationToken cancellationToken)
+{
+    RemoteEndpoint host = prompt.Context.Endpoint;
+    string fingerprint = prompt.Context.Fingerprint;
+    if (prompt.Status == HostKeyStatus.Changed)
+    {
+        // This is what an attack looks like, so there is no button for it.
+        await WarnUserAsync($"{host} shows another key than before: {fingerprint}", cancellationToken);
+        return HostKeyAnswer.Reject;
+    }
+
+    bool isRight = await AskUserAsync($"{host} is new. Is this its key? {fingerprint}", cancellationToken);
+    return isRight ? HostKeyAnswer.AcceptAndRemember : HostKeyAnswer.Reject;
+}
+```
+
+`WarnUserAsync` and `AskUserAsync` stand for the application's own dialogs.
+
+- **The two questions are not alike.** `Unknown` is a first contact, at which a person compares the fingerprint with one
+  they have from somewhere else. `Changed` means that a known host shows another key now. It happens when a host is
+  installed again, and it is also what somebody who sits between the two sides looks like. Never present it as a first
+  contact.
+- **Make one verifier for all connections.** When several connects meet the same new key at once, one of them asks and
+  the others take its answer. With a verifier for each connect, each would ask.
+- **Without a prompt** the verifier rejects both, which is right for a program without a person at it.
+- **To share OpenSSH's files,** give the verifier `new KnownHostsFile(KnownHostsFile.DefaultPath)`, the user's
+  `~/.ssh/known_hosts`, and leave `ReadOnlyFiles` at its default: the system's `/etc/ssh/ssh_known_hosts` and
+  `ssh_known_hosts2` on Linux and macOS, and none on Windows. Those are read and never written.
+- `HashNewHosts` stores the names of new hosts as hashes. When a key cannot be stored, it is accepted once and
+  `WriteFailed` is told.
+- A key on a `@revoked` line is refused without a question. A `@cert-authority` line trusts nothing by itself: the
+  module knows no host certificates. A file that cannot be read refuses every host, because it might have known the key.
+- A host is listed with its port, as OpenSSH does it: `host` for port 22 and `[host]:port` for any other. An IPv6
+  address is looked up in the form in which the system's OpenSSH writes it. Unlike OpenSSH, the verifier does not look
+  for a host on another port under its name alone, so the same key is asked about once more there. A `@revoked` line
+  without a port holds on every port.
+
+An application that keeps host keys elsewhere implements `IHostKeyVerifier`. It is asked once for each connection, after
+the host has proved that it holds the key and before anything is sent to it under the new keys. When the keys of the
+connection are replaced later, the host has to show the same key again.
+
+## Logging in
+
+`Authentication` lists the ways to log in, in the order in which they are tried. The login asks the server first which
+ways it accepts, and tries only those.
+
+```csharp
+options.Authentication =
+[
+    new SshAgentAuthentication(agent),
+    new SshPublicKeyAuthentication(keyFiles, AskForPassphraseAsync),
+    new SshPasswordAuthentication(AskForPasswordAsync),
+];
+```
+
+`agent` is an `SshAgentConnector`: `Default`, which is also meant when none is given, is the agent that OpenSSH's
+programs would ask, by `SSH_AUTH_SOCK` or on Windows by its pipe. `keyFiles` are paths, in which `~` has no meaning.
+
+- **An agent never ends a login.** Where none runs, or where it does not sign, the login goes on with the next way.
+  OpenSSH closes the connection after six refused keys by default, and an agent may hold more: `OnlyKeys` names those to
+  offer. A program that uses `SshAgentClient` itself limits the time with its token, because the client has no limit.
+- **A key file is read when its turn comes,** and its passphrase is asked for only when the server would take the key. A
+  file that is missing or does not open is passed over, and `SshAuthenticationException` says so. The module reads what
+  `ssh-keygen` writes, encrypted or not: OpenSSH's own format, PKCS#8, and the older PEM forms of RSA and ECDSA keys.
+  The keys are Ed25519, ECDSA over NIST P-256, P-384 and P-521, and RSA. `SshPrivateKey.LoadAsync` reads one for a login
+  with keys that the application holds.
+- **A password** comes from a callback or is a `RemoteSecret`. The callback is asked again after a refusal, three times
+  by default. One that has only a stored password returns null when `Attempt` is above 1. `ChangePassword` is asked for
+  a new one when the server says that the old one has expired. Without it, or when it returns null, the attempt is
+  `NotTried` with `The password has expired, and no new one was given.`: nobody is asked for the old one again.
+- **`SshKeyboardInteractiveAuthentication`** shows the questions of the server, a second factor say, and returns one
+  answer for each. A prompt's `Echo` says whether the user may see what they type. Some servers take the password only
+  as such an answer, so a program that asks a person for it lists both ways.
+- **A callback that returns null** gives its way up, and the login goes on with the next one. A user who wants no login
+  at all cancels the token of the connect, or the callback throws an `OperationCanceledException`.
+- **Several ways together,** a key and then a password say, need no setting: after each way that the server has accepted
+  without letting the user in, the login goes on with what the server still wants.
+
+What an application puts into the options stays its own: it may dispose a key or a secret once the connect has returned
+or thrown. What a callback returns belongs to the module, which disposes it.
 
 ## Reading a terminal channel
 
-`ITerminalChannel` is what a terminal emulator drives, whatever is at the other end: an SSH shell, a Telnet
-session, a raw TCP session or a serial port. Reading into the caller's buffer is the shape that costs no
-allocation per read. The rules every implementer keeps:
+`ITerminalChannel` is what a terminal emulator drives. It names no protocol: `SshShell` is one, and a Telnet session, a
+raw TCP session or a serial port has the same shape. Reading into the caller's buffer costs no allocation per read. The
+rules every implementer keeps:
 
 - `ReadAsync` returns 0 only at an orderly end of output. When the link fails, output already received is
   returned first; once it is drained `ReadAsync` throws the `RemoteException` that names the cause, on that call
@@ -85,45 +224,298 @@ return await channel.Completion;
 
 `channel` is the `ITerminalChannel`, `output` any `Stream`; the method returns the `TerminalExit`. When the link
 fails, the loop has written everything that arrived before the failure and the `RemoteException` leaves through
-`ReadAsync`. `tests/Darkraise.Tests/Remote/TerminalChannelSample.cs` runs these lines, and a test fails when they
-and this block differ.
+`ReadAsync`.
+
+## Shells
+
+```csharp
+var options = new SshShellOptions
+{
+    Terminal = new SshTerminalOptions { Size = new TerminalSize(120, 40) },
+    Environment = new Dictionary<string, string> { ["LANG"] = "en_US.UTF-8" },
+};
+await using SshShell shell = await connection.OpenShellAsync(options, cancellationToken);
+
+// What the user types, and a window that the user has made wider.
+await shell.WriteAsync("ls\r"u8.ToArray(), cancellationToken);
+await shell.ResizeAsync(new TerminalSize(132, 40), cancellationToken);
+```
+
+Without options the shell is the user's login shell in an `xterm-256color` terminal of 80 by 24. `Command` runs a
+program in the terminal in place of the shell. A server may refuse variables without an error, and OpenSSH accepts only
+those that its configuration names: the refusal is a Debug line of the log.
+
+`TerminalExit` says how the shell ended: with an exit status, by a signal, or with neither when the server reported
+none.
+
+## Commands
+
+`RunCommandAsync`, as in Getting started, runs a command without input to its end. A status other than 0 is a result and
+no exception. Of each output it keeps the first 16 MiB (`MaxOutputLength`), drops the rest, and says so in
+`IsTruncated`.
+
+`StartCommandAsync` returns while the command runs:
+
+```csharp
+await using SshCommand command = await connection.StartCommandAsync("sort", cancellationToken: cancellationToken);
+
+// Both outputs are read while the input is written: one that nobody reads would hold up the other.
+Task output = command.StandardOutput.CopyToAsync(sorted, cancellationToken);
+Task error = command.StandardError.CopyToAsync(complaints, cancellationToken);
+await lines.CopyToAsync(command.StandardInput, cancellationToken);
+
+// This ends the input, which sort waits for.
+await command.StandardInput.DisposeAsync();
+await Task.WhenAll(output, error);
+TerminalExit exit = await command.Completion;
+```
+
+`lines`, `sorted` and `complaints` are streams. A program that does not want one of the outputs disposes it, which drops
+what is there and what still comes.
+
+- The server hands the command line to the user's shell, which splits it into words. What comes from elsewhere has to be
+  quoted for that shell.
+- Cancelling the call, or disposing the command, closes its channel. The program on the host may go on until it writes
+  the next time. `SendSignalAsync("TERM")` asks for its end, and the protocol has no answer to that.
+- When the connection ends before the command does, the command may have run or may still run, whatever `IsTransient`
+  says. Repeat only one that may run twice.
+- `OpenSubsystemAsync` starts a program that the server knows by name, such as `sftp`, and gives its bytes as one
+  stream.
+
+## Tunnels
+
+`OpenTcpAsync` has the server connect to a host as it sees it, as `ssh -W` does, and returns a stream that leads there.
+It fits wherever a .NET client takes a stream, an HTTP client for one:
+
+```csharp
+using var handler = new SocketsHttpHandler
+{
+    UseProxy = false,
+    ConnectCallback = async (context, token) =>
+    {
+        var target = new RemoteEndpoint(context.DnsEndPoint.Host, context.DnsEndPoint.Port);
+        return await connection.OpenTcpAsync(target, token);
+    },
+};
+using var client = new HttpClient(handler);
+string page = await client.GetStringAsync(new Uri("http://wiki.internal/"), cancellationToken);
+```
+
+The way to the server is encrypted, the way from the server to the target is not. A tunnel that the server refuses is an
+`SshChannelException` whose message names the target, `The server did not open a tunnel to db.internal:5432, because it
+could not reach it.` say, and whose `Endpoint` is still the server.
+
+Disposing the stream is the only way to end this side of it, and it ends the other side too: a protocol in which one
+side closes its half and reads on cannot be spoken through it. The same holds for a subsystem. All streams of the module
+are asynchronous only: a synchronous read or write is a `NotSupportedException`.
 
 ## Algorithm policy
 
-`SshAlgorithms` is two named profiles and a way to build a list from the algorithms the module implements; an
-algorithm is named by a member, never by a string the module might not know.
+`SshAlgorithms` lists the algorithms that a connection may use, each kind in the order of preference. An algorithm is
+named by a member, never by a string that the module might not know. `SshAlgorithms.NameOf` gives the name on the wire,
+for display.
 
-- **`Modern`**, the default. Key exchange: `mlkem768x25519-sha256`, `curve25519-sha256` and its older name
-  `curve25519-sha256@libssh.org`, `ecdh-sha2-nistp256/384/521`. Host keys and signatures: `ssh-ed25519`,
-  `ecdsa-sha2-nistp256/384/521`, `rsa-sha2-512`, `rsa-sha2-256`. Ciphers: `aes256-gcm@openssh.com`,
-  `aes128-gcm@openssh.com`, `chacha20-poly1305@openssh.com`, then `aes256-ctr` and `aes128-ctr` with
-  `hmac-sha2-512-etm@openssh.com` or `hmac-sha2-256-etm@openssh.com`. AES-GCM leads where the processor has AES
-  instructions, ChaCha20 otherwise. The transport epic fixes the final order inside this list. `Modern` is narrower
-  than OpenSSH's default lists. Left out, with the reason: finite-field Diffie-Hellman and MACs that are not
-  encrypt-then-MAC (in `Legacy`); `sntrup761x25519-sha512` (a second hand-written lattice kernel for a method
-  OpenSSH now ranks below ML-KEM); certificate and security-key host key algorithms (added with certificates);
-  `ssh-mldsa44-ed25519` (no consumer yet); `aes192-ctr` (every server that offers it offers the 128- or 256-bit
-  one); the UMAC MACs (one more hand-written kernel); `hmac-sha1-etm@openssh.com` (SHA-1, in `Legacy`). A server
-  that needs one of these fails with a `RemoteProtocolException` naming both lists until the epic that adds it.
-- **`Legacy`**, opt-in per connection, never a global switch: what the interoperability run shows old gear needs
-  (finite-field Diffie-Hellman groups 14, 16 and 18, MACs that are not encrypt-then-MAC, `ssh-rsa` with SHA-1).
-  Its list is fixed by its epic, from servers it actually tests.
-- **Strict key exchange** is offered always and enforced whenever the server offers it. Without it,
-  `chacha20-poly1305@openssh.com` is not negotiated (the Terrapin attack, CVE-2023-48795).
-- **Never offered or negotiated by a connection** (the never-implemented list): SSH protocol 1; the `none` cipher
-  and MAC; CBC ciphers; RC4; 3DES; DSA; MD5-based MACs; compression; GSSAPI; host-based authentication. Recent
-  client vulnerabilities cluster in exactly these, and OpenSSH has removed or disabled most of them. An epic that
-  needs one amends this list in its own design. Decrypting a key file is not negotiation: AES-256-CBC inside a
-  PuTTY key file is outside this list, and whether traditional encrypted PEM files, whose key derivation is MD5,
-  are read is decided by the key file epic through RG6's allow list.
-- **A configuration file never weakens a connection silently.** The `ssh_config` parser returns every directive it
-  did not apply, with its file and line; the resolver in `Darkraise.Remote.Ssh`, which turns the parser's plain
-  data into connection options, maps algorithm names to members and reports a name it does not know. The module
-  starts no process, so `ProxyCommand` and `Match exec` are never applied. The resolver fails when a directive of
-  a security-relevant set was not applied (how the host is reached, which algorithms are allowed, how its key is
-  checked), unless the application says to go on.
+- **`Modern`** is the default. Key exchange: `mlkem768x25519-sha256`, `curve25519-sha256` and its older name
+  `curve25519-sha256@libssh.org`, `ecdh-sha2-nistp256`, `-nistp384` and `-nistp521`. Host keys and login keys:
+  `ssh-ed25519`, `ecdsa-sha2-nistp256`, `-nistp384` and `-nistp521`, `rsa-sha2-512`, `rsa-sha2-256`. Ciphers:
+  `aes256-gcm@openssh.com`, `aes128-gcm@openssh.com`, `chacha20-poly1305@openssh.com`, `aes256-ctr` and `aes128-ctr`.
+  The two in counter mode go with `hmac-sha2-512-etm@openssh.com` or `hmac-sha2-256-etm@openssh.com`. On a processor
+  without AES instructions ChaCha20-Poly1305 is the first cipher. RSA keys have at least 2,048 bits
+  (`MinimumRsaKeySize`).
+- **A list of one's own** starts from `Modern`: `new SshAlgorithms { Ciphers = [SshCipherAlgorithm.Aes256Gcm] }` changes
+  the ciphers and leaves the rest.
+- **No algorithm in common** is a `RemoteProtocolException` that names both lists. `Modern` is narrower than OpenSSH's
+  lists, and the module has no wider one for old servers. It does not negotiate finite-field Diffie-Hellman, `ssh-rsa`
+  with SHA-1, a MAC over the plain text or `hmac-sha1-etm@openssh.com`. Nor does it have `sntrup761x25519-sha512`, a
+  second lattice method that OpenSSH ranks below ML-KEM; `aes192-ctr`, which every server that has it offers with 128 or
+  256 bits too; the UMAC MACs; or certificates and security keys.
+- **Strict key exchange** is always offered, and enforced whenever the server offers it. Without it
+  `chacha20-poly1305@openssh.com` is not negotiated, because a connection under it could lose packets unnoticed (the
+  Terrapin attack, CVE-2023-48795).
+- **Never offered or negotiated:** SSH protocol 1; the `none` cipher and MAC; CBC ciphers; RC4; 3DES; DSA; MACs with
+  MD5; compression; GSSAPI; host-based authentication. Recent weaknesses of SSH clients cluster in exactly these, and
+  OpenSSH has removed or disabled most of them. Reading a key file is not negotiation: the older encrypted PEM files,
+  whose key derivation is MD5, are read.
 
-## Cryptography
+## Bounded input
+
+`RemoteLimits` caps every quantity that a server, a proxy, an agent or a file controls. `SshConnectionOptions.Limits`
+takes a changed copy, as in `RemoteLimits.Default with { MaxChannels = 64 }`.
+
+| Member | Default | Caps |
+|---|---|---|
+| `MaxIdentificationLength` | 255 bytes | the server's identification line |
+| `MaxLinesBeforeIdentification` | 1,024 (OpenSSH's value) | the lines in front of it |
+| `MaxLineLengthBeforeIdentification` | 8,192 bytes (OpenSSH's value) | each of these lines |
+| `MaxPacketLength` | 256 KiB (OpenSSH's value), at least 35,000 | a packet, as its length field says |
+| `MaxNameListLength` | 32 KiB | a list of names, such as the algorithms of a server |
+| `MaxPendingReplies` | 1,024 | the replies that this side owes a server that does not read them |
+| `MaxProxyResponseLength` | 16 KiB | the answer of a proxy |
+| `MaxKnownHostsLineLength`, `MaxKnownHostsFileLength` | 64 KiB, 64 MiB | a line of a `known_hosts` file, and the file |
+| `MaxKeyFileLength` | 1 MiB (OpenSSH's value) | a private key file |
+| `MaxKeyDerivationRounds` | 2,048 | the bcrypt rounds that a key file asks for |
+| `MaxKeyDerivationIterations` | 10,000,000 | the PBKDF2 iterations that a key file asks for |
+| `MaxAgentMessageLength`, `MaxAgentIdentities` | 256 KiB, 2,048 (OpenSSH's values) | a message of an agent, and the keys that it lists |
+| `MaxAuthenticationPrompts`, `MaxAuthenticationRequests` | 64, 64 | the prompts of one request of a login, and the requests of one run of a method |
+| `MaxBannerLength` | 64 KiB | all banners of one login together |
+| `MaxChannels` | 1,024 | the channels that are open at a time |
+| `InitialChannelWindow` | 2 MiB (OpenSSH's value) | what the server may send on a new channel before anybody has read from it |
+| `MaxChannelWindow` | 32 MiB | what the window of one channel grows to |
+| `MaxTotalWindow` | 256 MiB | the sum of all windows, which is the most that a connection buffers of what it receives |
+| `MaxChannelPacketLength` | 32 KiB (OpenSSH's value) | the data in one packet of a channel, both ways |
+
+A member holds 1 to 1 GiB, `MaxTotalWindow` up to 1 TiB. Those about channels have to fit together, which `ConnectAsync`
+checks: `MaxChannelPacketLength` is at most `InitialChannelWindow` and at most `MaxPacketLength` less 1,024,
+`InitialChannelWindow` is at most `MaxChannelWindow`, and `MaxTotalWindow` is at least `MaxChannels` times
+`MaxChannelPacketLength`.
+
+- A server or a proxy that passes a limit ends the connection with a `RemoteProtocolException` that names the member. It
+  never becomes a lack of memory or an index out of range.
+- A file or an agent that passes one fails the call that reads it, and a login passes the key over.
+- One channel too many fails alone, with an `SshChannelException`. The connection goes on.
+- A write to a `known_hosts` file that would pass a limit leaves the file as it was.
+
+No buffer is sized by a number from outside before that number is checked. A few bounds are fixed: an RSA key has 1,024
+to 16,384 bits and an odd public exponent from 3 to one of 64 bits, and the name of a key type has 1 to 64 printable
+US-ASCII characters.
+
+## Failure model
+
+Every failure of a host, a proxy, an agent or a key file is a `RemoteException`, which is an `IOException`. The
+module's streams throw it as it is, so code that handles the failures of streams handles it too. `IsTransient` says that
+the same call, unchanged, may succeed later. Once a connection has ended, every call on it throws the exception that
+ended it, and `IsTransient` then speaks of a new connect. `Endpoint` is the host or proxy that it is about, when there
+is one.
+
+| Type | What it means for a user | `IsTransient` |
+|---|---|---|
+| `RemoteConnectionException` | The host or the proxy could not be reached, refused, or the connection was lost. `Phase` says what the connect was doing, and is null for a connection that had been open. `DisconnectCode` and `DisconnectMessage` are the server's own words for its end. | yes for the network. For a server that ends the connection, by its code: no for 1, 2, 3, 5, 7, 8, 9, 13, 14 and 15. For a proxy's refusal, only when the proxy could not reach the host. |
+| `RemoteTimeoutException` | One of the times of Connecting ran out. `Phase` says which part it was. | yes |
+| `RemoteProtocolException` | The other side does not speak the protocol, broke it, passed a limit or has no algorithm in common. Another try ends in the same way. | no |
+| `RemoteHostKeyException` | The host may not be the one it says it is. It is always an `SshHostKeyException`, with the key in `Context` and in `Status` what was known about it, or null when a `known_hosts` file could not be read or nothing says so. | no |
+| `RemoteAuthenticationException` | The user was not let in. An `SshAuthenticationException` is about the host, and has the `Attempts` and the `AcceptedMethods`. Any other one is about a proxy, which is its `Endpoint`. | no |
+| `SshChannelException` | One shell, command or tunnel was refused, or the server has closed it. The connection goes on. `Reason` says why it was not opened. | for `ConnectFailed` and `ResourceShortage` |
+| `SshKeyException` | A key could not be read. `Reason` is `Malformed`, `Unsupported`, `PassphraseRequired`, `WrongPassphrase` or `TooLarge`. Only a program that loads keys itself meets it. | no |
+| `SshAgentException` | An agent could not be reached (`Unavailable`), said no (`Refused`) or made no sense (`Malformed`). Only a program that uses `SshAgentClient` itself meets it. | for `Unavailable` |
+
+**A proxy** has the same types, and `Endpoint` is the proxy where the failure is the proxy's own. A login that it does
+not take, or wants and does not get, is a `RemoteAuthenticationException`. A refusal is a `RemoteConnectionException`
+with the proxy's reason. An answer that is not of its protocol is a `RemoteProtocolException`.
+
+**A login that ends with the connection** is an `SshAuthenticationException` when the server had refused something
+before, or ended the connection for a reason that will not go away: OpenSSH hangs up after too many keys. A connection
+that is lost earlier, while the user types the first password say, stays a `RemoteConnectionException` with the phase
+`Authentication`.
+
+What is no `RemoteException`: `OperationCanceledException` for a cancelled call, `ArgumentException` and
+`InvalidOperationException` for options that cannot work, before anything is sent, `ObjectDisposedException` for an
+object that the caller has disposed, what the file system throws when a program uses `KnownHostsFile` or `SshPrivateKey`
+itself, and whatever a callback of the application throws. What is no exception at all: a command that ends with another
+status than 0, and a login method that is refused while another one is left.
+
+### What to tell the user
+
+```csharp
+string text = failure switch
+{
+    SshHostKeyException { Status: HostKeyStatus.Changed } =>
+        $"{failure.Endpoint} shows another key than before. Somebody may be in between.",
+    SshHostKeyException => $"The key of {failure.Endpoint} was not accepted.",
+    SshAuthenticationException => failure.Message,
+    RemoteAuthenticationException => $"The proxy {failure.Endpoint} did not take the login.",
+    RemoteTimeoutException late => $"{failure.Endpoint} did not answer in time ({late.Phase}).",
+    _ => failure.Message,
+};
+bool mayTryAgain = failure.IsTransient;
+```
+
+`failure` is the `RemoteException` of a connect. A message is one or more English sentences and can be shown and logged
+as it is: what it quotes of a server, a proxy or a file is escaped. That of an `SshAuthenticationException` says what
+was tried and which key file did not open.
+
+## Lifetimes and concurrency
+
+- A connection belongs to whoever made it, and what is opened on it to whoever opened it. All of them are disposed with
+  `await using`. Every member may be called from any thread, beside others.
+- `Closed` of a connection completes when it was disposed and faults with the cause when it broke. The module never
+  connects again by itself, and it shares or keeps no connection behind the application's back.
+- When a connection ends, everything on it ends: what had arrived is read first, and then the cause is thrown. After its
+  disposal the connection's own calls throw `ObjectDisposedException`, and its shells, commands and streams a
+  `RemoteConnectionException` that is not transient.
+- One reader and any number of writers may use a channel at the same time; the writes go out one after the other.
+- Servers limit the sessions of one connection, which are its shells, commands and subsystems. OpenSSH allows ten, and
+  one counts until shortly after it has closed. One too many is an `SshChannelException`. Whoever needs more makes
+  another connection. Tunnels do not count.
+- Disposing a connection says goodbye to the server and waits at most two seconds for that. It never throws.
+
+## Untrusted text, secrets and diagnostics
+
+- **Text from the other side is data.** A banner, a prompt, a server's identification or the comment of a key can forge
+  a line of a log, drive a terminal or hide a part of itself. The members that give it as it came say so. Pass it
+  through `RemoteText.Escape` before it is shown or logged. That keeps 256 characters by default, which is less than
+  most banners have: `RemoteText.Escape(banner, int.MaxValue, keepLineBreaks: true)` keeps all of one, in its lines.
+- **A secret is a `RemoteSecret`,** never a `string`: a password, a passphrase or an answer to a prompt. It owns a
+  buffer that it clears when it is disposed. A private key is an `SshPrivateKey`, which signs inside the module and
+  never gives its private half away.
+- **`Logger` takes the lines of a connection.** It is called from the threads that serve the connection, so it must not
+  block. No line holds a secret, a byte of a session or a command line.
+
+| Level | Lines |
+|---|---|
+| Information | connected, with the server's identification and the algorithms; logged in, with the method; closed, with the cause |
+| Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored |
+| Debug | each step of the route, of the identification and of a key exchange with the lists of both sides; the wait for the verifier; each attempt of a login, with the key's fingerprint and the outcome; new keys; a message that the server did not know; a channel opened, closed or refused; a window that is used up, with the side that waits; a variable that the server refused |
+| Trace | the number and the size of each packet |
+
+`KnownHostsVerifier` has a `Logger` of its own for the host key that could not be stored.
+
+## Inside the module
+
+### Layers
+
+Everything is under `src/Darkraise/Remote`, namespace by folder. `Ssh.Forwarding`, `Ssh.Configuration`, `Sftp` and
+`Telnet` hold no type: their rows say what the guard rules allow there.
+
+| Namespace | Holds | May reference, besides the BCL and `Darkraise.Logging` |
+|---|---|---|
+| `Darkraise.Remote` | what two or more protocols share: the terminal endpoint, `RemoteEndpoint`, the exception family, the limits, the secret type, the escaping of text, and internal helpers for bytes, deadlines and log lines | nothing |
+| `Darkraise.Remote.Cryptography` | the internal kernels and their constant-time helpers; no public type | nothing, and not `Darkraise.Logging` |
+| `Darkraise.Remote.Connections` | resolving and connecting: name resolution, the TCP connect, the SOCKS5 and HTTP CONNECT clients, the abstract `ConnectionRoute` and its direct and proxy routes | root |
+| `Darkraise.Remote.Ssh.Transport` | packets, key exchange, ciphers, rekeying, keep-alive, the packet seam, `SshAlgorithms` and the members that name an algorithm | root, `Cryptography`, `Connections`, `Ssh.Keys` |
+| `Darkraise.Remote.Ssh.Keys` | public and private key types, key file parsers, signatures, the host key verifier contract | root, `Cryptography` |
+| `Darkraise.Remote.Ssh.KnownHosts` | the `known_hosts` store and the built-in verifier | root, `Ssh.Keys` |
+| `Darkraise.Remote.Ssh.Agent` | the agent protocol client | root, `Ssh.Keys` |
+| `Darkraise.Remote.Ssh.Authentication` | the authentication methods | root, `Ssh.Transport`, `Ssh.Keys`, `Ssh.Agent` |
+| `Darkraise.Remote.Ssh.Channels` | the channel multiplexer and flow control | root, `Ssh.Transport` |
+| `Darkraise.Remote.Ssh.Forwarding` | forwards and the SOCKS5 listener | root, `Ssh.Channels`, `Connections` |
+| `Darkraise.Remote.Ssh.Configuration` | the `ssh_config` parser; it produces plain data | root |
+| `Darkraise.Remote.Ssh` | the public face: `SshConnection`, its options and sessions | every `Ssh.*` row, root, `Connections` |
+| `Darkraise.Remote.Sftp` | the SFTP client, transfers, the remote file system | root, `Ssh` |
+| `Darkraise.Remote.Telnet` | the Telnet and raw TCP endpoints | root, `Connections` |
+
+Rules the table implies, each checked by a guard rule below:
+
+- A namespace references only what its row lists, and itself. The lists are complete as written: a row does not
+  inherit what the rows it lists may reference, so `Ssh.Authentication` reaches no kernel although `Ssh.Transport`
+  does. A sub-namespace takes its parent's row.
+- `Cryptography` references nothing else in the module and nothing references it but `Ssh.Transport` and
+  `Ssh.Keys`. It has no public type: an application gets cryptography from .NET, not from this module.
+- `Telnet` and the `Ssh` rows never reference each other, and nothing references `Sftp`, so the trimmer drops the SSH
+  code from an application that uses only Telnet.
+- The module references nothing else in core but `Darkraise.Logging`, which every row but `Cryptography` may use
+  (a kernel logs nothing): not `Darkraise.Net`, `Darkraise.IO` or `Darkraise.DependencyInjection`.
+- Every public type of the module carries `[Experimental("DRREMOTE001")]`.
+
+`Ssh.Transport` hands decrypted packet payloads to the layers above it, and takes payloads from them, through one
+internal interface, the packet seam (`ISshPacketLink`). `Ssh.Authentication` and `Ssh.Channels` use only that interface,
+so their tests and fuzz targets supply an in-memory implementation of it, and no test-only cipher exists in the module.
+
+The root namespace may reference no protocol namespace. So what a failure carries of one protocol, such as the attempts
+of a login, is on a derived type in that protocol's namespace. `RemoteException`, `RemoteConnectionException`,
+`RemoteProtocolException` and `RemoteTimeoutException` have public constructors, because a route that an application
+writes throws them too. The other two have internal ones.
+
+### Cryptography
 
 - **The BCL first.** `AesGcm`, `ECDiffieHellman`, `ECDsa`, `RSA`, the SHA-2 and HMAC types, `RandomNumberGenerator`
   and `MLKem` where `MLKem.IsSupported` are used as they are. ECDSA and RSA are never hand-written: nonce
@@ -132,8 +524,8 @@ algorithm is named by a member, never by a string the module might not know.
   a wrapper over the built-in AES, ML-KEM-768 with the SHA-3 and SHAKE functions under it (macOS has none of them,
   and OpenSSL before 3.3 cannot read SHAKE in pieces), finite-field Diffie-Hellman in groups 14, 16 and 18
   (RFC 3526) over a modular exponentiation that takes any odd modulus of 1,024 to 8,192 bits, bcrypt-pbkdf for
-  OpenSSH key files, and Argon2 with BLAKE2b for PuTTY's. When a runtime gains one of these (X25519 is announced for
-  .NET 11), the kernel defers to it where it is supported.
+  OpenSSH key files, and Argon2 with BLAKE2b. Only the tests use the finite-field groups and Argon2. When a runtime
+  gains one of these (X25519 is announced for .NET 11), the kernel defers to it where it is supported.
 - **Constant time.** No branch and no table index depends on a secret in the curve arithmetic, ChaCha20, Poly1305,
   ML-KEM or the modular exponentiation. The key derivations cannot promise that: bcrypt indexes Blowfish's S-boxes
   with secret values, and Argon2d, and Argon2id after the first half of its first pass, choose the blocks they read
@@ -162,8 +554,8 @@ algorithm is named by a member, never by a string the module might not know.
   - a differential test against OpenSSH in the CI matrix for what the platform cannot check: signatures made by
     the Ed25519 kernel verify with `ssh-keygen -Y verify` and signatures made by `ssh-keygen -Y sign` verify with
     the kernel, and an altered signature is rejected by both; a key file that `ssh-keygen` encrypted opens with the
-    key bcrypt-pbkdf derives; X25519 will be exercised by every key exchange of the behaviour suite, once there is a
-    transport to make one. Without an `ssh-keygen` on the PATH these are skipped tests.
+    key bcrypt-pbkdf derives; the key exchanges with the test servers exercise X25519 and ML-KEM. Without an
+    `ssh-keygen` on the PATH the tests that need it are skipped.
 
   BLAKE2b and Argon2 have only the first of the four, because neither .NET nor OpenSSH has them. Their second proof is
   the answers of other implementations: CPython's `hashlib` for BLAKE2b, the reference implementation and OpenSSL for
@@ -174,104 +566,47 @@ algorithm is named by a member, never by a string the module might not know.
   wider path, each width exercised by the NativeAOT check app. `Cryptography` may not reference
   `Darkraise.Imaging.Pixels.SimdSupport`, so the kernels read the acceleration flags through a probe of their own,
   `KernelAcceleration`. ChaCha20 has a 128-bit and a 256-bit path and Poly1305 a 128-bit one; the other kernels are
-  scalar.
+  scalar. A NativeAOT build at the default instruction set has the 128-bit paths alone.
 
-## Bounded input
+### Buffers and throughput
 
-`RemoteLimits` will hold a cap for every quantity a peer or a file controls: the identification line and the lines
-before it, packet length, name-list length, the number of channels, channel packet size (zero included), SFTP
-message length, directory entry counts, key file size, and line lengths of `known_hosts` and `ssh_config`. Each
-default is documented with the value the reference implementation uses (OpenSSH accepts packets and SFTP messages
-up to 256 KiB). The rules:
+- One receive loop per connection reads into a pooled buffer and decrypts in place. Channel data is copied once, into
+  the channel's receive buffer, and once more into the caller's.
+- The receive loop never waits for a channel's reader: a server cannot send more than the window it was given, so a slow
+  reader stalls only its own channel.
+- A layer that takes a channel's data on the receive loop, without a buffer between them, gives it an `IRemoteByteSink`.
+  After the channel's disposal one call that the loop was about to make may still begin, so a sink that lets go of
+  something looks at a mark of its own first.
+- All sends go through one writer per connection, which serves the channels in turn, one packet each. It gathers what is
+  waiting into one output buffer of up to four packets (132 KiB) and writes that at once, because room for two packets
+  halves the throughput. So a keystroke waits behind at most one output buffer (four packets) and one packet of each
+  other channel, never behind the rest of a queued transfer. When nothing else is waiting it is one packet, sent at once
+  (`NoDelay`), without an allocation.
+- The receive loop never awaits the socket either. What it must send itself (window adjustments, key exchange replies,
+  answers to global requests and to `ping@openssh.com`, refused channels) goes into the writer's queue. The replies owed
+  to a server that has stopped reading are capped by `MaxPendingReplies`.
+- Rekeying is transparent to channels: writes wait, reads continue.
 
-- no buffer is sized from a peer's number before that number is checked against its limit;
-- a breach ends the connection with `RemoteProtocolException` naming the limit, never with an out-of-memory or an
-  index error;
-- every namespace that parses peer or file bytes registers a fuzz target (guard rule RG8).
+**The window of a channel** is what the server may send before somebody has read it.
 
-## Buffers and throughput
+- It is topped up when a quarter of it has been consumed, so the server does not wait while the reader keeps up. Both
+  outputs of a command share it. Output that nobody wants is dropped and counts as consumed.
+- It doubles, up to `MaxChannelWindow`, when half of it was consumed within two of the smallest round trips seen and the
+  reader had been waiting for data. A window carries no more than its size in one round trip, so this is what makes a
+  long way fast. A reader that lags has a full buffer already and gets no larger one.
+- Data beyond the window is never buffered: it ends the connection with a `RemoteProtocolException`.
 
-- One receive loop per connection reads into a pooled buffer and decrypts in place. Channel data is copied once,
-  into the channel's receive buffer, and once more into the caller's.
-- The receive loop never waits for a channel's reader: a peer cannot send more than the window it was given, so a
-  slow reader stalls only its own channel.
-- A channel's window starts at OpenSSH's 2 MiB and grows while its reader keeps up, to a cap in `RemoteLimits`;
-  SFTP keeps up to 64 requests of 32 KiB in flight and adopts the sizes a server announces with
-  `limits@openssh.com`. Window and pipeline depth grow together, since a fixed window caps throughput at window
-  size divided by round-trip time.
-- Sends go through one writer per connection; a keystroke is one packet, sent at once (`NoDelay`), with no
-  allocation. The writer serves channels in turn, one packet each, so a keystroke waits behind at most one packet
-  of each other channel, never behind a queued transfer.
-- The receive loop never awaits the socket either. What it must send itself (window adjustments, key exchange
-  replies, answers to global requests and to `ping@openssh.com`, channel-open failures) goes into the writer's
-  queue, and the replies owed to a peer that has stopped reading are capped in `RemoteLimits`; a breach ends the
-  connection with `RemoteProtocolException`.
-- Data a peer sends beyond the window it was given is never buffered.
-- What a connection buffers for receive is at most the sum of its channels' windows. `RemoteLimits` caps the
-  channel count, the window of one channel and that sum; windows stop growing at the sum's cap, and the same cap
-  holds at a channel's opening.
-- Rekeying is transparent to channels: writes wait, reads continue. A key exchange the peer does not finish
-  within the rekey deadline ends the connection with `RemoteTimeoutException`.
+**The windows of a connection** never add up to more than `MaxTotalWindow`. A window that was granted cannot be taken
+back, so room is kept for the channels that are still to come. With P = `MaxChannelPacketLength`, N = `MaxChannels`, T =
+`MaxTotalWindow`, n open channels and S the sum of their windows:
 
-## Failure model
+- a channel opens with the smaller of `InitialChannelWindow` and T − S − P·(N − n − 1), which is never below P. So only
+  `MaxChannels` refuses one, however far the others have grown;
+- a window grows only while S stays within T − P·(N − n), and while what all windows hold above `InitialChannelWindow`
+  stays within T/2;
+- a channel leaves n and S when both sides have closed it and what it had received was read or dropped.
 
-One exception family, as in the data module:
-
-| Type | Raised when | `IsTransient` |
-|---|---|---|
-| `RemoteException` | the base; carries `IsTransient`: the same call, unchanged, may succeed later | |
-| `RemoteConnectionException` | name resolution, connect, a proxy's refusal, a lost link, a disconnect the server sent (its reason code and its message, escaped, are carried) | true, but by reason code for a server's disconnect, and for a proxy's refusal only when the proxy says that it could not reach the host |
-| `RemoteProtocolException` | the peer broke the protocol or a limit, or no algorithm could be agreed (both lists named) | false |
-| `RemoteHostKeyException` | the verifier rejected the key; carries the context | false |
-| `RemoteAuthenticationException` | every method was refused, or the server disconnected during authentication; carries each attempt made (the method, and the key's fingerprint for a key) and the methods the server still accepted. Also a proxy that did not take the login, or wants one that there is not: `Endpoint` is the proxy then | false |
-| `RemoteTimeoutException` | a connect, authentication, rekey or keep-alive deadline passed; names the phase | true |
-
-A server that disconnects during authentication, as one does when an agent offers more keys than it allows, is an
-authentication failure with the attempts made so far, not a lost link.
-
-Today each of the six types carries a message, an optional inner exception, `Endpoint` (the `RemoteEndpoint` it
-concerns, when there is one) and `IsTransient`. `IsTransient` is fixed by the type for four of them, as the table
-says, and given to the constructor of `RemoteException` and `RemoteConnectionException`, whose constructors are
-public because the Windows half throws them too; the other four have internal constructors. The root namespace may
-reference no protocol namespace, so what the table says a type carries beyond that (a disconnect's reason code and
-message, the attempts made, the host key's context, the phase) is added by the epic that first throws it, as
-members of plain types or on a derived type in its own namespace.
-
-Protocol-specific types derive from these (an SFTP status, a refused channel). An answer that is part of normal use
-is a return value, never an exception: a refused authentication method moves on to the next, and "no such file" has
-a `Try` form. Cancellation surfaces as `OperationCanceledException`. Invalid options throw `ArgumentException` or
-`InvalidOperationException` before any I/O.
-
-## Lifetimes and concurrency
-
-- An `SshConnection` owns its stream and its receive loop. Disposing it fails every channel, forward and SFTP
-  client on it with `RemoteConnectionException`, and closes connections routed through it.
-- A channel is owned by whoever opened it. One reader and one writer may use it at the same time, which is what a
-  terminal does; concurrent writers are serialized; any number of channels run concurrently.
-- A connection is not pooled or shared behind the application's back: sharing one transport among many sessions is
-  the application opening many channels on one `SshConnection`.
-
-## Untrusted text, secrets and diagnostics
-
-- Text a peer supplies (the identification string, banners, disconnect and SFTP status messages,
-  keyboard-interactive prompts, file names) is data. Before it enters a log line or an exception message its
-  control characters are escaped, by `RemoteText.Escape`, a helper of the module's own (the module may not reference
-  `Darkraise.Data`, whose internal `LogText` does the same for server messages). An application that shows it in a
-  terminal gets it through a member documented as untrusted, and passes it through the same helper, which is public
-  for that and can keep the line breaks of a banner.
-- A password, passphrase or private key never crosses the public API as a `string`. The root namespace will hold
-  one secret type that owns a buffer and clears it on disposal; callbacks hand secrets over in it. Nothing logs it.
-- What is logged is fixed here, so that a trace never becomes the place a secret leaks. Information: connected (the
-  endpoint, the server's identification, the negotiated algorithms), authenticated (the method), closed (the
-  cause). Warning: an unanswered keep-alive, a `Legacy` algorithm negotiated, a limit breached, a host key that
-  could not be stored. Debug: the start and the end of each phase (resolve, connect, identification, key exchange
-  with both algorithm lists, the wait for the verifier, each authentication attempt with its method, key
-  fingerprint and outcome, a rekey), a channel opened or closed, a window reaching zero. Trace: the type and
-  length of each packet. Payload bytes and secrets are logged at no level.
-- A connect in progress reports its phase to the application through a callback in the options, so a caller that
-  logs nothing can still say where a stalled connect stands.
-
-## Guard rules
+### Guard rules
 
 `tests/Darkraise.Tests/Remote/Guards` holds the rules as tests. RG1 to RG6 run through the data module's
 `GuardScanner` (`tests/Darkraise.Tests/Data/Guards`), given the Remote module's values by
@@ -298,46 +633,92 @@ nobody has classified: each one is the root, a parsing namespace or under one, `
 itself. A new namespace, such as another child of `Ssh`, is added to `RemoteFuzzRule` before it holds a type.
 
 The lists are edited in `RemoteGuardRules.Production` (`tests/Darkraise.Tests/Remote/Guards/RemoteGuardRules.cs`):
-`InvokeAllowed` for RG2, `SuppressAllowed` for RG3 and `FrameworkAllowed` for RG6, each entry with its reason. All
-three are empty today, and RG1 has none.
+`InvokeAllowed` for RG2, `SuppressAllowed` for RG3 and `FrameworkAllowed` for RG6, each entry with its reason. RG1 has
+none, and those for RG2 and RG3 are empty. The one for RG6 has a single entry: `Ssh.Keys.Parsers.TraditionalPemKey` may
+use `MD5`, by which the older encrypted PEM files derive their key. Such a file is only read.
 
 The whole of `Darkraise.dll` is also held to the shared framework by the data module's rule G7, to no native import
 by `CorePortabilityTests`, and to zero warnings by the core build.
 
-Known limit: RG6 sees types, not modes. A CBC cipher is `Aes` with a mode, which no metadata scan can tell from
-counter mode; that part of the never-implemented list is left to the transport epic's negotiation tests and to
-review. RG6 does not see an algorithm named by value either: `IncrementalHash.CreateHash(HashAlgorithmName.MD5)`,
-and every other member that takes a `HashAlgorithmName`, references neither `MD5` nor `HMACMD5`, so MD5 reached that
-way is left to the key file and transport epics' tests and to review as well.
+Known limit: RG6 sees types, not modes. A CBC cipher is `Aes` with a mode, which no metadata scan can tell from counter
+mode, and RG6 does not see an algorithm named by value either: `IncrementalHash.CreateHash(HashAlgorithmName.MD5)`, and
+every other member that takes a `HashAlgorithmName`, references neither `MD5` nor `HMACMD5`. The tests of the
+negotiation hold what a connection offers, and a review holds the rest.
 
-## Testing
+### The public face
+
+`RemoteSurfaceTests` holds every public type to these rules, which `RemoteSurfaceRules` in the same folder reads from
+the metadata:
+
+| Rule |
+|---|
+| S1. A class is sealed, static or abstract. Only the six exceptions of the root namespace are open. |
+| S2. A method ends in `Async` exactly when it returns a task or an `IAsyncEnumerable`, and its last parameter is `CancellationToken cancellationToken = default`. Only `IHostKeyVerifier`, which nobody but the module calls, has no default. A task that is a state (`Closed`, `Completion`) is a property. |
+| S3. A password, a passphrase or a private key is a `RemoteSecret` or an `SshPrivateKey`, never text or bytes. |
+| S4. Collections and bytes are read-only ones: no array, `List` or `IEnumerable`, and no `object`. |
+| S5. Every exception is a `RemoteException`. One outside the root namespace is sealed and has a property that says what happened. |
+| S6. The properties of `…Options` can be set at any time. Nothing else changes after its construction. |
+| S7. The zero of an enum named `…Decision`, `…Answer`, `…Status`, `…State` or `…Outcome` is the harmless member, such as `Reject`. |
+| S8. There is no public field and no nested public type. An event is an `EventHandler<T>` on an object with a life of its own. |
+| S9. What holds a connection is `IAsyncDisposable`, what holds memory alone `IDisposable`, and nothing is both but a `Stream`. |
+| S10. A question to the application is a `Func<…, CancellationToken, ValueTask<T>>`, progress an `IProgress<T>`, any other notice an `Action<T>`. There is no public delegate type. |
+| S11. Under `Ssh` a name starts with `Ssh`, `HostKey`, `HostCertificate` or `KnownHosts`, under `Sftp` with `Sftp` or `Remote`, under `Telnet` with `Telnet` or `Tcp`. The name of a route ends in `Route`. |
+
+A review holds what no metadata shows. One word stands for one thing: `ConnectAsync` makes a connection, `Open…`
+something on it, `Start…` returns what runs, `Run…` its result. What an options type cannot do without is an argument of
+its constructor. A test can make whatever a callback receives. The documentation of a member says when it is null, its
+unit and default, that a text of the other side is untrusted, and who disposes what.
+
+### Testing
 
 Where each kind of test goes:
 
 - **Unit and protocol tests** go to `tests/Darkraise.Core.Tests/Remote`, on `Darkraise.Testing`, so they run under
   the JIT and as the NativeAOT binary `darkraise-core-tests` on every push. A protocol test drives the module
   against a scripted peer and needs no network.
+- **The samples of this file** are the bodies of tests in `tests/Darkraise.Core.Tests/Remote/RemoteReadmeTests.cs`,
+  between `// README:<name>` and `// README:end`, run against the scripted server. The one that reads a terminal is in
+  `tests/Darkraise.Tests/Remote/TerminalChannelSample.cs`. A test fails when a block here and its body differ, and when
+  a C# block has none. Each block has a heading of its own.
+- **The support project** `tests/Darkraise.Remote.Testing` reads the announced servers (`RemoteServers`,
+  `RemoteAnnouncement`, `RemoteServer`) and holds the doubles, which are granted core's internals: `MemoryDuplex`, two
+  joined streams in memory; `MemoryPacketLink`, the packet seam without cryptography; and `SshServerPeer`, a scripted
+  SSH server for one connection. That server is correct unless its options say otherwise, takes a client's breach of the
+  protocol for an error, and is itself checked by OpenSSH's client (`OpenSshClientTests`, skipped without `ssh` on the
+  PATH).
+- **A test that starts an installed program,** `ssh` or `ssh-keygen` say, does it through `LimitedProgram`, which bounds
+  how many run at a time, how many there are in all and how long each may take.
 - **Published vectors** for the kernels are extracts under `tests/assets/verification/remote-vectors`, whose README
   names each origin and says how a case reads; `python3 tools/remote/vectors.py` writes them from pinned originals, and
   `--check` compares them with their recorded hashes.
+- **Fuzz targets** feed each parser what a server, a proxy, an agent or a file could send: `remote-connections-proxies`,
+  `remote-ssh-transport-packets`, `remote-ssh-keys-public`, `remote-ssh-keys-private`, `remote-ssh-knownhosts-file`,
+  `remote-ssh-agent-messages`, `remote-ssh-authentication-messages` and `remote-ssh-channels-messages`.
 - **The NativeAOT check app** (`tests/Darkraise.AotTests`) checks the root namespace's types and the kernels, each
   kernel on a known answer and the vector kernels at every width, and nothing else of this module.
-- **Behaviour tests** run the module against real servers. Each is an ordinary theory of the same host, in
-  `Darkraise.Tests.Remote.Behaviour`, with the trait `Category=RemoteServer`, the collection `RemoteServers` and one
-  row per announced server; with no server announced it has the one placeholder row `(none)`, which skips.
-- **Guards and the README sample** stay in `tests/Darkraise.Tests/Remote` (Guard rules above).
-- **The support project** `tests/Darkraise.Remote.Testing` reads the announced servers (`RemoteServers`,
-  `RemoteAnnouncement`, `RemoteServer`) and a server's identification line (`ServerProbe`); the transport epic adds
-  its scripted peers and the grant of the core library's internals.
+- **Behaviour tests** run the module's client against real servers: a login by key file, by password and by answering a
+  question; every algorithm that a server shares with `Modern`; commands with their status and both outputs, signals and
+  the size of a terminal; many channels at once and one after another; large transfers both ways while the keys are
+  replaced; and keep-alive questions. Each is an ordinary theory of the same host, in
+  `Darkraise.Tests.Remote.Behaviour`, with the trait `Category=RemoteServer`, the collection `RemoteServers` and one row
+  per announced server; with no server announced it has the one placeholder row `(none)`, which skips.
+  `RemoteServer.ConnectOptions()` gives the options for one: a login with its key file, and a verifier that takes the
+  announced host keys and no other.
+- **Guards** stay in `tests/Darkraise.Tests/Remote` (Guard rules above).
+- **The time to connect** is measured beside OpenSSH's own client by the rows `remote.connect-ed25519`, whose bar of
+  1.25 is reported and not gated, and `remote.connect-mlkem` (`tests/Darkraise.Benchmarks/README.md`, Remote rows).
 
 The servers are three SSH daemons in containers, defined by `tools/remote/compose.yml` and built from pinned upstream
-tarballs on one pinned Debian base, each with its release's default algorithm lists: OpenSSH 10.6p2
-(`openssh-10.6`), OpenSSH 8.9p1 (`openssh-8.9`, before the post-quantum default and strict key exchange) and
-Dropbear 2026.94 (`dropbear-2026.94`). `python3 tools/remote/servers.py up` builds and starts them, proves each with
-OpenSSH's own client by key and by password, and writes the servers file. They run only in the Linux CI job, on a push
-of a branch whose name starts with `feat/remote`; Windows and macOS skip them until the transport epic has a client to
-run there. `tools/remote/offers.json` records what each server offers (key exchange, host key, cipher and MAC lists,
-strict key exchange), read by `ssh-audit` and checked on every such push.
+tarballs on one pinned Debian base, each with its release's default algorithm lists: OpenSSH 10.6p2 (`openssh-10.6`),
+OpenSSH 8.9p1 (`openssh-8.9`, before the post-quantum default and strict key exchange) and Dropbear 2026.94
+(`dropbear-2026.94`). `python3 tools/remote/servers.py up` builds and starts them, proves each with OpenSSH's own client
+by key and by password, and writes the servers file. Both OpenSSH servers are built with PAM, so that they ask by
+keyboard-interactive, and `openssh-10.6` exempts every address from its connection penalties, which refused logins would
+earn the tests. The servers run only in the Linux CI job, on a push of a branch whose name starts with `feat/remote`;
+Windows and macOS skip these tests. `tools/remote/offers.json` records what each server offers (key exchange, host key,
+cipher and MAC lists, strict key exchange), read by `ssh-audit` and checked on every such push. The same job points the
+module's own client at `ssh-audit` and at the Terrapin scanner, and compares what it offers with
+`tools/remote/modern.json`.
 
 Two variables announce the servers to the tests. `DARKRAISE_REMOTE_SERVERS` names the servers file and
 `DARKRAISE_REMOTE_REQUIRE` the comma-separated ids that must be in it. With neither set the behaviour tests skip
@@ -345,13 +726,12 @@ with `no remote server announced (DARKRAISE_REMOTE_SERVERS)`; with either set, a
 required id that is absent fails them.
 
 The gates of `docs/dforge/gates.md` hold the module to its rules: gate 5's push run carries the guard rules, the
-behaviour tests under the JIT and natively with matching counts, the comparison with the record, and the client audit
-and the Terrapin scan (of OpenSSH's client as a stand-in until the transport epic swaps in the module's); gate 4 is the
-fuzz floor of each parsing namespace's target; gates 7 and 8 name what a Remote parser and a new entry point must
-show; gate 19, "Remote review", is what no guard reads (constant time, secrets, escaping, host key decisions, named
-algorithms, the Windows half's rules).
+behaviour tests under the JIT and natively with matching counts, the comparison with the record, and the audit and the
+Terrapin scan of the module's client; gate 4 is the fuzz floor of each parsing namespace's target; gates 7 and 8 name
+what a Remote parser and a new entry point must show; gate 19, "Remote review", is what no guard reads (constant time,
+secrets, escaping, host key decisions, named algorithms, the Windows half's rules).
 
-## Design
+### Design
 
 `docs/dforge/specs/2026-12-07-remote-module-design.md`
 

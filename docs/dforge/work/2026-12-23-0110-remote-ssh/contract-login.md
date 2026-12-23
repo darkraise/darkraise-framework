@@ -85,7 +85,7 @@ public sealed class SshAuthenticationException : RemoteAuthenticationException  
     IReadOnlyList<SshAuthenticationAttempt> Attempts;  IReadOnlyList<string> AcceptedMethods; }
 internal sealed class SshAuthenticationOptions { required string UserName {init};  required IReadOnlyList<SshAuthenticationMethod> Methods {init};  required TimeSpan RoundTripTimeout {init};  Action<string>? Banner {init}; }  // the link has the rest
 internal sealed class SshAuthenticator : ISshPacketHandler  // returns the name of the method that succeeded; `next` is attached inside the OnPacket of USERAUTH_SUCCESS, so no packet falls between the two
-{   static Task<string> AuthenticateAsync(ISshPacketLink link, SshAuthenticationOptions options, ISshPacketHandler next, CancellationToken cancellationToken); }
+{   static Task<SshAuthenticationResult> AuthenticateAsync(ISshPacketLink link, SshAuthenticationOptions options, ISshPacketHandler next, CancellationToken cancellationToken); }  // internal sealed record SshAuthenticationResult(string Method, IReadOnlyList<SshAuthenticationAttempt> Attempts)
 ```
 Messages (RFC 4252, 4256): 5 and 6 with `ssh-userauth` · 50 `UserAuthRequest` string user, string `ssh-connection`, string method, then for `none` nothing; `publickey`: boolean FALSE, string algorithm, string blob, or TRUE, the same two and
 string signature; `password`: FALSE, string password, or TRUE, string old, string new; `keyboard-interactive`: string "", string "" · 51 `UserAuthFailure` name-list, boolean partial success · 52 `UserAuthSuccess` · 53 `UserAuthBanner` string
@@ -113,7 +113,7 @@ A6. Every answer belongs to the one request that waits for it. 51, 52 and 60 wit
     says that no method proves that the server checked the user: `none` asked for nothing, and a server can accept a key without a signature or keyboard-interactive without a question. A password prompt in its shell is always the server's own.
 A7. The receive loop and the walk meet in one place that holds one message: `OnPacket` copies an answer there, which it takes only while a request waits for one, and wakes the walk. Banners (untrusted) queue apart, each counted against
     `MaxBannerLength` with its whole payload, for empty ones are not free either. A banner wakes the walk too, which calls `Banner` as soon as no other callback is running, and before the prompt that follows it.
-A8. Password change (RFC 4252 8): on PASSWD_CHANGEREQ `ChangePassword` is asked; null, or no callback, makes the attempt `NotTried` with `The password has expired, and no new one was given.`: the server has
+A8. Password change (RFC 4252 8): on PASSWD_CHANGEREQ `ChangePassword` is asked; null, or no callback, makes the attempt `NotTried` with `The password has expired, and no new one was given.` (`The password has expired, and the server took no new one.` when the limit of new passwords is used up): the server has
     neither accepted nor refused it, so nobody is asked for the password again and the walk goes on with the next method. The answer is the password request with TRUE, the password just sent as the old one, and the new
     one. Another PASSWD_CHANGEREQ (the new one was not good enough) asks again, `MaxAttempts` times in all. 51 with partial success means changed and more to come, without it not changed.
 A9. Keyboard-interactive. A request without prompts is answered with zero responses by the method itself (sshd sends one at the end of every successful PAM conversation); the callback is asked for it only when `Name` or `Instruction` is not
@@ -138,7 +138,7 @@ public sealed class SshChannelException : RemoteException  // a refused open or 
 {   internal SshChannelException(string message, SshChannelOpenFailure? reason, RemoteEndpoint? endpoint, Exception? innerException = null);  SshChannelOpenFailure? Reason; }
 internal enum SshErrorOutput { Separate, Merge, Discard }  // where extended data of type 1 goes, C13
 internal sealed class SshChannelMultiplexer(ISshPacketLink link) : ISshPacketHandler  // Count: the channels C7 counts
-{   Task<SshChannel> OpenAsync(string type, ReadOnlyMemory<byte> extra, SshErrorOutput errorOutput, IRemoteByteSink? sink, CancellationToken cancellationToken);  int Count;  // extra: what stands behind the maximum packet; sink: C14
+{   Task<SshChannel> OpenAsync(string type, ReadOnlyMemory<byte> extra, SshErrorOutput errorOutput, IRemoteByteSink? sink, CancellationToken cancellationToken);  int Count;  // extra: what stands behind the maximum packet; sink: C14; a second overload takes `string? what` behind the type, the name used in the message of a refusal
     Task<ReadOnlyMemory<byte>?> RequestAsync(string name, ReadOnlyMemory<byte> extra, CancellationToken cancellationToken); }  // a global request with a reply; what the server added to it, null when refused
 internal sealed class SshChannel : IAsyncDisposable
 {   ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken);  ValueTask<int> ReadErrorAsync(Memory<byte> buffer, CancellationToken cancellationToken);  // 0 at the end, after all that was received; the second only with Separate
