@@ -336,9 +336,7 @@ public sealed class SshConnection : IAsyncDisposable
             RekeyAfterBytes = settings.RekeyAfterBytes,
             RekeyAfter = settings.RekeyAfter,
             RekeyTimeout = settings.RekeyTimeout,
-            // The transport knows zero alone as off.
-            KeepAliveInterval =
-                settings.KeepAliveInterval == Timeout.InfiniteTimeSpan ? TimeSpan.Zero : settings.KeepAliveInterval,
+            KeepAliveInterval = settings.KeepAliveInterval,
             KeepAliveMaxUnanswered = settings.KeepAliveMaxUnanswered,
             Logger = settings.Logger,
             Progress = settings.Progress,
