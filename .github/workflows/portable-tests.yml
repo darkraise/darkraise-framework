@@ -1278,13 +1278,14 @@ jobs:
         id: core-tests
         run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2
 
+      # Only the tests that need a server (RemoteServerTestsOnly in the project): framework-aot compiles all the others.
       - name: Publish the Remote tests
         id: core-tests-aot
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         timeout-minutes: 11
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
-          dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/core-tests-aot" -m:2
+          dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/core-tests-aot" -m:2 -p:RemoteServerTestsOnly=true
 
       # actions/cache saves only at the end of a green job, and a Remote step can be red by design while the images or
       # the record are being fixed, so each cache is restored and saved around the step that fills it.

@@ -2515,7 +2515,7 @@ class RemoteServersTests(unittest.TestCase):
             [
                 "tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev",
                 "dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64"
-                ' -o "$RUNNER_TEMP/core-tests-aot" -m:2',
+                ' -o "$RUNNER_TEMP/core-tests-aot" -m:2 -p:RemoteServerTestsOnly=true',
             ],
         )
 

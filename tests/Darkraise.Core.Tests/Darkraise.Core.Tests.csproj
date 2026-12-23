@@ -39,6 +39,15 @@
     <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
     <EmbeddedResource Include="IO/Compression/libwebp-writers.json" LogicalName="Darkraise.Tests.IO.Compression.libwebp-writers.json" />
   </ItemGroup>
+  <!-- What the CI job with the SSH servers publishes natively: the tests that need a server and what they use. The whole
+       suite takes several times as long to compile, and that job runs nothing else of it. -->
+  <PropertyGroup Condition="'$(RemoteServerTestsOnly)' == 'true'">
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RemoteServerTestsOnly)' == 'true'">
+    <Compile Include="Remote/Behaviour/**/*.cs;ManualClock.cs;RepositoryFiles.cs" />
+    <EmbeddedResource Remove="@(EmbeddedResource)" />
+  </ItemGroup>
   <!-- Coverage works under the JIT only, so nothing NativeAOT-published references it. PublishAot would otherwise write
        IsDynamicCodeSupported=false into the JIT runtimeconfig, and the coverage provider then runs in process and
        instruments nothing. testconfig.json turns static instrumentation off: it rewrites the assemblies in place while
@@ -66,7 +75,7 @@
   <!-- The helper is published by a separate dotnet process: restoring it for NativeAOT rewrites the imports its
        evaluation reads, and an MSBuild node that already loaded the old ones publishes it self-contained for the JIT,
        with no executable. -->
-  <Target Name="PublishAskpassHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != ''">
+  <Target Name="PublishAskpassHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' and '$(RemoteServerTestsOnly)' != 'true'">
     <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; publish &quot;$(MSBuildThisFileDirectory)../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj&quot; -c $(Configuration) -r $(RuntimeIdentifier) -p:PublishAot=true -p:SelfContained=true -o &quot;$([System.IO.Path]::GetFullPath('$(PublishDir)')).&quot; -nologo -nodeReuse:false" />
   </Target>
 </Project>
