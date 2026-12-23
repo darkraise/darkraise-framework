@@ -1571,6 +1571,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
 
         jit = self.text(linux, "Framework tests (JIT)")
         self.assertIn("if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}", jit)
+        self.assertIn("        timeout-minutes: 6", jit)
         command = self.jit_line(jit, "core-tests")
         self.assertIn(self.POOL_FILTER, command)
         self.assertIn("--report-trx --report-trx-filename core-tests.trx", command)
@@ -2393,7 +2394,7 @@ class RemoteServersTests(unittest.TestCase):
     BUILT_IF = "${{ !cancelled() && steps.core-tests.outcome == 'success' }}"
     SERVERS_FILE = '--out "$RUNNER_TEMP/remote-servers.json"'
     REMOTE_IDS = "openssh-10.6,openssh-8.9,dropbear-2026.94"
-    REMOTE_FILTER = "--trait Category=RemoteServer --minimum-expected-tests 91"
+    REMOTE_FILTER = "--trait Category=RemoteServer --minimum-expected-tests 94"
     CORE_HOST = re.compile(r"darkraise-core-tests|Darkraise\.Core\.Tests|core-tests-\$\{\{ matrix\.rid \}\}")
     # The compiler runs before the servers start, so the two never hold memory together.
     ORDER = [

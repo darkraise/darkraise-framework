@@ -1,3 +1,4 @@
+using Darkraise.Logging;
 using Darkraise.Remote;
 using Darkraise.Remote.Connections;
 using Darkraise.Remote.Sftp;
@@ -144,6 +145,33 @@ public class SftpTransferTests : SftpBehaviourTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => browser.GetRealPathAsync(".", cancellation));
         Assert.Equal("/home/darkraise", await mover.GetRealPathAsync(".", cancellation));
         Assert.Equal(await HashAsync(source), await AskHostAsync("sha256sum < copy"));
+    }
+
+    // The file is longer than what one copy-data is asked to copy. OpenSSH 8.9 has no copy-data, so there the bytes come to this
+    // side and go back.
+    [Theory(Timeout = 60000)]
+    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    public async Task Copies_a_file_on_the_host(string server)
+    {
+        const int length = 40 * MiB;
+        var writes = new MatchingLines(LogLevel.Trace, "SFTP message Write,");
+        await using SftpClient client = await OpenAsync(server, options => options.Logger = writes);
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
+        await AskHostAsync($"head -c {length} /dev/urandom > source; chmod 640 source");
+        string source = RemotePath("source");
+        string copy = RemotePath("copy");
+
+        SftpTransferResult result = await client.CopyFileAsync(source, copy, cancellationToken: cancellation);
+
+        Assert.Equal(length, result.Length);
+        Assert.Equal(server == "openssh-8.9", writes.Count > 0);
+        Assert.Equal(await AskHostAsync("sha256sum < source"), await AskHostAsync("sha256sum < copy"));
+        Assert.Equal("640 640", await AskHostAsync("echo $(stat -c %a source copy)"));
+        SftpException refused = await Assert.ThrowsAsync<SftpException>(() =>
+            client.CopyFileAsync(source, copy, cancellationToken: cancellation)
+        );
+        Assert.Equal(SftpError.FileAlreadyExists, refused.Reason);
+        Assert.Equal("copy source", await AskHostAsync("echo $(ls -A)"));
     }
 
     // Disposes the connection in the middle of a transfer.
