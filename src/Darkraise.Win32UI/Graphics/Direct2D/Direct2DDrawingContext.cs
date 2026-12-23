@@ -65,6 +65,9 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     // cached while one-off strings (log views, table cells) age out behind it.
     internal const int MaxMeasureCacheEntries = 2048;
 
+    // A longer text is measured anew each time: as keys, the parts of a long value being edited would hold megabytes each.
+    internal const int MaxMeasureCacheLength = 4096;
+
     // Text formats belong to this context and include the resolved font collection. Reusing
     // the format identity keeps color and origin out of the layout key. Release layouts first.
     internal const int MaxLayoutCacheEntries = 384;
@@ -190,6 +193,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         _rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE.Grayscale);
         ImageBytesDrawnThisFrame = 0;
         SweepDeadImages();
+        _textShadows.BeginFrame();
     }
 
     // ── Brush management ──
@@ -765,7 +769,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         if (_textFormatCache.TryGetValue(key, out var cached))
             return cached;
 
-        // fontStyle: bit 0 = bold, bit 1 = italic, bits 16+ = an explicit DWRITE weight (100-900).
+        // fontStyle: bit 0 = bold, bit 1 = italic, bits 8-11 = the stretch, bit 12 = a web page's text, bits 16+ =
+        // an explicit DWRITE weight (100-900).
         int wbits = (fontStyle >> 16) & 0x3FF;
         var weight =
             wbits >= 100 ? (DWRITE_FONT_WEIGHT)wbits
@@ -778,7 +783,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             collection,
             (int)weight,
             (int)style,
-            (int)DWRITE_FONT_STRETCH.Normal,
+            DirectWriteShaper.StretchOf(fontStyle),
             fontSize,
             "en-us",
             out var format
@@ -802,6 +807,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             }
         );
         format.SetWordWrapping(wordWrap ? DWRITE_WORD_WRAPPING.Wrap : DWRITE_WORD_WRAPPING.NoWrap);
+        SymbolFallback.Use(format, fontStyle);
 
         if (trim)
             DWriteTextMeasurer.ApplyEllipsisTrimming(format);
@@ -828,26 +834,29 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     {
         var format = GetTextFormat(fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim);
         bool underline = (fontStyle & UnderlineStyleBit) != 0 && text.Length > 0;
+        bool isPageText = (fontStyle & FontStyleBits.PageText) != 0;
+        bool emoji = isPageText && EmojiSequences.Find(text).Count > 0;
+        int options = isPageText ? 2 | 4 : 2; // D2D1_DRAW_TEXT_OPTIONS_CLIP to prevent text overflow, ENABLE_COLOR_FONT
         // DrawText computes the box from its edges. Match its floating-point rounding
         // at fractional origins for alignment, wrapping and ellipsis.
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
-        if (underline || (text.Length is > 0 and <= 256 && w > 0 && h > 0 && float.IsFinite(w) && float.IsFinite(h)))
+        if (underline || emoji || (text.Length is > 0 and <= 256 && w > 0 && h > 0 && float.IsFinite(w) && float.IsFinite(h)))
         {
             var key = new LayoutKey(text, format, underline ? w : x + w - x, underline ? h : y + h - y);
-            if (FindLayout(key, underline) is { } layout)
+            if (FindLayout(key, underline, emoji) is { } layout)
             {
-                _rt.DrawTextLayout(new D2D1_POINT_2F(x, y), layout, GetBrush(color), 2);
+                _rt.DrawTextLayout(new D2D1_POINT_2F(x, y), layout, GetBrush(color), options);
                 return;
             }
         }
-        _rt.DrawText(text, (uint)text.Length, format, in rect, GetBrush(color), 2, 0); // D2D1_DRAW_TEXT_OPTIONS_CLIP = 2 — prevent text overflow
+        _rt.DrawText(text, (uint)text.Length, format, in rect, GetBrush(color), options, 0);
     }
 
     /// <summary>Bit 2 of the fontStyle bitfield (bit 0 bold, bit 1 italic, bits 16+ an explicit
     /// weight). The first of the documented free bits.</summary>
     internal const int UnderlineStyleBit = 4;
 
-    private IDWriteTextLayout? FindLayout(LayoutKey key, bool underline)
+    private IDWriteTextLayout? FindLayout(LayoutKey key, bool underline, bool emoji)
     {
         long now = ++_textDraws;
         ref var cached = ref _textLayoutCache.Find(key);
@@ -858,8 +867,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             return cached.Layout;
         }
 
-        // Underline is a property of a layout, so even a single draw requires one.
-        if (!underline)
+        // An underline and a part's own font are properties of a layout, so even a single draw requires one.
+        if (!underline && !emoji)
         {
             int hash = key.GetHashCode() | int.MinValue; // zero means empty
             ref long seen = ref CollectionsMarshal.GetValueRefOrAddDefault(_seenText, hash, out bool known);
@@ -897,6 +906,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         {
             if (underline)
                 Marshal.ThrowExceptionForHR(layout.SetUnderline(1, DWRITE_TEXT_RANGE.All((uint)key.Text.Length)));
+            if (emoji)
+                EmojiSequences.UseEmojiFont(layout, key.Text);
             _textLayoutCache.Add(key, (layout, now));
             return layout;
         }
@@ -943,6 +954,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         (float W, float H) result;
         try
         {
+            if ((fontStyle & FontStyleBits.PageText) != 0)
+                EmojiSequences.UseEmojiFont(layout, text);
             Marshal.ThrowExceptionForHR(layout.GetMetrics(out var metrics));
             result = (metrics.WidthIncludingTrailingWhitespace, metrics.Height);
         }
@@ -951,7 +964,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             ComHelper.Release(ref layout);
         }
 
-        _measureCache.Add(key, result);
+        if (text.Length <= MaxMeasureCacheLength)
+            _measureCache.Add(key, result);
         return result;
     }
 
@@ -1346,16 +1360,18 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     // ── Opacity layers ──
 
-    private void RawPushOpacityLayer(float opacity)
+    private static readonly D2D1_RECT_F Unbounded = new(
+        float.NegativeInfinity,
+        float.NegativeInfinity,
+        float.PositiveInfinity,
+        float.PositiveInfinity
+    );
+
+    private void RawPushOpacityLayer(float opacity, D2D1_RECT_F bounds)
     {
         var layerParams = new D2D1_LAYER_PARAMETERS
         {
-            ContentBounds = new D2D1_RECT_F(
-                float.NegativeInfinity,
-                float.NegativeInfinity,
-                float.PositiveInfinity,
-                float.PositiveInfinity
-            ),
+            ContentBounds = bounds,
             GeometricMask = IntPtr.Zero,
             MaskAntialiasMode = D2D1_ANTIALIAS_MODE.PerPrimitive,
             MaskTransform = D2D1_MATRIX_3X2_F.Identity,
@@ -1366,10 +1382,13 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         _rt.PushLayer(in layerParams, null);
     }
 
-    public void PushOpacity(float opacity)
+    public void PushOpacity(float opacity) => PushOpacity(opacity, Unbounded);
+
+    // The bounds are in the current transform's coordinates; what is drawn outside them can be lost.
+    private void PushOpacity(float opacity, D2D1_RECT_F bounds)
     {
-        RawPushOpacityLayer(opacity);
-        _clipStack.Push(new ClipEntry(ClipKind.OpacityLayer, IntPtr.Zero, default, opacity));
+        RawPushOpacityLayer(opacity, bounds);
+        _clipStack.Push(new ClipEntry(ClipKind.OpacityLayer, IntPtr.Zero, bounds, opacity));
     }
 
     // Pop every active clip/layer (recording them) so CopyFromRenderTarget can run,
@@ -1408,7 +1427,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
                         Marshal.Release(e.GeomPtr); // dropped entry — nothing will pop/release it later
                     break;
                 case ClipKind.OpacityLayer:
-                    RawPushOpacityLayer(e.Opacity);
+                    RawPushOpacityLayer(e.Opacity, e.Rect);
                     _clipStack.Push(e);
                     break;
             }
@@ -2364,6 +2383,9 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         // formats out the door — a stale entry from a previous font/family
         // would silently mis-size every cached string.
         _measureCache.Clear();
+
+        _textShadows.Clear();
+        _textShadowsFail = false;
     }
 
     public void Dispose()

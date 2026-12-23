@@ -1,5 +1,7 @@
 namespace Darkraise.Win32UI.Tests;
 
+using Darkraise.Layout.Text;
+using Darkraise.Win32UI.Controls.Web;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
 
@@ -25,6 +27,109 @@ public sealed class ShapedTextTests
         Assert.All(simulated.Regular.Runs, run => Assert.False(run.IsEmboldened));
         using var bold = DirectWriteShaper.Shape("ABC", "Consolas", 20, 700 << 16, [new(0, 3, 36)]);
         Assert.Null(bold.Regular);
+    }
+
+    // An alias, and a face named as a family, which DirectWrite's collection does not hold under their own names.
+    [Fact]
+    public void AWebPageGetsTheFacesItsFontNamesMean()
+    {
+        using var measurer = new DirectWriteRunMeasurer();
+        float Width(string family)
+        {
+            FontHandle font = measurer.ResolveFont(new FontQuery([family, "Consolas"], 100));
+            float[] carets = new float[9];
+            measurer.MeasureRun(font, "Hamburge", carets, out _);
+            return carets[8];
+        }
+
+        Assert.Equal(Width("Courier New"), Width("Courier"));
+        Assert.Equal(Width("Arial"), Width("Helvetica"));
+        Assert.True(Width("Arial Black") > Width("Arial") * 1.1f);
+    }
+
+    [Fact]
+    public void BoldTextInALightFaceTakesTheFamilysBoldFace()
+    {
+        using var measurer = new DirectWriteRunMeasurer();
+        int WeightAt(int weight) =>
+            measurer.FontOf(measurer.ResolveFont(new FontQuery(["Segoe UI Light", "Segoe UI"], 16, weight))).Weight;
+
+        Assert.Equal((300, 700), (WeightAt(400), WeightAt(700)));
+    }
+
+    // A script that animates a font size asks for a font of its own in every frame.
+    [Fact]
+    public void AMeasurerKeepsALimitedNumberOfTextFormatsAndMakesThemAgain()
+    {
+        using var measurer = new DirectWriteRunMeasurer();
+        FontHandle first = measurer.ResolveFont(new FontQuery(["Segoe UI"], 100));
+        float width = WidthOf(measurer, first, "Hamburge");
+
+        for (int i = 0; i < 600; i++)
+            measurer.ResolveFont(new FontQuery(["Segoe UI"], 10 + i / 8f));
+
+        Assert.InRange(measurer.FormatCountForTest, 1, DirectWriteRunMeasurer.MostFormats);
+        Assert.Equal(width, WidthOf(measurer, first, "Hamburge"));
+    }
+
+    // Neither font has them: Windows alone takes the first from its emoji font as well.
+    [Fact]
+    public void AWebPagesSymbolsAreTextAndItsPicturesAreInColor()
+    {
+        using var measurer = new DirectWriteRunMeasurer();
+        FontHandle font = measurer.ResolveFont(new FontQuery(["Segoe UI"], 20));
+        bool IsInColor(string text)
+        {
+            using var shaped = DirectWriteShaper.Shape(
+                text,
+                "Segoe UI",
+                20,
+                measurer.FontOf(font).FontStyle,
+                [new(0, text.Length, 20)]
+            );
+            return shaped.HasColorGlyphs;
+        }
+
+        Assert.Equal((false, false, true), (IsInColor("\u26A0"), IsInColor("\u2714"), IsInColor("\U0001F680")));
+        FontHandle symbols = measurer.ResolveFont(new FontQuery(["Segoe UI Symbol"], 20));
+        Assert.Equal(WidthOf(measurer, symbols, "\u26A0"), WidthOf(measurer, font, "\u26A0"));
+        // The live editor measures and draws with these two.
+        Assert.Equal(
+            WidthOf(measurer, font, "\u26A0"),
+            DWriteTextMeasurer.Instance.MeasureText("\u26A0", "Segoe UI", 20, measurer.FontOf(font).FontStyle).Width
+        );
+    }
+
+    // No mapping of the symbol fonts holds it, so that Windows' own list still finds a font with it.
+    [Fact]
+    public void AWebPagesOtherCharactersKeepWindowsFallback()
+    {
+        using var measurer = new DirectWriteRunMeasurer();
+        FontHandle font = measurer.ResolveFont(new FontQuery(["Consolas"], 20));
+
+        Assert.True(WidthOf(measurer, font, "\u4E2D") > 15);
+    }
+
+    // Segoe UI has the digit, so that DirectWrite would take it from there and leave the keycap around it to another font.
+    [Fact]
+    public void AKeycapIsMeasuredAndShapedInTheEmojiFont()
+    {
+        const string keycap = "1\uFE0F\u20E3";
+        using var measurer = new DirectWriteRunMeasurer();
+        float InFont(string family) => WidthOf(measurer, measurer.ResolveFont(new FontQuery([family], 40)), keycap);
+        Assert.Equal(InFont("Segoe UI Emoji"), InFont("Segoe UI"), 0.01f);
+
+        using var shaped = DirectWriteShaper.Shape(keycap, "Segoe UI", 40, 700 << 16, [new(0, 3, 56)]);
+        Assert.NotEmpty(shaped.Runs);
+        Assert.All(shaped.Runs, run => Assert.True(run.HasColorGlyphs));
+        Assert.Null(shaped.Regular);
+    }
+
+    private static float WidthOf(DirectWriteRunMeasurer measurer, FontHandle font, string text)
+    {
+        float[] carets = new float[text.Length + 1];
+        measurer.MeasureRun(font, text, carets, out _);
+        return carets[^1];
     }
 
     [Theory]
@@ -138,6 +243,179 @@ public sealed class ShapedTextTests
                 Enumerable.Range(0, surface.Size * surface.Size).Any(i => surface.Bgra[i * 4] != surface.Bgra[i * 4 + 2]),
                 "The color glyph path only produced grayscale pixels."
             );
+    }
+
+    // Two emoji of one text are two batches, and the letter between them takes the text's color.
+    [Fact]
+    public void ColorGlyphsKeepTheirColorsOnATargetThatCannotDrawThemItself()
+    {
+        var surface = D2DOffscreenHarness.Render(
+            160,
+            context =>
+            {
+                context.DropColorGlyphContextForTest();
+                Assert.False(context.SupportsColorGlyphs);
+                using var shaped = context.Shape("😀A😀", "Segoe UI Emoji", 40, 0, [new(0, 2, 56), new(2, 1, 40), new(3, 2, 56)]);
+                context.Draw(shaped, 4, 60, Color.White);
+            }
+        );
+        bool HasColor(int left, int right) =>
+            Enumerable
+                .Range(0, surface.Size)
+                .Any(y => Enumerable.Range(left, right - left).Any(x => surface.At(x, y).R > surface.At(x, y).B + 60));
+        Assert.True(HasColor(4, 60), "The first emoji is not in color.");
+        Assert.True(HasColor(100, 156), "The second emoji is not in color.");
+        Assert.False(HasColor(64, 96), "The letter is not in the text's color.");
+    }
+
+    // A translucent text is translucent in every layer.
+    [Fact]
+    public void ColorLayersTakeTheTextsOpacity()
+    {
+        var surface = D2DOffscreenHarness.Render(
+            96,
+            context =>
+            {
+                context.DropColorGlyphContextForTest();
+                using var shaped = context.Shape("😀", "Segoe UI Emoji", 40, 0, [new(0, 2, 56)]);
+                context.Draw(shaped, 4, 60, Color.White with { A = 32 });
+            }
+        );
+        int most = Enumerable.Range(0, surface.Size * surface.Size).Max(i => surface.Bgra[i * 4 + 3]);
+        Assert.InRange(most, 1, 240);
+    }
+
+    // The colors keep their full strength inside the text's opacity, where Direct2D draws them and where their layers are
+    // drawn one by one.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APagesTranslucentEmojiHasTheTextsOpacity(bool ownLayers)
+    {
+        var surface = D2DOffscreenHarness.Render(
+            96,
+            context =>
+            {
+                if (ownLayers)
+                    context.DropColorGlyphContextForTest();
+                using var shaped = context.Shape("😀", "Segoe UI Emoji", 40, 0, [new(0, 2, 56)]);
+                context.DrawOutlined(shaped, 4, 60, new Color(0, 0, 0, 64));
+            }
+        );
+        int most = Enumerable.Range(0, surface.Size * surface.Size).Max(i => surface.Bgra[i * 4 + 3]);
+        Assert.InRange(most, 60, 66);
+    }
+
+    [Fact]
+    public void APagesTransparentTextDrawsNothing()
+    {
+        var surface = D2DOffscreenHarness.Render(
+            96,
+            context =>
+            {
+                using var shaped = context.Shape("A😀", "Segoe UI Emoji", 30, 0, [new(0, 1, 30), new(1, 2, 42)]);
+                context.DrawOutlined(shaped, 4, 60, Color.Transparent);
+                context.DrawShadow(shaped, 4, 60, Color.Transparent, 3);
+            }
+        );
+        Assert.All(surface.Bgra, component => Assert.Equal(0, component));
+    }
+
+    // Copies of the letters scattered about would leave steps of 24 to 34 between neighboring pixels.
+    [Fact]
+    public void AWideShadowIsASmoothHaloInItsColor()
+    {
+        var surface = D2DOffscreenHarness.Render(
+            320,
+            context =>
+            {
+                using var shaped = context.Shape("Glow", "Segoe UI", 56, 700 << 16, [new(0, 4, 140) { KeepsShape = true }]);
+                context.DrawShadow(shaped, 90, 180, new Color(0, 255, 255), 20);
+            }
+        );
+        int steepest = 0;
+        for (int y = 1; y < surface.Size; y++)
+        for (int x = 1; x < surface.Size; x++)
+        {
+            int alpha = surface.At(x, y).A;
+            steepest = Math.Max(steepest, Math.Abs(alpha - surface.At(x - 1, y).A));
+            steepest = Math.Max(steepest, Math.Abs(alpha - surface.At(x, y - 1).A));
+        }
+        Assert.InRange(steepest, 1, 10);
+        var middle = surface.At(157, 160);
+        Assert.InRange((int)middle.A, 20, 255);
+        Assert.InRange((int)middle.G, middle.A - 1, middle.A);
+        Assert.InRange((int)middle.B, middle.A - 1, middle.A);
+        Assert.Equal(0, middle.R);
+    }
+
+    // Its picture is painted apart, in pixels of its own; one pixel aside, the edges would differ by up to 255.
+    [Fact]
+    public void ASharpShadowLiesWhereItsTextDoes()
+    {
+        static D2DOffscreenHarness.Surface Draw(Action<Direct2DDrawingContext, ShapedText> draw) =>
+            D2DOffscreenHarness.Render(
+                128,
+                context =>
+                {
+                    using var shaped = context.Shape("Hj", "Segoe UI", 40, 0, [new(0, 2, 60)]);
+                    context.Scale(1.5f, 1.5f);
+                    context.Translate(9, 84);
+                    draw(context, shaped);
+                }
+            );
+        var text = Draw((context, shaped) => context.DrawOutlined(shaped, 0, 0, Color.Black));
+        var shadow = Draw((context, shaped) => context.DrawShadow(shaped, 0, 0, Color.Black, 0));
+
+        Assert.Contains(text.Bgra, component => component == 255);
+        Assert.InRange(text.Bgra.Zip(shadow.Bgra, (a, b) => Math.Abs(a - b)).Max(), 0, 40);
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(3f)]
+    public void AnEmojisShadowIsItsShapeInTheShadowsColor(float deviation)
+    {
+        var surface = D2DOffscreenHarness.Render(
+            96,
+            context =>
+            {
+                using var shaped = context.Shape("😀", "Segoe UI Emoji", 40, 0, [new(0, 2, 56)]);
+                context.DrawShadow(shaped, 4, 60, new Color(85, 85, 85), deviation);
+            }
+        );
+        for (int y = 0; y < surface.Size; y++)
+        for (int x = 0; x < surface.Size; x++)
+        {
+            var pixel = surface.At(x, y);
+            Assert.InRange(pixel.R - pixel.B, -2, 2);
+            Assert.InRange(pixel.R - pixel.G, -2, 2);
+        }
+        var middle = surface.At(32, 46);
+        Assert.InRange((int)middle.A, 250, 255);
+        Assert.InRange((int)middle.R, 82, 87);
+    }
+
+    [Fact]
+    public void AShadowsPictureIsMadeOnceAndGoesWithItsText()
+    {
+        D2DOffscreenHarness.Render(
+            96,
+            context =>
+            {
+                using var shaped = context.Shape("Glow", "Segoe UI", 20, 0, [new(0, 4, 48)]);
+                context.DrawShadow(shaped, 10, 40, Color.White, 3);
+                context.DrawShadow(shaped, 10, 40, Color.White, 3);
+                context.DrawShadow(shaped, 20, 60, Color.White, 3);
+                Assert.Equal((1, 1), (context.TextShadowsMadeForTest, context.TextShadowCountForTest));
+                context.DrawShadow(shaped, 10, 40, Color.White, 4);
+                Assert.Equal((2, 2), (context.TextShadowsMadeForTest, context.TextShadowCountForTest));
+
+                shaped.Dispose();
+                context.BeginFrame();
+                Assert.Equal(0, context.TextShadowCountForTest);
+            }
+        );
     }
 
     [Fact]

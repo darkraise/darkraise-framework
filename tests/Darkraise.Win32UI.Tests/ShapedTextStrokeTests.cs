@@ -59,6 +59,77 @@ public sealed class ShapedTextStrokeTests
         Assert.All(text.RegularBatches, b => Assert.Equal(1, b.GlyphCount));
     }
 
+    // A terminal's cell is filled by its glyph; a web page's letter spacing leaves a gap after it.
+    [Theory]
+    [InlineData(false, 1.5f)]
+    [InlineData(true, 1f)]
+    public void A_glyph_fills_a_wider_advance_unless_it_keeps_its_shape(bool keepsShape, float scale)
+    {
+        GlyphRunData[] runs = [Run(0, emboldened: false, color: false), Run(1, emboldened: false, color: false)];
+        TextCluster[] clusters = [new(0, 1, 15) { KeepsShape = keepsShape }, new(1, 1, 15) { KeepsShape = keepsShape }];
+
+        GlyphPlacement[] placements = GlyphPlacement.Build(runs, clusters, 2);
+
+        Assert.All(placements, placement => Assert.Equal(scale, placement.ScaleX));
+        Assert.Equal([0f, 15f], placements.Select(placement => placement.DestinationX));
+    }
+
+    // A terminal gives no width to a cell it hides; a web page's character can take none and still show, as with a negative
+    // letter spacing.
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void A_character_without_an_advance_is_hidden_unless_it_keeps_its_shape(bool keepsShape, bool hidden)
+    {
+        GlyphRunData[] runs = [Run(0, emboldened: false, color: false), Run(1, emboldened: false, color: false)];
+        TextCluster[] clusters = [new(0, 1, 0) { KeepsShape = keepsShape }, new(1, 1, 10) { KeepsShape = keepsShape }];
+
+        GlyphPlacement[] placements = GlyphPlacement.Build(runs, clusters, 2);
+
+        Assert.Equal([hidden, false], placements.Select(placement => placement.IsHidden));
+        Assert.Equal(2, GlyphDrawBatch.Build(runs, placements).Length);
+    }
+
+    // Light text is drawn twice over its edges, a simulated bold is stroked over its fill, and an emoji font has layers.
+    [Theory]
+    [InlineData(0, 128, false, false, false)]
+    [InlineData(255, 128, false, false, true)]
+    [InlineData(0, 128, true, false, true)]
+    [InlineData(0, 128, false, true, true)]
+    [InlineData(255, 255, true, true, false)]
+    [InlineData(255, 0, true, true, false)]
+    public void A_translucent_text_painted_in_layers_takes_its_opacity_as_a_whole(
+        byte shade,
+        byte alpha,
+        bool color,
+        bool emboldened,
+        bool grouped
+    )
+    {
+        GlyphRunData[] runs = [Run(0, emboldened, color)];
+        using var text = new ShapedText(runs, GlyphPlacement.Build(runs, [new(0, 1, 10)], 1), 8, 2, 10)
+        {
+            ShapeRegular = emboldened ? () => throw new NotSupportedException() : null,
+        };
+
+        Assert.Equal(grouped, text.IsGrouped(new Color(shade, shade, shade, alpha)));
+    }
+
+    // Two letters of 10 on a line of 8 above and 2 below the baseline, with half that line on every side, and a mark set 30
+    // above and 6 before its letter.
+    [Fact]
+    public void A_texts_ink_follows_its_marks_and_leaves_half_a_line_around_it()
+    {
+        GlyphRunData[] runs = [Run(0, emboldened: false, color: false), Run(1, emboldened: false, color: false)];
+        TextCluster[] clusters = [new(0, 1, 10), new(1, 1, 10)];
+        using var plain = new ShapedText(runs, GlyphPlacement.Build(runs, clusters, 2), 8, 2, 20);
+        Assert.Equal((-5f, -13f, 25f, 7f), plain.Ink);
+
+        runs[1].Offsets[0] = new DWRITE_GLYPH_OFFSET { AdvanceOffset = -6, AscenderOffset = 30 };
+        using var marked = new ShapedText(runs, GlyphPlacement.Build(runs, clusters, 2), 8, 2, 20);
+        Assert.Equal((-11f, -43f, 31f, 7f), marked.Ink);
+    }
+
     private static GlyphRunData Run(int at, bool emboldened, bool color) =>
         new()
         {

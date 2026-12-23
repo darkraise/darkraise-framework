@@ -32,16 +32,18 @@ internal static class DirectWriteShaper
                     FontRegistry.CollectionFor(fontFamily),
                     weight,
                     (fontStyle & 2) != 0 ? 2 : 0,
-                    5,
+                    StretchOf(fontStyle),
                     emSize,
                     "en-us",
                     out format
                 )
             );
             Marshal.ThrowExceptionForHR(format.SetWordWrapping(DWRITE_WORD_WRAPPING.NoWrap));
+            SymbolFallback.Use(format, fontStyle);
             Marshal.ThrowExceptionForHR(
                 factory.CreateTextLayout(text, (uint)text.Length, format, 16_777_216, 16_777_216, out layout)
             );
+            EmojiSequences.UseEmojiFont(layout, text);
             DWRITE_LINE_METRICS metrics;
             Marshal.ThrowExceptionForHR(layout.GetLineMetrics((IntPtr)(&metrics), 1, out uint lines));
             if (lines != 1)
@@ -65,7 +67,8 @@ internal static class DirectWriteShaper
             if (weight > 400 && capture.Runs.Exists(run => run.IsStroked))
             {
                 TextCluster[] copy = clusters.ToArray();
-                regular = () => Shape(text, fontFamily, emSize, (400 << 16) | (fontStyle & 2), copy);
+                regular = () =>
+                    Shape(text, fontFamily, emSize, (400 << 16) | (fontStyle & (FontStyleBits.PageText | 0xf02)), copy);
             }
             var result = new ShapedText(
                 capture.Runs.ToArray(),
@@ -85,6 +88,13 @@ internal static class DirectWriteShaper
             ComHelper.Release(ref layout);
             ComHelper.Release(ref format);
         }
+    }
+
+    // Bits 8 to 11 of the fontStyle bitfield: DWRITE_FONT_STRETCH's 1 to 9, 0 for the normal width.
+    internal static int StretchOf(int fontStyle)
+    {
+        int stretch = (fontStyle >> 8) & 0xf;
+        return stretch > 0 ? stretch : (int)DWRITE_FONT_STRETCH.Normal;
     }
 
     private static void Validate(string text, string family, float size, ReadOnlySpan<TextCluster> clusters)
