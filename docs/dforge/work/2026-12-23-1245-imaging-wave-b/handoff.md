@@ -17,7 +17,9 @@ Programme plan: `docs/dforge/plans/2026-12-16-portable-media-stack.md` (waves B 
 - JBIG2: built and committed (`df72c19de`, `a2ea4bfa5`, `f09eac837`); integration run `wf_20725786-69f` in `wt/wb`.
 - HEIC encode: built and committed (`ee165f96d`, `ec0e99ff7`, `ed67a8c66`); integration run `wf_2276127d-b65` in `wt/heic` (branch `feat/imaging-int-heic`).
 - DNG: built and committed (`aaa7b08ab`, `55fb900f0`, `07ba3fd5e`); integration run `wf_db1101d2-919` in `wt/dng` (branch `feat/imaging-int-dng`).
-- `wt/heic` and `wt/dng` hold the TIFF branch and one epic each, cherry-picked. When an integration ends, commit it there as its own commits and cherry-pick only those onto `feat/imaging-wave-b-int`; expect conflicts in the count of AOT checks, the default codec lists, `register.json` and `rows.json`.
+- JPEG 2000: built and committed (`f955ab5a7`, `9e3b5ec68`, `a1fa2225c`); its integration runs in `wt/j2k` (branch `feat/imaging-int-jpeg2000`).
+- `7807076b3` adds the DNG corpus rows in JPEG XL that the first DNG commit left out.
+- `wt/heic`, `wt/dng` and `wt/j2k` hold the TIFF branch and one epic each, cherry-picked. When an integration ends, commit it there as its own commits and cherry-pick only those onto `feat/imaging-wave-b-int`; expect conflicts in the count of AOT checks, the default codec lists, `register.json` and `rows.json`.
 - After the last: whole builds, warnings, NativeAOT check app, focused suites, then "Exit of every wave".
 
 ## Tools
