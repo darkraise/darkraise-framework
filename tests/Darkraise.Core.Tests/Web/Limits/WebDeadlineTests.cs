@@ -40,6 +40,21 @@ public sealed class WebDeadlineTests
         Assert.Equal("2", page.Eval("1 + 1"));
     }
 
+    // The shapes are read outside a pass of the page, by the first call that needs one.
+    [Theory]
+    [InlineData("s.getBBox()")]
+    [InlineData("g.getBoundingClientRect()")]
+    public void Reading_a_drawing_ends_at_the_deadline(string read)
+    {
+        using Scripted.Page page = Scripted.Open(
+            $"<svg id=s width=100 height=100><g id=g transform='{string.Concat(Enumerable.Repeat("rotate(1) ", 60_000))}'><rect width=9 height=9 /></g></svg>",
+            "const s = document.getElementById('s'), g = document.getElementById('g');"
+        );
+        page.View.Update();
+        page.Host.AdvancePerCheck = TimeSpan.FromSeconds(1);
+        Assert.Equal(ScriptErrorKind.Timeout, page.View.Dom!.Engine.Evaluate(read).Error?.Kind);
+    }
+
     [Fact]
     public void A_pattern_that_backtracks_without_end_ends_at_the_deadline()
     {

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Darkraise.Css.Selectors;
 
 namespace Darkraise.Css.Values;
 
@@ -10,7 +11,11 @@ internal readonly record struct CssLengthContext(
     double ChWidth,
     double ViewportWidth,
     double ViewportHeight
-);
+)
+{
+    // Counts the terms of the long values resolved against this; null counts nothing.
+    internal ISelectorMeter? Meter { get; init; }
+}
 
 /// <summary>
 /// A number, percentage or dimension, or a math function (<c>calc()</c>, <c>min()</c>, <c>max()</c>,
@@ -23,7 +28,18 @@ internal abstract class CssNumeric : CssValue
     // Lengths in CSS pixels stay inside what Chrome's layout units hold, so an infinite calc() lays out finitely.
     private const double LargestLength = 33_554_428;
 
-    private protected CssNumeric(CssNumericKind kind) => Kind = kind;
+    // From this many terms on a value counts them when it is resolved, and keeps the last result: most of the boxes that
+    // share a style resolve it alike.
+    private const int LongFrom = 16;
+
+    private Resolved? _last;
+
+    private protected CssNumeric(CssNumericKind kind, bool hasPercent, int size)
+    {
+        Kind = kind;
+        HasPercent = hasPercent;
+        Size = size;
+    }
 
     internal CssNumericKind Kind { get; }
 
@@ -57,7 +73,10 @@ internal abstract class CssNumeric : CssValue
     }
 
     /// <summary>Whether the value holds a percentage, so it needs a basis.</summary>
-    internal abstract bool HasPercent { get; }
+    internal bool HasPercent { get; }
+
+    /// <summary>How many numbers and functions the value holds, itself included.</summary>
+    internal int Size { get; }
 
     /// <summary>
     /// The value in px, deg, s, fr or as a number; a percentage resolves against <paramref name="percentBasis"/>
@@ -66,7 +85,7 @@ internal abstract class CssNumeric : CssValue
     /// </summary>
     internal double Resolve(in CssLengthContext context, double percentBasis)
     {
-        double value = Evaluate(context, percentBasis);
+        double value = Size < LongFrom ? Evaluate(context, percentBasis) : EvaluateLong(context, percentBasis);
         if (double.IsNaN(value))
             return 0;
         if (Kind is CssNumericKind.Length or CssNumericKind.LengthPercentage)
@@ -74,19 +93,31 @@ internal abstract class CssNumeric : CssValue
         return value;
     }
 
+    private double EvaluateLong(in CssLengthContext context, double percentBasis)
+    {
+        double basis = HasPercent ? percentBasis : 0;
+        if (_last is { } last && last.Basis.Equals(basis) && last.Context == context)
+            return last.Value;
+        context.Meter?.Step(Size);
+        double value = Evaluate(context, percentBasis);
+        _last = new Resolved(context, basis, value);
+        return value;
+    }
+
+    private sealed record Resolved(CssLengthContext Context, double Basis, double Value);
+
     private protected abstract double Evaluate(in CssLengthContext context, double percentBasis);
 
     private protected static double EvaluateOf(CssNumeric node, in CssLengthContext context, double percentBasis) =>
         node.Evaluate(context, percentBasis);
 }
 
-internal sealed class CssNumericLiteral(double value, CssUnit unit) : CssNumeric(CssUnits.KindOf(unit))
+internal sealed class CssNumericLiteral(double value, CssUnit unit)
+    : CssNumeric(CssUnits.KindOf(unit), unit == CssUnit.Percent, 1)
 {
     internal double Value { get; } = value;
 
     internal CssUnit Unit { get; } = unit;
-
-    internal override bool HasPercent => Unit == CssUnit.Percent;
 
     private protected override double Evaluate(in CssLengthContext context, double percentBasis) =>
         Unit switch
@@ -115,11 +146,10 @@ internal sealed class CssNumericLiteral(double value, CssUnit unit) : CssNumeric
     }
 }
 
-internal sealed class CssNumericSum(IReadOnlyList<CssNumeric> terms, CssNumericKind kind) : CssNumeric(kind)
+internal sealed class CssNumericSum(IReadOnlyList<CssNumeric> terms, CssNumericKind kind)
+    : CssNumeric(kind, terms.Any(t => t.HasPercent), 1 + terms.Sum(t => t.Size))
 {
     internal IReadOnlyList<CssNumeric> Terms { get; } = terms;
-
-    internal override bool HasPercent => Terms.Any(t => t.HasPercent);
 
     private protected override double Evaluate(in CssLengthContext context, double percentBasis)
     {
@@ -134,13 +164,11 @@ internal sealed class CssNumericSum(IReadOnlyList<CssNumeric> terms, CssNumericK
 
 // A term times a number: every number in a math function folds to a constant, so a product of two non-numbers never
 // parses and division is a product by the reciprocal.
-internal sealed class CssNumericProduct(CssNumeric term, double factor) : CssNumeric(term.Kind)
+internal sealed class CssNumericProduct(CssNumeric term, double factor) : CssNumeric(term.Kind, term.HasPercent, 1 + term.Size)
 {
     internal CssNumeric Term { get; } = term;
 
     internal double Factor { get; } = factor;
-
-    internal override bool HasPercent => Term.HasPercent;
 
     private protected override double Evaluate(in CssLengthContext context, double percentBasis) =>
         EvaluateOf(Term, context, percentBasis) * Factor;
@@ -148,13 +176,12 @@ internal sealed class CssNumericProduct(CssNumeric term, double factor) : CssNum
     public override string ToString() => $"({Term} * {Factor.ToString("R", CultureInfo.InvariantCulture)})";
 }
 
-internal sealed class CssNumericMinMax(bool isMax, IReadOnlyList<CssNumeric> arguments, CssNumericKind kind) : CssNumeric(kind)
+internal sealed class CssNumericMinMax(bool isMax, IReadOnlyList<CssNumeric> arguments, CssNumericKind kind)
+    : CssNumeric(kind, arguments.Any(a => a.HasPercent), 1 + arguments.Sum(a => a.Size))
 {
     internal bool IsMax { get; } = isMax;
 
     internal IReadOnlyList<CssNumeric> Arguments { get; } = arguments;
-
-    internal override bool HasPercent => Arguments.Any(a => a.HasPercent);
 
     private protected override double Evaluate(in CssLengthContext context, double percentBasis)
     {
@@ -174,15 +201,13 @@ internal sealed class CssNumericMinMax(bool isMax, IReadOnlyList<CssNumeric> arg
 }
 
 internal sealed class CssNumericClamp(CssNumeric minimum, CssNumeric value, CssNumeric maximum, CssNumericKind kind)
-    : CssNumeric(kind)
+    : CssNumeric(kind, minimum.HasPercent || value.HasPercent || maximum.HasPercent, 1 + minimum.Size + value.Size + maximum.Size)
 {
     internal CssNumeric Minimum { get; } = minimum;
 
     internal CssNumeric Value { get; } = value;
 
     internal CssNumeric Maximum { get; } = maximum;
-
-    internal override bool HasPercent => Minimum.HasPercent || Value.HasPercent || Maximum.HasPercent;
 
     // max(MIN, min(VAL, MAX)): the minimum wins over a smaller maximum.
     private protected override double Evaluate(in CssLengthContext context, double percentBasis)

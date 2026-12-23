@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
 
 namespace Darkraise.Css.Cascade;
@@ -141,7 +142,14 @@ internal sealed class VarBudget
 
     internal bool IsSpent => _spent >= MaxLength;
 
-    internal void Spend(long length) => _spent += length;
+    // Counts what a caller is about to read or copy: a step for every few characters.
+    internal ISelectorMeter? Meter { get; set; }
+
+    internal void Spend(long length)
+    {
+        _spent += length;
+        Meter?.Step((int)Math.Min(length / 8, int.MaxValue));
+    }
 
     internal void Reset() => _spent = 0;
 }

@@ -8,13 +8,11 @@ internal static class FormStates
     internal static bool CanBeDisabled(HtmlElement element) =>
         element.LocalName is "button" or "input" or "select" or "textarea" or "optgroup" or "option" or "fieldset";
 
-    internal static bool IsDisabled(HtmlElement element) => IsDisabled(element, null);
-
-    internal static bool IsDisabled(HtmlElement element, ISelectorMeter? meter) =>
+    internal static bool IsDisabled(HtmlElement element, SelectorContext? context = null) =>
         element.LocalName switch
         {
             "button" or "input" or "select" or "textarea" or "fieldset" => element.HasAttribute("disabled")
-                || InDisabledFieldset(element, meter),
+                || InDisabledFieldset(element, context),
             "optgroup" => element.HasAttribute("disabled"),
             "option" => element.HasAttribute("disabled")
                 || element.ParentElement is { LocalName: "optgroup" } group && group.HasAttribute("disabled"),
@@ -22,7 +20,7 @@ internal static class FormStates
         };
 
     // A disabled fieldset disables what it holds, except what is inside its first legend child.
-    private static bool InDisabledFieldset(HtmlElement element, ISelectorMeter? meter)
+    private static bool InDisabledFieldset(HtmlElement element, SelectorContext? context)
     {
         HtmlElement child = element;
         for (
@@ -31,15 +29,26 @@ internal static class FormStates
             child = ancestor, ancestor = ancestor.ParentElement
         )
         {
-            meter?.Step(1);
+            context?.Meter?.Step(1);
             if (ancestor.LocalName != "fieldset" || !ancestor.HasAttribute("disabled"))
                 continue;
-            meter?.Step(ancestor.ChildCount);
-            HtmlElement? legend = ancestor.Children.FirstOrDefault(c => c.LocalName == "legend");
-            if (legend is null || child != legend)
+            if (child.LocalName != "legend" || !IsFirstOfType(child, context))
                 return true;
         }
         return false;
+    }
+
+    private static bool IsFirstOfType(HtmlElement element, SelectorContext? context)
+    {
+        if (context?.Siblings is { } siblings)
+            return siblings.IndexOf(element, NthKind.OfType, context) == 1;
+        for (HtmlNode? node = element.PreviousSibling; node is not null; node = node.PreviousSibling)
+        {
+            context?.Meter?.Step(1);
+            if (node is HtmlElement sibling && sibling.LocalName == element.LocalName)
+                return false;
+        }
+        return true;
     }
 
     internal static bool IsChecked(HtmlElement element, SelectorContext context)

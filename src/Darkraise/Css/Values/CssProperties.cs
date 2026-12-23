@@ -302,6 +302,7 @@ internal static class CssProperties
         Shorthand("outline", ["outline-color", "outline-style", "outline-width"], S.Outline);
         L("transform", false, "none", G.Transform);
         L("transform-origin", false, "50% 50%", G.TransformOrigin);
+        L("transform-box", false, "view-box", G.Keywords("view-box fill-box"));
         L("translate", false, "none", G.Translate);
         L("scale", false, "none", G.Scale);
         L("rotate", false, "none", G.Rotate);
@@ -383,6 +384,12 @@ internal static class CssProperties
         L("fill", true, "black", G.Or(G.Keywords("none"), G.Color, reader => CssGrammar.Url(reader)));
         L("stroke", true, "none", G.Or(G.Keywords("none"), G.Color, reader => CssGrammar.Url(reader)));
         L("stroke-width", true, "1px", G.StrokeWidth);
+        // The place and size of svg shapes (SVG 2 §7).
+        foreach (string name in (string[])["x", "y", "cx", "cy"])
+            L(name, false, "0", G.LengthPercentage);
+        L("r", false, "0", G.NonNegativeLengthPercentage);
+        foreach (string name in (string[])["rx", "ry"])
+            L(name, false, "auto", G.Or(G.Keywords("auto"), G.NonNegativeLengthPercentage));
         L(
             "appearance",
             false,
@@ -420,6 +427,9 @@ internal static class CssProperties
             ],
             S.Animation
         );
+
+        // It takes the keywords every property takes, and no value of its own.
+        Shorthand("all", [.. LonghandList.Select(longhand => longhand.Name)], _ => null);
 
         foreach (string name in WebkitAliases)
             A("-webkit-" + name, name);

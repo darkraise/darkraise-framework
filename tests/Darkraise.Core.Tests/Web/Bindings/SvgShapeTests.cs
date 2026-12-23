@@ -48,6 +48,26 @@ public sealed class SvgShapeTests
             <polyline id=c1 points="100,20 150,20" stroke=red stroke-width=10 stroke-linecap=round /><polyline id=c2 points="100,50 150,50" stroke=red stroke-width=10 stroke-linecap=square /><rect id=c3 x=100 y=70 width=20 height=20 rx=10 /></svg>
             """;
 
+    private const string Styled = """
+        <style>body { margin: 0 } svg { display: block }
+        #w { width: 40px } #p { x: 10%; y: 25%; width: 50%; height: 2em; font-size: 10px }
+        #c { cx: 50px; cy: calc(10px + 10%); r: 10% } #e { rx: 30px; ry: auto; cx: 50% } #i { x: initial } #u { all: unset }
+        #t { transform: translate(50%, 10px) } #o { transform: rotate(90deg); transform-origin: 20px 20px } #oa { transform-origin: 20px 20px }
+        #f { transform: rotate(90deg); transform-box: fill-box; transform-origin: center } #fc { transform: scale(2); transform-origin: center }
+        #g { transform: scale(2); transform-box: fill-box; transform-origin: 100% 100% } #fp { transform-box: fill-box; transform: translate(100%, 50%) }
+        #n { transform: none } #m { translate: 10px 20px; rotate: 90deg; scale: 2 } #ns { x: 20px; width: 50%; height: 50% } #nr { width: 50% }
+        #gf { transform: translateX(10px) } #im { height: 7px } #l { x: 40px }</style>
+        <svg id=s1 width=200 height=200 viewBox="0 0 100 100"><rect id=w x=1 y=2 width=3 height=4 /><rect id=p />
+        <circle id=c cx=1 r=1 /><ellipse id=e ry=5 cy=9 /><rect id=i x=10 width=10 height=10 /><rect id=u x=10 width=10 height=10 />
+        <rect id=t width=10 height=10 transform="scale(3)" /><rect id=o x=10 y=10 width=10 height=20 />
+        <rect id=oa x=10 y=10 width=10 height=20 transform="rotate(90)" /><rect id=f x=30 y=10 width=10 height=20 />
+        <rect id=fc x=30 y=10 width=10 height=20 /><g id=g><rect id=g1 x=60 y=60 width=10 height=10 />
+        <rect id=g2 x=70 y=70 width=10 height=10 transform="translate(5 0)" /></g><g id=gf><rect id=fp x=5 y=5 width=10 height=20 /></g>
+        <rect id=n width=10 height=10 transform="scale(3)" /><rect id=m width=10 height=5 /></svg>
+        <svg id=s2 width=200 height=100><svg id=ns width=10 height=10 viewBox="0 0 50 25"><rect id=nr height=5 /></svg>
+        <image id=im width=10 height=10 /><line id=l x1=5 x2=10% y2=5 stroke=red /></svg>
+        """;
+
     [Theory]
     [InlineData(
         Shapes,
@@ -62,6 +82,7 @@ public sealed class SvgShapeTests
             + "un/101,33:un un/20,50:u2 un/37,50:un tr/35,20:t1 tr/21,28:tr tr/90,20:t2 tr/97,20:c1 tr/96,16:t2 tr/96,46:c2 "
             + "tr/94,50:tr tr/101,71:tr tr/110,71:c3"
     )]
+    [InlineData(Styled, "s1/75,85:g1 s1/165,155:g2 s1/125,105:s1 s1/115,25:t s1/22,38:oa s1/5,75:m s1/65,55:fp s1/25,65:p")]
     public void The_pointer_hits_the_fill_and_the_stroke_of_the_topmost_shape(string body, string expected)
     {
         using Scripted.Page page = Scripted.Open(body);
@@ -91,6 +112,15 @@ public sealed class SvgShapeTests
         "n1 180 0 20 10 / 90 0 10 10|s1 0 180 20 20 / 0 90 10 10|m1 100 200 10 10 / 0 0 10 10|u1 100 332 96 10 / 100 32 96 10|"
             + "u2 4.2 334.2 31.6 31.6 / 4.2 34.2 31.6 31.6|t1 20 410 40 20 / 0 0 10 10|t2 80 410 20 20 / 0 0 10 10|"
             + "c1 100 420 50 0 / 100 20 50 0|c3 100 470 20 20 / 100 70 20 20"
+    )]
+    [InlineData(
+        Styled,
+        "w 2 4 80 8 / 1 2 40 4|p 20 50 100 40 / 10 25 50 20|c 80 20 40 40 / 40 10 20 20|e 40 -42 120 120 / 20 -21 60 60|"
+            + "i 0 0 20 20 / 0 0 10 10|u 0 0 0 0 / 0 0 0 0|t 100 20 20 20 / 0 0 10 10|o 20 20 40 20 / 10 10 10 20|"
+            + "oa 20 20 40 20 / 10 10 10 20|f 50 30 40 20 / 30 10 10 20|fc 20 -60 40 80 / 30 10 10 20|g 70 80 100 80 / 60 60 25 20|"
+            + "g1 70 80 40 40 / 60 60 10 10|g2 130 120 40 40 / 70 70 10 10|gf 50 30 20 40 / 15 15 10 20|fp 50 30 20 40 / 5 5 10 20|"
+            + "n 0 0 20 20 / 0 0 10 10|m 0 40 20 40 / 0 0 10 5|ns 0 202.5 5 1 / 0 0 25 5|nr 0 202.5 5 1 / 0 0 25 5|"
+            + "im 0 200 10 7 / 0 0 10 7|l 5 200 15 5 / 5 0 15 5"
     )]
     public void A_shape_has_a_box_without_its_stroke(string body, string expected)
     {

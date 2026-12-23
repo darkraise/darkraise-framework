@@ -23,7 +23,8 @@ is still being decoded, which a host capturing the page waits out. A pass of sty
 takes `WebLimits.LayoutTimeout` (2 s) is ended there, because selectors such as `:has()` can cost the square of the
 document's size, and the page stops updating: what it showed before stays on screen. When that was nothing yet, the page
 shows a part of itself, the elements styled in time and as many of their boxes as are laid out in at most as long
-again. A pass that a script forces ends with its task when that is sooner, and is done again later. What a pass keeps
+again. A pass that a script forces ends with its task when that is sooner, and is done again later; what a script's call
+makes the page work out between passes (a hit test, the shapes of a drawing) is a part of its task. What a pass keeps
 is limited too (`src/Darkraise/Layout/README.md` §Limits): past a limit the rest of the page is reported and left out,
 and the page goes on. A page has at most 1,024 style sheets, or 32 Mi characters of them, at a time: those no link or
 `@import` names any more are given back for others, and the rest are reported and left out. `Unload()` takes the page
@@ -87,7 +88,9 @@ comments, `@import` in `style` elements and every `href`, `xlink:href` and `url(
 `data:` URI are removed and reported; a `data:` URI holding SVG is sanitized the same way, at most four documents
 deep. An inline `svg` is written as an SVG document at its content box's size, each element's computed `fill`,
 `stroke`, `stroke-width`, `opacity` and `color`, and the `display` and `visibility` that hide it, written as
-presentation attributes (so the page's style sheets, `:hover` rules among them, reach the rasterizer), SVG's mixed-case names restored, and `style`, `script`, `foreignObject` and `text` left out (SVG text
+presentation attributes, the geometry properties and transforms its style sets as attributes too (so the page's style
+sheets, `:hover` rules among them, reach the rasterizer; a `use` with `transform-box: fill-box` is reported, its box
+not being known), SVG's mixed-case names restored, and `style`, `script`, `foreignObject` and `text` left out (SVG text
 is reported); it is drawn again when its serialization changes. Its shapes are the pointer's targets, hovered, listened
 to and focused as other elements are (`SvgDrawing`, in the layout module's README).
 

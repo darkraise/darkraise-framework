@@ -25,7 +25,13 @@ internal sealed class CascadedValues
 }
 
 /// <summary>The element-independent inputs of computed values.</summary>
-internal sealed record StyleEnvironment(CssMedia Media, double RootFontSize, double ExRatio, double ChRatio);
+internal sealed record StyleEnvironment(
+    CssMedia Media,
+    double RootFontSize,
+    double ExRatio,
+    double ChRatio,
+    Selectors.ISelectorMeter? Meter
+);
 
 /// <summary>Turns cascaded values into computed values (CSS Cascade 5 §4.4): inheritance, relative units, keywords.</summary>
 internal static class StyleComputer
@@ -68,6 +74,16 @@ internal static class StyleComputer
         ),
     ];
 
+    // What places and sizes an svg's shape where a rule or the style attribute sets it, in place of the shape's attributes.
+    internal static readonly CssProperty[] SvgPlacing =
+    [
+        .. "x y width height cx cy r rx ry transform transform-origin translate rotate scale"
+            .Split(' ')
+            .Select(name => CssProperties.Find(name)!),
+    ];
+
+    private static readonly CssProperty OverflowX = CssProperties.Find("overflow-x")!;
+    private static readonly CssProperty OverflowY = CssProperties.Find("overflow-y")!;
     private static readonly CssProperty Appearance = CssProperties.Find("appearance")!;
 
     // What a checkbox or radio button the user agent draws takes from no rule.
@@ -132,12 +148,16 @@ internal static class StyleComputer
             fontSize * environment.ChRatio,
             environment.Media.ViewportWidth,
             environment.Media.ViewportHeight
-        );
+        )
+        {
+            Meter = environment.Meter,
+        };
 
         values[ColorScheme.Id] = Inherit(specified, ColorScheme, parent) ?? specified[ColorScheme.Id]!;
         bool dark = UsesDark(values[ColorScheme.Id], environment.Media);
         CssColor parentColor = parent?.Color ?? CssColor.Black;
         CssValue colorValue = Inherit(specified, ColorProperty, parent) ?? specified[ColorProperty.Id]!;
+        environment.Meter?.Step((colorValue as CssColorValue)?.Size ?? 0);
         CssColor color = colorValue is CssColorValue c ? c.Resolve(parentColor, dark) : parentColor;
         values[ColorProperty.Id] = new CssAbsoluteColor(color);
 
@@ -151,6 +171,10 @@ internal static class StyleComputer
 
         AdjustControl(values, cascaded.UserAgent?[Appearance.Id].Value, lengths, dark);
         FixBorderWidths(values);
+        (values[OverflowX.Id], values[OverflowY.Id]) = (
+            BesideOverflow(values[OverflowX.Id], values[OverflowY.Id]),
+            BesideOverflow(values[OverflowY.Id], values[OverflowX.Id])
+        );
         bool originallyInline =
             values[Display.Id] is CssKeyword { Name: var original } && original.StartsWith("inline", StringComparison.Ordinal);
         values[Display.Id] = Blockify(values[Display.Id], values[Position.Id], parent, isRoot);
@@ -164,6 +188,10 @@ internal static class StyleComputer
             CssKeyword { Name: "contents" } => parent?.BlockifiesChildren == true,
             _ => false,
         };
+        int declared = 0;
+        for (int i = 0; i < SvgPlacing.Length; i++)
+            if (cascaded.Slots[SvgPlacing[i].Id].IsSet)
+                declared |= 1 << i;
         return new ComputedStyle(
             values,
             custom,
@@ -177,12 +205,23 @@ internal static class StyleComputer
             originallyInline
         )
         {
+            DeclaredPlacing = declared,
             CustomBytes = variables.TableBytes,
             ValueBytes = OwnBytes(values, cascaded, parent, out List<CssValue>? large),
             LargeValues = large ?? [],
             LargeCustomValues = variables.LargeValues,
         };
     }
+
+    // CSS Overflow 3 §3.1: an axis cannot show or merely clip what overflows while the other one can scroll.
+    private static CssValue BesideOverflow(CssValue value, CssValue other) =>
+        (value, other) switch
+        {
+            (_, CssKeyword { Name: "visible" or "clip" }) => value,
+            (CssKeyword { Name: "visible" }, _) => CssKeyword.Of("auto"),
+            (CssKeyword { Name: "clip" }, _) => CssKeyword.Of("hidden"),
+            _ => value,
+        };
 
     // What the values take that neither the parent, nor a sheet's rule, nor a property's initial value holds. The large
     // ones of an attribute, whose declarations other elements may share, are listed instead.
@@ -261,6 +300,8 @@ internal static class StyleComputer
         }
         if (parsed is null)
             return CssKeyword.Of("unset");
+        if (id < parsed.Values.Count && parsed.Values[id].Property.Id == id)
+            return parsed.Values[id].Value;
         foreach (CssPropertyValue value in parsed.Values)
             if (value.Property.Id == id)
                 return value.Value;
@@ -326,7 +367,10 @@ internal static class StyleComputer
                     parentSize * environment.ChRatio,
                     environment.Media.ViewportWidth,
                     environment.Media.ViewportHeight
-                );
+                )
+                {
+                    Meter = environment.Meter,
+                };
                 return (Math.Max(0, numeric.Resolve(context, parentSize)), -1, 1);
             default:
                 return Relative(1);
@@ -487,9 +531,11 @@ internal static class StyleComputer
             case CssNumeric numeric:
                 return Absolutize(numeric, lengths);
             case CssColorValue color:
+                lengths.Meter?.Step(color.Size);
                 return ComputeColor(color, dark);
             case CssValueList list:
             {
+                lengths.Meter?.Step(list.Items.Count);
                 CssValue[]? items = null;
                 for (int i = 0; i < list.Items.Count; i++)
                 {
@@ -505,6 +551,7 @@ internal static class StyleComputer
                 return arguments.SequenceEqual(function.Arguments) ? function : new CssFunctionValue(function.Name, arguments);
             }
             case CssShadow shadow:
+                lengths.Meter?.Step(shadow.Color.Size);
                 return new CssShadow(
                     Absolutize(shadow.OffsetX, lengths),
                     Absolutize(shadow.OffsetY, lengths),
@@ -537,10 +584,12 @@ internal static class StyleComputer
             case { HasPercent: false, Kind: CssNumericKind.Number }:
                 return CssNumeric.Number(numeric.Resolve(lengths, 0));
             case CssNumericSum sum:
+                lengths.Meter?.Step(sum.Terms.Count);
                 return new CssNumericSum([.. sum.Terms.Select(t => Absolutize(t, lengths))], sum.Kind);
             case CssNumericProduct product:
                 return new CssNumericProduct(Absolutize(product.Term, lengths), product.Factor);
             case CssNumericMinMax minMax:
+                lengths.Meter?.Step(minMax.Arguments.Count);
                 return new CssNumericMinMax(minMax.IsMax, [.. minMax.Arguments.Select(a => Absolutize(a, lengths))], minMax.Kind);
             case CssNumericClamp clamp:
                 return new CssNumericClamp(

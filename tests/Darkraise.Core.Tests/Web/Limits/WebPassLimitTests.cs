@@ -69,6 +69,22 @@ public sealed class WebPassLimitTests
         }
     }
 
+    // Nothing of a paint may read the clock on its way: the frame is shown, and it is the last one.
+    [Fact]
+    public void A_frame_that_took_too_long_is_the_last_one()
+    {
+        using Scripted.Page page = Scripted.Open("<p style='height:5000px'>text</p>", limits: OneSecond);
+        page.Host.AdvancePerCheck = TimeSpan.FromSeconds(1.5);
+        Assert.True(page.View.ScrollBy(0, 10));
+        Assert.NotNull(page.View.Update());
+        page.View.ScrollBy(0, 10);
+        Assert.Null(page.View.Update());
+        Assert.Contains(
+            page.View.Report.Items,
+            item => item.Message.EndsWith("limit: the page stopped updating.", StringComparison.Ordinal)
+        );
+    }
+
     [Theory]
     [InlineData("document.body.innerHTML = '<p>text</p>'.repeat(5000)")]
     [InlineData("document.body.style.boxShadow = Array(100000).fill('0 0 1px red').join()")]

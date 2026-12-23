@@ -74,6 +74,8 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     {
         if (_fonts.TryGetValue(style, out FontInfo font))
             return font;
+        if (style.Get(BoxStyles.FontFamily) is CssValueList families)
+            Step(families.Items.Count);
         FontHandle handle = Measurer.ResolveFont(QueryOf(style));
         FontLineMetrics metrics = Measurer.GetMetrics(handle);
         float ascent = MathF.Floor(metrics.Ascent + 0.5f);

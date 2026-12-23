@@ -46,6 +46,10 @@ public sealed class ElementStyleValueTests
     [InlineData("s.flexDirection = 'column'; s.flexWrap = 'wrap'", "flex-flow: column wrap;")]
     [InlineData("s.textDecoration = 'underline'; s.textDecorationColor = 'red'", "text-decoration: underline red;")]
     [InlineData("s.cssText = 'margin: 1px !important; margin-top: 2px'", "margin: 1px !important;")]
+    [InlineData("s.cssText = 'color: red; all: unset'", "all: unset;")]
+    [InlineData("s.all = 'revert'; s.all = '3px'", "all: revert;")]
+    [InlineData("s.all = 'var(--x)'", "all: var(--x);")]
+    [InlineData("s.all = 'unset'; s.all = ''", "")]
     public void A_style_puts_shorthands_together_again(string change, string expected)
     {
         using Scripted.Page page = Scripted.Open("<div id=d></div>", "var s = d.style;");

@@ -203,6 +203,5 @@ internal static class GradientResolver
         return (float)(position.Resolve(style.Lengths, length) / length);
     }
 
-    private static DisplayColor Color(CssColorValue color, ComputedStyle style) =>
-        DisplayColor.Of(color.Resolve(style.Color, style.UsesDarkScheme));
+    private static DisplayColor Color(CssColorValue color, ComputedStyle style) => DisplayColor.Of(style.ResolveColor(color));
 }

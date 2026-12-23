@@ -7,17 +7,19 @@ namespace Darkraise.Layout.Painting;
 
 /// <summary>
 /// The shapes of an inline svg as laid out in its content box: which one the pointer hits, by its fill and its stroke, and
-/// the box of each. The <c>transform</c> attribute places them, as in the picture the host draws. Text, <c>use</c> and what
-/// is only drawn by reference have no shape, and a svg whose outlines take more points than its page may hold has none at
-/// all: it is hit as a whole.
+/// the box of each. Attributes and the page's styles place them (<see cref="SvgGeometry"/>), as in the picture the host
+/// draws. Text, <c>use</c> and what is only drawn by reference have no shape, and a svg whose outlines take more points than
+/// its page may hold has none at all: it is hit as a whole.
 /// </summary>
 internal sealed class SvgDrawing
 {
     // What the outlines of a page's drawings may take together: 8 MB, and some milliseconds for a hit test of them all.
     internal const int MaxPoints = 1_000_000;
 
-    // What a shape costs besides its outline, in points.
+    // What a shape costs besides its outline, in points, and how many characters of an attribute or a transform cost one.
     private const int ShapeCost = 24;
+    private const int TextPerPoint = 16;
+    private const int TransformPerPoint = 4;
 
     private static readonly CssProperty Fill = CssProperties.Find("fill")!;
     private static readonly CssProperty Stroke = CssProperties.Find("stroke")!;
@@ -28,6 +30,7 @@ internal sealed class SvgDrawing
     private readonly SvgOutline _outline;
     private readonly List<Shape> _shapes = [];
     private readonly Dictionary<HtmlElement, Shape> _byElement = new(ReferenceEqualityComparer.Instance);
+    private readonly int _maxPoints;
     private int _cost;
 
     /// <summary>Reads the shapes of <paramref name="root"/>, its content box a width by a height, within a number of points.</summary>
@@ -35,7 +38,8 @@ internal sealed class SvgDrawing
     {
         _styles = styles;
         _outline = new SvgOutline(maxPoints);
-        Read(root, width, height, maxPoints);
+        _maxPoints = maxPoints;
+        Read(root, width, height);
         if (_outline.IsFull || Cost > maxPoints)
         {
             _shapes.Clear();
@@ -43,8 +47,24 @@ internal sealed class SvgDrawing
         }
         // A group's box is what its shapes take in its own units. Every shape stands after the group it is in.
         for (int i = _shapes.Count - 1; i > 0; i--)
-            if (_shapes[i] is { Box: { } box, Parent: { } parent } shape)
+        {
+            Shape shape = _shapes[i];
+            if (shape.IsAboutOwnBox)
+                shape.Own = SvgGeometry.Transform(
+                    shape.Style!,
+                    shape.Attribute,
+                    shape.View,
+                    shape.Box is { } own ? BoxUnder(own, shape.Place) : null
+                );
+            if (shape is { Box: { } box, Parent: { } parent })
                 parent.Box = Union(parent.Box, BoxUnder(box, shape.ToParent));
+        }
+        foreach (Shape shape in _shapes)
+        {
+            if (shape.Parent is { } parent)
+                shape.ToRoot = shape.ToParent * parent.ToRoot;
+            shape.FromRoot = Inverse(shape.ToRoot);
+        }
     }
 
     /// <summary>The points it took of those the page may hold.</summary>
@@ -56,6 +76,7 @@ internal sealed class SvgDrawing
     /// </summary>
     internal HtmlElement? HitTest(float x, float y, Func<HtmlElement, bool>? passes)
     {
+        _styles.Meter?.Step(1 + _shapes.Count);
         for (int i = _shapes.Count - 1; i >= 0; i--)
         {
             Shape shape = _shapes[i];
@@ -75,6 +96,16 @@ internal sealed class SvgDrawing
 
     /// <summary>The box of an element's shapes in its own units, as <c>getBBox()</c> gives it; null without one.</summary>
     internal LayoutRect? OwnBoxOf(HtmlElement element) => _byElement.GetValueOrDefault(element)?.Box;
+
+    /// <summary>The matrix that moves an element among its siblings; null for one with no shape.</summary>
+    internal Matrix3x2? TransformOf(HtmlElement element) => _byElement.GetValueOrDefault(element)?.Own;
+
+    /// <summary>The size percentages of an element's transform are of; null for one with no shape.</summary>
+    internal Vector2? ReferenceOf(HtmlElement element) =>
+        _byElement.GetValueOrDefault(element) is not { } shape ? null
+        : !shape.IsAboutOwnBox ? shape.View
+        : shape.Box is { } box ? new Vector2(box.Width, box.Height)
+        : Vector2.Zero;
 
     private bool IsHit(Shape shape, Vector2 at)
     {
@@ -103,40 +134,49 @@ internal sealed class SvgDrawing
         string? FillRule = null
     );
 
-    private void Read(HtmlElement root, float width, float height, int maxPoints)
+    private void Read(HtmlElement root, float width, float height)
     {
-        if (
-            SvgReader.View(Attribute(root, "viewBox"), Attribute(root, "preserveAspectRatio"), width, height)
-            is not var (matrix, view)
-        )
+        if (SvgReader.View(Text(root, "viewBox"), Text(root, "preserveAspectRatio"), width, height) is not var (matrix, view))
             return;
-        var whole = new Shape(root, null, matrix, matrix);
+        var whole = new Shape(root, null) { ToRoot = matrix, View = view };
         Add(whole);
         // The next node of each element that is open, the innermost last.
         var open = new Stack<(HtmlNode? Next, Scope Scope)>();
         open.Push((root.FirstChild, Inherit(root, new Scope(whole, null, view))));
-        while (open.TryPop(out (HtmlNode? Next, Scope Scope) at) && !_outline.IsFull && Cost <= maxPoints)
+        while (open.TryPop(out (HtmlNode? Next, Scope Scope) at) && !_outline.IsFull && Cost <= _maxPoints)
         {
             if (at.Next is not { } node)
                 continue;
             open.Push((node.NextSibling, at.Scope));
             if (node is not HtmlElement element)
                 continue;
-            _cost++;
+            Charge(1);
             if (ReadElement(element, Inherit(element, at.Scope)) is { } inner && open.Count < LayoutLimits.MaxTreeDepth)
                 open.Push((element.FirstChild, inner));
         }
     }
 
-    private static Scope Inherit(HtmlElement element, Scope scope) =>
+    private Scope Inherit(HtmlElement element, Scope scope) =>
         scope with
         {
-            Cap = Attribute(element, "stroke-linecap") ?? scope.Cap,
-            Join = Attribute(element, "stroke-linejoin") ?? scope.Join,
-            FillRule = Attribute(element, "fill-rule") ?? scope.FillRule,
+            Cap = Text(element, "stroke-linecap") ?? scope.Cap,
+            Join = Text(element, "stroke-linejoin") ?? scope.Join,
+            FillRule = Text(element, "fill-rule") ?? scope.FillRule,
         };
 
-    private static string? Attribute(HtmlElement element, string name) => element.GetAttributeValue(name)?.Trim();
+    // An attribute about to be read, which costs its length; null past what the drawing may cost.
+    private string? Text(HtmlElement element, string name, int perPoint = TextPerPoint)
+    {
+        string? text = element.GetAttributeValue(name);
+        Charge((text?.Length ?? 0) / perPoint);
+        return Cost > _maxPoints ? null : text?.Trim();
+    }
+
+    private void Charge(int points)
+    {
+        _cost += points;
+        _styles.Meter?.Step(points);
+    }
 
     // Adds an element's shape; what its children are in when it is drawn as a group of them.
     private Scope? ReadElement(HtmlElement element, Scope scope)
@@ -162,10 +202,21 @@ internal sealed class SvgDrawing
             || style.Keyword(Display) == "none"
         )
             return null;
-        Matrix3x2 own = SvgReader.Transform(element.GetAttributeValue("transform"));
+        Matrix3x2 attribute = SvgReader.Transform(Text(element, "transform", TransformPerPoint));
+        bool moves = SvgGeometry.Moves(style);
+        var shape = new Shape(element, scope.Group)
+        {
+            Clip = scope.Clip,
+            Style = style,
+            View = scope.View,
+            Attribute = attribute,
+            // Its own box is known once what it holds is read; the size it is drawn at does not depend on it.
+            Own = moves ? SvgGeometry.Transform(style, attribute, scope.View, null) : attribute,
+            IsAboutOwnBox = moves && SvgGeometry.IsAboutOwnBox(style),
+        };
         if (name == "svg")
-            return Nested(element, style, own, scope);
-        var shape = new Shape(element, scope.Group, own, own * scope.Group.ToRoot) { Clip = scope.Clip };
+            return Nested(shape, style, scope);
+        shape.ToRoot = shape.Own * scope.Group.ToRoot;
         Add(shape);
         if (name is "g" or "a" or "switch")
             return scope with { Group = shape };
@@ -181,66 +232,66 @@ internal sealed class SvgDrawing
     }
 
     // A nested svg shows its content through a view of its own.
-    private Scope? Nested(HtmlElement element, ComputedStyle style, Matrix3x2 own, Scope scope)
+    private Scope? Nested(Shape shape, ComputedStyle style, Scope scope)
     {
-        float x = Length(element, "x", scope.View.X, style) ?? 0;
-        float y = Length(element, "y", scope.View.Y, style) ?? 0;
-        float width = Length(element, "width", scope.View.X, style) ?? scope.View.X;
-        float height = Length(element, "height", scope.View.Y, style) ?? scope.View.Y;
+        HtmlElement element = shape.Element;
+        float x = Length(element, "x", scope.View, style) ?? 0;
+        float y = Length(element, "y", scope.View, style) ?? 0;
+        float width = Length(element, "width", scope.View, style) ?? scope.View.X;
+        float height = Length(element, "height", scope.View, style) ?? scope.View.Y;
         if (
             width <= 0
             || height <= 0
-            || SvgReader.View(Attribute(element, "viewBox"), Attribute(element, "preserveAspectRatio"), width, height)
+            || SvgReader.View(Text(element, "viewBox"), Text(element, "preserveAspectRatio"), width, height)
                 is not var (matrix, view)
         )
             return null;
-        Matrix3x2 toParent = matrix * Matrix3x2.CreateTranslation(x, y) * own;
-        var shape = new Shape(element, scope.Group, toParent, toParent * scope.Group.ToRoot);
+        shape.Place = matrix * Matrix3x2.CreateTranslation(x, y);
+        if (Inverse(shape.Place) is not { } toView)
+            return null;
+        shape.ToRoot = shape.ToParent * scope.Group.ToRoot;
         Add(shape);
-        var port = new LayoutRect(x, y, width, height);
-        return scope with { Group = shape, View = view, Clip = new Clip(port, Inverse(own * scope.Group.ToRoot), scope.Clip) };
+        LayoutRect port = BoxUnder(new LayoutRect(x, y, width, height), toView);
+        return scope with { Group = shape, View = view, Clip = new Clip(port, shape, scope.Clip) };
     }
 
     private void Add(Shape shape)
     {
-        _cost += ShapeCost;
+        Charge(ShapeCost);
         _shapes.Add(shape);
         _byElement[shape.Element] = shape;
     }
 
     private void Draw(HtmlElement element, ComputedStyle style, Vector2 view)
     {
-        float X(string name) => Length(element, name, view.X, style) ?? 0;
-        float Y(string name) => Length(element, name, view.Y, style) ?? 0;
+        float At(string name) => Length(element, name, view, style) ?? 0;
         switch (element.LocalName)
         {
             case "path":
-                string? data = element.GetAttributeValue("d");
-                _cost += (data?.Length ?? 0) / 16;
-                _outline.Path(data);
+                _outline.Path(Text(element, "d"));
                 break;
             case "polyline" or "polygon":
-                _outline.Poly(element.GetAttributeValue("points"), closed: element.LocalName == "polygon");
+                _outline.Poly(Text(element, "points"), closed: element.LocalName == "polygon");
                 break;
             case "line":
-                _outline.MoveTo(new Vector2(X("x1"), Y("y1")));
-                _outline.LineTo(new Vector2(X("x2"), Y("y2")));
+                _outline.MoveTo(new Vector2(At("x1"), At("y1")));
+                _outline.LineTo(new Vector2(At("x2"), At("y2")));
                 break;
             case "circle":
-                float r = Length(element, "r", view.Length() / MathF.Sqrt(2), style) ?? 0;
+                float r = At("r");
                 if (r > 0)
-                    _outline.Ellipse(new Vector2(X("cx"), Y("cy")), new Vector2(r));
+                    _outline.Ellipse(new Vector2(At("cx"), At("cy")), new Vector2(r));
                 break;
             case "ellipse":
                 (float? across, float? down) = Radii(element, style, view);
                 if (across > 0 && down > 0)
-                    _outline.Ellipse(new Vector2(X("cx"), Y("cy")), new Vector2(across.Value, down.Value));
+                    _outline.Ellipse(new Vector2(At("cx"), At("cy")), new Vector2(across.Value, down.Value));
                 break;
             case "rect" or "image":
-                var size = new Vector2(X("width"), Y("height"));
+                var size = new Vector2(At("width"), At("height"));
                 if (size.X <= 0 || size.Y <= 0)
                     break;
-                var from = new Vector2(X("x"), Y("y"));
+                var from = new Vector2(At("x"), At("y"));
                 (float? rx, float? ry) = element.LocalName == "rect" ? Radii(element, style, view) : default;
                 _outline.RoundedRect(from, from + size, Vector2.Min(new Vector2(rx ?? 0, ry ?? 0), size / 2));
                 break;
@@ -248,15 +299,18 @@ internal sealed class SvgDrawing
     }
 
     // One radius that is not given is the other one.
-    private static (float? X, float? Y) Radii(HtmlElement element, ComputedStyle style, Vector2 view)
+    private (float? X, float? Y) Radii(HtmlElement element, ComputedStyle style, Vector2 view)
     {
-        float? x = Length(element, "rx", view.X, style);
-        float? y = Length(element, "ry", view.Y, style);
+        float? x = Length(element, "rx", view, style);
+        float? y = Length(element, "ry", view, style);
         return (x ?? y, y ?? x);
     }
 
-    private static float? Length(HtmlElement element, string name, float basis, ComputedStyle style) =>
-        SvgReader.Length(element.GetAttributeValue(name), basis, style.FontSize);
+    private float? Length(HtmlElement element, string name, Vector2 view, ComputedStyle style) =>
+        CssProperties.Find(name) is { } property
+        && SvgGeometry.TryLength(style, element.LocalName, property, view, out float? length)
+            ? length
+            : SvgReader.Length(Text(element, name), SvgGeometry.Basis(name, view), style.FontSize);
 
     // SVG 2 §15.6: what of a shape takes the pointer.
     private static void SetPointer(Shape shape, ComputedStyle style, Scope scope)
@@ -322,29 +376,43 @@ internal sealed class SvgDrawing
 
     private static LayoutRect Union(LayoutRect? box, LayoutRect other) => box is { } some ? some.Union(other) : other;
 
-    // The view of a nested svg, which hides what lies outside it.
-    private sealed record Clip(LayoutRect Port, Matrix3x2? FromRoot, Clip? Outer)
+    // The view of a nested svg, in the units of what it shows, which hides what lies outside it.
+    private sealed record Clip(LayoutRect Port, Shape Svg, Clip? Outer)
     {
         internal bool Contains(Vector2 at)
         {
-            if (FromRoot is not { } inverse)
+            if (Svg.FromRoot is not { } inverse)
                 return false;
             Vector2 p = Vector2.Transform(at, inverse);
             return p.X >= Port.X && p.X < Port.Right && p.Y >= Port.Y && p.Y < Port.Bottom;
         }
     }
 
-    private sealed class Shape(HtmlElement element, Shape? parent, Matrix3x2 toParent, Matrix3x2 toRoot)
+    private sealed class Shape(HtmlElement element, Shape? parent)
     {
         internal HtmlElement Element { get; } = element;
 
         internal Shape? Parent { get; } = parent;
 
-        internal Matrix3x2 ToParent { get; } = toParent;
+        internal ComputedStyle? Style { get; init; }
 
-        internal Matrix3x2 ToRoot { get; } = toRoot;
+        // The view it is in, and what its transform attribute says.
+        internal Vector2 View { get; init; }
 
-        internal Matrix3x2? FromRoot { get; } = Inverse(toRoot);
+        internal Matrix3x2 Attribute { get; init; } = Matrix3x2.Identity;
+
+        internal bool IsAboutOwnBox { get; init; }
+
+        // What moves it, and for a nested svg how its view shows its content.
+        internal Matrix3x2 Own { get; set; } = Matrix3x2.Identity;
+
+        internal Matrix3x2 Place { get; set; } = Matrix3x2.Identity;
+
+        internal Matrix3x2 ToParent => Place * Own;
+
+        internal Matrix3x2 ToRoot { get; set; }
+
+        internal Matrix3x2? FromRoot { get; set; }
 
         internal Clip? Clip { get; init; }
 

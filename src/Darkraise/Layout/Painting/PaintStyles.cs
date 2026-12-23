@@ -76,8 +76,7 @@ internal static class PaintStyles
     internal static bool HasBackground(this ComputedStyle style) =>
         !style.Color(BackgroundColor).IsTransparent || style.Layers(BackgroundImage).Any(image => image is not CssKeyword);
 
-    internal static bool ClipsBackgroundToText(this ComputedStyle style) =>
-        style.Get(BackgroundClip) is var clip && (IsTextClip(clip) || (clip is CssValueList list && list.Items.Any(IsTextClip)));
+    internal static bool ClipsBackgroundToText(this ComputedStyle style) => style.Layers(BackgroundClip).Any(IsTextClip);
 
     internal static bool IsTextClip(CssValue clip) => clip is CssKeyword { Name: "text" };
 
@@ -85,8 +84,13 @@ internal static class PaintStyles
         DisplayColor.Of(style.ResolveColor(style.Get(property)));
 
     // The values of a comma-separated list property, one per layer.
-    internal static IReadOnlyList<CssValue> Layers(this ComputedStyle style, CssProperty property) =>
-        style.Get(property) is CssValueList { Separator: CssSeparator.Comma } list ? list.Items : [style.Get(property)];
+    internal static IReadOnlyList<CssValue> Layers(this ComputedStyle style, CssProperty property)
+    {
+        if (style.Get(property) is not CssValueList { Separator: CssSeparator.Comma } list)
+            return [style.Get(property)];
+        style.Step(list.Items.Count);
+        return list.Items;
+    }
 
     internal static BorderLineStyle LineStyle(string keyword) =>
         keyword switch
@@ -141,6 +145,7 @@ internal static class PaintStyles
     {
         if (style.Get(TextShadow) is not CssValueList list)
             return [];
+        style.Step(list.Items.Count);
         var shadows = new TextShadow[list.Items.Count];
         for (int i = 0; i < shadows.Length; i++)
         {
@@ -149,7 +154,7 @@ internal static class PaintStyles
                 (float)shadow.OffsetX.Resolve(style.Lengths, 0),
                 (float)shadow.OffsetY.Resolve(style.Lengths, 0),
                 (float)shadow.Blur.Resolve(style.Lengths, 0),
-                DisplayColor.Of(shadow.Color.Resolve(style.Color, style.UsesDarkScheme))
+                DisplayColor.Of(style.ResolveColor(shadow.Color))
             );
         }
         return shadows;
@@ -164,32 +169,53 @@ internal static class PaintStyles
     // (CSS Transforms 2 §6): translate, rotate, scale, then the transform list, each later one applied first.
     internal static Matrix3x2 TransformOf(this ComputedStyle style, float x, float y, float width, float height)
     {
-        float ox = x;
-        float oy = y;
-        if (style.Get(TransformOrigin) is CssValueList { Items: [CssNumeric originX, CssNumeric originY, ..] })
-        {
-            ox += (float)originX.Resolve(style.Lengths, width);
-            oy += (float)originY.Resolve(style.Lengths, height);
-        }
-        Matrix3x2 m = Matrix3x2.CreateTranslation(-ox, -oy) * style.TransformList(width, height);
+        Vector2 origin = new Vector2(x, y) + style.OriginIn(width, height);
+        return style.TransformAbout(origin, style.TransformList(width, height), width, height);
+    }
+
+    // The transform origin from the corner of a box of a size.
+    internal static Vector2 OriginIn(this ComputedStyle style, float width, float height) =>
+        style.Get(TransformOrigin) is CssValueList { Items: [CssNumeric x, CssNumeric y, ..] }
+            ? new Vector2((float)x.Resolve(style.Lengths, width), (float)y.Resolve(style.Lengths, height))
+            : Vector2.Zero;
+
+    // A transform list's matrix with the style's translate, rotate and scale, about a point.
+    internal static Matrix3x2 TransformAbout(this ComputedStyle style, Vector2 origin, Matrix3x2 list, float width, float height)
+    {
+        Matrix3x2 m = Matrix3x2.CreateTranslation(-origin) * list;
         if (style.Get(Scale) is CssValueList { Items: [CssNumeric sx, CssNumeric sy, ..] })
             m *= Matrix3x2.CreateScale(Factor(sx, style), Factor(sy, style));
         if (style.Get(Rotate) is CssNumeric angle)
             m *= Matrix3x2.CreateRotation(Radians(angle, style));
         if (style.Get(Translate) is CssValueList { Items: [CssNumeric tx, CssNumeric ty, ..] })
             m *= Matrix3x2.CreateTranslation((float)tx.Resolve(style.Lengths, width), (float)ty.Resolve(style.Lengths, height));
-        return m * Matrix3x2.CreateTranslation(ox, oy);
+        return m * Matrix3x2.CreateTranslation(origin);
     }
 
     // The transform property's own matrix, about the box's corner, for a border box of that size.
     internal static Matrix3x2 TransformList(this ComputedStyle style, float width, float height)
     {
+        if (style.Get(Transform) is not CssValueList functions)
+            return Matrix3x2.Identity;
+        if (style.TransformMatrix is { } kept && (kept.AnySize || kept.Width == width && kept.Height == height))
+            return kept.Matrix;
         Matrix3x2 m = Matrix3x2.Identity;
-        if (style.Get(Transform) is CssValueList functions)
-            for (int i = functions.Items.Count - 1; i >= 0; i--)
-                m *= Function((CssFunctionValue)functions.Items[i], style, width, height);
+        bool anySize = true;
+        for (int i = functions.Items.Count - 1; i >= 0; i--)
+        {
+            if (i % FunctionsPerStep == 0)
+                style.Step(Math.Min(functions.Items.Count, FunctionsPerStep));
+            var function = (CssFunctionValue)functions.Items[i];
+            foreach (CssValue argument in function.Arguments)
+                anySize &= argument is not CssNumeric { HasPercent: true };
+            m *= Function(function, style, width, height);
+        }
+        style.TransformMatrix = (width, height, anySize, m);
         return m;
     }
+
+    // A long list tells the meter of so many of its functions at a time.
+    private const int FunctionsPerStep = 1024;
 
     private static Matrix3x2 Function(CssFunctionValue function, ComputedStyle style, float width, float height)
     {

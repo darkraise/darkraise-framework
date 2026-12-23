@@ -1,5 +1,6 @@
 using Darkraise.Css;
 using Darkraise.Css.Cascade;
+using Darkraise.Css.Selectors;
 using Darkraise.Css.Values;
 using Darkraise.Text.Html.Core;
 
@@ -44,6 +45,95 @@ public sealed class CssCascadeEngineTests
         engine.Rules.CollectCandidates(document.GetElementById("x")!, candidates);
         Assert.Equal(3, candidates.Count(r => r.Origin == CssOrigin.Author));
         Assert.Equal("3px", Value(engine, document, "x", "margin-right"));
+    }
+
+    // As Chrome 150 computes them.
+    [Theory]
+    [InlineData("all: unset", "inline|0px|none|none|right|rgb(9, 9, 9)|1px|help")]
+    [InlineData("all: initial", "inline|0px|none|none|start|rgb(0, 0, 0)|1px|auto")]
+    [InlineData("all: inherit", "block|5px|solid|none|right|rgb(9, 9, 9)|1px|help")]
+    [InlineData("all: revert", "inline-block|1px|outset|auto|center|rgb(0, 0, 0)|1px|default")]
+    [InlineData("all: var(--unset); color: red", "inline|0px|none|none|right|rgb(255, 0, 0)|1px|help")]
+    [InlineData("color: red; all: unset", "inline|0px|none|none|right|rgb(9, 9, 9)|1px|help")]
+    [InlineData("all: 3px", "inline-block|7px|outset|auto|center|rgb(0, 128, 0)|1px|default")]
+    public void All_sets_every_property_but_the_custom_ones(string declarations, string expected)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>div { color: rgb(9, 9, 9); padding: 5px; border: 2px solid; text-align: right; cursor: help; --unset: unset; --kept: 1px }"
+                + $"button {{ padding: 7px; color: green }}</style><div><button id=x style='{declarations}'>"
+        );
+        string[] names = ["display", "padding-top", "border-top-style", "appearance", "text-align", "color", "--kept", "cursor"];
+        Assert.Equal(expected, string.Join('|', names.Select(name => Value(engine, document, "x", name).Trim())));
+    }
+
+    [Theory]
+    [InlineData("overflow-x: auto", "auto auto")]
+    [InlineData("overflow-y: hidden", "auto hidden")]
+    [InlineData("overflow-x: clip; overflow-y: scroll", "hidden scroll")]
+    [InlineData("overflow-x: hidden; overflow-y: clip", "hidden hidden")]
+    [InlineData("overflow-x: clip", "clip visible")]
+    [InlineData("overflow: clip", "clip clip")]
+    public void An_axis_beside_one_that_scrolls_can_scroll(string declarations, string expected)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load($"<div id=x style='{declarations}'></div>");
+        Assert.Equal(expected, Value(engine, document, "x", "overflow-x") + " " + Value(engine, document, "x", "overflow-y"));
+    }
+
+    private sealed class Counter : ISelectorMeter
+    {
+        public long Steps { get; private set; }
+
+        public void Step(int count) => Steps += count;
+
+        public void Allocate(long bytes) { }
+    }
+
+    // The rules of ::before are found by the element's id, class or type, and what they answer is kept with its style.
+    [Fact]
+    public void Rules_of_pseudo_elements_cost_the_elements_they_may_match()
+    {
+        string rules = string.Concat(Enumerable.Range(0, 2000).Select(i => $".i{i}::before {{ content: '{i}' }}"));
+        (HtmlDocument document, StyleEngine engine) = Load(
+            $"<style>{rules} #x.i3::before {{ content: 'x' }} b::after {{ content: 'b' }}</style><i id=x class='i3 i4'></i><b id=y></b>"
+        );
+        var counter = new Counter();
+        engine.Meter = counter;
+        (HtmlElement x, HtmlElement y) = (document.GetElementById("x")!, document.GetElementById("y")!);
+        Assert.Equal("\"x\"", engine.GetComputedStyle(x, "::before").GetPropertyValue("content"));
+        long before = counter.Steps;
+        foreach (int _ in Enumerable.Range(0, 100))
+            Assert.Equal(
+                (true, false, false, true),
+                (
+                    engine.MayGenerateContent(x, CssPseudoElement.Before),
+                    engine.MayGenerateContent(x, CssPseudoElement.After),
+                    engine.MayGenerateContent(y, CssPseudoElement.Before),
+                    engine.MayGenerateContent(y, CssPseudoElement.After)
+                )
+            );
+        Assert.InRange(counter.Steps - before, 1, 100);
+        x.SetAttribute("class", "");
+        Assert.False(engine.MayGenerateContent(x, CssPseudoElement.Before));
+    }
+
+    // A control of a large disabled fieldset is disabled without a look at the fieldset's other children.
+    [Fact]
+    public void A_disabled_fieldset_is_not_searched_for_each_of_its_fields()
+    {
+        const int Fields = 2000;
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>:disabled { color: rgb(1, 2, 3) }</style><fieldset disabled><p></p><legend><input id=a></legend><legend><input id=b></legend>"
+                + string.Concat(Enumerable.Repeat("<input>", Fields))
+                + "<input id=c></fieldset>"
+        );
+        var counter = new Counter();
+        engine.Meter = counter;
+        Assert.Equal("rgb(0, 0, 0)", Value(engine, document, "a", "color"));
+        Assert.Equal("rgb(1, 2, 3)", Value(engine, document, "b", "color"));
+        Assert.Equal("rgb(1, 2, 3)", Value(engine, document, "c", "color"));
+        foreach (HtmlElement element in document.DescendantElements())
+            engine.GetComputedStyle(element);
+        Assert.InRange(counter.Steps, Fields, Fields * 400);
     }
 
     // What Chrome 150 computes for a control whatever the page's rules say, unless they take its appearance away.

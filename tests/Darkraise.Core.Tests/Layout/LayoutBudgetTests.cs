@@ -32,7 +32,10 @@ public sealed class LayoutBudgetTests
     private static DocumentLayout Lay(string html, Meter? meter = null, int part = 1)
     {
         HtmlDocument document = HtmlDocument.Parse(html);
-        using var styles = new StyleEngine(document, new CssMedia { ViewportWidth = 400, ViewportHeight = 300 });
+        using var styles = new StyleEngine(document, new CssMedia { ViewportWidth = 400, ViewportHeight = 300 })
+        {
+            Meter = meter,
+        };
         return DocumentLayout.Run(
             document,
             styles,
@@ -118,6 +121,49 @@ public sealed class LayoutBudgetTests
         }
         Assert.Equal(1, Assert.Single(layout.Issues).Count);
         Assert.Equal(LayoutIssueKind.DisplaySize, layout.Issues[0].Kind);
+    }
+
+    // What is worked out for each box counts, however long one value makes it, and boxes that share a style work it out once.
+    [Theory]
+    [InlineData("transform:", "rotate(1deg)", " ", ";background:red")]
+    [InlineData("width:min(", "1px", ",", ")")]
+    [InlineData("margin-left:min(100%,", "1px", ",", ")")]
+    [InlineData("font-family:", "a", ",", "")]
+    [InlineData("text-shadow:", "0 0 red", ",", "")]
+    [InlineData("background-image:", "none", ",", "")]
+    [InlineData("content:", "''", " ", "")]
+    public void A_long_value_is_counted(string start, string part, string separator, string end)
+    {
+        string Page(int parts, int boxes) =>
+            $"<style>p::before {{ content: 'a' }} p, p::before {{ {start}{string.Join(separator, Enumerable.Repeat(part, parts))}{end} }}</style>"
+            + Repeat("<p>a</p>", boxes);
+        long steps = StepsOf(Page(4000, 1)) - StepsOf(Page(2, 1));
+        Assert.True(steps > 3900, $"{steps} steps");
+        if (start[0] is 't' or 'w' or 'm' && !start.StartsWith("text", StringComparison.Ordinal))
+            Assert.InRange(StepsOf(Page(4000, 100)) - StepsOf(Page(2, 100)), steps, steps * 2);
+    }
+
+    [Theory]
+    [InlineData("<g transform='", "rotate(1) ", "'/>")]
+    [InlineData("<rect width='", "          ", "9'/>")]
+    [InlineData("<g stroke-linecap='", "          ", "'/>")]
+    [InlineData("<path d='", "M0 0 L1 1 ", "'/>")]
+    public void The_text_of_a_drawing_is_counted_when_its_shapes_are_read(string start, string part, string end)
+    {
+        long Steps(int parts)
+        {
+            var meter = new Meter();
+            HtmlDocument document = HtmlDocument.Parse($"<svg id=s>{Repeat(start + Repeat(part, parts) + end, 5)}</svg>");
+            using var styles = new StyleEngine(document);
+            HtmlElement svg = document.GetElementById("s")!;
+            styles.GetComputedStyle(svg);
+            styles.Meter = meter;
+            _ = new SvgDrawing(svg, styles, 100, 100, SvgDrawing.MaxPoints);
+            return meter.Steps;
+        }
+        Assert.InRange(Steps(1000), 3000, 100_000);
+        // Past what a page's drawings may take together it has no shapes, and the rest of it is not read.
+        Assert.InRange(Steps(400_000), 200_000, 2_100_000);
     }
 
     // Two grids fit one after the other, since the first gives its names back, and not one inside the other.

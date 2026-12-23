@@ -184,7 +184,7 @@ public sealed class StyleEngine : IDisposable
     internal ISelectorMeter? Meter
     {
         get => Context.Meter;
-        set => Context.Meter = value;
+        set => Context.Meter = _varBudget.Meter = value;
     }
 
     // Lets go of the sibling positions a pass its meter ended may have left half counted.
@@ -306,13 +306,23 @@ public sealed class StyleEngine : IDisposable
         Update();
         if (_rules!.Keyframes.Count > 0)
             return true;
-        IReadOnlyList<CascadeRule> rules = _rules.PseudoContentRules(pseudo);
-        if (rules.Count == 0)
+        if (!_rules.HasPseudoContent(pseudo))
             return false;
+        if (!_styles.TryGetValue(element, out ElementStyle? data))
+            return MatchesContent(element, pseudo);
+        // It stands as long as the element's style does, as the styles of its pseudo-elements.
+        ref bool? kept = ref pseudo == CssPseudoElement.Before ? ref data.HasBefore : ref data.HasAfter;
+        return kept ??= MatchesContent(element, pseudo);
+    }
+
+    private bool MatchesContent(HtmlElement element, CssPseudoElement pseudo)
+    {
+        _candidates.Clear();
+        _rules!.CollectPseudoCandidates(element, pseudo, withContent: true, _candidates);
         SelectorMatcher.Enter();
         try
         {
-            foreach (CascadeRule rule in rules)
+            foreach (CascadeRule rule in _candidates)
                 if (SelectorMatcher.MatchesAny(rule.AsList, element, Context, anchor: null))
                     return true;
         }
@@ -463,6 +473,7 @@ public sealed class StyleEngine : IDisposable
         CascadeRuleSet rules = _rules!;
         Context.Meter?.Step(StepsPerElement);
         _candidates.Clear();
+        ReadAttribute(element, "class");
         rules.CollectCandidates(element, _candidates);
         CascadeRule[] matched = Match(element, _candidates);
         DeclarationBlock? hints = PresentationalHints(element);
@@ -485,7 +496,7 @@ public sealed class StyleEngine : IDisposable
         if (_styleBytes > MaxStyleBytes)
             return Hidden(isRoot: false);
         _candidates.Clear();
-        _candidates.AddRange(_rules!.PseudoRules(pseudo));
+        _rules!.CollectPseudoCandidates(element, pseudo, withContent: false, _candidates);
         CascadeRule[] matched = Match(element, _candidates);
         var key = new ShareKey(elementStyle, matched, pseudo);
         if (!_shared.TryGetValue(key, out ComputedStyle? style))
@@ -517,7 +528,7 @@ public sealed class StyleEngine : IDisposable
             foreach (CascadeRule rule in candidates)
                 if (SelectorMatcher.MatchesAny(rule.AsList, element, Context, anchor: null))
                 {
-                    Context.Meter?.Step(1 + rule.Block.Items.Count);
+                    Context.Meter?.Step(1 + rule.Block.ValueCount);
                     matched.Add(rule);
                 }
         }
@@ -624,6 +635,7 @@ public sealed class StyleEngine : IDisposable
         IReadOnlyList<CssValue> fills = Longhand(AnimationFillMode);
         for (int i = 0; i < names.Count; i++)
         {
+            Context.Meter?.Step(1);
             if (
                 names[i] is not CssCustomIdent { Name: var name }
                 || !_rules.Keyframes.TryGetValue(name, out CssKeyframes? keyframes)
@@ -635,9 +647,13 @@ public sealed class StyleEngine : IDisposable
                 continue;
             string direction = directions[i % directions.Count] is CssKeyword d ? d.Name : "normal";
             double offset = EndOffset(count, direction);
+            Context.Meter?.Step(keyframes.Frames.Count);
             foreach ((double frameOffset, DeclarationBlock block) in keyframes.Frames)
                 if (Math.Abs(frameOffset - offset) < 1e-9)
+                {
+                    Context.Meter?.Step(block.ValueCount);
                     Apply(cascaded, block, important: false);
+                }
         }
     }
 
@@ -680,7 +696,7 @@ public sealed class StyleEngine : IDisposable
             if (resolver.FailureSubject is { } subject)
                 _issues.AddOnce(CssIssueKind.InvalidVariable, subject, declared.Values.First().Location);
         }
-        var environment = new StyleEnvironment(_media, _rootFontSize, _exRatio, _chRatio);
+        var environment = new StyleEnvironment(_media, _rootFontSize, _exRatio, _chRatio, Context.Meter);
         ComputedStyle style = StyleComputer.Compute(cascaded, resolver, custom, parent, isRoot, pseudo, environment, _issues);
         long bytes = style.Bytes + resolver.LargeBytes + style.LargeValues.Sum(value => CssMemory.Of(value));
         _styleBytes += bytes;
@@ -700,7 +716,7 @@ public sealed class StyleEngine : IDisposable
         if (element.GetAttributeValue("style") is not { Length: > 0 } text)
             return null;
         HtmlSourcePosition at = element.SourcePosition;
-        string key = "s:" + text;
+        string key = "s:" + Context.Read(text);
         var location = new CssIssueLocation(null, at.Line, at.Column);
         DeclarationBlock block = AttributeBlock(
             key,
@@ -729,16 +745,16 @@ public sealed class StyleEngine : IDisposable
         );
     }
 
-    private static string DimensionHints(HtmlElement element)
+    private string DimensionHints(HtmlElement element)
     {
         string name = element.LocalName;
         bool replaced = name is "img" or "video" or "canvas" or "svg" || (name == "input" && IsImageInput(element));
         if (!replaced && name is not ("table" or "td" or "th" or "col" or "tr"))
             return "";
-        string? width = Dimension(element.GetAttributeValue("width"), allowZero: replaced);
+        string? width = Dimension(ReadAttribute(element, "width"), allowZero: replaced);
         string? height =
             name is "td" or "th" or "tr" or "table" || replaced
-                ? Dimension(element.GetAttributeValue("height"), allowZero: replaced)
+                ? Dimension(ReadAttribute(element, "height"), allowZero: replaced)
                 : null;
         if (name == "tr")
             width = null;
@@ -769,11 +785,11 @@ public sealed class StyleEngine : IDisposable
             : value;
 
     // A value that could close its declaration or block is dropped, so an attribute sets its own property only.
-    private static string SvgPaintHints(HtmlElement element)
+    private string SvgPaintHints(HtmlElement element)
     {
         string css = "";
         foreach (string attribute in SvgPaintAttributes)
-            if (element.GetAttributeValue(attribute) is { } value && value.AsSpan().IndexOfAny(";{}!\\") < 0)
+            if (ReadAttribute(element, attribute) is { } value && value.AsSpan().IndexOfAny(";{}!\\") < 0)
                 css += $"{attribute}: {SvgLength(attribute, value)};";
         if (css.Length == 0)
             return "";
@@ -782,6 +798,9 @@ public sealed class StyleEngine : IDisposable
                 return css;
         return "";
     }
+
+    private string? ReadAttribute(HtmlElement element, string name) =>
+        element.GetAttributeValue(name) is { } text ? Context.Read(text) : null;
 
     private static bool IsImageInput(HtmlElement element) =>
         string.Equals(element.GetAttributeValue("type"), "image", StringComparison.OrdinalIgnoreCase);
@@ -815,7 +834,11 @@ public sealed class StyleEngine : IDisposable
     private DeclarationBlock AttributeBlock(string key, Func<List<CssDeclaration>> parse, CssIssueLocation location)
     {
         if (_attributeBlocks.TryGetValue(key, out DeclarationBlock? block))
+        {
+            Context.Meter?.Step(block.ValueCount);
             return block;
+        }
+        Context.Meter?.Step(key.Length);
         List<(CssIssueKind, string)>? issues = key.StartsWith('s') ? [] : null;
         block = DeclarationReader.Read(
             parse(),
@@ -1240,6 +1263,10 @@ public sealed class StyleEngine : IDisposable
     private sealed class ElementStyle(ComputedStyle style)
     {
         internal ComputedStyle Style { get; } = style;
+
+        // Whether a rule may give the element a ::before or an ::after box; null until a layout asks.
+        internal bool? HasBefore;
+        internal bool? HasAfter;
 
         internal Dictionary<CssPseudoElement, ComputedStyle>? Pseudo { get; set; }
     }

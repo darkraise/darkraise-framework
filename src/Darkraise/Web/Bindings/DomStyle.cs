@@ -265,12 +265,9 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
                 && Array.TrueForAll(longhands, entry => entry.Shared == shared)
                 ? shared.Text
                 : "";
-        return CssShorthandWriter.Write(
-            shorthand,
-            longhand => Array.Find(longhands, e => e.Property == longhand)!.Value!,
-            null,
-            TextMeter()
-        );
+        // The writer asks for each longhand once, in the shorthand's order, which is theirs.
+        int next = 0;
+        return CssShorthandWriter.Write(shorthand, _ => longhands[next++].Value!, null, TextMeter());
     }
 
     public override void Set(string name, string text, bool important)
@@ -385,6 +382,7 @@ internal sealed class DomStyle(JsObject prototype, DomBindings dom, HtmlElement 
         {
             if (!shorthand.Longhands.All(longhand => longhands.ContainsKey(longhand) && !written.Contains(longhand)))
                 continue;
+            Heap.Step(shorthand.Longhands.Count);
             string value = TextOf(shorthand, [.. shorthand.Longhands.Select(longhand => longhands[longhand])]);
             if (value.Length == 0)
                 continue;
@@ -541,11 +539,16 @@ internal sealed class DomComputedStyle(JsObject prototype, DomBindings dom, Html
             case "grid-template-rows" when style.IsGridContainer():
                 return Box()?.Tracks is { } rows ? Tracks(computed, rows.Rows) : computed;
             case "transform" when computed is CssValueList:
-                return Box() is { } transformed ? Matrix(style, transformed) : CssKeyword.None;
+                if (Box() is { } transformed)
+                    return Matrix(style, transformed.Width, transformed.Height);
+                return ShapeReference() is { } of ? Matrix(style, of.X, of.Y) : CssKeyword.None;
+            // The style sheet of an svg's shapes starts at 0 0.
+            case "transform-origin" when !style.IsDeclared(property) && ShapeReference() is not null:
+                return new CssValueList([Px(0), Px(0), Px(0)], CssSeparator.Space);
             case "transform-origin" when computed is CssValueList { Items: [CssNumeric x, CssNumeric y, var z] }:
-                return Box() is { } box
+                return (Box() is { } box ? new Vector2(box.Width, box.Height) : ShapeReference()) is { } size
                     ? new CssValueList(
-                        [Px((float)x.Resolve(style.Lengths, box.Width)), Px((float)y.Resolve(style.Lengths, box.Height)), z],
+                        [Px((float)x.Resolve(style.Lengths, size.X)), Px((float)y.Resolve(style.Lengths, size.Y)), z],
                         CssSeparator.Space
                     )
                     : computed;
@@ -561,6 +564,12 @@ internal sealed class DomComputedStyle(JsObject prototype, DomBindings dom, Html
         && Box() is { IsOutOfFlow: false };
 
     private LayoutBox? Box() => Dom.Page.Layout()?.BoxOf(element);
+
+    // What percentages of the transform of an svg's shape are of; null for any other element.
+    private Vector2? ShapeReference() =>
+        Dom.Page.Layout() is { } layout && layout.SvgAround(element) is { } svg
+            ? layout.DrawingOf(svg)?.ReferenceOf(element)
+            : null;
 
     private static CssNumericLiteral Px(float value) => CssNumeric.Px(value);
 
@@ -584,9 +593,9 @@ internal sealed class DomComputedStyle(JsObject prototype, DomBindings dom, Html
             _ => edges.Left,
         };
 
-    private static CssFunctionValue Matrix(ComputedStyle style, LayoutBox box)
+    private static CssFunctionValue Matrix(ComputedStyle style, float width, float height)
     {
-        Matrix3x2 m = style.TransformList(box.Width, box.Height);
+        Matrix3x2 m = style.TransformList(width, height);
         return new CssFunctionValue(
             "matrix",
             [.. new[] { m.M11, m.M12, m.M21, m.M22, m.M31, m.M32 }.Select(part => CssNumeric.Number(part))]

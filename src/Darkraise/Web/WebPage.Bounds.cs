@@ -91,13 +91,19 @@ public sealed partial class WebPage
 
         public void End() => _deadline = TimeSpan.MaxValue;
 
+        // Between passes a script may read what a value or a drawing makes it work out: that is a part of its task.
         public void Step(int count)
         {
+            if (_deadline == TimeSpan.MaxValue)
+            {
+                Heap.Step(count);
+                return;
+            }
             _left -= count;
             if (_left > 0)
                 return;
             _left = StepsPerCheck;
-            if (_deadline != TimeSpan.MaxValue && host.Now >= _deadline)
+            if (host.Now >= _deadline)
                 throw new PassEndedException();
         }
 

@@ -84,6 +84,48 @@ public sealed class InlineSvgTests
         }
     }
 
+    // The rasterizer reads no style sheet: what one says of a shape's place and size takes the place of its attributes.
+    [Fact]
+    public void Inline_svg_is_serialized_with_the_geometry_and_the_transforms_of_its_style()
+    {
+        var rasterizer = new RecordingRasterizer();
+        (WebPage page, ManualWebHost host) = Load(
+            "<style>#a { width: 25%; x: 0 } #b { r: 3px; transform: translate(1px, 2px) } #c { rx: auto; transform: none }"
+                + "#d { transform: rotate(90deg); transform-box: fill-box; transform-origin: 50% 50% } #e { x: 5px } #f { width: 50% }</style>"
+                + "<svg width=80 height=40 viewBox='0 0 40 20'><rect id=a x=9 y=1 width=1 height=2 /><circle id=b cx=4 cy=5 r=1 transform='scale(2)' />"
+                + "<rect id=c width=1 height=1 rx=1 transform='scale(2)' /><g id=d><rect id=h x=10 width=10 height=20 /></g>"
+                + "<use id=e href=#a style='transform: scale(2); transform-box: fill-box' /><svg id=n width=50% height=5><rect id=f height=1 /></svg></svg>",
+            rasterizer
+        );
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            string shapes = string.Join(
+                '|',
+                System
+                    .Text.RegularExpressions.Regex.Matches(rasterizer.Calls.Single().Item1, "<\\w+ id=[^>]*>")
+                    .Select(match =>
+                        System.Text.RegularExpressions.Regex.Replace(
+                            match.Value,
+                            " (fill|stroke|stroke-width|opacity|color)=\"[^\"]*\"|[<>\"]",
+                            ""
+                        )
+                    )
+            );
+            Assert.Equal(
+                "rect id=a y=1 height=2 x=0 width=10|circle id=b cx=4 cy=5 r=3 transform=matrix(1 0 0 1 1 2)|rect id=c width=1 height=1|"
+                    + "g id=d transform=matrix(0 1 -1 0 25 -5)|rect id=h x=10 width=10 height=20|"
+                    + "use id=e href=#a x=5 transform=matrix(2 0 0 2 0 0)|svg id=n width=50% height=5|rect id=f height=1 width=10",
+                shapes
+            );
+            Assert.Contains(
+                page.Report.Items,
+                row => row.Message == "transform-box: fill-box has no box for an SVG use element."
+            );
+        }
+    }
+
     [Fact]
     public void A_restyle_that_changes_the_serialization_draws_it_again_and_one_that_does_not_reuses_the_pixels()
     {
