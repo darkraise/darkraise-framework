@@ -132,7 +132,7 @@ is, so the script reads it with `json.load`. Each service is one server; its nam
 |---|---|---|
 | `openssh-10.6` | `openssh-10.6p2.tar.gz`, `cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/` | current OpenSSH |
 | `openssh-8.9` | `openssh-8.9p1.tar.gz`, same directory | from before strict key exchange and the post-quantum default |
-| `dropbear-2026.94` | `dropbear-2026.94.tar.bz2`, `matt.ucc.asn.au/dropbear/releases/` | Dropbear |
+| `dropbear-2026.94` | `dropbear-2026.94.tar.bz2`, `matt.ucc.asn.au/dropbear/releases/` | Dropbear; it has no SFTP server of its own and starts the one of Debian's `openssh-sftp-server` |
 
 Two Dockerfiles, `tools/remote/images/openssh/Dockerfile` and `tools/remote/images/dropbear/Dockerfile`, each with a
 build stage and a runtime stage and the build arguments `VERSION` and `SHA256`, which the compose file sets per
@@ -469,12 +469,12 @@ and the Windows job, which runs the host through `tools/test.sh` with no announc
 skipped (decision 6). `tools/tests/test_workflows.py` gains the checks of A16.
 
 Note (2026-12-22): `master` had split the Linux job into some twenty, so the steps above landed as a job of their own,
-`remote`, bounded at 15 minutes and not 90. Read this section and A16 with these changes. The job's own condition is
+`remote`, bounded at 20 minutes and not 90. Read this section and A16 with these changes. The job's own condition is
 `${{ inputs.remote && inputs.only == '' }}`, so its steps do not repeat `inputs.remote`, and the stop step runs under
 `always()`. It builds and publishes `darkraise-core-tests` itself, before the servers start, in the steps **Build the
 Remote tests** (`core-tests`) and **Publish the Remote tests** (`core-tests-aot`); where the text says `steps.build`,
-the steps name `steps.core-tests`. The steps of 6 are in the jobs `aot-framework`, `framework-coverage` and `macos`
-and in `ci.yml`'s `aot`; the `webview` job's step selects its own category and has a floor of its own. The condition
+the steps name `steps.core-tests`. The steps of 6 are in the jobs `framework-jit`, `framework-aot`, `framework-coverage`
+and `macos` and in `ci.yml`'s `aot`; the `webview` job's step selects its own category and has a floor of its own. The condition
 the Test step was to gain has no subject any more: the core suite is in other jobs, and no job needs `remote`, so a
 red Remote step skips no other suite. Nor does a red tool test stop these steps any more (§3.10): `tools` is a job of
 its own too.
