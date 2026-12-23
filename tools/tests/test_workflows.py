@@ -1861,7 +1861,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
 
         publish = self.text(named, "Publish the framework tests")
         self.assertIn("        id: core-tests-publish", publish)
-        self.assertIn("        timeout-minutes: 15", publish)
+        self.assertIn("        timeout-minutes: 20", publish)
         self.assertIn("!cancelled()", publish)
         self.assertIn(
             "dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r ${{ matrix.rid }}"

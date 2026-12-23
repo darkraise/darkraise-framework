@@ -933,7 +933,7 @@ jobs:
       - name: Publish the framework tests
         id: core-tests-publish
         if: ${{ !cancelled() }}
-        timeout-minutes: 15
+        timeout-minutes: 20
         shell: bash
         run: dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r ${{ matrix.rid }} -o "$RUNNER_TEMP/core-tests-${{ matrix.rid }}" -m:2
 
