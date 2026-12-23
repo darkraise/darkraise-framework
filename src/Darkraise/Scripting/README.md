@@ -112,8 +112,11 @@ string report = $"{error.Name}: {error.Message} at {error.Line}:{error.Column}";
   `EST` to `PDT`; V8's other guesses are NaN. `toLocaleString` and its kin are en-US as ICU writes them, with
   `dateStyle`, `timeStyle` and the component options but `era` and `dayPeriod`, which are ignored. `timeZone` takes any
   zone of the system by its IANA name in any letter case, or an offset (`DateZone`; on Windows without culture data, the
-  zones of its table). `timeZoneName` names the North American zones and UTC; any other is `GMT+9` or `GMT+09:00`,
-  where ICU's long and generic forms have a name.
+  zones of its table). `timeZoneName` names the North American zones and UTC; any other is `GMT+9`, and `GMT+09:00`
+  where ICU's generic form has a name. The long form, which is also the name in a date's own text
+  (`GMT+0700 (Indochina Time)`), has ICU's names for the zones of the table, and the offset for the rest. On
+  Windows, whose zones span several countries, the name is that of the zone's main place: London's in Lisbon and Dublin,
+  Bangkok's in Jakarta.
 - `Intl.NumberFormat` and `Number.prototype.toLocaleString` are always en-US whatever locale is asked: styles `decimal`,
   `percent` and `currency` (eleven currencies by symbol, any by code), fraction and significant digits, grouping, sign
   display, `roundingMode`, `roundingPriority` and `trailingZeroDisplay` (not `roundingIncrement`), and `compact`, `scientific` and `engineering` notation, rounding the value's shortest digits, half away

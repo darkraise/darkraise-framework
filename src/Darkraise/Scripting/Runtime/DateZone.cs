@@ -4,8 +4,8 @@ namespace Darkraise.Scripting.Runtime;
 
 /// <summary>
 /// The time zone a date is written in: the engine's own, one of the system's by its IANA name, or a fixed offset such as
-/// "+05:30". The North American zones have the names en-US shows for them; any other is named by its offset, as it is in
-/// en-US's short form.
+/// "+05:30". The North American zones have the names en-US shows for them, and the other zones of the tables the long ones;
+/// any other is named by its offset, as it is in en-US's short form.
 /// </summary>
 internal sealed class DateZone
 {
@@ -13,7 +13,13 @@ internal sealed class DateZone
     private readonly TimeZoneInfo? _zone;
     private readonly double _offset;
 
-    public DateZone(TimeZoneInfo zone) => _zone = zone;
+    // The IANA name the zone was asked by, or has.
+    private readonly string _name = "";
+
+    public DateZone(TimeZoneInfo zone)
+        : this(zone, IanaName(zone.Id)) { }
+
+    private DateZone(TimeZoneInfo zone, string name) => (_zone, _name) = (zone, name);
 
     private DateZone(double offset) => _offset = offset;
 
@@ -159,14 +165,79 @@ internal sealed class DateZone
         params ReadOnlySpan<(string Short, string Long, string Ids)> families
     )
     {
-        var named = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
+        var named = new Dictionary<string, (string, string)>(StringComparer.OrdinalIgnoreCase);
         foreach ((string shortName, string longName, string ids) in families)
         {
             foreach (string id in ids.Split(' '))
                 named[id] = (shortName, longName);
         }
-        return named.ToFrozenDictionary(StringComparer.Ordinal);
+        return named.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     }
+
+    // The long names, standard and daylight saving time's, which en-US has for the other zones of Windows' names above.
+    // Casablanca has none since 2018.
+    private static readonly FrozenDictionary<string, (string Standard, string Daylight)> s_long = Named(
+        ("Afghanistan Time", "Afghanistan Time", "Asia/Kabul"),
+        ("Arabian Standard Time", "Arabian Daylight Time", "Asia/Baghdad Asia/Riyadh"),
+        ("Argentina Standard Time", "Argentina Summer Time", "America/Argentina/Buenos_Aires America/Buenos_Aires"),
+        ("Australian Central Standard Time", "Australian Central Daylight Time", "Australia/Adelaide Australia/Darwin"),
+        (
+            "Australian Eastern Standard Time",
+            "Australian Eastern Daylight Time",
+            "Australia/Brisbane Australia/Hobart Australia/Melbourne Australia/Sydney"
+        ),
+        ("Australian Western Standard Time", "Australian Western Daylight Time", "Australia/Perth"),
+        ("Azores Standard Time", "Azores Summer Time", "Atlantic/Azores"),
+        ("Bangladesh Standard Time", "Bangladesh Summer Time", "Asia/Dhaka"),
+        ("Brasilia Standard Time", "Brasilia Summer Time", "America/Sao_Paulo"),
+        (
+            "Central European Standard Time",
+            "Central European Summer Time",
+            "Europe/Amsterdam Europe/Belgrade Europe/Berlin Europe/Brussels Europe/Budapest Europe/Copenhagen Europe/Madrid Europe/Oslo Europe/Paris Europe/Prague Europe/Rome Europe/Stockholm Europe/Vienna Europe/Warsaw Europe/Zurich"
+        ),
+        ("Chile Standard Time", "Chile Summer Time", "America/Santiago"),
+        ("China Standard Time", "China Daylight Time", "Asia/Shanghai"),
+        ("Colombia Standard Time", "Colombia Summer Time", "America/Bogota"),
+        ("East Africa Time", "East Africa Time", "Africa/Nairobi"),
+        (
+            "Eastern European Standard Time",
+            "Eastern European Summer Time",
+            "Africa/Cairo Europe/Athens Europe/Bucharest Europe/Helsinki Europe/Kiev Europe/Kyiv Europe/Sofia"
+        ),
+        ("Fiji Standard Time", "Fiji Summer Time", "Pacific/Fiji"),
+        ("Greenwich Mean Time", "Greenwich Mean Time", "Atlantic/Reykjavik"),
+        ("Greenwich Mean Time", "British Summer Time", "Europe/London"),
+        ("Greenwich Mean Time", "Irish Standard Time", "Europe/Dublin"),
+        ("Gulf Standard Time", "Gulf Standard Time", "Asia/Dubai"),
+        ("Hong Kong Standard Time", "Hong Kong Summer Time", "Asia/Hong_Kong"),
+        ("India Standard Time", "India Standard Time", "Asia/Calcutta Asia/Colombo Asia/Kolkata"),
+        ("Indochina Time", "Indochina Time", "Asia/Bangkok Asia/Ho_Chi_Minh Asia/Saigon"),
+        ("Iran Standard Time", "Iran Daylight Time", "Asia/Tehran"),
+        ("Israel Standard Time", "Israel Daylight Time", "Asia/Jerusalem"),
+        ("Japan Standard Time", "Japan Daylight Time", "Asia/Tokyo"),
+        ("Korean Standard Time", "Korean Daylight Time", "Asia/Seoul"),
+        ("Malaysia Time", "Malaysia Time", "Asia/Kuala_Lumpur"),
+        ("Moscow Standard Time", "Moscow Summer Time", "Europe/Moscow"),
+        ("Myanmar Time", "Myanmar Time", "Asia/Yangon"),
+        ("Nepal Time", "Nepal Time", "Asia/Kathmandu"),
+        ("New Zealand Standard Time", "New Zealand Daylight Time", "Pacific/Auckland"),
+        ("Newfoundland Standard Time", "Newfoundland Daylight Time", "America/St_Johns"),
+        ("Pakistan Standard Time", "Pakistan Summer Time", "Asia/Karachi"),
+        ("Peru Standard Time", "Peru Summer Time", "America/Lima"),
+        ("Philippine Standard Time", "Philippine Daylight Time", "Asia/Manila"),
+        ("Singapore Standard Time", "Singapore Standard Time", "Asia/Singapore"),
+        ("South Africa Standard Time", "South Africa Standard Time", "Africa/Johannesburg"),
+        ("Taiwan Standard Time", "Taiwan Daylight Time", "Asia/Taipei"),
+        ("Türkiye Standard Time", "Türkiye Summer Time", "Europe/Istanbul"),
+        ("Venezuela Time", "Venezuela Time", "America/Caracas"),
+        ("West Africa Time", "West Africa Time", "Africa/Lagos"),
+        (
+            "Western European Standard Time",
+            "Western European Summer Time",
+            "Atlantic/Canary Atlantic/Faeroe Atlantic/Faroe Atlantic/Madeira Europe/Lisbon Portugal WET"
+        ),
+        ("Western Indonesia Time", "Western Indonesia Time", "Asia/Jakarta")
+    );
 
     public bool IsUtc => _zone is not null && (_zone == TimeZoneInfo.Utc || IsUtcName(_zone.Id));
 
@@ -186,7 +257,7 @@ internal sealed class DateZone
             TimeZoneInfo.TryFindSystemTimeZoneById(name, out TimeZoneInfo? zone)
             || TimeZoneInfo.TryFindSystemTimeZoneById(cased, out zone)
             || (WindowsName(cased) is { } windows && TimeZoneInfo.TryFindSystemTimeZoneById(windows, out zone))
-            ? new DateZone(zone)
+            ? new DateZone(zone, name)
             : null;
     }
 
@@ -210,6 +281,21 @@ internal sealed class DateZone
         "Etc/GMT+0",
         "Etc/GMT-0",
     ];
+
+    // The zones whose time at no offset is not Greenwich's.
+    private static readonly FrozenSet<string> s_notGreenwich = FrozenSet.Create(
+        StringComparer.OrdinalIgnoreCase,
+        "Africa/Casablanca",
+        "Africa/El_Aaiun",
+        "Atlantic/Azores",
+        "Atlantic/Canary",
+        "Atlantic/Faeroe",
+        "Atlantic/Faroe",
+        "Atlantic/Madeira",
+        "Europe/Lisbon",
+        "Portugal",
+        "WET"
+    );
 
     private static bool IsUtcName(string name) => s_utc.Contains(name, StringComparer.OrdinalIgnoreCase);
 
@@ -257,6 +343,17 @@ internal sealed class DateZone
         return null;
     }
 
+    // A zone's name when it is not one of Windows', else the first that Windows' name has.
+    private static string IanaName(string id)
+    {
+        foreach ((string iana, string windows) in s_windows)
+        {
+            if (windows == id)
+                return iana;
+        }
+        return id;
+    }
+
     // ±hh, ±hhmm and ±hh:mm, in milliseconds.
     private static double? ParseOffset(string name)
     {
@@ -282,7 +379,7 @@ internal sealed class DateZone
             return name;
         double minutes = Math.Truncate(OffsetAt(utc) / DateMath.MsPerMinute);
         bool isLong = form is Form.Long or Form.LongOffset or Form.LongGeneric;
-        if (minutes == 0 && form is Form.Short or Form.Long)
+        if (minutes == 0 && form is Form.Short or Form.Long && !s_notGreenwich.Contains(_name))
             return form == Form.Short ? "GMT" : "Greenwich Mean Time";
         char sign = minutes < 0 ? '-' : '+';
         double hours = Math.Floor(Math.Abs(minutes) / 60);
@@ -296,17 +393,16 @@ internal sealed class DateZone
     {
         if (_zone is null)
             return null;
-        string id = _zone.Id;
-        foreach ((string iana, string windows) in s_windows)
-        {
-            if (windows != id)
-                continue;
-            id = iana;
-            break;
-        }
-        if (!s_named.TryGetValue(id, out var family))
-            return null;
         bool daylight = Realm.IsDaylight(_zone, utc);
+        if (form == Form.Long && s_long.TryGetValue(_name, out var names))
+        {
+            // The daylight half of Ireland's zone is its winter in the data of Linux and macOS, and its summer in Windows'.
+            if (names.Daylight == "Irish Standard Time")
+                daylight = OffsetAt(utc) > 0;
+            return daylight ? names.Daylight : names.Standard;
+        }
+        if (!s_named.TryGetValue(_name, out var family))
+            return null;
         // A zone that keeps one time all year has that time's name in the forms for both.
         if (form is Form.ShortGeneric or Form.LongGeneric && (daylight || HasDaylight(utc)))
             return form == Form.ShortGeneric ? family.Short + "T" : family.Long + " Time";

@@ -346,12 +346,8 @@ internal sealed partial class Realm
     private static DateTimeOffset DotNetTime(double utc) =>
         DateTimeOffset.FromUnixTimeMilliseconds((long)Math.Clamp(utc, DateMath.MinDotNet, DateMath.MaxDotNet));
 
-    public string ZoneName(double utc)
-    {
-        if (TimeZone == TimeZoneInfo.Utc)
-            return "Coordinated Universal Time";
-        return IsDaylight(TimeZone, utc) ? TimeZone.DaylightName : TimeZone.StandardName;
-    }
+    // Never .NET's own names, which are the system's, in the system's language.
+    public string ZoneName(double utc) => new DateZone(TimeZone).Name(utc, DateZone.Form.Long);
 }
 
 /// <summary>A Date object: its time value, NaN when invalid.</summary>

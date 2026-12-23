@@ -16,7 +16,7 @@ public sealed class AsyncDatePatternTests
     [InlineData("a", "v", "The 'v' flag is not supported")]
     public void Untranslatable_patterns_are_syntax_errors(string pattern, string flags, string reason)
     {
-        var engine = new ScriptEngine();
+        var engine = Js.Engine();
         engine.Evaluate($"var p = {Quote(pattern)}, f = {Quote(flags)};");
         ScriptError? error = engine.Evaluate("new RegExp(p, f)").Error;
         Assert.Equal("SyntaxError", error?.Name);
@@ -31,7 +31,7 @@ public sealed class AsyncDatePatternTests
     [InlineData("new RegExp('[^\\\\p{L}]'.repeat(9000), 'u')")]
     public void Patterns_too_large_for_dotnet_are_syntax_errors(string source)
     {
-        var engine = new ScriptEngine();
+        var engine = Js.Engine();
         long before = GC.GetAllocatedBytesForCurrentThread();
         ScriptError? error = engine.Evaluate(source).Error;
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
@@ -72,7 +72,7 @@ public sealed class AsyncDatePatternTests
             "function unused() {\n" + string.Concat(Enumerable.Range(0, Count).Select(i => literal(i) + ";\n")) + "}";
         long Allocated(string source)
         {
-            var engine = new ScriptEngine();
+            var engine = Js.Engine();
             long before = GC.GetAllocatedBytesForCurrentThread();
             Assert.True(engine.Evaluate(source).Succeeded);
             return GC.GetAllocatedBytesForCurrentThread() - before;
@@ -82,7 +82,7 @@ public sealed class AsyncDatePatternTests
         Assert.InRange(patterns - strings, long.MinValue, Count * 1024L);
 
         var lines = new List<string>();
-        var engine = new ScriptEngine(new ScriptEngineOptions { Console = (_, text) => lines.Add(text) });
+        var engine = Js.Engine(lines);
         ScriptError? error = engine
             .Evaluate($"console.log('ran');\nconst r = /{string.Concat(Enumerable.Repeat("\\b", 20000))}/;")
             .Error;
@@ -103,7 +103,7 @@ public sealed class AsyncDatePatternTests
     public void An_invalid_literal_fails_the_script_before_it_runs()
     {
         var lines = new List<string>();
-        var engine = new ScriptEngine(new ScriptEngineOptions { Console = (_, text) => lines.Add(text) });
+        var engine = Js.Engine(lines);
         ScriptError? error = engine.Evaluate("console.log('ran');\nconst r = /(/;").Error;
         Assert.Equal((ScriptErrorKind.Syntax, 2), (error?.Kind, error?.Line));
         Assert.Equal("Invalid regular expression: /(/: Unterminated group", error!.Message);
@@ -119,7 +119,7 @@ public sealed class AsyncDatePatternTests
         var thread = new Thread(
             () =>
             {
-                var engine = new ScriptEngine();
+                var engine = Js.Engine();
                 deep = engine
                     .Evaluate("/" + new string('(', 200) + "a" + new string(')', 200) + "/.exec('a').length")
                     .Value.ToString();
@@ -176,7 +176,7 @@ public sealed class AsyncDatePatternTests
     [Fact]
     public void A_text_of_many_numbers_is_no_date_and_holds_none()
     {
-        var engine = new ScriptEngine();
+        var engine = Js.Engine();
         engine.Evaluate("var s = '1 '.repeat(1 << 20); s[0];");
         long before = GC.GetAllocatedBytesForCurrentThread();
         Assert.Equal("NaN", engine.Evaluate("Date.parse(s)").Value.ToString());
@@ -244,6 +244,75 @@ public sealed class AsyncDatePatternTests
         Assert.Equal(2, reported.Count);
     }
 
+    // Node's answers with TZ set. The system's own names are Windows', in the system's language.
+    [Theory]
+    [InlineData("Asia/Ho_Chi_Minh", 0, "Thu Jan 15 2026 19:00:00 GMT+0700 (Indochina Time)")]
+    [InlineData("Europe/Berlin", 0, "Thu Jan 15 2026 13:00:00 GMT+0100 (Central European Standard Time)")]
+    [InlineData("Europe/Berlin", 6, "Wed Jul 15 2026 14:00:00 GMT+0200 (Central European Summer Time)")]
+    [InlineData("Europe/London", 0, "Thu Jan 15 2026 12:00:00 GMT+0000 (Greenwich Mean Time)")]
+    [InlineData("Europe/London", 6, "Wed Jul 15 2026 13:00:00 GMT+0100 (British Summer Time)")]
+    [InlineData("Europe/Dublin", 0, "Thu Jan 15 2026 12:00:00 GMT+0000 (Greenwich Mean Time)")]
+    [InlineData("Europe/Dublin", 6, "Wed Jul 15 2026 13:00:00 GMT+0100 (Irish Standard Time)")]
+    [InlineData("Asia/Tokyo", 6, "Wed Jul 15 2026 21:00:00 GMT+0900 (Japan Standard Time)")]
+    [InlineData("Australia/Sydney", 0, "Thu Jan 15 2026 23:00:00 GMT+1100 (Australian Eastern Daylight Time)")]
+    [InlineData("America/New_York", 6, "Wed Jul 15 2026 08:00:00 GMT-0400 (Eastern Daylight Time)")]
+    [InlineData("Atlantic/Canary", 0, "Thu Jan 15 2026 12:00:00 GMT+0000 (Western European Standard Time)")]
+    [InlineData("Africa/Abidjan", 6, "Wed Jul 15 2026 12:00:00 GMT+0000 (Greenwich Mean Time)")]
+    public void A_dates_text_names_its_zone_in_English(string zone, int month, string expected)
+    {
+        var engine = new ScriptEngine(new ScriptEngineOptions { TimeZone = TimeZoneInfo.FindSystemTimeZoneById(zone) });
+        Assert.Equal(expected, engine.Evaluate($"String(new Date(Date.UTC(2026, {month}, 15, 12)))").Value.ToString());
+    }
+
+    // Casablanca is at no offset in Ramadan, which not every Windows knows.
+    [Fact]
+    public void A_zone_at_no_offset_is_Greenwichs_only_where_ICU_says_so()
+    {
+        TimeZoneInfo zone = TimeZoneInfo.CreateCustomTimeZone("Africa/Casablanca", TimeSpan.Zero, "", "");
+        Assert.Equal(
+            "(GMT+00:00)",
+            new ScriptEngine(new ScriptEngineOptions { TimeZone = zone })
+                .Evaluate("String(new Date(0)).slice(34)")
+                .Value.ToString()
+        );
+        var engine = new ScriptEngine(new ScriptEngineOptions());
+        engine.Evaluate(
+            "const at = (zone, month) => new Date(Date.UTC(2026, month, 15, 12)).toLocaleTimeString('en-US', { timeZone: zone, hour: 'numeric', timeZoneName: 'short' });"
+        );
+        Assert.Equal(
+            "12 PM GMT+0|1 PM GMT+1|12 PM GMT+0|12 PM GMT|12 PM GMT",
+            engine
+                .Evaluate(
+                    "[at('Europe/Lisbon', 0), at('Europe/Lisbon', 6), at('Atlantic/Azores', 6), at('Europe/London', 0), at('+00:00', 0)].join('|')"
+                )
+                .Value.ToString()
+        );
+    }
+
+    [Fact]
+    public void A_zone_is_named_by_its_Windows_name_and_by_the_name_a_script_asks_by()
+    {
+        TimeZoneInfo zone = TimeZoneInfo.CreateCustomTimeZone("SE Asia Standard Time", TimeSpan.FromHours(7), "", "Gio chuan");
+        var engine = new ScriptEngine(new ScriptEngineOptions { TimeZone = zone });
+        engine.Evaluate("const day = new Date(Date.UTC(2026, 0, 15));");
+        Assert.Equal("(Indochina Time)", engine.Evaluate("String(day).slice(34)").Value.ToString());
+        foreach (
+            (string name, string expected) in new[]
+            {
+                ("Asia/Kuala_Lumpur", "Malaysia Time"),
+                ("asia/singapore", "Singapore Standard Time"),
+            }
+        )
+        {
+            Assert.Equal(
+                $"1/15/2026, {expected}",
+                engine
+                    .Evaluate($"day.toLocaleDateString('en-US', {{ timeZone: '{name}', timeZoneName: 'long' }})")
+                    .Value.ToString()
+            );
+        }
+    }
+
     [Fact]
     public void Dates_read_the_engines_zone_and_wall_clock()
     {
@@ -256,10 +325,7 @@ public sealed class AsyncDatePatternTests
             "-120 12",
             engine.Evaluate("const d = new Date(); `${d.getTimezoneOffset()} ${d.getHours()}`").Value.ToString()
         );
-        Assert.Equal(
-            "Tue Mar 05 2024 12:00:00 GMT+0200 (Test Standard Time)",
-            engine.Evaluate("new Date().toString()").Value.ToString()
-        );
+        Assert.Equal("Tue Mar 05 2024 12:00:00 GMT+0200 (GMT+02:00)", engine.Evaluate("new Date().toString()").Value.ToString());
         Assert.Equal("1704060000000", engine.Evaluate("new Date(2024, 0, 1).getTime()").Value.ToString());
         Assert.Equal("1704060000000", engine.Evaluate("Date.parse('2024-01-01T00:00')").Value.ToString());
         Assert.Equal("1704067200000", engine.Evaluate("Date.parse('2024-01-01')").Value.ToString());
