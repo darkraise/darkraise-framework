@@ -140,16 +140,22 @@ public sealed class OpenSshClientTests : IDisposable
     }
 
     // In the middle of a transfer both ways: once the server begins the exchanges, once the client, which counts what it sends.
+    // Behind its own NEWKEYS the server may send all that the client's window of 2 MiB takes before the client's NEWKEYS comes,
+    // and it begins no further exchange until then. Only more data than that make a third exchange certain.
     [Fact(Timeout = 120_000)]
     public async Task It_exchanges_keys_again_while_data_passes()
     {
+        const int MiB = 1024 * 1024;
         RequireSsh();
-        byte[] data = RandomNumberGenerator.GetBytes(1024 * 1024);
         await CheckAsync([
-            new("the server begins", new() { Methods = ["none"], RekeyAfterPackets = 10 }, Quiet) { Data = data, Exchanges = 3 },
+            new("the server begins", new() { Methods = ["none"], RekeyAfterPackets = 10 }, Quiet)
+            {
+                Data = RandomNumberGenerator.GetBytes(3 * MiB),
+                Exchanges = 3,
+            },
             new("the client begins", new() { Methods = ["none"] }, [.. Quiet, "-o", "RekeyLimit=300K"])
             {
-                Data = data,
+                Data = RandomNumberGenerator.GetBytes(MiB),
                 Exchanges = 3,
             },
         ]);
