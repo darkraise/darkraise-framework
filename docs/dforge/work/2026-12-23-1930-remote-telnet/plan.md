@@ -67,3 +67,5 @@ run.
 - 2026-12-23, phase 3, after the wiring: a fourth reader made five findings, all real. Two sentences of the README and one of `CLAUDE.md` are corrected, and five jobs of the push run, which the last run had taken to 90 per
   cent of their limits and beyond, have more time (fcbf17fe8, bf29203ee). `verify.md` has what was run.
 - Not proved yet: nothing has run on Linux or macOS. A reset under a write, the urgent byte, the keep-alive values and the native host as a whole wait for the push run, and gate 4 for its dispatch.
+- 2026-12-24: the push run 51388840639 at 3297cedf4 is green, 23 of 23 jobs on the first attempt, so the sentence above is settled for Linux and for the native host as a whole; macOS and gate 4 wait
+  for their dispatches.
