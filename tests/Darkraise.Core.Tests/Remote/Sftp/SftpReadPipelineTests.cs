@@ -228,7 +228,12 @@ public sealed class SftpReadPipelineTests
 
         // One more goes out for the first one, whose room is free by then.
         Assert.InRange(rig.Reads.Length, 2, 9);
-        PipelineRig.ExpectFree(window);
+
+        // The room of the pieces that were given up comes back with their answers, which may still be on their way.
+        while (!window.TryTake((int)window.Size))
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
     }
 
     // A piece of 255 KiB hardly fits into the window, and each answer leaves a rest to be asked for. If a reader that holds an
