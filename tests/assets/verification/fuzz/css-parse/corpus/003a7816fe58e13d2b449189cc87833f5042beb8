@@ -1,2 +1,0 @@
-ul > li:nth-child(0n+1 of .a), *|p ~ [lang|=en i], :is(h1,li.a p):not(:where(#m) div) .cul > li:nth-child(0n+1 of .a), *|x ~ [lang|=en i], :is(here(#m) div) .cul > li:nth-child(0n+1 of .div) .f pp.b {}
-in:s&(h u>al{}

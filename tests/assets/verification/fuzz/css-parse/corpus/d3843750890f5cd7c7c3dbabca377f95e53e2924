@@ -1,3 +1,0 @@
-
- itp ~ [lang~=en i], :is(h1, :bogus) + .b {
- }

@@ -1,2 +1,0 @@
-ul > li:nth-child(0n+1 of .a), *|p {}
-ma> li:nth-child(0n+1 of .a), *|p ~ul >li:nth-child(0n+1 of .a),ld{}

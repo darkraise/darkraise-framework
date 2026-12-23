@@ -1,0 +1,75 @@
+
+  :root {
+    --bg: #16181d;
+    --panel: #1f2229;
+    --card: #27
+       text-transformÆßœ•pitalize;
+ .pick { color: var(--muted); font-weight: 400; font-size: 14px; margin-left: 6px; text-transform: none; }
+  legend .pick.done { color: var(--accent); }
+
+  .variants { display: flex; gap: 08px; flex-wrap: wrap; }
+  .variant { position: relative; cursor: pointer;ariant input { position: absolute; opacity: 0; pointer-events: none; }
+  .tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+ rder-radius: 6px;
+    overflow: hidden;
+  }
+t { position: relative; cursor: pointer; }
+  .variant input { position: absolute; oÿÿÿÿÿÿÿjpacity: 0; pointe}
+  legend .pick { color: var(--muted); font-weight: 400; font-size: 14px; margin-left: 6px; text-transform: none; }
+  legend .pick.done { color: var(--accent); }
+
+ 
+  .variant input { position: absolute; oÿÿÿÿition: relatr: pointer; }
+  .variant input { position: absolute; opacity: 0; pointer-eventsradius: 10px;
+ s: 6px;
+    overflow: hidden;
+  }
+  .frame img { width: 128px; height: 128px; display: block; }
+  .frame nsÿs.iÿg { color: var(--muted); font-si :z1e2px; text-align: center; paddingont-size: 17px;
+    text-transform: capitalize;
+  .pick { color: vard); font-weight: 400; font-size: 14px; margin-left: 6px; text-transform: none; }
+  legend .pick.done { color: var(--accent); }
+
+  .variants { display: flex; gap: 16px; flex-wrap: wrap; }
+  .variant { position: relative; curcent); }
+
+  .variants { display: flex; gap: 16px; flex-wrap: wrap; }
+  .variant { position: relative; cursor: ent); }
+
+  .variants { display: flex; gap: 16px; flex-wrap: wrap; }
+  .variant { position: relative; cuut { position: absolute; oÿÿÿÿÿÿÿjpacity: 0; pointe}
+  legend .pick { color: var(--muted); font-weight: 4lign: center; paddingont-size: 17px;
+    text-transform: capitalize;
+  .pick { color: vard); font-weight: 400; font-size: 14px; margin-left: 6px; text-transform: none; }
+  legend .pick.done { color: var(--accent); }
+
+  .variants { display: flex; gap: 16px; flex-wrap: wrap; }
+  .variant { position: relative; curcent); }
+
+  .variants { display: flex; gap: 16px; flex-wrap: wrap; }
+  .variant { position: relative; cursor: ent); }
+
+  .variants { display: flex; gap: 16px; flex-wrap: wrap; }
+  .variant { position: relative; cuut { position: absolute; oÿÿÿÿÿÿÿjpacity: 0; pointe}
+  legend .pick { color: var(--muted); font-weight: 400; font-size: 14px; margin-left: 6px; text-transform: none; }
+  legend .pick.done { color: var(--accent); }
+
+ 
+  .variant input { position: absolute; oÿÿÿÿÿÿÿjpacity: 0; .variant { position: relative; cursor: pointer; }
+  .variant input { position: absolute; opacity: 0; pointer-eventsradius: 10px;
+ s: 6px;
+    overflow: hidden;
+  }
+  .frame img { width: 128px; height: 128px; display: block; }
+  .frame nsÿs.iÿg { color: var(--muted); font-si :z1e2px; text-align: center; paddingont-size: 17px;
+    text-transform: capitalize;
+  }
+  legend .pick { color: var(--muted); font-weight: 400; font-size: 14px; margin-left: 6px; text- }
+  legend .pick.done { color: var(--accent); }
+
+  .variants { display: flex; gap: 16px; flex-wrap:rwa; p }
+{ position: relativisplay: flex; gap: 16px; flex-wrap: wrap; }
+  .variant { position: relative;(--mut|=ed); font-size: 14px;{ color: #7fc98f; }

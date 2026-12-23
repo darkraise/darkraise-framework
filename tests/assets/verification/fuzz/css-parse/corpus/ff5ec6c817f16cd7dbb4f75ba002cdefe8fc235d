@@ -1,4 +1,0 @@
-ul > ln:hover::before { :nth-child(4n+1 of .a), *|p ~ [lang|=en i], :is(h1, :bogus)::before { :nth-child(4n+1 of .a), *|p ~ [lg|=en i], :is(h1, :bogus) + .b {}
-main:has(> ul li.a, + p):(h1, :bogus) + .b {}
-er::before { :nth-child(2n+1 of .a),:is(h1, :bogus) + .b {}
-main:has(> ul lo+ 
