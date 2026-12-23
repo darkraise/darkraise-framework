@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Principal;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Dialogs;
 using Darkraise.Win32UI.Git;
 
 namespace Darkraise.Win32UI.Automation.Process;
@@ -40,43 +41,87 @@ public static class ConsoleProgram
     /// <exception cref="OperationCanceledException">
     /// The token was cancelled, before the start or while the program ran. The program was ended as on a timeout.
     /// </exception>
-    public static async Task<ConsoleOutput> RunAsync(
+    /// <exception cref="IOException">The program wrote more than an array holds, about 2 GB. It was ended.</exception>
+    public static Task<ConsoleOutput> RunAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         string? workingDirectory,
         TimeSpan timeout,
         CancellationToken cancellationToken
+    ) => RunAsync(fileName, arguments, workingDirectory, new ConsoleLimits { Timeout = timeout }, cancellationToken);
+
+    /// <summary>
+    /// Runs a console program the way
+    /// <see cref="RunAsync(string, IReadOnlyList{string}, string, TimeSpan, CancellationToken)"/> does, within
+    /// <paramref name="limits"/>.
+    /// </summary>
+    /// <param name="fileName">The program's full path; <c>PATH</c> is not searched and no extension is added.</param>
+    /// <param name="arguments">The arguments, each quoted as needed.</param>
+    /// <param name="workingDirectory">The program's working directory; null for this process's.</param>
+    /// <param name="limits">How long the program may run, how much it may write, and what ends with it.</param>
+    /// <param name="cancellationToken">Ends the program when cancelled.</param>
+    /// <exception cref="Win32Exception">The program could not be started; the message ends with Windows' reason.</exception>
+    /// <exception cref="TimeoutException">
+    /// The program was still running after <see cref="ConsoleLimits.Timeout"/>. It was ended.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// The program wrote more than <see cref="ConsoleLimits.MaxOutputBytes"/>. It was ended.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// The token was cancelled, before the start or while the program ran. The program was ended.
+    /// </exception>
+    public static async Task<ConsoleOutput> RunAsync(
+        string fileName,
+        IReadOnlyList<string> arguments,
+        string? workingDirectory,
+        ConsoleLimits limits,
+        CancellationToken cancellationToken
     )
     {
         ArgumentException.ThrowIfNullOrEmpty(fileName);
         ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(limits);
+        var most = Math.Min(limits.MaxOutputBytes ?? long.MaxValue, Array.MaxLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(most, nameof(limits));
         cancellationToken.ThrowIfCancellationRequested();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        limit.CancelAfter(timeout);
+        limit.CancelAfter(limits.Timeout);
 
+        // Closing the job ends all in it until LetRunOn, so a failure on the way there and the death of this process do too.
+        using var job = limits.EndStarted ? new JobObject(allowBreakaway: true) : null;
         using var output = new OutputPipe();
         using var error = new OutputPipe();
-        using var process = Start(fileName, arguments, workingDirectory, output, error);
+        using var process = Start(fileName, arguments, workingDirectory, output, error, job?.Handle ?? 0);
         using var stopReading = new CancellationTokenSource();
-        var read = Task.WhenAll(output.ReadToEndAsync(stopReading.Token), error.ReadToEndAsync(stopReading.Token));
+        var total = 0L;
+        var read = Task.WhenAll(ReadAsync(output), ReadAsync(error));
         var ended = process.WaitForExitAsync(CancellationToken.None);
         try
         {
             var exitCode = await ended.WaitAsync(limit.Token).ConfigureAwait(false);
             stopReading.CancelAfter(Grace);
             var written = await read.ConfigureAwait(false);
+            job?.LetRunOn();
             return new ConsoleOutput(exitCode, written[0], written[1]);
         }
         catch (OperationCanceledException)
         {
-            process.Kill();
+            if (job is null)
+                process.Kill();
+            else
+                job.Terminate(1);
             // Windows ends a process after the call returns; waiting for that frees its files before the caller goes on.
-            await ((Task)ended.WaitAsync(Grace, CancellationToken.None)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            // The output ends with the last program in the job that writes to it.
+            Task gone = job is null ? ended : Task.WhenAll(ended, read);
+            await gone.WaitAsync(Grace, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             cancellationToken.ThrowIfCancellationRequested();
+            await stopReading.CancelAsync().ConfigureAwait(false);
+            // Throws when the output was too much, which ends the wait above like the time limit does.
+            await read.ConfigureAwait(false);
             throw new TimeoutException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"'{fileName}' was still running after {timeout.TotalSeconds} s and was ended."
+                    $"'{fileName}' was still running after {limits.Timeout.TotalSeconds} s and was ended."
                 )
             );
         }
@@ -85,6 +130,26 @@ public static class ConsoleProgram
             await stopReading.CancelAsync().ConfigureAwait(false);
             await ((Task)read).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
+
+        async Task<byte[]> ReadAsync(OutputPipe pipe)
+        {
+            try
+            {
+                return await pipe.ReadToEndAsync(Count, stopReading.Token).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Nobody reads on, so the program would block in its next write for ever.
+                await limit.CancelAsync().ConfigureAwait(false);
+                throw;
+            }
+        }
+
+        void Count(int bytes)
+        {
+            if (Interlocked.Add(ref total, bytes) > most)
+                throw new IOException($"'{fileName}' wrote more than {FileBrowserLogic.FormatSize(most)} and was ended.");
+        }
     }
 
     static unsafe StartedProcess Start(
@@ -92,7 +157,8 @@ public static class ConsoleProgram
         IReadOnlyList<string> arguments,
         string? workingDirectory,
         OutputPipe output,
-        OutputPipe error
+        OutputPipe error,
+        nint job
     )
     {
         lock (StartLock)
@@ -116,7 +182,7 @@ public static class ConsoleProgram
                 startup.StartupInfo.StdInput,
                 startup.StartupInfo.StdOutput,
                 startup.StartupInfo.StdError,
-                job: 0
+                job
             );
             try
             {
@@ -179,15 +245,20 @@ public static class ConsoleProgram
         }
 
         /// <summary>Reads until every writer has closed its end, or until <paramref name="stop"/> is cancelled.</summary>
-        public async Task<byte[]> ReadToEndAsync(CancellationToken stop)
+        /// <param name="count">Gets the size of each block read, and throws to take no more.</param>
+        /// <param name="stop">Ends the reading; what was read is returned.</param>
+        public async Task<byte[]> ReadToEndAsync(Action<int> count, CancellationToken stop)
         {
             var buffer = new byte[BufferBytes];
             using var written = new MemoryStream();
             try
             {
                 // Not CopyToAsync, which drops a block it has read when the token is cancelled just then.
-                while (await _reader.ReadAsync(buffer, stop).ConfigureAwait(false) is > 0 and var count)
-                    written.Write(buffer, 0, count);
+                while (await _reader.ReadAsync(buffer, stop).ConfigureAwait(false) is > 0 and var bytes)
+                {
+                    count(bytes);
+                    written.Write(buffer, 0, bytes);
+                }
             }
             catch (OperationCanceledException) { }
             return written.ToArray();
@@ -195,6 +266,32 @@ public static class ConsoleProgram
 
         public void Dispose() => _reader.Dispose();
     }
+}
+
+/// <summary>What <see cref="ConsoleProgram"/> lets a program do before it ends it.</summary>
+public sealed record ConsoleLimits
+{
+    /// <summary>
+    /// How long the program may run; <see cref="global::System.Threading.Timeout.InfiniteTimeSpan"/>, the default, sets no
+    /// limit.
+    /// </summary>
+    public TimeSpan Timeout { get; init; } = global::System.Threading.Timeout.InfiniteTimeSpan;
+
+    /// <summary>
+    /// How many bytes the program may write, output and error together; null, the default, for as many as an array holds,
+    /// about 2 GB. One more ends it.
+    /// </summary>
+    public long? MaxOutputBytes { get; init; }
+
+    /// <summary>
+    /// Whether a time limit, a cancellation or too much output ends what the program started too, as does the death of the
+    /// calling process while the program runs. False by default.
+    /// </summary>
+    /// <remarks>
+    /// When the program ends by itself, what it started runs on. A program started with <c>CREATE_BREAKAWAY_FROM_JOB</c>
+    /// is never ended.
+    /// </remarks>
+    public bool EndStarted { get; init; }
 }
 
 /// <summary>What a console program wrote, as bytes, and its exit code.</summary>

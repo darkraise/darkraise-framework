@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   outside the caller's job, and returns a `ConsoleOutput` with its exit code and what it wrote to both outputs, as
   bytes. The program inherits no handle but its standard ones. A time limit or a cancellation ends that program and
   nothing it started, and a program left running with the output open delays the result by half a second at most.
+  An overload takes `ConsoleLimits` instead of the time limit: `Timeout`, `MaxOutputBytes`, which ends a program that
+  writes more to both outputs together with an `IOException`, and `EndStarted`, which ends what the program started
+  with it on each of these ways out and when the calling process dies; what a program that ends by itself has started
+  runs on.
 - `Clipboard.TryGetText(out text)`: reads the clipboard text and says whether it could be read. Null is a clipboard
   without text; false is one that another process kept locked, or text its owner did not deliver, which
   `Clipboard.Text` answers with the same empty string. `Clipboard.SequenceNumber`: Windows' count of clipboard

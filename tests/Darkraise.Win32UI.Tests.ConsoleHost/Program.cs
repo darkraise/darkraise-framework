@@ -44,10 +44,27 @@ switch (args)
         Hold(file);
         return 0;
 
+    // Writes to one of its outputs without end, in blocks larger than a pipe holds.
+    case ["flood", var stream, var file]:
+        Mark(file);
+        using (var flooded = stream == "error" ? Console.OpenStandardError() : output)
+        {
+            var block = new byte[100_000];
+            while (true)
+                flooded.Write(block);
+        }
+
+    // Starts the other program outside its own job, as launchers do.
+    case ["hold-both-apart", var file, var heldFile]:
+        DetachedProcess.Start(Environment.ProcessPath!, ["hold", heldFile]);
+        Hold(file);
+        return 0;
+
     // Waits for a line, so that the test can put this process into a job first.
-    case ["run", var program, .. var arguments]:
+    case ["run" or "run-ending-started", var program, .. var arguments]:
         Console.ReadLine();
-        var ran = await ConsoleProgram.RunAsync(program, arguments, null, TimeSpan.FromSeconds(60), CancellationToken.None);
+        var limits = new ConsoleLimits { Timeout = TimeSpan.FromSeconds(60), EndStarted = args[0] == "run-ending-started" };
+        var ran = await ConsoleProgram.RunAsync(program, arguments, null, limits, CancellationToken.None);
         output.Write(ran.Output);
         return ran.ExitCode;
 
@@ -60,11 +77,16 @@ void Print(string text) => output.Write(Encoding.UTF8.GetBytes(text));
 
 static void Hold(string file)
 {
+    Mark(file);
+    Thread.Sleep(TimeSpan.FromSeconds(60));
+}
+
+static void Mark(string file)
+{
     // Moved into place whole, because the test looks for the file all the while and cannot read one that is being written.
     var unfinished = file + ".new";
     File.WriteAllText(unfinished, Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
     File.Move(unfinished, file);
-    Thread.Sleep(TimeSpan.FromSeconds(60));
 }
 
 static void StartHeld(string file) =>
