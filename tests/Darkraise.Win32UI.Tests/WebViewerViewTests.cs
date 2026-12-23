@@ -238,9 +238,9 @@ public sealed class WebViewerViewTests : IDisposable
     public void A_step_that_does_not_come_back_ends_the_capture_after_its_own_time()
     {
         using var ended = new ManualResetEventSlim();
-        using (WebCapture.Limit(JsonDocument.Parse("""{"advance":600000}""").RootElement, TimeSpan.Zero, ended.Set))
+        using (WebCapture.Limit(JsonElement.Parse("""{"advance":600000}"""), TimeSpan.Zero, ended.Set))
             Assert.False(ended.Wait(TimeSpan.FromMilliseconds(100)));
-        using (WebCapture.Limit(JsonDocument.Parse("""{"click":"#go"}""").RootElement, TimeSpan.Zero, ended.Set))
+        using (WebCapture.Limit(JsonElement.Parse("""{"click":"#go"}"""), TimeSpan.Zero, ended.Set))
             Assert.True(ended.Wait(TimeSpan.FromSeconds(30)));
     }
 
