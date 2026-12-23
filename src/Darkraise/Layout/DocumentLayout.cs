@@ -68,7 +68,8 @@ internal sealed class DocumentLayout
         Func<HtmlElement, FieldPaint?>? fields = null,
         IReadOnlyList<HtmlElement>? topLayer = null,
         Func<CssUrl, HtmlElement?, ImageSize?>? backgroundSizes = null,
-        LayoutBudget? budget = null
+        LayoutBudget? budget = null,
+        bool scripting = false
     )
     {
         // ex and ch follow the measurer's default font, as CSS Values 4 §6.1.1 allows for the element's own one.
@@ -85,7 +86,7 @@ internal sealed class DocumentLayout
             Fields = fields,
             BackgroundSizes = backgroundSizes,
         };
-        var builder = new BoxTreeBuilder(styles, topLayer is { Count: > 0 } ? topLayer : null, budget: budget);
+        var builder = new BoxTreeBuilder(styles, topLayer is { Count: > 0 } ? topLayer : null, scripting, budget: budget);
         LayoutBox? root = builder.Build(document);
         var layout = new DocumentLayout(root, viewportWidth, viewportHeight)
         {

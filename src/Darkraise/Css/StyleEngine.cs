@@ -266,7 +266,7 @@ public sealed class StyleEngine : IDisposable
     /// <param name="element">An element of the document, connected to it.</param>
     /// <param name="pseudoElement">
     /// Null for the element, or <c>::before</c>, <c>::after</c>, <c>::marker</c>, <c>::placeholder</c>,
-    /// <c>::selection</c> or <c>::backdrop</c>.
+    /// <c>::selection</c>, <c>::backdrop</c> or <c>::file-selector-button</c>.
     /// </param>
     /// <returns>The style.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
@@ -287,6 +287,8 @@ public sealed class StyleEngine : IDisposable
             return Finish(new CascadedValues(), null, isRoot: false, pseudo);
         if (pseudo == CssPseudoElement.None)
             return data.Style;
+        if (pseudo == CssPseudoElement.FileSelectorButton && data.Style.FileButton is { } button)
+            return button;
         data.Pseudo ??= [];
         if (!data.Pseudo.TryGetValue(pseudo, out ComputedStyle? style))
             data.Pseudo[pseudo] = style =
@@ -500,8 +502,12 @@ public sealed class StyleEngine : IDisposable
         DeclarationBlock? hints = PresentationalHints(element);
         DeclarationBlock? inline = InlineStyle(element);
 
+        // A file input holds the style of its button, which other rules match than the input.
+        bool hasButton = IsInput(element, "file");
         ShareKey? key =
-            parent is not null && hints is null && inline is null ? new ShareKey(parent, matched, CssPseudoElement.None) : null;
+            parent is not null && hints is null && inline is null && !hasButton
+                ? new ShareKey(parent, matched, CssPseudoElement.None)
+                : null;
         if (key is { } k && _shared.TryGetValue(k, out ComputedStyle? shared))
             return shared;
 
@@ -509,6 +515,8 @@ public sealed class StyleEngine : IDisposable
         ComputedStyle style = Finish(cascaded, parent, isRoot, CssPseudoElement.None);
         if (key is { } newKey)
             _shared[newKey] = style;
+        if (hasButton)
+            style.FileButton = ComputePseudo(element, CssPseudoElement.FileSelectorButton, style);
         return style;
     }
 
@@ -776,7 +784,7 @@ public sealed class StyleEngine : IDisposable
     private string DimensionHints(HtmlElement element)
     {
         string name = element.LocalName;
-        bool replaced = name is "img" or "video" or "canvas" or "svg" || (name == "input" && IsImageInput(element));
+        bool replaced = name is "img" or "video" or "svg" || IsInput(element, "image");
         if (!replaced && name is not ("table" or "td" or "th" or "col" or "colgroup" or "tr"))
             return "";
         string? width = Dimension(ReadAttribute(element, "width"), allowZero: replaced);
@@ -793,13 +801,7 @@ public sealed class StyleEngine : IDisposable
             css += $"width: {width};";
         if (height is not null)
             css += $"height: {height};";
-        if (
-            name is "img" or "video" or "canvas"
-            && width is not null
-            && height is not null
-            && !width.EndsWith('%')
-            && !height.EndsWith('%')
-        )
+        if (name is "img" or "video" && width is not null && height is not null && !width.EndsWith('%') && !height.EndsWith('%'))
             css += $"aspect-ratio: auto {width[..^2]} / {height[..^2]};";
         return css;
     }
@@ -830,8 +832,8 @@ public sealed class StyleEngine : IDisposable
     private string? ReadAttribute(HtmlElement element, string name) =>
         element.GetAttributeValue(name) is { } text ? Context.Read(text) : null;
 
-    private static bool IsImageInput(HtmlElement element) =>
-        string.Equals(element.GetAttributeValue("type"), "image", StringComparison.OrdinalIgnoreCase);
+    private static bool IsInput(HtmlElement element, string type) =>
+        element.LocalName == "input" && type.Equals(element.GetAttributeValue("type"), StringComparison.OrdinalIgnoreCase);
 
     // HTML §2.3.4.4, the rules for parsing dimension values: digits, a fraction, then % or nothing.
     private static string? Dimension(string? attribute, bool allowZero)
@@ -913,6 +915,8 @@ public sealed class StyleEngine : IDisposable
             foreach (CssValue value in style.LargeValues)
                 if (seen.Add(value))
                     bytes += CssMemory.Of(value);
+            if (style.FileButton is { } button)
+                Count(button);
         }
         foreach (ElementStyle style in _styles.Values)
         {
@@ -1104,6 +1108,7 @@ public sealed class StyleEngine : IDisposable
             "::placeholder" => CssPseudoElement.Placeholder,
             "::selection" => CssPseudoElement.Selection,
             "::backdrop" => CssPseudoElement.Backdrop,
+            "::file-selector-button" => CssPseudoElement.FileSelectorButton,
             _ => throw new ArgumentException($"'{name}' is not a supported pseudo-element.", nameof(name)),
         };
 

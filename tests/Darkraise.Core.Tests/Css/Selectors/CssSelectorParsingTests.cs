@@ -16,6 +16,10 @@ public sealed class CssSelectorParsingTests
     [InlineData(":has(> img, + p, ~ i, b)", ":has(> img, + p, ~ i, b)")]
     [InlineData(":not(.a):NOT(.b)", ":not(.a):not(.b)")]
     [InlineData("p:BEFORE, ::-WEBKIT-scrollbar, a:first-line", "p::before, ::-webkit-scrollbar, a::first-line")]
+    [InlineData(
+        "INPUT::File-Selector-Button, ::-webkit-file-upload-button",
+        "input::file-selector-button, ::-webkit-file-upload-button"
+    )]
     [InlineData("#\\31 a, .b\\26 c", "#\\31 a, .b\\&c")]
     [InlineData("[data-x=\"a\\\"b\"], [*|y~=z]", "[data-x=\"a\\\"b\"], [*|y~=\"z\"]")]
     [InlineData("&, &.a", "&, &.a")]

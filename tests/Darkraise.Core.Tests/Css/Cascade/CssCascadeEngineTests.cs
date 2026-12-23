@@ -154,6 +154,16 @@ public sealed class CssCascadeEngineTests
     [InlineData("<select id=x style='line-height:3'>", "line-height", "normal")]
     [InlineData("<select id=x multiple style='line-height:30px'>", "line-height", "30px")]
     [InlineData("<input id=x type=submit style='line-height:30px'>", "line-height", "normal")]
+    [InlineData(
+        "<input id=x type=submit style='line-height:30px;padding:0;color:red;box-shadow:0 0 1px'>",
+        "line-height",
+        "normal"
+    )]
+    [InlineData("<input id=x type=submit style='line-height:30px;border:0'>", "line-height", "30px")]
+    [InlineData("<input id=x type=reset style='line-height:30px;border-radius:4px'>", "line-height", "30px")]
+    [InlineData("<input id=x type=button style='line-height:30px;background:red'>", "line-height", "30px")]
+    [InlineData("<input id=x type=submit style='line-height:30px;appearance:none'>", "line-height", "30px")]
+    [InlineData("<select id=x style='line-height:30px;border:0;background:red'>", "line-height", "normal")]
     [InlineData("<button id=x style='line-height:30px'>", "line-height", "30px")]
     [InlineData("<button id=x style='display:inline'>", "display", "inline-block")]
     [InlineData("<input id=x style='display:inline'>", "display", "inline-block")]
@@ -171,6 +181,59 @@ public sealed class CssCascadeEngineTests
     {
         (HtmlDocument document, StyleEngine engine) = Load(html);
         Assert.Equal(value, Value(engine, document, "x", property));
+    }
+
+    // Chromium 159's computed style of a file input's button, by itself and with rules of the page.
+    [Theory]
+    [InlineData("", "font-family", "Arial")]
+    [InlineData("", "font-size", "20px")]
+    [InlineData("", "font-weight", "400")]
+    [InlineData("", "font-style", "normal")]
+    [InlineData("", "letter-spacing", "normal")]
+    [InlineData("", "text-indent", "0px")]
+    [InlineData("", "text-transform", "none")]
+    [InlineData("", "line-height", "normal")]
+    [InlineData("", "color", "rgb(0, 0, 0)")]
+    [InlineData("", "background-color", "rgb(239, 239, 239)")]
+    [InlineData("", "padding-left", "6px")]
+    [InlineData("", "border-top-width", "2px")]
+    [InlineData("", "margin-right", "4px")]
+    [InlineData("", "text-align", "center")]
+    [InlineData("", "appearance", "auto")]
+    [InlineData("::file-selector-button { line-height: 50px }", "line-height", "normal")]
+    [InlineData("::file-selector-button { line-height: 50px; border: 0 }", "line-height", "50px")]
+    [InlineData("input::file-selector-button { font: inherit }", "font-family", "serif")]
+    [InlineData("input::-webkit-file-upload-button { font: inherit }", "font-weight", "700")]
+    [InlineData("#x::file-selector-button { color: red }", "color", "rgb(255, 0, 0)")]
+    [InlineData("#y::file-selector-button { color: red }", "color", "rgb(0, 0, 0)")]
+    [InlineData("::file-selector-button { font-size: 2em }", "font-size", "40px")]
+    public void A_file_inputs_button_has_a_style_of_its_own(string rules, string property, string value)
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>input { font: italic bold 20px serif; letter-spacing: 3px; text-indent: 9px; text-transform: uppercase; "
+                + $"color: blue }} {rules}</style><input id=y type=file><input id=x type=file>"
+        );
+        ComputedStyle button = engine.GetComputedStyle(document.GetElementById("x")!, "::file-selector-button");
+        Assert.Equal(value, button.GetPropertyValue(property));
+        Assert.Same(button, engine.GetComputedStyle(document.GetElementById("x")!).FileButton);
+    }
+
+    [Fact]
+    public void The_button_of_a_file_input_follows_the_inputs_class_and_state()
+    {
+        (HtmlDocument document, StyleEngine engine) = Load(
+            "<style>.a::file-selector-button { color: red }</style><input id=x type=file><input id=t>"
+        );
+        HtmlElement input = document.GetElementById("x")!;
+        Assert.Null(engine.GetComputedStyle(document.GetElementById("t")!).FileButton);
+        Assert.Equal("rgb(0, 0, 0)", Color());
+        input.SetAttribute("class", "a");
+        Assert.Equal("rgb(255, 0, 0)", Color());
+        input.SetAttribute("class", "");
+        input.SetAttribute("disabled", "");
+        Assert.Equal("rgba(16, 16, 16, 0.3)", Color());
+
+        string Color() => engine.GetComputedStyle(input).FileButton!.GetPropertyValue("color");
     }
 
     [Theory]

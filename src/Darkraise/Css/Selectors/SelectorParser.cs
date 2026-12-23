@@ -516,6 +516,7 @@ internal sealed class SelectorParser
             "placeholder" => CssPseudoElement.Placeholder,
             "selection" => CssPseudoElement.Selection,
             "backdrop" => CssPseudoElement.Backdrop,
+            "file-selector-button" or "-webkit-file-upload-button" => CssPseudoElement.FileSelectorButton,
             "first-line" or "first-letter" => CssPseudoElement.Unsupported,
             _ when lower.StartsWith("-webkit-", StringComparison.Ordinal) => CssPseudoElement.Unsupported,
             _ => CssPseudoElement.None,

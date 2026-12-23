@@ -95,9 +95,10 @@ CssSelector open = CssSelector.Parse("li:not(.done)");
   `:nth-of-type() :nth-last-of-type()`, the child and type positions, `:root :scope :empty :defined`, `:link
   :any-link :visited` (never matches), `:target`, `:hover :active :focus :focus-visible :focus-within`, `:checked
   :disabled :enabled`, `:indeterminate` (a progress bar without a value and a checkbox a script put in that state; not
-  a radio group with nothing chosen), `:modal` (a dialog the page runtime shows as modal); pseudo-elements `::before ::after ::marker ::placeholder ::selection ::backdrop`, the legacy
-  `:before` and `:after`. `::first-line`, `::first-letter` and `::-webkit-` names keep a rule valid and never match,
-  as in Chrome; any other unknown name makes the selector invalid.
+  a radio group with nothing chosen), `:modal` (a dialog the page runtime shows as modal); pseudo-elements
+  `::before ::after ::marker ::placeholder ::selection ::backdrop ::file-selector-button` (with its older name
+  `::-webkit-file-upload-button`), the legacy `:before` and `:after`. `::first-line`, `::first-letter` and the other
+  `::-webkit-` names keep a rule valid and never match, as in Chrome; any other unknown name makes the selector invalid.
 - Chrome 150 gives the same verdict and the same matches for every case of
   `tests/Darkraise.Core.Tests/Css/Selectors/CssSelectorChromeCases.cs`. Class and id compare with case, as in a
   document in no-quirks mode (the HTML parser keeps no quirks mode); the values of the HTML standard's listed
@@ -121,8 +122,9 @@ trimmed to the supported elements, with Chrome 150's form-control values), the d
 attributes, cascaded by origin, importance, specificity and order. `ComputedStyle.GetPropertyValue` writes a value as
 Chrome's `getComputedStyle()` does for a value that does not depend on layout; the cascade internals are in
 `Css/Cascade` (`Darkraise.Css.Cascade`). As in Chrome, a form control that keeps its `appearance` is a block or an
-inline block, a checkbox or radio button has no padding or border, and a drop-down select or button input a normal
-`line-height`, whatever the page's rules say.
+inline block, a checkbox or radio button has no padding or border, and a drop-down select a normal `line-height`, whatever
+the page's rules say. A button input and the button of a file input have a normal `line-height` too while no rule of the
+page sets their border or background.
 
 ```csharp
 string html = "<style>p { color: var(--c); font-size: 1.5em } :root { --c: teal }</style><p>Hi</p>";

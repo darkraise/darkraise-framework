@@ -5,7 +5,8 @@ namespace Darkraise.Css.Cascade;
 /// headless Chrome 150 computes for them (form controls included), read from <c>getComputedStyle</c>. On a form control
 /// <c>appearance</c> also says how much of it the user agent draws whatever the page's rules say
 /// (<see cref="StyleComputer"/>): <c>-internal-check</c> has no padding or border, <c>-internal-line</c> keeps its line
-/// height, and both compute to <c>auto</c>.
+/// height, <c>-internal-button</c> does while the page leaves its border and background alone, and all compute to
+/// <c>auto</c>.
 /// </summary>
 internal static class UserAgentStyles
 {
@@ -108,12 +109,16 @@ internal static class UserAgentStyles
           width: 50px; height: 27px; padding: 1px 2px; border: 1px solid buttonborder; background-color: buttonface;
           box-sizing: border-box; cursor: default
         }
-        button, input[type=submit i], input[type=button i], input[type=reset i] {
+        button, input[type=submit i], input[type=button i], input[type=reset i], input[type=file i]::file-selector-button {
           padding: 1px 6px; border: 2px outset buttonborder; background-color: buttonface; color: buttontext;
           text-align: center; box-sizing: border-box; cursor: default
         }
-        input[type=submit i], input[type=button i], input[type=reset i] {
-          white-space: pre; user-select: none; appearance: -internal-line
+        input[type=submit i], input[type=button i], input[type=reset i], input[type=file i]::file-selector-button {
+          white-space: pre; user-select: none; appearance: -internal-button
+        }
+        input[type=file i]::file-selector-button {
+          margin-inline-end: 4px; font: 1em Arial; letter-spacing: normal; word-spacing: normal; text-transform: none;
+          text-indent: 0; text-shadow: none; white-space: nowrap; display: inline-block; overflow: clip
         }
         textarea {
           font-family: monospace; padding: 2px; border: 1px solid light-dark(rgb(118, 118, 118), rgb(133, 133, 133));
@@ -139,7 +144,8 @@ internal static class UserAgentStyles
           background-color: initial
         }
         input[type=range i]:disabled { color: rgb(197, 197, 197) }
-        button:disabled, input:is([type=submit i], [type=button i], [type=reset i], [type=color i]):disabled {
+        button:disabled, input:is([type=submit i], [type=button i], [type=reset i], [type=color i]):disabled,
+        input[type=file i]:disabled::file-selector-button {
           color: light-dark(rgba(16, 16, 16, 0.3), rgba(255, 255, 255, 0.3));
           background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(19, 1, 1, 0.3));
           border-color: light-dark(rgba(118, 118, 118, 0.3), rgba(195, 195, 195, 0.3))

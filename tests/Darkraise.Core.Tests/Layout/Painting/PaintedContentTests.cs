@@ -195,6 +195,130 @@ public sealed class PaintedContentTests
         AssertColor(Grey(118, 0.3f), frame.Top.Color);
     }
 
+    // Chromium 159's button in device pixels at a display's scale, where its border is whole ones: the button's size, the left
+    // of its text and of the label, and their baseline.
+    [Theory]
+    [InlineData(1, 170, 20, 8, 174, 14)]
+    [InlineData(1.25, 211.5f, 24.5f, 9.5f, 216.5f, 17.25f)]
+    [InlineData(1.5, 255, 30, 12, 261, 21.5f)]
+    [InlineData(1.75, 296.5f, 34.5f, 13.5f, 303.5f, 24.75f)]
+    public void A_file_inputs_button_has_a_border_of_whole_device_pixels(
+        double scale,
+        float width,
+        float height,
+        float text,
+        float label,
+        float baseline
+    )
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='margin:0'><input type=file style='display:block;font-size:14px'>",
+            devicePixelRatio: scale
+        );
+        float ratio = (float)scale;
+        DisplayRect button = list.Items.OfType<FillItem>().Last().Bounds;
+        Assert.Equal(width, button.Width * ratio, 0.01f);
+        Assert.Equal(height, button.Height * ratio, 0.01f);
+        TextRunItem[] runs = [.. list.Items.OfType<TextRunItem>()];
+        Assert.Equal(2, runs.Length);
+        Assert.Equal(text, runs[0].X * ratio, 0.01f);
+        Assert.Equal(label, runs[1].X * ratio, 0.01f);
+        Assert.All(runs, run => Assert.Equal(baseline, run.Baseline * ratio, 0.01f));
+    }
+
+    // Where Chromium 159 puts the button of a file input, the texts of both and their baseline, for rules of the input and of
+    // the button: the button's left, top, width and height, the left of its text and of the words, and the baseline.
+    [Theory]
+    [InlineData("line-height:50px", "", 0, 15, 170, 20, 8, 174, 29)]
+    [InlineData("text-indent:120px;text-align:right", "", 120, 0, 170, 20, 128, 294, 14)]
+    [InlineData("", "padding:5px 20px", 0, 0, 198, 28, 22, 202, 18)]
+    [InlineData("", "margin:3px 20px 7px 10px", 10, 3, 170, 20, 18, 200, 17)]
+    [InlineData("", "margin:-10px 0", 0, -3, 170, 20, 8, 170, 11)]
+    [InlineData("", "border:0", 0, 0, 166, 16, 6, 170, 12)]
+    [InlineData("", "width:200px;height:50px", 0, 0, 200, 50, 23, 204, 29)]
+    [InlineData("", "width:250px;text-align:right", 0, 0, 250, 20, 88, 254, 14)]
+    [InlineData("", "width:250px;text-align:left;text-indent:5px", 0, 0, 250, 20, 13, 254, 14)]
+    [InlineData("", "height:10px", 0, 0, 170, 10, 8, 174, 14)]
+    [InlineData("", "font-size:40px", 0, 0, 456, 46, 8, 460, 35)]
+    [InlineData("", "letter-spacing:10px;text-transform:uppercase;text-indent:5px", 0, 0, 285, 20, 13, 289, 14)]
+    [InlineData("", "appearance:none;line-height:50px", 0, 0, 170, 56, 8, 174, 32)]
+    [InlineData("width:400px", "width:50%;padding:0 10%", 0, 0, 200, 18, 42, 204, 13)]
+    [InlineData("width:400px;padding:0 50px", "", 50, 0, 170, 20, 58, 224, 14)]
+    [InlineData("font-size:20px;line-height:30px", "font:inherit", 0, 2, 236, 26, 8, 240, 21)]
+    [InlineData("font-size:20px;line-height:30px", "font:inherit;border:0", 0, 0, 232, 32, 6, 236, 22)]
+    public void A_file_inputs_button_follows_its_own_rules(
+        string input,
+        string button,
+        float x,
+        float y,
+        float width,
+        float height,
+        float text,
+        float label,
+        float baseline
+    )
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<style>body { margin: 0 } input { display: block; margin: 0; padding: 0; font-size: 14px; "
+                + $"{input} }} ::file-selector-button {{ {button} }}</style><input type=file>"
+        );
+        DisplayRect bounds = list.Items.OfType<FillItem>().Last().Bounds;
+        Assert.Equal(x, bounds.X, 0.01f);
+        Assert.Equal(y, bounds.Y, 0.01f);
+        Assert.Equal(width, bounds.Width, 0.01f);
+        Assert.Equal(height, bounds.Height, 0.01f);
+        TextRunItem[] runs = [.. list.Items.OfType<TextRunItem>()];
+        Assert.Equal(2, runs.Length);
+        Assert.Equal(text, runs[0].X, 0.01f);
+        Assert.Equal(label, runs[1].X, 0.01f);
+        Assert.All(runs, run => Assert.Equal(baseline, run.Baseline, 0.01f));
+        Paint.AssertBalanced(list);
+    }
+
+    [Fact]
+    public void A_file_inputs_button_is_painted_in_its_own_style()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<style>input { color: blue } input::-webkit-file-upload-button { opacity: 0.5; color: red; background: lime; "
+                + "border: 1px solid red; text-decoration: underline }</style><input type=file>"
+        );
+        TextRunItem[] runs = [.. list.Items.OfType<TextRunItem>()];
+        Assert.Equal(["Choose File", "No file chosen"], runs.Select(run => run.Text));
+        AssertColor(Red, runs[0].Color);
+        AssertColor(new DisplayColor(0, 0, 1, 1), runs[1].Color);
+        AssertColor(new DisplayColor(0, 1, 0, 1), list.Items.OfType<FillItem>().Last().Color);
+        Assert.Single(list.Items.OfType<DecorationItem>());
+        Assert.Contains(Paint.Enclosing(list, runs[0]), item => item is PushOpacityItem { Opacity: 0.5f });
+        Assert.DoesNotContain(Paint.Enclosing(list, runs[1]), item => item is PushOpacityItem);
+    }
+
+    [Fact]
+    public void A_hidden_button_of_a_file_input_keeps_its_place()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<style>input { font-size: 14px; margin: 0 } body { margin: 0 } ::file-selector-button { visibility: hidden }</style>"
+                + "<input type=file>"
+        );
+        TextRunItem label = Assert.Single(list.Items.OfType<TextRunItem>());
+        Assert.Equal(("No file chosen", 174f), (label.Text, label.X));
+        Assert.Empty(list.Items.OfType<BorderItem>());
+    }
+
+    // A button larger than the input shows as far as the input's border, over its padding.
+    [Fact]
+    public void A_file_input_clips_its_button_at_its_padding_box()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<style>body { margin: 0 } input { display: block; margin: 0; border: 4px solid green; padding: 10px; width: 100px; "
+                + "font-size: 14px } ::file-selector-button { margin: -20px 0 0 -20px; border: 0; width: 300px }</style>"
+                + "<input type=file>"
+        );
+        FillItem button = list.Items.OfType<FillItem>().Last();
+        Assert.Equal(new DisplayRect(-6, 13, 300, 16), button.Bounds);
+        var clip = Assert.IsType<PushClipItem>(Assert.Single(Paint.Enclosing(list, button)));
+        Assert.Equal(new DisplayRect(4, 4, 120, 35), clip.Bounds);
+    }
+
     // As in Chrome 150, where only text-indent does anything to the button.
     [Fact]
     public void A_file_inputs_label_has_the_case_and_spacing_of_its_style()
@@ -409,6 +533,17 @@ public sealed class PaintedContentTests
         TextRunItem[] runs = [.. list.Items.OfType<TextRunItem>()];
         Assert.Equal(["ab", "\u2026"], runs.Select(run => run.Text));
         Assert.Equal(32, runs[1].X);
+    }
+
+    [Fact]
+    public void An_ellipsis_behind_an_inline_block_has_its_colour()
+    {
+        (_, DisplayList list) = Paint.Load(
+            "<body style='margin:0'><div style='color:blue;width:100px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis'>"
+                + "<s style='color:lime'>aaa<i style='display:inline-block;width:20px;color:red'></i>aaaaa</s></div></body>"
+        );
+        TextRunItem run = list.Items.OfType<TextRunItem>().Single(run => run.Text == "\u2026");
+        Assert.Equal((68, Red), (run.X, run.Color));
     }
 
     [Fact]

@@ -51,6 +51,9 @@ public sealed class CssMedia
         init => _devicePixelRatio = Positive(value);
     }
 
+    // How much of DevicePixelRatio is the page's zoom; the rest is the display's scale.
+    internal double Zoom { get; init; } = 1;
+
     /// <summary>Gets the preferred colour scheme. Defaults to <see cref="CssColorScheme.Light"/>.</summary>
     public CssColorScheme ColorScheme { get; init; }
 

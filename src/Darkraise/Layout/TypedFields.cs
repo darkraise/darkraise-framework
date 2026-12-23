@@ -1,7 +1,37 @@
 using System.Globalization;
+using Darkraise.Css;
+using Darkraise.Css.Values;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Layout;
+
+/// <summary>
+/// The button of a file input as its <c>::file-selector-button</c> style lays it out: its border box, the widths of its edges
+/// and, from its top, the baseline of its text. Its natural width is that of its text, whatever width the page gives it.
+/// </summary>
+internal readonly record struct FileButton
+{
+    internal required ComputedStyle Style { get; init; }
+
+    internal required string Text { get; init; }
+
+    internal BoxEdges Margin { get; init; }
+
+    internal BoxEdges Border { get; init; }
+
+    internal BoxEdges Padding { get; init; }
+
+    internal float NaturalWidth { get; init; }
+
+    internal float Width { get; init; }
+
+    internal float Height { get; init; }
+
+    internal float Baseline { get; init; }
+}
+
+/// <summary>The line a file input shows, from the top of its content box: its baseline, its height and its button.</summary>
+internal readonly record struct FileLine(float Baseline, float Height, FileButton? Button);
 
 /// <summary>
 /// The natural content sizes of the inputs Chrome 150 builds from parts of its own: a number field with bounds, the date
@@ -9,13 +39,11 @@ namespace Darkraise.Layout;
 /// </summary>
 internal static class TypedFields
 {
-    internal const string FileButton = "Choose File";
-    internal const string NoFile = "No file chosen";
+    private const string ButtonText = "Choose File";
+    private const string NoFile = "No file chosen";
 
-    // A file input's button: the padding and border at its sides and above its text, and the space after it.
-    internal const float FileButtonSide = 8;
-    internal const float FileButtonEdge = 3;
-    internal const float FileButtonGap = 4;
+    // What Chrome counts between a file input's button and its words for the input's own width, whatever the button's margins.
+    private const float FileButtonGap = 4;
 
     // The characters a file input is wide enough for.
     private const int FileCharacters = 34;
@@ -56,12 +84,75 @@ internal static class TypedFields
     internal static bool IsText(HtmlElement element) =>
         !IsFile(element) && !DateFieldValue.Is(element.GetAttributeValue("type")?.ToLowerInvariant() ?? "");
 
+    // The words a file input shows beside its button, as a page never has a file for it.
+    internal static string FileWords(HtmlElement element, ComputedStyle style, LayoutContext context) =>
+        context.Transform(NoFile, style, element, '\0', out _);
+
+    // A file input's button and words on their common baseline, in a line at least as high as the input's line height. Width is
+    // that of the input's content, which the button's percentages are of; null for none yet.
+    internal static FileLine FileLineOf(HtmlElement element, ComputedStyle style, LayoutContext context, float? width)
+    {
+        FontInfo font = context.FontOf(style);
+        float above = font.HalfLeading(font.LineHeight) + font.Ascent;
+        float below = font.LineHeight - above;
+        FileButton? button = ButtonOf(element, style, context, width);
+        if (button is { } b)
+        {
+            above = Math.Max(above, b.Margin.Top + b.Baseline);
+            below = Math.Max(below, b.Height - b.Baseline + b.Margin.Bottom);
+        }
+        return new FileLine(above, above + below, button);
+    }
+
+    // Null where the page hides the button.
+    private static FileButton? ButtonOf(HtmlElement element, ComputedStyle input, LayoutContext context, float? basis)
+    {
+        if (input.FileButton is not { } style || style.Keyword(BoxStyles.Display) == "none")
+            return null;
+        FontInfo font = context.FontOf(style);
+        string text = context.Transform(ButtonText, style, element, '\0', out _);
+        BoxEdges border = style.BorderWidths();
+        BoxEdges padding = style.PaddingEdges(basis);
+        float sides = border.Horizontal + padding.Horizontal;
+        float ends = border.Vertical + padding.Vertical;
+        float natural = context.SpacedWidth(font, text, TextSpacing.Of(style)) + InlineLayout.Indent(style, null) + sides;
+        float height = Used(BoxStyles.Height, BoxStyles.MinHeight, BoxStyles.MaxHeight, font.LineHeight + ends, ends, null);
+        // As in any button the line is in the middle of a taller box, and starts at the top of a lower one.
+        float room = BoxStyles.Snap(Math.Max(0, height - ends - font.LineHeight) / 2, font.DevicePixelRatio);
+        return new FileButton
+        {
+            Style = style,
+            Text = text,
+            Margin = new(Margin(0), Margin(1), Margin(2), Margin(3)),
+            Border = border,
+            Padding = padding,
+            NaturalWidth = natural,
+            Width = Used(BoxStyles.Width, BoxStyles.MinWidth, BoxStyles.MaxWidth, natural, sides, basis),
+            Height = height,
+            Baseline = border.Top + padding.Top + room + font.HalfLeading(font.LineHeight) + font.Ascent,
+        };
+
+        float Margin(int side) => style.Margin(side, basis) ?? 0;
+
+        // Border-box sizes, as the button's box-sizing is by itself.
+        float Used(CssProperty size, CssProperty min, CssProperty max, float auto, float edges, float? percent)
+        {
+            float BorderBox(float length) => style.IsBorderBox() ? Math.Max(length, edges) : length + edges;
+            float used = style.LengthOrNull(size, percent) is { } given ? BorderBox(given) : auto;
+            if (style.LengthOrNull(max, percent) is { } most)
+                used = Math.Min(used, BorderBox(most));
+            if (style.LengthOrNull(min, percent) is { } least)
+                used = Math.Max(used, BorderBox(least));
+            return used;
+        }
+    }
+
     // Null for a field sized by its size attribute alone.
     internal static (float Width, float Height)? Natural(
         HtmlElement element,
         FontInfo font,
         float line,
-        TextSpacing spacing,
+        ComputedStyle style,
         LayoutContext context
     )
     {
@@ -69,14 +160,18 @@ internal static class TypedFields
         if (type == "number")
         {
             int? characters = NumberCharacters(element);
-            float width = font.WholeWidth((characters ?? 20) * font.Metrics.ZeroAdvance);
-            return (characters is null ? width : width + SpinButton, line);
+            float width = ReplacedLayout.CharactersWidth(font, style, characters ?? 20, addsMaximum: true);
+            return (Math.Max(0, characters is null ? width : width + SpinButton), line);
         }
+        TextSpacing spacing = TextSpacing.Of(style);
         if (type == "file")
-            return (
-                font.WholeWidth(FileCharacters * (font.Metrics.ZeroAdvance + spacing.Letter)),
-                Math.Max(line, font.NormalLineHeight + 2 * FileButtonEdge)
-            );
+        {
+            FileLine parts = FileLineOf(element, style, context, width: null);
+            float shown = context.SpacedWidth(font, FileWords(element, style, context), spacing);
+            if (parts.Button is { } button)
+                shown += button.NaturalWidth + FileButtonGap;
+            return (font.WholeWidth(Math.Max(FileCharacters * (font.Metrics.ZeroAdvance + spacing.Letter), shown)), parts.Height);
+        }
         if (!DateFieldValue.Is(type))
             return null;
         // The clock is a little larger than the calendar, and stands off the text.

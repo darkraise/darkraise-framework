@@ -19,8 +19,9 @@ internal enum CssPseudoElement
     Placeholder,
     Selection,
     Backdrop,
+    FileSelectorButton,
 
-    // ::first-line, ::first-letter and the ::-webkit- names, which Chrome keeps in a style sheet and D3 leaves out:
+    // ::first-line, ::first-letter and the other ::-webkit- names, which Chrome keeps in a style sheet and D3 leaves out:
     // the rule stays valid and this selector never matches.
     Unsupported,
 }

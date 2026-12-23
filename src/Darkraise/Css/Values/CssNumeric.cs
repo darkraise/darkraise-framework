@@ -18,6 +18,9 @@ internal readonly record struct CssLengthContext(
 
     // The device pixels a CSS pixel is wide, which lines are painted in whole ones of.
     internal double DevicePixelRatio { get; init; } = 1;
+
+    // The part of them that is the page's zoom.
+    internal double Zoom { get; init; } = 1;
 }
 
 /// <summary>

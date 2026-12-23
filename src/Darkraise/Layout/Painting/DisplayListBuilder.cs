@@ -1294,6 +1294,12 @@ internal sealed class DisplayListBuilder
         {
             if (line.EllipsisAt < 0)
                 continue;
+            // Behind an inline-block the ellipsis has that box's colour, as in Chrome.
+            ComputedStyle style =
+                line.Fragments.Find(f => f.Kind == LineFragmentKind.Atomic && f.End == line.EllipsisAt).Box?.Style
+                ?? container.Style;
+            if (!style.IsVisible())
+                continue;
             FontInfo font = _context.FontOf(container.Style);
             float advance = _context.AdvanceOf(font, "\u2026");
             Add(
@@ -1304,10 +1310,10 @@ internal sealed class DisplayListBuilder
                     container.PaintX + line.EllipsisX,
                     container.PaintY + line.Baseline,
                     [advance],
-                    DisplayColor.Of(container.Style.Color).Over(_textBacking)
+                    DisplayColor.Of(style.Color).Over(_textBacking)
                 )
                 {
-                    Shadows = container.Style.TextShadows(),
+                    Shadows = style.TextShadows(),
                 }
             );
         }
@@ -1620,7 +1626,7 @@ internal sealed class DisplayListBuilder
                 PaintSymbol(box);
                 break;
             case ReplacedKind.TextField when element is not null && TypedFields.IsFile(element):
-                PaintFileButton(element, style, content);
+                PaintFileInput(element, box, content);
                 break;
             case ReplacedKind.TextField:
             case ReplacedKind.TextArea:
@@ -1666,48 +1672,65 @@ internal sealed class DisplayListBuilder
         }
     }
 
-    // A file input shows a button and, as a page never has a file to show, the words for none. In Chrome the input's
-    // text-indent moves both, but its case, spacing, shadows and decorations are the words' alone.
-    private void PaintFileButton(HtmlElement element, ComputedStyle style, DisplayRect content)
+    // A file input shows a button, whose style is its own, and the words for no file beside it. In Chrome the input's
+    // text-indent moves both, and its overflow clip is that of its padding box.
+    private void PaintFileInput(HtmlElement element, LayoutBox box, DisplayRect content)
     {
-        FontInfo font = _context.FontOf(style);
-        bool dark = style.UsesDarkScheme;
-        bool disabled = FormStates.IsDisabled(element);
-        DisplayColor Paint(string name)
+        ComputedStyle style = box.Style;
+        FileLine line = TypedFields.FileLineOf(element, style, _context, content.Width);
+        BoxEdges padding = box.Padding;
+        BoxEdges border = box.Border;
+        BoxRadii radii = style.RadiiOf(box.Width, box.Height).Shrink(border.Top, border.Right, border.Bottom, border.Left);
+        OpenClip(new PushClipItem(element, content.Inflate(padding.Top, padding.Right, padding.Bottom, padding.Left), radii));
+        float x = content.X + InlineLayout.Indent(style, content.Width);
+        float baseline = content.Y + line.Baseline;
+        if (line.Button is { } button)
         {
-            DisplayColor color = DisplayColor.Of(CssSystemColor.ByName[name].Resolve(style.Color, dark));
-            return disabled ? color with { A = color.A * DisabledOpacity } : color;
+            PaintFileButton(element, button, x + button.Margin.Left, baseline);
+            x += button.Margin.Horizontal + button.Width;
         }
-        float baseline = content.Y + TypedFields.FileButtonEdge + font.Ascent;
-        var button = new DisplayRect(
-            content.X + InlineLayout.Indent(style, content.Width),
-            content.Y,
-            _context.AdvanceOf(font, TypedFields.FileButton) + 2 * TypedFields.FileButtonSide,
-            font.NormalLineHeight + 2 * TypedFields.FileButtonEdge
-        );
-        _items.Add(new PushClipItem(element, content, default));
-        PaintControlFrame(element, style, button, isButton: true);
-        Add(
-            new TextRunItem(
-                element,
-                TypedFields.FileButton,
-                font.Handle,
-                button.X + TypedFields.FileButtonSide,
-                baseline,
-                _context.SpacedAdvances(font, TypedFields.FileButton, default, out _),
-                Paint("buttontext")
-            )
-        );
-        string label = _context.Transform(TypedFields.NoFile, style, element, '\0', out _);
-        float x = button.Right + TypedFields.FileButtonGap;
-        PaintFieldLine(element, style, label, null, x, baseline, DisplayColor.Of(style.Color));
-        _items.Add(PopItem.Instance);
+        string words = TypedFields.FileWords(element, style, _context);
+        PaintFieldLine(element, style, words, null, x, baseline, DisplayColor.Of(style.Color));
+        Pop(1);
     }
 
-    private const float DisabledOpacity = 0.3f;
-
-    // Chrome's inset of a drop-down select's text from its content box.
-    private const float SelectTextInset = 4;
+    private void PaintFileButton(HtmlElement element, in FileButton button, float x, float baseline)
+    {
+        ComputedStyle style = button.Style;
+        var box = new LayoutBox(BoxKind.Atomic, style, element)
+        {
+            IsButton = true,
+            PaintX = x,
+            PaintY = baseline - button.Baseline,
+            Width = button.Width,
+            Height = button.Height,
+            Border = button.Border,
+            Padding = button.Padding,
+        };
+        bool isTransformed = _isTransformed;
+        int effects = PushEffects(box);
+        PaintDecorations(box);
+        if (style.IsVisible())
+        {
+            bool isClipped = PushOverflowClip(box);
+            float indent = InlineLayout.Indent(style, box.ContentWidth);
+            PaintFieldLine(
+                element,
+                style,
+                button.Text,
+                null,
+                x + box.ContentLeft + indent,
+                baseline,
+                DisplayColor.Of(style.Color),
+                box.ContentWidth - indent,
+                style.FieldAlign()
+            );
+            if (isClipped)
+                Pop(1);
+        }
+        Pop(effects);
+        _isTransformed = isTransformed;
+    }
 
     // A field's text in its font, clipped to its content box: one line centred in a text field or a select. A text area's
     // lines run from the top, moved by its scroll offset, and show through its padding; text-indent moves the first one.
@@ -1742,9 +1765,10 @@ internal sealed class DisplayListBuilder
         {
             float baseline = content.Y + ReplacedLayout.TextBaseline(box, font);
             bool arrow = ReplacedLayout.DrawsArrow(box);
-            float room = content.Width - (arrow ? ReplacedLayout.SelectArrow : 0);
+            float start = arrow ? ReplacedLayout.SelectStart(style) : 0;
+            float room = content.Width - (arrow ? start + ReplacedLayout.SelectEnd(style) : 0);
             float indent = InlineLayout.Indent(style, room);
-            float x = content.X + (arrow ? SelectTextInset : 0) + indent;
+            float x = content.X + start + indent;
             string shown = _context.Transform(text.ReplaceLineEndings(" "), style, element, '\0', out int[]? places);
             PaintFieldLine(element, style, shown, places, x, baseline, color, room - indent, align);
         }

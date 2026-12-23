@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Darkraise.Text.Fonts;
 
 namespace Darkraise.Layout.Text;
@@ -12,6 +13,7 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
     private readonly FontInstance _instance;
     private readonly CharacterMap? _characters;
     private readonly float _unitsPerEm;
+    private readonly float _average;
     private readonly List<float> _sizes = [];
     private readonly Dictionary<float, int> _handles = [];
     private readonly Dictionary<int, float> _advances = [];
@@ -25,6 +27,16 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
         _instance = face.DefaultInstance;
         _characters = face.CharacterMap;
         _unitsPerEm = face.UnitsPerEm;
+        // xAvgCharWidth. As in Chrome the letter x is the average of a font that does not say, and the height of an x that of a
+        // font without the letter.
+        short average =
+            face.TryGetTable("OS/2", out ReadOnlyMemory<byte> table) && table.Length >= 4
+                ? BinaryPrimitives.ReadInt16BigEndian(table.Span[2..])
+                : (short)0;
+        _average =
+            average != 0 ? average
+            : _characters is not null && _characters.TryGetGlyph('x', out _) ? AdvanceOf('x')
+            : XHeight;
     }
 
     /// <inheritdoc/>
@@ -51,8 +63,10 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
             Ascent = ascent,
             Descent = -metrics.Descender * scale,
             LineGap = metrics.LineGap * scale,
-            XHeight = metrics.XHeight is { } x and > 0 ? x * scale : ascent / 2,
+            XHeight = XHeight * scale,
             ZeroAdvance = AdvanceOf('0') * scale,
+            AverageAdvance = _average * scale,
+            MaxAdvance = (_instance.Face.Bounds.XMax - _instance.Face.Bounds.XMin) * scale,
             UnderlineOffset = -(metrics.UnderlinePosition ?? -_unitsPerEm / 10) * scale,
             UnderlineThickness = (metrics.UnderlineThickness ?? _unitsPerEm / 20) * scale,
             StrikeoutOffset = (metrics.StrikeoutPosition ?? (metrics.XHeight ?? metrics.Ascender / 2) / 2) * scale,
@@ -85,6 +99,9 @@ public sealed class FontFileTextMeasurer : ITextMeasurer
         caretOffsets[text.Length] = x;
         metrics = GetMetrics(font);
     }
+
+    // In font units; half the ascender where the font does not say.
+    private float XHeight => _instance.Metrics.XHeight is { } x and > 0 ? x : _instance.Metrics.Ascender / 2f;
 
     private float Size(FontHandle font) =>
         font.Value >= 0 && font.Value < _sizes.Count

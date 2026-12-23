@@ -175,6 +175,7 @@ internal static class StyleComputer
         {
             Meter = environment.Meter,
             DevicePixelRatio = environment.Media.DevicePixelRatio,
+            Zoom = environment.Media.Zoom,
         };
 
         values[ColorScheme.Id] = Inherit(specified, ColorScheme, parent) ?? specified[ColorScheme.Id]!;
@@ -193,7 +194,7 @@ internal static class StyleComputer
             values[id] = Inherit(specified, property, parent) ?? ComputeValue(property, specified[id]!, parent, lengths, dark);
         }
 
-        AdjustControl(values, cascaded.UserAgent?[Appearance.Id].Value, lengths, dark);
+        AdjustControl(values, cascaded, lengths, dark);
         FixBorderWidths(values, environment.Media.DevicePixelRatio);
         (values[OverflowX.Id], values[OverflowY.Id]) = values[Display.Id] is CssKeyword { Name: "table" or "inline-table" }
             ? TableOverflow(values[OverflowX.Id], values[OverflowY.Id])
@@ -489,13 +490,13 @@ internal static class StyleComputer
 
     // What a page's rules do not change on a form control, one whose user agent rules give it an appearance, while it
     // keeps one (Chrome's LayoutTheme): it is a block or an inline block, a checkbox or radio button has no padding or
-    // border, and a drop-down select or a button input keeps the normal line height.
-    private static void AdjustControl(CssValue[] values, CssValue? userAgent, in CssLengthContext lengths, bool dark)
+    // border, and a drop-down select keeps the normal line height, as a button input does while it has the user agent's frame.
+    private static void AdjustControl(CssValue[] values, CascadedValues cascaded, in CssLengthContext lengths, bool dark)
     {
         string used = (values[Appearance.Id] as CssKeyword)?.Name ?? "none";
         if (used.StartsWith("-internal-", StringComparison.Ordinal))
             values[Appearance.Id] = CssKeyword.Of("auto");
-        if (used == "none" || userAgent is not CssKeyword { Name: not "none" } control)
+        if (used == "none" || cascaded.UserAgent?[Appearance.Id].Value is not CssKeyword { Name: not "none" } control)
             return;
         if (values[Display.Id] is CssKeyword { Name: var display })
             values[Display.Id] = display switch
@@ -505,7 +506,7 @@ internal static class StyleComputer
                 _ when display.StartsWith("table-", StringComparison.Ordinal) => CssKeyword.Of("inline-block"),
                 _ => values[Display.Id],
             };
-        if (control.Name == "-internal-line")
+        if (control.Name == "-internal-line" || control.Name == "-internal-button" && KeepsControlFrame(values, cascaded))
             values[LineHeight.Id] = InitialValues[LineHeight.Id];
         if (control.Name == "-internal-check")
             foreach (CssProperty property in CheckEdges)

@@ -41,6 +41,8 @@ public sealed class TextSeamTests
         Assert.Equal(3.2f, metrics.Descent, 0.001f);
         Assert.Equal(12.8f, metrics.XHeight, 0.001f);
         Assert.Equal(16f, metrics.ZeroAdvance, 0.001f);
+        Assert.Equal(16f, metrics.AverageAdvance, 0.001f);
+        Assert.Equal(16f, metrics.MaxAdvance, 0.001f);
         Assert.Equal(
             [LineBreakKind.None, LineBreakKind.None, LineBreakKind.Allowed, LineBreakKind.None, LineBreakKind.None],
             breaks

@@ -408,7 +408,8 @@ internal static class CssProperties
             "none",
             G.Keywords(
                 "none auto menulist-button textfield button checkbox radio listbox menulist meter progress-bar "
-                    + "push-button searchfield slider-horizontal square-button textarea -internal-check -internal-line"
+                    + "push-button searchfield slider-horizontal square-button textarea -internal-check -internal-line "
+                    + "-internal-button"
             )
         );
         L("scroll-behavior", false, "auto", G.Keywords("auto smooth"));
