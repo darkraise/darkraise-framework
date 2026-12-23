@@ -7,6 +7,16 @@ using Darkraise.Win32UI.Graphics.Direct2D;
 
 public sealed class ShapedTextTests
 {
+    // Arial's x is 1024 units wide and its glyph box reaches from -1361 to 4096.
+    [Fact]
+    public void A_field_is_measured_by_the_fonts_x_and_its_glyph_box()
+    {
+        using var measurer = new DirectWriteRunMeasurer();
+        FontLineMetrics metrics = measurer.GetMetrics(measurer.ResolveFont(new FontQuery(["Arial"], 2048)));
+        Assert.Equal(1024, metrics.AverageAdvance, 1f);
+        Assert.Equal(5457, metrics.MaxAdvance, 1f);
+    }
+
     [Fact]
     public void OutlineFontRunsAvoidColorTranslationAndEmojiRetainsIt()
     {
