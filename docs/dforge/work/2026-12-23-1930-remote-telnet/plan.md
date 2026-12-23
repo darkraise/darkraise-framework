@@ -64,4 +64,6 @@ run.
   acceptance tests, with three skipped.
 - 2026-12-23, phase 2, the fuzz target's budgets: its dearest input took 133,632 bytes of buffers and 98,824 of heap, 32,768 at once; the budgets are 655,360, 1,572,864 and 65,536.
 - 2026-12-23: `darkraise-core-tests` has 10,609 tests, 9,541 without Timing, Webview and RemoteServer. Its floor in CI stays 8,150.
+- 2026-12-23, phase 3, after the wiring: a fourth reader made five findings, all real. Two sentences of the README and one of `CLAUDE.md` are corrected, and five jobs of the push run, which the last run had taken to 90 per
+  cent of their limits and beyond, have more time (fcbf17fe8, bf29203ee). `verify.md` has what was run.
 - Not proved yet: nothing has run on Linux or macOS. A reset under a write, the urgent byte, the keep-alive values and the native host as a whole wait for the push run, and gate 4 for its dispatch.
