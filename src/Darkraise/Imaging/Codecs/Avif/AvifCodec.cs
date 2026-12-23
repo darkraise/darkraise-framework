@@ -3,6 +3,7 @@ using Darkraise.Imaging.Codecs.Avif.Av1;
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Container;
 using Darkraise.Imaging.Codecs.Heif;
+using Darkraise.Imaging.Codecs.Heif.Writing;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
@@ -255,13 +256,14 @@ public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
         AvifItem colourItem = Item(encoded, settings, size);
         Av1EncodedFrame? encodedAlpha = alpha is null ? null : Av1FrameEncoder.Encode(alpha, alphaSettings, cancellationToken);
         AvifItem? alphaItem = encodedAlpha is null ? null : Item(encodedAlpha, alphaSettings, size);
-        var nclx = new AvifColourBox(
+        var nclx = new HeifColourBox(
             settings.ColourPrimaries,
             settings.TransferCharacteristics,
             settings.MatrixCoefficients,
             settings.FullRange
         );
-        byte[] file = AvifStillWriter.Build(colourItem, alphaItem, exif, xmp, icc, nclx, orientation).ToArray();
+        HeifStill still = AvifStillWriter.Still(colourItem, alphaItem, exif, xmp, icc, nclx, orientation);
+        byte[] file = HeifStillWriter.Build(still).ToArray();
         return new AvifEncodeResult(file, [encoded.Reconstruction], encodedAlpha is null ? null : [encodedAlpha.Reconstruction]);
     }
 

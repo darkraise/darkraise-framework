@@ -4,7 +4,9 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
-using static Darkraise.Imaging.Codecs.Avif.Container.AvifStillWriter;
+using Darkraise.Imaging.Codecs.Heif;
+using Darkraise.Imaging.Codecs.Heif.Writing;
+using static Darkraise.Imaging.Codecs.Heif.Writing.HeifStillWriter;
 
 namespace Darkraise.Imaging.Codecs.Avif.Container;
 
@@ -29,7 +31,7 @@ internal static class AvifSequenceWriter
         byte[]? exif,
         byte[]? xmp,
         byte[]? icc,
-        AvifColourBox nclx,
+        HeifColourBox nclx,
         IReadOnlyList<long> durations,
         int loopCount,
         int orientation = 1
@@ -41,25 +43,16 @@ internal static class AvifSequenceWriter
         if (durations.Count != colour.Samples.Count || (alpha is not null && alpha.Samples.Count != colour.Samples.Count))
             throw new ArgumentException("Every track has one sample and one duration per frame.", nameof(durations));
 
-        List<Entry> items = Entries(colour.Item, alpha?.Item, exif, xmp);
+        HeifStill still = AvifStillWriter.Still(colour.Item, alpha?.Item, exif, xmp, icc, nclx, orientation, sequence: true);
+        List<Entry> items = Entries(still);
         long metadataBytes = items.Where(i => i.Image is null).Sum(i => (long)i.Payload.Length);
         long alphaBytes = alpha?.Samples.Sum(s => (long)s.Length) ?? 0;
         long payload = metadataBytes + alphaBytes + colour.Samples.Sum(s => (long)s.Length);
 
-        (AvifBoxWriter w, int colourChunk, int alphaChunk) = Header(
-            items,
-            colour,
-            alpha,
-            icc,
-            nclx,
-            durations,
-            loopCount,
-            false,
-            orientation
-        );
+        (HeifBoxWriter w, int colourChunk, int alphaChunk) = Header(items, still, colour, alpha, durations, loopCount, false);
         bool large = w.Offset + 8 + payload > uint.MaxValue;
         if (large)
-            (w, colourChunk, alphaChunk) = Header(items, colour, alpha, icc, nclx, durations, loopCount, true, orientation);
+            (w, colourChunk, alphaChunk) = Header(items, still, colour, alpha, durations, loopCount, true);
 
         long cursor = w.Offset + (large ? 16 : 8);
         foreach (Entry item in items.Where(i => i.Image is null))
@@ -112,7 +105,7 @@ internal static class AvifSequenceWriter
         }
     }
 
-    private static void PatchChunk(AvifBoxWriter w, int fixup, long offset, bool large)
+    private static void PatchChunk(HeifBoxWriter w, int fixup, long offset, bool large)
     {
         if (large)
             w.PatchU64(fixup, (ulong)offset);
@@ -121,21 +114,19 @@ internal static class AvifSequenceWriter
     }
 
     // ftyp, meta and moov; returns the offsets of the colour and alpha chunk offsets (stco or co64) to patch.
-    private static (AvifBoxWriter Writer, int ColourChunk, int AlphaChunk) Header(
+    private static (HeifBoxWriter Writer, int ColourChunk, int AlphaChunk) Header(
         List<Entry> items,
+        HeifStill still,
         AvifTrack colour,
         AvifTrack? alpha,
-        byte[]? icc,
-        AvifColourBox nclx,
         IReadOnlyList<long> durations,
         int loopCount,
-        bool large,
-        int orientation
+        bool large
     )
     {
-        var w = new AvifBoxWriter();
-        WriteFileType(w, colour.Item, sequence: true);
-        WriteMeta(w, items, icc, nclx, orientation);
+        var w = new HeifBoxWriter();
+        WriteFileType(w, still.Brands);
+        WriteMeta(w, items, still);
 
         ulong framesDuration = 0;
         foreach (long duration in durations)
@@ -163,27 +154,23 @@ internal static class AvifSequenceWriter
         w.WriteU32((uint)items.Count); // next_track_ID, as libavif counts it
         w.FinishBox(mvhd);
 
-        int colourChunk = Track(w, colour, 1, false, icc, nclx, durations, framesDuration, total, repeats, large, orientation);
-        int alphaChunk = alpha is null
-            ? -1
-            : Track(w, alpha, 2, true, null, nclx, durations, framesDuration, total, repeats, large, orientation);
+        int colourChunk = Track(w, still, colour, 1, false, durations, framesDuration, total, repeats, large);
+        int alphaChunk = alpha is null ? -1 : Track(w, still, alpha, 2, true, durations, framesDuration, total, repeats, large);
         w.FinishBox(moov);
         return (w, colourChunk, alphaChunk);
     }
 
     private static int Track(
-        AvifBoxWriter w,
+        HeifBoxWriter w,
+        HeifStill still,
         AvifTrack track,
         int trackId,
         bool isAlpha,
-        byte[]? icc,
-        AvifColourBox nclx,
         IReadOnlyList<long> durations,
         ulong framesDuration,
         ulong total,
         bool repeats,
-        bool large,
-        int orientation
+        bool large
     )
     {
         AvifItem item = track.Item;
@@ -270,10 +257,10 @@ internal static class AvifSequenceWriter
         w.FinishBox(av1C);
         if (!isAlpha)
         {
-            if (icc is { Length: > 0 })
+            if (still.Icc is { Length: > 0 } icc)
                 WriteIcc(w, icc);
-            WriteNclx(w, nclx);
-            (int? angle, int? axis) = AvifStillWriter.Transforms(orientation);
+            WriteNclx(w, still.Nclx);
+            (int? angle, int? axis) = HeifStillWriter.Transforms(still.Orientation);
             if (angle is { } a)
                 WriteIrot(w, a);
             if (axis is { } m)
@@ -286,7 +273,7 @@ internal static class AvifSequenceWriter
         if (isAlpha)
         {
             int auxi = w.BeginFullBox("auxi", 0, 0);
-            w.WriteString(AlphaUrn);
+            w.WriteString(still.AlphaUrn);
             w.FinishBox(auxi);
         }
         w.FinishBox(entry);
@@ -339,7 +326,7 @@ internal static class AvifSequenceWriter
         return fixup;
     }
 
-    private static void WriteMatrix(AvifBoxWriter w)
+    private static void WriteMatrix(HeifBoxWriter w)
     {
         foreach (uint value in UnityMatrix)
             w.WriteU32(value);
