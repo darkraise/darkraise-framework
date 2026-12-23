@@ -1,0 +1,18 @@
+{
+ "set": "commit",
+ "generator": "tools/conformance/jbig2_generate.py",
+ "build": "tools/conformance/jbig2_build.py",
+ "pins": "tools/conformance/jbig2_tools.json",
+ "oracle": "each file's own source bitmap where it has one, PDFium, and jbig2dec where it agrees; poppler for the rows PDFium gets wrong",
+ "tools": {
+  "pdfium": {"version": "pypdfium2 5.16.0, PDFium 161.0.8216.0", "commit": "5f9b5daac01fad24c0d6604d120922ce10a7b910", "url": "https://files.pythonhosted.org/packages/20/28/d021e6719da9ebceb75703cf14f7a497aca52e6540061cee6c3194108fd5/pypdfium2-5.16.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", "sha256": "0e3db86fab2a61f32fee081bad893fd7935bf2ff48f1dadd4d38d53d27058e75", "origin": "PyPI; libpdfium.so built from the commit; the codec's port is of the same commit's core/fxcodec/jbig2", "licence": "BSD-3-Clause and Apache-2.0 (PDFium), Apache-2.0 or BSD-3-Clause (pypdfium2)"},
+  "jbig2dec": {"version": "0.20", "url": "https://codeload.github.com/ArtifexSoftware/jbig2dec/tar.gz/refs/tags/0.20", "sha256": "a9705369a6633aba532693450ec802c562397e1b824662de809ede92f67aff21", "origin": "tag 0.20 (1d1347e38a55e657dcc4c8f1c77bb3a26bfc9ff3)", "licence": "AGPL-3.0: run as a test tool only, no code of it is copied or linked"},
+  "jbig2enc": {"version": "0.32", "url": "https://codeload.github.com/agl/jbig2enc/tar.gz/refs/tags/0.32", "sha256": "5b3b1c48617e5b1608f916a78038ea867a2c9eb20c2ff34a78a48a243f655c2a", "origin": "tag 0.32 (309b2d55c7dfdcf0ab6afccb6d88834afc0bf2c0)", "licence": "Apache-2.0 (COPYING)"},
+  "leptonica": {"version": "1.85.0", "url": "https://github.com/DanBloomberg/leptonica/releases/download/1.85.0/leptonica-1.85.0.tar.gz", "sha256": "3745ae3bf271a6801a2292eead83ac926e3a9bc1bf622e9cd4dd0f3786e17205", "origin": "release archive; jbig2enc's image library", "licence": "BSD-2-Clause (leptonica-license.txt)"},
+  "serenity": {"commit": "048fee6d8cb022b6c171d1feafb97b00d44e3d48", "url": "https://raw.githubusercontent.com/SerenityOS/serenity/048fee6d8cb022b6c171d1feafb97b00d44e3d48/", "origin": "SerenityOS's JBIG2 test inputs, written by its own encoder (Userland/Utilities/jbig2-from-json.cpp) from the json files beside them; annex-h.jbig2 is the datastream of T.88 Annex H.1", "licence": "BSD-2-Clause (LICENSE, the SerenityOS developers)"}
+ },
+ "licences": {"suite-*": "BSD-2-Clause (LICENSE, the SerenityOS developers); THIRD-PARTY-NOTICES.md", "the others": "written by the generator"},
+ "note": "jbig2dec 0.20 decodes most refinement and some AND, XNOR and custom adaptive pixel cases wrongly; those rows rest on their source bitmap and PDFium. PDFium places a refined symbol wrongly in Huffman text regions; those rows rest on their source bitmap and poppler (pdfimages 25.03.0)",
+ "cases": 288,
+ "bytes": 2010868
+}
