@@ -1206,6 +1206,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `ApplicationConfiguration.SingleInstance`: a second launch while the first copy runs as administrator exits as any
+  second launch does. It ended with an unhandled `UnauthorizedAccessException`.
+- `ApplicationConfiguration.ForwardArguments`: a second launch as administrator reaches a running copy that was started
+  normally. It exited without a word, and the running copy stayed where it was.
 - `Window.Activate`: a window that was hidden and shown again while no other one became active gets the keyboard focus
   back. Every key it was sent did nothing until it was clicked.
 - `WindowHandle.SetAlwaysOnTop(true)` also takes effect on a window that was never placed before: Windows reported
