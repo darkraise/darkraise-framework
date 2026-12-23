@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Automation.Capture;
 using Darkraise.Win32UI.Tests.Automation.Support;
 
 namespace Darkraise.Win32UI.Tests.Automation.Windows;
@@ -45,6 +46,7 @@ internal sealed class PumpedTestWindow : IDisposable
     readonly uint? _childExStyle;
     readonly PrivateDesktop? _desktop;
     readonly bool _minimized;
+    readonly bool _dpiAware;
     uint _threadId;
     bool _disposed;
 
@@ -53,12 +55,17 @@ internal sealed class PumpedTestWindow : IDisposable
     /// <param name="childExStyle">When set, one child window filling the client area is created with this extended style.</param>
     /// <param name="desktop">When set, the desktop the window is created on, for a test whose calls would show the window.</param>
     /// <param name="minimized">Whether the window starts minimized; it is hidden all the same.</param>
+    /// <param name="dpiAware">
+    /// Whether the window is per-monitor v2 DPI aware, so that Windows never scales it. Otherwise it is what the process is at
+    /// that moment, and in a run of the whole suite another test makes the process aware.
+    /// </param>
     public PumpedTestWindow(
         string title,
         uint exStyle = 0,
         uint? childExStyle = null,
         PrivateDesktop? desktop = null,
-        bool minimized = false
+        bool minimized = false,
+        bool dpiAware = false
     )
     {
         Title = title;
@@ -66,6 +73,7 @@ internal sealed class PumpedTestWindow : IDisposable
         _childExStyle = childExStyle;
         _desktop = desktop;
         _minimized = minimized;
+        _dpiAware = dpiAware;
         _thread = new Thread(Run) { IsBackground = true, Name = nameof(PumpedTestWindow) };
         _thread.Start();
         if (!_ready.Wait(TimeSpan.FromSeconds(10)) || Handle == 0)
@@ -132,6 +140,8 @@ internal sealed class PumpedTestWindow : IDisposable
     {
         _threadId = GetCurrentThreadId();
         _desktop?.Enter();
+        if (_dpiAware)
+            CaptureNative.UsePerMonitorV2();
         // Creating the window also creates this thread's message queue, so PostThreadMessageW works once _ready is set.
         Handle = CreateWindowExW(
             _exStyle | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,

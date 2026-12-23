@@ -16,7 +16,7 @@ public sealed class GraphicsCaptureTests : IDisposable
 {
     const int InvalidArgument = unchecked((int)0x8007_0057);
 
-    readonly PumpedTestWindow _window = new("GraphicsCaptureTests", childExStyle: 0);
+    readonly PumpedTestWindow _window = new("GraphicsCaptureTests", childExStyle: 0, dpiAware: true);
     readonly GraphicsCaptureSystem _system = new();
 
     public void Dispose() => _window.Dispose();
@@ -73,27 +73,16 @@ public sealed class GraphicsCaptureTests : IDisposable
     [Fact]
     public void BoundsOf_GivesTheWindowsRectangles_AndTheClientAreaOfTheChild()
     {
-        // The window is not DPI-aware, so Windows shows its 100 x 100 pixels at the display's scale.
-        Assert.True(new WindowHandle(_window.ChildHandle).MoveResize(20, 40, 60, 20));
-
         var (window, child) = PerMonitorV2.Run(() =>
-            (_system.BoundsOf(_window.Handle, _window.Handle), _system.BoundsOf(_window.Handle, _window.ChildHandle))
-        );
+        {
+            Assert.True(new WindowHandle(_window.ChildHandle).MoveResize(20, 40, 60, 20));
+            return (_system.BoundsOf(_window.Handle, _window.Handle), _system.BoundsOf(_window.Handle, _window.ChildHandle));
+        });
 
         // A borderless window shows whole, and all of it is client area.
-        var scale = PerMonitorV2.Run(() => ScreenInfo.Primary.ScaleFactor);
-        Assert.Equal(
-            new WindowBounds(
-                Scaled(0, 0, 100, 100),
-                Scaled(0, 0, 100, 100),
-                Border: (0, 0, new WindowHandle(_window.Handle).Style)
-            ),
-            window
-        );
-        Assert.Equal(window with { Client = Scaled(20, 40, 60, 20) }, child);
-
-        AutoRect Scaled(int x, int y, int width, int height) =>
-            AutoRect.FromXYWH((int)(x * scale), (int)(y * scale), (int)(width * scale), (int)(height * scale));
+        var whole = AutoRect.FromXYWH(0, 0, 100, 100);
+        Assert.Equal(new WindowBounds(whole, whole, Border: (0, 0, new WindowHandle(_window.Handle).Style)), window);
+        Assert.Equal(window with { Client = AutoRect.FromXYWH(20, 40, 60, 20) }, child);
     }
 
     [Fact]
@@ -116,17 +105,22 @@ public sealed class GraphicsCaptureTests : IDisposable
     public void BoundsOf_AWindowLaidOutRightToLeft_HasItsClientAreaInsideIt()
     {
         const uint WS_EX_LAYOUTRTL = 0x00400000;
-        using var mirrored = new PumpedTestWindow("GraphicsCaptureTests mirrored", WS_EX_LAYOUTRTL, childExStyle: 0);
+        using var mirrored = new PumpedTestWindow(
+            "GraphicsCaptureTests mirrored",
+            WS_EX_LAYOUTRTL,
+            childExStyle: 0,
+            dpiAware: true
+        );
         Assert.True(new WindowHandle(mirrored.Handle).IsLaidOutRightToLeft);
-        // Measured from the right edge of its parent, so 30 pixels are left of the child.
-        Assert.True(new WindowHandle(mirrored.ChildHandle).MoveResize(10, 40, 60, 20));
 
         var (window, child) = PerMonitorV2.Run(() =>
-            (_system.BoundsOf(mirrored.Handle, mirrored.Handle), _system.BoundsOf(mirrored.Handle, mirrored.ChildHandle))
-        );
+        {
+            // Measured from the right edge of its parent, so 30 pixels are left of the child.
+            Assert.True(new WindowHandle(mirrored.ChildHandle).MoveResize(10, 40, 60, 20));
+            return (_system.BoundsOf(mirrored.Handle, mirrored.Handle), _system.BoundsOf(mirrored.Handle, mirrored.ChildHandle));
+        });
 
-        var scale = PerMonitorV2.Run(() => ScreenInfo.Primary.ScaleFactor);
         Assert.Equal(window.Frame, window.Client);
-        Assert.Equal(AutoRect.FromXYWH((int)(30 * scale), (int)(40 * scale), (int)(60 * scale), (int)(20 * scale)), child.Client);
+        Assert.Equal(AutoRect.FromXYWH(30, 40, 60, 20), child.Client);
     }
 }
