@@ -39,6 +39,9 @@ public sealed partial class WebPage
     private bool _selectionMoved;
     private FormFieldState? _dragging;
     private string _dragStart = "";
+
+    // Where the pointer last had a range's thumb.
+    private float? _draggedTo;
     private HtmlElement? _scrollTarget;
     private bool _scrollTargetIsFragment;
 
@@ -317,7 +320,7 @@ public sealed partial class WebPage
     private void FocusFromHost(HtmlElement element)
     {
         bool again = element == _focused;
-        Focus(element, visible: true, byKey: true);
+        Focus(element, visible: true, byKey: true, caretAtEnd: true);
         if (!again || FocusedField is not { IsText: true } field)
             return;
         SetFieldSelection(field, field.Value.Length, field.Value.Length);
@@ -328,8 +331,9 @@ public sealed partial class WebPage
     /// <summary>
     /// Scrolls to a fragment's target as following a <c>#fragment</c> link does: the element with that id, else the
     /// first <c>a</c> with that name, its top less its <c>scroll-margin-top</c> at the top of the viewport and of each scroll
-    /// container it is in, and makes it the <c>:target</c>. An empty fragment, or <c>top</c> naming no element, scrolls the
-    /// page to the top.
+    /// container it is in, and makes it the <c>:target</c>. It takes the focus when it can, and otherwise the focused element
+    /// loses it. An empty fragment, or <c>top</c> naming no element, scrolls the page to the top. With any other name nothing
+    /// is the <c>:target</c> any more.
     /// </summary>
     /// <param name="fragment">The fragment, without the <c>#</c>; percent-escapes are decoded.</param>
     /// <returns>Whether the page scrolls: false when nothing has that name.</returns>
@@ -341,16 +345,28 @@ public sealed partial class WebPage
         ArgumentNullException.ThrowIfNull(fragment);
         if (_current is not { } page)
             return false;
+        if (!Hold(() => MoveToFragment(page, fragment)))
+            return MoveToFragment(page, fragment);
+        string name = Uri.UnescapeDataString(fragment);
+        return FragmentTarget(page, name) is not null || NamesTop(name);
+    }
+
+    private static HtmlElement? FragmentTarget(Load page, string name) =>
+        name.Length == 0
+            ? null
+            : page.Document.GetElementById(name)
+                ?? page.Document.QuerySelectorAll("a[name]").FirstOrDefault(a => a.GetAttributeValue("name") == name);
+
+    private static bool NamesTop(string name) => name.Length == 0 || name.Equals("top", StringComparison.OrdinalIgnoreCase);
+
+    private bool MoveToFragment(Load page, string fragment)
+    {
         page.Scripting?.Dom.MoveTo(fragment.Length == 0 ? "" : "#" + fragment);
         string name = Uri.UnescapeDataString(fragment);
-        HtmlElement? target =
-            name.Length == 0
-                ? null
-                : page.Document.GetElementById(name)
-                    ?? page.Document.QuerySelectorAll("a[name]").FirstOrDefault(a => a.GetAttributeValue("name") == name);
-        if (target is null && name.Length > 0 && !name.Equals("top", StringComparison.OrdinalIgnoreCase))
-            return false;
+        HtmlElement? target = FragmentTarget(page, name);
         page.Styles.SetTarget(target);
+        if (target is null && !NamesTop(name))
+            return false;
         _start = target is null ? null : new FocusStart(target);
         if (target is null)
         {
@@ -364,6 +380,9 @@ public sealed partial class WebPage
         _scrollTarget = target;
         _scrollTargetIsFragment = true;
         _paintDirty = true;
+        // :target may be what shows it.
+        LayOut(page);
+        Focus(IsFocusable(target) ? target : null, visible: true, byKey: false);
         return true;
     }
 
@@ -874,7 +893,7 @@ public sealed partial class WebPage
 
     // Focus: the old element loses it (change fires first when its text changed), the new one takes it. A listener may move
     // the focus itself or take the page away, which ends this move.
-    private void Focus(HtmlElement? element, bool visible, bool byKey)
+    private void Focus(HtmlElement? element, bool visible, bool byKey, bool caretAtEnd = false)
     {
         if (_current is not { } page)
             return;
@@ -928,11 +947,13 @@ public sealed partial class WebPage
             {
                 visible = true;
                 _editorWanted = !field.IsReadOnly;
-                if (byKey)
-                {
+                // Tab selects a line of text, and goes back to a text area's caret.
+                if (caretAtEnd)
                     field.SelectionStart = field.SelectionEnd = field.Value.Length;
+                else if (byKey && field.Kind == FormFieldKind.TextField)
+                    (field.SelectionStart, field.SelectionEnd) = (0, field.Value.Length);
+                if (byKey)
                     RevealCaret(field);
-                }
             }
         }
         page.Styles.SetFocused(element, visible);
@@ -1211,7 +1232,7 @@ public sealed partial class WebPage
             case "Enter" when !control && field.Kind == FormFieldKind.TextField:
                 Commit(field);
                 if (IsLive(page))
-                    SubmitFrom(page, field.Element);
+                    SubmitFrom(page, field);
                 return true;
             case "Escape":
                 return CancelDialog(page);
@@ -1254,11 +1275,22 @@ public sealed partial class WebPage
                 return true;
             case FormFieldKind.TextField or FormFieldKind.TextArea when field.IsReadOnly && key is "PageUp" or "PageDown":
                 return false;
+            case FormFieldKind.TextField
+            or FormFieldKind.Color
+                when key == "Enter" && (field.Kind == FormFieldKind.Color || TypedFields.IsFile(field.Element)):
+                Click(page, field.Element, new ClickSource(null));
+                return true;
             case FormFieldKind.TextField or FormFieldKind.TextArea:
                 TextKey(field, key);
                 if (key == "Enter" && field.Kind == FormFieldKind.TextField && IsLive(page))
-                    SubmitFrom(page, field.Element);
+                    SubmitFrom(page, field);
                 return key != "Escape";
+            case FormFieldKind.CheckBox
+            or FormFieldKind.Radio
+            or FormFieldKind.Range
+            or FormFieldKind.ListBox when key == "Enter":
+                SubmitFrom(page, field);
+                return true;
             case FormFieldKind.CheckBox or FormFieldKind.Radio when key == " ":
                 // A checked radio button hears nothing, as in Chrome.
                 if (!press.IsRepeat && !(field.Kind == FormFieldKind.Radio && field.IsChecked))
@@ -1290,27 +1322,21 @@ public sealed partial class WebPage
                     return false;
                 SetRange(field, value, change: true);
                 return true;
+            case FormFieldKind.Select
+            or FormFieldKind.ListBox
+                when IsCharacter(key)
+                    && (press.Modifiers & (WebModifiers.Alt | WebModifiers.Meta)) == 0
+                    && (key != " " || field.IsTypedInto(_host.Now)):
+                if (field.OptionTyped(key, _host.Now) is { } typed)
+                    SetSelectedIndex(field, typed);
+                return true;
             case FormFieldKind.Select when key is "Enter" or " " || key is "ArrowUp" or "ArrowDown" && IsAlt(press):
                 if (!press.IsRepeat)
                     OpenOptions(field);
                 return true;
-            case FormFieldKind.Select or FormFieldKind.ListBox when key is "ArrowUp" or "ArrowDown":
-            case FormFieldKind.ListBox when key is "Home" or "End":
-                int direction = key is "ArrowDown" or "Home" ? 1 : -1;
-                int first = key switch
-                {
-                    "Home" => 0,
-                    "End" => field.Options.Count - 1,
-                    _ => field.SelectedIndex + direction,
-                };
-                for (int i = first; i >= 0 && i < field.Options.Count; i += direction)
-                {
-                    if (!FormStates.IsDisabled(field.OptionElements[i]))
-                    {
-                        SetSelectedIndex(field, i);
-                        break;
-                    }
-                }
+            case FormFieldKind.Select or FormFieldKind.ListBox when field.OptionAt(key) is { } option:
+                if (option >= 0)
+                    SetSelectedIndex(field, option);
                 return true;
         }
         return false;
@@ -1479,7 +1505,7 @@ public sealed partial class WebPage
         string fragment = hash >= 0 ? trimmed[(hash + 1)..] : "";
         if (hash == 0 && !newWindow)
         {
-            ScrollToFragment(fragment);
+            MoveToFragment(page, fragment);
             return;
         }
         WebReference resolved = ResolveLink(page, trimmed);
@@ -1489,7 +1515,7 @@ public sealed partial class WebPage
             : trimmed;
         if (!newWindow && hash >= 0 && resolved.Kind == WebReferenceKind.Local && resolved.Location == page.FilePath)
         {
-            ScrollToFragment(fragment);
+            MoveToFragment(page, fragment);
             return;
         }
         if (!newWindow)
@@ -1538,15 +1564,16 @@ public sealed partial class WebPage
         if (!IsLive(page))
             return true;
         HtmlElement? hit = frame.HitTest(pointer.X, pointer.Y, IsOutOfReach);
-        HtmlElement? target = _capture ?? hit ?? (Modal is null ? page.Document.DocumentElement : null);
+        _hit = hit;
+        _target = _capture ?? hit ?? (Modal is null ? page.Document.DocumentElement : null);
         switch (pointer.Action)
         {
             case WebPointerAction.Move:
                 PointAt(page, _capture ?? hit, pointer);
                 if (IsLive(page))
-                    FirePointer(page, target, "pointermove", pointer);
+                    FirePointer(page, _target, "pointermove", pointer);
                 if (IsLive(page) && !_mouseBlocked)
-                    FirePointer(page, target, "mousemove", pointer);
+                    FirePointer(page, _target, "mousemove", pointer);
                 if (!IsLive(page))
                     return true;
                 _pointer = (pointer.X, pointer.Y);
@@ -1571,13 +1598,13 @@ public sealed partial class WebPage
                 return true;
             case WebPointerAction.Wheel:
                 // With Ctrl the wheel zooms, which is the host's.
-                return !FirePointer(page, target, "wheel", pointer)
+                return !FirePointer(page, _target, "wheel", pointer)
                     || !IsLive(page)
-                    || (pointer.Modifiers & WebModifiers.Control) == 0 && Wheel(hit, pointer.DeltaX, pointer.DeltaY);
+                    || (pointer.Modifiers & WebModifiers.Control) == 0 && Wheel(_hit, pointer.DeltaX, pointer.DeltaY);
             case WebPointerAction.Down:
-                return Press(page, frame, hit, target, pointer);
+                return Press(page, frame, pointer);
             case WebPointerAction.Up:
-                return Release(page, hit, target, pointer);
+                return Release(page, pointer);
             case WebPointerAction.Cancel:
                 return CancelPress(page);
         }
@@ -1590,43 +1617,55 @@ public sealed partial class WebPage
     private bool IsDrag(WebPointerEvent pointer) =>
         Math.Abs(pointer.X - _pressedAt.X) * _zoom >= DragDistance || Math.Abs(pointer.Y - _pressedAt.Y) * _zoom >= DragDistance;
 
-    private bool Press(Load page, DisplayList frame, HtmlElement? hit, HtmlElement? target, WebPointerEvent pointer)
+    private bool Press(Load page, DisplayList frame, WebPointerEvent pointer)
     {
         // A press on what the last move did not reach (a touch, a page that changed) comes with that move.
-        if (!ReferenceEquals(_over, _capture ?? hit))
-            PointAt(page, _capture ?? hit, pointer with { Action = WebPointerAction.Move });
+        if (!ReferenceEquals(_over, _capture ?? _hit))
+            PointAt(page, _capture ?? _hit, pointer with { Action = WebPointerAction.Move });
+        if (!IsLive(page))
+            return true;
         _pointer = (pointer.X, pointer.Y);
         _buttons |= ButtonMask(pointer.Button);
         _pressCount = pointer.ClickCount;
-        _pressed = null;
+        // What was pressed and is replaced by one of these listeners is not clicked, but for a capture: what held it is still
+        // active, and hears and does what comes next.
+        _pressed = _hit;
         _pressedSelect = null;
         _selectionMoved = false;
-        bool goes = IsLive(page) && FirePointer(page, target, "pointerdown", pointer);
-        // A disabled control takes no pointer input: the press changes nothing, focus included.
-        if (!IsLive(page) || hit is not null && IsDisabledControl(hit))
-            return !IsLive(page);
-        // Cancelling pointerdown keeps the mouse's events back until the button is up, and what the press would do.
-        _mouseBlocked = !goes;
-        if (goes)
-            goes = FirePointer(page, target, "mousedown", pointer, detail: _pressCount);
+        if (pointer.Button == WebPointerButton.Primary)
+            SetActive(page, _hit);
+        bool goes = FirePointer(page, _target, "pointerdown", pointer);
         if (!IsLive(page))
             return true;
-        if (hit is not null && DomBindings.RootOf(hit) is not HtmlDocument)
-            hit = null;
-        _pressed = _capture ?? hit;
+        // Cancelling pointerdown keeps the mouse's events back until the button is up, and what the press would do.
+        _mouseBlocked = !goes;
+        if (goes && !InDisabledControl(_target))
+            goes = FirePointer(page, _target, "mousedown", pointer, detail: _pressCount);
+        if (!IsLive(page))
+            return true;
+        _pressed = _capture ?? _pressed;
         if (pointer.Button != WebPointerButton.Primary)
             return false;
-        page.Styles.SetActive(hit);
         if (!goes)
             return true;
+        HtmlElement? hit = _hit;
         _pressedLast = hit;
-        FormFieldState? field = hit is null ? null : FieldOf(hit);
+        // A press on a disabled control moves the focus as one beside it does, and nothing else.
+        bool disabled = InDisabledControl(hit);
+        FormFieldState? field = hit is null || disabled ? null : FieldOf(hit);
         if (field is { Kind: FormFieldKind.Select })
             _pressedSelect = field;
         if (field is { Kind: FormFieldKind.Range })
         {
             _dragging = field;
             _dragStart = field.Value;
+            _draggedTo = null;
+            // The thumb stays where it is taken hold of.
+            if (
+                RangeItem(field) is { } item
+                && FormFieldItem.RangeThumb(item.Bounds, field.Fraction).Contains(pointer.X, pointer.Y)
+            )
+                _draggedTo = pointer.X;
             DragRange(field, pointer.X);
             if (!IsLive(page))
                 return true;
@@ -1640,20 +1679,28 @@ public sealed partial class WebPage
             HtmlTextNode? text = TextUnder(frame, pointer.X, pointer.Y);
             _start = new FocusStart(ReferenceEquals(text?.ParentNode, hit) ? text : hit);
         }
+        (int, int) selected = (field?.SelectionStart ?? 0, field?.SelectionEnd ?? 0);
         Focus(focusable, visible: false, byKey: false);
         if (focusable is not null && FieldOf(focusable) is { IsText: true, IsReadOnly: false })
             _editorWanted = true;
         _pressedAt = (pointer.X, pointer.Y);
         if (!IsLive(page) || field is { Kind: FormFieldKind.Range })
             return true;
-        if (hit is not null && FieldOf(hit) is { List: not null } options)
-            ChooseRow(options, frame, pointer.Y);
-        bool control = hit is not null && (FieldOf(hit) is not null || hit.LocalName == "button");
+        // What a focus listener selected stays, and the host's editor places its caret itself.
+        if (field is { IsText: true } && field != _editorOpen && selected == (field.SelectionStart, field.SelectionEnd))
+            PlaceCaret(field, frame, pointer.X, pointer.Y);
+        if (field is { List: not null })
+            ChooseRow(field, frame, pointer.Y);
+        bool control = disabled || field is not null || hit?.LocalName == "button";
         if (control)
             return true;
         TextSelection selection = _selection!;
         TextPoint? point = selection.PointAt(frame, pointer.X, pointer.Y);
-        bool selectable = hit is not null && TextUnder(frame, pointer.X, pointer.Y) is { } node && selection.IsSelectable(node);
+        bool selectable =
+            hit is not null
+            && TextUnder(frame, pointer.X, pointer.Y) is { } node
+            && DomBindings.RootOf(node) is HtmlDocument
+            && selection.IsSelectable(node);
         _selecting = false;
         if (point is null || !selectable && pointer.ClickCount == 1 && (pointer.Modifiers & WebModifiers.Shift) == 0)
         {
@@ -1684,6 +1731,36 @@ public sealed partial class WebPage
         return true;
     }
 
+    // Puts a text field's caret at the edge of a character nearest to a point.
+    private void PlaceCaret(FormFieldState field, DisplayList frame, float x, float y)
+    {
+        IEnumerable<TextRunItem> runs = frame.Items.OfType<TextRunItem>().Where(run => run.Element == field.Element);
+        int start = 0;
+        if (field.Kind == FormFieldKind.TextArea)
+        {
+            if (
+                _layout is not { } layout
+                || layout.ScrollerOf(field.Element) is not { } box
+                || frame.Items.OfType<FormFieldItem>().FirstOrDefault(item => item.Element == field.Element) is not { } area
+            )
+                return;
+            FieldLines lines = layout.LinesOf(box, field.Value);
+            if (lines.LineHeight <= 0)
+                return;
+            float first = area.Bounds.Y - box.ScrollY;
+            int line = Math.Max(0, (int)MathF.Floor((y - first) / lines.LineHeight));
+            if (lines[line] is null)
+                line = lines.Count - 1;
+            start = lines[line]?.Start ?? 0;
+            float top = first + line * lines.LineHeight;
+            runs = runs.Where(run => run.Baseline > top && run.Baseline <= top + lines.LineHeight);
+        }
+        // An empty line has no run, and neither has an empty field but for its placeholder's.
+        int place = start + (field.Value.Length > 0 && runs.FirstOrDefault() is { } shown ? TextSelection.UnitAt(shown, x) : 0);
+        place = TextSelection.CharacterStart(field.Value, place);
+        SetFieldSelection(field, place, place);
+    }
+
     // The option of a list box's row under the pointer.
     private void ChooseRow(FormFieldState field, DisplayList frame, float y)
     {
@@ -1697,13 +1774,14 @@ public sealed partial class WebPage
             SetSelectedIndex(field, option);
     }
 
-    private bool Release(Load page, HtmlElement? hit, HtmlElement? target, WebPointerEvent pointer)
+    private bool Release(Load page, WebPointerEvent pointer)
     {
         HtmlElement? captured = _capture;
         _buttons &= ~ButtonMask(pointer.Button);
-        FirePointer(page, target, "pointerup", pointer);
-        if (IsLive(page) && !_mouseBlocked && !(hit is not null && IsDisabledControl(hit)))
-            FirePointer(page, target, "mouseup", pointer, detail: _pressCount);
+        SetActive(page, null);
+        FirePointer(page, _target, "pointerup", pointer);
+        if (IsLive(page) && !_mouseBlocked && !InDisabledControl(_target))
+            FirePointer(page, _target, "mouseup", pointer, detail: _pressCount);
         if (!IsLive(page))
             return true;
         _mouseBlocked = false;
@@ -1719,7 +1797,6 @@ public sealed partial class WebPage
         _pressed = null;
         _pressedSelect = null;
         _selecting = false;
-        page.Styles.SetActive(null);
         if (_dragging is { } range)
         {
             _dragging = null;
@@ -1729,8 +1806,8 @@ public sealed partial class WebPage
             if (!IsLive(page))
                 return true;
         }
-        HtmlElement? clicked = pressed is null ? null : CommonAncestor(pressed, captured ?? hit);
-        if (clicked is null || IsDisabledControl(clicked))
+        HtmlElement? clicked = pressed is null ? null : CommonAncestor(pressed, captured ?? _hit);
+        if (InDisabledControl(clicked) || clicked is null)
             return true;
         switch (pointer.Button)
         {
@@ -1744,7 +1821,7 @@ public sealed partial class WebPage
             case WebPointerButton.Primary:
                 // A drag that selected text tells of its click and activates nothing.
                 bool newWindow = (pointer.Modifiers & WebModifiers.Control) != 0;
-                Click(page, clicked, new ClickSource(pointer, NewWindow: newWindow), _pressCount, !_selectionMoved);
+                Click(page, clicked, new ClickSource(pointer, _pressCount, NewWindow: newWindow), !_selectionMoved);
                 if (_pressCount == 2 && IsLive(page))
                     FirePointer(page, clicked, "dblclick", pointer, detail: 2);
                 if (select is not null && clicked == select.Element && IsLive(page) && _focused == clicked)
@@ -1773,7 +1850,7 @@ public sealed partial class WebPage
         _pressed = null;
         _pressedSelect = null;
         _selecting = false;
-        page.Styles.SetActive(null);
+        SetActive(page, null);
         if (_dragging is { } range)
         {
             _dragging = null;
@@ -1807,11 +1884,18 @@ public sealed partial class WebPage
 
     private void DragRange(FormFieldState range, float x)
     {
-        if (_frame?.Items.OfType<FormFieldItem>().FirstOrDefault(item => item.Element == range.Element) is not { } item)
+        if (x == _draggedTo || RangeItem(range) is not { } item)
             return;
-        double fraction = item.Bounds.Width > 0 ? Math.Clamp((x - item.Bounds.X) / item.Bounds.Width, 0, 1) : 0;
-        SetRange(range, range.Minimum + fraction * (range.Maximum - range.Minimum), change: false);
+        _draggedTo = x;
+        SetRange(
+            range,
+            range.Minimum + FormFieldItem.RangeValueAt(item.Bounds, x) * (range.Maximum - range.Minimum),
+            change: false
+        );
     }
+
+    private FormFieldItem? RangeItem(FormFieldState range) =>
+        _frame?.Items.OfType<FormFieldItem>().FirstOrDefault(item => item.Element == range.Element);
 
     private HtmlTextNode? TextUnder(DisplayList frame, float x, float y)
     {

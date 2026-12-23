@@ -27,6 +27,14 @@ public sealed partial class WebPage
     // events to come, and the one that was told so and has not lost it yet.
     private (float X, float Y)? _pointer;
     private HtmlElement? _over;
+
+    // It holds what was, which a script took out: nothing hears that the pointer left that, as in Chrome.
+    private bool _overIsGone;
+
+    // What the pointer event under way goes to and what is under the pointer: once a listener took one of them out of the
+    // document, what held it, where the events still to come go.
+    private HtmlElement? _target;
+    private HtmlElement? _hit;
     private int _buttons;
     private int _pressCount;
     private bool _mouseBlocked;
@@ -226,9 +234,11 @@ public sealed partial class WebPage
     // mouse's, each leaving from the inside out and entering from the outside in.
     private void PointAt(Load page, HtmlElement? now, in WebPointerEvent pointer)
     {
-        page.Styles.SetHovered(now);
+        page.Styles.SetHovered(now, ControlsAround(now));
         HtmlElement? old = _over;
-        if (ReferenceEquals(old, now))
+        bool isGone = _overIsGone;
+        _overIsGone = false;
+        if (ReferenceEquals(old, now) && !isGone)
             return;
         _over = now;
         if (page.Scripting is not { Dom: { } dom })
@@ -237,7 +247,8 @@ public sealed partial class WebPage
         {
             if (old is not null)
             {
-                FirePointer(page, old, device + "out", pointer, now);
+                if (!isGone)
+                    FirePointer(page, old, device + "out", pointer, now);
                 if (dom.Hears(old, device + "leave"))
                     foreach (HtmlElement left in Outside(old, now))
                         FirePointer(page, left, device + "leave", pointer, now, bubbles: false);
@@ -250,6 +261,27 @@ public sealed partial class WebPage
                         FirePointer(page, entered, device + "enter", pointer, old, bubbles: false);
             }
         }
+    }
+
+    private static void SetActive(Load page, HtmlElement? element) => page.Styles.SetActive(element, ControlsAround(element));
+
+    // No page has a use for more labels around one element, and each is searched for its control.
+    private const int MaxLabels = 8;
+
+    // The controls of the labels around an element, which are hovered and active with them.
+    private static HtmlElement[] ControlsAround(HtmlElement? element)
+    {
+        List<HtmlElement>? controls = null;
+        int labels = 0;
+        for (HtmlElement? e = element; e is not null && labels < MaxLabels; e = e.ParentElement)
+        {
+            if (e.LocalName != "label")
+                continue;
+            labels++;
+            if (DomBindings.ControlOf(e) is { } control)
+                (controls ??= []).Add(control);
+        }
+        return controls is null ? [] : [.. controls];
     }
 
     // An element and its ancestors, the innermost first, up to the first that also holds the other one.
@@ -271,7 +303,7 @@ public sealed partial class WebPage
         if (_pointer is not { } at || _capture is not null)
             return false;
         HtmlElement? hit = frame.HitTest(at.X, at.Y, IsOutOfReach);
-        if (ReferenceEquals(hit, _over))
+        if (ReferenceEquals(hit, _over) && !_overIsGone)
             return false;
         _cursor = CursorAt(hit, at.X, at.Y);
         PointAt(page, hit, new WebPointerEvent(WebPointerAction.Move, at.X, at.Y));
@@ -294,10 +326,11 @@ public sealed partial class WebPage
 
     // Clicks.
 
-    // Where a click comes from: the pointer event it follows (none for a key or a script), whether a script made it, whether
-    // a link opens in a new window, and whether a label passed it on.
+    // Where a click comes from: the pointer event it follows (none for a key or a script) and which of a double or triple
+    // click it is, whether a script made it, whether a link opens in a new window, and whether a label passed it on.
     private readonly record struct ClickSource(
         WebPointerEvent? Pointer,
+        int Detail = 0,
         bool ByScript = false,
         bool NewWindow = false,
         bool ViaLabel = false
@@ -318,13 +351,13 @@ public sealed partial class WebPage
     }
 
     // The user's click, or one that stands for it (a key, a label's).
-    private bool Click(Load page, HtmlElement target, ClickSource source, int detail = 0, bool activates = true) =>
-        Click(page, target, () => FireClick(page, target, source, detail), source, activates);
+    private bool Click(Load page, HtmlElement target, ClickSource source, bool activates = true) =>
+        Click(page, target, () => FireClick(page, target, source), source, activates);
 
-    private bool FireClick(Load page, HtmlElement target, ClickSource source, int detail)
+    private bool FireClick(Load page, HtmlElement target, ClickSource source)
     {
         if (source.Pointer is { } pointer)
-            return FirePointer(page, target, "click", pointer, detail: detail);
+            return FirePointer(page, target, "click", pointer, detail: source.Detail);
         if (page.Scripting is not { Dom: { } dom } || !dom.Hears(target, "click"))
             return true;
         DomEvent e = dom.Make(EventInterface.Pointer, "click", bubbles: true, cancelable: true);
@@ -394,6 +427,16 @@ public sealed partial class WebPage
         e.LocalName == "button" || e.LocalName == "input" && ReplacedLayout.ButtonLabel(e) is not null;
 
     private static bool IsDisabledControl(HtmlElement e) => FormStates.CanBeDisabled(e) && FormStates.IsDisabled(e);
+
+    // Whether an element is a disabled control or in one, which the mouse neither presses nor clicks. Of a disabled fieldset
+    // only the controls are.
+    private static bool InDisabledControl(HtmlElement? element)
+    {
+        for (HtmlElement? e = element; e is not null; e = e.ParentElement)
+            if (e.LocalName != "fieldset" && IsDisabledControl(e))
+                return true;
+        return false;
+    }
 
     // An element's activation behaviour: a link navigates, a checkbox or radio button tells of its change, a summary toggles
     // its details, a label clicks its control, a button submits or resets its form.
@@ -485,10 +528,11 @@ public sealed partial class WebPage
             page.Add(at, PageIssueSeverity.NotShown, PageIssueKind.Html, ReportClassification.FormNotSent);
     }
 
-    // Enter in a text field clicks the form's first submit button, or submits a form that has none and no other text field.
-    private void SubmitFrom(Load page, HtmlElement field)
+    // Enter in a field clicks the form's first submit button; in a text field it also submits a form that has none and no
+    // other text field.
+    private void SubmitFrom(Load page, FormFieldState field)
     {
-        if (DomBindings.FormOf(field) is not { } form)
+        if (DomBindings.FormOf(field.Element) is not { } form)
             return;
         int fields = 0;
         foreach (HtmlElement control in DomBindings.Controls(form).Cast<HtmlElement>())
@@ -506,7 +550,7 @@ public sealed partial class WebPage
             if (control.LocalName == "input" && FieldOf(control) is { IsText: true })
                 fields++;
         }
-        if (fields <= 1)
+        if (field.IsText && fields <= 1)
             Submit(page, form, null, byScript: false);
     }
 
@@ -559,6 +603,9 @@ public sealed partial class WebPage
     {
         _pointer = null;
         _over = null;
+        _overIsGone = false;
+        _target = null;
+        _hit = null;
         _buttons = 0;
         _mouseBlocked = false;
         _capture = null;

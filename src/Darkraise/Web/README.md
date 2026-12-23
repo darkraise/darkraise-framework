@@ -111,6 +111,7 @@ would type. A character key in a text field gives false, because its text comes 
 hover, `:active`, focus and `:focus-visible`, `:target`, the text selection and each
 form field's state, and asks for a new frame through `Update`. What stands under a still pointer after a scroll or a new
 layout is hovered with that frame, a button down or not; until then what held content that a script replaced stays hovered.
+The control of a hovered or pressed label is hovered or `:active` with it.
 
 - **Zoom and viewport.** `SetViewport(width, height, deviceScale)` takes the view in device-independent pixels;
   `Zoom` (0.25 to 5, `WebZoom.Step` walks the browser levels) divides it into the CSS viewport, so media queries
@@ -122,14 +123,17 @@ layout is hovered with that frame, a button down or not; until then what held co
   rendered white space and a line break between blocks. The display list draws a highlight under selected text in
   the `::selection` background or `SelectionColor` (a host sets it again after a theme switch), and the text in the `::selection` colour.
 - **Links.** A `#fragment` link (or `ScrollToFragment`) scrolls its target's top, less `scroll-margin-top`, to the
-  top of each scroll container around it and of the viewport, and sets `:target`; a `javascript:` link runs its code
+  top of each scroll container around it and of the viewport, and sets `:target`. The target takes the focus when it can,
+  and otherwise the focused element loses it; a fragment that names nothing ends the `:target`. A `javascript:` link runs its code
   in the page after the click's listeners and never reaches the host (one that a script follows runs as a task of its
   own in a later `Update`, so a link that clicks itself leaves the page its time); any other link raises
   `NavigationRequested` with the resolved location and whether a new window was asked for (Ctrl+click, Ctrl+Enter or a middle click); an empty
   address is the page's own. Submitting a form is reported, not done, unless a script takes its `submit` event;
   `method=dialog` closes the dialog around the form.
 - **Fields.** `FieldOf(element)` gives a `FormFieldState` made from the markup; clicks, Space and the arrow keys
-  toggle checkboxes, move radio groups, step ranges (a range's thumb also follows a drag) and choose options;
+  toggle checkboxes, move radio groups, step ranges (a range's thumb also follows a drag) and choose options.
+  Home, End, Page Up, Page Down and the first letters of a label choose in a focused select, shut or not;
+  `FormFieldItem.RangeThumb` is where the page takes a range's thumb to be, for the painter to draw it there;
   `SetFieldValue`, `SetFieldSelection`, `SetSelectedIndex` and `DispatchTextInput` edit as the user does, firing
   `input` at each edit and `change` with it, but for a text field only when it loses focus or Enter commits it. The display list paints each
   field's value, placeholder (`::placeholder`) or chosen option. What the user enters is cut at `maxlength`, and a number
@@ -144,7 +148,8 @@ layout is hovered with that frame, a button down or not; until then what held co
   `DispatchKey` returns false when the focus leaves the page. With nothing focused they go on from what was pressed last,
   from the fragment's target, or from where the element that had the focus is or stood. An element that takes the focus is
   scrolled into view in every scroll container around it: to the middle when it was out of view, to the nearer edge when it
-  was partly in view. An element that is disabled, hidden or made inert loses the focus before the next key and with the
+  was partly in view. Tab selects the text of a single-line field and goes back to a text area's caret, which a click places.
+  An element that is disabled, hidden or made inert loses the focus before the next key and with the
   next frame. The first `autofocus` element that can take the focus has it once the page is laid out, one a script inserts
   too, unless the page starts at a fragment, another element has the focus, or one had it by `autofocus` before. An `inert` part of the page is passed through by the pointer and over by
   the focus. Of the `details` of one `name`, opening one closes the others, and one that comes open, or takes the name,
@@ -279,10 +284,12 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
 - for the pointer: `pointerover`, `pointerenter`, `pointermove`, `pointerdown`, `pointerup`, `pointerleave`, `pointerout`
   and the mouse events after each, `click`, `dblclick`, `contextmenu` (after the button is up, as on Windows), `wheel`;
   `setPointerCapture` keeps them at one element while a button is down, which hears `gotpointercapture` before the next
-  of them and `lostpointercapture` when it ends;
+  of them and `lostpointercapture` when it ends. In a disabled control only the pointer events come, and an event whose target
+  a listener took out of the document goes to what held it;
 - for keys: `keydown` and `keyup`; a cancelled `keydown` types nothing and does nothing. Space clicks when it goes down;
 - for fields and forms: `input`, `change`, `submit`, `reset`; a click toggles a checkbox before its listeners run, and
-  cancelling it toggles it back; Enter in a text field clicks its form's submit button;
+  cancelling it toggles it back; Enter in a field clicks its form's submit button, but for a drop-down, which opens,
+  and a color or file field, which it clicks;
 - `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `toggle` of a `details`; `scroll`, `resize`,
   `hashchange`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
   `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.

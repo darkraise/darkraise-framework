@@ -48,7 +48,10 @@ public sealed class FormFieldState
         }
     }
 
-    /// <summary>Gets where a text field's selection starts, in UTF-16 units; equal to the end for a caret.</summary>
+    /// <summary>
+    /// Gets where a text field's selection starts, in UTF-16 units; equal to the end for a caret. The caret of a value that
+    /// comes from the markup starts at 0, as in browsers.
+    /// </summary>
     public int SelectionStart { get; internal set; }
 
     /// <summary>Gets where a text field's selection ends, in UTF-16 units.</summary>
@@ -209,7 +212,6 @@ public sealed class FormFieldState
                 field.Value = field.Sanitize(element.GetAttributeValue("value") ?? "");
                 break;
         }
-        field.SelectionStart = field.SelectionEnd = field.Value.Length;
         field.CommittedValue = field.Value;
         return field;
     }
@@ -239,17 +241,18 @@ public sealed class FormFieldState
                     Value = Format(value);
                 return;
             case FormFieldKind.TextArea when attribute is null && !IsDirty:
-                SetText(Element.InnerText);
-                return;
             case FormFieldKind.TextField or FormFieldKind.Color when attribute == "value" && !IsDirty:
-                SetText(Sanitize(Element.GetAttributeValue("value") ?? ""));
+                KeepCaret(MarkupText());
                 return;
             // Another type of text field, or one that takes several addresses, keeps the value as far as it is one of its own.
             case FormFieldKind.TextField when attribute is "type" or "multiple":
-                SetText(Sanitize(Value));
+                KeepCaret(Sanitize(Value));
                 return;
         }
     }
+
+    private string MarkupText() =>
+        Kind == FormFieldKind.TextArea ? Element.InnerText : Sanitize(Element.GetAttributeValue("value") ?? "");
 
     // What the field this element is after a change of type, size or multiple keeps of the one it was.
     internal void TakeOver(FormFieldState old)
@@ -257,14 +260,25 @@ public sealed class FormFieldState
         IsFocused = old.IsFocused;
         if (IsSelect && old.IsSelect)
             ChoiceVersion += old.ChoiceVersion;
+        else if (IsCheckable && old.IsCheckable)
+            (IsChecked, IsCheckedDirty) = (old.IsChecked, old.IsCheckedDirty);
         else if (!IsSelect && !IsCheckable && !old.IsSelect && !old.IsCheckable)
         {
             IsDirty = old.IsDirty;
-            SetText(Sanitize(old.Value));
+            (SelectionStart, SelectionEnd) = (old.SelectionStart, old.SelectionEnd);
+            KeepCaret(Sanitize(old.Value));
         }
     }
 
-    // A value set by the markup or a script: the caret goes to its end, and it is what `change` compares with.
+    // A value that comes from the markup, whose caret is at its start until something moves it, or from the field's own.
+    private void KeepCaret(string value)
+    {
+        CommittedValue = Value = value;
+        SelectionStart = Math.Min(SelectionStart, value.Length);
+        SelectionEnd = Math.Min(SelectionEnd, value.Length);
+    }
+
+    // A value set by a script or a form's reset: the caret goes to its end, and it is what `change` compares with.
     internal void SetText(string value)
     {
         if (value != Value)
@@ -281,7 +295,7 @@ public sealed class FormFieldState
         if (field.IsDirty)
         {
             IsDirty = true;
-            SetText(field.Value);
+            KeepCaret(field.Value);
         }
         (IsChecked, IsCheckedDirty) = (field.IsChecked, field.IsCheckedDirty);
     }
@@ -300,11 +314,11 @@ public sealed class FormFieldState
             case FormFieldKind.CheckBox or FormFieldKind.Radio:
                 MarkupChanged("checked");
                 break;
-            case FormFieldKind.TextArea:
-                MarkupChanged(null);
+            case FormFieldKind.Range:
+                MarkupChanged("value");
                 break;
             default:
-                MarkupChanged("value");
+                SetText(MarkupText());
                 break;
         }
     }
@@ -506,6 +520,95 @@ public sealed class FormFieldState
             ChoiceVersion++;
         }
         return changed;
+    }
+
+    // How long the characters typed into a select go on spelling one label.
+    private static readonly TimeSpan TypingPause = TimeSpan.FromSeconds(1);
+
+    private string _typed = "";
+    private string? _repeated;
+    private TimeSpan _typedAt;
+
+    internal bool IsTypedInto(TimeSpan now) => _typed.Length > 0 && now - _typedAt <= TypingPause;
+
+    // The option a typed character chooses, or null for none: the next one whose label starts with it, again each time the
+    // same one is typed, or else the first from the chosen one on that starts with all that was typed.
+    internal int? OptionTyped(string character, TimeSpan now)
+    {
+        if (!IsTypedInto(now))
+            (_typed, _repeated) = ("", null);
+        _typed += character;
+        _typedAt = now;
+        bool begins = _typed.Length == character.Length || character == _repeated;
+        _repeated = begins ? character : null;
+        string label = begins ? character : _typed;
+        int count = Options.Count;
+        Heap.Step(count);
+        int from = Math.Max(0, SelectedIndex) + (begins ? 1 : 0);
+        for (int i = 0; i < count; i++)
+        {
+            int at = (from + i) % count;
+            if (Options[at].StartsWith(label, StringComparison.OrdinalIgnoreCase) && !FormStates.IsDisabled(_optionElements[at]))
+                return at;
+        }
+        return null;
+    }
+
+    // How many options Page Up and Page Down pass in a drop-down, as in Chrome.
+    private const int DropDownPage = 3;
+
+    // The enabled option a key moves the choice to, or -1 for none; null for a key that moves none.
+    internal int? OptionAt(string key)
+    {
+        int count = Options.Count;
+        bool isList = Kind == FormFieldKind.ListBox;
+        switch (key)
+        {
+            case "Home":
+                return Enabled(-1, 1, 1);
+            case "End":
+                return Enabled(count, -1, 1);
+            case "ArrowDown":
+            case "ArrowRight" when !isList:
+                return Enabled(SelectedIndex, 1, 1);
+            case "ArrowUp":
+            case "ArrowLeft" when !isList:
+                return Enabled(SelectedIndex, -1, 1);
+            case "PageDown" when !isList:
+                return Enabled(SelectedIndex, 1, DropDownPage);
+            case "PageUp" when !isList:
+                return Enabled(SelectedIndex, -1, DropDownPage);
+            case "PageDown":
+                return Within(Math.Min(count - 1, SelectedIndex + ReplacedLayout.Rows(Element) - 1), -1);
+            case "PageUp":
+                return Within(Math.Max(0, SelectedIndex - ReplacedLayout.Rows(Element) + 1), 1);
+            default:
+                return null;
+        }
+        // The option at a place, or else the nearest enabled one on the way back to the chosen one.
+        int Within(int index, int back)
+        {
+            for (int i = index; i >= 0 && i < count && i != SelectedIndex; i += back)
+                if (!FormStates.IsDisabled(_optionElements[i]))
+                    return i;
+            return -1;
+        }
+        // The enabled option that many options on, or else the last one there is that way.
+        int Enabled(int index, int direction, int options)
+        {
+            Heap.Step(count);
+            int found = -1;
+            for (int i = index + direction; i >= 0 && i < count; i += direction)
+            {
+                options--;
+                if (FormStates.IsDisabled(_optionElements[i]))
+                    continue;
+                found = i;
+                if (options <= 0)
+                    break;
+            }
+            return found;
+        }
     }
 
     private static bool IsHidden(HtmlElement element) =>

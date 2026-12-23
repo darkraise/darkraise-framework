@@ -345,10 +345,30 @@ public sealed class StyleEngine : IDisposable
         _shared.Clear();
     }
 
-    internal void SetHovered(HtmlElement? element) =>
+    // The controls are those of the labels the element is in.
+    internal void SetHovered(HtmlElement? element, params HtmlElement[] controls)
+    {
         ChangeState(Context.Hovered, element, e => Context.Hovered = e, chain: true);
+        MarkChanged(Context.HoveredControls, controls);
+        Context.HoveredControls = controls;
+    }
 
-    internal void SetActive(HtmlElement? element) => ChangeState(Context.Active, element, e => Context.Active = e, chain: true);
+    internal void SetActive(HtmlElement? element, params HtmlElement[] controls)
+    {
+        ChangeState(Context.Active, element, e => Context.Active = e, chain: true);
+        MarkChanged(Context.ActiveControls, controls);
+        Context.ActiveControls = controls;
+    }
+
+    private void MarkChanged(HtmlElement[] old, HtmlElement[] now)
+    {
+        if (old.AsSpan().SequenceEqual(now))
+            return;
+        foreach (HtmlElement control in old)
+            MarkDirty(control);
+        foreach (HtmlElement control in now)
+            MarkDirty(control);
+    }
 
     internal void SetFocused(HtmlElement? element, bool visible)
     {

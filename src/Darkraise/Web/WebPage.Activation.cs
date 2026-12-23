@@ -163,8 +163,7 @@ public sealed partial class WebPage
         Focus(element, visible: !_usedPointer, byKey: false);
         if (!moved || !scroll || !IsLive(page) || _focused != element)
             return;
-        // The caret is where the value put it, but for the markup's text, whose caret browsers have at the start.
-        if (FieldOf(element) is { IsText: true, IsDirty: true } field)
+        if (FieldOf(element) is { IsText: true } field)
             RevealCaret(field);
         _scrollTarget = element;
         _scrollTargetIsFragment = false;
@@ -256,7 +255,14 @@ public sealed partial class WebPage
     private void DropRemoved(HtmlElement? parent)
     {
         if (IsGone(_over))
+        {
             _over = parent;
+            _overIsGone = true;
+        }
+        if (IsGone(_target))
+            _target = parent;
+        if (IsGone(_hit))
+            _hit = parent;
         if (IsGone(_capture))
             _capture = null;
         if (_dialogs.Count > 0)

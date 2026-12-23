@@ -135,17 +135,17 @@ internal sealed partial class DisplayListPainter
 
     private void PaintRange(IDrawingContext context, DisplayRect r, float value, Color accent, bool disabled)
     {
-        float thumb = Math.Min(16, r.Height);
+        DisplayRect thumb = FormFieldItem.RangeThumb(r, value);
         float track = Math.Min(8, r.Height);
         float trackX = r.X + 1;
         float trackWidth = Math.Max(0, r.Width - 2);
         float trackY = r.Y + (r.Height - track) / 2;
-        float centre = r.X + thumb / 2 + Math.Clamp(value, 0, 1) * Math.Max(0, r.Width - thumb);
+        float centre = thumb.X + thumb.Width / 2;
         context.FillRoundedRect(trackX, trackY, trackWidth, track, track / 2, disabled ? Faded(TrackFill) : TrackFill);
         if (centre > trackX)
             context.FillRoundedRect(trackX, trackY, centre - trackX, track, track / 2, accent);
         context.DrawRoundedRect(trackX, trackY, trackWidth, track, track / 2, disabled ? Faded(TrackBorder) : TrackBorder, 1);
-        context.FillEllipse(centre - thumb / 2, r.Y + (r.Height - thumb) / 2, thumb, thumb, accent);
+        context.FillEllipse(thumb.X, thumb.Y, thumb.Width, thumb.Height, accent);
     }
 
     private static void PaintArrow(IDrawingContext context, DisplayRect r, Color color)

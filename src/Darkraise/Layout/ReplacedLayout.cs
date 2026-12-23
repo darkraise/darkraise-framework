@@ -175,7 +175,7 @@ internal static class ReplacedLayout
                     ? (widest + SelectArrow, SelectLine(box, font) + 2, null)
                     : (widest, SelectLine(box, font), null);
             default:
-                int rows = SizeAttribute(element, "size", 0) is > 1 and var n ? n : 4;
+                int rows = Rows(element);
                 return WidestOption(element, font, context, isList: true) is { } label
                     ? (BoxStyles.Snap(label) + OptionPadding, rows * OptionHeight(font), null)
                     : (0, rows * (font.Ascent + font.Descent + 1), null);
@@ -371,6 +371,9 @@ internal static class ReplacedLayout
             return w / h;
         return null;
     }
+
+    // How many rows a list box shows.
+    internal static int Rows(HtmlElement select) => SizeAttribute(select, "size", 0) is > 1 and var rows ? rows : 4;
 
     // HTML's rules for parsing non-negative integers; the default for a missing, invalid or zero value.
     internal static int SizeAttribute(HtmlElement element, string name, int fallback)

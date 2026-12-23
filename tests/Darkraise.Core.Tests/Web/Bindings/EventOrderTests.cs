@@ -195,6 +195,38 @@ public sealed class EventOrderTests
         Assert.Equal("focus a , focusin a , blur a b, focusout a b, focus b a, focusin b a", page.Eval("log.join(', ')"));
     }
 
+    // Each pair is a field and what Enter in it does in Chrome 150.
+    [Fact]
+    public void Enter_submits_from_the_fields_that_do()
+    {
+        using Scripted.Page page = Scripted.Open(
+            """
+            <form><input type=checkbox id=c><input type=radio id=r><input type=range id=g><input type=date id=d>
+            <select id=l size=3><option>1</select><select id=o><option>1</select><input type=color id=co><input type=file id=fi>
+            <button id=s>go</button></form><form><input type=checkbox id=c2><input id=x></form>
+            """,
+            Logger + "addEventListener('submit', e => e.preventDefault());"
+        );
+        foreach (string field in new[] { "c", "r", "g", "d", "l", "o", "co", "fi", "c2" })
+        {
+            page.View.FocusElement("#" + field);
+            page.Eval("take()");
+            page.View.DispatchKey(new WebKeyEvent("Enter"));
+            string then = field switch
+            {
+                "o" or "c2" => "",
+                "co" or "fi" => $", click {field}",
+                _ => ", click s, submit ",
+            };
+            Settle(page);
+            Assert.StartsWith($"keydown {field}{then}", page.Eval("log.join(', ')"));
+            Assert.Equal(
+                then.Contains("submit", StringComparison.Ordinal) ? "true" : "false",
+                page.Eval("log.some(l => l.startsWith('submit'))")
+            );
+        }
+    }
+
     [Fact]
     public void Forms_submit_and_reset_as_their_controls_ask()
     {
@@ -511,5 +543,113 @@ public sealed class EventOrderTests
             WebInteraction.Up(page.View, at);
         page.View.Update();
         Assert.Equal("card act|card act new", page.Eval("seen + '|' + hovered()"));
+    }
+
+    // Of a press on a disabled control or anything in one only the pointer's own events come, and the focus goes where a press
+    // beside the control sends it.
+    [Theory]
+    [InlineData("#span", "blur text, focusout text, focus holder, focusin holder")]
+    [InlineData("#plain", "blur text, focusout text, focus holder, focusin holder")]
+    [InlineData("#inner", "blur text, focusout text")]
+    [InlineData("#field", "blur text, focusout text")]
+    public void A_press_in_a_disabled_control_clicks_nothing(string pressed, string focus)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<style>span { display: block; width: 40px; height: 10px }</style><input id=text>"
+                + "<div id=holder tabindex=0><button id=one disabled onclick=\"log.push('handler')\"><span id=span></span></button>"
+                + "<button id=plain disabled>x</button></div><fieldset disabled><button><span id=inner></span></button></fieldset>"
+                + "<input id=field disabled><p id=other>other</p>",
+            Logger
+        );
+        WebInteraction.Click(page.View, "#text");
+        Over(page, pressed);
+        WebInteraction.Click(page.View, pressed);
+        string id = pressed[1..];
+        Expect(page, pressed, $"pointerdown {id}, {focus}, pointerup {id}");
+
+        (float, float) at = WebInteraction.Centre(page.View, pressed);
+        Over(page, "#other");
+        WebInteraction.Down(page.View, WebInteraction.Centre(page.View, "#other"));
+        page.Eval("take()");
+        WebInteraction.Up(page.View, at);
+        Expect(page, "a release there", $"pointerup {id}, click body");
+    }
+
+    // The mouse event goes to what held the target of the pointer event before it, which stays active, and nothing replaced is
+    // clicked.
+    [Theory]
+    [InlineData("pointerdown", "pointerdown old, mousedown box, focus box, focusin box, pointerup new, mouseup new", "box ")]
+    [InlineData("mousedown", "pointerdown old, mousedown old, focus box, focusin box, pointerup new, mouseup new", "box ")]
+    [InlineData(
+        "pointerup",
+        "pointerdown old, mousedown old, focus box, focusin box, pointerup old, mouseup box",
+        "box deep old "
+    )]
+    public void A_target_replaced_by_a_listener_leaves_its_events_to_its_holder(string type, string expected, string active)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<style>span { display: block; height: 30px }</style><div id=box tabindex=0><p id=deep><span id=old>old</span></p></div>",
+            Logger + $"box.addEventListener('{type}', () => box.innerHTML = '<p><span id=new>new</span></p>');"
+        );
+        Over(page, "#old");
+        (float, float) at = WebInteraction.Centre(page.View, "#old");
+        WebInteraction.Down(page.View, at);
+        Assert.Equal(active, page.Eval("[...document.querySelectorAll('[id]:active')].map(e => e.id + ' ').join('')"));
+        page.View.Update();
+        // Nothing hears that the pointer left what was replaced.
+        Assert.Equal(
+            type == "pointerup" ? "" : "pointerover new, mouseover new",
+            page.Eval("log.filter(e => /over|out/.test(e)).join(', ')")
+        );
+        WebInteraction.Up(page.View, at);
+        Assert.Equal(expected, page.Eval("log.filter(e => !/over|out/.test(e)).join(', ')"));
+    }
+
+    // A drag that a page ends on mouseup: the board is rendered anew as the card is dropped.
+    [Fact]
+    public void A_captured_target_removed_as_the_button_comes_up_leaves_mouseup_to_its_holder()
+    {
+        using Scripted.Page page = Scripted.Open(
+            Body,
+            Logger
+                + """
+                a1.addEventListener('pointerdown', () => a1.setPointerCapture(1));
+                a1.addEventListener('pointerup', () => { outer.innerHTML = ''; });
+                document.addEventListener('lostpointercapture', e => log.push('lost ' + e.target.nodeName));
+                """
+        );
+        Over(page, "#a1");
+        WebInteraction.Down(page.View, WebInteraction.Centre(page.View, "#a1"));
+        WebInteraction.Move(page.View, WebInteraction.Centre(page.View, "#b"));
+        page.Eval("take()");
+        WebInteraction.Up(page.View, WebInteraction.Centre(page.View, "#b"));
+        Assert.Equal("pointerup a1, mouseup outer, lost #document", page.Eval("take()"));
+    }
+
+    // A label's control is hovered and active with it (HTML §4.16.3), but not what holds the control; and it hears which click it is.
+    [Theory]
+    [InlineData("#wraps", "own")]
+    [InlineData("#names", "far")]
+    public void A_labels_control_is_hovered_active_and_clicked_with_it(string label, string control)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<style>input:hover + i { color: rgb(1, 2, 3) } input:active + i { color: rgb(4, 5, 6) }</style>"
+                + "<label id=wraps>wraps <input type=checkbox id=own><i>x</i></label><label id=names for=far>names</label>"
+                + "<div id=holder><input type=checkbox id=far><i>y</i></div><p id=other>other</p>",
+            Ids
+                + $$"""
+                const c = {{control}}, seen = () => `${getComputedStyle(c.nextElementSibling).color} ${c.matches(':hover')} ${c.matches(':active')} ${holder.matches(':hover')}`;
+                c.addEventListener('click', e => log.push(e.detail));
+                """
+        );
+        (float X, float Y) at = WebInteraction.At(page.View, label[1..], 1);
+        WebInteraction.Move(page.View, at);
+        Assert.Equal("rgb(1, 2, 3) true false false", page.Eval("seen()"));
+        WebInteraction.Down(page.View, at);
+        Assert.Equal("rgb(4, 5, 6) true true false", page.Eval("seen()"));
+        WebInteraction.Up(page.View, at);
+        Assert.Equal("1", page.Eval("log"));
+        WebInteraction.Move(page.View, WebInteraction.Centre(page.View, "#other"));
+        Assert.Equal("rgb(0, 0, 0) false false false", page.Eval("seen()"));
     }
 }

@@ -101,6 +101,7 @@ public sealed class WebRadioGroupTests
     [InlineData("host.append(tree())", "last")]
     [InlineData("(host.append(made()), one.checked = true)", "one other")]
     [InlineData("(two.checked = true, two.name = 'x', one.checked = true)", "one two other")]
+    [InlineData("(two.type = 'checkbox', two.checked = true, two.type = 'radio')", "two")]
     public void A_radio_button_that_comes_checked_unchecks_its_group(string source, string expected)
     {
         using Scripted.Page page = Scripted.Open(

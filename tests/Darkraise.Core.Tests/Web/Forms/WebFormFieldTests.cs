@@ -57,7 +57,9 @@ public sealed class WebFormFieldTests
             DisplayList frame = Assert.IsType<DisplayList>(page.Update());
             Assert.True(FieldItem(frame, page, "#c").IsChecked);
 
-            // Space toggles the focused checkbox back.
+            // The press on the disabled one took the focus away; Space toggles the focused checkbox back.
+            Assert.Null(page.FocusedElement);
+            Assert.True(page.FocusElement("#c"));
             Assert.True(Key(page, " "));
             Assert.False(Field(page, "#c").IsChecked);
         }
@@ -166,6 +168,35 @@ public sealed class WebFormFieldTests
             Assert.Equal("100", Field(page, "#r").Value);
             Assert.Equal(["input r", "input r", "input r", "change r"], events);
             Assert.Equal(1, FieldItem(Assert.IsType<DisplayList>(page.Update()), page, "#r").Value);
+        }
+    }
+
+    // Chrome 150 has a 16 pixel thumb inside the control, whatever the control's height.
+    [Fact]
+    public void A_range_follows_the_centre_of_its_thumb_and_a_press_on_it_changes_nothing()
+    {
+        (WebPage page, _) = Open(Base + "<input type=range id=r value=0 style='width: 200px; height: 8px; margin: 20px 0'>");
+        using (page)
+        {
+            List<string> events = RecordEvents(page);
+            float y = Box(page, "#r").Y + 4;
+            foreach (float x in new[] { 1f, 15, 12 })
+                Click(page, (x, y - 7));
+            Assert.Empty(events);
+            foreach (
+                (float x, string value) in new[] { (20f, "7"), (50, "23"), (100, "50"), (150, "77"), (180, "93"), (195, "100") }
+            )
+            {
+                Click(page, (x, y));
+                Assert.Equal(value, Field(page, "#r").Value);
+                page.Update();
+            }
+            events.Clear();
+            Down(page, (195, y));
+            Move(page, (185, y), WebPointerButton.Primary);
+            Up(page, (185, y));
+            Assert.Equal("96", Field(page, "#r").Value);
+            Assert.Equal(["input r", "change r"], events);
         }
     }
 
@@ -328,6 +359,39 @@ public sealed class WebFormFieldTests
             Assert.Equal("C", select.Value);
             Assert.Equal(["input s", "change s", "input s", "change s", "input s", "change s"], events);
             Assert.Throws<ArgumentOutOfRangeException>(() => page.SetSelectedIndex(select, 4));
+        }
+    }
+
+    private const string Berries =
+        "<option>Apple<option>Banana<option disabled>Blackberry<option>Blueberry<option>Cherry<option>Date<option>bl 2<option disabled>End";
+
+    // The options after each key as Chrome 150 chooses them; '|' lets more than a second pass.
+    [Theory]
+    [InlineData("<select id=s>", "End Home ArrowRight ArrowLeft", "bl 2,Apple,Banana,Apple")]
+    [InlineData("<select id=s>", "PageDown PageDown PageUp PageUp", "Blueberry,bl 2,Blueberry,Apple")]
+    [InlineData("<select id=s>", "b l | B L U | c", "Banana,Blueberry,bl 2,bl 2,Blueberry,Cherry")]
+    [InlineData("<select id=s>", "b b b b | q", "Banana,Blueberry,bl 2,Banana,Banana")]
+    [InlineData("<select id=s>", "b l Space 2", "Banana,Blueberry,bl 2,bl 2")]
+    [InlineData("<select id=s size=4>", "Home PageDown PageDown PageUp PageUp", "Apple,Blueberry,bl 2,Blueberry,Apple")]
+    [InlineData("<select id=s size=3>", "Home PageDown PageUp c", "Apple,Banana,Apple,Cherry")]
+    public void A_focused_select_moves_by_keys_and_by_its_labels_first_letters(string select, string keys, string expected)
+    {
+        (WebPage page, ManualWebHost host) = Open(Base + select + Berries + "</select>");
+        using (page)
+        {
+            Assert.True(page.FocusElement("#s"));
+            var values = new List<string>();
+            foreach (string key in keys.Split(' '))
+            {
+                if (key == "|")
+                {
+                    host.Advance(TimeSpan.FromSeconds(1.1));
+                    continue;
+                }
+                Assert.True(Key(page, key == "Space" ? " " : key));
+                values.Add(Field(page, "#s").Value);
+            }
+            Assert.Equal(expected, string.Join(',', values));
         }
     }
 
