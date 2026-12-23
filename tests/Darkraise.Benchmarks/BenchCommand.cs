@@ -91,6 +91,7 @@ internal static class BenchCommand
         Jbig2(Jbig2DecodeRow.GenericId, Jbig2InputKind.Generic),
         Jbig2(Jbig2DecodeRow.SymbolId, Jbig2InputKind.Symbol),
         Jbig2(Jbig2DecodeRow.MmrId, Jbig2InputKind.Mmr),
+        new(RawDecodeRow.Id, (inputs, _, warmup, passes) => RawDecodeRow.Run(inputs, warmup, passes), TakesOptions: false),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),

@@ -218,6 +218,11 @@ FORMATS = {
     "jbig2": {"kind": "values", "generator": "jbig2_generate.py", "timeout": 3600},
     "jbig2-full": {"kind": "values", "generator": "jbig2_generate.py", "arguments": ["--full"], "timeout": 3600,
                    "materialize": ["--full", "--materialize"]},
+    # The DNG corpora: raw_generate.py writes one small file per feature of the format and raw_full.py describes whole camera
+    # files, each with the stages of LibRaw and Adobe's dng_validate, which raw_build.py builds. The nightly set commits only
+    # source.json and cases.json: --materialize fetches the files by their pins.
+    "raw-dng": {"kind": "values", "generator": "raw_generate.py", "timeout": 3600},
+    "raw-dng-full": {"kind": "values", "generator": "raw_full.py", "timeout": 3600, "materialize": ["--materialize"]},
 }
 AVIF_BUILD_FORMATS = ("avif-encode", "avif-decode", "av1-streams", "avif-decode-full", "av1-streams-full")
 VALUES_TIMEOUT_SECONDS = 1800
@@ -460,7 +465,9 @@ def main(argv):
             hevc = " c++ make patch" if args.format in ("hevc", "hevc-jctvc", "heic") else ""
             # jbig2_build.py builds jbig2dec, jbig2enc (C++) and Leptonica (the pinned cmake, make).
             jbig2 = " c++ make pdfimages=poppler-utils" if args.format.startswith("jbig2") else ""
-            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts + hevc + jbig2)
+            # raw_build.py builds LibRaw and Adobe's DNG SDK (C++, the pinned cmake and make).
+            raw = " c++ make" if args.format.startswith("raw-dng") else ""
+            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts + hevc + jbig2 + raw)
         elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
         elif "pkg_config" not in spec and spec.get("build") in (
@@ -500,6 +507,13 @@ def main(argv):
             # The suite's files are fetched by their pins; the commit set recompresses conformance/jpeg's JPEGs.
             if args.format == "jpeg-xl-full":
                 paths = []
+            # Its files are fetched by their pins; the commit set takes its lossy JPEG segments from the JPEG and TIFF
+            # corpora.
+            if args.format == "raw-dng-full":
+                paths = []
+            if args.format == "raw-dng":
+                paths = [f"{corpus}/cases/**", f"{corpus}/references/**"] + run(
+                    [sys.executable, os.path.join(HERE, "raw_generate.py"), "--inputs"]).stdout.split()
             # Its fonts come from the pinned HarfBuzz archive.
             if args.format == "shaping-nightly":
                 paths = []

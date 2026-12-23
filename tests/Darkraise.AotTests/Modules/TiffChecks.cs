@@ -291,7 +291,7 @@ internal static class TiffChecks
     }
 
     // A little-endian file of one directory, its segments after it in order.
-    private static byte[] Build(Action<TiffIfdBuilder> tags, ushort offsetsTag, ushort countsTag, byte[][] segments)
+    internal static byte[] Build(Action<TiffIfdBuilder> tags, ushort offsetsTag, ushort countsTag, byte[][] segments)
     {
         var writer = new TiffIfdWriter(littleEndian: true);
         TiffIfdBuilder ifd = writer.AddIfd();

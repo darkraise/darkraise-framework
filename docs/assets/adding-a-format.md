@@ -26,6 +26,8 @@ format gets a section in its README (gate 8), with a sample held by a documentat
 `AssetClassifier` (`src/Darkraise/Assets`) decides an entry's `AssetKind`:
 
 - an image codec's extensions and signature reach it through the codec registry, with no change here;
+- a camera raw is named by `RawSniffer` before the codecs are asked, and has its picture's size once its format has an
+  `IRawFormatReader` in `RawFormats` (`src/Darkraise/Imaging/Formats/Raw`);
 - a model or audio format adds its extensions to `KnownExtensions` and, when it has one, its signature to
   `FromSignature`, read from the first 64 bytes;
 - a text format without a signature whose extension other files share joins `TextFormats`, so a binary file of that

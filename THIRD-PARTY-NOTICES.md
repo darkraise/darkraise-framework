@@ -1087,6 +1087,32 @@ AND FITNESS FOR A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED HEREUNDER IS
 ON AN "AS IS" BASIS, AND THE UNIVERSITY OF CALIFORNIA HAS NO OBLIGATIONS TO
 PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
+## dcraw
+
+The lossless JPEG reader, the placing of DNG segments, the demosaicing and the camera's colour matrix of the camera raw
+decoder in `Darkraise` (in `Imaging/Formats/Raw`: `CameraColorBuilder.cs`, `Compression/LosslessJpegReader.cs`,
+`Compression/LosslessJpegTable.cs`, `Compression/RawSegmentPlacer.cs`, `Demosaic/AhdWorker.cs`,
+`Demosaic/BilinearWorker.cs`, `Demosaic/BorderRule.cs`, `Demosaic/CameraLab.cs`, `Demosaic/PpgWorker.cs`,
+`Demosaic/XTransLayout.cs` and `Demosaic/XTransWorker.cs`) are ported from [dcraw](https://dechifro.org/dcraw/) 9.28,
+`https://dechifro.org/dcraw/dcraw.c` (SHA-256 `d18d9e43a096eea04eee2148e53068f8fa45ce95395d97128b1aa37b477eab43`). None
+of them comes from a RESTRICTED function: those process Foveon images, and no part of them is used here.
+
+Copyright 1997-2018 by Dave Coffin, dcoffin a cybercom o net
+
+No license is required to download and use dcraw.c.  However,
+to lawfully redistribute dcraw, you must either (a) offer, at
+no extra charge, full source code* for all executable files
+containing RESTRICTED functions, (b) distribute this code under
+the GPL Version 2 or later, (c) remove all RESTRICTED functions,
+re-implement them, or copy them from an earlier, unrestricted
+Revision of dcraw.c, or (d) purchase a license from the author.
+
+The functions that process Foveon images have been RESTRICTED
+since Revision 1.237.  All other code remains free for all uses.
+
+*If you have not modified dcraw.c in any way, a link to my
+homepage qualifies as "full source code".
+
 ## bcdec
 
 The BC6H and BC7 block decoders in `Darkraise` (`Imaging/Codecs/Dds/Bptc.cs`) are ported from
@@ -1582,6 +1608,15 @@ INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
 CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 THE POSSIBILITY OF SUCH DAMAGE.
+
+## DNG conformance corpora
+
+The corpus `tests/assets/verification/conformance/raw-dng` holds files its generator
+(`tools/conformance/raw_generate.py`) draws; four of their JPEG segments are streams of the JPEG and TIFF corpora above. The
+nightly set `raw-dng-full` commits no file. `source.json` pins its files by URL and SHA-256: camera files from
+[raw.pixls.us](https://raw.pixls.us/), which their photographers gave into the public domain (CC0 1.0), and the sample
+files of Adobe's DNG SDK 1.7.1, whose licence agreement does not let them be redistributed. The references come from LibRaw
+0.22.1 and the SDK's `dng_validate`, run as test tools; no code of either is ported or shipped.
 
 ## HEVC conformance corpora
 

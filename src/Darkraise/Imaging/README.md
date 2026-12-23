@@ -4,7 +4,8 @@ The tiled, layered image engine darkfoto is built on, moved into the framework
 (spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
 has no native import and runs on every OS. Every flat image format is an `IImageCodec` in a `CodecRegistry` (below):
 PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC, TIFF and JBIG2 are portable codecs, and text
-comes from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. Raw decoding reaches the engine through `IRawDecoder`, supplied by the host.
+comes from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. The engine opens camera raw files in
+DNG with `RawDecoder` (below); a host replaces it through `IRawDecoder`.
 
 ## Namespaces
 
@@ -28,7 +29,8 @@ comes from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. Raw decoding 
 | `Darkraise.Imaging.Adjustments` | `Darkfoto.Engine.Adjustments` | adjustment layers and their parameters |
 | `Darkraise.Imaging.Effects` | `Darkfoto.Engine.Effects` | layer effects |
 | `Darkraise.Imaging.Develop` | `Darkfoto.Engine.Develop` | the raw develop pipeline, camera profiles, presets |
-| `Darkraise.Imaging.Formats` | `Darkfoto.Engine.Formats` | `.dfp`, PSD, `DocumentFormats`, DCP, export, `IRawDecoder` |
+| `Darkraise.Imaging.Formats` | `Darkfoto.Engine.Formats` | `.dfp`, PSD, `DocumentFormats`, DCP, export |
+| `Darkraise.Imaging.Formats.Raw` | `Darkfoto.Engine.Formats` | `IRawDecoder`, `RawDecoder` (DNG), `RawCameraColor` |
 | `Darkraise.IO` | new | `IByteSource` and `ByteSource`: thread-safe reads at any offset over memory, files and streams |
 | `Darkraise.Imaging.Pixels` | new | `PixelFormat`, `PixelBuffer`, `PixelConverter` |
 | `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Ico`, `.Gif`, `.Jpeg`, `.JpegXl`, `.WebP`, `.Tga`, `.Pnm`, `.Qoi`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`, `PaletteQuantizer`, `PaletteDither`; the PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM and QOI codecs and the JPEG DCTs |
@@ -999,7 +1001,8 @@ corpora (`conformance/tiff`, and `conformance/tiff-full` in the nightly corpus).
   CMYK of floats or above 16 bits and ink sets other than CMYK; palette indices above 16 bits or not unsigned; Lab of
   other than 8 or 16 bits; YCbCr of other than 8 bits (or 12 in chunky JPEG), and planar and subsampled; and a predictor
   that does not fit its samples (2 on other than 8, 16 or 32 bits, 3 on integers). Camera raw files belong to raw
-  decoding: through the registry a CR2, ARW or PEF is refused and a NEF or DNG gives its first directory's small picture.
+  decoding (`RawDecoder`): through the registry a CR2, ARW or PEF is refused and a NEF or DNG gives its first directory's
+  small picture.
 - **Metadata:** ICC, XMP and IPTC, and an EXIF block built from IFD0 and its Exif, GPS and Interop directories, without
   the maker note; `MetadataReader` reads the full set.
 - **Encoding:** classic little-endian TIFF, one page in strips of about 256 KiB, from `Gray8`, `Gray16`, `GrayAlpha8`,
@@ -1075,6 +1078,61 @@ CodecRegistry registry = CodecRegistry.CreateDefault();
 using IByteSource source = ByteSource.FromMemory(jbig2);
 int pages = registry.Identify(source).FrameCount ?? 1;
 using PixelBuffer lastPage = registry.DecodeToBuffer(source, pages - 1);
+```
+
+## Camera raw
+
+`RawDecoder` (`Darkraise.Imaging.Formats.Raw`) decodes DNG 1.0 to 1.7.1.0 without a native library. It is the engine's raw
+decoder unless a host sets `EngineOptions.RawDecoder` to its own `IRawDecoder`, and it is not an `IImageCodec`: a raw file is
+no picture until the develop pipeline (`Darkraise.Imaging.Develop`) has made one. The stored samples, the linear samples
+and the interpolated pictures equal those of Adobe's `dng_validate` 1.7.1 and LibRaw 0.22.1 on the conformance corpora
+within their tolerances (`conformance/raw-dng`, and the camera files of `conformance/raw-dng-full` in the nightly corpus).
+
+- **Reads:** strips and tiles, interleaved or not, of Bayer, X-Trans and other red, green and blue patterns up to 8x8, and
+  LinearRaw of one or three channels; integers of 8 to 32 bits and floats of 16, 24 and 32; the compressions None, lossless
+  JPEG, Deflate with its predictors, lossy JPEG (34892, and 8 or 12 bits under compression 7) and JPEG XL.
+- **Gives:** `Bgra16` rows in the camera's own colours, black at 0 and white at 65535, cropped to the part to show, with the
+  orientation in the `ImageHeader`; and `RawCameraColor`, the matrix and gains in LibRaw's convention, which the develop
+  pipeline applies. Deep integers are held as 32-bit floats, 24 bits of each, until the levels are applied; what an HDR DNG
+  holds above its white level is lost, because the pipeline takes 16 bits.
+- **Corrections:** the linearisation table, black and white levels and the opcodes 1 to 14 of all three lists. An unknown
+  opcode is skipped when the file calls it optional and refuses the file otherwise. The opcodes 4 and 5 look for bad pixels'
+  green neighbours in the file's own colour pattern, not in the Bayer phase they state.
+- **Interpolation:** Bayer by AHD, X-Trans in three passes, both ported from dcraw 9.28; other patterns are bilinear.
+- **Not applied:** BaselineExposure, ForwardMatrix, the hue and saturation maps, ProfileGainTableMap, and interpolation between
+  the two calibrated illuminants (the one nearest D65 is used). DefaultScale and MaskedAreas are ignored.
+- **Refused** with `RawDecodeException`: sensors of four colours or of others than red, green and blue, LinearRaw of another
+  number of channels, planar samples, CFALayout other than 1, an OpcodeList1 on floats or on integers over 16 bits, a
+  DNGBackwardVersion above 1.7.1, and every other maker's format, which the message names. A damaged file fails with the same
+  exception, whose inner one is the `MalformedFileException` or `UnsupportedFormatException`. What the caller's sink throws
+  arrives as it is. `OpenRawAsync` refuses another maker's file from its header, with `CodecUnavailableException`.
+- **Previews:** `DecodePreview` draws a stored preview (JPEG, JPEG XL or 8-bit RGB), unscaled: the smallest that fills the
+  size asked for in one direction, else the largest; one that is damaged or passes a limit gives way to the next, up to four
+  decodes that fail. It returns false when the file has none. The raw file's orientation counts, not one in the preview's own
+  EXIF. One that PreviewColorSpace puts in Adobe RGB or ProPhoto RGB has that profile in its `ImageHeader`, unless its stream
+  holds its own; without a profile a colour preview is to be taken as sRGB and a grey one as gamma 2.2.
+- **Untrusted input:** the size, the segments, the opcodes (1,024 a list) and the directories (64, of 4,096 entries) are
+  checked before they allocate. Everything held at a time counts against `MaxDecompressedBytes`: the stored samples, for a
+  picture with an OpcodeList3 the interpolated one too (a second copy for its warps), and at least one thread's working
+  memory; the decode takes fewer threads before it refuses. A list of corrections may touch 16 times `MaxPixels` samples, the
+  tiles together hold at most four times the picture's pixels or 1,048,576, and a stream may hold twice its tile's samples.
+  `MaxInputBytes` counts the bytes of the segments a call reads, or of the previews it decodes, a byte again each time it is
+  read, so a longer file may still decode; a server that bounds uploads checks the length itself. `MaxWidth`, `MaxHeight` and
+  `MaxPixels` hold for the stored picture with its hidden borders, which may be larger than the size the header reports.
+- **Threads and time:** at most eight, with the same pixels whatever their number, and calls to the sink in order and one at
+  a time. The token is checked per row, segment, tile and directory. A 24-megapixel Bayer file of at most 16-bit integers
+  asks for at most 90 MB, one of floats or of deeper integers for 130 MB, and an X-Trans one for 200 MB; the benchmark row is
+  `raw.dng-ahd`.
+
+```csharp
+var decoder = new RawDecoder();
+using IByteSource source = ByteSource.FromMemory(dng);
+using var pixels = new BufferSink();
+RawCameraColor color = decoder.DecodeCameraSpace(source, DecodeLimits.Default, pixels);
+using PixelBuffer linear = pixels.TakeBuffer();
+
+using var stored = new BufferSink();
+bool hasPreview = decoder.DecodePreview(source, DecodeLimits.Default, new SizeI(512, 512), stored);
 ```
 
 ## Performance floor

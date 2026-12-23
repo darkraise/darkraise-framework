@@ -52,6 +52,7 @@ RESAMPLE_COLOUR_ROWS = ("resample.lanczos3.down", "resample.bicubic.down.linear"
                         "colour.rgb.matrix", "colour.cmyk.table", "colour.rgb.table16")
 SERVE_AVIF_ROWS = ("serve.jpeg.tiers", "avif.encode.s6", "avif.encode.s9", "avif.decode")
 JBIG2_ROWS = ("jbig2.generic", "jbig2.symbol", "jbig2.mmr")
+RAW_ROWS = ("raw.dng-ahd",)
 SERVER_PROVIDERS = ("postgres", "mysql", "sqlserver")
 SERVICES = {"postgres": "postgres-18", "mysql": "mysql-8.4", "sqlserver": "sqlserver-2022"}
 OPERATIONS = [
@@ -328,7 +329,7 @@ class RowTable(unittest.TestCase):
             self.assertEqual(sum(row["provider"] == provider for row in data), 10)
         self.assertEqual([row["id"] for row in table["rows"] if not row["id"].startswith("data.")],
                          ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode",
-                          *WEBP_ROWS, *SIMPLE_ROWS, *RESAMPLE_COLOUR_ROWS, *SERVE_AVIF_ROWS, *JBIG2_ROWS])
+                          *WEBP_ROWS, *SIMPLE_ROWS, *RESAMPLE_COLOUR_ROWS, *SERVE_AVIF_ROWS, *JBIG2_ROWS, *RAW_ROWS])
         self.assertEqual(set(table["servers"]), set(SERVER_PROVIDERS))
         compose = json.loads(read("tools/data/compose.yml"))["services"]
         for provider, service in table["servers"].items():
@@ -368,9 +369,10 @@ class Selection(unittest.TestCase):
         box.table["natives"]["serve"] = dict(box.table["natives"]["png"])
         box.table["natives"]["avif"] = dict(box.table["natives"]["png"])
         box.table["natives"]["pdfium"] = dict(box.table["natives"]["png"])
+        box.table["natives"]["libraw"] = dict(box.table["natives"]["png"])
         box.config["list"] = ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode",
                               *WEBP_ROWS, *SIMPLE_ROWS, *RESAMPLE_COLOUR_ROWS, *SERVE_AVIF_ROWS,
-                              *JBIG2_ROWS, *MANAGED_ROWS]
+                              *JBIG2_ROWS, *RAW_ROWS, *MANAGED_ROWS]
 
     def test_A10_prefix_selects_exactly_the_ten_postgres_rows(self):
         box = Sandbox(self)
@@ -411,7 +413,7 @@ class Selection(unittest.TestCase):
         everything = self.plan()
         self.assertEqual(
             (everything.returncode, everything.stdout),
-            (0, "corpora: benchmark.colour benchmark.gif benchmark.jbig2 benchmark.jpeg benchmark.png benchmark.resample "
+            (0, "corpora: benchmark.colour benchmark.gif benchmark.jbig2 benchmark.jpeg benchmark.png benchmark.raw benchmark.resample "
                 "benchmark.serve benchmark.simple benchmark.webp\n"
                 "services: mysql-8.4 postgres-18 sqlserver-2022\n"))
 

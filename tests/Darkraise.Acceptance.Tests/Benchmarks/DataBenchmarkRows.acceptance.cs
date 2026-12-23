@@ -144,6 +144,7 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                 "jbig2.generic",
                 "jbig2.symbol",
                 "jbig2.mmr",
+                "raw.dng-ahd",
                 "data.postgres.driver.bykey",
                 "data.postgres.driver.list",
                 "data.postgres.driver.insert",

@@ -124,4 +124,77 @@ internal sealed class AssetFolder : IDisposable
         samples.CopyTo(file, data);
         return file;
     }
+
+    /// <summary>
+    /// A little-endian DNG of a 64x48 picture of the sensor, in the first directory, or in a SubIFD behind a 16x12 preview of
+    /// one colour.
+    /// </summary>
+    public static byte[] Dng((byte R, byte G, byte B)? preview = null, uint previewColorSpace = 2)
+    {
+        const int Header = 8;
+        const uint Version = 0x0401;
+        byte[] samples = new byte[64 * 48];
+        List<(ushort Tag, ushort Type, uint Count, uint Value)> raw =
+        [
+            (254, 4, 1, 0),
+            (256, 4, 1, 64),
+            (257, 4, 1, 48),
+            (258, 3, 1, 8),
+            (259, 3, 1, 1),
+            (262, 3, 1, 34892),
+            (273, 4, 1, 0),
+            (277, 3, 1, 1),
+            (278, 4, 1, 48),
+            (279, 4, 1, (uint)samples.Length),
+        ];
+        if (preview is not { } colour)
+        {
+            raw.Add((50706, 1, 4, Version));
+            raw[6] = raw[6] with { Value = (uint)(Header + DirectoryBytes(raw.Count)) };
+            return [.. TiffHeader(), .. Directory(raw), .. samples];
+        }
+
+        byte[] rows = [.. Enumerable.Range(0, 16 * 12).SelectMany(_ => (byte[])[colour.R, colour.G, colour.B])];
+        const int Entries = 13;
+        uint bits = (uint)(Header + DirectoryBytes(Entries));
+        uint rawAt = bits + 6 + (uint)rows.Length;
+        raw[6] = raw[6] with { Value = rawAt + (uint)DirectoryBytes(raw.Count) };
+        List<(ushort Tag, ushort Type, uint Count, uint Value)> first =
+        [
+            (254, 4, 1, 1),
+            (256, 4, 1, 16),
+            (257, 4, 1, 12),
+            (258, 3, 3, bits),
+            (259, 3, 1, 1),
+            (262, 3, 1, 2),
+            (273, 4, 1, bits + 6),
+            (277, 3, 1, 3),
+            (278, 4, 1, 12),
+            (279, 4, 1, (uint)rows.Length),
+            (330, 4, 1, rawAt),
+            (50706, 1, 4, Version),
+            (50970, 4, 1, previewColorSpace),
+        ];
+        return [.. TiffHeader(), .. Directory(first), 8, 0, 8, 0, 8, 0, .. rows, .. Directory(raw), .. samples];
+
+        static byte[] TiffHeader() => [.. "II*\0"u8, Header, 0, 0, 0];
+
+        static int DirectoryBytes(int entries) => 2 + 12 * entries + 4;
+
+        static byte[] Directory(List<(ushort Tag, ushort Type, uint Count, uint Value)> entries)
+        {
+            byte[] bytes = new byte[DirectoryBytes(entries.Count)];
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes, (ushort)entries.Count);
+            for (int i = 0; i < entries.Count; i++)
+            {
+                Span<byte> entry = bytes.AsSpan(2 + 12 * i, 12);
+                BinaryPrimitives.WriteUInt16LittleEndian(entry, entries[i].Tag);
+                BinaryPrimitives.WriteUInt16LittleEndian(entry[2..], entries[i].Type);
+                BinaryPrimitives.WriteUInt32LittleEndian(entry[4..], entries[i].Count);
+                BinaryPrimitives.WriteUInt32LittleEndian(entry[8..], entries[i].Value);
+            }
+
+            return bytes;
+        }
+    }
 }

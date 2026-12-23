@@ -361,6 +361,37 @@ public sealed class BenchRowsTests
         }
     }
 
+    // A small mosaic of the commit gate's corpus.
+    internal static string RawFile =>
+        Darkraise.Imaging.Testing.VerificationAssets.Path("conformance/raw-dng/cases/demosaic-rggb.dng");
+
+    [Fact]
+    public async Task The_raw_row_is_declared_and_runs()
+    {
+        using JsonDocument table = JsonDocument.Parse(File.ReadAllBytes(RowsJsonPath()));
+        JsonElement declared = Assert.Single(
+            table.RootElement.GetProperty("rows").EnumerateArray(),
+            r => r.GetProperty("id").GetString() == "raw.dng-ahd"
+        );
+        Assert.Equal("benchmark.raw", declared.GetProperty("corpus").GetString());
+        Assert.Equal("libraw", declared.GetProperty("native").GetString());
+        Assert.Equal("dng-ahd", declared.GetProperty("operation").GetString());
+        Assert.Equal("self", declared.GetProperty("compare").GetString());
+        Assert.Empty(declared.GetProperty("options").EnumerateObject());
+        Assert.Equal(2.0, declared.GetProperty("bar").GetDouble());
+
+        BenchRow row = Assert.Single(BenchCommand.DefaultRows, r => r.Id == "raw.dng-ahd");
+        Assert.False(row.TakesOptions);
+        byte[] file = File.ReadAllBytes(RawFile);
+        RowResult once = await row.RunAsync([file], "{}", 0, 2, TextWriter.Null);
+        RowResult twice = await row.RunAsync([file, file], "{}", 0, 1, TextWriter.Null);
+
+        Assert.Equal(2, once.PassesMs.Length);
+        Assert.Null(once.BytesOut);
+        Assert.Matches("^[0-9a-f]{16}$", once.Checksum);
+        Assert.NotEqual(once.Checksum, twice.Checksum);
+    }
+
     [Fact]
     public async Task Simple_rows_are_declared_and_run()
     {
@@ -394,7 +425,7 @@ public sealed class BenchRowsTests
                 Assert.Equal(2.0, row.GetProperty("bar").GetDouble());
                 Assert.False(row.GetProperty("gated").GetBoolean());
             }
-            Assert.Equal(69, rows.Count(r => !ids.Contains(r.GetProperty("id").GetString())));
+            Assert.Equal(70, rows.Count(r => !ids.Contains(r.GetProperty("id").GetString())));
             JsonElement native = table.RootElement.GetProperty("natives").GetProperty("simple");
             Assert.Equal("tools/benchmarks/simple_bench.c", native.GetProperty("source").GetString());
             Assert.False(native.TryGetProperty("lossy", out _));

@@ -1,6 +1,6 @@
 # Verification: Portable TIFF codec
 
-**Plan:** `docs/dforge/work/2026-12-22-1322-tiff-codec/plan.md` · **Branch:** `feat/imaging-tiff-codec` · **Head:** `fff9dcb` (not pushed) · **Date:** 2026-12-23
+**Plan:** `docs/dforge/work/2026-12-22-1322-tiff-codec/plan.md` · **Branch:** `feat/imaging-tiff-codec` · **Head:** the commit that holds this file; Verify's own runs were on `fff9dcb`, the CI runs on the commits the rows name · **Date:** 2026-12-23
 
 ## Choices made for the owner
 
@@ -20,9 +20,9 @@
 | 3 | Predictors; 1-32-bit integer and float; planar | done and checked | `TiffCorpusTests`; `TiffMappingTests` 58 passed (the depth/ pictures, hand-computed values, planar equal to chunky); `TiffCorpusFloorTests` 4. Two Lows narrow the floor (R4-F6, R4-F7). |
 | 4 | CMYK, Lab, YCbCr | done and checked | `TiffCorpusTests` (`jpeg-cmyk`, the YCbCr and Lab cases); `TiffMappingTests` (YCbCr, Lab, the sRGB fallback, the RGB and CMYK APPn rows); `TiffLabTests` 5; `ImagePreviewProviderTests.CreatePreview_LabTiff_IsConvertedToSRgb` among 17 passed; `ConvertingSinkTests` 7. |
 | 5 | TIFF encode: None, PackBits, LZW, Deflate; 8 and 16 bit | done and checked | `TiffEncodeTests` 55; `EncodeConformanceTests` 62 rows, `Tiff_encodes_to_its_recorded_hash` over `conformance/tiff-encode` (all ten formats in each compression); libtiff read every output as one page with no message (phase 8, `tiff_reference`). |
-| 6 | WIC TIFF behind the portable codec in `AddWindowsCodecs()`, or skipped | not verified | The plan decided "skipped" (decision 2) and the code skips it; A6 needs a `windows=true` dispatch's TRX with `TiffWindowsRegistryTests`, `RegistryOpenTests`, `RegistryExportTests` and `ExportGoldenTests` passed and not skipped, and the branch is not pushed. On this host phase 9 ran what needs no WIC (`TiffWindowsRegistryTests` 1 passed, 2 skipped). Owner: merge `master`, push, `tools/ci-dispatch.sh windows=true`, read the four classes in its TRX and the corpus test's list of files only WIC decodes (decision 2's list). |
-| 7 | Untrusted input: caps before allocation, cancellation per row or block, only the documented failure types | done and checked | `TiffLimitsTests` 28 (each D14 cap, the JPEG tile cap added in `6846dec` and shown to fail without the cap); cancellation in `TiffLimitsTests` (directories, bands, tiles, tall tiles), `TiffFaxTests` (fax lines), `TiffFrameTests` (later pages); the three failure types held by the `tiff-decode` oracle over every commit case, clean local campaigns, and `A_file_cut_anywhere_fails_with_a_file_format_exception_only` for `Identify`; gate 7 judged with line evidence (`evidence/verify-judge.md`). The two classes A7 names were not created; their tests live in the classes above (R1-F1). Gate 7's fuzz clause waits on gate 4 (row 8). |
-| 8 | A fuzz target per decoder | not verified | `tiff-decode` and `ccitt-fax` are registered (`fuzz.tiff-decode`, `fuzz.ccitt-fax`), their replay rows pass (285 with `serving`'s), and a minute each on `fff9dcb` found nothing; the 61-minute campaigns of gate 4 need the nightly on the pushed branch. Owner: after the push, `gh workflow run nightly.yml --ref feat/imaging-tiff-codec`, then `python3 tools/fuzz/run.py take` for `tiff-decode`, `ccitt-fax`, `serving` and `avif-encode`, commit and push. |
+| 6 | WIC TIFF behind the portable codec in `AddWindowsCodecs()`, or skipped | done and checked | The plan decided "skipped" (decision 2) and the code skips it. Windows dispatch 51300039735 on `3f17d59d9`, read from its TRX: `TiffWindowsRegistryTests` 3, `RegistryOpenTests` 10, `RegistryExportTests` 11 and `ExportGoldenTests` 1 passed, none skipped. The first dispatch found a damaged file only WIC decodes (a cut Deflate strip); `bda14b2ad` lists it. |
+| 7 | Untrusted input: caps before allocation, cancellation per row or block, only the documented failure types | done and checked | `TiffLimitsTests` 28 (each D14 cap, the JPEG tile cap added in `6846dec` and shown to fail without the cap); cancellation in `TiffLimitsTests` (directories, bands, tiles, tall tiles), `TiffFaxTests` (fax lines), `TiffFrameTests` (later pages); the three failure types held by the `tiff-decode` oracle over every commit case, clean local campaigns, and `A_file_cut_anywhere_fails_with_a_file_format_exception_only` for `Identify`; gate 7 judged with line evidence (`evidence/verify-judge.md`). The two classes A7 names were not created; their tests live in the classes above (R1-F1). Gate 7's fuzz clause is gate 4's (row 8). |
+| 8 | A fuzz target per decoder | done and checked | `tiff-decode` and `ccitt-fax` are registered, their replay rows pass, and their campaigns of an hour each in nightly 51258981403 found nothing (the ledgers under `tests/assets/verification/fuzz`). |
 | 9 | libtiff's output matched on a public corpus, bit-exact where lossless | done and checked | Gate 3: `conformance pending: none (ico, tiff, tiff-full)`; tolerance 0 (`tolerances.json`); `TiffCorpusTests` over both sets, 374 passed. Gate 6, the nightly's corpus leg, is on CI. |
 | 10 | Origin headers and notices for ported code | done and checked | `PortedFileHeaderTests` 13, `TiffNoticesTests` 2 passed. |
 | 11 | XML documentation and a README section with a runnable sample | done and checked | Gate 8 passes (`TiffCodec` in a folder where CS1591 is an error; `## TIFF` held by `ReadmeTiffTests`); `ReadmeTiffTests` 1, `CodecDocumentationTests` 25 passed; warnings 0 in both folders. The README's refused list is incomplete (R1-F3, Low). |
@@ -33,21 +33,21 @@
 | Gate | Command | Result | Time |
 |---|---|---|---|
 | Quickest check | `tests/Darkraise.Tests/bin/Debug/net10.0/Darkraise.Tests --filter "FullyQualifiedName~Codecs.Tiff\|…\|FullyQualifiedName~TiffDecodeTargetTests"` | pass: 1,765 passed, 2 skipped on `d7f2ff3`; with the documentation, notices, sink and replay rows, 2,122 passed, 2 skipped on `fff9dcb` | 43 s; 42 s |
-| 1 Branch contains master | `git merge-base --is-ancestor master HEAD && echo "contains master"` | fail (also at base: yes): `master` moved 50 commits past `9157dfb4a`; `git merge-tree` merges it without a conflict. Merging is the owner's in an auto run | 0 s |
+| 1 Branch contains master | `git merge-base --is-ancestor master HEAD && echo "contains master"` | pass: `master` was merged into the branch on 2026-12-23 | 0 s |
 | 2 No new project | `git ls-files 'src/*.csproj' \| LC_ALL=C sort \| diff - tools/gates/src-projects.txt && echo "no new project"` | pass | 0 s |
 | 3 Conformance pending marks | `python3 tools/gates/conformance_pending.py` | pass: `conformance pending: none (ico, tiff, tiff-full)` | 0.3 s |
 | 12 Ratchet held | `python3 tools/gates/ratchet_held.py` | pass: `ratchet: held (base 9157dfb)`, no `ruled:` or `note:` line | 0.6 s |
 | Warnings | `tools/warnings.sh core src/Darkraise/Imaging/Codecs/Tiff src/Darkraise/IO/Compression` | pass: `total: 0` on both heads | 45 s; 76 s |
 | NativeAOT publish and run | `dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 …`, then `darkraise-aot --expect v128 --minimum-expected-checks 229` | pass: 229 passed, 0 failed on both heads | 164 s; 206 s |
 | Local fuzzing, 30 s or more a target | `python3 tools/fuzz/run.py --target <id> --minutes 1 …` | `tiff-decode` pass on both heads; `ccitt-fax` fail on `d7f2ff3` (an `overcap` finding, G1, the target's budget), pass on `fff9dcb` | 72 s, 16 s; 73 s, 70 s |
-| 7 Untrusted-input contract | review | pass on the code (the judge's line evidence for the TIFF and CCITT decoders); its fuzz clause waits on gate 4 | — |
+| 7 Untrusted-input contract | review | pass on the code (the judge's line evidence for the TIFF and CCITT decoders); its fuzz clause is gate 4's | — |
 | 8 Documentation | review | pass | — |
 | Phase gates (after phases 4, 6, 7, 8, 9, 10; `test_workflows.py`) | as the plan's `## Gates` names them | pass in their phases (the Log); Verify's fixes reach only the TIFF conformance rows and the two fuzz targets, run again above; no workflow changed | — |
-| 5, 15, 16 Push run, with `serving-memory` | `tools/ci-wait.sh --event push` | on CI: not pushed | — |
-| Windows suites (A6) | `tools/ci-dispatch.sh windows=true` | on CI: not pushed | — |
-| 4, 6 Nightly | `gh workflow run nightly.yml --ref feat/imaging-tiff-codec` | on CI: not pushed | — |
-| Takes, the push run again, 13 Scene budgets | `python3 tools/fuzz/run.py take <artifact dir>` ×4; `python3 tools/gates/scene_budgets.py` | on CI: after the nightly | — |
-| 14 Last sweep green | `python3 tools/gates/sweep_green.py` | on CI: rests on `master`'s nightly, or a branch nightly at the last commit | — |
+| 5, 15, 16 Push run, with `serving-memory` | `tools/ci-wait.sh --event push` | pass on `190f56cae` (the branch's code but for the fixes after it); on the head: the run the push of this file starts | — |
+| Windows suites (A6) | `tools/ci-dispatch.sh windows=true` | dispatch 51300039735 on `3f17d59d9`: every imaging, Win32UI and editor test passed; one test of the test framework failed, `TimeoutTests.A_body_that_will_not_stop_ends_the_run`, a 10 s limit on a loaded runner that this branch does not touch and that failed the same way on 2026-12-22 elsewhere | 44 min |
+| 4, 6, 10 Nightly | `gh workflow run nightly.yml --ref feat/imaging-tiff-codec` | nightly 51258981403 on `5f6785150` found an allocation budget too small for a narrow AV1 frame (fixed in `3f17d59d9`) and stopped at the osx-arm64 publish's time limit (raised in `d71a6f590`); the full nightly on the head follows | — |
+| Takes, 13 Scene budgets | `python3 tools/fuzz/run.py take <artifact dir>`; `python3 tools/gates/scene_budgets.py` | taken: the campaigns of nightly 51258981403 and of dispatches 51300045379, 51305682917 and 51305688086, with no findings in the kept ones; gate 13 runs on the head | — |
+| 14 Last sweep green | `python3 tools/gates/sweep_green.py` | rests on the nightly of the head | — |
 
 ## UI
 
@@ -98,6 +98,5 @@ Refuted: R5-F2 (the `tiff-encode` corpus's 62 rows pin all ten formats, so a for
 
 ## Next
 
-1. **Recommended:** Merge `master` into the branch, push it and run the CI gates of the plan's `## Gates` — gate 1 fails until the branch holds `master`, and A6, A8 and every CI row wait on those runs · `Continue /root/repositories/darkraise-framework-imaging/docs/dforge/work/2026-12-22-1322-tiff-codec/plan.md: merge master into feat/imaging-tiff-codec, push it with ALLOW_PUSH=1 and run the CI gates of its ## Gates.`
-2. Fix the two Lows that change what is read or decoded before the branch lands — the README tells readers that refused files open (R1-F3), and a rare JPEG segment can end early (F-new-1) · `Continue /root/repositories/darkraise-framework-imaging/docs/dforge/work/2026-12-22-1322-tiff-codec/plan.md: fix R1-F3 and F-new-1 of verify.md.`
-3. Once this epic is merged, plan wave B's next epic, the vector canvas — the programme plan builds wave B one epic at a time · `Plan the vector canvas epic of docs/dforge/plans/2026-12-16-portable-media-stack.md with dforge:planning.`
+1. The gates that need this exact head: the push run (5, 13, 15, 16) and a nightly on the branch (4, 6, 10, 14). Then the branch is merged into local `master`; the owner pushes `master`.
+2. Open for the owner: whether a single JPEG strip taller than its page is cropped as libtiff does, or stays refused (R6-F3).

@@ -13,6 +13,7 @@ internal static class CheckRegistry
         CodecChecks.Register(checks);
         TiffChecks.Register(checks);
         Jbig2Checks.Register(checks);
+        RawChecks.Register(checks);
         AvifChecks.Register(checks);
         HeifChecks.Register(checks);
         HeicChecks.Register(checks);

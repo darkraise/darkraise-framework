@@ -9,7 +9,8 @@ namespace Darkraise.Assets;
 // holds (empty for none). Integers are little endian and strings are as BinaryWriter writes them.
 internal static class AssetIndex
 {
-    private const int Version = 2;
+    // Raised for a new layout and for files classified otherwise than before, since an unchanged file keeps its entry.
+    private const int Version = 3;
     private const int MaxPreallocatedEntries = 1 << 20;
 
     private static ReadOnlySpan<byte> Magic => "DRAI"u8;
