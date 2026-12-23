@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Darkraise.Css;
 using Darkraise.Layout;
@@ -95,6 +96,201 @@ public sealed class TableLayoutTests
         (_, DocumentLayout layout) = WebUnitLayout.Load(string.Concat(Enumerable.Repeat(table, 17)));
         LayoutIssue issue = Assert.Single(layout.Issues);
         Assert.Equal((LayoutIssueKind.TableSpans, 1), (issue.Kind, issue.Count));
+    }
+
+    // Chrome's rows, each as its top and height in the table: they fill a table that is higher than they are.
+    [Theory]
+    [InlineData("<table id=t style='height:120px'><tr><td class=a><tr><td class=b>", "0+40 40+80")]
+    [InlineData(
+        "<table id=t style='height:120px'><thead><tr><td class=a><tbody><tr><td class=a><tr><td class=b>"
+            + "<tbody><tr><td class=a><tfoot><tr><td class=a>",
+        "0+10 10+25 35+50 85+25 110+10"
+    )]
+    [InlineData("<table id=t style='height:120px'><thead><tr><td class=a><tfoot><tr><td class=b>", "0+40 40+80")]
+    [InlineData(
+        "<table id=t style='height:120px'><tr style='height:15px'><td class=a><tr><td class=a><tr><td class=b>",
+        "0+15 15+35 50+70"
+    )]
+    [InlineData(
+        "<table id=t style='height:120px'><tr style='height:15px'><td class=a><tr><td style='height:30px'>",
+        "0+40 40+80"
+    )]
+    [InlineData("<table id=t style='height:120px'><tr style='height:15px'><td><tr><td><tr><td>", "0+15 15+52.5 67.5+52.5")]
+    [InlineData(
+        "<table id=t style='height:120px;border:3px solid;border-spacing:4px'><tr><td class=a><tr><td class=b><tr><td class=b>",
+        "7+19.59375 30.59375+39.1875 73.78125+39.21875"
+    )]
+    [InlineData(
+        "<table id=t style='min-height:120px'><caption style='height:20px'></caption><tr><td class=a><tr><td class=b>",
+        "20+40 60+80"
+    )]
+    [InlineData(
+        "<table id=t style='height:120px;max-height:50px'><tr><td class=a><tr><td class=b>",
+        "0+16.65625 16.65625+33.34375"
+    )]
+    [InlineData(
+        "<table id=t style='height:120px'><tr style='height:50%'><td class=a><tr><td class=b><tr><td class=b>",
+        "0+60 60+30 90+30"
+    )]
+    [InlineData(
+        "<table id=t style='height:120px'><tr><td class=a style='height:50%'><tr><td class=b><tr><td class=b style='height:60%'>",
+        "0+48.875 48.875+20 68.875+51.125"
+    )]
+    [InlineData(
+        "<div style='display:flex'><table id=t><caption style='height:20px'></caption><tr><td class=a><tr><td class=b></table>"
+            + "<div style='height:110px'>",
+        "20+30 50+60"
+    )]
+    [InlineData(
+        "<div style='display:grid;height:110px'><table id=t style='border:1px solid'><tr><td class=a><tr><td class=b>",
+        "1+36 37+72"
+    )]
+    [InlineData("<table id=t style='height:20px'><tr><td class=a><tr><td class=b>", "0+10 10+20")]
+    [InlineData("<table id=t style='height:120px'><thead><tr><td class=a></thead><tbody></tbody>", "0+10")]
+    [InlineData(
+        "<table id=t style='height:120px'><thead><tr><td class=a></thead><tbody></tbody><tfoot><tr><td class=a>",
+        "0+10 110+10"
+    )]
+    [InlineData(
+        "<table id=t style='height:120px;border-spacing:10px'><thead><tr><td class=a></thead><tbody></tbody>"
+            + "<tfoot><tr><td class=a>",
+        "10+10 90+10"
+    )]
+    [InlineData("<table id=t style='height:120px'><thead><tr><td class=a></thead><thead><tr><td class=b>", "0+10 10+110")]
+    [InlineData(
+        "<table id=t style='height:200px'><tr style='height:10px'><td rowspan=2 style='height:40px'><td>"
+            + "<tr style='height:10px'><td><tbody><tr><td class=b>",
+        "0+50 50+50 100+100"
+    )]
+    [InlineData(
+        "<table id=t style='height:200px;border-spacing:10px'><tr style='height:10px'><td rowspan=2 style='height:40px'><td>"
+            + "<tr style='height:10px'><td><tbody><tr><td class=b>",
+        "10+46 66+46 122+68"
+    )]
+    [InlineData(
+        "<table id=t style='height:50px'><tr style='height:10px'><td rowspan=2 style='height:40px'><td>"
+            + "<tr style='height:10px'><td><tbody><tr><td class=b>",
+        "0+20 20+20 40+25"
+    )]
+    [InlineData(
+        "<table id=t style='height:200px'><thead><tr><td rowspan=2 style='height:40px'><td class=a><tr><td class=a></thead>"
+            + "<tbody><tr><td class=b>",
+        "0+20 20+20 40+180"
+    )]
+    public void Rows_fill_a_table_that_is_higher(string html, string rows)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<style>table { border-spacing: 0 } td { padding: 0; font-size: 0; line-height: 0 }"
+                + ".a::before, .b::before { content: ''; display: block; height: 10px } .b::before { height: 20px }</style>"
+                + html
+        );
+        float top = layout.BorderBox(document.GetElementById("t")!)!.Value.Y;
+        IEnumerable<string> boxes = document
+            .GetElementsByTagName("tr")
+            .Select(row => layout.BorderBox(row)!.Value)
+            .Select(row => string.Create(CultureInfo.InvariantCulture, $"{row.Y - top}+{row.Height}"));
+        Assert.Equal(rows, string.Join(' ', boxes));
+    }
+
+    // Chrome 150: rows without cells of their own take the height that is left, however the borders round.
+    [Theory]
+    [InlineData(1, 18, "<tr></tr>", 180)]
+    [InlineData(1.25, 18, "<tr></tr>", 180.4f)]
+    [InlineData(1.5, 18, "<tr></tr>", 180.67f)]
+    [InlineData(1.5, 32, "<tr></tr><tr></tr>", 83.5f)]
+    public void Empty_rows_below_a_spanning_cell_take_the_height(double ratio, int content, string rows, float expected)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<style>table { border-collapse: collapse; height: 200px } td { border: 1px solid; padding: 0 }</style>"
+                + $"<table><tr style='height:10px'><td rowspan=2><div style='height:{content}px'></div></td><td></td></tr>{rows}</table>",
+            devicePixelRatio: ratio
+        );
+        Assert.All(
+            document.GetElementsByTagName("tr").Skip(1),
+            row => Assert.Equal(expected, layout.BorderBox(row)!.Value.Height, 0.05f)
+        );
+    }
+
+    // Chrome 150's boxes of a table and of what follows it: a table is never lower than its rows, takes no more than its rows'
+    // height for the least it needs in a column, and is not stretched between its insets.
+    [Theory]
+    [InlineData("", "max-height:50px;overflow:auto", "", 100, "0,0 30x100", "0,100")]
+    [InlineData("", "height:120px;max-height:50px", "", 100, "0,0 30x100", "0,100")]
+    [InlineData("", "height:120px;max-height:50px", "", 20, "0,0 30x50", "0,50")]
+    [InlineData("", "height:120px;max-height:120px", "<caption style='height:20px'></caption>", 20, "0,0 30x140", "0,140")]
+    [InlineData("display:flex;flex-direction:column", "max-height:50px", "", 100, "0,0 140x100", "0,100")]
+    [InlineData("display:flex;flex-direction:column", "height:120px;flex:0 0 30px", "", 20, "0,0 140x30", "0,30")]
+    [InlineData("display:flex;flex-direction:column;height:60px", "height:120px", "", 20, "0,0 140x55", "0,55")]
+    [InlineData("display:flex;flex-direction:column;height:60px", "min-height:0", "", 100, "0,0 140x100", "0,100")]
+    [InlineData("display:flex;height:90px", "max-height:60px", "", 20, "0,0 30x60", "30,0")]
+    [InlineData("display:flex;height:90px", "", "", 100, "0,0 30x100", "30,0")]
+    [InlineData("display:grid;grid-template-rows:40px", "", "", 100, "0,0 140x100", "0,40")]
+    [InlineData("position:relative;height:90px", "position:absolute;inset:0", "", 20, "0,0 30x20", "0,0")]
+    [InlineData("position:relative;height:90px", "position:absolute;inset:0;margin:auto", "", 20, "55,35 30x20", "0,0")]
+    public void A_table_is_as_high_as_its_rows_at_least(
+        string around,
+        string style,
+        string caption,
+        int row,
+        string table,
+        string next
+    )
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='width:140px;{around}'><table id=t style='border-spacing:0;{style}'>{caption}"
+                + $"<tr style='height:{row}px'><td style='padding:0;width:30px'></table>"
+                + "<i id=n style='display:block;height:5px;flex-shrink:0'></i></div>"
+        );
+        LayoutRect box = layout.BorderBox(document.GetElementById("t")!)!.Value;
+        LayoutRect after = layout.BorderBox(document.GetElementById("n")!)!.Value;
+        Assert.Equal(table, string.Create(CultureInfo.InvariantCulture, $"{box.X},{box.Y} {box.Width}x{box.Height}"));
+        Assert.Equal(next, string.Create(CultureInfo.InvariantCulture, $"{after.X},{after.Y}"));
+    }
+
+    // Chrome 150's boxes, x+width, of a table that asks for less than its 88 px of content, and of the box after it.
+    [Theory]
+    [InlineData("display:flex", "width:40px", "0+88 88+20")]
+    [InlineData("display:flex", "width:40px;overflow:hidden", "0+88 88+20")]
+    [InlineData("display:flex", "width:40px;flex:none", "0+88 88+20")]
+    [InlineData("display:flex", "max-width:40px;min-width:0", "0+88 88+20")]
+    [InlineData("display:flex", "width:40px;min-width:200px", "0+200 200+20")]
+    [InlineData("display:flex;justify-content:center", "width:40px", "76+88 164+20")]
+    [InlineData("display:flex;flex-direction:column;align-items:flex-end", "width:40px", "172+88 240+20")]
+    [InlineData("display:grid;grid-template-columns:100px 50px;justify-items:end", "width:40px", "12+88 130+20")]
+    [InlineData("position:relative", "position:absolute;right:0;width:40px", "172+88 0+20")]
+    [InlineData("position:relative", "position:absolute;left:0;right:0;margin:auto;width:40px", "86+88 0+20")]
+    [InlineData("", "margin:auto;width:40px", "86+88 0+20")]
+    public void A_table_is_never_narrower_than_its_content(string container, string table, string boxes)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='width:260px;font:8px WebBox;{container}'>"
+                + $"<table id=t style='border-spacing:0;white-space:nowrap;{table}'><td style='padding:0'>aaaa bbbb<td style='padding:0'>cc</table>"
+                + "<div id=n style='width:20px'></div></div>"
+        );
+
+        string[] actual = [Box("t"), Box("n")];
+        Assert.Equal(boxes, string.Join(' ', actual));
+
+        string Box(string id)
+        {
+            LayoutRect box = layout.BorderBox(document.GetElementById(id)!)!.Value;
+            return string.Create(CultureInfo.InvariantCulture, $"{box.X}+{box.Width}");
+        }
+    }
+
+    // At 125 % the borders take three device pixels, which leaves the table 77 by 38: its parts are halves of those, as in Chrome,
+    // though none is a whole number of 1/64 px.
+    [Fact]
+    public void Rows_and_columns_share_device_pixels()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<style>table { border-spacing: 0; flex: 1 } td { padding: 0; font-size: 0; line-height: 0 }</style>"
+                + "<div style='display:flex;box-sizing:border-box;width:64px;border-left:3px solid'>"
+                + "<table><tr><td id=a><td><tr><td><td></table><div style='height:28px;border-top:3px solid'>",
+            devicePixelRatio: 1.25
+        );
+        LayoutRect cell = layout.BorderBox(document.GetElementById("a")!)!.Value;
+        Assert.Equal((38.5f / 1.25f, 19 / 1.25f), (cell.Width, cell.Height));
     }
 
     // Chrome's column widths under col and colgroup: they span, a col without a width takes its group's, a group that holds
