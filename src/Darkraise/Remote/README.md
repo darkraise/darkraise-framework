@@ -352,7 +352,8 @@ await foreach (SftpEntry entry in files.EnumerateAsync("projects", cancellationT
   that the application runs on.
 - **A name is bytes** to a server. They are read and written as UTF-8, and a byte that is no UTF-8 becomes an unpaired
   surrogate from U+DC80 to U+DCFF, which is that byte again on the way back. So every name that is listed can be opened,
-  renamed and deleted.
+  renamed and deleted. One that no file can have, because it is empty, longer than 1,024 bytes or holds `/` or U+0000,
+  is not listed, and a warning in the log counts them.
 - **A name is also untrusted text.** It can drive a terminal or hide a part of itself, and on Windows `..\x`, `C:x` and
   `NUL` lead elsewhere. Escape it before it is shown, and never make a local path of it unchecked. The download of a
   tree checks each one.
@@ -364,6 +365,9 @@ await foreach (SftpEntry entry in files.EnumerateAsync("projects", cancellationT
 - **`OpenFileAsync` gives a stream** that reads, writes and seeks, asynchronously alone and one call at a time. It works
   on the file itself. `FileMode.Create` and `FileMode.Truncate` empty it at once, and when the connection ends half way
   it stays half written. `UploadFileAsync(Stream, …)` replaces a file only once the new one is whole.
+- **A write to that stream** goes out behind the caller. What the server refuses, because its disk is full for example,
+  is thrown by a later call, by `FlushAsync` or by `DisposeAsync` at the latest. `Dispose` waits for nothing, and after
+  it only the log says what was lost: write `await using`.
 - **Nobody looks at what a path leads to** before `OpenFileAsync` opens it: a named pipe holds up everything that the
   client does until another program opens its other end. A download looks first, and refuses what is no regular file.
 
@@ -383,9 +387,9 @@ SftpTransferResult result = await files.DownloadFileAsync(
 ```
 
 `files` is the client of Browsing, `localPath` the path that the file is to have, and `ShowProgress` a method of the
-application. The reports come at most ten times a second, from the threads that move the bytes, so an
-`IProgress<SftpProgress>` of the application's own must not block. When the transfer is cut off, the same call goes on
-where it ended, over a new connection as well.
+application. The reports come at most ten times a second and at the end of each file, from the threads that move the
+bytes, so an `IProgress<SftpProgress>` of the application's own must not block. When the transfer is cut off, the same
+call goes on where it ended, over a new connection as well.
 
 A file that is there already is replaced, also when it is the newer one, unless `Overwrite` is false.
 
@@ -398,7 +402,8 @@ whole and stays, and the message names it.
 - The new file has the permissions of the one that it replaces, and where there is none those of the source less the
   umask. It is never open to more people while it is written. Its owner, its access lists and its other names are those
   of a new file. On Windows a downloaded file has the access list that its folder gives it.
-- A link at the target is replaced by a download, and followed by an upload and a copy.
+- A link at the target is replaced by a download, and followed by an upload and a copy. A server that sends no
+  permissions does not say that it is a link: there the new file takes its place, and what it led to stays as it was.
 - `InPlace` has an upload write the target itself. That keeps the owner, the access lists and the other names, and it
   works in a directory that takes no new or no renamed files. But the old content is gone from the first moment on, and
   an upload that fails leaves the file cut short.
@@ -420,10 +425,11 @@ content is always under one of these names, and so is the old one until it is de
 
 **Resume.** With `Resume` a transfer that is cut off keeps its `.part` file, and the next one goes on from there. The 16
 digits stand for the server, both paths and the length and time of the source, so a call finds what an earlier one of
-the same file has left, and never what belongs to another file or to another version of this one. Before it goes on it
-compares the last 256 KiB that are there with the source. What does not fit is deleted, and the transfer starts from the
-beginning. `ResumedFrom` says where it went on: a download at the end of what is there, an upload up to 4 MiB before it,
-because some servers do not write in order what they are sent. Four things it cannot see:
+the same file has left, and never what belongs to another file or to another version of this one. A download goes on at
+the end of what is there, an upload 4 MiB before it, because some servers do not write in order what they are sent. So
+an upload of which 4 MiB or less are there starts from the beginning. The 256 KiB before the place where it goes on are
+compared with the source first. What does not fit is deleted, and the transfer starts from the beginning. `ResumedFrom`
+says where it went on. Four things it cannot see:
 
 - a source that was rewritten within the same second, with the same length and the same bytes in those 256 KiB;
 - a source that a program writes through a memory mapping, whose time Windows may leave as it was;
@@ -468,7 +474,11 @@ nothing for large ones.
 
 **What was left out is in `Problems`,** the first 1,000 of them, and `ProblemCount` has the number of all. An entry that
 goes wrong does not stop the others. An exception ends the call when the connection ends, when the root cannot be read
-or made, and when the directories pass a limit. The problems met until then are lost with the result.
+or made, and when the directories pass a limit. The problems met until then are lost with the result. A replacement in
+steps that stopped between two of them is also a warning in the log, so that the names of its files are not lost.
+
+The message of a `Failure` that is a `RemoteException` can be shown as it is. That of the local system can hold a path
+made of the server's names: escape it too.
 
 | Kind | What it says |
 |---|---|
@@ -482,7 +492,9 @@ or made, and when the directories pass a limit. The problems met until then are 
 | `SourceChanged`, `AttributesRefused` | The file was transferred, with the flaw that the result of a single file has under this name. |
 
 The entry can be a directory. With every kind but `AttributesRefused` nothing in it was transferred then, and what lies
-in it has no problem of its own. Only with `SourceChanged` and `AttributesRefused` is the entry there.
+in it has no problem of its own. Only with `SourceChanged` and `AttributesRefused` is the entry there, and in one case of
+`Failed`: a `Failure` that is a `RemoteException` and of no type below it is a replacement in steps that stopped between
+two of them, and its message says which file is where.
 
 ## Telnet and raw TCP
 
@@ -659,8 +671,8 @@ checks: `MaxChannelPacketLength` is at most `InitialChannelWindow` and at most `
 - A write to a `known_hosts` file that would pass a limit leaves the file as it was.
 
 No buffer is sized by a number from outside before that number is checked. A few bounds are fixed: an RSA key has 1,024
-to 16,384 bits and an odd public exponent from 3 to one of 64 bits, and the name of a key type has 1 to 64 printable
-US-ASCII characters.
+to 16,384 bits and an odd public exponent from 3 to one of 64 bits, the name of a key type has 1 to 64 printable
+US-ASCII characters, and over SFTP a handle has at most 256 bytes and a listed name at most 1,024.
 
 ## Failure model
 
@@ -751,7 +763,7 @@ was tried and which key file did not open.
 | Level | Lines |
 |---|---|
 | Information | connected, with the server's identification and the algorithms; logged in, with the method; closed, with the cause; a Telnet or raw TCP session connected, with the words that it is not encrypted, and ended, with the cause |
-| Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a `ModeChanged` that threw; names of an SFTP listing that were left out, their number and the first of them; writes that failed after the `Dispose` of an SFTP stream |
+| Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a `ModeChanged` that threw; names of an SFTP listing that were left out, their number and the first of them; writes that failed after the `Dispose` of an SFTP stream; a replacement in steps that stopped between two of them inside a tree |
 | Debug | each step of the route, of the identification and of a key exchange with the lists of both sides; the wait for the verifier; each attempt of a login, with the key's fingerprint and the outcome; new keys; a message that the server did not know; a channel opened, closed or refused; a window that is used up, with the side that waits; a variable that the server refused; each option and each sub-negotiation of a Telnet session, sent or received, by name and length, each change of its mode and each new size; an option of the TCP connection that the system does not take; a Telnet or raw TCP connection that failed as it was closed; an SFTP session opened, with its lengths and extensions, and closed, with the cause; the end of each transfer, with both paths, the bytes and the time; a `.part` file that was of no use; a refusal that nobody waited for |
 | Trace | the number and the size of each packet; the length of each read and each write of a Telnet or raw TCP session, and the Telnet commands without an option; the type, the id and the length of each SFTP message |
 

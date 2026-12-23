@@ -1073,6 +1073,23 @@ internal sealed class SftpUploadTargetTests
         Assert.Equal(["/home/user/target"], files.Paths);
     }
 
+    // Its link looks like a file, so nobody asks where it leads.
+    [Fact(Timeout = 30_000)]
+    public async Task A_server_that_tells_no_types_has_a_link_replaced()
+    {
+        var files = new SftpPeerFiles();
+        files.AddFile("real", "old"u8);
+        files.AddLink("link", "real");
+        await using SftpPair pair = await SftpPair.OpenAsync(
+            files,
+            new SftpServerPeerOptions { Habits = SftpServerHabits.NoPermissions }
+        );
+        Assert.Equal(new SftpTransferResult { Length = 3 }, await UploadAsync(pair, "link"));
+        Assert.Equal(SftpFileType.File, files.Find("link")?.Type);
+        Assert.Equal("new", TextOf(files, "link"));
+        Assert.Equal("old", TextOf(files, "real"));
+    }
+
     // "new" as the content.
     private static async Task<SftpTransferResult> UploadAsync(SftpPair pair, string path, SftpTransferOptions? options = null)
     {

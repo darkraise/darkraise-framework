@@ -26,7 +26,7 @@ namespace Darkraise.Remote.Sftp;
 /// <para>
 /// Every name and path that comes from the server is untrusted text: it can hold control characters that drive a terminal, and
 /// characters that turn round or hide what stands beside them. Escape it with <see cref="RemoteText"/> before you show or log
-/// it, and never make a local path of it unchecked. The messages of the exceptions have it escaped already.
+/// it, and never make a local path of it unchecked. The messages of the module's own exceptions have it escaped already.
 /// </para>
 /// <para>
 /// What the server refuses is an <see cref="SftpException"/>, whose <see cref="SftpException.Reason"/> and

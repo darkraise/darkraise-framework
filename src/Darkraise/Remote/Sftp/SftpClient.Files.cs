@@ -14,9 +14,13 @@ public sealed partial class SftpClient
     /// <para>
     /// The copy is made as <c>&lt;name&gt;.&lt;16 hex digits&gt;.part</c> beside its target and takes the target's name once it is
     /// whole, so whoever reads the target sees the old content or the new one. A copy that fails or is cancelled deletes that file.
-    /// When the session has ended nobody can, and it stays. A link at the target is followed, and the file that it leads to is
-    /// replaced. A file that is replaced leaves the new one its permissions, but not its owner, its access lists or its other
-    /// names. A new file gets the permissions of the source, less what the server's umask takes away.
+    /// When the session has ended nobody can, and it stays. A file that is replaced leaves the new one its permissions, but not its
+    /// owner, its access lists or its other names. A new file gets the permissions of the source, less what the server's umask
+    /// takes away.
+    /// </para>
+    /// <para>
+    /// A link at the target is followed, and the file that it leads to is replaced. A server that sends no permissions does not
+    /// say that it is a link: there the copy takes its place, and what it led to stays as it was.
     /// </para>
     /// </remarks>
     /// <param name="path">The file. A link to one is followed.</param>
@@ -283,7 +287,11 @@ public sealed partial class SftpClient
     /// The bytes go into <c>&lt;name&gt;.&lt;16 hex digits&gt;.part</c> beside the target, which takes the target's name once the
     /// server has all of it. So whoever reads the target sees the old content or the new one. An upload that fails or is cancelled
     /// deletes that file, or keeps it with <see cref="SftpTransferOptions.Resume"/>. When the session has ended nobody can delete
-    /// it, and it stays. A link at the target is followed, and the file that it leads to is replaced.
+    /// it, and it stays.
+    /// </para>
+    /// <para>
+    /// A link at the target is followed, and the file that it leads to is replaced. A server that sends no permissions does not
+    /// say that it is a link: there the new file takes its place, and what it led to stays as it was.
     /// </para>
     /// <para>
     /// A file that is there already is replaced, also when it is the newer one, unless

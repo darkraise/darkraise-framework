@@ -29,10 +29,15 @@ public sealed class SftpTransferOptions
     /// <para>
     /// Until a file is complete it stands beside its target as <c>&lt;name&gt;.&lt;16 hex digits&gt;.part</c>. The digits belong
     /// to the two paths, the server, and the length and time of the source, so a later call finds what an earlier one of the same
-    /// file left, and never what belongs to another file or to an earlier version of this one. Before it goes on it compares the
-    /// last 256 KiB that are kept. What does not fit is deleted and the transfer starts from the beginning. A source without a
-    /// time is always transferred as a whole. When the source changes after a transfer was cut off, no later call looks for what
-    /// that one left, and it stays until somebody deletes it.
+    /// file left, and never what belongs to another file or to an earlier version of this one. A source without a time is always
+    /// transferred as a whole. When the source changes after a transfer was cut off, no later call looks for what that one left,
+    /// and it stays until somebody deletes it.
+    /// </para>
+    /// <para>
+    /// A download goes on at the end of what is kept, and an upload 4 MiB before it, because a server may not have written the
+    /// last of it in order. So an upload of which 4 MiB or less are kept starts from the beginning. The 256 KiB before the place
+    /// where a transfer goes on are compared with the source first. What does not fit is deleted, and the transfer starts from
+    /// the beginning.
     /// </para>
     /// <para>
     /// Let one call at a time transfer a file to the same place. A second download finds the unfinished file in use and fails, but

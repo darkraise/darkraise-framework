@@ -17,7 +17,7 @@ public sealed record SftpTransferResult
 
     /// <summary>
     /// Where the transfer went on in the file that an earlier call had left, or 0 when it started from the beginning. An upload
-    /// goes on up to 4 MiB before the end of that file, because a server may not have written the last of it in order.
+    /// goes on 4 MiB before the end of that file, because a server may not have written the last of it in order.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
     public long ResumedFrom

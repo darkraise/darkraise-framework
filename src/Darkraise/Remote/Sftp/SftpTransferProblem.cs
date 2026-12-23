@@ -6,7 +6,9 @@ namespace Darkraise.Remote.Sftp;
 /// <remarks>
 /// The entry can be a directory. With every kind but <see cref="SftpProblemKind.AttributesRefused"/> nothing in it was
 /// transferred then, and what lies in it has no problem of its own. Only with <see cref="SftpProblemKind.SourceChanged"/> and
-/// <see cref="SftpProblemKind.AttributesRefused"/> is the entry there.
+/// <see cref="SftpProblemKind.AttributesRefused"/> is the entry there, and in one case of <see cref="SftpProblemKind.Failed"/>:
+/// a <see cref="Failure"/> that is a <see cref="RemoteException"/> and of no type below it is a replacement in several steps that
+/// stopped between two of them. Its message says which file is where.
 /// </remarks>
 /// <param name="Path">
 /// The entry on the side that is read: the remote path in a download, the local one in an upload. A server chose the names in a
@@ -39,5 +41,9 @@ public sealed record SftpTransferProblem(string Path, SftpProblemKind Kind)
     /// <see cref="UnauthorizedAccessException"/> of the local system. A <see cref="RemoteException"/> is an
     /// <see cref="IOException"/> too, so test for it first. Null where <see cref="Kind"/> says it all.
     /// </summary>
+    /// <remarks>
+    /// The message of a <see cref="RemoteException"/> has the names of the server escaped. That of a local failure can hold the
+    /// path as it is, and with it those names: escape it with <see cref="RemoteText"/> before you show or log it.
+    /// </remarks>
     public Exception? Failure { get; init; }
 }
