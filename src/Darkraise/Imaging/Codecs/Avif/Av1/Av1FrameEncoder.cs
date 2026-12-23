@@ -483,6 +483,8 @@ internal sealed partial class Av1FrameEncoder
                         _frameArea,
                         _settings.BaseQIndex,
                         _settings.BitDepth,
+                        _subX,
+                        _subY,
                         _features,
                         _partitionGrid!
                     );
