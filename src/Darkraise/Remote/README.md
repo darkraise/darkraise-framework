@@ -203,8 +203,8 @@ or thrown. What a callback returns belongs to the module, which disposes it.
 ## Reading a terminal channel
 
 `ITerminalChannel` is what a terminal emulator drives. It names no protocol: `SshShell`, `TelnetTerminal` and
-`TcpTerminal` are each one, and a serial port of Windows is one too. Reading into the caller's buffer costs no
-allocation per read. The rules every implementer keeps:
+`TcpTerminal` are each one, and a serial port has the same shape. Reading into the caller's buffer costs no allocation
+per read. The rules every implementer keeps:
 
 - `ReadAsync` returns 0 only at an orderly end of output. When the link fails, output already received is
   returned first; once it is drained `ReadAsync` throws the `RemoteException` that names the cause, on that call
@@ -567,7 +567,7 @@ was tried and which key file did not open.
 |---|---|
 | Information | connected, with the server's identification and the algorithms; logged in, with the method; closed, with the cause; a Telnet or raw TCP session connected, with the words that it is not encrypted, and ended, with the cause |
 | Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a `ModeChanged` that threw |
-| Debug | each step of the route, of the identification and of a key exchange with the lists of both sides; the wait for the verifier; each attempt of a login, with the key's fingerprint and the outcome; new keys; a message that the server did not know; a channel opened, closed or refused; a window that is used up, with the side that waits; a variable that the server refused; each option and each sub-negotiation of a Telnet session, sent or received, by name and length, each change of its mode and each new size; an option of the TCP connection that the system does not take |
+| Debug | each step of the route, of the identification and of a key exchange with the lists of both sides; the wait for the verifier; each attempt of a login, with the key's fingerprint and the outcome; new keys; a message that the server did not know; a channel opened, closed or refused; a window that is used up, with the side that waits; a variable that the server refused; each option and each sub-negotiation of a Telnet session, sent or received, by name and length, each change of its mode and each new size; an option of the TCP connection that the system does not take; a Telnet or raw TCP connection that failed as it was closed |
 | Trace | the number and the size of each packet; the length of each read and each write of a Telnet or raw TCP session, and the Telnet commands without an option |
 
 `KnownHostsVerifier` has a `Logger` of its own for the host key that could not be stored.
