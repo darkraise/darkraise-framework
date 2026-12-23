@@ -14,6 +14,10 @@ internal sealed class SshAuthenticatorAgent(
     IReadOnlyList<SshPublicKey>? onlyKeys
 ) : SshAuthenticatorKeys(walk, name)
 {
+    // An RSA key of 16,384 bits, the longest there is here, signs in 2,068 bytes. What is much longer is no signature, and
+    // might not fit into a message.
+    private const int MaxSignatureLength = 4_096;
+
     public override async Task<SshAuthenticationOutcome> TakeTurnAsync()
     {
         (SshAgentClient? client, IReadOnlyList<SshAgentIdentity> identities, string? fault) = await ListInTimeAsync()
@@ -124,7 +128,10 @@ internal sealed class SshAuthenticatorAgent(
         {
             try
             {
-                return (await client.SignAsync(identity, algorithm, data, token).ConfigureAwait(false), null, false);
+                byte[] signature = await client.SignAsync(identity, algorithm, data, token).ConfigureAwait(false);
+                return signature.Length <= MaxSignatureLength
+                    ? (signature, null, false)
+                    : (null, "The SSH agent's signature is too long.", false);
             }
             catch (Exception e) when (IsFault(e, token))
             {

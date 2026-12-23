@@ -176,6 +176,7 @@ public sealed class SshAuthenticatorAgentTests
     [InlineData("no", true)]
     [InlineData("another algorithm", true)]
     [InlineData("nonsense", true)]
+    [InlineData("too much for a message", true)]
     [InlineData("hangs up", false)]
     public async Task A_key_that_the_agent_does_not_sign_with_is_passed_over(string answer, bool goesOn)
     {
@@ -189,6 +190,7 @@ public sealed class SshAuthenticatorAgentTests
                         "no" => [5],
                         "another algorithm" => [14, .. Field([.. Field("rsa-sha2-256"), .. Field(new byte[128])])],
                         "nonsense" => [14, 1],
+                        "too much for a message" => [14, .. Field([.. Field("rsa-sha2-512"), .. Field(new byte[32_768])])],
                         _ => throw new IOException("The agent is gone."),
                     },
         };
