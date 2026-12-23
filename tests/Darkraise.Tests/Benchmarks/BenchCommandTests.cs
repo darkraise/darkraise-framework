@@ -140,6 +140,9 @@ public sealed class BenchCommandTests : IDisposable
             "avif.encode.s6",
             "avif.encode.s9",
             "avif.decode",
+            "jbig2.generic",
+            "jbig2.symbol",
+            "jbig2.mmr",
             "data.postgres.driver.bykey",
             "data.postgres.driver.list",
             "data.postgres.driver.insert",
@@ -322,6 +325,7 @@ public sealed class BenchCommandTests : IDisposable
             id.StartsWith("jpeg.", StringComparison.Ordinal) ? _jpegFiles
             : id.StartsWith("webp.", StringComparison.Ordinal) ? _webpFiles
             : id[..4] is "bmp." or "tga." or "pnm." or "qoi." ? _simpleFiles
+            : id.StartsWith("jbig2.", StringComparison.Ordinal) ? BenchRowsTests.Jbig2Files
             : [_file];
         // The WebP encode, resampling, colour, serve and AVIF rows take the options rows.json gives them; every other
         // row reached here takes none.

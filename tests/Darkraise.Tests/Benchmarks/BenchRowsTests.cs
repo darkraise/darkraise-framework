@@ -15,6 +15,7 @@ using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 using PngFixture = Darkraise.Imaging.Testing.PngFixture;
+using VerificationAssets = Darkraise.Imaging.Testing.VerificationAssets;
 
 namespace Darkraise.Tests.Benchmarks;
 
@@ -308,6 +309,58 @@ public sealed class BenchRowsTests
         Assert.Throws<BenchUsageException>(() => WebPEncodeRow.Options("""{"quality":75,"effort":7}""", lossless: false));
     }
 
+    // One small file of each coding, from the commit gate's corpus; every row must read only its own.
+    internal static string[] Jbig2Files =>
+        [
+            .. new[] { "jbig2enc-symbol", "suite-bitmap-mmr", "jbig2enc-generic" }.Select(name =>
+                VerificationAssets.Path($"conformance/jbig2/cases/{name}.jb2")
+            ),
+        ];
+
+    [Fact]
+    public async Task Jbig2_rows_are_declared_and_run()
+    {
+        (string Id, string File, string Operation)[] rows =
+        [
+            ("jbig2.generic", "jbig2enc-generic.jb2", "decode.generic"),
+            ("jbig2.symbol", "jbig2enc-symbol.jb2", "decode.symbol"),
+            ("jbig2.mmr", "suite-bitmap-mmr.jb2", "decode.mmr"),
+        ];
+        using JsonDocument table = JsonDocument.Parse(File.ReadAllBytes(RowsJsonPath()));
+        var registry = CodecRegistry.CreateDefault();
+        byte[][] inputs = [.. Jbig2Files.Select(File.ReadAllBytes)];
+        foreach ((string id, string file, string operation) in rows)
+        {
+            JsonElement declared = Assert.Single(
+                table.RootElement.GetProperty("rows").EnumerateArray(),
+                r => r.GetProperty("id").GetString() == id
+            );
+            Assert.Equal("benchmark.jbig2", declared.GetProperty("corpus").GetString());
+            Assert.Equal("pdfium", declared.GetProperty("native").GetString());
+            Assert.Equal(operation, declared.GetProperty("operation").GetString());
+            Assert.Equal("exact", declared.GetProperty("compare").GetString());
+            Assert.Empty(declared.GetProperty("options").EnumerateObject());
+            Assert.Equal(2.0, declared.GetProperty("bar").GetDouble());
+
+            string path = VerificationAssets.Path("conformance/jbig2/cases/" + file);
+            using PixelBuffer page = registry.DecodeToBuffer(
+                ByteSource.FromMemory(File.ReadAllBytes(path)),
+                target: PixelFormat.Rgba8
+            );
+            BenchRow row = Assert.Single(BenchCommand.DefaultRows, r => r.Id == id);
+            Assert.False(row.TakesOptions);
+            RowResult result = await row.RunAsync(inputs, "{}", 0, 1, TextWriter.Null);
+
+            Assert.Single(result.PassesMs);
+            Assert.Null(result.BytesOut);
+            Assert.Equal(Checksum.Of([page]), result.Checksum);
+            Jbig2InputKind kind = Jbig2Inputs.KindOf(File.ReadAllBytes(path));
+            byte[][] others = [.. inputs.Where(input => Jbig2Inputs.KindOf(input) != kind)];
+            Assert.Equal(2, others.Length);
+            await Assert.ThrowsAsync<InvalidDataException>(() => row.RunAsync(others, "{}", 0, 1, TextWriter.Null));
+        }
+    }
+
     [Fact]
     public async Task Simple_rows_are_declared_and_run()
     {
@@ -341,7 +394,7 @@ public sealed class BenchRowsTests
                 Assert.Equal(2.0, row.GetProperty("bar").GetDouble());
                 Assert.False(row.GetProperty("gated").GetBoolean());
             }
-            Assert.Equal(66, rows.Count(r => !ids.Contains(r.GetProperty("id").GetString())));
+            Assert.Equal(69, rows.Count(r => !ids.Contains(r.GetProperty("id").GetString())));
             JsonElement native = table.RootElement.GetProperty("natives").GetProperty("simple");
             Assert.Equal("tools/benchmarks/simple_bench.c", native.GetProperty("source").GetString());
             Assert.False(native.TryGetProperty("lossy", out _));

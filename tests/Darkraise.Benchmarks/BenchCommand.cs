@@ -88,6 +88,9 @@ internal static class BenchCommand
                 AvifRows.RunDecode(CodecRegistry.CreateDefault(), inputs, options, warmup, passes),
             TakesOptions: true
         ),
+        Jbig2(Jbig2DecodeRow.GenericId, Jbig2InputKind.Generic),
+        Jbig2(Jbig2DecodeRow.SymbolId, Jbig2InputKind.Symbol),
+        Jbig2(Jbig2DecodeRow.MmrId, Jbig2InputKind.Mmr),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
@@ -119,6 +122,13 @@ internal static class BenchCommand
         new(SqlServerOrmRows.ProjectionId, SqlServerOrmRows.ProjectionAsync, TakesOptions: true),
         new(SqlServerOrmRows.InsertId, SqlServerOrmRows.InsertAsync, TakesOptions: true),
     ];
+
+    private static BenchRow Jbig2(string id, Jbig2InputKind kind) =>
+        new(
+            id,
+            (inputs, _, warmup, passes) => Jbig2DecodeRow.Run(CodecRegistry.CreateDefault(), inputs, kind, warmup, passes),
+            TakesOptions: false
+        );
 
     private static BenchRow WebPDecode(string id, WebPInputKind kind) =>
         new(
