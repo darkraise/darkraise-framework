@@ -2,12 +2,10 @@
 
 Programme plan: `docs/dforge/plans/2026-12-16-portable-media-stack.md` (waves B to N; decisions 10 to 12 are the owner's of 2026-12-23).
 
-## TIFF branch (`feat/imaging-tiff-codec`)
+## TIFF
 
-- Pushed at `6f8ab5c43` on 2026-12-23 with every campaign taken; `fuzz_floor.py` is met for all 61 targets and gates 1, 2, 3, 12 and 13 pass on it. Its Windows evidence is dispatch 51300039735 (only a timing test of the test framework failed). Running: push 51326378238 and the nightly 51326399579.
-- The TIFF branch is checked out in the temporary worktree `wt/int` of the scratch folder.
-- The push run is green (its `aot-framework` leg needed one rerun). The nightly's `corpus` job lost a download to an outage of entropymine.com: rerun it with `gh run rerun 51326399579 --failed` once the run has ended. Then gate 14, merge into local `master`, tell the data session, whose nightly waits for the avif-encode and pnm-decode fixes; its campaigns (`d72b02914`) came along as a cherry-pick.
-- `master` and tags are pushed by the owner only. `origin/master` holds 8 commits local `master` lacks; the owner reconciles them.
+- Merged into local `master` as `6abff4c77` on 2026-12-24, every gate green; the data session was told. Its worktree is removed.
+- `master` and tags are pushed by the owner only. `origin/master` holds 85 commits local `master` lacks and lacks 79 of its own (before TIFF); a dry merge conflicts only in `CHANGELOG.md`. The owner was asked whether the main session may merge it in.
 
 ## Wave B build (branch `feat/imaging-wave-b`, cut from the TIFF branch at `190f56cae`)
 
