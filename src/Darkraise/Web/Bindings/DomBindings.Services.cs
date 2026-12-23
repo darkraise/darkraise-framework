@@ -47,7 +47,16 @@ internal sealed partial class DomBindings
                 string? pseudo = argument.IsNull || argument.IsUndefined ? null : Text(realm, argument).ToLowerInvariant();
                 if (
                     pseudo
-                    is not ("::before" or ":before" or "::after" or ":after" or "::marker" or "::placeholder" or "::selection")
+                    is not (
+                        "::before"
+                        or ":before"
+                        or "::after"
+                        or ":after"
+                        or "::marker"
+                        or "::placeholder"
+                        or "::selection"
+                        or "::file-selector-button"
+                    )
                 )
                     pseudo = null;
                 DomBindings dom = Of(realm);

@@ -327,13 +327,15 @@ public sealed partial class WebPage
     // Clicks.
 
     // Where a click comes from: the pointer event it follows (none for a key or a script) and which of a double or triple
-    // click it is, whether a script made it, whether a link opens in a new window, and whether a label passed it on.
+    // click it is, whether a script made it, whether a link opens in a new window, whether a label passed it on, and whether
+    // the user clicked where text can be selected.
     private readonly record struct ClickSource(
         WebPointerEvent? Pointer,
         int Detail = 0,
         bool ByScript = false,
         bool NewWindow = false,
-        bool ViaLabel = false
+        bool ViaLabel = false,
+        bool OnText = false
     );
 
     // What a click is about to activate, with the checkedness it changed beforehand.
@@ -382,11 +384,15 @@ public sealed partial class WebPage
         return goes;
     }
 
-    // A click a label passed on goes to no further label: a page can chain any number of them.
+    // A click a label passed on goes to no further label: a page can chain any number of them. Neither does one on what the
+    // user acts on in the label itself.
     private ClickActivation? BeforeClick(HtmlElement target, bool viaLabel)
     {
         for (HtmlElement? e = target; e is not null; e = e.ParentElement)
         {
+            viaLabel |=
+                e.LocalName is "details" or "iframe" or "embed" or "object"
+                || e.LocalName is "video" or "audio" && e.HasAttribute("controls");
             if (e.LocalName is "a" or "area" && e.HasAttribute("href"))
                 return new ClickActivation(e);
             if (IsDisabledControl(e))
@@ -495,7 +501,17 @@ public sealed partial class WebPage
     {
         if (DomBindings.ControlOf(label) is not { } control)
             return;
-        if (IsFocusable(control))
+        // As in Chrome: text selected in the label keeps the focus from the control, which would take the selection. After a
+        // drag or a Shift click the control hears of no click either; those of a double click reach it.
+        bool selected =
+            source.OnText
+            && (
+                _selection is { IsEmpty: false } selection && selection.IsSelectable(label)
+                || FocusedField is { IsText: true } field && field.SelectionStart != field.SelectionEnd
+            );
+        if (selected && source.Detail <= 1)
+            return;
+        if (!selected && IsFocusable(control))
             FocusByPointer(control);
         if (IsLive(page) && !IsDisabledControl(control))
             Click(page, control, source with { ViaLabel = true });

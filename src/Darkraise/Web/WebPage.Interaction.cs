@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using Darkraise.Css;
 using Darkraise.Css.Selectors;
@@ -38,6 +39,9 @@ public sealed partial class WebPage
     private FormFieldState? _pressedSelect;
     private FormFieldState? _pressedField;
     private bool _selecting;
+
+    // Where a press on a link would begin a selection, until it becomes a drag.
+    private TextPlace? _linkPlace;
     private (float X, float Y) _pressedAt;
     private bool _selectionMoved;
     private FormFieldState? _dragging;
@@ -220,6 +224,7 @@ public sealed partial class WebPage
             ViewportWidth = _viewWidth / _zoom,
             ViewportHeight = _viewHeight / _zoom,
             DevicePixelRatio = _zoom * _deviceScale,
+            Zoom = _zoom,
             ColorScheme = _colorScheme,
             PrefersReducedMotion = _prefersReducedMotion,
             CanHover = _options.Media.CanHover,
@@ -472,7 +477,7 @@ public sealed partial class WebPage
     private void ResetInteraction(Load load)
     {
         ClearInteraction();
-        _selection = new TextSelection(load.Document, load.Styles);
+        _selection = new TextSelection(load.Document, load.Styles, _options.RunsScripts);
         load.Styles.Context.IsChecked = IsCheckedNow;
         load.Styles.Context.IsIndeterminate = IsIndeterminateNow;
         load.Styles.Context.IsModal = IsModalNow;
@@ -546,6 +551,7 @@ public sealed partial class WebPage
         _pressedSelect = null;
         _pressedField = null;
         _selecting = false;
+        _linkPlace = null;
         _dragging = null;
         _scrollTarget = null;
         _start = null;
@@ -1150,6 +1156,7 @@ public sealed partial class WebPage
     private void NodeRemoved(HtmlNode parent, HtmlNode? previous)
     {
         DropRemoved(parent as HtmlElement);
+        _selection?.NodeRemoved(parent, previous);
         _start = _start?.AfterRemoval(parent, previous);
         if (_pressedLast is not null && DomBindings.RootOf(_pressedLast) is not HtmlDocument)
             _pressedLast = parent as HtmlElement;
@@ -1275,9 +1282,9 @@ public sealed partial class WebPage
         {
             if (field is { IsText: true })
                 SetFieldSelection(field, 0, field.Value.Length);
-            else if (page.Document.Body is { } body && _selection!.Within(body) is var (start, end))
+            else if (page.Document.Body is { } body)
             {
-                _selection.Set(start, end);
+                _selection!.SelectAll(body);
                 _paintDirty = true;
             }
             return true;
@@ -1463,7 +1470,7 @@ public sealed partial class WebPage
             _options.FieldEditor is { } host
             && _frame?.Items.OfType<FormFieldItem>().FirstOrDefault(item => item.Element == select.Element) is { } item
         )
-            host.OpenOptions(select, item.Bounds);
+            host.OpenOptions(select, ShownBounds(select.Element, item.Bounds));
     }
 
     // The keys a text field takes when no host editor does: deleting, moving the caret, Enter.
@@ -1709,14 +1716,18 @@ public sealed partial class WebPage
                 _pointer = (pointer.X, pointer.Y);
                 _cursor = CursorAt(hit, pointer.X, pointer.Y);
                 if (_dragging is { } range)
-                    DragRange(range, pointer.X);
+                    DragRange(range, pointer);
+                // On a link a press that moves a little is still a click.
                 else if (
                     _selecting
-                    && (_selectionMoved || IsDrag(pointer))
-                    && _selection!.PointAt(frame, pointer.X, pointer.Y) is { } point
+                    && (_linkPlace is null || IsDrag(pointer))
+                    && PlaceAt(page, hit ?? Modal, pointer.X, pointer.Y) is { } place
                 )
                 {
-                    _selection.Set(_selection.Anchor, point);
+                    if (_linkPlace is { } pressed)
+                        _selection!.Begin(pressed, clicks: 1);
+                    _linkPlace = null;
+                    _selection!.Extend(place);
                     _selectionMoved |= !_selection.IsEmpty;
                     _paintDirty = true;
                 }
@@ -1794,12 +1805,10 @@ public sealed partial class WebPage
             _dragStart = field.Value;
             _draggedTo = null;
             // The thumb stays where it is taken hold of.
-            if (
-                RangeItem(field) is { } item
-                && FormFieldItem.RangeThumb(item.Bounds, field.Fraction).Contains(pointer.X, pointer.Y)
-            )
-                _draggedTo = pointer.X;
-            DragRange(field, pointer.X);
+            Vector2 at = InBoxOf(field.Element, pointer.X, pointer.Y);
+            if (RangeItem(field) is { } item && FormFieldItem.RangeThumb(item.Bounds, field.Fraction).Contains(at.X, at.Y))
+                _draggedTo = at.X;
+            DragRange(field, pointer);
             if (!IsLive(page))
                 return true;
         }
@@ -1808,10 +1817,7 @@ public sealed partial class WebPage
             if (IsFocusable(e))
                 focusable = e;
         if (focusable is null && hit is not null)
-        {
-            HtmlTextNode? text = TextUnder(frame, pointer.X, pointer.Y);
-            _start = new FocusStart(ReferenceEquals(text?.ParentNode, hit) ? text : hit);
-        }
+            _start = new FocusStart((HtmlNode?)TextUnder(hit, pointer.X, pointer.Y) ?? hit);
         (int, int) selected = (field?.SelectionStart ?? 0, field?.SelectionEnd ?? 0);
         int asked = field?.SelectionsAsked ?? 0;
         FocusByPointer(focusable);
@@ -1832,50 +1838,87 @@ public sealed partial class WebPage
                 PlaceCaret(field, frame, pointer.X, pointer.Y);
         }
         if (field is { List: not null })
-            ChooseRow(field, frame, pointer.Y);
-        bool control = disabled || field is not null || hit?.LocalName == "button";
-        if (control)
+            ChooseRow(field, frame, pointer.X, pointer.Y);
+        // Its events may have had the host take the page away.
+        if (!IsLive(page))
             return true;
-        TextSelection selection = _selection!;
-        TextPoint? point = selection.PointAt(frame, pointer.X, pointer.Y);
-        bool selectable =
-            hit is not null
-            && TextUnder(frame, pointer.X, pointer.Y) is { } node
-            && DomBindings.RootOf(node) is HtmlDocument
-            && selection.IsSelectable(node);
-        _selecting = false;
-        if (point is null || !selectable && pointer.ClickCount == 1 && (pointer.Modifiers & WebModifiers.Shift) == 0)
-        {
-            selection.Clear();
-            _paintDirty = true;
-            return true;
-        }
-        if (point is not { } at)
-            return true;
-        if (pointer.ClickCount == 2)
-        {
-            (TextPoint start, TextPoint end) = TextSelection.Word(at);
-            selection.Set(start, end);
-        }
-        else if (pointer.ClickCount >= 3)
-        {
-            if (selection.Block(at) is var (start, end))
-                selection.Set(start, end);
-        }
-        else if ((pointer.Modifiers & WebModifiers.Shift) != 0 && selection.Anchor is not null)
-            selection.Set(selection.Anchor, at);
-        else
-        {
-            selection.Set(at, at);
-            _selecting = true;
-        }
-        _paintDirty = true;
+        PressText(page, hit, pointer);
         return true;
     }
 
-    // Puts a text field's caret at the edge of a character nearest to a point.
-    private void PlaceCaret(FormFieldState field, DisplayList frame, float x, float y)
+    // Begins or extends the selection where the button went down.
+    private void PressText(Load page, HtmlElement? hit, WebPointerEvent pointer)
     {
+        TextSelection selection = _selection!;
+        _selecting = false;
+        _linkPlace = null;
+        bool extends = (pointer.Modifiers & WebModifiers.Shift) != 0;
+        bool onLink = hit?.Closest("a[href]") is not null;
+        // These presses leave the selection as it is.
+        if (
+            hit is not null
+            && (KeepsSelection(hit) || !selection.IsSelectable(hit) || onLink && (extends || pointer.ClickCount > 1))
+        )
+            return;
+        if (hit is not null && FieldOf(hit) is { IsText: true })
+        {
+            selection.Clear();
+            _paintDirty = true;
+            return;
+        }
+        TextPlace? found = hit is null && Modal is not null ? null : PlaceAt(page, hit, pointer.X, pointer.Y);
+        // Neither does one on a link, until it becomes a drag: the page has no dragging of links, whose text it selects.
+        if (onLink)
+        {
+            _linkPlace = found;
+            _selecting = found is not null;
+            return;
+        }
+        _paintDirty = true;
+        if (found is not { } place)
+        {
+            selection.Clear();
+            return;
+        }
+        // The second press of a double click with Shift keeps what the first one extended to.
+        if (extends && (pointer.ClickCount == 1 ? selection.IsStarted : pointer.ClickCount == 2 && !selection.IsEmpty))
+            selection.Extend(place);
+        else
+            selection.Begin(place, pointer.ClickCount);
+        _selecting = selection.IsStarted;
+    }
+
+    // Whether a press on an element is none on the page's text: a control's, which takes the selection only with the focus,
+    // a button's content or an image's. A text field that is disabled takes it without the focus.
+    private bool KeepsSelection(HtmlElement hit) =>
+        FieldOf(hit) is { } field
+            ? !field.IsText || !InDisabledControl(hit)
+            : IsButton(hit)
+                || hit.Closest("button") is not null
+                || _layout?.BoxOf(hit) is { Replaced: ReplacedKind.Image or ReplacedKind.Embedded or ReplacedKind.Audio };
+
+    // The place in the text for a point where the hit test gave an element, or none: beside everything the page draws.
+    private TextPlace? PlaceAt(Load page, HtmlElement? hit, float x, float y) =>
+        _layout is { } layout
+        && (hit ?? page.Document.DocumentElement) is { } element
+        && TextPlaces.At(layout, element, x, y) is { } place
+        && DomBindings.RootOf(place.At.Node) is HtmlDocument
+            ? place
+            : null;
+
+    // The hit element's own text under the pointer.
+    private HtmlTextNode? TextUnder(HtmlElement hit, float x, float y) =>
+        _layout is { } layout ? TextPlaces.Over(layout, hit, x, y)?.At.Node as HtmlTextNode : null;
+
+    // A point of the viewport where an element's boxes and what is painted of them count from.
+    private Vector2 InBoxOf(HtmlElement element, float x, float y) =>
+        _layout is { } layout ? TextPlaces.ToLocal(layout, element, x, y) : new Vector2(x, y);
+
+    // Puts a text field's caret at the edge of a character nearest to a point.
+    private void PlaceCaret(FormFieldState field, DisplayList frame, float pointerX, float pointerY)
+    {
+        Vector2 pointer = InBoxOf(field.Element, pointerX, pointerY);
+        (float x, float y) = (pointer.X, pointer.Y);
         IEnumerable<TextRunItem> runs = frame.Items.OfType<TextRunItem>().Where(run => run.Element == field.Element);
         (int start, int length) = (0, field.Value.Length);
         if (field.Kind == FormFieldKind.TextArea)
@@ -1912,8 +1955,9 @@ public sealed partial class WebPage
     }
 
     // The option of a list box's row under the pointer.
-    private void ChooseRow(FormFieldState field, DisplayList frame, float y)
+    private void ChooseRow(FormFieldState field, DisplayList frame, float x, float pointerY)
     {
+        float y = InBoxOf(field.Element, x, pointerY).Y;
         if (
             field.List is not { RowHeight: > 0 } list
             || frame.Items.OfType<FormFieldItem>().FirstOrDefault(item => item.Element == field.Element) is not { } item
@@ -1950,7 +1994,7 @@ public sealed partial class WebPage
         if (_dragging is { } range)
         {
             _dragging = null;
-            DragRange(range, pointer.X);
+            DragRange(range, pointer);
             if (IsLive(page) && range.Value != _dragStart)
                 FireChange(range.Element);
             if (!IsLive(page))
@@ -1969,9 +2013,14 @@ public sealed partial class WebPage
                 FirePointer(page, clicked, "contextmenu", pointer);
                 break;
             case WebPointerButton.Primary:
-                // A drag that selected text tells of its click and activates nothing.
-                bool newWindow = (pointer.Modifiers & WebModifiers.Control) != 0;
-                Click(page, clicked, new ClickSource(pointer, _pressCount, NewWindow: newWindow), !_selectionMoved);
+                var source = new ClickSource(
+                    pointer,
+                    _pressCount,
+                    NewWindow: (pointer.Modifiers & WebModifiers.Control) != 0,
+                    OnText: _selection!.IsSelectable(clicked)
+                );
+                // A drag that selected text of a link tells of its click and does not follow the link.
+                Click(page, clicked, source, !_selectionMoved || clicked.Closest("a[href], area[href]") is null);
                 if (_pressCount == 2 && IsLive(page))
                     FirePointer(page, clicked, "dblclick", pointer, detail: 2);
                 if (select is not null && clicked == select.Element && IsLive(page) && _focused == clicked)
@@ -2032,8 +2081,9 @@ public sealed partial class WebPage
         return false;
     }
 
-    private void DragRange(FormFieldState range, float x)
+    private void DragRange(FormFieldState range, WebPointerEvent pointer)
     {
+        float x = InBoxOf(range.Element, pointer.X, pointer.Y).X;
         if (x == _draggedTo || RangeItem(range) is not { } item)
             return;
         _draggedTo = x;
@@ -2047,21 +2097,6 @@ public sealed partial class WebPage
     private FormFieldItem? RangeItem(FormFieldState range) =>
         _frame?.Items.OfType<FormFieldItem>().FirstOrDefault(item => item.Element == range.Element);
 
-    private HtmlTextNode? TextUnder(DisplayList frame, float x, float y)
-    {
-        HtmlTextNode? found = null;
-        foreach (DisplayItem item in frame.Items)
-            if (
-                item is TextRunItem { Node: { } node } run
-                && x >= run.X
-                && x < run.X + run.Width
-                && y >= run.LineTop
-                && y < run.LineBottom
-            )
-                found = node;
-        return found?.ParentNode is HtmlElement holder && IsOutOfReach(holder) ? null : found;
-    }
-
     private string CursorAt(HtmlElement? hit, float x, float y)
     {
         if (hit is null || _current?.Styles.StyleOf(hit) is not { } style)
@@ -2071,7 +2106,7 @@ public sealed partial class WebPage
             return cursor.Split(',')[^1].Trim();
         if (hit.Closest("a[href], area[href]") is not null)
             return "pointer";
-        return TextUnder(_frame!, x, y) is not null ? "text" : "default";
+        return TextUnder(hit, x, y) is not null ? "text" : "default";
     }
 
     private bool Wheel(HtmlElement? hit, float dx, float dy)
@@ -2102,10 +2137,11 @@ public sealed partial class WebPage
         FormFieldItem? item = field is null
             ? null
             : frame.Items.OfType<FormFieldItem>().FirstOrDefault(i => i.Element == field.Element);
+        DisplayRect? shown = item is null ? null : EditorBounds(item);
         if (_editorOpen is { } open)
         {
-            bool stays = open == field && item is not null && OnTop(frame, item);
-            bool moved = item?.Bounds != _editorField;
+            bool stays = open == field && shown is { } place && OnTop(frame, open.Element, place);
+            bool moved = shown != _editorField;
             if (!stays || moved && ScrollOf(open.Element) != _editorScroll)
             {
                 CloseEditor();
@@ -2119,20 +2155,18 @@ public sealed partial class WebPage
             else if (!moved)
                 _editorScroll = ScrollOf(open.Element);
         }
-        if (field is null || item is null || !OnTop(frame, item) || _current is not { } page)
+        if (field is null || shown is not { } bounds || !OnTop(frame, field.Element, bounds) || _current is not { } page)
             return;
         if (page.Styles.StyleOf(field.Element) is not { } style)
             return;
         bool isMultiLine = field.Kind == FormFieldKind.TextArea;
         // The caret of a line that begins further in than its field is wide keeps a pixel.
-        float indent = isMultiLine
-            ? 0
-            : Math.Clamp(InlineLayout.Indent(style, item.Bounds.Width), 0, Math.Max(0, item.Bounds.Width - 1));
+        float indent = isMultiLine ? 0 : Math.Clamp(InlineLayout.Indent(style, bounds.Width), 0, Math.Max(0, bounds.Width - 1));
         var placement = new FieldEditorPlacement(
-            item.Bounds with
+            bounds with
             {
-                X = item.Bounds.X + indent,
-                Width = item.Bounds.Width - indent,
+                X = bounds.X + indent,
+                Width = bounds.Width - indent,
             },
             LayoutContext.QueryOf(style),
             DisplayColor.Of(style.Color),
@@ -2149,7 +2183,7 @@ public sealed partial class WebPage
             return;
         _editorOpen = field;
         _editorPlacement = placement;
-        _editorField = item.Bounds;
+        _editorField = bounds;
         _editorScroll = ScrollOf(field.Element);
         _editorStale = false;
         editor.OpenEditor(field, placement);
@@ -2165,8 +2199,38 @@ public sealed partial class WebPage
         return (x, y);
     }
 
-    private static bool OnTop(DisplayList frame, FormFieldItem item) =>
-        frame.HitTest(item.Bounds.X + item.Bounds.Width / 2, item.Bounds.Y + item.Bounds.Height / 2) == item.Element;
+    private static bool OnTop(DisplayList frame, HtmlElement element, DisplayRect bounds) =>
+        frame.HitTest(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2) == element;
+
+    // Where the host's editor lies over a field; null for one that a transform scales or turns, which the page alone draws.
+    private DisplayRect? EditorBounds(FormFieldItem item)
+    {
+        if (_layout is not { } layout || item.Element is not { } element)
+            return item.Bounds;
+        Matrix3x2 matrix = TextPlaces.MatrixOf(layout, element);
+        const float close = 1e-4f;
+        bool moves =
+            Math.Abs(matrix.M11 - 1) < close
+            && Math.Abs(matrix.M22 - 1) < close
+            && Math.Abs(matrix.M12) < close
+            && Math.Abs(matrix.M21) < close;
+        return moves ? item.Bounds with { X = item.Bounds.X + matrix.M31, Y = item.Bounds.Y + matrix.M32 } : null;
+    }
+
+    // The part of the viewport that shows a rectangle among an element's boxes.
+    private DisplayRect ShownBounds(HtmlElement element, DisplayRect bounds)
+    {
+        if (_layout is not { } layout)
+            return bounds;
+        Matrix3x2 matrix = TextPlaces.MatrixOf(layout, element);
+        Vector2 topLeft = Vector2.Transform(new Vector2(bounds.X, bounds.Y), matrix);
+        Vector2 topRight = Vector2.Transform(new Vector2(bounds.Right, bounds.Y), matrix);
+        Vector2 bottomLeft = Vector2.Transform(new Vector2(bounds.X, bounds.Bottom), matrix);
+        Vector2 bottomRight = topRight + bottomLeft - topLeft;
+        Vector2 from = Vector2.Min(Vector2.Min(topLeft, topRight), Vector2.Min(bottomLeft, bottomRight));
+        Vector2 to = Vector2.Max(Vector2.Max(topLeft, topRight), Vector2.Max(bottomLeft, bottomRight));
+        return new DisplayRect(from.X, from.Y, to.X - from.X, to.Y - from.Y);
+    }
 
     private void CloseEditor()
     {

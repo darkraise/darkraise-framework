@@ -552,7 +552,7 @@ public sealed partial class WebView
             && now - _lastPressTime <= DoubleClickTime
             && Math.Abs(x - _lastPressAt.X) <= DoubleClickDistance
             && Math.Abs(y - _lastPressAt.Y) <= DoubleClickDistance;
-        _clicks = again ? Math.Min(_clicks + 1, 3) : 1;
+        _clicks = again ? _clicks + 1 : 1;
         _lastPressTime = now;
         _lastPressAt = (x, y);
         _lastPressButton = button;

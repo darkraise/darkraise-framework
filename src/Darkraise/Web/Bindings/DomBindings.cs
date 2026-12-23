@@ -477,6 +477,7 @@ internal sealed partial class DomBindings
             Dictionary<string, IdEntry>? ids = dom.TakeIds();
             dom.TreeChanged(child);
             next?.ChildInserted(parent, child);
+            dom.Page.NodeInserted();
             Changed(parent, null);
             if (IsOptions(parent, child) && dom.SelectFieldOf((HtmlElement)parent) is { } field)
                 OptionsChanged(field, field.OptionsCame((HtmlElement)child));
@@ -597,6 +598,8 @@ internal sealed partial class DomBindings
         public void CharacterDataChanged(HtmlNode node)
         {
             next?.CharacterDataChanged(node);
+            if (node is HtmlTextNode text && !ReferenceEquals(text, dom._joined))
+                dom.Page.TextChanged(text);
             Changed(node.ParentNode, null);
             RootOf(node);
         }
@@ -791,6 +794,14 @@ internal interface IScriptPage
 
     // A script changed an element's attribute or, with none named, its content.
     void MarkupChanged(HtmlElement element, string? attribute);
+
+    void NodeInserted();
+
+    // A text has other characters.
+    void TextChanged(HtmlTextNode text);
+
+    // A text takes the characters of the one after it, which then leaves, behind a length of others.
+    void TextJoined(HtmlTextNode text, int length, HtmlTextNode next);
 
     // A node left a parent, where it stood after a sibling, or first: what the user was doing with it ends.
     void NodeRemoved(HtmlNode parent, HtmlNode? previous);

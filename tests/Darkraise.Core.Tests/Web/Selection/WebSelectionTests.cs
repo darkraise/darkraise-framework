@@ -1,7 +1,8 @@
+using Darkraise.Layout;
 using Darkraise.Layout.Painting;
 using Darkraise.Tests.Layout.Inline;
+using Darkraise.Tests.Web.Bindings;
 using Darkraise.Tests.Web.Page;
-using Darkraise.Text.Html.Core;
 using Darkraise.Web;
 using static Darkraise.Tests.Web.Page.WebInteraction;
 
@@ -83,12 +84,11 @@ public sealed class WebSelectionTests
         string[] texts = ["\uD83C", "\u0301a", "a'\uDC00", "\u0600 b", "a\u200D\u0301 ", "'a'", "1.", "\uDC00\uD83C"];
         foreach (string text in texts)
         {
-            HtmlTextNode node = HtmlDocument.Parse("").CreateTextNode(text);
-            for (int at = 0; at <= text.Length; at++)
+            for (int at = 0; at < text.Length; at++)
             {
-                (TextPoint start, TextPoint end) = TextSelection.Word(new TextPoint(node, at));
-                Assert.InRange(at, start.Offset, end.Offset);
-                Assert.InRange(end.Offset, start.Offset + 1, text.Length);
+                (int start, int end, _) = WordScan.Around(text, at);
+                Assert.InRange(at, start, end - 1);
+                Assert.InRange(end, start + 1, text.Length);
             }
         }
     }
@@ -141,6 +141,95 @@ public sealed class WebSelectionTests
         }
     }
 
+    private const string Words =
+        "<style>body { margin: 0; font: 16px/20px sans-serif } p { margin: 0 }</style>"
+        + "<p>alpha beta gamma delta</p><p>one two three four five six seven</p><p>omega psi chi</p>";
+
+    // What Chrome selects after a double click on "four" and a Shift click at the first and then at the last place, or
+    // a drag over them with the second press held.
+    [Theory]
+    [InlineData("one two", 5, 5, "two three four")]
+    [InlineData("one two", 25, 25, "four five six")]
+    [InlineData("one two", 15, 15, "four")]
+    [InlineData("one two", 18, 18, "four ")]
+    [InlineData("one two", 5, 25, "four five six")]
+    [InlineData("one two", 25, 5, "two three four")]
+    [InlineData("one two", 5, 9, "three four")]
+    [InlineData("alpha", 7, 7, "beta gamma delta\none two three four")]
+    [InlineData("omega", 7, 7, "four five six seven\nomega psi")]
+    public void A_selection_that_began_with_a_word_keeps_it_and_goes_on_by_words(
+        string line,
+        int first,
+        int last,
+        string selected
+    )
+    {
+        (WebPage page, _) = Open(Words);
+        using (page)
+        {
+            (float X, float Y) four = At(page, "four", 1);
+            Clicks(page, four, 2);
+            Click(page, At(page, line, first), modifiers: WebModifiers.Shift);
+            Click(page, At(page, line, last), modifiers: WebModifiers.Shift);
+            Assert.Equal(selected, page.SelectedText);
+
+            Down(page, four, clicks: 2);
+            Move(page, At(page, line, first), WebPointerButton.Primary);
+            Move(page, At(page, line, last), WebPointerButton.Primary);
+            Assert.Equal(selected, page.SelectedText);
+        }
+    }
+
+    [Fact]
+    public void A_selection_that_began_with_a_block_keeps_it_and_goes_on_by_blocks()
+    {
+        (WebPage page, _) = Open(Words);
+        using (page)
+        {
+            Clicks(page, At(page, "four", 1), 3);
+            Click(page, At(page, "alpha", 7), modifiers: WebModifiers.Shift);
+            Assert.Equal("alpha beta gamma delta\none two three four five six seven", page.SelectedText);
+            Click(page, At(page, "omega", 7), modifiers: WebModifiers.Shift);
+            Assert.Equal("one two three four five six seven\nomega psi chi", page.SelectedText);
+            Click(page, At(page, "one two", 5), modifiers: WebModifiers.Shift);
+            Assert.Equal("one two three four five six seven", page.SelectedText);
+        }
+    }
+
+    [Fact]
+    public void A_selection_that_began_with_a_click_or_a_drag_goes_on_by_characters()
+    {
+        (WebPage page, _) = Open(Words);
+        using (page)
+        {
+            (float X, float Y) two = At(page, "one two", 5);
+            Click(page, At(page, "one two", 15));
+            // The second press with Shift is no double click on a word of its own.
+            Click(page, two, clicks: 1, WebModifiers.Shift);
+            Click(page, two, clicks: 2, WebModifiers.Shift);
+            Assert.Equal("wo three f", page.SelectedText);
+
+            Drag(page, At(page, "one two", 14), At(page, "one two", 23));
+            Assert.Equal("four five", page.SelectedText);
+            Click(page, two, modifiers: WebModifiers.Shift);
+            Assert.Equal("wo three ", page.SelectedText);
+        }
+    }
+
+    [Fact]
+    public void A_selection_whose_beginning_a_script_removed_goes_on_from_there()
+    {
+        using Scripted.Page scripted = Scripted.Open(TwoParagraphs + "<p>Omega psi</p>");
+        WebPage page = scripted.View;
+        Clicks(page, At(page, "Alpha beta", 7), 2);
+        scripted.Eval("document.getElementById('a').remove()");
+        page.Update();
+        Click(page, At(page, "Gamma", 2), modifiers: WebModifiers.Shift);
+        Assert.Equal("Gamma", page.SelectedText);
+        Click(page, At(page, "Omega", 2), modifiers: WebModifiers.Shift);
+        Assert.Equal("Gamma delta\nOmega", page.SelectedText);
+    }
+
     [Fact]
     public void Text_with_user_select_none_is_skipped()
     {
@@ -153,9 +242,40 @@ public sealed class WebSelectionTests
             Key(page, "a", WebModifiers.Control);
             Assert.Equal("Keep this", page.SelectedText);
 
-            // A drag that starts in it selects nothing.
+            // As in Chrome, a drag that starts in it changes nothing.
+            Drag(page, At(page, "skip", 1), At(page, " this", 3));
+            Assert.Equal("Keep this", page.SelectedText);
+
+            Click(page, At(page, "Keep", 1));
             Drag(page, At(page, "skip", 1), At(page, " this", 3));
             Assert.Equal("", page.SelectedText);
+        }
+    }
+
+    // Measured in Chrome: such a press neither selects nor ends a selection, on the text or beside it in its box.
+    [Theory]
+    [InlineData(1, WebModifiers.None)]
+    [InlineData(2, WebModifiers.None)]
+    [InlineData(3, WebModifiers.None)]
+    [InlineData(1, WebModifiers.Shift)]
+    public void A_press_on_text_with_user_select_none_leaves_the_selection_alone(int clicks, WebModifiers modifiers)
+    {
+        (WebPage page, _) = Open(
+            TwoParagraphs + "<div id=no style='user-select: none; width: 300px; height: 40px'>minus one</div>"
+        );
+        using (page)
+        {
+            LayoutRect box = Box(page, "#no");
+            foreach ((float, float) at in new[] { At(page, "minus one", 1), (box.Right - 5, box.Bottom - 5) })
+            {
+                Click(page, At(page, "Alpha beta", 1));
+                Click(page, at, clicks, modifiers);
+                Assert.Equal("", page.SelectedText);
+
+                Click(page, At(page, "Alpha beta", 7), clicks: 2);
+                Click(page, at, clicks, modifiers);
+                Assert.Equal("beta", page.SelectedText);
+            }
         }
     }
 
@@ -335,6 +455,37 @@ public sealed class WebSelectionTests
             Drag(page, (x, y), (x + 32, y));
             Assert.Equal("ea", page.SelectedText);
             Assert.Single(followed);
+        }
+    }
+
+    // As in Chrome.
+    [Fact]
+    public void A_double_or_Shift_click_on_a_link_selects_nothing()
+    {
+        (WebPage page, _) = Open(TwoParagraphs + "<a href='https://example.com/'>Read more</a>");
+        using (page)
+        {
+            Clicks(page, At(page, "Read more", 1), 2);
+            Assert.Equal("", page.SelectedText);
+            Clicks(page, At(page, "Read more", 1), 3);
+            Assert.Equal("", page.SelectedText);
+
+            Clicks(page, At(page, "Alpha beta", 7), 2);
+            Click(page, At(page, "Read more", 1), modifiers: WebModifiers.Shift);
+            Assert.Equal("beta", page.SelectedText);
+        }
+    }
+
+    // As in Chrome: only a link and a label, whose click would go elsewhere, are kept from one.
+    [Fact]
+    public void A_drag_that_selects_text_of_a_summary_toggles_its_details()
+    {
+        (WebPage page, _) = Open("<details id=d><summary>Summary words here</summary>body</details>");
+        using (page)
+        {
+            Drag(page, At(page, "Summary words", 8), At(page, "Summary words", 13));
+            Assert.Equal("words", page.SelectedText);
+            Assert.True(Element(page, "#d").HasAttribute("open"));
         }
     }
 

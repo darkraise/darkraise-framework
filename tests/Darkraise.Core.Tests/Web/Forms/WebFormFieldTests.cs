@@ -82,6 +82,125 @@ public sealed class WebFormFieldTests
         }
     }
 
+    private const string LabelledField = "<div><label for=f>Name of person</label><input id=f value=field></div>";
+    private const string FieldInLabel = "<div><label>Name of person<input id=f value=field></label></div>";
+    private const string LabelledCheck = "<div><label for=f>Name of person</label><input type=checkbox id=f></div>";
+    private const string CheckInLabel = "<div><label>Name of person<input type=checkbox id=f></label></div>";
+    private const string UnselectableField =
+        "<div><label for=f style='user-select: none'>Name of person</label><input id=f value=field></div>";
+    private const string UnselectableCheck =
+        "<div><label for=f style='user-select: none'>Name of person</label><input type=checkbox id=f></div>";
+    private const string UnselectablePart =
+        "<div><label for=f><span style='user-select: none'>Name of person</span> tail</label><input type=checkbox id=f></div>";
+    private const string SelectablePart =
+        "<div><label for=f style='user-select: none'><span style='user-select: text'>Name of person</span></label><input type=checkbox id=f></div>";
+
+    // Measured in Chrome with real mouse events: a click that leaves text selected in the label does not focus the control,
+    // and a double click's still click it, so a checkbox changes twice.
+    [Theory]
+    [InlineData(LabelledField, 1, "", true, false)]
+    [InlineData(LabelledField, 2, "Name", false, false)]
+    [InlineData(LabelledField, 3, "Name of person", false, false)]
+    [InlineData(FieldInLabel, 1, "", true, false)]
+    [InlineData(FieldInLabel, 2, "Name", false, false)]
+    [InlineData(FieldInLabel, 3, "Name of person", false, false)]
+    [InlineData(LabelledCheck, 1, "", true, true)]
+    [InlineData(LabelledCheck, 2, "Name", false, false)]
+    [InlineData(LabelledCheck, 3, "Name of person", false, true)]
+    [InlineData(CheckInLabel, 2, "Name", false, false)]
+    [InlineData(UnselectableField, 2, "", true, false)]
+    [InlineData(UnselectableField, 3, "", true, false)]
+    [InlineData(UnselectableCheck, 2, "", true, false)]
+    [InlineData(UnselectableCheck, 3, "", true, true)]
+    [InlineData(UnselectablePart, 2, "", true, false)]
+    [InlineData(SelectablePart, 2, "Name", true, false)]
+    public void A_click_that_selects_text_of_a_label_leaves_the_focus(
+        string markup,
+        int clicks,
+        string selected,
+        bool focused,
+        bool isChecked
+    )
+    {
+        (WebPage page, _) = Open(Base + markup);
+        using (page)
+        {
+            Clicks(page, At(page, "Name", 2), clicks);
+            Assert.Equal(selected, page.SelectedText);
+            Assert.Equal(focused ? "f" : null, page.FocusedElement?.Id);
+            Assert.Equal(isChecked, Field(page, "#f").IsChecked);
+        }
+    }
+
+    // As in Chrome: one click that selects, by a drag or with Shift, does nothing to the control.
+    [Theory]
+    [InlineData(LabelledField, false)]
+    [InlineData(FieldInLabel, false)]
+    [InlineData(LabelledCheck, true)]
+    [InlineData(CheckInLabel, true)]
+    public void A_drag_or_a_Shift_click_that_selects_text_of_a_label_does_not_click_its_control(string markup, bool checks)
+    {
+        (WebPage page, _) = Open(Base + "<p>alpha beta</p>" + markup);
+        using (page)
+        {
+            Drag(page, At(page, "Name", 0), At(page, "Name of", 4));
+            Expect("Name", focused: null, isChecked: false);
+
+            Click(page, At(page, "alpha", 8));
+            Click(page, At(page, "Name", 2), modifiers: WebModifiers.Shift);
+            Expect("ta\nNa", focused: null, isChecked: false);
+
+            // A plain click ends the selection, and is one on the control as ever; so is a drag that comes back.
+            Click(page, At(page, "Name", 2));
+            Expect("", focused: "f", checks);
+            Down(page, At(page, "Name", 0));
+            Move(page, At(page, "Name", 3), WebPointerButton.Primary);
+            Move(page, At(page, "Name", 0), WebPointerButton.Primary);
+            Up(page, At(page, "Name", 0));
+            Expect("", focused: "f", isChecked: false);
+        }
+
+        void Expect(string selected, string? focused, bool isChecked)
+        {
+            Assert.Equal(selected, page.SelectedText);
+            Assert.Equal(focused, page.FocusedElement?.Id);
+            Assert.Equal(isChecked, Field(page, "#f").IsChecked);
+        }
+    }
+
+    // As in Chrome: what the user acts on in a label keeps the click, and so does text one click selects.
+    [Theory]
+    [InlineData("<details open><summary>more</summary><span id=i>inner</span></details>", false)]
+    [InlineData("<video controls id=i width=300 height=100></video>", false)]
+    [InlineData("<video id=i width=300 height=100></video>", true)]
+    [InlineData("<span id=i style='user-select: all'>check me</span>", false)]
+    public void A_click_in_a_label_may_be_none_on_its_control(string content, bool isChecked)
+    {
+        (WebPage page, _) = Open(Base + $"<label>name {content}<input type=checkbox id=f></label>");
+        using (page)
+        {
+            Click(page, "#i");
+            Assert.Equal(isChecked, Field(page, "#f").IsChecked);
+        }
+    }
+
+    // As in Chrome: a selection elsewhere stays when the label's text cannot be selected, and the control is clicked.
+    [Theory]
+    [InlineData(UnselectableCheck)]
+    [InlineData(UnselectablePart)]
+    public void A_click_on_a_labels_unselectable_text_activates_its_control_beside_a_selection(string markup)
+    {
+        (WebPage page, _) = Open(Base + "<p>alpha beta</p>" + markup);
+        using (page)
+        {
+            Clicks(page, At(page, "alpha", 7), 2);
+            Click(page, At(page, "Name", 2));
+            Assert.Equal("beta", page.SelectedText);
+            Assert.Equal("f", page.FocusedElement?.Id);
+            Assert.True(Field(page, "#f").IsChecked);
+        }
+    }
+
     [Fact]
     public void Labels_that_name_each_other_or_wrap_meters_activate_nothing_and_end()
     {
@@ -197,6 +316,35 @@ public sealed class WebFormFieldTests
             Up(page, (185, y));
             Assert.Equal("96", Field(page, "#r").Value);
             Assert.Equal(["input r", "change r"], events);
+        }
+    }
+
+    [Fact]
+    public void A_transform_moves_the_places_of_its_fields()
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<style>input, select, textarea { margin: 0; border: 0; padding: 0; font: inherit; width: 200px }</style>"
+                + "<div style='transform: translate(40px, 30px)'><input type=range id=r style='height: 20px'>"
+                + "<input id=t value=abcdefgh><textarea id=a rows=3>first line\nsecond</textarea>"
+                + "<select id=s size=3><option>one<option>two<option>three</select></div>"
+        );
+        using (page)
+        {
+            Click(page, (190, 40));
+            Assert.Equal("77", Field(page, "#r").Value);
+            Click(page, Moved("abcdefgh", 5));
+            Assert.Equal(5, Field(page, "#t").SelectionStart);
+            Click(page, Moved("second", 3));
+            Assert.Equal(14, Field(page, "#a").SelectionStart);
+            Click(page, Moved("three", 1));
+            Assert.Equal("three", Field(page, "#s").Value);
+        }
+
+        (float X, float Y) Moved(string text, int index)
+        {
+            (float x, float y) = At(page, text, index);
+            return (x + 40, y + 30);
         }
     }
 

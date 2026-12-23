@@ -626,6 +626,53 @@ public sealed class EventOrderTests
         Assert.Equal("pointerup a1, mouseup outer, lost #document", page.Eval("take()"));
     }
 
+    // As in Chrome: the selection decides, whoever made the click and whether the press was refused; a script's click has no
+    // place on the page and goes through.
+    [Fact]
+    public void A_label_beside_a_selection_is_clicked_by_a_script_and_not_by_a_refused_press()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<p>alpha beta</p><label id=l for=c>Check this box</label><input type=checkbox id=c>",
+            Ids + "l.onmousedown = e => e.preventDefault();"
+        );
+        WebInteraction.Clicks(page.View, WebInteraction.At(page.View, "alpha beta", 7), 2);
+        WebInteraction.Click(page.View, WebInteraction.At(page.View, "Check", 1));
+        Assert.Equal("beta false false", State());
+        page.Eval("l.click()");
+        Assert.Equal("beta true true", State());
+
+        string State() => page.View.SelectedText + " " + page.Eval("c.checked + ' ' + (document.activeElement == c)");
+    }
+
+    // As in Chrome: so does text selected in the field that has the focus.
+    [Theory]
+    [InlineData(0, 9, "false f")]
+    [InlineData(2, 2, "true c")]
+    public void A_refused_press_on_a_label_clicks_its_control_unless_a_fields_text_is_selected(int start, int end, string state)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<input id=f value='some text'><label id=l for=c>Check this box</label><input type=checkbox id=c>",
+            Ids + $"l.onmousedown = e => e.preventDefault(); f.focus(); f.setSelectionRange({start}, {end});"
+        );
+        WebInteraction.Click(page.View, WebInteraction.At(page.View, "Check", 1));
+        Assert.Equal(state, page.Eval("c.checked + ' ' + document.activeElement.id"));
+    }
+
+    [Fact]
+    public void Every_quick_click_tells_which_it_is_and_the_third_and_later_take_the_paragraph()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<p id=text>alpha beta</p>",
+            Ids + "for (const t of ['mousedown', 'click', 'dblclick']) addEventListener(t, e => log.push(t + e.detail));"
+        );
+        WebInteraction.Clicks(page.View, WebInteraction.At(page.View, "beta", 1), 5);
+        Assert.Equal(
+            "mousedown1,click1,mousedown2,click2,dblclick2,mousedown3,click3,mousedown4,click4,mousedown5,click5",
+            page.Eval("log")
+        );
+        Assert.Equal("alpha beta", page.View.SelectedText);
+    }
+
     // A label's control is hovered and active with it (HTML §4.16.3), but not what holds the control; and it hears which click it is.
     [Theory]
     [InlineData("#wraps", "own")]

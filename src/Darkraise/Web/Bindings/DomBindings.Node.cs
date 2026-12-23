@@ -199,7 +199,7 @@ internal sealed partial class DomBindings
             0,
             static (_, self, _) =>
             {
-                Normalize(This(self).Node);
+                This(self).Dom.Normalize(This(self).Node);
                 return JsValue.Undefined;
             }
         );
@@ -236,8 +236,11 @@ internal sealed partial class DomBindings
         return Wrap(clone);
     }
 
+    // The text that is given the characters of those after it, and keeps its own.
+    private HtmlTextNode? _joined;
+
     // Each run of adjacent texts becomes its first one, and empty texts go.
-    private static void Normalize(HtmlNode root)
+    private void Normalize(HtmlNode root)
     {
         List<HtmlTextNode> texts = [.. Walk(root).OfType<HtmlTextNode>()];
         Heap.Allocate((long)texts.Count * IntPtr.Size);
@@ -258,11 +261,20 @@ internal sealed partial class DomBindings
             {
                 Heap.Step();
                 Heap.Allocate(2L * next.Text.Length);
+                Page.TextJoined(text, whole.Length, next);
                 whole.Append(next.Text);
                 parent.RemoveChild(next);
             }
             Heap.Allocate(Heap.StringBytes(whole.Length));
-            text.Text = whole.ToString();
+            _joined = text;
+            try
+            {
+                text.Text = whole.ToString();
+            }
+            finally
+            {
+                _joined = null;
+            }
         }
     }
 

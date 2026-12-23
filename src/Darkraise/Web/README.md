@@ -69,7 +69,10 @@ source is read once in the background for its header, which gives layout its nat
 for EXIF orientations 5-8); the load completes when the sheets and the headers are read. Pixels are decoded only once
 a display list draws the image, as background work, at most two at a time: converted to sRGB 8-bit BGRA with
 premultiplied alpha (`DecodeToProfile`), turned upright, and downsized to the drawn size when that is at most half the
-natural size (decoded again at a larger size when the drawn size grows). Until its pixels arrive an image is drawn
+natural size (decoded again when the drawn size grows past the pixels held, or falls below half of them). Transforms
+that magnify an image count: it is held at its drawn size times their scale, rounded up to a power of two so that an
+animated scale decodes seldom, as long as `ImageMemoryBudget` has room for every image drawn. SVG is rasterized by the
+same rule. Until its pixels arrive an image is drawn
 empty, as Chrome draws it. `StateOf(item)` says where an `ImageItem` stands (`Loading`, `Shown`, `Broken`,
 `NotShown`) and `FrameOf(item)` gives its current `WebImageFrame`, whose `Version` changes with its pixels; the pixels
 belong to the page and are read on the owner thread before its next post. Animated GIF, WebP and PNG play on the
@@ -121,11 +124,22 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   follow, and `SetZoom(zoom, x, y)` keeps the document under a point. A change re-reads linked sheets whose `media`
   matches only now. The zoom times the device scale is `devicePixelRatio` and the `resolution` of media queries; borders,
   outlines and text decorations are whole device pixels thick at it, background images and gradients are measured on the device
-  pixels their box covers at it, and images are decoded for their drawn size times it. `ColorScheme`
+  pixels their box covers at it, and images are decoded for their drawn size times it and the scale
+  of the transforms around them. `ColorScheme`
   drives `prefers-color-scheme`, and `PrefersReducedMotion` `prefers-reduced-motion`.
-- **Selection.** Drag, double click (a word), triple click (a block), Shift+click and Ctrl+A select over DOM text
-  positions, so a restyle keeps the selection; a word ends at the end of its text node, and a run of Chinese, Japanese or
-  Korean letters is one; `user-select: none` is skipped. A text field that takes the focus takes the selection. `SelectedText` is plain text with
+- **Selection.** Drag, double click (a word), triple click (a paragraph), Shift+click and Ctrl+A select DOM text. A point's
+  place in the text is looked for from the element the hit test gives, through its transforms: on its own text, or else on
+  the nearest line of its block, column or cell. Beside a line that is its nearer end, above the first line its start and
+  below the last one its end (`TextPlaces`). Shift+click, and a drag with the last press held, extend by words after a double
+  click and by paragraphs after a triple click. A word goes on through inline elements, and a run of Chinese, Japanese or Korean
+  letters is one; a paragraph ends at a block, a `br` or a preserved line break, and at its end a double click takes nothing,
+  unless the page's text ends there. An element with `user-select: all` is taken whole by one click; `user-select: none` is
+  skipped. A press on such text, on a button, an image, a video or a control without text leaves the selection as it is, and so
+  does one on a link until it becomes a drag, which selects the link's text. A click that leaves text selected in a label does
+  nothing to its control. A text field that takes the focus takes the selection, and a press on a disabled one ends it (its text
+  cannot be selected here). The two ends move with a script's changes as those of a DOM range do: a restyle and a new layout
+  keep them, an end in a text that is replaced goes to its start, and one in a removed node to where that stood.
+  `SelectedText` is plain text with
   rendered white space and a line break between blocks, its letters as written rather than as `text-transform` shows them. The
   display list draws a highlight under selected text in
   the `::selection` background or `SelectionColor` (a host sets it again after a theme switch), and the text in the `::selection` colour.
@@ -168,7 +182,8 @@ The control of a hovered or pressed label is hovered or `:active` with it.
 - **Field editor.** With `WebPageOptions.FieldEditor`, the page asks the host to lay an editor over the focused text
   field once it is painted and on top (`OpenEditor` with its content box, that of a single line without its `text-indent`,
   and with its font, colours, `text-align`, `letter-spacing` and `text-transform`), and to remove it when the field loses
-  focus, scrolls away or is covered; it opens again on the next click, focus or key that edits. `OpenEditor` comes again for
+  focus, scrolls away or is covered; it opens again on the next click, focus or key that edits. A field that a transform
+  scales or turns gets no editor: the page draws and edits it itself. `OpenEditor` comes again for
   the same field when a layout moved it or a script changed its value, selection or scroll offset (`ScrollY`); the editor
   tells the page how far it scrolled a text area's text itself (`SetFieldScroll`). It gives each key to
   `DispatchKey` before it acts on it: the page keeps Tab, Escape and a single line's Enter, and leaves the rest to it. So
@@ -337,3 +352,5 @@ errors (`TypeError: …` at the place in the page or script file), and limits re
 first in document order, then what the scripts ran into in the order it happened (each name and message cut to 500
 characters, the first 256 different ones kept and the rest counted together), then the style sheets', then layout's. `@font-face` files are not loaded: a network one is
 reported blocked, a local one not supported, and the text falls back to the measurer's fonts.
+`scrollbar-width` is not supported: a text area keeps room for a scrollbar of 15 px, where Chrome keeps about 10 for `thin`
+and none for `none`.

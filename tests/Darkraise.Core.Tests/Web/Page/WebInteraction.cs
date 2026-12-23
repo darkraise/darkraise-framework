@@ -94,6 +94,13 @@ internal static class WebInteraction
         Up(page, at, modifiers, button);
     }
 
+    // Every press of a double or triple click, as a user's hand sends them.
+    internal static void Clicks(WebPage page, (float X, float Y) at, int count)
+    {
+        for (int click = 1; click <= count; click++)
+            Click(page, at, click);
+    }
+
     internal static void Click(WebPage page, string selector) => Click(page, Centre(page, selector));
 
     internal static void Drag(WebPage page, (float X, float Y) from, (float X, float Y) to)

@@ -148,6 +148,17 @@ public sealed class ActivationTests
         Assert.Equal("text", page.Host.ClipboardText);
     }
 
+    [Fact]
+    public void Exec_command_copies_what_a_script_wrote_into_the_selection()
+    {
+        using Scripted.Page page = Scripted.Open("<p id=a>Alpha beta</p><p>Gamma</p>", "var a = document.getElementById('a');");
+        page.View.DispatchKey(new WebKeyEvent("a", WebModifiers.Control));
+        Assert.Equal("true", page.Eval("(a.textContent = 'new text', document.execCommand('copy'))"));
+        Assert.Equal("new text\nGamma", page.Host.ClipboardText);
+        Assert.Equal("true", page.Eval("(a.innerHTML = 'some <b>more</b>', document.execCommand('copy'))"));
+        Assert.Equal("some more\nGamma", page.Host.ClipboardText);
+    }
+
     // The rest of the script then runs on a page that is gone.
     [Fact]
     public void A_host_may_take_the_page_away_while_a_script_runs()
@@ -223,6 +234,28 @@ public sealed class ActivationTests
         var engine = page.View.Dom!.Engine;
         Assert.Equal("done", engine.Evaluate("alert(1); alert(2); 'done'").Value.ToString());
         Assert.Equal(["1"], page.Host.Alerts);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_press_on_a_row_whose_change_takes_the_page_away_ends(bool disposes)
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<select id=s size=4 onchange=\"alert('x')\"><option>first<option>second</select>"
+        );
+        page.Host.AlertShown = _ =>
+        {
+            if (disposes)
+                page.View.Dispose();
+            else
+                page.View.Unload();
+        };
+        (float x, float y) = WebInteraction.At(page.View, "second", 1);
+
+        Assert.True(page.View.DispatchPointer(new WebPointerEvent(WebPointerAction.Down, x, y, WebPointerButton.Primary)));
+
+        Assert.Equal(["x"], page.Host.Alerts);
     }
 
     // A scroll the script asks for afterwards goes from there, and stays.

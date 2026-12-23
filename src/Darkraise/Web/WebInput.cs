@@ -67,7 +67,10 @@ public enum WebModifiers
 /// <param name="Y">The pointer's y.</param>
 /// <param name="Button">The button that went down or up, or the button held during a move.</param>
 /// <param name="Modifiers">The modifier keys held.</param>
-/// <param name="ClickCount">For a press: 1, or 2 and 3 for the second and third press of a double or triple click.</param>
+/// <param name="ClickCount">
+/// For a press: how many quick presses in a row it makes. The second one takes the word, the third and every later one
+/// the paragraph, and scripts read the number as <c>detail</c>.
+/// </param>
 public readonly record struct WebPointerEvent(
     WebPointerAction Action,
     float X,

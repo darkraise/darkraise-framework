@@ -389,6 +389,36 @@ public sealed class WebFocusTests
         }
     }
 
+    // The host's editor cannot be scaled or turned: the page draws such a field and edits it itself.
+    [Theory]
+    [InlineData("translate(40px, 30px)", true)]
+    [InlineData("scale(2)", false)]
+    [InlineData("rotate(10deg)", false)]
+    public void The_editor_opens_where_a_transform_moved_the_field_to(string transform, bool opens)
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(
+            Base + $"<div style='transform: {transform}; transform-origin: 0 0'><input id=t value=hello></div>",
+            Options(editor)
+        );
+        using (page)
+        {
+            Assert.True(page.FocusElement("#t"));
+            page.Update();
+            Assert.Equal(opens ? "open t" : "", string.Join(", ", editor.Calls));
+            if (opens)
+            {
+                DisplayRect bounds = page.Frame!.Items.OfType<FormFieldItem>().Single().Bounds;
+                Assert.Equal(bounds with { X = bounds.X + 40, Y = bounds.Y + 30 }, editor.Placement!.Bounds);
+            }
+            else
+            {
+                Assert.True(page.DispatchTextInput("x"));
+                Assert.Contains("x", page.FocusedField!.Value, StringComparison.Ordinal);
+            }
+        }
+    }
+
     [Fact]
     public void Tab_onto_a_text_field_opens_the_editor_with_its_text_selected_and_tab_away_closes_it()
     {

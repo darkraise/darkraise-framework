@@ -79,6 +79,30 @@ public sealed class WebViewportTests
         }
     }
 
+    // Chromium 159's widths in device pixels: the page's zoom leaves the scrollbar a text area keeps room for as it is, and does
+    // not make the arrow of a select smaller.
+    [Theory]
+    [InlineData(1.0, 0.5, 50, 38)]
+    [InlineData(1.5, 0.5, 78, 57)]
+    [InlineData(1.0, 1.5, 120, 93)]
+    [InlineData(1.5, 1.5, 183, 140)]
+    public void A_fields_scrollbar_and_arrow_have_the_displays_scale(double deviceScale, double zoom, float area, float select)
+    {
+        (WebPage page, _) = Open(
+            "<style>textarea, select { margin: 0; padding: 0; border: 0; font-size: 14px }</style>"
+                + "<textarea id=a cols=5></textarea><select id=s><option>Abc</select>"
+        );
+        using (page)
+        {
+            page.SetViewport(800, 600, deviceScale);
+            page.Zoom = zoom;
+            page.Update();
+            float ratio = (float)(deviceScale * zoom);
+            Assert.Equal(area, Box(page, "#a").Width * ratio, 0.05f);
+            Assert.Equal(select, Box(page, "#s").Width * ratio, 0.05f);
+        }
+    }
+
     [Theory]
     [InlineData(1.0, 1)]
     [InlineData(1.0, -1)]

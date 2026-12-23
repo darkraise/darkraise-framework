@@ -197,7 +197,8 @@ public sealed partial class WebPage
             PaintOf,
             [.. TopLayer],
             page.Images.BackgroundSize,
-            budget
+            budget,
+            _options.RunsScripts
         );
     }
 
@@ -586,6 +587,9 @@ public sealed partial class WebPage
                     int end = Math.Min(text.SelectionEnd, text.Value.Length);
                     return text.Value[Math.Min(text.SelectionStart, end)..end];
                 }
+                // What the script has just made counts, and has no style yet.
+                if (_load.Document.DocumentElement is { } root)
+                    StyleOf(root, null);
                 return _page.SelectedText;
             }
         }
@@ -646,6 +650,24 @@ public sealed partial class WebPage
             _changedByScript = true;
             if (IsShown)
                 _page.MarkupChanged(_load, element, attribute);
+        }
+
+        public void NodeInserted()
+        {
+            if (IsShown)
+                _page._selection?.Invalidate();
+        }
+
+        public void TextChanged(HtmlTextNode text)
+        {
+            if (IsShown)
+                _page._selection?.TextChanged(text);
+        }
+
+        public void TextJoined(HtmlTextNode text, int length, HtmlTextNode next)
+        {
+            if (IsShown)
+                _page._selection?.TextJoined(text, length, next);
         }
 
         public void NodeRemoved(HtmlNode parent, HtmlNode? previous)
