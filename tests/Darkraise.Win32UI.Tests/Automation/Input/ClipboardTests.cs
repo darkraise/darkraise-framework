@@ -233,8 +233,7 @@ public class ClipboardTests
     /// <summary>
     /// Another clipboard user: holds the clipboard open on a thread of its own until <see cref="Release"/>, then
     /// <c>holdMs</c> longer. It opens it with a message-only window (owner-approved exception to the no-HWND rule):
-    /// OpenClipboard(NULL) excludes nothing inside one process, so a NULL-owner contender never contended and its close
-    /// could land in the middle of a write.
+    /// OpenClipboard(NULL) keeps no other OpenClipboard(NULL) out, so a contender without one could lose the clipboard.
     /// </summary>
     private sealed class Contender : IDisposable
     {

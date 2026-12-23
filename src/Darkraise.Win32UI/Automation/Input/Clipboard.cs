@@ -37,7 +37,7 @@ public static class Clipboard
     public static bool TryGetText(out string? text)
     {
         text = null;
-        if (!TryOpenClipboard())
+        if (!TryOpenClipboard(out var window))
             return false;
         try
         {
@@ -61,7 +61,7 @@ public static class Clipboard
         }
         finally
         {
-            NativeMethods.CloseClipboard();
+            CloseClipboard(window);
         }
     }
 
@@ -241,7 +241,7 @@ public static class Clipboard
             return false;
         }
 
-        if (!TryOpenClipboard())
+        if (!TryOpenClipboard(out var window))
         {
             foreach (nint handle in handles)
                 NativeMethods.GlobalFree(handle);
@@ -267,7 +267,7 @@ public static class Clipboard
         }
         finally
         {
-            NativeMethods.CloseClipboard();
+            CloseClipboard(window);
         }
     }
 
@@ -309,7 +309,7 @@ public static class Clipboard
         if (!NativeMethods.IsClipboardFormatAvailable(NativeConstants.CF_HDROP))
             return null;
 
-        if (!TryOpenClipboard())
+        if (!TryOpenClipboard(out var window))
             return null;
         try
         {
@@ -335,7 +335,7 @@ public static class Clipboard
         }
         finally
         {
-            NativeMethods.CloseClipboard();
+            CloseClipboard(window);
         }
     }
 
@@ -458,7 +458,7 @@ public static class Clipboard
         if (!NativeMethods.IsClipboardFormatAvailable(format))
             return null;
 
-        if (!TryOpenClipboard())
+        if (!TryOpenClipboard(out var window))
             return null;
         try
         {
@@ -487,7 +487,7 @@ public static class Clipboard
         }
         finally
         {
-            NativeMethods.CloseClipboard();
+            CloseClipboard(window);
         }
     }
 
@@ -498,22 +498,37 @@ public static class Clipboard
     const int OpenClipboardTimeoutMs = 500;
     const int OpenClipboardRetryDelayMs = 10;
 
-    // This utility has no owning window, so OpenClipboard(NULL) is its normal mode. The clipboard is a
+    // Opened with no window, the clipboard goes to whoever opens it with none next, even in the middle of a read or a write,
+    // and Windows leaks a USER object of the whole session with every block that it then refuses. So each call opens it with
+    // a hidden window of its own, and with none only when that window cannot be made. The clipboard is a
     // single machine-global lock that another process (or the shell, or a clipboard manager answering the
     // last change) can hold for a moment, so a failed open is routinely transient rather than a real
     // error. The wait is bounded by time, not attempts: a fixed handful of short sleeps gave up after
     // ~50 ms, less than one late thread wake on a loaded machine.
-    static bool TryOpenClipboard()
+    static bool TryOpenClipboard(out nint window)
     {
+        window = NativeMethods.CreateWindowExW(0, "STATIC", null, 0, 0, 0, 0, 0, NativeConstants.HWND_MESSAGE, 0, 0, 0);
         var deadline = Environment.TickCount64 + OpenClipboardTimeoutMs;
         while (true)
         {
-            if (NativeMethods.OpenClipboard(0))
+            if (NativeMethods.OpenClipboard(window))
                 return true;
             if (Environment.TickCount64 >= deadline)
+            {
+                NativeMethods.DestroyWindow(window);
                 return false;
+            }
             Thread.Sleep(OpenClipboardRetryDelayMs);
         }
+    }
+
+    // The window goes first, and the clipboard closes with it. A window that wrote owns the clipboard, and when it goes, Windows
+    // frees every block that it gave this process from the clipboard, also one that another thread is reading by then. Nobody
+    // reads as long as it is open. The second call is for a clipboard that was opened with no window.
+    static void CloseClipboard(nint window)
+    {
+        NativeMethods.DestroyWindow(window);
+        NativeMethods.CloseClipboard();
     }
 
     static string GetText() => TryGetText(out var text) && text is not null ? text : "";

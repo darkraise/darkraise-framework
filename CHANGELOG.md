@@ -1195,6 +1195,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and passes its focus on (`KeepsFocusPlace`, a tab change, the editor of a `WebView` field).
 - `Window`: one shown `WindowShowMode.Inactive` reports `IsActive` false, and draws its caption inactive, until it is
   activated. It used to count as active from the start. Giving it a `TitleBar` later no longer activates it.
+- `Clipboard`, and pasting into `CodeDisplay` and `TagsInput`: the clipboard is opened with a hidden window, so no other
+  program, such as a clipboard manager looking at the last change, can take it away in the middle of a read or a write, nor
+  lose it to one. Such a read answered as if the clipboard were empty, and such a write left it empty or half written;
+  Windows also kept a USER object for each block it then refused until the user signed out, and enough of those keep every
+  program from opening a window.
 - `Textarea` paints its text selection with `TextSelectionFill`, as `TextBox` does, not with the row token
   `SelectionFill`.
 - Win32UI: a window shown `Hidden` keeps its requested size on a desktop smaller than it instead of being clamped to

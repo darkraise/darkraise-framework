@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls.CodeHighlighting;
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Automation.Input;
 using Darkraise.Win32UI.Core;
 
 /// <summary>
@@ -18,37 +19,8 @@ internal static class CodeClipboard
     private const int OpenAttempts = 5;
     private const int OpenRetryDelayMs = 10;
 
-    /// <summary>Read Unicode text from the clipboard, or <c>null</c> when it holds no text.</summary>
-    /// <param name="owner">Window that owns the clipboard session; may be <see cref="IntPtr.Zero"/> for reads.</param>
-    public static string? GetText(IntPtr owner = default)
-    {
-        if (!NativeMethods.IsClipboardFormatAvailable(CF_UNICODETEXT) || !TryOpenClipboard(owner))
-            return null;
-
-        try
-        {
-            IntPtr hMem = NativeMethods.GetClipboardData(CF_UNICODETEXT);
-            if (hMem == IntPtr.Zero)
-                return null;
-
-            IntPtr source = NativeMethods.GlobalLock(hMem);
-            if (source == IntPtr.Zero)
-                return null;
-
-            try
-            {
-                return Marshal.PtrToStringUni(source);
-            }
-            finally
-            {
-                NativeMethods.GlobalUnlock(hMem);
-            }
-        }
-        finally
-        {
-            NativeMethods.CloseClipboard();
-        }
-    }
+    /// <summary>Read Unicode text from the clipboard, or <c>null</c> when it holds no text or cannot be read.</summary>
+    public static string? GetText() => HasText() && Clipboard.TryGetText(out var text) ? text : null;
 
     /// <summary>
     /// Whether the clipboard holds Unicode text. Asks for the format without opening the clipboard, so
@@ -60,14 +32,13 @@ internal static class CodeClipboard
     /// <summary>Place <paramref name="text"/> on the clipboard as Unicode text. Returns true on success.</summary>
     /// <param name="text">The text to publish.</param>
     /// <param name="owner">
-    /// The window that owns the clipboard session. Passing <see cref="IntPtr.Zero"/> makes
-    /// <c>EmptyClipboard</c> set the clipboard owner to NULL, which in turn causes <c>SetClipboardData</c>
-    /// to fail — so a real, thread-owned HWND must be supplied for the write to succeed.
+    /// The window that owns the clipboard session: a real, thread-owned HWND. With <see cref="IntPtr.Zero"/>
+    /// another program could take the clipboard away between <c>EmptyClipboard</c> and
+    /// <c>SetClipboardData</c>, so nothing is written then.
     /// </param>
     public static bool SetText(string text, IntPtr owner)
     {
-        // A NULL owner would make EmptyClipboard wipe the real clipboard and then fail the write anyway;
-        // refuse it up front so a detached control never clears the user's clipboard as a side effect.
+        // Refused up front, so a detached control never clears the user's clipboard as a side effect.
         if (owner == IntPtr.Zero)
         {
             Debug.WriteLine("CodeClipboard.SetText: no owner window supplied; refusing to touch the clipboard.");

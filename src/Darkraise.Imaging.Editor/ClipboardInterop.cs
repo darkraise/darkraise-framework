@@ -17,9 +17,10 @@ namespace Darkraise.Imaging.Editor;
 /// <param name="ownerWindow">
 /// The window <c>OpenClipboard</c> is given, read on every call rather than captured: <c>EmptyClipboard</c>
 /// assigns clipboard ownership to whichever window has it open, so a stale handle would hand ownership to a
-/// destroyed window. A provider that returns <see cref="IntPtr.Zero"/> still reads and writes, but leaves the
-/// clipboard unowned — no window then receives <c>WM_DESTROYCLIPBOARD</c> and no consumer can attribute the
-/// content to darkfoto, so the shell threads its real window in.
+/// destroyed window. A provider that returns <see cref="IntPtr.Zero"/> still reads and writes, but another
+/// program can take the clipboard away in the middle of either, and it stays unowned — no window then receives
+/// <c>WM_DESTROYCLIPBOARD</c> and no consumer can attribute the content to darkfoto, so the shell threads its
+/// real window in.
 /// </param>
 public sealed partial class ClipboardInterop(Func<IntPtr> ownerWindow) : IClipboardTransport
 {

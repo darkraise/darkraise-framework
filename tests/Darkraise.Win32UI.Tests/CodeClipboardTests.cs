@@ -30,7 +30,7 @@ public class CodeClipboardTests
         {
             string text = "T-5.20 clipboard round-trip " + Guid.NewGuid();
             Assert.True(CodeClipboard.SetText(text, owner));
-            Assert.Equal(text, CodeClipboard.GetText(owner));
+            Assert.Equal(text, CodeClipboard.GetText());
         }
         finally
         {

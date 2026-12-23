@@ -116,16 +116,7 @@ internal static class FileBrowserCommands
     /// Writes <paramref name="paths"/> to the clipboard as a CF_HDROP file-drop list via
     /// <see cref="Automation.Input.Clipboard.SetFiles"/> — the only clipboard helper in this codebase that
     /// speaks CF_HDROP at all; <see cref="Controls.CodeHighlighting.CodeClipboard"/> moves text only and
-    /// has no file-list format. That helper opens the clipboard with a NULL owner by design (it is a
-    /// standalone automation utility with no window of its own), which looks inconsistent with
-    /// CodeClipboard.SetText refusing to run without a real owner HWND. It is not actually a
-    /// contradiction: CodeClipboard's refusal exists to stop a CodeDisplay editor that has not yet been
-    /// parented into a real window from silently clobbering the user's clipboard as a side effect, not
-    /// because a NULL owner cannot write — Automation.Input.Clipboard's own Set* methods round-trip
-    /// reliably with a NULL owner (see ClipboardTests.SetFiles_ReturnsTrue_AndRoundTripsThroughRealClipboard,
-    /// which passes against the real Windows clipboard). This dialog always has a real owner window, but
-    /// the mandated API has no HWND parameter to give it one, so this follows Automation.Input.Clipboard's
-    /// NULL-owner discipline rather than CodeClipboard's.
+    /// has no file-list format.
     /// </summary>
     public static bool CopyToClipboard(IReadOnlyList<string> paths) =>
         paths.Count > 0 && Automation.Input.Clipboard.SetFiles([.. paths]);
