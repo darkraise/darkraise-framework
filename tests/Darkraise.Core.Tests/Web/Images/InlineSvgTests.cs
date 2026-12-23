@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Numerics;
 using System.Text;
 using Darkraise.Css;
 using Darkraise.Imaging.Pixels;
@@ -149,6 +150,89 @@ public sealed class InlineSvgTests
             host.RunUntilIdle();
             Assert.Equal(2, rasterizer.Calls.Count);
             Assert.Contains("fill=\"rgb(255, 0, 0)\"", rasterizer.Calls.Last().Document, StringComparison.Ordinal);
+        }
+    }
+
+    // Chromium 159 draws the edges of an svg in scale(4) without a soft pixel.
+    [Theory]
+    [InlineData("scale(4)", 64)]
+    [InlineData("scale(3)", 64)]
+    [InlineData("scale(1.05)", 32)]
+    [InlineData("rotate(20deg)", 16)]
+    [InlineData("scale(.4)", 16)]
+    public void An_svg_is_rasterized_as_large_as_the_groups_around_it_show_it(string transform, int side)
+    {
+        var rasterizer = new RecordingRasterizer();
+        (WebPage page, ManualWebHost host) = Load(
+            $"<div style='transform:{transform}'><svg width=16 height=16></svg></div>",
+            rasterizer
+        );
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            page.Update();
+
+            SvgRasterRequest request = Assert.Single(rasterizer.Calls).Request;
+            Assert.Equal((side, side), (request.Width, request.Height));
+        }
+    }
+
+    // At its own size each takes 1,024 bytes, and 4,096 in this group.
+    [Theory]
+    [InlineData(2_048, 16, 16)]
+    [InlineData(5_119, 16, 16)]
+    [InlineData(5_120, 32, 16)]
+    [InlineData(8_192, 32, 32)]
+    public void Svgs_are_magnified_only_while_all_of_them_have_room(long budget, int first, int second)
+    {
+        var rasterizer = new RecordingRasterizer();
+        (WebPage page, ManualWebHost host) = Load(
+            "<div style='transform:scale(2)'><svg width=16 height=16></svg><svg width=16 height=16></svg></div>",
+            rasterizer,
+            new WebLimits { ImageMemoryBudget = budget }
+        );
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            page.Update();
+            ImageItem[] items = [.. page.Frame!.Items.OfType<ImageItem>()];
+            page.Images!.Paint(page.Frame.Items);
+            host.RunUntilIdle();
+
+            Assert.Equal([first, second], items.Select(item => page.Images.FrameOf(item)!.Width));
+            Assert.Equal(2, rasterizer.Calls.Count);
+            Assert.InRange(page.Images.HeldBytes, 1, budget);
+            Assert.DoesNotContain(page.Report.Items, row => row.Kind == PageIssueKind.Limit);
+        }
+    }
+
+    // The drawing it has and the larger one would need 5,120 bytes together.
+    [Fact]
+    public void An_svg_without_room_for_a_larger_drawing_goes_on_with_the_one_it_has()
+    {
+        var rasterizer = new RecordingRasterizer();
+        (WebPage page, ManualWebHost host) = Load(
+            "<svg width=16 height=16></svg>",
+            rasterizer,
+            new WebLimits { ImageMemoryBudget = 4_500 }
+        );
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            page.Update();
+            ImageItem item = page.Frame!.Items.OfType<ImageItem>().Single();
+            for (int i = 0; i < 2; i++)
+            {
+                page.Images!.Paint([new PushTransformItem(null, Matrix3x2.CreateScale(2)), item, PopItem.Instance]);
+                host.RunUntilIdle();
+            }
+
+            Assert.Equal(WebImageState.Shown, page.Images!.StateOf(item));
+            Assert.Single(rasterizer.Calls);
+            Assert.Equal(0, page.Images.IssueCount);
         }
     }
 
@@ -373,13 +457,18 @@ public sealed class InlineSvgTests
         }
     }
 
-    private static WebPageOptions Options(ISvgRasterizer rasterizer) =>
-        new() { TextMeasurer = WebPages.Options().TextMeasurer, SvgRasterizer = rasterizer };
+    private static WebPageOptions Options(ISvgRasterizer rasterizer, WebLimits? limits = null) =>
+        new()
+        {
+            TextMeasurer = WebPages.Options().TextMeasurer,
+            SvgRasterizer = rasterizer,
+            Limits = limits ?? WebLimits.Default,
+        };
 
-    private static (WebPage Page, ManualWebHost Host) Load(string html, ISvgRasterizer rasterizer)
+    private static (WebPage Page, ManualWebHost Host) Load(string html, ISvgRasterizer rasterizer, WebLimits? limits = null)
     {
         var host = new ManualWebHost();
-        WebPage page = WebPage.Create(Options(rasterizer), host);
+        WebPage page = WebPage.Create(Options(rasterizer, limits), host);
         Task<WebLoadResult> load = page.LoadHtml(html, Path.GetTempPath());
         host.RunUntilIdle();
         Assert.True(load.IsCompletedSuccessfully);

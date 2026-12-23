@@ -190,12 +190,14 @@ public sealed class WebViewPainterTests
         );
     }
 
-    // A line along the middle of a border is square at a corner smaller than half its width, so those borders are rings.
+    // A line along the middle of a border is square at a corner no larger than half its width, where Chrome's border is round
+    // outside, so those borders are rings.
     [Theory]
     [InlineData("10px solid rgb(255,0,0);border-radius:4px", "FillPath")]
     [InlineData("10px solid rgb(255,0,0);border-radius:20px 20px 4px 20px", "FillPath")]
     [InlineData("10px solid rgb(255,0,0);border-radius:20px/12px", "FillPath")]
-    [InlineData("10px solid rgb(255,0,0);border-radius:5px", "DrawRoundedRect")]
+    [InlineData("10px solid rgb(255,0,0);border-radius:5px", "FillPath")]
+    [InlineData("10px solid rgb(255,0,0);border-radius:6px", "DrawRoundedRect")]
     [InlineData("10px solid rgb(255,0,0);border-radius:20px 20px 0 0", "StrokePath")]
     public void A_round_border_is_a_line_where_its_corners_leave_room_for_one(string border, string op)
     {
@@ -549,10 +551,18 @@ public sealed class WebViewPainterTests
     }
 
     [Theory]
-    [InlineData("2px dashed", 12, 3, 2.04f)]
-    [InlineData("4px dashed", 20, 2, 1.009f)]
-    [InlineData("5px dotted", 12, 0, 2.017f)]
-    public void A_dashed_border_with_round_corners_is_one_line_around_the_box(string border, float radius, float dash, float gap)
+    [InlineData("2px dashed", 12, 1, 3, 2.04f)]
+    [InlineData("4px dashed", 20, 2, 2, 1.009f)]
+    [InlineData("4px dotted", 12, 2, 0, 2.012f)]
+    // Chrome 159 sets these 39 dots 2 px in, and the box's edge cuts them.
+    [InlineData("5px dotted", 12, 2, 0, 1.982f)]
+    public void A_dashed_border_with_round_corners_is_one_line_around_the_box(
+        string border,
+        float radius,
+        float inset,
+        float dash,
+        float gap
+    )
     {
         using var page = new Page(
             $"<div style='box-sizing:border-box;width:150px;height:60px;border:{border} rgb(0,0,255);border-radius:{radius}px'></div>"
@@ -560,14 +570,64 @@ public sealed class WebViewPainterTests
 
         RecordingDrawingContext context = page.Paint();
 
-        float half = (border[0] - '0') / 2f;
         RecordingDrawingContext.RecordedRect line = Assert.Single(context.Rects, r => r.Color == Blue);
-        NearRect(new DisplayRect(half, half, 150 - 2 * half, 60 - 2 * half), line);
+        NearRect(new DisplayRect(inset, inset, 150 - 2 * inset, 60 - 2 * inset), line);
         // The first dash starts where the top left corner ends.
-        Assert.Equal((radius, half), context.PathPoints[0][0]);
+        Assert.Equal((radius, inset), context.PathPoints[0][0]);
+        if (border.StartsWith('5'))
+            NearRect(new DisplayRect(0, 0, 150, 60), Assert.Single(context.RoundedClips));
+        else
+            Assert.Empty(context.RoundedClips);
         (float drawn, float between, _) = Assert.Single(context.Dashes).Describe();
         Near(dash, drawn);
         Near(gap, between);
+    }
+
+    // Chromium 159 bends a line only where its corner is round inside the border too. The dashes of this one fill all four
+    // corners, 10 px long and 5 px apart at the top and 6.67 px at the sides, and the box's round edge cuts them.
+    [Fact]
+    public void A_dashed_border_as_wide_as_its_corners_are_round_has_four_straight_sides()
+    {
+        const string box = "box-sizing:border-box;width:100px;height:60px;border:5px dashed rgb(0,0,255)";
+        using var page = new Page($"<div style='{box};border-radius:5px'></div>");
+        using var rounder = new Page($"<div style='{box};border-radius:6px'></div>");
+
+        RecordingDrawingContext context = page.Paint();
+
+        RecordingDrawingContext.RecordedRect[] lines = [.. context.Rects.Where(r => r.Color == Blue)];
+        Assert.Equal(4, lines.Length);
+        NearRect(new DisplayRect(0, 2.5f, 100, 0), lines[0]);
+        NearRect(new DisplayRect(97.5f, 0, 0, 60), lines[1]);
+        NearRect(new DisplayRect(0, 57.5f, 100, 0), lines[2]);
+        NearRect(new DisplayRect(2.5f, 0, 0, 60), lines[3]);
+        Assert.Equal(
+            [(2f, 1f), (2f, 1.33f), (2f, 1f), (2f, 1.33f)],
+            context.Dashes.Select(dash => (dash.Describe().Dash, MathF.Round(dash.Describe().Gap, 2)))
+        );
+        Assert.Equal(4, context.RoundedClips.Count);
+        Assert.All(context.RoundedClips, clip => NearRect(new DisplayRect(0, 0, 100, 60), clip));
+        Assert.Equal(0, context.ClipDepth);
+        Assert.Single(rounder.Paint().Rects, r => r.Color == Blue);
+    }
+
+    // Chromium 159's picture of it: the top and left sides follow the corner, and the dots of the others lie on straight lines
+    // from corner to corner, 9.16 px apart at the right and 9.49 px at the bottom.
+    [Fact]
+    public void The_sides_of_a_dotted_border_away_from_its_one_round_corner_are_straight()
+    {
+        using var page = new Page(
+            "<div style='box-sizing:border-box;width:100px;height:60px;border:5px dotted rgb(0,0,255);border-radius:20px 0 0 0'></div>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        RecordingDrawingContext.RecordedRect[] lines = [.. context.Rects.Where(r => r.Color == Blue)];
+        Assert.Equal(4, lines.Length);
+        NearRect(new DisplayRect(2, 2, 96, 56), lines[0]);
+        NearRect(new DisplayRect(97.5f, 2.5f, 0, 55), lines[1]);
+        NearRect(new DisplayRect(2.5f, 57.5f, 95, 0), lines[2]);
+        NearRect(new DisplayRect(2, 2, 96, 56), lines[3]);
+        Assert.Equal([1.831f, 1.898f], context.Dashes.Skip(1).Take(2).Select(dash => MathF.Round(dash.Describe().Gap, 3)));
     }
 
     [Fact]
@@ -646,6 +706,20 @@ public sealed class WebViewPainterTests
 
         NearRect(new DisplayRect(160, 0, 40, 20), context.Rects.Single(r => r.Color == Red));
         NearRect(new DisplayRect(0, 0, 2, 2), context.Rects.Single(r => r.Color == Blue));
+    }
+
+    // Chrome 159 moves no box of such a group to a whole device pixel, at 1.25 and at 1.5.
+    [Fact]
+    public void A_box_in_a_moved_group_is_on_whole_pixels_of_the_page_and_moved_by_the_fraction()
+    {
+        RecordingDrawingContext context = PaintItems(
+            new WebPaintOptions { Zoom = 1.25f },
+            new PushTransformItem(null, Matrix3x2.CreateTranslation(3, -2)),
+            new FillItem(null, new DisplayRect(10.4f, 10.4f, 23, 23), default, Rgb(255, 0, 0)),
+            PopItem.Instance
+        );
+
+        NearRect(new DisplayRect(16.75f, 10.5f, 29, 29), Assert.Single(context.Rects, r => r.Color == Red));
     }
 
     // Where each matrix takes a box of 40 by 20 at (100, 100) on a page of 400 by 300: moved, flipped, turned, magnified,

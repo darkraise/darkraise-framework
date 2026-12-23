@@ -21,7 +21,9 @@ internal sealed partial class DisplayListPainter
 
     // Uploads keyed by frame version, so the backend's cache (by array) sees one array per frame.
     private readonly Dictionary<long, (byte[] Pixels, long LastUsed)> _pixels = [];
-    private readonly Dictionary<(long Version, int Across, int Down), (byte[] Pixels, long LastUsed)> _sheets = [];
+
+    // Keyed by a picture's version or a gradient's raster.
+    private readonly Dictionary<(object Source, SheetPart Part), (byte[] Pixels, long LastUsed)> _sheets = [];
     private readonly Dictionary<string, (GradientRaster Raster, long LastUsed)> _gradients = new(StringComparer.Ordinal);
 
     // The version of the frame each array was last drawn with, and the context that drew it. The image store rents its
@@ -54,19 +56,30 @@ internal sealed partial class DisplayListPainter
     }
 
     // How long a device pixel is along each axis, the open groups' own scale counted.
-    private (float X, float Y) DevicePixel =>
-        (
-            1 / (_scale * new Vector2(_transform.M11, _transform.M12).Length()),
-            1 / (_scale * new Vector2(_transform.M21, _transform.M22).Length())
-        );
+    private (float X, float Y) DevicePixel
+    {
+        get
+        {
+            (float x, float y) = GroupScale;
+            return (1 / (_scale * x), 1 / (_scale * y));
+        }
+    }
+
+    // How many times larger the open groups show each axis.
+    private (float X, float Y) GroupScale =>
+        (new Vector2(_transform.M11, _transform.M12).Length(), new Vector2(_transform.M21, _transform.M22).Length());
+
+    // How many times finer than the page a raster is made for a group that magnifies it, as WebImageStore counts it for
+    // pictures: a power of two, so that an animated scale asks for another one only where it passes the next.
+    private static float Finer(float scale) =>
+        scale > 1 ? MathF.Pow(2, MathF.Ceiling(MathF.Log2(Math.Min(scale, MaxBitmapSide)) - 0.01f)) : 1;
 
     private const int PieceSide = 4096;
 
     private readonly Dictionary<(long Version, int X, int Y), (byte[] Pixels, long LastUsed)> _pieces = [];
 
-    // A picture longer than a bitmap may be, in pieces that meet on device pixels. In a group that is scaled, or moved by a
-    // fraction, they meet inside pixels: an aliased clip gives each of these to one piece, and a sixteenth of a pixel beyond
-    // the edge keeps rounding from giving one to neither. In a turned group each piece reaches a pixel into the next.
+    // A picture longer than a bitmap may be, in pieces that hard clips cut where whole device pixels meet. In a turned group each
+    // piece reaches a pixel into the next.
     private void DrawInPieces(IDrawingContext context, WebImageFrame frame, DisplayRect to, BitmapInterpolation interpolation)
     {
         float across = to.Width / frame.Width;
@@ -75,38 +88,29 @@ internal sealed partial class DisplayListPainter
         int aroundX = PixelsAround(across / pixelX);
         int aroundY = PixelsAround(down / pixelY);
         bool turned = IsTurned;
-        bool whole = KeepsPixels;
-        float beyond =
-            turned ? 1
-            : whole ? 0
-            : 1 / 16f;
-        float Edge(float at) => whole ? Snap(at) : at;
+        float beyond = turned ? 1 : 0;
         for (int top = 0; top < frame.Height; top += PieceSide)
         for (int left = 0; left < frame.Width; left += PieceSide)
         {
             int right = Math.Min(frame.Width, left + PieceSide);
             int bottom = Math.Min(frame.Height, top + PieceSide);
-            float startX = Edge(to.X + left * across);
-            float startY = Edge(to.Y + top * down);
-            float endX = Edge(to.X + right * across);
-            float endY = Edge(to.Y + bottom * down);
+            // No clip cuts the picture's own edges, which its bitmaps draw smooth.
+            float startX = left > 0 ? CutX(to.X + left * across) : to.X - 2 * pixelX;
+            float startY = top > 0 ? CutY(to.Y + top * down) : to.Y - 2 * pixelY;
+            float endX = right < frame.Width ? CutX(to.X + right * across) + beyond * pixelX : to.Right + 2 * pixelX;
+            float endY = bottom < frame.Height ? CutY(to.Y + bottom * down) + beyond * pixelY : to.Bottom + 2 * pixelY;
             var shown = new DisplayRect(startX, startY, endX - startX, endY - startY);
             if (shown.IsEmpty || !Visible(shown))
                 continue;
-            // No clip cuts the picture's own edges, which its bitmaps draw smooth.
-            startX -= left > 0 ? 0 : 2 * pixelX;
-            startY -= top > 0 ? 0 : 2 * pixelY;
-            endX += (right < frame.Width ? beyond : 2) * pixelX;
-            endY += (bottom < frame.Height ? beyond : 2) * pixelY;
             int x = Math.Max(0, left - aroundX);
             int y = Math.Max(0, top - aroundY);
             int width = Math.Min(frame.Width, right + aroundX) - x;
             int height = Math.Min(frame.Height, bottom + aroundY) - y;
             uint state = context.SaveState();
             if (turned)
-                ClipTo(context, new DisplayRect(startX, startY, endX - startX, endY - startY), default);
+                ClipTo(context, shown, default);
             else
-                context.SetClip(startX, startY, endX - startX, endY - startY, aliased: true);
+                context.SetClip(shown.X, shown.Y, shown.Width, shown.Height, aliased: true);
             context.DrawImageData(
                 PieceOf(frame, (frame.Version, left - aroundX, top - aroundY), x, y, width, height),
                 width,
@@ -119,6 +123,9 @@ internal sealed partial class DisplayListPainter
             );
             context.RestoreState(state);
         }
+
+        float CutX(float x) => turned ? x : SnapOnScreenX(x);
+        float CutY(float y) => turned ? y : SnapOnScreenY(y);
     }
 
     // The pixels a piece holds past its edges: smoothing reads them, and the smooth edge of the piece's own bitmap has to lie
@@ -161,8 +168,10 @@ internal sealed partial class DisplayListPainter
                 break;
             case WebImageState.Shown when images.FrameOf(image) is { } frame && frame.Width > 0 && frame.Height > 0:
                 uint state = context.SaveState();
-                ClipTo(context, Snap(image.Clip), image.ClipRadii);
-                DrawFrame(context, frame, Snap(image.Destination), SamplingOf(image));
+                DisplayRect to = Snap(image.Destination);
+                DisplayRect clip = Snap(image.Clip);
+                ClipTo(context, image.ClipRadii.IsSquare ? Loosened(clip, to) : clip, image.ClipRadii);
+                DrawFrame(context, frame, to, SamplingOf(image));
                 context.RestoreState(state);
                 break;
             case WebImageState.Broken when !image.IsBackground:
@@ -252,81 +261,141 @@ internal sealed partial class DisplayListPainter
         );
     }
 
-    // A background layer's images. Where more than one shows, a small one that repeats is drawn as a sheet of copies, so that a
-    // pattern of a few pixels covers a page in few draws, unless the sheet would be longer than a bitmap may be. One that
-    // covers its box alone ends in its own colours and not in those of a copy beside it.
-    private void PaintTiles(IDrawingContext context, ImageItem image, WebImageFrame frame)
+    // A clip without the sides past which nothing is drawn. In a group that scales, turns or moves by a fraction the edge of
+    // what is drawn is smooth: a clip that ends there too would take its part of the same pixels once more.
+    private DisplayRect Loosened(DisplayRect clip, DisplayRect drawn)
     {
-        DisplayRect first = PlaceOfFirst(image.Destination);
-        DisplayRect box = Snap(image.Clip);
-        if (first.IsEmpty || box.IsEmpty)
-            return;
-        bool joinsX = image.RepeatX && image.SpacingX <= 0;
-        bool joinsY = image.RepeatY && image.SpacingY <= 0;
-        (int across, int down) = (1, 1);
-        if (Images().Skip(1).Any())
-        {
-            (across, down) = KeepsPixels
-                ? (joinsX ? Copies(frame.Width) : 1, joinsY ? Copies(frame.Height) : 1)
-                : CopiesOver(box, first, frame.Width, frame.Height, joinsX, joinsY);
-            if (frame.Width * across > MaxBitmapSide || frame.Height * down > MaxBitmapSide)
-                (across, down) = (1, 1);
-        }
-        first = SheetFrom(box, first, across, down);
-        byte[]? sheet = across * down > 1 ? SheetOf(frame, across, down) : null;
-        BitmapInterpolation interpolation = SamplingOf(image);
-        uint state = context.SaveState();
-        ClipTo(context, box, image.ClipRadii);
-        foreach (DisplayRect at in Images())
-            if (sheet is null)
-                DrawFrame(context, frame, at, interpolation);
-            else
-                context.DrawImageData(
-                    sheet,
-                    frame.Width * across,
-                    frame.Height * down,
-                    at.X,
-                    at.Y,
-                    at.Width,
-                    at.Height,
-                    interpolation
-                );
-        context.RestoreState(state);
-
-        IEnumerable<DisplayRect> Images() => Repeated(first, box, image.RepeatX, image.RepeatY, image.SpacingX, image.SpacingY);
+        if (KeepsPixels)
+            return clip;
+        (float pixelX, float pixelY) = DevicePixel;
+        float left = drawn.X < clip.X - pixelX / 64 ? clip.X : clip.X - 2 * pixelX;
+        float top = drawn.Y < clip.Y - pixelY / 64 ? clip.Y : clip.Y - 2 * pixelY;
+        float right = drawn.Right > clip.Right + pixelX / 64 ? clip.Right : clip.Right + 2 * pixelX;
+        float bottom = drawn.Bottom > clip.Bottom + pixelY / 64 ? clip.Bottom : clip.Bottom + 2 * pixelY;
+        return new DisplayRect(left, top, right - left, bottom - top);
     }
 
-    // Where the images of a layer that can show in a box are drawn: the first one, and those that repeat it.
-    private IEnumerable<DisplayRect> Repeated(
-        DisplayRect first,
-        DisplayRect box,
-        bool repeatX,
-        bool repeatY,
-        float spacingX,
-        float spacingY
+    // Where the images of a background layer lie: the box they show in, the first one, and how they repeat from it.
+    private readonly record struct Tiling(
+        DisplayRect Box,
+        DisplayRect First,
+        bool RepeatX,
+        bool RepeatY,
+        float SpacingX,
+        float SpacingY
     )
     {
-        DisplayRect area = Seen(box);
-        // An image that ends where the area starts, but for what rounding adds, does not reach it.
-        float slack = 0.25f / _scale;
+        internal bool JoinsX => RepeatX && SpacingX <= 0;
+
+        internal bool JoinsY => RepeatY && SpacingY <= 0;
+    }
+
+    // Images that fill their box but for what their size was cut by are left less than 1/16 of a pixel apart by
+    // `background-repeat: space`. In Chrome they meet: here each takes its gap, and none leaves its place.
+    private Tiling TilingOf(DisplayRect bounds, DisplayRect tile, bool repeatX, bool repeatY, float spacingX, float spacingY)
+    {
+        float least = 1 / (16 * _scale);
+        if (repeatX && spacingX > 0 && spacingX < least)
+            (tile, spacingX) = (tile with { Width = tile.Width + spacingX }, 0);
+        if (repeatY && spacingY > 0 && spacingY < least)
+            (tile, spacingY) = (tile with { Height = tile.Height + spacingY }, 0);
+        return new Tiling(Snap(bounds), PlaceOfFirst(tile), repeatX, repeatY, spacingX, spacingY);
+    }
+
+    // A background layer's images. Where more than one shows, those that repeat are drawn as a sheet of copies. One that covers
+    // its box alone ends in its own colours and not in those of a copy beside it.
+    private void PaintTiles(IDrawingContext context, ImageItem image, WebImageFrame frame)
+    {
+        Tiling tiling = TilingOf(image.Clip, image.Destination, image.RepeatX, image.RepeatY, image.SpacingX, image.SpacingY);
+        if (tiling.First.IsEmpty || tiling.Box.IsEmpty)
+            return;
+        Sheets sheets = ImagesOf(tiling).Skip(1).Any() ? SheetsOver(tiling, frame.Width, frame.Height) : new Sheets(null, tiling);
+        SheetPart copies = sheets.Part.GetValueOrDefault();
+        byte[]? sheet = sheets.Part is null
+            ? null
+            : SheetOf(frame.Version, frame.Pixels.Span, frame.Stride, frame.Width, frame.Height, copies);
+        // The picture's own pixels are drawn again once nothing moves.
+        if (sheet is not null && _pixels.TryGetValue(frame.Version, out (byte[] Pixels, long LastUsed) held))
+            _pixels[frame.Version] = (held.Pixels, _frame);
+        BitmapInterpolation interpolation = SamplingOf(image);
+        uint state = context.SaveState();
+        ClipToBox(context, sheets, image.ClipRadii);
+        foreach (DisplayRect at in ImagesOf(sheets.Tiling))
+        {
+            uint own = sheets.IsCut ? context.SaveState() : 0;
+            if (sheets.IsCut)
+                ClipAtJoins(context, at, sheets.Tiling);
+            DisplayRect to = Reaching(at, sheets);
+            if (sheet is null)
+                DrawFrame(context, frame, to, interpolation);
+            else
+                context.DrawImageData(sheet, copies.Width, copies.Height, to.X, to.Y, to.Width, to.Height, interpolation);
+            if (sheets.IsCut)
+                context.RestoreState(own);
+        }
+        context.RestoreState(state);
+    }
+
+    // Clips to the box of a layer drawn as bitmaps.
+    private void ClipToBox(IDrawingContext context, Sheets sheets, BoxRadii radii)
+    {
+        DisplayRect box = sheets.Tiling.Box;
+        if (radii.IsSquare && !KeepsPixels)
+        {
+            DisplayRect? all = null;
+            foreach (DisplayRect at in ImagesOf(sheets.Tiling))
+            {
+                DisplayRect drawn = Reaching(at, sheets);
+                all = all is { } others ? Around(others, drawn) : drawn;
+            }
+            if (all is { } reached)
+                box = Loosened(box, reached);
+        }
+        ClipTo(context, box, radii);
+
+        static DisplayRect Around(DisplayRect a, DisplayRect b)
+        {
+            float left = Math.Min(a.X, b.X);
+            float top = Math.Min(a.Y, b.Y);
+            return new DisplayRect(left, top, Math.Max(a.Right, b.Right) - left, Math.Max(a.Bottom, b.Bottom) - top);
+        }
+    }
+
+    // Where the images of a layer that can show in its box are drawn: the first one, and those that repeat it.
+    private IEnumerable<DisplayRect> ImagesOf(Tiling tiling)
+    {
+        DisplayRect first = tiling.First;
+        DisplayRect area = Seen(tiling.Box);
+        (float slackX, float slackY) = Slack;
         // Only the images that can reach the visible area are enumerated, and the count stops both loops, so a tiny tile
         // over a huge box costs at most MaxTiles draws and checks.
         int visited = 0;
-        foreach ((float left, float right) in Steps(first.X, first.Width, spacingX, repeatX, area.X, area.Right))
-        foreach ((float top, float bottom) in Steps(first.Y, first.Height, spacingY, repeatY, area.Y, area.Bottom))
+        foreach ((float left, float right) in Steps(first.X, first.Width, tiling.SpacingX, tiling.RepeatX, area.X, area.Right))
+        foreach ((float top, float bottom) in Steps(first.Y, first.Height, tiling.SpacingY, tiling.RepeatY, area.Y, area.Bottom))
         {
             if (++visited > MaxTiles)
                 yield break;
             var at = new DisplayRect(left, top, right - left, bottom - top);
             if (
                 !at.IsEmpty
-                && left < area.Right - slack
-                && right > area.X + slack
-                && top < area.Bottom - slack
-                && bottom > area.Y + slack
+                && left < area.Right - slackX
+                && right > area.X + slackX
+                && top < area.Bottom - slackY
+                && bottom > area.Y + slackY
                 && Visible(at)
             )
                 yield return at;
+        }
+    }
+
+    // An image that reaches less far into a box does not count: that is what rounding adds. A quarter of the page's pixel in a
+    // group that makes it smaller, where an image alone can be narrower than the screen's.
+    private (float X, float Y) Slack
+    {
+        get
+        {
+            (float x, float y) = DevicePixel;
+            return (Math.Min(x, 1 / _scale) / 4, Math.Min(y, 1 / _scale) / 4);
         }
     }
 
@@ -345,7 +414,7 @@ internal sealed partial class DisplayListPainter
             yield return (only, Snap(only + size));
             yield break;
         }
-        float step = Math.Max(1 / _scale, size) + spacing;
+        float step = StepOf(size) + spacing;
         float first = StartBefore(from, start, step);
         bool snaps = KeepsPixels;
         for (int i = 0; i <= MaxTiles && first + i * step < to; i++)
@@ -354,74 +423,170 @@ internal sealed partial class DisplayListPainter
         float Edge(float at) => snaps ? Snap(at) : at;
     }
 
+    // Images narrower than a pixel of the page repeat at each.
+    private float StepOf(float size) => Math.Max(1 / _scale, size);
+
     // The start of the last image at or before a place, one of them starting at `start`.
     private static float StartBefore(float place, float start, float step) =>
         start - MathF.Ceiling((start - place) / step) * step;
 
+    // What a sheet holds of an image repeated without end: from which of the image's pixels on, and how many each way.
+    private readonly record struct SheetPart(int X, int Y, int Width, int Height);
+
+    private byte[] SheetOf(object source, ReadOnlySpan<byte> pixels, int stride, int width, int height, SheetPart part)
+    {
+        byte[] sheet = _sheets.TryGetValue((source, part), out (byte[] Pixels, long LastUsed) held)
+            ? held.Pixels
+            : Sheet(pixels, stride, width, height, part);
+        _sheets[(source, part)] = (sheet, _frame);
+        return sheet;
+    }
+
+    private static byte[] Sheet(ReadOnlySpan<byte> source, int stride, int width, int height, SheetPart part)
+    {
+        byte[] sheet = new byte[part.Width * part.Height * 4];
+        for (int y = 0; y < part.Height; y++)
+        {
+            ReadOnlySpan<byte> row = source.Slice((part.Y + y) % height * stride, width * 4);
+            Span<byte> to = sheet.AsSpan(y * part.Width * 4, part.Width * 4);
+            for (int x = 0, from = part.X; x < part.Width; from = 0)
+            {
+                int run = Math.Min(width - from, part.Width - x);
+                row.Slice(from * 4, run * 4).CopyTo(to[(x * 4)..]);
+                x += run;
+            }
+        }
+        return sheet;
+    }
+
+    // As many copies of a small image are one sheet, so that a pattern of a few pixels covers a page in few draws.
     private const int SheetSide = 256;
 
-    private static int Copies(int side) => Math.Max(1, SheetSide / side);
+    // Sheets that do not cover their box are at most this long, and so no larger than the largest raster of a gradient.
+    private const int CopiesSide = 2048;
 
-    private byte[] SheetOf(WebImageFrame frame, int across, int down)
+    // How the images of a layer are drawn: one by one or, with a part, as many at once as a sheet holds, in the places of a
+    // tiling of their own. Those that are cut meet inside device pixels. Each is clipped to its place there, and a sheet has
+    // AroundX and AroundY texels of the images beside it on each side, so that its smooth edges lie outside the clip.
+    private readonly record struct Sheets(SheetPart? Part, Tiling Tiling, bool IsCut = false, int AroundX = 0, int AroundY = 0);
+
+    // The sheets that draw images of which more than one shows in a box. In a group that is scaled, turned or moved by a
+    // fraction the images meet inside device pixels, and the page would show between their smooth edges: there one sheet
+    // covers the box or, if it would be too large, hard clips part several.
+    private Sheets SheetsOver(Tiling tiling, int width, int height)
     {
-        (long, int, int) key = (frame.Version, across, down);
-        byte[] sheet = _sheets.TryGetValue(key, out (byte[] Pixels, long LastUsed) held)
-            ? held.Pixels
-            : Sheet(frame.Pixels.Span, frame.Stride, frame.Width, frame.Height, across, down);
-        _sheets[key] = (sheet, _frame);
-        return sheet;
+        (DisplayRect box, DisplayRect tile) = (tiling.Box, tiling.First);
+        if (!tiling.JoinsX && !tiling.JoinsY)
+            return new Sheets(null, tiling);
+        if (KeepsPixels)
+            return Of(
+                tiling.JoinsX ? Math.Max(1, SheetSide / width) : 1,
+                tiling.JoinsY ? Math.Max(1, SheetSide / height) : 1,
+                0,
+                0
+            );
+        (int fromX, int texelsX, float startX, float lengthX) = tiling.JoinsX
+            ? Cover(box.X, box.Width, tile.X, tile.Width, width)
+            : (0, width, tile.X, tile.Width);
+        (int fromY, int texelsY, float startY, float lengthY) = tiling.JoinsY
+            ? Cover(box.Y, box.Height, tile.Y, tile.Height, height)
+            : (0, height, tile.Y, tile.Height);
+        if (Fits(texelsX, texelsY))
+            return new Sheets(
+                new SheetPart(fromX, fromY, texelsX, texelsY),
+                tiling with
+                {
+                    First = new DisplayRect(startX, startY, lengthX, lengthY),
+                }
+            );
+        (float pixelX, float pixelY) = DevicePixel;
+        int aroundX = tiling.JoinsX ? PixelsAround(tile.Width / width / pixelX) : 0;
+        int aroundY = tiling.JoinsY ? PixelsAround(tile.Height / height / pixelY) : 0;
+        int across = tiling.JoinsX ? Count(box.Width / tile.Width, width, aroundX, height + 2 * aroundY) : 1;
+        int down = tiling.JoinsY ? Count(box.Height / tile.Height, height, aroundY, width * across + 2 * aroundX) : 1;
+        return Of(across, down, aroundX, aroundY);
+
+        // Sheets of so many copies each way with so many texels around them.
+        Sheets Of(int copiesX, int copiesY, int besideX, int besideY)
+        {
+            bool isCut = !KeepsPixels;
+            int allX = width * copiesX + 2 * besideX;
+            int allY = height * copiesY + 2 * besideY;
+            if ((copiesX * copiesY == 1 && !isCut) || !Fits(allX, allY))
+                return new Sheets(null, tiling, isCut);
+            // It starts with the image at the box's edge, or as many as it holds could miss some.
+            var first = new DisplayRect(
+                copiesX > 1 ? StartBefore(box.X, tile.X, tile.Width) : tile.X,
+                copiesY > 1 ? StartBefore(box.Y, tile.Y, tile.Height) : tile.Y,
+                tile.Width * copiesX,
+                tile.Height * copiesY
+            );
+            var part = new SheetPart(Before(besideX, width), Before(besideY, height), allX, allY);
+            return new Sheets(part, tiling with { First = first }, isCut, besideX, besideY);
+        }
+
+        static bool Fits(int texelsAcross, int texelsDown) =>
+            texelsAcross <= MaxBitmapSide
+            && texelsDown <= MaxBitmapSide
+            && texelsAcross * texelsDown <= GradientRasterizer.MaxPixels;
+
+        // As many copies on one axis as the box needs and a sheet of that many texels on the other one has room for.
+        static int Count(float images, int texels, int around, int other)
+        {
+            int fitting = (Math.Min(CopiesSide, GradientRasterizer.MaxPixels / other) - 2 * around) / texels;
+            return (int)Math.Clamp(MathF.Ceiling(images) + 1, 1, Math.Max(1, fitting));
+        }
+
+        // The texel of an image that lies a number of them before its first one.
+        static int Before(int count, int length) => (length - count % length) % length;
     }
 
-    // Copies of a picture side by side and one below the other.
-    private static byte[] Sheet(ReadOnlySpan<byte> source, int stride, int width, int height, int across, int down)
+    // Where a sheet is drawn whose copies lie in a place. An image too large for a sheet of its own is drawn a little larger
+    // than its place instead: over thousands of texels that shifts none of them by more than two pixels.
+    private DisplayRect Reaching(DisplayRect at, Sheets sheets)
     {
-        int row = width * 4;
-        byte[] sheet = new byte[row * across * height * down];
-        for (int y = 0; y < height * down; y++)
-        for (int copy = 0; copy < across; copy++)
-            source.Slice(y % height * stride, row).CopyTo(sheet.AsSpan((y * across + copy) * row, row));
-        return sheet;
+        if (!sheets.IsCut)
+            return at;
+        (float pixelX, float pixelY) = DevicePixel;
+        float beyondX = sheets.Tiling.JoinsX ? 2 * pixelX : 0;
+        float beyondY = sheets.Tiling.JoinsY ? 2 * pixelY : 0;
+        if (sheets.Part is { } part)
+        {
+            beyondX = sheets.AroundX * at.Width / (part.Width - 2 * sheets.AroundX);
+            beyondY = sheets.AroundY * at.Height / (part.Height - 2 * sheets.AroundY);
+        }
+        return new DisplayRect(at.X - beyondX, at.Y - beyondY, at.Width + 2 * beyondX, at.Height + 2 * beyondY);
     }
 
-    // A sheet that covers a box is at most this long, and so no larger than the largest raster of a gradient.
-    private const int CoverSide = 2048;
-
-    // Images that repeat meet inside device pixels in a group that is scaled, turned or moved by a fraction, and the page would
-    // show between their smooth edges. The copies that cover the box in one sheet, as far as they fit, wherever in an image it
-    // starts.
-    private static (int Across, int Down) CopiesOver(
-        DisplayRect box,
-        DisplayRect tile,
-        int width,
-        int height,
-        bool joinsX,
-        bool joinsY
+    // The texels of repeated images that cover a box on one axis, and one more on each side, so that the sheet's own smooth edges
+    // lie outside the box: the first one's place in its image, their number, and where they start and how long they are.
+    private static (int From, int Texels, float Start, float Length) Cover(
+        float box,
+        float boxLength,
+        float tile,
+        float tileLength,
+        int texels
     )
     {
-        int room = (int)(GradientRasterizer.MaxPixels / ((long)width * height));
-        int across = joinsX ? Count(box.Width / tile.Width, Math.Min(CoverSide / width, room)) : 1;
-        int down = joinsY ? Count(box.Height / tile.Height, Math.Min(CoverSide / height, room / across)) : 1;
-        return (across, down);
-
-        static int Count(float images, int fitting) => (int)Math.Clamp(MathF.Ceiling(images) + 1, 1, Math.Max(1, fitting));
+        const float rounding = 1 / 128f;
+        float texel = tileLength / texels;
+        float image = StartBefore(box, tile, tileLength);
+        float edge = (box - image) / texel;
+        int first = (int)MathF.Floor(edge + rounding) - 1;
+        // Far longer than a sheet may be, and short enough for an int.
+        float end = Math.Min(edge + boxLength / texel, 1 << 24);
+        int count = (int)MathF.Ceiling(end - rounding) + 1 - first;
+        return ((first + texels) % texels, count, image + first * texel, count * texel);
     }
-
-    // Where the first sheet of copies lies: it starts with the image at the box's edge, or as many as it holds could miss some.
-    private static DisplayRect SheetFrom(DisplayRect box, DisplayRect tile, int across, int down) =>
-        new(
-            across > 1 ? StartBefore(box.X, tile.X, tile.Width) : tile.X,
-            down > 1 ? StartBefore(box.Y, tile.Y, tile.Height) : tile.Y,
-            tile.Width * across,
-            tile.Height * down
-        );
 
     // A gradient layer, rasterized in core at the device size it is drawn at. A linear gradient is a strip along its line,
     // stretched across each image and cut to it. In a turned group every cut would be a geometry layer, so images that repeat
-    // there come as a sheet, as those of the other gradients do where they meet inside device pixels.
+    // there come as a sheet, as those of the other gradients do where they meet inside device pixels. The sheet is made of the
+    // raster of one image, which stays for the frames that draw it alone.
     private void PaintGradient(IDrawingContext context, GradientItem item)
     {
-        DisplayRect tile = PlaceOfFirst(item.Tile);
-        DisplayRect box = Snap(item.Bounds);
+        Tiling tiling = TilingOf(item.Bounds, item.Tile, item.RepeatX, item.RepeatY, item.SpacingX, item.SpacingY);
+        (DisplayRect box, DisplayRect tile) = (tiling.Box, tiling.First);
         if (tile.IsEmpty || box.IsEmpty)
             return;
         DisplayGradient gradient = item.Gradient;
@@ -434,39 +599,47 @@ internal sealed partial class DisplayListPainter
             Fill(context, box, item.Radii, ToColor(gradient.ColorAt(1)));
             return;
         }
-        bool joinsX = item.RepeatX && item.SpacingX <= 0;
-        bool joinsY = item.RepeatY && item.SpacingY <= 0;
-        DisplayRect first = tile;
-        bool meetsInPixels = !KeepsPixels && Images().Skip(1).Any();
+        var sheets = new Sheets(null, tiling);
+        bool meetsInPixels = !KeepsPixels && ImagesOf(tiling).Skip(1).Any();
         bool cutsHard = meetsInPixels && strip && !IsTurned;
         GradientRaster raster;
-        // How much longer than its line a strip is at each end: its own smooth edges have to lie outside a hard cut.
+        // How much longer than its line a strip is at each end: its own smooth edges have to lie outside the clip that ends it.
         float around = 0;
         if (strip && (cutsHard || !meetsInPixels))
         {
             // As fine as the open groups show it, so that a hard stop stays one.
             int length = Pixels(line * Vector2.TransformNormal(new Vector2(dx, dy) / line, _transform).Length());
             (float pixelX, float pixelY) = DevicePixel;
-            float texels = MathF.Ceiling(2 * Math.Max(pixelX, pixelY) * length / line);
-            int extra = cutsHard ? (int)BitOperations.RoundUpToPowerOf2((uint)Math.Clamp(texels, 1, 256)) : 0;
-            raster = RasterOf(gradient, length, 0, extra: extra);
+            float texels = MathF.Ceiling(2 * Math.Max(pixelX, pixelY) * length / line - 1 / 128f);
+            int extra = KeepsPixels ? 0 : (int)BitOperations.RoundUpToPowerOf2((uint)Math.Clamp(texels, 1, 256));
+            length = Math.Min(length, MaxBitmapSide - 2 * extra);
+            raster = RasterOf(gradient, length, 0, extra);
             around = extra * line / length;
         }
         else
         {
             strip = false;
-            int width = Pixels(tile.Width);
-            int height = Pixels(tile.Height);
-            (int across, int down) = meetsInPixels ? CopiesOver(box, tile, width, height, joinsX, joinsY) : (1, 1);
-            first = SheetFrom(box, tile, across, down);
-            raster = RasterOf(gradient, width, height, across, down);
+            raster = HasEdge(gradient)
+                ? FinerRasterOf(gradient, tile)
+                : RasterOf(gradient, Pixels(tile.Width), Pixels(tile.Height));
+            if (meetsInPixels)
+                sheets = SheetsOver(tiling, raster.Width, raster.Height);
+            if (sheets.Part is { } copies)
+                raster = new GradientRaster(
+                    copies.Width,
+                    copies.Height,
+                    SheetOf(raster, raster.Pixels, raster.Width * 4, raster.Width, raster.Height, copies)
+                );
         }
         uint state = context.SaveState();
-        ClipTo(context, box, item.Radii);
+        if (strip)
+            ClipTo(context, box, item.Radii);
+        else
+            ClipToBox(context, sheets, item.Radii);
         float diagonal = MathF.Sqrt(tile.Width * tile.Width + tile.Height * tile.Height);
         Matrix3x2 along =
             Matrix3x2.CreateRotation(MathF.Atan2(dy, dx)) * Matrix3x2.CreateTranslation(gradient.StartX, gradient.StartY);
-        foreach (DisplayRect at in Images())
+        foreach (DisplayRect at in ImagesOf(sheets.Tiling))
         {
             // A single image that ends inside a pixel covers it in part, as in Chrome.
             DisplayRect shown = at with
@@ -474,25 +647,32 @@ internal sealed partial class DisplayListPainter
                 Width = item.RepeatX ? at.Width : Math.Min(at.Width, tile.Width),
                 Height = item.RepeatY ? at.Height : Math.Min(at.Height, tile.Height),
             };
+            bool isClipped = strip || sheets.IsCut;
+            uint tileState = isClipped ? context.SaveState() : 0;
             if (!strip)
             {
+                if (isClipped)
+                    ClipAtJoins(context, at, sheets.Tiling);
+                DisplayRect to = Reaching(shown, sheets);
                 context.DrawImageData(
                     raster.Pixels,
                     raster.Width,
                     raster.Height,
-                    shown.X,
-                    shown.Y,
-                    shown.Width,
-                    shown.Height,
+                    to.X,
+                    to.Y,
+                    to.Width,
+                    to.Height,
                     BitmapInterpolation.Linear
                 );
+                if (isClipped)
+                    context.RestoreState(tileState);
                 continue;
             }
-            uint tileState = context.SaveState();
+            // The box's own clip draws the edges that the image shares with it.
             if (cutsHard)
-                ClipToImage(context, shown, box, joinsX, joinsY);
+                ClipToImage(context, shown, tiling);
             else
-                ClipTo(context, shown, default);
+                ClipTo(context, Loosened(shown, box), default);
             context.MultiplyTransform(
                 along
                     * Matrix3x2.CreateScale(at.Width / tile.Width, at.Height / tile.Height)
@@ -511,32 +691,90 @@ internal sealed partial class DisplayListPainter
             context.RestoreState(tileState);
         }
         context.RestoreState(state);
-
-        IEnumerable<DisplayRect> Images() => Repeated(first, box, item.RepeatX, item.RepeatY, item.SpacingX, item.SpacingY);
     }
 
-    // Cuts out one of the images that meet inside device pixels. A hard clip gives each of these to one image, and a sixteenth
-    // of a pixel beyond the edge keeps rounding from giving one to neither. An edge that joins no other image stays smooth, and
-    // the box's own clip draws its edges.
-    private void ClipToImage(IDrawingContext context, DisplayRect at, DisplayRect box, bool joinsX, bool joinsY)
+    // Whether two colours of a gradient meet within a few pixels of the page. A raster that is magnified blurs such an edge,
+    // while a slower change looks as smooth as before.
+    private bool HasEdge(DisplayGradient gradient)
+    {
+        const float few = 4;
+        float length = gradient.Kind switch
+        {
+            GradientKind.Linear => new Vector2(gradient.EndX - gradient.StartX, gradient.EndY - gradient.StartY).Length(),
+            GradientKind.Radial => Math.Min(gradient.RadiusX, gradient.RadiusY),
+            _ => MathF.PI * Math.Min(gradient.Width, gradient.Height),
+        };
+        IReadOnlyList<GradientStop> stops = gradient.Stops;
+        if (gradient.IsRepeating && stops[0].Color != stops[^1].Color)
+            return true;
+        for (int i = 1; i < stops.Count; i++)
+            if (stops[i].Color != stops[i - 1].Color && (stops[i].Offset - stops[i - 1].Offset) * length * _scale < few)
+                return true;
+        return false;
+    }
+
+    // Cuts one of the images that meet inside device pixels out of a strip. An edge that joins no other image is smooth, and the
+    // box's own clip draws its edges.
+    private void ClipToImage(IDrawingContext context, DisplayRect at, Tiling tiling)
+    {
+        if (!tiling.JoinsX || !tiling.JoinsY)
+        {
+            (float pixelX, float pixelY) = DevicePixel;
+            (float slackX, float slackY) = Slack;
+            DisplayRect box = tiling.Box;
+            float left = !tiling.JoinsX && at.X > box.X + slackX ? at.X : box.X - 2 * pixelX;
+            float top = !tiling.JoinsY && at.Y > box.Y + slackY ? at.Y : box.Y - 2 * pixelY;
+            float right = !tiling.JoinsX && at.Right < box.Right - slackX ? at.Right : box.Right + 2 * pixelX;
+            float bottom = !tiling.JoinsY && at.Bottom < box.Bottom - slackY ? at.Bottom : box.Bottom + 2 * pixelY;
+            context.SetClip(left, top, right - left, bottom - top, aliased: false);
+        }
+        ClipAtJoins(context, at, tiling);
+    }
+
+    // Clips one of the images or sheets that meet inside device pixels where it joins others. A hard clip between whole pixels
+    // gives each of these to the image its centre lies in, and to one alone: neighbours count the place they share from the first
+    // image, or rounding could part it. In a turned group each reaches a pixel into the next.
+    private void ClipAtJoins(IDrawingContext context, DisplayRect at, Tiling tiling)
     {
         (float pixelX, float pixelY) = DevicePixel;
-        var all = new DisplayRect(box.X - 2 * pixelX, box.Y - 2 * pixelY, box.Width + 4 * pixelX, box.Height + 4 * pixelY);
-        float left = at.X > box.X + pixelX / 4 ? at.X : all.X;
-        float right = at.Right < box.Right - pixelX / 4 ? at.Right : all.Right;
-        float top = at.Y > box.Y + pixelY / 4 ? at.Y : all.Y;
-        float bottom = at.Bottom < box.Bottom - pixelY / 4 ? at.Bottom : all.Bottom;
-        if (!joinsX || !joinsY)
-            Clip(joinsX ? all.X : left, joinsY ? all.Y : top, joinsX ? all.Right : right, joinsY ? all.Bottom : bottom, false);
-        Clip(
-            joinsX ? left : all.X,
-            joinsY ? top : all.Y,
-            joinsX ? right + pixelX / 16 : all.Right,
-            joinsY ? bottom + pixelY / 16 : all.Bottom,
-            true
-        );
+        (float slackX, float slackY) = Slack;
+        (DisplayRect box, DisplayRect first) = (tiling.Box, tiling.First);
+        bool isTurned = IsTurned;
+        float left = box.X - 2 * pixelX;
+        float top = box.Y - 2 * pixelY;
+        float right = box.Right + 2 * pixelX;
+        float bottom = box.Bottom + 2 * pixelY;
+        if (tiling.JoinsX && at.X > box.X + slackX)
+            left = CutX(at.X);
+        if (tiling.JoinsY && at.Y > box.Y + slackY)
+            top = CutY(at.Y);
+        if (tiling.JoinsX && at.Right < box.Right - slackX)
+            right = CutX(at.Right) + (isTurned ? pixelX : 0);
+        if (tiling.JoinsY && at.Bottom < box.Bottom - slackY)
+            bottom = CutY(at.Bottom) + (isTurned ? pixelY : 0);
+        var shown = new DisplayRect(left, top, right - left, bottom - top);
+        if (isTurned)
+            ClipTo(context, shown, default);
+        else
+            context.SetClip(shown.X, shown.Y, shown.Width, shown.Height, aliased: true);
 
-        void Clip(float x, float y, float x2, float y2, bool isHard) => context.SetClip(x, y, x2 - x, y2 - y, aliased: isHard);
+        float CutX(float x)
+        {
+            float join = Join(x, first.X, first.Width);
+            return isTurned ? join : SnapOnScreenX(join);
+        }
+
+        float CutY(float y)
+        {
+            float join = Join(y, first.Y, first.Height);
+            return isTurned ? join : SnapOnScreenY(join);
+        }
+
+        float Join(float place, float start, float length)
+        {
+            float step = StepOf(length);
+            return start + MathF.Round((place - start) / step) * step;
+        }
     }
 
     // Direct3D 11's largest texture, Direct2D's limit on hardware: a longer bitmap is refused and nothing is drawn.
@@ -546,11 +784,25 @@ internal sealed partial class DisplayListPainter
     private int Pixels(float cssLength) =>
         Math.Max(1, (int)MathF.Ceiling(Math.Min(cssLength * _scale, MaxBitmapSide) - 1 / 128f));
 
+    // The raster of an image as fine as the open groups show it, or one twice as fine that the last frames drew: a scale that
+    // goes to and fro past a power of two would otherwise have both made again each time.
+    private GradientRaster FinerRasterOf(DisplayGradient gradient, DisplayRect tile)
+    {
+        (float scaleX, float scaleY) = GroupScale;
+        float across = tile.Width * Finer(scaleX);
+        float down = tile.Height * Finer(scaleY);
+        if (!_gradients.ContainsKey(KeyOf(gradient, Pixels(across), Pixels(down), 0)))
+            foreach ((int x, int y) in new[] { (2, 2), (2, 1), (1, 2) })
+                if (_gradients.ContainsKey(KeyOf(gradient, Pixels(across * x), Pixels(down * y), 0)))
+                    return RasterOf(gradient, Pixels(across * x), Pixels(down * y));
+        return RasterOf(gradient, Pixels(across), Pixels(down));
+    }
+
     // A linear gradient's strip has the height 0, which tells it from an image one pixel high, and pixels more of its end
     // colours at each end.
-    private GradientRaster RasterOf(DisplayGradient gradient, int width, int height, int across = 1, int down = 1, int extra = 0)
+    private GradientRaster RasterOf(DisplayGradient gradient, int width, int height, int extra = 0)
     {
-        string key = KeyOf(gradient, width, height, across, down, extra);
+        string key = KeyOf(gradient, width, height, extra);
         if (_gradients.TryGetValue(key, out (GradientRaster Raster, long LastUsed) held))
         {
             _gradients[key] = (held.Raster, _frame);
@@ -560,12 +812,6 @@ internal sealed partial class DisplayListPainter
             height == 0
                 ? GradientRasterizer.RasterizeStrip(gradient, width)
                 : GradientRasterizer.Rasterize(gradient, width, height);
-        if (across * down > 1)
-            raster = new GradientRaster(
-                raster.Width * across,
-                raster.Height * down,
-                Sheet(raster.Pixels, raster.Width * 4, raster.Width, raster.Height, across, down)
-            );
         if (extra > 0)
             raster = Longer(raster, extra);
         _gradients[key] = (raster, _frame);
@@ -581,11 +827,11 @@ internal sealed partial class DisplayListPainter
         return new GradientRaster(texels.Length, 1, MemoryMarshal.AsBytes(texels.AsSpan()).ToArray());
     }
 
-    private static string KeyOf(DisplayGradient g, int width, int height, int across, int down, int extra)
+    private static string KeyOf(DisplayGradient g, int width, int height, int extra)
     {
         var key = new StringBuilder();
         IFormatProvider invariant = CultureInfo.InvariantCulture;
-        key.Append(invariant, $"{g.Kind}|{g.IsRepeating}|{width}x{height}|{across}x{down}+{extra}|");
+        key.Append(invariant, $"{g.Kind}|{g.IsRepeating}|{width}x{height}+{extra}|");
         key.Append(invariant, $"{g.Width}|{g.Height}|{g.StartX}|{g.StartY}|");
         key.Append(invariant, $"{g.EndX}|{g.EndY}|{g.CenterX}|{g.CenterY}|{g.RadiusX}|{g.RadiusY}|{g.StartAngle}");
         foreach (GradientStop stop in g.Stops)

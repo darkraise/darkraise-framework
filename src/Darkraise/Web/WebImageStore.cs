@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using Darkraise.Css;
 using Darkraise.Css.Values;
@@ -34,7 +35,7 @@ public enum WebImageState
 
 /// <summary>
 /// One frame of an image, ready to draw: 8-bit BGRA with premultiplied alpha in sRGB, upright, at the size the page
-/// draws it or its natural size, whichever is smaller.
+/// draws it or its natural size, whichever is smaller; larger where a transform magnifies it.
 /// </summary>
 /// <param name="Width">The width in pixels.</param>
 /// <param name="Height">The height in pixels.</param>
@@ -46,10 +47,10 @@ public sealed record WebImageFrame(int Width, int Height, int Stride, ReadOnlyMe
 /// <summary>
 /// A page's images (D13). Natural sizes come from a header read while the page loads; pixels are decoded as host
 /// background work once a display list draws an image, at most two at a time, converted to sRGB and turned upright,
-/// downsized to the drawn size when that is at most half the natural size, and kept under
-/// <see cref="WebLimits.ImageMemoryBudget"/> with images the latest display list did not draw evicted first. Animated
-/// images play on the host's clock. SVG reaches the host's <see cref="WebPageOptions.SvgRasterizer"/> after its external
-/// references are removed. Used on the page's owner thread.
+/// downsized to the drawn size when that is at most half the natural size (the scale of the transforms around the image
+/// counted, by powers of two), and kept under <see cref="WebLimits.ImageMemoryBudget"/> with images the latest display list
+/// did not draw evicted first. Animated images play on the host's clock. SVG reaches the host's
+/// <see cref="WebPageOptions.SvgRasterizer"/> after its external references are removed. Used on the page's owner thread.
 /// </summary>
 public sealed class WebImageStore
 {
@@ -276,26 +277,43 @@ public sealed class WebImageStore
 
     // The images a display list draws: they are marked as used, and those without pixels at the drawn size are queued.
     // Scale is device pixels per CSS pixel: the zoom times the display's scale.
-    internal void Paint(IEnumerable<ImageItem> items, double scale = 1)
+    internal void Paint(IEnumerable<DisplayItem> items, double scale = 1)
     {
         if (_closed)
             return;
         _scale = scale;
         long paint = ++_paints;
         var drawn = new List<Entry>();
-        foreach (ImageItem item in items)
+        // What the open groups do to the page, and what it was before each opened.
+        Matrix3x2 transform = Matrix3x2.Identity;
+        var outer = new Stack<Matrix3x2>();
+        foreach (DisplayItem item in items)
         {
-            if (EntryFor(item) is not { } entry || entry.Status != Status.Ready)
-                continue;
-            if (entry.LastUsed != paint)
+            switch (item)
             {
-                entry.LastUsed = paint;
-                entry.Wanted = default;
-                drawn.Add(entry);
+                case PushClipItem or PushScrollItem or PushOpacityItem:
+                    outer.Push(transform);
+                    break;
+                case PushTransformItem push:
+                    outer.Push(transform);
+                    transform = push.Transform * transform;
+                    break;
+                case PopItem when outer.Count > 0:
+                    transform = outer.Pop();
+                    break;
+                case ImageItem image when EntryFor(image) is { Status: Status.Ready } entry:
+                    if (entry.LastUsed != paint)
+                    {
+                        entry.LastUsed = paint;
+                        entry.Drawn = entry.Wanted = default;
+                        drawn.Add(entry);
+                    }
+                    entry.Drawn = Larger(entry.Drawn, DeviceSize(image, _scale));
+                    entry.Wanted = Larger(entry.Wanted, DeviceSize(image, _scale * Magnification(transform)));
+                    break;
             }
-            SizeI size = DeviceSize(item, _scale);
-            entry.Wanted = new SizeI(Math.Max(entry.Wanted.Width, size.Width), Math.Max(entry.Wanted.Height, size.Height));
         }
+        LimitMagnified(drawn);
         foreach (Entry entry in drawn)
         {
             if (!entry.Queued && !entry.Decoding && NeedsDecode(entry) && (!entry.OverBudget || CouldFit(entry)))
@@ -309,6 +327,61 @@ public sealed class WebImageStore
         }
         DropRemoved();
         Pump();
+    }
+
+    private static SizeI Larger(SizeI a, SizeI b) => new(Math.Max(a.Width, b.Width), Math.Max(a.Height, b.Height));
+
+    // How many times larger than the page draws it an image is wanted in a transformed group: a power of two, so that an
+    // animated scale asks for new pixels only where it passes the next one. What rounding leaves above 1 in a group that only
+    // turns does not count.
+    private static double Magnification(Matrix3x2 transform)
+    {
+        double scale = Math.Max(
+            new Vector2(transform.M11, transform.M12).Length(),
+            new Vector2(transform.M21, transform.M22).Length()
+        );
+        return scale > 1 ? Math.Pow(2, Math.Ceiling(Math.Log2(Math.Min(scale, SvgRasterRequest.MaxSide)) - 0.01)) : 1;
+    }
+
+    // An image is held larger than the page draws it only while every other one drawn has its room, that of its decode at its
+    // natural size too: soft is better than absent.
+    private void LimitMagnified(List<Entry> drawn)
+    {
+        long room = _options.Limits.ImageMemoryBudget;
+        // What a decode takes beyond the pixels it leaves: the most of all, whose that is, and the most of the others.
+        Entry? largest = null;
+        long most = 0;
+        long mostOfOthers = 0;
+        foreach (Entry entry in drawn)
+        {
+            long held = BytesAt(entry, entry.Drawn);
+            room -= held;
+            long extra = Reservation(entry, entry.Drawn) - held;
+            if (extra > most)
+                (largest, most, mostOfOthers) = (entry, extra, most);
+            else
+                mostOfOthers = Math.Max(mostOfOthers, extra);
+        }
+        foreach (Entry entry in drawn)
+        {
+            if (entry.Wanted == entry.Drawn)
+                continue;
+            long more = BytesAt(entry, entry.Wanted) - BytesAt(entry, entry.Drawn);
+            bool isTooLarge = entry.IsSvg && (long)entry.Wanted.Width * entry.Wanted.Height > SvgRasterRequest.MaxPixels;
+            if (isTooLarge || more > room - (ReferenceEquals(entry, largest) ? mostOfOthers : most))
+                entry.Wanted = entry.Drawn;
+            else
+                room -= more;
+        }
+    }
+
+    // The bytes an image holds when it is wanted at a size.
+    private static long BytesAt(Entry entry, SizeI wanted)
+    {
+        if (Animates(entry))
+            return Math.Max(entry.HeldBytes, Reservation(entry, wanted));
+        SizeI held = entry.IsSvg ? wanted : Target(entry, wanted);
+        return 4L * held.Width * held.Height;
     }
 
     // An inline svg out of the document is drawn no more; one put back later is drawn anew.
@@ -707,7 +780,7 @@ public sealed class WebImageStore
             entry.Rows.Add((removal.Network ? PageIssueKind.Network : PageIssueKind.File, $"{what}: {removal.What} removed."));
     }
 
-    // Device pixels an item covers at the scale of the latest paint.
+    // Device pixels an item covers at the scale of the latest paint, the groups around it left out.
     internal (int Width, int Height) DrawnSize(ImageItem item)
     {
         SizeI size = DeviceSize(item, _scale);
@@ -728,23 +801,26 @@ public sealed class WebImageStore
             return true;
         if (entry.Animated)
             return false;
-        SizeI target = Target(entry);
-        return target.Width > entry.DecodedSize.Width || target.Height > entry.DecodedSize.Height;
+        SizeI target = Target(entry, entry.Wanted);
+        SizeI held = entry.DecodedSize;
+        // Drawn at less than half its size a picture loses rows and columns: it is decoded for the smaller size then.
+        bool isTooSmall = target.Width > held.Width || target.Height > held.Height;
+        return isTooSmall || (held.Width > 2 * target.Width && held.Height > 2 * target.Height);
     }
 
     // The size a still image is held at: its drawn size when that is at most half its natural size, else natural.
-    private static SizeI Target(Entry entry)
+    private static SizeI Target(Entry entry, SizeI wanted)
     {
         var natural = new SizeI((int)entry.Size!.Value.Width, (int)entry.Size.Value.Height);
-        if (entry.Animated || entry.Wanted.Width * 2 > natural.Width || entry.Wanted.Height * 2 > natural.Height)
+        if (entry.Animated || wanted.Width * 2 > natural.Width || wanted.Height * 2 > natural.Height)
             return natural;
-        return entry.Wanted;
+        return wanted;
     }
 
     // An animation reserves two frames at least: the frames it holds and the one being decoded.
-    private static long Reservation(Entry entry)
+    private static long Reservation(Entry entry, SizeI wanted)
     {
-        SizeI size = entry.IsSvg ? entry.Wanted : new SizeI((int)entry.Size!.Value.Width, (int)entry.Size.Value.Height);
+        SizeI size = entry.IsSvg ? wanted : new SizeI((int)entry.Size!.Value.Width, (int)entry.Size.Value.Height);
         long frame = 4L * size.Width * size.Height;
         return Animates(entry) ? 2 * frame : frame;
     }
@@ -758,10 +834,21 @@ public sealed class WebImageStore
             entry.Queued = false;
             if (entry.Status != Status.Ready || entry.LastUsed != _paints)
                 continue;
-            long need = Reservation(entry);
-            if (!Fits(need))
+            long need = Reservation(entry, entry.Wanted);
+            bool fits = Fits(need);
+            // The pixels it holds go on being drawn if they do for the page's own size, or else it is made at that size.
+            bool isDrawable = HoldsDrawnSize(entry);
+            if (!fits && !isDrawable && entry.Wanted != entry.Drawn)
             {
-                entry.OverBudget = true;
+                entry.Wanted = entry.Drawn;
+                need = Reservation(entry, entry.Wanted);
+                fits = Fits(need);
+            }
+            if (!fits && entry.Frames is null)
+                fits = FitsReduced(need);
+            if (!fits)
+            {
+                entry.OverBudget = !isDrawable;
                 continue;
             }
             // An animation's frames take up to MaxAnimationBytes more, as far as the budget has room: the decode keeps
@@ -784,11 +871,19 @@ public sealed class WebImageStore
         }
     }
 
-    // Whether an image refused for the budget might fit now: room was freed, or an image the latest list did not draw
-    // can give way.
+    private static bool HoldsDrawnSize(Entry entry)
+    {
+        SizeI held = entry.IsSvg ? entry.RasterSize : entry.DecodedSize;
+        SizeI least = entry.IsSvg ? entry.Drawn : Target(entry, entry.Drawn);
+        return entry.Frames is not null && held.Width >= least.Width && held.Height >= least.Height;
+    }
+
+    // Whether an image refused for the budget might fit now: room was freed, or an image the latest list did not draw, or one
+    // held larger than wanted, can give way.
     private bool CouldFit(Entry entry) =>
-        _held + _reserved + Reservation(entry) <= _options.Limits.ImageMemoryBudget
-        || _entries.Any(other => other.Frames is not null && other.LastUsed < _paints && !other.Decoding);
+        _held + _reserved + Reservation(entry, entry.Drawn) <= _options.Limits.ImageMemoryBudget
+        || _entries.Any(other => other.Frames is not null && other.LastUsed < _paints && !other.Decoding)
+        || entry.Frames is null && _entries.Any(HoldsMore);
 
     // Whether a reservation fits, after evicting images the latest list did not draw, least recently drawn first.
     private bool Fits(long need)
@@ -810,6 +905,38 @@ public sealed class WebImageStore
         return false;
     }
 
+    // Whether a drawn image holds more pixels than it is wanted at now.
+    private bool HoldsMore(Entry entry)
+    {
+        if (entry.Frames is null || entry.Decoding || entry.LastUsed != _paints || Animates(entry))
+            return false;
+        SizeI held = entry.IsSvg ? entry.RasterSize : entry.DecodedSize;
+        SizeI wanted = entry.IsSvg ? entry.Wanted : Target(entry, entry.Wanted);
+        return held.Width > wanted.Width || held.Height > wanted.Height;
+    }
+
+    // Whether a reservation for an image without pixels fits once drawn images give back what they hold beyond the size they
+    // are wanted at: they are made again at that size.
+    private bool FitsReduced(long need)
+    {
+        long budget = _options.Limits.ImageMemoryBudget;
+        List<Entry> larger = [.. _entries.Where(HoldsMore)];
+        if (_held + _reserved + need - larger.Sum(entry => entry.HeldBytes) > budget)
+            return false;
+        foreach (Entry entry in larger)
+        {
+            Drop(entry);
+            if (!entry.Queued)
+            {
+                entry.Queued = true;
+                _waiting.Enqueue(entry);
+            }
+            if (_held + _reserved + need <= budget)
+                break;
+        }
+        return true;
+    }
+
     private void Drop(Entry entry)
     {
         if (entry.Frames is not { } frames)
@@ -827,7 +954,7 @@ public sealed class WebImageStore
     {
         Job job = entry.IsSvg
             ? new Job(entry.Location, entry.Orientation, false, entry.Wanted, entry.SvgDocument, entry.SvgInfo, 0)
-            : new Job(entry.Location, entry.Orientation, entry.Animated, Target(entry), null, null, maxFrameBytes);
+            : new Job(entry.Location, entry.Orientation, entry.Animated, Target(entry, entry.Wanted), null, null, maxFrameBytes);
         IResourceLoader loader = _options.ResourceLoader;
         ISvgRasterizer? rasterizer = _options.SvgRasterizer;
         WebLimits limits = _options.Limits;
@@ -1250,6 +1377,9 @@ public sealed class WebImageStore
         internal SizeI DecodedSize { get; set; }
 
         internal SizeI RasterSize { get; set; }
+
+        // The device pixels the latest list covers with it, and those it is to be held at: more in a group that magnifies it.
+        internal SizeI Drawn { get; set; }
 
         internal SizeI Wanted { get; set; }
 

@@ -85,6 +85,98 @@ public sealed class WebViewTextPainterTests
         Near(baseline, Assert.Single(context.ShapedDraws).Baseline);
     }
 
+    // Chrome 159 rounds the baseline, 16 px down, in the group and then on the screen; one off the axes it leaves there. A
+    // slant of the letters alone leaves it on them.
+    [Theory]
+    [InlineData("translateY(.3px)", 0, 1, 0, 16)]
+    [InlineData("translateY(.5px)", 0, 1, 0, 17)]
+    [InlineData("translateY(.3px)", 0.3f, 1, 0, 16)]
+    [InlineData("translateY(-2px)", 0, 1.25f, 0, 18)]
+    [InlineData("scale(1.1)", 0, 1, 0, 18)]
+    [InlineData("translate(100.4px,0) rotate(90deg)", 0, 1, 84, 0)]
+    [InlineData("translate(100px,0) rotate(30deg)", 0, 1, 92, 13.86f)]
+    [InlineData("translateY(.3px) skewX(-10deg)", 0, 1, -2.77f, 16)]
+    [InlineData("translateY(.5px) skewX(-10deg)", 0, 1, -2.91f, 17)]
+    [InlineData("translateY(.3px) skewX(-60deg)", 0, 1, -27.19f, 16)]
+    [InlineData("translateY(.3px) skewY(1deg)", 0, 1, 0, 16.3f)]
+    public void The_baseline_of_text_in_a_group_is_on_a_whole_pixel_of_the_screen(
+        string transform,
+        float top,
+        float zoom,
+        float x,
+        float y
+    )
+    {
+        using var page = new Page(
+            FormattableString.Invariant(
+                $"<p style='position:absolute;left:0;top:{top}px;margin:0;font-size:20px;line-height:20px;transform-origin:0 0;transform:{transform}'>a</p>"
+            )
+        );
+
+        RecordingDrawingContext.RecordedGlyphs glyphs = Assert.Single(
+            page.Paint(new WebPaintOptions { Zoom = zoom }).ShapedDraws
+        );
+
+        Near(x, glyphs.X);
+        Near(y, glyphs.Baseline);
+    }
+
+    [Theory]
+    [InlineData("0 .3px", 16)]
+    [InlineData("0 .6px", 17)]
+    [InlineData("0 .3px 2px", 16)]
+    public void A_text_shadow_is_offset_from_the_rounded_baseline(string shadow, float baseline)
+    {
+        using var page = new Page(
+            $"<p style='position:absolute;left:0;top:.45px;margin:0;font-size:20px;line-height:20px;text-shadow:{shadow} rgb(255,0,0)'>a</p>"
+        );
+
+        Near(baseline, page.Paint().ShapedDraws[0].Baseline);
+    }
+
+    // Chromium 159 draws the shadow of an underline .3 px below it here, in 70, 100 and 30 % of three rows, and at 125 % a
+    // pixel of the page below it, in 75, 100 and 25 %.
+    [Theory]
+    [InlineData(1, 38.45f, 0.3f, 38, 38.3f)]
+    [InlineData(1.25f, 30, 1, 38, 39.25f)]
+    public void The_shadow_of_a_line_under_text_is_offset_from_the_rounded_line(
+        float zoom,
+        float y,
+        float offset,
+        float line,
+        float shadow
+    )
+    {
+        RecordingDrawingContext context = PaintItems(
+            new WebPaintOptions { Zoom = zoom },
+            new DecorationItem(null, new DisplayRect(10, y, 100, 2), DecorationLineStyle.Solid, Rgb(0, 0, 255))
+            {
+                Shadows = [new TextShadow(0, offset, 0, Rgb(255, 0, 0))],
+            }
+        );
+
+        Near(shadow, Assert.Single(context.Rects, r => r.Color == Red).Y);
+        Near(line, Assert.Single(context.Rects, r => r.Color == Blue).Y);
+    }
+
+    // In Chromium 159 the foot of an H half a pixel down is on a whole row up to 256 px, the scale of its group counted, and
+    // covers half a row from 257 px on.
+    [Theory]
+    [InlineData(256, "translateY(.5px)", 0)]
+    [InlineData(257, "translateY(.5px)", 0.5f)]
+    [InlineData(128, "translateY(.5px) scale(2)", 0)]
+    [InlineData(130, "translateY(.5px) scale(2)", 0.5f)]
+    public void The_baseline_of_very_large_text_moves_by_fractions_of_a_pixel(int size, string transform, float fraction)
+    {
+        using var page = new Page(
+            $"<p style='margin:0;font-size:{size}px;line-height:1;transform-origin:0 0;transform:{transform}'>H</p>"
+        );
+
+        float baseline = Assert.Single(page.Paint().ShapedDraws).Baseline;
+
+        Near(fraction, Math.Abs(baseline - MathF.Round(baseline)));
+    }
+
     [Theory]
     [InlineData(6, 0.25)]
     [InlineData(9, 0.375)]

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Numerics;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Layout;
@@ -156,6 +157,65 @@ public sealed class WebImageStoreTests
         }
     }
 
+    // The picture has 400 by 200 pixels and is drawn 50 px wide. Chromium 159 draws its stripes with hard edges in a magnified
+    // group, for which the pixels it is held at have to be at least as many as it is shown at.
+    [Theory]
+    [InlineData("none", 50)]
+    [InlineData("scale(.5)", 50)]
+    [InlineData("rotate(30deg)", 50)]
+    [InlineData("scale(1.5)", 100)]
+    [InlineData("scale(2)", 100)]
+    [InlineData("scale(-1,3)", 200)]
+    [InlineData("rotate(30deg) scale(4)", 200)]
+    [InlineData("scale(5)", 400)]
+    public void A_picture_is_held_as_large_as_the_groups_around_it_show_it(string transform, int width)
+    {
+        using var folder = new TempFolder();
+        File.WriteAllBytes(Path.Combine(folder.Path, "a.png"), Png(400, 200));
+        string path = folder.Write(
+            "page.html",
+            $"<div style='transform: {transform}'><p style='opacity: .5'>a</p><img src='a.png' alt='a' style='width: 50px'></div>"
+        );
+
+        WebImageFrame frame = Decoded(path, "a");
+
+        Assert.Equal((width, width / 2), (frame.Width, frame.Height));
+    }
+
+    // An animated scale: 4 has it decoded once more, half of that does not, and at rest it is decoded for its own size, or a
+    // quarter of its rows and columns would be all that is drawn.
+    [Fact]
+    public void A_picture_is_decoded_again_only_where_the_scale_of_its_group_passes_a_power_of_two()
+    {
+        using var folder = new TempFolder();
+        File.WriteAllBytes(Path.Combine(folder.Path, "a.png"), Png(400, 200));
+        string path = folder.Write("page.html", "<img src='a.png' alt='a' style='width: 50px'>");
+        var host = new ManualWebHost();
+        var loader = new SpyLoader(LocalResourceLoader.Instance);
+        (WebPage page, _) = WebPages.Load(host, path, loader);
+        using (page)
+        {
+            page.Update();
+            host.RunUntilIdle();
+            WebImageStore images = page.Images!;
+            ImageItem item = Item(page, "a");
+            var seen = new List<(int Width, int Reads)>();
+            foreach (float scale in new[] { 1, 1.1f, 1.5f, 2, 2.1f, 3, 4, 3, 2, 1.5f, 1 })
+            {
+                images.Paint([new PushTransformItem(null, Matrix3x2.CreateScale(scale)), item, PopItem.Instance]);
+                Assert.Equal(WebImageState.Shown, images.StateOf(item));
+                host.RunUntilIdle();
+                int reads = loader.Calls.Count(call => call.Location.EndsWith("a.png", StringComparison.Ordinal));
+                seen.Add((images.FrameOf(item)!.Width, reads));
+            }
+
+            Assert.Equal(
+                [(50, 2), (100, 3), (100, 3), (100, 3), (200, 4), (200, 4), (200, 4), (200, 4), (200, 4), (200, 4), (50, 5)],
+                seen
+            );
+        }
+    }
+
     [Fact]
     public void An_image_of_more_pixels_than_the_limit_is_laid_out_but_not_decoded()
     {
@@ -290,6 +350,47 @@ public sealed class WebImageStoreTests
             Assert.Equal(WebImageState.Shown, images.StateOf(Item(page, "c")));
             Assert.Equal(960_000, images.HeldBytes);
         }
+    }
+
+    // Two photographs of 400x300 decode in the room of one and a bit: only when the first gives up what a scale made it hold.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_image_held_larger_for_a_scale_leaves_room_for_the_others(bool isShownFirst)
+    {
+        using var folder = new TempFolder();
+        foreach (string name in new[] { "a.jpg", "b.jpg" })
+            File.Copy(
+                RepositoryFiles.Path("tests/assets/verification/webview/assets/colour/p3-swatches.jpg"),
+                Path.Combine(folder.Path, name)
+            );
+        string path = folder.Write(
+            "page.html",
+            "<div style='transform:scale(4);transform-origin:0 0'><img src='a.jpg' alt='a' width=50></div><img src='b.jpg' alt='b' width=50>"
+        );
+        var host = new ManualWebHost();
+        using WebPage page = WebPage.Create(WebPages.Options(limits: new WebLimits { ImageMemoryBudget = 550_000 }), host);
+        page.LoadAsync(path);
+        host.RunUntilIdle();
+        page.Update();
+        host.RunUntilIdle();
+        WebImageStore images = page.Images!;
+        DisplayList list = page.Frame!;
+        if (isShownFirst)
+        {
+            images.Paint(list.Items.Where(item => item is not ImageItem image || image != Item(page, "b")));
+            host.RunUntilIdle();
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            images.Paint(list.Items);
+            host.RunUntilIdle();
+        }
+        Assert.Equal(
+            [WebImageState.Shown, WebImageState.Shown],
+            new[] { "a", "b" }.Select(alt => images.StateOf(Item(page, alt)))
+        );
+        Assert.DoesNotContain(page.Report.Items, row => row.Kind == PageIssueKind.Limit);
     }
 
     [Fact]

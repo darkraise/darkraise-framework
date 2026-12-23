@@ -118,6 +118,64 @@ public sealed class WebViewControlPainterTests
         );
     }
 
+    // Chrome 159: 13 px at 1.25 are 16 device pixels, of which it takes 15.
+    [Theory]
+    [InlineData(1, 13, 13, 8, 13)]
+    [InlineData(1.25f, 13, 13, 8, 12)]
+    [InlineData(1.5f, 13, 13, 8, 13)]
+    [InlineData(1.75f, 15, 15, 8, 14)]
+    [InlineData(1.25f, 20, 13, 12, 12)]
+    public void Check_boxes_and_radio_buttons_are_whole_css_pixels_large(
+        float scale,
+        float width,
+        float height,
+        float left,
+        float size
+    )
+    {
+        RecordingDrawingContext Paint(FormFieldKind kind) =>
+            PaintItems(
+                new WebPaintOptions { DeviceScale = scale },
+                new FormFieldItem(null, kind, new DisplayRect(8, 8, width, height), Rgb(0, 0, 0)) { IsChecked = true }
+            );
+
+        NearRect(
+            new DisplayRect(left, 8, size, size),
+            Assert.Single(Paint(FormFieldKind.CheckBox).Rects, r => r.Color == ChromeAccent)
+        );
+        NearRect(
+            new DisplayRect(left + 0.5f, 8.5f, size - 1, size - 1),
+            Assert.Single(Paint(FormFieldKind.Radio).Rects, r => r.Op == "DrawEllipse")
+        );
+    }
+
+    // Chromium 159's swatch of a colour input in device pixels: its left and top, and the width of its border, all whole.
+    [Theory]
+    [InlineData(1, 2, 4, 1)]
+    [InlineData(1.1f, 2, 4, 1)]
+    [InlineData(1.25f, 3, 5, 1)]
+    [InlineData(1.5f, 3, 6, 1)]
+    [InlineData(1.75f, 4, 7, 1)]
+    [InlineData(2, 4, 8, 2)]
+    public void A_colour_swatch_lies_on_device_pixels(float scale, float left, float top, float line)
+    {
+        RecordingDrawingContext context = PaintItems(
+            new WebPaintOptions { DeviceScale = scale },
+            new FormFieldItem(null, FormFieldKind.Color, new DisplayRect(0, 0, 40, 20), Rgb(0, 0, 0)) { Text = "#ff0000" }
+        );
+
+        RecordingDrawingContext.RecordedRect frame = Assert.Single(context.Rects, r => r.Color == new Color(119, 119, 119));
+        RecordingDrawingContext.RecordedRect fill = Assert.Single(context.Rects, r => r.Color == Red);
+        Near(left, frame.X * scale);
+        Near(top, frame.Y * scale);
+        Near(left + line, fill.X * scale);
+        Near(top + line, fill.Y * scale);
+        Near(frame.W * scale - 2 * line, fill.W * scale);
+        Near(frame.H * scale - 2 * line, fill.H * scale);
+        Near(MathF.Round(frame.W * scale), frame.W * scale);
+        Near(MathF.Round(frame.H * scale), frame.H * scale);
+    }
+
     // The greys on both sides of where Chrome 150 changes the palette: the accent has less than 3:1 against the control.
     [Theory]
     [InlineData(FormFieldKind.Range, false, 138, false)]

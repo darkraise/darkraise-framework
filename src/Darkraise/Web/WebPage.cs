@@ -234,7 +234,7 @@ public sealed partial class WebPage : IDisposable
                             return;
                         _isPart = true;
                     }
-                    page.Images.Paint(frame.Items.OfType<ImageItem>(), _zoom * _deviceScale);
+                    page.Images.Paint(frame.Items, _zoom * _deviceScale);
                     _frame = _selection is { } selection ? selection.Paint(frame, _selectionColor) : frame;
                     // As a layout that ended late: this frame is shown, and it is the last one.
                     if (

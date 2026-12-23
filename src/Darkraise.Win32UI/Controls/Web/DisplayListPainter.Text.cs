@@ -129,7 +129,7 @@ internal sealed partial class DisplayListPainter
             if (shadow.Color.IsTransparent)
                 continue;
             float left = x + shadow.OffsetX;
-            float line = Snap(baseline + shadow.OffsetY);
+            float line = SnapBaseline(baseline, font.Size, shadow.OffsetY);
             // A blur spreads as a Gaussian of half its size does; under a tenth of a pixel it does not show.
             float deviation = shadow.Blur * _scale / 2 > 0.1f ? shadow.Blur / 2 : 0;
             foreach (Chunk chunk in chunks)
@@ -141,8 +141,9 @@ internal sealed partial class DisplayListPainter
                     _shaper.DrawOutlined(chunk.Text, left + chunk.Offset, line, ToColor(shadow.Color));
             }
         }
+        float own = SnapBaseline(baseline, font.Size);
         foreach (Chunk chunk in chunks)
-            _shaper.DrawOutlined(chunk.Text, x + chunk.Offset, Snap(baseline), color);
+            _shaper.DrawOutlined(chunk.Text, x + chunk.Offset, own, color);
     }
 
     private Chunk[] Shaped(string text, FontHandle handle, WebTextFont font, IReadOnlyList<float> advances)
@@ -229,7 +230,7 @@ internal sealed partial class DisplayListPainter
             _pixels.Remove(version);
         foreach (string key in _gradients.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())
             _gradients.Remove(key);
-        foreach ((long, int, int) key in _sheets.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())
+        foreach ((object, SheetPart) key in _sheets.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())
             _sheets.Remove(key);
         foreach ((long, int, int) key in _pieces.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())
             _pieces.Remove(key);

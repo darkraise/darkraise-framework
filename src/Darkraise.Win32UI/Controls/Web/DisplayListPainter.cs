@@ -81,7 +81,11 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         ArgumentNullException.ThrowIfNull(options);
         _frame++;
         float zoom = options.Zoom > 0 && float.IsFinite(options.Zoom) ? options.Zoom : 1;
-        _scale = zoom * (options.DeviceScale > 0 && float.IsFinite(options.DeviceScale) ? options.DeviceScale : 1);
+        float scale = zoom * (options.DeviceScale > 0 && float.IsFinite(options.DeviceScale) ? options.DeviceScale : 1);
+        // A raster made for another zoom is not one a group's scale asked for.
+        if (scale != _scale)
+            _gradients.Clear();
+        _scale = scale;
         _darkPage = list.UsesDarkScheme;
         _shaper = context as IShapedTextContext;
         // The page keeps drawing a placeholder until something is typed over it.
@@ -310,6 +314,38 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
     // A half goes up, and so does what sums of fractions leave a hair below one, less than Chrome's 1/64 px.
     internal static float Nearest(float pixels) => MathF.Floor(pixels + 0.5f + 1 / 128f);
 
+    // A place in the open groups on the nearest device pixel of the screen, across it or, in a group turned by a quarter, down.
+    private float SnapOnScreenX(float x) => SnapOnScreen(x, _transform.M11, _transform.M31, _transform.M12, _transform.M32);
+
+    private float SnapOnScreenY(float y) => SnapOnScreen(y, _transform.M22, _transform.M32, _transform.M21, _transform.M31);
+
+    private float SnapOnScreen(float value, float along, float from, float turnedAlong, float turnedFrom)
+    {
+        if (Math.Abs(turnedAlong) > Math.Abs(along))
+            (along, from) = (turnedAlong, turnedFrom);
+        return (Snap(value * along + from) - from) / along;
+    }
+
+    // A line of text on a device pixel of the page and then, moved by its shadow's offset, on one of the screen: Chrome sets a
+    // baseline on a whole pixel in every group where it runs along an axis, though it draws the group's boxes at their
+    // fractions. Glyphs of more than 256 device pixels it draws as shapes, which it does not move.
+    private float SnapBaseline(float baseline, float size, float offset = 0)
+    {
+        const float none = 1e-4f;
+        float line = Snap(baseline) + offset;
+        Matrix3x2 m = _transform;
+        (float scaleX, float scaleY) = GroupScale;
+        if (size * _scale * Math.Max(scaleX, scaleY) > 256)
+            return line;
+        float onScreen =
+            Math.Abs(m.M12) <= none ? OnPixel(m.M22, m.M32)
+            : Math.Abs(m.M11) <= none ? OnPixel(m.M21, m.M31)
+            : line;
+        return float.IsFinite(onScreen) ? onScreen : line;
+
+        float OnPixel(float along, float from) => (Snap(line * along + from) - from) / along;
+    }
+
     private DisplayRect Snap(DisplayRect rect) =>
         new(Snap(rect.X), Snap(rect.Y), SnapSize(rect.X, rect.Right), SnapSize(rect.Y, rect.Bottom));
 
@@ -466,7 +502,8 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
             }
         }
         BorderSide[] sides = [top, Drawn(border.Right), Drawn(border.Bottom), Drawn(border.Left)];
-        if (isUniform && IsLine(top) && !border.Radii.IsSquare)
+        BoxRadii inner = Inset(r, border.Radii, sides, 1).Radii;
+        if (isUniform && IsLine(top) && Enumerable.Range(0, 4).All(side => IsCurved(inner, side)))
         {
             PaintDashedOutline(context, r, border.Radii, sides, top);
             return;
@@ -485,12 +522,12 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
         PaintSides(context, r, border.Radii, sides);
     }
 
-    // Whether a line this far inside a border's edge still turns around its round corners: it is square at smaller ones, inside
-    // and out.
+    // Whether a line this far inside a border's edge still turns around its round corners: at those no larger it is square,
+    // inside and out.
     private static bool IsRoundAlong(BoxRadii radii, float inset)
     {
         for (int i = 0; i < 4; i++)
-            if (Corner(radii, i) is { IsSquare: false } corner && (corner.X < inset || corner.Y < inset))
+            if (Corner(radii, i) is { IsSquare: false } corner && (corner.X <= inset || corner.Y <= inset))
                 return false;
         return true;
     }
@@ -513,14 +550,22 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
     // A side's line drawn all around the box, along the middle of its border.
     private void PaintDashedOutline(IDrawingContext context, DisplayRect r, BoxRadii radii, BorderSide[] sides, BorderSide side)
     {
-        (DisplayRect middle, BoxRadii corners) = Inset(r, radii, sides, 0.5f);
+        bool dotted = side.Style == BorderLineStyle.Dotted;
+        bool isRound = dotted && IsWide(side.Width);
+        // Chrome sets round dots an odd number of device pixels wide half a pixel further out, where the box's edge cuts them.
+        float Half(float width) => isRound ? MathF.Floor(DeviceWidth(width) / 2) / _scale : width / 2;
+        BorderSide[] halves = Array.ConvertAll(sides, s => s with { Width = Half(s.Width) });
+        (DisplayRect middle, BoxRadii corners) = Inset(r, radii, halves, 1);
+        uint state = context.SaveState();
+        if (isRound && DeviceWidth(side.Width) % 2 != 0)
+            ClipTo(context, r, radii);
         using IPathBuilder path = context.CreatePath();
         AddBox(path, middle, corners);
-        bool dotted = side.Style == BorderLineStyle.Dotted;
         if (Dashes(Perimeter(middle, corners), side.Width, dotted, isClosed: true) is { } dashes)
-            context.StrokePath(path, ToColor(side.Color), side.Width, dashes, lineCap: dotted && IsWide(side.Width) ? 2 : 0);
+            context.StrokePath(path, ToColor(side.Color), side.Width, dashes, lineCap: isRound ? 2 : 0);
         else
             context.StrokePath(path, ToColor(side.Color), side.Width);
+        context.RestoreState(state);
     }
 
     private static float Perimeter(DisplayRect rect, BoxRadii radii)
@@ -718,7 +763,7 @@ internal sealed partial class DisplayListPainter(IWebTextMeasurer measurer) : ID
             float deviation = shadow.Blur / 2;
             if (color.A == 0 || deviation > ScatteredShadow.MostDeviation)
                 continue;
-            DisplayRect moved = line with { X = line.X + shadow.OffsetX, Y = Snap(line.Y + shadow.OffsetY) };
+            DisplayRect moved = line with { X = line.X + shadow.OffsetX, Y = Snap(line.Y) + shadow.OffsetY };
             // The blur of a text's shadow, which under a tenth of a pixel does not show, made of faint copies of the line.
             if (!(deviation * _scale > 0.1f))
             {

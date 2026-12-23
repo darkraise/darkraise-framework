@@ -59,11 +59,11 @@ internal sealed partial class DisplayListPainter
                     int last = first;
                     while (RunsOn(sides, last % 4))
                         last++;
-                    bool isRound = !Corner(radii, last + 1).IsSquare;
+                    bool isRound = false;
                     for (int side = first; side <= last; side++)
                     {
                         isDrawn[side % 4] = true;
-                        isRound |= !Corner(radii, side).IsSquare;
+                        isRound |= IsCurved(IsLine(s) ? inner : radii, side);
                     }
                     var run = new SideRun(
                         first,
@@ -133,9 +133,17 @@ internal sealed partial class DisplayListPainter
             PaintDashedOutline(context, r, radii, sides, s);
         }
         else
+        {
+            if (!radii.IsSquare)
+                ClipTo(context, r, radii);
             PaintLine(context, r, s, run.First);
+        }
         context.RestoreState(state);
     }
+
+    // Whether a side ends in a round corner. Chrome asks that of a dashed or dotted one by the border's inner edge: a radius no
+    // larger than the border is wide leaves the line straight, and only the outer edge cuts it.
+    private static bool IsCurved(BoxRadii radii, int side) => !Corner(radii, side).IsSquare || !Corner(radii, side + 1).IsSquare;
 
     // Whether a side, in a group of an opacity or in none (1), hides all that was drawn in its place before it.
     private static bool Covers(BorderSide side, float opacity) =>

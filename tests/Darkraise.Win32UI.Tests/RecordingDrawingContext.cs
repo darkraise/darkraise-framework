@@ -317,6 +317,13 @@ internal sealed class RecordingDrawingContext : IDrawingContext, IShapedTextCont
         );
     }
 
+    public void MultiplyTransform(System.Numerics.Matrix3x2 transform)
+    {
+        (float M11, float M12, float M21, float M22, float M31, float M32) current = _m;
+        _m = (transform.M11, transform.M12, transform.M21, transform.M22, transform.M31, transform.M32);
+        Append(current.M11, current.M12, current.M21, current.M22, current.M31, current.M32);
+    }
+
     internal int Translations { get; private set; }
 
     public void Translate(float dx, float dy)

@@ -119,11 +119,11 @@ public sealed class WebViewPicturePainterTests
         }
     }
 
-    // Two smooth clips that share a pixel let the page show through it. Direct2D gives the pixel to one of two aliased ones.
+    // Two smooth clips that share a pixel let the page show through it, so hard ones cut the pieces between whole pixels.
     [Theory]
-    [InlineData(20_000, 8100)]
-    [InlineData(2_000, 300)]
-    public void Pieces_that_meet_inside_a_device_pixel_leave_no_line_between_them(int height, int scroll)
+    [InlineData(20_000, 8100, 93)]
+    [InlineData(2_000, 300, 110)]
+    public void Pieces_that_meet_inside_a_device_pixel_are_cut_at_one_whole_pixel(int height, int scroll, float cut)
     {
         string picture = $"<img src='{TallPicture(20_000)}' style='display:block;width:1px;height:{height}px'>";
         using var page = new Page($"<div style='transform:translateY(.5px)'>{picture}</div>");
@@ -138,8 +138,7 @@ public sealed class WebViewPicturePainterTests
         RecordingDrawingContext.RecordedClip[] clips = [.. context.ClipsF.TakeLast(2)];
         Assert.Equal(2, pieces.Length);
         Assert.All(clips, clip => Assert.True(clip.Aliased));
-        float cut = clips[1].Y;
-        Assert.InRange(clips[0].Y + clips[0].H, cut, cut + 0.1f);
+        Assert.Equal((cut, cut), (MathF.Round(clips[0].Y + clips[0].H, 2), MathF.Round(clips[1].Y, 2)));
         // The smooth edges of the bitmaps lie more than a pixel outside the clips.
         Assert.True(pieces[0].DestY + pieces[0].DestH > cut + 1);
         Assert.True(pieces[1].DestY < cut - 1);
@@ -294,8 +293,8 @@ public sealed class WebViewPicturePainterTests
 
     // Direct2D clips to a turned rectangle with a layer of its own, and the page shows along two such clips that meet.
     [Theory]
-    [InlineData("width:100px;height:100px;transform:rotate(45deg)", "135deg,rgb(255,0,0),rgb(0,0,255)", 50, 150, 150)]
-    [InlineData("width:200px;height:100px;transform:skewY(-3deg)", "rgb(0,0,0) 1px,transparent 1px", 20, 220, 120)]
+    [InlineData("width:100px;height:100px;transform:rotate(45deg)", "135deg,rgb(255,0,0),rgb(0,0,255)", 50, 102, 102)]
+    [InlineData("width:200px;height:100px;transform:skewY(-3deg)", "rgb(0,0,0) 1px,transparent 1px", 20, 202, 102)]
     public void The_images_of_a_gradient_in_a_turned_group_are_one_sheet(
         string box,
         string gradient,
@@ -312,18 +311,18 @@ public sealed class WebViewPicturePainterTests
         Assert.Empty(context.ClipsF);
         Assert.Single(context.PathClips);
         RecordingDrawingContext.RecordedImage sheet = Assert.Single(context.Images);
-        // The images that cover the box, and one more each way.
+        // The box, with a pixel of the images beside it on each side.
         Assert.Equal((width, height), (sheet.PixelWidth, sheet.PixelHeight));
         int Pixel(int x, int y) => BitConverter.ToInt32(sheet.Pixels!, (y * width + x) * 4);
-        Assert.Equal(Pixel(0, 0), Pixel(side, height - side));
-        Assert.NotEqual(Pixel(0, 0), Pixel(side - 1, side - 1));
+        Assert.Equal(Pixel(1, 1), Pixel(side + 1, side + 1));
+        Assert.NotEqual(Pixel(1, 1), Pixel(side, side));
     }
 
-    // Images 2.5 px wide are 6.25 device pixels wide in a group magnified 2.5 times, as in Chrome 150, and the pixel where two
-    // meet is one's alone. Where none follows the edge is smooth.
+    // Images 2.5 px wide are 6.25 device pixels wide in a group magnified 2.5 times, as in Chrome 150, and each image has the
+    // pixels whose centres lie in it. Where none follows the edge is smooth.
     [Theory]
-    [InlineData("0 0/2.5px 100%", new[] { -2, 6.3125f, 6.25f, 12.5625f, 12.5f, 18.8125f, 18.75f, 27.0625f }, 0)]
-    [InlineData("0 2px/2.5px 3px repeat-x", new[] { -2, 6.3125f, 6.25f, 12.5625f, 12.5f, 18.8125f, 18.75f, 27.0625f }, 4)]
+    [InlineData("0 0/2.5px 100%", new[] { -2f, 6, 6, 13, 13, 19, 19, 27 }, 0)]
+    [InlineData("0 2px/2.5px 3px repeat-x", new[] { -2f, 6, 6, 13, 13, 19, 19, 27 }, 4)]
     public void The_images_of_a_linear_gradient_in_a_scaled_group_are_cut_hard_where_they_meet(
         string place,
         float[] edges,
@@ -338,7 +337,7 @@ public sealed class WebViewPicturePainterTests
         RecordingDrawingContext context = page.Paint();
 
         RecordingDrawingContext.RecordedClip[] hard = [.. context.ClipsF.Where(clip => clip.Aliased)];
-        Assert.Equal(edges, hard.SelectMany(clip => new[] { clip.X, clip.X + clip.W }));
+        Assert.Equal(edges, hard.SelectMany(clip => new[] { MathF.Round(clip.X, 2), MathF.Round(clip.X + clip.W, 2) }));
         // The first clip is the box's.
         RecordingDrawingContext.RecordedClip[] others = [.. context.ClipsF.Where(clip => !clip.Aliased).Skip(1)];
         Assert.Equal(Enumerable.Repeat((5f, 7.5f), smooth), others.Select(clip => (clip.Y, clip.H)));
@@ -352,11 +351,62 @@ public sealed class WebViewPicturePainterTests
         Near(6.25f - 4 * 6.25f / 7, second.DestX);
     }
 
-    // Their bitmaps' smooth edges would let the page show between them.
+    // The same images from right to left, down and up. Chromium 159 changes colour at pixels 24 and 11 of the first group, which
+    // are 94 and 81 of one 70 px further right, and at 6 and 19 of the second; the join between lies on a pixel's centre.
     [Theory]
-    [InlineData("transform:scale(1.1)", 120, 60)]
-    [InlineData("transform:translate(.5px)", 120, 60)]
-    [InlineData("transform:rotate(3deg)", 120, 60)]
+    [InlineData("translateX(30px) scale(-2.5,2.5)", false, new[] { 24f, 32, 18, 24, 11, 18, 3, 11 })]
+    [InlineData("translateX(30px) rotate(90deg) scale(2.5)", true, new[] { -2f, 6, 6, 13, 13, 19, 19, 27 })]
+    [InlineData("translateY(30px) rotate(-90deg) scale(2.5)", true, new[] { 24f, 32, 18, 24, 11, 18, 3, 11 })]
+    public void The_images_of_a_gradient_in_a_mirrored_or_quarter_turned_group_meet_at_whole_pixels(
+        string transform,
+        bool isDown,
+        float[] edges
+    )
+    {
+        const string gradient = "linear-gradient(90deg,rgb(255,0,0),rgb(0,0,255)) 0 0/2.5px 100%";
+        using var page = new Page(
+            $"<div style='width:10px;height:10px;transform:{transform};transform-origin:0 0;background:{gradient}'></div>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        IEnumerable<(float Start, float Length)> hard = context
+            .ClipsF.Where(clip => clip.Aliased)
+            .Select(clip => isDown ? (clip.Y, clip.H) : (clip.X, clip.W));
+        Assert.Equal(edges, hard.SelectMany(cut => new[] { MathF.Round(cut.Start, 2), MathF.Round(cut.Start + cut.Length, 2) }));
+    }
+
+    // The fourth image starts at 99.75 px. Chromium 159 draws the column at 299 in its first colours.
+    [Fact]
+    public void An_image_that_shows_as_one_column_of_the_screen_in_a_magnified_group_is_drawn()
+    {
+        const string group = "width:100px;height:10px;transform:scale(3);transform-origin:0 0";
+        using var page = new Page(
+            $"<div style='{group};background:linear-gradient(90deg,rgb(255,0,0),rgb(0,0,255)) 0 0/33.26px 100%'></div>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        Assert.Equal([-2f, 100, 200, 299], context.ClipsF.Where(clip => clip.Aliased).Select(clip => MathF.Round(clip.X, 2)));
+    }
+
+    // Chromium 159 gives the pixel a fifth of the line's colour.
+    [Fact]
+    public void An_image_narrower_than_a_pixel_of_the_screen_in_a_small_group_is_drawn()
+    {
+        using var page = new Page(
+            "<div style='width:100px;height:100px;transform:scale(.2);transform-origin:0 0;"
+                + "background:linear-gradient(rgb(0,0,0),rgb(0,0,0)) 0 0/1px 100% no-repeat'></div>"
+        );
+
+        Assert.Single(page.Paint().Images);
+    }
+
+    // Their bitmaps' smooth edges would let the page show between them. A magnified group has them twice as fine.
+    [Theory]
+    [InlineData("transform:scale(1.1)", 202, 82)]
+    [InlineData("transform:translate(.5px)", 102, 42)]
+    [InlineData("transform:rotate(3deg)", 102, 42)]
     [InlineData("transform:translate(3px)", 20, 20)]
     public void The_images_of_a_radial_gradient_that_meet_inside_device_pixels_are_one_sheet(
         string transform,
@@ -371,6 +421,57 @@ public sealed class WebViewPicturePainterTests
 
         Assert.All(context.Images, image => Assert.Equal((width, height), (image.PixelWidth, image.PixelHeight)));
         Assert.Equal(width == 20 ? 10 : 1, context.Images.Count);
+    }
+
+    // Under a border one pixel of the images beside the box's own shows. The sheet is no larger for it than the box with a pixel
+    // more on each side, is made once for all the frames of a movement, and from the raster or picture that is drawn at rest,
+    // which is there again when the movement ends. The image starts in the sheet's row and column `at`.
+    [Theory]
+    [InlineData(
+        "box-sizing:border-box;width:100px;height:60px;border:1px solid transparent;"
+            + "background:radial-gradient(rgb(255,0,0),rgb(0,0,255))",
+        new[] { 98, 58 },
+        new[] { 102, 62 },
+        new[] { 2, 2 }
+    )]
+    [InlineData("width:50px;height:300px;background:url(PICTURE) repeat-y", new[] { 1, 200 }, new[] { 1, 302 }, new[] { 0, 1 })]
+    public void A_box_that_moves_is_drawn_from_one_sheet_of_its_own_size(string style, int[] image, int[] sheet, int[] at)
+    {
+        style = style.Replace("PICTURE", TallPicture(200), StringComparison.Ordinal);
+        using var page = new Page($"<div style='{style}'></div>");
+        for (int i = 0; i < 2; i++)
+        {
+            page.Paint();
+            page.Settle();
+        }
+        DisplayItem layer = page.List.Items.Single(item => item is GradientItem or ImageItem);
+        var scaled = new PushTransformItem(null, Matrix3x2.CreateScale(1.05f));
+
+        RecordingDrawingContext.RecordedImage[] rest = Paint(layer);
+        RecordingDrawingContext.RecordedImage first = Assert.Single(Paint(scaled, layer, PopItem.Instance));
+        RecordingDrawingContext.RecordedImage second = Assert.Single(Paint(scaled, layer, PopItem.Instance));
+        RecordingDrawingContext.RecordedImage third = Assert.Single(Paint(scaled, layer, PopItem.Instance));
+        RecordingDrawingContext.RecordedImage[] after = Paint(layer);
+
+        Assert.Equal((image[0], image[1]), (rest[0].PixelWidth, rest[0].PixelHeight));
+        Assert.Equal((sheet[0], sheet[1]), (first.PixelWidth, first.PixelHeight));
+        Assert.Same(first.Pixels, second.Pixels);
+        Assert.Same(first.Pixels, third.Pixels);
+        Assert.All(after, drawn => Assert.Same(rest[0].Pixels, drawn.Pixels));
+        Near(-1.05f, first.DestY);
+        Near(1.05f * sheet[1], first.DestH);
+        for (int y = 0; y < image[1]; y++)
+            Assert.Equal(Pixel(rest[0], 0, y), Pixel(first, at[0], at[1] + y));
+
+        RecordingDrawingContext.RecordedImage[] Paint(params DisplayItem[] items)
+        {
+            var context = new RecordingDrawingContext();
+            page.Painter.Paint(context, new DisplayList(items, [], 400, 300), page.Web.Images, new WebPaintOptions());
+            return [.. context.Images];
+        }
+
+        static int Pixel(RecordingDrawingContext.RecordedImage of, int x, int y) =>
+            BitConverter.ToInt32(of.Pixels!, (y * of.PixelWidth + x) * 4);
     }
 
     [Theory]
@@ -408,9 +509,219 @@ public sealed class WebViewPicturePainterTests
 
         RecordingDrawingContext context = page.Paint();
 
-        Assert.Equal((100, 1), Assert.Single(context.Images.Select(i => (i.PixelWidth, i.PixelHeight))));
+        // Two texels more at each end keep the strip's own smooth edges off the box's.
+        Assert.Equal((104, 1), Assert.Single(context.Images.Select(i => (i.PixelWidth, i.PixelHeight))));
         Assert.Empty(context.ClipsF);
         Assert.Equal(2, context.PathClips.Count);
+    }
+
+    // Chromium 159 keeps a hard stop hard in a magnified group: red ends at pixel 99 of a circle of 25 px in scale(4). A
+    // gradient without one looks the same from the raster it has at rest.
+    [Theory]
+    [InlineData("radial-gradient(circle at 0 0,#f00 25px,#00f 25px)", "scale(4)", 200)]
+    [InlineData("radial-gradient(circle at 0 0,#f00 25px,#00f 25px)", "scale(3)", 200)]
+    [InlineData("radial-gradient(circle at 0 0,#f00 25px,#00f 25px)", "scale(.5)", 50)]
+    [InlineData("radial-gradient(circle at 0 0,#f00 25px,#00f 25px)", "rotate(30deg)", 50)]
+    [InlineData("repeating-radial-gradient(#f00 0 10px,#00f 10px 20px)", "scale(2)", 100)]
+    [InlineData("conic-gradient(#f00 50%,#00f 50%)", "scale(4)", 200)]
+    [InlineData("radial-gradient(#f00,#00f)", "scale(4)", 50)]
+    [InlineData("conic-gradient(#f00,#00f,#f00)", "scale(4)", 50)]
+    public void A_gradient_with_an_edge_is_rasterized_as_fine_as_its_group_shows_it(string gradient, string transform, int side)
+    {
+        using var page = new Page(
+            $"<div style='width:50px;height:50px;transform-origin:0 0;transform:{transform};background:{gradient}'></div>"
+        );
+
+        RecordingDrawingContext.RecordedImage raster = Assert.Single(page.Paint().Images);
+
+        Assert.Equal((side, side), (raster.PixelWidth, raster.PixelHeight));
+        if (transform == "scale(4)" && gradient.StartsWith("radial-gradient(circle", StringComparison.Ordinal))
+            Assert.Equal(
+                [unchecked((int)0xFFFF0000), unchecked((int)0xFF0000FF)],
+                MemoryMarshal.Cast<byte, int>(raster.Pixels).Slice(99, 2).ToArray()
+            );
+    }
+
+    [Fact]
+    public void A_gradient_keeps_its_raster_while_the_scale_of_its_group_moves()
+    {
+        using var page = new Page(
+            "<div style='width:50px;height:50px;background:radial-gradient(#f00 10px,#00f 10px) no-repeat'></div>"
+        );
+        DisplayItem layer = page.List.Items.OfType<GradientItem>().Single();
+
+        byte[]?[] rasters = [.. new[] { 1.1f, 1.4f, 1.7f, 2f, 2.1f }.Select(Raster)];
+
+        Assert.All(rasters[1..4], raster => Assert.Same(rasters[0], raster));
+        Assert.NotSame(rasters[0], rasters[4]);
+
+        byte[]? Raster(float scale)
+        {
+            var context = new RecordingDrawingContext();
+            var group = new PushTransformItem(null, Matrix3x2.CreateScale(scale));
+            var list = new DisplayList([group, layer, PopItem.Instance], [], 400, 300);
+            page.Painter.Paint(context, list, page.Web.Images, new WebPaintOptions());
+            return Assert.Single(context.Images).Pixels;
+        }
+    }
+
+    [Fact]
+    public void A_gradient_keeps_its_finer_raster_while_the_scale_of_its_group_pulses_around_one()
+    {
+        using var page = new Page(
+            "<div style='width:50px;height:50px;background:radial-gradient(#f00 10px,#00f 10px) no-repeat'></div>"
+        );
+        DisplayItem layer = page.List.Items.OfType<GradientItem>().Single();
+
+        byte[]?[] rasters = [.. new[] { 1.05f, 1f, 1f, 1f, 1f, 1.05f, 1f }.Select(Raster)];
+
+        Assert.All(rasters, raster => Assert.Same(rasters[0], raster));
+        // One more than twice as fine is not kept.
+        byte[]? fine = Raster(4);
+        Assert.NotSame(fine, Raster(1));
+
+        byte[]? Raster(float scale)
+        {
+            var context = new RecordingDrawingContext();
+            var group = new PushTransformItem(null, Matrix3x2.CreateScale(scale));
+            var list = new DisplayList([group, layer, PopItem.Instance], [], 400, 300);
+            page.Painter.Paint(context, list, page.Web.Images, new WebPaintOptions());
+            return Assert.Single(context.Images).Pixels;
+        }
+    }
+
+    // Chromium 159 draws the row in which these sheets meet, 1899.06 px down the page, as it draws the others: no part of the
+    // page shows between them. One sheet for the whole box would have 4.8 million texels.
+    [Fact]
+    public void Sheets_too_large_to_be_one_are_cut_at_one_whole_pixel_where_they_meet()
+    {
+        using var page = LargePattern("scale(.93)", "0 0");
+        Assert.True(page.Web.ScrollBy(0, 1750));
+        page.Settle();
+
+        RecordingDrawingContext context = page.Paint();
+
+        RecordingDrawingContext.RecordedImage[] sheets = [.. context.Images];
+        Assert.Equal([(1208, 2048), (1208, 2048)], sheets.Select(sheet => (sheet.PixelWidth, sheet.PixelHeight)));
+        RecordingDrawingContext.RecordedClip[] clips = [.. context.ClipsF.TakeLast(2)];
+        Assert.All(clips, clip => Assert.True(clip.Aliased));
+        Assert.Equal((149f, 149f), (MathF.Round(clips[0].Y + clips[0].H, 2), MathF.Round(clips[1].Y, 2)));
+        // Three texels of the one beside it lie on each side of a sheet, and its smooth edges with them.
+        Near(149.06f + 2.79f, sheets[0].DestY + sheets[0].DestH);
+        Near(149.06f - 2.79f, sheets[1].DestY);
+        Assert.Equal(0, context.ClipDepth);
+    }
+
+    [Fact]
+    public void Sheets_in_a_turned_group_overlap_by_a_device_pixel()
+    {
+        using var page = LargePattern("rotate(1deg)", "0 2044px");
+        Assert.True(page.Web.ScrollBy(0, 1900));
+        page.Settle();
+
+        RecordingDrawingContext context = page.Paint();
+
+        Assert.Equal(2, context.Images.Count);
+        IReadOnlyList<(float X, float Y)>[] clips = [.. context.ClipPathPoints.TakeLast(2)];
+        Near(clips[1].Min(point => point.Y) + 1, clips[0].Max(point => point.Y));
+    }
+
+    private static Page LargePattern(string transform, string origin)
+    {
+        var page = new Page(
+            $"<div style='width:1200px;height:4000px;transform:{transform};transform-origin:{origin};background:url({RedPixels})'></div>"
+        );
+        for (int i = 0; i < 2; i++)
+        {
+            page.Paint();
+            page.Settle();
+        }
+        return page;
+    }
+
+    // Each column of the box is a picture of its own, too long for a sheet: it reaches two pixels past its hard clip.
+    [Fact]
+    public void Pictures_too_large_for_a_sheet_are_cut_where_they_meet()
+    {
+        using var page = new Page(
+            $"<div style='width:3px;height:20000px;transform:scale(4);transform-origin:0 0;background:url({TallPicture(20_000)})'></div>"
+        );
+        for (int i = 0; i < 2; i++)
+        {
+            page.Paint();
+            page.Settle();
+        }
+
+        RecordingDrawingContext context = page.Paint();
+
+        Assert.Equal([(-2f, 8f), (2f, 8f), (6f, 8f)], context.Images.Select(image => (image.DestX, image.DestW)));
+        Assert.Contains((4f, 4f, true), context.ClipsF.Select(clip => (clip.X, clip.W, clip.Aliased)));
+    }
+
+    // In a group moved by half a pixel Chromium 159 covers the first and the last row of each by half. A smooth clip where the
+    // image itself ends would leave a quarter, so only the sides past which it reaches are clipped: left, top, right, bottom.
+    [Theory]
+    [InlineData("<img src='PICTURE' style='display:block;BOX'>", new[] { -2f, -1.5f, 42, 22.5f })]
+    [InlineData("<img src='PICTURE' style='display:block;object-fit:cover;BOX'>", new[] { -2f, 0.5f, 42, 20.5f })]
+    [InlineData("<div style='background:url(PICTURE) 0 0/100% 100% no-repeat;BOX'></div>", new[] { -2f, -1.5f, 42, 22.5f })]
+    [InlineData("<div style='background:url(PICTURE) 0 0/10px 100% repeat-x;BOX'></div>", new[] { 0f, -1.5f, 40, 22.5f })]
+    [InlineData("<div style='background:radial-gradient(#123,#234);BOX'></div>", new[] { -2f, -1.5f, 42, 22.5f })]
+    [InlineData("<div style='background:linear-gradient(#123,#234);BOX'></div>", new[] { -2f, -1.5f, 42, 22.5f })]
+    [InlineData(
+        "<div style='background:linear-gradient(#123,#234) 0 0/100% 10px no-repeat;BOX'></div>",
+        new[] { -2f, -1.5f, 42, 10.5f }
+    )]
+    public void An_image_that_ends_with_its_box_is_not_clipped_there_in_a_moved_group(string html, float[] sides)
+    {
+        html = html.Replace("PICTURE", RedPixels, StringComparison.Ordinal)
+            .Replace("BOX", "width:40px;height:20px;transform:translateY(.5px)", StringComparison.Ordinal);
+        using var page = new Page(html);
+        for (int i = 0; i < 2; i++)
+        {
+            page.Paint();
+            page.Settle();
+        }
+
+        RecordingDrawingContext.RecordedClip clip = page.Paint().ClipsF[^1];
+
+        Assert.False(clip.Aliased);
+        Assert.Equal(sides, new[] { clip.X, clip.Y, clip.X + clip.W, clip.Y + clip.H }.Select(side => MathF.Round(side, 2)));
+    }
+
+    // The box's clip alone draws the half rows: the strip goes on in its end colours two pixels past the line.
+    [Fact]
+    public void The_strip_of_a_linear_gradient_reaches_past_its_box_in_a_moved_group()
+    {
+        using var page = new Page(
+            "<div style='width:40px;height:20px;transform:translateY(.5px);background:linear-gradient(#123,#234)'></div>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        RecordingDrawingContext.RecordedImage strip = Assert.Single(context.Images);
+        Near(-1.5f, strip.DestY);
+        Near(24, strip.DestH);
+        Assert.Equal((0.5f, 20f), (context.ClipsF[0].Y, context.ClipsF[0].H));
+    }
+
+    // The three images leave .0078 px between them. In Chromium 159 the colours start again within the pixels 36 and 73, and no
+    // pixel of the 110 is lighter than its neighbours.
+    [Fact]
+    public void Images_spaced_by_what_rounding_their_size_left_meet()
+    {
+        using var page = new Page(
+            "<div style='width:100px;height:20px;transform:scale(1.1);transform-origin:0 0;"
+                + "background:linear-gradient(90deg,#f00,#00f) 0 0/33.33% 100% space'></div>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        Assert.Equal(
+            [-2f, 37, 37, 73, 73, 112],
+            context
+                .ClipsF.Where(clip => clip.Aliased)
+                .SelectMany(clip => new[] { MathF.Round(clip.X, 2), MathF.Round(clip.X + clip.W, 2) })
+        );
     }
 
     [Fact]
@@ -489,6 +800,20 @@ public sealed class WebViewPicturePainterTests
         RecordingDrawingContext context = page.Paint(new WebPaintOptions { Zoom = 2 });
 
         Assert.Equal((16384, 1), Assert.Single(context.Images.Select(i => (i.PixelWidth, i.PixelHeight))));
+    }
+
+    // Under the border the images meet, and a strip cut there goes on past both ends of its line.
+    [Fact]
+    public void A_strip_that_is_cut_hard_is_no_longer_than_a_bitmap_either()
+    {
+        using var page = new Page(
+            "<div style='box-sizing:border-box;height:16382px;border:1px solid transparent;transform:scale(1.05);"
+                + "transform-origin:0 0;background:linear-gradient(rgb(255,0,0), rgb(0,0,255)) repeat-y'></div>"
+        );
+
+        RecordingDrawingContext context = page.Paint();
+
+        Assert.Equal([(16384, 1), (16384, 1)], context.Images.Select(i => (i.PixelWidth, i.PixelHeight)));
     }
 
     [Fact]

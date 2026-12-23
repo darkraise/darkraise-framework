@@ -77,10 +77,10 @@ internal sealed partial class DisplayListPainter
         switch (field.Kind)
         {
             case FormFieldKind.CheckBox:
-                PaintCheckBox(context, Square(r), field, accent);
+                PaintCheckBox(context, Square(InWholePixels(r)), field, accent);
                 break;
             case FormFieldKind.Radio:
-                PaintRadio(context, Square(r), field, accent);
+                PaintRadio(context, Square(InWholePixels(r)), field, accent);
                 break;
             case FormFieldKind.Range:
                 PaintRange(context, r, field, accent);
@@ -123,6 +123,13 @@ internal sealed partial class DisplayListPainter
         return field.UsesDarkScheme
             ? onDark >= AccentContrast || onDark >= onLight
             : onLight < AccentContrast && onLight < onDark;
+    }
+
+    // Chromium's theme makes check boxes and radio buttons as many whole CSS pixels large as fit into their device pixels.
+    private static DisplayRect InWholePixels(DisplayRect r)
+    {
+        const float rounding = 1 / 128f;
+        return r with { Width = MathF.Floor(r.Width + rounding), Height = MathF.Floor(r.Height + rounding) };
     }
 
     // The largest square that fits, in the middle.
@@ -240,7 +247,7 @@ internal sealed partial class DisplayListPainter
             _ => _dark ? new Color(233, 143, 109) : new Color(216, 59, 1),
         };
 
-    private static void PaintSwatch(IDrawingContext context, DisplayRect r, string? value)
+    private void PaintSwatch(IDrawingContext context, DisplayRect r, string? value)
     {
         Color color = Color.Black;
         if (
@@ -249,12 +256,15 @@ internal sealed partial class DisplayListPainter
             && int.TryParse(value.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int rgb)
         )
             color = new Color((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
-        // Chromium's swatch: a pixel of border inside 2 px at its sides and 4 px above and below.
-        float x = r.X + 2;
-        float y = r.Y + 4;
-        float width = Math.Max(2, r.Width - 4);
-        float height = Math.Max(2, r.Height - 8);
-        context.FillRectangle(x, y, width, height, SwatchBorder);
-        context.FillRectangle(x + 1, y + 1, width - 2, height - 2, color);
+        // Chromium's swatch: 2 px in at the sides and 4 px above and below, with a border of whole device pixels, a pixel wide.
+        float line = Math.Max(1, MathF.Floor(_scale)) / _scale;
+        DisplayRect swatch = Snap(
+            new DisplayRect(r.X + 2, r.Y + 4, Math.Max(2 * line, r.Width - 4), Math.Max(2 * line, r.Height - 8))
+        );
+        context.FillRectangle(swatch.X, swatch.Y, swatch.Width, swatch.Height, SwatchBorder);
+        float width = swatch.Width - 2 * line;
+        float height = swatch.Height - 2 * line;
+        if (width > 0 && height > 0)
+            context.FillRectangle(swatch.X + line, swatch.Y + line, width, height, color);
     }
 }
