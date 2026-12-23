@@ -6,7 +6,7 @@ Programme plan: `docs/dforge/plans/2026-12-16-portable-media-stack.md` (waves B 
 
 - Pushed at `6f8ab5c43` on 2026-12-23 with every campaign taken; `fuzz_floor.py` is met for all 61 targets and gates 1, 2, 3, 12 and 13 pass on it. Its Windows evidence is dispatch 51300039735 (only a timing test of the test framework failed). Running: push 51326378238 and the nightly 51326399579.
 - The TIFF branch is checked out in the temporary worktree `wt/int` of the scratch folder.
-- Next: rerun the failed legs of both runs once each has ended (`gh run rerun <id> --failed`): `aot-framework` of the push run hit its 15-minute bound while publishing, and the nightly's `corpus` job lost a download to an outage of entropymine.com. Then gate 14, merge into local `master`, tell the data session, whose nightly waits for the avif-encode and pnm-decode fixes; its campaigns (`d72b02914`) came along as a cherry-pick.
+- The push run is green (its `aot-framework` leg needed one rerun). The nightly's `corpus` job lost a download to an outage of entropymine.com: rerun it with `gh run rerun 51326399579 --failed` once the run has ended. Then gate 14, merge into local `master`, tell the data session, whose nightly waits for the avif-encode and pnm-decode fixes; its campaigns (`d72b02914`) came along as a cherry-pick.
 - `master` and tags are pushed by the owner only. `origin/master` holds 8 commits local `master` lacks; the owner reconciles them.
 
 ## Wave B build (branch `feat/imaging-wave-b`, cut from the TIFF branch at `190f56cae`)
@@ -18,6 +18,7 @@ Programme plan: `docs/dforge/plans/2026-12-16-portable-media-stack.md` (waves B 
 - HEIC encode: built and committed (`ee165f96d`, `ec0e99ff7`, `ed67a8c66`); integration run `wf_2276127d-b65` in `wt/heic` (branch `feat/imaging-int-heic`).
 - DNG: built and committed (`aaa7b08ab`, `55fb900f0`, `07ba3fd5e`); integration run `wf_db1101d2-919` in `wt/dng` (branch `feat/imaging-int-dng`).
 - JPEG 2000: built and committed (`f955ab5a7`, `9e3b5ec68`, `a1fa2225c`); its integration runs in `wt/j2k` (branch `feat/imaging-int-jpeg2000`).
+- JPEG XL encode: built and committed (`373c26207`, `896689137`, `8ca96b39b`; 2,120 tests in Release); integration run `wf_e483da6d-64a` in `wt/jxl` (branch `feat/imaging-int-jxl`).
 - `7807076b3` adds the DNG corpus rows in JPEG XL that the first DNG commit left out.
 - `wt/heic`, `wt/dng` and `wt/j2k` hold the TIFF branch and one epic each, cherry-picked. When an integration ends, commit it there as its own commits and cherry-pick only those onto `feat/imaging-wave-b-int`; expect conflicts in the count of AOT checks, the default codec lists, `register.json` and `rows.json`.
 - After the last: whole builds, warnings, NativeAOT check app, focused suites, then "Exit of every wave".
