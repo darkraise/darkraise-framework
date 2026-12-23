@@ -263,6 +263,22 @@ public sealed unsafe class TesseractOcrEngineTests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => Engine().Recognize(Picture, -1, Token));
     }
 
+    [Fact]
+    public void ALanguageFileThatCannotBeRead_IsReportedByName_AndReadOnceItCan()
+    {
+        using var engine = Engine();
+        var file = Path.Combine(_folder, "tessdata", "eng.traineddata");
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var error = Assert.Throws<AutomationException>(() => engine.Recognize(Picture, 1, Token));
+            Assert.StartsWith(file + " cannot be read", error.Message, StringComparison.Ordinal);
+            Assert.IsType<IOException>(error.InnerException);
+        }
+        Assert.Empty(CallsSoFar());
+
+        Assert.Empty(engine.Recognize(Picture, 1, Token));
+    }
+
     [Theory]
     [InlineData("vie")]
     [InlineData("eng+jpn")]

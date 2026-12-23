@@ -113,11 +113,19 @@ internal sealed unsafe class TesseractLibrary
         /// <param name="dataFile">
         /// The language's data. It is read here, because Tesseract opens files by a name in the system's code page.
         /// </param>
-        /// <exception cref="AutomationException">Tesseract cannot use the data.</exception>
+        /// <exception cref="AutomationException">The data cannot be read, or Tesseract cannot use it.</exception>
         public Session(TesseractLibrary library, string language, string dataFile)
         {
             _library = library;
-            var data = File.ReadAllBytes(dataFile);
+            byte[] data;
+            try
+            {
+                data = File.ReadAllBytes(dataFile);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                throw new AutomationException($"{dataFile} cannot be read: {e.Message}", e);
+            }
             _api = library._create();
             int result;
             fixed (byte* bytes = data)
