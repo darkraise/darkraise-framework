@@ -265,6 +265,8 @@ Refreshed 2026-12-23 against the code. Each row names the wave that closes it.
 - The JPEG XL frame bound counts nominal bytes against about 15 times that in float planes, and the frame scan could refuse before decoding: the most serious row here. With it `JxlMaTree.NodeBytes` (32 against about 40) and the worst-seed bound that equals libFuzzer's timeout.
 - One-bit TIFF rows expand one pixel at a time through `SampleOf` in `TiffSampleRows.cs` (about 24 times libtiff): expand eight pixels at a time.
 - JBIG2: a file of 21 KB can cost about 71 s of one core through `DecodeFrames` at the default limits (stated in the epic's D6 and the README). Charging two units per arithmetic pixel would halve it, and halve the pages a call may hold.
+- DNG: `RawPreviews.cs:46` identifies every distinct preview under the full limits, uncounted: 61 JPEG XL previews with 15 MiB of packed XMP each cost about 1.5 s and 2.9 GB of short-lived memory in one `DecodePreview`. Share `MaxMetadataBytes` over the call. A lossless JPEG stream may define Huffman tables at 8.5 KB of heap for 17 bytes (1 GB for a 1 MiB stream, 0.14 s, not held).
+- `ImagePreviewProvider` loses the orientation of a rotated picture when it scales the thumbnail (older than wave B).
 - `ServeBudgetTests.AssertCovers` takes the least of five readings; "retains" in `GraphBlockTests` names; `CLAUDE.md` says every CI job has a Summary step; the bench natives' mirrors may be pruned.
 
 **Later waves**
