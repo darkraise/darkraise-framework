@@ -49,14 +49,16 @@ foreach (PageReportItem item in page.Report.Items)
 
 A reference (`href`, `src`, `url()`) resolves as a browser resolves it from a `file:` page: against the page's folder,
 or the folder of the sheet that holds it, with backslashes as slashes, the query and fragment dropped and escapes
-decoded. `http`, `https`, `ftp`, `ws`, `wss` and scheme-relative `//host` references are never requested (network
+decoded; from the page's drive where it starts with a slash, and from its own where it names one (`file:///C:/x`,
+`file://C:/x`, `/C:/x`). `http`, `https`, `ftp`, `ws`, `wss` and scheme-relative `//host` references are never requested (network
 access is off); any other scheme but `file` and `data`, and `file://host/`, is refused. The page asks its
 `IResourceLoader` only for an absolute local path or a `data:` URI, so a host's loader is never asked for the network.
 
 The default loader reads local files and `data:` URIs, read-only, up to `WebLimits.MaxResourceBytes` (256 MiB). It
 refuses UNC paths, `\\?\`, `\\.\` and `\??\` device paths, DOS device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`,
-`LPT1`-`LPT9`, with any extension, in any folder), paths under `/dev`, `/proc` and `/sys`, folders, files on network drives (Windows), and any path one of
-whose components is a link (junction or symbolic link) resolving to any of these; the path rules apply on every system.
+`LPT1`-`LPT9`, with any extension, in any folder), paths under `/dev`, `/proc` and `/sys`, folders, files on network
+drives (Windows), and any path one of whose components is a link (junction or symbolic link) resolving to any of these;
+a volume mounted in a folder is read. The path rules apply on every system.
 A FIFO or device file elsewhere is not detected (core has no native calls): its read can block a
 background thread indefinitely.
 
@@ -85,8 +87,8 @@ inline `svg` is let go when it leaves the document. An empty `src` fails with an
 SVG files and inline `svg` elements are drawn by `WebPageOptions.SvgRasterizer` (none by default: SVG is laid out,
 drawn empty and reported). Before an SVG reaches it, the DOCTYPE (its entities included), processing instructions,
 comments, `@import` in `style` elements and every `href`, `xlink:href` and `url()` that is neither a `#fragment` nor a
-`data:` URI are removed and reported; a `data:` URI holding SVG is sanitized the same way, at most four documents
-deep. An inline `svg` is written as an SVG document at its content box's size, each element's computed `fill`,
+`data:` URI are removed and reported, as is what lies more than 256 elements deep; a `data:` URI holding SVG is
+sanitized the same way, at most four documents deep. An inline `svg` is written as an SVG document at its content box's size, each element's computed `fill`,
 `stroke`, `stroke-width`, `opacity` and `color`, and the `display` and `visibility` that hide it, written as
 presentation attributes, the geometry properties and transforms its style sets as attributes too (so the page's style
 sheets, `:hover` rules among them, reach the rasterizer; a `use` with `transform-box: fill-box` is reported, its box
@@ -95,9 +97,10 @@ is reported); it is drawn again when its serialization changes. Its shapes are t
 to and focused as other elements are (`SvgDrawing`, in the layout module's README).
 
 `background-image: url()` draws local files and `data:` addresses through the same store and limits: an `ImageItem` whose
-`IsBackground` is set, with the area it paints (`Clip`, `ClipRadii`), its first image (`Destination`) and how it repeats
-from there. An address is relative to the style sheet that writes it. The file is read once a box that shows it is
-painted, so its image comes after the page has loaded; one that cannot be read is reported and shows nothing.
+`IsBackground` is set, with the area it paints (`Clip`, `ClipRadii`), its first image (`Destination`, measured on the device
+pixels its box covers) and how it repeats from there. An address is relative to the style sheet that writes it. The file is
+read once a box that shows it is painted, so its image comes after the page has loaded; one that cannot be read is reported
+and shows nothing.
 A `background-attachment: fixed` layer is placed in the viewport, except inside a transform.
 
 ## Interaction
@@ -116,11 +119,15 @@ The control of a hovered or pressed label is hovered or `:active` with it.
 - **Zoom and viewport.** `SetViewport(width, height, deviceScale)` takes the view in device-independent pixels;
   `Zoom` (0.25 to 5, `WebZoom.Step` walks the browser levels) divides it into the CSS viewport, so media queries
   follow, and `SetZoom(zoom, x, y)` keeps the document under a point. A change re-reads linked sheets whose `media`
-  matches only now. Images are decoded for their drawn size times the zoom and the device scale. `ColorScheme`
-  drives `prefers-color-scheme`.
+  matches only now. The zoom times the device scale is `devicePixelRatio` and the `resolution` of media queries; borders,
+  outlines and text decorations are whole device pixels thick at it, background images and gradients are measured on the device
+  pixels their box covers at it, and images are decoded for their drawn size times it. `ColorScheme`
+  drives `prefers-color-scheme`, and `PrefersReducedMotion` `prefers-reduced-motion`.
 - **Selection.** Drag, double click (a word), triple click (a block), Shift+click and Ctrl+A select over DOM text
-  positions, so a restyle keeps the selection; `user-select: none` is skipped. `SelectedText` is plain text with
-  rendered white space and a line break between blocks. The display list draws a highlight under selected text in
+  positions, so a restyle keeps the selection; a word ends at the end of its text node, and a run of Chinese, Japanese or
+  Korean letters is one; `user-select: none` is skipped. A text field that takes the focus takes the selection. `SelectedText` is plain text with
+  rendered white space and a line break between blocks, its letters as written rather than as `text-transform` shows them. The
+  display list draws a highlight under selected text in
   the `::selection` background or `SelectionColor` (a host sets it again after a theme switch), and the text in the `::selection` colour.
 - **Links.** A `#fragment` link (or `ScrollToFragment`) scrolls its target's top, less `scroll-margin-top`, to the
   top of each scroll container around it and of the viewport, and sets `:target`. The target takes the focus when it can,
@@ -136,10 +143,10 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   `FormFieldItem.RangeThumb` is where the page takes a range's thumb to be, for the painter to draw it there;
   `SetFieldValue`, `SetFieldSelection`, `SetSelectedIndex` and `DispatchTextInput` edit as the user does, firing
   `input` at each edit and `change` with it, but for a text field only when it loses focus or Enter commits it. The display list paints each
-  field's value, placeholder (`::placeholder`) or chosen option. What the user enters is cut at `maxlength`, and a number
+  field's value, placeholder (of `::placeholder` the colour alone) or chosen option. What the user enters is cut at `maxlength`, and a number
   field takes the characters of numbers only and steps on the up and down arrows; a script's value is held to neither. A
-  text area has one scroll offset, which the wheel, the caret, `scrollTop` and the field editor move. Radio buttons are one
-  group by name and form owner (`RadioGroups`), and one that comes checked, by a script or in the markup, unchecks the others.
+  text area has one scroll offset, which the wheel, the caret, `scrollTop` and the field editor move; it keeps its size, and
+  `resize` shows no grip. Radio buttons are one group by name and form owner (`RadioGroups`), and one that comes checked, by a script or in the markup, unchecks the others.
 - **Scrolling.** The wheel scrolls the innermost scroll container under the pointer that can move, then the page. The
   arrows, Space, Page Up, Page Down, Home and End do the same from the focused element, or else from what was pressed
   last. A page whose own `overflow` is `hidden` is scrolled by scripts and by the focus alone. When nothing moves,
@@ -159,13 +166,16 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   and the focus until it closes and gives the focus back. Escape fires `cancel` and closes the dialog on top; a page can
   refuse that once until the user acts on it again.
 - **Field editor.** With `WebPageOptions.FieldEditor`, the page asks the host to lay an editor over the focused text
-  field once it is painted and on top (`OpenEditor` with its content box, font, colours and `text-align`), and to remove it when the
-  field loses focus, scrolls away or is covered; it opens again on the next click or focus. `OpenEditor` comes again for
+  field once it is painted and on top (`OpenEditor` with its content box, that of a single line without its `text-indent`,
+  and with its font, colours, `text-align`, `letter-spacing` and `text-transform`), and to remove it when the field loses
+  focus, scrolls away or is covered; it opens again on the next click, focus or key that edits. `OpenEditor` comes again for
   the same field when a layout moved it or a script changed its value, selection or scroll offset (`ScrollY`); the editor
   tells the page how far it scrolled a text area's text itself (`SetFieldScroll`). It gives each key to
-  `DispatchKey` before it acts on it: the page keeps Tab, Escape and a single line's Enter, and leaves the rest to it. It
-  reports an edit with its caret (`SetFieldValue`). `OpenOptions` asks the host to show a select's options, on a click,
-  Enter, Space or Alt with an arrow that no script refused.
+  `DispatchKey` before it acts on it: the page keeps Tab, Escape and a single line's Enter, and leaves the rest to it. So
+  with a press, through `DispatchPointer`: the editor places its caret and selects only when `PressedField` is its field
+  afterwards, which is null for a press a script cancelled. It reports an edit with its caret (`SetFieldValue`).
+  `OpenOptions` asks the host to show a select's options, on a click, Enter, Space or Alt with an arrow that no script
+  refused.
 
 ## Scripts
 
@@ -202,7 +212,8 @@ link has the file it names read for those events alone, and shows a style sheet 
 Reading geometry lays the page out when it changed. `style` holds the declarations of the `style` attribute as
 longhands, by index and under their CSS and camel case names; it writes them as Chrome does, values normalized and
 shorthands put together again where their longhands allow. A property or value outside the subset is reported. Logical
-properties are written as the physical ones they set. `getComputedStyle` gives shorthands too, and the used value of
+properties are written as the physical ones they set, and a colour as `rgb()` or `rgba()` also where Chrome keeps `lab()`,
+`oklch()` or `color-mix()`. `getComputedStyle` gives shorthands too, and the used value of
 `width`, `height`, `margin`, `padding`, a positioned box's insets, a grid's tracks, `transform` (a matrix) and
 `transform-origin` where the element has a box; an automatic `min-width` or `min-height` is `0px` but on a flex or grid
 item. An element of an inline `svg` keeps
@@ -242,7 +253,7 @@ Left out, so undefined for a script, which can only test for them (a call or `ne
 - of elements: `attributes`, `getAttributeNode`, `getClientRects`, `getElementsByTagNameNS`, `attachShadow`, `animate`,
   `getAnimations`, `requestFullscreen`, `showPopover`, `contentEditable`, `draggable`, `role` and the `aria` properties
   (their attributes can be set), `setRangeText`, `checkValidity`, `reportValidity`, `setCustomValidity`, `validity`,
-  `valueAsDate`, `files`, `list`, `indeterminate`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and
+  `valueAsDate`, `files`, `list`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and
   `decode` of an image, `sheet` of a `style`;
 - the interfaces of SVG elements (`SVGElement`, `createSVGPoint`), which are `HTMLElement`s here, and those of the
   elements without members of their own (`HTMLDivElement`).

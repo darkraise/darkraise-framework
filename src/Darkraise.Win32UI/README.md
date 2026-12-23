@@ -164,12 +164,33 @@ drawn form controls, zoom, and the page's classic scripts with the DOM of `src/D
   Their timers run by themselves: the view takes frame ticks only for what is due within 50 ms, and sleeps otherwise.
 - The page hears every key before the view acts on it, a letter, a lone modifier and a release included, and a script can
   refuse one, Ctrl+C and the zoom keys too. It does not hear a key held with Alt (but for Alt+Down), a key an input method
-  takes, a shortcut the window's `PreviewKeyDown` claims, or Ctrl+A in the live editor.
+  takes, or a shortcut the window's `PreviewKeyDown` claims.
 - The focused text field gets a live text box over it, for the caret, the selection and input methods; with
   `UsesLiveEditor = false`, as for a capture, the page draws the field and takes what is typed itself.
 - `AutoReload` loads the page again 200 ms after its file, or a local style sheet, script or image it read, changes, with
   the scroll position kept. `LoadFailed` says why a page could not be read; the view then shows no page.
+- `prefers-color-scheme` follows the theme at once, and `prefers-reduced-motion` the system's "Show animations" setting
+  (`MotionSettings`) as it is when a page loads.
 - `Source`, `LoadHtml` and the other members belong to the UI thread.
+
+What looks or acts differently from Chrome on Windows:
+
+- A scroll that moves the field with the caret closes its live text box, and the next key that edits brings both back. No
+  caret shows in between, and an input method's first key does not bring them back.
+- While a wrapped text area is edited its lines can break elsewhere, because Windows' own text box measures them.
+- Undo in a text field takes back one step, and none once its live text box has closed; there is no redo.
+- A right click in the focused text field opens the live text box's own menu, and the page hears nothing of it: no
+  `mousedown`, `mouseup` or `contextmenu`. A double click there selects up to the next white space, where Chrome stops at
+  punctuation too.
+- The live text box does not show `text-shadow`, `word-spacing`, `text-transform: capitalize`, a negative `text-indent`,
+  `letter-spacing` in text with right-to-left letters, or a capital that is two letters (`ß`) or the page's language's own (a
+  Turkish `i`). That of a text area shows no `letter-spacing`, `text-transform` or `text-indent` at all.
+- In a one-line field the Up and Down keys move the caret by a character, not to the start or the end.
+- A character the first font lacks comes from the system's fallback fonts, not from the page's next one, and leaves a line of
+  `line-height: normal` as high as the first font makes it. A Chinese character has one national form whatever `lang` says.
+- `system-ui` is always Segoe UI, where Chrome takes the font of the system's menus.
+- An underline runs through the tails of g, j, p, q and y, where Chrome leaves a gap around each.
+- Text over 1,024 px is not drawn, and a double click selects a word without the space after it.
 
 `samples/Darkraise.WebViewer` is a viewer around it (`darkraise-webview PAGE.html`).
 
