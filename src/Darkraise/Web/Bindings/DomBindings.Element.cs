@@ -223,7 +223,7 @@ internal sealed partial class DomBindings
             (_, self, _) =>
             {
                 HtmlElement element = ElementThis(self);
-                return int.TryParse(element.GetAttributeValue(attribute)?.Trim(), out int number) ? number : fallback(element);
+                return WebPage.WholeNumber(element.GetAttributeValue(attribute)) ?? fallback(element);
             },
             (realm, self, arguments) =>
             {
@@ -855,7 +855,7 @@ internal sealed partial class DomBindings
             return (box.ScrollX, box.ScrollY);
         // Its text may be shorter than when it was scrolled.
         ChargeText(layout, box);
-        return (0, Math.Min(box.ScrollY, Math.Max(0, layout.ScrollSizeOf(box).Height - box.ClientHeight)));
+        return (0, Math.Min(box.ScrollY, layout.ScrollLimit(layout.ScrollSizeOf(box).Height, box.ClientHeight)));
     }
 
     private void ScrollOffset(

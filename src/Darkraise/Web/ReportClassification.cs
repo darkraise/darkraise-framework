@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Css.Cascade;
 using Darkraise.Layout;
 using Darkraise.Text.Html.Parsing;
@@ -108,7 +109,10 @@ internal static class ReportClassification
             ),
             LayoutIssueKind.GradientStops => (
                 PageIssueKind.Limit,
-                $"A gradient has more than {LayoutLimits.MaxGradientStops:N0} colour stops: the rest are left out."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"A gradient has more than {LayoutLimits.MaxGradientStops:N0} colour stops: the rest are left out."
+                )
             ),
             LayoutIssueKind.ContentSize => (
                 PageIssueKind.Limit,

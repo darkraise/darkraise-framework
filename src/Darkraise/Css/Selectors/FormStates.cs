@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Text.Html.Core;
 
 namespace Darkraise.Css.Selectors;
@@ -68,6 +69,17 @@ internal static class FormStates
         return element.LocalName == "input" ? element.HasAttribute("checked") : IsSelectedByMarkup(element, context.Meter);
     }
 
+    internal static bool IsIndeterminate(HtmlElement element, SelectorContext context) =>
+        element.LocalName switch
+        {
+            "progress" => !element.HasAttribute(ProgressValue),
+            "input" => context.IsIndeterminate?.Invoke(element) == true,
+            _ => false,
+        };
+
+    // The attribute whose lack makes a progress bar :indeterminate.
+    internal const string ProgressValue = "value";
+
     // The selectedness setting algorithm on the markup alone: in a select showing one option, the last option marked
     // selected is, or else the first option that is not disabled.
     private static bool IsSelectedByMarkup(HtmlElement option, ISelectorMeter? meter)
@@ -94,7 +106,10 @@ internal static class FormStates
     }
 
     private static int DisplaySize(HtmlElement select) =>
-        int.TryParse(select.GetAttributeValue("size"), out int size) && size > 0 ? size : 1;
+        int.TryParse(select.GetAttributeValue("size"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int size)
+        && size > 0
+            ? size
+            : 1;
 
     private static IEnumerable<HtmlElement> Options(HtmlElement select, ISelectorMeter? meter)
     {

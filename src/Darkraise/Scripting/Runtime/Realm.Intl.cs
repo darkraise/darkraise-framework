@@ -532,7 +532,7 @@ internal sealed class NumberFormatOptions
             if (IntegerDigits(mantissa, exponent - powerOfTen, negative) > step)
                 powerOfTen += step;
             (string text, bool zero) = Rounded(mantissa, exponent - powerOfTen, negative);
-            return ($"{text}E{powerOfTen}", zero);
+            return (string.Create(CultureInfo.InvariantCulture, $"{text}E{powerOfTen}"), zero);
         }
         string suffix = "";
         if (Notation == "compact" && !mantissa.IsZero)

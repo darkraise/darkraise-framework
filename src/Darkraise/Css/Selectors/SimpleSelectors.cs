@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Darkraise.Text.Html.Core;
 
@@ -258,6 +259,7 @@ internal enum PseudoClass
     FocusVisible,
     FocusWithin,
     Checked,
+    Indeterminate,
     Modal,
     Disabled,
     Enabled,
@@ -290,6 +292,7 @@ internal sealed class PseudoClassSelector(PseudoClass kind, string name) : Simpl
             PseudoClass.FocusVisible => context.FocusVisible && element == context.Focused,
             PseudoClass.FocusWithin => IsInclusiveAncestor(element, context.Focused),
             PseudoClass.Checked => FormStates.IsChecked(element, context),
+            PseudoClass.Indeterminate => FormStates.IsIndeterminate(element, context),
             PseudoClass.Modal => context.IsModal?.Invoke(element) == true,
             PseudoClass.Disabled => FormStates.IsDisabled(element, context),
             PseudoClass.Enabled => FormStates.CanBeDisabled(element) && !FormStates.IsDisabled(element, context),
@@ -396,7 +399,7 @@ internal sealed class NthSelector(NthKind kind, int a, int b, ComplexSelector[]?
             }
         );
         if (a == 0)
-            builder.Append(b);
+            builder.Append(CultureInfo.InvariantCulture, $"{b}");
         else
         {
             builder.Append(
@@ -404,12 +407,12 @@ internal sealed class NthSelector(NthKind kind, int a, int b, ComplexSelector[]?
                 {
                     1 => "",
                     -1 => "-",
-                    _ => a.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    _ => a.ToString(CultureInfo.InvariantCulture),
                 }
             );
             builder.Append('n');
             if (b != 0)
-                builder.Append(b > 0 ? "+" : "").Append(b);
+                builder.Append(b > 0 ? "+" : "").Append(CultureInfo.InvariantCulture, $"{b}");
         }
         if (of is not null)
         {

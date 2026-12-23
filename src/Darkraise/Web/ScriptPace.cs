@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Darkraise.Web;
 
 // How much of the time the page's scripts take (D10), measured over the last ten seconds: past half of it their timers are
@@ -41,7 +43,10 @@ internal sealed class ScriptPace
     public string? Excess(TimeSpan now)
     {
         if (Used(now) is var used && used >= StoppedFrom)
-            return $"The scripts ran for {used.TotalSeconds:0.0} of the last {Window.TotalSeconds:0} seconds: they were stopped.";
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"The scripts ran for {used.TotalSeconds:0.0} of the last {Window.TotalSeconds:0} seconds: they were stopped."
+            );
         return _timeouts.Count >= MaxTimeouts
             ? $"The scripts ran past their time {_timeouts.Count} times in {Window.TotalSeconds:0} seconds: they were stopped."
             : null;

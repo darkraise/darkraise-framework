@@ -165,7 +165,8 @@ internal sealed class CssColorMix(
             AlphaMultiplier
         );
 
-    public override string ToString() => $"color-mix(in {Space}, {First}, {Second} {SecondWeight * 100}%)";
+    public override string ToString() =>
+        string.Create(CultureInfo.InvariantCulture, $"color-mix(in {Space}, {First}, {Second} {SecondWeight * 100}%)");
 }
 
 /// <summary>A <c>light-dark()</c>: the first colour under a light scheme, the second under a dark one.</summary>

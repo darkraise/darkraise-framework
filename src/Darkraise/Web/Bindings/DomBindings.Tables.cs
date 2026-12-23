@@ -221,7 +221,12 @@ internal sealed partial class DomBindings
     private void CheckRow(int index, int most, string method, int? count = null)
     {
         if (index < -1)
-            throw Error("IndexSizeError", method, "HTMLTableElement", $"The index provided ({index}) is less than -1.");
+            throw Error(
+                "IndexSizeError",
+                method,
+                "HTMLTableElement",
+                string.Create(CultureInfo.InvariantCulture, $"The index provided ({index}) is less than -1.")
+            );
         if (index >= 0 && index > most)
             throw Error(
                 "IndexSizeError",
@@ -388,7 +393,10 @@ internal sealed partial class DomBindings
                 method,
                 type,
                 // Chrome's message for a section has no parenthesis after the index.
-                (isSection ? $"The provided index ({index}" : $"The value provided ({index})") + $" is outside the range {range}."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{(isSection ? "The provided index" : "The value provided")} ({index}{(isSection ? "" : ")")} is outside the range {range}."
+                )
             );
     }
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using Darkraise.Css;
 using Darkraise.Css.Selectors;
@@ -1039,8 +1040,11 @@ public sealed partial class WebPage
         && element.ParentElement is { LocalName: "details" } details
         && details.Children.FirstOrDefault(c => c.LocalName == "summary") == element;
 
-    private static int? TabIndex(HtmlElement element) =>
-        int.TryParse(element.GetAttributeValue("tabindex")?.Trim(), out int index) ? index : null;
+    private static int? TabIndex(HtmlElement element) => WholeNumber(element.GetAttributeValue("tabindex"));
+
+    // An attribute's number. Its minus is the hyphen under every system language.
+    internal static int? WholeNumber(string? text) =>
+        int.TryParse(text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int number) ? number : null;
 
     // The sequential focus order (HTML §6.6.3): positive tabindex values first, ascending, then the rest in document
     // order; a radio group is one stop, its checked radio or else its first.

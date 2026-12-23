@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Xml;
 using Darkraise.Css;
@@ -44,7 +45,12 @@ internal static class SvgSanitizer
     private static byte[] Run(ReadOnlySpan<byte> document, int depth, Pass pass)
     {
         if (document.Length > SvgDocument.MaxBytes)
-            throw new Refused($"The SVG is {document.Length:N0} bytes; at most {SvgDocument.MaxBytes:N0} are read.");
+            throw new Refused(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The SVG is {document.Length:N0} bytes; at most {SvgDocument.MaxBytes:N0} are read."
+                )
+            );
         var settings = new XmlReaderSettings
         {
             DtdProcessing = DtdProcessing.Ignore,
