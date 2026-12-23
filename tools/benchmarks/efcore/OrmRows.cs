@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Benchmarks;
 using Darkraise.Benchmarks.Data;
 using Microsoft.EntityFrameworkCore;
@@ -26,26 +27,27 @@ internal static class OrmRows
         if (operation == "orm.coldstart")
             return await ColdStartAsync(row).ConfigureAwait(false);
 
-        DbContextOptions<BenchContext> options = Providers.Options(row.Connection);
+        DbContextOptions<BenchContext> options = Providers.Options<BenchContext>(row.Connection);
         var state = new PassState();
         BenchContext Context() => new(options, provider);
         Func<Task> pass;
         int units;
-        bool insert = false;
+        string[] prepare = [];
         switch (operation)
         {
             case "orm.bykey":
                 units = row.Option("lookups");
                 pass = () => ByKeyAsync(Context, state, units);
                 break;
-            case "orm.list" or "orm.list-tracked" or "orm.projection":
+            case "orm.list" or "orm.list-tracked" or "orm.projection" or "orm.projection-wide":
                 units = row.Option("queries");
                 int rows = row.Option("rows");
                 pass = operation switch
                 {
                     "orm.list" => () => ListAsync(Context, state, units, rows, tracked: false),
                     "orm.list-tracked" => () => ListAsync(Context, state, units, rows, tracked: true),
-                    _ => () => ProjectionAsync(Context, state, units, rows),
+                    "orm.projection" => () => ProjectionAsync(Context, state, units, rows),
+                    _ => () => WideProjectionAsync(Context, state, units, rows),
                 };
                 break;
             case "orm.page":
@@ -53,24 +55,44 @@ internal static class OrmRows
                 int pageSize = row.Option("pageSize");
                 pass = () => PageAsync(Context, state, units, pageSize);
                 break;
-            case "orm.insert":
+            case "orm.insert" or "orm.update":
                 units = row.Option("batches");
                 int batch = row.Option("batch");
-                insert = true;
-                pass = () => InsertAsync(Context, state, units, batch);
+                if (operation == "orm.insert")
+                {
+                    prepare = [DriverRows.EmptyInsertTable(provider)];
+                    pass = () => InsertAsync(Context, state, units, batch);
+                }
+                else
+                {
+                    prepare = [DriverRows.EmptyInsertTable(provider), CopyCustomers(units * batch)];
+                    pass = () => UpdateAsync(Context, state, units, batch);
+                }
+
+                break;
+            case "orm.blob":
+                units = row.Option("queries");
+                int blobs = row.Option("rows");
+                DbContextOptions<BenchBlobContext> blobOptions = Providers.Options<BenchBlobContext>(row.Connection);
+                pass = () => BlobAsync(() => new(blobOptions, provider), state, units, blobs);
                 break;
             default:
                 throw new ArgumentException("unknown operation " + operation, nameof(operation));
         }
 
-        Func<Task> setup = insert
+        bool writes = prepare.Length > 0;
+        Func<Task> setup = writes
             ? async () =>
             {
                 if (state.Ran)
                     await ReadBackAsync(Context, state, row.Expected).ConfigureAwait(false);
                 var context = Context();
                 await using (context.ConfigureAwait(false))
-                    await context.Database.ExecuteSqlRawAsync(DriverRows.EmptyInsertTable(provider)).ConfigureAwait(false);
+                {
+                    foreach (string statement in prepare)
+                        await context.Database.ExecuteSqlRawAsync(statement).ConfigureAwait(false);
+                }
+
                 state.Checksum = default;
                 state.Ran = false;
             }
@@ -84,18 +106,36 @@ internal static class OrmRows
             };
 
         TimedPasses timed = await BenchProtocol
-            .TimeAsync(row.Warmup, row.Passes, setup, pass, TimeSpan.FromMilliseconds(Program.WarmupFloorMs))
+            .TimeAsync(row.Warmup, row.Passes, setup, pass, row.WarmupFloor)
             .ConfigureAwait(false);
-        if (insert)
+        if (writes)
             await ReadBackAsync(Context, state, row.Expected).ConfigureAwait(false);
         else
             state.Verify(row.Expected);
-        return new RowOutcome(timed.PassesMs, state.Checksum.ToHex(), (double)timed.AllocatedBytes / (row.Passes * units));
+        return new RowOutcome(
+            timed.PassesMs,
+            state.Checksum.ToHex(),
+            (double)timed.AllocatedBytes / (row.Passes * units),
+            timed.WarmupMs,
+            timed.WarmupCpuMs
+        );
     }
+
+    private static string CopyCustomers(int count) =>
+        "INSERT INTO "
+        + BenchContext.InsertTable
+        + " ("
+        + BenchContext.Columns
+        + ") SELECT "
+        + BenchContext.Columns
+        + " FROM "
+        + BenchContext.CustomerTable
+        + " WHERE id <= "
+        + count.ToString(CultureInfo.InvariantCulture);
 
     private static async Task<RowOutcome> ColdStartAsync(RowContext row)
     {
-        DbContextOptions<BenchContext> options = Providers.Options(row.Connection);
+        DbContextOptions<BenchContext> options = Providers.Options<BenchContext>(row.Connection);
         long key = BenchDataset.Key(0);
         var context = new BenchContext(options, row.Connection.Provider);
         BenchCustomer? customer;
@@ -106,7 +146,7 @@ internal static class OrmRows
         var state = new PassState();
         state.Checksum.AddCustomer(customer ?? throw new InvalidOperationException("row " + key + " is missing"));
         state.Verify(row.Expected);
-        return new RowOutcome([], state.Checksum.ToHex(), null);
+        return new RowOutcome([], state.Checksum.ToHex(), null, [], []);
     }
 
     private static async Task ByKeyAsync(Func<BenchContext> create, PassState state, int lookups)
@@ -175,6 +215,59 @@ internal static class OrmRows
         state.Ran = true;
     }
 
+    private static async Task WideProjectionAsync(Func<BenchContext> create, PassState state, int queries, int rows)
+    {
+        for (int q = 0; q < queries; q++)
+        {
+            long start = BenchDataset.Start(q);
+            BenchContext context = create();
+            await using (context.ConfigureAwait(false))
+            {
+                var list = await context
+                    .Customers.AsNoTracking()
+                    .Where(c => c.Id >= start)
+                    .OrderBy(c => c.Id)
+                    .Take(rows)
+                    .Select(c => new
+                    {
+                        c.Id,
+                        c.Name,
+                        c.IsActive,
+                        c.Visits,
+                        c.Balance,
+                        c.Score,
+                        c.Created,
+                        c.ExternalId,
+                    })
+                    .ToListAsync()
+                    .ConfigureAwait(false);
+                foreach (var c in list)
+                    state.Checksum.AddWide(c.Id, c.Name, c.IsActive, c.Visits, c.Balance, c.Score, c.Created, c.ExternalId);
+            }
+        }
+
+        state.Ran = true;
+    }
+
+    private static async Task BlobAsync(Func<BenchBlobContext> create, PassState state, int queries, int rows)
+    {
+        for (int q = 0; q < queries; q++)
+        {
+            BenchBlobContext context = create();
+            await using (context.ConfigureAwait(false))
+            {
+                List<BenchBlob> list = await context.Blobs.OrderBy(b => b.Id).Take(rows).ToListAsync().ConfigureAwait(false);
+                foreach (BenchBlob blob in list)
+                    state.Checksum.AddBlob(blob);
+                int saved = await context.SaveChangesAsync().ConfigureAwait(false);
+                if (saved != 0)
+                    throw new InvalidOperationException(saved + " unchanged arrays were saved");
+            }
+        }
+
+        state.Ran = true;
+    }
+
     private static async Task PageAsync(Func<BenchContext> create, PassState state, int pages, int pageSize)
     {
         for (int p = 0; p < pages; p++)
@@ -212,6 +305,29 @@ internal static class OrmRows
                 for (int k = 0; k < batch; k++)
                     rows.Add(BenchDataset.InsertRow(b, k));
                 context.Inserts.AddRange(rows);
+                await context.SaveChangesAsync().ConfigureAwait(false);
+            }
+        }
+
+        state.Ran = true;
+    }
+
+    private static async Task UpdateAsync(Func<BenchContext> create, PassState state, int batches, int batch)
+    {
+        for (int b = 0; b < batches; b++)
+        {
+            long start = 1L + b * batch;
+            BenchContext context = create();
+            await using (context.ConfigureAwait(false))
+            {
+                List<BenchCustomer> rows = await context
+                    .Inserts.Where(c => c.Id >= start)
+                    .OrderBy(c => c.Id)
+                    .Take(batch)
+                    .ToListAsync()
+                    .ConfigureAwait(false);
+                foreach (BenchCustomer customer in rows)
+                    customer.Visits++;
                 await context.SaveChangesAsync().ConfigureAwait(false);
             }
         }

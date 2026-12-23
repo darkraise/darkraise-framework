@@ -89,6 +89,22 @@ public struct RowChecksum
         Mix(bytes);
     }
 
+    // Mixed eight bytes at a time: byte by byte, hashing the arrays of orm.blob would take as long as loading them.
+    public void Add(byte[]? value)
+    {
+        if (!Present(value is not null))
+            return;
+        Span<byte> length = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(length, value!.Length);
+        Mix(length);
+        ReadOnlySpan<byte> rest = value;
+        ulong hash = Hash;
+        for (; rest.Length >= sizeof(ulong); rest = rest[sizeof(ulong)..])
+            hash = unchecked((hash ^ BinaryPrimitives.ReadUInt64LittleEndian(rest)) * Prime);
+        Hash = hash;
+        Mix(rest);
+    }
+
     public void AddCustomer(BenchCustomer row)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -113,6 +129,34 @@ public struct RowChecksum
         Add(row.Balance);
     }
 
+    public void AddWide(
+        long id,
+        string name,
+        bool isActive,
+        int visits,
+        decimal balance,
+        double score,
+        DateTime created,
+        Guid externalId
+    )
+    {
+        Add(id);
+        Add(name);
+        Add(isActive);
+        Add(visits);
+        Add(balance);
+        Add(score);
+        Add(created);
+        Add(externalId);
+    }
+
+    public void AddBlob(BenchBlob row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        Add(row.Id);
+        Add(row.Content);
+    }
+
     public readonly string ToHex() => Hash.ToString("x16", CultureInfo.InvariantCulture);
 
     public static string Expected(string operation, string optionsJson)
@@ -131,8 +175,7 @@ public struct RowChecksum
                 for (int i = 0; i < Option(root, "lookups"); i++)
                     checksum.AddCustomer(BenchDataset.Row((int)BenchDataset.Key(i) - 1));
                 break;
-            case "orm.list" or "orm.list-tracked" or "driver.list" or "orm.projection":
-                bool summary = operation == "orm.projection";
+            case "orm.list" or "orm.list-tracked" or "driver.list" or "orm.projection" or "orm.projection-wide":
                 int rows = Option(root, "rows");
                 for (int q = 0; q < Option(root, "queries"); q++)
                 {
@@ -140,8 +183,19 @@ public struct RowChecksum
                     for (long id = BenchDataset.Start(q); id <= last; id++)
                     {
                         BenchCustomer row = BenchDataset.Row((int)id - 1);
-                        if (summary)
+                        if (operation == "orm.projection")
                             checksum.AddSummary(new CustomerSummary(row.Id, row.Name, row.Balance));
+                        else if (operation == "orm.projection-wide")
+                            checksum.AddWide(
+                                row.Id,
+                                row.Name,
+                                row.IsActive,
+                                row.Visits,
+                                row.Balance,
+                                row.Score,
+                                row.Created,
+                                row.ExternalId
+                            );
                         else
                             checksum.AddCustomer(row);
                     }
@@ -157,6 +211,19 @@ public struct RowChecksum
                 {
                     for (int k = 0; k < batch; k++)
                         checksum.AddCustomer(BenchDataset.InsertRow(b, k));
+                }
+
+                break;
+            case "orm.update":
+                for (int i = 0; i < Option(root, "batches") * Option(root, "batch"); i++)
+                    checksum.AddCustomer(BenchDataset.UpdatedRow(i));
+                break;
+            case "orm.blob":
+                BenchBlob[] blobs = [.. Enumerable.Range(0, Option(root, "rows")).Select(BenchDataset.Blob)];
+                for (int q = 0; q < Option(root, "queries"); q++)
+                {
+                    foreach (BenchBlob blob in blobs)
+                        checksum.AddBlob(blob);
                 }
 
                 break;

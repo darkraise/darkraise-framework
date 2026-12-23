@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Runs the benchmark rows of tests/Darkraise.Benchmarks/rows.json: managed against native, on one pinned CPU."""
 import argparse
+import contextlib
 import datetime
 import hashlib
 import json
@@ -21,6 +22,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEFAULT_TABLE = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
 DEFAULT_ASSETS = os.path.join(ROOT, "tests", "assets", "verification")
+DEFAULT_RULINGS = os.path.join(ROOT, "tools", "gates", "data-speed-rulings.txt")
 HARNESS_TOOLS = ["clang", "pkg:zlib=zlib1g-dev", "python3", "git-lfs", "taskset=util-linux"]
 COMPARE_MODES = ("exact", "self")
 KEPT_STDERR = 20
@@ -38,6 +40,21 @@ NON_PENDING = ("managedMs", "ratio", "spread")
 # The harness's own pinned process plus one more.
 LOAD_LIMIT = 2.0
 COLD_START = "orm.coldstart"
+# How long the JIT reference warms up before its timed passes; a kept run with a lower floor proves nothing.
+FLOOR_MS = 3000
+STEP = 5
+# The two-sided 95 % quantile of Student's t for the rounds after which a row is judged.
+STUDENT_T = {5: 2.776, 10: 2.262, 15: 2.145}
+# A reference still falling by more than this in its timed passes has not settled.
+SETTLED_SHARE = 0.85
+SETTLED_WINDOW = 7
+# Above this share of its bar a row needs two CPU models: a ratio moves by about 13 % from one model to the next.
+NEAR_BAR = 0.8
+MAX_DISPATCHES = 4
+RETRACE_SECONDS = 300
+MODES = ("measure", "settle", "compare")
+VERDICT_KEYS = ("centre", "low", "high", "rounds", "verdict")
+DATA_ROW_KEYS = ("floorMs", "settled", "roundMedians", *VERDICT_KEYS)
 SQLITE_PATH = f"/dev/shm/darkraise-bench-{os.getpid()}.db"
 
 
@@ -57,31 +74,79 @@ def parse(argv):
         parser.add_argument("report")
         parser.add_argument("results")
         return parser.parse_args(argv)
+    if argv[:1] == ["met"]:
+        parser = Parser(prog="run.py met")
+        parser.add_argument("command")
+        parser.add_argument("results")
+        parser.add_argument("--provider", choices=PROVIDERS)
+        parser.add_argument("--table", default=DEFAULT_TABLE)
+        parser.add_argument("--rulings")
+        return with_rulings(parser.parse_args(argv))
     parser = Parser(prog="run.py")
+    parser.add_argument("--mode", default="")
     parser.add_argument("--managed")
+    parser.add_argument("--old")
     parser.add_argument("--out")
     parser.add_argument("--summary")
     parser.add_argument("--rows")
-    parser.add_argument("--rounds", type=int, default=5)
+    parser.add_argument("--rounds", type=int, default=STEP)
+    parser.add_argument("--max-rounds", type=int, default=max(STUDENT_T))
+    parser.add_argument("--floor", type=int, default=FLOOR_MS)
+    parser.add_argument("--minutes", type=float)
+    parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--passes", type=int, default=5)
     parser.add_argument("--warmup", type=int, default=1)
     parser.add_argument("--timeout", type=float, default=300)
     parser.add_argument("--table", default=DEFAULT_TABLE)
+    parser.add_argument("--rulings")
     parser.add_argument("--assets-root", default=DEFAULT_ASSETS)
     parser.add_argument("--tools", action="store_true")
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--servers")
-    args = parser.parse_args(argv)
+    args = with_rulings(parser.parse_args(argv))
     args.command = ("tools" if args.tools else "list" if args.list else "plan" if args.plan
                     else "preflight" if args.preflight else "run")
+    # The workflow passes an empty mode for a measurement.
+    args.mode = args.mode or "measure"
+    if args.command in ("run", "plan"):
+        check_mode(args)
     if args.command == "run":
-        if not args.managed or not args.out:
-            raise BadArguments("--managed and --out are required")
-        if args.rounds < 1 or args.passes < 1 or args.warmup < 0:
-            raise BadArguments("--rounds and --passes must be at least 1, --warmup at least 0")
+        check_run_arguments(args)
     return args
+
+
+def with_rulings(args):
+    """The repository's rulings are for its own table; another table has none unless --rulings names them."""
+    if args.rulings is None and os.path.realpath(args.table) == os.path.realpath(DEFAULT_TABLE):
+        args.rulings = DEFAULT_RULINGS
+    return args
+
+
+def check_mode(args):
+    """What the bench job's plan refuses too, before it publishes a binary and starts the servers."""
+    if args.mode not in MODES:
+        raise BadArguments(f"unknown mode {args.mode}")
+    if args.mode == "compare" and not args.old:
+        raise BadArguments("--mode compare needs --old")
+    if args.floor < 0 or args.seconds < 1 or (args.minutes is not None and not args.minutes >= 0):
+        raise BadArguments("--floor and --minutes must be at least 0, --seconds at least 1")
+
+
+def check_run_arguments(args):
+    if args.mode == "settle":
+        if not args.out:
+            raise BadArguments("--out is required")
+    elif not args.managed or not args.out:
+        raise BadArguments("--managed and --out are required")
+    if args.rounds < 1 or args.passes < 1 or args.warmup < 0:
+        raise BadArguments("--rounds and --passes must be at least 1, --warmup at least 0")
+    steps = ", ".join(str(n) for n in STUDENT_T)
+    if args.max_rounds not in STUDENT_T:
+        raise BadArguments(f"--max-rounds must be one of {steps}")
+    if args.mode == "compare" and args.rounds not in STUDENT_T:
+        raise BadArguments(f"--mode compare takes --rounds {steps}")
 
 
 def is_tool_spec(spec):
@@ -171,6 +236,198 @@ def is_server_row(spec):
     return spec.get("provider") not in (None, "sqlite")
 
 
+def is_judged(spec):
+    """A row that bounds and a verdict can be worked out for: a provider's, measured on both sides."""
+    return "provider" in spec and not is_pending(spec)
+
+
+def provider_of(row_id):
+    """The provider a row id names, or None; a report's rows carry no provider key."""
+    parts = row_id.split(".")
+    return parts[1] if len(parts) > 2 and parts[0] == "data" and parts[1] in PROVIDERS else None
+
+
+def is_cold(row_id):
+    return row_id.endswith(f".{COLD_START}")
+
+
+def read_rulings(path, table):
+    """{row id: bar} of the owner's rulings, each a bar that replaces the one in the table; none without a path."""
+    rulings = {}
+    if path is None:
+        return rulings
+    data_rows = {row["id"] for row in table["rows"] if "provider" in row}
+    with open(path, encoding="utf-8") as f:
+        for number, text in enumerate(f, 1):
+            line = text.rstrip("\n")
+            if not line.strip() or line.startswith("#"):
+                continue
+            fields = line.split("\t")
+            where = f"{os.path.basename(path)} line {number}"
+            if len(fields) != 4 or not all(field.strip() for field in fields):
+                raise ValueError(f"{where}: expected <row>, <bar>, <YYYY-MM-DD> and <words>, separated by tabs")
+            row_id, bar, date, _ = fields
+            if row_id not in data_rows:
+                raise ValueError(f"{where}: {row_id} is not a data row of the table")
+            if row_id in rulings:
+                raise ValueError(f"{where}: a second ruling for {row_id}")
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", date):
+                raise ValueError(f"{where}: {date} is not YYYY-MM-DD")
+            try:
+                datetime.date.fromisoformat(date)
+                rulings[row_id] = float(bar)
+            except ValueError as e:
+                raise ValueError(f"{where}: {e}") from None
+            if not is_positive(rulings[row_id]):
+                raise ValueError(f"{where}: the bar must be a number above zero")
+    return rulings
+
+
+def bounds(ratios):
+    """(centre, low, high) of the rounds' ratios, each round one process of each side; None for a number of rounds
+    without a t. They are worked out on logarithms, so that a ratio and its inverse are judged alike."""
+    t = STUDENT_T.get(len(ratios))
+    if t is None:
+        return None
+    logs = [math.log(ratio) for ratio in ratios]
+    mean = statistics.fmean(logs)
+    half = t * statistics.stdev(logs) / math.sqrt(len(logs))
+    return math.exp(mean), math.exp(mean - half), math.exp(mean + half)
+
+
+def verdict(round_ratios, bar):
+    """The bounds and what they say about the bar; the verdict is None while five more rounds could decide."""
+    out = {"centre": None, "low": None, "high": None, "rounds": len(round_ratios), "verdict": None}
+    found = bounds(round_ratios)
+    if found is None:
+        return out
+    out["centre"], out["low"], out["high"] = found
+    if out["high"] <= bar:
+        out["verdict"] = "within"
+    elif out["low"] > bar:
+        out["verdict"] = "over"
+    elif len(round_ratios) == max(STUDENT_T):
+        out["verdict"] = "undecided"
+    return out
+
+
+def has_settled(results):
+    """Whether the reference had stopped getting faster by its last timed pass; None without its warm-up passes."""
+    shares = []
+    for result in results:
+        warmup = result.get("warmupMs")
+        if not warmup:
+            return None
+        shares.append(result["passesMs"][-1] / statistics.median(warmup[-SETTLED_WINDOW:]))
+    return statistics.median(shares) >= SETTLED_SHARE if shares else None
+
+
+def settling(warmup_ms, cpu_ms, trace_ms):
+    """When the median of seven passes first comes within 15 % of the last ones, in seconds and CPU seconds."""
+    tail_passes = warmup_ms[-max(10, len(warmup_ms) // 5):]
+    first, final = statistics.median(warmup_ms[:STEP]), statistics.median(tail_passes)
+    index = next(
+        (i for i in range(len(warmup_ms)) if statistics.median(warmup_ms[i:i + SETTLED_WINDOW]) <= 1.15 * final),
+        len(warmup_ms) - 1,
+    )
+    share = sum(warmup_ms[: index + 1]) / sum(warmup_ms)
+    return {
+        # The floor's clock runs through a pass's untimed set-up too, so the passes are laid over the whole trace.
+        "seconds": share * max(trace_ms, sum(warmup_ms)) / 1000,
+        "cpuSeconds": cpu_ms[index] / 1000,
+        "settled": share <= 2 / 3,
+        "firstMs": first,
+        "finalMs": final,
+    }
+
+
+def kept_ratios(kept, asked):
+    """The round ratios of a ledger line's row when that run counts, or None: a failed row, a run asked for another
+    number of rounds than the verdict starts from, a reference that had not settled, or one whose floor was lower than
+    today's proves nothing."""
+    medians = kept.get("roundMedians")
+    if not isinstance(medians, dict) or asked != STEP:
+        return None
+    warm = kept.get("settled") is True and is_number(kept.get("floorMs")) and kept["floorMs"] >= FLOOR_MS
+    if not warm and not is_cold(kept["id"]):
+        return None
+    ratios = [m / n for m, n in zip(medians["managed"], medians["native"])]
+    return ratios if len(ratios) in STUDENT_T else None
+
+
+def judge_row(runs, bar, ruled):
+    """(status, why) of one row from its kept runs at one commit, a list of (CPU model, round ratios) in the order they
+    were measured, without ratios for a run that does not count. The first run that decides counts for its model; an
+    undecided one says nothing."""
+    if not runs:
+        return "missing", "no kept line"
+    decided = {}
+    counted = []
+    for cpu, ratios in runs:
+        if ratios is None:
+            continue
+        result = verdict(ratios, bar)
+        counted.append((cpu, result))
+        if result["verdict"] in ("within", "over"):
+            decided.setdefault(cpu, result)
+    over = [f"over on {cpu}, {interval(result)}" for cpu, result in decided.items() if result["verdict"] == "over"]
+    if over:
+        return "missed", "; ".join(over)
+    spent = len(runs) >= MAX_DISPATCHES
+    if not decided:
+        why = "undecided" if counted else "no run counts: unsettled, failed, no verdict, or a floor too low"
+        return ("missed" if spent else "open"), f"{why}, {len(runs)} of {MAX_DISPATCHES} dispatches"
+    shown = "; ".join(f"within on {cpu}, {interval(result)}" for cpu, result in decided.items())
+    near = not ruled and counted[0][1]["high"] > NEAR_BAR * bar
+    if not near or len(decided) > 1:
+        return "met", shown
+    if not spent:
+        return "open", f"{shown}, above {NEAR_BAR:g} of the bar: needs a second CPU model"
+    if len({cpu for cpu, _ in counted}) == 1:
+        return "met", f"{shown}, the only CPU model in {len(runs)} dispatches"
+    return "missed", f"{shown}, not on a second CPU model in {len(runs)} dispatches"
+
+
+def interval(result):
+    return f"{result['centre']:.2f} ({result['low']:.2f} to {result['high']:.2f})"
+
+
+def judge_ledger(lines, table, rulings, provider=None):
+    """[(row id, commit or None, status, why)] for the table's provider rows: each provider is judged at the newest
+    commit it has kept lines of, on all of them together. The ledger is not in the order the runs were made."""
+    ordered = sorted(lines, key=lambda line: str(line.get("startedUtc")))
+    judged = []
+    for name in PROVIDERS if provider is None else (provider,):
+        own = [line for line in ordered if any(provider_of(row["id"]) == name for row in line["rows"])]
+        newest = own[-1]["commit"] if own else None
+        own = [line for line in own if line["commit"] == newest]
+        for spec in table["rows"]:
+            if spec.get("provider") != name:
+                continue
+            row_id = spec["id"]
+            runs = [(line["cpu"], kept_ratios(row, line["protocol"]["rounds"]))
+                    for line in own for row in line["rows"] if row["id"] == row_id]
+            status, why = judge_row(runs, rulings.get(row_id, spec["bar"]), row_id in rulings)
+            judged.append((row_id, newest, status, why))
+    return judged
+
+
+def met(args):
+    """Prints every data row's standing in the ledger; 0 only when each is met."""
+    try:
+        table = load_table(args.table)
+        rulings = read_rulings(args.rulings, table)
+        with open(args.results, encoding="utf-8") as f:
+            lines = [parse_json(text) for text in f if text.strip()]
+        judged = judge_ledger(lines, table, rulings, args.provider)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, ArithmeticError) as e:
+        print(f"met: cannot read the ledger, the table or the rulings: {e!r}", file=sys.stderr)
+        return 2
+    for row_id, newest, status, why in judged:
+        print(f"{status}: {row_id} at {newest[:9] if newest else 'no commit'}: {why}")
+    return 0 if judged and all(status == "met" for _, _, status, _ in judged) else 1
+
+
 def read_servers(path):
     with open(path, encoding="utf-8") as f:
         servers = parse_json(f.read())
@@ -233,6 +490,15 @@ def plan_lines(table, selected):
     servers = table.get("servers", {})
     services = sorted({servers[row["provider"]] for row in rows if row.get("provider") in servers})
     return [f"corpora: {' '.join(corpora)}", f"services: {' '.join(services)}"]
+
+
+def check_time(specs, args):
+    """Refuses a measurement whose first rounds cannot end within --minutes, which stops only the rounds after them."""
+    steady = sum("provider" in spec and spec["operation"] != COLD_START for spec in specs)
+    warmup = steady * args.rounds * args.floor / 60_000
+    if args.mode == "measure" and args.minutes is not None and steady and warmup >= args.minutes:
+        raise BadArguments(f"{args.rounds} rounds of {steady} data rows warm their reference up for {warmup:.0f} minutes, and "
+                           f"--minutes is {args.minutes:g}: select the rows of one provider at a time, such as data.postgres.*")
 
 
 def tools_line(table):
@@ -424,7 +690,8 @@ def loadavg():
 
 
 def load_warning(load):
-    """Prints a warning when the one-minute load after the rows is above LOAD_LIMIT; never fails the run."""
+    """Prints a warning when the one-minute load after the rows is above LOAD_LIMIT; never fails the run. Not for data
+    rows, whose database server is itself part of the load."""
     try:
         one_minute = float(load.split()[0])
     except (AttributeError, IndexError, ValueError):
@@ -488,10 +755,18 @@ def is_positive(value):
 def side_command(row, side, natives, args):
     spec = row["spec"]
     options = json.dumps(spec["options"], separators=(",", ":"))
-    common = ["--warmup", str(args.warmup), "--passes", str(args.passes), "--options", options, *row["inputs"]]
+    warmup = ["--warmup", str(args.warmup)]
+    common = ["--passes", str(args.passes), "--options", options, *row["inputs"]]
     if side == "managed":
-        return [args.managed, "run", spec["id"], *common]
-    return [natives[spec["native"]], spec["operation"], *common]
+        return [args.managed, "run", spec["id"], *warmup, *common]
+    if "provider" in spec:
+        warmup += ["--floor", str(warmup_floor(spec, args))]
+    return [natives[spec["native"]], spec["operation"], *warmup, *common]
+
+
+def warmup_floor(spec, args):
+    """The reference's least warm-up in ms; a cold start is meant to be cold."""
+    return 0 if spec["operation"] == COLD_START else args.floor
 
 
 def run_side(row, side, natives, cpu, args):
@@ -499,17 +774,25 @@ def run_side(row, side, natives, cpu, args):
     if row["spec"]["operation"] == COLD_START:
         return cold_start(row, side, natives, cpu, args)
     command = ["taskset", "-c", str(cpu), *side_command(row, side, natives, args)]
+    timeout = args.timeout
+    if side == "native" and "provider" in row["spec"]:
+        timeout += args.floor / 1000
     try:
-        proc = subprocess.run(command, capture_output=True, text=True, timeout=args.timeout)
+        proc = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired as e:
         # TimeoutExpired can carry bytes even under text=True.
-        return None, tail(as_text(e.stderr)), f"{side} process timed out after {args.timeout:g} s"
+        return None, tail(as_text(e.stderr)), f"{side} process timed out after {timeout:g} s"
     except OSError as e:
         return None, [], f"{side} process could not start: {e}"
     lines = tail(proc.stderr)
     if proc.returncode != 0:
         return None, lines, f"{side} process exited {proc.returncode}"
-    return check_result(row, side, proc.stdout, lines, args.passes)
+    result, lines, message = check_result(row, side, proc.stdout, lines, args.passes)
+    if message is None and side == "native" and "provider" in row["spec"]:
+        floor = result.get("floorMs")
+        if is_number(floor) and floor < args.floor:
+            return None, lines, f"native warmed up for a floor of {floor:g} ms, not {args.floor}"
+    return result, lines, message
 
 
 def check_result(row, side, stdout, lines, expected_passes):
@@ -540,6 +823,10 @@ def result_problem(row, side, result, passes):
                 return f"{side} returned an allocBytesPerOp for a cold start, which has none"
         elif not is_number(alloc) or (alloc != 0 and not is_positive(alloc)):
             return f"{side} returned an invalid allocBytesPerOp: expected a number of bytes"
+    if side == "native" and "provider" in spec:
+        warmup = result.get("warmupMs")
+        if warmup is not None and not (isinstance(warmup, list) and all(is_positive(v) for v in warmup)):
+            return f"{side} returned an invalid warmupMs: expected positive values"
     if is_encode(spec):
         # One size per input the operation encodes, which may be a subset (the JPEG rows encode the sequential files);
         # sizes_problem requires both sides to report the same number.
@@ -549,7 +836,7 @@ def result_problem(row, side, result, passes):
             return f"{side} returned an invalid bytesOut: expected 1 to {count} positive sizes"
     if not isinstance(result.get("checksum"), str):
         return f"{side} returned no checksum"
-    if side == "managed" and result.get("aot") is not True:
+    if side == "managed" and result.get("aot") is not True and not row.get("jitAllowed"):
         return "not a NativeAOT build"
     if result.get("side") != side:
         return f"{side} result names side {result.get('side')!r}"
@@ -665,39 +952,80 @@ def sizes_problem(results, side):
 
 
 def measure(row, natives, cpu, args, toolchain):
-    """Runs the row's rounds, odd rounds managed first; stops at the row's first failure."""
+    """Runs the row's first --rounds rounds; stops at the row's first failure."""
+    for number in range(1, args.rounds + 1):
+        if not run_round(row, number, natives, cpu, args, toolchain):
+            return
+
+
+def run_round(row, number, natives, cpu, args, toolchain):
+    """One process of each side, managed first in odd rounds; False when the row failed."""
     results = row["results"]
     key = row["spec"]["native"]
     pending = is_pending(row["spec"])
-    for number in range(1, args.rounds + 1):
-        for side in ("managed", "native") if number % 2 == 1 else ("native", "managed"):
-            if pending and side == "managed":
-                continue
-            result, lines, message = run_side(row, side, natives, cpu, args)
-            if number == 1:
-                row["stderr"][side] = lines
-            if message is not None:
-                fail_row(row, side, message, lines)
-                return
-            results[side].append(result)
-            if side == "managed" and toolchain["runtime"] is None:
-                toolchain["runtime"] = result.get("runtime")
-                toolchain["aot"] = result.get("aot")
-                toolchain["simd"] = result.get("simd")
-            if side == "native" and key not in toolchain["natives"]:
-                if is_data_row(row["spec"]):
-                    toolchain["natives"][key] = {"runtime": result.get("runtime"), "versions": result.get("versions")}
-                else:
-                    toolchain["natives"][key] = {"library": result.get("library"), "zlib": result.get("zlib")}
-            problem = checksum_problem(row, side, result["checksum"])
+    for side in ("managed", "native") if number % 2 == 1 else ("native", "managed"):
+        if pending and side == "managed":
+            continue
+        result, lines, message = run_side(row, side, natives, cpu, args)
+        if number == 1:
+            row["stderr"][side] = lines
+        if message is not None:
+            fail_row(row, side, message, lines)
+            return False
+        results[side].append(result)
+        if side == "managed" and toolchain["runtime"] is None:
+            toolchain["runtime"] = result.get("runtime")
+            toolchain["aot"] = result.get("aot")
+            toolchain["simd"] = result.get("simd")
+        if side == "native" and key not in toolchain["natives"]:
+            if is_data_row(row["spec"]):
+                toolchain["natives"][key] = {"runtime": result.get("runtime"), "versions": result.get("versions")}
+            else:
+                toolchain["natives"][key] = {"library": result.get("library"), "zlib": result.get("zlib")}
+        problem = checksum_problem(row, side, result["checksum"])
+        if problem is not None:
+            fail_row(row, "checksum", problem)
+            return False
+        if is_encode(row["spec"]):
+            problem = sizes_problem(results, side)
             if problem is not None:
-                fail_row(row, "checksum", problem)
-                return
-            if is_encode(row["spec"]):
-                problem = sizes_problem(results, side)
-                if problem is not None:
-                    fail_row(row, "bytesOut", problem)
-                    return
+                fail_row(row, "bytesOut", problem)
+                return False
+    return True
+
+
+def add_rounds(rows, natives, cpu, args, toolchain, deadline, save):
+    """Five more rounds at a time for the data rows whose bounds do not decide yet, up to --max-rounds; no round
+    starts after the deadline. Leaves a reason in each row that stays undecided."""
+    def undecided():
+        return [row for row in rows if row["error"] is None and "reason" not in row and is_judged(row["spec"])
+                and verdict(round_ratios(row), row["spec"]["bar"])["verdict"] in (None, "undecided")]
+
+    if args.rounds != STEP:
+        return
+    for done in range(STEP, args.max_rounds, STEP):
+        for row in undecided():
+            for number in range(done + 1, done + STEP + 1):
+                if deadline is not None and time.monotonic() >= deadline:
+                    # Bounds exist for whole steps only.
+                    for side in row["results"].values():
+                        del side[done:]
+                    row["reason"] = f"no round starts after {args.minutes:g} minutes"
+                    break
+                if not run_round(row, number, natives, cpu, args, toolchain):
+                    break
+            save()
+    for row in undecided():
+        row["reason"] = f"{args.max_rounds} rounds"
+
+
+def round_medians(results):
+    return {side: [float(statistics.median(r["passesMs"])) for r in results[side]] for side in ("managed", "native")}
+
+
+def round_ratios(row):
+    medians = round_medians(row["results"])
+    return [m / n for m, n in zip(medians["managed"], medians["native"])]
 
 
 def check_encodes(table, rows):
@@ -763,7 +1091,28 @@ def report_row(row):
     if is_data_row(spec):
         out["pending"] = is_pending(spec)
         out["allocBytesPerOp"] = {side: median_alloc(results[side]) for side in ("managed", "native")}
+    if "provider" in spec:
+        out.update(data_fields(row))
     return out
+
+
+def data_fields(row):
+    """The report's further keys of a provider's row: how warm its reference was, its rounds and the verdict."""
+    spec, results = row["spec"], row["results"]
+    cold = spec["operation"] == COLD_START
+    floors = [r.get("floorMs") for r in results["native"]]
+    judged = verdict(round_ratios(row) if row["judged"] and row["error"] is None else [], spec["bar"])
+    judged["rounds"] = len(results["native"])
+    reason = row.get("reason")
+    if reason is not None:
+        judged["verdict"] = "undecided"
+    return {
+        "floorMs": min(floors) if not cold and floors and all(is_number(v) for v in floors) else None,
+        "settled": None if cold else has_settled(results["native"]),
+        "roundMedians": round_medians(results),
+        **judged,
+        "reason": reason,
+    }
 
 
 def median_alloc(results):
@@ -801,11 +1150,20 @@ def summary_lines(report):
         if report["host"]:
             lines += ["", host_line(report)]
         return lines
-    lines = [
-        "| Row | Managed ms | Native ms | Ratio | Spread | Size ratio | Bar | Gated |",
-        "|---|---|---|---|---|---|---|---|",
-    ]
+    judged = [row for row in report["rows"] if "verdict" in row]
+    lines = []
+    if judged:
+        lines += data_summary_lines(judged)
+    if judged and len(judged) < len(report["rows"]):
+        lines.append("")
+    if len(judged) < len(report["rows"]) or not judged:
+        lines += [
+            "| Row | Managed ms | Native ms | Ratio | Spread | Size ratio | Bar | Gated |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
     for row in report["rows"]:
+        if "verdict" in row:
+            continue
         gated = "yes" if row["gated"] else "no"
         if row["error"] is not None:
             lines.append(f"| {row['id']} | error: {row['error'].splitlines()[0]} | | | | | {row['bar']:.1f} | {gated} |")
@@ -823,6 +1181,34 @@ def summary_lines(report):
             f"| {row['bar']:.1f} | {gated} |"
         )
     lines += ["", host_line(report)]
+    return lines
+
+
+def data_summary_lines(rows):
+    lines = [
+        "| Row | Managed ms | Native ms | Ratio | Centre and bounds | Rounds | Bar | Verdict | Gated |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for row in rows:
+        ending = f"| {row['bar']:.2f} | {{}} | {'yes' if row['gated'] else 'no'} |"
+        if row["error"] is not None:
+            lines.append(f"| {row['id']} | - | - | - | - | {row['rounds']} "
+                         + ending.format(f"error: {row['error'].splitlines()[0]}"))
+            continue
+        said = "pending" if row["pending"] else row["verdict"] or "no verdict"
+        if row["reason"] is not None:
+            said += f": {row['reason']}"
+        if row["settled"] is False:
+            said += ", the reference had not settled"
+        elif row["settled"] is None and not is_cold(row["id"]):
+            said += ", the reference named no warm-up passes"
+        if row["floorMs"] is not None and row["floorMs"] < FLOOR_MS:
+            said += f", not counted: a floor of {row['floorMs']} ms, under {FLOOR_MS}"
+        managed = "-" if row["managedMs"] is None else f"{row['managedMs']:.2f}"
+        ratio = "-" if row["ratio"] is None else f"{row['ratio']:.2f}"
+        shown = "-" if row["centre"] is None else interval(row)
+        lines.append(f"| {row['id']} | {managed} | {row['nativeMs']:.2f} | {ratio} | {shown} | {row['rounds']} "
+                     + ending.format(said))
     return lines
 
 
@@ -854,6 +1240,7 @@ def ledger(report_path, results_path):
         with open(report_path, encoding="utf-8") as f:
             report = parse_json(f.read())
         errors = list(report["errors"])
+        has_data = "complete" in report or any(provider_of(row["id"]) is not None for row in report["rows"])
         row_checks = [
             (row["id"], row["error"], [] if row.get("pending") else [k for k in NON_PENDING if row[k] is None])
             for row in report["rows"]
@@ -867,8 +1254,13 @@ def ledger(report_path, results_path):
         return f"cannot read the report: missing or malformed {e}"
     if errors:
         return "the report has errors"
+    if has_data and report.get("complete") is not True:
+        return "the report is not complete: the run was cut off, or it is older than the mark"
     for row_id, error, nulls in row_checks:
         if error is not None:
+            # The other data rows' verdicts count for their CPU model, so the run is kept with the failed row in it.
+            if provider_of(row_id) is not None:
+                continue
             return f"row {row_id} has an error"
         if nulls:
             return f"row {row_id} is not pending but has a null {nulls[0]}"
@@ -907,9 +1299,11 @@ def ledger(report_path, results_path):
 
 def ledger_row(row):
     out = {key: row[key] for key in ("id", "managedMs", "nativeMs", "ratio", "spread", "sizeRatio", "nativeSettings")}
-    for key in ("pending", "allocBytesPerOp"):
+    for key in ("pending", "allocBytesPerOp", *DATA_ROW_KEYS):
         if key in row:
             out[key] = row[key]
+    if row["error"] is not None:
+        out.update(error=row["error"].splitlines()[0], roundMedians=None)
     return out
 
 
@@ -919,10 +1313,8 @@ def write_report(path, report):
         f.write("\n")
 
 
-def run(args):
-    system = platform.system()
-    cpuinfo = cpuinfo_path()
-    report = {
+def new_report(args, system, cpuinfo):
+    return {
         "schemaVersion": 1,
         "commit": commit(),
         "runId": os.environ.get("GITHUB_RUN_ID") or "local",
@@ -935,71 +1327,148 @@ def run(args):
         "errors": [],
         "rows": [],
     }
+
+
+def prepare(args, report, system, cpuinfo):
+    """(table, the selected rows' specs, servers by id), or None with the reasons in the report's errors; a ruled
+    row's spec carries its ruling as its bar."""
+    errors = report["errors"]
     if system != "Linux":
-        report["errors"].append(f"host system {system} is not Linux: the harness pins a CPU with taskset and reads /proc")
-        return finish(args, report)
+        errors.append(f"host system {system} is not Linux: the harness pins a CPU with taskset and reads /proc")
+        return None
     try:
         table = load_table(args.table)
     except (OSError, ValueError) as e:
-        report["errors"].append(f"cannot read the table: {e}")
-        return finish(args, report)
+        errors.append(f"cannot read the table: {e}")
+        return None
     table_ids = [row["id"] for row in table["rows"]]
-    try:
-        selected = select_rows(table_ids, args.rows)
-    except BadArguments as e:
-        print(e, file=sys.stderr)
-        return 2
-
+    selected = select_rows(table_ids, args.rows)
     missing = missing_v3_flags(cpuinfo)
     if missing:
-        report["errors"].append(f"host lacks x86-64-v3 CPU flags: {', '.join(missing)}")
-        return finish(args, report)
-
+        errors.append(f"host lacks x86-64-v3 CPU flags: {', '.join(missing)}")
+        return None
+    if args.mode == "measure":
+        listing = check_listing(args, table, table_ids)
+        if isinstance(listing, str):
+            errors.append(listing)
+            return None
+        errors += listing
     try:
-        proc = subprocess.run([args.managed, "list"], capture_output=True, text=True, timeout=args.timeout)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        report["errors"].append(f"darkraise-bench list failed: {e}")
-        return finish(args, report)
-    if proc.returncode != 0:
-        report["errors"].append(f"darkraise-bench list failed: exit {proc.returncode}")
-        return finish(args, report)
-    listed = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    for spec in table["rows"]:
-        if is_pending(spec):
-            if spec["id"] in listed:
-                report["errors"].append(f"row {spec['id']} is pending but darkraise-bench lists it")
-        elif spec["id"] not in listed:
-            report["errors"].append(f"row {spec['id']} is in the table but darkraise-bench does not list it")
-    for row_id in listed:
-        if row_id not in table_ids:
-            report["errors"].append(f"row {row_id} is listed by darkraise-bench but not in the table")
-    specs = [spec for spec in table["rows"] if spec["id"] in selected]
+        rulings = read_rulings(args.rulings, table)
+    except (OSError, ValueError) as e:
+        errors.append(f"cannot read the rulings: {e}")
+        return None
+    specs = [dict(spec, bar=rulings.get(spec["id"], spec["bar"])) for spec in table["rows"] if spec["id"] in selected]
+    if args.mode == "settle":
+        specs = [spec for spec in specs if "provider" in spec and spec["operation"] != COLD_START]
+    elif args.mode == "compare":
+        specs = [spec for spec in specs if is_judged(spec)]
+    if not specs and args.mode != "measure":
+        raise BadArguments(f"--mode {args.mode} has no data row to run among the selected ones")
     servers = {}
     server_rows = [spec["id"] for spec in specs if is_server_row(spec)]
     if server_rows and not args.servers:
-        report["errors"] += [f"no --servers for server row {row_id}" for row_id in server_rows]
+        errors += [f"no --servers for server row {row_id}" for row_id in server_rows]
     elif server_rows:
         try:
             servers = read_servers(args.servers)
         except (OSError, ValueError) as e:
-            report["errors"].append(f"cannot read the servers file: {e}")
+            errors.append(f"cannot read the servers file: {e}")
         else:
             for spec in specs:
                 service = table["servers"].get(spec.get("provider"))
                 if is_server_row(spec) and service not in servers:
-                    report["errors"].append(f"the servers file has no server {service} for row {spec['id']}")
-    if report["errors"]:
+                    errors.append(f"the servers file has no server {service} for row {spec['id']}")
+    return None if errors else (table, specs, servers)
+
+
+def check_listing(args, table, table_ids):
+    """The rows on which the table and darkraise-bench's own list disagree, or the message of a failed list."""
+    try:
+        proc = subprocess.run([args.managed, "list"], capture_output=True, text=True, timeout=args.timeout)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"darkraise-bench list failed: {e}"
+    if proc.returncode != 0:
+        return f"darkraise-bench list failed: exit {proc.returncode}"
+    problems = []
+    listed = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    for spec in table["rows"]:
+        if is_pending(spec):
+            if spec["id"] in listed:
+                problems.append(f"row {spec['id']} is pending but darkraise-bench lists it")
+        elif spec["id"] not in listed:
+            problems.append(f"row {spec['id']} is in the table but darkraise-bench does not list it")
+    for row_id in listed:
+        if row_id not in table_ids:
+            problems.append(f"row {row_id} is listed by darkraise-bench but not in the table")
+    return problems
+
+
+def new_row(spec, args):
+    return {
+        "id": spec["id"],
+        "error": None,
+        "spec": spec,
+        "judged": is_judged(spec) and args.rounds == STEP,
+        "results": {"managed": [], "native": []},
+        "stderr": {"managed": [], "native": []},
+    }
+
+
+@contextlib.contextmanager
+def natives_and_databases(table, rows, servers, args, report):
+    """Builds the native tools; yields them with a function that seeds a row's database once per provider, names it as
+    the row's input and says whether the row can run. The SQLite file goes at the end."""
+    seeded = {}
+    try:
+        with tempfile.TemporaryDirectory() as build_dir:
+            natives = build_natives(table, rows, build_dir)
+            if any(is_data_row(row["spec"]) for row in rows):
+                report["host"]["servers"] = []
+
+            def ready(row):
+                provider = row["spec"].get("provider")
+                if row["error"] is None and provider is not None:
+                    if provider not in seeded:
+                        seeded[provider] = seed_provider(table, provider, servers, natives[row["spec"]["native"]],
+                                                         build_dir, args, report)
+                    connection, failure = seeded[provider]
+                    if failure is not None:
+                        fail_row(row, "seed", f"seed failed for {provider}", failure)
+                    else:
+                        row["inputs"] = [connection]
+                return row["error"] is None
+
+            yield natives, ready
+    finally:
+        if os.path.exists(SQLITE_PATH):
+            os.remove(SQLITE_PATH)
+
+
+def run(args):
+    deadline = None if args.minutes is None else time.monotonic() + args.minutes * 60
+    system = platform.system()
+    cpuinfo = cpuinfo_path()
+    report = new_report(args, system, cpuinfo)
+    try:
+        prepared = prepare(args, report, system, cpuinfo)
+    except BadArguments as e:
+        print(e, file=sys.stderr)
+        return 2
+    if args.mode == "settle":
+        return settle(args, report, prepared)
+    if args.mode == "compare":
+        return compare(args, report, prepared)
+    if prepared is None:
         return finish(args, report)
+    table, specs, servers = prepared
+    has_data = any("provider" in spec for spec in specs)
+    if has_data:
+        report["complete"] = False
 
     rows = []
     for spec in specs:
-        row = {
-            "id": spec["id"],
-            "error": None,
-            "spec": spec,
-            "results": {"managed": [], "native": []},
-            "stderr": {"managed": [], "native": []},
-        }
+        row = new_row(spec, args)
         rows.append(row)
         if spec["compare"] not in COMPARE_MODES:
             fail_row(row, "table", f"compare mode {spec['compare']} is not implemented")
@@ -1012,36 +1481,126 @@ def run(args):
             continue
         row["inputs"] = inputs
 
-    try:
-        with tempfile.TemporaryDirectory() as build_dir:
-            natives = build_natives(table, rows, build_dir)
-            cpu = report["host"]["pinnedCpu"]
-            if any(is_data_row(spec) for spec in specs):
-                report["host"]["servers"] = []
-            toolchain = report["toolchain"]
-            seeded = {}
-            for number, row in enumerate(rows):
-                provider = row["spec"].get("provider")
-                if row["error"] is None and provider is not None:
-                    if provider not in seeded:
-                        seeded[provider] = seed_provider(table, provider, servers, natives[row["spec"]["native"]],
-                                                         build_dir, args, report)
-                    connection, failure = seeded[provider]
-                    if failure is not None:
-                        fail_row(row, "seed", f"seed failed for {provider}", failure)
-                    else:
-                        row["inputs"] = [connection]
-                if row["error"] is None:
-                    measure(row, natives, cpu, args, toolchain)
-                write_report(args.out, dict(report, rows=[report_row(done) for done in rows[: number + 1]]))
-    finally:
-        if os.path.exists(SQLITE_PATH):
-            os.remove(SQLITE_PATH)
+    def save(count=len(rows)):
+        write_report(args.out, dict(report, rows=[report_row(done) for done in rows[:count]]))
+
+    cpu, toolchain = report["host"]["pinnedCpu"], report["toolchain"]
+    with natives_and_databases(table, rows, servers, args, report) as (natives, ready):
+        for number, row in enumerate(rows, 1):
+            if ready(row):
+                measure(row, natives, cpu, args, toolchain)
+            save(number)
+        add_rounds(rows, natives, cpu, args, toolchain, deadline, save)
     check_encodes(table, rows)
     report["host"]["loadavgAfter"] = loadavg()
-    load_warning(report["host"]["loadavgAfter"])
+    if has_data:
+        report["complete"] = True
+    else:
+        load_warning(report["host"]["loadavgAfter"])
     report["rows"] = [report_row(row) for row in rows]
     return finish(args, report)
+
+
+def settle(args, report, prepared):
+    """Traces each selected operation's reference alone, to find how long a floor it needs."""
+    report["mode"] = "settle"
+    traces = report["rows"]
+    if prepared is not None:
+        table, specs, servers = prepared
+        rows = [new_row(spec, args) for spec in specs]
+        with natives_and_databases(table, rows, servers, args, report) as (natives, ready):
+            for row in rows:
+                found = {}
+                if ready(row):
+                    found = trace(row, natives, args, report, args.seconds)
+                    if found.get("settled") is False and args.seconds < RETRACE_SECONDS:
+                        found = trace(row, natives, args, report, RETRACE_SECONDS)
+                traces.append({"id": row["id"], "error": row["error"], **found})
+                write_report(args.out, report)
+    lines = ["| Row | Settled after s | CPU s | Trace s | First ms | Final ms |", "|---|---|---|---|---|---|"]
+    for found in traces:
+        if found["error"] is not None:
+            lines.append(f"| {found['id']} | error: {found['error'].splitlines()[0]} | | | | |")
+        else:
+            not_yet = "" if found["settled"] else ", not settled"
+            lines.append(f"| {found['id']} | {found['seconds']:.1f}{not_yet} | {found['cpuSeconds']:.1f} "
+                         f"| {found['traceSeconds']} | {found['firstMs']:.2f} | {found['finalMs']:.2f} |")
+    missing = [f"{found['id']} {'failed' if found['error'] is not None else 'did not settle'}"
+               for found in traces if found["error"] is not None or not found["settled"]]
+    if missing:
+        lines += ["", f"No floor follows from this run: {', '.join(missing)}."]
+    elif traces:
+        longest = max(found["seconds"] for found in traces)
+        lines += ["", f"The longest is {longest:.1f} s; 1.5 times that is a floor of {1500 * longest:.0f} ms."]
+    return finish_mode(args, report, lines, any(found["error"] is not None for found in traces))
+
+
+def trace(row, natives, args, report, seconds):
+    """One reference process kept warming up for the given seconds: its passes and when it settled; fails the row."""
+    once = argparse.Namespace(**dict(vars(args), floor=seconds * 1000, passes=1))
+    result, lines, message = run_side(row, "native", natives, report["host"]["pinnedCpu"], once)
+    if message is None:
+        warmup, cpu = result.get("warmupMs"), result.get("warmupCpuMs")
+        if not warmup or not isinstance(cpu, list) or len(cpu) != len(warmup) or not all(is_number(v) for v in cpu):
+            message = "native reported no warm-up passes with their CPU times"
+    if message is not None:
+        fail_row(row, "native", message, lines)
+        return {}
+    report["toolchain"]["natives"][row["spec"]["native"]] = {
+        "runtime": result.get("runtime"), "versions": result.get("versions")}
+    return {**settling(warmup, cpu, seconds * 1000), "traceSeconds": seconds, "warmupMs": warmup, "warmupCpuMs": cpu}
+
+
+def compare(args, report, prepared):
+    """Alternates two builds of darkraise-bench; the reference tool only fills the databases."""
+    report["mode"] = "compare"
+    if prepared is not None:
+        table, specs, servers = prepared
+        rows = [dict(new_row(spec, args), jitAllowed=True) for spec in specs]
+        with natives_and_databases(table, rows, servers, args, report) as (natives, ready):
+            for row in rows:
+                if ready(row):
+                    report["rows"].append(compare_row(row, natives, args, report))
+                else:
+                    report["rows"].append({"id": row["id"], "error": row["error"]})
+                write_report(args.out, report)
+    lines = ["| Row | Old ms | New ms | New over old | Old B/op | New B/op | Result |", "|---|---|---|---|---|---|---|"]
+    for row in report["rows"]:
+        if row["error"] is not None:
+            lines.append(f"| {row['id']} | error: {row['error'].splitlines()[0]} | | | | | |")
+            continue
+        old_ms, new_ms = (("-" if row[key] is None else f"{row[key]:.2f}") for key in ("oldMs", "newMs"))
+        old_bytes, new_bytes = ("-" if row["allocBytesPerOp"][name] is None else f"{row['allocBytesPerOp'][name]:.0f}"
+                                for name in ("old", "new"))
+        shown = "-" if row["centre"] is None else interval(row)
+        lines.append(f"| {row['id']} | {old_ms} | {new_ms} | {shown} | {old_bytes} | {new_bytes} | {row['result']} |")
+    failed = any(row["error"] is not None or row["result"] == "slower" for row in report["rows"])
+    return finish_mode(args, report, lines, failed)
+
+
+def compare_row(row, natives, args, report):
+    """Runs both builds --rounds times, in turn first; the row's result, without times when a build is not NativeAOT."""
+    builds = {"old": argparse.Namespace(**dict(vars(args), managed=args.old)), "new": args}
+    results = {"old": [], "new": []}
+    for number in range(1, args.rounds + 1):
+        for name in ("old", "new") if number % 2 == 1 else ("new", "old"):
+            result, lines, message = run_side(row, "managed", natives, report["host"]["pinnedCpu"], builds[name])
+            if message is None and any(r["checksum"] != result["checksum"] for r in results["old"] + results["new"]):
+                message = f"checksum {result['checksum']} differs from an earlier process's"
+            if message is not None:
+                fail_row(row, name, f"{name}: {message}", lines)
+                return {"id": row["id"], "error": row["error"]}
+            results[name].append(result)
+    medians = {name: [float(statistics.median(r["passesMs"])) for r in kept] for name, kept in results.items()}
+    out = {"id": row["id"], "error": None, "oldMs": None, "newMs": None, "centre": None, "low": None, "high": None,
+           "allocBytesPerOp": {name: median_alloc(kept) for name, kept in results.items()},
+           "result": "bytes only: not two NativeAOT builds"}
+    if all(r.get("aot") is True for kept in results.values() for r in kept):
+        centre, low, high = bounds([new / old for new, old in zip(medians["new"], medians["old"])])
+        out.update(oldMs=statistics.median(medians["old"]), newMs=statistics.median(medians["new"]), centre=centre, low=low,
+                   high=high, roundMedians=medians,
+                   result="slower" if low > 1 else "faster" if high < 1 else "no difference shown")
+    return out
 
 
 def seed_provider(table, provider, servers, binary, directory, args, report):
@@ -1060,6 +1619,31 @@ def seed_provider(table, provider, servers, binary, directory, args, report):
     return connection, None
 
 
+def finish_mode(args, report, lines, failed):
+    """Writes a settle or compare report and prints its table; the ledger refuses such a report."""
+    for error in report["errors"]:
+        print(f"::error::{error}")
+    write_report(args.out, report)
+    if report["errors"]:
+        return 1
+    text = "\n".join([*lines, "", host_line(report)]) + "\n"
+    print(text, end="")
+    if args.summary:
+        with open(args.summary, "a", encoding="utf-8") as f:
+            f.write(text)
+    return 1 if failed else 0
+
+
+def row_fails(row):
+    if row["error"] is not None:
+        return True
+    if not row["gated"]:
+        return False
+    if "verdict" not in row:
+        return bool(row["overBar"])
+    return row["verdict"] != "within" or (row["settled"] is not True and not is_cold(row["id"]))
+
+
 def finish(args, report):
     if report["errors"]:
         report["rows"] = []
@@ -1072,10 +1656,7 @@ def finish(args, report):
             f.write(text)
         # The job log keeps what the job summary shows.
         print(text, end="")
-    failed = bool(report["errors"]) or any(
-        row["error"] is not None or (row["gated"] and row["overBar"]) for row in report["rows"]
-    )
-    return 1 if failed else 0
+    return 1 if report["errors"] or any(row_fails(row) for row in report["rows"]) else 0
 
 
 def main(argv: list[str]) -> int:
@@ -1102,6 +1683,7 @@ def main(argv: list[str]) -> int:
         try:
             table = load_table(args.table)
             selected = select_rows([row["id"] for row in table["rows"]], args.rows)
+            check_time([row for row in table["rows"] if row["id"] in selected], args)
         except (OSError, ValueError) as e:
             print(f"cannot read the table: {e}", file=sys.stderr)
             return 1
@@ -1122,6 +1704,8 @@ def main(argv: list[str]) -> int:
             print(f"ledger refused: {refusal}", file=sys.stderr)
             return 1
         return 0
+    if args.command == "met":
+        return met(args)
     return run(args)
 
 

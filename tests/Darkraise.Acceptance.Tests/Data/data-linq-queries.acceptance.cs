@@ -2353,7 +2353,7 @@ public sealed class DataLinqQueriesRepositoryAcceptance
     }
 
     [Fact]
-    public void a32_the_seven_postgres_orm_rows_are_registered_listed_and_not_pending()
+    public void a32_the_ten_postgres_orm_rows_are_registered_listed_and_not_pending()
     {
         string[] ids =
         [
@@ -2364,6 +2364,9 @@ public sealed class DataLinqQueriesRepositoryAcceptance
             "data.postgres.orm.page",
             "data.postgres.orm.projection",
             "data.postgres.orm.insert",
+            "data.postgres.orm.update",
+            "data.postgres.orm.projection-wide",
+            "data.postgres.orm.blob",
         ];
         using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(
             File.ReadAllText(Path.Combine(Root(), "tests/Darkraise.Benchmarks/rows.json"))

@@ -67,13 +67,19 @@ internal static class DriverRows
             };
 
         TimedPasses timed = await BenchProtocol
-            .TimeAsync(row.Warmup, row.Passes, setup, pass, TimeSpan.FromMilliseconds(Program.WarmupFloorMs))
+            .TimeAsync(row.Warmup, row.Passes, setup, pass, row.WarmupFloor)
             .ConfigureAwait(false);
         if (insert)
             await ReadBackAsync(provider, connectionString, state, row.Expected).ConfigureAwait(false);
         else
             state.Verify(row.Expected);
-        return new RowOutcome(timed.PassesMs, state.Checksum.ToHex(), (double)timed.AllocatedBytes / (row.Passes * units));
+        return new RowOutcome(
+            timed.PassesMs,
+            state.Checksum.ToHex(),
+            (double)timed.AllocatedBytes / (row.Passes * units),
+            timed.WarmupMs,
+            timed.WarmupCpuMs
+        );
     }
 
     private static string ListQuery(string provider, int rows)

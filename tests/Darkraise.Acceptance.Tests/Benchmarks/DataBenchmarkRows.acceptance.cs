@@ -157,6 +157,9 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                 "data.postgres.orm.page",
                 "data.postgres.orm.projection",
                 "data.postgres.orm.insert",
+                "data.postgres.orm.update",
+                "data.postgres.orm.projection-wide",
+                "data.postgres.orm.blob",
                 "data.mysql.orm.coldstart",
                 "data.mysql.orm.bykey",
                 "data.mysql.orm.list",
@@ -164,6 +167,9 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                 "data.mysql.orm.page",
                 "data.mysql.orm.projection",
                 "data.mysql.orm.insert",
+                "data.mysql.orm.update",
+                "data.mysql.orm.projection-wide",
+                "data.mysql.orm.blob",
                 "data.sqlserver.orm.coldstart",
                 "data.sqlserver.orm.bykey",
                 "data.sqlserver.orm.list",
@@ -171,6 +177,9 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                 "data.sqlserver.orm.page",
                 "data.sqlserver.orm.projection",
                 "data.sqlserver.orm.insert",
+                "data.sqlserver.orm.update",
+                "data.sqlserver.orm.projection-wide",
+                "data.sqlserver.orm.blob",
             ],
             stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r'))
         );
@@ -259,6 +268,29 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                 .Text(c.Notes);
 
         public Encoder Summary(BenchCustomer c) => Long(c.Id).Text(c.Name).Decimal(c.Balance);
+
+        public Encoder Wide(BenchCustomer c) =>
+            Long(c.Id)
+                .Text(c.Name)
+                .Bool(c.IsActive)
+                .Long(c.Visits)
+                .Decimal(c.Balance)
+                .Double(c.Score)
+                .Time(c.Created)
+                .Guid(c.ExternalId);
+
+        // An array's bytes are mixed as whole little-endian eights, a rest byte by byte.
+        public Encoder Blob(BenchBlob b)
+        {
+            Long(b.Id);
+            Bytes(1, (byte)(b.Content.Length >> 24), (byte)(b.Content.Length >> 16), (byte)(b.Content.Length >> 8));
+            Bytes((byte)b.Content.Length);
+            int whole = b.Content.Length / 8 * 8;
+            for (int at = 0; at < whole; at += 8)
+                _hash = unchecked((_hash ^ BitConverter.ToUInt64(b.Content, at)) * 0x100000001b3UL);
+            Bytes(b.Content[whole..]);
+            return this;
+        }
 
         private Encoder Do(Action action)
         {
@@ -455,7 +487,7 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                 for (int i = 0; i < Get("lookups"); i++)
                     encoder.Customer(all.First(c => c.Id == BenchDataset.Key(i)));
                 break;
-            case "orm.list" or "orm.list-tracked" or "driver.list" or "orm.projection":
+            case "orm.list" or "orm.list-tracked" or "driver.list" or "orm.projection" or "orm.projection-wide":
                 for (int q = 0; q < Get("queries"); q++)
                 {
                     long start = BenchDataset.Start(q);
@@ -463,6 +495,8 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                     {
                         if (operation == "orm.projection")
                             encoder.Summary(c);
+                        else if (operation == "orm.projection-wide")
+                            encoder.Wide(c);
                         else
                             encoder.Customer(c);
                     }
@@ -486,6 +520,22 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                 }
 
                 break;
+            case "orm.update":
+                foreach (BenchCustomer c in all.Take(Get("batches") * Get("batch")))
+                {
+                    c.Visits += 1;
+                    encoder.Customer(c);
+                }
+
+                break;
+            case "orm.blob":
+                for (int q = 0; q < Get("queries"); q++)
+                {
+                    for (int i = 0; i < Get("rows"); i++)
+                        encoder.Blob(BenchDataset.Blob(i));
+                }
+
+                break;
             default:
                 throw new ArgumentException(operation);
         }
@@ -505,6 +555,9 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
             { "orm.projection", "{\"rows\":1000,\"queries\":20}", "460304a72b2d303d" },
             { "orm.page", "{\"pageSize\":50,\"pages\":100}", "492083709727f3b3" },
             { "orm.insert", "{\"batch\":100,\"batches\":10}", "38a0a2de2f97c5a4" },
+            { "orm.update", "{\"batch\":100,\"batches\":10}", "56dd32974ffa72d8" },
+            { "orm.projection-wide", "{\"rows\":1000,\"queries\":20}", "a74e029953876a6a" },
+            { "orm.blob", "{\"rows\":16,\"queries\":20}", "40f1406a63eb752d" },
             { "driver.insert", "{\"batch\":100,\"batches\":10}", "38a0a2de2f97c5a4" },
         };
 

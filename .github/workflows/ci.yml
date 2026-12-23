@@ -38,6 +38,10 @@ on:
         description: The bench rows to run (ids or prefixes ending in *, comma-separated; empty runs every row).
         type: string
         default: ''
+      bench_mode:
+        description: What the bench run does instead of measuring (a --mode of tools/benchmarks/run.py, such as settle; empty measures).
+        type: string
+        default: ''
       fuzz:
         description: Run a fuzz campaign of this target alone on Linux.
         type: string
@@ -98,6 +102,10 @@ on:
         description: The bench rows to run (ids or prefixes ending in *, comma-separated; empty runs every row).
         type: string
         default: ''
+      bench_mode:
+        description: What the bench run does instead of measuring (a --mode of tools/benchmarks/run.py, such as settle; empty measures).
+        type: string
+        default: ''
       fuzz:
         description: Run a fuzz campaign of this target alone on Linux.
         type: string
@@ -145,7 +153,7 @@ permissions:
 # so a second campaign never cancels a running one. A scenes, captures or webview dispatch names its input and its
 # arguments, so it has a group of its own.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.bench_mode }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
   cancel-in-progress: true
 
 jobs:
@@ -544,7 +552,7 @@ jobs:
   bench:
     if: github.event_name != 'push' && inputs.bench
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 300
     steps:
       # Timings taken while other jobs share the host are not comparable, so the bench dispatch runs nothing else.
       - name: Refuse combined inputs
@@ -564,6 +572,12 @@ jobs:
         run: |
           [[ "$BENCH_ROWS" =~ ^[a-z0-9.*,-]*$ ]] || { echo "::error::bench_rows must match ^[a-z0-9.*,-]*$"; exit 1; }
 
+      - name: Validate the bench mode value
+        env:
+          BENCH_MODE: ${{ inputs.bench_mode }}
+        run: |
+          [[ "$BENCH_MODE" =~ ^[a-z]*$ ]] || { echo "::error::bench_mode must match ^[a-z]*$"; exit 1; }
+
       - name: Host check
         run: tools/ci-host-check.sh --min-free-gb 10
 
@@ -580,8 +594,9 @@ jobs:
         id: plan
         env:
           BENCH_ROWS: ${{ inputs.bench_rows }}
+          BENCH_MODE: ${{ inputs.bench_mode }}
         run: |
-          plan="$(python3 tools/benchmarks/run.py --plan --rows "$BENCH_ROWS")"
+          plan="$(python3 tools/benchmarks/run.py --plan --rows "$BENCH_ROWS" --mode "$BENCH_MODE" --minutes 240)"
           echo "$plan"
           {
             echo "corpora=$(sed -n 's/^corpora: *//p' <<<"$plan")"
@@ -636,8 +651,9 @@ jobs:
       - name: Benchmark
         env:
           BENCH_ROWS: ${{ inputs.bench_rows }}
+          BENCH_MODE: ${{ inputs.bench_mode }}
         run: |
-          python3 tools/benchmarks/run.py --managed "$RUNNER_TEMP/bench/darkraise-bench" --out "$RUNNER_TEMP/bench-report.json" --summary "$GITHUB_STEP_SUMMARY" --rows "$BENCH_ROWS" --servers "$RUNNER_TEMP/servers.json"
+          python3 tools/benchmarks/run.py --managed "$RUNNER_TEMP/bench/darkraise-bench" --out "$RUNNER_TEMP/bench-report.json" --summary "$GITHUB_STEP_SUMMARY" --rows "$BENCH_ROWS" --mode "$BENCH_MODE" --minutes 240 --servers "$RUNNER_TEMP/servers.json"
 
       - uses: actions/upload-artifact@v4
         if: always()

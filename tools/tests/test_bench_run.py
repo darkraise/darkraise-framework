@@ -3,11 +3,13 @@ import hashlib
 import importlib.util
 import io
 import json
+import math
 import os
 import platform
 import re
 import shutil
 import socket
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -29,6 +31,9 @@ DATA_OPTIONS = {
     "orm.page": {"pageSize": 50, "pages": 100},
     "orm.projection": {"rows": 1000, "queries": 20},
     "orm.insert": {"batch": 100, "batches": 10},
+    "orm.update": {"batch": 100, "batches": 10},
+    "orm.projection-wide": {"rows": 1000, "queries": 20},
+    "orm.blob": {"rows": 16, "queries": 20},
     "driver.bykey": {"lookups": 1000},
     "driver.list": {"rows": 1000, "queries": 20},
     "driver.insert": {"batch": 100, "batches": 10},
@@ -55,11 +60,13 @@ SPEC_TABLE = {
 
 # One script for both sides. A behaviour is looked up as config[side][<row id or operation>] over
 # config[side]["default"]; "passesMs" and "checksum" may be a list indexed by this side's call number for that row.
+# The "old" stub is a second managed build with a behaviour of its own.
 STUB = textwrap.dedent(
     '''\
     #!/usr/bin/env python3
     import json, os, sys, time
-    SIDE = "%s"
+    BUILD = "%s"
+    SIDE = "native" if BUILD == "native" else "managed"
     stub = os.environ["BENCH_STUB"]
     with open(os.path.join(stub, "config.json")) as f:
         config = json.load(f)
@@ -91,21 +98,23 @@ STUB = textwrap.dedent(
         row, rest = args[1], args[2:]
     else:
         row, rest = args[0], args[1:]
-    options = dict(zip(rest[0:6:2], rest[1:6:2]))
-    files = rest[6:]
+    options = {}
+    while rest and rest[0].startswith("--"):
+        options[rest[0]], rest = rest[1], rest[2:]
+    files = rest
     passes = int(options["--passes"])
     log = os.path.join(stub, "calls.log")
     previous = []
     if os.path.exists(log):
         with open(log) as f:
             previous = [line.split()[:2] for line in f]
-    call = previous.count([SIDE, row])
+    call = previous.count([BUILD, row])
     with open(log, "a") as f:
         cpus = ",".join(str(c) for c in sorted(os.sched_getaffinity(0)))
         names = ",".join(os.path.basename(p) for p in files)
-        f.write(f"{SIDE} {row} cpus={cpus} passes={passes} files={names}\\n")
-    behaviour = dict(config.get(SIDE, {}).get("default", {}))
-    behaviour.update(config.get(SIDE, {}).get(row, {}))
+        f.write(f"{BUILD} {row} cpus={cpus} passes={passes} files={names}\\n")
+    behaviour = dict(config.get(BUILD, {}).get("default", {}))
+    behaviour.update(config.get(BUILD, {}).get(row, {}))
     if behaviour.get("stderrFirst"):
         for line in behaviour.get("stderr", []):
             print(line, file=sys.stderr, flush=True)
@@ -135,7 +144,7 @@ STUB = textwrap.dedent(
     encode = row.endswith("encode")
     named = row if SIDE == "managed" else "png." + row
     for path in files:
-        if os.path.basename(path).startswith("connection-"):
+        if SIDE == "native" and os.path.basename(path).startswith("connection-"):
             with open(path) as f:
                 named = "data." + json.load(f)["provider"] + "." + row
     result = {
@@ -156,6 +165,10 @@ STUB = textwrap.dedent(
             result["settings"] = behaviour["settings"]
     if SIDE == "native":
         result["allocBytesPerOp"] = 64
+    if "--floor" in options:
+        result["floorMs"] = int(options["--floor"])
+        result["warmupMs"] = pick(behaviour.get("warmupMs", [result["passesMs"][-1]] * 7))
+        result["warmupCpuMs"] = [100.0 * (i + 1) for i in range(len(result["warmupMs"]))]
     if "alloc" in behaviour:
         result["allocBytesPerOp"] = behaviour["alloc"][call %% len(behaviour["alloc"])]
     if behaviour.get("noAlloc"):
@@ -344,7 +357,7 @@ class SelectionTests(unittest.TestCase):
         with open(REAL_TABLE, encoding="utf-8") as f:
             ids = [row["id"] for row in json.load(f)["rows"]]
         self.assertEqual(module.select_rows(ids, "data.postgres.*"), [f"data.postgres.{op}" for op in DATA_OPTIONS])
-        self.assertEqual(len(module.select_rows(ids, "png.decode,data.sqlite.orm.*")), 8)
+        self.assertEqual(len(module.select_rows(ids, "png.decode,data.sqlite.orm.*")), 11)
         self.assertEqual(module.select_rows(ids, ""), ids)
         self.assertEqual(module.select_rows(ids, None), ids)
         for spec in ("data.nope.*", "nope"):
@@ -374,6 +387,32 @@ class SelectionTests(unittest.TestCase):
                 "services: mysql-8.4 postgres-18 sqlserver-2022\n"),
             proc.stderr,
         )
+
+    def test_plan_refuses_what_the_run_would(self):
+        for extra, message in (
+            (["--mode", "nonsense"], "unknown mode nonsense"),
+            (["--mode", "compare"], "--mode compare needs --old"),
+            (["--minutes", "nan"], "--floor and --minutes must be at least 0"),
+        ):
+            with self.subTest(extra):
+                proc = self.plan("--rows", "data.sqlite.*", *extra)
+                self.assertEqual((proc.returncode, proc.stdout), (2, ""), proc.stderr)
+                self.assertIn(message, proc.stderr)
+        with self.subTest("the words the workflow may pass"):
+            for mode in ("", "settle"):
+                self.assertEqual(self.plan("--rows", "data.sqlite.*", "--mode", mode, "--minutes", "240").returncode, 0)
+
+    def test_plan_refuses_first_rounds_longer_than_the_time_limit(self):
+        # Five rounds of the twelve steady rows of one provider at a floor of a minute take an hour of warm-up.
+        hour = ["--rows", "data.sqlite.*", "--floor", "60000", "--minutes"]
+        proc = self.plan(*hour, "60")
+        self.assertEqual((proc.returncode, proc.stdout), (2, ""), proc.stderr)
+        self.assertIn("5 rounds of 12 data rows warm their reference up for 60 minutes", proc.stderr)
+        self.assertIn("one provider at a time", proc.stderr)
+        self.assertEqual(self.plan(*hour, "61").returncode, 0)
+        self.assertEqual(self.plan(*hour, "60", "--mode", "settle").returncode, 0)
+        self.assertEqual(self.plan("--rows", "png.decode", "--minutes", "0").returncode, 0)
+        self.assertEqual(self.plan("--minutes", "240").returncode, 0)
 
     def test_tools_line(self):
         proc = subprocess.run([sys.executable, RUN, "--tools"], capture_output=True, text=True, timeout=120)
@@ -1261,7 +1300,7 @@ COLD_CHILD = textwrap.dedent(
         print(json.dumps({"serverVersion": "3.46"}))
         sys.exit(0)
     with open(os.path.join(stub, "calls.log"), "a") as f:
-        f.write(" ".join(args[:5]) + "\\n")
+        f.write(" ".join(args[:7]) + "\\n")
     with open(os.path.join(stub, "pgid"), "w") as f:
         f.write(str(os.getpgid(0)))
     print(f"{mode} stderr", file=sys.stderr, flush=True)
@@ -1318,7 +1357,7 @@ class ColdStartTests(unittest.TestCase):
         fixture = cold_fixture(self, "ok")
         proc = fixture.run("--rows", "data.*", "--rounds", "1", "--warmup", "1", "--passes", "3")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertEqual(fixture.call_lines(), ["orm.coldstart --warmup 0 --passes 1"] * 4)
+        self.assertEqual(fixture.call_lines(), ["orm.coldstart --warmup 0 --floor 0 --passes 1"] * 4)
         row = fixture.row(fixture.report(), "data.sqlite.orm.coldstart")
         self.assertIsNone(row["error"])
         self.assertEqual(len(row["passesMs"]["native"]), 1)
@@ -2107,6 +2146,582 @@ class ArgumentAndTableTests(unittest.TestCase):
                 self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
                 self.assertEqual(fixture.report()["errors"], [f"cannot read the table: {message}"])
                 self.assertEqual(fixture.call_lines(), [])
+
+
+def judged_fixture(test, rows, bar=1.2, gated=True):
+    """Provider rows that both stubs run."""
+    fixture = data_fixture(test, rows)
+    fixture.table["rows"] = fixture.table["rows"][2:]
+    for row in fixture.table["rows"]:
+        del row["managed"]
+        row.update(bar=bar, gated=gated)
+    fixture.config["list"] = [row["id"] for row in fixture.table["rows"]]
+    fixture.config["managed"] = {"default": {"alloc": [100]}}
+    return fixture
+
+
+def passes(*rounds):
+    return {"alloc": [100], "passesMs": [[value] * 5 for value in rounds]}
+
+
+SQLITE_BYKEY = "data.sqlite.orm.bykey"
+SQLITE_LIST = "data.sqlite.orm.list"
+
+
+class VerdictTests(unittest.TestCase):
+    def test_bounds_follow_students_t_on_logarithms(self):
+        module = load_run_module()
+        for rounds, t in ((5, 2.776), (10, 2.262), (15, 2.145)):
+            with self.subTest(rounds):
+                ratios = [math.exp(0.1 * i) for i in range(rounds)]
+                mean, deviation = 0.1 * (rounds - 1) / 2, statistics.stdev(0.1 * i for i in range(rounds))
+                found = module.verdict(ratios, 100)
+                self.assertEqual((found["rounds"], found["verdict"]), (rounds, "within"))
+                self.assertAlmostEqual(found["centre"], math.exp(mean))
+                self.assertAlmostEqual(found["low"], math.exp(mean - t * deviation / math.sqrt(rounds)))
+                self.assertAlmostEqual(found["high"], math.exp(mean + t * deviation / math.sqrt(rounds)))
+
+    def test_verdict(self):
+        module = load_run_module()
+        cases = [
+            ("at the bar", [1.2] * 5, 1.2, "within"),
+            ("above it", [1.21] * 5, 1.2, "over"),
+            ("wide after five", [1.1, 1.3, 1.1, 1.3, 1.2], 1.2, None),
+            ("above it, but too wide to say so", [1.2, 1.3, 1.1, 1.4, 1.25], 1.2, None),
+            ("wide after ten", [1.1, 1.3] * 5, 1.2, None),
+            ("wide after fifteen", [1.1, 1.3, 1.2] * 5, 1.2, "undecided"),
+            ("wide but a higher bar", [1.1, 1.3, 1.1, 1.3, 1.2], 1.5, "within"),
+        ]
+        for case, ratios, bar, expected in cases:
+            with self.subTest(case):
+                self.assertEqual(module.verdict(ratios, bar)["verdict"], expected)
+        for rounds in (0, 1, 3, 7):
+            with self.subTest(f"{rounds} rounds have no bounds"):
+                self.assertEqual(module.verdict([1.0] * rounds, 1.2),
+                                 {"centre": None, "low": None, "high": None, "rounds": rounds, "verdict": None})
+
+    def test_settled_reads_the_last_timed_pass_over_the_warm_up_before_it(self):
+        module = load_run_module()
+
+        def result(last, *warmup):
+            return {"passesMs": [50.0, last], "warmupMs": list(warmup)}
+
+        cases = [
+            ("flat", [result(100, *[100] * 7)], True),
+            ("at the limit", [result(85, *[100] * 7)], True),
+            ("still falling", [result(84, *[100] * 7)], False),
+            ("the slow first passes are left out", [result(100, 900, 900, 900, 900, 900, 900, 900, 900, *[100] * 7)], True),
+            ("the median round decides", [result(50, 100), result(100, 100), result(100, 100)], True),
+            ("no warm-up passes named", [{"passesMs": [1.0]}], None),
+            ("no warm-up", [result(100)], None),
+            ("no round", [], None),
+        ]
+        for case, results, expected in cases:
+            with self.subTest(case):
+                self.assertIs(module.has_settled(results), expected)
+
+    def test_rulings_file(self):
+        module = load_run_module()
+        table = {"rows": [{"id": SQLITE_BYKEY, "provider": "sqlite"}, {"id": "png.decode"}]}
+        self.assertIsInstance(module.read_rulings(module.DEFAULT_RULINGS, module.load_table(REAL_TABLE)), dict)
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, True)
+        path = os.path.join(directory, "rulings.txt")
+        good = f"{SQLITE_BYKEY}\t1.5\t2027-01-10\tOwner choice, reported on 2027-01-10\n"
+        with open(path, "w") as f:
+            f.write("# heading\n\n" + good)
+        self.assertEqual(module.read_rulings(path, table), {SQLITE_BYKEY: 1.5})
+        for case, text, message in (
+            ("a field missing", f"{SQLITE_BYKEY}\t1.5\t2027-01-10\n", "line 1: expected <row>"),
+            ("no words", f"{SQLITE_BYKEY}\t1.5\t2027-01-10\t \n", "line 1: expected <row>"),
+            ("no data row", good.replace(SQLITE_BYKEY, "png.decode"), "png.decode is not a data row of the table"),
+            ("a row the table lacks", good.replace("bykey", "bykye"), "line 1: data.sqlite.orm.bykye is not a data row of the table"),
+            ("twice", good + good, f"line 2: a second ruling for {SQLITE_BYKEY}"),
+            ("a bar that is no number", good.replace("1.5", "x"), "line 1: "),
+            ("a bar of nan", good.replace("1.5", "nan"), "the bar must be a number above zero"),
+            ("a bad date", good.replace("2027-01-10\tO", "2027-13-10\tO"), "line 1: "),
+            ("a date without hyphens", good.replace("2027-01-10\tO", "20270110\tO"), "line 1: 20270110 is not YYYY-MM-DD"),
+        ):
+            with self.subTest(case):
+                with open(path, "w") as f:
+                    f.write(text)
+                with self.assertRaisesRegex(ValueError, re.escape(message)):
+                    module.read_rulings(path, table)
+
+
+    def test_another_table_has_no_rulings_of_the_repository(self):
+        module = load_run_module()
+        for argv in (["--managed", "m", "--out", "o"], ["met", "results.jsonl"]):
+            with self.subTest(argv[0]):
+                self.assertEqual(module.parse(argv).rulings, module.DEFAULT_RULINGS)
+                self.assertEqual(module.parse([*argv, "--table", os.path.relpath(REAL_TABLE)]).rulings, module.DEFAULT_RULINGS)
+                self.assertIsNone(module.parse([*argv, "--table", "other.json"]).rulings)
+                self.assertEqual(module.parse([*argv, "--table", "other.json", "--rulings", "r"]).rulings, "r")
+        self.assertEqual(module.read_rulings(None, {"rows": []}), {})
+
+
+class DataVerdictRunTests(unittest.TestCase):
+    """Whole runs of stub pairs; the measured processes are the stubs' own."""
+
+    def run_pair(self, managed, *extra, bar=1.2, native=None):
+        fixture = judged_fixture(self, [("sqlite", "orm.bykey")], bar)
+        fixture.config["managed"] = {SQLITE_BYKEY: managed}
+        fixture.config["native"] = {"orm.bykey": native or {}}
+        summary = os.path.join(fixture.dir, "summary.md")
+        proc = fixture.run("--summary", summary, *extra)
+        return fixture, proc, fixture.row(fixture.report(), SQLITE_BYKEY), "\n".join(read_lines(summary))
+
+    def test_over_undecided_and_ruled(self):
+        with self.subTest("1.3 is over after five rounds"):
+            _, proc, row, summary = self.run_pair(passes(1.3, 1.31))
+            self.assertEqual((proc.returncode, row["verdict"], row["rounds"]), (1, "over", 5), proc.stderr)
+            self.assertIn("| 1.20 | over | yes |", summary)
+        with self.subTest("near the bar it stays undecided after fifteen"):
+            fixture, proc, row, summary = self.run_pair(passes(1.1, 1.3))
+            self.assertEqual((proc.returncode, row["verdict"], row["rounds"], row["reason"]), (1, "undecided", 15, "15 rounds"))
+            self.assertEqual([len(row["roundMedians"][side]) for side in ("managed", "native")], [15, 15])
+            self.assertEqual(len([line for line in fixture.call_lines() if "seed" not in line]), 30)
+            self.assertIn("undecided: 15 rounds", summary)
+        with self.subTest("a ruling is the row's bar"):
+            directory = tempfile.mkdtemp()
+            self.addCleanup(shutil.rmtree, directory, True)
+            rulings = os.path.join(directory, "rulings.txt")
+            with open(rulings, "w") as f:
+                f.write(f"{SQLITE_BYKEY}\t1.5\t2027-01-10\tAccept it\n")
+            _, proc, row, _ = self.run_pair(passes(1.3, 1.31), "--rulings", rulings)
+            self.assertEqual((proc.returncode, row["verdict"], row["bar"]), (0, "within", 1.5), proc.stdout + proc.stderr)
+            with open(rulings, "w") as f:
+                f.write("nonsense\n")
+            fixture = judged_fixture(self, [("sqlite", "orm.bykey")])
+            self.assertEqual(fixture.run("--rulings", rulings).returncode, 1)
+            self.assertIn("cannot read the rulings: ", fixture.report()["errors"][0])
+
+    def test_within_but_unsettled_fails_a_gated_row(self):
+        fixture, proc, row, summary = self.run_pair(passes(0.5), "--floor", "7000", native={"warmupMs": [2.0] * 7})
+        self.assertEqual((proc.returncode, row["verdict"], row["settled"], row["floorMs"]), (1, "within", False, 7000))
+        self.assertIn("within, the reference had not settled", summary)
+        with self.subTest("a tool that names no warm-up is not taken as settled"):
+            _, proc, row, summary = self.run_pair(passes(0.5), native={"extra": {"warmupMs": None}})
+            self.assertEqual((proc.returncode, row["settled"]), (1, None))
+            self.assertIn("| within, the reference named no warm-up passes | yes |", summary)
+        with self.subTest("a settled one passes"):
+            _, proc, row, _ = self.run_pair(passes(0.5))
+            self.assertEqual((proc.returncode, row["settled"], row["floorMs"]), (0, True, load_run_module().FLOOR_MS))
+
+    def test_a_low_floor_is_named_and_one_not_kept_is_refused(self):
+        _, proc, row, summary = self.run_pair(passes(0.5), "--floor", "7")
+        self.assertEqual((proc.returncode, row["floorMs"]), (0, 7))
+        self.assertIn(f"| within, not counted: a floor of 7 ms, under {load_run_module().FLOOR_MS} | yes |", summary)
+        _, proc, row, _ = self.run_pair(passes(0.5), "--floor", "7", native={"extra": {"floorMs": 6}})
+        self.assertEqual((proc.returncode, row["error"]), (1, "native warmed up for a floor of 6 ms, not 7"))
+
+    def test_ledger_keeps_the_rounds_and_refuses_a_cut_off_report(self):
+        fixture, proc, row, _ = self.run_pair(passes(0.5, 0.52))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        report = dict(with_host_facts(fixture.report()), runId="4242")
+        self.assertIs(report["complete"], True)
+        self.assertEqual(report["protocol"], {"rounds": 5, "passes": 5, "warmup": 1})
+        ledger = os.path.join(fixture.dir, "results.jsonl")
+        for case, changed in (("cut off", dict(report, complete=False)),
+                              ("no mark", {k: v for k, v in report.items() if k != "complete"})):
+            with self.subTest(case):
+                fixture.write_json(fixture.out, changed)
+                proc = LedgerTests.ledger(fixture.out, ledger)
+                self.assertEqual(proc.returncode, 1, proc.stderr)
+                self.assertIn("ledger refused: the report is not complete", proc.stderr)
+                self.assertFalse(os.path.exists(ledger))
+        fixture.write_json(fixture.out, report)
+        self.assertEqual(LedgerTests.ledger(fixture.out, ledger).returncode, 0)
+        kept = json.loads(read_lines(ledger)[0])["rows"][0]
+        new = ["floorMs", "settled", "roundMedians", "centre", "low", "high", "rounds", "verdict"]
+        self.assertEqual(list(kept), LEDGER_ROW_KEYS + ["pending", "allocBytesPerOp", *new])
+        self.assertEqual({key: kept[key] for key in new}, {key: row[key] for key in new})
+        self.assertEqual(kept["roundMedians"], {"managed": [0.5, 0.52, 0.5, 0.52, 0.5], "native": [1.0] * 5})
+
+    def test_ledger_keeps_the_verdicts_beside_a_failed_data_row(self):
+        fixture = judged_fixture(self, [("sqlite", "orm.bykey"), ("sqlite", "orm.list")])
+        fixture.table["rows"].insert(0, SPEC_TABLE["rows"][0])
+        fixture.config["list"].append(SPEC_TABLE["rows"][0]["id"])
+        fixture.config["managed"] = {"default": passes(1.0), SQLITE_BYKEY: passes(1.4)}
+        fixture.config["native"] = {"orm.list": {"exit": 3, "stderr": ["it broke"]}}
+        proc = fixture.run()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        report = dict(with_host_facts(fixture.report()), runId="4242")
+        fixture.write_json(fixture.out, report)
+        ledger = os.path.join(fixture.dir, "results.jsonl")
+        proc = LedgerTests.ledger(fixture.out, ledger)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        kept = {row["id"]: row for row in json.loads(read_lines(ledger)[0])["rows"]}
+        self.assertEqual(kept[SQLITE_BYKEY]["verdict"], "over")
+        self.assertNotIn("error", kept[SQLITE_BYKEY])
+        self.assertEqual({key: kept[SQLITE_LIST][key] for key in ("error", "managedMs", "roundMedians", "verdict")},
+                         {"error": "native process exited 3", "managedMs": None, "roundMedians": None, "verdict": None})
+        proc = subprocess.run([sys.executable, RUN, "met", ledger, "--table", fixture.table_path], capture_output=True, text=True,
+                              timeout=120)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertRegex(proc.stdout, rf"missed: {SQLITE_BYKEY} at \w+: over on ")
+        self.assertRegex(proc.stdout, rf"open: {SQLITE_LIST} at \w+: no run counts: .*, 1 of 4 dispatches")
+        with self.subTest("a failed row without a provider still refuses the report"):
+            fixture.row(report, "png.decode")["error"] = "boom"
+            fixture.write_json(fixture.out, dict(report, runId="4243"))
+            proc = LedgerTests.ledger(fixture.out, ledger)
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("ledger refused: row png.decode has an error", proc.stderr)
+
+
+def fake_sides(module, ratios, fail=None):
+    """Replaces the measured processes: ratios[row id] is a list, one per round; returns the (row, side) calls."""
+    calls = []
+
+    def run_side(row, side, natives, cpu, args):
+        number = calls.count((row["id"], side))
+        calls.append((row["id"], side))
+        if fail == (row["id"], side, number + 1):
+            return None, [], "broke"
+        value = ratios[row["id"]][number % len(ratios[row["id"]])] if side == "managed" else 1.0
+        return {"passesMs": [value] * 5, "checksum": "1", "allocBytesPerOp": 1, "floorMs": args.floor, "warmupMs": [1.0] * 7,
+                "aot": True}, [], None
+
+    module.run_side = run_side
+    return calls
+
+
+class RoundsTests(unittest.TestCase):
+    ROWS = [("sqlite", "orm.bykey"), ("sqlite", "orm.list")]
+    WIDE = [1.1, 1.3]
+
+    def run_rows(self, ratios, *extra, fail=None, clock=None):
+        fixture = judged_fixture(self, self.ROWS, gated=False)
+        module = load_run_module()
+        calls = fake_sides(module, ratios, fail)
+        if clock is not None:
+            module.time = mock.Mock(monotonic=clock(calls))
+        code, _ = fixture.run_here(*extra, module=module)
+        report = fixture.report()
+        return code, calls, fixture.row(report, SQLITE_BYKEY), fixture.row(report, SQLITE_LIST), report
+
+    def test_every_row_gets_its_first_rounds_before_any_gets_more(self):
+        code, calls, first, second, _ = self.run_rows({SQLITE_BYKEY: self.WIDE, SQLITE_LIST: [0.9]})
+        self.assertEqual((code, first["rounds"], first["verdict"]), (0, 15, "undecided"))
+        self.assertEqual((second["rounds"], second["verdict"]), (5, "within"))
+        self.assertEqual([row for row, _ in calls], [SQLITE_BYKEY] * 10 + [SQLITE_LIST] * 10 + [SQLITE_BYKEY] * 20)
+
+    def test_max_rounds(self):
+        _, _, first, _, _ = self.run_rows({SQLITE_BYKEY: self.WIDE, SQLITE_LIST: [0.9]}, "--max-rounds", "10")
+        self.assertEqual((first["rounds"], first["verdict"], first["reason"]), (10, "undecided", "10 rounds"))
+
+    def test_another_number_of_rounds_has_no_verdict(self):
+        for rounds in (3, 10):
+            with self.subTest(rounds):
+                _, calls, first, _, report = self.run_rows({SQLITE_BYKEY: self.WIDE, SQLITE_LIST: [0.9]}, "--rounds", str(rounds))
+                self.assertEqual(len(calls), 4 * rounds)
+                self.assertEqual({key: first[key] for key in ("centre", "verdict", "rounds", "reason")},
+                                 {"centre": None, "verdict": None, "rounds": rounds, "reason": None})
+                self.assertIs(report["complete"], True)
+
+    def test_no_round_starts_after_the_time_limit(self):
+        with self.subTest("no time left: the first five are still run"):
+            _, calls, first, second, report = self.run_rows({SQLITE_BYKEY: self.WIDE, SQLITE_LIST: self.WIDE}, "--minutes", "0")
+            self.assertEqual(len(calls), 20)
+            for row in (first, second):
+                self.assertEqual((row["rounds"], row["verdict"], row["reason"]),
+                                 (5, "undecided", "no round starts after 0 minutes"))
+                self.assertIsNotNone(row["high"])
+            self.assertIs(report["complete"], True)
+        with self.subTest("time runs out in the middle of a step: its rounds are dropped"):
+            _, calls, first, second, _ = self.run_rows(
+                {SQLITE_BYKEY: self.WIDE, SQLITE_LIST: self.WIDE}, "--minutes", "1",
+                clock=lambda calls: lambda: 61.0 if len(calls) >= 24 else 0.0)
+            self.assertEqual(len(calls), 24)
+            self.assertEqual((first["rounds"], len(first["roundMedians"]["managed"]), second["rounds"]), (5, 5, 5))
+
+    def test_a_failure_in_a_later_round_fails_the_row(self):
+        code, _, first, second, _ = self.run_rows({SQLITE_BYKEY: self.WIDE, SQLITE_LIST: [0.9]}, fail=(SQLITE_BYKEY, "native", 7))
+        self.assertEqual((code, first["error"], first["verdict"], first["ratio"]), (1, "broke", None, None))
+        self.assertIsNone(second["error"])
+
+    def test_the_load_warning_is_not_for_data_rows(self):
+        for rows, warned in (("png.decode", True), (SQLITE_BYKEY, False)):
+            with self.subTest(rows):
+                fixture = data_fixture(self, [("sqlite", "orm.bykey")])
+                module = load_run_module()
+                with mock.patch.object(module, "loadavg", return_value="9.00 1.00 1.00"):
+                    code, out = fixture.run_here("--rows", rows, "--rounds", "1", module=module)
+                self.assertEqual((code, "::warning::one-minute load" in out), (0, warned), out)
+
+    def test_the_reference_gets_the_floor_and_its_time(self):
+        module = load_run_module()
+        args = module.parse(["--managed", "bench", "--out", "x", "--floor", "36000"])
+        for operation, floor, timeout in (("orm.bykey", "36000", 336), ("orm.coldstart", "0", None)):
+            row = {"spec": data_row("sqlite", operation), "inputs": ["c.json"]}
+            command = module.side_command(row, "native", {"efcore": "efcore-bench"}, args)
+            self.assertEqual(command, ["efcore-bench", operation, "--warmup", "1", "--floor", floor, "--passes", "5",
+                                       "--options", "{}", "c.json"])
+            self.assertEqual(module.side_command(row, "managed", {}, args),
+                             ["bench", "run", f"data.sqlite.{operation}", "--warmup", "1", "--passes", "5", "--options", "{}", "c.json"])
+            if timeout is not None:
+                with mock.patch.object(module.subprocess, "run", side_effect=OSError("x")) as run:
+                    module.run_side(row, "native", {"efcore": "efcore-bench"}, 0, args)
+                    module.run_side(row, "managed", {}, 0, args)
+                self.assertEqual([call.kwargs["timeout"] for call in run.call_args_list], [timeout, 300])
+
+
+class ModeTests(unittest.TestCase):
+    def test_mode_words(self):
+        module = load_run_module()
+        base = ["--managed", "m", "--out", "o"]
+        self.assertEqual(module.parse([*base, "--mode", ""]).mode, "measure")
+        self.assertEqual(module.parse(["--mode", "settle", "--out", "o"]).mode, "settle")
+        for extra, message in (
+            (["--mode", "nonsense"], "unknown mode nonsense"),
+            (["--mode", "compare"], "--mode compare needs --old"),
+            (["--mode", "compare", "--old", "x", "--rounds", "7"], "--mode compare takes --rounds 5, 10, 15"),
+            (["--max-rounds", "12"], "--max-rounds must be one of 5, 10, 15"),
+            (["--floor", "-1"], "--floor and --minutes must be at least 0"),
+            (["--minutes", "nan"], "--floor and --minutes must be at least 0"),
+        ):
+            with self.subTest(extra):
+                with self.assertRaisesRegex(module.BadArguments, re.escape(message)):
+                    module.parse([*base, *extra])
+        for mode, code in (("", 0), ("nonsense", 2)):
+            with self.subTest(f"--mode {mode!r}"):
+                fixture = Fixture(self)
+                proc = fixture.run("--mode", mode, "--rounds", "1")
+                self.assertEqual((proc.returncode, os.path.exists(fixture.out)), (code, code == 0), proc.stdout + proc.stderr)
+
+    def test_settling(self):
+        module = load_run_module()
+        falling = [400.0] * 10 + [100.0] * 90
+        cpu = [500.0 * (i + 1) for i in range(100)]
+        found = module.settling(falling, cpu, 26_000)
+        self.assertEqual((found["settled"], found["firstMs"], found["finalMs"]), (True, 400.0, 100.0))
+        # The eighth pass opens the first window of seven that holds four fast ones; the trace, set-up included, took
+        # twice as long as its passes.
+        self.assertAlmostEqual(found["seconds"], 8 * 0.4 * 2)
+        self.assertAlmostEqual(found["cpuSeconds"], 4.0)
+        late = module.settling([400.0] * 80 + [100.0] * 20, cpu, 34_000)
+        self.assertIs(late["settled"], False)
+
+    def test_settle_traces_an_operation_again_that_settles_late(self):
+        fixture = judged_fixture(self, [("sqlite", "orm.coldstart"), ("sqlite", "orm.bykey"), ("sqlite", "orm.list")])
+        module = load_run_module()
+        floors = []
+
+        def run_side(row, side, natives, cpu, args):
+            floors.append((row["id"], side, args.floor, args.passes))
+            late = row["id"] == SQLITE_LIST and args.floor == 60_000
+            warmup = [400.0] * (80 if late else 10) + [100.0] * (20 if late else 90)
+            return {"passesMs": [1.0], "warmupMs": warmup, "warmupCpuMs": [1.0] * 100, "runtime": ".NET", "versions": {}}, [], None
+
+        module.run_side = run_side
+        code, out = fixture.run_here("--mode", "settle", module=module)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(floors, [(SQLITE_BYKEY, "native", 60_000, 1), (SQLITE_LIST, "native", 60_000, 1),
+                                  (SQLITE_LIST, "native", 300_000, 1)])
+        report = fixture.report()
+        self.assertEqual((report["mode"], [row["traceSeconds"] for row in report["rows"]]), ("settle", [60, 300]))
+        self.assertEqual(len(report["rows"][0]["warmupMs"]), 100)
+        longest = max(row["seconds"] for row in report["rows"])
+        self.assertIn(f"The longest is {longest:.1f} s; 1.5 times that is a floor of {1500 * longest:.0f} ms.", out)
+        self.assertEqual(LedgerTests.ledger(fixture.out, os.path.join(fixture.dir, "results.jsonl")).returncode, 1)
+
+    def test_settle_advises_no_floor_while_a_row_is_missing(self):
+        fixture = judged_fixture(self, [("sqlite", "orm.bykey"), ("sqlite", "orm.list"), ("sqlite", "orm.insert")])
+        module = load_run_module()
+
+        def run_side(row, side, natives, cpu, args):
+            if row["id"] == "data.sqlite.orm.insert":
+                return None, [], "broke"
+            slow = 80 if row["id"] == SQLITE_LIST else 10
+            return {"passesMs": [1.0], "warmupMs": [400.0] * slow + [100.0] * (100 - slow), "warmupCpuMs": [1.0] * 100}, [], None
+
+        module.run_side = run_side
+        code, out = fixture.run_here("--mode", "settle", module=module)
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"No floor follows from this run: {SQLITE_LIST} did not settle, data.sqlite.orm.insert failed.", out)
+        self.assertNotIn("a floor of", out)
+
+    def test_settle_runs_the_reference_alone(self):
+        fixture = data_fixture(self, [("sqlite", "orm.bykey")])
+        fixture.config["native"] = {"orm.bykey": {"warmupMs": [9.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]}}
+        proc = fixture.run("--mode", "settle", "--seconds", "300", managed=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual([line.split()[:2] for line in fixture.call_lines()], [["native", "seed"], ["native", "orm.bykey"]])
+        self.assertIn(f"| {SQLITE_BYKEY} | ", proc.stdout)
+        with self.subTest("a tool without warm-up passes fails the row"):
+            fixture.config["native"] = {"orm.bykey": {"extra": {"warmupMs": None}}}
+            proc = fixture.run("--mode", "settle")
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("native reported no warm-up passes", fixture.report()["rows"][0]["error"])
+        with self.subTest("no data row"):
+            proc = fixture.run("--mode", "settle", "--rows", "png.decode")
+            self.assertEqual(proc.returncode, 2, proc.stdout)
+            self.assertIn("--mode settle has no data row to run", proc.stderr)
+
+    def compare(self, old, new, *extra):
+        fixture = judged_fixture(self, [("sqlite", "orm.bykey")])
+        fixture.config["old"] = {SQLITE_BYKEY: old}
+        fixture.config["managed"] = {SQLITE_BYKEY: new}
+        proc = fixture.run("--mode", "compare", "--old", fixture.stub("old"), *extra)
+        return fixture, proc, fixture.report()["rows"][0]
+
+    def test_compare(self):
+        noisy = passes(1.0, 1.02)
+        for case, old, new, code, result in (
+            ("slower", noisy, passes(1.2), 1, "slower"),
+            ("faster", noisy, passes(0.8), 0, "faster"),
+            ("the same", noisy, passes(1.02, 1.0), 0, "no difference shown"),
+        ):
+            with self.subTest(case):
+                fixture, proc, row = self.compare(old, dict(new, alloc=[80]))
+                self.assertEqual((proc.returncode, row["result"]), (code, result), proc.stdout + proc.stderr)
+                self.assertEqual(row["allocBytesPerOp"], {"old": 100, "new": 80})
+                self.assertIn(f"| 100 | 80 | {result} |", proc.stdout)
+                calls = [line.split()[0] for line in fixture.call_lines()]
+                self.assertEqual(calls, ["native", "old", "managed", "managed", "old", "old", "managed", "managed", "old", "old", "managed"])
+
+    def test_compare_of_a_jit_build_prints_bytes_alone(self):
+        for name in ("old", "new"):
+            with self.subTest(name):
+                sides = {"old": passes(1.0), "new": passes(5.0)}
+                sides[name]["aot"] = False
+                _, proc, row = self.compare(sides["old"], sides["new"])
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertEqual({row[key] for key in ("oldMs", "newMs", "centre", "low", "high")}, {None})
+                self.assertIn("| - | - | - | 100 | 100 | bytes only: not two NativeAOT builds |", proc.stdout)
+
+    def test_compare_refuses_different_work(self):
+        _, proc, row = self.compare(passes(1.0), dict(passes(1.0), checksum="2222222222222222"))
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(row["error"], "new: checksum 2222222222222222 differs from an earlier process's")
+
+
+class MetTests(unittest.TestCase):
+    ROW = SQLITE_BYKEY
+    COLD = "data.sqlite.orm.coldstart"
+
+    @staticmethod
+    def table(*ids, bar=1.2):
+        return {"rows": [{"id": row_id, "provider": row_id.split(".")[1], "bar": bar} for row_id in ids]}
+
+    @staticmethod
+    def kept(row_id, ratios, **extra):
+        rounds = [ratios[i % len(ratios)] for i in range(5)]
+        return {"id": row_id, "settled": True, "floorMs": 60_000, "roundMedians": {"managed": rounds, "native": [1.0] * 5}, **extra}
+
+    def judge(self, lines, *ids, rulings=None, provider="sqlite", asked=5):
+        """lines are (CPU model, commit, its rows), oldest first; the judgement of the first id."""
+        module = load_run_module()
+        kept = [{"commit": commit, "startedUtc": f"2027-01-{number:02}T00:00:00Z", "cpu": cpu, "protocol": {"rounds": asked},
+                 "rows": rows}
+                for number, (cpu, commit, rows) in enumerate(lines, 1)]
+        judged = module.judge_ledger(kept, self.table(*(ids or (self.ROW,))), rulings or {}, provider)
+        return judged if len(ids) > 1 else judged[0][1:]
+
+    def one(self, *runs, **options):
+        """The judgement of one row whose runs at one commit are (CPU model, ratios) or (CPU model, ratios, extra)."""
+        return self.judge([(cpu, "a", [self.kept(self.ROW, ratios, **(extra[0] if extra else {}))])
+                           for cpu, ratios, *extra in runs], **options)
+
+    def test_one_model_is_enough_below_four_fifths_of_the_bar(self):
+        self.assertEqual(self.one(("X", [0.9]))[:2], ("a", "met"))
+
+    def test_a_missing_row(self):
+        judged = self.judge([("X", "a", [self.kept(SQLITE_LIST, [0.5])])], self.ROW, SQLITE_LIST)
+        self.assertEqual([(row_id, status) for row_id, _, status, _ in judged], [(self.ROW, "missing"), (SQLITE_LIST, "met")])
+        self.assertEqual(self.judge([])[:2], (None, "missing"))
+
+    def test_a_row_near_its_bar_needs_a_second_model(self):
+        self.assertEqual(self.one(("X", [1.0]))[1], "open")
+        self.assertEqual(self.one(("X", [1.0]), ("Y", [1.0]))[1], "met")
+        with self.subTest("the first counted run says whether it is near"):
+            self.assertEqual(self.one(("X", [0.9]), ("X", [1.0]))[1], "met")
+        with self.subTest("four dispatches that met one model are enough"):
+            self.assertEqual(self.one(*[("X", [1.0])] * 3)[1], "open")
+            _, status, why = self.one(*[("X", [1.0])] * 4)
+            self.assertEqual(status, "met")
+            self.assertIn("the only CPU model in 4 dispatches", why)
+        with self.subTest("a second model that decided nothing is no second model, but it was met"):
+            self.assertEqual(self.one(("X", [1.0]), ("Y", [1.0, 1.4]), ("X", [1.0]), ("X", [1.0]))[1], "missed")
+
+    def test_over_on_any_model_is_a_miss(self):
+        self.assertEqual(self.one(("X", [0.9]), ("Y", [1.3]))[1], "missed")
+        with self.subTest("the first run that decides counts for its model"):
+            self.assertEqual(self.one(("X", [0.9]), ("X", [1.3]))[1], "met")
+            self.assertEqual(self.one(("X", [1.3]), ("X", [0.9]))[1], "missed")
+            self.assertEqual(self.one(("X", [1.0, 1.4]), ("X", [1.3]), ("X", [0.9]))[1], "missed")
+
+    def test_undecided_says_nothing(self):
+        self.assertEqual(self.one(("X", [1.0, 1.4]))[1], "open")
+        self.assertEqual(self.one(*[("X", [1.0, 1.4])] * 4)[1], "missed")
+
+    def test_unsettled_and_a_low_floor_only_use_up_a_dispatch(self):
+        floor = load_run_module().FLOOR_MS
+        for case, extra in (("unsettled", {"settled": False}), ("no floor", {"floorMs": None}), ("a low floor", {"floorMs": floor - 1}),
+                            ("a line older than the rounds", {"roundMedians": None}),
+                            ("no verdict", {"roundMedians": {"managed": [0.9], "native": [1.0]}})):
+            with self.subTest(case):
+                self.assertEqual(self.one(("X", [1.3], extra))[1], "open")
+                self.assertEqual(self.one(("X", [1.3], extra), ("X", [0.9]))[1], "met")
+                self.assertEqual(self.one(*[("X", [0.9], extra)] * 4)[1], "missed")
+        self.assertEqual(self.one(("X", [0.9], {"floorMs": floor}))[1], "met")
+
+    def test_another_number_of_rounds_has_no_verdict(self):
+        ten = {"roundMedians": {"managed": [0.9] * 10, "native": [1.0] * 10}}
+        self.assertEqual(self.one(("X", [0.9], ten))[1], "met")
+        self.assertEqual(self.one(("X", [0.9], ten), asked=10)[1:],
+                         ("open", "no run counts: unsettled, failed, no verdict, or a floor too low, 1 of 4 dispatches"))
+
+    def test_a_cold_start_has_no_floor(self):
+        kept = self.kept(self.COLD, [0.06], settled=None, floorMs=None)
+        self.assertEqual(self.judge([("X", "a", [kept])], self.COLD)[1], "met")
+
+    def test_a_ruled_row_needs_one_model(self):
+        self.assertEqual(self.one(("X", [1.4]))[1], "missed")
+        self.assertEqual(self.one(("X", [1.4]), rulings={self.ROW: 1.5})[1], "met")
+        self.assertEqual(self.one(("X", [1.4]), ("Y", [1.6]), rulings={self.ROW: 1.5})[1], "missed")
+
+    def test_only_the_newest_commit_counts(self):
+        older = ("X", "a", [self.kept(self.ROW, [1.3])])
+        newer = ("X", "b", [self.kept(self.ROW, [0.9])])
+        self.assertEqual(self.judge([older, newer])[:2], ("b", "met"))
+        self.assertEqual(self.judge([newer, older])[:2], ("a", "missed"))
+
+    def test_each_provider_has_its_own_newest_commit(self):
+        mysql = "data.mysql.orm.bykey"
+        judged = self.judge([("X", "a", [self.kept(mysql, [0.9])]), ("X", "b", [self.kept(self.ROW, [0.9])])], mysql, self.ROW,
+                            provider=None)
+        self.assertEqual([entry[:3] for entry in judged], [(mysql, "a", "met"), (self.ROW, "b", "met")])
+
+    def test_command(self):
+        fixture = judged_fixture(self, [("sqlite", "orm.bykey"), ("postgres", "orm.bykey")])
+        fixture.write_json(fixture.table_path, fixture.table)
+        results = os.path.join(fixture.dir, "results.jsonl")
+        # Written newest first: the file's order is not the order of the runs.
+        lines = [{"commit": commit * 40, "startedUtc": f"2027-01-0{day}T00:00:00Z", "cpu": "X", "protocol": {"rounds": 5},
+                  "rows": [self.kept(self.ROW, [ratio])]}
+                 for commit, day, ratio in (("b", 2, 0.9), ("a", 1, 1.3))]
+        with open(results, "w") as f:
+            f.write("\n".join(json.dumps(line) for line in lines) + "\n")
+
+        def met(*extra):
+            return subprocess.run([sys.executable, RUN, "met", results, "--table", fixture.table_path, *extra], capture_output=True,
+                                  text=True, timeout=120)
+
+        proc = met("--provider", "sqlite")
+        self.assertEqual((proc.returncode, proc.stdout), (0, f"met: {self.ROW} at bbbbbbbbb: within on X, 0.90 (0.90 to 0.90)\n"),
+                         proc.stderr)
+        proc = met()
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("missing: data.postgres.orm.bykey at no commit: no kept line", proc.stdout)
+        zero = json.dumps(dict(lines[0], rows=[self.kept(self.ROW, [0.9], roundMedians={"managed": [1.0] * 5, "native": [0] * 5})]))
+        for case, text in (("not JSON", "{"), ("a median of zero", zero)):
+            with self.subTest(case):
+                with open(results, "w") as f:
+                    f.write(text + "\n")
+                proc = met()
+                self.assertEqual(proc.returncode, 2, proc.stderr)
+                self.assertNotIn("Traceback", proc.stderr)
 
 
 if __name__ == "__main__":

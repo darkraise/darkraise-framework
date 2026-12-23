@@ -2,7 +2,13 @@ using System.Diagnostics;
 
 namespace Darkraise.Benchmarks;
 
-internal sealed record RowResult(double[] PassesMs, string Checksum, long[]? BytesOut, double? AllocBytesPerOp = null);
+internal sealed record RowResult(
+    double[] PassesMs,
+    string Checksum,
+    long[]? BytesOut,
+    double? AllocBytesPerOp = null,
+    double[]? WarmupMs = null
+);
 
 internal static class BenchProtocol
 {
@@ -38,12 +44,17 @@ internal static class BenchProtocol
         ArgumentOutOfRangeException.ThrowIfNegative(warmup);
         ArgumentOutOfRangeException.ThrowIfLessThan(passes, 1);
         ArgumentNullException.ThrowIfNull(pass);
+        List<double> warmupMs = [];
+        List<double> warmupCpuMs = [];
         long warmupStart = Stopwatch.GetTimestamp();
-        for (int i = 0; i < warmup || Stopwatch.GetElapsedTime(warmupStart) < warmupFloor; i++)
+        while (warmupMs.Count < warmup || Stopwatch.GetElapsedTime(warmupStart) < warmupFloor)
         {
             if (setup is not null)
                 await setup().ConfigureAwait(false);
+            long start = Stopwatch.GetTimestamp();
             await pass().ConfigureAwait(false);
+            warmupMs.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            warmupCpuMs.Add(Environment.CpuUsage.TotalTime.TotalMilliseconds);
         }
 
         var times = new double[passes];
@@ -59,8 +70,9 @@ internal static class BenchProtocol
             allocated += GC.GetTotalAllocatedBytes(precise: true) - before;
         }
 
-        return new TimedPasses(times, allocated);
+        return new TimedPasses(times, allocated, [.. warmupMs], [.. warmupCpuMs]);
     }
 }
 
-internal sealed record TimedPasses(double[] PassesMs, long AllocatedBytes);
+// WarmupCpuMs is the process's CPU time since its start, read at the end of each warm-up pass.
+internal sealed record TimedPasses(double[] PassesMs, long AllocatedBytes, double[] WarmupMs, double[] WarmupCpuMs);

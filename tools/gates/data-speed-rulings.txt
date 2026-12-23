@@ -1,0 +1,7 @@
+# Owner rulings on the speed of the data benchmark rows, read by tools/benchmarks/run.py.
+# A ruling is a new bar for its row, in place of the one in tests/Darkraise.Benchmarks/rows.json: the ratio that the
+# upper bound of our time over the reference's must not exceed.
+#
+# One ruling per row and line, fields separated by a tab; lines beginning # and blank lines are ignored:
+#   <row id><TAB><bar><TAB><YYYY-MM-DD><TAB><words>
+# <words> are the owner's, or "Owner choice, reported on <YYYY-MM-DD>" while the owner has not answered.

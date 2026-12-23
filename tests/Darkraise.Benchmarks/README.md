@@ -49,7 +49,7 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
   not failed; a gated row over its bar fails the run.
 - When the one-minute load average after the rows (`host.loadavgAfter`) is above 2.0, the harness's own pinned
   process plus one more, `run.py` prints a `::warning::` line: other work shared the host. The exit code does not
-  change.
+  change. A selection with a data row prints none: the server is part of the load.
 
 ## Same-work check
 
@@ -88,11 +88,12 @@ itself (`run`, `host_block`, `report_row`, `summary_lines` and `ledger_line`):
   and `nativeSettings`.
 
 `python3 tools/benchmarks/run.py ledger <report.json> tests/Darkraise.Benchmarks/results.jsonl` appends one line and
-refuses, leaving the file unchanged: a report it cannot read or that lacks a key, one with harness errors or a row
-error, a commit that is not 40 hex digits, a run id that is `local` or empty, a null host fact (`hostname`, `cpu`,
+refuses, leaving the file unchanged: a report it cannot read or that lacks a key, one with harness errors or an error
+in a row without a provider, one with data rows that is not marked `complete` (the run was cut off), a commit that is not 40 hex digits, a run id that is `local` or empty, a null host fact (`hostname`, `cpu`,
 `pinnedCpu`, `virtualization`), a corrupt `results.jsonl` line, and a run id plus attempt already in the ledger (a
 missing attempt counts as 1, so a re-run attempt is a new measurement). The job never writes to the repository: a
-session downloads the report and commits the line.
+session downloads the report and commits the line. A data row that failed is kept with its `error` and no
+`roundMedians`: it uses up a dispatch, and the verdicts beside it count.
 
 Keep a ledger line for a baseline worth comparing against later: a codec change, a host upgrade, or a gate decision.
 A routine dispatch needs none.
@@ -319,12 +320,23 @@ names the file's `derivedFrom`, layout and profile.
 
 ## Data rows
 
-The 40 `data.<provider>.<operation>` rows (providers `postgres`, `mysql`, `sqlserver`, `sqlite`; ten operations each,
-`orm.coldstart`, `orm.bykey`, `orm.list`, `orm.list-tracked`, `orm.page`, `orm.projection`, `orm.insert`,
-`driver.bykey`, `driver.list`, `driver.insert`) time the data module against EF Core 10 and each provider's ADO.NET
-driver on the same server. Their options and units of work are in the data benchmark rows spec
-(`docs/dforge/specs/2026-11-29-data-benchmark-rows-design.md`, §3.1). Every data row is `"gated": false`, with a bar
-of 0.5 for `orm.coldstart` and 1.2 otherwise.
+The 52 `data.<provider>.<operation>` rows (providers `postgres`, `mysql`, `sqlserver`, `sqlite`; thirteen operations
+each, `orm.coldstart`, `orm.bykey`, `orm.list`, `orm.list-tracked`, `orm.page`, `orm.projection`, `orm.insert`,
+`orm.update`, `orm.projection-wide`, `orm.blob`, `driver.bykey`, `driver.list`, `driver.insert`) time the data module
+against EF Core 10 and each provider's ADO.NET driver on the same server. The options and units of work of the first
+ten are in the data benchmark rows spec (`docs/dforge/specs/2026-11-29-data-benchmark-rows-design.md`, §3.1). The
+other three: `orm.update` (`{"batch":100,"batches":10}`) loads 100 tracked rows of `bench_insert`, adds one to
+`visits` and saves; `orm.projection-wide` (`{"rows":1000,"queries":20}`) reads eight columns into an anonymous type;
+`orm.blob` (`{"rows":16,"queries":20}`) loads 16 tracked arrays of 64 KiB and saves without a change. Every data row
+is `"gated": false`, with a bar of 0.5 for `orm.coldstart` and 1.2 otherwise.
+
+**Verdict.** A data row is judged by the 95 % bounds of its rounds' ratios, worked out on their logarithms: *within*
+when the upper bound is at most the bar, *over* when the lower one is above it. Otherwise it gets five more rounds, up
+to 15 (`--max-rounds`), once every row has had its first five, and none starts after `--minutes`; what is left is
+*undecided*. With another `--rounds` than 5 there is no verdict. A gated row fails the run unless it is within its bar
+and its reference had settled. A line in `tools/gates/data-speed-rulings.txt` is a new bar for a row of `rows.json`;
+another `--table` has no rulings unless `--rulings` names a file. `run.py met results.jsonl [--provider <p>]` judges
+each provider's newest kept commit and exits 0 only when every row is met.
 
 **Reference tool.** `tools/benchmarks/efcore` (`efcore-bench`) is the native of every data row (`natives.efcore` in
 `rows.json`). It is not in the solution, not packed, references no Darkraise project and links `BenchDataset.cs`,
@@ -344,8 +356,9 @@ value exits 2. Both sides take the file as their single input and the row's `opt
 
 **Tables.** `efcore-bench seed <connection.json>` runs once per provider per dispatch, untimed, before that provider's
 first row. It never creates or drops a database: it drops and recreates `bench_customer` (10,000 rows from
-`BenchDataset`, indexed on `(country, created)`) and `bench_insert` (the same columns, emptied before each insert
-pass), and prints the server's reported version, which the report records in `host.servers`. A failed seed fails
+`BenchDataset`, indexed on `(country, created)`), `bench_insert` (the same columns, emptied before each insert pass
+and filled from the first rows of `bench_customer` before each update pass) and `bench_blob` (16 arrays of 64 KiB),
+and prints the server's reported version, which the report records in `host.servers`. A failed seed fails
 every row of that provider and no other. Store types are pinned per provider in the reference model:
 
 | Column | PostgreSQL | MySQL | SQL Server | SQLite |
@@ -366,14 +379,18 @@ every row of that provider and no other. Store types are pinned per provider in 
 declared order. Null is `0x00`; a present value is `0x01` and then: `long`, `int` and `bool` as an 8-byte big-endian
 `long`; `double` as its IEEE 754 bits big-endian; `decimal` with trailing zeros removed, then a sign byte, a scale byte
 and the 96-bit integer big-endian; `string` as a 4-byte big-endian length and its UTF-8; `DateTime` as its `Ticks`,
-8 bytes big-endian, `Kind` ignored; `Guid` in big-endian byte order. The reported checksum is the last timed pass's.
+8 bytes big-endian, `Kind` ignored; `Guid` in big-endian byte order; `byte[]` as a 4-byte big-endian length, then its
+bytes mixed as little-endian groups of eight, a rest byte by byte. The reported checksum is the last timed pass's.
 Each side also computes the expected checksum from `BenchDataset` in process, untimed, and exits 1 with
 `checksum differs from the dataset: expected <x>, got <y>` when a pass differs; an insert row reads `bench_insert`
 back ordered by key after each pass and expects the generated batch.
 
-**Warm-up floor.** `efcore-bench` warms until both the `--warmup` passes and a 3,000 ms wall-time floor have run, so
-the JIT reaches steady state; the floor is printed in its `versions` and recorded in the report. It applies only to
-the reference: the NativeAOT side does not tier.
+**Warm-up.** `efcore-bench` warms until both the `--warmup` passes and the `--floor` of milliseconds `run.py` gives it
+have run, so the JIT reaches steady state. Its result names the floor (`floorMs`) and carries every warm-up pass
+(`warmupMs`) with the process's CPU time at the end of each (`warmupCpuMs`). A cold start warms nothing and prints
+empty lists. The floor applies only to the reference: the NativeAOT side does not tier. It warms for at least three
+passes whatever `--warmup` says (`Rows/DriverRows.cs`), and prints `warmupMs` too. A run whose floor is under today's
+(`FLOOR_MS` in `run.py`), or whose reference had not settled, counts for nothing in `met`.
 
 **Cold start.** For `orm.coldstart`, `run.py` launches the child itself under the same `taskset` pinning, in its own
 session, with `--warmup 0 --passes 1`: `--warmup` untimed launches, then `--passes` timed ones, each timed from
@@ -402,14 +419,19 @@ the containers off the bench CPU worth building (register row 8 of
 `docs/dforge/registers/2026-11-29-data-benchmark-rows.md` holds its figures); `host.servers[].cpuset` is null.
 
 **Selecting rows.** The dispatch input `bench_rows` takes ids and prefixes ending in `*`, comma-separated; empty runs
-every row, the data rows included, and `ledger` refuses a report with any failed row: a PNG baseline passes
-`bench_rows='png.*'` so a data row's failure cannot cost it its ledger line. A selection with server rows starts only
-the database servers it needs (`run.py --plan` names them) and stops them afterwards:
+every row, the data rows included. `run.py --plan` refuses, before anything is published, a selection of data rows
+whose reference would warm up for 240 minutes or longer in the first five rounds: select one provider's rows at a
+time then. A selection with server rows starts only the database servers it needs (`run.py --plan` names them) and
+stops them afterwards:
 
 ```bash
 gh workflow run ci.yml --ref <branch> -f bench=true -f bench_rows='data.*'
 gh workflow run ci.yml --ref <branch> -f bench=true -f bench_rows='data.postgres.*,png.decode'
 ```
+
+The dispatch input `bench_mode` is passed to `run.py` as `--mode`; empty measures, and `settle` runs the reference
+alone to find how long it takes to warm up (`-f bench_rows='data.postgres.*' -f bench_mode=settle`). The job may take
+300 minutes, and `run.py` starts no round beyond the first five after 240.
 
 Locally, start servers under their own Compose project so the data tests' servers are left alone:
 `python3 tools/data/servers.py up --project darkraise-bench --out <scratch>/servers.json`, then

@@ -15,12 +15,16 @@ internal static class PostgresOrmRows
     public const string PageId = "data.postgres.orm.page";
     public const string ProjectionId = "data.postgres.orm.projection";
     public const string InsertId = "data.postgres.orm.insert";
+    public const string UpdateId = "data.postgres.orm.update";
+    public const string ProjectionWideId = "data.postgres.orm.projection-wide";
+    public const string BlobId = "data.postgres.orm.blob";
 
     private static readonly OrmProvider Provider = new(
         "postgres",
         static connectionFile => new PostgresSource(PostgresDriverRows.Options(connectionFile)),
         Options<BenchContext>,
-        Options<BenchInsertContext>
+        Options<BenchInsertContext>,
+        Options<BenchBlobContext>
     );
 
     public static Task<RowResult> ColdStartAsync(
@@ -78,6 +82,30 @@ internal static class PostgresOrmRows
         int passes,
         TextWriter stdout
     ) => OrmRows.InsertAsync(inputs, options, warmup, passes, stdout, Provider);
+
+    public static Task<RowResult> UpdateAsync(
+        IReadOnlyList<byte[]> inputs,
+        string options,
+        int warmup,
+        int passes,
+        TextWriter stdout
+    ) => OrmRows.UpdateAsync(inputs, options, warmup, passes, stdout, Provider);
+
+    public static Task<RowResult> ProjectionWideAsync(
+        IReadOnlyList<byte[]> inputs,
+        string options,
+        int warmup,
+        int passes,
+        TextWriter stdout
+    ) => OrmRows.ProjectionWideAsync(inputs, options, warmup, passes, stdout, Provider);
+
+    public static Task<RowResult> BlobAsync(
+        IReadOnlyList<byte[]> inputs,
+        string options,
+        int warmup,
+        int passes,
+        TextWriter stdout
+    ) => OrmRows.BlobAsync(inputs, options, warmup, passes, stdout, Provider);
 
     private static DbContextOptions<TContext> Options<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TContext

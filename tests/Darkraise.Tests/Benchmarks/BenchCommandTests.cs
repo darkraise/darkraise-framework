@@ -156,6 +156,9 @@ public sealed class BenchCommandTests : IDisposable
             "data.postgres.orm.page",
             "data.postgres.orm.projection",
             "data.postgres.orm.insert",
+            "data.postgres.orm.update",
+            "data.postgres.orm.projection-wide",
+            "data.postgres.orm.blob",
             "data.mysql.orm.coldstart",
             "data.mysql.orm.bykey",
             "data.mysql.orm.list",
@@ -163,6 +166,9 @@ public sealed class BenchCommandTests : IDisposable
             "data.mysql.orm.page",
             "data.mysql.orm.projection",
             "data.mysql.orm.insert",
+            "data.mysql.orm.update",
+            "data.mysql.orm.projection-wide",
+            "data.mysql.orm.blob",
             "data.sqlserver.orm.coldstart",
             "data.sqlserver.orm.bykey",
             "data.sqlserver.orm.list",
@@ -170,6 +176,9 @@ public sealed class BenchCommandTests : IDisposable
             "data.sqlserver.orm.page",
             "data.sqlserver.orm.projection",
             "data.sqlserver.orm.insert",
+            "data.sqlserver.orm.update",
+            "data.sqlserver.orm.projection-wide",
+            "data.sqlserver.orm.blob",
         ];
         Assert.Equal(string.Concat(ids.Select(id => id + Environment.NewLine)), output);
     }
@@ -553,7 +562,7 @@ public sealed class BenchCommandTests : IDisposable
     }
 
     [Fact]
-    public void An_async_row_writes_through_the_given_output_and_reports_allocations()
+    public void An_async_row_writes_through_the_given_output_and_reports_allocations_and_warmup()
     {
         BenchRow row = new(
             "test.async",
@@ -561,7 +570,7 @@ public sealed class BenchCommandTests : IDisposable
             {
                 await Task.Yield();
                 await output.WriteLineAsync("first-row");
-                return new RowResult([], "00000000000000aa", null, AllocBytesPerOp: 12.5);
+                return new RowResult([], "00000000000000aa", null, AllocBytesPerOp: 12.5, WarmupMs: [4, 2.5]);
             },
             TakesOptions: true
         );
@@ -586,17 +595,19 @@ public sealed class BenchCommandTests : IDisposable
         Assert.Equal("first-row", lines[0]);
         using JsonDocument json = JsonDocument.Parse(lines[1]);
         Assert.Equal(12.5, json.RootElement.GetProperty("allocBytesPerOp").GetDouble());
+        Assert.Equal([4, 2.5], json.RootElement.GetProperty("warmupMs").EnumerateArray().Select(pass => pass.GetDouble()));
         Assert.Equal(0, json.RootElement.GetProperty("passesMs").GetArrayLength());
     }
 
     [Fact]
-    public void A_row_without_allocations_prints_no_allocation_key()
+    public void A_row_without_allocations_and_warmup_times_prints_neither_key()
     {
         var (exit, output, _) = Run("run", "png.decode", "--warmup", "0", "--passes", "1", "--options", "{}", _file);
 
         Assert.Equal(0, exit);
         using JsonDocument json = SingleObject(output);
         Assert.False(json.RootElement.TryGetProperty("allocBytesPerOp", out _));
+        Assert.False(json.RootElement.TryGetProperty("warmupMs", out _));
     }
 
     [Fact]
