@@ -5,9 +5,11 @@ using Darkraise.Win32UI.Automation.Dialog;
 using Darkraise.Win32UI.Automation.Windows;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Tests.Automation.Support;
+using Darkraise.Win32UI.Tests.Automation.Windows;
 
 namespace Darkraise.Win32UI.Tests.Automation.Dialog;
 
+[Collection(AutomationWindowsCollectionDefinition.Name)]
 public class AutomationDialogTests
 {
     [Fact]

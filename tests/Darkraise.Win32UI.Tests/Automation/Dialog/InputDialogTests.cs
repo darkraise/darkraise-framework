@@ -4,6 +4,7 @@ using Darkraise.Win32UI.Automation.Dialog;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Tests.Automation.Support;
+using Darkraise.Win32UI.Tests.Automation.Windows;
 
 namespace Darkraise.Win32UI.Tests.Automation.Dialog;
 
@@ -12,6 +13,7 @@ namespace Darkraise.Win32UI.Tests.Automation.Dialog;
 /// thread, from a timer of its message loop: Windows delivers a timer only when no message waits, so every step sees what
 /// the keys that the step before it posted have done.
 /// </summary>
+[Collection(AutomationWindowsCollectionDefinition.Name)]
 public class InputDialogTests
 {
     const int Ok = 1;
