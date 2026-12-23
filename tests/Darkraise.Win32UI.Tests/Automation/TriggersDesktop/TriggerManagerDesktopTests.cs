@@ -6,6 +6,7 @@ using Darkraise.Win32UI.Automation.Triggers;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Tests.Automation.Support;
 using static Darkraise.Win32UI.Tests.Automation.Triggers.TriggerTesting;
 
 namespace Darkraise.Win32UI.Tests.Automation.TriggersDesktop;
@@ -16,7 +17,7 @@ public sealed class TriggerManagerDesktopTests
 {
     static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    [Fact]
+    [RealInputFact]
     public void AHotkey_IsHeardWhileTheLoopWaits()
     {
         using var fired = new ManualResetEventSlim();
@@ -30,7 +31,7 @@ public sealed class TriggerManagerDesktopTests
         Assert.True(fired.Wait(TimeSpan.FromSeconds(5), Token), "the hotkey never fired");
     }
 
-    [Fact]
+    [RealInputFact]
     public void AnEdgeTrigger_FiresAfterItsDwell_WhileTheLoopWaits()
     {
         var monitors = ScreenInfo.All.Select(screen => screen.Rect).ToList();
@@ -68,7 +69,7 @@ public sealed class TriggerManagerDesktopTests
 
     // The hook swallows A and the dead key once the manager has seen them, so nothing reaches the foreground window; the
     // autotext trigger makes the hook resolve each key, as it does in every application while one exists.
-    [Fact]
+    [RealInputFact]
     public void TheTypedCharacter_FollowsShiftAndCapsLock_OnTheHookThread()
     {
         using var typed = new BlockingCollection<(KeyCode Key, char? Char)>();
@@ -141,7 +142,7 @@ public sealed class TriggerManagerDesktopTests
 
     // The owner's layouts have no dead key, so US-International is loaded into this process for the window's thread,
     // and unloaded afterwards unless it was loaded already; the user's input language list is not changed.
-    [Fact]
+    [RealInputFact]
     public void ADeadKey_ReachesTheApplicationWhole_WhileAnAutotextTriggerExists()
     {
         var loaded = KeyboardLayouts();
