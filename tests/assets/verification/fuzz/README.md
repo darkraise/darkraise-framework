@@ -300,6 +300,12 @@ counts the module's buffers against them.
   for a request with and without a reply, 5 and 6 to stop reading the data and the error output, 7 for a global request, and
   for a new channel where that one is closed. The bits of the selector: 1 a server that confirms each channel by itself, 2 a
   client that reads now and then, 4 a clock that moves, 8 a link that takes packets now and then.
+- `remote-telnet-stream`: a selector byte, then what a Telnet server sends, at most 64 KiB. The bits of the selector: 1
+  a session that begins with its offers, 2 `BINARY` among them, 4 variables that a server may ask for; its four high
+  bits are the length of a cut less one. One session reads the bytes in blocks of 4 KiB, a second one reads each block
+  in cuts, and both have to come to the same text, answers and mode. The answers have to be whole commands, at most two
+  for each `IAC`. The text of a block is also sent through two more sessions, once as text and once in binary, and has
+  to arrive as it was. A sub-negotiation may have 256 bytes, so that many inputs pass that limit.
 
 Each store has the layout above. `seeds/` holds a valid input for each path, message and key type and one for each refusal,
 named by its SHA-1; the keys in them were made for this purpose and open nothing. Until the first campaign `corpus/` is a

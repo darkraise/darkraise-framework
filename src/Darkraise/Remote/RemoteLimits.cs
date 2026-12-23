@@ -15,9 +15,9 @@ namespace Darkraise.Remote;
 /// allows ends the connection too, and there the message names the channel.
 /// </para>
 /// <para>
-/// A value is from 1 to 1,073,741,824 (1 GiB), but for <see cref="MaxTotalWindow"/>, which goes up to 1 TiB, and
-/// <see cref="MaxPacketLength"/>, which starts at 35,000. An initializer given anything else throws
-/// <see cref="ArgumentOutOfRangeException"/>. A default that OpenSSH has too says so.
+/// A value is from 1 to 1,073,741,824 (1 GiB), but for <see cref="MaxTotalWindow"/>, which goes up to 1 TiB,
+/// <see cref="MaxPacketLength"/>, which starts at 35,000, and <see cref="MaxSubnegotiationLength"/>, which starts at 64. An
+/// initializer given anything else throws <see cref="ArgumentOutOfRangeException"/>. A default that OpenSSH has too says so.
 /// </para>
 /// <para>
 /// The members about channels have to fit together, which an SSH connection checks before it connects:
@@ -34,6 +34,9 @@ public sealed record RemoteLimits
 
     // RFC 4253 section 6.1: every implementation takes packets of this length.
     private const int SmallestPacketLength = 35_000;
+
+    // Room for whatever a common server asks in one piece, the names of a few variables included.
+    private const int SmallestSubnegotiationLength = 64;
 
     /// <summary>The limits that hold where none are given: every member at its default.</summary>
     public static RemoteLimits Default { get; } = new();
@@ -84,6 +87,10 @@ public sealed record RemoteLimits
     } = 32 * 1024;
 
     /// <summary>The most replies this side owes a peer that does not read them. Default 1,024.</summary>
+    /// <remarks>
+    /// A Telnet session counts all the answers to one read, which has up to 16 KiB, before the first of them can leave. There the
+    /// limit has to be above what a server asks at once.
+    /// </remarks>
     public int MaxPendingReplies
     {
         get;
@@ -96,6 +103,16 @@ public sealed record RemoteLimits
         get;
         init => field = Checked(value);
     } = 16 * 1024;
+
+    /// <summary>
+    /// The longest sub-negotiation of a Telnet server in bytes: what stands between <c>IAC SB</c> and <c>IAC SE</c>, its option
+    /// included and a doubled 255 counted once. Default 4,096. It is at least 64.
+    /// </summary>
+    public int MaxSubnegotiationLength
+    {
+        get;
+        init => field = Checked(value, SmallestSubnegotiationLength);
+    } = 4_096;
 
     /// <summary>The longest line of a <c>known_hosts</c> file in bytes. Default 64 KiB.</summary>
     public int MaxKnownHostsLineLength

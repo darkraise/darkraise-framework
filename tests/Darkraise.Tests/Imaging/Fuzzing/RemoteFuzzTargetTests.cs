@@ -32,6 +32,8 @@ public sealed class RemoteFuzzTargetTests
         ("remote-ssh-authentication-messages", ListOfManyMethods),
         ("remote-ssh-channels-messages", OutputOnReopenedChannels),
         ("remote-ssh-channels-messages", ChannelsClosedAndOpened),
+        ("remote-telnet-stream", SizeAskedForAgainAndAgain),
+        ("remote-telnet-stream", RequestsForEveryVariable),
     ];
 
     private static readonly string[] Ids =
@@ -241,6 +243,14 @@ public sealed class RemoteFuzzTargetTests
 
     // The client closes channel 0 and asks for another one in its place, which the server confirms.
     private static byte[] ChannelsClosedAndOpened() => Filled(1 + RemoteChannelsTarget.MaxInputBytes, [1], [0, 0, 8, 0, 0, 28]);
+
+    // Each pair turns the option for the terminal's size on, which is answered with the size, and off again.
+    private static byte[] SizeAskedForAgainAndAgain() =>
+        Filled(1 + RemoteTelnetStreamTarget.MaxInputBytes, [0], [255, 253, 31, 255, 254, 31]);
+
+    // The session has offered its variables, and answers each request with all of them.
+    private static byte[] RequestsForEveryVariable() =>
+        Filled(1 + RemoteTelnetStreamTarget.MaxInputBytes, [5], [255, 250, 39, 1, 255, 240]);
 
     private static FuzzTarget Find(string id) =>
         FuzzTargets.Find(id) ?? throw new InvalidOperationException($"There is no target {id}.");

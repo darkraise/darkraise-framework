@@ -40,6 +40,13 @@ public sealed class RemoteLimitsTests
             v => new() { MaxProxyResponseLength = v }
         ),
         new(
+            nameof(RemoteLimits.MaxSubnegotiationLength),
+            4_096,
+            l => l.MaxSubnegotiationLength,
+            v => new() { MaxSubnegotiationLength = v },
+            64
+        ),
+        new(
             nameof(RemoteLimits.MaxKnownHostsLineLength),
             64 * KiB,
             l => l.MaxKnownHostsLineLength,

@@ -24,6 +24,7 @@ public sealed class ModuleGuardTests
         ["Jobs/Storage/Database"] = "the data module's own app",
         ["Remote/Connections"] = NativeTests,
         ["Remote/Ssh"] = NativeTests,
+        ["Remote/Telnet"] = NativeTests,
         ["Imaging/Codecs/Avif/Av1/Bitstream"] = Av1Stage,
         ["Imaging/Codecs/Avif/Av1/Coefficients"] = Av1Stage,
         ["Imaging/Codecs/Avif/Av1/Entropy"] = Av1Stage,

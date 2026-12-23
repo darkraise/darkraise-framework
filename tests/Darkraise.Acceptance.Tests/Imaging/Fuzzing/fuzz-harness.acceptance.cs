@@ -84,6 +84,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "remote-ssh-agent-messages",
         "remote-ssh-authentication-messages",
         "remote-ssh-channels-messages",
+        "remote-telnet-stream",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",

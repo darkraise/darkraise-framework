@@ -1,12 +1,13 @@
 # Darkraise.Remote
 
 The Remote module is a client for remote hosts over SSH 2: shells, commands, subsystems and tunnels, with host keys,
-logins and proxies. It is written against .NET alone, without a package or a native import, runs on Windows, Linux and
-macOS, and can be published with NativeAOT.
+logins and proxies. It also opens terminals over Telnet and over a bare TCP connection, which nothing encrypts. It is
+written against .NET alone, without a package or a native import, runs on Windows, Linux and macOS, and can be
+published with NativeAOT.
 
-It is a client and no server. It has no type for SFTP, for port forwards that listen, for Telnet or for `ssh_config`
-files, and none for SCP or FTP. It registers nothing in a container and draws nothing: an application makes the objects
-below and shows what they give it.
+It is a client and no server. It has no type for SFTP, for port forwards that listen or for `ssh_config` files, and
+none for SCP or FTP. It registers nothing in a container and draws nothing: an application makes the objects below and
+shows what they give it.
 
 Every public type carries `[Experimental("DRREMOTE001")]`, so a project that uses the module adds `DRREMOTE001` to its
 `NoWarn`.
@@ -52,6 +53,7 @@ for it.
 | `Darkraise.Remote.Ssh.Agent` | `SshAgentConnector`, `SshAgentClient`, `SshAgentIdentity`, `SshAgentException`, `SshAgentError` |
 | `Darkraise.Remote.Ssh.Transport` | `SshAlgorithms`, `SshKeyExchangeAlgorithm`, `SshCipherAlgorithm`, `SshMacAlgorithm` |
 | `Darkraise.Remote.Ssh.Channels` | `SshChannelException`, `SshChannelOpenFailure` |
+| `Darkraise.Remote.Telnet` | `TelnetTerminal`, `TelnetTerminalOptions`, `TelnetMode`, `TelnetCommand`; `TcpTerminal`, `TcpTerminalOptions` |
 
 ## Connecting
 
@@ -200,9 +202,9 @@ or thrown. What a callback returns belongs to the module, which disposes it.
 
 ## Reading a terminal channel
 
-`ITerminalChannel` is what a terminal emulator drives. It names no protocol: `SshShell` is one, and a Telnet session, a
-raw TCP session or a serial port has the same shape. Reading into the caller's buffer costs no allocation per read. The
-rules every implementer keeps:
+`ITerminalChannel` is what a terminal emulator drives. It names no protocol: `SshShell`, `TelnetTerminal` and
+`TcpTerminal` are each one, and a serial port of Windows is one too. Reading into the caller's buffer costs no
+allocation per read. The rules every implementer keeps:
 
 - `ReadAsync` returns 0 only at an orderly end of output. When the link fails, output already received is
   returned first; once it is drained `ReadAsync` throws the `RemoteException` that names the cause, on that call
@@ -309,6 +311,104 @@ Disposing the stream is the only way to end this side of it, and it ends the oth
 side closes its half and reads on cannot be spoken through it. The same holds for a subsystem. All streams of the module
 are asynchronous only: a synchronous read or write is a `NotSupportedException`.
 
+## Telnet and raw TCP
+
+Nothing in a Telnet or a raw TCP session is encrypted: whoever is on the way to the host reads all that is typed and
+shown, a password included, and can change it. Nor does anything prove which host has answered. Where the host has SSH,
+take that. These two are for what has nothing else: switches, console servers in front of serial lines, boards and
+emulators that give their console on a port.
+
+- **`TelnetTerminal`** is for a server that speaks Telnet. The two sides agree on who shows what is typed, a server
+  that wants to know is told the kind and the size of the terminal, and it can be sent a break and the commands of
+  `TelnetCommand`.
+- **`TcpTerminal`** is for a port without a protocol. Every byte goes through as it is, both ways: a return goes out
+  alone, a new size is told to nobody, and `SendBreakAsync` returns false. The commands of a Telnet server would show
+  in it as characters.
+
+Both are an `ITerminalChannel` and go by a `ConnectionRoute`, so also through a proxy. A route of the application's
+own that returns the stream of `OpenTcpAsync` leads through an SSH connection, which encrypts the session as far as
+that server. `Limits`, `Logger` and `Progress` of the options are what they are for SSH.
+
+A connect is over when the TCP connection stands, for which it has `ConnectTimeout`, 30 seconds by default. There is
+no handshake to wait for, so nothing says that a Telnet server is at the other end. Nor is there a login: a server
+asks for the name and the password in the text of the session, and the user types them.
+
+When the far end closes the connection, reads return what is left of the output and then 0, and `Completion` gives an
+empty `TerminalExit`, because neither protocol says how a program ended. A write is then a `RemoteConnectionException`
+that is not transient. Disposing a terminal gives what was written a second to leave, and takes at most two.
+
+### A Telnet session
+
+```csharp
+var options = new TelnetTerminalOptions("switch.example.org")
+{
+    Route = route,
+    Size = new TerminalSize(120, 40),
+    ModeChanged = mode => screen.ShowTyping(!mode.ServerEchoes),
+};
+await using TelnetTerminal terminal = await TelnetTerminal.ConnectAsync(options, cancellationToken);
+
+// The return goes out as a line end, CR LF.
+await terminal.WriteAsync("show version\r"u8.ToArray(), cancellationToken);
+
+// The user has made the window wider.
+await terminal.ResizeAsync(new TerminalSize(132, 40), cancellationToken);
+```
+
+`route` is the `ConnectionRoute` to the server, and `screen.ShowTyping` a method of the application.
+
+- **`Mode` says what the server expects of the application,** and `ModeChanged` is told of each new one. While
+  `ServerEchoes` is false, the application shows what is typed. While it is true the application never does, not even
+  when nothing comes back, as at a password prompt. While `CharacterAtATime` is true, each key is sent as it is typed;
+  while it is false, the user edits a line and the application sends it whole.
+- **`ModeChanged` is called on the loop that receives,** for the first time perhaps before `ConnectAsync` has
+  returned. It must return at once, so an application with a user interface moves to its own thread.
+- **A return is a line end** and goes out as CR LF. Some console servers hand the line feed on to the serial line,
+  where each return then counts twice. For them `LineFeedAfterReturn = false` sends CR NUL. A return and a line feed
+  that belong together go into one write.
+- **The session begins with what it can do,** because some servers wait for that. A service that does not speak Telnet
+  takes these offers for input: `OfferOptions = false` sends none, and waits until the server asks. That is also the
+  setting for a service that says its text and closes without reading: the offers it leaves unread reset the
+  connection, and the session ends as a lost one, behind the text or even without it.
+- **`Environment` is for every server that asks,** and crosses in clear like all else, so a password has no place in
+  it. No other variable of the machine is sent. The variables are better few and short, because each answer that waits
+  for a server which asks and does not read holds a copy of them.
+
+### A raw TCP session
+
+```csharp
+var options = new TcpTerminalOptions("whois.example.org", 43) { Route = route };
+await using TcpTerminal terminal = await TcpTerminal.ConnectAsync(options, cancellationToken);
+
+// Every byte goes out as it is, so the line brings its own line end.
+await terminal.WriteAsync("example.org\r\n"u8.ToArray(), cancellationToken);
+
+byte[] buffer = new byte[4096];
+int read;
+while ((read = await terminal.ReadAsync(buffer, cancellationToken)) > 0)
+{
+    answer.Write(buffer, 0, read);
+}
+```
+
+`route` is the `ConnectionRoute` to the host, and `answer` a stream. The loop ends when the host closes the
+connection.
+
+### When the other end is gone
+
+`KeepAliveInterval`, 30 seconds by default, is TCP's own keep-alive: after so long a silence the system asks the other
+end whether it is there. One that is gone shows after four intervals, two minutes by default, as a transient
+`RemoteConnectionException`. When a key was typed into the dead connection, the system waits for its acknowledgement
+and asks nothing meanwhile, and Linux gives up only after about 15 minutes.
+
+The end that is asked is that of the TCP connection. With a proxy it is the proxy, whatever has become of the host. A
+route that leads through an SSH connection has the keep-alive of that one.
+
+A proxy or a jump host may also drop a session in which nothing is sent for a while. An application that wants to keep
+a Telnet session there sends `SendCommandAsync(TelnetCommand.NoOperation)` on a timer of its own. The module does not
+do it unasked, because not every console takes it well: that of QEMU loses the key that is typed next. A raw TCP
+session has nothing that it could send.
+
 ## Algorithm policy
 
 `SshAlgorithms` lists the algorithms that a connection may use, each kind in the order of preference. An algorithm is
@@ -349,8 +449,9 @@ takes a changed copy, as in `RemoteLimits.Default with { MaxChannels = 64 }`.
 | `MaxLineLengthBeforeIdentification` | 8,192 bytes (OpenSSH's value) | each of these lines |
 | `MaxPacketLength` | 256 KiB (OpenSSH's value), at least 35,000 | a packet, as its length field says |
 | `MaxNameListLength` | 32 KiB | a list of names, such as the algorithms of a server |
-| `MaxPendingReplies` | 1,024 | the replies that this side owes a server that does not read them |
+| `MaxPendingReplies` | 1,024 | the replies that this side owes a server that does not read them; a Telnet session counts all the answers to one read of up to 16 KiB before the first can leave |
 | `MaxProxyResponseLength` | 16 KiB | the answer of a proxy |
+| `MaxSubnegotiationLength` | 4,096 bytes, at least 64 | what a Telnet server puts between `IAC SB` and `IAC SE` in one go |
 | `MaxKnownHostsLineLength`, `MaxKnownHostsFileLength` | 64 KiB, 64 MiB | a line of a `known_hosts` file, and the file |
 | `MaxKeyFileLength` | 1 MiB (OpenSSH's value) | a private key file |
 | `MaxKeyDerivationRounds` | 2,048 | the bcrypt rounds that a key file asks for |
@@ -464,10 +565,10 @@ was tried and which key file did not open.
 
 | Level | Lines |
 |---|---|
-| Information | connected, with the server's identification and the algorithms; logged in, with the method; closed, with the cause |
-| Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored |
-| Debug | each step of the route, of the identification and of a key exchange with the lists of both sides; the wait for the verifier; each attempt of a login, with the key's fingerprint and the outcome; new keys; a message that the server did not know; a channel opened, closed or refused; a window that is used up, with the side that waits; a variable that the server refused |
-| Trace | the number and the size of each packet |
+| Information | connected, with the server's identification and the algorithms; logged in, with the method; closed, with the cause; a Telnet or raw TCP session connected, with the words that it is not encrypted, and ended, with the cause |
+| Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a `ModeChanged` that threw |
+| Debug | each step of the route, of the identification and of a key exchange with the lists of both sides; the wait for the verifier; each attempt of a login, with the key's fingerprint and the outcome; new keys; a message that the server did not know; a channel opened, closed or refused; a window that is used up, with the side that waits; a variable that the server refused; each option and each sub-negotiation of a Telnet session, sent or received, by name and length, each change of its mode and each new size; an option of the TCP connection that the system does not take |
+| Trace | the number and the size of each packet; the length of each read and each write of a Telnet or raw TCP session, and the Telnet commands without an option |
 
 `KnownHostsVerifier` has a `Logger` of its own for the host key that could not be stored.
 
@@ -475,8 +576,8 @@ was tried and which key file did not open.
 
 ### Layers
 
-Everything is under `src/Darkraise/Remote`, namespace by folder. `Ssh.Forwarding`, `Ssh.Configuration`, `Sftp` and
-`Telnet` hold no type: their rows say what the guard rules allow there.
+Everything is under `src/Darkraise/Remote`, namespace by folder. `Ssh.Forwarding`, `Ssh.Configuration` and `Sftp`
+hold no type: their rows say what the guard rules allow there.
 
 | Namespace | Holds | May reference, besides the BCL and `Darkraise.Logging` |
 |---|---|---|
@@ -608,6 +709,17 @@ back, so room is kept for the channels that are still to come. With P = `MaxChan
   stays within T/2;
 - a channel leaves n and S when both sides have closed it and what it had received was read or dropped.
 
+**A Telnet or a raw TCP session** has a receive loop and a send loop of its own, and no window:
+
+- The receive loop reads up to 16 KiB at a time, whether or not the application reads, so that a dead link and a
+  change of the mode show at once. With 256 KiB unread it stops until half of them are read, and TCP holds up the far
+  end meanwhile. In the second after a write has failed it takes in up to 16 MiB, so that what the far end had sent
+  before it went is not lost.
+- What is written gathers in a buffer of 64 KiB while the one before it leaves, and a longer write waits for room. A
+  size, a break and a command wait for nobody: they go out between two pieces of such a write. The answers that a
+  server asks for come on top, capped by `MaxPendingReplies`.
+- A read and a key that is typed allocate nothing once the session is warm.
+
 ### Guard rules
 
 `tests/Darkraise.Tests/Remote/Guards` holds the rules as tests. RG1 to RG6 run through the data module's
@@ -677,25 +789,28 @@ Where each kind of test goes:
 
 - **Unit and protocol tests** go to `tests/Darkraise.Core.Tests/Remote`, on `Darkraise.Testing`, so they run under
   the JIT and as the NativeAOT binary `darkraise-core-tests` on every push. A protocol test drives the module
-  against a scripted peer and needs no network.
+  against a scripted peer and needs no network. No test speaks to a real Telnet server:
+  `Telnet/TelnetTranscriptTests.cs` has what servers in use send, and what a session has to answer.
 - **The samples of this file** are the bodies of tests in `tests/Darkraise.Core.Tests/Remote/RemoteReadmeTests.cs`,
   between `// README:<name>` and `// README:end`, run against the scripted server. The one that reads a terminal is in
   `tests/Darkraise.Tests/Remote/TerminalChannelSample.cs`. A test fails when a block here and its body differ, and when
-  a C# block has none. Each block has a heading of its own.
+  a C# block has none. Each block has a heading of its own. The bodies of the two in Telnet and raw TCP are in
+  `tests/Darkraise.Core.Tests/Remote/Telnet/TelnetSampleTests.cs`.
 - **The support project** `tests/Darkraise.Remote.Testing` reads the announced servers (`RemoteServers`,
   `RemoteAnnouncement`, `RemoteServer`) and holds the doubles, which are granted core's internals: `MemoryDuplex`, two
-  joined streams in memory; `MemoryPacketLink`, the packet seam without cryptography; and `SshServerPeer`, a scripted
-  SSH server for one connection. That server is correct unless its options say otherwise, takes a client's breach of the
-  protocol for an error, and is itself checked by OpenSSH's client (`OpenSshClientTests`, skipped without `ssh` on the
-  PATH).
+  joined streams in memory; `MemoryPacketLink`, the packet seam without cryptography; `TelnetServerPeer`, the server's
+  end of a Telnet session, with its bytes in the notation of `TelnetScript`; and `SshServerPeer`, a scripted SSH server
+  for one connection. That server is correct unless its options say otherwise, takes a client's breach of the protocol
+  for an error, and is itself checked by OpenSSH's client (`OpenSshClientTests`, skipped without `ssh` on the PATH).
 - **A test that starts an installed program,** `ssh` or `ssh-keygen` say, does it through `LimitedProgram`, which bounds
   how many run at a time, how many there are in all and how long each may take.
 - **Published vectors** for the kernels are extracts under `tests/assets/verification/remote-vectors`, whose README
   names each origin and says how a case reads; `python3 tools/remote/vectors.py` writes them from pinned originals, and
   `--check` compares them with their recorded hashes.
 - **Fuzz targets** feed each parser what a server, a proxy, an agent or a file could send: `remote-connections-proxies`,
-  `remote-ssh-transport-packets`, `remote-ssh-keys-public`, `remote-ssh-keys-private`, `remote-ssh-knownhosts-file`,
-  `remote-ssh-agent-messages`, `remote-ssh-authentication-messages` and `remote-ssh-channels-messages`.
+  `remote-telnet-stream`, `remote-ssh-transport-packets`, `remote-ssh-keys-public`, `remote-ssh-keys-private`,
+  `remote-ssh-knownhosts-file`, `remote-ssh-agent-messages`, `remote-ssh-authentication-messages` and
+  `remote-ssh-channels-messages`.
 - **The NativeAOT check app** (`tests/Darkraise.AotTests`) checks the root namespace's types and the kernels, each
   kernel on a known answer and the vector kernels at every width, and nothing else of this module.
 - **Behaviour tests** run the module's client against real servers: a login by key file, by password and by answering a

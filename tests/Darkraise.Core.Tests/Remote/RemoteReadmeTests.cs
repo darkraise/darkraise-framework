@@ -18,13 +18,14 @@ namespace Darkraise.Tests.Remote;
 
 // The samples of the module's README. Each is the text between the two markers of a test here, which runs it against the
 // scripted server; the one that reads a terminal runs in TerminalChannelSample. A block of the README has a heading of its own,
-// by which its row finds it.
+// by which its row finds it. Those of Telnet and raw TCP run in TelnetSampleTests.
 public sealed class RemoteReadmeTests
 {
     private const int Limit = 60_000;
     private const string Readme = "src/Darkraise/Remote/README.md";
     private const string Here = "tests/Darkraise.Core.Tests/Remote/RemoteReadmeTests.cs";
     private const string Terminal = "tests/Darkraise.Tests/Remote/TerminalChannelSample.cs";
+    private const string TelnetSamples = "tests/Darkraise.Core.Tests/Remote/Telnet/TelnetSampleTests.cs";
 
     // Heading, file and marker, in the order of the README.
     public static TheoryData<string, string, string> Samples { get; } =
@@ -38,6 +39,8 @@ public sealed class RemoteReadmeTests
             { "Shells", Here, "shell" },
             { "Commands", Here, "command" },
             { "Tunnels", Here, "tunnel" },
+            { "A Telnet session", TelnetSamples, "telnet-session" },
+            { "A raw TCP session", TelnetSamples, "tcp-session" },
             { "What to tell the user", Here, "failures" },
         };
 

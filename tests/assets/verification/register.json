@@ -1587,6 +1587,17 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.remote-telnet-stream",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/remote-telnet-stream/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "verification.av1-vectors",
       "kind": "golden",
       "requirementIds": [

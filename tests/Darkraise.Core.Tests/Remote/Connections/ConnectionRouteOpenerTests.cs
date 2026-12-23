@@ -262,19 +262,29 @@ public sealed class ConnectionRouteOpenerTests
     public async Task Whatever_a_route_throws_once_the_time_is_up_is_the_timeout(bool isOurs)
     {
         using RemoteDeadline deadline = Start();
+        var asked = new TaskCompletionSource<ConnectionRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Whoever waits for this one goes on inside SetException.
+        var opened = new TaskCompletionSource<Stream>();
         var route = new RecordingRoute(
-            (request, token) =>
+            (request, _) =>
             {
-                _clock.Advance(Limit);
-                throw isOurs
-                    ? request.Cancelled(new OperationCanceledException(token), token)
-                    : new IOException("The socket was closed.");
+                asked.SetResult(request);
+                return opened.Task;
             }
         );
-
-        RemoteTimeoutException timeout = await Assert.ThrowsAsync<RemoteTimeoutException>(() =>
-            ConnectionRouteOpener.OpenAsync(route, new ConnectionRequest(Target), deadline)
+        Task<Stream> opening = ConnectionRouteOpener.OpenAsync(route, new ConnectionRequest(Target), deadline);
+        ConnectionRequest given = await asked.Task.WaitAsync(Token);
+        // The last registration runs first, so the route has failed before the opener hears of the time.
+        CancellationToken token = deadline.Token;
+        using CancellationTokenRegistration registration = token.Register(() =>
+            opened.SetException(
+                isOurs ? given.Cancelled(new OperationCanceledException(token), token) : new IOException("The socket was closed.")
+            )
         );
+
+        _clock.Advance(Limit);
+
+        RemoteTimeoutException timeout = await Assert.ThrowsAsync<RemoteTimeoutException>(() => opening.WaitAsync(Token));
 
         Assert.Equal(RemotePhase.Connecting, timeout.Phase);
         Assert.Equal(Target, timeout.Endpoint);

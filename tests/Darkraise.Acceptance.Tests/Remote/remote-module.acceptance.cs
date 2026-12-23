@@ -968,6 +968,7 @@ public sealed class RemoteModuleAcceptanceTests
         {
             ["Remote/Connections"] = "its tests run natively in darkraise-core-tests",
             ["Remote/Ssh"] = "its tests run natively in darkraise-core-tests",
+            ["Remote/Telnet"] = "its tests run natively in darkraise-core-tests",
         };
         Assert.Empty(ModuleGuard.Problems(remoteFolders, modules, allowlist));
     }
