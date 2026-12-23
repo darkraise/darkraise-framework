@@ -160,7 +160,7 @@ public sealed class SshAgentTurnTests
     [Fact(Timeout = Limit)]
     public async Task The_buffer_of_a_read_that_goes_on_is_not_given_to_another()
     {
-        var stream = new AgentStream(endsReadsInline: true) { IgnoresToken = true, PendingError = null };
+        var stream = new AgentStream(endsReadsInline: true) { IgnoresToken = true, ClosingEndsReads = false };
         SshAgentClient client = await ConnectAsync(stream);
         using var cancel = new CancellationTokenSource();
         Task<IReadOnlyList<SshAgentIdentity>> list = client.GetIdentitiesAsync(cancel.Token);
@@ -176,20 +176,22 @@ public sealed class SshAgentTurnTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => list);
     }
 
-    // The read of the cancelled call ends when its stream does, and nobody waits for it any more.
+    // The read of the cancelled call fails when nobody waits for it any more.
     [Fact(Timeout = Limit)]
     public async Task What_a_cancelled_call_leaves_behind_is_observed() =>
         await LateFailure.IsObservedAsync(async late =>
         {
-            var stream = new AgentStream(endsReadsInline: true) { IgnoresToken = true, PendingError = late };
+            var stream = new AgentStream(endsReadsInline: true) { IgnoresToken = true, ClosingEndsReads = false };
             SshAgentClient client = await ConnectAsync(stream);
             using var cancel = new CancellationTokenSource();
             Task<IReadOnlyList<SshAgentIdentity>> list = client.GetIdentitiesAsync(cancel.Token);
 
             await cancel.CancelAsync();
-
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => list);
             Assert.True(stream.Closed.IsCompleted);
+
+            // It has failed when this returns.
+            stream.End(late);
         });
 
     [Fact(Timeout = Limit)]

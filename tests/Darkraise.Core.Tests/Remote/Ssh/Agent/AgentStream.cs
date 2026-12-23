@@ -30,9 +30,8 @@ internal sealed class AgentStream(Func<byte[], byte[]>? script = null, bool ends
 
     public Exception? CloseError { get; init; }
 
-    // How a read ends that still waits when the stream is closed. A socket's ends as one of a disposed object. With null it goes
-    // on waiting.
-    public Exception? PendingError { get; init; } = new ObjectDisposedException(nameof(AgentStream));
+    // Whether closing the stream ends a read that still waits, as it does with a socket. Without it the read goes on until End.
+    public bool ClosingEndsReads { get; init; } = true;
 
     // Where the last read puts its bytes.
     public Memory<byte> Destination { get; private set; }
@@ -158,9 +157,9 @@ internal sealed class AgentStream(Func<byte[], byte[]>? script = null, bool ends
     protected override void Dispose(bool disposing)
     {
         _closed.TrySetResult();
-        if (PendingError is not null)
+        if (ClosingEndsReads)
         {
-            _arriving.Writer.TryComplete(PendingError);
+            End(new ObjectDisposedException(nameof(AgentStream)));
         }
 
         base.Dispose(disposing);
