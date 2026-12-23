@@ -13,6 +13,7 @@ namespace Darkraise.Win32UI.Tests;
 [Collection("ThemeManager")]
 public sealed class WebViewFieldRoutingTests : IDisposable
 {
+    private const int VkBack = 0x08;
     private const int VkTab = 0x09;
     private const int VkReturn = 0x0D;
     private const int VkEscape = 0x1B;
@@ -253,6 +254,36 @@ public sealed class WebViewFieldRoutingTests : IDisposable
 
         Assert.True(editor.IsDisposed);
         Assert.Same(_web.View, _router.FocusedControl);
+    }
+
+    // The window got the key while no editor was open: the one it opens is given it as Windows sent it, and offers it to its
+    // host first, as it does each key.
+    [Fact]
+    public void The_key_that_opens_the_live_editor_again_is_given_to_it_once()
+    {
+        const int Flags = 0x0E0001;
+        var given = new List<(int Key, IntPtr Flags)>();
+        _web.View.FieldEditor = new WebFieldEditor(_web.View);
+        _web.View.SendKeyToEditor = (editor, key, flags) =>
+        {
+            Assert.Same(editor, _router.FocusedControl);
+            Assert.False(editor.OfferKeyToHost(key));
+            given.Add((key, flags));
+        };
+        _web.Load("<input id=t value=ab><div style='height: 3000px'></div>" + Log);
+        Focus("#t");
+        _web.Wheel((10, 200), -1200);
+        Assert.Empty(_web.View.Children.OfType<TextBox>());
+
+        _window.HandleMessageForTest(NativeConstants.WM_KEYDOWN, VkBack, Flags);
+
+        Assert.Single(_web.View.Children.OfType<TextBox>());
+        Assert.Equal((VkBack, (IntPtr)Flags), Assert.Single(given));
+        Assert.Equal("keydown Backspace Backspace false", _web.View.Title);
+
+        // An open editor gets its keys from the window.
+        _window.HandleMessageForTest(NativeConstants.WM_KEYDOWN, VkBack, Flags);
+        Assert.Single(given);
     }
 
     // The innermost box that can move takes the wheel (UX-1): the field's text, then the page.

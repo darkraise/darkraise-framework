@@ -347,6 +347,8 @@ public sealed partial class WebPage
 
         public bool WasChecked { get; set; }
 
+        public bool WasIndeterminate { get; init; }
+
         public FormFieldState? Unchecked { get; set; }
     }
 
@@ -391,10 +393,17 @@ public sealed partial class WebPage
                 return null;
             if (FieldOf(e) is { } field)
             {
-                var activation = new ClickActivation(e) { Field = field, WasChecked = field.IsChecked };
+                var activation = new ClickActivation(e)
+                {
+                    Field = field,
+                    WasChecked = field.IsChecked,
+                    WasIndeterminate = field.IsIndeterminate,
+                };
                 if (field.Kind == FormFieldKind.CheckBox || field.Kind == FormFieldKind.Radio && !field.IsChecked)
                 {
-                    if (field.Kind == FormFieldKind.Radio)
+                    if (field.Kind == FormFieldKind.CheckBox)
+                        SetIndeterminate(field, false);
+                    else
                         foreach (FormFieldState other in Group(field))
                             if (other != field && other.IsChecked)
                             {
@@ -419,6 +428,7 @@ public sealed partial class WebPage
         if (!activation.Changed)
             return;
         SetChecked(activation.Field!, activation.WasChecked);
+        SetIndeterminate(activation.Field!, activation.WasIndeterminate);
         if (activation.Unchecked is { } other)
             SetChecked(other, true);
     }
@@ -486,7 +496,7 @@ public sealed partial class WebPage
         if (DomBindings.ControlOf(label) is not { } control)
             return;
         if (IsFocusable(control))
-            Focus(control, visible: false, byKey: false);
+            FocusByPointer(control);
         if (IsLive(page) && !IsDisabledControl(control))
             Click(page, control, source with { ViaLabel = true });
     }

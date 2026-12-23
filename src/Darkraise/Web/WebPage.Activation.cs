@@ -22,7 +22,12 @@ public sealed partial class WebPage
     // Where a script last asked to go: the page leaves once, when the script and the input it runs for have ended.
     private (Load Page, string Href)? _leaving;
     private int _inputs;
-    private bool _usedPointer;
+
+    // As in Chrome, the focus shows unless the pointer was the last to give it and no key was pressed since.
+    private bool _pointerFocused;
+    private bool _keyPressed;
+
+    private bool ShowsFocus => !_pointerFocused || _keyPressed;
 
     // How many messages a page shows before the user acts on it again: closing one is not acting on the page.
     private const int MaxAlerts = 10;
@@ -51,19 +56,32 @@ public sealed partial class WebPage
     private bool HasActivation => _activatedAt is { } at && _host.Now - at <= ActivationLifetime;
 
     // A trusted key press other than Escape or a modifier alone, a button going down or up.
-    private void Activated(WebKeyEvent key)
+    private void Activated(Load page, WebKeyEvent key)
     {
         if (key.Key is not ("Escape" or "Shift" or "Control" or "Alt" or "Meta" or "AltGraph" or "CapsLock" or "Fn"))
             Activate();
-        _usedPointer = false;
+        // The keys of a shortcut do not count.
+        if (key.Key is "Control" or "Alt" or "Meta" or "AltGraph" || (key.Modifiers & ~WebModifiers.Shift) != WebModifiers.None)
+            return;
+        _keyPressed = true;
+        if (_focused is { } focused)
+            page.Styles.SetFocused(focused, visible: true);
     }
 
     private void Activated(WebPointerEvent pointer)
     {
-        if (pointer.Action is not (WebPointerAction.Down or WebPointerAction.Up))
-            return;
-        Activate();
-        _usedPointer = true;
+        if (pointer.Action is WebPointerAction.Down or WebPointerAction.Up)
+            Activate();
+    }
+
+    private void FocusByPointer(HtmlElement? element)
+    {
+        if (element != _focused)
+        {
+            _keyPressed = false;
+            _pointerFocused |= element is not null;
+        }
+        Focus(element, visible: false, byKey: false);
     }
 
     private void Activate()
@@ -160,7 +178,7 @@ public sealed partial class WebPage
         if (!IsFocusable(element))
             return;
         bool moved = element != _focused;
-        Focus(element, visible: !_usedPointer, byKey: false);
+        Focus(element, ShowsFocus, byKey: false);
         if (!moved || !scroll || !IsLive(page) || _focused != element)
             return;
         if (FieldOf(element) is { IsText: true } field)
@@ -279,6 +297,8 @@ public sealed partial class WebPage
             _pressed = null;
         if (IsGone(_pressedSelect?.Element))
             _pressedSelect = null;
+        if (IsGone(_pressedField?.Element))
+            _pressedField = null;
         if (IsGone(_dragging?.Element))
             _dragging = null;
         if (IsGone(_scrollTarget))

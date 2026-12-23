@@ -19,6 +19,7 @@ public sealed partial class WebPage
     private double _deviceScale = 1;
     private double _zoom = 1;
     private CssColorScheme _colorScheme;
+    private bool _prefersReducedMotion;
 
     // Kept as long as the element is: a script can make fields without end, and drop them.
     private ConditionalWeakTable<HtmlElement, FormFieldState> _fields = [];
@@ -35,6 +36,7 @@ public sealed partial class WebPage
 
     // The select the button went down on, which opens its options when the button comes up on it.
     private FormFieldState? _pressedSelect;
+    private FormFieldState? _pressedField;
     private bool _selecting;
     private (float X, float Y) _pressedAt;
     private bool _selectionMoved;
@@ -60,7 +62,8 @@ public sealed partial class WebPage
     private FormFieldState? _editorOpen;
     private FieldEditorPlacement? _editorPlacement;
 
-    // How far the field was scrolled when the editor was placed, and whether the field changed behind it since.
+    // Where the field was, and how far scrolled, when the editor was placed, and whether the field changed behind it since.
+    private DisplayRect _editorField;
     private (float X, float Y) _editorScroll;
     private bool _editorStale;
     private string _cursor = "default";
@@ -99,6 +102,27 @@ public sealed partial class WebPage
             if (_colorScheme == value)
                 return;
             _colorScheme = value;
+            ApplyMedia();
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets whether <c>prefers-reduced-motion</c> reads <c>reduce</c>; a change restyles the page.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Used off the owner thread.</exception>
+    public bool PrefersReducedMotion
+    {
+        get
+        {
+            CheckAccess();
+            return _prefersReducedMotion;
+        }
+        set
+        {
+            CheckAccess();
+            if (_prefersReducedMotion == value)
+                return;
+            _prefersReducedMotion = value;
             ApplyMedia();
         }
     }
@@ -173,21 +197,41 @@ public sealed partial class WebPage
         }
     }
 
-    // The environment the loaded document is styled in: the view divided by the zoom, and the colour scheme.
+    /// <summary>
+    /// Gets the text field that the last press of the primary button acts on, or null when a script cancelled that press, the
+    /// field is disabled or the press was elsewhere. A host that edits the field in a control of its own places the caret
+    /// there and selects by the pointer only while this is that field.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Read off the owner thread.</exception>
+    public FormFieldState? PressedField
+    {
+        get
+        {
+            CheckAccess();
+            return _pressedField;
+        }
+    }
+
+    // The environment the loaded document is styled in: the view divided by the zoom, the device pixels of a CSS pixel, and
+    // what the user prefers.
     private CssMedia Media =>
         new()
         {
             ViewportWidth = _viewWidth / _zoom,
             ViewportHeight = _viewHeight / _zoom,
+            DevicePixelRatio = _zoom * _deviceScale,
             ColorScheme = _colorScheme,
-            PrefersReducedMotion = _options.Media.PrefersReducedMotion,
+            PrefersReducedMotion = _prefersReducedMotion,
             CanHover = _options.Media.CanHover,
         };
 
     /// <summary>Sets the size of the view the page is shown in and its device scale; a change lays the page out again.</summary>
     /// <param name="width">The view's width in device-independent pixels.</param>
     /// <param name="height">The view's height in device-independent pixels.</param>
-    /// <param name="deviceScale">Device pixels per device-independent pixel, which images are decoded for.</param>
+    /// <param name="deviceScale">
+    /// Device pixels per device-independent pixel: with the zoom, the page's <c>devicePixelRatio</c>, which images are
+    /// decoded for and lines are whole pixels of.
+    /// </param>
     /// <exception cref="ArgumentOutOfRangeException">A value is not positive and finite.</exception>
     /// <exception cref="InvalidOperationException">Called off the owner thread.</exception>
     public void SetViewport(double width, double height, double deviceScale = 1)
@@ -383,7 +427,7 @@ public sealed partial class WebPage
         _paintDirty = true;
         // :target may be what shows it.
         LayOut(page);
-        Focus(IsFocusable(target) ? target : null, visible: true, byKey: false);
+        Focus(IsFocusable(target) ? target : null, ShowsFocus, byKey: false);
         return true;
     }
 
@@ -430,6 +474,7 @@ public sealed partial class WebPage
         ClearInteraction();
         _selection = new TextSelection(load.Document, load.Styles);
         load.Styles.Context.IsChecked = IsCheckedNow;
+        load.Styles.Context.IsIndeterminate = IsIndeterminateNow;
         load.Styles.Context.IsModal = IsModalNow;
         SettleMarkup(load);
     }
@@ -499,6 +544,7 @@ public sealed partial class WebPage
         _focused = null;
         _pressed = null;
         _pressedSelect = null;
+        _pressedField = null;
         _selecting = false;
         _dragging = null;
         _scrollTarget = null;
@@ -510,7 +556,8 @@ public sealed partial class WebPage
         _cursor = "default";
     }
 
-    // :checked as the fields hold it: a checkbox's or radio's checkedness, an option's being chosen.
+    // :checked as the fields hold it: a checkbox's or radio's checkedness, an option's being chosen. A checkbox that shows
+    // neither is not :checked.
     private bool IsCheckedNow(HtmlElement element)
     {
         if (element.LocalName == "option")
@@ -519,8 +566,11 @@ public sealed partial class WebPage
                 FieldOf(select);
             return OptionState.IsSelected(element);
         }
-        return FieldOf(element)?.IsChecked ?? false;
+        return FieldOf(element) is { IsChecked: true } field && !(field.Kind == FormFieldKind.CheckBox && field.IsIndeterminate);
     }
+
+    private bool IsIndeterminateNow(HtmlElement element) =>
+        FieldOf(element) is { Kind: FormFieldKind.CheckBox, IsIndeterminate: true };
 
     /// <summary>Gets a form field's state, made from its markup the first time it is asked for.</summary>
     /// <param name="element">An element of the loaded document.</param>
@@ -610,7 +660,7 @@ public sealed partial class WebPage
                 return;
         }
         string sanitized =
-            field.Kind == FormFieldKind.TextArea ? value.ReplaceLineEndings("\n") : FormFieldState.StripNewlines(value);
+            field.Kind == FormFieldKind.TextArea ? FormFieldState.LineFeeds(value) : FormFieldState.StripNewlines(value);
         if (sanitized == field.Value)
             return;
         (string accepted, int? cut) = field.AcceptEdit(sanitized);
@@ -638,7 +688,6 @@ public sealed partial class WebPage
         (start, end) = start <= end ? (start, end) : (end, start);
         bool selects = start < end && (start, end) != (field.SelectionStart, field.SelectionEnd) && IsCurrent(field);
         (field.SelectionStart, field.SelectionEnd) = (start, end);
-        _paintDirty = true;
         if (selects)
             _current?.Scripting?.Dom.Queue(field.Element, EventInterface.Event, "select", bubbles: true);
     }
@@ -722,7 +771,7 @@ public sealed partial class WebPage
             return false;
         if (_textBlocked || text.Length == 0 || FocusedField is not { IsText: true, IsDisabled: false, IsReadOnly: false } field)
             return false;
-        Insert(field, field.Kind == FormFieldKind.TextArea ? text.ReplaceLineEndings("\n") : FormFieldState.StripNewlines(text));
+        Insert(field, field.Kind == FormFieldKind.TextArea ? FormFieldState.LineFeeds(text) : FormFieldState.StripNewlines(text));
         return true;
     }
 
@@ -794,6 +843,15 @@ public sealed partial class WebPage
             return;
         field.IsChecked = value;
         field.IsCheckedDirty = true;
+        _current?.Styles.CheckedStateChanged(field.Element);
+        _paintDirty = true;
+    }
+
+    private void SetIndeterminate(FormFieldState field, bool value)
+    {
+        if (field.IsIndeterminate == value)
+            return;
+        field.IsIndeterminate = value;
         _current?.Styles.CheckedStateChanged(field.Element);
         _paintDirty = true;
     }
@@ -892,7 +950,8 @@ public sealed partial class WebPage
             colour,
             field.IsChecked,
             field.Kind == FormFieldKind.Range ? field.Fraction : 0,
-            field.List
+            field.List,
+            field.IsIndeterminate
         );
     }
 
@@ -904,9 +963,10 @@ public sealed partial class WebPage
             return;
         if (element is not null)
             _start = new FocusStart(element);
+        _pointerFocused &= !byKey;
         if (element == _focused)
         {
-            page.Styles.SetFocused(element, visible);
+            page.Styles.SetFocused(element, visible || element is not null && page.Styles.Context.FocusVisible);
             return;
         }
         if (_focused is { } old && FieldOf(old) is { } left)
@@ -952,6 +1012,8 @@ public sealed partial class WebPage
             {
                 visible = true;
                 _editorWanted = !field.IsReadOnly;
+                // A page has one selection, and the field's caret takes it.
+                _selection?.Clear();
                 // Tab selects a line of text, and goes back to a text area's caret.
                 if (caretAtEnd)
                     field.SelectionStart = field.SelectionEnd = field.Value.Length;
@@ -1194,7 +1256,7 @@ public sealed partial class WebPage
     {
         if (_current is not { } page)
             return false;
-        Activated(key);
+        Activated(page, key);
         if (!FixFocus(page))
             return true;
         _textBlocked = !FireKey(page, "keydown", key);
@@ -1207,6 +1269,8 @@ public sealed partial class WebPage
         if (key.Key == "Tab" && !control)
             return MoveFocus(shift);
         FormFieldState? field = FocusedField;
+        if (field is not null && Edits(field, key) && ReopenEditor(page, field))
+            return EditorKey(page, field, key.Key, shift, control);
         if (control && key.Key is "a" or "A")
         {
             if (field is { IsText: true })
@@ -1228,6 +1292,47 @@ public sealed partial class WebPage
         if (_focused is { } focused && ClickByKey(page, focused, key, newWindow: false))
             return true;
         return key.Key == "Escape" && CancelDialog(page) || ScrollKey(key.Key, shift);
+    }
+
+    // Whether a key of the keyboard edits a text field, which the host's editor then does. Undo and redo do not: an editor that
+    // opens anew has nothing to take back. A key a host makes up has no code, and no editor would hear of it.
+    private static bool Edits(FormFieldState field, WebKeyEvent key)
+    {
+        if (key.KeyCode is not { } code || field is not { IsText: true, IsReadOnly: false, IsDisabled: false })
+            return false;
+        WebModifiers held = key.Modifiers & ~WebModifiers.Shift;
+        if (IsCharacter(key.Key) && held == WebModifiers.None)
+            return true;
+        if (held is not (WebModifiers.None or WebModifiers.Control))
+            return false;
+        return key.Key switch
+        {
+            "Backspace" or "Delete" or "Home" or "End" => true,
+            "Insert" => key.Modifiers == WebModifiers.Shift,
+            "ArrowLeft" or "ArrowRight" or "ArrowUp" or "ArrowDown" => true,
+            "Enter" or "PageUp" or "PageDown" => held == WebModifiers.None && field.Kind == FormFieldKind.TextArea,
+            _ => held == WebModifiers.Control && code is 'V' or 'X',
+        };
+    }
+
+    // The host's editor went as its field scrolled (plan D14). The next key that edits brings the field back into view, as in
+    // browsers, and the editor with it.
+    private bool ReopenEditor(Load page, FormFieldState field)
+    {
+        if (_options.FieldEditor is null || _editorWanted || _layoutStopped is not null)
+            return false;
+        _editorWanted = true;
+        (_scrollTarget, _scrollTargetIsFragment) = (field.Element, false);
+        LayOut(page);
+        ApplyPendingScroll();
+        if (_layout is not { } layout)
+            return false;
+        SettleAreas(layout);
+        if (PaintFrame(page, layout))
+            SyncEditor();
+        // The host takes the frame with its next update.
+        _paintDirty = true;
+        return _editorOpen == field;
     }
 
     // A key pressed in the host's editor: the editor types, deletes and moves the caret; what leaves the field is the page's.
@@ -1455,9 +1560,9 @@ public sealed partial class WebPage
             by.Y > 0 && Y < MaxY || by.Y < 0 && Y > 0 || by.X > 0 && X < MaxX || by.X < 0 && X > 0;
     }
 
-    // Scrolls the innermost scroll container or text area around an element that can move that way, else the page. Whether
-    // one moved.
-    private bool ScrollFrom(HtmlElement? from, Func<ScrollRange, (float X, float Y)> by)
+    // Scrolls the innermost scroll container or text area around an element that can move that way, else the page: by the
+    // step, where there is one. Whether one can.
+    private bool ScrollFrom(HtmlElement? from, Func<ScrollRange, (float X, float Y)> by, (float X, float Y)? step = null)
     {
         if (_layout is not { } layout || _current is not { } page)
             return false;
@@ -1469,23 +1574,31 @@ public sealed partial class WebPage
             var range = new ScrollRange(
                 box.ScrollX,
                 box.ScrollY,
-                Math.Max(0, width - box.ClientWidth),
-                Math.Max(0, height - box.ClientHeight),
+                layout.ScrollLimit(width, box.ClientWidth),
+                layout.ScrollLimit(height, box.ClientHeight),
                 box.ClientHeight
             );
-            (float X, float Y) move = ScrollRange.Allowed(by(range), page.Styles.StyleOf(e));
-            if (range.Moves(move))
-                return ScrollElement(layout, e, box.ScrollX + move.X, box.ScrollY + move.Y);
+            ComputedStyle? style = page.Styles.StyleOf(e);
+            (float X, float Y) move = ScrollRange.Allowed(by(range), style);
+            if (!range.Moves(move))
+                continue;
+            (float X, float Y) way = step is { } own ? ScrollRange.Allowed(own, style) : move;
+            return ScrollElement(layout, e, box.ScrollX + way.X, box.ScrollY + way.Y);
         }
         var whole = new ScrollRange(
             _scrollX,
             _scrollY,
-            layout.ScrollWidth - layout.ViewportWidth,
-            layout.ScrollHeight - layout.ViewportHeight,
+            layout.ScrollLimit(layout.ScrollWidth, layout.ViewportWidth),
+            layout.ScrollLimit(layout.ScrollHeight, layout.ViewportHeight),
             layout.ViewportHeight
         );
-        (float x, float y) = ScrollRange.Allowed(by(whole), ViewportStyle(page));
-        return ScrollBy(x, y);
+        ComputedStyle? viewport = ViewportStyle(page);
+        (float X, float Y) all = ScrollRange.Allowed(by(whole), viewport);
+        if (!whole.Moves(all))
+            return false;
+        (float x, float y) = step is { } given ? ScrollRange.Allowed(given, viewport) : all;
+        ScrollBy(x, y);
+        return true;
     }
 
     // The style whose overflow is the page's (CSS Overflow 3 §3.3): the root's, or where that is visible the body's.
@@ -1508,7 +1621,7 @@ public sealed partial class WebPage
                 RunLink(page, script, link);
             return;
         }
-        string trimmed = href.Trim();
+        string trimmed = WebAddress.Unbroken(href.Trim());
         int hash = trimmed.IndexOf('#');
         string fragment = hash >= 0 ? trimmed[(hash + 1)..] : "";
         if (hash == 0 && !newWindow)
@@ -1517,10 +1630,13 @@ public sealed partial class WebPage
             return;
         }
         WebReference resolved = ResolveLink(page, trimmed);
-        string location =
-            resolved.Kind == WebReferenceKind.Local ? resolved.Location + (hash >= 0 ? "#" + fragment : "")
-            : resolved.Location.Length > 0 ? resolved.Location
-            : trimmed;
+        string location = resolved.Kind switch
+        {
+            WebReferenceKind.Local => resolved.Location + (hash >= 0 ? "#" + fragment : ""),
+            // As a browser writes it: a host gives it to the system's shell, where quotes and spaces have another meaning.
+            WebReferenceKind.Network => WebAddress.Parse(trimmed, AddressOf(page))?.ToString() ?? "about:blank",
+            _ => resolved.Location.Length > 0 ? resolved.Location : trimmed,
+        };
         if (!newWindow && hash >= 0 && resolved.Kind == WebReferenceKind.Local && resolved.Location == page.FilePath)
         {
             MoveToFragment(page, fragment);
@@ -1530,6 +1646,9 @@ public sealed partial class WebPage
             _leaving = null;
         NavigationRequested?.Invoke(this, new WebNavigationEventArgs(href, location, newWindow));
     }
+
+    private static WebAddress? AddressOf(Load page) =>
+        page.FilePath is { } file ? WebAddress.Parse(WebAddress.OfFile(file), null) : null;
 
     // A javascript: link's code is a task of its own: at once for the user's click, among the page's tasks for a script's, so that
     // a link that clicks itself leaves the page time to paint and to hear its input.
@@ -1557,6 +1676,9 @@ public sealed partial class WebPage
         CheckAccess();
         if (!float.IsFinite(pointer.X) || !float.IsFinite(pointer.Y))
             return false;
+        // Here too, because a press that waits for a script acts on nothing yet.
+        if (pointer is { Action: WebPointerAction.Down, Button: WebPointerButton.Primary })
+            _pressedField = null;
         if (Hold(() => Point(pointer), isMove: pointer.Action == WebPointerAction.Move))
             return true;
         return Handle(() => Point(pointer));
@@ -1641,7 +1763,10 @@ public sealed partial class WebPage
         _pressedSelect = null;
         _selectionMoved = false;
         if (pointer.Button == WebPointerButton.Primary)
+        {
+            _pressedField = null;
             SetActive(page, _hit);
+        }
         bool goes = FirePointer(page, _target, "pointerdown", pointer);
         if (!IsLive(page))
             return true;
@@ -1689,20 +1814,23 @@ public sealed partial class WebPage
         }
         (int, int) selected = (field?.SelectionStart ?? 0, field?.SelectionEnd ?? 0);
         int asked = field?.SelectionsAsked ?? 0;
-        Focus(focusable, visible: false, byKey: false);
+        FocusByPointer(focusable);
         if (focusable is not null && FieldOf(focusable) is { IsText: true, IsReadOnly: false })
             _editorWanted = true;
         _pressedAt = (pointer.X, pointer.Y);
         if (!IsLive(page) || field is { Kind: FormFieldKind.Range })
             return true;
-        // What a focus listener selected stays, and the host's editor places its caret itself.
-        if (
-            field is { IsText: true }
-            && field != _editorOpen
-            && asked == field.SelectionsAsked
-            && selected == (field.SelectionStart, field.SelectionEnd)
-        )
-            PlaceCaret(field, frame, pointer.X, pointer.Y);
+        if (field is { IsText: true })
+        {
+            _pressedField = field;
+            // Text a focus listener selected stays, a caret it placed gives way to the press. The host's editor places its
+            // caret itself.
+            bool selects =
+                field.SelectionStart != field.SelectionEnd
+                && (asked != field.SelectionsAsked || selected != (field.SelectionStart, field.SelectionEnd));
+            if (field != _editorOpen && !selects)
+                PlaceCaret(field, frame, pointer.X, pointer.Y);
+        }
         if (field is { List: not null })
             ChooseRow(field, frame, pointer.Y);
         bool control = disabled || field is not null || hit?.LocalName == "button";
@@ -1749,7 +1877,7 @@ public sealed partial class WebPage
     private void PlaceCaret(FormFieldState field, DisplayList frame, float x, float y)
     {
         IEnumerable<TextRunItem> runs = frame.Items.OfType<TextRunItem>().Where(run => run.Element == field.Element);
-        int start = 0;
+        (int start, int length) = (0, field.Value.Length);
         if (field.Kind == FormFieldKind.TextArea)
         {
             if (
@@ -1765,12 +1893,20 @@ public sealed partial class WebPage
             int line = Math.Max(0, (int)MathF.Floor((y - first) / lines.LineHeight));
             if (lines[line] is null)
                 line = lines.Count - 1;
-            start = lines[line]?.Start ?? 0;
+            (start, length) = lines[line] ?? (0, 0);
             float top = first + line * lines.LineHeight;
             runs = runs.Where(run => run.Baseline > top && run.Baseline <= top + lines.LineHeight);
         }
         // An empty line has no run, and neither has an empty field but for its placeholder's.
-        int place = start + (field.Value.Length > 0 && runs.FirstOrDefault() is { } shown ? TextSelection.UnitAt(shown, x) : 0);
+        int place = start;
+        if (field.Value.Length > 0 && runs.FirstOrDefault() is { } shown)
+        {
+            int unit = TextSelection.UnitAt(shown, x);
+            place =
+                shown.Offsets is not { } offsets ? start + unit
+                : unit < offsets.Length ? offsets[unit]
+                : start + length;
+        }
         place = TextSelection.CharacterStart(field.Value, place);
         SetFieldSelection(field, place, place);
     }
@@ -1944,11 +2080,20 @@ public sealed partial class WebPage
             return false;
         if (_editorOpen is { } open && open.Element == hit && _options.FieldEditor?.ScrollEditor(open, dx, dy) == true)
             return true;
-        return ScrollFrom(hit, _ => (dx, dy));
+        double ratio = _zoom * _deviceScale;
+        (double x, double y) = (_wheelRest.X + dx * ratio, _wheelRest.Y + dy * ratio);
+        (double wholeX, double wholeY) = (Math.Floor(x + 0.5), Math.Floor(y + 0.5));
+        if (!ScrollFrom(hit, _ => (dx, dy), ((float)(wholeX / ratio), (float)(wholeY / ratio))))
+            return false;
+        _wheelRest = (x - wholeX, y - wholeY);
+        return true;
     }
 
+    // The part of a device pixel the wheel has turned and not scrolled yet: the steps of a touchpad can be smaller than one.
+    private (double X, double Y) _wheelRest;
+
     // The host's editor over the focused text field: opened once it is painted and on top, moved with it by a layout, closed
-    // when it loses focus, scrolls away or is covered (it opens again on a click or a new focus).
+    // when it loses focus, scrolls away or is covered (it opens again on a click, a new focus or the next key that edits).
     private void SyncEditor()
     {
         if (_options.FieldEditor is not { } editor || _frame is not { } frame)
@@ -1960,7 +2105,7 @@ public sealed partial class WebPage
         if (_editorOpen is { } open)
         {
             bool stays = open == field && item is not null && OnTop(frame, item);
-            bool moved = item?.Bounds != _editorPlacement?.Bounds;
+            bool moved = item?.Bounds != _editorField;
             if (!stays || moved && ScrollOf(open.Element) != _editorScroll)
             {
                 CloseEditor();
@@ -1970,26 +2115,41 @@ public sealed partial class WebPage
                     return;
                 }
             }
+            // The page scrolls under a fixed field; what moves the field later is not that scroll.
+            else if (!moved)
+                _editorScroll = ScrollOf(open.Element);
         }
         if (field is null || item is null || !OnTop(frame, item) || _current is not { } page)
             return;
         if (page.Styles.StyleOf(field.Element) is not { } style)
             return;
+        bool isMultiLine = field.Kind == FormFieldKind.TextArea;
+        // The caret of a line that begins further in than its field is wide keeps a pixel.
+        float indent = isMultiLine
+            ? 0
+            : Math.Clamp(InlineLayout.Indent(style, item.Bounds.Width), 0, Math.Max(0, item.Bounds.Width - 1));
         var placement = new FieldEditorPlacement(
-            item.Bounds,
+            item.Bounds with
+            {
+                X = item.Bounds.X + indent,
+                Width = item.Bounds.Width - indent,
+            },
             LayoutContext.QueryOf(style),
             DisplayColor.Of(style.Color),
             style.Color(PaintStyles.BackgroundColor),
-            field.Kind == FormFieldKind.TextArea,
+            isMultiLine,
             field.IsPassword,
             _layout?.Context?.FontOf(style).LineHeight ?? 0,
             _layout?.ScrollerOf(field.Element)?.ScrollY ?? 0,
-            style.FieldAlign()
+            style.FieldAlign(),
+            TextSpacing.Of(style).Letter,
+            style.Keyword(BoxStyles.TextTransform)
         );
         if (_editorOpen == field && !_editorStale && placement == _editorPlacement)
             return;
         _editorOpen = field;
         _editorPlacement = placement;
+        _editorField = item.Bounds;
         _editorScroll = ScrollOf(field.Element);
         _editorStale = false;
         editor.OpenEditor(field, placement);

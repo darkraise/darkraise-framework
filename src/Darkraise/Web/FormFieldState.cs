@@ -64,6 +64,12 @@ public sealed class FormFieldState
     public bool IsChecked { get; internal set; }
 
     /// <summary>
+    /// Gets whether a checkbox shows a dash, neither checked nor not, as a script's <c>indeterminate</c> asks for. The next
+    /// click ends it.
+    /// </summary>
+    public bool IsIndeterminate { get; internal set; }
+
+    /// <summary>
     /// Gets a select's chosen option's index among <see cref="Options"/>, or -1 for none; the first chosen one's in a select
     /// that takes several.
     /// </summary>
@@ -261,6 +267,7 @@ public sealed class FormFieldState
     internal void TakeOver(FormFieldState old)
     {
         IsFocused = old.IsFocused;
+        IsIndeterminate = old.IsIndeterminate;
         if (IsSelect && old.IsSelect)
             ChoiceVersion += old.ChoiceVersion;
         else if (IsCheckable && old.IsCheckable)
@@ -301,6 +308,7 @@ public sealed class FormFieldState
             KeepCaret(field.Value);
         }
         (IsChecked, IsCheckedDirty) = (field.IsChecked, field.IsCheckedDirty);
+        IsIndeterminate = field.IsIndeterminate;
     }
 
     // The state the markup gives, as a form's reset does.
@@ -623,7 +631,7 @@ public sealed class FormFieldState
         switch (Kind)
         {
             case FormFieldKind.TextArea:
-                return value.Replace("\r\n", "\n").Replace('\r', '\n');
+                return LineFeeds(value);
             case FormFieldKind.Range:
                 return Format(Snap(ParseNumber(value) ?? (Minimum + Maximum) / 2));
             case FormFieldKind.Color:
@@ -666,6 +674,9 @@ public sealed class FormFieldState
         && double.IsFinite(value)
             ? value
             : null;
+
+    /// <summary>A text whose line breaks are all line feeds, as a text area's value has them.</summary>
+    internal static string LineFeeds(string value) => value.Replace("\r\n", "\n").Replace('\r', '\n');
 
     // A text input's value holds no line breaks (HTML §4.10.5.1.2).
     internal static string StripNewlines(string value) =>
@@ -872,7 +883,9 @@ public interface IFieldEditorHost
 }
 
 /// <summary>Where a field editor goes and how its text looks, in CSS pixels (the host multiplies by the zoom).</summary>
-/// <param name="Bounds">The field's content box from the viewport's top left.</param>
+/// <param name="Bounds">
+/// The field's content box from the viewport's top left, that of a one-line field without its <c>text-indent</c>.
+/// </param>
 /// <param name="Font">The field's font.</param>
 /// <param name="Color">The text colour.</param>
 /// <param name="Background">The field's background colour.</param>
@@ -881,6 +894,10 @@ public interface IFieldEditorHost
 /// <param name="LineHeight">The height of a line of the field's text.</param>
 /// <param name="ScrollY">How far a text area's text is scrolled.</param>
 /// <param name="Align">How much of a line's free width lies before its text: 0 for text at the left, 0.5 centred, 1 at the right.</param>
+/// <param name="LetterSpacing">The space after each character.</param>
+/// <param name="TextTransform">
+/// The field's <c>text-transform</c>, such as <c>uppercase</c>, which changes how the text looks and not the value.
+/// </param>
 public sealed record FieldEditorPlacement(
     DisplayRect Bounds,
     FontQuery Font,
@@ -890,5 +907,7 @@ public sealed record FieldEditorPlacement(
     bool IsPassword = false,
     float LineHeight = 0,
     float ScrollY = 0,
-    float Align = 0
+    float Align = 0,
+    float LetterSpacing = 0,
+    string TextTransform = "none"
 );

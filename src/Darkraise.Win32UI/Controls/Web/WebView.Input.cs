@@ -37,6 +37,12 @@ public sealed partial class WebView
     private MouseButton _lastPressButton;
     private (float PointerY, float ScrollY, float Ratio)? _thumbDrag;
 
+    // The part of a notch a touchpad or a fine wheel has zoomed by since the last step.
+    private float _zoomNotches;
+
+    // The live editor is handling a key the page heard before it opened the editor for it.
+    private bool _repeatsKey;
+
     /// <inheritdoc/>
     protected internal override bool WantsTabKey => _frame is not null;
 
@@ -67,11 +73,12 @@ public sealed partial class WebView
     private WebPointerButton Held => _held.Count > 0 ? _held[0] : WebPointerButton.None;
 
     // The live editor lies over its field as a child of this view, and the pointer over it is over the page: scripts and
-    // :hover follow it, and a press in it clicks the field. The secondary button opens the editor's own menu.
-    internal void EditorPointer(HostPointerInput input)
+    // :hover follow it, and a press in it clicks the field. The secondary button opens the editor's own menu. The answer to a
+    // press is whether the editor acts on it too.
+    internal bool EditorPointer(HostPointerInput input)
     {
         if (_page is null || _frame is null || _editor is not { } editor)
-            return;
+            return false;
         (float cssX, float cssY) = ToCss(editor.X + input.X, editor.Y + input.Y);
         switch (input.Kind)
         {
@@ -85,17 +92,48 @@ public sealed partial class WebView
             case HostPointerKind.Down when input.Button != MouseButton.Right:
                 CountClick(input.Button, editor.X + input.X, editor.Y + input.Y);
                 Hold(input.Button);
+                // Before the page hears of the press: a message box of its script then takes the mouse from this view, which
+                // is told, and the release of a press the editor does not act on comes here.
+                SettleMouse();
                 _page.DispatchPointer(
                     new WebPointerEvent(WebPointerAction.Down, cssX, cssY, ButtonOf(input.Button), Modifiers(), _clicks)
                 );
-                break;
-            case HostPointerKind.Up when _held.Remove(ButtonOf(input.Button)):
+                Pump();
+                return input.Button != MouseButton.Left || PressesEditor;
+            case HostPointerKind.Up:
+                bool held = _held.Remove(ButtonOf(input.Button));
+                SettleMouse();
+                if (!held)
+                    return true;
                 _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Up, cssX, cssY, ButtonOf(input.Button), Modifiers()));
                 break;
+            case HostPointerKind.Cancel:
+                CancelPress();
+                return false;
             default:
-                return;
+                return true;
         }
         Pump();
+        return true;
+    }
+
+    // Whether the primary button is down for the field the live editor lies over: not when a script cancelled the press, or
+    // its message box took the mouse.
+    private bool PressesEditor =>
+        _held.Contains(WebPointerButton.Primary)
+        && _page?.PressedField is { } pressed
+        && ReferenceEquals(pressed.Element, _edited);
+
+    // This view or its live editor has the mouse for as long as one of the buttons is down.
+    private void SettleMouse()
+    {
+        if (_held.Count == 0 && _thumbDrag is null)
+        {
+            if (HasMouseCapture)
+                ReleaseMouseCapture();
+        }
+        else if (!HasMouseCapture && _editor is not { HasMouseCapture: true })
+            CaptureMouse();
     }
 
     // Where the pointer goes as it leaves a control, while that control is told.
@@ -141,25 +179,38 @@ public sealed partial class WebView
         Control? open = _editor;
         _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Down, cssX, cssY, ButtonOf(button), Modifiers(), _clicks));
         Pump();
-        // The press that opened the live editor puts its caret, as a press in it does.
-        if (button == MouseButton.Left && _editor is TextBox box && !ReferenceEquals(box, open))
-            box.PlaceCaret(x - box.X, y - box.Y);
+        if (button != MouseButton.Left || _editor is not TextBox box || !PressesEditor)
+            return;
+        // The press that opened the live editor goes on in it: the page has placed the caret, which the pointer selects from.
+        if (!ReferenceEquals(box, open))
+        {
+            box.TakePress(x - box.X, y - box.Y);
+            return;
+        }
+        // On its field's padding, beside the open editor, a press is the editor's as well, and so is the focus, which the
+        // router would otherwise give this view.
+        box.Focus();
+        box.PressAt(x - box.X, y - box.Y);
     }
 
     /// <inheritdoc/>
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
-        if (_thumbDrag is not null)
+        if (button == MouseButton.Left)
         {
-            _thumbDrag = null;
-            ReleaseMouseCapture();
-            return;
+            if (_thumbDrag is not null)
+            {
+                _thumbDrag = null;
+                SettleMouse();
+                return;
+            }
+            // A popover brings the release to where the button went down, not to the editor that took the press over.
+            (_editor as TextBox)?.EndPress();
         }
         // Before the page is looked at: a load may have failed since the press.
         _held.Remove(ButtonOf(button));
-        if (_held.Count == 0)
-            ReleaseMouseCapture();
+        SettleMouse();
         if (_page is null || _frame is null)
             return;
         (float cssX, float cssY) = ToCss(x, y);
@@ -172,10 +223,16 @@ public sealed partial class WebView
     {
         base.OnMouseCaptureLost();
         _thumbDrag = null;
+        CancelPress();
+    }
+
+    // The release never comes: the press ends without a click, also when a message box of the page took the capture.
+    private void CancelPress()
+    {
         _held.Clear();
+        SettleMouse();
         if (_page is null)
             return;
-        // The release never comes: the press ends without a click, also when a message box of the page took the capture.
         _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Cancel, 0, 0));
         Pump();
     }
@@ -202,7 +259,12 @@ public sealed partial class WebView
         Pump();
         if (!zooms || used)
             return used;
-        SetZoom(WebZoom.Step(_zoom, Math.Sign(e.Delta)), cssX, cssY);
+        // As in Chrome: one step for each message that brings the sum to a notch, rounded.
+        _zoomNotches += e.Delta / (float)WheelNotch;
+        float whole = MathF.Round(_zoomNotches, MidpointRounding.AwayFromZero);
+        _zoomNotches -= whole;
+        if (whole != 0)
+            SetZoom(WebZoom.Step(_zoom, Math.Sign(whole)), cssX, cssY);
         return true;
     }
 
@@ -222,7 +284,29 @@ public sealed partial class WebView
         // A key used as a command types nothing, least of all into the field it moved the focus to.
         if (used)
             window?.DropQueuedChar();
+        // The page opened the live editor again for the key, which edits its text.
+        else if (_editor is TextBox { IsFocused: true } box)
+        {
+            RepeatKeyIn(box, window);
+            return true;
+        }
         return used || TypesInto(_page, key) || base.OnKeyDown(keyCode);
+    }
+
+    private void RepeatKeyIn(TextBox box, Window? window)
+    {
+        if (window is null)
+            return;
+        (int virtualKey, IntPtr flags) = window.LastKeyMessage;
+        _repeatsKey = true;
+        try
+        {
+            SendKeyToEditor(box, virtualKey, flags);
+        }
+        finally
+        {
+            _repeatsKey = false;
+        }
     }
 
     /// <inheritdoc/>
@@ -250,7 +334,7 @@ public sealed partial class WebView
     // A key pressed in the live editor, before the editor acts on it. True keeps it from the editor.
     internal bool EditorKeyDown(int keyCode)
     {
-        if (_page is null || KeyOf(keyCode, isDown: true) is not { } key)
+        if (_repeatsKey || _page is null || KeyOf(keyCode, isDown: true) is not { } key)
             return false;
         Window? window = OwnerWindow ?? FindOwnerWindow();
         if (!Press(key, inEditor: true))
@@ -320,14 +404,29 @@ public sealed partial class WebView
             SetZoom(step == 0 ? 1 : WebZoom.Step(_zoom, step), 0, 0);
             return true;
         }
-        if (inEditor || !(key.KeyCode == 'C' || key is { KeyCode: null, Key: "c" }))
+        if (inEditor || _editor is { IsFocused: true } || !Copies(key))
             return false;
         Copy();
         return true;
     }
 
+    // Ctrl+C, by the key's place on any layout, and Ctrl+Insert.
+    private static bool Copies(WebKeyEvent key) =>
+        key.KeyCode == 'C' || key is { KeyCode: null, Key: "c" } or { Key: "Insert", Modifiers: WebModifiers.Control };
+
     private static HtmlElement? TextFieldOf(WebPage page) =>
         page.FocusedField is { Kind: FormFieldKind.TextField or FormFieldKind.TextArea } field ? field.Element : null;
+
+    // What is selected in the page's focused text field, as far as it may be copied; null where nothing is.
+    private string? SelectedInField()
+    {
+        if (_page is not { FocusedField: { } field } page || TextFieldOf(page) is not { } element)
+            return null;
+        if (field.SelectionStart >= field.SelectionEnd)
+            return null;
+        bool isPassword = string.Equals(element.GetAttributeValue("type"), "password", StringComparison.OrdinalIgnoreCase);
+        return isPassword ? "" : field.Value[field.SelectionStart..field.SelectionEnd];
+    }
 
     // Whether a key types its character into the page's focused text field.
     private static bool TypesInto(WebPage? page, WebKeyEvent key) =>
@@ -369,7 +468,8 @@ public sealed partial class WebView
             return false;
         (float x, float y) = Centre(box);
         _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Down, x, y, WebPointerButton.Primary));
-        _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Up, x, y, WebPointerButton.Primary));
+        // A host that hears of a navigation from the press may have unloaded the page.
+        _page?.DispatchPointer(new WebPointerEvent(WebPointerAction.Up, x, y, WebPointerButton.Primary));
         Pump();
         return true;
     }
@@ -404,8 +504,8 @@ public sealed partial class WebView
         (float startX, float startY) = (from.X + 1, from.Y + Math.Min(from.Height / 2, 8));
         (float endX, float endY) = (to.Right - 1, to.Bottom - Math.Min(to.Height / 2, 4));
         _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Down, startX, startY, WebPointerButton.Primary));
-        _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Move, endX, endY, WebPointerButton.Primary));
-        _page.DispatchPointer(new WebPointerEvent(WebPointerAction.Up, endX, endY, WebPointerButton.Primary));
+        _page?.DispatchPointer(new WebPointerEvent(WebPointerAction.Move, endX, endY, WebPointerButton.Primary));
+        _page?.DispatchPointer(new WebPointerEvent(WebPointerAction.Up, endX, endY, WebPointerButton.Primary));
         Pump();
         return true;
     }

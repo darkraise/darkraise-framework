@@ -57,7 +57,7 @@ public sealed partial class WebPage
         HtmlElement? first =
             dialog.DescendantElements().FirstOrDefault(e => e.HasAttribute("autofocus") && IsFocusable(e))
             ?? dialog.DescendantElements().FirstOrDefault(IsFocusable);
-        Focus(first ?? dialog, visible: !_usedPointer, byKey: false);
+        Focus(first ?? dialog, ShowsFocus, byKey: false);
     }
 
     private void CloseDialog(Load page, HtmlElement dialog, string? returnValue)
@@ -75,7 +75,7 @@ public sealed partial class WebPage
         if (givesFocusBack)
         {
             LayOut(page);
-            Focus(before is not null && IsFocusable(before) ? before : null, visible: !_usedPointer, byKey: false);
+            Focus(before is not null && IsFocusable(before) ? before : null, ShowsFocus, byKey: false);
         }
         if (IsLive(page))
             page.Scripting?.Dom.Queue(dialog, EventInterface.Event, "close");

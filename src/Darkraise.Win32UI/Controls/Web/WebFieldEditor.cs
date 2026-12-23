@@ -39,10 +39,16 @@ public sealed partial class WebView
         (_editor, _edited, _editorAt) = (null, null, null);
         InputRouter? router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
         bool focused = router?.FocusedControl is { } control && ReferenceEquals(control, editor);
+        // A drag of the editor's own scrollbar ends with it: the page never heard of that press.
+        if (_held.Count == 0 && editor.HasMouseCapture)
+            editor.ReleaseMouseCapture();
         Detach(editor);
         // Removing the focused editor leaves the window without a focus; the page's keys go on.
         if (focused && !IsDisposed)
             router!.SetFocus(this, focusVisible: false);
+        // The release of a press that began in the editor comes here, for the page.
+        if (_held.Count > 0 && !IsDisposed && !HasMouseCapture)
+            CaptureMouse();
         Invalidate();
     }
 
@@ -92,7 +98,14 @@ public sealed partial class WebView
             font.FontStyle,
             drawn ? color : color with { A = 0 },
             line >= 1 ? Math.Min(line, MaxEditorLine) : 1,
-            placement.Align
+            placement.Align,
+            Math.Clamp(placement.LetterSpacing * zoom, -MaxEditorLine, MaxEditorLine),
+            placement.TextTransform switch
+            {
+                "uppercase" => HostTextCase.Upper,
+                "lowercase" => HostTextCase.Lower,
+                _ => HostTextCase.AsTyped,
+            }
         );
     }
 
@@ -128,37 +141,50 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
 
     public void OpenEditor(FormFieldState field, FieldEditorPlacement placement)
     {
-        bool opened = !ReferenceEquals(_field, field) || _box is null;
+        // Windows' EDIT hides its text, or not, for as long as it lives: a password shown by the page's own button needs another.
+        bool opened = !ReferenceEquals(_field, field) || _box is null || _box.IsPassword != placement.IsPassword;
         if (opened)
         {
             Close();
             _field = field;
-            _box = placement.IsMultiLine ? new Textarea() : new TextBox { IsPassword = placement.IsPassword };
+            // The dot is the one the page paints.
+            _box = placement.IsMultiLine
+                ? new Textarea()
+                : new TextBox { IsPassword = placement.IsPassword, PasswordChar = '\u2022' };
             _box.Flat = true;
             _box.TextChanged += text =>
             {
                 if (_syncing || view.Page is not { } page || !ReferenceEquals(_field, field) || _box is not { } box)
                     return;
-                page.SetFieldValue(field, text, box.CaretIndex);
-                _taken = (field.SelectionStart, field.SelectionEnd);
+                bool edits = field.Value != text;
+                int caret = box.CaretIndex;
+                page.SetFieldValue(field, text, caret);
+                // What the page was told, not what it has: a selection its scripts made of the edit is newer.
+                if (edits)
+                    _taken = (caret, caret);
                 TellScroll();
                 view.Pump();
             };
             // The text area scrolls itself after its caret, which the next key, its release or the pointer finds.
             _box.HostKeyDown = key =>
             {
-                TellScroll();
+                TellState();
                 return view.EditorKeyDown(key);
             };
             _box.HostKeyUp = key =>
             {
-                TellScroll();
+                TellState();
                 view.ReleaseKey(key);
             };
             _box.HostPointer = input =>
             {
-                TellScroll();
-                view.EditorPointer(input);
+                TellState();
+                return view.EditorPointer(input);
+            };
+            _box.PasteInterceptor = text =>
+            {
+                _box?.InsertText(Pasted(text, placement.IsMultiLine));
+                return true;
             };
         }
         TextBox box = _box!;
@@ -193,6 +219,37 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
         }
     }
 
+    // Text as Chrome pastes it: a text area takes its line breaks, a single line a space for each and none for the last.
+    internal static string Pasted(string text, bool isMultiLine)
+    {
+        text = WebView.LineFeeds(text);
+        return isMultiLine ? text : text.TrimEnd('\n').Replace('\n', ' ');
+    }
+
+    private void TellState()
+    {
+        TellSelection();
+        TellScroll();
+    }
+
+    // What the user selected, unless a script has given the field another text or selection since the editor took it.
+    private void TellSelection()
+    {
+        if (
+            _box is not { } box
+            || _field is not { } field
+            || view.Page is not { } page
+            || (field.SelectionStart, field.SelectionEnd) != _taken
+            || box.Text != field.Value
+        )
+            return;
+        (int start, int end) = box.SelectedRange;
+        if ((start, end) == _taken)
+            return;
+        page.SetFieldSelection(field, start, end);
+        _taken = (field.SelectionStart, field.SelectionEnd);
+    }
+
     // Only a move of the editor's own: the page may stand between two lines, where the editor cannot.
     private void TellScroll()
     {
@@ -225,8 +282,9 @@ internal sealed class WebFieldEditor(WebView view) : IFieldEditorHost
     {
         if (_box is { } box)
         {
+            TellSelection();
             view.DetachEditor(box);
-            // A page's input handler can close the editor whose EDIT is still handling the key that raised it.
+            // A page's input handler can close the editor from inside its EDIT's window procedure.
             if (box.IsReportingChange)
                 view.Host.Post(box.Dispose);
             else

@@ -128,6 +128,14 @@ public sealed class WebViewInputTests
         web.Load("<a id=a href='https://example.com/'>link</a>");
         Assert.True(web.View.ClickElement("#a"));
         Assert.Null(web.View.Page);
+
+        const string leavesOnPress = "<p id=a onmousedown=\"location = 'https://example.com/'\">text</p>";
+        web.Load(leavesOnPress);
+        Assert.True(web.View.ClickElement("#a"));
+        Assert.Null(web.View.Page);
+        web.Load(leavesOnPress);
+        Assert.True(web.View.SelectElements("#a", "#a"));
+        Assert.Null(web.View.Page);
     }
 
     [Fact]
@@ -137,6 +145,30 @@ public sealed class WebViewInputTests
 
         Assert.False(web.Wheel((100, 100), 120));
     }
+
+    // A touchpad sends a notch in parts: Chrome steps where their sum, rounded, comes to one.
+    [Fact]
+    public void Ctrl_wheel_in_parts_of_a_notch_steps_the_zoom_once_a_notch()
+    {
+        using var web = new WebViewHarness().Load(Tall);
+        var zooms = new List<double>();
+        for (int i = 0; i < 6; i++)
+        {
+            Assert.True(web.Wheel((100, 100), 30, KeyModifiers.Ctrl));
+            zooms.Add(Math.Round(web.View.Zoom, 2));
+        }
+        Assert.Equal([1, 1.1, 1.1, 1.1, 1.1, 1.25], zooms);
+
+        web.Wheel((100, 100), -360, KeyModifiers.Ctrl);
+        Assert.Equal(1.1, web.View.Zoom, 6);
+    }
+
+    [Theory]
+    [InlineData("a\nb\n", "a\r\nb\r\n")]
+    [InlineData("a\r\nb", "a\r\nb")]
+    [InlineData("a\rb", "a\r\nb")]
+    public void Copied_lines_end_as_Windows_programs_expect(string text, string expected) =>
+        Assert.Equal(expected, WebView.ForClipboard(text));
 
     [Fact]
     public void Ctrl_wheel_steps_the_zoom_through_the_levels_and_raises_ZoomChanged()
@@ -205,7 +237,32 @@ public sealed class WebViewInputTests
         Assert.True(web.Key(VkC, WebModifiers.Control));
 
         Assert.Equal("Alpha beta\nGamma", web.View.SelectedText);
-        Assert.Equal(["Alpha beta\nGamma"], web.Copied);
+        Assert.Equal(["Alpha beta\r\nGamma"], web.Copied);
+    }
+
+    [Fact]
+    public void A_text_a_script_copies_has_the_line_ends_of_Windows_programs()
+    {
+        var copied = new List<string>();
+        SynchronizationContext? before = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new SynchronizationContext());
+        try
+        {
+            using var view = new WebView
+            {
+                ClipboardSetter = text =>
+                {
+                    copied.Add(text);
+                    return true;
+                },
+            };
+            Assert.True(view.Host.SetClipboardText("a\r\nb\nc"));
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(before);
+        }
+        Assert.Equal(["a\r\nb\r\nc"], copied);
     }
 
     [Fact]
@@ -302,6 +359,28 @@ public sealed class WebViewInputTests
             r => r.Color == new Darkraise.Win32UI.Graphics.Color(255, 0, 0)
         );
         Assert.Equal((110f, 70f), (box.X, box.Y));
+    }
+
+    [Theory]
+    [InlineData(1, 111)]
+    [InlineData(1.25f, 111.2f)]
+    [InlineData(1.5f, 111.3333f)]
+    public void A_page_begins_on_a_whole_device_pixel(float scale, float left)
+    {
+        using var web = new WebViewHarness().Load("<div style='background:rgb(255,0,0);width:40px;height:20px'></div>");
+        var window = new Window();
+        window.Add(web.View);
+        window.SetScalesForTest(scale, zoom: 1);
+
+        var context = new RecordingDrawingContext();
+        context.Translate(100, 50);
+        web.View.OnPaintContent(context, new Rectangle(11, 20, 400, 300));
+
+        RecordingDrawingContext.RecordedRect box = Assert.Single(
+            context.Rects,
+            r => r.Color == new Darkraise.Win32UI.Graphics.Color(255, 0, 0)
+        );
+        Assert.Equal(left, box.X, 0.001f);
     }
 
     [Fact]
@@ -411,6 +490,21 @@ public sealed class WebViewInputTests
 
         ThemeManager.SetMode(ThemeMode.Dark);
         web.View.OnThemeChanged();
+        web.Settle();
+        Assert.Equal(30, web.View.BoxOf("#x")!.Value.Height);
+    }
+
+    [Fact]
+    public void A_page_loads_with_the_motion_the_system_is_set_to()
+    {
+        using var motion = new MotionSettingsScope(enabled: true);
+        using var web = new WebViewHarness().Load(
+            "<style>#x { height: 10px } @media (prefers-reduced-motion: reduce) { #x { height: 30px } }</style><div id=x></div>"
+        );
+        Assert.Equal(10, web.View.BoxOf("#x")!.Value.Height);
+
+        MotionSettingsScope.Set(enabled: false);
+        web.View.Reload();
         web.Settle();
         Assert.Equal(30, web.View.BoxOf("#x")!.Value.Height);
     }

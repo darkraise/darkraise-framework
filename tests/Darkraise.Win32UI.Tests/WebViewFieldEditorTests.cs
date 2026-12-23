@@ -1,5 +1,6 @@
 using Darkraise.Web;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.Web;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -12,7 +13,10 @@ namespace Darkraise.Win32UI.Tests;
 [Collection("ThemeManager")]
 public sealed class WebViewFieldEditorTests : IDisposable
 {
+    private const int VkBack = 0x08;
     private const int VkTab = 0x09;
+    private const int VkShift = 0x10;
+    private const int VkInsert = 0x2D;
 
     private readonly WebViewHarness _web = new();
     private readonly Button _before = new() { Text = "Before" };
@@ -38,7 +42,6 @@ public sealed class WebViewFieldEditorTests : IDisposable
 
     public void Dispose() => _web.Dispose();
 
-    // Not a click: a press in a window captures the mouse through user32.
     private void Focus(string selector)
     {
         Assert.True(_web.View.FocusElement(selector));
@@ -165,6 +168,427 @@ public sealed class WebViewFieldEditorTests : IDisposable
         Assert.Equal("x", _web.Page.FocusedField!.Value);
     }
 
+    // The wheel took the editor away. The first key that edits brings it back and is the editor's; the page hears it once.
+    [Fact]
+    public void A_key_that_edits_brings_the_editor_back_after_a_scroll()
+    {
+        _web.Load(
+            "<input id=t value=ab><div style='height: 3000px'></div><script>let keys = '';"
+                + "addEventListener('keydown', e => keys += e.key + ' ');</script>"
+        );
+        Focus("#t");
+        _web.Wheel((10, 200), -1200);
+        Assert.Null(Editor);
+
+        Assert.True(_web.Key(VkBack));
+
+        Assert.Same(Editor, _router.FocusedControl);
+        Assert.InRange(_web.View.BoxOf("#t")!.Value.Y, 0, 300);
+        Assert.Equal("ab", _web.Page.FocusedField!.Value);
+        Assert.Equal("Backspace ", Script("keys"));
+    }
+
+    // The page keeps what the closed editor had selected, and does not draw it. A password is never copied.
+    [Theory]
+    [InlineData((int)'C', "text", "ab")]
+    [InlineData(VkInsert, "text", "ab")]
+    [InlineData((int)'C', "password", "")]
+    public void A_copy_after_a_scroll_takes_what_is_selected_in_the_field(int key, string type, string copied)
+    {
+        _web.Load($"<input id=t type={type} value=abc><div style='height: 3000px'></div>");
+        Focus("#t");
+        Editor!.Select(0, 2);
+        _web.Wheel((10, 200), -1200);
+        Assert.Null(Editor);
+
+        _web.Key(key, WebModifiers.Control);
+
+        Assert.Null(Editor);
+        Assert.Equal(copied, string.Concat(_web.Copied));
+    }
+
+    // The message loop takes Ctrl+A before the EDIT sees it.
+    [Fact]
+    public void Ctrl_A_in_the_editor_is_a_key_the_page_hears_and_may_refuse()
+    {
+        _web.Load("<input id=t value=abc><script>onkeydown = e => { document.title = e.key; e.preventDefault(); };</script>");
+        Focus("#t");
+        Editor!.Select(1, 0);
+        _web.Held = WebModifiers.Control;
+
+        Editor.SelectAllByKey('A');
+
+        Assert.Equal("a", _web.View.Title);
+        Assert.Equal((1, 1), Editor.SelectedRange);
+    }
+
+    [Fact]
+    public void Selecting_everything_selects_the_text_of_the_field_being_edited()
+    {
+        _web.Load("<p>before</p><input id=t value=abc>");
+        Focus("#t");
+        Editor!.Select(1, 0);
+
+        _web.View.SelectAll();
+
+        Assert.Equal((0, 3), Editor.SelectedRange);
+        Assert.Equal("", _web.View.SelectedText);
+    }
+
+    // Scripts read what the user selected: at the next key or press in the editor and once it is gone.
+    [Fact]
+    public void What_the_user_selects_in_the_editor_is_the_field_s()
+    {
+        _web.Load(
+            "<input id=t value=abcdef><div style='height: 3000px'></div><script>const t = document.querySelector('#t');"
+                + "let selects = 0; t.onselect = () => selects++;"
+                + "const at = () => t.selectionStart + ' ' + t.selectionEnd;</script>"
+        );
+        Focus("#t");
+        TextBox editor = Editor!;
+
+        editor.Select(1, 2);
+        editor.HostKeyUp!(VkShift);
+        Assert.Equal("1 3 1", Script("at() + ' ' + selects"));
+        editor.Select(2, 3);
+        editor.HostPointer!(new HostPointerInput(HostPointerKind.Down, X: 5, Y: 5));
+        editor.HostPointer!(new HostPointerInput(HostPointerKind.Up, X: 5, Y: 5));
+        Assert.Equal("2 5 2", Script("at() + ' ' + selects"));
+
+        // One a script set in the meantime is newer.
+        _web.Page.Dom!.Engine.Evaluate("t.setSelectionRange(0, 1)");
+        editor.HostKeyUp!(VkShift);
+        _web.Settle();
+        Assert.Equal((0, 1), editor.SelectedRange);
+
+        editor.Select(3, 1);
+        _web.Wheel((10, 200), -120);
+        Assert.Null(Editor);
+        Assert.Equal("3 4", Script("at()"));
+    }
+
+    // Windows' EDIT cannot show a text it was made to hide.
+    [Fact]
+    public void A_password_the_page_shows_gets_an_editor_that_shows_it()
+    {
+        _web.Load("<input id=t type=password value=secret><script>const t = document.querySelector('#t');</script>");
+        Focus("#t");
+        TextBox hidden = Editor!;
+        hidden.Select(1, 2);
+
+        Script("t.type = 'text'");
+
+        Assert.NotSame(hidden, Editor);
+        Assert.False(Editor!.IsPassword);
+        Assert.Same(Editor, _router.FocusedControl);
+        Assert.Equal(("secret", (1, 3)), (Editor.Text, Editor.SelectedRange));
+    }
+
+    [Theory]
+    [InlineData("a\r\nb\r\n", false, "a b")]
+    [InlineData("a\n\nb", false, "a  b")]
+    [InlineData("a\rb", false, "a b")]
+    [InlineData("a\r\nb\rc\n", true, "a\nb\nc\n")]
+    public void Text_is_pasted_as_in_Chrome(string text, bool isMultiLine, string expected) =>
+        Assert.Equal(expected, WebFieldEditor.Pasted(text, isMultiLine));
+
+    [Theory]
+    [InlineData("input", "x\ry\r\n", "x y")]
+    [InlineData("input", "x\r\ny\r\n", "x y")]
+    [InlineData("textarea", "x\ry\r\n", "x\ny\n")]
+    [InlineData("textarea", "x\r\ny\r\n", "x\ny\n")]
+    public void A_paste_is_one_edit_of_the_field(string tag, string text, string expected)
+    {
+        _web.Load($"<{tag} id=t></{tag}><script>let edits = 0; addEventListener('input', () => edits++);</script>");
+        Focus("#t");
+
+        Assert.True(Editor!.PasteInterceptor!(text));
+        _web.Settle();
+
+        Assert.Equal((expected, expected), (Editor.Text, _web.Page.FocusedField!.Value));
+        Assert.Equal("1", Script("edits"));
+    }
+
+    [Fact]
+    public void A_press_in_the_editor_that_loses_the_mouse_is_no_click()
+    {
+        _web.Load(
+            "<input id=t><script>const log = []; for (const e of ['mousedown', 'mouseup', 'click'])"
+                + " addEventListener(e, () => { log.push(e); document.title = log.join(' '); });</script>"
+        );
+        Focus("#t");
+
+        Editor!.HostPointer!(new HostPointerInput(HostPointerKind.Down, X: 5, Y: 5));
+        Editor!.OnMouseCaptureLost();
+        Editor!.HostPointer!(new HostPointerInput(HostPointerKind.Up, X: 5, Y: 5));
+
+        Assert.Equal("mousedown", _web.View.Title);
+    }
+
+    // The page's title is the buttons it heard go down and up.
+    private const string Buttons =
+        "<script>const log = []; for (const [type, mark] of [['mousedown', '+'], ['mouseup', '-']])"
+        + " addEventListener(type, e => { log.push('LM'[e.button] + mark); document.title = log.join(' '); });</script>";
+
+    [Theory]
+    [InlineData("M+ M-")]
+    [InlineData("L+ M+ L- M-")]
+    [InlineData("L+ M+ M- L-")]
+    [InlineData("M+ L+ M- L-")]
+    [InlineData("M+ L+ L- M-")]
+    public void The_page_hears_each_button_over_the_editor_and_has_the_mouse_until_the_last_is_up(string presses)
+    {
+        _web.Load("<input id=t>" + Buttons);
+        Focus("#t");
+        (int x, int y) = (Editor!.X + 5, Editor.Y + 5);
+        int down = 0;
+
+        foreach (string press in presses.Split(' '))
+        {
+            MouseButton button = press[0] == 'L' ? MouseButton.Left : MouseButton.Middle;
+            if (press[1] == '+')
+            {
+                _router.HandleMouseDown(button, x, y);
+                down++;
+            }
+            else
+            {
+                _router.HandleMouseUp(button, x, y);
+                down--;
+            }
+            Assert.Equal(down > 0, _router.CapturedControl is WebView or TextBox);
+        }
+
+        Assert.Equal(presses, _web.View.Title);
+    }
+
+    // The page hears nothing of the drag itself.
+    [Theory]
+    [InlineData(MouseButton.Left, MouseButton.Middle)]
+    [InlineData(MouseButton.Middle, MouseButton.Left)]
+    public void Another_button_during_a_drag_of_the_editor_s_scrollbar_is_heard_and_leaves_nobody_the_mouse(
+        MouseButton first,
+        MouseButton last
+    )
+    {
+        _web.Load($"<textarea id=t style='height: 40px'>{new string('\n', 20)}</textarea>" + Buttons);
+        Focus("#t");
+        var editor = Assert.IsType<Textarea>(Editor);
+        Rectangle track = editor.ScrollbarTrackForTest;
+        (int x, int y) = (editor.X + track.X + track.Width / 2, editor.Y + track.Y + track.Height / 2);
+
+        _router.HandleMouseDown(MouseButton.Left, x, y);
+        Assert.Same(editor, _router.CapturedControl);
+        _router.HandleMouseDown(MouseButton.Middle, x, y);
+        _router.HandleMouseUp(first, x, y);
+        Assert.NotNull(_router.CapturedControl);
+        _router.HandleMouseUp(last, x, y);
+
+        Assert.Null(_router.CapturedControl);
+        Assert.Equal("M+ M-", _web.View.Title);
+    }
+
+    // The page never heard of the press, and so hears of no release.
+    [Fact]
+    public void A_drag_of_the_editor_s_scrollbar_ends_with_its_field()
+    {
+        _web.Load($"<textarea id=t style='height: 40px'>{new string('\n', 20)}</textarea>" + Buttons);
+        Focus("#t");
+        var editor = Assert.IsType<Textarea>(Editor);
+        Rectangle track = editor.ScrollbarTrackForTest;
+        (int x, int y) = (editor.X + track.X + track.Width / 2, editor.Y + track.Y + track.Height / 2);
+        _router.HandleMouseDown(MouseButton.Left, x, y);
+        Assert.Same(editor, _router.CapturedControl);
+
+        Script("document.querySelector('#t').remove()");
+
+        Assert.Null(Editor);
+        Assert.Null(_router.CapturedControl);
+        _router.HandleMouseUp(MouseButton.Left, x, y);
+        Assert.Equal("", _web.View.Title);
+    }
+
+    // As where a host closes the page while its user selects text.
+    [Fact]
+    public void A_view_removed_during_a_press_in_the_editor_leaves_nobody_the_mouse()
+    {
+        _web.Load("<input id=t>");
+        Focus("#t");
+        (int x, int y) = _web.Centre("#t");
+        _router.HandleMouseDown(MouseButton.Left, x, y);
+        Assert.Same(Editor, _router.CapturedControl);
+
+        ((ContainerControl)_web.View.Parent!).Remove(_web.View);
+
+        Assert.Null(_router.CapturedControl);
+    }
+
+    [Fact]
+    public void A_press_that_closes_the_editor_gives_it_no_focus()
+    {
+        _web.Load("<input id=t onmousedown='this.remove()'>");
+        Focus("#t");
+        TextBox editor = Editor!;
+        (int x, int y) = _web.Centre("#t");
+        _router.SetFocus(_before);
+
+        _router.HandleMouseDown(MouseButton.Left, x, y);
+
+        Assert.True(editor.IsDisposed);
+        Assert.Same(_before, _router.FocusedControl);
+    }
+
+    // The box takes the mouse from the window, and the release goes to it.
+    [Theory]
+    [InlineData("<input id=t value=abcdef onfocus=\"alert('x')\">", false)]
+    [InlineData("<input id=t value=abcdef onmousedown=\"alert('x')\">", true)]
+    public void A_press_that_opens_a_message_box_leaves_nobody_the_mouse(string page, bool isOpen)
+    {
+        _web.Load(page);
+        if (isOpen)
+            Focus("#t");
+        _web.Host.AlertShown = _ => _router.HandleCaptureLost();
+        (int x, int y) = _web.Centre("#t");
+
+        _router.HandleMouseDown(MouseButton.Left, x, y);
+        _web.Settle();
+
+        Assert.Equal("x", Assert.Single(_web.Host.Alerts));
+        Assert.NotNull(Editor);
+        Assert.Null(_router.CapturedControl);
+    }
+
+    // On its padding, where the editor does not lie. As in Chrome a press to the left of the text goes to its start.
+    [Theory]
+    [InlineData("<input id=t value=abcdef style='padding: 10px 14px'>")]
+    [InlineData("<textarea id=t style='padding: 10px 14px'>abcdef</textarea>")]
+    public void A_press_beside_the_open_editor_of_its_field_is_the_editor_s(string page)
+    {
+        _web.Load(page);
+        Focus("#t");
+        TextBox editor = Editor!;
+        editor.Select(3, 0);
+
+        _router.HandleMouseDown(MouseButton.Left, editor.X - 5, editor.Y + editor.Height / 2);
+
+        Assert.Equal((0, 0), editor.SelectedRange);
+        Assert.Same(editor, _router.FocusedControl);
+        // The drag that selects from there.
+        Assert.Same(editor, _router.CapturedControl);
+    }
+
+    // The caret stays in Chrome too. The release is the page's to hear, so the view has the mouse.
+    [Fact]
+    public void A_press_a_script_cancels_leaves_the_editor_s_caret()
+    {
+        _web.Load("<input id=t value=abcdef onmousedown='event.preventDefault()'>");
+        Focus("#t");
+        TextBox editor = Editor!;
+        editor.Select(2, 0);
+
+        _router.HandleMouseDown(MouseButton.Left, editor.X, editor.Y + 5);
+
+        Assert.Equal((2, 2), editor.SelectedRange);
+        Assert.Same(_web.View, _router.CapturedControl);
+    }
+
+    [Fact]
+    public void A_press_elsewhere_that_gives_a_field_the_focus_selects_nothing_in_it()
+    {
+        _web.Load(
+            "<span id=i style='cursor: default'>x</span><input id=t value=abcdef><script>document.querySelector('#i').onmousedown = e => {"
+                + " e.preventDefault(); const t = document.querySelector('#t'); t.focus(); t.setSelectionRange(3, 3); };</script>"
+        );
+        (int x, int y) = _web.Centre("#i");
+
+        _router.HandleMouseDown(MouseButton.Left, x, y);
+        Assert.Same(_web.View, _router.CapturedControl);
+        Editor!.OnMouseMove(-20, 5);
+
+        Assert.Equal((3, 3), Editor.SelectedRange);
+    }
+
+    // The answer to an edit is the page's last word: Chrome selects each digit typed here, and the next takes its place.
+    [Fact]
+    public void What_an_input_listener_selects_the_editor_selects()
+    {
+        _web.Load("<input id=t oninput='this.select()'>");
+        Focus("#t");
+
+        Editor!.SimulateTypedTextForTest("7");
+        _web.Settle();
+
+        Assert.Equal((0, 1), Editor.SelectedRange);
+    }
+
+    // Without a window, where a capture is only noted.
+    [Fact]
+    public void The_press_that_opens_the_editor_goes_on_in_it()
+    {
+        using var web = new WebViewHarness().Load(
+            "<input id=t value=abcdef><script>document.querySelector('#t').onclick = () => document.title = 'click';</script>"
+        );
+        (int x, int y) = web.Centre("#t");
+
+        web.View.OnMouseDown(MouseButton.Left, x, y);
+
+        TextBox editor = web.View.Children.OfType<TextBox>().Single();
+        Assert.True(editor.HasMouseCapture);
+        editor.OnMouseUp(MouseButton.Left, x - editor.X, y - editor.Y);
+        Assert.False(editor.HasMouseCapture);
+        Assert.Equal("click", web.View.Title);
+    }
+
+    [Fact]
+    public void The_press_that_opens_the_editor_leaves_what_a_focus_listener_selected()
+    {
+        using var web = new WebViewHarness().Load("<input id=t value=abcdef onfocus='this.select()'>");
+        (int x, int y) = web.Centre("#t");
+
+        web.View.OnMouseDown(MouseButton.Left, x, y);
+        TextBox editor = web.View.Children.OfType<TextBox>().Single();
+        editor.OnMouseMove(x - editor.X + 40, y - editor.Y);
+
+        Assert.Equal((0, 6), editor.SelectedRange);
+    }
+
+    // A popover brings the release to the view, where the button went down.
+    [Fact]
+    public void A_release_over_the_view_ends_the_press_the_editor_took_over()
+    {
+        using var web = new WebViewHarness().Load("<input id=t value=abcdef>");
+        (int x, int y) = web.Centre("#t");
+
+        web.View.OnMouseDown(MouseButton.Left, x, y);
+        web.View.OnMouseUp(MouseButton.Left, x, y);
+        TextBox editor = web.View.Children.OfType<TextBox>().Single();
+        (int, int) selected = editor.SelectedRange;
+        Assert.NotEqual((0, 0), selected);
+        editor.OnMouseMove(-20, 5);
+
+        Assert.Equal(selected, editor.SelectedRange);
+    }
+
+    [Fact]
+    public void A_press_whose_field_the_page_removes_is_released_over_the_page()
+    {
+        using var web = new WebViewHarness().Load(
+            "<input id=t><script>const t = document.querySelector('#t'); t.onmousedown = () => t.remove();"
+                + "addEventListener('mouseup', () => document.title = 'up');</script>"
+        );
+        Assert.True(web.View.FocusElement("#t"));
+        web.Settle();
+
+        web.View.Children.OfType<TextBox>().Single().OnMouseDown(MouseButton.Left, 5, 5);
+        web.Settle();
+
+        Assert.Empty(web.View.Children.OfType<TextBox>());
+        Assert.True(web.View.HasMouseCapture);
+        web.View.OnMouseUp(MouseButton.Left, 5, 5);
+        Assert.False(web.View.HasMouseCapture);
+        Assert.Equal("up", web.View.Title);
+    }
+
     // The page's text stays as it was when the editor takes it over, at every zoom.
     [Fact]
     public void The_editor_draws_in_the_page_s_font_colour_and_line_height_and_the_page_leaves_that_text_out()
@@ -175,11 +599,12 @@ public sealed class WebViewFieldEditorTests : IDisposable
         Focus("#t");
 
         var red = new Color(255, 0, 0);
-        Assert.Equal(new HostTextStyle("Georgia", 20, 700 << 16, red, 30), Editor!.HostText);
+        int bold = new WebTextFont("Georgia", 20, 700, Italic: false).FontStyle;
+        Assert.Equal(new HostTextStyle("Georgia", 20, bold, red, 30), Editor!.HostText);
         Assert.Equal(["cd", "ef"], PageTexts());
 
         _web.View.Zoom = 2;
-        Assert.Equal(new HostTextStyle("Georgia", 40, 700 << 16, red, 60), Editor!.HostText);
+        Assert.Equal(new HostTextStyle("Georgia", 40, bold, red, 60), Editor!.HostText);
 
         // A placeholder is the page's to draw until something is typed.
         Focus("#e");
@@ -188,7 +613,7 @@ public sealed class WebViewFieldEditorTests : IDisposable
         Assert.Equal(["ab", "cd"], PageTexts());
     }
 
-    // The page knows the caret only from the last edit: a field that moves would take the user's back to where that was.
+    // The page learns of the user's caret at the next key or pointer event: a field that moves before that leaves it there.
     [Fact]
     public void A_field_that_moves_leaves_the_caret_the_user_placed_and_a_script_s_selection_is_taken()
     {
@@ -218,6 +643,7 @@ public sealed class WebViewFieldEditorTests : IDisposable
     [InlineData("font: 5000px/1 Georgia", 1, 0, 5000)]
     [InlineData("font: 0.1px/0.01 Georgia", 1, 255, 1)]
     [InlineData("font: 10px/1e30px Georgia", 10, 255, 100_000)]
+    [InlineData("font: 10px/1 Georgia; letter-spacing: 1e30px", 10, 255, 10)]
     public void The_editor_bounds_the_sizes_a_page_asks_for(string style, float size, byte alpha, float line)
     {
         _web.Load($"<input id=i style='{style}' value=ab><textarea id=t style='{style}'>ab</textarea>");
@@ -228,6 +654,7 @@ public sealed class WebViewFieldEditorTests : IDisposable
             HostTextStyle look = Editor!.HostText!;
             Assert.Equal((size, alpha), (look.Size, look.Color.A));
             Assert.InRange(look.LineHeight, 1, line);
+            Assert.InRange(look.LetterSpacing, 0, 100_000);
             PageTexts();
             Editor.OnPaintContent(new RecordingDrawingContext(), new Rectangle(0, 0, 100, 30));
         }
@@ -310,6 +737,31 @@ public sealed class WebViewFieldEditorTests : IDisposable
         Assert.Equal(5 + 200 - width, Assert.Single(context.Texts).X, 0.01f);
     }
 
+    // The recorder's letters are 0.6 em wide. As in Chrome 150 the space follows each letter and dot, and the value stays.
+    [Theory]
+    [InlineData("text", 1, "A 0, B 22, C 44")]
+    [InlineData("text", 2, "A 0, B 44, C 88")]
+    [InlineData("password", 1, "\u2022 0, \u2022 22, \u2022 44")]
+    public void The_editor_shows_its_field_s_letter_spacing_and_case(string type, double zoom, string shown)
+    {
+        const string Style = "font: 20px/30px Georgia; letter-spacing: 10px; text-transform: uppercase";
+        _web.Load($"<input id=t type={type} value=abc style='{Style}'>");
+        _web.View.Zoom = zoom;
+        Focus("#t");
+        Editor!.SelectionOverrideForTest = (1, 2);
+        var context = new RecordingDrawingContext();
+
+        Editor.OnPaintContent(context, new Rectangle(0, 0, 200, 60));
+
+        Assert.Equal(shown, string.Join(", ", context.Texts.Select(text => $"{text.Text} {(int)MathF.Round(text.X)}")));
+        RecordingDrawingContext.RecordedRect fill = Assert.Single(
+            context.Rects,
+            rect => rect.Color == ThemeManager.Current.TextSelectionFill
+        );
+        Assert.Equal((22 * zoom, 22 * zoom), (Math.Round(fill.X), Math.Round(fill.W)));
+        Assert.Equal("abc", _web.Page.FocusedField!.Value);
+    }
+
     // Down then goes to the option after it, as in a browser, and not to the first.
     [Fact]
     public void A_select_s_list_opens_on_its_chosen_option()
@@ -333,6 +785,8 @@ public sealed class WebViewFieldEditorTests : IDisposable
         Focus("#p");
 
         Assert.True(Editor!.IsPassword);
+        // The page's own dot, Chrome's.
+        Assert.Equal('\u2022', Editor.PasswordChar);
     }
 
     // Typing goes on in a search box of the host while the page behind it changes.

@@ -66,6 +66,7 @@ public sealed partial class WebPage : IDisposable
         _viewHeight = options.Media.ViewportHeight;
         _deviceScale = options.Media.DevicePixelRatio;
         _colorScheme = options.Media.ColorScheme;
+        _prefersReducedMotion = options.Media.PrefersReducedMotion;
         _selectionColor = options.SelectionColor;
     }
 
@@ -352,6 +353,8 @@ public sealed partial class WebPage : IDisposable
             throw new InvalidOperationException(OffThread);
         if (_disposed)
             return;
+        // The host may tell what its editor holds as it closes it.
+        CloseEditor();
         _disposed = true;
         _lifetime.Cancel();
         Release();

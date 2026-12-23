@@ -162,8 +162,9 @@ public sealed class WebNavigationEventArgs : EventArgs
 
     /// <summary>
     /// Where it leads: an absolute local path for a relative or <c>file:</c> link, with its <c>#fragment</c> when it has
-    /// one; the reference as written for any other scheme. An empty address and one with a query alone lead to the page's
-    /// own file, or to <c>about:blank</c> for markup loaded without one.
+    /// one; a web address as a browser writes it, its quotes and spaces escaped, or <c>about:blank</c> when it is none; the
+    /// reference as written for any other scheme. An empty address and one with a query alone lead to the page's own file,
+    /// or to <c>about:blank</c> for markup loaded without one.
     /// </summary>
     public string Location { get; }
 

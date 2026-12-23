@@ -175,6 +175,64 @@ public sealed class WebFocusTests
         }
     }
 
+    // Chrome 150's answers: a caret the listener places, or a new value does, gives way to the press.
+    [Theory]
+    [InlineData("this.setSelectionRange(0, 0)", 8, 8)]
+    [InlineData("this.setSelectionRange(16, 16)", 8, 8)]
+    [InlineData("this.value = ''; this.value = 'abcdefghijklmnop'", 8, 8)]
+    [InlineData("this.setSelectionRange(2, 5)", 2, 5)]
+    public void A_press_moves_the_caret_a_focus_listener_places(string listener, int start, int end)
+    {
+        (WebPage page, _) = Open(Base + $"<input id=t value=abcdefghijklmnop style='width: 400px' onfocus=\"{listener}\">");
+        using (page)
+        {
+            Down(page, At(page, "abcdefghijklmnop", 8));
+            Assert.Equal((start, end), (page.FocusedField!.SelectionStart, page.FocusedField.SelectionEnd));
+        }
+    }
+
+    // What a host asks that edits the field in a control of its own.
+    [Theory]
+    [InlineData("#t", "t")]
+    [InlineData("#a", "a")]
+    [InlineData("#c", null)]
+    [InlineData("#d", null)]
+    [InlineData("#p", null)]
+    public void The_text_field_a_press_acts_on_is_told_unless_a_script_cancels_the_press(string pressed, string? expected)
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<input id=t><textarea id=a></textarea><input id=c onmousedown='event.preventDefault()'>"
+                + "<input id=d disabled><p id=p>text</p>"
+        );
+        using (page)
+        {
+            Click(page, "#t");
+            Down(page, Centre(page, pressed));
+            Assert.Equal(expected, page.PressedField?.Element.Id);
+        }
+    }
+
+    [Fact]
+    public void A_press_that_waits_for_a_message_box_acts_on_no_field_yet()
+    {
+        (WebPage page, ManualWebHost host) = Open(Base + "<input id=t onkeydown=\"alert('x')\">");
+        using (page)
+        {
+            (float X, float Y) at = Centre(page, "#t");
+            Click(page, at);
+            string? pressed = page.PressedField?.Element.Id;
+            Assert.Equal("t", pressed);
+            host.AlertShown = _ =>
+            {
+                Down(page, at);
+                pressed = page.PressedField?.Element.Id;
+            };
+            Key(page, "a");
+            Assert.Null(pressed);
+        }
+    }
+
     [Theory]
     [InlineData("center", 0.5f)]
     [InlineData("right", 1)]
@@ -198,6 +256,28 @@ public sealed class WebFocusTests
         }
     }
 
+    // The two letters a sharp s becomes in capitals are one character of the value.
+    [Fact]
+    public void A_click_in_a_field_shown_in_capitals_finds_its_place_in_the_value()
+    {
+        (WebPage page, _) = Open(
+            Base
+                + "<style>input, textarea { display: block; padding: 0; border: 0; font: inherit; width: 200px; "
+                + "text-transform: uppercase; letter-spacing: 10px }</style>"
+                + "<input id=t value=a\u00DFb><textarea id=a rows=3>ab\n\u00DFc\nd</textarea>"
+        );
+        using (page)
+        {
+            Click(page, At(page, "ASSB", 3));
+            Assert.Equal(2, page.FieldOf("#t")!.SelectionStart);
+            Click(page, At(page, "SSC", 2));
+            Assert.Equal(4, page.FieldOf("#a")!.SelectionStart);
+            // Behind a line's last letter is its end, not the next line.
+            Click(page, (150, At(page, "SSC", 0).Y));
+            Assert.Equal(5, page.FieldOf("#a")!.SelectionStart);
+        }
+    }
+
     // A browser's tabs, or a tab control around the page, change with it.
     [Fact]
     public void Ctrl_Tab_is_left_to_the_host()
@@ -212,25 +292,74 @@ public sealed class WebFocusTests
         }
     }
 
-    [Fact]
-    public void Keyboard_focus_is_visible_and_a_click_on_a_button_is_not()
+    private const string Rings = """
+        <button id=a>A</button><button id=b>B</button><input id=t value="some words"><div id=d tabindex=0>D</div>
+        <button id=k>K</button><button id=x>X</button><input id=c type=checkbox><label for=c id=lc>C</label>
+        <button id=p>P</button><div id=n>N</div>
+        <a id=l href="#target">Link</a><button id=target>Target</button>
+        """;
+
+    private const string RingsScript = """
+        const $ = id => document.getElementById(id);
+        $('a').onclick = () => $('b').focus();
+        $('k').onclick = () => $('t').focus();
+        $('n').onclick = $('p').onclick = () => $('b').focus();
+        $('p').onmousedown = () => false;
+        const now = () => document.activeElement.id + ' ' + document.activeElement.matches(':focus-visible');
+        """;
+
+    // Chrome 150's answers. A step presses an element, a key ("Tab", "Ctrl+c") or runs a script ("=...").
+    [Theory]
+    [InlineData("x", "x false")]
+    [InlineData("a", "b false")]
+    [InlineData("k", "t true")]
+    [InlineData("t t", "t true")]
+    [InlineData("Tab a", "b true")]
+    [InlineData("t Tab d", "d true")]
+    [InlineData("d x", "x false")]
+    [InlineData("x Shift", "x true")]
+    [InlineData("x q", "x true")]
+    [InlineData("x q x", "x true")]
+    [InlineData("x Control", "x false")]
+    [InlineData("x Ctrl+c", "x false")]
+    [InlineData("x Alt+q", "x false")]
+    [InlineData("x =$('x').focus()", "x false")]
+    [InlineData("x =$('b').focus()", "b false")]
+    [InlineData("x Ctrl+c =$('b').focus()", "b false")]
+    [InlineData("x Escape =$('b').focus()", "b true")]
+    [InlineData("x =$('x').blur() =$('d').focus()", "d false")]
+    [InlineData("n", "b true")]
+    [InlineData("p", "b true")]
+    [InlineData("x n", "b false")]
+    [InlineData("x p", "b false")]
+    [InlineData("x Escape n", "b false")]
+    [InlineData("x Escape x =$('b').focus()", "b true")]
+    [InlineData("Tab n =$('d').focus()", "d true")]
+    [InlineData("x Tab a", "b false")]
+    [InlineData("lc", "c false")]
+    [InlineData("lc =$('b').focus()", "b false")]
+    [InlineData("l", "target false")]
+    [InlineData("l =$('l').focus() Enter", "target true")]
+    public void The_focus_shows_where_the_keyboard_leads(string steps, string expected)
     {
-        (WebPage page, _) = Open(Base + "<button id=b>Button</button><input id=t>");
-        using (page)
+        using Scripted.Page page = Scripted.Open(Rings, RingsScript);
+        foreach (string step in steps.Split(' '))
         {
-            Key(page, "Tab");
-            page.Update();
-            Assert.NotEqual("none", Computed(page, "#b", "outline-style"));
-
-            Click(page, "#b");
-            page.Update();
-            Assert.Equal("none", Computed(page, "#b", "outline-style"));
-
-            // A text field shows its ring whatever focused it, as Chrome does.
-            Click(page, "#t");
-            page.Update();
-            Assert.NotEqual("none", Computed(page, "#t", "outline-style"));
+            if (step[0] == '=')
+                page.Eval(step[1..]);
+            else if (page.View.Document!.GetElementById(step) is not null)
+                Click(page.View, "#" + step);
+            else if (step.Split('+') is [var held, var key])
+                Key(page.View, key, held == "Ctrl" ? WebModifiers.Control : WebModifiers.Alt);
+            else
+                Key(page.View, step, step == "Control" ? WebModifiers.Control : WebModifiers.None);
+            page.View.Update();
         }
+        Assert.Equal(expected, page.Eval("now()"));
+        Assert.Equal(
+            expected.EndsWith("true", StringComparison.Ordinal),
+            Computed(page.View, "#" + page.View.FocusedElement!.Id, "outline-style") != "none"
+        );
     }
 
     [Fact]
@@ -315,6 +444,160 @@ public sealed class WebFocusTests
     }
 
     [Fact]
+    public void A_change_that_moves_a_fixed_field_after_a_scroll_keeps_its_editor()
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(
+            Base + "<div style='position: fixed; top: 0'><p id=p></p><input id=t></div><div style='height: 3000px'></div>",
+            Options(editor)
+        );
+        using (page)
+        {
+            Click(page, "#t");
+            page.Update();
+            page.ScrollBy(0, 10);
+            page.Update();
+            Element(page, "#p").SetAttribute("style", "height: 20px");
+            page.Update();
+            Assert.Equal(["open t", "open t"], editor.Calls);
+        }
+    }
+
+    // The field scrolled away under the wheel. A key that edits brings it back into view with its editor, which then acts on
+    // the key; any other leaves the page where it is, as in Chrome 150, and so does an undo, which a new editor has none of.
+    [Theory]
+    [InlineData("a", 'A', WebModifiers.None, true)]
+    [InlineData("A", 'A', WebModifiers.Shift, true)]
+    [InlineData("@", 'Q', WebModifiers.Control | WebModifiers.Alt, false)]
+    [InlineData("v", 'V', WebModifiers.Control, true)]
+    [InlineData("x", 'X', WebModifiers.Control, true)]
+    [InlineData("z", 'Z', WebModifiers.Control, false)]
+    [InlineData("y", 'Y', WebModifiers.Control, false)]
+    [InlineData("\u043C", 'V', WebModifiers.Control, true)]
+    [InlineData("Insert", 0x2D, WebModifiers.Shift, true)]
+    [InlineData("ArrowUp", 0x26, WebModifiers.None, true)]
+    [InlineData("Home", 0x24, WebModifiers.Control | WebModifiers.Shift, true)]
+    [InlineData("Backspace", 0x08, WebModifiers.None, true)]
+    [InlineData("a", 'A', WebModifiers.Control, false)]
+    [InlineData("c", 'C', WebModifiers.Control, false)]
+    [InlineData("a", 'A', WebModifiers.Alt, false)]
+    [InlineData("Insert", 0x2D, WebModifiers.None, false)]
+    [InlineData("Insert", 0x2D, WebModifiers.Control, false)]
+    [InlineData("PageDown", 0x22, WebModifiers.None, false)]
+    [InlineData("F5", 0x74, WebModifiers.None, false)]
+    [InlineData("Escape", 0x1B, WebModifiers.None, false)]
+    [InlineData("Shift", 0x10, WebModifiers.Shift, false)]
+    public void A_key_that_edits_brings_the_editor_back_after_a_scroll(string key, int code, WebModifiers held, bool reopens)
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(Base + "<input id=t value=abc><div style='height: 3000px'></div>", Options(editor));
+        using (page)
+        {
+            Click(page, "#t");
+            page.Update();
+            page.ScrollBy(0, 1000);
+            page.Update();
+            Assert.Equal(["open t", "close t"], editor.Calls);
+            // For a copy.
+            page.SetFieldSelection(page.FocusedField!, 0, 2);
+
+            bool used = Key(page, key, held, code);
+            page.Update();
+
+            Assert.Equal(reopens ? ["open t", "close t", "open t"] : ["open t", "close t"], editor.Calls);
+            if (!reopens)
+                return;
+            Assert.False(used);
+            Assert.Equal("abc", page.FocusedField!.Value);
+            Assert.InRange(editor.Placement!.Bounds.Y, 0, 600 - editor.Placement.Bounds.Height);
+        }
+    }
+
+    [Theory]
+    [InlineData("Enter", 0x0D)]
+    [InlineData("PageDown", 0x22)]
+    public void A_text_area_s_own_keys_bring_its_editor_back(string key, int code)
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(Base + "<textarea id=t>abc</textarea><div style='height: 3000px'></div>", Options(editor));
+        using (page)
+        {
+            Click(page, "#t");
+            page.Update();
+            page.ScrollBy(0, 10);
+            page.Update();
+
+            Assert.False(Key(page, key, code: code));
+
+            Assert.Equal(["open t", "close t", "open t"], editor.Calls);
+            Assert.Equal("abc", page.FocusedField!.Value);
+        }
+    }
+
+    // Under a header that covers it a field has no editor: the page takes the key itself, as before.
+    [Fact]
+    public void A_key_in_a_covered_field_stays_with_the_page()
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(
+            Base
+                + "<style>#cover { position: fixed; top: 0; left: 0; width: 800px; height: 100px; display: none }"
+                + " .covered #cover { display: block }</style><div id=cover></div><input id=t value=abc>",
+            Options(editor)
+        );
+        using (page)
+        {
+            Click(page, "#t");
+            page.Update();
+            page.Document!.Body!.SetAttribute("class", "covered");
+            page.Update();
+
+            Key(page, "Home", code: 0x24);
+            Assert.True(Key(page, "Delete", code: 0x2E));
+
+            Assert.Equal(["open t", "close t"], editor.Calls);
+            Assert.Equal("bc", page.FocusedField!.Value);
+        }
+    }
+
+    // The page draws no selection of a field: the host's editor, which tells of it at each key, costs no new frame.
+    [Fact]
+    public void What_the_editor_selected_is_the_field_s_also_as_the_editor_closes()
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(Base + "<input id=t value=abcd><div style='height: 3000px'></div>", Options(editor));
+        using (page)
+        {
+            Click(page, "#t");
+            page.Update();
+            FormFieldState field = page.FocusedField!;
+            page.SetFieldSelection(field, 1, 2);
+            Assert.Null(page.Update());
+
+            editor.Closing = open => page.SetFieldSelection(open, 1, 3);
+            page.ScrollBy(0, 5);
+            page.Update();
+
+            Assert.Equal(["open t", "close t"], editor.Calls);
+            Assert.Equal((1, 3), (field.SelectionStart, field.SelectionEnd));
+        }
+    }
+
+    [Fact]
+    public void A_page_closes_its_editor_before_it_is_gone()
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(Base + "<input id=t value=abcd>", Options(editor));
+        Click(page, "#t");
+        page.Update();
+        editor.Closing = field => page.SetFieldSelection(field, 1, 3);
+
+        page.Dispose();
+
+        Assert.Equal(["open t", "close t"], editor.Calls);
+    }
+
+    [Fact]
     public void The_editor_closes_when_something_covers_its_field()
     {
         var editor = new RecordingEditor();
@@ -347,6 +630,59 @@ public sealed class WebFocusTests
             Click(page, "#p");
             page.Update();
             Assert.True(editor.Placement!.IsPassword);
+        }
+    }
+
+    [Fact]
+    public void The_editor_is_told_the_spacing_and_the_case_a_field_s_text_is_shown_with()
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(
+            Base + "<input id=t value=abc style='letter-spacing: 10px; text-transform: uppercase'><input id=u>",
+            Options(editor)
+        );
+        using (page)
+        {
+            Click(page, "#t");
+            page.Update();
+            Assert.Equal((10f, "uppercase"), (editor.Placement!.LetterSpacing, editor.Placement.TextTransform));
+            Assert.Equal("abc", page.FocusedField!.Value);
+
+            Click(page, "#u");
+            page.Update();
+            Assert.Equal((0f, "none"), (editor.Placement!.LetterSpacing, editor.Placement.TextTransform));
+        }
+    }
+
+    // A percentage is one of the content box's width, as in Chrome 150. The field does not move as the page scrolls under it,
+    // and so keeps its editor.
+    [Theory]
+    [InlineData("input", "30px", 30f)]
+    [InlineData("input", "10%", 20f)]
+    [InlineData("input", "9999px", 199f)]
+    [InlineData("input", "-30px", 0f)]
+    [InlineData("textarea", "30px", 0f)]
+    public void The_editor_of_a_line_begins_where_its_text_indent_ends(string tag, string indent, float begins)
+    {
+        var editor = new RecordingEditor();
+        (WebPage page, _) = Open(
+            Base
+                + $"<{tag} id=t style='position: fixed; top: 0; left: 0; width: 200px; padding: 0 5px; "
+                + $"text-indent: {indent}'></{tag}>"
+                + "<div style='height: 3000px'></div>",
+            Options(editor)
+        );
+        using (page)
+        {
+            Click(page, "#t");
+            page.Update();
+            DisplayRect field = page.Frame!.Items.OfType<FormFieldItem>().Single().Bounds;
+            Assert.Equal(200, field.Width);
+            Assert.Equal(field with { X = field.X + begins, Width = 200 - begins }, editor.Placement!.Bounds);
+
+            page.ScrollBy(0, 10);
+            page.Update();
+            Assert.Equal(["open t"], editor.Calls);
         }
     }
 

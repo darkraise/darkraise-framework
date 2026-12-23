@@ -72,6 +72,11 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         OpenSelectPopup = ShowSelectPopup;
         WakeAfter = SetWakeTimer;
         MoveFocusOut = reverse => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.MoveFocusInTabOrder(reverse);
+        SendKeyToEditor = (box, key, flags) =>
+        {
+            if (box.NativeEditHandle != IntPtr.Zero)
+                (OwnerWindow ?? FindOwnerWindow())?.SendKeyDownToEdit(box, key, flags);
+        };
     }
 
     /// <summary>Raised when the user follows a link that leaves the page; the host decides what to open.</summary>
@@ -199,13 +204,14 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
 
     // Test seams: the host's posts, background work and clock; the modifier keys held and the character a key gives; where
     // copied text goes; how a select's popup opens; how the focus leaves the control; how files are watched; how a text
-    // field is edited; how the control is woken once after a delay (null: not at all).
+    // field is edited, and given the key that opened its editor again; how the control is woken once after a delay (null: not
+    // at all).
     internal IWebHost Host
     {
         get =>
             _host ??= new WebViewHost(
                 Pump,
-                text => ClipboardSetter(text),
+                text => ClipboardSetter(ForClipboard(text)),
                 () => (OwnerWindow ?? FindOwnerWindow())?.Handle ?? Handle
             );
         set => _host = value;
@@ -219,6 +225,12 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
 
     internal Func<string, bool> ClipboardSetter { get; set; }
 
+    // Windows' programs look for both characters at the end of a line, and Chrome puts both on its clipboard.
+    internal static string ForClipboard(string text) => LineFeeds(text).Replace("\n", "\r\n");
+
+    // A text whose line breaks are all line feeds.
+    internal static string LineFeeds(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
+
     internal Action<FormFieldState, Rectangle> OpenSelectPopup { get; set; }
 
     internal Action<bool> MoveFocusOut { get; set; }
@@ -226,6 +238,8 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     internal Func<IReadOnlyCollection<string>, Action, IDisposable> WatchFiles { get; set; } = WatchLocalFiles;
 
     internal IFieldEditorHost FieldEditor { get; set; }
+
+    internal Action<TextBox, int, IntPtr> SendKeyToEditor { get; set; }
 
     internal WebPage? Page => _page;
 
@@ -255,16 +269,23 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
             StartLoad(keepScroll: true);
     }
 
-    /// <summary>Copies the selected text to the clipboard as plain text; does nothing when nothing is selected.</summary>
+    /// <summary>
+    /// Copies the selected text to the clipboard as plain text: what is selected in the focused text field (nothing from a
+    /// password), else <see cref="SelectedText"/>. Does nothing when nothing is selected.
+    /// </summary>
     public void Copy()
     {
-        string text = SelectedText;
+        string text = SelectedInField() ?? SelectedText;
         if (text.Length > 0)
-            ClipboardSetter(text);
+            ClipboardSetter(ForClipboard(text));
     }
 
-    /// <summary>Selects the page's text (Ctrl+A).</summary>
-    public void SelectAll() => PressKey("a", WebModifiers.Control);
+    /// <summary>Selects the page's text, or the text of the field that is being edited (Ctrl+A).</summary>
+    public void SelectAll()
+    {
+        if (!PressKey("a", WebModifiers.Control))
+            (_editor as TextBox)?.SelectAll();
+    }
 
     /// <summary>Scrolls the page by an offset in CSS pixels, clamped to its scrollable area.</summary>
     /// <param name="deltaX">CSS pixels to the right.</param>
@@ -338,10 +359,10 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     {
         Rectangle content = LocalContentBox();
         float zoom = (float)_zoom;
-        int left = (int)MathF.Round(content.X + rect.X * zoom);
-        int top = (int)MathF.Round(content.Y + rect.Y * zoom);
-        int right = (int)MathF.Round(content.X + rect.Right * zoom);
-        int bottom = (int)MathF.Round(content.Y + rect.Bottom * zoom);
+        int left = (int)DisplayListPainter.Nearest(content.X + rect.X * zoom);
+        int top = (int)DisplayListPainter.Nearest(content.Y + rect.Y * zoom);
+        int right = (int)DisplayListPainter.Nearest(content.X + rect.Right * zoom);
+        int bottom = (int)DisplayListPainter.Nearest(content.Y + rect.Bottom * zoom);
         return new Rectangle(left, top, right - left, bottom - top);
     }
 
@@ -395,6 +416,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         {
             ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
             ctx.Translate(contentArea.X, contentArea.Y);
+            BeginOnDevicePixel(ctx);
             _painter.Paint(
                 ctx,
                 _frame,
@@ -413,6 +435,17 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         {
             ctx.RestoreState(state);
         }
+    }
+
+    // The painter keeps lines and letters on whole device pixels from the page's corner, and on a scaled display most places in
+    // a window are between two of them. A view that is drawn turned or in another size, as in an animation, stays as it is.
+    private void BeginOnDevicePixel(IDrawingContext ctx)
+    {
+        float scale = DeviceScale;
+        (float x, float y) = ctx.TransformPoint(0, 0);
+        (float right, float bottom) = ctx.TransformPoint(1, 1);
+        if (MathF.Abs(right - x - 1) < 0.001f && MathF.Abs(bottom - y - 1) < 0.001f)
+            ctx.Translate(DisplayListPainter.Nearest(x * scale) / scale - x, DisplayListPainter.Nearest(y * scale) / scale - y);
     }
 
     /// <inheritdoc/>
@@ -609,6 +642,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
                     ViewportWidth = width,
                     ViewportHeight = height,
                     ColorScheme = Scheme(),
+                    PrefersReducedMotion = !MotionSettings.AnimationsEnabled,
                 },
                 SvgRasterizer = _svg,
                 FieldEditor = _usesLiveEditor ? _editorRelay : null,

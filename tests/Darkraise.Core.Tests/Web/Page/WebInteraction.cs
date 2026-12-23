@@ -103,8 +103,8 @@ internal static class WebInteraction
         Up(page, to);
     }
 
-    internal static bool Key(WebPage page, string key, WebModifiers modifiers = WebModifiers.None) =>
-        page.DispatchKey(new WebKeyEvent(key, modifiers));
+    internal static bool Key(WebPage page, string key, WebModifiers modifiers = WebModifiers.None, int? code = null) =>
+        page.DispatchKey(new WebKeyEvent(key, modifiers) { KeyCode = code });
 
     internal static bool Wheel(WebPage page, (float X, float Y) at, float deltaY) =>
         page.DispatchPointer(new WebPointerEvent(WebPointerAction.Wheel, at.X, at.Y) { DeltaY = deltaY });
@@ -127,6 +127,9 @@ internal sealed class RecordingEditor : IFieldEditorHost
 {
     internal List<string> Calls { get; } = [];
 
+    // What the host does as the page closes its editor.
+    internal Action<FormFieldState>? Closing { get; set; }
+
     internal FieldEditorPlacement? Placement { get; private set; }
 
     public void OpenEditor(FormFieldState field, FieldEditorPlacement placement)
@@ -135,7 +138,11 @@ internal sealed class RecordingEditor : IFieldEditorHost
         Calls.Add($"open {field.Element.Id}");
     }
 
-    public void CloseEditor(FormFieldState field) => Calls.Add($"close {field.Element.Id}");
+    public void CloseEditor(FormFieldState field)
+    {
+        Closing?.Invoke(field);
+        Calls.Add($"close {field.Element.Id}");
+    }
 
     public void OpenOptions(FormFieldState field, DisplayRect bounds) =>
         Calls.Add($"options {field.Element.Id} {bounds.Width > 0 && bounds.Height > 0}");
