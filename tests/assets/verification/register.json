@@ -1499,6 +1499,94 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.remote-connections-proxies",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/remote-connections-proxies/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.remote-ssh-keys-public",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/remote-ssh-keys-public/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.remote-ssh-keys-private",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/remote-ssh-keys-private/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.remote-ssh-knownhosts-file",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/remote-ssh-knownhosts-file/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.remote-ssh-transport-packets",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/remote-ssh-transport-packets/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.remote-ssh-agent-messages",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/remote-ssh-agent-messages/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.remote-ssh-authentication-messages",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/remote-ssh-authentication-messages/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.remote-ssh-channels-messages",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/remote-ssh-channels-messages/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "verification.av1-vectors",
       "kind": "golden",
       "requirementIds": [

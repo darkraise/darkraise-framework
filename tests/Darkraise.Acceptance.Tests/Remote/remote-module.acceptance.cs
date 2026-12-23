@@ -554,7 +554,10 @@ public sealed class RemoteModuleAcceptanceTests
         Assert.Equal("Other", single.Member);
         Assert.Equal("System.Security.Cryptography.DES", single.Target);
         Assert.Contains(found, violation => violation.Type == framework + "UsesMd5");
-        Assert.Empty(RemoteGuardRules.Production.FrameworkAllowed);
+        Assert.Equal(
+            ["Darkraise.Remote.Ssh.Keys.Parsers.TraditionalPemKey -> System.Security.Cryptography.MD5"],
+            RemoteGuardRules.Production.FrameworkAllowed.Keys
+        );
     }
 
     // A7
@@ -961,7 +964,12 @@ public sealed class RemoteModuleAcceptanceTests
             .. folders.Where(folder => folder == "Remote" || folder.StartsWith("Remote/", StringComparison.Ordinal)),
         ];
         Assert.Contains("Remote", remoteFolders);
-        Assert.Empty(ModuleGuard.Problems(remoteFolders, modules, new Dictionary<string, string>()));
+        Dictionary<string, string> allowlist = new()
+        {
+            ["Remote/Connections"] = "its tests run natively in darkraise-core-tests",
+            ["Remote/Ssh"] = "its tests run natively in darkraise-core-tests",
+        };
+        Assert.Empty(ModuleGuard.Problems(remoteFolders, modules, allowlist));
     }
 
     [Fact]

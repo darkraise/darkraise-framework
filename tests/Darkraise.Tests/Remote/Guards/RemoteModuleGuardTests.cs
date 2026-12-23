@@ -26,7 +26,10 @@ public sealed class RemoteModuleGuardTests
         Assert.Empty(production.CompileAllowed);
         Assert.Empty(production.InvokeAllowed);
         Assert.Empty(production.SuppressAllowed);
-        Assert.Empty(production.FrameworkAllowed);
+        Assert.Equal(
+            ["Darkraise.Remote.Ssh.Keys.Parsers.TraditionalPemKey -> System.Security.Cryptography.MD5"],
+            production.FrameworkAllowed.Keys
+        );
         Assert.Equal("DRREMOTE001", production.ExperimentalId);
         Assert.Equal(["Cryptography"], production.NoPublicTypeNamespaces);
     }
@@ -44,7 +47,7 @@ public sealed class RemoteModuleGuardTests
             .Select(name => name[prefix.Length..].Split('.')[0]);
 
         Assert.Equal(
-            ["Allowed", "Core", "Framework", "Layers", "Members", "Positions", "Surface"],
+            ["Allowed", "Api", "Core", "Framework", "Layers", "Members", "Positions", "Surface"],
             roots.Distinct().Order(StringComparer.Ordinal)
         );
     }

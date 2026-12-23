@@ -40,6 +40,11 @@ internal static class RemoteGuardRules
                 "System.Security.Cryptography.RC2",
             ],
             ForbiddenFrameworkNamespaces = ["System.IO.Compression"],
+            FrameworkAllowed = new Dictionary<string, string>
+            {
+                ["Darkraise.Remote.Ssh.Keys.Parsers.TraditionalPemKey -> System.Security.Cryptography.MD5"] =
+                    "derives the key of traditional encrypted PEM files, which are only read and which ssh-keygen wrote until 2018",
+            },
         };
 
     // The production rules over one fixture namespace of this assembly, with the fixtures' stand-in for logging.

@@ -1406,6 +1406,8 @@ public sealed class AotMatrixAcceptanceTests
             ["Imaging/Codecs/Tiff"] = Reason,
             ["Data"] = "the data module's own app",
             ["Jobs/Storage/Database"] = "the data module's own app",
+            ["Remote/Connections"] = "its tests run natively in darkraise-core-tests",
+            ["Remote/Ssh"] = "its tests run natively in darkraise-core-tests",
             ["Imaging/Codecs/Avif/Av1/Bitstream"] = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end",
             ["Imaging/Codecs/Avif/Av1/Coefficients"] = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end",
             ["Imaging/Codecs/Avif/Av1/Entropy"] = "an AV1 encoder stage: AvifChecks' pinned encodes run it end to end",

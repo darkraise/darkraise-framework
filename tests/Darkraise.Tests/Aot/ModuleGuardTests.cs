@@ -15,12 +15,15 @@ public sealed class ModuleGuardTests
     private const string HevcStage = "an HEVC stage: HeicChecks decodes through it end to end (HEIC D16)";
     private const string Av1Stage = "an AV1 stage: AvifChecks' pinned encodes and decodes run it end to end at every width";
     private const string JxlStage = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end";
+    private const string NativeTests = "its tests run natively in darkraise-core-tests";
 
     private static readonly Dictionary<string, string> Allowlist = new()
     {
         ["Imaging/Codecs/Tiff"] = CodecOptionsOnly,
         ["Data"] = "the data module's own app",
         ["Jobs/Storage/Database"] = "the data module's own app",
+        ["Remote/Connections"] = NativeTests,
+        ["Remote/Ssh"] = NativeTests,
         ["Imaging/Codecs/Avif/Av1/Bitstream"] = Av1Stage,
         ["Imaging/Codecs/Avif/Av1/Coefficients"] = Av1Stage,
         ["Imaging/Codecs/Avif/Av1/Entropy"] = Av1Stage,

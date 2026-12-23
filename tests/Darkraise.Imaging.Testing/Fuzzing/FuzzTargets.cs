@@ -62,6 +62,14 @@ public static class FuzzTargets
         WebLayoutTarget.Target,
         TextShapingTarget.Target,
         TextParagraphTarget.Target,
+        RemoteProxiesTarget.Target,
+        RemotePublicKeyTarget.Target,
+        RemotePrivateKeyTarget.Target,
+        RemoteKnownHostsTarget.Target,
+        RemoteTransportTarget.Target,
+        RemoteAgentTarget.Target,
+        RemoteAuthenticationTarget.Target,
+        RemoteChannelsTarget.Target,
         .. SelfTestTargets.All,
     ];
 

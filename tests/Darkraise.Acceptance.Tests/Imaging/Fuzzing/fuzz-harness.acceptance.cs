@@ -76,6 +76,14 @@ public sealed class FuzzHarnessAcceptanceTests
         "web-layout",
         "text-shaping",
         "text-paragraph",
+        "remote-connections-proxies",
+        "remote-ssh-keys-public",
+        "remote-ssh-keys-private",
+        "remote-ssh-knownhosts-file",
+        "remote-ssh-transport-packets",
+        "remote-ssh-agent-messages",
+        "remote-ssh-authentication-messages",
+        "remote-ssh-channels-messages",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -185,6 +193,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id.StartsWith("data-", StringComparison.Ordinal))
             {
                 Assert.Equal(new[] { "Darkraise.Data.Drivers" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The Remote targets instrument the Remote module; RemoteFuzzTargetTests pins the rest of them.
+            if (id.StartsWith("remote-", StringComparison.Ordinal))
+            {
+                Assert.Equal(new[] { "Darkraise.Remote" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
