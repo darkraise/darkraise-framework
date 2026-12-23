@@ -54,7 +54,7 @@ Fuzz lists, guards, the CI's client audit on the module's own client, the behavi
 
 ## Gates
 
-1, 2, 3, 12 and 14 by script; 7, 8 and 19 by the reviewers; 4 for the new targets by dispatch; 5, 15 and 16 by the push run; 10 once, by dispatch.
+1, 2, 3, 12 and 14 by script; 7, 8 and 19 by the reviewers; 4 for the new targets by dispatch; 5, 15 and 16 by the push run; 10 once and 13, by dispatch.
 
 ## Log
 
@@ -72,3 +72,6 @@ Fuzz lists, guards, the CI's client audit on the module's own client, the behavi
   gates and the documents found six more things (440330016 and the four commits before it): a tunnel is now opened on each server, the floor of the server tests is 40, `aot-framework` has 20 minutes and `test` 15.
 - 2026-12-23, phase 3, on this Windows PC in Release: 2,403 tests of the module pass and 18 are skipped (no server announced, or Unix only), under the JIT, natively and natively with x86-64-v3; the guards 56 of 56.
 - 2026-12-23, 18:13: pushed at 440330016 for the push run. Everything that needs Linux runs there for the first time: the three servers, the client audit, the OpenSSH rows of the benchmark, the Unix paths of `known_hosts`.
+- 2026-12-23, 21:47: the push run 51318157353 is green, all 23 jobs. The report is `verify.md`.
+- 2026-12-23, corrected: the 74 findings above include the six of the two last readers (68 before them, with no High), and packages 5 to 13 had seven
+  readers, not four. Gate 13 was missing from "Gates".
