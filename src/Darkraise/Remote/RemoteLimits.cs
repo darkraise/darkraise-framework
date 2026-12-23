@@ -11,7 +11,8 @@ namespace Darkraise.Remote;
 /// <para>
 /// A server or a proxy that passes a cap ends its connection with a <see cref="RemoteProtocolException"/>. A key file, a
 /// <c>known_hosts</c> file or an SSH agent that passes one makes the call that reads it fail, with the exception that this
-/// call documents, and one channel too many fails its opening alone. The message names the member.
+/// call documents, and one channel too many fails its opening alone. The message names the member. More data than a window
+/// allows ends the connection too, and there the message names the channel.
 /// </para>
 /// <para>
 /// A value is from 1 to 1,073,741,824 (1 GiB), but for <see cref="MaxTotalWindow"/>, which goes up to 1 TiB, and

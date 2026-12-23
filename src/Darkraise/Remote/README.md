@@ -362,7 +362,7 @@ takes a changed copy, as in `RemoteLimits.Default with { MaxChannels = 64 }`.
 | `InitialChannelWindow` | 2 MiB (OpenSSH's value) | what the server may send on a new channel before anybody has read from it |
 | `MaxChannelWindow` | 32 MiB | what the window of one channel grows to |
 | `MaxTotalWindow` | 256 MiB | the sum of all windows, which is the most that a connection buffers of what it receives |
-| `MaxChannelPacketLength` | 32 KiB (OpenSSH's value) | the data in one packet of a channel, both ways |
+| `MaxChannelPacketLength` | 32 KiB (OpenSSH's value) | the data in one packet of a channel, as this side announces and sends it |
 
 A member holds 1 to 1 GiB, `MaxTotalWindow` up to 1 TiB. Those about channels have to fit together, which `ConnectAsync`
 checks: `MaxChannelPacketLength` is at most `InitialChannelWindow` and at most `MaxPacketLength` less 1,024,
@@ -370,7 +370,8 @@ checks: `MaxChannelPacketLength` is at most `InitialChannelWindow` and at most `
 `MaxChannelPacketLength`.
 
 - A server or a proxy that passes a limit ends the connection with a `RemoteProtocolException` that names the member. It
-  never becomes a lack of memory or an index out of range.
+  never becomes a lack of memory or an index out of range. More data than a window allows ends it too, and there the
+  message names the channel.
 - A file or an agent that passes one fails the call that reads it, and a login passes the key over.
 - One channel too many fails alone, with an `SshChannelException`. The connection goes on.
 - A write to a `known_hosts` file that would pass a limit leaves the file as it was.
@@ -410,7 +411,8 @@ that is lost earlier, while the user types the first password say, stays a `Remo
 What is no `RemoteException`: `OperationCanceledException` for a cancelled call, `ArgumentException` and
 `InvalidOperationException` for options that cannot work, before anything is sent, `ObjectDisposedException` for an
 object that the caller has disposed, what the file system throws when a program uses `KnownHostsFile` or `SshPrivateKey`
-itself, and whatever a callback of the application throws. What is no exception at all: a command that ends with another
+itself, and whatever a callback of the application throws. An `ArgumentException` also ends a login whose user name,
+password or answer is longer than a message, 32,768 bytes. What is no exception at all: a command that ends with another
 status than 0, and a login method that is refused while another one is left.
 
 ### What to tell the user
@@ -698,8 +700,8 @@ Where each kind of test goes:
   kernel on a known answer and the vector kernels at every width, and nothing else of this module.
 - **Behaviour tests** run the module's client against real servers: a login by key file, by password and by answering a
   question; every algorithm that a server shares with `Modern`; commands with their status and both outputs, signals and
-  the size of a terminal; many channels at once and one after another; large transfers both ways while the keys are
-  replaced; and keep-alive questions. Each is an ordinary theory of the same host, in
+  the size of a terminal; many channels at once and one after another; a tunnel; large transfers both ways while the keys
+  are replaced; and keep-alive questions. Each is an ordinary theory of the same host, in
   `Darkraise.Tests.Remote.Behaviour`, with the trait `Category=RemoteServer`, the collection `RemoteServers` and one row
   per announced server; with no server announced it has the one placeholder row `(none)`, which skips.
   `RemoteServer.ConnectOptions()` gives the options for one: a login with its key file, and a verifier that takes the
