@@ -1,9 +1,9 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Container;
+using Darkraise.Imaging.Codecs.JpegXl.Encoding.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
 using Darkraise.Imaging.Codecs.JpegXl.Modular;
-using Darkraise.Imaging.Metadata.Jxl;
 using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 using Xunit;
@@ -69,12 +69,13 @@ public sealed class JxlBudgetReleaseTests
         JxlHandBuilt.WriteEntropyHeader(writer, [0, 0, 0, 0, 0, 0], binaryContext: 1);
         writer.WriteBits(0, 1);
         JxlHandBuilt.WriteEntropyHeader(writer, new uint[1]);
+        writer.ZeroPadToByte();
         var image = new JxlModularImage(64, 2, 8);
         image.Channels.Add(JxlChannel.Placeholder(64, 2, 0, 0));
         var budget = new JxlDecodeBudget(DecodeLimits.Default);
 
         var header = JxlModularDecoder.Decode(
-            new JxlBitReader(writer.ToArray()),
+            new JxlBitReader(writer.Written.ToArray()),
             image,
             0,
             64,

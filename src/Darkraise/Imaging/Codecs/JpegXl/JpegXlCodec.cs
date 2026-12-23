@@ -4,6 +4,8 @@ using System.Runtime.InteropServices;
 using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Color;
 using Darkraise.Imaging.Codecs.JpegXl.Container;
+using Darkraise.Imaging.Codecs.JpegXl.Encoding;
+using Darkraise.Imaging.Codecs.JpegXl.Encoding.Jpeg;
 using Darkraise.Imaging.Codecs.JpegXl.Frames;
 using Darkraise.Imaging.Codecs.JpegXl.Jpeg;
 using Darkraise.Imaging.Codecs.JpegXl.Render;
@@ -35,13 +37,19 @@ namespace Darkraise.Imaging.Codecs.JpegXl;
 /// <see cref="DecodeExtraChannels"/>. <see cref="TryReconstructJpeg"/> rebuilds a recompressed JPEG from its
 /// <c>jbrd</c> box.
 /// Failures are <see cref="MalformedFileException"/>, <see cref="UnsupportedFormatException"/> and
-/// <see cref="ImageLimitExceededException"/>. Encoding is not supported.
+/// <see cref="ImageLimitExceededException"/>. <see cref="Encode"/> writes a picture or an animation, at a visual
+/// distance (<see cref="JpegXlEncoderOptions.Distance"/>) or without any loss
+/// (<see cref="JpegXlEncoderOptions.Lossless"/>), and <see cref="TryRecompressJpeg"/> stores a JPEG in less space so that
+/// <see cref="TryReconstructJpeg"/> gives its bytes back.
 /// </remarks>
-public sealed class JpegXlCodec : IImageCodec
+public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
 {
     internal const string FormatId = "jxl";
 
     private static readonly ImageFormatInfo Info = new(FormatId, "JPEG XL", ["image/jxl"], [".jxl"]);
+
+    // What EncodeFormats hands out: a caller that casts the list back cannot rewrite the array Encode checks.
+    private static readonly IReadOnlyList<PixelFormat> EncodedList = Array.AsReadOnly(JxlEncodeSession.EncodedFormats);
 
     /// <summary>Creates the codec; it holds no state.</summary>
     public JpegXlCodec() { }
@@ -50,10 +58,14 @@ public sealed class JpegXlCodec : IImageCodec
     public ImageFormatInfo Format => Info;
 
     /// <inheritdoc />
-    public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.MultiFrameDecode;
+    public CodecCapabilities Capabilities =>
+        CodecCapabilities.Decode
+        | CodecCapabilities.MultiFrameDecode
+        | CodecCapabilities.Encode
+        | CodecCapabilities.MultiFrameEncode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => [];
+    public IReadOnlyList<PixelFormat> EncodeFormats => EncodedList;
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport => MetadataSupport.IccProfile | MetadataSupport.Exif | MetadataSupport.Xmp;
@@ -323,18 +335,162 @@ public sealed class JpegXlCodec : IImageCodec
         return true;
     }
 
-    /// <summary>Not supported: the codec does not encode.</summary>
-    /// <param name="frames">Unused.</param>
-    /// <param name="output">Unused.</param>
-    /// <param name="options">Unused.</param>
-    /// <param name="cancellationToken">Unused.</param>
-    /// <exception cref="NotSupportedException">Always.</exception>
+    /// <summary>Encodes one frame as a still, or several as an animation of whole frames.</summary>
+    /// <param name="frames">The frames, all of one size and format, each read as it is encoded. An animation shows each for
+    /// its delay in whole milliseconds, at least one: JPEG XL merges a frame of no duration into the next. The
+    /// orientation of the first frame's buffer is stored, never applied to the pixels.</param>
+    /// <param name="output">Receives the file: a bare codestream, or the box container when the options carry Exif or XMP
+    /// or a decoder must know that samples have more than 12 bits. Nothing is written before every frame is encoded.</param>
+    /// <param name="options"><see cref="JpegXlEncoderOptions"/>, or plain <see cref="EncoderOptions"/> for the defaults.
+    /// Without an ICC profile the picture is sRGB. A lossless file embeds the profile byte for byte; a lossy one states the
+    /// profile's colour space (its primaries, white point and transfer function) where JPEG XL can, so that every decoder
+    /// gives the picture back in it, and embeds the profile otherwise. An Exif block takes the stored orientation.</param>
+    /// <param name="cancellationToken">Cancels the encode.</param>
+    /// <exception cref="ArgumentException">There is no frame, a frame differs from the first in size or format, its format is
+    /// not in <see cref="EncodeFormats"/>, it has more than 262,144 pixels on a side or 268,435,456 in all, or the ICC
+    /// profile is not one for its colours. A lossy encode also refuses a profile other than a gray one with a curve or an RGB
+    /// one with a matrix and curves, and one of these with a lookup table beside them or of PQ or HLG: convert the picture
+    /// first, or encode it losslessly.</exception>
+    /// <exception cref="OperationCanceledException">The encode was cancelled.</exception>
     public void Encode(
         IEnumerable<EncodeFrame> frames,
         Stream output,
         EncoderOptions options,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException("The JPEG XL codec does not encode.");
+    )
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(options);
+        using var session = new JxlEncodeSession(output, options, nameof(frames), cancellationToken);
+        foreach (EncodeFrame frame in frames)
+        {
+            session.Add(frame);
+        }
+
+        session.Finish();
+    }
+
+    /// <summary>Stores a JPEG as a JPEG XL file, smaller for all but the smallest JPEGs, from which
+    /// <see cref="TryReconstructJpeg"/> rebuilds it byte for byte and which every JPEG XL decoder shows.</summary>
+    /// <remarks>The JPEG's own coefficients are kept, not its decoded pixels, and its ICC profile, Exif and XMP become the
+    /// file's. Before anything is written the JPEG is rebuilt from what was read of it and compared. The finished file is not
+    /// read back: a caller that deletes its JPEG checks it first with <see cref="TryReconstructJpeg"/>. An ICC profile for
+    /// other colours than the picture's comes back with the JPEG but does not describe the JPEG XL picture.</remarks>
+    /// <param name="source">The JPEG, baseline or progressive.</param>
+    /// <param name="output">Receives the JPEG XL file; nothing is written on false or on an exception.</param>
+    /// <param name="options">Only <see cref="JpegXlEncoderOptions.Effort"/> is used; null for the defaults.</param>
+    /// <param name="limits">The limits to enforce on the JPEG. <see cref="DecodeLimits.MaxDecompressedBytes"/> bounds what
+    /// the call holds, about 16 bytes per pixel for a 4:2:0 photograph and up to 45 for a dense 4:4:4 one.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>False when JPEG XL cannot carry the JPEG byte for byte: arithmetic or lossless coding, 12-bit samples, 2 or 4
+    /// components, a sampling factor above 2, a damaged ICC profile, or data its decoder would not write back alike.</returns>
+    /// <exception cref="MalformedFileException">The file is not a valid JPEG.</exception>
+    /// <exception cref="ImageLimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
+    /// <exception cref="OperationCanceledException">The work was cancelled.</exception>
+    public bool TryRecompressJpeg(
+        IByteSource source,
+        Stream output,
+        JpegXlEncoderOptions? options,
+        DecodeLimits limits,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(limits);
+        ReadOnlyMemory<byte> file = ReadJpeg(source, limits, cancellationToken);
+        if (
+            !JxlJpegRecompressor.TryRead(file, limits, out JxlJpegData? jpeg, out _, cancellationToken)
+            || jpeg is null
+            || !ComesBack(jpeg, file, limits, cancellationToken)
+        )
+        {
+            return false;
+        }
+
+        JxlJpegFacts facts = JxlJpegRecompressor.Describe(jpeg);
+        byte[] reconstruction = JxlJpegRecompressor.WriteReconstructionData(jpeg, cancellationToken);
+
+        // A gray JPEG may carry an RGB profile, whose colour space the file then states.
+        bool gray = facts.IccProfile is { } icc ? JxlFileWriter.IsProfileOf(icc, gray: true) : jpeg.Components.Length == 1;
+        JxlCodecMetadata metadata = JxlFileWriter.Describe(
+            jpeg.Width,
+            jpeg.Height,
+            bitsPerSample: 8,
+            JxlFileWriter.ExactColours(gray, facts.IccProfile is not null),
+            alpha: false,
+            lossy: false,
+            facts.Orientation
+        );
+        if (!JxlFileWriter.TryWriteImageHeader(metadata, facts.IccProfile, out byte[] header, cancellationToken))
+        {
+            return false;
+        }
+
+        var parameters = new JxlEncoderParameters(JxlFrameKind.Jpeg, 0, (options ?? new JpegXlEncoderOptions()).Effort);
+        JxlEncodedFrame frame = JxlFrameEncoder.EncodeJpeg(jpeg, facts, metadata, parameters, cancellationToken);
+        JxlFileWriter.Write(
+            output,
+            metadata,
+            facts.IccProfile?.Length ?? 0,
+            header,
+            [frame],
+            new JxlFileBoxes(facts.Exif, facts.Xmp, reconstruction),
+            cancellationToken
+        );
+        return true;
+    }
+
+    IPushEncodeSession IPushEncodingCodec.BeginPush(Stream output, EncoderOptions options, CancellationToken cancellationToken) =>
+        new JxlEncodeSession(output, options, "frame", cancellationToken);
+
+    // The length is checked before the array is allocated, and the token between reads, since a slow source may return
+    // little at a time.
+    private static ReadOnlyMemory<byte> ReadJpeg(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
+    {
+        long length = source.Length;
+        long limit = Math.Min(limits.MaxInputBytes, Array.MaxLength);
+        if (length > limit)
+        {
+            throw new ImageLimitExceededException($"The JPEG is {length} bytes; the limit is {limit}.");
+        }
+
+        byte[] file = AllocationHook.Allocate<byte>(length);
+        int filled = 0;
+        while (filled < file.Length)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int read = source.ReadAt(filled, file.AsSpan(filled));
+            if (read <= 0)
+            {
+                break;
+            }
+
+            filled += read;
+        }
+
+        return file.AsMemory(0, filled);
+    }
+
+    // Whether the decoder's own writer gives the file back from what was read of it.
+    private static bool ComesBack(
+        JxlJpegData jpeg,
+        ReadOnlyMemory<byte> file,
+        DecodeLimits limits,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            var (bytes, length) = JxlJpegWriter.Write(jpeg, new JxlDecodeBudget(limits), cancellationToken);
+            return bytes.AsSpan(0, length).SequenceEqual(file.Span);
+        }
+        catch (MalformedFileException)
+        {
+            return false;
+        }
+    }
 
     private static void CheckFrame(DecodeRequest request, ImageInfo info)
     {
