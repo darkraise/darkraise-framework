@@ -1697,8 +1697,9 @@ public abstract partial class Control : IDisposable
     /// Whether the user types into this control, as into a text field. In a window styled <c>WS_EX_NOACTIVATE</c>, which
     /// otherwise leaves the keyboard with the window in front, a press on such a control activates the window, because
     /// the keys would go to the other window. A control that puts what <see cref="OnChar"/> brings into its own value
-    /// returns true; a list that only searches by it, or a button that answers to Space, does not. Defaults to
-    /// <see cref="CapturesNativeInput"/>.
+    /// returns true; a list that only searches by it, or a button that answers to Space, does not. A read-only
+    /// <see cref="TextBox"/> or <see cref="CodeDisplay"/> still returns true, because copying its text needs the
+    /// keyboard; a read-only <see cref="ComboBox"/> does not. Defaults to <see cref="CapturesNativeInput"/>.
     /// </summary>
     protected internal virtual bool TakesTextInput => CapturesNativeInput;
 

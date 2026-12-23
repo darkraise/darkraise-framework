@@ -538,8 +538,8 @@ public class ComboBox : Control, IFrameTickable
         return false;
     }
 
-    // Typing here is how an entry is found and chosen.
-    protected internal override bool TakesTextInput => true;
+    // Typing here is how an entry is found and chosen; a read-only box ignores it.
+    protected internal override bool TakesTextInput => !_isReadOnly;
 
     protected internal override void OnChar(char c)
     {

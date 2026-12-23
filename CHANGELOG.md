@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   too. While `LeftPreferredWidth` applies, it is the share that width gives.
 - `Control.TakesTextInput` (virtual, default `CapturesNativeInput`): whether the user types into the control. A press on
   one that returns true activates a window styled `WS_EX_NOACTIVATE`, which a press on any other control leaves inactive.
+  A read-only `TextBox` or `CodeDisplay` still returns true, for copying; a read-only `ComboBox` does not.
   A control of your own that keeps the characters `OnChar` brings should return true.
 - `LogView`: PageUp and PageDown move the selection by the rows in view, as in `TreeView` and `DataGrid`.
 - `TreeView.ShowsTrimmedTooltips` (default false): the pointer resting on a node whose label is trimmed shows one shared

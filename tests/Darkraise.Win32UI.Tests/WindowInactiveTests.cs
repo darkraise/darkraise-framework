@@ -216,6 +216,19 @@ public class WindowInactiveTests
     }
 
     [Fact]
+    public void APressOnAReadOnlyComboBox_LeavesTheKeyboardWhereItIs()
+    {
+        var bar = new Bar();
+        var box = new ComboBox { IsReadOnly = true };
+        Host(bar, box);
+
+        Press(bar);
+
+        Assert.Same(box, bar.FocusedControl);
+        Assert.Equal(0, bar.NativeFocusGrabsForTest);
+    }
+
+    [Fact]
     public void ATextFieldOfAWebPage_TakesTheKeyboardEachTimeItIsPressed_AndTheRestOfThePageDoesNot()
     {
         using var web = new WebViewHarness();
