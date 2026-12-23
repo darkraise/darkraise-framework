@@ -15,7 +15,8 @@
         "darkraise.port": "22"
       },
       "environment": {
-        "DARKRAISE_PASSWORD": "Darkraise_remote_1"
+        "DARKRAISE_PASSWORD": "Darkraise_remote_1",
+        "DARKRAISE_SSHD_OPTIONS": "-o UsePAM=yes -o PerSourcePenaltyExemptList=0.0.0.0/0,::/0"
       },
       "ports": ["127.0.0.1::22"],
       "mem_limit": "128m",
@@ -42,7 +43,8 @@
         "darkraise.port": "22"
       },
       "environment": {
-        "DARKRAISE_PASSWORD": "Darkraise_remote_1"
+        "DARKRAISE_PASSWORD": "Darkraise_remote_1",
+        "DARKRAISE_SSHD_OPTIONS": "-o UsePAM=yes"
       },
       "ports": ["127.0.0.1::22"],
       "mem_limit": "128m",

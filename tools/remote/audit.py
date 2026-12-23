@@ -18,6 +18,8 @@ Terrapin-Scanner's Report (tscanner/tscanner.go: Banner, SupportsChaCha20, Suppo
 Vulnerable).
 
 audit.py client runs both tools as listeners (ssh-audit -c, Terrapin-Scanner -listen) and points the client at each.
+With --expect it also compares what the client offers with a file, name by name and in order; modern.json holds the
+module's default profile. Of the ciphers, MACs and compression ssh-audit reports the way to the client only.
 """
 
 import argparse
@@ -40,6 +42,8 @@ DOWNLOAD_SECONDS = 120
 VERSION_SECONDS = 60
 SCAN_SECONDS = 300
 LISTEN_SECONDS = 10
+# How long ssh-audit's listener waits for the client. Its own five seconds can be over before a .NET test host connects.
+ACCEPT_SECONDS = 30
 CLIENT_SECONDS = 60
 REPORT_SECONDS = 60
 LISTS = ("kex", "hostKeys", "ciphers", "macs")
@@ -365,11 +369,21 @@ def _listening(handle, port):
 def _listen_command(name, tools, directory, port):
     command = tool_command(_tool(tools, name), directory)
     if name == "ssh-audit":
-        return command + ["-c", "-j", "-p", str(port)]
+        return command + ["-c", "-j", "-p", str(port), "-t", str(ACCEPT_SECONDS)]
     return command + ["-listen", f"127.0.0.1:{port}", "-json"]
 
 
-def _audit_client(name, tools, directory, client):
+def _run_client(client, port):
+    """Points the client at the port and tells how it ended. The listener's report decides, never the exit code."""
+    try:
+        result = run([argument.replace("{port}", str(port)) for argument in client], CLIENT_SECONDS)
+        ended, output = f"exited {result.returncode}", f"{result.stdout or ''}\n{result.stderr or ''}"
+    except subprocess.TimeoutExpired as error:
+        ended, output = f"was stopped after {CLIENT_SECONDS} s", f"{_text(error.stdout)}\n{_text(error.stderr)}"
+    return f"the client {ended}: {output.strip()[-2000:]}"
+
+
+def _audit_client(name, tools, directory, client, expected):
     """Runs the client against one tool's listener; returns the tool's raw output and the problems met."""
     port = _free_port()
     handle = start(_listen_command(name, tools, directory, port))
@@ -379,14 +393,11 @@ def _audit_client(name, tools, directory, client):
                 return "", [f"{name}: not listening on 127.0.0.1:{port} after {LISTEN_SECONDS} s"]
             code, stdout, stderr = handle.wait(LISTEN_SECONDS)
             return stdout or "", [f"{name}: exited {code} before it listened: {(stderr or '').strip()[-500:]}"]
-        try:
-            run([argument.replace("{port}", str(port)) for argument in client], CLIENT_SECONDS)
-        except subprocess.TimeoutExpired:
-            pass
+        ended = _run_client(client, port)
         try:
             code, stdout, _ = handle.wait(REPORT_SECONDS)
         except TimeoutError:
-            return "", [f"{name}: no client reached its listener on 127.0.0.1:{port} within {REPORT_SECONDS} s"]
+            return "", [f"{name}: no client reached its listener on 127.0.0.1:{port} within {REPORT_SECONDS} s; {ended}"]
     finally:
         if handle.alive():
             handle.stop()
@@ -394,14 +405,22 @@ def _audit_client(name, tools, directory, client):
     try:
         report = json.loads(stdout)
     except ValueError:
-        return stdout, [f"{name}: exited {code} and its output is not JSON"]
+        return stdout, [f"{name}: exited {code} and its output is not JSON; {ended}"]
     if name == "ssh-audit":
         try:
             identification, lists = _offer(report)
         except (KeyError, TypeError) as error:
             return stdout, [f"{name}: its JSON has no {error}"]
         found = never_offered(identification, lists)
-        return stdout, [f"{name}: the client offers what no peer may offer: {item}" for item in found]
+        problems = [f"{name}: the client offers what no peer may offer: {item}" for item in found]
+        if expected is not None:
+            offered = dict(lists, compression=report.get("compression"))  # plain names, unlike the four other lists
+            problems += [
+                f"{name}: the client's {key} is {json.dumps(offered[key])}, not {json.dumps(expected.get(key))}"
+                for key in (*LISTS, "compression")
+                if offered[key] != expected.get(key)
+            ]
+        return stdout, problems
     if not isinstance(report, dict) or not isinstance(report.get("Vulnerable"), bool):
         return stdout, [f"{name}: its JSON has no boolean Vulnerable"]
     if not terrapin_good(report):
@@ -418,11 +437,15 @@ def client_command(options):
     if not client:
         print("audit.py: client needs a command after --", file=sys.stderr)
         return 2
+    expected = None
+    if options.expect:
+        with open(options.expect, encoding="utf-8") as f:
+            expected = json.load(f)
     tools = load_tools()
     outputs = {}
     problems = []
     for name in ("ssh-audit", "terrapin-scanner"):
-        outputs[name], found = _audit_client(name, tools, directory, client)
+        outputs[name], found = _audit_client(name, tools, directory, client, expected)
         problems.extend(found)
     if options.report:
         _write_json(options.report, outputs)
@@ -430,6 +453,8 @@ def client_command(options):
         print(f"audit.py: {problem}", file=sys.stderr)
     if not problems:
         print("audit.py: the client offers nothing forbidden and is not vulnerable to Terrapin")
+        if options.expect:
+            print(f"audit.py: the client offers exactly what {options.expect} lists")
     return 1 if problems else 0
 
 
@@ -446,6 +471,7 @@ def main(argv=None):
     client = commands.add_parser("client", help="audit an SSH client with both tools; {port} in COMMAND is the listener's")
     client.add_argument("--tools", required=True)
     client.add_argument("--report")
+    client.add_argument("--expect", metavar="FILE", help="the lists the client must offer, name by name, compression included")
     client.add_argument("client", nargs=argparse.REMAINDER, metavar="-- COMMAND")
     options = parser.parse_args(argv)
     if options.command == "tools":

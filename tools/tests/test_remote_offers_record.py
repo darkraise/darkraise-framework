@@ -5,6 +5,7 @@ import unittest
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RECORD = os.path.join(TOOLS, "remote", "offers.json")
 COMPOSE = os.path.join(TOOLS, "remote", "compose.yml")
+MODERN = os.path.join(TOOLS, "remote", "modern.json")
 
 # Modern's lists, from programme spec §4.4 (docs/dforge/specs/2026-12-07-remote-module-design.md).
 MODERN_KEX = {
@@ -27,6 +28,8 @@ MODERN_AEAD = {"aes256-gcm@openssh.com", "aes128-gcm@openssh.com", "chacha20-pol
 MODERN_CTR = {"aes256-ctr", "aes128-ctr"}
 MODERN_MACS = {"hmac-sha2-512-etm@openssh.com", "hmac-sha2-256-etm@openssh.com"}
 CHACHA = "chacha20-poly1305@openssh.com"
+# Names among a client's key exchanges that are none: it takes extension messages, and it has strict key exchange.
+CLIENT_MARKERS = {"ext-info-c", "kex-strict-c", "kex-strict-c-v00@openssh.com"}
 
 
 def read_json(path):
@@ -81,6 +84,15 @@ class RecordTests(unittest.TestCase):
 
     def test_dropbear_2026_94_shares_modern(self):
         self.assert_shares_modern("dropbear-2026.94")
+
+
+class ModernTests(unittest.TestCase):
+    def test_these_lists_are_the_ones_the_client_audit_compares_with(self):
+        profile = read_json(MODERN)
+        self.assertEqual(MODERN_KEX | CLIENT_MARKERS, set(profile["kex"]))
+        self.assertEqual(MODERN_HOST_KEYS, set(profile["hostKeys"]))
+        self.assertEqual(MODERN_AEAD | MODERN_CTR, set(profile["ciphers"]))
+        self.assertEqual(MODERN_MACS, set(profile["macs"]))
 
 
 class SharedWithModernTests(unittest.TestCase):

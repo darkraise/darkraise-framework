@@ -13,6 +13,7 @@ import unittest
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(TOOLS, "remote", "audit.py")
+MODERN = os.path.join(TOOLS, "remote", "modern.json")
 FIXTURES = os.path.join(TOOLS, "tests", "fixtures", "remote")
 SERVERS = ["openssh-10.6", "dropbear-2026.94"]
 PORTS = {"openssh-10.6": 49180, "dropbear-2026.94": 49182}
@@ -334,6 +335,27 @@ class NeverOfferedTests(unittest.TestCase):
         self.assertEqual([], self.audit.never_offered(identification, lists))
 
 
+class ModernTests(unittest.TestCase):
+    """The file the client audit compares with; a test of the core suite holds it to the module's default profile."""
+
+    def setUp(self):
+        with open(MODERN, encoding="utf-8") as f:
+            self.profile = json.load(f)
+
+    def test_it_holds_the_five_lists_that_are_compared(self):
+        self.assertEqual(["kex", "hostKeys", "ciphers", "macs", "compression"], list(self.profile))
+        for key, names in self.profile.items():
+            with self.subTest(key=key):
+                self.assertTrue(names)
+                self.assertTrue(all(isinstance(name, str) and name for name in names), names)
+                self.assertEqual(len(set(names)), len(names))
+        self.assertEqual(["none"], self.profile["compression"])
+
+    def test_it_names_nothing_that_no_peer_may_offer(self):
+        lists = {key: names for key, names in self.profile.items() if key != "compression"}
+        self.assertEqual([], load_script().never_offered("SSH-2.0-darkraise", lists))
+
+
 class TerrapinTests(unittest.TestCase):
     def test_a_vulnerable_report_is_bad(self):
         audit = load_script()
@@ -388,6 +410,7 @@ class ClientTests(AuditTest):
         self.handles = []
         self.waits = []
         self.ports = {}
+        self.commands = {}
         self.report = os.path.join(self.directory, "client-audit.json")
         self.audit.start = self.fake_start
 
@@ -399,6 +422,7 @@ class ClientTests(AuditTest):
             tool, port = "terrapin-scanner", int(command[command.index("-listen") + 1].rsplit(":", 1)[1])
             self.assertIn("-json", command)
         self.ports[tool] = port
+        self.commands[tool] = list(command)
         handle = FakeListener(self, tool, port, self.behaviours[tool])
         self.handles.append(handle)
         return handle
@@ -407,8 +431,19 @@ class ClientTests(AuditTest):
         self.calls.append(list(command))
         return subprocess.CompletedProcess(command, 255, "", "Connection closed by 127.0.0.1")
 
-    def client(self):
-        return self.main("client", "--tools", self.directory, "--report", self.report, "--", "ssh", "-p", "{port}", "127.0.0.1")
+    def client(self, *options):
+        given = ["--tools", self.directory, "--report", self.report, *options]
+        return self.main("client", *given, "--", "ssh", "-p", "{port}", "127.0.0.1")
+
+    def expect(self, change=lambda lists: None):
+        """The option that names a file with the lists of the recorded client, after change has altered them."""
+        _, lists = client_offer()
+        lists["compression"] = json.loads(fixture("ssh-audit-client.json"))["compression"]
+        change(lists)
+        path = os.path.join(self.directory, "expected.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(lists, f)
+        return "--expect", path
 
     def test_both_tools_are_run_and_the_client_exit_is_ignored(self):
         code, output = self.client()
@@ -422,6 +457,55 @@ class ClientTests(AuditTest):
         self.assertNotEqual(self.ports["ssh-audit"], 0)
         with open(self.report, encoding="utf-8") as f:
             self.assertEqual(self.reports, json.load(f))
+        self.assertNotIn("exactly", output)
+
+    def test_ssh_audit_waits_longer_than_its_own_five_seconds(self):
+        self.client()
+
+        command = self.commands["ssh-audit"]
+        self.assertGreater(int(command[command.index("-t") + 1]), 5)
+
+    def test_an_offer_equal_to_the_expected_lists_passes(self):
+        code, output = self.client(*self.expect())
+
+        self.assertEqual(0, code, output)
+        self.assertIn("offers exactly what", output)
+
+    def test_any_difference_from_the_expected_lists_names_the_list(self):
+        changes = {
+            "another order": lambda lists, key: lists[key].reverse(),
+            "a name more": lambda lists, key: lists[key].append("another@example.test"),
+            "a name fewer": lambda lists, key: lists[key].pop(),
+            "no such list": lambda lists, key: lists.pop(key),
+        }
+        for key in ("kex", "hostKeys", "ciphers", "macs", "compression"):
+            for what, change in changes.items():
+                with self.subTest(key=key, what=what):
+                    code, output = self.client(*self.expect(lambda lists: change(lists, key)))
+                    self.assertEqual(1, code, output)
+                    problems = [line for line in output.splitlines() if line.startswith("audit.py: ")]
+                    self.assertEqual(1, len(problems), output)
+                    self.assertIn(f"ssh-audit: the client's {key} is ", problems[0])
+
+    def test_a_listener_without_a_client_says_how_the_client_ended(self):
+        with self.subTest("it exited"):
+            self.audit.REPORT_SECONDS = 0.5
+            self.behaviours["ssh-audit"] = "silent"
+            code, output = self.client()
+            self.assertEqual(1, code)
+            self.assertIn("within 0.5 s; the client exited 255: Connection closed by 127.0.0.1", output)
+
+        with self.subTest("it was stopped"):
+
+            def hang(command, seconds, **options):
+                raise subprocess.TimeoutExpired(command, seconds, output=b"waiting for the server", stderr=None)
+
+            self.audit.run = hang
+            self.behaviours["ssh-audit"] = "answers"
+            self.reports["ssh-audit"] = "Timeout elapsed.  Terminating...\n"
+            code, output = self.client()
+            self.assertEqual(1, code)
+            self.assertIn(f"not JSON; the client was stopped after {self.audit.CLIENT_SECONDS} s: waiting for the server", output)
 
     def test_plumbing_failures_name_the_tool(self):
         with self.subTest("no client reaches the listener"):

@@ -1027,7 +1027,7 @@ class FuzzJobTests(unittest.TestCase):
             f'if [ "$FUZZ" = {target} ]; then seeds=({" ".join(f"--seeds {FONT_CASES}{folder}" for folder in folders)} --seeds tests/assets/verification/fuzz/{target}/seeds); fi'
             for target, folders in FONT_SEEDS.items()
         ] + TEXT_SEEDS + [
-            'if [[ "$FUZZ" == data-* && -d "tests/assets/verification/fuzz/$FUZZ/seeds" ]]; then seeds=(--seeds "tests/assets/verification/fuzz/$FUZZ/seeds"); fi',
+            'if [[ ( "$FUZZ" == data-* || "$FUZZ" == remote-* ) && -d "tests/assets/verification/fuzz/$FUZZ/seeds" ]]; then seeds=(--seeds "tests/assets/verification/fuzz/$FUZZ/seeds"); fi',
         ]
         for line in seeds:
             self.assertIn(line, campaign)
@@ -1501,11 +1501,11 @@ class FrameworkTestsStepsTests(unittest.TestCase):
     DLL = "tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll"
     MINIMUM = re.compile(r"--minimum-expected-tests (\d+)")
     # Skipped tests do not count toward the minimum, so it leaves out every test that can skip.
-    FILTER = "--not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 5915"
+    FILTER = "--not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 8150"
     # The push run's pool leaves the renderer's tests to the webview job; macOS and the aot legs run them.
     POOL_FILTER = (
         "--not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer"
-        " --minimum-expected-tests 5915"
+        " --minimum-expected-tests 8150"
     )
     JIT = "dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build"
 
@@ -2264,7 +2264,7 @@ class RemoteServersTests(unittest.TestCase):
     BUILT_IF = "${{ !cancelled() && steps.core-tests.outcome == 'success' }}"
     SERVERS_FILE = '--out "$RUNNER_TEMP/remote-servers.json"'
     REMOTE_IDS = "openssh-10.6,openssh-8.9,dropbear-2026.94"
-    REMOTE_FILTER = "--trait Category=RemoteServer --minimum-expected-tests 4"
+    REMOTE_FILTER = "--trait Category=RemoteServer --minimum-expected-tests 37"
     CORE_HOST = re.compile(r"darkraise-core-tests|Darkraise\.Core\.Tests|core-tests-\$\{\{ matrix\.rid \}\}")
     # The compiler runs before the servers start, so the two never hold memory together.
     ORDER = [
@@ -2445,9 +2445,9 @@ class RemoteServersTests(unittest.TestCase):
             self.run_lines(audit),
             [
                 'python3 tools/remote/audit.py client --tools "$RUNNER_TEMP/remote-tools"'
-                ' --report "$RUNNER_TEMP/remote-client-audit.txt"'
-                " -- ssh -F none -p {port} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-                " 127.0.0.1"
+                ' --report "$RUNNER_TEMP/remote-client-audit.txt" --expect tools/remote/modern.json'
+                f" -- env DARKRAISE_REMOTE_AUDIT_PORT={{port}} dotnet {FrameworkTestsStepsTests.DLL}"
+                " --explicit --filter Client_offers_modern"
             ],
         )
         upload = remote["Upload remote client audit"][1]

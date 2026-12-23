@@ -1450,12 +1450,12 @@ class A16Workflows(unittest.TestCase):
         self.assertNotIn(f"steps.{tools}", upload["if"] or "")
 
     def test_a16_the_remote_tests_steps_and_the_two_variables(self):
-        """A16: the Remote tests steps filter the trait with --minimum-expected-tests 4, own results directories, and alone set the two variables, equal, naming the compose services."""
+        """A16: the Remote tests steps filter the trait with --minimum-expected-tests 37, own results directories, and alone set the two variables, equal, naming the compose services."""
         remote = [self.step("Remote tests (JIT)"), self.step("Remote tests (linux-x64)")]
         directories = []
         for s in remote:
             self.assertIn("--trait Category=RemoteServer", s["run"])
-            self.assertRegex(s["run"], r"--minimum-expected-tests 4(?!\d)")
+            self.assertRegex(s["run"], r"--minimum-expected-tests 37(?!\d)")
             directories.append(re.search(r'--results-directory "?([^"\s]+)', s["run"]).group(1))
         self.assertEqual(2, len(set(directories)))
         everywhere = [s for job in self.jobs.values() for s in steps_of(job)]
@@ -1637,8 +1637,8 @@ class A18Gates(unittest.TestCase):
             "5": "for the Remote module the run, which is the push run of a branch whose name starts with feat/remote (no other branch starts the "
                  "servers), also holds guard rules RG1 to RG8 of src/Darkraise/Remote/README.md (remote R1 to R4) and, in its remote job, the "
                  "Category=RemoteServer tests under the JIT and as the NativeAOT binary against the same servers with matching counts and "
-                 "the servers' offers equal to the committed record (remote R6 on linux-x64), and the client audit and the Terrapin scan (remote R5, remote R26), which audit OpenSSH's client as a "
-                 "stand-in until the transport epic puts the module's client in its place.",
+                 "the servers' offers equal to the committed record (remote R6 on linux-x64), and the client audit and the Terrapin scan (remote R5, remote R26), which run the module's "
+                 "own client and compare what it offers with tools/remote/modern.json.",
         }  # fmt: skip
         for number, clause in clauses.items():
             with self.subTest(gate=number):

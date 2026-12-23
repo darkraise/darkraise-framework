@@ -1,5 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote;
+using Darkraise.Remote.Ssh;
+using Darkraise.Remote.Ssh.Authentication;
+using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Testing;
 
@@ -22,4 +25,27 @@ public sealed record RemoteServer(
     string Password,
     string KeyFile,
     IReadOnlyList<string> HostKeys
-);
+)
+{
+    /// <summary>
+    /// Options that log in to the server with the key file and accept one of the announced host keys, and no other key.
+    /// </summary>
+    /// <returns>Options of the caller's own on every call, which a test changes as it needs.</returns>
+    public SshConnectionOptions ConnectOptions() =>
+        new(Endpoint.Host, User)
+        {
+            Port = Endpoint.Port,
+            HostKeyVerifier = new AnnouncedHostKeys(HostKeys),
+            Authentication = [new SshPublicKeyAuthentication(keyFiles: [KeyFile])],
+        };
+
+    // Nobody is asked and nothing is written down: a key that was not announced is somebody else's.
+    private sealed class AnnouncedHostKeys(IReadOnlyList<string> announced) : IHostKeyVerifier
+    {
+        public ValueTask<HostKeyDecision> VerifyAsync(HostKeyContext context, CancellationToken cancellationToken)
+        {
+            bool isAnnounced = announced.Any(line => SshPublicKey.Parse(line).Equals(context.Key));
+            return ValueTask.FromResult(isAnnounced ? HostKeyDecision.Accept : HostKeyDecision.Reject);
+        }
+    }
+}

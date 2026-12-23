@@ -98,7 +98,7 @@ Why: the push run enforces the core build at zero warnings with CS1591 an error 
   of `src/Darkraise/Remote/README.md` (remote R1 to R4) and, in its `remote` job, the `Category=RemoteServer` tests
   under the JIT and as the NativeAOT binary against the same servers with matching counts and the servers' offers equal
   to the committed record (remote R6 on linux-x64), and the client audit and the Terrapin scan (remote R5, remote R26),
-  which audit OpenSSH's client as a stand-in until the transport epic puts the module's client in its place.
+  which run the module's own client and compare what it offers with `tools/remote/modern.json`.
 
 ## 6. Full corpus
 Command: `tools/ci-dispatch.sh --expect-step "Corpus tests" corpus=true`

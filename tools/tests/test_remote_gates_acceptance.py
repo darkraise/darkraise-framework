@@ -124,8 +124,8 @@ WHY_ENDINGS = {
         " branch starts the servers), also holds guard rules RG1 to RG8 of src/Darkraise/Remote/README.md (remote R1"
         " to R4) and, in its remote job, the Category=RemoteServer tests under the JIT and as the NativeAOT binary"
         " against the same servers with matching counts and the servers' offers equal to the committed record (remote"
-        " R6 on linux-x64), and the client audit and the Terrapin scan (remote R5, remote R26), which audit OpenSSH's"
-        " client as a stand-in until the transport epic puts the module's client in its place."
+        " R6 on linux-x64), and the client audit and the Terrapin scan (remote R5, remote R26), which run the module's own"
+        " client and compare what it offers with tools/remote/modern.json."
     ),
 }
 
@@ -164,7 +164,7 @@ class GatesTests(unittest.TestCase):
         for number, ending in WHY_ENDINGS.items():
             with self.subTest(gate=number, field="Why"):
                 self.assertTrue(plain(gates[number][1]["Why"]).endswith(" " + ending))
-        self.assertIn("stand-in", WHY_ENDINGS[5])
+        self.assertNotIn("stand-in", gates[5][1]["Why"])
 
     def test_the_preamble_names_every_review_gate(self):
         text, gates = read()
