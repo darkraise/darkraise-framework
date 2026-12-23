@@ -39,7 +39,7 @@ public class RawCorrectionCorpusTests
     public void Every_case_of_both_stages_is_compared()
     {
         Assert.Equal(20, Linear.Count);
-        Assert.Equal(5, Pictures.Count);
+        Assert.Equal(6, Pictures.Count);
     }
 
     [Theory]

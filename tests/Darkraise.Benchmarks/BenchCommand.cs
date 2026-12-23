@@ -88,6 +88,7 @@ internal static class BenchCommand
                 AvifRows.RunDecode(CodecRegistry.CreateDefault(), inputs, options, warmup, passes),
             TakesOptions: true
         ),
+        new(RawDecodeRow.Id, (inputs, _, warmup, passes) => RawDecodeRow.Run(inputs, warmup, passes), TakesOptions: false),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),

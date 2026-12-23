@@ -618,6 +618,12 @@ jobs:
         run: |
           python3 tools/benchmarks/resample_colour_corpus.py --out tests/assets/verification
 
+      # benchmark.raw's camera files are fetched by the pins of its source.json, never committed.
+      - name: Fetch the raw benchmark corpus
+        if: contains(steps.plan.outputs.corpora, 'benchmark.raw')
+        timeout-minutes: 10
+        run: python3 tools/benchmarks/raw_corpus.py --out tests/assets/verification
+
       - uses: ./.github/actions/setup-dotnet
 
       - name: Publish
@@ -755,6 +761,7 @@ jobs:
           if [ "$FUZZ" = avif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.avif-decode)"; fi
           if [ "$FUZZ" = heic-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.heic)"; fi
           if [ "$FUZZ" = tiff-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.tiff)"; fi
+          if [ "$FUZZ" = raw-dng ]; then include="$(python3 tools/lfs-include.py --asset conformance.raw-dng)"; fi
           if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi
           if [ "$FUZZ" = jpeg-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg)"; fi
           if [ "$FUZZ" = gif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.gif)"; fi
@@ -793,6 +800,8 @@ jobs:
           if [ "$FUZZ" = hevc-stream ]; then seeds=(--seeds tests/assets/verification/fuzz/hevc-stream/seeds); fi
           if [ "$FUZZ" = tiff-decode ]; then seeds=(--seeds tests/assets/verification/conformance/tiff/cases --seeds tests/assets/verification/fuzz/tiff-decode/seeds); fi
           if [ "$FUZZ" = ccitt-fax ]; then seeds=(--seeds tests/assets/verification/fuzz/ccitt-fax/seeds); fi
+          if [ "$FUZZ" = raw-dng ]; then seeds=(--seeds tests/assets/verification/conformance/raw-dng/cases --seeds tests/assets/verification/fuzz/raw-dng/seeds); fi
+          if [ "$FUZZ" = raw-lossless-jpeg ]; then seeds=(--seeds tests/assets/verification/fuzz/raw-lossless-jpeg/seeds); fi
           if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi
           if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi
           if [ "$FUZZ" = jxl-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-decode/seeds); fi
@@ -910,7 +919,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 229
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 234
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -926,7 +935,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 229
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 234
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.

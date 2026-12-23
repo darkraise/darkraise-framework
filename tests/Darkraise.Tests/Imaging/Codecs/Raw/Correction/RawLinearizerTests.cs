@@ -52,6 +52,33 @@ public class RawLinearizerTests
         Assert.Equal([65535, 32768, 65535, 32768, 0, 66], Samples(picture));
     }
 
+    [Fact]
+    public void A_token_cancelled_by_one_correction_stops_the_next()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var first = new CallingCorrection(cancellation.Cancel);
+        var second = new CallingCorrection(() => { });
+        using RawFrame frame = Frame(4, 1, 1, Facts(new RectI(0, 0, 4, 1), Identity), new ushort[4]);
+        RawDecodeContext context = RawCorpusCase.Context() with { CancellationToken = cancellation.Token };
+        RawPicture picture = RawLinearizer.Linearize(frame, context);
+
+        Assert.ThrowsAny<OperationCanceledException>(() => RawLinearizer.Apply(picture, [first, second], context, 8));
+
+        Assert.Equal((1, 0), (first.Calls, second.Calls));
+    }
+
+    private sealed class CallingCorrection(Action call) : RawCorrection
+    {
+        public int Calls { get; private set; }
+
+        public override RawPicture Apply(RawPicture picture, RawDecodeContext context)
+        {
+            Calls++;
+            call();
+            return picture;
+        }
+    }
+
     // Stored samples whose exact results lie within 0.003 of a half; the expected ones are dng_validate's. One level rounds
     // once, a pattern first to 1/256.
     [Theory]
@@ -70,6 +97,23 @@ public class RawLinearizerTests
         using RawPicture picture = RawLinearizer.Linearize(frame, RawCorpusCase.Context());
 
         Assert.Equal(expected, Samples(picture));
+    }
+
+    // In steps of 1/256 black is 256, or 256.25 with its row's delta.
+    [Theory]
+    [InlineData(255.999, 0)]
+    [InlineData(255.998, 0.248)]
+    public void A_white_that_black_reaches_when_it_is_rounded_is_refused(double black, double rowDelta)
+    {
+        var levels = new RawLevels
+        {
+            Black = [black],
+            BlackDeltaRows = rowDelta == 0 ? null : [rowDelta],
+            White = [256],
+        };
+        using RawFrame frame = Frame(4, 1, 1, Facts(new RectI(0, 0, 4, 1), levels), new ushort[] { 0, 255, 256, 65535 });
+
+        Assert.Throws<MalformedFileException>(() => RawLinearizer.Linearize(frame, RawCorpusCase.Context()));
     }
 
     [Fact]

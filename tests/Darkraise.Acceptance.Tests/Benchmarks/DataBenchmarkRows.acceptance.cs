@@ -141,6 +141,7 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                 "avif.encode.s6",
                 "avif.encode.s9",
                 "avif.decode",
+                "raw.dng-ahd",
                 "data.postgres.driver.bykey",
                 "data.postgres.driver.list",
                 "data.postgres.driver.insert",

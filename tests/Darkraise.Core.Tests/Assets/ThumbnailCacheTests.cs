@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Darkraise.Assets;
 using Darkraise.DependencyInjection;
 using Darkraise.Imaging.Codecs;
@@ -98,6 +100,23 @@ public sealed class ThumbnailCacheTests : IDisposable
         await RenderAsync(Service(), again, changed == "requested size" ? 2 : 4);
 
         Assert.Equal(expectedRenders, _provider.Renders);
+    }
+
+    // The file name an earlier version gave a thumbnail: the first 16 bytes of the hash of these four, in two parts.
+    [Fact]
+    public async Task GetThumbnailAsync_ThumbnailOfAnEarlierDrawing_IsDrawnAgain()
+    {
+        AssetEntry entry = _folder.WritePng("a.png", 8, 8, (x, y) => ((byte)(x * 30), (byte)(y * 30), 0, 255));
+        await RenderAsync(Service(), entry, 4);
+        string key = $"4|{entry.Length}|{entry.LastWriteTimeUtc.Ticks}|{entry.Path}";
+        string name = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)).AsSpan(0, 16));
+        string earlier = Path.Combine(_cache, name[..2], name[2..] + ".drt");
+        Directory.CreateDirectory(Path.GetDirectoryName(earlier)!);
+        File.Move(Assert.Single(CacheFiles()), earlier);
+
+        await RenderAsync(Service(), entry, 4);
+
+        Assert.Equal(2, _provider.Renders);
     }
 
     [Fact]

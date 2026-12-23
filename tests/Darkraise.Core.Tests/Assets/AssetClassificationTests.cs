@@ -135,6 +135,37 @@ public sealed class AssetClassificationTests : IDisposable
         );
     }
 
+    // The picture of the sensor counts, not the preview a DNG may keep in its first directory, whatever the file is called. A
+    // raw file without a decoder, or one that is damaged, is still an image.
+    [Fact]
+    public async Task ScanAsync_CameraRaw_IsAnImageOfTheSizeOfItsRawPicture()
+    {
+        byte[] dng = AssetFolder.Dng();
+        _folder.WriteFile("a.dng", dng);
+        _folder.WriteFile("b.dat", AssetFolder.Dng(preview: (10, 20, 30)));
+        // The directory ends at byte 146: the first file lost samples only, the second a part of the directory.
+        _folder.WriteFile("c.dng", dng[..200]);
+        _folder.WriteFile("d.dng", dng[..100]);
+        _folder.WriteFile("e.raf", [.. "FUJIFILMCCD-RAW 0201"u8, .. new byte[100]]);
+        // The second entry, ImageWidth, under the number of a tag that nothing reads.
+        dng[8 + 2 + 12]--;
+        _folder.WriteFile("f.dng", dng);
+
+        AssetCatalog catalog = await AssetCatalog.ScanAsync(_folder.Root);
+
+        Assert.Equal(
+            [
+                ("a.dng", AssetKind.Image, 64, 48),
+                ("b.dat", AssetKind.Image, 64, 48),
+                ("c.dng", AssetKind.Image, 64, 48),
+                ("d.dng", AssetKind.Image, 0, 0),
+                ("e.raf", AssetKind.Image, 0, 0),
+                ("f.dng", AssetKind.Image, 0, 0),
+            ],
+            catalog.Entries.Select(e => (e.RelativePath, e.Kind, e.Width, e.Height))
+        );
+    }
+
     private static byte[] Sample(string content) =>
         content switch
         {

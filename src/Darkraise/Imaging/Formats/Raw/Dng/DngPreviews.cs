@@ -1,3 +1,5 @@
+using Darkraise.Imaging.Color;
+
 namespace Darkraise.Imaging.Formats.Raw.Dng;
 
 /// <summary>Finds the rendered previews in the directories of a DNG.</summary>
@@ -19,7 +21,7 @@ internal static class DngPreviews
         {
             try
             {
-                if (Read(directory, fileLength) is { } preview)
+                if (Read(directory, file, fileLength) is { } preview)
                     previews.Add(preview);
             }
             catch (FileFormatException)
@@ -31,7 +33,7 @@ internal static class DngPreviews
         return previews;
     }
 
-    private static RawPreview? Read(DngDirectory directory, long fileLength)
+    private static RawPreview? Read(DngDirectory directory, DngFile file, long fileLength)
     {
         if (directory.Integer(DngTags.NewSubFileType) is not (Preview or AlternativePreview))
             return null;
@@ -44,9 +46,26 @@ internal static class DngPreviews
         (long Offset, long Length)? data =
             kind == RawPreviewKind.Rgb8 ? Rows(directory, width, height) : Stream(directory, width, height);
         return data is var (offset, length) && offset > 0 && length > 0 && offset <= fileLength - length
-            ? new RawPreview(kind, offset, length, (int)width, (int)height)
+            ? new RawPreview(kind, offset, length, (int)width, (int)height, file.Orientation, Profile(directory))
             : null;
     }
+
+    // The specification's names for a preview's colours. 0 is unknown, 1 grey of gamma 2.2 and 2 sRGB; without the tag a grey
+    // one is 1 and a colour one 2.
+    private static ColorProfile? Profile(DngDirectory directory) =>
+        directory.Integer(DngTags.PreviewColorSpace) switch
+        {
+            3 => ColorProfile.AdobeRgbCompatible,
+            4 => new ColorProfile(
+                new ColorProfileId("ProPhoto RGB"),
+                "ProPhoto RGB",
+                ColorSpaceClass.Rgb,
+                Matrix3.ProPhotoToXyz,
+                ReadOnlyMemory<byte>.Empty,
+                ToneCurveSet.Uniform(new GammaToneCurve(1.8f))
+            ),
+            _ => null,
+        };
 
     // What the specification stores each way. Compression 7 is lossless but for 8-bit grey and YCbCr, and a stream whose
     // tables are in a tag of their own is not complete.

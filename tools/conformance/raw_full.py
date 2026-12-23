@@ -2,6 +2,7 @@
 
     python3 tools/conformance/raw_full.py --materialize DIR    fetch the files source.json pins into DIR/cases
     python3 tools/conformance/raw_full.py --write [DIR]        run both references over them and write DIR/cases.json
+    python3 tools/conformance/raw_full.py --out DIR            the same over files it fetches aside: DIR gets what is committed
 
 cases.json holds no picture. Per case: `samples` (the stored samples of the whole raw image: header line and the SHA-256
 of its little-endian samples, and `probes`), `linear` (`probes` after linearisation and OpcodeList2, active area, black at
@@ -70,15 +71,15 @@ def materialize(source, folder):
 
 
 def probes(stage):
-    head, body = stage.split(b"\n", 1)
-    kind, width, height, channels = head.decode().split()
+    body = stage.index(b"\n") + 1
+    kind, width, height, channels = stage[:body].decode().split()
     width, height, channels = int(width), int(height), int(channels)
     code, size = ("f", 4) if kind == "F32" else ("H", 2)
     out = []
     for j in range(6):
         for i in range(8):
             at = ((2 * j + 1) * height // 12 * width + (2 * i + 1) * width // 16) * channels * size
-            out += struct.unpack_from(f"<{channels}{code}", body, at)
+            out += struct.unpack_from(f"<{channels}{code}", stage, body + at)
     return {"kind": kind, "width": width, "height": height, "channels": channels, "probes": out}
 
 
@@ -105,7 +106,7 @@ def facts(text):
     return {"tolerance": 1e-5, **values}
 
 
-def write(source, folder):
+def write(source, folder, target):
     tools = os.path.join(raw_build.build(raw_build.load_pins()), "bin")
     listing = []
     with tempfile.TemporaryDirectory() as work:
@@ -120,7 +121,8 @@ def write(source, folder):
                 tool, samples = "libraw", without_table(path, references.libraw(path, "samples", {}))
             entry["samples"] = {"tool": tool, "tolerance": INEXACT.get(name, 0), **probes(samples)}
             if name not in INEXACT:
-                entry["samples"]["sha256"] = hashlib.sha256(samples.split(b"\n", 1)[1]).hexdigest()
+                entry["samples"]["sha256"] = hashlib.sha256(memoryview(samples)[samples.index(b"\n") + 1:]).hexdigest()
+            del samples
             if tool == "dng_validate":
                 entry["linear"] = {"tool": tool, "tolerance": 1, **probes(references.dng_validate(path, "linear", {}))}
             try:
@@ -130,7 +132,7 @@ def write(source, folder):
             listing.append(entry)
             print(name, entry["samples"]["kind"], entry["samples"]["width"], entry["samples"]["height"], tool,
                   "facts" in entry, flush=True)
-    with open(os.path.join(folder, "cases.json"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(target, "cases.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write('{\n  "schemaVersion": 1,\n  "generator": "tools/conformance/raw_full.py",\n  "cases": [\n')
         f.write(",\n".join("    " + json.dumps(entry) for entry in listing))
         f.write("\n  ]\n}\n")
@@ -140,14 +142,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--materialize", metavar="DIR")
     parser.add_argument("--write", nargs="?", const=TARGET, metavar="DIR")
+    parser.add_argument("--out", metavar="DIR")
     args = parser.parse_args()
-    if not (args.materialize or args.write):
-        parser.error("give --materialize or --write")
+    if not (args.materialize or args.write or args.out):
+        parser.error("give --materialize, --write or --out")
     try:
         if args.materialize:
             materialize(load(), args.materialize)
         if args.write:
-            write(load(), args.write)
+            write(load(), args.write, args.write)
+        if args.out:
+            os.makedirs(args.out)
+            shutil.copyfile(os.path.join(TARGET, "source.json"), os.path.join(args.out, "source.json"))
+            with tempfile.TemporaryDirectory() as files:
+                materialize(load(), files)
+                write(load(), files, args.out)
     except (raw_generate.RawError, generate.GenerateError) as error:
         print(f"::error::{error}", file=sys.stderr)
         return 1

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Adjustments;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
@@ -15,6 +16,7 @@ using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Vector;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Dfp;
 
@@ -1110,19 +1112,18 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             return null;
         try
         {
-            // Bounded before the bytes are materialized, the same order every other file-directed read
-            // in Formats uses: the path is one the DOCUMENT supplies, not one the person opening it
-            // chose. FileStream.Length is the file system's own answer here rather than a length a
-            // container declared about itself, so it is authoritative and one check is enough.
-            using var stream = File.OpenRead(path);
-            if (stream.Length > FormatCaps.RawFileBytes)
+            // Bounded before anything is read, the same order every other file-directed read in Formats
+            // uses: the path is one the DOCUMENT supplies, not one the person opening it chose. The
+            // source's length is the file system's own answer here rather than a length a container
+            // declared about itself, so it is authoritative and one check is enough.
+            using var source = ByteSource.FromFile(path);
+            if (source.Length > FormatCaps.RawFileBytes)
                 return null;
-            byte[] bytes = new byte[stream.Length];
-            stream.ReadExactly(bytes);
-            var camera = rawDecoder.ReadCameraColor(bytes);
+            var camera = rawDecoder.ReadCameraColor(source, DecodeLimits.Default);
             return IsUsableCameraColor(camera.CamMul, camera.PreMul, camera.RgbCam) ? camera : null;
         }
-        catch (Exception ex) when (ex is RawDecodeException or IOException or UnauthorizedAccessException)
+        catch (Exception ex)
+            when (ex is RawDecodeException or ImageLimitExceededException or IOException or UnauthorizedAccessException)
         {
             return null;
         }

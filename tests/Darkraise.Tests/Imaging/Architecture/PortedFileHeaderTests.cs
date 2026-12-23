@@ -53,6 +53,8 @@ public sealed class PortedFileHeaderTests
 
     private const string Libtiff = "https://download.osgeo.org/libtiff/tiff-4.7.1.tar.gz";
 
+    private const string Dcraw = "https://dechifro.org/dcraw/dcraw.c";
+
     internal static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
@@ -227,6 +229,17 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Color/Icc/IccLink.cs", LittleCms + "cmscnvrt.c", "Little CMS 2.19.1"),
         ("Imaging/Color/Icc/IccBlackPoint.cs", LittleCms + "cmssamp.c", "Little CMS 2.19.1"),
         ("Imaging/Color/Icc/IccPcs.cs", LittleCms + "cmspcs.c", "Little CMS 2.19.1"),
+        ("Imaging/Formats/Raw/CameraColorBuilder.cs", Dcraw + " (cam_xyz_coeff", "9.28"),
+        ("Imaging/Formats/Raw/Compression/LosslessJpegReader.cs", Dcraw + " (ljpeg_start", "9.28"),
+        ("Imaging/Formats/Raw/Compression/LosslessJpegTable.cs", Dcraw + " (make_decoder_ref", "9.28"),
+        ("Imaging/Formats/Raw/Compression/RawSegmentPlacer.cs", Dcraw + " (lossless_dng_load_raw", "9.28"),
+        ("Imaging/Formats/Raw/Demosaic/AhdWorker.cs", Dcraw + " (ahd_interpolate", "9.28"),
+        ("Imaging/Formats/Raw/Demosaic/BilinearWorker.cs", Dcraw + " (lin_interpolate", "9.28"),
+        ("Imaging/Formats/Raw/Demosaic/BorderRule.cs", Dcraw + " (border_interpolate", "9.28"),
+        ("Imaging/Formats/Raw/Demosaic/CameraLab.cs", Dcraw + " (cielab", "9.28"),
+        ("Imaging/Formats/Raw/Demosaic/PpgWorker.cs", Dcraw + " (ppg_interpolate", "9.28"),
+        ("Imaging/Formats/Raw/Demosaic/XTransLayout.cs", Dcraw + " (xtrans_interpolate", "9.28"),
+        ("Imaging/Formats/Raw/Demosaic/XTransWorker.cs", Dcraw + " (xtrans_interpolate", "9.28"),
         (
             "Text/Fonts/GlyphList.cs",
             "https://github.com/adobe-type-tools/agl-aglfn/blob/4036a9ca80a62f64f9de4f7321a9a045ad0ecfd6/glyphlist.txt",

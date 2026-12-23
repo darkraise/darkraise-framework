@@ -1247,6 +1247,20 @@
       ]
     },
     {
+      "id": "opcode3-gain-map-planes",
+      "file": "cases/opcode3-gain-map-planes.dng",
+      "sha256": "c2fcaae3d335e54d9e582f7b9e3dae887482c3d6fda0061326ef2788a6461651",
+      "stages": [
+        {
+          "stage": "picture",
+          "tool": "dng_validate",
+          "file": "references/opcode3-gain-map-planes.picture",
+          "sha256": "856303c6785e47de1f99ae70950387050c4a5b30bdf4ea4313265766d9f37a91",
+          "tolerance": 2
+        }
+      ]
+    },
+    {
       "id": "demosaic-rggb",
       "file": "cases/demosaic-rggb.dng",
       "sha256": "40868c82029f8533f6466542ded5e9775dda508afb75ccefde5622b59f8d6482",

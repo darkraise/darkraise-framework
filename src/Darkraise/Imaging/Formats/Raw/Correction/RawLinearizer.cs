@@ -21,7 +21,8 @@ internal static class RawLinearizer
     /// The caller disposes the picture, and the frame in any case.
     /// </summary>
     /// <exception cref="MalformedFileException">
-    /// The stored corrections leave nothing of the active area, or a correction does not fit the picture it gets.
+    /// The stored corrections leave nothing of the active area, a correction does not fit the picture it gets, or a white
+    /// level is not above the black levels as they are rounded here.
     /// </exception>
     /// <exception cref="ImageLimitExceededException">
     /// The corrections of one list hold more than the limits allow, or touch more samples than <see cref="MostPasses"/> allows.
@@ -270,6 +271,14 @@ internal static class RawLinearizer
             for (int i = 0; i < channels; i++)
             {
                 double range = levels.White[i] - scale[i];
+                if (!(range > 0))
+                {
+                    CodecBuffers.Return(_buffer);
+                    throw new MalformedFileException(
+                        $"The white level {levels.White[i]} is not above the black level {scale[i]}."
+                    );
+                }
+
                 scale[i] = _inSteps ? ushort.MaxValue / range : 1 / range;
             }
 

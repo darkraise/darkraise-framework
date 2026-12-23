@@ -1,5 +1,7 @@
 using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Formats.Raw.Demosaic;
+using Darkraise.Imaging.Formats.Raw.Dng;
+using Darkraise.IO;
 
 namespace Darkraise.Tests.Imaging.Codecs.Raw.Demosaic;
 
@@ -41,7 +43,10 @@ public class DemosaicReferenceTests
             pattern,
             reference.Method is "ahd" or "xtrans3" ? DemosaicMethod.Best : DemosaicMethod.Fast,
             shot ? DemosaicRun.ShotGains : DemosaicRun.UnityGains,
-            workers: 3
+            workers: 3,
+            rgbCam: new DngReader()
+                .ReadColor(ByteSource.FromMemory(File.ReadAllBytes(sample.FilePath)), RawCorpusCase.Context())
+                .RgbCam
         );
 
         DemosaicRun.ClearLoneCorners(actual, expected.Width, expected.Height, pattern);

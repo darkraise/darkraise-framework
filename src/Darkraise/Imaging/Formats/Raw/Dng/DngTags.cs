@@ -52,6 +52,7 @@ internal static class DngTags
     internal const ushort ActiveArea = 50829;
     internal const ushort CameraCalibrationSignature = 50931;
     internal const ushort ProfileCalibrationSignature = 50932;
+    internal const ushort PreviewColorSpace = 50970;
     internal const ushort SubTileBlockSize = 50974;
     internal const ushort RowInterleaveFactor = 50975;
     internal const ushort OpcodeList1 = 51008;

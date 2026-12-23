@@ -1136,3 +1136,26 @@ To regenerate, run `python3 tools/conformance/generate.py jpeg-xl <new dir>` (ab
 cached) or `jpeg-xl-full <new dir>` and replace the directory's files with the result; two runs write the same bytes.
 `generate.py jpeg-xl-full --materialize tests/assets/verification/conformance/jpeg-xl-full` fetches the suite's files;
 the nightly corpus job does that for every `generated` asset.
+
+## DNG corpora
+
+Two `values` corpora check the camera raw decoder on DNG: `raw-dng` (gate `commit`, in LFS, 105 cases in 10 MB) and
+`raw-dng-full` (gate `nightly`, storage `generated`, 35 files in 240 MB). Both compare the decoder stage by stage with
+LibRaw 0.22.1 and with Adobe's `dng_validate` of DNG SDK 1.7.1; `tools/conformance/raw_build.py` builds the two at the pins
+of `raw-dng/source.json` (gcc, g++ and make; about five minutes the first time).
+
+`tools/conformance/raw_generate.py` writes `raw-dng`: DNGs of 32x32 to 528x520 pixels and a refused header of 60000x60000, one for each compression, sample
+format, predictor, layout, level tag, opcode and colour tag of the DNG specification 1.7.1.0, mosaics for the demosaic
+methods, and nine files a decoder refuses. Its docstring names the stages a case may have (`samples`, `linear`, `picture`,
+`facts`) and the format of a stage file. Where both tools read a case, the generator compares them and stops on a
+difference; where one of them departs from the specification the case has the other's stages. Each reference states its
+tolerance: 0 for lossless samples and for demosaiced pictures, 1 and 2 where the SDK computes in 32-bit floating point or
+rounds elsewhere, and 8 for the one 4:2:0 JPEG segment. The row `conformance/raw-dng` of `tolerances.json` is the most any
+may state. `RawDngCorpusTests` runs every case through the DNG reader and the stages after it.
+
+`tools/conformance/raw_full.py` describes `raw-dng-full`: twenty-one files of raw.pixls.us (CC0) and the fourteen sample
+files of the DNG SDK, whose licence does not let them be redistributed. `source.json` pins every file by URL and SHA-256;
+`cases.json` holds the hash of the stored samples, or none where they are lossy, probes of the samples and of the linear
+picture on a grid of eight columns and six rows, and LibRaw's colour facts. The files come with
+`generate.py raw-dng-full --materialize tests/assets/verification/conformance/raw-dng-full`, which the nightly corpus job
+runs for every `generated` asset; `RawDngFullCorpusTests` skips until they are there.

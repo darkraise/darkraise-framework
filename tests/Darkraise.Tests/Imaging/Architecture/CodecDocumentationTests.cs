@@ -14,6 +14,7 @@ using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Qoi;
 using Darkraise.Imaging.Codecs.Tga;
 using Darkraise.Imaging.Codecs.WebP;
+using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
@@ -22,6 +23,7 @@ using Darkraise.Imaging.Tests.Codecs.Pnm;
 using Darkraise.Imaging.Tests.Codecs.Qoi;
 using Darkraise.Imaging.Tests.Codecs.Tga;
 using Darkraise.IO;
+using Darkraise.Tests.Imaging.Codecs.Raw.Dng;
 using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
@@ -65,6 +67,7 @@ public sealed class CodecDocumentationTests
     [InlineData("## TGA", "tga")]
     [InlineData("## PNM", "pnm")]
     [InlineData("## QOI", "qoi")]
+    [InlineData("## Camera raw", "raw")]
     public void ReadmeSample_IsTheRunnableMethod(string heading, string marker)
     {
         string[] readme = File.ReadAllLines(Path.Combine(RepositoryRoot(), "src", "Darkraise", "Imaging", "README.md"));
@@ -104,6 +107,28 @@ public sealed class CodecDocumentationTests
                 buffer.GetRow(0, y)[..(buffer.Width * 4)].SequenceEqual(decoded.GetRow(0, y)[..(decoded.Width * 4)]),
                 $"row {y} differs"
             );
+    }
+
+    [Fact]
+    public void ReadmeRawSample()
+    {
+        byte[] dng = DngTestFile.BuildWithPreview((_, _) => { });
+        // README:raw
+        var decoder = new RawDecoder();
+        using IByteSource source = ByteSource.FromMemory(dng);
+        using var pixels = new BufferSink();
+        RawCameraColor color = decoder.DecodeCameraSpace(source, DecodeLimits.Default, pixels);
+        using PixelBuffer linear = pixels.TakeBuffer();
+
+        using var stored = new BufferSink();
+        bool hasPreview = decoder.DecodePreview(source, DecodeLimits.Default, new SizeI(512, 512), stored);
+        // README:end
+
+        Assert.Equal((DngTestFile.Width, DngTestFile.Height, PixelFormat.Bgra16), (linear.Width, linear.Height, linear.Format));
+        Assert.All(color.PreMul[..3], gain => Assert.True(gain > 0));
+        Assert.True(hasPreview);
+        using PixelBuffer preview = stored.TakeBuffer();
+        Assert.Equal(PixelFormat.Rgb8, preview.Format);
     }
 
     [Fact]

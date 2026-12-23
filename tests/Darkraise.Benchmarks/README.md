@@ -317,6 +317,19 @@ is one 6000x4000 JPEG, quality 90 and 4:2:0, an 8x8 mosaic of 750x500 centre cro
 photographs (portrait ones turned first) with `conformance.icc`'s Display P3 profile embedded; its `source.json`
 names the file's `derivedFrom`, layout and profile.
 
+## Raw row
+
+`raw.dng-ahd` times `RawDecoder.DecodeCameraSpace`, from a camera's file to linear rows, against LibRaw 0.22.1's
+unpacking and AHD interpolation, bar 2.0, not gated. `libraw_bench.py` runs `raw_reference time`, which
+`tools/conformance/raw_build.py` builds at the pins of `conformance/raw-dng/source.json`; LibRaw's time leaves out opening
+the file. The row compares `self`: LibRaw gives the whole picture and leaves the camera's balance in it. The equality of the
+two at every sample is `conformance.raw-dng`'s part.
+
+The corpus `benchmark.raw` is two camera files of raw.pixls.us (CC0): a Ricoh GR's, 4960x3280 at 12 bits in one lossless
+JPEG strip, and a KanDao QooCam's, 4320x2160 at 16 bits in tiles of 256x240. They are fetched by the pins of its
+`source.json`, never committed: `python3 tools/benchmarks/raw_corpus.py`, which the bench job runs when the plan names the
+corpus.
+
 ## Data rows
 
 The 40 `data.<provider>.<operation>` rows (providers `postgres`, `mysql`, `sqlserver`, `sqlite`; ten operations each,

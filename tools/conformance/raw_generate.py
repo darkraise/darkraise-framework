@@ -2,7 +2,7 @@
 predictor, layout, level tag and opcode of the DNG specification 1.7.1.0, and mosaics for the demosaic methods, each
 with the reference stages of LibRaw (raw_reference) and Adobe's dng_validate (raw_build.py builds both).
 
-    python3 tools/conformance/raw_generate.py [--check] [--only TEXT] [--out DIR]
+    python3 tools/conformance/raw_generate.py [--check] [--only TEXT] [--out DIR] | --inputs
 
 A case's stages (cases.json `stages`; each names its file in references/, the tool that wrote it and the tolerance):
   samples   the stored samples before any mapping, the whole raw image; integers deeper than 16 bits without their low bits
@@ -348,6 +348,7 @@ GREY = {tag: None for tag in (50721, 50722, 50728, 50778, 50779)}
 LOSSY = [("rgb-444", "synthetic-huff-base-444-q90.jpg", (32, 32), 3, 1),
          ("rgb-420", "photo-huff-base-420-q90.jpg", (48, 40), 3, 8),
          ("gray", "grayphoto-huff-base-gray-q90.jpg", (48, 40), 1, 0)]
+TWELVE_BITS = "jpeg-gray-12.tif"
 
 
 def cases():
@@ -426,7 +427,7 @@ def cases():
     # Blackmagic cameras store 12-bit DCT frames under compression 7, two rows of the tile side by side in one row of the
     # frame, with 16-bit quantisation tables; LibRaw reads nothing else. The TIFF corpus's stream of 5 x 2 blocks becomes one
     # of 10 x 1, four times.
-    twelve = tiff_strip("jpeg-gray-12.tif")
+    twelve = tiff_strip(TWELVE_BITS)
     table = twelve.index(b"\xff\xdb\0\x43\0")
     twelve = (twelve[:table] + b"\xff\xdb\0\x83\x10" + b"".join(bytes([0, v]) for v in twelve[table + 5:table + 69])
               + twelve[table + 69:]).replace(struct.pack(">BHH", 12, 16, 40), struct.pack(">BHH", 12, 8, 80), 1)
@@ -526,6 +527,9 @@ def cases():
         "warp-fisheye": (2, struct.pack(">I", 1) + struct.pack(">6d", 1, -0.02, 0.01, 0, 0.5, 0.5), 1),
         "vignette": (3, struct.pack(">7d", 0.3, 0.1, 0.05, 0, 0, 0.5, 0.5), 2),
         "gain-map-rgb": (9, gain_map(area(0, 0, H, W, 0, 3), 2, 2, [1, 1.1, 1, 1.2, 1, 1, 1.1, 1, 1, 0.9, 1, 1.3], 3), 2),
+        # More planes in the map than in its area, which starts at the second channel.
+        "gain-map-planes": (
+            9, gain_map(area(0, 0, H, W, 1, 2), 2, 2, [1.3, 1.1, 0.7, 1.4, 0.9, 0.8, 1.2, 1, 0.6, 1.3, 1.2, 0.9], 3), 2),
     }
     bare = dng(W, H, [rgb], LINEAR, 16, 3)
     for name, (code, data, tolerance) in third.items():
@@ -574,6 +578,9 @@ def cases():
 
 # --- references -------------------------------------------------------------------------------------------------------
 
+BLOCK = 1 << 20
+
+
 class References:
     def __init__(self, tools, work):
         self.tools, self.work = tools, work
@@ -615,6 +622,7 @@ def read_tiff(path, shift=0, linear=False):
     if tags.get(259, (1,))[0] != 1 or tags.get(284, (1,))[0] != 1 or 273 not in tags:
         raise RawError(f"{path}: not the plain strips dng_validate writes")
     pixels = b"".join(data[o:o + n] for o, n in zip(tags[273], tags[279]))
+    del data
     code = {(8, False): "B", (16, False): "H", (32, False): "I", (16, True): "e", (32, True): "f"}[bits, real]
     if bits == 32 and not real and not shift:
         raise RawError(f"{path}: 32-bit integers, and no shift for them")
@@ -622,12 +630,17 @@ def read_tiff(path, shift=0, linear=False):
     header = f"{kind} {width} {height} {channels}\n".encode()
     if e == "<" and code == {"U16": "H", "F32": "f"}[kind]:
         return header + pixels[:width * height * channels * bits // 8]
-    values = struct.unpack(f"{e}{width * height * channels}{code}", pixels[:width * height * channels * bits // 8])
-    if shift:
-        values = [value >> shift for value in values]
-    elif real and linear:
-        values = [int(min(max(value, 0.0), 1.0) * 65535 + 0.5) for value in values]
-    return header + struct.pack(f"<{len(values)}{'f' if kind == 'F32' else 'H'}", *values)
+    out = bytearray(header)
+    samples = width * height * channels
+    # In blocks: as Python's numbers, a whole picture of a camera would take several gigabytes.
+    for at in range(0, samples, BLOCK):
+        values = struct.unpack_from(f"{e}{min(BLOCK, samples - at)}{code}", pixels, at * bits // 8)
+        if shift:
+            values = [value >> shift for value in values]
+        elif real and linear:
+            values = [int(min(max(value, 0.0), 1.0) * 65535 + 0.5) for value in values]
+        out += struct.pack(f"<{len(values)}{'f' if kind == 'F32' else 'H'}", *values)
+    return bytes(out)
 
 
 def generate(out, only):
@@ -695,7 +708,12 @@ def main():
     parser.add_argument("--check", action="store_true", help="regenerate into a temporary folder and compare")
     parser.add_argument("--only", help="only the cases whose id holds this text (needs --out)")
     parser.add_argument("--out", default=TARGET)
+    parser.add_argument("--inputs", action="store_true", help="print the files of other corpora the cases hold streams of")
     args = parser.parse_args()
+    if args.inputs:
+        corpora = "tests/assets/verification/conformance"
+        print("\n".join([f"{corpora}/jpeg/cases/{file}" for _, file, *_ in LOSSY] + [f"{corpora}/tiff/cases/{TWELVE_BITS}"]))
+        return 0
     if args.only and args.out == TARGET:
         parser.error("--only writes a part of the set: give --out")
     try:
@@ -707,6 +725,8 @@ def main():
                         raise RawError("cases.json differs from a fresh run")
             return 0
         listing = generate(args.out, args.only)
+        if os.path.abspath(args.out) != TARGET:
+            shutil.copyfile(raw_build.SOURCE, os.path.join(args.out, "source.json"))
         total = sum(os.path.getsize(os.path.join(root, f)) for root, _, files in os.walk(args.out) for f in files)
         print(f"{len(listing)} cases, {total / 1e6:.1f} MB")
         return 0

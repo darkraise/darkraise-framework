@@ -142,6 +142,7 @@ public class DngStructureTests
         ["opcode3-warp-fisheye"] = s_rgb,
         ["opcode3-vignette"] = s_rgb,
         ["opcode3-gain-map-rgb"] = s_rgb,
+        ["opcode3-gain-map-planes"] = s_rgb,
         ["demosaic-rggb"] = s_plain,
         ["demosaic-grbg"] = s_plain with { Pattern = "1021" },
         ["demosaic-gbrg"] = s_plain with { Pattern = "1201" },
