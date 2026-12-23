@@ -1206,6 +1206,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `AutomationDialog.ShowInput`: the dialog works by keyboard and follows the display scale. It opens with its text
+  focused and selected, Tab and Shift+Tab go through the text box, OK and Cancel, Enter accepts, or cancels on Cancel, and
+  Escape cancels. Its sizes and Windows' message font are those of the monitor's scale, whatever the DPI awareness of
+  the process, also after a move to a monitor with another one, and it opens centred in the work area.
 - `OcrFinder.Find`, `FindAll` and `Wait` return the place of the text they found; they returned the rectangle of
   everything that was read, so `OcrResult.MouseClick` clicked its middle. `skip` finds the later places, counted in
   reading order, and `FindAll` returns one result for each. A result's `Text` and `Words` hold only the words found; for

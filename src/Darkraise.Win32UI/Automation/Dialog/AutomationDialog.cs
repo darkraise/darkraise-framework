@@ -112,6 +112,8 @@ public static class AutomationDialog
     /// Shows a simple input prompt and returns the text entered by the user, or <see langword="null"/> if the user
     /// cancels or closes the dialog. The dialog closes when <paramref name="cancellationToken"/> is cancelled. Blocks
     /// the calling thread until the dialog is gone.
+    /// The text box has the focus with its text selected; Enter accepts, or cancels on the Cancel button, and Escape
+    /// cancels. The dialog follows the display scale of the monitor it is on, whatever the DPI awareness of the process.
     /// </summary>
     /// <param name="prompt">The prompt text.</param>
     /// <param name="title">Caption of the dialog window; null for "Input".</param>
