@@ -73,58 +73,85 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles)
             return null;
         int[] offsets = best.Offsets!;
         int unit = UnitAt(best, x);
-        return unit < offsets.Length
-            ? new TextPoint(best.Node!, CharacterStart(best.Node!.Text, offsets[unit]))
-            : new TextPoint(best.Node!, offsets[^1] + 1);
+        if (unit < offsets.Length)
+            return new TextPoint(best.Node!, offsets[unit]);
+        // The run's last unit may show several of the text's: a letter that lost its accent in capitals.
+        string text = best.Node!.Text;
+        int last = offsets[^1];
+        return new TextPoint(best.Node!, last < text.Length ? last + Characters.LengthAt(text, last) : text.Length);
     }
 
-    // The unit of a run whose near edge is the nearest one to a point, or the run's length for its end.
+    // Where in a run the character starts whose near edge is the nearest one to a point, or the run's length for its end.
     internal static int UnitAt(TextRunItem run, float x)
     {
         float left = run.X;
-        for (int i = 0; i < run.Advances.Count; i++)
+        foreach ((int start, float? width) in Widths(run))
         {
-            float advance = run.Advances[i];
-            if (x < left + advance / 2)
-                return i;
-            left += advance;
+            if (width is not { } share)
+                continue;
+            if (x < left + share / 2)
+                return start;
+            left += share;
         }
-        return run.Advances.Count;
+        return run.Text.Length;
     }
 
-    // A surrogate pair's whole advance is on its second half, so a point in it names the pair's middle.
+    // Where in a run a character begins, or for the run's length where the last one ends.
+    private static float EdgeOf(TextRunItem run, int unit)
+    {
+        float left = run.X;
+        foreach ((int start, float? width) in Widths(run))
+        {
+            if (start >= unit)
+                break;
+            left += width ?? 0;
+        }
+        return left;
+    }
+
+    // Where each character of a run starts in its text and its part of the run's width, null for one without a glyph. Letters
+    // drawn in one glyph, whose whole width is the last one's, share it evenly.
+    private static IEnumerable<(int Start, float? Width)> Widths(TextRunItem run)
+    {
+        string text = run.Text;
+        for (int start = 0; start < text.Length; )
+        {
+            int end = start;
+            int letters = 0;
+            float width = 0;
+            do
+            {
+                if (Characters.IsDrawn(text[end]))
+                    letters++;
+                for (int next = end + Characters.LengthAt(text, end); end < next; end++)
+                    width += run.Advances[end];
+            } while (width == 0 && letters > 0 && end < text.Length);
+
+            float share = width / Math.Max(1, letters);
+            for (; start < end; start += Characters.LengthAt(text, start))
+                yield return (start, letters > 0 && !Characters.IsDrawn(text[start]) ? null : share);
+        }
+    }
+
+    // Out of the middle of a surrogate pair.
     internal static int CharacterStart(string text, int offset) =>
         offset > 0 && offset < text.Length && char.IsLowSurrogate(text[offset]) && char.IsHighSurrogate(text[offset - 1])
             ? offset - 1
             : offset;
 
-    // The word around a position: letters and digits, a run of white space, or one other character.
+    // The word around a position, a run of white space, or one other character.
     internal static (TextPoint Start, TextPoint End) Word(TextPoint point)
     {
         string text = point.Node.Text;
         if (text.Length == 0)
             return (point, point);
-        int at = Math.Clamp(point.Offset, 0, text.Length - 1);
-        if (point.Offset == text.Length || (at > 0 && Class(text[at]) != 0 && Class(text[at - 1]) == 0))
-            at = Math.Max(0, point.Offset - 1);
-        int kind = Class(text[at]);
-        int start = at;
-        int end = at + 1;
-        if (kind != 2)
-        {
-            while (start > 0 && Class(text[start - 1]) == kind)
-                start--;
-            while (end < text.Length && Class(text[end]) == kind)
-                end++;
-        }
+        int at = Math.Clamp(point.Offset, 0, text.Length);
+        (int start, int end, bool isWord) = WordScan.Around(text, Math.Min(at, text.Length - 1));
+        // Right behind a word, the word.
+        if (!isWord && start == at && at > 0 && WordScan.Around(text, at - 1) is (var from, var to, true))
+            (start, end) = (from, to);
         return (point with { Offset = start }, point with { Offset = end });
     }
-
-    // 0: a word character, 1: white space, 2: anything else.
-    private static int Class(char c) =>
-        char.IsLetterOrDigit(c) || c is '_' || char.IsSurrogate(c) ? 0
-        : char.IsWhiteSpace(c) ? 1
-        : 2;
 
     // The text of the nearest block around a position.
     internal (TextPoint Start, TextPoint End)? Block(TextPoint point)
@@ -337,51 +364,36 @@ internal sealed class TextSelection(HtmlDocument document, StyleEngine styles)
             if (background.IsTransparent)
                 background = defaultColour;
             DisplayColor colour = DisplayColor.Of(selection.Color);
-            float x0 = run.X + Sum(run, 0, a);
-            float width = Sum(run, a, b);
+            float from = EdgeOf(run, a);
+            float to = EdgeOf(run, b);
             var fill = new FillItem(
                 element,
-                new DisplayRect(x0, run.LineTop, width, run.LineBottom - run.LineTop),
+                new DisplayRect(from, run.LineTop, to - from, run.LineBottom - run.LineTop),
                 default,
                 background
             );
             if (colour == run.Color)
                 return [fill, run];
+            // An edge of the highlight can cut a glyph, and letters take their shapes from those beside them: the whole run is
+            // drawn on both sides of an edge and cut off there.
+            const float far = 100_000;
             var parts = new List<DisplayItem> { fill };
             if (a > 0)
-                parts.Add(Slice(run, 0, a, run.Color));
-            parts.Add(Slice(run, a, b, colour));
+                AddPart(run, from - far, from);
+            AddPart(run.WithColor(colour), a > 0 ? from : from - far, b < offsets.Length ? to : to + far);
             if (b < offsets.Length)
-                parts.Add(Slice(run, b, offsets.Length, run.Color));
+                AddPart(run, to, to + far);
             return parts;
+
+            void AddPart(TextRunItem shown, float left, float right)
+            {
+                var clip = new DisplayRect(left, run.LineTop - far, right - left, 2 * far);
+                parts.Add(new PushClipItem(element, clip, default));
+                parts.Add(shown);
+                parts.Add(PopItem.Instance);
+            }
         });
     }
-
-    private static float Sum(TextRunItem run, int from, int to)
-    {
-        float sum = 0;
-        for (int i = from; i < to; i++)
-            sum += run.Advances[i];
-        return sum;
-    }
-
-    private static TextRunItem Slice(TextRunItem run, int from, int to, DisplayColor colour) =>
-        new(
-            run.Element,
-            run.Text[from..to],
-            run.Font,
-            run.X + Sum(run, 0, from),
-            run.Baseline,
-            [.. run.Advances.Skip(from).Take(to - from)],
-            colour
-        )
-        {
-            Shadows = run.Shadows,
-            Node = run.Node,
-            Offsets = run.Offsets![from..to],
-            LineTop = run.LineTop,
-            LineBottom = run.LineBottom,
-        };
 
     // Text collapsed as it renders: runs of white space are one space, none at the start of a line or after another.
     private sealed class Collector(StringBuilder text)

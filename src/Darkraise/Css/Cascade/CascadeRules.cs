@@ -307,6 +307,9 @@ internal sealed class CascadeRuleSet
                 case AttributeSelector attribute:
                     AttributeNames.Add(attribute.Name);
                     break;
+                case PseudoClassSelector { Kind: PseudoClass.Indeterminate }:
+                    AttributeNames.Add(FormStates.ProgressValue);
+                    break;
                 case LogicalSelector logical:
                     UsesHas |= logical.Kind == LogicalKind.Has;
                     foreach (ComplexSelector inner in logical.Selectors)
@@ -671,11 +674,40 @@ internal static class DeclarationReader
                     report?.Invoke(CssIssueKind.IgnoredProperty, declaration.Name, declaration.Position);
                     continue;
             }
+            if (report is not null)
+                ReportUndrawn(parsed.Values, declaration.Position, report);
             if (budget?.Take(CssMemory.Of(parsed)) == false)
                 break;
             items.Add(new CascadeDeclaration(declaration.Name, parsed, declaration.Value, declaration.Important, location));
         }
         return new DeclarationBlock(items);
+    }
+
+    // Small capitals and widths, which stay in the computed style though no text is drawn with them.
+    private static void ReportUndrawn(
+        IReadOnlyList<CssPropertyValue> values,
+        CssSourcePosition position,
+        Action<CssIssueKind, string, CssSourcePosition> report
+    )
+    {
+        for (int i = 0; i < values.Count; i++)
+        {
+            (CssProperty property, CssValue value) = values[i];
+            if (
+                property.Name is "font-variant-caps" or "font-stretch"
+                && value
+                    is not (
+                        CssKeyword { Name: "normal" }
+                        or CssKeyword { IsCssWide: true }
+                        or CssNumericLiteral { Value: 100, Unit: CssUnit.Percent }
+                    )
+            )
+                report(
+                    CssIssueKind.UnsupportedValue,
+                    $"{property.Name}: {CssValueWriter.Write(property, value, null)}",
+                    position
+                );
+        }
     }
 
     // The property a vendor-prefixed name is a form of, when the subset has it.

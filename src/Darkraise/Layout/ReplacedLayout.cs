@@ -49,6 +49,10 @@ internal readonly record struct ImageSize(float Width, float Height);
 /// </summary>
 internal static class ReplacedLayout
 {
+    // The size of a replaced box that has none of its own (CSS 2.1 §10.3.2).
+    internal const float DefaultWidth = 300;
+    private const float DefaultHeight = 150;
+
     // Chrome's overlay-free scrollbar, which a text area that can show one reserves in its width.
     private const float ScrollbarWidth = 15;
 
@@ -150,7 +154,7 @@ internal static class ReplacedLayout
                     svgWidth > 0 && svgHeight > 0 ? svgWidth / svgHeight : ViewBoxRatio(element.GetAttributeValue("viewBox"))
                 );
             case ReplacedKind.Embedded:
-                return (300, 150, 2);
+                return (DefaultWidth, DefaultHeight, 2);
             case ReplacedKind.Audio:
                 return (300, 54, null);
             case ReplacedKind.CheckBox or ReplacedKind.Radio:
@@ -168,41 +172,59 @@ internal static class ReplacedLayout
         switch (box.Replaced)
         {
             case ReplacedKind.TextField:
-                if (TypedFields.Natural(element, font, context) is var (typedWidth, typedHeight))
+                float line = FieldLine(box, font);
+                if (TypedFields.Natural(element, font, line, TextSpacing.Of(style), context) is var (typedWidth, typedHeight))
                     return (typedWidth, typedHeight, null);
-                return (WholePixels(SizeAttribute(element, "size", 20) * charWidth), font.LineHeight, null);
+                return (font.WholeWidth(SizeAttribute(element, "size", 20) * charWidth), line, null);
             case ReplacedKind.TextArea:
-                float columns = WholePixels(SizeAttribute(element, "cols", 20) * charWidth);
+                float columns = font.WholeWidth(SizeAttribute(element, "cols", 20) * charWidth);
                 float scrollbar = box.Style.Keyword(BoxStyles.OverflowY) is "hidden" or "clip" ? 0 : ScrollbarWidth;
                 return (columns + scrollbar, SizeAttribute(element, "rows", 2) * font.LineHeight, null);
             case ReplacedKind.Select:
-                float widest = WholePixels(WidestOption(element, font, context, isList: false) ?? 0);
+                float widest = font.WholeWidth(WidestOption(element, style, font, context, isList: false) ?? 0);
                 return DrawsArrow(box)
-                    ? (widest + SelectArrow, SelectLine(box, font) + 2, null)
-                    : (widest, SelectLine(box, font), null);
+                    ? (widest + SelectArrow, FieldLine(box, font) + 2, null)
+                    : (widest, FieldLine(box, font), null);
             default:
                 int rows = Rows(element);
-                return WidestOption(element, font, context, isList: true) is { } label
-                    ? (BoxStyles.Snap(label) + OptionPadding, rows * OptionHeight(font), null)
+                return WidestOption(element, style, font, context, isList: true) is { } label
+                    ? (
+                        style.Snap(Math.Max(0, label + InlineLayout.Indent(style, null))) + OptionPadding,
+                        rows * OptionHeight(font),
+                        null
+                    )
                     : (0, rows * (font.Ascent + font.Descent + 1), null);
         }
     }
 
-    internal static float WholePixels(float width) => MathF.Ceiling(width - 1f / 128);
-
     // A list box's row in Chrome: an option's line, at least 1.2em, and a pixel, whatever the select's line height.
-    internal static float OptionHeight(FontInfo font) => BoxStyles.Snap(Math.Max(font.NormalLineHeight, 1.2f * font.Size) + 1);
+    internal static float OptionHeight(FontInfo font) =>
+        BoxStyles.Snap(Math.Max(font.NormalLineHeight, 1.2f * font.Size) + 1, font.DevicePixelRatio);
 
     // Whether a drop-down select shows its arrow and keeps room for it, rather than leaving both to the page.
     internal static bool DrawsArrow(LayoutBox box) =>
         box.Replaced == ReplacedKind.Select && box.Style.Keyword(BoxStyles.Appearance) != "none";
 
-    // A drop-down select's line: a normal one leaves out the font's line gap.
-    private static float SelectLine(LayoutBox box, FontInfo font) =>
-        box.Style.Get(BoxStyles.LineHeight) is CssKeyword ? font.Ascent + font.Descent : font.LineHeight;
+    // The line of a one-line field. A normal one leaves out the font's line gap in a drop-down select. In a text field Chrome
+    // takes a normal one too where the line height is no larger than the font, or the field's own height is larger: both
+    // compared with the line's whole device pixels.
+    private static float FieldLine(LayoutBox box, FontInfo font)
+    {
+        ComputedStyle style = box.Style;
+        if (box.Replaced == ReplacedKind.Select)
+            return style.Get(BoxStyles.LineHeight) is CssKeyword ? font.Ascent + font.Descent : font.LineHeight;
+        if (!TypedFields.IsText(box.Element!))
+            return font.LineHeight;
+        float line = MathF.Floor(font.LineHeight * font.DevicePixelRatio + 1f / 256) / font.DevicePixelRatio;
+        bool isNormal =
+            font.Size >= line
+            || style.HasPercent(BoxStyles.Height)
+            || style.Get(BoxStyles.Height) is CssNumeric height && height.Resolve(style.Lengths, 0) > line;
+        return isNormal ? font.NormalLineHeight : font.LineHeight;
+    }
 
     // Images, media and embedded content, which the specification calls replaced elements: not form fields or markers.
-    private static bool IsMedia(ReplacedKind kind) =>
+    internal static bool IsMedia(ReplacedKind kind) =>
         kind is ReplacedKind.Image or ReplacedKind.Svg or ReplacedKind.Embedded or ReplacedKind.Audio;
 
     // The boxes and fields a grid area stretches under normal alignment; media keep their size unless a page asks.
@@ -243,14 +265,17 @@ internal static class ReplacedLayout
             case ReplacedKind.TextField when TypedFields.IsFile(box.Element!):
                 return box.ContentTop + TypedFields.FileButtonEdge + context.FontOf(box.Style).Ascent;
             case ReplacedKind.TextField or ReplacedKind.Select:
-                FontInfo font = context.FontOf(box.Style);
-                float line = box.Replaced == ReplacedKind.Select ? SelectLine(box, font) : font.LineHeight;
-                float above = font.Ascent + BoxStyles.Snap((line - font.Ascent - font.Descent) / 2);
-                // The inner editor is centred in a taller box.
-                return box.ContentTop + BoxStyles.Snap((box.ContentHeight - line) / 2) + above;
+                return box.ContentTop + TextBaseline(box, context.FontOf(box.Style));
             default:
                 return null;
         }
+    }
+
+    // From the top of a one-line field's content box to the baseline of its text, whose line is centred in a taller box.
+    internal static float TextBaseline(LayoutBox box, FontInfo font)
+    {
+        float line = FieldLine(box, font);
+        return BoxStyles.Snap((box.ContentHeight - line) / 2, font.DevicePixelRatio) + font.HalfLeading(line) + font.Ascent;
     }
 
     // The first or last baseline a field has as a block or an item: its text's, which a text area and a list box have at
@@ -276,81 +301,37 @@ internal static class ReplacedLayout
         return false;
     }
 
-    // The used content width and height (CSS 2.1 §10.3.2 and §10.6.2, with §10.4's table when a ratio ties them).
-    // Width and height are the specified content sizes, null for auto; min and max sizes are content sizes too.
+    // The used content width and height (CSS 2.1 §10.3.2, §10.4 and §10.6.2): each is held to its own limits, and one the sheet
+    // does not give follows the other through the ratio. Width and height are the specified content sizes, null for auto; the
+    // limits are content sizes too, and the edges the borders and padding on each axis.
     internal static (float Width, float Height) Size(
         LayoutBox box,
         LayoutContext context,
         float? width,
         float? height,
         float available,
-        (float Min, float Max) widthLimits,
-        (float Min, float Max) heightLimits
+        (float Min, float Max) widths,
+        (float Min, float Max) heights,
+        (float Width, float Height) edges
     )
     {
+        ComputedStyle style = box.Style;
         (float? naturalWidth, float? naturalHeight, double? naturalRatio) = Natural(box, context);
-        double? ratio = Ratio(box.Style, naturalRatio);
-        (float minW, float maxW) = (widthLimits.Min, Math.Max(widthLimits.Min, widthLimits.Max));
-        (float minH, float maxH) = (heightLimits.Min, Math.Max(heightLimits.Min, heightLimits.Max));
-        if (width is { } w0 && height is { } h0)
-            return (Clamp(w0, minW, maxW), Clamp(h0, minH, maxH));
-
-        float w;
-        float h;
-        if (width is { } givenWidth)
-        {
-            w = givenWidth;
-            h = ratio is { } r ? (float)(w / r) : naturalHeight ?? 150;
-        }
-        else if (height is { } givenHeight)
-        {
-            h = givenHeight;
-            w = ratio is { } r ? (float)(h * r) : naturalWidth ?? 300;
-        }
-        else if (naturalWidth is { } nw && naturalHeight is { } nh && (ratio is null || naturalRatio == ratio))
-            (w, h) = (nw, nh);
-        else if (naturalWidth is { } nw2 && ratio is { } r2)
-            (w, h) = (nw2, (float)(nw2 / r2));
-        else if (naturalHeight is { } nh2 && ratio is { } r3)
-            (w, h) = ((float)(nh2 * r3), nh2);
-        else if (ratio is { } r4)
-            (w, h) = (Math.Max(0, available), (float)(Math.Max(0, available) / r4));
-        else
-            (w, h) = (naturalWidth ?? 300, naturalHeight ?? 150);
-
-        if (ratio is null || w <= 0 || h <= 0)
-            return (BoxStyles.Snap(Clamp(w, minW, maxW)), BoxStyles.Snap(Clamp(h, minH, maxH)));
-        (w, h) = ConstrainWithRatio(w, h, minW, maxW, minH, maxH);
-        return (BoxStyles.Snap(w), BoxStyles.Snap(h));
+        if (Ratio(style, naturalRatio) is not { } ratio)
+            return (
+                Clamp(width ?? naturalWidth ?? DefaultWidth, widths),
+                Clamp(height ?? naturalHeight ?? DefaultHeight, heights)
+            );
+        float Follow(float h) => style.Transfer(h, ratio, edges.Width, edges.Height);
+        float w = Clamp(
+            width ?? naturalWidth ?? (naturalHeight is { } natural ? Follow(natural) : Math.Max(0, available)),
+            widths
+        );
+        float h = Clamp(height ?? style.Transfer(w, 1 / ratio, edges.Height, edges.Width), heights);
+        return (width is null ? Clamp(Follow(h), widths) : w, h);
     }
 
-    // CSS 2.1 §10.4's table for a box whose width and height keep a ratio.
-    private static (float, float) ConstrainWithRatio(float w, float h, float minW, float maxW, float minH, float maxH)
-    {
-        bool wideMax = w > maxW;
-        bool wideMin = w < minW;
-        bool tallMax = h > maxH;
-        bool tallMin = h < minH;
-        if (wideMax && tallMax)
-            return maxW / w <= maxH / h ? (maxW, Math.Max(minH, maxW * h / w)) : (Math.Max(minW, maxH * w / h), maxH);
-        if (wideMin && tallMin)
-            return minW / w <= minH / h ? (Math.Min(maxW, minH * w / h), minH) : (minW, Math.Min(maxH, minW * h / w));
-        if (wideMin && tallMax)
-            return (minW, maxH);
-        if (wideMax && tallMin)
-            return (maxW, minH);
-        if (wideMax)
-            return (maxW, Math.Max(maxW * h / w, minH));
-        if (wideMin)
-            return (minW, Math.Min(minW * h / w, maxH));
-        if (tallMax)
-            return (Math.Max(maxH * w / h, minW), maxH);
-        if (tallMin)
-            return (Math.Min(minH * w / h, maxW), minH);
-        return (w, h);
-    }
-
-    private static float Clamp(float value, float min, float max) => Math.Max(min, Math.Min(value, max));
+    private static float Clamp(float value, (float Min, float Max) limits) => Math.Max(limits.Min, Math.Min(value, limits.Max));
 
     // aspect-ratio: auto keeps the natural ratio, a ratio alone replaces it, auto with a ratio is the fallback (CSS
     // Sizing 4 §4.1).
@@ -408,8 +389,9 @@ internal static class ReplacedLayout
 
     // The widest row of a select's list, in the select's font: null without one. A drop-down measures its options, those
     // of a group behind four spaces; a list box measures a group's label too.
-    private static float? WidestOption(HtmlElement select, FontInfo font, LayoutContext context, bool isList)
+    private static float? WidestOption(HtmlElement select, ComputedStyle style, FontInfo font, LayoutContext context, bool isList)
     {
+        TextSpacing spacing = TextSpacing.Of(style);
         float? widest = null;
         void Add(HtmlElement row, string text, float indent)
         {
@@ -417,7 +399,9 @@ internal static class ReplacedLayout
                 text = label;
             else
                 text = string.Join(' ', text.Split(WhiteSpace, StringSplitOptions.RemoveEmptyEntries));
-            widest = Math.Max(widest ?? 0, (text.Length > 0 ? context.AdvanceOf(font, text) : 0) + indent);
+            // A drop-down shows its options in its own language.
+            text = context.Transform(text, style, isList ? row : select, '\0', out _);
+            widest = Math.Max(widest ?? 0, (text.Length > 0 ? context.SpacedWidth(font, text, spacing) : 0) + indent);
         }
         for (HtmlElement? child = select.FirstElementChild; child is not null; child = child.NextElementSibling)
         {
@@ -429,7 +413,7 @@ internal static class ReplacedLayout
                 Add(child, "", 0);
             for (HtmlElement? option = child.FirstElementChild; option is not null; option = option.NextElementSibling)
                 if (option.LocalName == "option")
-                    Add(option, option.InnerText, isList ? GroupIndent : 4 * context.SpaceAdvance(font));
+                    Add(option, option.InnerText, isList ? GroupIndent : context.SpacedWidth(font, "    ", spacing));
         }
         return widest;
     }

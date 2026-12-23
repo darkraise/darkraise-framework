@@ -1,13 +1,15 @@
 using Darkraise.Layout.Text;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Win32UI.Controls.Web;
 
-// The font a page's run of text is drawn in: what IShapedTextContext.Shape takes.
-internal readonly record struct WebTextFont(string Family, float Size, int Weight, bool Italic)
+// The font a page's run of text is drawn in: what IShapedTextContext.Shape takes. Stretch is DirectWrite's, 1 (the
+// narrowest) to 9, or 0 for the normal one.
+internal readonly record struct WebTextFont(string Family, float Size, int Weight, bool Italic, int Stretch = 0)
 {
-    // Bits 16 and up carry the DirectWrite weight (100-999), bit 1 italic, as the drawing contexts read them.
-    internal int FontStyle => (Math.Clamp(Weight, 100, 999) << 16) | (Italic ? 2 : 0);
+    // As the drawing contexts read it (FontStyleBits).
+    internal int FontStyle => (Math.Clamp(Weight, 100, 999) << 16) | FontStyleBits.PageText | (Stretch << 8) | (Italic ? 2 : 0);
 }
 
 // A text measurer that also says which font draws each handle it gave out, so the painter draws text in the font
@@ -25,24 +27,26 @@ internal static class WebTextMeasurers
     // Chrome's default fonts on Windows for the CSS generic families; the standard font is Times New Roman.
     internal const string DefaultFamily = "Times New Roman";
 
-    // The family a CSS family name asks for on Windows: a generic family's default font, any other name unchanged.
-    internal static string WindowsFamily(string family) =>
+    // The family a CSS family name asks for on Windows: a generic family's default font, any other name unchanged. Null for
+    // the names that have a font on a Mac alone, or nowhere: Chrome goes on to the next family.
+    internal static string? WindowsFamily(string family) =>
         family switch
         {
-            "serif" or "ui-serif" => "Times New Roman",
+            "serif" => "Times New Roman",
             "sans-serif" => "Arial",
-            "monospace" or "ui-monospace" => "Consolas",
+            "monospace" => "Consolas",
             "cursive" => "Comic Sans MS",
             "fantasy" => "Impact",
-            "system-ui" or "ui-sans-serif" or "-apple-system" or "BlinkMacSystemFont" => "Segoe UI",
-            "ui-rounded" => "Segoe UI",
+            "system-ui" => "Segoe UI",
             "math" => "Cambria Math",
-            "emoji" => "Segoe UI Emoji",
+            "ui-serif" or "ui-sans-serif" or "ui-monospace" or "ui-rounded" or "emoji" => null,
+            "-apple-system" or "BlinkMacSystemFont" => null,
             _ => family,
         };
 
     // A measurer that draws: itself when it already says its fonts, else one that keeps each query it resolved and
-    // draws a handle in the query's first family. Pass the result to the page too, so every handle goes through it.
+    // draws a handle in the first family of the query that Windows can have. Pass the result to the page too, so every
+    // handle goes through it.
     internal static IWebTextMeasurer Wrap(ITextMeasurer measurer)
     {
         ArgumentNullException.ThrowIfNull(measurer);
@@ -61,7 +65,7 @@ internal static class WebTextMeasurers
 
         public FontHandle ResolveFont(FontQuery query)
         {
-            string family = query.Families.Count > 0 ? WindowsFamily(query.Families[0]) : DefaultFamily;
+            string family = query.Families.Select(WindowsFamily).FirstOrDefault(name => name is not null) ?? DefaultFamily;
             var font = new WebTextFont(family, query.Size, (int)query.Weight, query.Slant != FontSlant.Normal);
             (FontHandle, WebTextFont) key = (inner.ResolveFont(query), font);
             lock (_lock)

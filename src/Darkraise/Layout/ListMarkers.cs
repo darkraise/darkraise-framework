@@ -57,7 +57,7 @@ internal sealed class ListCounter(int start, int step)
 /// <summary>List markers (CSS Lists 3 §3, as Chrome 150 lays them out): their text or symbol, and outside ones' places.</summary>
 internal static class ListMarkers
 {
-    // Chrome's gap between an outside symbol and the content, and its inside symbol's end margin in ems.
+    // Chrome's gap between an outside symbol and the content: device pixels, at any scale.
     private const int MarkerPadding = 7;
 
     // The marker a list item shows: a symbol's character, or text; null for none.
@@ -162,16 +162,26 @@ internal static class ListMarkers
 
     internal static bool IsDisclosure(LayoutBox marker) => marker.Text is DisclosureOpen or DisclosureClosed;
 
-    // Chrome's symbol box: a third of the ascent's two thirds, rounded down, and 2 px; a disclosure triangle's is 0.66 em.
+    // Chrome counts a bullet's box in whole device pixels: half of the ascent's two thirds, and one on each side. A
+    // disclosure triangle's is 0.66 em.
     internal static float SymbolWidth(LayoutBox marker, FontInfo font) =>
-        IsDisclosure(marker) ? BoxStyles.Snap(0.66 * marker.Style.FontSize) : ((int)font.Ascent * 2 / 3 + 1) / 2 + 2;
+        IsDisclosure(marker)
+            ? marker.Style.Snap(0.66 * marker.Style.FontSize)
+            : ((TwoThirds(font) + 1) / 2 + 2) / font.DevicePixelRatio;
 
-    // An inside symbol's margins: -1 px before it and one em of the item's font after it; 0.4 em after a disclosure
-    // triangle and none before it.
+    // From the top of the marker's text to the bullet.
+    internal static float SymbolTop(FontInfo font) => 3 * (DeviceAscent(font) - TwoThirds(font)) / 2 / font.DevicePixelRatio;
+
+    private static int DeviceAscent(FontInfo font) => (int)MathF.Round(font.Ascent * font.DevicePixelRatio);
+
+    private static int TwoThirds(FontInfo font) => DeviceAscent(font) * 2 / 3;
+
+    // An inside symbol's margins: a device pixel less before it and one em of the item's font after it; 0.4 em after a
+    // disclosure triangle and none before it.
     internal static BoxEdges InsideSymbolMargins(LayoutBox marker) =>
         IsDisclosure(marker)
-            ? new(0, BoxStyles.Snap(0.4 * marker.Style.FontSize), 0, 0)
-            : new(0, BoxStyles.Snap(marker.Style.FontSize), 0, -1);
+            ? new(0, marker.Style.Snap(0.4 * marker.Style.FontSize), 0, 0)
+            : new(0, marker.Style.Snap(marker.Style.FontSize), 0, -1 / (float)marker.Style.Lengths.DevicePixelRatio);
 
     // Whether a list item has a line an outside marker can sit on.
     internal static bool HasLine(LayoutBox box)
@@ -191,18 +201,18 @@ internal static class ListMarkers
             return;
         BlockLayout.LayoutAtomic(marker, item.ContentWidth, null, context);
         float baseline = BlockLayout.FirstBaseline(item, context) ?? item.ContentTop + Above(context.FontOf(item.Style));
+        float padding = (MarkerPadding + 1) / (float)marker.Style.Lengths.DevicePixelRatio;
         if (IsDisclosure(marker))
-            marker.X = item.ContentLeft - (marker.Width + MarkerPadding + 1);
+            marker.X = item.ContentLeft - (marker.Width + padding);
         else if (marker.Replaced == ReplacedKind.MarkerSymbol)
         {
-            int offset = (int)context.FontOf(marker.Style).Ascent * 2 / 3;
-            marker.X = item.ContentLeft - (offset + MarkerPadding + 1);
+            FontInfo font = context.FontOf(marker.Style);
+            marker.X = item.ContentLeft - (TwoThirds(font) / font.DevicePixelRatio + padding);
         }
         else
             marker.X = item.ContentLeft - marker.Width;
         marker.Y = baseline - (marker.Baseline ?? marker.Height);
     }
 
-    internal static float Above(FontInfo font) =>
-        font.Ascent + BoxStyles.Snap((font.LineHeight - font.Ascent - font.Descent) / 2);
+    internal static float Above(FontInfo font) => font.Ascent + font.HalfLeading(font.LineHeight);
 }

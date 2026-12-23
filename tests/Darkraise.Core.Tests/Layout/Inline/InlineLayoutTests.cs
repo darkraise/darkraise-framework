@@ -1,5 +1,9 @@
+using System.Globalization;
 using Darkraise.Layout;
+using Darkraise.Layout.Painting;
+using Darkraise.Layout.Text;
 using Darkraise.Text.Html.Core;
+using SpecialCasing = Darkraise.Scripting.Runtime.SpecialCasing;
 
 namespace Darkraise.Tests.Layout.Inline;
 
@@ -174,5 +178,356 @@ public sealed class InlineLayoutTests
             $"<body style='margin:0'><div id=c>t<span style='padding:0 5px'>{blocks}</span>u</div>"
         );
         Assert.Equal(height, layout.BorderBox(document.GetElementById("c")!)!.Value.Height);
+    }
+
+    // Measures as a shaper does: 16 px for each character and for the ligature "tt", all of it on the last unit.
+    internal sealed class ShapingMeasurer : ITextMeasurer
+    {
+        private readonly FontFileTextMeasurer _inner = WebUnitLayout.Measurer();
+
+        public FontHandle ResolveFont(FontQuery query) => _inner.ResolveFont(query);
+
+        public FontLineMetrics GetMetrics(FontHandle font) => _inner.GetMetrics(font);
+
+        public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics)
+        {
+            metrics = _inner.GetMetrics(font);
+            float x = 0;
+            for (int i = 0; i < text.Length; )
+            {
+                int length = text[i..].StartsWith("tt", StringComparison.Ordinal)
+                    ? 2
+                    : StringInfo.GetNextTextElementLength(text[i..]);
+                caretOffsets.Slice(i, length).Fill(x);
+                x += 16;
+                i += length;
+            }
+            caretOffsets[text.Length] = x;
+        }
+    }
+
+    private static LayoutBox Shaped(string text, string style)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div id=d style='{style}'>{text}</div>",
+            measurer: new ShapingMeasurer()
+        );
+        return BoxOf(layout, document.GetElementById("d")!);
+    }
+
+    private static string LinesOf(LayoutBox box) =>
+        string.Join('|', box.Lines!.Select(line => string.Concat(line.Fragments.Select(f => box.Inline!.Text[f.Start..f.End]))));
+
+    // The lines are Chrome's, but for the ligature, which Chrome shapes again as two letters where a line ends in it.
+    [Theory]
+    [InlineData("abe\u0301cd", "overflow-wrap:anywhere;width:40px", "ab|e\u0301c|d")]
+    [InlineData("abe\u0301cd", "overflow-wrap:break-word;width:40px", "ab|e\u0301c|d")]
+    [InlineData("abe\u0301cd", "word-break:break-word;width:40px", "ab|e\u0301c|d")]
+    [InlineData("abe\u0301cd", "word-break:break-all;width:40px", "ab|e\u0301c|d")]
+    [InlineData("abe\u0301cd", "overflow-wrap:anywhere;width:10px", "a|b|e\u0301|c|d")]
+    [InlineData("ab<b>e</b>\u0301cd", "overflow-wrap:anywhere;width:40px", "ab|e\u0301|cd")]
+    [InlineData("ab\U0001F600cd", "word-break:break-all;width:40px", "ab|\U0001F600c|d")]
+    [InlineData("a\U0001F469\u200D\U0001F4BBb", "overflow-wrap:anywhere;width:10px", "a|\U0001F469\u200D\U0001F4BB|b")]
+    [InlineData("\U0001D400\U0001D401\U0001D402", "overflow-wrap:anywhere;width:40px", "\U0001D400\U0001D401|\U0001D402")]
+    [InlineData("\U0001D400\U0001D401", "word-break:break-all;width:10px", "\U0001D400|\U0001D401")]
+    [InlineData("\u304B\u3099\u304B\u3099\u304B\u3099", "width:40px", "\u304B\u3099\u304B\u3099|\u304B\u3099")]
+    [InlineData("abttc", "overflow-wrap:anywhere;width:40px", "ab|ttc")]
+    [InlineData("abttc", "word-break:break-all;width:40px", "ab|ttc")]
+    [InlineData("abcd", "overflow-wrap:anywhere;white-space:nowrap;width:40px", "abcd")]
+    [InlineData(
+        "\u65E5\u672C\u8A9E\u3001\u4E2D\u56FD\u3002\u6F22\u5B57",
+        "word-break:keep-all;width:1px",
+        "\u65E5\u672C\u8A9E\u3001|\u4E2D\u56FD\u3002|\u6F22\u5B57"
+    )]
+    [InlineData("\uAC00\uB098\U0001F600\uB2E4\uB77C", "word-break:keep-all;width:1px", "\uAC00\uB098|\U0001F600|\uB2E4\uB77C")]
+    [InlineData("\u3042\U00020BB7\u3044", "word-break:keep-all;width:1px", "\u3042|\U00020BB7|\u3044")]
+    [InlineData("\u304B\u309A\u304D", "word-break:keep-all;width:1px", "\u304B\u309A\u304D")]
+    [InlineData("\u300C\u5F15\u7528\u300D\u3067\u3059", "word-break:keep-all;width:1px", "\u300C\u5F15\u7528\u300D|\u3067\u3059")]
+    [InlineData("\u30AB\u30FB\u30BF", "word-break:keep-all;width:1px", "\u30AB\u30FB|\u30BF")]
+    public void A_line_ends_between_two_characters(string text, string style, string lines) =>
+        Assert.Equal(lines, LinesOf(Shaped(text, style)));
+
+    // Chrome's widths, less the 1/64 px it adds to a fragment.
+    [Theory]
+    [InlineData("abe\u0301cd", "overflow-wrap:anywhere", 16)]
+    [InlineData("abe\u0301cd", "word-break:break-all", 16)]
+    [InlineData("abe\u0301cd", "word-break:break-word", 16)]
+    [InlineData("abe\u0301cd", "overflow-wrap:break-word", 80)]
+    [InlineData("abe\u0301cd", "overflow-wrap:anywhere;white-space:nowrap", 80)]
+    [InlineData("\u304B\u3099\u304B\u3099", "", 16)]
+    public void A_character_is_the_least_width_of_breakable_text(string text, string style, float width) =>
+        Assert.Equal(width, Shaped(text, $"width:min-content;{style}").Width);
+
+    // A measurer that gives a mark a width of its own does not part it from its letter.
+    [Fact]
+    public void The_least_width_holds_every_unit_of_a_character()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<div id=d style='width:min-content;overflow-wrap:anywhere'>ae\u0301b</div>"
+        );
+        Assert.Equal(32, layout.BorderBox(document.GetElementById("d")!)!.Value.Width);
+    }
+
+    // Chrome adds 10 px for each of the two characters of every one of these texts.
+    [Theory]
+    [InlineData("ab")]
+    [InlineData("e\u0301e\u0301")]
+    [InlineData("\U0001F600\U0001F600")]
+    [InlineData("\U0001F469\u200D\U0001F4BBa")]
+    [InlineData("\U0001F44D\U0001F3FDa")]
+    [InlineData("\U0001F1E9\U0001F1EAa")]
+    [InlineData("1\uFE0F\u20E3a")]
+    [InlineData("a\u200Cb")]
+    public void Letter_spacing_follows_each_character_once(string text) =>
+        Assert.Equal(52, Shaped(text, "letter-spacing:10px").PlacedAdvances!.Sum());
+
+    // The measurer gives each of these a width of its own; Chrome spaces a and b alone.
+    [Theory]
+    [InlineData("a\u200Eb")]
+    [InlineData("a\u202Cb")]
+    [InlineData("a\u2060b")]
+    [InlineData("a\uFEFFb")]
+    public void No_letter_spacing_follows_what_only_directs_text(string text) =>
+        Assert.Equal(48 + 20, Shaped(text, "letter-spacing:10px").PlacedAdvances!.Sum());
+
+    // Chrome takes the percentage from the size of the text's own font, here 16 px, not from that of the block it is set on.
+    [Theory]
+    [InlineData("letter-spacing:50%", 5 * 8)]
+    [InlineData("word-spacing:50%", 8)]
+    public void A_percentage_of_spacing_is_one_of_the_font_size(string style, float added)
+    {
+        float Width(string set)
+        {
+            (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+                $"<div style='font-size:32px;{set}'><span id=s style='font-size:16px'>ab cd</span></div>"
+            );
+            return BoxOf(layout, document.GetElementById("s")!).Fragments!.Sum(part => part.Width);
+        }
+        Assert.Equal(added, Width(style) - Width(""));
+    }
+
+    [Fact]
+    public void Letter_spacing_leaves_the_carets_inside_a_character_at_its_start() =>
+        Assert.Equal([26f, 0, 26, 0, 26], Shaped("ae\u0301\U0001F600", "letter-spacing:10px").PlacedAdvances!);
+
+    [Fact]
+    public void An_ellipsis_takes_the_place_of_a_whole_character()
+    {
+        LayoutBox box = Shaped("abcde\u0301fg", "width:88px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis");
+        LineBox line = Assert.Single(box.Lines!);
+        Assert.Equal((4, 64f), (line.EllipsisAt, line.EllipsisX));
+    }
+
+    // Chrome's letters, by their widths: a character with several capitals becomes them in capitals, and stays as it is at
+    // the start of a capitalized word. Each capital points at the letter it came from.
+    [Theory]
+    [InlineData("uppercase", "stra\u00DFe", "STRASSE", new[] { 0, 1, 2, 3, 4, 4, 5 })]
+    [InlineData("uppercase", "\u0131s\u0131", "ISI", new[] { 0, 1, 2 })]
+    [InlineData("uppercase", "o\uFB03ce \u0149", "OFFICE \u02BCN", new[] { 0, 1, 1, 1, 2, 3, 4, 5, 5 })]
+    [InlineData("uppercase", "a\U00010428", "A\U00010400", new[] { 0, 1, 2 })]
+    [InlineData("uppercase", "\u10D2\u10D0", "\u10D2\u10D0", new[] { 0, 1 })]
+    [InlineData("uppercase", "<i lang=el>\u03B1\u0301\u03B2</i>", "\u0391\u0392", new[] { 0, 2 })]
+    [InlineData("lowercase", "\u0130X", "i\u0307x", new[] { 0, 0, 1 })]
+    [InlineData("lowercase", "<i lang=tr>I\u0307z</i>", "iz", new[] { 0, 2 })]
+    [InlineData("capitalize", "\u00DFa \uFB01n \u0131s", "\u00DFa \uFB01n Is", new[] { 0, 1, 2, 3, 4, 5, 6, 7 })]
+    [InlineData("capitalize", "\u01C6a \u01C4a \u1F80", "\u01C5a \u01C5a \u1F88", new[] { 0, 1, 2, 3, 4, 5, 6 })]
+    public void Text_transform_maps_letters_as_Chrome_does(string transform, string text, string shown, int[] places)
+    {
+        InlineContent content = Shaped(text, $"text-transform:{transform}").Inline!;
+        Assert.Equal(shown, content.Text);
+        Assert.Equal(places, content.Source);
+    }
+
+    // What Chrome's innerText gives for the same markup in a page.
+    [Theory]
+    [InlineData("capitalize", "in_progress 'quoted' ne\u0301e", "In_progress 'Quoted' Ne\u0301e")]
+    [InlineData("capitalize", "1st e.g. this 1990's", "1st E.G. This 1990'S")]
+    [InlineData("capitalize", "don<i>'t</i>", "Don't")]
+    [InlineData("capitalize", "in_<i>prog</i>", "In_prog")]
+    [InlineData("capitalize", "super<wbr>man", "Super\u200Bman")]
+    [InlineData("capitalize", "a\u202Fb", "A\u202Fb")]
+    [InlineData("lowercase", "\u039F\u0394\u039F\u03A3 \u03A3\u0391\u03A3", "\u03BF\u03B4\u03BF\u03C2 \u03C3\u03B1\u03C2")]
+    [InlineData("lowercase", "A\u03A3\u0301 \u03A3", "a\u03C2\u0301 \u03C3")]
+    [InlineData("uppercase", "<i lang=tr>izmir \u0131</i> i", "\u0130ZM\u0130R I I")]
+    [InlineData("uppercase", "<i lang=TR-tr>i</i><i lang=az>i</i>", "\u0130\u0130")]
+    [InlineData("uppercase", "<i lang=tr>i<b lang>i</b><b lang=en>i</b><u>i</u></i>", "\u0130II\u0130")]
+    [InlineData("lowercase", "<i lang=tr>ISPARTA \u0130ZM\u0130R</i> I", "\u0131sparta izmir i")]
+    [InlineData(
+        "uppercase",
+        "<i lang=el>\u03BA\u03B1\u03BB\u03B7\u03BC\u03AD\u03C1\u03B1</i> \u03AD",
+        "\u039A\u0391\u039B\u0397\u039C\u0395\u03A1\u0391 \u0388"
+    )]
+    [InlineData("uppercase", "<i lang=el>\u03BC\u03AC\u03B9\u03BF\u03C2</i>", "\u039C\u0391\u03AA\u039F\u03A3")]
+    [InlineData("uppercase", "<i lang=el>\u03AE \u03AE\u03C4\u03B1\u03BD</i>", "\u0389 \u0397\u03A4\u0391\u039D")]
+    [InlineData("uppercase", "<i lang=lt>i\u0307\u0301</i>", "I\u0301")]
+    [InlineData("lowercase", "<i lang=lt>\u00CC</i> \u00CC", "i\u0307\u0300 \u00EC")]
+    public void Case_follows_the_language_and_the_word(string transform, string text, string shown) =>
+        Assert.Equal(shown, Shaped(text, $"text-transform:{transform}").Inline!.Text);
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("display: block", "")]
+    [InlineData("display: inline-block", "")]
+    [InlineData("position: absolute", "")]
+    [InlineData("", "<p>a</p>")]
+    public void Generated_text_has_the_language_of_its_element(string css, string content)
+    {
+        (_, DisplayList list) = Painting.Paint.Load(
+            "<style>div { text-transform: uppercase } div::before { content: 'indir'; "
+                + $"{css} }}</style><div lang=tr>{content}</div>"
+        );
+        Assert.Equal("\u0130ND\u0130R", list.Items.OfType<TextRunItem>().Single(run => run.Text != "A").Text);
+    }
+
+    [Theory]
+    [InlineData("uppercase")]
+    [InlineData("lowercase")]
+    [InlineData("capitalize")]
+    public void Broken_text_keeps_a_place_for_each_letter_shown(string transform)
+    {
+        string[] texts = ["\uD83C", "\uDDEBa", "\u0301a", "I\u0307", "i\u0307", "\u03AC\u0308\u0301", "'\u03A3'", "a'\uD83C"];
+        foreach (string text in texts)
+        foreach (string lang in (string[])["en", "tr", "el", "lt"])
+        {
+            InlineContent content = Shaped($"<i lang={lang}>{text}</i>", $"text-transform:{transform}").Inline!;
+            Assert.Equal(content.Text.Length, content.Source.Length);
+            Assert.All(content.Source, place => Assert.InRange(place, 0, text.Length - 1));
+        }
+    }
+
+    // The script engine's table was read from V8.
+    [Fact]
+    public void Every_letter_with_several_capitals_gets_them()
+    {
+        for (int i = 0; i < SpecialCasing.UpperCodePoints.Length; i++)
+            Assert.Equal(
+                SpecialCasing.UpperTexts[i],
+                TextCase.ToUpper(((char)SpecialCasing.UpperCodePoints[i]).ToString(), CaseLanguage.None, out _)
+            );
+    }
+
+    // Chrome's places: a tab is as many of the block's spaces, with its letter-spacing, as the text's tab-size says.
+    [Theory]
+    [InlineData("", "", 128, 160)]
+    [InlineData("", "tab-size:4", 64, 96)]
+    [InlineData("letter-spacing:1px", "tab-size:4", 68, 101)]
+    public void Tab_stops_count_the_spaces_of_the_block(string block, string inline, float x, float width)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<pre id=d style='margin:0;width:max-content;font-size:16px;{block}'><code style='font-size:32px;{inline}'>\tx</code></pre>"
+        );
+        LayoutBox box = BoxOf(layout, document.GetElementById("d")!);
+        Assert.Equal((x, width), (box.PlacedAdvances![0], box.Width));
+    }
+
+    // Where Chrome 150 starts the words of a box, as x/y, with characters of 8 px in lines of 20 px: text-indent moves the
+    // first line of an element, with each-line one after a forced break or a block as well, and with hanging the others instead.
+    [Theory]
+    [InlineData("40px hanging", "aaaa bbbb cccc dddd eeee ffff gggg", "0/0 40/0 80/0 120/0 160/0 40/20 80/20")]
+    [InlineData("40px hanging", "aaaa<br>bbbb cccc dddd eeee ffff", "0/0 40/20 80/20 120/20 160/20 40/40")]
+    [InlineData("40px each-line", "aaaa bbbb cccc dddd eeee<br>ffff", "40/0 80/0 120/0 160/0 0/20 40/40")]
+    [InlineData("40px hanging each-line", "aaaa<br>bbbb cccc dddd eeee ffff gggg", "0/0 0/20 40/20 80/20 120/20 160/20 40/40")]
+    [InlineData("40px", "<p>aaaa</p>bbbb cccc", "0/0 0/20 40/20")]
+    [InlineData("40px hanging", "<p>aaaa</p>bbbb cccc", "0/0 40/20 80/20")]
+    [InlineData("40px each-line", "<p>aaaa</p>bbbb cccc<br>dddd", "0/0 0/20 40/20 40/40")]
+    [InlineData("40px", "<i style='position:absolute;display:block'></i>bbbb cccc", "40/0 80/0")]
+    [InlineData("40px", "<span><p>aaaa</p>bbbb cccc</span>", "0/0 0/20 40/20")]
+    [InlineData("40px each-line", "<span>aaaa<p>bbbb</p>cccc</span>", "40/0 0/20 40/40")]
+    [InlineData("40px hanging", "<span>aaaa<p>bbbb</p>cccc</span>", "0/0 0/20 40/40")]
+    [InlineData("40px;display:grid", "<p>aaaa</p>bbbb cccc", "0/0 40/20 80/20")]
+    [InlineData("40px", "<fieldset><legend>aaaa</legend>bbbb<p>cccc</p>dddd</fieldset>", "0/0 40/20 0/40 0/60")]
+    [InlineData("40px", "<details open><summary>aaaa</summary>bbbb<p>cccc</p>dddd</details>", "0/0 40/20 0/40 0/60")]
+    public void Text_indent_moves_the_lines_it_moves_in_Chrome(string indent, string content, string places) =>
+        Assert.Equal(places, PlacesOfWords($"width:200px;text-indent:{indent}", content));
+
+    // The same for white space that is kept: where a line wraps it hangs, and at the end of a paragraph it counts as far as
+    // the line has room. Tab stops count from the edge of the box, and a tab passes one less than half a space away. A word
+    // that is broken has a place on each of its lines.
+    [Theory]
+    [InlineData("width:50px", "bb aaa\tcc", "0/0 24/0 0/20")]
+    [InlineData("width:50px", "aaa\t\tb", "0/0 0/20")]
+    [InlineData("width:50px", "\tb\t\tc", "0/20 0/40")]
+    [InlineData("width:50px", "  bbbbbb", "0/20")]
+    [InlineData("width:50px", "a\n  <b>bbbbbb</b>", "0/0 0/40")]
+    [InlineData("width:50px;text-indent:20px", " bbbbbb", "0/20")]
+    [InlineData("width:50px;overflow-wrap:anywhere", "  bbbbbbbb", "0/20 0/40")]
+    [InlineData("width:50px;word-break:break-all", "  bbbbbbbb", "16/0 0/20")]
+    [InlineData("width:50px;white-space:break-spaces", "          b", "32/20")]
+    [InlineData("width:60px;text-indent:20px", "a\tb", "20/0 0/20")]
+    [InlineData("width:100px;text-align:center", "a\tb", "14/0 78/0")]
+    [InlineData("width:100px;text-align:right;text-indent:10px", "a\tb", "38/0 92/0")]
+    [InlineData("width:100px;text-align:right", "a\t", "36/0")]
+    [InlineData("width:100px;text-align:right", "a  ", "76/0")]
+    [InlineData("width:100px;text-align:right", "aaaa  \nbb", "52/0 84/20")]
+    [InlineData("width:100px;text-align:right", "aaaa\tbbbbbb cc", "68/0 28/20 84/20")]
+    [InlineData("width:100px;tab-size:19px", "aa\tb", "0/0 38/0")]
+    [InlineData("width:100px;tab-size:21px", "aa\tb", "0/0 21/0")]
+    [InlineData("width:100px;tab-size:19px;letter-spacing:1px", "aa\t\tb", "0/0 57/0")]
+    [InlineData("width:100px;tab-size:38px", "aaaa<b style='font-size:16px'>\tb</b>", "0/0 38/0")]
+    public void Kept_white_space_hangs_as_in_Chrome(string style, string content, string places) =>
+        Assert.Equal(places, PlacesOfWords($"white-space:pre-wrap;{style}", content));
+
+    // Chrome 150's widths of boxes as wide as their content. A block in an inline has a line that is never the first.
+    [Theory]
+    [InlineData("max-content;text-indent:40px", "aaaa bbbb<br>cccc dddd eeee", 112)]
+    [InlineData("max-content;text-indent:40px hanging", "aaaa bbbb<br>cccc dddd eeee", 152)]
+    [InlineData("max-content;text-indent:40px hanging each-line", "aaaa bbbb<br>cccc dddd eeee", 112)]
+    [InlineData("max-content;text-indent:40px hanging", "<p>aaaa</p>bbbb cccc", 112)]
+    [InlineData("max-content;text-indent:40px", "<span><p>aaaaaaaa</p>b</span>", 64)]
+    [InlineData("max-content;text-indent:40px hanging", "<span><p>aaaaaaaa</p>b</span>", 104)]
+    [InlineData("max-content;text-indent:40px each-line", "<span>b<p>aaaaaaaa</p>bbbb</span>", 104)]
+    [InlineData("min-content;text-indent:40px", "aa bbbb<br>cccc dddd", 56)]
+    [InlineData("min-content;text-indent:40px each-line", "aaaa bbbb<br>cccc dddd", 72)]
+    [InlineData("min-content;text-indent:40px hanging", "aaaa bbbb", 72)]
+    [InlineData("min-content;text-indent:40px hanging", "aaaaaaaaaaaa bbbb", 96)]
+    [InlineData("min-content;text-indent:40px hanging", "<p>aaaa</p>bbbb cccc", 72)]
+    [InlineData("max-content;white-space:pre", "a\tb", 72)]
+    [InlineData("max-content;white-space:pre", "abcdefgh\tb", 136)]
+    [InlineData("max-content;white-space:pre", "\ta\tbb\tccc", 216)]
+    [InlineData("max-content;white-space:pre", "a<b style='padding-left:12px'>\tb</b>", 72)]
+    [InlineData("max-content;white-space:pre;tab-size:4", "ab\tcd\te", 72)]
+    [InlineData("max-content;white-space:pre;text-indent:40px", "a\tb", 72)]
+    [InlineData("min-content;white-space:pre", "a\tb c", 88)]
+    [InlineData("min-content;white-space:pre-wrap", "a\tbbbb cc", 32)]
+    [InlineData("min-content;white-space:pre-wrap", "aaa\tb\tcccccc", 48)]
+    [InlineData("min-content;white-space:pre-wrap", "a   ", 8)]
+    [InlineData("max-content;white-space:pre-wrap", "a   ", 32)]
+    [InlineData("max-content;white-space:pre-wrap", "a  \nb", 24)]
+    [InlineData("max-content;white-space:pre-wrap", "a\tb\t", 128)]
+    public void A_box_is_as_wide_as_its_content_in_Chrome(string width, string content, float expected)
+    {
+        (HtmlDocument document, DocumentLayout layout) = LoadLines($"width:{width}", content);
+        // A second run of text can add 1/64 px.
+        Assert.InRange(layout.BorderBox(document.GetElementById("d")!)!.Value.Width, expected, expected + 1f / 64);
+    }
+
+    private static (HtmlDocument Document, DocumentLayout Layout) LoadLines(string style, string content) =>
+        WebUnitLayout.Load(
+            "<style>body, p, fieldset { margin: 0 } p, legend, summary { padding: 0; text-indent: 0; list-style: none } "
+                + $"fieldset {{ border: 0; padding: 0 }}</style><div id=d style='font:8px/20px WebBox;{style}'>{content}</div>"
+        );
+
+    private static string PlacesOfWords(string style, string content)
+    {
+        var places = new List<string>();
+        foreach (TextRunItem run in LoadLines(style, content).Layout.Paint().Items.OfType<TextRunItem>())
+        {
+            float x = run.X;
+            for (int i = 0; i < run.Text.Length; x += run.Advances[i++])
+                if (!char.IsWhiteSpace(run.Text[i]) && (i == 0 || char.IsWhiteSpace(run.Text[i - 1])))
+                    places.Add(string.Create(CultureInfo.InvariantCulture, $"{x}/{20 * MathF.Floor(run.LineTop / 20)}"));
+        }
+        return string.Join(' ', places);
+    }
+
+    // As in Chrome, the box stands with its border on the line its text starts on.
+    [Fact]
+    public void A_line_that_ends_in_a_word_leaves_a_box_that_opens_there_to_the_next_one()
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            "<body style='margin:0'><div style='width:90px;overflow-wrap:anywhere'>aaaaa<i><b id=b style='border-left:4px solid;padding-left:4px'>bbbbb</b></i></div>"
+        );
+        LayoutRect box = Assert.Single(BoxOf(layout, document.GetElementById("b")!).Fragments!);
+        Assert.Equal((0f, 16f, 88f), (box.X, box.Y, box.Width));
     }
 }

@@ -48,11 +48,26 @@ internal static class WebUnitLayout
         string? directory = null,
         Func<HtmlElement, ImageSize?>? images = null,
         Func<HtmlDocument, DocumentLayout, HtmlElement?>? hover = null,
-        ImageSize? background = null
+        ImageSize? background = null,
+        double devicePixelRatio = 1,
+        ITextMeasurer? measurer = null
     )
     {
         HtmlDocument document = HtmlDocument.Parse(html);
-        return (document, LoadDocument(document, width, height, directory, images, hover: hover, background: background));
+        return (
+            document,
+            LoadDocument(
+                document,
+                width,
+                height,
+                directory,
+                images,
+                hover: hover,
+                background: background,
+                devicePixelRatio: devicePixelRatio,
+                measurer: measurer
+            )
+        );
     }
 
     // Lays out a document built in code, which the parser's depth cap does not reach.
@@ -64,7 +79,9 @@ internal static class WebUnitLayout
         Func<HtmlElement, ImageSize?>? images = null,
         int maxBoxLayouts = LayoutLimits.MaxBoxLayouts,
         Func<HtmlDocument, DocumentLayout, HtmlElement?>? hover = null,
-        ImageSize? background = null
+        ImageSize? background = null,
+        double devicePixelRatio = 1,
+        ITextMeasurer? measurer = null
     )
     {
         HtmlElement style = document.CreateElement("style");
@@ -76,6 +93,7 @@ internal static class WebUnitLayout
             {
                 ViewportWidth = width,
                 ViewportHeight = height,
+                DevicePixelRatio = devicePixelRatio,
                 CanHover = false,
             }
         );
@@ -83,7 +101,7 @@ internal static class WebUnitLayout
             DocumentLayout.Run(
                 document,
                 styles,
-                Measurer(),
+                measurer ?? Measurer(),
                 SimpleLineBreaker.Instance,
                 width,
                 height,

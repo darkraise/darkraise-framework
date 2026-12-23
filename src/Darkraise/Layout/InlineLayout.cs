@@ -11,7 +11,7 @@ namespace Darkraise.Layout;
 /// </summary>
 internal static class InlineLayout
 {
-    private const float Epsilon = 1f / 128;
+    internal const float Epsilon = 1f / 128;
     private const float TextRounding = 1f / 64;
 
     internal static InlineContent ContentOf(LayoutBox container, LayoutContext context)
@@ -48,16 +48,23 @@ internal static class InlineLayout
         InlineContent content = ContentOf(container, context);
         context.Step(content.Events.Length);
         ComputedStyle style = container.Style;
-        float indent = Indent(style, null);
+        float indent = Indent(style, null, isFirst: !container.FollowsBlock);
+        float indentAfterBreak = Indent(style, null, isFirst: false, isAfterBreak: true);
+        float indentWithin = Indent(style, null, isFirst: false);
+        bool isFirst = true;
         float min = 0;
         float max = 0;
         float line = indent;
         float piece = indent;
+        float lineRounding = 0;
+        float pieceRounding = 0;
         float trailing = 0;
         // The hanging white space at the end of the piece, which a break after it leaves out.
         float pieceTrailing = 0;
         bool lineStart = true;
         int textItem = -1;
+        int styledItem = -1;
+        bool anywhere = false;
         bool lineText = false;
         bool pieceText = false;
         foreach ((int itemIndex, int c) in content.Events)
@@ -71,9 +78,9 @@ internal static class InlineLayout
             {
                 textItem = itemIndex;
                 if (lineText)
-                    line += TextRounding;
+                    lineRounding += TextRounding;
                 if (pieceText)
-                    piece += TextRounding;
+                    pieceRounding += TextRounding;
                 lineText = pieceText = true;
             }
             if (c < 0)
@@ -83,44 +90,55 @@ internal static class InlineLayout
                 piece += edge;
                 continue;
             }
+            if (itemIndex != styledItem)
+            {
+                styledItem = itemIndex;
+                anywhere = BreaksAnywhere(item.Style);
+            }
             CharFlags flags = content.Flags[c];
             if (flags == CharFlags.CollapsibleSpace && lineStart)
                 continue;
             float maxAdvance;
             float minAdvance;
             if (item.Kind is InlineItemKind.Atomic or InlineItemKind.BlockInInline)
+            {
                 (minAdvance, maxAdvance) = BlockLayout.Intrinsic(item.Box, context);
+                // In Chrome no block inside an inline stands on the first line.
+                if (item.Kind == InlineItemKind.BlockInInline && isFirst)
+                {
+                    line += indentWithin - indent;
+                    piece += indentWithin - indent;
+                }
+            }
             else if (flags == CharFlags.Tab)
-                minAdvance = maxAdvance = TabStop(item.Style, context);
+            {
+                TabStops stops = StopsOf(style, item.Style, context);
+                (minAdvance, maxAdvance) = (ToTabStop(stops, piece), ToTabStop(stops, line));
+            }
             else
                 minAdvance = maxAdvance = content.Advance[c];
             bool hangs = Hangs(flags, item.Style);
             line += maxAdvance;
             piece += minAdvance;
-            if (hangs)
+            // Preserved white space counts at the end of a line that nothing but a forced break ends.
+            trailing = flags == CharFlags.CollapsibleSpace ? trailing + maxAdvance : 0;
+            pieceTrailing = hangs ? pieceTrailing + minAdvance : 0;
+            lineStart &= hangs;
+            if (anywhere && !hangs && !(c + 1 < content.Flags.Length && content.Flags[c + 1] == CharFlags.Joined))
             {
-                trailing += maxAdvance;
-                pieceTrailing += minAdvance;
-            }
-            else
-            {
-                trailing = 0;
-                pieceTrailing = 0;
-                lineStart = false;
-            }
-            if (!hangs && BreaksAnywhere(item.Style))
-            {
-                min = Math.Max(min, CeilToUnit(piece));
-                piece = 0;
+                min = Math.Max(min, CeilToUnit(piece + pieceRounding));
+                piece = pieceRounding = 0;
                 pieceText = false;
             }
             LineBreakKind kind = content.Breaks[c];
             if (kind == LineBreakKind.Mandatory || item.Kind == InlineItemKind.BlockInInline)
             {
-                max = Math.Max(max, CeilToUnit(line - trailing));
-                min = Math.Max(min, CeilToUnit(piece - pieceTrailing));
-                line = piece = trailing = pieceTrailing = 0;
+                max = Math.Max(max, CeilToUnit(line + lineRounding - trailing));
+                min = Math.Max(min, CeilToUnit(piece + pieceRounding - pieceTrailing));
+                line = piece = indentAfterBreak;
+                trailing = pieceTrailing = lineRounding = pieceRounding = 0;
                 lineStart = true;
+                isFirst = false;
                 lineText = pieceText = false;
                 textItem = -1;
             }
@@ -128,13 +146,14 @@ internal static class InlineLayout
             {
                 if (flags == CharFlags.SoftHyphen)
                     piece += context.AdvanceOf(context.FontOf(item.Style), "\u2010");
-                min = Math.Max(min, CeilToUnit(piece - pieceTrailing));
-                piece = pieceTrailing = 0;
+                min = Math.Max(min, CeilToUnit(piece + pieceRounding - pieceTrailing));
+                piece = indentWithin;
+                pieceTrailing = pieceRounding = 0;
                 pieceText = false;
             }
         }
-        max = Math.Max(max, CeilToUnit(line - trailing));
-        min = Math.Max(min, CeilToUnit(piece - pieceTrailing));
+        max = Math.Max(max, CeilToUnit(line + lineRounding - trailing));
+        min = Math.Max(min, CeilToUnit(piece + pieceRounding - pieceTrailing));
         return (min, Math.Max(min, max));
     }
 
@@ -143,25 +162,36 @@ internal static class InlineLayout
 
     private static bool Hangs(CharFlags flags, ComputedStyle style) =>
         flags == CharFlags.CollapsibleSpace
-        || flags == CharFlags.PreservedSpace && style.Keyword(BoxStyles.WhiteSpace) == "pre-wrap";
+        || flags is CharFlags.PreservedSpace or CharFlags.Tab && style.Keyword(BoxStyles.WhiteSpace) == "pre-wrap";
 
-    private static bool BreaksAnywhere(ComputedStyle style) => style.Keyword(BoxStyles.OverflowWrap) == "anywhere";
+    // word-break: break-word is overflow-wrap: anywhere by an older name.
+    private static bool BreaksAnywhere(ComputedStyle style) =>
+        (style.Keyword(BoxStyles.OverflowWrap) == "anywhere" || style.Keyword(BoxStyles.WordBreak) == "break-word")
+        && Wraps(style);
 
     private static bool BreaksWhenNeeded(ComputedStyle style) =>
-        style.Keyword(BoxStyles.OverflowWrap) is "anywhere" or "break-word" || style.Keyword(BoxStyles.WordBreak) == "break-word";
+        BreaksAnywhere(style) || style.Keyword(BoxStyles.OverflowWrap) == "break-word" && Wraps(style);
 
-    private static float Indent(ComputedStyle style, float? basis)
+    private static bool Wraps(ComputedStyle style) => style.Keyword(BoxStyles.WhiteSpace) is not ("nowrap" or "pre");
+
+    // How far text-indent moves a line: the first one of its element, with each-line one after a forced break as well, and with
+    // hanging the others instead. A percentage without a basis is 0.
+    internal static float Indent(ComputedStyle style, float? basis, bool isFirst = true, bool isAfterBreak = false)
     {
         CssValue value = style.Get(BoxStyles.TextIndent);
-        if (value is CssValueList { Items: [CssNumeric first, ..] })
-            value = first;
-        return value is CssNumeric numeric && (basis is not null || !numeric.HasPercent)
-            ? BoxStyles.Snap(numeric.Resolve(style.Lengths, basis ?? 0))
+        bool isIndented = isFirst;
+        if (value is CssValueList { Items: [CssNumeric length, ..] } list)
+        {
+            isIndented |= isAfterBreak && Has("each-line");
+            isIndented ^= Has("hanging");
+            value = length;
+
+            bool Has(string keyword) => list.Items.Any(item => item is CssKeyword { Name: var name } && name == keyword);
+        }
+        return isIndented && value is CssNumeric numeric && (basis is not null || !numeric.HasPercent)
+            ? style.Snap(numeric.Resolve(style.Lengths, basis ?? 0))
             : 0;
     }
-
-    private static bool IndentsEachLine(ComputedStyle style) =>
-        style.Get(BoxStyles.TextIndent) is CssValueList list && list.Items.Any(i => i is CssKeyword { Name: "each-line" });
 
     private static float StartEdge(ComputedStyle style, float? basis) =>
         (style.Margin(3, basis) ?? 0) + style.BorderWidths().Left + style.PaddingEdges(basis).Left;
@@ -169,23 +199,31 @@ internal static class InlineLayout
     private static float EndEdge(ComputedStyle style, float? basis) =>
         (style.Margin(1, basis) ?? 0) + style.BorderWidths().Right + style.PaddingEdges(basis).Right;
 
-    private static float TabStop(ComputedStyle style, LayoutContext context)
+    // The distance between two tab stops, and how near the one a tab leads to may be.
+    private readonly record struct TabStops(float Distance, float Nearest);
+
+    // As many of the block's spaces apart as the text's own tab-size says, and at least half a space away.
+    private static TabStops StopsOf(ComputedStyle block, ComputedStyle text, LayoutContext context)
     {
-        FontInfo font = context.FontOf(style);
-        return style.Get(BoxStyles.TabSize) switch
+        float space = context.SpaceAdvance(context.FontOf(block));
+        float distance = text.Get(BoxStyles.TabSize) switch
         {
             CssNumericLiteral { Unit: CssUnit.None } count => (float)count.Value
-                * (context.SpaceAdvance(font) + LetterSpacing(style) + WordSpacing(style, context.SpaceAdvance(font))),
-            CssNumeric length => BoxStyles.Snap(length.Resolve(style.Lengths, 0)),
-            _ => 8 * context.SpaceAdvance(font),
+                * (space + TextSpacing.Of(block).After(' ', endsCharacter: true)),
+            CssNumeric length => text.Snap(length.Resolve(text.Lengths, 0)),
+            _ => 8 * space,
         };
+        return new TabStops(distance, space / 2);
     }
 
-    private static float LetterSpacing(ComputedStyle style) =>
-        style.Get(BoxStyles.LetterSpacing) is CssNumeric ? style.Length(BoxStyles.LetterSpacing, 0) : 0;
-
-    private static float WordSpacing(ComputedStyle style, float space) =>
-        style.Get(BoxStyles.WordSpacing) is CssNumeric ? style.Length(BoxStyles.WordSpacing, space) : 0;
+    // How wide a tab at a place in a box is.
+    private static float ToTabStop(TabStops stops, float x)
+    {
+        if (stops.Distance <= 0)
+            return 0;
+        float next = (MathF.Floor((x + Epsilon) / stops.Distance) + 1) * stops.Distance - x;
+        return next < stops.Nearest - Epsilon ? next + stops.Distance : next;
+    }
 
     // An inline box or atomic inline on one line, with what vertical alignment needs.
     private struct Entry
@@ -260,8 +298,9 @@ internal static class InlineLayout
         {
             var events = content.Events;
             ComputedStyle style = container.Style;
-            float indent = Indent(style, width);
-            bool eachLine = IndentsEachLine(style);
+            float indent = Indent(style, width, isFirst: !container.FollowsBlock);
+            float indentAfterBreak = Indent(style, width, isFirst: false, isAfterBreak: true);
+            float indentWithin = Indent(style, width, isFirst: false);
             int clamp = style.IsLineClamped(out int clampLines) ? clampLines : 0;
             var lines = new List<LineBox>();
             context.Step(events.Length);
@@ -269,7 +308,6 @@ internal static class InlineLayout
             container.LineBytes = 0;
             float y = 0;
             float? clampHeight = null;
-            bool indentNext = true;
             // While set, the margins met still leave the container through its top.
             bool leavesTop = canCollapseTop;
             allThrough = true;
@@ -277,15 +315,14 @@ internal static class InlineLayout
             int ev = 0;
             while (ev < events.Length)
             {
-                float lineIndent = indentNext ? indent : 0;
-                int end = FindEnd(ev, width - lineIndent);
+                int end = FindEnd(ev, width - indent);
                 bool forced = EndsWithForcedBreak(end);
                 CollapsedMargins? block = BlockMargins(ev, end);
                 MarginSet before = pending;
                 if (block is { } blockTop)
                     before.Add(blockTop.Top);
                 float at = leavesTop ? y : y + before.Value;
-                LineBox line = Place(ev, end, lineIndent, isLast: end == events.Length - 1, forced, at, out bool blank);
+                LineBox line = Place(ev, end, indent, isLast: end == events.Length - 1, forced, at, out bool blank);
                 lines.Add(line);
                 CountLine(line);
                 if (block is { Through: true } through)
@@ -306,7 +343,7 @@ internal static class InlineLayout
                     line.Height += Math.Max(0, pending.Value);
                 }
                 ev = end + 1;
-                indentNext = eachLine && forced;
+                indent = forced || block is not null ? indentAfterBreak : indentWithin;
                 if (clamp > 0 && lines.Count == clamp && ev < events.Length && clampHeight is null)
                 {
                     clampHeight = y;
@@ -363,13 +400,7 @@ internal static class InlineLayout
 
         private ComputedStyle StyleAt(int c) => content.Items[content.ItemOf[c]].Style;
 
-        private float TabAdvance(int c, float x)
-        {
-            float stop = TabStop(StyleAt(c), context);
-            if (stop <= 0)
-                return 0;
-            return (MathF.Floor((x + Epsilon) / stop) + 1) * stop - x;
-        }
+        private float TabAdvance(int c, float x) => ToTabStop(StopsOf(container.Style, StyleAt(c), context), x);
 
         // The last event of the line that starts at an event: greedy, at the last break opportunity that fits.
         private int FindEnd(int start, float available)
@@ -384,6 +415,9 @@ internal static class InlineLayout
             // Chrome rounds each text fragment's width up by 1/64 px: the fragments before the last one take it.
             int textItem = -1;
             float rounding = -TextRounding;
+            // The event of the character being added, and whether the line held anything before it.
+            int character = start;
+            bool afterContent = false;
             for (int ev = start; ev < events.Length; ev++)
             {
                 (int itemIndex, int c) = events[ev];
@@ -404,19 +438,23 @@ internal static class InlineLayout
                 CharFlags flags = content.Flags[c];
                 if (flags == CharFlags.CollapsibleSpace && !solid)
                     continue;
-                float advance = flags == CharFlags.Tab ? TabAdvance(c, w) : _advance[c];
+                if (flags != CharFlags.Joined)
+                {
+                    character = ev;
+                    afterContent = solid;
+                }
+                float advance = flags == CharFlags.Tab ? TabAdvance(c, width - available + w) : _advance[c];
                 bool hangs = Hangs(flags, item.Style);
-                if (!hangs && advance > 0 && w + rounding + advance > available + Epsilon && solid)
+                if (!hangs && advance > 0 && w + rounding + advance > available + Epsilon && afterContent)
                 {
                     if (lastBreak >= 0 && !overflowing)
                         return ExtendOverCloses(lastBreak);
-                    if (BreaksWhenNeeded(item.Style) && !char.IsLowSurrogate(content.Text[c]) && ev > start)
-                        return ExtendOverCloses(ev - 1);
+                    if (BreaksWhenNeeded(item.Style) && character > start)
+                        return ExtendOverCloses(BeforeOpens(character - 1));
                     overflowing = true;
                 }
                 w += advance;
-                if (!hangs && flags != CharFlags.CollapsibleSpace)
-                    solid = true;
+                solid |= flags != CharFlags.CollapsibleSpace;
                 LineBreakKind kind = content.Breaks[c];
                 if (kind == LineBreakKind.Mandatory)
                     return ExtendOverCloses(ev);
@@ -442,6 +480,22 @@ internal static class InlineLayout
         }
 
         private bool IsBlock(int c) => content.Items[content.ItemOf[c]].Kind == InlineItemKind.BlockInInline;
+
+        // The last event before the inline boxes that open between an event and the text before it: a line that ends there
+        // leaves their borders and padding to the next one. The line has text before them.
+        private int BeforeOpens(int ev)
+        {
+            int end = ev;
+            for (; content.Events[ev].Char < 0; ev--)
+            {
+                InlineItemKind kind = content.Items[content.Events[ev].Item].Kind;
+                if (kind == InlineItemKind.Close)
+                    break;
+                if (kind == InlineItemKind.Open)
+                    end = ev - 1;
+            }
+            return end;
+        }
 
         private int ExtendOverCloses(int ev)
         {
@@ -508,7 +562,7 @@ internal static class InlineLayout
                 }
                 if (Removed(c))
                     continue;
-                x += content.Flags[c] == CharFlags.Tab ? TabAdvance(c, x - indent) : _advance[c];
+                x += content.Flags[c] == CharFlags.Tab ? TabAdvance(c, x) : _advance[c];
                 if (Hanging(c))
                     hung = true;
                 else
@@ -518,6 +572,9 @@ internal static class InlineLayout
             }
             if (hyphenate)
                 contentRight += Hyphen(lastChar);
+            // Where no wrap ends the line, white space hangs only as far as the line has no room for it.
+            if (hung && (isLast || forced))
+                contentRight = Math.Max(contentRight, Math.Min(x, width));
 
             float free = width - contentRight;
             float offset = 0;
@@ -526,7 +583,7 @@ internal static class InlineLayout
             if (align == "justify" && !isLast && !forced && opportunities > 0 && free > 0)
                 expansion = free / opportunities;
             else if (align is "center" or "-webkit-center")
-                offset = Math.Max(0, BoxStyles.Snap(free / 2));
+                offset = Math.Max(0, container.Style.Snap(free / 2));
             else if (align is "right" or "end" or "-webkit-right")
                 offset = Math.Max(0, free);
 
@@ -559,7 +616,6 @@ internal static class InlineLayout
                 _openEntries.Add(_entries.Count - 1);
             }
             x = indent + offset;
-            float lineStart = x;
             var texts = new List<(int Item, int Start, int End, float X, float Width, int Entry)>();
             var objects = new List<(int Entry, int Char, float X)>();
             var outOfFlow = new List<(LayoutBox Box, float X, bool AtStart)>();
@@ -617,7 +673,7 @@ internal static class InlineLayout
                     Flush(c);
                     continue;
                 }
-                float advance = content.Flags[c] == CharFlags.Tab ? TabAdvance(c, x - lineStart) : _advance[c];
+                float advance = content.Flags[c] == CharFlags.Tab ? TabAdvance(c, x - offset) : _advance[c];
                 if (expansion > 0 && c > firstSolid && c < lastContent && Expands(content.Text[c]))
                     advance += expansion;
                 switch (item.Kind)
@@ -881,11 +937,10 @@ internal static class InlineLayout
 
         private bool IsTop(int g) => _entries[g].Style.Get(BoxStyles.VerticalAlign) is CssKeyword { Name: "top" };
 
-        // Half the leading, floored to whole pixels as Chrome does, above the ascent; the rest below the descent.
+        // Half the leading above the ascent, the rest below the descent.
         private static (float Above, float Below) Leading(FontInfo font)
         {
-            float leading = font.LineHeight - (font.Ascent + font.Descent);
-            float above = font.Ascent + MathF.Floor(leading / 2);
+            float above = font.Ascent + font.HalfLeading(font.LineHeight);
             return (above, font.LineHeight - above);
         }
 
@@ -895,14 +950,14 @@ internal static class InlineLayout
             float lineHeight = entry.Atomic ? entry.Above + entry.Below : entry.Font.LineHeight;
             return align switch
             {
-                CssKeyword { Name: "sub" } => BoxStyles.Snap(parent.Font.Size / 5 + 1),
-                CssKeyword { Name: "super" } => -BoxStyles.Snap(parent.Font.Size / 3 + 1),
+                CssKeyword { Name: "sub" } => entry.Style.Snap(parent.Font.Size / 5 + 1),
+                CssKeyword { Name: "super" } => -entry.Style.Snap(parent.Font.Size / 3 + 1),
                 CssKeyword { Name: "text-top" } => -parent.Font.Ascent + entry.Above,
                 CssKeyword { Name: "text-bottom" } => parent.Font.Descent - entry.Below,
-                CssKeyword { Name: "middle" } => BoxStyles.Snap(
+                CssKeyword { Name: "middle" } => entry.Style.Snap(
                     -parent.Font.Metrics.XHeight / 2 + (entry.Above - entry.Below) / 2
                 ),
-                CssNumeric numeric => -BoxStyles.Snap(numeric.Resolve(entry.Style.Lengths, lineHeight)),
+                CssNumeric numeric => -entry.Style.Snap(numeric.Resolve(entry.Style.Lengths, lineHeight)),
                 _ => 0,
             };
         }
@@ -918,14 +973,18 @@ internal static class InlineLayout
                 if (fragment.Kind != LineFragmentKind.Text)
                     continue;
                 float x = fragment.Rect.X;
+                int character = fragment.Start;
+                float characterX = x;
                 for (int c = fragment.Start; c < fragment.End; c++)
                 {
+                    if (content.Flags[c] != CharFlags.Joined)
+                        (character, characterX) = (c, x);
                     float next =
                         x + _advance[c] + (line.Expansion > 0 && content.Text[c] is ' ' or '\u00A0' ? line.Expansion : 0);
                     if (next > limit + Epsilon)
                     {
-                        line.EllipsisAt = c;
-                        line.EllipsisX = x;
+                        line.EllipsisAt = character;
+                        line.EllipsisX = characterX;
                         return;
                     }
                     x = next;

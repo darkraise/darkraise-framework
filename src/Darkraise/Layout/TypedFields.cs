@@ -52,20 +52,30 @@ internal static class TypedFields
     internal static bool IsFile(HtmlElement element) =>
         "file".Equals(element.GetAttributeValue("type"), StringComparison.OrdinalIgnoreCase);
 
+    // Whether an input is one line of text to type, rather than built of parts of its own.
+    internal static bool IsText(HtmlElement element) =>
+        !IsFile(element) && !DateFieldValue.Is(element.GetAttributeValue("type")?.ToLowerInvariant() ?? "");
+
     // Null for a field sized by its size attribute alone.
-    internal static (float Width, float Height)? Natural(HtmlElement element, FontInfo font, LayoutContext context)
+    internal static (float Width, float Height)? Natural(
+        HtmlElement element,
+        FontInfo font,
+        float line,
+        TextSpacing spacing,
+        LayoutContext context
+    )
     {
         string type = element.GetAttributeValue("type")?.ToLowerInvariant() ?? "";
         if (type == "number")
         {
             int? characters = NumberCharacters(element);
-            float width = ReplacedLayout.WholePixels((characters ?? 20) * font.Metrics.ZeroAdvance);
-            return (characters is null ? width : width + SpinButton, font.LineHeight);
+            float width = font.WholeWidth((characters ?? 20) * font.Metrics.ZeroAdvance);
+            return (characters is null ? width : width + SpinButton, line);
         }
         if (type == "file")
             return (
-                ReplacedLayout.WholePixels(FileCharacters * font.Metrics.ZeroAdvance),
-                Math.Max(font.LineHeight, font.NormalLineHeight + 2 * FileButtonEdge)
+                font.WholeWidth(FileCharacters * (font.Metrics.ZeroAdvance + spacing.Letter)),
+                Math.Max(line, font.NormalLineHeight + 2 * FileButtonEdge)
             );
         if (!DateFieldValue.Is(type))
             return null;
@@ -73,15 +83,18 @@ internal static class TypedFields
         bool clock = type == "time";
         float icon = clock ? 1.05f * font.Size + 6 : font.Size + 4;
         return (
-            BoxStyles.Snap(ReplacedLayout.WholePixels(FieldsWidth(type, element, font, context)) + icon + (clock ? 8 : 0)),
-            BoxStyles.Snap(Math.Max(font.LineHeight + 2, icon))
+            BoxStyles.Snap(
+                font.WholeWidth(FieldsWidth(type, element, font, spacing, context)) + icon + (clock ? 8 : 0),
+                font.DevicePixelRatio
+            ),
+            BoxStyles.Snap(Math.Max(line + 2, icon), font.DevicePixelRatio)
         );
     }
 
     // Each field holds its widest value or its empty text, in Chrome's English order.
-    private static float FieldsWidth(string type, HtmlElement element, FontInfo font, LayoutContext context)
+    private static float FieldsWidth(string type, HtmlElement element, FontInfo font, TextSpacing spacing, LayoutContext context)
     {
-        float Text(string text) => context.AdvanceOf(font, text);
+        float Text(string text) => context.SpacedWidth(font, text, spacing);
         float Field(string empty, string largest) => Math.Max(Text(empty), Text(largest)) + FieldPadding;
         float Year(string empty) =>
             Field(
@@ -105,8 +118,13 @@ internal static class TypedFields
             long step = Step(element);
             long parts = DateFieldValue.PastMinute(type, Attribute(element, "value"));
             long first = DateFieldValue.PastMinute(type, Attribute(element, "min"));
+            // Chrome's space before AM takes no letter spacing.
             float width =
-                Field("--", "12") + Text(":") + Field("--", "59") + Text(" ") + Math.Max(Field("--", "AM"), Field("--", "PM"));
+                Field("--", "12")
+                + Text(":")
+                + Field("--", "59")
+                + context.SpaceAdvance(font)
+                + Math.Max(Field("--", "AM"), Field("--", "PM"));
             if (step % 60_000 != 0 || parts != 0 || first != 0)
                 width += Text(":") + Field("--", "59");
             if (step % 1000 != 0 || parts % 1000 != 0 || first % 1000 != 0)

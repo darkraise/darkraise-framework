@@ -186,4 +186,67 @@ public sealed class FormFieldLayoutTests
     [InlineData("clip", 273)]
     public void A_text_area_keeps_room_for_a_scrollbar_it_can_show(string overflow, float width) =>
         Assert.Equal(width, Box($"<textarea id=f style='overflow:{overflow}'></textarea>", "f").Width, 0.05f);
+
+    // The lines the page draws of a text area hold whole characters, one alone where none fits.
+    [Theory]
+    [InlineData("\U0001F600\U0001F600\U0001F600\U0001F600\U0001F600", 56, new[] { 0, 6 })]
+    [InlineData("\U00020BB7a\U00020BB7\U00020BB7", 40, new[] { 0, 3 })]
+    [InlineData("abe\u0301cd", 56, new[] { 0, 2, 5 })]
+    [InlineData("\U0001F600e\u0301a", 10, new[] { 0, 2, 4 })]
+    [InlineData("ab \U0001F600\U0001F600", 56, new[] { 0, 3 })]
+    public void The_lines_of_a_text_area_hold_whole_characters(string text, float width, int[] starts)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<textarea id=f style='font-size:16px;box-sizing:content-box;padding:0;overflow:hidden;width:{width}px'></textarea>"
+        );
+        FieldLines lines = layout.LinesOf(layout.ScrollerOf(document.GetElementById("f")!)!, text);
+        Assert.Equal(starts, Enumerable.Range(0, lines.Count).Select(i => lines[i]!.Value.Start));
+    }
+
+    // Where Chrome 150 starts the lines of characters of 20 px in 100 px, but for the last row: there it ends a line between
+    // the two letters a capital sharp s is.
+    [Theory]
+    [InlineData("letter-spacing:10px", "abc de f", new[] { 0, 4, 7 })]
+    [InlineData("word-spacing:10px", "ab cd e", new[] { 0, 3 })]
+    [InlineData("text-indent:30px", "abcd abcd", new[] { 0, 3, 5 })]
+    [InlineData("text-indent:-20px", "abcdef abcdef", new[] { 0, 7, 12 })]
+    [InlineData("text-indent:150px", "ab cd", new[] { 0, 1 })]
+    [InlineData("text-indent:30px hanging", "abcde abcd", new[] { 0, 6, 9 })]
+    [InlineData("text-transform:uppercase", "aa \u00DF\u00DFb", new[] { 0, 3 })]
+    [InlineData("text-transform:uppercase", "aaaa\u00DF", new[] { 0, 4 })]
+    public void A_text_area_breaks_its_text_as_it_is_shown(string style, string text, int[] starts)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<textarea id=f style='font-size:20px;padding:0;border:0;overflow:hidden;width:100px;{style}'></textarea>"
+        );
+        FieldLines lines = layout.LinesOf(layout.ScrollerOf(document.GetElementById("f")!)!, text);
+        Assert.Equal(starts, Enumerable.Range(0, lines.Count).Select(i => lines[i]!.Value.Start));
+    }
+
+    // Chrome 150's widths with characters of 20 px. A select counts the spacing and the case of its options and, as a list,
+    // their indent; a date field its spacing; a file input, as wide as a number of zeros, their letter spacing alone; a
+    // field of any text none of them.
+    [Theory]
+    [InlineData("<select id=f><option>a \u00DFc</select>", 142, 112, 122, 102)]
+    [InlineData("<select id=f><optgroup label=g><option>abc</select>", 232, 192, 162, 162)]
+    [InlineData("<select id=f size=3><option>a \u00DFc</select>", 126, 96, 106, 116)]
+    [InlineData("<select id=f size=3><optgroup label=g><option>abc</select>", 114, 84, 84, 114)]
+    [InlineData("<input id=f type=date>", 395, 275, 275, 275)]
+    [InlineData("<input id=f type=time>", 276, 206, 206, 206)]
+    [InlineData("<input id=f type=datetime-local>", 691, 491, 481, 481)]
+    [InlineData("<input id=f type=month>", 513, 353, 353, 353)]
+    [InlineData("<input id=f type=week>", 483, 353, 333, 333)]
+    [InlineData("<input id=f type=file>", 1020, 680, 680, 680)]
+    [InlineData("<input id=f size=5>", 108, 108, 108, 108)]
+    [InlineData("<textarea id=f cols=5></textarea>", 121, 121, 121, 121)]
+    public void A_fields_own_width_follows_what_it_shows(string html, float letters, float words, float capitals, float indent)
+    {
+        Assert.Equal(letters, WidthWith("letter-spacing:10px"), 0.05f);
+        Assert.Equal(words, WidthWith("word-spacing:10px"), 0.05f);
+        Assert.Equal(capitals, WidthWith("text-transform:uppercase"), 0.05f);
+        Assert.Equal(indent, WidthWith("text-indent:30px"), 0.05f);
+
+        float WidthWith(string style) =>
+            Box($"<style>#f {{ margin: 0; font-size: 20px; {style} }}</style>{html}", "f", width: 2000).Width;
+    }
 }

@@ -71,9 +71,11 @@ internal sealed partial class DisplayListPainter
         if (run.Text.Length == 0)
             return;
         FontLineMetrics metrics = MetricsOf(run.Font);
-        float reach = 2;
+        // Slanted and stacked glyphs, and those of fallback fonts, reach out of the font's lines and past their advances.
+        float ink = Math.Max(2, (metrics.Ascent + metrics.Descent) / 2);
+        float reach = ink;
         foreach (TextShadow shadow in run.Shadows)
-            reach = Math.Max(reach, Math.Max(Math.Abs(shadow.OffsetX), Math.Abs(shadow.OffsetY)) + 2 * shadow.Blur + 2);
+            reach = Math.Max(reach, Math.Max(Math.Abs(shadow.OffsetX), Math.Abs(shadow.OffsetY)) + 2 * shadow.Blur + ink);
         float top = run.Baseline - metrics.Ascent - reach;
         var bounds = new DisplayRect(run.X - reach, top, run.Width + 2 * reach, metrics.Ascent + metrics.Descent + 2 * reach);
         if (!Visible(bounds))
@@ -126,13 +128,18 @@ internal sealed partial class DisplayListPainter
             TextShadow shadow = shadows[s];
             if (shadow.Color.IsTransparent)
                 continue;
+            float left = x + shadow.OffsetX;
+            float line = Snap(baseline + shadow.OffsetY);
+            // A blur spreads as a Gaussian of half its size does; under a tenth of a pixel it does not show.
+            float deviation = shadow.Blur * _scale / 2 > 0.1f ? shadow.Blur / 2 : 0;
             foreach (Chunk chunk in chunks)
-                _shaper.DrawOutlined(
-                    chunk.Text,
-                    x + chunk.Offset + shadow.OffsetX,
-                    Snap(baseline + shadow.OffsetY),
-                    ToColor(shadow.Color)
-                );
+            {
+                // A sharp shadow is the text drawn once more, except where a colour font would draw it in its own colours.
+                if (deviation > 0 || chunk.Text.HasColorGlyphs)
+                    _shaper.DrawShadow(chunk.Text, left + chunk.Offset, line, ToColor(shadow.Color), deviation);
+                else
+                    _shaper.DrawOutlined(chunk.Text, left + chunk.Offset, line, ToColor(shadow.Color));
+            }
         }
         foreach (Chunk chunk in chunks)
             _shaper.DrawOutlined(chunk.Text, x + chunk.Offset, Snap(baseline), color);
@@ -150,6 +157,9 @@ internal sealed partial class DisplayListPainter
         _runs[key.Stored()] = new RunEntry(chunks) { LastUsed = _frame };
         return chunks;
     }
+
+    // The widest piece the shaper takes is about twice this; no more of a line can show.
+    private const float MaxPieceWidth = 8_000_000;
 
     // Shapes a run in pieces of at most ShapedText.MaximumTextLength units, split between clusters: one cluster per
     // Unicode scalar (the shaper merges them into its own), characters it refuses drawn as spaces (controls and line
@@ -173,7 +183,7 @@ internal sealed partial class DisplayListPainter
             if (!float.IsFinite(advance))
                 advance = 0;
             carry = Math.Min(advance, 0);
-            clusters.Add(new TextCluster(i, length, Math.Max(advance, 0)));
+            clusters.Add(new TextCluster(i, length, Math.Clamp(advance, 0, MaxPieceWidth)) { KeepsShape = true });
             i += length;
         }
         var chunks = new List<Chunk>();
@@ -187,6 +197,7 @@ internal sealed partial class DisplayListPainter
             while (
                 last < clusters.Count
                 && clusters[last].Utf16Start + clusters[last].Utf16Length - start <= ShapedText.MaximumTextLength
+                && (last == first || width + clusters[last].Advance <= MaxPieceWidth)
             )
             {
                 width += clusters[last].Advance;
@@ -220,5 +231,9 @@ internal sealed partial class DisplayListPainter
             _gradients.Remove(key);
         foreach ((long, int, int) key in _sheets.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())
             _sheets.Remove(key);
+        foreach ((long, int, int) key in _pieces.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())
+            _pieces.Remove(key);
+        foreach (ShadowShape shape in _shadows.Where(pair => pair.Value.LastUsed < keep).Select(pair => pair.Key).ToArray())
+            _shadows.Remove(shape);
     }
 }

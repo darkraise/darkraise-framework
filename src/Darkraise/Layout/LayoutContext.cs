@@ -6,8 +6,8 @@ using Darkraise.Text.Html.Core;
 namespace Darkraise.Layout;
 
 /// <summary>
-/// A font as layout uses it: Chrome rounds the ascent and descent to whole pixels, and a normal line height is their
-/// sum and the rounded line gap.
+/// A font as layout uses it: Chrome rounds the ascent and descent to whole device pixels, and a normal line height is
+/// their sum and the rounded line gap.
 /// </summary>
 internal readonly record struct FontInfo(
     FontHandle Handle,
@@ -15,19 +15,64 @@ internal readonly record struct FontInfo(
     float Ascent,
     float Descent,
     float LineHeight,
-    float Size
+    float Size,
+    float DevicePixelRatio
 )
 {
     // The line height `normal` gives.
-    internal float NormalLineHeight => Ascent + Descent + MathF.Floor(Metrics.LineGap + 0.5f);
+    internal float NormalLineHeight => Ascent + Descent + Rounded(Metrics.LineGap, DevicePixelRatio);
+
+    // From the top of a line of a height to its text's: half of what is left over, floored to whole device pixels.
+    internal float HalfLeading(float lineHeight) =>
+        MathF.Floor((lineHeight - Ascent - Descent) / 2 * DevicePixelRatio + 1f / 256) / DevicePixelRatio;
+
+    // A width that follows from the font's characters, as a field's does, in whole device pixels.
+    internal float WholeWidth(float width) => MathF.Ceiling(width * DevicePixelRatio - 1f / 128) / DevicePixelRatio;
+
+    internal static float Rounded(float value, float devicePixelRatio) =>
+        MathF.Floor(value * devicePixelRatio + 0.5f) / devicePixelRatio;
+}
+
+/// <summary>What <c>letter-spacing</c> and <c>word-spacing</c> add to the advances of a text.</summary>
+internal readonly record struct TextSpacing(float Letter, float Word)
+{
+    // A percentage is one of the text's own font size.
+    internal static TextSpacing Of(ComputedStyle style) =>
+        new(
+            style.Length(BoxStyles.LetterSpacing, (float)style.FontSize),
+            style.Length(BoxStyles.WordSpacing, (float)style.FontSize)
+        );
+
+    // What a unit of the text advances further. The carets inside a character stay at its start, so the unit that ends it
+    // takes the letter spacing.
+    internal float After(char c, bool endsCharacter) =>
+        (endsCharacter && Characters.TakesSpacing(c) ? Letter : 0) + (c is ' ' or '\u00A0' ? Word : 0);
 }
 
 /// <summary>What one layout pass shares: the measurer, the breaker, the viewport and the fonts resolved so far.</summary>
 internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker, float viewportWidth, float viewportHeight)
 {
+    // The generic families whose names, in quotes, ask for a font called so, which no computer has. Chrome takes system-ui
+    // either way, and FangSong is a font of Windows.
+    private static readonly HashSet<string> NotFonts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "serif",
+        "sans-serif",
+        "monospace",
+        "cursive",
+        "fantasy",
+        "math",
+        "emoji",
+        "ui-serif",
+        "ui-sans-serif",
+        "ui-monospace",
+        "ui-rounded",
+    };
+
     private static int s_passes;
 
     private readonly Dictionary<ComputedStyle, FontInfo> _fonts = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HtmlElement, CaseLanguage> _languages = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(FontHandle, string), float> _advances = [];
 
     internal ITextMeasurer Measurer { get; } = measurer;
@@ -63,6 +108,10 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
     // Flex layout skipped a measure or a relayout because the pass was over its budget.
     internal bool BudgetSpent { get; set; }
 
+    // Set while a wrapping flex column is laid out for its intrinsic width: one inside it takes its widest item's, so that
+    // neither the work nor the stack grows with each level.
+    internal bool MeasuresColumns { get; set; }
+
     // Tells this pass's memoized intrinsic sizes and inline contents from an earlier pass's.
     internal int Pass { get; } = Interlocked.Increment(ref s_passes);
 
@@ -78,16 +127,18 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
             Step(families.Items.Count);
         FontHandle handle = Measurer.ResolveFont(QueryOf(style));
         FontLineMetrics metrics = Measurer.GetMetrics(handle);
-        float ascent = MathF.Floor(metrics.Ascent + 0.5f);
-        float descent = MathF.Floor(metrics.Descent + 0.5f);
-        float normal = ascent + descent + MathF.Floor(metrics.LineGap + 0.5f);
+        double pixels = style.Lengths.DevicePixelRatio;
+        float ratio = (float)pixels;
+        float ascent = FontInfo.Rounded(metrics.Ascent, ratio);
+        float descent = FontInfo.Rounded(metrics.Descent, ratio);
+        float normal = ascent + descent + FontInfo.Rounded(metrics.LineGap, ratio);
         float lineHeight = style.Get(BoxStyles.LineHeight) switch
         {
-            CssNumericLiteral { Unit: CssUnit.None } number => BoxStyles.Snap(number.Value * style.FontSize),
-            CssNumeric length => BoxStyles.Snap(length.Resolve(style.Lengths, style.FontSize)),
+            CssNumericLiteral { Unit: CssUnit.None } number => BoxStyles.Snap(number.Value * style.FontSize, pixels),
+            CssNumeric length => BoxStyles.Snap(length.Resolve(style.Lengths, style.FontSize), pixels),
             _ => normal,
         };
-        font = new FontInfo(handle, metrics, ascent, descent, lineHeight, (float)style.FontSize);
+        font = new FontInfo(handle, metrics, ascent, descent, lineHeight, (float)style.FontSize, ratio);
         _fonts[style] = font;
         return font;
     }
@@ -105,20 +156,85 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
 
     internal float SpaceAdvance(FontInfo font) => AdvanceOf(font, " ");
 
+    // The advance of each unit of a field's text with its spacing; carets are its offsets without.
+    internal float[] SpacedAdvances(FontInfo font, string text, TextSpacing spacing, out float[] carets)
+    {
+        carets = new float[text.Length + 1];
+        Measurer.MeasureRun(font.Handle, text, carets, out _);
+        float[] advances = new float[text.Length];
+        int next = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (i == next)
+                next += Characters.LengthAt(text, i);
+            advances[i] = carets[i + 1] - carets[i] + spacing.After(text[i], endsCharacter: i + 1 == next);
+        }
+        return advances;
+    }
+
+    // The width a field that is sized by its text gives it. As in Chrome a space that begins the text has no word spacing here.
+    internal float SpacedWidth(FontInfo font, string text, TextSpacing spacing)
+    {
+        float width = AdvanceOf(font, text);
+        if (spacing == default)
+            return width;
+        int next = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (i == next)
+                next += Characters.LengthAt(text, i);
+            width += spacing.After(text[i], endsCharacter: i + 1 == next);
+        }
+        return text.StartsWith(' ') ? width - spacing.Word : width;
+    }
+
+    // An element's text as text-transform shows it. Before is the character in front of the text, or NUL; origins holds the
+    // place in the text each character shown comes from, null where every one kept its own.
+    internal string Transform(string text, ComputedStyle style, HtmlElement? element, char before, out int[]? origins)
+    {
+        origins = null;
+        return style.Keyword(BoxStyles.TextTransform) switch
+        {
+            "uppercase" => TextCase.ToUpper(text, LanguageOf(element), out origins),
+            "lowercase" => TextCase.ToLower(text, LanguageOf(element), out origins),
+            "capitalize" => TextCase.Capitalize(text, before),
+            _ => text,
+        };
+    }
+
+    // By the nearest lang attribute, even an empty one. The elements up to it remember the answer, so that the texts of a deep
+    // tree do not each walk all of it.
+    private CaseLanguage LanguageOf(HtmlElement? element)
+    {
+        var language = CaseLanguage.None;
+        HtmlElement? above = element;
+        for (; above is not null && !_languages.TryGetValue(above, out language); above = above.ParentElement)
+            if (above.GetAttributeValue("lang") is { } name)
+            {
+                language = TextCase.LanguageOf(name);
+                break;
+            }
+        for (; element != above; element = element!.ParentElement)
+            _languages[element!] = language;
+        return language;
+    }
+
     private static IReadOnlyList<string> Families(CssValue value)
     {
         IReadOnlyList<CssValue> items = value is CssValueList list ? list.Items : [value];
         return
         [
-            .. items.Select(item =>
-                item switch
-                {
-                    CssString s => s.Text,
-                    CssKeyword k => k.Name,
-                    CssCustomIdent c => c.Name,
-                    _ => item.ToString() ?? "",
-                }
-            ),
+            .. items
+                .Where(item => item is not CssString quoted || !NotFonts.Contains(quoted.Text))
+                .Select(item =>
+                    item switch
+                    {
+                        CssString s => s.Text,
+                        CssKeyword k => k.Name,
+                        CssCustomIdent c => c.Name,
+                        _ => item.ToString() ?? "",
+                    }
+                ),
         ];
     }
 
@@ -146,13 +262,15 @@ internal sealed class LayoutContext(ITextMeasurer measurer, ILineBreaker breaker
 /// <param name="IsChecked">Whether a checkbox or radio button is checked.</param>
 /// <param name="Fraction">A range's position from 0 to 1.</param>
 /// <param name="List">A list box's options.</param>
+/// <param name="IsIndeterminate">Whether a checkbox is neither checked nor not.</param>
 internal readonly record struct FieldPaint(
     string? Text,
     bool IsPlaceholder,
     Painting.DisplayColor? TextColor,
     bool IsChecked,
     float Fraction,
-    FieldOptions? List = null
+    FieldOptions? List = null,
+    bool IsIndeterminate = false
 );
 
 /// <summary>The options a list box shows: which is chosen, and the rows the latest paint gave them.</summary>

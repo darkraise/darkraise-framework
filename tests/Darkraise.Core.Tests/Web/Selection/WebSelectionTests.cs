@@ -1,5 +1,7 @@
 using Darkraise.Layout.Painting;
+using Darkraise.Tests.Layout.Inline;
 using Darkraise.Tests.Web.Page;
+using Darkraise.Text.Html.Core;
 using Darkraise.Web;
 using static Darkraise.Tests.Web.Page.WebInteraction;
 
@@ -53,6 +55,44 @@ public sealed class WebSelectionTests
         }
     }
 
+    // What a real double click selects in Chrome.
+    [Theory]
+    [InlineData("I don't know", 3, "don't")]
+    [InlineData("in_progress now", 1, "in_progress")]
+    [InlineData("about 3.14 or so", 7, "3.14")]
+    [InlineData("1,234,567 x", 4, "1,234,567")]
+    [InlineData("\u0939\u093F\u0928\u094D\u0926\u0940 \u092E\u0947\u0902", 0, "\u0939\u093F\u0928\u094D\u0926\u0940")]
+    [InlineData("rock 'n' roll", 6, "n")]
+    [InlineData("a foo-bar", 3, "foo")]
+    [InlineData("www.example.com", 5, "example")]
+    [InlineData("10\u202F000 km", 1, "10\u202F000")]
+    [InlineData("100\u202F% x", 1, "100\u202F")]
+    public void A_double_click_selects_the_word_Chrome_does(string text, int index, string word)
+    {
+        (WebPage page, _) = Open($"<p>{text}</p>");
+        using (page)
+        {
+            Click(page, At(page, text, index), clicks: 2);
+            Assert.Equal(word, page.SelectedText);
+        }
+    }
+
+    [Fact]
+    public void Every_place_of_any_text_has_something_to_select()
+    {
+        string[] texts = ["\uD83C", "\u0301a", "a'\uDC00", "\u0600 b", "a\u200D\u0301 ", "'a'", "1.", "\uDC00\uD83C"];
+        foreach (string text in texts)
+        {
+            HtmlTextNode node = HtmlDocument.Parse("").CreateTextNode(text);
+            for (int at = 0; at <= text.Length; at++)
+            {
+                (TextPoint start, TextPoint end) = TextSelection.Word(new TextPoint(node, at));
+                Assert.InRange(at, start.Offset, end.Offset);
+                Assert.InRange(end.Offset, start.Offset + 1, text.Length);
+            }
+        }
+    }
+
     [Fact]
     public void Ctrl_a_selects_the_page_and_a_click_elsewhere_clears_it()
     {
@@ -63,6 +103,29 @@ public sealed class WebSelectionTests
             Assert.Equal("Alpha beta\nGamma delta", page.SelectedText);
             Click(page, At(page, "delta", 1));
             Assert.Equal("", page.SelectedText);
+        }
+    }
+
+    // As in Chrome: a page has one selection, and the caret of a field with text takes it.
+    [Theory]
+    [InlineData("<input id=f>", "")]
+    [InlineData("<input id=f type=number>", "")]
+    [InlineData("<input id=f readonly>", "")]
+    [InlineData("<textarea id=f></textarea>", "")]
+    [InlineData("<input id=f type=checkbox>", "Alpha")]
+    [InlineData("<button id=f>B</button>", "Alpha")]
+    [InlineData("<select id=f><option>1</select>", "Alpha")]
+    public void A_field_with_text_that_takes_the_focus_takes_the_selection(string field, string left)
+    {
+        (WebPage page, _) = Open(TwoParagraphs + field);
+        using (page)
+        {
+            Drag(page, At(page, "Alpha beta", 0), At(page, "Alpha beta", 5));
+            Assert.Equal("Alpha", page.SelectedText);
+
+            Assert.True(page.FocusElement("#f"));
+
+            Assert.Equal(left, page.SelectedText);
         }
     }
 
@@ -203,6 +266,55 @@ public sealed class WebSelectionTests
             (float x, float y) = At(page, "a\U0001F600b", 3);
             Drag(page, At(page, "a\U0001F600b", 2), (x + 12, y));
             Assert.Equal("\U0001F600b", page.SelectedText);
+        }
+    }
+
+    // Chrome's places for a press, by its distance from the text's start: before or after a whole character, and by even
+    // parts in a ligature, which tt is here. A character is 16 px wide. The highlight begins there too, and the text is drawn
+    // whole on both sides of that edge.
+    [Theory]
+    [InlineData("ae\u0301b", 18, "e\u0301b", 16)]
+    [InlineData("ae\u0301b", 26, "b", 32)]
+    [InlineData("a\U0001F1EB\U0001F1F7b", 18, "\U0001F1EB\U0001F1F7b", 16)]
+    [InlineData("a\U0001F1EB\U0001F1F7b", 26, "b", 32)]
+    [InlineData("attb", 18, "ttb", 16)]
+    [InlineData("attb", 26, "tb", 24)]
+    [InlineData("attb", 30, "b", 32)]
+    public void A_drag_starts_beside_a_whole_character(string text, float from, string selected, float edge)
+    {
+        var options = new WebPageOptions { TextMeasurer = new InlineLayoutTests.ShapingMeasurer() };
+        (WebPage page, _) = Open($"<style>::selection {{ color: rgb(0, 0, 255) }}</style><p>{text}</p>", options);
+        using (page)
+        {
+            (float quarter, float y) = At(page, text, 0);
+            float start = quarter - 4;
+            Drag(page, (start + from, y), (quarter + 100, y));
+            Assert.Equal(selected, page.SelectedText);
+
+            DisplayList frame = Assert.IsType<DisplayList>(page.Update());
+            Layout.Painting.Paint.AssertBalanced(frame);
+            int run = IndexOfRun(frame, text);
+            Assert.Equal((start + edge, 48 - edge), Across(Assert.IsType<FillItem>(frame.Items[run - 2]).Bounds));
+            Assert.Equal(start + edge, Assert.IsType<PushClipItem>(frame.Items[run - 1]).Bounds.Right);
+            Assert.Equal(start + edge, Assert.IsType<PushClipItem>(frame.Items[run + 2]).Bounds.X);
+            var over = Assert.IsType<TextRunItem>(frame.Items[run + 3]);
+            Assert.Equal((text, start, new DisplayColor(0, 0, 1, 1)), (over.Text, over.X, over.Color));
+        }
+
+        static (float X, float Width) Across(DisplayRect rect) => (rect.X, rect.Width);
+    }
+
+    [Fact]
+    public void A_drag_to_the_end_takes_an_accent_the_capitals_leave_out()
+    {
+        (WebPage page, _) = Open("<p lang=el style='text-transform: uppercase'>\u03BA\u03B1\u0301</p>");
+        using (page)
+        {
+            (float x, float y) = At(page, "\u039A\u0391", 0);
+            Drag(page, (x, y), (x + 100, y));
+            string dragged = page.SelectedText;
+            Key(page, "a", WebModifiers.Control);
+            Assert.Equal(page.SelectedText, dragged);
         }
     }
 
