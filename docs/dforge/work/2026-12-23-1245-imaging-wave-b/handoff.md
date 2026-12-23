@@ -4,8 +4,9 @@ Programme plan: `docs/dforge/plans/2026-12-16-portable-media-stack.md` (waves B 
 
 ## TIFF branch (`feat/imaging-tiff-codec`)
 
-- Pushed on 2026-12-23, `190f56cae` (`5f6785150` failed only on shard minimums). Windows dispatch 51258993015 and nightly 51258981403 ran on `5f6785150`; the nightly's osx-arm64 leg timed out publishing (15 minutes, usually 9 to 11): raise that bound to 20 with the next push (`ci.yml`, and `test_workflows.py` that pins it).
-- Next, in the order of "Exit of every wave": all three green; take the campaigns (`tools/fuzz/run.py take`) of tiff-decode, ccitt-fax, serving, avif-encode, pnm-decode and every other target `tools/gates/fuzz_floor.py` names, in one commit, with the refreshed TIFF `verify.md`; push; push run and gate 13; gate 14; merge into local `master`; tell the data session, whose nightly waits for the avif-encode and pnm-decode fixes.
+- Pushed at `3f17d59d9` on 2026-12-23. The push run of `190f56cae` was green; the Windows dispatch failed one test (a cut deflate strip WIC accepts) and the nightly 51258981403 failed two jobs (osx-arm64 publish timeout; `av1-frame`'s budget for a narrow frame's plane). All three are fixed in `3f17d59d9`. Runs on it: push 51300041349, and the dispatches 51300039735 and 51300045379 (Windows and the `av1-frame` campaign).
+- The TIFF branch is checked out in the temporary worktree `wt/int` of the scratch folder.
+- Next, in the order of "Exit of every wave": all three green; take the campaigns (`tools/fuzz/run.py take`) of tiff-decode, ccitt-fax, serving, avif-encode, pnm-decode (nightly 51258981403), av1-frame (its own dispatch) and every other target `tools/gates/fuzz_floor.py` names, in one commit, with the refreshed TIFF `verify.md`; push; push run and gate 13; gate 14; merge into local `master`; tell the data session, whose nightly waits for the avif-encode and pnm-decode fixes.
 - `master` and tags are pushed by the owner only. `origin/master` holds 8 commits local `master` lacks; the owner reconciles them.
 
 ## Wave B build (branch `feat/imaging-wave-b`, cut from the TIFF branch at `190f56cae`)
@@ -16,4 +17,4 @@ Programme plan: `docs/dforge/plans/2026-12-16-portable-media-stack.md` (waves B 
 
 ## Tools
 
-Scratch folder: `/var/tmp/claude/claude-0/s/342469330342/scratchpad`. `bin/dn.sh heavy|light` wraps every build and test run (host counts and memory), `bin/lane.py` and `bin/lane.sh` make small lane projects, `bin/snapshot.sh` their base DLLs, `bin/shardrun.sh` one namespace run of a built suite with a TRX, `bin/trxns.py` its seconds per namespace.
+Scratch folder: `/var/tmp/claude/claude-0/s/342469330342/scratchpad`. `bin/dn.sh light|big|heavy` wraps every heavy command (three at 1 GB, or one alone at 3 or 6 GB; exit 137 is the cap), `bin/guard.sh` runs in the background and kills this session's stray processes over 2.5 GB, `bin/wf.py` prints the workflows' agents, `bin/ciwait.sh RUN...` waits for CI runs, `bin/lane.py` and `bin/lane.sh` make small lane projects, `bin/snapshot.sh` their base DLLs, `bin/shardrun.sh` one namespace run of a built suite with a TRX, `bin/trxns.py` its seconds per namespace.
