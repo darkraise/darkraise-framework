@@ -1,4 +1,5 @@
 using Darkraise.Web;
+using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Win32UI.Controls.Web;
 
@@ -42,6 +43,7 @@ public sealed partial class WebView
             _keepScroll = (frame.ScrollX, frame.ScrollY);
         _reloadDue = null;
         _recorder!.Reset();
+        page.PrefersReducedMotion = !MotionSettings.AnimationsEnabled;
         if (_source is { } path)
         {
             _loadingPath = path;
@@ -123,40 +125,46 @@ public sealed partial class WebView
     internal static IDisposable WatchLocalFiles(IReadOnlyCollection<string> files, Action changed)
     {
         var watchers = new List<FileSystemWatcher>();
-        try
+        foreach (IGrouping<string, string> folder in files.GroupBy(f => Path.GetDirectoryName(f) ?? "", PathComparer))
         {
-            foreach (IGrouping<string, string> folder in files.GroupBy(f => Path.GetDirectoryName(f) ?? "", PathComparer))
+            if (!Directory.Exists(folder.Key))
+                continue;
+            var names = new HashSet<string>(folder.Select(Path.GetFileName)!, PathComparer);
+            var watcher = new FileSystemWatcher
             {
-                if (!Directory.Exists(folder.Key))
-                    continue;
-                var names = new HashSet<string>(folder.Select(Path.GetFileName)!, PathComparer);
-                var watcher = new FileSystemWatcher(folder.Key)
-                {
-                    NotifyFilter =
-                        NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.CreationTime,
-                };
-                void Changed(object sender, FileSystemEventArgs e)
-                {
-                    if (e.Name is { } name && names.Contains(name))
-                        changed();
-                }
-                watcher.Changed += Changed;
-                watcher.Created += Changed;
-                watcher.Deleted += Changed;
-                watcher.Renamed += (sender, e) =>
-                {
-                    if (names.Contains(e.Name ?? "") || names.Contains(e.OldName ?? ""))
-                        changed();
-                };
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.CreationTime,
+            };
+            void Changed(object sender, FileSystemEventArgs e)
+            {
+                if (e.Name is { } name && names.Contains(name))
+                    changed();
+            }
+            watcher.Changed += Changed;
+            watcher.Created += Changed;
+            watcher.Deleted += Changed;
+            watcher.Renamed += (sender, e) =>
+            {
+                if (names.Contains(e.Name ?? "") || names.Contains(e.OldName ?? ""))
+                    changed();
+            };
+            // Changes were lost, in a folder where many files change at once: one of them may have been to a file of the page.
+            // After any other error, as on a drive that tells of no changes, there is nothing to read again.
+            watcher.Error += (_, e) =>
+            {
+                if (e.GetException() is InternalBufferOverflowException)
+                    changed();
+            };
+            try
+            {
+                watcher.Path = folder.Key;
                 watcher.EnableRaisingEvents = true;
                 watchers.Add(watcher);
             }
-        }
-        catch
-        {
-            foreach (FileSystemWatcher watcher in watchers)
+            // A file can be read in a folder that cannot be: its changes show at the next reload.
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+            {
                 watcher.Dispose();
-            throw;
+            }
         }
         return new Watchers(watchers);
     }

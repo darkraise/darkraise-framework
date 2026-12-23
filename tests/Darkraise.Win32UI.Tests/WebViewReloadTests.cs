@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Darkraise.Layout.Painting;
 using Darkraise.Web;
 using Darkraise.Win32UI.Controls.Web;
@@ -94,6 +96,30 @@ public sealed class WebViewReloadTests : IDisposable
         Assert.Null(web.View.BoxOf("#first"));
         Assert.NotNull(web.View.BoxOf("#second"));
         Assert.Equal(-700, web.View.BoxOf("#top")!.Value.Y);
+    }
+
+    [Fact]
+    public void A_change_of_the_systems_motion_keeps_the_scroll_position_and_the_storage()
+    {
+        using var motion = new MotionSettingsScope(enabled: true);
+        using WebViewHarness web = Open();
+        Write(
+            "page.html",
+            Page("second")
+                + "<div id=loads></div><script>localStorage.loads = Number(localStorage.loads || 0) + 1;"
+                + "document.getElementById('loads').style.height = localStorage.loads * 10 + 'px'</script>"
+        );
+        web.View.Reload();
+        web.Settle();
+        web.View.ScrollBy(0, 700);
+        web.Settle();
+
+        MotionSettingsScope.Set(enabled: false);
+        web.View.Reload();
+        web.Settle();
+
+        Assert.Equal(-700, web.View.BoxOf("#top")!.Value.Y);
+        Assert.Equal(20, web.View.BoxOf("#loads")!.Value.Height);
     }
 
     [Fact]
@@ -211,6 +237,37 @@ public sealed class WebViewReloadTests : IDisposable
         {
             File.WriteAllText(path, "two");
             Assert.True(signal.Wait(TimeSpan.FromSeconds(10)), "No change was reported.");
+        }
+    }
+
+    // A user may read a file of a folder they may not list: Windows refuses to watch it.
+    [Fact]
+    public void A_folder_that_cannot_be_watched_leaves_the_others_watched()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows' access lists refuse the folder.");
+        DirectoryInfo refused = Directory.CreateDirectory(Path.Combine(_folder, "refused"));
+        string inside = Path.Combine(refused.FullName, "site.css");
+        File.WriteAllText(inside, "");
+        string path = Write("watched.txt", "one");
+        var rule = new FileSystemAccessRule(
+            WindowsIdentity.GetCurrent().User!,
+            FileSystemRights.ListDirectory,
+            AccessControlType.Deny
+        );
+        DirectorySecurity rules = refused.GetAccessControl();
+        rules.AddAccessRule(rule);
+        refused.SetAccessControl(rules);
+        try
+        {
+            using var signal = new ManualResetEventSlim();
+            using IDisposable watch = WebView.WatchLocalFiles([inside, path], signal.Set);
+            File.WriteAllText(path, "two");
+            Assert.True(signal.Wait(TimeSpan.FromSeconds(10)), "No change was reported.");
+        }
+        finally
+        {
+            rules.RemoveAccessRule(rule);
+            refused.SetAccessControl(rules);
         }
     }
 
