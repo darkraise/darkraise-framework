@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "libjxl": {
+    "version": "0.11.2",
+    "source": {
+      "url": "https://github.com/libjxl/libjxl/archive/refs/tags/v0.11.2.tar.gz",
+      "sha256": "ab38928f7f6248e2a98cc184956021acb927b16a0dee71b4d260dc040a4320ea",
+      "size": 1882762,
+      "origin": "the same release's source, read for the decoder's behaviour, never built"
+    },
+    "release": {
+      "url": "https://github.com/libjxl/libjxl/releases/download/v0.11.2/jxl-linux-x86_64-static.zip",
+      "sha256": "f8f8c031881d4a76845d3b3482a4e0138bb017568dc76d33abd79d24856a4dec",
+      "size": 16770003,
+      "origin": "libjxl 0.11.2 release asset jxl-linux-x86_64-static.zip (release_file.tar.gz holding static tools/cjxl, djxl and jxlinfo); SHA-256 as the release page lists it. Linux x86-64 only: corpora are generated on Linux."
+    },
+    "licence": "BSD-3-Clause"
+  },
+  "thirdParty": [
+    {
+      "name": "highway",
+      "commit": "457c891775a7397bdb0376bb1031e6e027af1c48",
+      "url": "https://github.com/google/highway/archive/457c891775a7397bdb0376bb1031e6e027af1c48.tar.gz",
+      "sha256": "5124b0501c98d9930dbb065bfa1a5bbbd59ce0f12facb7e1e33aaef01a5f1f1a",
+      "size": 2235690,
+      "licence": "Apache-2.0",
+      "origin": "the commit libjxl 0.11.2's deps.sh names for third_party/highway; SHA-256 measured on download 2026-12-23"
+    },
+    {
+      "name": "brotli",
+      "commit": "36533a866ed1ca4b75cf049f4521e4ec5fe24727",
+      "url": "https://github.com/google/brotli/archive/36533a866ed1ca4b75cf049f4521e4ec5fe24727.tar.gz",
+      "sha256": "9dbeae5b67739ad00f8e355a20f9af5507ed578abace0a4939a54c6c2b597005",
+      "size": 512022,
+      "licence": "MIT",
+      "origin": "the commit libjxl 0.11.2's deps.sh names for third_party/brotli; SHA-256 measured on download 2026-12-23"
+    },
+    {
+      "name": "skcms",
+      "commit": "b2e692629c1fb19342517d7fb61f1cf83d075492",
+      "url": "https://github.com/google/skcms/archive/b2e692629c1fb19342517d7fb61f1cf83d075492.tar.gz",
+      "sha256": "96e274f403135c19ad4e7f9272f03a64c0aa5615591b087457e7fd0a5f14af23",
+      "size": 10057316,
+      "licence": "BSD-3-Clause",
+      "origin": "the commit libjxl 0.11.2's deps.sh names for third_party/skcms; SHA-256 measured on download 2026-12-23"
+    }
+  ],
+  "cmake": {
+    "version": "3.31.12",
+    "url": "https://github.com/Kitware/CMake/releases/download/v3.31.12/cmake-3.31.12-linux-x86_64.tar.gz",
+    "sha256": "0dc2e9a6860f06bf10bd8fadc03e35d9eeb4df46e33763a7e480e987758f385c",
+    "size": 55005786,
+    "origin": "the cmake metadata_tools.json pins for libheif, so the build needs no host cmake"
+  },
+  "patches": [
+    {
+      "file": "tools/conformance/jxl_encode_patches/0001-trace.patch",
+      "sha256": "649c0eaac37bd30c1b4c397623cba887384b4b95ab3c0486ac9f9813eab1af2c"
+    }
+  ],
+  "flags": "-DHWY_COMPILE_ONLY_STATIC -DHWY_DISABLE_BMI2_FMA -march=haswell -mno-fma -maes -mpclmul -ffp-contract=off",
+  "options": [
+    "-DBUILD_SHARED_LIBS=OFF",
+    "-DBUILD_TESTING=OFF",
+    "-DJPEGXL_ENABLE_TOOLS=OFF",
+    "-DJPEGXL_ENABLE_JPEGLI=OFF",
+    "-DJPEGXL_ENABLE_DOXYGEN=OFF",
+    "-DJPEGXL_ENABLE_MANPAGES=OFF",
+    "-DJPEGXL_ENABLE_BENCHMARK=OFF",
+    "-DJPEGXL_ENABLE_EXAMPLES=OFF",
+    "-DJPEGXL_ENABLE_JNI=OFF",
+    "-DJPEGXL_ENABLE_SJPEG=OFF",
+    "-DJPEGXL_ENABLE_OPENEXR=OFF",
+    "-DJPEGXL_ENABLE_SKCMS=ON",
+    "-DJPEGXL_BUNDLE_LIBPNG=OFF"
+  ]
+}

@@ -43,3 +43,4 @@ docs/dforge/plans/completed.md merge=union
 # The Unicode data generator's inputs, pinned by SHA-256 in tools/unicode/inputs.json: never EOL-normalized.
 tools/unicode/ucd/** -text
 tools/unicode/ms-use/** -text
+tools/conformance/jxl_encode_patches/*.patch -text

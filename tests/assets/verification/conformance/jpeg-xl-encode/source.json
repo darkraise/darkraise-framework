@@ -1,0 +1,8 @@
+{
+  "set": "commit",
+  "byteCap": 10485760,
+  "generator": "tools/conformance/jxl_encode_generate.py",
+  "photographs": "tests/assets/verification/benchmark/png/images (Kodak lossless true colour suite, its source.json)",
+  "profiles": "conformance/icc (its source.json) and icc/README.md, written by the project",
+  "reference": "libjxl 0.11.2 built by tools/conformance/jxl_encode_build.py (BSD-3-Clause)"
+}
