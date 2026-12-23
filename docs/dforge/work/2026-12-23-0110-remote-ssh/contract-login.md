@@ -92,7 +92,8 @@ string signature; `password`: FALSE, string password, or TRUE, string old, strin
 text, string language · 60 `UserAuthReply60`: after a query PK_OK string algorithm, string blob; after a password PASSWD_CHANGEREQ string prompt, string language; in keyboard-interactive INFO_REQUEST string name, string instruction, string
 language, uint32 count, then so often string prompt, boolean echo · 61 `UserAuthInfoResponse` uint32 count, then so often string answer. A key signs string session id and the request up to its signature.
 A1. The walk. It asks for `ssh-userauth`, tries `none` once to learn the accepted methods, then goes through the configured methods in order and tries each one that the server's latest list names (an empty list means any). A plain refusal goes
-    on with the method's next key, or asks its callback again with `Attempt` one higher until that returns null or `MaxAttempts` is reached, and then with the next method. A partial success starts the walk again at the first configured method
+    on with the method's next key, or asks its callback again with `Attempt` one higher until that returns null or `MaxAttempts` is reached, and then with the next method; a run of
+    keyboard-interactive that is refused before it has asked anything is not started again. A partial success starts the walk again at the first configured method
     with the new list: what the server has refused may be offered once more, what it has accepted in this login is not offered again, and `MaxAttempts` counts for the whole login. A key the server refused under one method is not offered again by
     the next in the same walk, because it counts every refusal; one an agent would not sign with still is. When nothing is left the login fails with an `SshAuthenticationException`.
 A2. `Attempts` holds in order what the server judged (a key, a password, a run of keyboard-interactive) and what was `NotTried`; the `none` probe is no attempt. A configured method no list named is one `NotTried` at the end.
@@ -119,7 +120,8 @@ A10. `Endpoint` and `UserName` of a request come from the options, never from th
      servers ask through the same code; and that a callback with a stored password returns null when `Attempt` is above 1, because the server counts every refusal.
 A11. Each server round trip has `RoundTripTimeout` on the link's `Time`, else a `RemoteTimeoutException` of phase `Authentication`; time in a callback does not count, and a banner does not restart the clock. When the server closes or the caller
      cancels while a prompt is open, the walk ends at once. A `RemoteConnectionException` that ends the link during the login comes out inside an `SshAuthenticationException` with the attempts so far when the server had refused one or the cause is not transient (too many
-     failures); else it comes out as it is, with phase `Authentication`, for a link that is lost while a person types is no refused login. Any other cause comes out as it is.
+     failures); else it comes out as it is, with phase `Authentication`, for a link that is lost while a person types is no refused login. Any other cause comes out as it is. When the link has closed, the login waits at
+     most 5 s for the application to have shown the last banners.
 A12. Two messages are read leniently, because servers in use send them so: bytes after the language of a banner are ignored (Huawei), and a SERVICE_ACCEPT without a name is accepted.
 A13. Ownership. What an application passes in stays its own: the `RemoteSecret` of `SshPasswordAuthentication`, the keys of `SshPublicKeyAuthentication`, the passphrase of `Parse`, a connector. What a callback returns is the module's, which
      disposes it as soon as it is used or not needed, on every path. Once `ConnectAsync` has returned or thrown, no key, secret or method of the options is touched again (a rekey needs none), so `using` around the connect is right. One options
