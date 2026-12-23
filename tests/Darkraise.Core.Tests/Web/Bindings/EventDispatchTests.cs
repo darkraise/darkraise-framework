@@ -290,6 +290,47 @@ public sealed class EventDispatchTests
     }
 
     [Fact]
+    public void Details_made_open_tell_of_it()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<details id=a open></details><details id=b open></details><template><details open></details></template><div id=h></div>",
+            """
+            var log = [];
+            const hear = (e, name) => e.addEventListener('toggle', e => log.push(`${name} ${e.oldState} ${e.newState}`));
+            hear(a, 'a'); hear(b, 'b'); b.open = false;
+            addEventListener('DOMContentLoaded', () => log.push('ready')); addEventListener('load', () => log.push('load'));
+            """
+        );
+        page.Settle();
+        Assert.Equal("ready,a closed open,b closed closed,load", page.Eval("log"));
+        page.Eval(
+            "(log = [], h.innerHTML = '<details open></details>', hear(h.firstChild, 'inner'), hear(a.cloneNode(), 'clone'), hear(a.cloneNode(true), 'deep'), h.append(a))"
+        );
+        page.Settle();
+        Assert.Equal("inner closed open,clone closed open,deep closed open", page.Eval("log"));
+    }
+
+    [Fact]
+    public void A_field_tells_of_its_selection_later()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<input id=i value=hello>",
+            "var log = []; addEventListener('select', e => log.push([e.target.id, i.selectionStart, i.selectionEnd, e.isTrusted, e.cancelable].join(' ')));"
+        );
+        page.Eval(
+            "(i.setSelectionRange(0, 3), i.setSelectionRange(0, 3), i.selectionEnd = 2, i.value = 'hallo', log.push('sync'))"
+        );
+        page.Settle();
+        Assert.Equal("sync,i 5 5 true false,i 5 5 true false", page.Eval("log"));
+        page.View.FocusElement("#i");
+        page.Eval("log = []");
+        page.View.DispatchKey(new WebKeyEvent("ArrowLeft"));
+        page.View.DispatchKey(new WebKeyEvent("a", WebModifiers.Control));
+        page.Settle();
+        Assert.Equal("i 0 5 true false", page.Eval("log"));
+    }
+
+    [Fact]
     public void An_attribute_of_the_body_is_a_listener_of_the_body_or_the_window_and_runs_once()
     {
         using Scripted.Page page = Scripted.OpenHtml(

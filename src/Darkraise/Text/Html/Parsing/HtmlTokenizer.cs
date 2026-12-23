@@ -20,7 +20,7 @@ namespace Darkraise.Text.Html.Parsing;
 /// </para>
 /// <para>
 /// Character references (named and numeric) are always decoded inline during tokenization, in text
-/// and attribute values, except inside <c>script</c>, <c>style</c> and <c>xmp</c>. Line and
+/// and attribute values, except inside raw-text elements such as <c>script</c>. Line and
 /// column positions (1-based) are tracked and stamped on every emitted token.
 /// </para>
 /// </remarks>
@@ -1172,11 +1172,13 @@ internal sealed class HtmlTokenizer
             Advance();
         }
 
-        if (_position < _source.Length)
+        // The input ends inside the end tag, which is dropped as any such tag is.
+        if (_position >= _source.Length)
         {
-            Advance(); // consume '>'
+            return null;
         }
 
+        Advance(); // consume '>'
         _state = TokenizerState.Data;
         _rawEndTagName = string.Empty;
 
@@ -1324,7 +1326,11 @@ internal sealed class HtmlTokenizer
             return;
         }
 
-        if (HtmlConstants.IsRawTextElement(startTag.TagName) || HtmlConstants.IsEscapableTextElement(startTag.TagName))
+        if (
+            HtmlConstants.IsRawTextElement(startTag.TagName)
+            || HtmlConstants.IsEscapableTextElement(startTag.TagName)
+            || _options.RunsScripts && startTag.TagName.Equals("noscript", StringComparison.OrdinalIgnoreCase)
+        )
         {
             _rawEndTagName = startTag.TagName.ToLowerInvariant();
             _rawBuffer.Clear();

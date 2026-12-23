@@ -217,6 +217,7 @@ internal sealed class HtmlTreeBuilder
         "noframes",
         "xmp",
         "iframe",
+        "noembed",
         "textarea",
         "plaintext",
     };
@@ -380,6 +381,11 @@ internal sealed class HtmlTreeBuilder
     // The elements left open are closed first so that the implicit body lands under html.
     private void FinishBeforeBody(HtmlToken endOfFile)
     {
+        if (_openElements.Count > 0 && _openElements[^1] is { LocalName: "script" } script)
+        {
+            _document.UnclosedScript = script;
+        }
+
         while (_mode == InsertionMode.InTemplate && HasOpenElement("template"))
         {
             CloseTemplate();
@@ -902,7 +908,7 @@ internal sealed class HtmlTreeBuilder
         {
             var name = startInHead.TagName;
 
-            if (name == "noscript")
+            if (name == "noscript" && !_options.RunsScripts)
             {
                 InsertElement(startInHead);
                 _mode = InsertionMode.InHeadNoscript;
@@ -918,7 +924,7 @@ internal sealed class HtmlTreeBuilder
                 return;
             }
 
-            if (HeadContentElements.Contains(name))
+            if (HeadContentElements.Contains(name) || name == "noscript")
             {
                 if (RawTextElements.Contains(name))
                 {

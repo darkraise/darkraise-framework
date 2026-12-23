@@ -43,6 +43,7 @@ internal sealed partial class DomBindings
         "reset",
         "resize",
         "scroll",
+        "select",
         "submit",
         "toggle",
         "wheel",

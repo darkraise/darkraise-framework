@@ -42,6 +42,10 @@ internal sealed partial class DomBindings
         Getter(p, "defaultView", static (realm, _, _) => realm.GlobalObject.AsValue());
         Getter(p, "URL", static (realm, _, _) => Of(realm).Href());
         Getter(p, "documentURI", static (realm, _, _) => Of(realm).Href());
+        Getter(p, "referrer", static (_, _, _) => "");
+        Getter(p, "domain", static (_, _, _) => "");
+        // A file has no cookies: one that is set is dropped, as in Chrome.
+        Getter(p, "cookie", static (_, _, _) => "", static (_, _, _) => JsValue.Undefined);
         Getter(p, "characterSet", static (_, _, _) => "UTF-8");
         Getter(p, "charset", static (_, _, _) => "UTF-8");
         Getter(p, "inputEncoding", static (_, _, _) => "UTF-8");
@@ -167,7 +171,80 @@ internal sealed partial class DomBindings
             1,
             static (realm, self, arguments) => Of(realm).ByClassName(DocumentThis(self), arguments, "Document")
         );
+        Method(
+            p,
+            "getElementsByName",
+            1,
+            static (realm, self, arguments) =>
+            {
+                HtmlDocument document = DocumentThis(self);
+                RequireArguments(arguments, 1, "getElementsByName", "Document");
+                string name = Text(realm, arguments[0]);
+                DomBindings dom = Of(realm);
+                return DomList
+                    .Live(
+                        dom.NodeListPrototype,
+                        dom,
+                        document,
+                        root => Collect(root, e => NamespaceOf(e) == HtmlNamespace && e.GetAttributeValue("name") == name),
+                        () => dom.NameVersion
+                    )
+                    .AsValue();
+            }
+        );
+        Method(
+            p,
+            "importNode",
+            1,
+            static (realm, self, arguments) =>
+            {
+                DocumentThis(self);
+                HtmlNode node = NodeArgument(arguments, 0, "importNode", "Document");
+                if (node is HtmlDocument)
+                    throw Of(realm)
+                        .Error(
+                            "NotSupportedError",
+                            "importNode",
+                            "Document",
+                            "The node provided is a document, which may not be imported."
+                        );
+                return Of(realm).Copy(node, Operations.ToBoolean(Argument(arguments, 1)));
+            }
+        );
+        Method(
+            p,
+            "adoptNode",
+            1,
+            static (realm, self, arguments) =>
+            {
+                DocumentThis(self);
+                HtmlNode node = NodeArgument(arguments, 0, "adoptNode", "Document");
+                if (node is HtmlDocument)
+                    throw Of(realm)
+                        .Error(
+                            "NotSupportedError",
+                            "adoptNode",
+                            "Document",
+                            "The node provided is of type '#document', which may not be adopted."
+                        );
+                node.ParentNode?.RemoveChild(node);
+                return arguments[0];
+            }
+        );
+        // The host does not say whether its window is in front: the page is taken to be, as visibilityState has it.
+        Method(p, "hasFocus", 0, static (_, _, _) => true);
     }
+
+    private void AddDocumentType()
+    {
+        JsObject p = DocumentTypePrototype;
+        Getter(p, "name", static (_, self, _) => DoctypeThis(self).Name);
+        Getter(p, "publicId", static (_, self, _) => DoctypeThis(self).PublicId);
+        Getter(p, "systemId", static (_, self, _) => DoctypeThis(self).SystemId);
+    }
+
+    private static HtmlDocumentType DoctypeThis(JsValue self) =>
+        (self.ObjectOrNull as DomNode)?.Node as HtmlDocumentType ?? throw JsException.Type("Illegal invocation");
 
     // A script element that a script makes runs once it is in the document.
     private JsValue Made(HtmlElement element)

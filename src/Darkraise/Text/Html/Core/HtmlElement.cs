@@ -462,9 +462,7 @@ public class HtmlElement : HtmlNode
 
     private HtmlElement CloneShallow()
     {
-        var clone = Foreign is null
-            ? new HtmlElement(LocalName) { IsSvg = IsSvg, IsMathMl = IsMathMl }
-            : InNamespace(Foreign);
+        var clone = Foreign is null ? new HtmlElement(LocalName) { IsSvg = IsSvg, IsMathMl = IsMathMl } : InNamespace(Foreign);
         foreach (var attr in _attributes.Values)
         {
             clone.SetAttribute(attr.Name, attr.Value);
@@ -479,7 +477,7 @@ public class HtmlElement : HtmlNode
     /// <summary>Returns the outer HTML markup of this element.</summary>
     /// <remarks>
     /// Never throws for raw text: where <see cref="OuterHtml"/> would throw <see cref="HtmlDomException"/> because the
-    /// content of a <c>script</c>, <c>style</c> or <c>xmp</c> element holds its own end tag, that content is written with
+    /// content of a raw-text element (<c>script</c>, <c>iframe</c>) holds its own end tag, that content is written with
     /// <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> escaped.
     /// </remarks>
     public override string ToString() => HtmlWriter.OuterMarkup(this, escapeRefusedRawText: true);

@@ -87,14 +87,18 @@ public static class HtmlConstants
     public static readonly IReadOnlyDictionary<string, string> NamedEntities = NamedReferences.Texts;
 
     /// <summary>
-    /// Returns whether <paramref name="name"/> names an element whose text is raw: <c>script</c>, <c>style</c> or
-    /// <c>xmp</c>. Such text is read and written verbatim, with no character references. The comparison ignores case.
+    /// Returns whether <paramref name="name"/> names an element whose text is raw: <c>script</c>, <c>style</c>,
+    /// <c>xmp</c>, <c>iframe</c>, <c>noembed</c> or <c>noframes</c>. Such text is read and written verbatim, with no
+    /// character references. The comparison ignores case.
     /// </summary>
     /// <param name="name">The element name.</param>
     internal static bool IsRawTextElement(string name) =>
         name.Equals("script", StringComparison.OrdinalIgnoreCase)
         || name.Equals("style", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("xmp", StringComparison.OrdinalIgnoreCase);
+        || name.Equals("xmp", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("iframe", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("noembed", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("noframes", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Returns whether <paramref name="name"/> names an element whose text is escapable raw text: <c>title</c> or
@@ -113,9 +117,6 @@ public static class HtmlConstants
     /// <param name="name">The element name.</param>
     internal static bool IsFragmentRawTextElement(string name) =>
         IsRawTextElement(name)
-        || name.Equals("iframe", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("noembed", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("noframes", StringComparison.OrdinalIgnoreCase)
         || name.Equals("noscript", StringComparison.OrdinalIgnoreCase)
         || name.Equals("plaintext", StringComparison.OrdinalIgnoreCase);
 

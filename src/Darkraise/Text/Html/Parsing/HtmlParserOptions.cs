@@ -43,6 +43,12 @@ public sealed class HtmlParserOptions
     public bool BrowserLineBreaks { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the markup is a page whose scripts run: what a <c>noscript</c> holds is then its
+    /// text, as in <c>iframe</c>, and none of its elements are made (WHATWG HTML §13.2.6.4.4).
+    /// </summary>
+    internal bool RunsScripts { get; init; }
+
+    /// <summary>
     /// Gets the <see cref="StringComparison"/> used when comparing tag names.
     /// Defaults to <see cref="StringComparison.OrdinalIgnoreCase"/> to match HTML5 case-insensitivity rules.
     /// </summary>

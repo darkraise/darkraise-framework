@@ -136,6 +136,7 @@ public sealed partial class WebPage
             return;
         var scripting = new PageScripting(this, load);
         load.Scripting = scripting;
+        scripting.Dom.DetailsMade(load.Document);
         foreach (PageScript script in load.Scripts.Where(script => !script.Deferred))
             scripting.Run(script);
         scripting.Dom.ReadyState = "interactive";

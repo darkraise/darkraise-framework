@@ -15,8 +15,8 @@ whatever context the caller awaits on; `LoadHtml(html, baseDirectory)` parses ma
 local sheets the document links and imports in the background, building the rules again until none is missing, and
 completes its task with a `WebLoadResult` (loaded, or why the page file was not: "The file does not exist."). A later
 load cancels an earlier one; until it completes, the page shown so far stays. Markup is parsed with
-`HtmlParserOptions.BrowserLineBreaks`: a CR LF or a lone CR is a line feed, and the one after `<pre>` is dropped. A
-byte order mark is not part of the page. `Update()` restyles, lays out and paints what changed and returns the new
+`HtmlParserOptions.BrowserLineBreaks`: a CR LF or a lone CR is a line feed, and the one after `<pre>` is dropped. Where scripts run, what a `noscript`
+holds is its text and no element of it is made. A byte order mark is not part of the page. `Update()` restyles, lays out and paints what changed and returns the new
 `DisplayList`, or null; `ScrollBy` scrolls the page, `ScrollTo` puts the page or a scroll container at an offset, and
 `HitTest` finds the element at a point. `Title` is the document's title, and `Images.IsDecoding` says whether an image
 is still being decoded, which a host capturing the page waits out. A pass of style and layout, or of painting, that
@@ -192,7 +192,8 @@ Elements have their attributes, `classList`, `dataset`, `innerHTML`, `outerHTML`
 `DomMarkup`, the standard's serialization), `style` and `getComputedStyle`, geometry and scrolling, `focus`, `blur`,
 `click`, and the members of their own interface: form fields, `select` and `option`, `form`, `img` and `Image`,
 `link`, `style`, `script`, `template`, `details`, `dialog`, `progress`, `meter`, `output`, `ol`, `li`, tables with
-their rows and cells, and a link's address by its parts. A field's value and checkedness are `FormFieldState`'s, the
+their rows and cells, and a link's address by its parts (`WebAddress`, read, escaped
+and set as the URL standard has it). A field's value and checkedness are `FormFieldState`'s, the
 ones the user sees; a script that sets them fires no event. An image loads from the moment a script makes it or sets
 its `src`, and its `load` or `error` event is dropped when it names another source, or none, before the event is due.
 A `link` that a script adds or changes has its sheet read, while the sheet before it stays, and then its `load` or
@@ -209,7 +210,8 @@ SVG's spelling (`linearGradient`, `viewBox`) in `tagName`, attribute names and m
 of the HTML and SVG namespaces, so a script can build an `svg` node by node, and it is drawn again after each change; an
 element of any other namespace is in the tree and is not shown. An SVG name's prefix is dropped. The attribute members
 with a namespace (`setAttributeNS`) know none, XLink, XML and XMLNS, as the prefix the attribute is kept with.
-A shape or a group has `getBoundingClientRect` and `getBBox`, both without its stroke.
+A shape or a group has `getBoundingClientRect` and `getBBox`, both without its stroke. `checkVisibility` answers by an
+element's styles and its closed `details`. A file has no cookies and no referrer, and `document.hasFocus()` is always true.
 
 Members for fields and lists:
 
@@ -221,15 +223,29 @@ Members for fields and lists:
   (`FormFieldState`) follows the standard's steps as options come, go and are marked, and shows its first enabled option
   when a drop-down is left without one.
 - `value` is sanitized by the input's type (HTML §4.10.5.1) when it is read from the markup, set by a script or the type
-  changes; `valueAsNumber` reads and writes the date and time types too (`DateFieldValue`). `select()` focuses the field.
+  changes; `valueAsNumber` reads and writes the date and time types too (`DateFieldValue`), and `stepUp`
+  and `stepDown` step them, numbers and ranges without an event. `select()` focuses the field.
 - A live list is collected again only after a change it can see (`DomBindings.Lookup.cs`: nodes, elements, names, the
   classes asked for), so a loop that writes styles or text to its elements costs a step each; ids have an index.
 
-Left out, so undefined for a script: `confirm`, `history`, `getSelection`, `URLSearchParams`, `FormData`,
-`MutationObserver`, `ResizeObserver`, `IntersectionObserver`, `DOMParser`, `XMLSerializer`, `customElements`,
-`document.elementFromPoint`, `scripts`, `images` and `links`, `attributes`, `getClientRects`, `attachShadow`, `getElementsByTagNameNS`,
-`checkValidity`, `reportValidity`, `setCustomValidity`, and the interfaces of SVG elements (`getBBox`,
-`createSVGPoint`), which are `HTMLElement`s here.
+Left out, so undefined for a script, which can only test for them (a call or `new` throws):
+
+- of the window: `URL`, `URLSearchParams`, `crypto`, `AbortController`, `FormData`, `Blob`, `File`, `FileReader`,
+  `TextEncoder`, `TextDecoder`, `DOMParser`, `XMLSerializer`, `MutationObserver`, `ResizeObserver`,
+  `IntersectionObserver`, `PerformanceObserver`, `customElements`, `CSS`, `CSSStyleSheet`, `Path2D`, `DOMMatrix`, `Audio`, `AudioContext`,
+  `speechSynthesis`, `Notification`, `indexedDB`, `postMessage`, `MessageChannel`, `BroadcastChannel`, `Worker`, `history`, `screen`,
+  `visualViewport`, `requestIdleCallback`, `getSelection`, `print`, `open`, `close`, `stop`, `confirm`, `prompt`,
+  and everything that reaches the network (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`);
+- of the document: `scripts`, `images`, `links`, `styleSheets`, `fonts`, `implementation`, `write`, `open`,
+  `createEvent`, `createRange`, `createTreeWalker`, `createNodeIterator`, `elementFromPoint`, `elementsFromPoint`,
+  `getSelection`, `fullscreenElement`, `startViewTransition`, `lastModified`, `dir`, `designMode`;
+- of elements: `attributes`, `getAttributeNode`, `getClientRects`, `getElementsByTagNameNS`, `attachShadow`, `animate`,
+  `getAnimations`, `requestFullscreen`, `showPopover`, `contentEditable`, `draggable`, `role` and the `aria` properties
+  (their attributes can be set), `setRangeText`, `checkValidity`, `reportValidity`, `setCustomValidity`, `validity`,
+  `valueAsDate`, `files`, `list`, `indeterminate`, `getContext` of a `canvas`, `play` of a video, `currentSrc`, `srcset` and
+  `decode` of an image, `sheet` of a `style`;
+- the interfaces of SVG elements (`SVGElement`, `createSVGPoint`), which are `HTMLElement`s here, and those of the
+  elements without members of their own (`HTMLDivElement`).
 
 An `on<event>` attribute is compiled when its handler is first asked for, with the element, its form and the document
 in scope; an error stands at its element. An attribute of an event outside the DOM surface never runs and is reported.
@@ -287,10 +303,12 @@ dispatched, for functions called without it. The page fires, in Chrome's order:
   of them and `lostpointercapture` when it ends. In a disabled control only the pointer events come, and an event whose target
   a listener took out of the document goes to what held it;
 - for keys: `keydown` and `keyup`; a cancelled `keydown` types nothing and does nothing. Space clicks when it goes down;
-- for fields and forms: `input`, `change`, `submit`, `reset`; a click toggles a checkbox before its listeners run, and
+- for fields and forms: `input`, `change`, `submit`, `reset`, `select` after a script selected another part of a field's
+  text or the user a part that is not empty; a click toggles a checkbox before its listeners run, and
   cancelling it toggles it back; Enter in a field clicks its form's submit button, but for a drop-down, which opens,
   and a color or file field, which it clicks;
-- `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `toggle` of a `details`; `scroll`, `resize`,
+- `focus`, `blur`, `focusin`, `focusout`; `cancel` and `close` of a dialog, `toggle` of a `details` that opened or
+  closed, or that markup, `innerHTML` or a clone made open; `scroll`, `resize`,
   `hashchange`; `load` and `error` of an image, a `link` or a script file that a script put in, `DOMContentLoaded`, the window's
   `load` once the images, sheets and scripts its scripts asked for are read; and the window's `error` for what no script caught, which keeps an error it cancels out of the report.
 
@@ -301,7 +319,7 @@ Not fired: `beforeinput`, `keypress`, `auxclick`, `selectionchange`, `popstate`,
 `IssueCount` changes when the page met another issue, so that a host knows when to read the report again. `WebPage.Report` lists what the loaded page could not show as a browser would (D4), deduplicated by kind and message
 with a count and the first location (`file:line:column`). `NotShown` items change what the page looks like:
 unsupported CSS, unsupported elements (`iframe`, `video`, `audio` with controls, `canvas`, `object`, `embed`, `math`),
-blocked network references, missing or refused files, scripts and handler attributes of other events not run, script
+blocked network references, missing or refused files, a script without its end tag, scripts and handler attributes of other events not run, script
 errors (`TypeError: …` at the place in the page or script file), and limits reached. `Ignored` items are read and have no visible effect: transitions, `will-change`, vendor-prefixed duplicates,
 `@page`, `@media print`. `ReportClassification` holds each issue's badge (`Css`, `Html`, `Network`, `File`, `Script`,
 `Limit`) and message; the ignored properties are `CssProperties.Ignored`. Items of the document's own elements come

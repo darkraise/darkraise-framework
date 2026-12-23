@@ -372,6 +372,14 @@ internal sealed partial class DomBindings
         _events.Enqueue(new QueuedEvent(details, node.Toggle));
     }
 
+    // Details elements made open, by the page's markup, a parse or a copy, tell of it as those that are opened.
+    internal void DetailsMade(HtmlNode root)
+    {
+        foreach (HtmlElement element in Elements(root))
+            if (element.LocalName == "details")
+                DetailsChanged(element, wasOpen: false);
+    }
+
     // The page moved to a fragment of its address, "" for none.
     public void MoveTo(string hash)
     {

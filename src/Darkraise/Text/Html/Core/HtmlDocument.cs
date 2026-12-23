@@ -124,6 +124,9 @@ public class HtmlDocument : HtmlNode
     /// <summary>The caps of <see cref="HtmlParserOptions"/> the parse that made this document reached.</summary>
     internal HtmlParseLimits LimitsHit { get; set; }
 
+    /// <summary>The script the markup ended in, which does not run (WHATWG HTML §13.2.6.4.8); null when it closed them.</summary>
+    internal HtmlElement? UnclosedScript { get; set; }
+
     // -------------------------------------------------------------------------
     // Content
     // -------------------------------------------------------------------------
@@ -368,7 +371,7 @@ public class HtmlDocument : HtmlNode
     /// Saves this document to the file at <paramref name="path"/> using <see cref="Encoding"/>.
     /// The markup is <see cref="OuterHtml"/>: text and attribute values are escaped, and a tree of any nesting
     /// depth is written. A character of text or of an attribute value that <see cref="Encoding"/> cannot represent
-    /// is written as a numeric character reference (<c>&amp;#x4E2D;</c>); text inside <c>script</c>, <c>style</c> and <c>xmp</c> and comments are left to the
+    /// is written as a numeric character reference (<c>&amp;#x4E2D;</c>); text inside raw-text elements such as <c>script</c> and comments are left to the
     /// encoding.
     /// </summary>
     /// <param name="path">The destination file path.  The file is created or overwritten.</param>
@@ -381,7 +384,7 @@ public class HtmlDocument : HtmlNode
     /// Writes this document to the provided <see cref="Stream"/> using <see cref="Encoding"/>.
     /// The markup is <see cref="OuterHtml"/>: text and attribute values are escaped, and a tree of any nesting
     /// depth is written. A character of text or of an attribute value that <see cref="Encoding"/> cannot represent
-    /// is written as a numeric character reference (<c>&amp;#x4E2D;</c>); text inside <c>script</c>, <c>style</c> and <c>xmp</c> and comments are left to the
+    /// is written as a numeric character reference (<c>&amp;#x4E2D;</c>); text inside raw-text elements such as <c>script</c> and comments are left to the
     /// encoding.
     /// </summary>
     /// <param name="stream">The stream to write to.</param>
@@ -395,7 +398,7 @@ public class HtmlDocument : HtmlNode
     /// Asynchronously saves this document to the file at <paramref name="path"/>.
     /// The markup is <see cref="OuterHtml"/>: text and attribute values are escaped, and a tree of any nesting
     /// depth is written. A character of text or of an attribute value that <see cref="Encoding"/> cannot represent
-    /// is written as a numeric character reference (<c>&amp;#x4E2D;</c>); text inside <c>script</c>, <c>style</c> and <c>xmp</c> and comments are left to the
+    /// is written as a numeric character reference (<c>&amp;#x4E2D;</c>); text inside raw-text elements such as <c>script</c> and comments are left to the
     /// encoding.
     /// </summary>
     /// <param name="path">The destination file path.  The file is created or overwritten.</param>
@@ -409,7 +412,7 @@ public class HtmlDocument : HtmlNode
     /// Asynchronously writes this document to the provided <see cref="Stream"/>.
     /// The markup is <see cref="OuterHtml"/>: text and attribute values are escaped, and a tree of any nesting
     /// depth is written. A character of text or of an attribute value that <see cref="Encoding"/> cannot represent
-    /// is written as a numeric character reference (<c>&amp;#x4E2D;</c>); text inside <c>script</c>, <c>style</c> and <c>xmp</c> and comments are left to the
+    /// is written as a numeric character reference (<c>&amp;#x4E2D;</c>); text inside raw-text elements such as <c>script</c> and comments are left to the
     /// encoding.
     /// </summary>
     /// <param name="stream">The stream to write to.</param>
@@ -451,7 +454,7 @@ public class HtmlDocument : HtmlNode
     /// <summary>Returns the full HTML markup of the document.</summary>
     /// <remarks>
     /// Never throws for raw text: where <see cref="OuterHtml"/> would throw <see cref="HtmlDomException"/> because the
-    /// content of a <c>script</c>, <c>style</c> or <c>xmp</c> element holds its own end tag, that content is written with
+    /// content of a raw-text element (<c>script</c>, <c>iframe</c>) holds its own end tag, that content is written with
     /// <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> escaped.
     /// </remarks>
     public override string ToString() => HtmlWriter.OuterMarkup(this, escapeRefusedRawText: true);

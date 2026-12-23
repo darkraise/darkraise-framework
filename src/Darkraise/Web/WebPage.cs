@@ -38,7 +38,7 @@ public sealed partial class WebPage : IDisposable
     private DisplayList? _frame;
     private bool _layoutDirty;
 
-    private static readonly HtmlParserOptions ParserOptions = new() { BrowserLineBreaks = true };
+    private readonly HtmlParserOptions _parserOptions;
 
     // The version of the styles the layout was made with.
     private int _laidOutStyles;
@@ -59,6 +59,7 @@ public sealed partial class WebPage : IDisposable
     {
         _options = options;
         _host = host;
+        _parserOptions = new HtmlParserOptions { BrowserLineBreaks = true, RunsScripts = options.RunsScripts };
         _meter = new PassMeter(host);
         _ownerThread = Environment.CurrentManagedThreadId;
         _viewWidth = options.Media.ViewportWidth;
@@ -136,7 +137,7 @@ public sealed partial class WebPage : IDisposable
                 }
                 Start(
                     load,
-                    HtmlDocument.Parse(new MemoryStream(result.Content.ToArray(), writable: false), options: ParserOptions)
+                    HtmlDocument.Parse(new MemoryStream(result.Content.ToArray(), writable: false), options: _parserOptions)
                 );
             });
         });
@@ -156,7 +157,7 @@ public sealed partial class WebPage : IDisposable
         ArgumentNullException.ThrowIfNull(html);
         ArgumentNullException.ThrowIfNull(baseDirectory);
         Load load = Begin(Path.GetFullPath(baseDirectory), null, CancellationToken.None);
-        Start(load, HtmlDocument.Parse(html, ParserOptions));
+        Start(load, HtmlDocument.Parse(html, _parserOptions));
         return load.Task;
     }
 
@@ -590,7 +591,11 @@ public sealed partial class WebPage : IDisposable
                 else
                     load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.ScriptNotRun);
             }
-            if (name == "script")
+            if (element == load.Document.UnclosedScript)
+            {
+                load.Add(location, PageIssueSeverity.NotShown, PageIssueKind.Script, ReportClassification.UnclosedNotRun);
+            }
+            else if (name == "script")
             {
                 ScanScript(load, element, location, runsScripts);
             }

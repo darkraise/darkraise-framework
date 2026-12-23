@@ -591,6 +591,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `EpubWriter` stores `mimetype`; the bytes of every written book change.
 - A named character reference without `;` is decoded only for the names HTML allows without one, and never in an
   attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.
+- What an `iframe`, `noembed` or `noframes` holds is read and written as raw text, as a `script`'s is, so markup in it
+  makes no elements and an open tag there no longer takes in what follows.
 - `OuterHtml`, `InnerHtml`, `ToHtml`, `Save`, `ToString` and `HtmlWriter` write a tree of any nesting depth: the
   writer walks with an explicit stack and no longer throws `InvalidOperationException` past 1,024 levels; indented
   output stops indenting deeper past level 1,024.
