@@ -21,7 +21,7 @@ internal sealed class SshTransportHandshake(SshTransport transport)
     // The loop has the server's KEXINIT.
     public TaskCompletionSource<KexInit> ServerOffered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    // The connect has made this side's KEXINIT.
+    // The connect has made this side's KEXINIT. SshTransport.StartFirstExchange completes it.
     public TaskCompletionSource<KexInit> Offered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     // The loop has a host key, and the proof that the server holds its private half.
@@ -45,7 +45,6 @@ internal sealed class SshTransportHandshake(SshTransport transport)
         ChaChaPlace chaCha = await PlaceChaChaAsync().ConfigureAwait(false);
         KexInit offer = KexInit.Create(KexLists.Offer(transport.Algorithms, knownKeyTypes ?? [], chaCha));
         transport.StartFirstExchange(offer);
-        Offered.TrySetResult(offer);
 
         await StepAsync(KeyProven.Task).ConfigureAwait(false);
         SshTransportInfo info = await KeyProven.Task.ConfigureAwait(false);

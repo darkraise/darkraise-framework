@@ -252,6 +252,29 @@ public sealed class SshTransportConnectTests
         question.Accept();
     }
 
+    // A server that shares no cipher with this side closes as soon as it has read the KEXINIT, and may do so without a word. The
+    // connect has both offers by then, so it says what the two lack and not that the server is gone. Which of the two is noticed
+    // first is a matter of microseconds, and a single connect would not show an order that is wrong now and then.
+    [Theory(Timeout = 30_000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_server_that_shares_nothing_and_closes_at_once_is_reported_as_that(bool saysWhy)
+    {
+        await using var run = new TransportRun(_clock);
+        for (int turn = 0; turn < 200; turn++)
+        {
+            var wire = new MemoryDuplex();
+            Task server = RefuseAsync(wire.Second, saysWhy);
+
+            RemoteProtocolException refused = await Assert.ThrowsAsync<RemoteProtocolException>(() =>
+                run.ConnectAsync(wire.First)
+            );
+
+            Assert.Contains("aes192-ctr", refused.Message, StringComparison.Ordinal);
+            await server;
+        }
+    }
+
     // A console application that reads the answer from the keyboard blocks its thread. It must not be one the connect needs.
     [Fact(Timeout = 30_000)]
     public async Task A_verifier_that_blocks_its_thread_holds_nobody_up()
@@ -440,6 +463,54 @@ public sealed class SshTransportConnectTests
 
         Assert.Same(thrown, refused);
         Assert.Equal(9u, run.GoodbyeInTheClear());
+    }
+
+    // Plays a server that has another cipher than this side: reads the KEXINIT, and closes, with a DISCONNECT or without.
+    private static async Task RefuseAsync(MemoryDuplexStream stream, bool saysWhy)
+    {
+        using var sealer = new PacketSealer();
+        KexLists lists = KexLists.Offer(TransportRun.Policy, [], ChaChaPlace.AsListed) with
+        {
+            CiphersToServer = ["aes192-ctr"],
+            CiphersToClient = ["aes192-ctr"],
+        };
+        await stream.WriteAsync("SSH-2.0-Old\n"u8.ToArray(), Token);
+        await stream.WriteAsync(Seal(KexInit.Create(lists).Payload.Span), Token);
+
+        // The client may find out first, from what is on the wire by now, and be gone without a KEXINIT.
+        byte[] received = new byte[8192];
+        int length = 0;
+        int read;
+        do
+        {
+            read = await stream.ReadAsync(received.AsMemory(length), Token);
+            length += read;
+        } while (read > 0 && TransportMessage.InTheClear(received[..length]).Count == 0);
+
+        if (saysWhy)
+        {
+            byte[] goodbye = TransportMessage.Of(
+                SshMessage.Disconnect,
+                static message =>
+                {
+                    message.WriteUInt32(3);
+                    message.WriteText("No matching cipher was found.");
+                    message.WriteText("");
+                }
+            );
+
+            // It fails when the client has found out first and is gone.
+            _ = await Record.ExceptionAsync(async () => await stream.WriteAsync(Seal(goodbye), Token));
+        }
+
+        await stream.DisposeAsync();
+
+        byte[] Seal(ReadOnlySpan<byte> payload)
+        {
+            byte[] packet = new byte[payload.Length + PacketSealer.MaxOverhead];
+            payload.CopyTo(packet.AsSpan(PacketSealer.PayloadOffset));
+            return packet[..sealer.Seal(packet, payload.Length)];
+        }
     }
 
     // A server with the lists that tools/remote/offers.json records of one of the test servers. The scripted server has no code

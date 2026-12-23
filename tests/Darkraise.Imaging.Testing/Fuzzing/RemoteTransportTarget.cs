@@ -123,7 +123,6 @@ public static class RemoteTransportTarget
         {
             SshTransportHandshake connect = _transport.Handshake;
             connect.MayOpen.SetResult();
-            connect.Offered.SetResult(_offer);
             connect.KeyAccepted.SetResult();
             SshTransportReceiver receiver = _transport.Receiver;
             int needed = receiver.Open();

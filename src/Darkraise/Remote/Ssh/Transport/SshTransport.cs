@@ -286,15 +286,22 @@ internal sealed class SshTransport : ISshPacketLink, IAsyncDisposable
     // The peer said goodbye, or its stream has ended: nobody is left who could read a DISCONNECT.
     internal void EndByPeer(RemoteConnectionException cause) => End(cause, cause, isPeersEnd: true);
 
-    // This side's KEXINIT of the first exchange, which the connect has made.
+    // This side's KEXINIT of the first exchange, which the connect has made. The receive loop gets it before it can leave: a
+    // server that shares nothing with it closes at once, and then the loop has to know both offers to say so.
     internal void StartFirstExchange(KexInit offer)
     {
         lock (_gate)
         {
             _ownOffer = offer;
+            if (!_hasEnded)
+            {
+                _outbox.Enqueue(offer.Payload);
+            }
+
+            Handshake.Offered.TrySetResult(offer);
         }
 
-        SendInExchange(offer.Payload);
+        _signal.Set();
     }
 
     // The peer has sent the KEXINIT of a later exchange. Returns this side's: the one that is out already when both started at
@@ -590,7 +597,10 @@ internal sealed class SshTransport : ISshPacketLink, IAsyncDisposable
 
                     Task[] events = pending is null ? [answer, _ending.Task] : [pending, answer, _ending.Task];
                     await Task.WhenAny(events).ConfigureAwait(false);
-                    if (pending is not { IsCompleted: true })
+
+                    // The answer goes first when both are there. The read may have found the end, and what has arrived before it
+                    // says more than that.
+                    if (answer.IsCompleted || pending is not { IsCompleted: true })
                     {
                         continue;
                     }
