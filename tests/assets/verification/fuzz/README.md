@@ -234,6 +234,13 @@ behind selector 3 (named by the case's id), so its campaign fetches no LFS objec
 `corpus/` holds the seeds of at most 4,096 bytes. The remarks of `HeicDecodeTarget.cs` and `HevcStreamTarget.cs`
 record the peak inputs' measurements.
 
+`heic-encode` takes a frame rather than a file: six bytes choose its size (1 to 256 a side), pixel format, bit depth,
+search effort, both qualities and orientation, and the rest are its pixels, repeated. The run encodes the frame, holds
+each of the encoder's requests to the HEIC row of `ServingEncoderTable`, and decodes the file: another size, format, bit
+depth or orientation than the frame's, a warning or a refusal fails the input. Its `seeds/` are crops of
+`conformance/avif-encode`'s pictures, so its campaign fetches no LFS object, and until the first campaign its `corpus/` holds
+the same files.
+
 ## The JPEG XL targets
 
 `jxl-decode` reads the whole input as the file, a bare codestream or the box container. A run identifies it, reads its
@@ -297,8 +304,8 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    the `conformance/vorbis` cases for `vorbis-decode`, the small `conformance/fonts` cases for the three font
    targets (see above), the `conformance/avif-decode` cases for `avif-decode`, the `conformance/heic` cases for
    `heic-decode` and the `conformance/tiff` cases for `tiff-decode`; no other target is seeded from a conformance
-   corpus (`av1-frame`, `hevc-stream`, `jxl-decode`, `jxl-jbrd` and `ccitt-fax` start from their stores' `seeds/`
-   alone).
+   corpus (`avif-encode`, `av1-frame`, `heic-encode`, `hevc-stream`, `jxl-decode`, `jxl-jbrd`, `ccitt-fax` and
+   `serving` start from their stores' `seeds/` alone).
    `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst`
    APNG, copied so the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its
    limits admit), `webp-decode` from its own (a copy of every `conformance/webp` case and the `fuzz-worst` animation),

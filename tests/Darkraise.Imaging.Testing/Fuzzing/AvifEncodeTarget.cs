@@ -148,8 +148,10 @@ public static class AvifEncodeTarget
             Prefixes,
             [
                 "src/Darkraise/Imaging/Codecs/Avif",
+                "src/Darkraise/Imaging/Codecs/Heif/Writing",
                 "src/Darkraise/Imaging/Codecs/CodecBuffers.cs",
                 "src/Darkraise/Imaging/Codecs/CodecCapabilities.cs",
+                "src/Darkraise/Imaging/Codecs/CodecCheckpoints.cs",
                 "src/Darkraise/Imaging/Codecs/DecodeLimits.cs",
                 "src/Darkraise/Imaging/Codecs/DecodeRequest.cs",
                 "src/Darkraise/Imaging/Codecs/EncodeFrame.cs",

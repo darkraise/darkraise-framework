@@ -72,6 +72,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "avif-decode",
         "av1-frame",
         "heic-decode",
+        "heic-encode",
         "hevc-stream",
         "font-sfnt",
         "font-woff2",
