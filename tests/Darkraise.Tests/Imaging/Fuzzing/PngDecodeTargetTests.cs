@@ -83,6 +83,8 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "text-paragraph",
         "tiff-decode",
         "ccitt-fax",
+        "raw-dng",
+        "raw-lossless-jpeg",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",

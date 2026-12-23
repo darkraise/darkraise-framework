@@ -279,6 +279,23 @@ alternating pixels at 1,024 a line, one bit a change, to 1 MiB. Its `corpus/` ho
 fetches no LFS object. The remarks of `TiffDecodeTarget.cs` and `CcittFaxTarget.cs` record the peak inputs'
 measurements, and `serving`'s seeds hold `tiff.tif`, the `pred2-u16-lzw` case.
 
+## The raw targets
+
+`raw-dng` reads the whole input as the file; one that is no DNG ends the run. A run reads the camera's colours and the
+picture's size, draws a preview through `RawDecoder.DecodePreview` and decodes the picture on one thread, so that the
+meters see all of it, under `RawDngTarget.Limits`: 1,048,576 pixels and 8,192 a side, 32 MiB held at a time, 4 MiB read in a
+call and 1 MiB of tags and opcode lists. It fails an input, outside the expected exceptions, when the picture has another
+size or other colours than the reader stated or ends before its last row, or a preview breaks the sink's protocol. Its
+seeds are the `conformance/raw-dng` cases and its store's `seeds/`: a small file of each layout, and `fuzz-worst.dng`, an
+X-Trans mosaic with as many corrections as its lists may hold. Its starting `corpus/` holds the cases of at most 8 KiB.
+
+`raw-lossless-jpeg` feeds the lossless JPEG reader of the raw formats directly: a selector byte, then the stream. The
+selector's lowest bit gives a difference of category 16 its own 16 bits, as DNG 1.0 files have it, and the next one lends
+the reader its buffers, as tiles do. A run fails when a shape contradicts itself or passes the samples the caller can use,
+or when a second reading gives other samples or another end. Its `seeds/` hold the streams of the corpus's `ljpeg-*` cases
+and `fuzz-worst.ljpeg`, four million samples of one bit; its `corpus/` holds the streams too, so its campaign fetches no LFS
+object. The remarks of `RawDngTarget.cs` and `RawLosslessJpegTarget.cs` record the peak inputs' measurements.
+
 ## Running a campaign
 
 ```bash
@@ -296,14 +313,14 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    `conformance/icc` profiles and malformed list for `icc-profile`, the `conformance/dds` cases for `dds-decode`,
    the `conformance/vorbis` cases for `vorbis-decode`, the small `conformance/fonts` cases for the three font
    targets (see above), the `conformance/avif-decode` cases for `avif-decode`, the `conformance/heic` cases for
-   `heic-decode` and the `conformance/tiff` cases for `tiff-decode`; no other target is seeded from a conformance
-   corpus (`av1-frame`, `hevc-stream`, `jxl-decode`, `jxl-jbrd` and `ccitt-fax` start from their stores' `seeds/`
-   alone).
+   `heic-decode`, the `conformance/tiff` cases for `tiff-decode` and the `conformance/raw-dng` cases for `raw-dng`; no
+   other target is seeded from a conformance corpus (`av1-frame`, `hevc-stream`, `jxl-decode`, `jxl-jbrd`, `ccitt-fax` and
+   `raw-lossless-jpeg` start from their stores' `seeds/` alone).
    `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst`
    APNG, copied so the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its
    limits admit), `webp-decode` from its own (a copy of every `conformance/webp` case and the `fuzz-worst` animation),
-   each of the five simple-format targets, `icc-profile`, the font targets, the AVIF targets, the HEIC targets and
-   `tiff-decode` from its own (see above), and `dds-decode` from its own
+   each of the five simple-format targets, `icc-profile`, the font targets, the AVIF targets, the HEIC targets,
+   `tiff-decode` and `raw-dng` from its own (see above), and `dds-decode` from its own
    (the largest BC7 decode, a BC6H texture and the longest sub-image walks its 16-frame limit admits, written by
    `tools/conformance/dds_generate.py --seeds`). `gltf-read` starts from its store's `seeds/` alone (the glTF and GLB
    fixtures), and `obj-read` from its own (the OBJ fixture). `vorbis-decode` also starts from its store's `seeds/`

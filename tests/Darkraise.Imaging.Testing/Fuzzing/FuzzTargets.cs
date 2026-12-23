@@ -66,6 +66,8 @@ public static class FuzzTargets
         TextParagraphTarget.Target,
         TiffDecodeTarget.Target,
         CcittFaxTarget.Target,
+        RawDngTarget.Target,
+        RawLosslessJpegTarget.Target,
         .. SelfTestTargets.All,
     ];
 
