@@ -87,7 +87,8 @@ public sealed class SshTransportRekeyTests
     }
 
     // A megabyte goes to the server and comes back while the keys change every 64 KiB. The scripted server refuses anything but
-    // the exchange between a KEXINIT and its NEWKEYS, and a byte that was lost or doubled would show here.
+    // the exchange between a KEXINIT and its NEWKEYS, and a byte that was lost or doubled would show here. It goes in eight turns:
+    // between this side's NEWKEYS and a server's that comes late, all that waits may pass, and that begins no other exchange.
     [Theory(Timeout = 60_000)]
     [InlineData(SshCipherAlgorithm.Aes256Gcm)]
     [InlineData(SshCipherAlgorithm.ChaCha20Poly1305)]
@@ -103,18 +104,22 @@ public sealed class SshTransportRekeyTests
         byte[] sent = new byte[1024 * 1024];
         new Random(1).NextBytes(sent);
 
-        foreach (byte[] part in sent.Chunk(20_000))
-        {
-            handler.Send(TransportMessage.ChannelData(channel, part));
-        }
-
         var echoed = new MemoryStream();
-        while (echoed.Length < sent.Length)
+        foreach (byte[] turn in sent.Chunk(128 * 1024))
         {
-            byte[] payload = await handler.ReceiveAsync();
-            if (payload[0] == SshMessage.ChannelData)
+            foreach (byte[] part in turn.Chunk(20_000))
             {
-                echoed.Write(payload.AsSpan(9));
+                handler.Send(TransportMessage.ChannelData(channel, part));
+            }
+
+            long due = echoed.Length + turn.Length;
+            while (echoed.Length < due)
+            {
+                byte[] payload = await handler.ReceiveAsync();
+                if (payload[0] == SshMessage.ChannelData)
+                {
+                    echoed.Write(payload.AsSpan(9));
+                }
             }
         }
 
