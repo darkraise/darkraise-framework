@@ -19,6 +19,10 @@ internal sealed class SshChannel : IAsyncDisposable
     private readonly Lock _gate = new();
     private readonly SshChannelMultiplexer _multiplexer;
     private readonly string _type;
+
+    // What the message of a refusal calls the channel, or null for its type.
+    private readonly string? _what;
+
     private readonly bool _mergesErrors;
     private readonly IRemoteByteSink? _sink;
 
@@ -60,13 +64,14 @@ internal sealed class SshChannel : IAsyncDisposable
     private TerminalExit _exit;
 
     // Why the connection ended, once it has.
-    private RemoteException? _end;
+    private SshChannelEnd? _end;
 
     // `open` is the channel's CHANNEL_OPEN, still without its id and window.
     public SshChannel(
         SshChannelMultiplexer multiplexer,
         uint id,
         string type,
+        string? what,
         int window,
         byte[] open,
         SshErrorOutput errorOutput,
@@ -77,6 +82,7 @@ internal sealed class SshChannel : IAsyncDisposable
         Id = id;
         _multiplexer = multiplexer;
         _type = type;
+        _what = what;
         _mergesErrors = errorOutput == SshErrorOutput.Merge;
         _sink = sink;
         _output = sink is null ? new SshChannelReceiveBuffer(_gate) : null;
@@ -152,7 +158,7 @@ internal sealed class SshChannel : IAsyncDisposable
         bool isReady;
         lock (_gate)
         {
-            if (_sends.IsEofSent || EndOfUse() is not null)
+            if (_sends.IsEofSent || IsOver)
             {
                 return;
             }
@@ -289,14 +295,14 @@ internal sealed class SshChannel : IAsyncDisposable
 
             // What OpenSSH answers to one session more than it allows.
             SshChannelOpenFailure.ConnectFailed when isSession => "it could not start another one",
-            SshChannelOpenFailure.ConnectFailed => "it could not reach the target",
+            SshChannelOpenFailure.ConnectFailed => _what is null ? "it could not reach the target" : "it could not reach it",
             SshChannelOpenFailure.UnknownChannelType => "it does not know the type",
             SshChannelOpenFailure.ResourceShortage => "it has no room for another one",
             _ => string.Create(CultureInfo.InvariantCulture, $"it gave the reason {code}"),
         };
         string message = isSession
             ? $"The server did not open a session, because {why}. Servers limit the sessions of one connection."
-            : $"The server did not open a channel of the type {_type}, because {why}.";
+            : $"The server did not open {_what ?? $"a channel of the type {_type}"}, because {why}.";
         string words = text.IsEmpty ? "" : $" It says: {RemoteText.Escape(text)}";
         _open.Fail(new SshChannelException(message + words, reason, _multiplexer.Link.Endpoint));
     }
@@ -514,8 +520,9 @@ internal sealed class SshChannel : IAsyncDisposable
     }
 
     // The connection has ended, and the channel with it, unless that had closed before. What it has received can still be read.
-    internal void OnConnectionEnded(RemoteException cause)
+    internal void OnConnectionEnded(SshChannelEnd end)
     {
+        RemoteException cause = end.Cause;
         Waiting waiting;
         bool wasOpen;
         bool endsSink;
@@ -526,7 +533,7 @@ internal sealed class SshChannel : IAsyncDisposable
                 return;
             }
 
-            _end = cause;
+            _end = end;
             wasOpen = _state == State.Open;
             endsSink = wasOpen && IsSinkOpen;
             waiting = TakeWaiting(sends: true);
@@ -538,7 +545,7 @@ internal sealed class SshChannel : IAsyncDisposable
 
         if (!wasOpen)
         {
-            _open.Fail(cause);
+            _open.FailLike(end.Opens);
             return;
         }
 
@@ -702,7 +709,7 @@ internal sealed class SshChannel : IAsyncDisposable
             }
             else if (_end is not null)
             {
-                return ValueTask.FromException<int>(_end);
+                return new ValueTask<int>(_end.Reads);
             }
             else if (!source.TryWait(destination))
             {
@@ -734,9 +741,9 @@ internal sealed class SshChannel : IAsyncDisposable
         bool isReady;
         lock (_gate)
         {
-            if (EndOfUse() is { } end)
+            if (IsOver)
             {
-                return ValueTask.FromException(end);
+                return new ValueTask(FailedSend());
             }
 
             if (!isEof && _sends.HasEof)
@@ -767,21 +774,24 @@ internal sealed class SshChannel : IAsyncDisposable
         byte[] message = SshChannelMessages.Request(_peerId, type, wantsReply, extra);
         var request = new SshChannelRequest<bool>(message, wantsReply, _requests.Withdraw);
         request.CancelWith(cancellationToken);
-        Exception? end;
+        Task<bool>? failed = null;
         bool isReady = false;
         lock (_gate)
         {
-            end = EndOfUse();
-            if (end is null)
+            if (IsOver)
+            {
+                failed = FailedSend();
+            }
+            else
             {
                 _requests.Add(request);
                 isReady = MarkReady();
             }
         }
 
-        if (end is not null)
+        if (failed is not null)
         {
-            request.Fail(end);
+            request.FailLike(failed);
         }
 
         EnqueueIf(isReady);
@@ -841,6 +851,9 @@ internal sealed class SshChannel : IAsyncDisposable
 
     private bool IsSinkOpen => _sink is not null && !_isDisposed && !_hasPeerEof && !_hasPeerClose;
 
+    // Nothing more of the user can be sent.
+    private bool IsOver => _isDisposed || _hasPeerClose || _end is not null;
+
     // Whether the caller has to put the channel into the ready queue, once it has left the lock.
     private bool MarkReady()
     {
@@ -865,11 +878,11 @@ internal sealed class SshChannel : IAsyncDisposable
         return isSendable;
     }
 
-    // Why nothing can be sent any more, or null.
-    private Exception? EndOfUse() =>
-        _isDisposed ? Disposed()
-        : _hasPeerClose ? ClosedByPeer()
-        : _end;
+    // How a write or a request fails that comes when IsOver.
+    private Task<bool> FailedSend() =>
+        _isDisposed ? Task.FromException<bool>(Disposed())
+        : _hasPeerClose ? Task.FromException<bool>(ClosedByPeer())
+        : _end!.Sends;
 
     // Takes out the reads that wait and, with `sends`, the writes and the requests.
     private Waiting TakeWaiting(bool sends) =>

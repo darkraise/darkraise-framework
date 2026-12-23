@@ -60,7 +60,7 @@ internal sealed class SshChannelRequest<TAnswer>
         return _message.Length;
     }
 
-    // Complete and Fail are called without a lock, and change nothing when the request has ended already.
+    // Complete, Fail and FailLike are called without a lock, and change nothing when the request has ended already.
     public void Complete(TAnswer answer)
     {
         if (_answer.TrySetResult(answer))
@@ -74,6 +74,17 @@ internal sealed class SshChannelRequest<TAnswer>
         if (_answer.TrySetException(error))
         {
             // Nobody may be awaiting it, when the caller sent several requests and the first one failed.
+            _ = _answer.Task.Exception;
+            _registration.Unregister();
+        }
+    }
+
+    // Ends it as this task has failed, with the task's own record of the exception (SshChannelEnd).
+    public void FailLike(Task<TAnswer> failed)
+    {
+        _ = failed.Exception;
+        if (_answer.TrySetFromTask(failed))
+        {
             _ = _answer.Task.Exception;
             _registration.Unregister();
         }

@@ -237,6 +237,49 @@ public sealed class SshChannelEndTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => holding.ReadAsync(new byte[8], Token).AsTask());
     }
 
+    // The one exception is thrown again and again. A program that goes on calling, and logs what it gets, must not log more each
+    // time.
+    [Fact(Timeout = ChannelServer.Limit)]
+    public async Task The_cause_does_not_grow_with_the_calls_that_throw_it()
+    {
+        await using var server = new ChannelServer();
+        SshChannel channel = await server.OpenAsync();
+        var lost = new RemoteConnectionException("The line is dead.", isTransient: true);
+        server.Link.End(lost);
+        await Assert.ThrowsAsync<RemoteConnectionException>(() => channel.Completion);
+        (string Name, Func<Task> Make)[] calls =
+        [
+            ("a read", () => channel.ReadAsync(new byte[8], Token).AsTask()),
+            ("a write", () => channel.WriteAsync("x"u8.ToArray(), Token).AsTask()),
+            ("a request", () => channel.RequestAsync("late", NoData, Token)),
+            ("an open", () => server.StartOpening()),
+            ("a global request", () => server.Client.RequestAsync("late", NoData, Token)),
+        ];
+
+        List<string> wrong = [];
+        foreach ((string name, Func<Task> make) in calls)
+        {
+            int few = await TraceAfterAsync(make, times: 10);
+            int many = await TraceAfterAsync(make, times: 1_000);
+            if (many != few)
+            {
+                wrong.Add($"{name}: {few} characters, then {many}");
+            }
+        }
+
+        Assert.Empty(wrong);
+
+        async Task<int> TraceAfterAsync(Func<Task> make, int times)
+        {
+            for (int i = 0; i < times; i++)
+            {
+                Assert.Same(lost, await Record.ExceptionAsync(make));
+            }
+
+            return lost.StackTrace!.Length;
+        }
+    }
+
     // Each of these faults with the cause, and perhaps nobody waits for it.
     [Fact(Timeout = ChannelServer.Limit)]
     public Task A_cause_that_nobody_asks_for_is_observed() =>

@@ -56,7 +56,7 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
     private readonly Queue<uint> _refusedOpens = new();
 
     // Why the connection ended, once it has.
-    private RemoteException? _end;
+    private SshChannelEnd? _end;
 
     // All answers owed to the peer, those of the channels too.
     private int _owed;
@@ -94,6 +94,17 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
         SshErrorOutput errorOutput,
         IRemoteByteSink? sink,
         CancellationToken cancellationToken
+    ) => OpenAsync(type, what: null, extra, errorOutput, sink, cancellationToken);
+
+    // The same for a channel that its user knows by other words than its type. `what` is what the message of a refusal calls it,
+    // such as "a tunnel to host:80", and may hold nothing that a terminal or a log cannot take.
+    public Task<SshChannel> OpenAsync(
+        string type,
+        string? what,
+        ReadOnlyMemory<byte> extra,
+        SshErrorOutput errorOutput,
+        IRemoteByteSink? sink,
+        CancellationToken cancellationToken
     )
     {
         ArgumentNullException.ThrowIfNull(type);
@@ -108,7 +119,7 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
         {
             if (_end is not null)
             {
-                return Task.FromException<SshChannel>(_end);
+                return _end.Opens;
             }
 
             if (!Budget.TryOpen(out int window))
@@ -122,7 +133,7 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
                 _channels.Add(null);
             }
 
-            channel = new SshChannel(this, id, type, window, message, errorOutput, sink);
+            channel = new SshChannel(this, id, type, what, window, message, errorOutput, sink);
             _channels[(int)id] = channel;
         }
 
@@ -137,7 +148,7 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
         byte[] message = SshChannelMessages.GlobalRequest(name, extra.Span);
         var request = new SshChannelRequest<ReadOnlyMemory<byte>?>(message, wantsAnswer: true, _requests.Withdraw);
         request.CancelWith(cancellationToken);
-        RemoteException? end;
+        SshChannelEnd? end;
         lock (_gate)
         {
             end = _end;
@@ -153,7 +164,7 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
         }
         else
         {
-            request.Fail(end);
+            request.FailLike(end.GlobalRequests);
         }
 
         return request.Answer;
@@ -242,8 +253,9 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
 
     public void OnClosed(RemoteException? cause)
     {
-        RemoteException end =
-            cause ?? new RemoteConnectionException("This side has closed the connection.", isTransient: false, Link.Endpoint);
+        var end = new SshChannelEnd(
+            cause ?? new RemoteConnectionException("This side has closed the connection.", isTransient: false, Link.Endpoint)
+        );
         SshChannelRequest<ReadOnlyMemory<byte>?>[] requests;
         SshChannel?[] channels;
         lock (_gate)
@@ -255,7 +267,7 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
 
         foreach (SshChannelRequest<ReadOnlyMemory<byte>?> request in requests)
         {
-            request.Fail(end);
+            request.FailLike(end.GlobalRequests);
         }
 
         foreach (SshChannel? channel in channels)
