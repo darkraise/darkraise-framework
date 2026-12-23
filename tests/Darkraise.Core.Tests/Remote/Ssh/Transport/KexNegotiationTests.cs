@@ -1,0 +1,289 @@
+using System.Text.Json;
+using Darkraise.Remote;
+using Darkraise.Remote.Ssh.Keys;
+using Darkraise.Remote.Ssh.Transport;
+
+namespace Darkraise.Tests.Remote.Ssh.Transport;
+
+public sealed class KexNegotiationTests
+{
+    private const string Etm512 = "hmac-sha2-512-etm@openssh.com";
+    private const string Etm256 = "hmac-sha2-256-etm@openssh.com";
+
+    // RFC 4253 section 7.1: the first name of the client's list that the server's has too, whatever the server prefers.
+    [Fact]
+    public void Of_each_kind_the_clients_order_decides()
+    {
+        KexLists client = Lists("ecdh-sha2-nistp521,curve25519-sha256,mlkem768x25519-sha256", "rsa-sha2-512,ssh-ed25519") with
+        {
+            CiphersToServer = ["aes256-gcm@openssh.com", "aes128-ctr", "aes256-ctr"],
+            CiphersToClient = ["aes256-ctr", "aes128-ctr"],
+            MacsToServer = [Etm256, Etm512],
+            MacsToClient = [Etm512, Etm256],
+        };
+        KexLists server = Lists("mlkem768x25519-sha256,curve25519-sha256", "ssh-ed25519,rsa-sha2-512") with
+        {
+            CiphersToServer = ["aes256-ctr", "aes128-ctr"],
+            CiphersToClient = ["aes128-ctr", "aes256-ctr"],
+            MacsToServer = [Etm512, Etm256],
+            MacsToClient = [Etm256],
+        };
+
+        KexAgreement agreement = KexNegotiation.Negotiate(client, server);
+
+        Assert.Equal(
+            new KexAgreement
+            {
+                KeyExchange = SshKeyExchangeAlgorithm.Curve25519Sha256,
+                HostKey = SshSignatureAlgorithm.RsaSha512,
+                CipherToServer = SshCipherAlgorithm.Aes128Ctr,
+                CipherToClient = SshCipherAlgorithm.Aes256Ctr,
+                MacToServer = SshMacAlgorithm.HmacSha256Etm,
+                MacToClient = SshMacAlgorithm.HmacSha256Etm,
+                GuessIsWrong = true,
+            },
+            agreement
+        );
+    }
+
+    // draft-miller-sshm-aes-gcm section 2: under a cipher with a tag of its own the MAC lists are not looked at. They need not
+    // agree then, and what they agree on by chance is not used. Each direction stands by itself.
+    [Theory]
+    [InlineData("aes256-gcm@openssh.com")]
+    [InlineData("aes128-gcm@openssh.com")]
+    [InlineData("chacha20-poly1305@openssh.com")]
+    public void A_cipher_with_a_tag_of_its_own_takes_no_mac(string cipher)
+    {
+        KexLists client = Lists() with
+        {
+            CiphersToServer = [cipher],
+            CiphersToClient = [cipher],
+            MacsToServer = [Etm512],
+            MacsToClient = [Etm512],
+        };
+        KexLists withoutMacs = client with { MacsToServer = ["hmac-md5"], MacsToClient = [] };
+        foreach (KexLists server in new[] { client, withoutMacs })
+        {
+            KexAgreement agreement = KexNegotiation.Negotiate(client, server);
+            Assert.Null(agreement.MacToServer);
+            Assert.Null(agreement.MacToClient);
+        }
+
+        string[] counterMode = ["aes256-ctr"];
+        KexAgreement mixed = KexNegotiation.Negotiate(
+            client with
+            {
+                CiphersToClient = counterMode,
+            },
+            withoutMacs with
+            {
+                CiphersToClient = counterMode,
+                MacsToClient = [Etm512],
+            }
+        );
+        Assert.Null(mixed.MacToServer);
+        Assert.Equal(SshMacAlgorithm.HmacSha512Etm, mixed.MacToClient);
+    }
+
+    // The lists tools/remote/offers.json records of the three test servers.
+    [Theory]
+    [InlineData("openssh-10.6", SshKeyExchangeAlgorithm.MLKem768X25519Sha256, SshCipherAlgorithm.Aes256Gcm, true)]
+    [InlineData("openssh-8.9", SshKeyExchangeAlgorithm.Curve25519Sha256, SshCipherAlgorithm.Aes256Gcm, false)]
+    [InlineData("dropbear-2026.94", SshKeyExchangeAlgorithm.MLKem768X25519Sha256, SshCipherAlgorithm.ChaCha20Poly1305, true)]
+    public void Modern_agrees_with_each_recorded_server(
+        string id,
+        SshKeyExchangeAlgorithm keyExchange,
+        SshCipherAlgorithm cipher,
+        bool isStrict
+    )
+    {
+        var policy = new SshAlgorithms { Ciphers = SshAlgorithms.CiphersFor(true) };
+        KexLists client = KexLists.Offer(policy, [], ChaChaPlace.AsListed);
+        KexLists server = Recorded(id);
+
+        KexAgreement agreement = KexNegotiation.Negotiate(client, server);
+
+        Assert.Equal(keyExchange, agreement.KeyExchange);
+        Assert.Equal(SshSignatureAlgorithm.Ed25519, agreement.HostKey);
+        Assert.Equal(cipher, agreement.CipherToServer);
+        Assert.Equal(cipher, agreement.CipherToClient);
+        Assert.Null(agreement.MacToServer);
+        Assert.Null(agreement.MacToClient);
+        Assert.Equal(isStrict, KexNegotiation.IsStrict(client, server));
+    }
+
+    // Dropbear has no MAC of the policy, which matters only once counter mode is all that is left.
+    [Fact]
+    public void A_server_without_a_common_mac_is_refused_under_counter_mode_alone()
+    {
+        KexLists server = Recorded("dropbear-2026.94");
+        KexLists modern = KexLists.Offer(SshAlgorithms.Modern, [], ChaChaPlace.AsListed);
+        Assert.Empty(modern.MacsToServer.Intersect(server.MacsToServer));
+        KexLists client = modern with { CiphersToServer = ["aes256-ctr"], CiphersToClient = ["aes256-ctr"] };
+
+        RemoteProtocolException refused = Assert.Throws<RemoteProtocolException>(() => KexNegotiation.Negotiate(client, server));
+
+        Assert.Contains("MAC to the server", refused.Message, StringComparison.Ordinal);
+        Assert.Contains($"{Etm512}, {Etm256}", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("hmac-sha2-256.", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Nothing_in_common_is_refused_with_the_kind_the_direction_and_both_lists()
+    {
+        KexLists good = Lists(ciphers: "aes256-ctr");
+        string[] others = ["other-a", "other-b"];
+        (string Kind, IReadOnlyList<string> Offered, KexLists Server)[] cases =
+        [
+            ("key exchange method", good.KeyExchanges, good with { KeyExchanges = others }),
+            ("host key algorithm", good.HostKeys, good with { HostKeys = others }),
+            ("cipher to the server", good.CiphersToServer, good with { CiphersToServer = others }),
+            ("cipher to the client", good.CiphersToClient, good with { CiphersToClient = others }),
+            ("MAC to the server", good.MacsToServer, good with { MacsToServer = others }),
+            ("MAC to the client", good.MacsToClient, good with { MacsToClient = others }),
+            ("compression to the server", good.CompressionToServer, good with { CompressionToServer = others }),
+            ("compression to the client", good.CompressionToClient, good with { CompressionToClient = others }),
+        ];
+        var endpoint = new RemoteEndpoint("host.test", 22);
+        Assert.NotNull(KexNegotiation.Negotiate(good, good));
+        foreach ((string kind, IReadOnlyList<string> offered, KexLists server) in cases)
+        {
+            RemoteProtocolException refused = Assert.Throws<RemoteProtocolException>(() =>
+                KexNegotiation.Negotiate(good, server, endpoint)
+            );
+
+            Assert.Contains(kind, refused.Message, StringComparison.Ordinal);
+            Assert.Contains(string.Join(", ", offered), refused.Message, StringComparison.Ordinal);
+            Assert.Contains("other-a, other-b", refused.Message, StringComparison.Ordinal);
+            Assert.Equal(endpoint, refused.Endpoint);
+
+            // SSH_DISCONNECT_KEY_EXCHANGE_FAILED, RFC 4253 section 11.1.
+            Assert.Equal(3, refused.CodeToSend);
+            Assert.Null(refused.Limit);
+        }
+    }
+
+    // A peer goes by the first name in common, so one that this module cannot use must end the exchange, although a later one
+    // would do. RFC 8308 section 2.2 asks it for the markers.
+    [Fact]
+    public void A_name_in_common_that_is_no_algorithm_here_is_not_passed_over()
+    {
+        KexLists good = Lists();
+        KexLists[] lists =
+        [
+            good with
+            {
+                KeyExchanges = ["ext-info-c", "curve25519-sha256"],
+            },
+            good with
+            {
+                HostKeys = ["ssh-dss", "ssh-ed25519"],
+            },
+            good with
+            {
+                CiphersToServer = ["aes256-cbc", "aes256-gcm@openssh.com"],
+            },
+            good with
+            {
+                CompressionToServer = ["zlib", "none"],
+            },
+            good with
+            {
+                CompressionToClient = ["zlib@openssh.com", "none"],
+            },
+        ];
+        Assert.All(lists, both => Assert.Throws<RemoteProtocolException>(() => KexNegotiation.Negotiate(both, both)));
+    }
+
+    [Fact]
+    public void A_message_quotes_the_start_of_an_endless_list()
+    {
+        KexLists good = Lists();
+        KexLists server = good with { HostKeys = [.. Enumerable.Range(1000, 5000).Select(i => $"other-{i}")] };
+
+        RemoteProtocolException refused = Assert.Throws<RemoteProtocolException>(() => KexNegotiation.Negotiate(good, server));
+
+        Assert.Contains("other-1000, other-1001", refused.Message, StringComparison.Ordinal);
+        Assert.InRange(refused.Message.Length, 1000, 1500);
+        RemoteProtocolException empty = Assert.Throws<RemoteProtocolException>(() =>
+            KexNegotiation.Negotiate(good, good with { HostKeys = [] })
+        );
+        Assert.Contains("the server offers nothing", empty.Message, StringComparison.Ordinal);
+    }
+
+    // RFC 4253 section 7: a guess is wrong when the favourites differ, even if the guessed method is the one agreed on. The
+    // other lists have no part in it.
+    [Theory]
+    [InlineData("curve25519-sha256,ecdh-sha2-nistp256", "ssh-ed25519,rsa-sha2-256", false)]
+    [InlineData("curve25519-sha256", "ssh-ed25519", false)]
+    [InlineData("ecdh-sha2-nistp256,curve25519-sha256", "ssh-ed25519,rsa-sha2-256", true)]
+    [InlineData("curve25519-sha256,ecdh-sha2-nistp256", "rsa-sha2-256,ssh-ed25519", true)]
+    [InlineData("kexguess2@matt.ucc.asn.au,curve25519-sha256", "ssh-ed25519", true)]
+    public void A_guess_is_right_when_both_favourites_are_the_same(string keyExchanges, string hostKeys, bool isWrong)
+    {
+        KexLists client = Lists("curve25519-sha256,ecdh-sha2-nistp256", "ssh-ed25519,rsa-sha2-256");
+        KexLists server = Lists(keyExchanges, hostKeys) with { CiphersToServer = ["aes128-ctr", "aes256-gcm@openssh.com"] };
+
+        KexAgreement agreement = KexNegotiation.Negotiate(client, server);
+
+        Assert.Equal(SshKeyExchangeAlgorithm.Curve25519Sha256, agreement.KeyExchange);
+        Assert.Equal(isWrong, agreement.GuessIsWrong);
+    }
+
+    // draft-ietf-sshm-strict-kex section 3.1: both sides under the standard name, or both under OpenSSH's, and never one of
+    // each.
+    [Theory]
+    [InlineData("kex-strict-c", "kex-strict-s", true)]
+    [InlineData("kex-strict-c-v00@openssh.com", "kex-strict-s-v00@openssh.com", true)]
+    [InlineData("kex-strict-c,kex-strict-c-v00@openssh.com", "kex-strict-s", true)]
+    [InlineData("kex-strict-c,kex-strict-c-v00@openssh.com", "kex-strict-s-v00@openssh.com", true)]
+    [InlineData("kex-strict-c", "kex-strict-s-v00@openssh.com", false)]
+    [InlineData("kex-strict-c-v00@openssh.com", "kex-strict-s", false)]
+    [InlineData("kex-strict-c,kex-strict-c-v00@openssh.com", "", false)]
+    [InlineData("", "kex-strict-s,kex-strict-s-v00@openssh.com", false)]
+    [InlineData("kex-strict-c,kex-strict-c-v00@openssh.com", "kex-strict-c,kex-strict-c-v00@openssh.com", false)]
+    [InlineData("ext-info-c", "ext-info-s", false)]
+    public void Strict_key_exchange_takes_the_same_marker_on_both_sides(string client, string server, bool isStrict)
+    {
+        Assert.Equal(
+            isStrict,
+            KexNegotiation.IsStrict(Lists("curve25519-sha256," + client), Lists("curve25519-sha256," + server))
+        );
+    }
+
+    private static KexLists Lists(
+        string keyExchanges = "curve25519-sha256",
+        string hostKeys = "ssh-ed25519",
+        string ciphers = "aes256-gcm@openssh.com",
+        string macs = Etm512
+    ) =>
+        new()
+        {
+            KeyExchanges = keyExchanges.Split(',', StringSplitOptions.RemoveEmptyEntries),
+            HostKeys = hostKeys.Split(','),
+            CiphersToServer = ciphers.Split(','),
+            CiphersToClient = ciphers.Split(','),
+            MacsToServer = macs.Split(','),
+            MacsToClient = macs.Split(','),
+        };
+
+    private static KexLists Recorded(string id)
+    {
+        using JsonDocument offers = JsonDocument.Parse(File.ReadAllBytes(RepositoryFiles.Path("tools/remote/offers.json")));
+        JsonElement server = offers.RootElement.GetProperty(id);
+        string[] ciphers = Names(server, "ciphers");
+        string[] macs = Names(server, "macs");
+        return new KexLists
+        {
+            KeyExchanges = Names(server, "kex"),
+            HostKeys = Names(server, "hostKeys"),
+            CiphersToServer = ciphers,
+            CiphersToClient = ciphers,
+            MacsToServer = macs,
+            MacsToClient = macs,
+        };
+    }
+
+    private static string[] Names(JsonElement server, string property) =>
+        [.. server.GetProperty(property).EnumerateArray().Select(name => name.GetString()!)];
+}

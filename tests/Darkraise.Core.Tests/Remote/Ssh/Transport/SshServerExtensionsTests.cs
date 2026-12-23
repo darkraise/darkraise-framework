@@ -1,0 +1,120 @@
+using System.Buffers.Binary;
+using System.Text;
+using Darkraise.Remote;
+using Darkraise.Remote.Ssh.Transport;
+
+namespace Darkraise.Tests.Remote.Ssh.Transport;
+
+public sealed class SshServerExtensionsTests
+{
+    private const string Algorithms = "ssh-ed25519,ecdsa-sha2-nistp256,rsa-sha2-512,rsa-sha2-256";
+
+    private static readonly RemoteEndpoint Endpoint = new("host.test", 22);
+
+    // RFC 8308 section 2.5: the order means nothing, and a name that is not known is passed over with its value, which may hold
+    // any bytes. The value of server-sig-algs is the name-list itself.
+    [Fact]
+    public void The_signature_algorithms_are_found_among_other_extensions()
+    {
+        (string Name, string Value) announced = ("server-sig-algs", Algorithms);
+        (string Name, string Value) ping = ("ping@openssh.com", "0");
+        (string Name, string Value) binary = ("no-such-thing", "\0\0\u00ff\0server-sig-algs\0");
+        (string Name, string Value) empty = ("", "");
+        foreach (
+            byte[] message in new[]
+            {
+                Message(1, announced),
+                Message(4, announced, ping, binary, empty),
+                Message(4, empty, binary, ping, announced),
+            }
+        )
+        {
+            SshServerExtensions read = SshServerExtensions.Read(message, RemoteLimits.Default, Endpoint);
+
+            Assert.NotNull(read.SignatureAlgorithms);
+            Assert.Equal(Algorithms, string.Join(',', read.SignatureAlgorithms));
+        }
+    }
+
+    // An empty list says that no key is taken; no list says nothing.
+    [Fact]
+    public void A_list_that_was_not_announced_is_not_an_empty_one()
+    {
+        Assert.Null(SshServerExtensions.None.SignatureAlgorithms);
+        Assert.Null(SshServerExtensions.Read(Message(0), RemoteLimits.Default, Endpoint).SignatureAlgorithms);
+        Assert.Null(
+            SshServerExtensions.Read(Message(1, ("ping@openssh.com", "0")), RemoteLimits.Default, Endpoint).SignatureAlgorithms
+        );
+
+        SshServerExtensions empty = SshServerExtensions.Read(Message(1, ("server-sig-algs", "")), RemoteLimits.Default, Endpoint);
+
+        Assert.NotNull(empty.SignatureAlgorithms);
+        Assert.Empty(empty.SignatureAlgorithms);
+    }
+
+    [Fact]
+    public void A_message_that_ends_early_or_goes_on_is_refused()
+    {
+        byte[] message = Message(2, ("server-sig-algs", Algorithms), ("ping@openssh.com", "0"));
+        for (int length = 0; length < message.Length; length++)
+        {
+            RemoteProtocolException cut = Assert.Throws<RemoteProtocolException>(() =>
+                SshServerExtensions.Read(message.AsSpan(0, length), RemoteLimits.Default, Endpoint)
+            );
+            Assert.Equal(Endpoint, cut.Endpoint);
+        }
+
+        Assert.Throws<RemoteProtocolException>(() => SshServerExtensions.Read([.. message, 0], RemoteLimits.Default, Endpoint));
+    }
+
+    // The count is the peer's number: nothing is sized by it, and it has to be the number of entries.
+    [Theory]
+    [InlineData(0u)]
+    [InlineData(2u)]
+    [InlineData(uint.MaxValue)]
+    public void A_count_that_is_not_that_of_the_entries_is_refused(uint count)
+    {
+        byte[] message = Message(count, ("server-sig-algs", Algorithms));
+
+        Assert.Throws<RemoteProtocolException>(() => SshServerExtensions.Read(message, RemoteLimits.Default, Endpoint));
+    }
+
+    [Fact]
+    public void The_list_is_held_to_the_limit_and_an_unknown_value_is_not()
+    {
+        var limits = new RemoteLimits { MaxNameListLength = 20 };
+        string value = "ssh-ed25519,ssh-rsas";
+        Assert.Equal(20, value.Length);
+        Assert.NotNull(SshServerExtensions.Read(Message(1, ("server-sig-algs", value)), limits, Endpoint).SignatureAlgorithms);
+        Assert.Null(SshServerExtensions.Read(Message(1, ("other", value + "x")), limits, Endpoint).SignatureAlgorithms);
+
+        RemoteProtocolException refused = Assert.Throws<RemoteProtocolException>(() =>
+            SshServerExtensions.Read(Message(1, ("server-sig-algs", value + "x")), limits, Endpoint)
+        );
+
+        Assert.Equal(nameof(RemoteLimits.MaxNameListLength), refused.Limit);
+        Assert.Equal(Endpoint, refused.Endpoint);
+    }
+
+    // byte 7, uint32 count, then `string name, string value` for each entry (RFC 8308 section 2.3).
+    private static byte[] Message(uint count, params (string Name, string Value)[] extensions)
+    {
+        List<byte> message = [7, .. BigEndian(count)];
+        foreach ((string name, string value) in extensions)
+        {
+            message.AddRange(BigEndian((uint)name.Length));
+            message.AddRange(Encoding.Latin1.GetBytes(name));
+            message.AddRange(BigEndian((uint)value.Length));
+            message.AddRange(Encoding.Latin1.GetBytes(value));
+        }
+
+        return [.. message];
+    }
+
+    private static byte[] BigEndian(uint value)
+    {
+        byte[] bytes = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
+        return bytes;
+    }
+}
