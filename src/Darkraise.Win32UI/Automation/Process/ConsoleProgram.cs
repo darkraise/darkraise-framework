@@ -288,8 +288,8 @@ public sealed record ConsoleLimits
     /// calling process while the program runs. False by default.
     /// </summary>
     /// <remarks>
-    /// When the program ends by itself, what it started runs on. A program started with <c>CREATE_BREAKAWAY_FROM_JOB</c>
-    /// is never ended.
+    /// When the program ends by itself, what it started runs on, unless the output passes <see cref="MaxOutputBytes"/> in the
+    /// half second in which the rest of it is read. A program started with <c>CREATE_BREAKAWAY_FROM_JOB</c> is never ended.
     /// </remarks>
     public bool EndStarted { get; init; }
 }
