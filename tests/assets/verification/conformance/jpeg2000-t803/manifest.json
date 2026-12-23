@@ -1,0 +1,807 @@
+{
+  "schemaVersion": 1,
+  "format": "jpeg2000-t803",
+  "toleranceId": "conformance/jpeg2000",
+  "reference": {
+    "library": "openjpeg",
+    "version": "2.5.4",
+    "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "canonical": "rgba16"
+  },
+  "cases": [
+    {
+      "id": "a1_mono.j2c",
+      "input": "cases/a1_mono.j2c",
+      "sha256": "fcdef2e91367a6e2e94849e7fdc818f186eb9685d6e7cdeab6d49d4399c8064a",
+      "outcome": "decode",
+      "reference": "references/a1_mono.j2c.pam",
+      "referenceSha256": "07535465da08a0165228eb43875811e531b798e6c10509d841cf5fc7a0a2b76e",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "a2_colr.j2c",
+      "input": "cases/a2_colr.j2c",
+      "sha256": "fb9f75203ec45fa88bcb98f583e086a42c172da272a9038fc538d6a568a73a12",
+      "outcome": "decode",
+      "reference": "references/a2_colr.j2c.pam",
+      "referenceSha256": "dfdf0c486ce9dc476397eb7a308a858a98092c70eb3323150ce9d42f32795606",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "a3_mono.j2c",
+      "input": "cases/a3_mono.j2c",
+      "sha256": "35e2a38ebfad1a1f626e0684a0021ee9397e853100619be26e51bcb6b6fc7ee6",
+      "outcome": "decode",
+      "reference": "references/a3_mono.j2c.pam",
+      "referenceSha256": "07535465da08a0165228eb43875811e531b798e6c10509d841cf5fc7a0a2b76e",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "a4_colr.j2c",
+      "input": "cases/a4_colr.j2c",
+      "sha256": "558c23bda95e902dc879f0cecbc2a67f524678217096d875618c3ffd1ddc2fec",
+      "outcome": "decode",
+      "reference": "references/a4_colr.j2c.pam",
+      "referenceSha256": "dfdf0c486ce9dc476397eb7a308a858a98092c70eb3323150ce9d42f32795606",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "a5_mono.j2c",
+      "input": "cases/a5_mono.j2c",
+      "sha256": "778236f572254390472d6271879c71a0d6508fb850fe86b919dc36753859e0e0",
+      "outcome": "decode",
+      "reference": "references/a5_mono.j2c.pam",
+      "referenceSha256": "07535465da08a0165228eb43875811e531b798e6c10509d841cf5fc7a0a2b76e",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "a6_mono_colr.j2c",
+      "input": "cases/a6_mono_colr.j2c",
+      "sha256": "0991410ac3588b922ec8b72362b1149a63e8b117be76298eb5378696757968d4",
+      "outcome": "decode",
+      "reference": "references/a6_mono_colr.j2c.pam",
+      "referenceSha256": "e5bcfd95f90c9b2f5a5353853100d24e30e1310b4b20b1d1c45a42830602e6af",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "b1_mono.j2c",
+      "input": "cases/b1_mono.j2c",
+      "sha256": "e4d59f0bf721bb9d0878f7d15a858e44f1c0d7b19449a6f7cdca2fb3cd586826",
+      "outcome": "decode",
+      "reference": "references/b1_mono.j2c.pam",
+      "referenceSha256": "07535465da08a0165228eb43875811e531b798e6c10509d841cf5fc7a0a2b76e",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "b2_mono.j2c",
+      "input": "cases/b2_mono.j2c",
+      "sha256": "f77e0269a1ff7028a116efcab5a97becfccc7e85bb5d58e1493bbf363971ded4",
+      "outcome": "decode",
+      "reference": "references/b2_mono.j2c.pam",
+      "referenceSha256": "07535465da08a0165228eb43875811e531b798e6c10509d841cf5fc7a0a2b76e",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "b3_mono.j2c",
+      "input": "cases/b3_mono.j2c",
+      "sha256": "58a74bd5e1c395d56aee9bf34e3c3a21ea1a8d6789c6d50da2a7f848f44d86fd",
+      "outcome": "decode",
+      "reference": "references/b3_mono.j2c.pam",
+      "referenceSha256": "07535465da08a0165228eb43875811e531b798e6c10509d841cf5fc7a0a2b76e",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "c1_mono.j2c",
+      "input": "cases/c1_mono.j2c",
+      "sha256": "7ed01bd12e2123579b3177200162c9f6b684dc9ee92585cc4f89d2a7cd9e9b50",
+      "outcome": "decode",
+      "reference": "references/c1_mono.j2c.pam",
+      "referenceSha256": "07535465da08a0165228eb43875811e531b798e6c10509d841cf5fc7a0a2b76e",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "c2_mono.j2c",
+      "input": "cases/c2_mono.j2c",
+      "sha256": "488b87bd0849c565016a163f23627ba51f63236a77d2bdcf42e48c088a6b4afd",
+      "outcome": "decode",
+      "reference": "references/c2_mono.j2c.pam",
+      "referenceSha256": "07535465da08a0165228eb43875811e531b798e6c10509d841cf5fc7a0a2b76e",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "d1_colr.j2c",
+      "input": "cases/d1_colr.j2c",
+      "sha256": "2ae646d5ac862a8d242a16791cdcee7d09b7014611c0ad0b3b6e9d86e0e3db09",
+      "outcome": "decode",
+      "reference": "references/d1_colr.j2c.pam",
+      "referenceSha256": "dfdf0c486ce9dc476397eb7a308a858a98092c70eb3323150ce9d42f32795606",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "d2_colr.j2c",
+      "input": "cases/d2_colr.j2c",
+      "sha256": "93d15b6eb0e13bf8dbda4426c15eb7fe2cb2b7949cb7d562ee316a8bbd9415cc",
+      "outcome": "decode",
+      "reference": "references/d2_colr.j2c.pam",
+      "referenceSha256": "dfdf0c486ce9dc476397eb7a308a858a98092c70eb3323150ce9d42f32795606",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "e1_colr.j2c",
+      "input": "cases/e1_colr.j2c",
+      "sha256": "a85d660414998c4390e61004a7c8d9d788b93e9f98210a2e0ad068b960ea535d",
+      "outcome": "decode",
+      "reference": "references/e1_colr.j2c.pam",
+      "referenceSha256": "dfdf0c486ce9dc476397eb7a308a858a98092c70eb3323150ce9d42f32795606",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "e2_colr.j2c",
+      "input": "cases/e2_colr.j2c",
+      "sha256": "dd990146bd92a4ade81f26f4a7187a83251755745779a64965ca8de06d1c84eb",
+      "outcome": "decode",
+      "reference": "references/e2_colr.j2c.pam",
+      "referenceSha256": "dfdf0c486ce9dc476397eb7a308a858a98092c70eb3323150ce9d42f32795606",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "f1_mono.j2c",
+      "input": "cases/f1_mono.j2c",
+      "sha256": "0311a126c25e5c9631d1bf634dd9ddd6d90da24e03be6c186a78eed71a1d04c3",
+      "outcome": "decode",
+      "reference": "references/f1_mono.j2c.pam",
+      "referenceSha256": "07535465da08a0165228eb43875811e531b798e6c10509d841cf5fc7a0a2b76e",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "f2_mono.j2c",
+      "input": "cases/f2_mono.j2c",
+      "sha256": "0c9a9ff964f58629544d81e8405091f7393dcc304ff067212500635ebb63e3f6",
+      "outcome": "decode",
+      "reference": "references/f2_mono.j2c.pam",
+      "referenceSha256": "07535465da08a0165228eb43875811e531b798e6c10509d841cf5fc7a0a2b76e",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "file1.jp2",
+      "input": "cases/file1.jp2",
+      "sha256": "4e3d51df7bc66cf367162acfff88b0889d2b2c79ea8d99d93b2d2bd165398deb",
+      "outcome": "decode",
+      "reference": "references/file1.jp2.pam",
+      "referenceSha256": "6ab1e9e1aebf4066b73c04ca8337f544992ed9a270dcafc05f514f470aae3c59",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "file2.jp2",
+      "input": "cases/file2.jp2",
+      "sha256": "c87b78e7c3298ddb5e2c4b9a27485ae52ed0906184ae4eecf13b7525ad160960",
+      "outcome": "decode",
+      "reference": "references/file2.jp2.pam",
+      "referenceSha256": "7f043c485a64fc671aea5f6f521f1db6f57656ef5c6f01820e09ee9858c8d28a",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "file3.jp2",
+      "input": "cases/file3.jp2",
+      "sha256": "fe922461d6928f9b9c86c222a133c42c19d119351400d5e8dd6a1e60db437e66",
+      "outcome": "decode",
+      "reference": "references/file3.jp2.pam",
+      "referenceSha256": "da85d6e20e5a85530c14083b461ee7295b40da2285bec4d5b3c637f19c73f710",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "file4.jp2",
+      "input": "cases/file4.jp2",
+      "sha256": "b3474f23bcf622f4f82c8ede5c473a4a1bae1c287b713fbd8447442e37edcee0",
+      "outcome": "decode",
+      "reference": "references/file4.jp2.pam",
+      "referenceSha256": "55a89215fb7965cb7ce30561ff61b6523e52b4c3fba13985e886428675938a39",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "file5.jp2",
+      "input": "cases/file5.jp2",
+      "sha256": "b47d7d162d6f31b7b159b6df8a60c24146f6893d14a4043a570c6ece99c063d3",
+      "outcome": "decode",
+      "reference": "references/file5.jp2.pam",
+      "referenceSha256": "c5192d65fe84e91f2c1476165e44295bb6c3a78bd31e2119bc12c06e975136f2",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "file6.jp2",
+      "input": "cases/file6.jp2",
+      "sha256": "78ae553dc97b22352a2417aba739160e3b6c5b187b2efb867fb50f9814f1bc67",
+      "outcome": "decode",
+      "reference": "references/file6.jp2.pam",
+      "referenceSha256": "11704994c489f4839f4ee08cb90a52cf03d30f4eb1134c718815d4fbcfd33655",
+      "pixelFormat": "Gray16",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "file7.jp2",
+      "input": "cases/file7.jp2",
+      "sha256": "c9e6c845fde3db494035b9be8728239da45791b3269687a043a1fcedd8d11dbf",
+      "outcome": "decode",
+      "reference": "references/file7.jp2.pam",
+      "referenceSha256": "341b9b23563d45c09e4d2c9a5b036452b6d53d099c989dc123256e44b4e7b461",
+      "pixelFormat": "Rgb16",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "file8.jp2",
+      "input": "cases/file8.jp2",
+      "sha256": "81e8a8bae1e3d7e632091a120a8a6650a04636b2276a550889b153290348eb01",
+      "outcome": "decode",
+      "reference": "references/file8.jp2.pam",
+      "referenceSha256": "568f80dc911c45c2aa3801fa970b6611c505d7bd4c93474dc61296aba4c54ec5",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "file9.jp2",
+      "input": "cases/file9.jp2",
+      "sha256": "6dfea011b013b62353fedcce9520e7c061dbbe8bf0c06d9edad4ac8889274b91",
+      "outcome": "decode",
+      "reference": "references/file9.jp2.pam",
+      "referenceSha256": "8d59832455298e88e851f549b754f2b59fc095c8aeb2e7c33a9d69c124b82a03",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "g1_colr.j2c",
+      "input": "cases/g1_colr.j2c",
+      "sha256": "e292d2317f4bc4fb444073e9ae77f95ea59e376d2c2c54a991049209274d07de",
+      "outcome": "decode",
+      "reference": "references/g1_colr.j2c.pam",
+      "referenceSha256": "dfdf0c486ce9dc476397eb7a308a858a98092c70eb3323150ce9d42f32795606",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "g2_colr.j2c",
+      "input": "cases/g2_colr.j2c",
+      "sha256": "b59354b8bcccd0cb85a22e77fe2ea0e213c508228354a9935f45e9a100af1971",
+      "outcome": "decode",
+      "reference": "references/g2_colr.j2c.pam",
+      "referenceSha256": "dfdf0c486ce9dc476397eb7a308a858a98092c70eb3323150ce9d42f32795606",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "g3_colr.j2c",
+      "input": "cases/g3_colr.j2c",
+      "sha256": "9109b94831477e76dec18723ac1163a40992b7e6080f7cc46f81764716277c29",
+      "outcome": "decode",
+      "reference": "references/g3_colr.j2c.pam",
+      "referenceSha256": "dfdf0c486ce9dc476397eb7a308a858a98092c70eb3323150ce9d42f32795606",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "g4_colr.j2c",
+      "input": "cases/g4_colr.j2c",
+      "sha256": "b4f779dbfbe7252e6fc07eee3bf180e12a63cdec67e462408f729cb7f966a68d",
+      "outcome": "decode",
+      "reference": "references/g4_colr.j2c.pam",
+      "referenceSha256": "dfdf0c486ce9dc476397eb7a308a858a98092c70eb3323150ce9d42f32795606",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "htj2k-Bretagne1_ht.j2k",
+      "input": "cases/htj2k-Bretagne1_ht.j2k",
+      "sha256": "fa82708024118771d58d90231e406ec40ad3eedf623927697c3659c123d89ec4",
+      "outcome": "decode",
+      "reference": "references/htj2k-Bretagne1_ht.j2k.pam",
+      "referenceSha256": "2009edb1a5e01b5007211786514f9881dc79a817afc5dee5b84ad9ca87371ac3",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "htj2k"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "htj2k-Bretagne1_ht_lossy.j2k",
+      "input": "cases/htj2k-Bretagne1_ht_lossy.j2k",
+      "sha256": "372c5b8c5f136c8cabca266d1af7bd8078c0fee14441e7dc850f228d28152d2d",
+      "outcome": "decode",
+      "reference": "references/htj2k-Bretagne1_ht_lossy.j2k.pam",
+      "referenceSha256": "39f7440afbea72f75cd6e4dbe01dd70865bd19054a8229846f05d6f79d18c426",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "htj2k"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "htj2k-byte.jph",
+      "input": "cases/htj2k-byte.jph",
+      "sha256": "87841874ed8f530babe1ea49aef3cbdf1a605f1984b9c06713fc9d9ca0fcd5a0",
+      "outcome": "decode",
+      "reference": "references/htj2k-byte.jph.pam",
+      "referenceSha256": "558fa15853d666760f1647339251f93c067c05841a2bcab6411f5ff2dd6fcd99",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "htj2k"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "htj2k-byte_causal.jhc",
+      "input": "cases/htj2k-byte_causal.jhc",
+      "sha256": "8d4a48d1cfff47420203283f3eb1b5c48f92dd1a6c23916a18934a44f154002f",
+      "outcome": "decode",
+      "reference": "references/htj2k-byte_causal.jhc.pam",
+      "referenceSha256": "558fa15853d666760f1647339251f93c067c05841a2bcab6411f5ff2dd6fcd99",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "htj2k"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_01.j2k",
+      "input": "cases/p0_01.j2k",
+      "sha256": "a61ea8d21ad0f7f9b76796e0f841c3e125240f83e308e3b8d626f4356b9a1113",
+      "outcome": "decode",
+      "reference": "references/p0_01.j2k.pam",
+      "referenceSha256": "af36e7d8fc99eb2eb00677bf42ae26259a129a76b7052f2fb9c00d6b88c03cf9",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_02.j2k",
+      "input": "cases/p0_02.j2k",
+      "sha256": "150c8554b827c25b48029f3455b43ce3c029a26bea06eea2c60076c868bb07be",
+      "outcome": "decode",
+      "reference": "references/p0_02.j2k.pam",
+      "referenceSha256": "624db5649eef2a557032aa64af9a2b61264ec9a287b36c689f79fba3cb279f33",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_03.j2k",
+      "input": "cases/p0_03.j2k",
+      "sha256": "0aa26db75e8414d554e1fa93a0c7e101f16bb203f1fe06983fdd0c01fa61ddee",
+      "outcome": "decode",
+      "reference": "references/p0_03.j2k.pam",
+      "referenceSha256": "838ac5f73f8db892d9125488bf4e43ae188ade8eafaa92a02d2d6eb3efc5697f",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_04.j2k",
+      "input": "cases/p0_04.j2k",
+      "sha256": "3d35a4eeffb00e150bb69611afec80fba9570d5fca18a04c4e644badfd052c6f",
+      "outcome": "decode",
+      "reference": "references/p0_04.j2k.pam",
+      "referenceSha256": "16428c570798015a0e9ad6176f046965a6d2a027ebc374b642737da6b791fdca",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_05.j2k",
+      "input": "cases/p0_05.j2k",
+      "sha256": "35f3840030802898d5ff2fc6ff39eea3b8080cad65db859830b869d48579cf9f",
+      "outcome": "decode",
+      "reference": "references/p0_05.j2k.pam",
+      "referenceSha256": "dd0614e38945361be3232d5f6e8aa5fd87cdda7664bc34d531e4e196a21cd680",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_06.j2k",
+      "input": "cases/p0_06.j2k",
+      "sha256": "8a98292f29c4f04ef57c9a2974a1c254cca8297ce270c8baeb911bfe975c013d",
+      "outcome": "decode",
+      "reference": "references/p0_06.j2k.pam",
+      "referenceSha256": "6d3e0a877eb7c225f953a0c4a49254645de6e2c73dbb76c87ea4e8a05e219874",
+      "pixelFormat": "Rgb16",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_07.j2k",
+      "input": "cases/p0_07.j2k",
+      "sha256": "46c4f5d64880a2df20d3faa22f6697384a6599dedb1b283e41a2efb1009cd9d1",
+      "outcome": "decode",
+      "reference": "references/p0_07.j2k.pam",
+      "referenceSha256": "d57a9258fbd44362ffc081ff28424e2a68e43c04cc3a5b03dfd17126766f88aa",
+      "pixelFormat": "Rgb16",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_08.j2k",
+      "input": "cases/p0_08.j2k",
+      "sha256": "4eb4eb2b356e16640ee94a24327fb66385c387657863072d774d633cf4379ef8",
+      "outcome": "decode",
+      "reference": "references/p0_08.j2k.pam",
+      "referenceSha256": "024590b591f087ad67538788db2ac690a929df0f9804cebf26f658e0166b8759",
+      "pixelFormat": "Rgb16",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_09.j2k",
+      "input": "cases/p0_09.j2k",
+      "sha256": "409c62a227497e7f2fc7e49055c02530cce742b6b385800b8a5aa4ae5bfab1a4",
+      "outcome": "decode",
+      "reference": "references/p0_09.j2k.pam",
+      "referenceSha256": "f7c6021ee4cec0a59264f8fa7d5afc8437a0e7446e2c2f13c97ce23da5f142ac",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_10.j2k",
+      "input": "cases/p0_10.j2k",
+      "sha256": "0146480434740e7580ec5a413fd19654a2f1273dd7db25dc5d0b75ab98a9d706",
+      "outcome": "decode",
+      "reference": "references/p0_10.j2k.pam",
+      "referenceSha256": "d9775942c7b62e95a0b374037c765bd97da33b554b75e49e4fd3b045fded2b60",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_11.j2k",
+      "input": "cases/p0_11.j2k",
+      "sha256": "d20d8a13b570ef4adb0c8d4166568b043d00124c2db652ce7f78d85ac1d77b62",
+      "outcome": "decode",
+      "reference": "references/p0_11.j2k.pam",
+      "referenceSha256": "bb6d77be2cd98e6377a01774a629db4b3cf02ecfbfacccf876c83199a1fcdc18",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_12.j2k",
+      "input": "cases/p0_12.j2k",
+      "sha256": "741885b801b7b8a901b61792f52e0d67d05b7a87a7fc2a718c92cb6c969416fc",
+      "outcome": "decode",
+      "reference": "references/p0_12.j2k.pam",
+      "referenceSha256": "4b0d203c1d90e26099b55b342127a649c56c3bec0b8275d8a8f91603feb7e5d3",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_13.j2k",
+      "input": "cases/p0_13.j2k",
+      "sha256": "12463d0c67e803fac6637d384263abbb6b546826419ecb725aed18fd45bcabb0",
+      "outcome": "decode",
+      "reference": "references/p0_13.j2k.pam",
+      "referenceSha256": "88936643bd6904bd69892c968bd07c627c3447dc2f757a226ba833515875a05c",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_14.j2k",
+      "input": "cases/p0_14.j2k",
+      "sha256": "3e8df4a1dc7e5edcd9478d2e5d350e16f802ef8da3161d63a979f94906440e54",
+      "outcome": "decode",
+      "reference": "references/p0_14.j2k.pam",
+      "referenceSha256": "9fc033b50fc0732cf4dd2a8d98643a73a54f81a48ca53601adadd835541e2c26",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_15.j2k",
+      "input": "cases/p0_15.j2k",
+      "sha256": "0aa26db75e8414d554e1fa93a0c7e101f16bb203f1fe06983fdd0c01fa61ddee",
+      "outcome": "decode",
+      "reference": "references/p0_15.j2k.pam",
+      "referenceSha256": "838ac5f73f8db892d9125488bf4e43ae188ade8eafaa92a02d2d6eb3efc5697f",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p0_16.j2k",
+      "input": "cases/p0_16.j2k",
+      "sha256": "853d78ff805eff1aa9d6b97cea42ea4975d334b0d4d6b36f217baa0bc1314d27",
+      "outcome": "decode",
+      "reference": "references/p0_16.j2k.pam",
+      "referenceSha256": "af36e7d8fc99eb2eb00677bf42ae26259a129a76b7052f2fb9c00d6b88c03cf9",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p1_01.j2k",
+      "input": "cases/p1_01.j2k",
+      "sha256": "26919bf56968ab57137bb478badb0bde8d2d53dfa26233935eecfbd40f235b81",
+      "outcome": "decode",
+      "reference": "references/p1_01.j2k.pam",
+      "referenceSha256": "5e2b95fb6e902e401be6dc4dbcc9dc1c25094afe8631af50531a9e06876d1048",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p1_02.j2k",
+      "input": "cases/p1_02.j2k",
+      "sha256": "9fb9a26fbd769ea4fce1ca450ed605764af9931783eba49b3551b3a37b7a6f87",
+      "outcome": "decode",
+      "reference": "references/p1_02.j2k.pam",
+      "referenceSha256": "16428c570798015a0e9ad6176f046965a6d2a027ebc374b642737da6b791fdca",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p1_03.j2k",
+      "input": "cases/p1_03.j2k",
+      "sha256": "0ff5572be1d0411550ceaf3b935f2c9f100bbd0399efbb8d48143add8d56ffb7",
+      "outcome": "decode",
+      "reference": "references/p1_03.j2k.pam",
+      "referenceSha256": "3cc3ba3be98d25d2bcd28de74703911d3b242fa0a1788a0298f94d86b458ad9e",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p1_04.j2k",
+      "input": "cases/p1_04.j2k",
+      "sha256": "fbbe812a6ce6abfc5d1eef02c2e3838c023c24f0ff0b1dcd79c4e1d018b3351f",
+      "outcome": "decode",
+      "reference": "references/p1_04.j2k.pam",
+      "referenceSha256": "d197772c0ca0081cab8704918eb5f9334d0d7db93ee6db3f1308b66393e9b3dd",
+      "pixelFormat": "Gray16",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p1_05.j2k",
+      "input": "cases/p1_05.j2k",
+      "sha256": "6b1eb070cb40585a9c0ce8569a957dcdbb1948e6129c0af50ec38ee9c0cef994",
+      "outcome": "decode",
+      "reference": "references/p1_05.j2k.pam",
+      "referenceSha256": "c4b63e701557e2adfaa4412b25b7c5b002ba2aa05b5a242c47743a1eefab32e4",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p1_06.j2k",
+      "input": "cases/p1_06.j2k",
+      "sha256": "08a7fb96ba93bb3cd57183eee56ee92e91cb58193a378c6a4208d8cf1877459b",
+      "outcome": "decode",
+      "reference": "references/p1_06.j2k.pam",
+      "referenceSha256": "c73387300fc01ae66e05940e04ff80429d8ed7effeaa9d620d61d5ffbe33810b",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "p1_07.j2k",
+      "input": "cases/p1_07.j2k",
+      "sha256": "59576c42568098e4e5d9967eefb0a59b0002fedd7776c201c2c9f9aeb3cf1949",
+      "outcome": "decode",
+      "reference": "references/p1_07.j2k.pam",
+      "referenceSha256": "bbd6638152be64506777afc0c43d75573e7acd3e74212b7b34f4bb9f281b9559",
+      "pixelFormat": "Gray8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "subsampling_1.jp2",
+      "input": "cases/subsampling_1.jp2",
+      "sha256": "f670eca22afcef910205c4af2478a310ce4a0c01434fe13994695e000d43f3f9",
+      "outcome": "decode",
+      "reference": "references/subsampling_1.jp2.pam",
+      "referenceSha256": "641987f84ac3b067f7cb0daa58093ffa6e56c0eff08450caa3ccae0ab4d73006",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "subsampling_2.jp2",
+      "input": "cases/subsampling_2.jp2",
+      "sha256": "fc891e0852f13a484df07db802024512d47c6a88d45d42cb01de258582caa1a8",
+      "outcome": "decode",
+      "reference": "references/subsampling_2.jp2.pam",
+      "referenceSha256": "95b2b4234178e078243cc855fd689829e8bece2675c2116ca034cef3b93784be",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "zoo1.jp2",
+      "input": "cases/zoo1.jp2",
+      "sha256": "42e767e42436649b3ee0dc3589af02501cf4592b81ff7d70201cc10b223bbc00",
+      "outcome": "decode",
+      "reference": "references/zoo1.jp2.pam",
+      "referenceSha256": "284ec909228d4b17d70ab627904e4384f5ed8e81173cb11b76d3d99e73fbfd30",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    },
+    {
+      "id": "zoo2.jp2",
+      "input": "cases/zoo2.jp2",
+      "sha256": "4022bf677f35d35f092eada25769a6f8add65f727ad57d2b3f9593bf6ebda1f3",
+      "outcome": "decode",
+      "reference": "references/zoo2.jp2.pam",
+      "referenceSha256": "24b982919473cd5e0959c4fb8ca474e1a66b52c0a7d840a6252714dde444d30d",
+      "pixelFormat": "Rgb8",
+      "groups": [
+        "t803"
+      ],
+      "pending": "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+    }
+  ]
+}
