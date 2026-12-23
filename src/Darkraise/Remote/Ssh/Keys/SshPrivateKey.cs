@@ -24,6 +24,9 @@ public sealed class SshPrivateKey : IDisposable
     // What OpenSSH allows itself, its NumberOfPasswordPrompts.
     private const int MaxPassphraseAttempts = 3;
 
+    // Called when the work that a cancelled load has left behind is done, so that a test sees that it ends with the load.
+    internal static readonly AsyncLocal<Action?> AbandonedForTests = new();
+
     // Held by each signature and by Dispose, so that no signature is ever made with a key that is being cleared.
     private readonly Lock _gate = new();
     private readonly SshPrivateKeyMaterial _material;
@@ -291,6 +294,8 @@ public sealed class SshPrivateKey : IDisposable
         {
             // The caller was told that the load is cancelled.
         }
+
+        AbandonedForTests.Value?.Invoke();
     }
 
     // Reads one byte more than the limit at most, so that a device or a pipe, which has no length to look at, comes to an end

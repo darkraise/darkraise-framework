@@ -544,7 +544,21 @@ public sealed class PemKeyFileTests
 
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
         byte[] tooLarge = Pkcs1(With(numbers, 0, BigInteger.Pow(2, 16_384) + 1));
-        AssertReason(SshKeyError.TooLarge, Pem("RSA PRIVATE KEY", tooLarge));
+
+        // The arithmetic takes minutes for the numbers that a file has room for. No buffer is made for one of them, only that for
+        // the decoded file.
+        List<byte[]> buffers = [];
+        SecretBuffer.CreatedForTests = buffers.Add;
+        try
+        {
+            AssertReason(SshKeyError.TooLarge, Pem("RSA PRIVATE KEY", tooLarge));
+        }
+        finally
+        {
+            SecretBuffer.CreatedForTests = null;
+        }
+
+        Assert.Single(buffers);
     }
 
     [Fact]

@@ -160,6 +160,7 @@ public sealed class SshIdentificationTests
     [InlineData(3, "a\nb\nc\nd", false, true)]
     [InlineData(3, "a\nb\nc\nSSx", false, true)]
     [InlineData(3, "a\nb\nc\n\n", false, true)]
+    [InlineData(2, "\r\n\n\r\n", false, true)]
     [InlineData(0, "SSH-2.0-client\r\n", true, false)]
     [InlineData(0, "G", false, true)]
     [InlineData(0, "\r\n", false, true)]

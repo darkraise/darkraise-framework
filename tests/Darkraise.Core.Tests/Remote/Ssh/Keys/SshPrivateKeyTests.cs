@@ -102,15 +102,16 @@ public sealed class SshPrivateKeyTests
     }
 
     // r and s are mpints: a zero byte in front where the first bit is set, and none where it is not needed (RFC 4251 section 5).
-    // Each number has both cases about once in two signatures.
+    // The platform gives those of P-521 in 66 bytes each, which have seven bits to spare, so one number in four loses a zero byte
+    // and one in four keeps the one it has.
     [Fact]
     public void The_numbers_of_an_ECDSA_signature_are_written_as_the_wire_wants_them()
     {
-        using SshPrivateKey key = Read(OpenSshKeyFileTests.P256);
+        using SshPrivateKey key = Read(OpenSshKeyFileTests.P521);
         for (int i = 0; i < 32; i++)
         {
-            ReadOnlySpan<byte> blob = key.Sign(SshSignatureAlgorithm.EcdsaNistP256, "data"u8);
-            Assert.Equal(Text("ecdsa-sha2-nistp256"), blob[..23]);
+            ReadOnlySpan<byte> blob = key.Sign(SshSignatureAlgorithm.EcdsaNistP521, "data"u8);
+            Assert.Equal(Text("ecdsa-sha2-nistp521"), blob[..23]);
             ReadOnlySpan<byte> numbers = blob[27..];
             Assert.Equal(numbers.Length, BinaryPrimitives.ReadInt32BigEndian(blob[23..]));
             for (int number = 0; number < 2; number++)
@@ -187,8 +188,21 @@ public sealed class SshPrivateKeyTests
         ];
         foreach ((string file, string? publicKey) in rows)
         {
-            SshPublicKey? shown = SshPrivateKey.ReadPublicHalf(OpenSshKeyFileTests.Bytes(file), RemoteLimits.Default);
-            Assert.Equal(publicKey, shown?.ToString());
+            // The private half may stand beside it as clear as it does, so nothing of the file may stay behind.
+            List<byte[]> buffers = [];
+            SecretBuffer.CreatedForTests = buffers.Add;
+            try
+            {
+                SshPublicKey? shown = SshPrivateKey.ReadPublicHalf(OpenSshKeyFileTests.Bytes(file), RemoteLimits.Default);
+                Assert.Equal(publicKey, shown?.ToString());
+            }
+            finally
+            {
+                SecretBuffer.CreatedForTests = null;
+            }
+
+            Assert.Equal(file != "no key", buffers.Count > 0);
+            Assert.DoesNotContain(buffers, buffer => buffer.AsSpan().ContainsAnyExcept((byte)0));
         }
     }
 
@@ -509,6 +523,8 @@ public sealed class SshPrivateKeyLoadTests : IDisposable
     [Fact(Timeout = 10_000)]
     public async Task Cancelling_ends_a_load_that_derives()
     {
+        var ended = new TaskCompletionSource();
+        SshPrivateKey.AbandonedForTests.Value = ended.SetResult;
         using var source = new CancellationTokenSource();
         OperationCanceledException error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             SshPrivateKey.LoadAsync(
@@ -523,6 +539,9 @@ public sealed class SshPrivateKeyLoadTests : IDisposable
         );
         Assert.Equal(source.Token, error.CancellationToken);
         AssertSecretsAreDisposed(1);
+
+        // The work ends with the wait. All its rounds would take many seconds.
+        await ended.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
     }
 
     // A passphrase may come on a thread that has windows to draw, and the load goes on from there.

@@ -47,13 +47,19 @@ public sealed class KeyExchangeMethodTests
         Assert.Equal(secret, method.Secret.ToArray());
     }
 
-    // K is an mpint: a first byte of zero is dropped, which one exchange in 256 needs, and a top bit that is set gets a zero
-    // byte before it, which every other one needs.
+    // K is an mpint: a zero byte in front is dropped, and a top bit that is set gets one before it. A secret that starts with a
+    // zero byte therefore loses it only where the top bit of the next one is clear. One secret in 512 is of each of these kinds.
     [Fact]
     public void A_secret_is_an_mpint_whatever_it_starts_with()
     {
-        Predicate<byte>[] firstBytes = [first => first == 0, first => first >= 0x80, first => first is > 0 and < 0x80];
-        foreach (Predicate<byte> isWanted in firstBytes)
+        Predicate<byte[]>[] kinds =
+        [
+            secret => secret[0] == 0 && secret[1] < 0x80,
+            secret => secret[0] == 0 && secret[1] >= 0x80,
+            secret => secret[0] >= 0x80,
+            secret => secret[0] is > 0 and < 0x80,
+        ];
+        foreach (Predicate<byte[]> isWanted in kinds)
         {
             using KeyExchangeMethod method = KeyExchangeMethod.Create(SshKeyExchangeAlgorithm.Curve25519Sha256);
             byte[] clientValue = Start(method);
@@ -63,7 +69,7 @@ public sealed class KeyExchangeMethodTests
             {
                 X25519.GeneratePrivateKey(privateKey);
                 Assert.True(X25519.TryAgree(privateKey, clientValue, shared));
-            } while (!isWanted(shared[0]));
+            } while (!isWanted(shared));
 
             byte[] serverValue = new byte[32];
             X25519.PublicKey(privateKey, serverValue);
@@ -72,6 +78,26 @@ public sealed class KeyExchangeMethodTests
 
             Assert.Equal(Mpint(shared), method.Secret.ToArray());
         }
+    }
+
+    // The platform gives the secret of P-521 in 66 bytes, which have seven bits to spare. So one in four starts with a zero byte
+    // that its mpint does not have.
+    [Fact]
+    public void A_secret_of_an_ECDH_method_is_an_mpint_too()
+    {
+        using KeyExchangeMethod method = KeyExchangeMethod.Create(SshKeyExchangeAlgorithm.EcdhNistP521);
+        byte[] clientValue = Start(method);
+        byte[] serverValue;
+        byte[] secret;
+        do
+        {
+            (serverValue, secret) = Answer(SshKeyExchangeAlgorithm.EcdhNistP521, clientValue);
+        } while (secret.Length >= 4 + 66);
+
+        using var output = new WireBuffer();
+        Assert.True(method.Receive(Reply(serverValue), output, Endpoint));
+
+        Assert.Equal(secret, method.Secret.ToArray());
     }
 
     [Theory]

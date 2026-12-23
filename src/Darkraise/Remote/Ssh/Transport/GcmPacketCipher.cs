@@ -58,7 +58,11 @@ internal sealed class GcmPacketCipher : PacketCipher
         NextNonce();
     }
 
-    public override void Dispose() => _aes.Dispose();
+    public override void Dispose()
+    {
+        _aes.Dispose();
+        CryptographicOperations.ZeroMemory(_nonce);
+    }
 
     private void NextNonce()
     {

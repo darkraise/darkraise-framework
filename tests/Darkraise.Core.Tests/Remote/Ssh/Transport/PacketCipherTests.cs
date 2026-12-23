@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using Darkraise.Remote.Ssh.Transport;
 
@@ -168,4 +169,20 @@ public sealed class PacketCipherTests
         Assert.Throws<ObjectDisposedException>(() => cipher.TryOpen(0, packet));
         Assert.Throws<ObjectDisposedException>(() => cipher.Seal(0, packet));
     }
+
+    // It is no key, but it comes out of the same secret as the keys.
+    [Fact]
+    public void Dispose_clears_the_nonce_of_AES_GCM()
+    {
+        var cipher = new GcmPacketCipher(new byte[32], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+        byte[] nonce = NonceOf(cipher);
+        Assert.Equal(1, nonce[0]);
+
+        cipher.Dispose();
+
+        Assert.Equal(new byte[12], nonce);
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_nonce")]
+    private static extern ref byte[] NonceOf(GcmPacketCipher cipher);
 }
