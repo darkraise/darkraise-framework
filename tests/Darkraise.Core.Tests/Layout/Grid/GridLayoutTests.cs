@@ -188,4 +188,16 @@ public sealed class GridLayoutTests
         LayoutRect rect = layout.BorderBox(document.GetElementById("x")!)!.Value;
         Assert.Equal((width, height), (rect.Width, rect.Height));
     }
+
+    [Theory]
+    [InlineData("", 64)]
+    [InlineData("min-width:0", 24)]
+    [InlineData("overflow:hidden", 24)]
+    public void An_item_s_width_from_its_ratio_holds_its_content(string style, float width)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<body style='margin:0'><div style='display:grid;justify-items:center'><div id=x style='aspect-ratio:1;height:24px;{style}'>1234</div></div>"
+        );
+        Assert.Equal(width, layout.BorderBox(document.GetElementById("x")!)!.Value.Width);
+    }
 }

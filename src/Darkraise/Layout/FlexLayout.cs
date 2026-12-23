@@ -429,7 +429,10 @@ internal static class FlexLayout
             if (item.Stretch && (lineCross is not null || !_wrap))
                 return Clamp(Math.Max(0, available), min, max);
             if (!anonymous && child.Style.Ratio() is { } ratio && (main ?? item.Specified) is { } height)
-                return Clamp(child.Style.Transfer(height, ratio, item.CrossBp, item.MainBp), min, max);
+            {
+                float transferred = child.Style.Transfer(height, ratio, item.CrossBp, item.MainBp);
+                return Clamp(BlockLayout.AtLeastContent(child, transferred, context), min, max);
+            }
             (float least, float most) = BlockLayout.ContentIntrinsic(child, context);
             return Clamp(Math.Min(Math.Max(least, available), most), min, max);
         }

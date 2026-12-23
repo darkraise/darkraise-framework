@@ -308,10 +308,14 @@ internal static class BlockLayout
         if (style.Ratio() is not { } ratio || !style.IsAuto(BoxStyles.Width) || contentHeight is not { } height)
             return null;
         float width = style.Transfer(ClampHeight(style, height, cbHeight, bpHeight), ratio, bpWidth, bpHeight);
-        return box.Replaced == ReplacedKind.None && style.IsAuto(BoxStyles.MinWidth) && !box.IsScrollContainer
-            ? Math.Max(width, ContentIntrinsic(box, context).Min)
-            : width;
+        return box.Replaced == ReplacedKind.None ? AtLeastContent(box, width, context) : width;
     }
+
+    // A width from an aspect ratio has the content's least width as its automatic minimum (CSS Sizing 4 §5.1.1).
+    internal static float AtLeastContent(LayoutBox box, float ratioWidth, LayoutContext context) =>
+        box.Style.IsAuto(BoxStyles.MinWidth) && !box.IsScrollContainer
+            ? Math.Max(ratioWidth, ContentIntrinsic(box, context).Min)
+            : ratioWidth;
 
     // What an aspect ratio makes of the min and max heights: limits of a width that follows no height.
     internal static (float Min, float Max) RatioLimits(LayoutBox box, float? cbHeight, float bpWidth, float bpHeight)
