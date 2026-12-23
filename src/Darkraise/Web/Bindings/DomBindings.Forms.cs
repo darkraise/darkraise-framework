@@ -354,7 +354,7 @@ internal sealed partial class DomBindings
             if (
                 pair.Source is HtmlElement { LocalName: "input" or "textarea" } element
                 && Page.FieldOf(element) is { } field
-                && (field.IsDirty || field.IsCheckedDirty)
+                && (field.IsDirty || field.IsCheckedDirty || field.IsIndeterminate)
                 && FieldOf(Wrap(pair.Copy)) is { } copied
             )
                 copied.CopyFrom(field);
@@ -398,6 +398,18 @@ internal sealed partial class DomBindings
             }
         );
         ReflectBoolean(p, "defaultChecked", "checked");
+        Getter(
+            p,
+            "indeterminate",
+            static (realm, self, _) => Of(realm).FieldOf(self)?.IsIndeterminate == true,
+            static (realm, self, arguments) =>
+            {
+                DomBindings dom = Of(realm);
+                if (dom.FieldOf(self) is { } field)
+                    dom.Page.SetIndeterminate(field, Operations.ToBoolean(Argument(arguments, 0)));
+                return JsValue.Undefined;
+            }
+        );
         Step(p, "stepUp", 1);
         Step(p, "stepDown", -1);
         foreach (string name in new[] { "min", "max", "step", "alt", "accept" })

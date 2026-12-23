@@ -67,6 +67,16 @@ public sealed class CssSelectorMatchingTests
     }
 
     [Fact]
+    public void Indeterminate_are_the_progress_bars_without_a_value_and_what_a_page_names()
+    {
+        HtmlDocument document = HtmlDocument.Parse(
+            "<progress id=bare></progress><progress id=set value></progress><input id=box type=checkbox><b id=other></b>"
+        );
+        Assert.Equal("bare", Ids(document, ":indeterminate", SelectorContext.None));
+        Assert.Equal("bare box", Ids(document, ":Indeterminate", new SelectorContext { IsIndeterminate = _ => true }));
+    }
+
+    [Fact]
     public void A_nested_rule_reads_its_selectors_relative_to_the_parent_rule()
     {
         HtmlDocument document = HtmlDocument.Parse(

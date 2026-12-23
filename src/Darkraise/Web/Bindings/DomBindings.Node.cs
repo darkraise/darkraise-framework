@@ -846,6 +846,7 @@ internal sealed partial class DomBindings
             FocusVisible = page.FocusVisible,
             Target = page.Target,
             IsChecked = page.IsChecked,
+            IsIndeterminate = page.IsIndeterminate,
             IsModal = page.IsModal,
             Meter = TaskMeter.Instance,
         };

@@ -114,6 +114,24 @@ public sealed partial class ElementFormTests
     [InlineData("(() => { c.checked = false; c.click(); return c.checked })()", "true")]
     [InlineData("(() => { c.disabled = true; c.checked = false; c.click(); return c.checked })()", "false")]
     [InlineData("(() => { rb.click(); return ra.checked + '' + rb.checked })()", "falsetrue")]
+    [InlineData(
+        "[c.indeterminate, (c.indeterminate = 1, c.indeterminate), c.checked, c.matches(':indeterminate'), c.matches(':checked')].join()",
+        "false,true,true,true,false"
+    )]
+    [InlineData("(c.indeterminate = true, c.checked = false, c.click(), [c.indeterminate, c.checked].join())", "false,true")]
+    [InlineData(
+        "(c.indeterminate = true, c.addEventListener('click', e => { e.preventDefault(); c.title = c.indeterminate }), c.click(), [c.title, c.indeterminate, c.checked].join())",
+        "false,true,true"
+    )]
+    [InlineData("(c.indeterminate = true, f.reset(), [c.indeterminate, c.cloneNode().indeterminate].join())", "true,true")]
+    [InlineData(
+        "(c.indeterminate = true, c.type = 'radio', [c.indeterminate, c.matches(':indeterminate')].join())",
+        "true,false"
+    )]
+    [InlineData(
+        "(() => { const p = document.createElement('progress'); document.body.append(p); const empty = p.matches(':indeterminate'); p.value = 0.5; return empty + ',' + p.matches(':indeterminate') })()",
+        "true,false"
+    )]
     [InlineData("(() => { document.querySelector('summary').click(); return d.open })()", "true")]
     [InlineData("(() => { l.click(); return document.activeElement.id })()", "t")]
     public void Members_answer_as_chromes_do(string source, string expected)

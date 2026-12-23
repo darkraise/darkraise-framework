@@ -778,6 +778,8 @@ internal interface IScriptPage
 
     void SetChecked(FormFieldState field, bool value);
 
+    void SetIndeterminate(FormFieldState field, bool value);
+
     // An element that may be a radio button came to where a script put it: a checked one unchecks its group.
     void RadioCame(HtmlElement element);
 

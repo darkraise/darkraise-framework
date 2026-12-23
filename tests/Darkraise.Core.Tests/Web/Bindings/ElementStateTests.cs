@@ -44,6 +44,36 @@ public sealed class ElementStateTests
     }
 
     [Fact]
+    public void A_change_of_lang_shows_in_the_letters_under_it()
+    {
+        using Scripted.Page page = Scripted.Open("<div id=d lang=en><p style='text-transform: uppercase'>i</p></div>", "");
+        Assert.Equal("I", Shown(page.View.Frame!));
+        page.Eval("(document.getElementById('d').lang = 'tr', 0)");
+        Assert.Equal("\u0130", Shown(page.View.Update()!));
+
+        static string Shown(DisplayList list) => Assert.Single(list.Items.OfType<TextRunItem>()).Text;
+    }
+
+    [Fact]
+    public void A_checkbox_shows_a_dash_from_when_a_script_asks_until_the_next_click()
+    {
+        using Scripted.Page page = Scripted.Open(
+            "<style>:indeterminate { outline: 3px solid red } progress { display: block }</style><input id=c type=checkbox><progress id=p></progress>",
+            "var c = document.getElementById('c'), p = document.getElementById('p');"
+        );
+        (bool IsDash, string Outlines) Shown() =>
+            (
+                (page.View.Update() ?? page.View.Frame)!.Items.OfType<FormFieldItem>().First().IsIndeterminate,
+                page.Eval("[c, p].map(e => getComputedStyle(e).outlineStyle).join()")
+            );
+        Assert.Equal((false, "none,solid"), Shown());
+        page.Eval("(c.indeterminate = true, p.value = 0.5)");
+        Assert.Equal((true, "solid,none"), Shown());
+        page.Eval("c.click()");
+        Assert.Equal((false, "none,none"), Shown());
+    }
+
+    [Fact]
     public void Styles_and_markup_a_script_changes_are_laid_out_and_painted()
     {
         using Scripted.Page page = Scripted.Open("<div id=d style='height:10px'></div><p id=p>x</p>");
