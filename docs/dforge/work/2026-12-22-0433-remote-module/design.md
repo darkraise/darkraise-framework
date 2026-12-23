@@ -1,6 +1,6 @@
 # Remote module — programme design
 
-**Status:** partly planned — 4 of 12 parts
+**Status:** partly planned — 5 of 12 parts
 
 The Remote programme's one live tracker since 2026-12-22 (dforge 6). It replaces the epic register
 `docs/dforge/registers/2026-12-07-remote.md`, which stays as history. The architecture is not repeated here:
@@ -56,6 +56,9 @@ the scope list, whose items these are:
   owner's rule is to merge finished work before a new branch. **Changed 2026-12-22** by the owner's instruction to
   implement the whole programme: landing stays the owner's, so each part's branch is cut from the branch of the part
   before it, and the owner lands them in that order or all at once with the last.
+- Built in the order 7, 5, 6 and then 8 to 12, not in the roadmap's — parts 5 to 10 may change places on the owner's
+  word (below the roadmap), and that word is the instruction of 2026-12-22 to implement the whole programme, which names
+  no order.
 - Parts 3 and 4 share one branch and one landing — a transport that cannot log in is of no use alone, the packet seam lets
   both be built at the same time, and the first push that holds a file under `Ssh` must already audit the module's client.
 - Each part's first push builds the servers and downloads the audit tools anew, about 100 seconds and several
@@ -105,16 +108,35 @@ the scope list, whose items these are:
 
 ## Open
 
-Each is settled when the part named is planned; the recommendation stands until then.
+All six are settled, each by the plan or the contract of the part named, which comes with that part's branch.
 
-- R7(a) for ChaCha20 in the default NativeAOT build (part 2). Recommended: leave the bar as it is and let part 5
-  measure it. The row is reported, not gated, and `Modern` puts AES-GCM first where the processor has AES.
+- R7(a) for ChaCha20 in the default NativeAOT build (part 2). **Settled:** the bar stays as it is, reported and not
+  gated. Part 11 judges it with the 256-bit kernels. With NativeAOT's default, the 128-bit ones, the cipher alone
+  reached 1.35 against 1.5, which part 11 writes into the README. For the owner.
 - `RemoteEndpoint` has get-only `Host` and `Port` where spec §4.3 shows a positional record (old row 26, part 3).
-  Recommended: accept it. `with` cannot bypass the validation, and adding `init` later breaks nobody.
-- Whether `publish.yml` and the Windows and macOS jobs run the server tests (old rows 31 and 32, part 3).
-- What a peer's data beyond its window does, and an open when the sum of windows is at its cap (part 4).
-- The remote file-system abstraction, and whether Win32UI's file dialogs can browse it (part 5).
-- Windows credential storage was never researched (part 10 starts with it).
+  **Settled:** accepted. `with` cannot bypass the validation, and adding `init` later breaks nobody.
+- Whether `publish.yml` and the Windows and macOS jobs run the server tests (old rows 31 and 32, part 3). **Settled:**
+  no, only pushes of `feat/remote*` branches do (D6 of the SSH plan). For the owner.
+- What a peer's data beyond its window does, and an open when the sum of windows is at its cap (part 4). **Settled:**
+  the data ends the connection with a `RemoteProtocolException` (C5 of part 4's contract). The cap never refuses an
+  open, because every channel that may still come keeps room for one packet; only `MaxChannels` does (C7).
+- The remote file-system abstraction, and whether Win32UI's file dialogs can browse it (part 5). **Settled:** it is a
+  shape, `SftpClient`, and no interface, which can come later without a change for callers. The dialogs cannot browse
+  it, because they call `System.IO` on the UI thread. For the owner.
+- Windows credential storage was never researched (part 10 starts with it). **Settled:** part 10's contract holds the
+  research. Secrets go into the user's Credential Manager, at most 2,560 bytes each. For the owner.
+
+## Put off
+
+Part 12's review of `src/Darkraise/Net` leaves these five out. No part of this programme takes them up.
+
+| What | When it is due, or done |
+|---|---|
+| XML documentation of the public members of `Net/Http` that part 12 does not touch (133 of 147 have none) | Done when CS1591 is an error in `src/Darkraise/Net/Http/.editorconfig` and `ModuleGuard`'s folders below it have their NativeAOT checks |
+| `RestClient` with a handler or a certificate callback of the caller's | Due when a consumer needs one |
+| `JsonRpcConnection`: a bound on the requests that run at the same time, and on the bytes of the messages that wait (128 of up to `maxMessageBytes` each) | Due with a server that faces peers it does not trust; today's are local tools |
+| `src/Darkraise/Crawling/Policy/CrawlPolicy.cs:158-189`, a second copy of the reserved-address check without the ranges part 12 adds | Done when the copy is gone and `CrawlPolicy` still refuses every literal it refuses today; it is the stricter one for 192.0/16, 192.2/16 and 198.51/16 |
+| Whether the seven free proxy sources still answer, and in the format the providers read | Done by a run by hand against the live sites; no test reaches them |
 
 ## Roadmap
 
@@ -124,13 +146,13 @@ Each is settled when the part named is planned; the recommendation stands until 
 | 2 Cryptography kernels | 3 | `Remote/Cryptography`, `Core.Tests/Remote`, `AotTests`, `SimdGuard`'s list, Wycheproof assets | 1 | `docs/dforge/work/2026-12-22-1920-remote-kernels` |
 | 3 SSH transport and host trust | 4, 5 | `Remote` root, `Connections`, `Ssh/Transport`, `Ssh/Keys`, `Ssh/KnownHosts`, `Darkraise.Remote.Testing`, fuzz targets, the `remote` CI job | 2 | `docs/dforge/work/2026-12-23-0110-remote-ssh` |
 | 4 Login, channels and the terminal | 6, 7, 18 | `Ssh/Agent`, `Ssh/Authentication`, `Ssh/Channels`, `Ssh`, benchmark rows | 3 | `docs/dforge/work/2026-12-23-0110-remote-ssh` |
-| 5 SFTP | 8, 18 | `Sftp`, benchmark rows | 4 | |
-| 6 Forwarding, jump hosts and ssh_config | 9, 10, 11 | `Ssh/Forwarding`, `Ssh/Configuration`, `Connections`, `Ssh` | 4 | |
-| 7 Telnet and raw TCP | 12 | `Telnet` | 3 | |
-| 8 Modern authentication | 13 | `Ssh/Keys`, `Ssh/KnownHosts`, `Ssh/Agent`, `Ssh/Authentication` | 4 | |
-| 9 Legacy profile | 14 | `Ssh/Transport`, `tools/remote` servers | 4 | |
-| 10 Windows half | 15, 16, 17 | `Darkraise.Win32UI/Remote`, the secret store's interface in core | 4 | |
-| 11 Performance, sample and stable API | 18, 19, 20 | benchmark rows, `samples`, the public API, the README | 5, 6, 7, 8, 9, 10 | |
+| 5 SFTP | 8, 18 | `Sftp`, `RemoteLimits`, `tools/remote` | 4 | |
+| 6 Forwarding, jump hosts and ssh_config | 9, 10, 11 | `Ssh/Forwarding`, `Ssh/Configuration`, `Connections`, `Ssh`, `Ssh/Agent`, `Ssh/Channels`, `Ssh/Transport`, `RemoteLimits` | 4 | |
+| 7 Telnet and raw TCP | 12 | `Telnet`, `RemoteLimits` | 3 | `docs/dforge/work/2026-12-23-1930-remote-telnet` |
+| 8 Modern authentication | 13 | `Ssh/Keys`, `Ssh/KnownHosts`, `Ssh/Agent`, `Ssh/Authentication`, `Ssh/Transport`, `Ssh/Configuration`, `Ssh`, `RemoteLimits`, `tools/remote` | 4 | |
+| 9 Legacy profile | 14 | `Ssh/Transport`, `Ssh/Keys`, `Ssh/Authentication`, `Cryptography`, the resolver in `Ssh`, `tools/remote` servers, gate 19 | 4 | |
+| 10 Windows half | 15, 16, 17 | `Darkraise.Win32UI/Remote`, `Darkraise.Win32UI/Platform/Windows/Remote`, `Core/NativeMethods`, the secret store's interface in core, gate 19 | 4 | |
+| 11 Performance, sample and stable API | 18, 19, 20 | benchmark rows, `tools/benchmarks`, `samples`, `tools/remote`, the workflow, the public API, the README, gate 19 | 5, 6, 7, 8, 9, 10 | |
 | 12 Review of `src/Darkraise/Net` | 21 | `src/Darkraise/Net` | 11 | |
 
 After part 4 the module is a usable SSH client; parts 5 to 10 may then change places on the owner's word.
@@ -157,8 +179,9 @@ its list for child namespaces that parse nothing (old row 28).
 and PEM key files with bcrypt-pbkdf, the OpenSSH agent. R7(b) as a gating test, R7(c) as a reported row. Leaves room for
 a persistence helper (R13).
 
-**Part 5, SFTP.** R7(a) with both ciphers, client and reference timed in one job, because the hosted runner's processor
-changes between runs.
+**Part 5, SFTP.** The client, its transfers and its scripted server. The four rows of R7(a) come with part 11: download
+and upload with both ciphers, client and reference timed in one job, because the hosted runner's processor changes
+between runs.
 
 **Part 6, forwarding, jump hosts and ssh_config.** One SOCKS5 listener and one SOCKS5 client; the resolver from
 `ssh_config` data needs the jump and proxy routes, so it comes last. Fixes the security-relevant set of directives.
