@@ -293,7 +293,7 @@ T9. Keep-alive runs from the delivery of USERAUTH_SUCCESS: a server must end a c
 T10. Answers to global requests come in order and carry no name. As the send loop seals a GLOBAL_REQUEST that wants one, its own or the handler's, it notes whose it is and the packet's sequence number, before the packet is written. 81 and 82
      take the oldest note and stop here when it is the transport's own; an UNIMPLEMENTED that names a noted packet is its refusal, which the handler gets as an 82; an answer without a note is dropped.
 T11. The peer's DISCONNECT is a `RemoteConnectionException` with its code and escaped text, the only two fields read: a missing language or bytes after it are no error. It is transient but for the codes 1, 2, 3, 5, 7, 8, 9, 13, 14 and 15. The
-     end of the stream is a transient one. `Phase` is the deadline's while `ConnectAsync` runs, null afterwards.
+     end of the stream is a transient one. `Phase` is the deadline's while `ConnectAsync` runs, then `Authentication` until the user is logged in, null afterwards.
 T12. Closing happens once, for the first of `DisposeAsync`, `Abort`, a loop that fails, a DISCONNECT and the end of the stream. From then on no `TakePacket` starts. The write under way and one DISCONNECT behind it (`CodeToSend` of a
      `RemoteProtocolException`, 9 for a `RemoteHostKeyException`, else 11; a fixed text, never the exception's; none after the peer's own or an end of stream) get one second together on `Time`, because the peer of a breach or a timeout may not
      read. Then the stream is disposed with `DisposeAsync`, on every path: a route that made a jump connection of its own ends it with its stream. This ends both loops; one whose stream ignores it for another second is left behind, its buffer

@@ -59,3 +59,10 @@ Fuzz lists, guards, the CI's client audit on the module's own client, the behavi
 ## Log
 
 - 2026-12-23, phase 1: the eight packages were written against the contracts without a compiler (638 files, 180 of them C#).
+- 2026-12-23, phase 1: compiled, repaired and proved one builder after another (2e3affb70 and before). Two readers judged packages 1 to 4 (26 findings, all carried out up to 0c5c26ba9; 73 of 73 repairs that were
+  switched off again are noticed by a test) and two packages 5 to 8 (one finding of weight: an agent's oversized signature ended the login with an `ArgumentException`; the login passes over that key since 1251d923b,
+  the agent client's own bound is still to come).
+- 2026-12-23, phase 2: the five packages are committed (28294c0fa to 36ba8d496). In Release 2366 tests of the module pass in ten runs, three are skipped because they need Unix. OpenSSH 10.6p2's client logs in to the
+  scripted server with every algorithm both know. Nothing has run on Linux or macOS yet.
+- 2026-12-23, amended while building: transport T11 (`Phase` names the login after the key exchange), login C4 (a channel is queued once more at its end), `SshServerPeerOptions.LaterMarkers`.
+- 2026-12-23, 13:23: the drive with the worktree dropped out of Windows and came back after a power cycle. Every file and every object of the branch was compared afterwards with a copy made on another drive: no difference.
