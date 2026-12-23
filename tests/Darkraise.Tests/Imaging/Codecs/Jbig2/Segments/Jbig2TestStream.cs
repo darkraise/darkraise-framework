@@ -15,6 +15,10 @@ internal static class Jbig2TestStream
     public const byte Xor = 2;
     public const byte Replace = 4;
 
+    // The corpora: the one in the repository, and the one the nightly run materializes.
+    public const string Commit = "jbig2";
+    public const string Nightly = "jbig2-full";
+
     public static byte[] Segment(uint number, int type, uint page, uint[] references, params byte[][] data)
     {
         byte[] body = [.. data.SelectMany(part => part)];
@@ -96,14 +100,14 @@ internal static class Jbig2TestStream
         Jbig2SegmentReader.ReadFile(file, new Jbig2Work(DecodeLimits.Default, CancellationToken.None));
 
     public static byte[] Case(string name) =>
-        System.IO.File.ReadAllBytes(VerificationAssets.Path($"conformance/jbig2/cases/{name}"));
+        System.IO.File.ReadAllBytes(VerificationAssets.Path($"conformance/{Commit}/cases/{name}"));
 
     public static string Hash(Jbig2Bitmap bitmap) => Convert.ToHexStringLower(SHA256.HashData(bitmap.Data));
 
-    public static IReadOnlyList<Row> Rows()
+    public static IReadOnlyList<Row> Rows(string corpus = Commit)
     {
         using JsonDocument cases = JsonDocument.Parse(
-            System.IO.File.ReadAllBytes(VerificationAssets.Path("conformance/jbig2/cases.json"))
+            System.IO.File.ReadAllBytes(VerificationAssets.Path($"conformance/{corpus}/cases.json"))
         );
         return
         [
@@ -113,6 +117,7 @@ internal static class Jbig2TestStream
                 .Select(row => new Row(
                     row.GetProperty("id").GetString()!,
                     Path.GetFileName(row.GetProperty("file").GetString()!),
+                    row.GetProperty("fileSha256").GetString()!,
                     row.TryGetProperty("globals", out JsonElement globals) && globals.GetString() is { } name
                         ? Path.GetFileName(name)
                         : null,
@@ -133,10 +138,13 @@ internal static class Jbig2TestStream
         ];
     }
 
-    internal sealed record Row(string Id, string File, string? Globals, string? Refuse, RowPage[] Pages)
+    internal sealed record Row(string Id, string File, string FileSha256, string? Globals, string? Refuse, RowPage[] Pages)
     {
+        // The streams of a PDF image, not a file.
+        public bool Embedded => Id.StartsWith("embedded-", StringComparison.Ordinal);
+
         public Jbig2Document Open() =>
-            Id.StartsWith("embedded-", StringComparison.Ordinal)
+            Embedded
                 ? Jbig2Document.OpenEmbedded(
                     Globals is null ? default : Case(Globals),
                     Case(File),

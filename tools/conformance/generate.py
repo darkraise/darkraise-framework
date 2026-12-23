@@ -212,6 +212,12 @@ FORMATS = {
     # pinned zlib and libjpeg-turbo, built by the libtiff recipe) and decodes it and the pinned archives' files.
     "tiff": {"source": "tiff_reference.c", "build": "libtiff", "tolerance": "conformance/tiff", "kind": "decode"},
     "tiff-full": {"source": "tiff_reference.c", "build": "libtiff", "tolerance": "conformance/tiff", "kind": "decode"},
+    # The JBIG2 corpora: jbig2_generate.py writes every file and reads it back with PDFium and jbig2dec, which
+    # jbig2_build.py builds with jbig2enc and Leptonica, and with poppler's pdfimages. The nightly set commits only
+    # source.json and cases.json: its pages state no licence, and --materialize fetches them by their pins.
+    "jbig2": {"kind": "values", "generator": "jbig2_generate.py", "timeout": 3600},
+    "jbig2-full": {"kind": "values", "generator": "jbig2_generate.py", "arguments": ["--full"], "timeout": 3600,
+                   "materialize": ["--full", "--materialize"]},
 }
 AVIF_BUILD_FORMATS = ("avif-encode", "avif-decode", "av1-streams", "avif-decode-full", "av1-streams-full")
 VALUES_TIMEOUT_SECONDS = 1800
@@ -452,7 +458,9 @@ def main(argv):
             fonts = " c++ make" if args.format == "fonts" else ""
             # hevc_build.py builds HM (make, C++, patch) and libheif, libde265 and x265 with the pinned cmake.
             hevc = " c++ make patch" if args.format in ("hevc", "hevc-jctvc", "heic") else ""
-            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts + hevc)
+            # jbig2_build.py builds jbig2dec, jbig2enc (C++) and Leptonica (the pinned cmake, make).
+            jbig2 = " c++ make pdfimages=poppler-utils" if args.format.startswith("jbig2") else ""
+            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts + hevc + jbig2)
         elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
         elif "pkg_config" not in spec and spec.get("build") in (
@@ -485,6 +493,9 @@ def main(argv):
                     [sys.executable, os.path.join(HERE, "heic_generate.py"), "--inputs"]).stdout.split()
             # Its streams come from the pinned zips: the generator reads no committed file.
             if args.format == "hevc-jctvc":
+                paths = []
+            # Its pages come from the pinned archives.
+            if args.format == "jbig2-full":
                 paths = []
             # The suite's files are fetched by their pins; the commit set recompresses conformance/jpeg's JPEGs.
             if args.format == "jpeg-xl-full":

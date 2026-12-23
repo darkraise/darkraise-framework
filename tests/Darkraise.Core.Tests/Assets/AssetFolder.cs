@@ -70,6 +70,15 @@ internal sealed class AssetFolder : IDisposable
         return stream.ToArray();
     }
 
+    /// <summary>A JBIG2 file of one page without a region, so of one colour.</summary>
+    public static byte[] Jbig2(byte width, byte height, bool black) =>
+        [
+            // The signature, sequential organisation and no page count; then page information, segment 0 of page 1.
+            .. (ReadOnlySpan<byte>)[0x97, 0x4A, 0x42, 0x32, 0x0D, 0x0A, 0x1A, 0x0A, 3],
+            .. (ReadOnlySpan<byte>)[0, 0, 0, 0, 48, 0, 1, 0, 0, 0, 19],
+            .. (ReadOnlySpan<byte>)[0, 0, 0, width, 0, 0, 0, height, .. new byte[8], (byte)(black ? 4 : 0), 0, 0],
+        ];
+
     /// <summary>
     /// A one-row, little-endian TIFF of three 8-bit samples a pixel in one strip, stored as given under the compression
     /// and photometric tags named.

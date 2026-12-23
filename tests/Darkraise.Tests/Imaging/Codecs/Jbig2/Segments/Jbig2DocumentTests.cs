@@ -27,7 +27,7 @@ public sealed class Jbig2DocumentTests
         }
 
         Assert.Empty(wrong);
-        Assert.Equal(265, pages);
+        Assert.Equal(273, pages);
     }
 
     [Fact]
@@ -188,8 +188,52 @@ public sealed class Jbig2DocumentTests
 
         // The line end a writer counted into the stream's length.
         Assert.Single(OpenEmbedded([], [.. page, 0x0D, 0x0A]).Pages);
-        Assert.Single(OpenEmbedded([], [.. page, .. Segment(1, 49, 1, []), 0xFF, 1, 2]).Pages);
+
+        // Enough bytes for a segment's header, which they do not make: of a reserved type, with data past the end.
+        byte[] rest = [.. Enumerable.Repeat((byte)0xFF, 16)];
+        byte[] end = Segment(1, 49, 1, []);
+        Assert.ThrowsAny<FileFormatException>(() => OpenEmbedded([], [.. page, .. rest]));
+        Assert.Single(OpenEmbedded([], [.. page, .. end, .. rest]).Pages);
+        Assert.Single(OpenEmbedded([.. Symbols(2, 0, [], 3, 3), .. end, .. rest], page).Pages);
     }
+
+    // PDFium, jbig2dec and poppler look at no page in the streams of a PDF image: rows embedded-region-of-page-2,
+    // embedded-region-of-page-0 and embedded-dictionary-of-page-2.
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    [InlineData(2, 70_000)]
+    public void Every_segment_of_an_embedded_image_belongs_to_its_page(uint dictionaryPage, uint regionPage)
+    {
+        byte[] region = TextRegion(3, regionPage, [2], Region(8, 2, 0, 0, Or), 1);
+        byte[] dictionary = Symbols(2, dictionaryPage, [], 3, 3);
+        byte[][] streams =
+        [
+            [.. PageInformation(1, 2, 8, 2), .. dictionary, .. region],
+            [.. PageInformation(1, 1, 8, 2), .. region],
+        ];
+        for (int shared = 0; shared < streams.Length; shared++)
+        {
+            var standIn = new Jbig2StandIn();
+            Jbig2Document document = OpenEmbedded(shared == 0 ? [] : dictionary, streams[shared]);
+            document.Decode(0, standIn.Procedures, CancellationToken.None);
+            Assert.Equal(3, standIn.Parameters<Jbig2TextParameters>().Symbols.Count);
+        }
+
+        // A file's segments belong to the pages they name.
+        if (regionPage != 1)
+        {
+            Assert.Throws<MalformedFileException>(() => Open(File(PageInformation(1, 1, 8, 2), dictionary, region)));
+        }
+    }
+
+    // What the globals hold belongs to no page, whatever it says.
+    [Fact]
+    public void A_region_in_the_globals_is_malformed() =>
+        Assert.Throws<MalformedFileException>(() =>
+            OpenEmbedded(Generic(1, 1, Region(8, 1, 0, 0, Or), [0x80]), PageInformation(2, 1, 8, 2))
+        );
 
     // As PDFium does: no segment is shorter than 11 bytes.
     [Fact]

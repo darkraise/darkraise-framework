@@ -20,7 +20,7 @@ internal static class Jbig2HalftoneDecoder
         Jbig2Work work
     )
     {
-        work.ChargeSteps(parameters.Count);
+        work.ChargeSteps(parameters.Count, Jbig2Work.EntryUnits);
         Jbig2Bitmap all = Jbig2GenericDecoder.WhiteCollective(parameters.Count * parameters.Width, parameters.Height, work);
         if (parameters.Mmr)
         {
@@ -93,8 +93,7 @@ internal static class Jbig2HalftoneDecoder
                 }
 
                 Jbig2Bitmap pattern = parameters.Patterns[(int)Math.Min(gray, (uint)parameters.Patterns.Count - 1)];
-                work.Charge(region.CoveredBytes(pattern, x, y));
-                region.Compose(pattern, x, y, parameters.Operator);
+                region.Compose(pattern, x, y, parameters.Operator, work);
             }
         }
 

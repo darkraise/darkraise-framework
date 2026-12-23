@@ -3013,7 +3013,23 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         Assert.NotEmpty(seeded);
         // Each decode target is seeded from its own format's conformance cases, icc-profile from the colour corpus and the
         // font targets from the fonts corpus.
-        string[] formats = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tga", "pnm", "qoi", "dds", "vorbis", "heic", "tiff"];
+        string[] formats =
+        [
+            "png",
+            "jpeg",
+            "gif",
+            "webp",
+            "bmp",
+            "ico",
+            "tga",
+            "pnm",
+            "qoi",
+            "dds",
+            "vorbis",
+            "heic",
+            "tiff",
+            "jbig2",
+        ];
         string[] seededFromStore =
         [
             "gltf-read",

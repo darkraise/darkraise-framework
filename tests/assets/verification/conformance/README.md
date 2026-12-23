@@ -125,6 +125,23 @@ streams; it takes a single uncompressed strip's byte count that is zero, too sma
 derives it, as for a missing one; it reads SampleFormat 4 as unsigned. No `decode` row is `pending`; a row was marked
 on the frozen register's TIFF row (`docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md#3`) until the codec read it.
 
+**JBIG2.** JBIG2 has two directories of values corpora: `jbig2` (gate `commit`, in LFS, 296 rows in 2 MB) and
+`jbig2-full` (gate `nightly`, storage `generated`, 45 files of 117 scanned pages). `tools/conformance/jbig2_generate.py`
+writes both. `jbig2` holds SerenityOS's JBIG2 test files (`suite-*`: every coding procedure, each file the same 399x400
+bitmap, and the datastream of T.88's Annex H), pages jbig2enc writes, files of `jbig2_writer.py` for what the suite
+leaves out (`generic-*`, `refine-*`, `halftone-*` and `text-*` at widths about a byte and with moved adaptive pixels,
+`clip-*` for regions past every side of the page under each operator, `operator*-not-overridden`, stripes, and pages out
+of order), thirteen images as a PDF holds them (`embedded-*`: a `.page` stream and, for five, a `.globals` one, both
+without a file header; three name another page in a segment, which decoders of a PDF pass over) and 29 files a decoder
+refuses. `jbig2-full` holds the UBC suite's and Apache PDFBox's scanned pages, which
+state no licence: `generate.py jbig2-full --materialize <dir>` fetches them by the pins of its `source.json`.
+A `cases.json` row lists each page's size and the SHA-256 of its packed rows, 1 black (the tolerance row
+`conformance/jbig2` is 0), and the page's `witnesses`: PDFium must reproduce every page, and the file's source bitmap,
+jbig2dec or poppler's `pdfimages` must agree. In the files where PDFium departs from T.88 the row's note says so, the
+page is the source bitmap and poppler must reproduce it. A `refuse` row names the failure instead (`malformed`,
+`unsupported` or `limit` at the default `DecodeLimits`). `Jbig2ConformanceTests` runs every row through the registry,
+and the embedded ones, which have no signature, through the decoder's internal entry.
+
 **TIFF encode.** `tiff-encode` (gate `commit`, LFS) is laid out as the simple formats' encode corpora are (below):
 `source.json` (the photograph's pin, and `referencePin` `tiff`, whose `libtiff` recipe builds the reader), `encode.json`
 and `sources/`, with no output stored. Its cases encode each of `TiffCodec`'s ten formats in each `TiffCompression`, the

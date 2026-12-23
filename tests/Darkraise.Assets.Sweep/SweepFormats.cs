@@ -10,6 +10,7 @@ internal static class SweepFormats
         ("gif", [".gif"]),
         ("bmp", [".bmp"]),
         ("dds", [".dds"]),
+        ("jbig2", [".jb2", ".jbig2"]),
         ("svg", [".svg"]),
         ("gltf", [".gltf"]),
         ("glb", [".glb"]),

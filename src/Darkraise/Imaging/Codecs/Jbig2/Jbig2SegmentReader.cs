@@ -15,16 +15,20 @@ internal sealed class Jbig2SegmentReader
     private readonly ReadOnlyMemory<byte> _data;
     private readonly List<Jbig2Segment> _segments;
     private readonly Jbig2Work _work;
+
+    // The page every segment is taken to belong to, or null where each names its own.
+    private readonly uint? _page;
     private int _position;
 
-    private Jbig2SegmentReader(ReadOnlyMemory<byte> data, List<Jbig2Segment> segments, Jbig2Work work)
+    private Jbig2SegmentReader(ReadOnlyMemory<byte> data, List<Jbig2Segment> segments, Jbig2Work work, uint? page = null)
     {
         _data = data;
         _segments = segments;
         _work = work;
+        _page = page;
     }
 
-    private static ReadOnlySpan<byte> Signature => [0x97, 0x4A, 0x42, 0x32, 0x0D, 0x0A, 0x1A, 0x0A];
+    public static ReadOnlySpan<byte> Signature => [0x97, 0x4A, 0x42, 0x32, 0x0D, 0x0A, 0x1A, 0x0A];
 
     private int Left => _data.Length - _position;
 
@@ -57,12 +61,14 @@ internal sealed class Jbig2SegmentReader
         return reader._segments;
     }
 
-    // The streams of a PDF image (D.3, ISO 32000-1 7.4.7): segments one after the other, without a file header.
+    // The streams of a PDF image (D.3, ISO 32000-1 7.4.7): segments one after the other, without a file header. The page
+    // each names is not looked at: the globals belong to no page and the others to the image's only one, which is how
+    // PDFium, jbig2dec and poppler read them.
     public static List<Jbig2Segment> ReadEmbedded(ReadOnlyMemory<byte> globals, ReadOnlyMemory<byte> page, Jbig2Work work)
     {
         List<Jbig2Segment> segments = [];
-        new Jbig2SegmentReader(globals, segments, work).ReadStream();
-        new Jbig2SegmentReader(page, segments, work).ReadStream();
+        new Jbig2SegmentReader(globals, segments, work, page: 0).ReadStream();
+        new Jbig2SegmentReader(page, segments, work, page: 1).ReadStream();
         return segments;
     }
 
@@ -80,12 +86,13 @@ internal sealed class Jbig2SegmentReader
     }
 
     // All headers, then all data. The end of file segment is the last header; without one the headers end where the data
-    // they declare leaves no room for another.
+    // they declare leaves no room for another. It is read where it stands even then, or the data of a cut file would
+    // begin with it.
     private void ReadRandomAccess()
     {
         List<uint> lengths = [];
         long declared = 0;
-        while (Left >= ShortestHeader && Left - declared is < 0 or >= ShortestHeader)
+        while (Left >= ShortestHeader && (Left - declared is < 0 or >= ShortestHeader || AtEndOfFile()))
         {
             (Jbig2Segment segment, uint length) = ReadHeader();
             lengths.Add(length);
@@ -100,6 +107,13 @@ internal sealed class Jbig2SegmentReader
         {
             ReadData(_segments[i], lengths[i]);
         }
+    }
+
+    // Whether the next bytes are the header of an end of file segment, which never has data.
+    private bool AtEndOfFile()
+    {
+        ReadOnlySpan<byte> next = _data.Span.Slice(_position, ShortestHeader);
+        return (Jbig2SegmentType)(next[4] & 0x3F) == Jbig2SegmentType.EndOfFile && next[^4..].IndexOfAnyExcept((byte)0) < 0;
     }
 
     // What follows an end of page is not read.
@@ -139,12 +153,13 @@ internal sealed class Jbig2SegmentReader
         int start = _position;
         Take((long)count * Jbig2Segment.ReferenceSize(number));
         ReadOnlyMemory<byte> references = _data[start.._position];
+        uint page = (flags & 0x40) != 0 ? ReadUInt32() : ReadByte();
         var segment = new Jbig2Segment
         {
             Index = _segments.Count,
             Number = number,
             Type = (Jbig2SegmentType)(flags & 0x3F),
-            Page = (flags & 0x40) != 0 ? ReadUInt32() : ReadByte(),
+            Page = _page ?? page,
             References = references,
         };
         uint length = ReadUInt32();

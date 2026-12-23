@@ -12,10 +12,13 @@ internal sealed class Jbig2Document
     private readonly List<Jbig2PageSegments> _pages;
     private readonly Dictionary<uint, Jbig2Segment> _byNumber;
     private readonly Jbig2SegmentCache _shared;
+    private readonly long _opening;
 
-    private Jbig2Document(DecodeLimits limits, List<Jbig2PageSegments> pages, Dictionary<uint, Jbig2Segment> byNumber)
+    private Jbig2Document(Jbig2Work opening, List<Jbig2PageSegments> pages, Dictionary<uint, Jbig2Segment> byNumber)
     {
+        DecodeLimits limits = opening.Limits;
         _limits = limits;
+        _opening = opening.Spent;
         _pages = pages;
         _byNumber = byNumber;
         _shared = new Jbig2SegmentCache(limits.MaxDecompressedBytes);
@@ -30,11 +33,15 @@ internal sealed class Jbig2Document
     internal long SharedUnits => _shared.Units;
 
     // Reads every segment header of a sequential or random access file, without decoding anything.
-    public static Jbig2Document Open(ReadOnlyMemory<byte> file, DecodeLimits limits, CancellationToken cancellationToken) =>
-        Create(Jbig2SegmentReader.ReadFile(file, new Jbig2Work(limits, cancellationToken)), limits);
+    public static Jbig2Document Open(ReadOnlyMemory<byte> file, DecodeLimits limits, CancellationToken cancellationToken)
+    {
+        var opening = Jbig2Work.ForOpening(limits, cancellationToken);
+        return Create(Jbig2SegmentReader.ReadFile(file, opening), opening);
+    }
 
     // Reads the streams a PDF image holds (ISO 32000-1, 7.4.7): globals is the JBIG2Globals stream or empty, page the
-    // image's own. The result has one page. It is JBIG2's polarity, 1 black, which JBIG2Decode's output inverts.
+    // image's own. The result has one page, to which every segment of the image's stream belongs. It is JBIG2's polarity, 1
+    // black, which JBIG2Decode's output inverts.
     public static Jbig2Document OpenEmbedded(
         ReadOnlyMemory<byte> globals,
         ReadOnlyMemory<byte> page,
@@ -42,33 +49,52 @@ internal sealed class Jbig2Document
         CancellationToken cancellationToken
     )
     {
-        Jbig2Document document = Create(
-            Jbig2SegmentReader.ReadEmbedded(globals, page, new Jbig2Work(limits, cancellationToken)),
-            limits
-        );
-        return document.Pages.Count == 1
-            ? document
-            : throw new MalformedFileException($"The JBIG2 stream of one image holds {document.Pages.Count} pages.");
+        var opening = Jbig2Work.ForOpening(limits, cancellationToken);
+        return Create(Jbig2SegmentReader.ReadEmbedded(globals, page, opening), opening);
     }
 
     // Decodes the page at an index of Pages into a new bitmap of its size, within DecodeLimits.MaxDecompressedBytes of
-    // work. A dictionary or table that belongs to no page is kept for later calls with what its decode was charged, and
-    // each page that uses it is charged that again, so a page's outcome does not depend on the calls before it. What is
-    // kept cost MaxDecompressedBytes in all at most; one past that, and everything else, is dropped with the page.
-    public Jbig2Bitmap Decode(int index, CancellationToken cancellationToken) =>
-        Decode(index, Jbig2SegmentProcedures.Default, cancellationToken);
+    // work, of which opening the file took its part. A dictionary or table that belongs to no page is kept for later calls
+    // with what its decode was charged, and each page that uses it is charged that again, so a page's outcome does not
+    // depend on the calls before it. What is kept cost MaxDecompressedBytes in all at most; one past that, and everything
+    // else, is dropped with the page.
+    public Jbig2Bitmap Decode(int index, CancellationToken cancellationToken)
+    {
+        long callUnits = Jbig2Work.CallUnits(_limits);
+        return Decode(index, ref callUnits, cancellationToken);
+    }
+
+    // The same for one of several pages: callUnits is what the earlier ones left of Jbig2Work.CallUnits, from which the
+    // work this page did itself is taken.
+    public Jbig2Bitmap Decode(int index, ref long callUnits, CancellationToken cancellationToken) =>
+        Decode(index, Jbig2SegmentProcedures.Default, ref callUnits, cancellationToken);
 
     // Decode with other procedures, the same ones for every page of a document.
     internal Jbig2Bitmap Decode(int index, Jbig2SegmentProcedures procedures, CancellationToken cancellationToken)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(index);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _pages.Count);
-        var work = new Jbig2Work(_limits, cancellationToken);
-        return new Jbig2PageDecoder(_pages[index], _byNumber, _shared, procedures, work, cancellationToken).Decode();
+        long callUnits = Jbig2Work.CallUnits(_limits);
+        return Decode(index, procedures, ref callUnits, cancellationToken);
     }
 
-    private static Jbig2Document Create(List<Jbig2Segment> segments, DecodeLimits limits)
+    private Jbig2Bitmap Decode(
+        int index,
+        Jbig2SegmentProcedures procedures,
+        ref long callUnits,
+        CancellationToken cancellationToken
+    )
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _pages.Count);
+        var work = new Jbig2Work(_limits, callUnits, cancellationToken);
+        work.ChargeRepeated(_opening);
+        Jbig2Bitmap page = new Jbig2PageDecoder(_pages[index], _byNumber, _shared, procedures, work, cancellationToken).Decode();
+        callUnits = work.CallLeft;
+        return page;
+    }
+
+    private static Jbig2Document Create(List<Jbig2Segment> segments, Jbig2Work opening)
+    {
+        DecodeLimits limits = opening.Limits;
         var pages = new List<Jbig2PageSegments>();
         var byAssociation = new Dictionary<uint, Jbig2PageSegments>();
         var byNumber = new Dictionary<uint, Jbig2Segment>();
@@ -125,7 +151,7 @@ internal sealed class Jbig2Document
         }
 
         return pages.Count > 0
-            ? new Jbig2Document(limits, pages, byNumber)
+            ? new Jbig2Document(opening, pages, byNumber)
             : throw new MalformedFileException("The JBIG2 data holds no page.");
     }
 

@@ -140,23 +140,27 @@ class Corpus:
                                      "sha256": hashlib.sha256(source[2]).hexdigest()}],
                           "witnesses": ["poppler", "source"], "note": note})
 
+    @staticmethod
+    def witness(name, streams, size, source):
+        """PDFium's page, which must be the source where one is given, and the names of those that agree on it."""
+        expected = reference.with_pdfium(*streams, *size)
+        if expected is None:
+            raise CorpusError(f"{name}: PDFium gives no page")
+        if source and source != expected:
+            raise CorpusError(f"{name}: PDFium's page is not the bitmap it was made from")
+        agree = {"pdfium"} | ({"source"} if source else set())
+        if reference.with_jbig2dec(*streams, *size) == expected:
+            agree.add("jbig2dec")
+        return expected, agree
+
     def decode(self, name, data, sources=None, note=None):
         """A file every page of which PDFium decodes to its source where one is given, and otherwise as jbig2dec does.
         sources is {page number: bitmap}."""
         segments = reference.parse(data)
         pages, witnesses = [], None
         for page in reference.page_numbers(segments):
-            streams, size = reference.embedded(segments, page), reference.page_size(segments, page)
-            expected = reference.with_pdfium(*streams, *size)
-            if expected is None:
-                raise CorpusError(f"{name}: PDFium gives no page {page}")
-            agree = {"pdfium"}
-            if sources and page in sources:
-                if sources[page] != expected:
-                    raise CorpusError(f"{name}: PDFium's page {page} is not the bitmap it was made from")
-                agree.add("source")
-            if reference.with_jbig2dec(*streams, *size) == expected:
-                agree.add("jbig2dec")
+            expected, agree = self.witness(f"{name} page {page}", reference.embedded(segments, page),
+                                           reference.page_size(segments, page), (sources or {}).get(page))
             witnesses = agree if witnesses is None else witnesses & agree
             pages.append({"width": expected[0], "height": expected[1],
                           "sha256": hashlib.sha256(expected[2]).hexdigest()})
@@ -179,6 +183,17 @@ class Corpus:
                           "globals": f"cases/{case}.globals" if shared else None,
                           "pages": [row["pages"][reference.page_numbers(segments).index(page)]],
                           "witnesses": row["witnesses"]})
+
+    def decode_stream(self, name, segments, source, note):
+        """One image of a PDF whose segments are written as they are, read by PDFium to its source."""
+        stream = b"".join(s.header() + s.data for s in segments)
+        page, witnesses = self.witness(name, (b"", stream), source[:2], source)
+        case = f"embedded-{name}"
+        self.add(f"{case}.page", stream)
+        self.rows.append({"id": case, "file": f"cases/{case}.page", "globals": None,
+                          "pages": [{"width": page[0], "height": page[1],
+                                     "sha256": hashlib.sha256(page[2]).hexdigest()}],
+                          "witnesses": sorted(witnesses), "note": note})
 
 
 def add_serenity(corpus, pin):
@@ -356,6 +371,18 @@ def add_written(corpus):
         else:
             corpus.decode_against_pdfium(name, data, w.packed(page), wrong)
 
+    # A region uses its own operator although the page's flags say that every one uses the default: 7.4.8.5 forbids such
+    # a file and every decoder reads it so. A generator of its own leaves the rows above as they are.
+    random_ = random.Random(89)
+    for operator in range(5):
+        page = [[0] * 40 for _ in range(30)]
+        segments = [w.page_information(0, 40, 30, operator=w.XOR if operator == w.OR else w.OR, override=False)]
+        for n, (x, y, used) in enumerate(((2, 3, w.OR), (9, 6, operator))):
+            part = blob(random_, 27, 21)
+            combine(page, part, x, y, used)
+            segments.append(w.generic_region(n + 1, part, 0, x=x, y=y, operator=used))
+        corpus.decode(f"operator{operator}-not-overridden", file(*segments), {1: w.packed(page)})
+
 
 def symbol_dictionary(new, exported, code):
     """An arithmetic dictionary segment of template 0 whose data code(encoder) writes."""
@@ -461,11 +488,25 @@ def add_refusals(corpus):
 
 
 def add_embedded(corpus):
+    w = writer
     for name, page in (("suite-bitmap", 1), ("suite-bitmap-initially-unknown-size", 1), ("suite-annex-h", 2),
                        ("suite-bitmap-symbol-global", 1), ("suite-bitmap-halftone-global", 1), ("suite-bitmap-mmr", 1),
                        ("suite-bitmap-stripe-initially-unknown-height", 1), ("jbig2enc-symbol-pages", 2),
                        ("pages-interleaved", 2), ("stripes-height-unknown", 1)):
         corpus.embed(name, page)
+
+    random_ = random.Random(97)
+    note = "a segment names another page than its image's; PDFium, jbig2dec and poppler look at no page here"
+    bitmap, old, new = blob(random_, 40, 30), blob(random_, 16, 8), blob(random_, 16, 8)
+    page = w.page_information(0, 40, 30)
+    for number in (2, 0):
+        corpus.decode_stream(f"region-of-page-{number}", [page, w.generic_region(1, bitmap, 0, page=number)],
+                             w.packed(bitmap), note)
+    drawn = [[0] * 40 for _ in range(30)]
+    combine(drawn, new, 4, 0, w.OR)
+    corpus.decode_stream("dictionary-of-page-2", [page, w.huffman_symbol(1, old, page=2),
+                                                  w.huffman_refined_text(2, new, old, 0, [1], (40, 30), 4)],
+                         w.packed(drawn), note)
 
 
 def tool_versions(pins, names):

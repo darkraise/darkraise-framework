@@ -10,31 +10,34 @@ namespace Darkraise.Tests.Imaging.Codecs.Jbig2.Procedures;
 // What each procedure charges, where it can be cancelled, and that damaged data gives no other failure.
 public sealed class Jbig2WorkLimitTests
 {
-    // Generic template 0 has 65,536 contexts, templates 1 to 3 have 8,192, 1,024 and 1,024.
+    // A bitmap costs 640 units, and a row 8 more than its pixels. Generic template 0 has 65,536 contexts, templates 1 to 3
+    // have 8,192, 1,024 and 1,024.
     [Theory]
-    [InlineData("generic-t0-33x6", 65536 + 256 + (33 * 6))]
-    [InlineData("generic-t1-33x6", 8192 + 256 + (33 * 6))]
-    [InlineData("generic-t2-33x6", 1024 + 256 + (33 * 6))]
-    [InlineData("generic-t3-33x6-tpgd", 1024 + 256 + (33 * 6))]
-    // Four units a pixel with adaptive pixels away from their nominal places.
-    [InlineData("generic-t0-at-far", 65536 + 256 + (4 * 150 * 40))]
-    // Both the reference's generic region, of template 0, and the refinement, at four units a pixel, whose templates have
-    // 8,192 and 1,024 contexts.
-    [InlineData("refine-t0-33x5", 65536 + 256 + (33 * 5) + 8192 + 256 + (4 * 33 * 5))]
-    [InlineData("refine-t1-33x5-tpgr", 65536 + 256 + (33 * 5) + 1024 + 256 + (4 * 33 * 5))]
-    // MMR takes two lines of run lengths in four bytes each for the fax decoder, up to two a pixel and 64 more.
-    [InlineData("suite-bitmap-mmr", 256 + (399 * 400) + (2 * 4 * ((2 * 399) + 64)))]
+    [InlineData("generic-t0-33x6", 65536 + 640 + (41 * 6))]
+    [InlineData("generic-t1-33x6", 8192 + 640 + (41 * 6))]
+    [InlineData("generic-t2-33x6", 1024 + 640 + (41 * 6))]
+    [InlineData("generic-t3-33x6-tpgd", 1024 + 640 + (41 * 6))]
+    // Rows and pixels cost four times that with adaptive pixels away from their nominal places.
+    [InlineData("generic-t0-at-far", 65536 + 640 + (4 * 158 * 40))]
+    // Both the reference's generic region, of template 0, and the refinement, whose rows and pixels cost four times and
+    // whose templates have 8,192 and 1,024 contexts.
+    [InlineData("refine-t0-33x5", 65536 + 640 + (41 * 5) + 8192 + 640 + (4 * 41 * 5))]
+    [InlineData("refine-t1-33x5-tpgr", 65536 + 640 + (41 * 5) + 1024 + 640 + (4 * 41 * 5))]
+    // MMR takes two lines of run lengths in four bytes each for the fax decoder, up to two a pixel and 64 more, at eight
+    // units a byte.
+    [InlineData("suite-bitmap-mmr", 640 + (407 * 400) + (2 * 4 * 8 * ((2 * 399) + 64)))]
     public void A_region_costs_its_pixels_and_its_contexts(string id, long expected)
     {
         Assert.Equal(expected, Cost(id));
         AssertEnds(id, expected);
     }
 
-    // The three symbols of one height class, side by side in 5 by 2 pixels, and two export runs.
+    // Three symbols of one height class, 3, 0 and 2 pixels wide, side by side in 5 by 2 pixels, and two export runs.
     [Fact]
     public void A_symbol_dictionary_costs_its_symbols_classes_and_export_runs()
     {
-        const long expected = (3 * 64) + 1024 + (256 + 6) + 256 + (256 + 4) + (256 + 10) + (2 * 1024);
+        const long expected =
+            (3 * 512) + 1024 + (640 + (2 * 11)) + (640 + (2 * 8)) + (640 + (2 * 10)) + (640 + (2 * 13)) + (2 * 1024);
         Jbig2Work work = Work(expected);
 
         ThreeSymbolDictionary(work);
@@ -43,12 +46,12 @@ public sealed class Jbig2WorkLimitTests
         Assert.Throws<ImageLimitExceededException>(() => ThreeSymbolDictionary(Work(expected - 1)));
     }
 
-    // The identifiers' 35 run codes and 3 lengths with a table each, 3 instances, the region, and the bytes the two
-    // symbols with pixels cover: one a row each.
+    // The identifiers' 35 run codes and 3 lengths with a table each, 3 instances, the region, and the two rows of each of
+    // the two symbols with pixels: 16 a row and one for the byte it covers.
     [Fact]
     public void A_text_region_costs_its_identifiers_and_instances()
     {
-        const long expected = ((35 + 3) * 64) + (2 * 4096) + (3 * 64) + (256 + 16) + 2 + 2;
+        const long expected = ((35 + 3) * 512) + (2 * 32_768) + (3 * 64) + (640 + (2 * 16)) + (2 * 2 * 17);
         IReadOnlyList<Jbig2Bitmap> symbols = ThreeSymbolDictionary(Work()).Exported;
         Jbig2Work work = Work(expected);
 
@@ -60,16 +63,46 @@ public sealed class Jbig2WorkLimitTests
         );
     }
 
-    // 17 patterns of 4 by 4 pixels in template 0, whose first adaptive pixel is never at its nominal place, then 61 by 43 pixels with a grid of 11 by 9 cells in five planes, each
-    // cell four rows of one byte.
+    // 17 patterns of 4 by 4 pixels in template 0, whose first adaptive pixel is never at its nominal place, then 61 by 43
+    // pixels with a grid of 11 by 9 cells in five planes, each cell four rows of one byte.
     [Fact]
     public void A_halftone_costs_its_patterns_cells_and_planes()
     {
-        const long patterns = (17 * 64) + 65536 + (256 + (4 * 17 * 16)) + (17 * (256 + 16));
-        const long halftone = (256 + (61 * 43)) + (99 * 64) + 65536 + (5 * (256 + 99)) + (99 * 4);
+        const long patterns = (17 * 512) + 65536 + (640 + (4 * 4 * 76)) + (17 * (640 + (4 * 12)));
+        const long halftone = (640 + (69 * 43)) + (99 * 64) + 65536 + (5 * (640 + (19 * 9))) + (99 * 4 * 17);
 
         Assert.Equal(patterns + halftone, Cost("halftone-t0-4x4"));
         AssertEnds("halftone-t0-4x4", patterns + halftone);
+    }
+
+    // A row takes its time however narrow it is, and a few bytes can place a symbol of one column thousands of times: five
+    // instances of 1,000 rows side by side, and two cells of 255 rows.
+    [Fact]
+    public void A_row_drawn_costs_sixteen_units_and_its_bytes()
+    {
+        const long text = ((35 + 1) * 512) + (2 * 32_768) + (5 * 64) + (640 + (1_000 * 16)) + (5 * 1_000 * 17);
+        const long halftone = (640 + (255 * 16)) + (2 * 64) + 65_536 + (2 * 255 * 17);
+        Jbig2TextParameters instances = TextParameters([new Jbig2Bitmap(1, 1_000)], 5) with { Height = 1_000 };
+        Jbig2HalftoneParameters cells = HalftoneParameters([new Jbig2Bitmap(1, 255)], 2, 1) with { Height = 255 };
+
+        // One symbol of an identifier of one bit. DT 1 and 1 (B.11), S 0 (B.6), then four DS 1 (B.8) and the out-of-band
+        // value.
+        byte[] data =
+        [
+            .. Bytes("0000" + "0001" + "0001" + new string('0', 32 * 4) + "0"),
+            .. Bytes("0" + "0" + "00 0000000" + "0" + string.Concat(Enumerable.Repeat("00 1" + "0", 4)) + "01"),
+        ];
+
+        AssertCost(text, work => Jbig2Procedures.Text(instances, data, work));
+        AssertCost(halftone, work => Jbig2Procedures.Halftone(cells, default, work));
+
+        static void AssertCost(long expected, Action<Jbig2Work> decode)
+        {
+            Jbig2Work work = Work(expected);
+            decode(work);
+            Assert.Equal(expected, work.Spent);
+            Assert.Throws<ImageLimitExceededException>(() => decode(Work(expected - 1)));
+        }
     }
 
     // Declared numbers the data cannot keep: refused before anything is allocated for them.
@@ -118,6 +151,79 @@ public sealed class Jbig2WorkLimitTests
         Assert.InRange(requested, 3_187_500 + 3_200_000, 3_187_500 + 3_200_000 + 1_000);
     }
 
+    // Eight units stand for a byte, so that MaxDecompressedBytes bounds the memory of a page and what is kept between
+    // pages. The smallest things take the most for what they are: 20,000 symbols and as many patterns of one pixel, and
+    // the identifiers of 4,096 symbols of twelve bits each.
+    [Theory]
+    [InlineData("symbols")]
+    [InlineData("patterns")]
+    [InlineData("identifiers")]
+    public void Small_things_cost_at_least_eight_units_a_byte(string what)
+    {
+        const int count = 20_000;
+        Action<Jbig2Work> decode;
+        if (what == "symbols")
+        {
+            // One class of the height 1, a width of 1 and then changes of 0, the collective bitmap as it is, and the runs 0
+            // and 20,000.
+            byte[] data =
+            [
+                .. Bytes("0" + "10" + new string('0', count - 1) + "111110" + "00000"),
+                .. new byte[count / 8],
+                .. Bytes("00000" + "110" + Binary(count - 272, 16)),
+            ];
+            decode = work =>
+                Assert.Equal(count, Jbig2Procedures.SymbolDictionary(DictionaryParameters(count), data, work).Exported.Count);
+        }
+        else if (what == "patterns")
+        {
+            var parameters = new Jbig2PatternParameters(1, 1, count, Mmr: true, Template: 0);
+            decode = work => Assert.Equal(count, Jbig2Procedures.Patterns(parameters, new byte[] { 0x80 }, work).Count);
+        }
+        else
+        {
+            // The length 1 of RUNCODE12 alone, then DT.
+            string runs = string.Concat(Enumerable.Range(0, 35).Select(i => i == 12 ? "0001" : "0000"));
+            byte[] data = [.. Bytes(runs + new string('0', 4_096)), 0];
+            Jbig2TextParameters parameters = TextParameters([.. Enumerable.Repeat(new Jbig2Bitmap(1, 1), 4_096)], 0);
+            decode = work => Jbig2Procedures.Text(parameters, data, work);
+        }
+
+        decode(Work(1L << 30));
+        Jbig2Work spent = Work(1L << 30);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        decode(spent);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.InRange(allocated, spent.Spent / 80, spent.Spent / 8);
+    }
+
+    // The contexts a dictionary leaves for later ones stay with it: 65,536 of generic template 0.
+    [Fact]
+    public void Retained_contexts_cost_eight_units_a_byte()
+    {
+        Jbig2SymbolDictionaryParameters parameters = DictionaryParameters(0) with
+        {
+            Huffman = false,
+            Adaptive = [new(3, -1), new(-3, -1), new(2, -2), new(-2, -2)],
+        };
+        Jbig2Work dropped = Work();
+        Jbig2Work retained = Work();
+
+        Assert.Null(Jbig2Procedures.SymbolDictionary(parameters, new byte[8], dropped).Contexts);
+        Jbig2SymbolDictionary dictionary = Jbig2Procedures.SymbolDictionary(
+            parameters with
+            {
+                Retain = true,
+            },
+            new byte[8],
+            retained
+        );
+
+        Assert.Equal(65_536, dictionary.Contexts?.Generic.Length);
+        Assert.Equal(dropped.Spent + (7 * 65_536), retained.Spent);
+    }
+
     // What is kept between pages is bounded by its cost, so a table costs no less than its memory. 3 lines without a
     // code, and 3 whose codes are 255 bits long, which take the most arrays.
     [Theory]
@@ -134,7 +240,7 @@ public sealed class Jbig2WorkLimitTests
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.False(table.HasOutOfBand);
-        Assert.InRange(allocated, 1, work.Spent);
+        Assert.InRange(allocated, 1, work.Spent / 8);
     }
 
     // 8,000 runs of no symbols before the three are exported, each second one of them exported itself.
@@ -161,6 +267,45 @@ public sealed class Jbig2WorkLimitTests
         Assert.Throws<ImageLimitExceededException>(() =>
             Jbig2Procedures.Text(TextParameters(symbols, uint.MaxValue), ThreeInstances(), Work(1 << 30))
         );
+    }
+
+    // Three symbols of 0 by 16,384 pixels, two of them refining the one before, and a symbol of one pixel that two instances
+    // of a text region refine to 0 by 65,535. A row of nothing has nothing to decode, and yet costs eight units: data that
+    // ended goes on declaring such symbols.
+    [Theory]
+    [InlineData(
+        "00000000300001000000130000000800000008000000000000000040000000000001000001000000181C0202FF0000000000000003055F461B"
+            + "494D5880C63FFFAC",
+        0,
+        3 * 8 * 16_384
+    )]
+    [InlineData(
+        "00000000300001000000130000000800000008000000000000000040000000000001000001000000110C0002FF000000010000000193FC7FFF"
+            + "AC0000000206200101000000250000000800000008000000000000000000801200000002A969883E4B0EEF5509FBCF77FFAC",
+        1,
+        2 * 8 * 65_535
+    )]
+    public void The_rows_of_an_empty_symbol_cost_units_and_no_time(string segments, int rows, long cost)
+    {
+        byte[] file = [0x97, 0x4A, 0x42, 0x32, 0x0D, 0x0A, 0x1A, 0x0A, 3, .. Convert.FromHexString(segments)];
+        int seen = 0;
+        Jbig2Checkpoints.Hook = (checkpoint, _) => seen += checkpoint == Jbig2Checkpoint.Row ? 1 : 0;
+        try
+        {
+            Decode(cost + 40_000);
+        }
+        finally
+        {
+            Jbig2Checkpoints.Hook = null;
+        }
+
+        Assert.Equal(rows, seen);
+        Assert.Throws<ImageLimitExceededException>(() => Decode(cost));
+
+        void Decode(long units) =>
+            Jbig2Document
+                .Open(file, new DecodeLimits { MaxDecompressedBytes = units }, TestContext.Current.CancellationToken)
+                .Decode(0, TestContext.Current.CancellationToken);
     }
 
     // Arithmetic data past its end can give height classes and export runs of no symbols for ever.

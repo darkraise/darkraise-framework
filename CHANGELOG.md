@@ -14,6 +14,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   libtiff's pixels on `conformance/tiff`. It encodes one page in None, PackBits, LZW or Deflate from 8- and 16-bit gray
   and RGB, with or without alpha, carrying ICC, XMP, IPTC and EXIF. `TiffCompression.PackBits` is new. Fuzz targets
   `tiff-decode` and `ccitt-fax`.
+- `Jbig2Codec` (`Darkraise.Imaging.Codecs.Jbig2`, in the default registry): a portable JBIG2 decoder, every page of a
+  sequential or random-access file as `Gray8`. It covers every bitmap coding of ITU-T T.88 but those its
+  amendments add: generic, refinement, symbol, text, pattern and halftone regions, arithmetic, Huffman and MMR, stripes,
+  unknown lengths and every combination operator. The procedures are ported from PDFium, whose pixels it gives on
+  `conformance/jbig2` and the nightly `conformance/jbig2-full`, but for refined symbol instances in Huffman-coded text
+  regions, where it follows T.88, poppler and the source bitmaps. Fuzzed as `jbig2-decode`, benchmarked by the `jbig2.*`
+  rows and checked under NativeAOT (`src/Darkraise/Imaging/README.md` § JBIG2). `ImageServer` measures its memory and
+  serves scans of 1,200 dpi within the default budget.
 - `Button.ShowsChevron`: draws a small ▾ in the icon's colour, right of the icon when it sits above the label or the
   button is icon-only, otherwise after the label, for a button that opens a menu. It has no hit area of its own and
   widens the measured button by its width, so an icon-only button with it is no longer square. Default false.

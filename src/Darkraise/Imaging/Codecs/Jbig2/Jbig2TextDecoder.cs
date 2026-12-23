@@ -103,8 +103,7 @@ internal static class Jbig2TextDecoder
         long y = parameters.Transposed ? corner : t;
         int left = Place(right ? x - symbol.Width + 1 : x);
         int top = Place(bottom ? y - symbol.Height + 1 : y);
-        work.Charge(region.CoveredBytes(symbol, left, top));
-        region.Compose(symbol, left, top, parameters.Operator);
+        region.Compose(symbol, left, top, parameters.Operator, work);
         return farEnd ? corner : Place(s + advance);
     }
 
@@ -148,7 +147,7 @@ internal static class Jbig2TextDecoder
             length = (byte)bits.ReadBits(4);
         }
 
-        work.ChargeSteps(RunCodes + (long)count);
+        work.ChargeSteps(RunCodes + (long)count, Jbig2Work.EntryUnits);
         var runs = Jbig2HuffmanTable.FromPrefixLengths(runLengths, work);
         byte[] lengths = AllocationHook.Allocate<byte>(count);
         int i = 0;
@@ -173,7 +172,7 @@ internal static class Jbig2TextDecoder
                 throw new MalformedFileException("A JBIG2 text region codes more symbol identifiers than it has symbols.");
             }
 
-            // Runs of zeros need no writing.
+            // Runs of zeros need no writing. A repetition before the first length has none to repeat, and so gives zeros.
             if (run == 32 && i > 0)
             {
                 lengths.AsSpan(i, repeated).Fill(lengths[i - 1]);

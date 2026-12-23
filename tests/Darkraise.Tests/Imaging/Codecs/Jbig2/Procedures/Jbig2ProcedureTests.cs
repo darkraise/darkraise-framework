@@ -122,6 +122,23 @@ public sealed class Jbig2ProcedureTests
         Assert.Contains(message, exception.Message, StringComparison.Ordinal);
     }
 
+    // RUNCODE32 repeats the length before it, of which there is none at the first symbol. PDFium reads zeros there: the
+    // fourth symbol alone has a code.
+    [Fact]
+    public void An_identifier_run_that_repeats_nothing_gives_symbols_without_a_code()
+    {
+        IReadOnlyList<Jbig2Bitmap> symbols = [new(1, 1), new(1, 1), new(1, 1), new(2, 1)];
+        symbols[3].Fill(black: true);
+
+        // The lengths 1 of RUNCODE1 and RUNCODE32: "1 00" repeats three times, and "0" is the length 1.
+        byte[] identifiers = Bytes("0000 0001" + string.Concat(Enumerable.Repeat("0000", 30)) + "0001 0000 0000" + "1 00 0");
+        byte[] data = [.. identifiers, .. Bytes("0" + "0" + "00 0000000" + "0" + "01")];
+
+        Jbig2Bitmap region = Jbig2Procedures.Text(TextParameters(symbols, 1), data, Work());
+
+        Assert.Equal([0b1100_0000, 0], region.Data);
+    }
+
     // 7.4.3.1.7.
     [Fact]
     public void Identifier_runs_past_the_last_symbol_are_malformed()

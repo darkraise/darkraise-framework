@@ -1149,6 +1149,45 @@ WHETHER OR NOT ADVISED OF THE POSSIBILITY OF DAMAGE, AND ON ANY THEORY OF
 LIABILITY, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE
 OF THIS SOFTWARE.
 
+## PDFium
+
+The decoding procedures of the JBIG2 codec in `Darkraise` are ported to C# from
+[PDFium](https://pdfium.googlesource.com/pdfium/) at commit `5f9b5daac01fad24c0d6604d120922ce10a7b910`, from the files
+of `core/fxcodec/jbig2` each one's Origin header names. They are, in `src/Darkraise/Imaging/Codecs/Jbig2/`:
+`Jbig2Bitmap.cs`, `Jbig2BitReader.cs`, `Jbig2ArithmeticDecoder.cs`, `Jbig2IntegerDecoder.cs`, `Jbig2HuffmanTable.cs`,
+`Jbig2HuffmanStandardTables.cs`, `Jbig2GenericDecoder.cs`, `Jbig2RefinementDecoder.cs`, `Jbig2SymbolCoder.cs`,
+`Jbig2SymbolDecoder.cs`, `Jbig2TextDecoder.cs` and `Jbig2HalftoneDecoder.cs`. Those files of PDFium also say "Original
+code copyright 2014 Foxit Software Inc. http://www.foxitsoftware.com". PDFium is offered under the licence below and
+under the Apache License 2.0; the port is made under the first.
+
+Copyright 2014 The PDFium Authors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 ## Unicode and shaping conformance corpora
 
 The corpora `tests/assets/verification/conformance/unicode`, `shaping` and `shaping-nightly` (written by
@@ -1557,3 +1596,41 @@ The nightly set `hevc-jctvc` commits no stream. Its cases are the HEVC_v1 confor
 ITU-T H.265.1, an electronic attachment of the Recommendation published under ITU's notice "All rights reserved. No
 part of this publication may be reproduced, by any means whatsoever, without the prior written permission of ITU".
 `cases.json` pins each zip by URL and SHA-256, and the nightly run fetches it from ITU and cuts it again.
+
+## JBIG2 conformance corpora
+
+`tests/assets/verification/conformance/jbig2` (written by `tools/conformance/jbig2_generate.py`) holds, as `suite-*`, the
+JBIG2 test inputs of [SerenityOS](https://github.com/SerenityOS/serenity) at commit
+`048fee6d8cb022b6c171d1feafb97b00d44e3d48`, unchanged, and one page of seven of them cut out as a PDF holds it
+(`embedded-suite-*`); its `source.json` pins them. `tests/assets/verification/fuzz/jbig2-decode` starts from copies of
+those files, and a campaign adds inputs it derives from them. Every other file of the corpus was written by the
+generator, some of them with jbig2enc, whose code is not here.
+
+The nightly set `jbig2-full` commits no file: its pages, the UBC JBIG2 suite's and those of Apache PDFBox's tests, state
+no licence. `source.json` pins each archive by URL and SHA-256, and the nightly run fetches them.
+
+BSD 2-Clause License
+
+Copyright (c) 2018-2026, the SerenityOS developers.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

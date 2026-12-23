@@ -478,6 +478,83 @@
         ]
       },
       "stopsAtNullFrame": false
+    },
+    "jbig2": {
+      "fixedBytes": 233472,
+      "rowMultiple": 334,
+      "divisor": 1,
+      "unitsPerByte": 8,
+      "measured": {
+        "jbig2-blank": [
+          {
+            "width": 1050,
+            "required": 278528,
+            "peak": 618352
+          },
+          {
+            "width": 2100,
+            "required": 1085440,
+            "peak": 781432
+          },
+          {
+            "width": 3150,
+            "required": 2433024,
+            "peak": 1299992
+          }
+        ],
+        "jbig2-generic": [
+          {
+            "width": 620,
+            "required": 1261568,
+            "peak": 419624
+          },
+          {
+            "width": 1240,
+            "required": 4755456,
+            "peak": 934384
+          },
+          {
+            "width": 1860,
+            "required": 10563584,
+            "peak": 1353352
+          }
+        ],
+        "jbig2-symbols": [
+          {
+            "width": 620,
+            "required": 3031040,
+            "peak": 411992
+          },
+          {
+            "width": 1240,
+            "required": 12075008,
+            "peak": 1065368
+          },
+          {
+            "width": 1860,
+            "required": 27140096,
+            "peak": 2384008
+          }
+        ],
+        "jbig2-contexts": [
+          {
+            "width": 620,
+            "required": 4837376,
+            "peak": 596856
+          },
+          {
+            "width": 1240,
+            "required": 19853312,
+            "peak": 2449256
+          },
+          {
+            "width": 1860,
+            "required": 44515328,
+            "peak": 5495088
+          }
+        ]
+      },
+      "stopsAtNullFrame": false
     }
   },
   "largestAnimated": {

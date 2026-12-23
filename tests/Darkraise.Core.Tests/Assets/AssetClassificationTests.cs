@@ -18,6 +18,7 @@ public sealed class AssetClassificationTests : IDisposable
     [InlineData("a.dds", AssetKind.Image)]
     [InlineData("a.tif", AssetKind.Image)]
     [InlineData("a.TIFF", AssetKind.Image)]
+    [InlineData("a.jb2", AssetKind.Image)]
     [InlineData("a.svg", AssetKind.Image)]
     [InlineData("a.gltf", AssetKind.Model)]
     [InlineData("a.GLB", AssetKind.Model)]
@@ -45,6 +46,7 @@ public sealed class AssetClassificationTests : IDisposable
     [InlineData("a.dat", "bmp", AssetKind.Image)]
     [InlineData("a.dat", "dds", AssetKind.Image)]
     [InlineData("a.dat", "tiff", AssetKind.Image)]
+    [InlineData("a.dat", "jbig2", AssetKind.Image)]
     [InlineData("a.dat", "glb", AssetKind.Model)]
     [InlineData("a.dat", "fbx", AssetKind.Model)]
     [InlineData("a.dat", "wav", AssetKind.Audio)]
@@ -182,6 +184,7 @@ public sealed class AssetClassificationTests : IDisposable
                 .. new byte[16],
                 .. new byte[16],
             ],
+            "jbig2" => AssetFolder.Jbig2(4, 4, black: false),
             "dds" => [.. "DDS "u8, 124, 0, 0, 0, .. new byte[120]],
             "glb" => [.. "glTF"u8, 2, 0, 0, 0, 20, 0, 0, 0, .. new byte[8]],
             "fbx" => [.. "Kaydara FBX Binary  "u8, 0, 0x1A, 0, 0xE8, 0x1C, 0, 0],

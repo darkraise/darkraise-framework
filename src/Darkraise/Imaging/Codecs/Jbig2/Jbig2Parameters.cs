@@ -31,7 +31,7 @@ internal sealed record Jbig2RetainedContexts(byte[] Generic, byte[] Refinement);
 // are as declared, up to uint.MaxValue, checked only for Exported <= Input.Count + New.
 //
 // Input joins the symbols of every dictionary the segment refers to, repeats included, so a few bytes of references can
-// ask for a list without end: the segment layer charges Jbig2Work.StepUnits a symbol on the sum of their counts before it
+// ask for a list without end: the segment layer charges Jbig2Work.EntryUnits a symbol on the sum of their counts before it
 // builds the list. The procedures charge New.
 internal sealed record Jbig2SymbolDictionaryParameters
 {

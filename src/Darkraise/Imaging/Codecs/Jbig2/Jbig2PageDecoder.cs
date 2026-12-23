@@ -40,7 +40,7 @@ internal sealed partial class Jbig2PageDecoder(
             }
             else if (shared.TryGet(segment, out Jbig2SegmentCache.Entry entry))
             {
-                work.Charge(entry.Cost);
+                work.ChargeRepeated(entry.Cost);
                 _results.Add(segment.Index, entry.Result);
             }
             else
@@ -141,7 +141,7 @@ internal sealed partial class Jbig2PageDecoder(
 
     private void DecodeSegment(Jbig2Segment segment, Jbig2Bitmap bitmap)
     {
-        work.ChargeSteps(1);
+        work.Charge(Jbig2Work.SegmentUnits);
         switch (segment.Type)
         {
             case Jbig2SegmentType.SymbolDictionary:
@@ -218,7 +218,7 @@ internal sealed partial class Jbig2PageDecoder(
         }
         else
         {
-            bitmap.Compose(result, region.X, region.Y, op);
+            bitmap.Compose(result, region.X, region.Y, op, work);
         }
     }
 
@@ -227,7 +227,7 @@ internal sealed partial class Jbig2PageDecoder(
     {
         work.ChargeBitmap(region.Width, region.Height);
         var part = new Jbig2Bitmap(region.Width, region.Height);
-        part.Compose(bitmap, -region.X, -region.Y, Jbig2Operator.Replace);
+        part.Compose(bitmap, -region.X, -region.Y, Jbig2Operator.Replace, work);
         return part;
     }
 }

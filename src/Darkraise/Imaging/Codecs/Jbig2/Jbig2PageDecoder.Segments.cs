@@ -111,7 +111,7 @@ internal sealed partial class Jbig2PageDecoder
             }
         }
 
-        work.ChargeSteps(count);
+        work.ChargeSteps(count, Jbig2Work.EntryUnits);
         if (dictionaries == 1)
         {
             return last!.Dictionary.Exported;

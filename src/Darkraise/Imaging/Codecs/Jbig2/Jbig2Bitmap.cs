@@ -27,11 +27,19 @@ internal enum Jbig2Operator : byte
 // written again, and one symbol's bitmap may be shared by several dictionaries.
 internal sealed class Jbig2Bitmap
 {
+    // Rows are read and written up to 64 pixels at a time, and a count of pixels goes up to that far past the width less one.
+    public const int MaxWidth = int.MaxValue - 63;
+
     // Allocates a white bitmap. The caller has charged its size to Jbig2Work.
     public Jbig2Bitmap(int width, int height)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(width);
         ArgumentOutOfRangeException.ThrowIfNegative(height);
+        if (width > MaxWidth)
+        {
+            throw new ImageLimitExceededException($"A JBIG2 bitmap is {width} pixels wide; none may pass {MaxWidth}.");
+        }
+
         Width = width;
         Height = height;
         Stride = (int)((width + 7L) >> 3);
@@ -68,7 +76,17 @@ internal sealed class Jbig2Bitmap
     }
 
     // Combines source onto this bitmap with source's top left pixel at (x, y), clipped to this bitmap: any x and y,
-    // negative or far outside included. source is another object. It charges nothing; the caller has.
+    // negative or far outside included. source is another object. The rows drawn and the bytes covered are charged.
+    public void Compose(Jbig2Bitmap source, int x, int y, Jbig2Operator op, Jbig2Work work)
+    {
+        if (TryClip(source, x, y, out int left, out _, out int width, out int height))
+        {
+            work.Charge(height * (Jbig2Work.DrawnRowUnits + ((left + width - 1L) >> 3) - (left >> 3) + 1));
+            Compose(source, x, y, op);
+        }
+    }
+
+    // The same without a charge, for a bitmap whose own charge covers it.
     public void Compose(Jbig2Bitmap source, int x, int y, Jbig2Operator op)
     {
         if (!TryClip(source, x, y, out int left, out int top, out int width, out int height))
@@ -99,12 +117,6 @@ internal sealed class Jbig2Bitmap
                 throw new ArgumentOutOfRangeException(nameof(op));
         }
     }
-
-    // How many bytes of this bitmap Compose would touch.
-    public long CoveredBytes(Jbig2Bitmap source, int x, int y) =>
-        TryClip(source, x, y, out int left, out _, out int width, out int height)
-            ? (long)height * (((left + width - 1) >> 3) - (left >> 3) + 1)
-            : 0;
 
     // A copy of the columns from x on, which lie within this bitmap. The caller has charged its size.
     public Jbig2Bitmap Columns(int x, int width)

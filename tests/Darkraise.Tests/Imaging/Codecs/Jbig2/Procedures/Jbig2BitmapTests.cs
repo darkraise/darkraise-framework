@@ -1,3 +1,4 @@
+using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs.Jbig2;
 
 namespace Darkraise.Tests.Imaging.Codecs.Jbig2.Procedures;
@@ -68,6 +69,15 @@ public sealed class Jbig2BitmapTests
         }
     }
 
+    // Pixels are counted 64 at a time up to past the width less one, which must stay an int.
+    [Fact]
+    public void A_width_whose_last_64_pixels_pass_an_int_is_refused()
+    {
+        Assert.Equal(2_147_483_584, new Jbig2Bitmap(2_147_483_584, 0).Width);
+        Assert.Throws<ImageLimitExceededException>(() => new Jbig2Bitmap(2_147_483_585, 0));
+        Assert.Throws<ImageLimitExceededException>(() => new Jbig2Bitmap(int.MaxValue, 1));
+    }
+
     [Theory]
     [InlineData(int.MinValue, 0)]
     [InlineData(int.MaxValue, 0)]
@@ -81,18 +91,18 @@ public sealed class Jbig2BitmapTests
         target.Compose(source, x, y, Jbig2Operator.Xnor);
 
         Assert.Equal(0, target.Data[0]);
-        Assert.Equal(0, target.CoveredBytes(source, x, y));
+        Assert.Equal(0, ComposeCost(target, source, x, y));
     }
 
     [Theory]
-    [InlineData(0, 0, 3)]
-    [InlineData(7, 0, 6)]
-    [InlineData(-7, 1, 2)]
-    [InlineData(-8, 1, 0)]
-    [InlineData(23, 2, 1)]
-    [InlineData(24, 0, 0)]
-    public void Covered_bytes_are_those_of_the_overlap(int x, int y, long expected) =>
-        Assert.Equal(expected, new Jbig2Bitmap(24, 3).CoveredBytes(new Jbig2Bitmap(8, 3), x, y));
+    [InlineData(0, 0, 3, 3)]
+    [InlineData(7, 0, 3, 6)]
+    [InlineData(-7, 1, 2, 2)]
+    [InlineData(-8, 1, 0, 0)]
+    [InlineData(23, 2, 1, 1)]
+    [InlineData(24, 0, 0, 0)]
+    public void A_composition_costs_the_rows_and_the_bytes_of_the_overlap(int x, int y, int rows, int bytes) =>
+        Assert.Equal((16 * rows) + bytes, ComposeCost(new Jbig2Bitmap(24, 3), new Jbig2Bitmap(8, 3), x, y));
 
     [Fact]
     public void Columns_are_copied_from_any_place()
@@ -135,6 +145,13 @@ public sealed class Jbig2BitmapTests
         }
 
         return result;
+    }
+
+    private static long ComposeCost(Jbig2Bitmap target, Jbig2Bitmap source, int x, int y)
+    {
+        Jbig2Work work = Jbig2CodedBits.Work();
+        target.Compose(source, x, y, Jbig2Operator.Or, work);
+        return work.Spent;
     }
 
     private static Jbig2Bitmap Noise(int width, int height, int seed)

@@ -3,8 +3,8 @@
 The tiled, layered image engine darkfoto is built on, moved into the framework
 (spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
 has no native import and runs on every OS. Every flat image format is an `IImageCodec` in a `CodecRegistry` (below):
-PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC and TIFF are portable codecs, and text comes
-from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. Raw decoding reaches the engine through `IRawDecoder`, supplied by the host.
+PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC, TIFF and JBIG2 are portable codecs, and text
+comes from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. Raw decoding reaches the engine through `IRawDecoder`, supplied by the host.
 
 ## Namespaces
 
@@ -58,8 +58,8 @@ darkfoto's design documents remain its design record: `docs/design/` in the dark
 `Darkraise.IO`, `Darkraise.Imaging.Pixels` and `Darkraise.Imaging.Codecs*` form a portable module that depends on
 nothing else in the engine. A `CodecRegistry` finds the codec for some bytes by their content (an extension is only
 a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps any unexpected failure inside a codec
-as `CodecFaultException`. `CreateDefault()` holds fifteen codecs, in this order: PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM,
-QOI, DDS, AVIF, HEIC and TIFF (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
+as `CodecFaultException`. `CreateDefault()` holds sixteen codecs, in this order: PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM,
+QOI, DDS, AVIF, HEIC, TIFF and JBIG2 (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
 Codecs of equal priority resolve in the order they were added, so a host codec for a built-in format (a host WebP
 codec, say) is added above `CodecPriority.Default`, or the built-in codec keeps the format.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
@@ -814,6 +814,9 @@ resampling, colour and metadata modules and uses no document model; nothing else
   read. The caller's `IByteSource`, arrays idle in the shared `ArrayPool`s after their return and the native zlib
   state of the PNG encoder and of TIFF's Deflate are outside the budget and outside its measure. The decoder shares, the encoder table and the
   sinks' bounds are measured on linux-x64 in Release; other platforms are not measured yet.
+- **JBIG2** counts its work and not its bytes, so its share is passed on as eight units a byte, the least it charges what
+  it holds: an A4 page of 1,200 dpi takes 296 million units and 35 MB, and fits the default budget. A refusal names both
+  numbers. A host's own JBIG2 codec is given its share in bytes, as any other codec.
 - **JPEG floor:** the JPEG decoder checks its full stored decoded size against its share even when it decodes scaled,
   so a JPEG served at 1/8 still needs that size to fit.
 - **Guesses:** an encoder the table does not know (a host codec) is reserved 16 bytes per pixel working and 16
@@ -1026,6 +1029,52 @@ using PixelBuffer lastPage = sink.TakeBuffer();
 using var output = new MemoryStream();
 var deflate = new TiffEncoderOptions { Compression = TiffCompression.Zip };
 registry.Encode("tiff", [new EncodeFrame(lastPage)], output, deflate);
+```
+
+## JBIG2
+
+`Jbig2Codec` (in the default registry) decodes the bilevel images of ITU-T T.88 from `.jb2` files, sequential and random
+access. It reads generic regions with every template, typical prediction and MMR; refinements; symbol dictionaries and
+text regions; pattern dictionaries and halftones; in arithmetic and in Huffman coding, with the standard and with custom
+tables; and striped pages, pages of unknown height and every combination operator. Its pixels equal the files' source
+bitmaps and PDFium's on the conformance corpora (`conformance/jbig2`, and `conformance/jbig2-full` in the nightly
+corpus), but for refined symbol instances in Huffman-coded text regions: PDFium misplaces some of them, and T.88,
+poppler and the source bitmaps are followed. It does not encode.
+
+- **Pages:** each page is a frame with its own size. `Identify` counts them and describes page 0; `Decode` delivers
+  `DecodeRequest.Frame` and `DecodeFrames` every page in order.
+- **Pixels:** `Gray8`, 0 for black and 255 for white, with `BitsPerSample` 1. The resolution a page states is not
+  reported.
+- **Damage:** a page is decoded whole before its header reaches the sink, so a damaged one fails with
+  `MalformedFileException` and delivers nothing. A file whose segments do not fit it opens at no page. What encoders are
+  known to write wrongly is read: a missing end of page or end of file, a page count of 0, wrong retention flags, and a
+  few bytes after the last segment.
+- **A region's operator** is the one its own header names, also where the page says that every region uses the page's
+  (T.88 8.2).
+- **Refused** with `UnsupportedFormatException`: the colour extension and the twelve-pixel template of T.88's amendments,
+  reserved segment types, and an unknown extension marked necessary.
+- **Untrusted input:** the whole file is read into memory on every call, `Identify` included, and one longer than
+  `MaxInputBytes` is refused: lower that limit for a source you do not trust, and read several pages with one
+  `DecodeFrames`. The page, every region, symbol, pattern and gray plane is checked against the image limits before it is
+  allocated.
+- **`MaxDecompressedBytes`** counts work here: opening the file and decoding a page may cost as many units as it has
+  bytes. A pixel decoded costs one, up to four where its coding is slow, a row of a symbol, pattern or region drawn
+  sixteen and the bytes it covers, and what is kept in memory at least eight a byte, so a page holds no more than an
+  eighth of the limit, and data that declares work without end stops there. The pages of one `DecodeFrames` may cost
+  eight times the limit together, which at the default is some 230 A4 pages of 600 dpi, each coded as one region. A file
+  of a few kilobytes can cost all of it, which takes one core more than a minute: lower the limit, or cancel, for a
+  source you do not trust. Dictionaries that several pages share are decoded once: they count to each page that uses
+  them and once to the call.
+- **Cancellation:** the token is checked per segment, row, height class, symbol, instance and band delivered.
+- **PDF:** the streams of the `JBIG2Decode` filter have no file header, so the registry does not know them; the engine
+  reads them through an internal entry until its PDF module needs a public one. Every segment of an image's stream
+  counts to its one page, whatever page it names, as in PDFium, jbig2dec and poppler.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using IByteSource source = ByteSource.FromMemory(jbig2);
+int pages = registry.Identify(source).FrameCount ?? 1;
+using PixelBuffer lastPage = registry.DecodeToBuffer(source, pages - 1);
 ```
 
 ## Performance floor

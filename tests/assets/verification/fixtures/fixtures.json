@@ -18,6 +18,7 @@
     "gif/quadrants.gif": "script",
     "glb/quad.glb": "script",
     "gltf/triangle.gltf": "script",
+    "jbig2/checks.jb2": "script",
     "jpg/picture.jpg": "script-encoded",
     "mp3/tone.mp3": "script-encoded",
     "ogg/tone.ogg": "script-encoded",

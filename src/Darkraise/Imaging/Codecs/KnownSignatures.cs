@@ -10,6 +10,8 @@ internal static class KnownSignatures
 
     private static ReadOnlySpan<byte> JxlBox => [0x00, 0x00, 0x00, 0x0C, 0x4A, 0x58, 0x4C, 0x20, 0x0D, 0x0A, 0x87, 0x0A];
 
+    private static ReadOnlySpan<byte> Jbig2 => [0x97, 0x4A, 0x42, 0x32, 0x0D, 0x0A, 0x1A, 0x0A];
+
     internal static string? Match(ReadOnlySpan<byte> header)
     {
         if (header.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]))
@@ -34,6 +36,8 @@ internal static class KnownSignatures
         }
         if (header.StartsWith((ReadOnlySpan<byte>)[0xFF, 0x0A]) || header.StartsWith(JxlBox))
             return "jxl";
+        if (header.StartsWith(Jbig2))
+            return "jbig2";
         if (header.StartsWith("8BPS"u8))
             return "psd";
         return null;

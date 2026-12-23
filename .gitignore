@@ -417,6 +417,9 @@ tests/assets/verification/conformance/hevc-jctvc/cases/
 # --materialize).
 tests/assets/verification/conformance/tiff-full/cases/
 tests/assets/verification/conformance/tiff-full/references/
+# The nightly JBIG2 corpus: scanned pages without a stated licence, fetched by URL and SHA-256 (generate.py jbig2-full
+# --materialize).
+tests/assets/verification/conformance/jbig2-full/cases/
 # The nightly JPEG XL corpus is the libjxl conformance suite, fetched by URL and SHA-256 (generate.py jpeg-xl-full
 # --materialize); its 600 MB of files are never committed.
 tests/assets/verification/conformance/jpeg-xl-full/cases/

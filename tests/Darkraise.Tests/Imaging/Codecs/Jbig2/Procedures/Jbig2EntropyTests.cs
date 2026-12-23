@@ -100,7 +100,25 @@ public sealed class Jbig2EntropyTests
         Assert.Equal(-8, table.ReadValue(ref bits));
         Assert.Equal(5, table.ReadValue(ref bits));
         Assert.False(table.TryRead(ref bits, out _));
-        Assert.Equal((5 * 64) + 4096, work.Spent);
+        Assert.Equal((5 * 512) + 32_768, work.Spent);
+    }
+
+    // B.3 gives the lengths 1, 1 and 2 the codes 0, 1 and 100, of which the last has no room in two bits, and the length 2
+    // alone the code 00. PDFium takes either table: a shorter code is found first, and a missing one fails where it is read.
+    // Lines of one value each, from 0 on, their prefix lengths in two bits.
+    [Theory]
+    [InlineData("01 0 01 0 10 0", "0 1 1 0", "0 1 1 0")]
+    [InlineData("10 0 00 0 00 0", "00 00", "0 0")]
+    public void A_table_whose_codes_overlap_or_are_missing_is_read(string lines, string coded, string values)
+    {
+        byte[] data = [0b0_000_001_0, 0, 0, 0, 0, 0, 0, 0, 3, .. Bytes(lines + "00 00")];
+        var table = Jbig2HuffmanTable.Read(data, Work());
+        var bits = new Jbig2BitReader(Bytes(coded));
+
+        foreach (string value in values.Split(' '))
+        {
+            Assert.Equal(value, $"{table.ReadValue(ref bits)}");
+        }
     }
 
     [Theory]

@@ -2253,6 +2253,51 @@
    "fileSha256": "e0524ec4d38739ee6eafbc8b30cddf7bb015bdd0ee106f428e827f13ca2a6ef5"
   },
   {
+   "id": "operator0-not-overridden",
+   "file": "cases/operator0-not-overridden.jb2",
+   "pages": [
+    {"width": 40, "height": 30, "sha256": "fe17c73d50ffce848e24c2affb968ff389274f46a06b7d6314b10694f90bffa6"}
+   ],
+   "witnesses": ["jbig2dec", "pdfium", "source"],
+   "fileSha256": "34f2eb2eccadf5dfaf31490d558addfb629b59fc9ba800eb38a10d592777ae55"
+  },
+  {
+   "id": "operator1-not-overridden",
+   "file": "cases/operator1-not-overridden.jb2",
+   "pages": [
+    {"width": 40, "height": 30, "sha256": "56eae67e963865e1ce3bcd801ecc5fea08022734c309ac84446590fd5acbf595"}
+   ],
+   "witnesses": ["jbig2dec", "pdfium", "source"],
+   "fileSha256": "f7aca301d309c2eec95f3874b7387b349cf45e8ebe379505bccad0c0ead50769"
+  },
+  {
+   "id": "operator2-not-overridden",
+   "file": "cases/operator2-not-overridden.jb2",
+   "pages": [
+    {"width": 40, "height": 30, "sha256": "60da4f6e43d6b9f0ba7b139ac8ffa76555b98690a2205b0a289b0c0a4a40bd4a"}
+   ],
+   "witnesses": ["jbig2dec", "pdfium", "source"],
+   "fileSha256": "31b76889fb3ae4b1feb0d00564a9437ef7d0b29ff276447f985115d25718d164"
+  },
+  {
+   "id": "operator3-not-overridden",
+   "file": "cases/operator3-not-overridden.jb2",
+   "pages": [
+    {"width": 40, "height": 30, "sha256": "76b593f7c1eec5da7b8fe392fa8e794231cca6dc6ff842af3a256a3132247502"}
+   ],
+   "witnesses": ["jbig2dec", "pdfium", "source"],
+   "fileSha256": "2a2163bfec10df5678711825da811caf9b01a513bd20409c254708c3c60929e7"
+  },
+  {
+   "id": "operator4-not-overridden",
+   "file": "cases/operator4-not-overridden.jb2",
+   "pages": [
+    {"width": 40, "height": 30, "sha256": "69818251dbc7ce1d1af5a6b2949f4f7787afb31c1ceb7badb3b94d0bdf9f3e49"}
+   ],
+   "witnesses": ["jbig2dec", "pdfium", "source"],
+   "fileSha256": "b8da438b9f55da1543179c0f72c8cc2db481f34f5e56c2c2d57980e948563d73"
+  },
+  {
    "id": "embedded-suite-bitmap-1",
    "file": "cases/embedded-suite-bitmap-1.page",
    "globals": null,
@@ -2351,6 +2396,39 @@
    ],
    "witnesses": ["pdfium", "source"],
    "fileSha256": "751d36a3c9e3c4d7d9b7b2531b4423673e372392d168b32faee19497b8dea6c6"
+  },
+  {
+   "id": "embedded-region-of-page-2",
+   "file": "cases/embedded-region-of-page-2.page",
+   "globals": null,
+   "pages": [
+    {"width": 40, "height": 30, "sha256": "32846883b57b878b3b51b0056615177446169c1ce8fe4e6c4505a049514d89a8"}
+   ],
+   "witnesses": ["jbig2dec", "pdfium", "source"],
+   "note": "a segment names another page than its image's; PDFium, jbig2dec and poppler look at no page here",
+   "fileSha256": "6016f70ec7e50944d9923ae4a266db7c0e0cc042ec592ff3e4d7056e8fd8f77d"
+  },
+  {
+   "id": "embedded-region-of-page-0",
+   "file": "cases/embedded-region-of-page-0.page",
+   "globals": null,
+   "pages": [
+    {"width": 40, "height": 30, "sha256": "32846883b57b878b3b51b0056615177446169c1ce8fe4e6c4505a049514d89a8"}
+   ],
+   "witnesses": ["jbig2dec", "pdfium", "source"],
+   "note": "a segment names another page than its image's; PDFium, jbig2dec and poppler look at no page here",
+   "fileSha256": "3b73c6c8e9353b8eb6b5f0b8c4782334432d385d0e84b77474d5ec0a34a97394"
+  },
+  {
+   "id": "embedded-dictionary-of-page-2",
+   "file": "cases/embedded-dictionary-of-page-2.page",
+   "globals": null,
+   "pages": [
+    {"width": 40, "height": 30, "sha256": "f833110b32eb868a7b316372c7b28346a4bfea5b3a35b4b60e26c9f26b2ee1b0"}
+   ],
+   "witnesses": ["pdfium", "source"],
+   "note": "a segment names another page than its image's; PDFium, jbig2dec and poppler look at no page here",
+   "fileSha256": "1f6613070667ce2d2a91631f972eb6a71173a88af9504f4ab2742d3e4f671155"
   },
   {"id": "refuse-cut-file-header", "file": "cases/refuse-cut-file-header.jb2", "refuse": "malformed", "note": "the file ends inside its header", "fileSha256": "6da9998ed4d333bbcfb422bf0638885a74fc781d7a491e3976192c98969545fa"},
   {"id": "refuse-cut-segment-header", "file": "cases/refuse-cut-segment-header.jb2", "refuse": "malformed", "note": "the file ends inside a segment header", "fileSha256": "6e7b652df8371dab6e999d75601a37f7752b6013965d896ea111824c1d53b90d"},
