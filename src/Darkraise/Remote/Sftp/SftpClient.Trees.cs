@@ -103,6 +103,10 @@ public sealed partial class SftpClient
     /// until then are lost with the result.
     /// </para>
     /// <para>
+    /// A server without <see cref="SftpExtensions.PosixRename"/> may have no way to replace a file in one step. When such a
+    /// replacement stops between two steps, a warning in the log names the files that it has left, besides the problem.
+    /// </para>
+    /// <para>
     /// A file that is there already is replaced, also when it is the newer one, unless
     /// <see cref="SftpTransferOptions.Overwrite"/> is false. A link that has the name of a file is followed too, and the file that
     /// it leads to is replaced, also when that lies outside <paramref name="remotePath"/>.
@@ -148,7 +152,10 @@ public sealed partial class SftpClient
     /// <exception cref="SftpException">
     /// The server refused to make <paramref name="remotePath"/>, or something that is no directory is there.
     /// </exception>
-    /// <exception cref="RemoteException">The session has ended.</exception>
+    /// <exception cref="RemoteException">
+    /// The session has ended. When that cut off the replacement of a file in several steps, the message names the files that are
+    /// left.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The client is disposed.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public Task<SftpTreeResult> UploadTreeAsync(

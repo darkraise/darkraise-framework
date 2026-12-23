@@ -124,6 +124,17 @@ internal static class SftpLog
         }
     }
 
+    // A file of a tree whose replacement in several steps stopped between two of them, which alone throws a RemoteException of no
+    // other type. Its message names the files that are left, and the failure itself can be lost: with the result of the tree,
+    // behind the first failure that ended it, or among more problems than are kept. Any other failure is no line.
+    public static void ReplacementStopped(SftpSessionSettings settings, Exception failure)
+    {
+        if (failure.GetType() == typeof(RemoteException) && IsEnabled(settings, LogLevel.Warning))
+        {
+            RemoteDiagnostics.Log(settings.Logger, LogLevel.Warning, $"SFTP: {failure.Message}");
+        }
+    }
+
     // `message` begins with the header. Its length is the one that stands there, which leaves out its own four bytes.
     public static void Sent(SftpSessionSettings settings, ReadOnlySpan<byte> message) => Trace(settings, "Sent to", message);
 

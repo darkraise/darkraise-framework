@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
 using Darkraise.Logging;
+using Darkraise.Remote.Sftp.Protocol;
 
 namespace Darkraise.Remote.Sftp.Transfers;
 
@@ -43,6 +44,7 @@ internal abstract class SftpTreeWalk : IDisposable
         _stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _slots = new SemaphoreSlim(context.Options.MaxConcurrentFiles);
         Stopping = _stop.Token;
+        Report = new SftpTreeReport(Client.Session.Settings);
     }
 
     protected SftpTransferContext Context { get; }
@@ -53,7 +55,7 @@ internal abstract class SftpTreeWalk : IDisposable
 
     protected RemoteLimits Limits => Client.Session.Settings.Limits;
 
-    protected SftpTreeReport Report { get; } = new();
+    protected SftpTreeReport Report { get; }
 
     // Cancelled when the caller cancels and when the tree has failed.
     protected CancellationToken Stopping { get; }
@@ -406,17 +408,16 @@ internal abstract class SftpTreeWalk : IDisposable
     }
 
     // One failure can be thrown, and those behind it are mostly what it has led to. But a replacement in several steps that was
-    // cut off, which alone throws a RemoteException of no other type, names the files that it has left, and the caller has to
-    // hear of each.
+    // cut off names the files that it has left, and the caller has to hear of each.
     private void Stop(Exception failure)
     {
         if (Interlocked.CompareExchange(ref _failure, ExceptionDispatchInfo.Capture(failure), null) is null)
         {
             _stop.Cancel();
         }
-        else if (failure.GetType() == typeof(RemoteException))
+        else
         {
-            RemoteDiagnostics.Log(Client.Session.Settings.Logger, LogLevel.Warning, $"SFTP: {failure.Message}");
+            SftpLog.ReplacementStopped(Client.Session.Settings, failure);
         }
     }
 }

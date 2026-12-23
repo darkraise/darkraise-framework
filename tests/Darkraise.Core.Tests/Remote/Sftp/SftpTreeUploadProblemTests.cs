@@ -103,7 +103,7 @@ public sealed class SftpTreeUploadProblemTests : IDisposable
     }
 
     // Such a server gives nobody a name that is taken, so the old file goes aside first and is deleted last. That this is refused
-    // for one of them is no reason to leave out the others.
+    // for one of them is no reason to leave out the others. The log names the files too, for a result can be lost.
     [Fact(Timeout = 30_000)]
     public async Task An_old_file_that_cannot_be_deleted_is_the_problem_of_one_entry()
     {
@@ -117,7 +117,8 @@ public sealed class SftpTreeUploadProblemTests : IDisposable
                     ? request.Refuse(SftpError.PermissionDenied)
                     : null
         );
-        await using SftpPair pair = await SftpPair.OpenAsync(_files, options);
+        var logger = new RecordingLogger();
+        await using SftpPair pair = await SftpPair.OpenAsync(_files, options, SftpFace.Settings(logger));
         SftpTreeResult result = await UploadAsync(pair);
         Assert.Equal(
             ["2 files, 0 unchanged, 2 directories, 2 bytes, 1 problems", "Failed tree/a (RemoteException)"],
@@ -125,6 +126,7 @@ public sealed class SftpTreeUploadProblemTests : IDisposable
         );
         string aside = Assert.Single(Arrived, static name => name.StartsWith("a.", StringComparison.Ordinal));
         Assert.Contains(aside, Assert.Single(result.Problems).Failure!.Message, StringComparison.Ordinal);
+        Assert.Contains(aside, Assert.Single(logger.Warnings()), StringComparison.Ordinal);
         Assert.Equal("old"u8, _files.Read($"up/{aside}"));
         Assert.Equal(["a", aside, "b", "sub/", "sub/c"], Arrived);
         Assert.Equal("1"u8, _files.Read("up/a"));
