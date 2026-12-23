@@ -25,10 +25,13 @@ SQLSERVER_PROTOCOL = (
 )
 SQLSERVER_PROVIDER = '<MethodWithGCInfo Name="Darkraise_Data_Providers_SqlServer_SqlServerProvider___ctor" Length="48" />'
 SQLSERVER_DIALECT = '<MethodWithGCInfo Name="Darkraise_Data_Providers_SqlServer_SqlServerSqlDialect__Quote" Length="56" />'
+SQLITE = '<MethodWithGCInfo Name="Darkraise_Data_Drivers_Sqlite_SqliteEngine__CreateAsync" Length="96" />'
+SQLITE_TREE = '<MethodWithGCInfo Name="Darkraise_Data_Drivers_Sqlite_BTree_BTreeCursor__NextAsync" Length="40" />'
 POSTGRES_BUILD = (SUITE, CONTRACT, DRIVER, PROTOCOL, PROVIDER, MAPPING)
 MYSQL_BUILD = (SUITE, CONTRACT, MYSQL, MYSQL_PROTOCOL, MYSQL_PROVIDER, MYSQL_DIALECT)
 SQLSERVER_BUILD = (SUITE, CONTRACT, SQLSERVER, SQLSERVER_PROTOCOL, SQLSERVER_PROVIDER, SQLSERVER_DIALECT)
-DEFAULT_BUILD = POSTGRES_BUILD + MYSQL_BUILD[2:] + SQLSERVER_BUILD[2:]
+SQLITE_BUILD = (SUITE, CONTRACT, SQLITE, SQLITE_TREE)
+DEFAULT_BUILD = POSTGRES_BUILD + MYSQL_BUILD[2:] + SQLSERVER_BUILD[2:] + SQLITE_BUILD[2:]
 
 
 def map_text(*nodes):
@@ -52,10 +55,11 @@ class MapCheckTests(unittest.TestCase):
         postgres=POSTGRES_BUILD,
         mysql=MYSQL_BUILD,
         sqlserver=SQLSERVER_BUILD,
-        sizes=(3000, 2000, 1000, 1500),
+        sqlite=SQLITE_BUILD,
+        sizes=(3000, 2000, 1000, 1500, 500),
     ):
         arguments = [sys.executable, SCRIPT]
-        builds = (("default", default), ("postgres", postgres), ("mysql", mysql), ("sqlserver", sqlserver))
+        builds = (("default", default), ("postgres", postgres), ("mysql", mysql), ("sqlserver", sqlserver), ("sqlite", sqlite))
         for (name, nodes), size in zip(builds, sizes):
             arguments += [f"--{name}", self.write(f"{name}.map.xml", map_text(*nodes))]
             arguments += [f"--{name}-binary", self.write(f"{name}.bin", b"\0" * size)]
@@ -68,7 +72,7 @@ class MapCheckTests(unittest.TestCase):
         self.assertIn("driver selection: each build holds only its own driver", output)
         self.assertIn(
             "default: 2 PostgreSQL driver symbols, 2 PostgreSQL provider symbols, 2 MySQL driver symbols,"
-            " 2 MySQL provider symbols, 2 SQL Server driver symbols, 2 SQL Server provider symbols",
+            " 2 MySQL provider symbols, 2 SQL Server driver symbols, 2 SQL Server provider symbols, 2 SQLite driver symbols",
             output,
         )
 
@@ -133,9 +137,10 @@ class MapCheckTests(unittest.TestCase):
 
     def test_fails_when_the_default_binary_is_not_larger_than_each_build(self):
         for sizes, build in (
-            ((2000, 2000, 1000, 1000), "postgres"),
-            ((2000, 1000, 2500, 1000), "mysql"),
-            ((2000, 1000, 1000, 2000), "sqlserver"),
+            ((2000, 2000, 1000, 1000, 500), "postgres"),
+            ((2000, 1000, 2500, 1000, 500), "mysql"),
+            ((2000, 1000, 1000, 2000, 500), "sqlserver"),
+            ((2000, 1000, 1000, 1000, 2000), "sqlite"),
         ):
             with self.subTest(build=build):
                 code, output = self.check(sizes=sizes)
@@ -176,9 +181,37 @@ class MapCheckTests(unittest.TestCase):
                     self.assertEqual(1, code, output)
                     self.assertIn(f"::error::driver selection: the {build} build holds 1 {prefix} symbol", output)
 
-        code, output = self.check(sizes=(1500, 1000, 1000, 1500))
+        code, output = self.check(sizes=(1500, 1000, 1000, 1500, 500))
         self.assertEqual(1, code, output)
         self.assertIn("the default binary (1500 bytes) is not larger than the sqlserver binary", output)
+
+    def test_the_sqlite_engine_is_in_its_own_build_and_the_default_one_only(self):
+        code, output = self.check(default=POSTGRES_BUILD + MYSQL_BUILD + SQLSERVER_BUILD)
+        self.assertEqual(1, code, output)
+        self.assertIn("::error::driver selection: the default map holds no SqliteEngine", output)
+
+        code, output = self.check(sqlite=(SUITE, CONTRACT, SQLITE_TREE))
+        self.assertEqual(1, code, output)
+        self.assertIn("::error::driver selection: the sqlite map holds no SqliteEngine", output)
+
+        for build, own in (("postgres", POSTGRES_BUILD), ("mysql", MYSQL_BUILD), ("sqlserver", SQLSERVER_BUILD)):
+            with self.subTest(build=build):
+                code, output = self.check(**{build: own + (SQLITE_TREE,)})
+                self.assertEqual(1, code, output)
+                self.assertIn(f"::error::driver selection: the {build} build holds 1 Darkraise_Data_Drivers_Sqlite symbol", output)
+
+        for node, prefix in (
+            (PROTOCOL, "Darkraise_Data_Drivers_Postgres"),
+            (MAPPING, "Darkraise_Data_Providers_Postgres"),
+            (MYSQL_PROTOCOL, "Darkraise_Data_Drivers_MySql"),
+            (MYSQL_DIALECT, "Darkraise_Data_Providers_MySql"),
+            (SQLSERVER_PROTOCOL, "Darkraise_Data_Drivers_SqlServer"),
+            (SQLSERVER_DIALECT, "Darkraise_Data_Providers_SqlServer"),
+        ):
+            with self.subTest(prefix=prefix):
+                code, output = self.check(sqlite=SQLITE_BUILD + (node,))
+                self.assertEqual(1, code, output)
+                self.assertIn(f"::error::driver selection: the sqlite build holds 1 {prefix} symbol", output)
 
     def test_a_missing_file_is_a_usage_error(self):
         result = subprocess.run(

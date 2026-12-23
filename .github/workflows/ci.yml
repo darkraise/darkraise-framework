@@ -169,11 +169,22 @@ jobs:
         id: build
         run: dotnet build "Darkraise Framework.slnx" --no-restore -c Release
 
+      # The SQLite engine's tests against the pinned reference sqlite3, in a step of their own so that their result
+      # stands apart from the Core tests step; the full fault matrix (Category=SqliteFaults) runs on Linux only.
+      - name: SQLite engine tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          DARKRAISE_SQLITE3="$(python tools/data/sqlite_reference.py fetch)"
+          export DARKRAISE_SQLITE3
+          tools/test.sh --project core --no-build -c Release "FullyQualifiedName~Darkraise.Tests.Data.Drivers.Sqlite" --exclude-trait Category=SqliteFaults --trx "$GITHUB_WORKSPACE/test-results/sqlite"
+
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; hosted runners are
       # ~2x slower and fail them without any regression. They still run locally via tools/test.sh.
       - name: Core tests
         shell: bash
-        run: tools/test.sh --project core --timeout 3600 --no-build -c Release --exclude-trait Category=Timing --trx "$GITHUB_WORKSPACE/test-results/core"
+        run: tools/test.sh --project core --timeout 3600 --no-build -c Release --exclude-trait Category=Timing --exclude-trait Category=SqliteFaults --trx "$GITHUB_WORKSPACE/test-results/core"
 
       # SystemFontDependent goldens were pinned from a Windows-shipped font, whose outlines and hinting
       # differ between Windows builds, so hosted runners legitimately render other pixels; they run on the
@@ -198,11 +209,11 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r win-x64 -o "${{ runner.temp }}/data-sample"
 
-      # No database server is announced to this step, so the app runs its 13 server-less rows and reports two skipped results.
+      # No database server is announced to this step, so the app runs its 19 server-less rows and reports two skipped results.
       - name: Data test app (no server)
         if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}
         timeout-minutes: 10
-        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 13'
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 19'
 
       # The image's own PostgreSQL 17, and any MySQL or SQL Server installed as a service, stay as they were: the servers the
       # data steps use are a throwaway cluster built from PostgreSQL's binaries, a MySQL started from a pinned zip and an
@@ -407,6 +418,7 @@ jobs:
           suites=(--suite core="$GITHUB_WORKSPACE/test-results/core")
           suites+=(--suite win32ui="$GITHUB_WORKSPACE/test-results/win32ui")
           suites+=(--suite editor="$GITHUB_WORKSPACE/test-results/editor")
+          if [ -d "$GITHUB_WORKSPACE/test-results/sqlite" ]; then suites+=(--suite sqlite="$GITHUB_WORKSPACE/test-results/sqlite"); fi
           if [ -d "$GITHUB_WORKSPACE/test-results/data-aot-no-server" ]; then suites+=(--suite data-aot-no-server="$GITHUB_WORKSPACE/test-results/data-aot-no-server"); fi
           if [ -d "$GITHUB_WORKSPACE/test-results/data" ]; then suites+=(--suite data="$GITHUB_WORKSPACE/test-results/data"); fi
           if [ -d "$GITHUB_WORKSPACE/test-results/data-aot" ]; then suites+=(--suite data-aot="$GITHUB_WORKSPACE/test-results/data-aot"); fi

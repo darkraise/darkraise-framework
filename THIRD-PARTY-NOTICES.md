@@ -1040,6 +1040,24 @@ PURPOSE. THE SOFTWARE PROVIDED HEREUNDER IS ON AN "AS IS" BASIS, AND Npgsql
 HAS NO OBLIGATIONS TO PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS,
 OR MODIFICATIONS.
 
+## SQLite
+
+Files under `src/Darkraise/Data/Drivers/Sqlite/` that open with an `// Origin:` header naming SQLite are adapted
+from [SQLite](https://sqlite.org/src/tree?ci=version-3.55.0) 3.55.0 (check-in tag `version-3.55.0`). Nothing in
+this repository references or ships SQLite itself; the reference `sqlite3` tool the tests run is downloaded by
+`tools/data/sqlite_reference.py` and is not distributed.
+
+SQLite is in the public domain. Its source carries this notice in place of a licence:
+
+```
+The author disclaims copyright to this source code.  In place of
+a legal notice, here is a blessing:
+
+   May you do good and not evil.
+   May you find forgiveness for yourself and forgive others.
+   May you share freely, never taking more than you give.
+```
+
 ## PostgreSQL
 
 `src/Darkraise/Data/Drivers/Postgres/ErrorCodes.cs` takes the SQLSTATE codes Npgsql 10.0.4 lacks, and some condition
