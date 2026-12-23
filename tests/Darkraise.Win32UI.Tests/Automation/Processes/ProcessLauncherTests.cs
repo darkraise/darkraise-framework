@@ -9,10 +9,15 @@ public class ProcessLauncherTests
     [Theory]
     [InlineData("missing program", 2)] // ERROR_FILE_NOT_FOUND
     [InlineData("folder", 5)] // ERROR_ACCESS_DENIED
-    public void RunCapture_AFailedStart_KeepsWindowsReason(string what, int error)
+    [InlineData("no name", 87)] // ERROR_INVALID_PARAMETER; Windows is not asked
+    public void RunCapture_AFailedStart_KeepsTheReason(string what, int error)
     {
-        var program =
-            what == "folder" ? Environment.SystemDirectory : Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.exe");
+        var program = what switch
+        {
+            "folder" => Environment.SystemDirectory,
+            "no name" => "",
+            _ => Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.exe"),
+        };
 
         var output = ProcessLauncher.RunCapture(program);
 

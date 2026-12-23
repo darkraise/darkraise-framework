@@ -133,6 +133,7 @@ internal static partial class NativeMethods
 
     internal const nint INVALID_HANDLE_VALUE = -1;
     internal const int ERROR_FILE_NOT_FOUND = 2;
+    internal const int ERROR_INVALID_PARAMETER = 87;
     internal const int ERROR_PIPE_BUSY = 231;
     internal const uint PIPE_ACCESS_INBOUND = 0x00000001;
     internal const uint PIPE_ACCESS_OUTBOUND = 0x00000002;

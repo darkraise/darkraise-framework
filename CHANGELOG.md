@@ -22,7 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Clipboard.Text` answers with the same empty string. `Clipboard.SequenceNumber`: Windows' count of clipboard
   changes, which tells whether another program wrote since.
 - `ProcessOutput.StartError`: why `ProcessLauncher.RunCapture` could not start the process, as the `Win32Exception` with
-  Windows' error code, and null for a process that ran, so a failed start no longer looks like the exit code -1.
+  Windows' error code, and null for a process that ran, so a failed start no longer looks like the exit code -1. A start
+  that failed before Windows was asked, as with an empty file name, has the code 87 (invalid parameter).
 - `Button.ShowsChevron`: draws a small ▾ in the icon's colour, right of the icon when it sits above the label or the
   button is icon-only, otherwise after the label, for a button that opens a menu. It has no hit area of its own and
   widens the measured button by its width, so an icon-only button with it is no longer square. Default false.

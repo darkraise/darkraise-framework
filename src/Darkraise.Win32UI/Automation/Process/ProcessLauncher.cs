@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text;
+using Darkraise.Win32UI.Core;
 // Alias required because the 'Darkraise.Win32UI.Automation.System' namespace introduced by
 // RegistryHelper/Sound would otherwise cause 'System.Diagnostics' to resolve as
 // 'Darkraise.Win32UI.Automation.System.Diagnostics' inside the Darkraise.Win32UI.Automation.Process namespace.
@@ -148,7 +149,7 @@ public static class ProcessLauncher
     /// Maximum time to wait in milliseconds. Defaults to 60 000 ms (1 minute).
     /// </param>
     /// <returns>
-    /// The output; when the process could not be started, <see cref="ProcessOutput.StartError"/> holds Windows' reason.
+    /// The output; when the process could not be started, <see cref="ProcessOutput.StartError"/> holds the reason.
     /// </returns>
     public static ProcessOutput RunCapture(
         string fileName,
@@ -170,6 +171,7 @@ public static class ProcessLauncher
 
         var stdOut = new StringBuilder();
         var stdErr = new StringBuilder();
+        var started = false;
 
         try
         {
@@ -186,7 +188,7 @@ public static class ProcessLauncher
                     stdErr.AppendLine(e.Data);
             };
 
-            proc.Start();
+            started = proc.Start();
             proc.BeginOutputReadLine();
             proc.BeginErrorReadLine();
 
@@ -220,7 +222,9 @@ public static class ProcessLauncher
                 ExitCode = -1,
                 StandardOutput = "",
                 StandardError = ex.Message,
-                StartError = ex as Win32Exception,
+                StartError = started
+                    ? null
+                    : ex as Win32Exception ?? new Win32Exception(NativeMethods.ERROR_INVALID_PARAMETER, ex.Message),
             };
         }
     }
@@ -278,7 +282,8 @@ public sealed class ProcessOutput
 
     /// <summary>
     /// Why the process could not be started, Windows' error code in <see cref="Win32Exception.NativeErrorCode"/>; null when
-    /// it was started, whatever its exit code.
+    /// it was started, whatever its exit code. A start that failed before Windows was asked, as with an empty file name,
+    /// has the code of an invalid parameter (87).
     /// </summary>
     public Win32Exception? StartError { get; init; }
 
