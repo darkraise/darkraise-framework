@@ -87,10 +87,10 @@ internal sealed class RegExpTranslator
 
     /// <summary>
     /// The .NET pattern, how many iterations a match can make for each character of its text (see
-    /// <see cref="EmptyIterations"/>), and how many backtracking entries it can push for each character and once (see
-    /// <see cref="Weigh"/>).
+    /// <see cref="EmptyIterations"/>), how many backtracking entries it can push for each character and once (see
+    /// <see cref="Weigh"/>), and what .NET allocates to join its characters (see <see cref="Join"/>).
     /// </summary>
-    public sealed record Result(string Pattern, long EmptyIterations, long PushesPerCharacter, long PushesOnce);
+    public sealed record Result(string Pattern, long EmptyIterations, long PushesPerCharacter, long PushesOnce, long JoinBytes);
 
     public Node Tree { get; private set; } = null!;
 
@@ -137,7 +137,10 @@ internal sealed class RegExpTranslator
             throw TooLarge();
         var weight = new Weight();
         Weigh(Tree, 1, inLoop: false, weight);
-        return new Result(output.ToString(), EmptyIterations(Tree, 1), weight.PerCharacter, weight.Once);
+        var joins = new Joins();
+        Join(Tree, joins);
+        joins.End();
+        return new Result(output.ToString(), EmptyIterations(Tree, 1), weight.PerCharacter, weight.Once, joins.Bytes);
     }
 
     private static InvalidPatternException TooLarge() => new("Regular expression too large");
@@ -1198,6 +1201,156 @@ internal sealed class RegExpTranslator
                 );
                 break;
         }
+    }
+
+    // At least about what .NET allocates as it builds the pattern, beyond the tree itself. It joins neighbouring
+    // characters one part at a time and copies the whole text so far for each, where a part is a run of ASCII letters and
+    // digits or any other character alone. Of alternatives it makes the set of what each place can hold, for the first
+    // places of a match, and copies the set so far for each alternative.
+    private sealed class Joins
+    {
+        // Measured: 6 bytes for each range already in the set.
+        private const int BytesPerRange = 6;
+        private const int MaxPlaces = 50;
+
+        private long _parts;
+        private long _length;
+        private bool _word;
+        private long _places;
+        private HashSet<(int Low, int High)> _ranges = [];
+
+        public long Bytes { get; private set; }
+
+        public void Add(long length, bool word)
+        {
+            if (!word || !_word)
+                _parts++;
+            _length += length;
+            _word = word;
+        }
+
+        // What matches nothing between two characters keeps them apart, and is dropped before they are joined.
+        public void Split() => _word = false;
+
+        public void End()
+        {
+            if (_parts > 1)
+                Bytes += _parts * _length;
+            (_parts, _length, _word) = (0, 0, false);
+        }
+
+        public void AddPlace(int low, int high)
+        {
+            _places++;
+            _ranges.Add((low, high));
+        }
+
+        public void AddPlace(CharacterClass set)
+        {
+            _places++;
+            _ranges.UnionWith(set.Ranges);
+            foreach (CharacterClass excluded in set.Excluded)
+                _ranges.UnionWith(excluded.Ranges);
+        }
+
+        public void AddAlternatives(List<Node> branches, Action<Node> join)
+        {
+            (long outerPlaces, HashSet<(int Low, int High)> outer) = (_places, _ranges);
+            _ranges = [];
+            long places = 0;
+            foreach (Node branch in branches)
+            {
+                _places = 0;
+                join(branch);
+                End();
+                places += Math.Clamp(_places, 1, MaxPlaces);
+            }
+            Bytes += BytesPerRange * places * _ranges.Count;
+            if (outer.Count > _ranges.Count)
+                (outer, _ranges) = (_ranges, outer);
+            _ranges.UnionWith(outer);
+            _places = outerPlaces + 1;
+        }
+    }
+
+    private void Join(Node node, Joins joins)
+    {
+        // .NET writes out a character repeated up to this often.
+        const int MaxWrittenOut = 64;
+        CheckStack();
+        if (Vanishes(node))
+        {
+            joins.Split();
+            return;
+        }
+        if (node is Character character)
+            joins.AddPlace(character.CodePoint, character.CodePoint);
+        else if (node is CharacterClass set)
+            joins.AddPlace(set);
+        switch (node)
+        {
+            case Sequence sequence:
+                foreach (Node item in sequence.Items)
+                    Join(item, joins);
+                return;
+            case Group { Prefix: "?:" } group:
+                Join(group.Body, joins);
+                return;
+            case Character or CharacterClass when Single(node) is { } codePoint:
+                joins.Add(
+                    codePoint > 0xFFFF ? 2 : 1,
+                    node is Character && codePoint < 0x80 && char.IsAsciiLetterOrDigit((char)codePoint)
+                );
+                return;
+            case Quantified { Min: > 0 and <= MaxWrittenOut } quantified
+                when quantified.Min == quantified.Max && Single(quantified.Atom) is { } repeated and <= 0xFFFF:
+                joins.AddPlace(repeated, repeated);
+                joins.Add(quantified.Min, word: false);
+                return;
+        }
+
+        joins.End();
+        switch (node)
+        {
+            case Alternation alternation:
+                joins.AddAlternatives(alternation.Branches, branch => Join(branch, joins));
+                break;
+            case Group group:
+                Join(group.Body, joins);
+                break;
+            case Quantified quantified:
+                Join(quantified.Atom, joins);
+                break;
+        }
+        joins.End();
+    }
+
+    // Whether .NET drops the node: it matches nothing but the empty text, or nothing at all.
+    private static bool Vanishes(Node node)
+    {
+        CheckStack();
+        return node switch
+        {
+            Sequence sequence => sequence.Items.TrueForAll(Vanishes),
+            Alternation alternation => alternation.Branches.TrueForAll(Vanishes),
+            Group { Index: 0 } group => Vanishes(group.Body),
+            Quantified quantified => quantified.Max == 0 || quantified.Min > Realm.MaxStringLength || Vanishes(quantified.Atom),
+            CharacterClass set => !set.Negated && set.Ranges.Count == 0 && set.Categories.Count == 0 && set.Excluded.Count == 0,
+            _ => false,
+        };
+    }
+
+    // The one code point a node matches, or null.
+    private int? Single(Node node)
+    {
+        int? codePoint = node switch
+        {
+            Character character => character.CodePoint,
+            CharacterClass { Negated: false, Categories.Count: 0, Excluded.Count: 0, Ranges: [var (low, high)] }
+                when low == high => low,
+            _ => null,
+        };
+        return codePoint is { } value && _ignoreCase && RegExpCase.Matching(value, _unicode) is not null ? null : codePoint;
     }
 
     private static bool IsLeaf(Node node) => node is not (Sequence or Alternation or Group or Quantified);

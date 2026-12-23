@@ -161,7 +161,11 @@ one past its memory is ended, with a `ScriptError` of kind `Limit` (`RangeError`
   deadline does. Patterns nest at most 256 groups deep and hold at most 65,536 characters (1 Mi once
   translated, checked as the translation is made). The 64 most recent patterns are kept translated. A pattern's
   translation and built `Regex`es (64 bytes a character each) are counted as its task makes them and held by its
-  `RegExpProgram`, which the RegExp and the realm's cache keep. A match reserves what it can hold before it
+  `RegExpProgram`, which the RegExp and the realm's cache keep. What .NET allocates on top as it builds one is
+  counted first (`RegExpTranslator.Join`): it joins characters that are not plain letters or digits one at a time, and
+  makes the set of characters each place of some alternatives can hold one alternative at a time, copying what it has
+  so far, so a pattern of 30,000 different ones would allocate gigabytes. Lists of a few thousand words stay far below
+  the task's cap. A match reserves what it can hold before it
   starts: 16 bytes for each backtracking entry .NET can push (one at each alternation, capture, lookaround and
   iteration of a repeated atom, one for a repeated character or class, and for any other atom one at each group,
   alternative and quantifier of the .NET text it is translated to, as `.` under `u`, `\b` and backreferences are), and 48 for each capture group (which .NET

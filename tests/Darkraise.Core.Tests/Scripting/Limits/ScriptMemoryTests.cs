@@ -225,7 +225,8 @@ public sealed class ScriptMemoryTests
 
         Assert.Same(error, engine.StoppedBy);
         Assert.Same(error, engine.Evaluate("1").Error);
-        Assert.InRange(engine.Realm.Heap.LiveBytes(), 4 * MiB, 6 * MiB);
+        // What the task was making when it stopped is no longer held.
+        Assert.InRange(engine.Realm.Heap.LiveBytes(), 4 * MiB - 1024, 6 * MiB);
     }
 
     // What a pattern was translated and built into is held by its RegExp and by the realm's cache of programs.
@@ -241,6 +242,48 @@ public sealed class ScriptMemoryTests
         long small = Live("var r = /x/u; r.test('x');");
         Assert.InRange(Live("var r = new RegExp('[\\\\p{L}]', 'u'); r.test('x');") - small, 256 * 1024, 64 * MiB);
         Assert.InRange(Live("new RegExp('[\\\\p{L}]', 'u').test('x');") - small, 256 * 1024, 64 * MiB);
+    }
+
+    // .NET joins such characters and alternatives one at a time and copies what it has so far for each: a gigabyte for
+    // the longest pattern, counted before it is allocated.
+    [Theory]
+    [InlineData("'\\\\.'.repeat(30000)", "")]
+    [InlineData("'\\\\.{9}'.repeat(10000)", "")]
+    [InlineData("'(?:-)'.repeat(12000)", "")]
+    [InlineData("'\\u4e00'.repeat(30000)", "i")]
+    [InlineData("Array.from({ length: 15000 }, (_, i) => String.fromCharCode(256 + 2 * i)).join('|')", "")]
+    [InlineData("Array.from({ length: 15000 }, (_, i) => 'x' + String.fromCharCode(256 + 2 * i)).join('|')", "u")]
+    [InlineData("Array.from({ length: 7000 }, (_, i) => `(?:${String.fromCharCode(256 + 2 * i)}|-)`).join('|')", "")]
+    [InlineData("Array.from({ length: 15000 }, (_, i) => '|' + String.fromCharCode(256 + 2 * i)).join('|')", "")]
+    [InlineData("Array.from({ length: 6000 }, (_, i) => String.fromCharCode(256 + 2 * i) + '\\\\d+').join('|')", "")]
+    [InlineData("'-(?=)'.repeat(12000)", "")]
+    public void A_pattern_that_takes_too_much_to_build_ends_its_task(string pattern, string flags)
+    {
+        string source = $"var p = {pattern}; new RegExp(p, '{flags}').test('x');";
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        ScriptError? error = new ScriptEngine(Options(task: 64 * MiB)).Evaluate(source).Error;
+
+        Assert.Equal(ScriptErrorKind.Limit, error?.Kind);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 128 * MiB);
+    }
+
+    [Theory]
+    [InlineData("'word'.repeat(15000)", "")]
+    [InlineData("Array.from({ length: 9000 }, (_, i) => 'w' + i).join('|')", "")]
+    [InlineData("Array.from({ length: 1500 }, (_, i) => String.fromCharCode(19968 + i, 20000 + i)).join('|')", "")]
+    [InlineData("'[ab]'.repeat(15000)", "")]
+    [InlineData("'\\\\.'.repeat(2000)", "")]
+    [InlineData("'.'.repeat(60000)", "iu")]
+    [InlineData("'\\\\W'.repeat(20000)", "iu")]
+    [InlineData("'[^k]'.repeat(15000)", "iu")]
+    public void Long_patterns_of_ordinary_shapes_are_built(string pattern, string flags)
+    {
+        ScriptEngine engine = new(Options(task: 64 * MiB));
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Null(engine.Evaluate($"var p = {pattern}; new RegExp(p, '{flags}').test('x');").Error);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 128 * MiB);
     }
 
     // A match's backtracking memory is kept by the regular expression for the next one, so a global search over a

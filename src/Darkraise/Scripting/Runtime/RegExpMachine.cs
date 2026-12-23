@@ -56,6 +56,7 @@ internal sealed class RegExpMachine
     private const int StepsPerCount = 1024;
 
     private readonly Dictionary<int, CharacterSet> _letters = [];
+    private CharacterSet? _any;
     private readonly List<Instruction> _instructions = [];
     private readonly Instruction[] _code;
     private readonly bool _unicode;
@@ -76,12 +77,12 @@ internal sealed class RegExpMachine
         _registerCount = 2 * (_groups + 1);
         Compile(pattern.Tree, back: false);
         Add(new Instruction(Op.Match));
-        Bytes +=
+        Count(
             (long)InstructionBytes * _instructions.Count
-            + sizeof(int) * (long)_registerCount
-            + EntryBytes * KeptEntries
-            + 4 * Heap.HeaderBytes;
-        Heap.Allocate(Bytes);
+                + sizeof(int) * (long)_registerCount
+                + EntryBytes * KeptEntries
+                + 4 * Heap.HeaderBytes
+        );
         _code = [.. _instructions];
         _instructions.Clear();
         _instructions.TrimExcess();
@@ -90,6 +91,12 @@ internal sealed class RegExpMachine
 
     /// <summary>What the machine holds between matches.</summary>
     public long Bytes { get; private set; }
+
+    private void Count(long bytes)
+    {
+        Bytes += bytes;
+        Heap.Allocate(bytes);
+    }
 
     // The instructions.
 
@@ -152,13 +159,14 @@ internal sealed class RegExpMachine
                 _letters[codePoint] = letter = Counted(node);
             return new Instruction(Op.Set, Back: back, Set: letter);
         }
-        return new Instruction(Op.Set, Back: back, Set: Counted(node));
+        // Every `.` of a pattern is the same, by its `s` flag.
+        return new Instruction(Op.Set, Back: back, Set: node is AnyCharacter ? _any ??= Counted(node) : Counted(node));
     }
 
     private CharacterSet Counted(Node node)
     {
         var set = new CharacterSet(node, _ignoreCase, _unicode);
-        Bytes += set.Bytes;
+        Count(set.Bytes);
         return set;
     }
 
@@ -554,10 +562,13 @@ internal sealed class RegExpMachine
                     _negated = set.Negated;
                     _ranges = [.. set.Ranges];
                     _excluded = [.. set.Excluded.Select(excluded => new CharacterSet(excluded, ignoreCase: false, unicode))];
-                    foreach (UnicodeCategory category in Enum.GetValues<UnicodeCategory>())
+                    foreach (string name in set.Categories)
                     {
-                        if (set.Categories.Exists(name => IsIn(category, name)))
-                            _categories |= 1u << (int)category;
+                        for (UnicodeCategory category = 0; category <= UnicodeCategory.OtherNotAssigned; category++)
+                        {
+                            if (IsIn(category, name))
+                                _categories |= 1u << (int)category;
+                        }
                     }
                     break;
             }
@@ -572,9 +583,13 @@ internal sealed class RegExpMachine
 
         private bool Has(int codePoint)
         {
+            // Loops and no delegates: this runs for each character matched and 128 times for each set of a pattern.
             bool has = Lists(codePoint);
             if (!has && _ignoreCase && RegExpCase.Matching(codePoint, _unicode) is { } letters)
-                has = Array.Exists(letters, Lists);
+            {
+                foreach (int letter in letters)
+                    has |= Lists(letter);
+            }
             return has != _negated;
         }
 
@@ -594,7 +609,12 @@ internal sealed class RegExpMachine
             }
             if (_categories != 0 && (_categories >> (int)CharUnicodeInfo.GetUnicodeCategory(codePoint) & 1) != 0)
                 return true;
-            return Array.Exists(_excluded, excluded => !excluded.Contains(codePoint));
+            foreach (CharacterSet excluded in _excluded)
+            {
+                if (!excluded.Contains(codePoint))
+                    return true;
+            }
+            return false;
         }
     }
 }

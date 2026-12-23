@@ -857,6 +857,7 @@ internal sealed class RegExpProgram : HeapItem
     private readonly long _emptyIterations;
     private readonly long _pushesPerCharacter;
     private readonly long _pushesOnce;
+    private readonly long _joinBytes;
 
     // Null while .NET matches the pattern.
     private RegExpMachine? _machine;
@@ -873,6 +874,7 @@ internal sealed class RegExpProgram : HeapItem
         _emptyIterations = translation?.EmptyIterations ?? 0;
         _pushesPerCharacter = translation?.PushesPerCharacter ?? 0;
         _pushesOnce = translation?.PushesOnce ?? 0;
+        _joinBytes = translation?.JoinBytes ?? 0;
         if (translation is null)
             _machine = new RegExpMachine(pattern);
     }
@@ -1055,7 +1057,7 @@ internal sealed class RegExpProgram : HeapItem
     private Regex Build(TimeSpan timeout, bool sticky)
     {
         string pattern = sticky ? @"\G(?:" + _pattern + ")" : _pattern;
-        Heap.Allocate(BuildBytes(sticky));
+        Heap.Allocate(BuildBytes(sticky) + _joinBytes);
         try
         {
             return new Regex(pattern, RegexOptions.CultureInvariant, timeout);
