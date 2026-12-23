@@ -175,6 +175,29 @@ public sealed class WebFocusTests
         }
     }
 
+    [Theory]
+    [InlineData("center", 0.5f)]
+    [InlineData("right", 1)]
+    [InlineData("left", 0)]
+    public void A_fields_text_and_caret_follow_its_text_align(string align, float share)
+    {
+        (WebPage page, _) = Open(
+            Base
+                + $"<style>input, textarea {{ display: block; padding: 0; border: 0; font: inherit; width: 200px; text-align: {align} }}</style>"
+                + "<input id=t value=abcd><textarea id=a rows=3>ab\nabcd</textarea><input id=p placeholder=abcd>"
+        );
+        using (page)
+        {
+            TextRunItem[] runs = [.. page.Frame!.Items.OfType<TextRunItem>()];
+            Assert.Equal(["abcd", "ab", "abcd", "abcd"], runs.Select(run => run.Text));
+            Assert.All(runs, run => Assert.Equal((200 - run.Advances.Sum()) * share, run.X, 0.01f));
+
+            (float X, float Y) box = (Box(page, "#t").X, Box(page, "#t").Y);
+            Click(page, (runs[0].X + runs[0].Advances[0] * 1.1f, box.Y + 5));
+            Assert.Equal(1, page.FieldOf("#t")!.SelectionStart);
+        }
+    }
+
     // A browser's tabs, or a tab control around the page, change with it.
     [Fact]
     public void Ctrl_Tab_is_left_to_the_host()

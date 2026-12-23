@@ -91,7 +91,8 @@ public sealed partial class WebView
             drawn ? Math.Max(1, font.Size * zoom) : 1,
             font.FontStyle,
             drawn ? color : color with { A = 0 },
-            line >= 1 ? Math.Min(line, MaxEditorLine) : 1
+            line >= 1 ? Math.Min(line, MaxEditorLine) : 1,
+            placement.Align
         );
     }
 

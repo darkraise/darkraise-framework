@@ -1432,6 +1432,7 @@ internal sealed class DisplayListBuilder
     {
         FontInfo font = _context.FontOf(box.Style);
         BoxEdges padding = box.Padding;
+        float align = box.Style.FieldAlign();
         DisplayRect clip =
             box.Replaced == ReplacedKind.TextArea
                 ? content.Inflate(padding.Top, padding.Right, padding.Bottom, padding.Left)
@@ -1448,14 +1449,27 @@ internal sealed class DisplayListBuilder
                 if (top >= clip.Bottom)
                     break;
                 if (length > 0)
-                    AddFieldRun(FieldRun(element, font, text.Substring(start, length), content.X, top + font.Ascent, color));
+                    AddFieldRun(
+                        FieldRun(
+                            element,
+                            font,
+                            text.Substring(start, length),
+                            content.X,
+                            top + font.Ascent,
+                            color,
+                            content.Width,
+                            align
+                        )
+                    );
             }
         }
         else
         {
             float baseline = content.Y + MathF.Floor((content.Height - font.Ascent - font.Descent) / 2) + font.Ascent;
-            float x = content.X + (ReplacedLayout.DrawsArrow(box) ? SelectTextInset : 0);
-            AddFieldRun(FieldRun(element, font, text.ReplaceLineEndings(" "), x, baseline, color));
+            bool arrow = ReplacedLayout.DrawsArrow(box);
+            float x = content.X + (arrow ? SelectTextInset : 0);
+            float room = content.Width - (arrow ? ReplacedLayout.SelectArrow : 0);
+            AddFieldRun(FieldRun(element, font, text.ReplaceLineEndings(" "), x, baseline, color, room, align));
         }
         _items.Add(PopItem.Instance);
     }
@@ -1499,13 +1513,25 @@ internal sealed class DisplayListBuilder
 
     private void AddFieldRun(TextRunItem run) => Add(run, (long)run.Text.Length * BytesPerCharacter);
 
-    private TextRunItem FieldRun(HtmlElement element, FontInfo font, string text, float x, float baseline, DisplayColor color)
+    // Room: the width the text is aligned in; the text that is wider starts at its left.
+    private TextRunItem FieldRun(
+        HtmlElement element,
+        FontInfo font,
+        string text,
+        float x,
+        float baseline,
+        DisplayColor color,
+        float room = 0,
+        float align = 0
+    )
     {
         float[] carets = new float[text.Length + 1];
         _context.Measurer.MeasureRun(font.Handle, text, carets, out _);
         float[] advances = new float[text.Length];
         for (int i = 0; i < text.Length; i++)
             advances[i] = carets[i + 1] - carets[i];
+        if (align > 0)
+            x += Math.Max(0, room - carets[text.AsSpan().TrimEnd(' ').Length]) * align;
         return new TextRunItem(element, text, font.Handle, x, baseline, advances, color);
     }
 

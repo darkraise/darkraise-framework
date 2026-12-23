@@ -1979,7 +1979,8 @@ public sealed partial class WebPage
             field.Kind == FormFieldKind.TextArea,
             field.IsPassword,
             _layout?.Context?.FontOf(style).LineHeight ?? 0,
-            _layout?.ScrollerOf(field.Element)?.ScrollY ?? 0
+            _layout?.ScrollerOf(field.Element)?.ScrollY ?? 0,
+            style.FieldAlign()
         );
         if (_editorOpen == field && !_editorStale && placement == _editorPlacement)
             return;

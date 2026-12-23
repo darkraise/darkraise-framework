@@ -880,6 +880,7 @@ public interface IFieldEditorHost
 /// <param name="IsPassword">Whether the field hides what is typed.</param>
 /// <param name="LineHeight">The height of a line of the field's text.</param>
 /// <param name="ScrollY">How far a text area's text is scrolled.</param>
+/// <param name="Align">How much of a line's free width lies before its text: 0 for text at the left, 0.5 centred, 1 at the right.</param>
 public sealed record FieldEditorPlacement(
     DisplayRect Bounds,
     FontQuery Font,
@@ -888,5 +889,6 @@ public sealed record FieldEditorPlacement(
     bool IsMultiLine,
     bool IsPassword = false,
     float LineHeight = 0,
-    float ScrollY = 0
+    float ScrollY = 0,
+    float Align = 0
 );

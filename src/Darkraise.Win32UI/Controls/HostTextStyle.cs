@@ -11,4 +11,9 @@ namespace Darkraise.Win32UI.Controls;
 /// <param name="FontStyle">Weight and slant, as the drawing contexts read them.</param>
 /// <param name="Color">The colour of the text and the caret.</param>
 /// <param name="LineHeight">The height of a line.</param>
-internal sealed record HostTextStyle(string Family, float Size, int FontStyle, Color Color, float LineHeight);
+/// <param name="Align">How much of a line's free width lies before its text.</param>
+internal sealed record HostTextStyle(string Family, float Size, int FontStyle, Color Color, float LineHeight, float Align = 0)
+{
+    /// <summary>How far a line's text is from the left edge of its room; text that is wider starts there.</summary>
+    internal float Offset(float room, float text) => Math.Max(0, room - text) * Align;
+}

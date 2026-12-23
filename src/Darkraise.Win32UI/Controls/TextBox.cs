@@ -1271,8 +1271,17 @@ public partial class TextBox : Control, IFrameTickable
                 _scrollX = Math.Max(0f, caretOffset - ScrollLeadMargin);
             _scrollX = Math.Clamp(_scrollX, 0f, Math.Max(0f, fullW + caretW - textW));
         }
+        // Text that a host aligns starts further in, which is a scroll to the left.
+        if (HostText is { Align: > 0 } host && _scrollX == 0)
+            _scrollX = -host.Offset(
+                textW,
+                string.IsNullOrEmpty(displayText)
+                    ? 0
+                    : ctx.MeasureText(displayText, TextFontFamily, fontSize, fontStyle, textW).Width
+            );
 
         float drawX = textX - _scrollX;
+        float caretX = Math.Min(drawX + caretOffset, Math.Max(textX, textX + textW - caretW));
         // This guard is NOT redundant with the MeasureText boundary clamp: SetClip is fed by this
         // method's own textW, never by the measurer, so that clamp (a by-value maxWidth argument
         // inside MeasureText) cannot reach it under any circumstance. Without this Math.Max, a
@@ -1310,7 +1319,7 @@ public partial class TextBox : Control, IFrameTickable
                 TextColor,
                 drawX,
                 contentArea.Y,
-                textW + _scrollX,
+                textW + Math.Max(0, _scrollX),
                 contentArea.Height,
                 hAlign: 0,
                 vAlign: 1
@@ -1318,14 +1327,14 @@ public partial class TextBox : Control, IFrameTickable
         }
 
         if (_editHasFocus)
-            UpdateImeCaret(new RectangleF(drawX + caretOffset, textY, caretW, lineH));
+            UpdateImeCaret(new RectangleF(caretX, textY, caretW, lineH));
 
         // Blinking caret. Visibility is driven by the Window-managed shared
         // blink timer (RegisterCaretBlinker on focus gain) — paint just reads
         // the current state. The earlier code self-invalidated each paint,
         // which produced a render-driven CPU loop.
         if (_editHasFocus && !hasSelection && (OwnerWindow?.CaretBlinkVisible ?? true))
-            ctx.FillRectangle(drawX + caretOffset, textY, caretW, lineH, TextColor);
+            ctx.FillRectangle(caretX, textY, caretW, lineH, TextColor);
 
         ctx.ResetClip();
 

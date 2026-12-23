@@ -159,7 +159,7 @@ The control of a hovered or pressed label is hovered or `:active` with it.
   and the focus until it closes and gives the focus back. Escape fires `cancel` and closes the dialog on top; a page can
   refuse that once until the user acts on it again.
 - **Field editor.** With `WebPageOptions.FieldEditor`, the page asks the host to lay an editor over the focused text
-  field once it is painted and on top (`OpenEditor` with its content box, font and colours), and to remove it when the
+  field once it is painted and on top (`OpenEditor` with its content box, font, colours and `text-align`), and to remove it when the
   field loses focus, scrolls away or is covered; it opens again on the next click or focus. `OpenEditor` comes again for
   the same field when a layout moved it or a script changed its value, selection or scroll offset (`ScrollY`); the editor
   tells the page how far it scrolled a text area's text itself (`SetFieldScroll`). It gives each key to

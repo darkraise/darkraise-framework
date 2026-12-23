@@ -90,6 +90,15 @@ internal static class BoxStyles
         style.Get(property) is CssKeyword keyword ? keyword.Name : "";
 
     // A length or percentage, a percentage of the basis (0 without one); a keyword is 0.
+    // How much of a line's free width lies before a form field's text.
+    internal static float FieldAlign(this ComputedStyle style) =>
+        style.Keyword(TextAlign) switch
+        {
+            "center" or "-webkit-center" => 0.5f,
+            "right" or "end" or "-webkit-right" => 1,
+            _ => 0,
+        };
+
     internal static float Length(this ComputedStyle style, CssProperty property, float? basis) =>
         style.Get(property) is CssNumeric numeric && (basis is not null || !numeric.HasPercent)
             ? Snap(numeric.Resolve(style.Lengths, basis ?? 0))

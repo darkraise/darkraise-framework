@@ -408,7 +408,8 @@ public class Textarea : TextBox, IScrollable
         if (edit == IntPtr.Zero)
         {
             // Pre-handle fallback: wrap the raw value so something sensible shows before the EDIT exists.
-            ctx.DrawText(Text, TextFontFamily, fontSize, fontStyle, TextColor, tx, ty, tw, th, 0, 0, wordWrap: true);
+            int align = HostText is { } look ? (int)(look.Align * 2) : 0;
+            ctx.DrawText(Text, TextFontFamily, fontSize, fontStyle, TextColor, tx, ty, tw, th, align, 0, wordWrap: true);
             return;
         }
 
@@ -448,19 +449,20 @@ public class Textarea : TextBox, IScrollable
                 break;
             int lineLen = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINELENGTH, (IntPtr)lineStart, IntPtr.Zero);
             string line = GetEditLine(row, lineLen);
+            float lx = tx + AlignOffset(ctx, line, tw);
 
             // Selection fill is a translucent rectangle drawn BEHIND the text in one pass — never
             // redraw a recolored substring on top (that double-draws the glyphs and ghosts).
             if (hasSel)
-                PaintLineSelection(ctx, line, lineStart, lineLen, lo, hi, tx, ly, lineH, fontSize, TextFontFamily, fontStyle);
+                PaintLineSelection(ctx, line, lineStart, lineLen, lo, hi, lx, ly, lineH, fontSize, TextFontFamily, fontStyle);
 
             // A host's line height leaves its space half above and half below the text, as CSS does.
             int vAlign = HostText is null ? 0 : 1;
-            ctx.DrawText(line, TextFontFamily, fontSize, fontStyle, TextColor, tx, ly, tw, lineH, 0, vAlign);
+            ctx.DrawText(line, TextFontFamily, fontSize, fontStyle, TextColor, lx, ly, tw, lineH, 0, vAlign);
         }
 
         // Caret. Its position is kept even while the blink hides it or a selection replaces it: the IME anchors there.
-        if (IsFocused && CaretRect(ctx, edit, caretChar, first, tx, ty, th, lineH, fontSize) is { } caret)
+        if (IsFocused && CaretRect(ctx, edit, caretChar, first, tx, ty, tw, th, lineH, fontSize) is { } caret)
         {
             UpdateImeCaret(caret);
             if (!hasSel && (OwnerWindow?.CaretBlinkVisible ?? true))
@@ -503,6 +505,12 @@ public class Textarea : TextBox, IScrollable
 
         ctx.FillRectangle(tx + xs, ly, xe - xs + extra, lineH, Tokens.TextSelectionFill);
     }
+
+    // How far a host's text-align moves a line; the spaces that end it hang.
+    private float AlignOffset(IDrawingContext ctx, string line, float room) =>
+        HostText is { Align: > 0 } host
+            ? host.Offset(room, ctx.MeasureText(line.TrimEnd(' '), host.Family, host.Size, host.FontStyle).Width)
+            : 0;
 
     private static int FirstVisibleLine(IntPtr edit) =>
         (int)NativeMethods.SendMessage(edit, NativeConstants.EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
@@ -552,6 +560,7 @@ public class Textarea : TextBox, IScrollable
         int first,
         float tx,
         float ty,
+        float tw,
         float th,
         float lineH,
         float fontSize
@@ -568,7 +577,10 @@ public class Textarea : TextBox, IScrollable
         int lineLen = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINELENGTH, (IntPtr)lineStart, IntPtr.Zero);
         string line = GetEditLine(caretLine, lineLen);
         int col = Math.Clamp(caretChar - lineStart, 0, line.Length);
-        float cx = tx + (col > 0 ? ctx.MeasureText(line[..col], TextFontFamily, fontSize, TextFontStyle).Width : 0);
+        float offset = AlignOffset(ctx, line, tw);
+        float cx = tx + offset + (col > 0 ? ctx.MeasureText(line[..col], TextFontFamily, fontSize, TextFontStyle).Width : 0);
+        if (offset > 0)
+            cx = Math.Min(cx, tx + tw - 1.5f);
         // As tall as the font in a host's taller line, as a browser's caret is.
         float height = HostText is null ? lineH : Math.Min(lineH, TextHeight);
         return new RectangleF(cx, cy + (lineH - height) / 2, 1.5f, height);
@@ -648,7 +660,7 @@ public class Textarea : TextBox, IScrollable
         if (edit == IntPtr.Zero)
             return 0;
         var area = PaintedArea();
-        var (tx, ty, _, _) = TextRegion(area);
+        var (tx, ty, tw, _) = TextRegion(area);
         float lineH = LineHeight;
         int first = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
         int lineCount = LineCount;
@@ -662,6 +674,16 @@ public class Textarea : TextBox, IScrollable
         string line = GetEditLine(row, lineLen);
 
         float clickX = x - tx;
+        if (HostText is { Align: > 0 } host)
+        {
+            int weight = host.FontStyle >> 16;
+            bool italic = (host.FontStyle & 2) != 0;
+            string solid = line.TrimEnd(' ');
+            clickX -= host.Offset(
+                tw,
+                ThemeRenderer.MeasureText(solid, host.Family, host.Size, fontWeight: weight, italic: italic).Width
+            );
+        }
         int col =
             clickX <= 0
                 ? 0

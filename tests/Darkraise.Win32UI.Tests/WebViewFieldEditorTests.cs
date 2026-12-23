@@ -291,6 +291,25 @@ public sealed class WebViewFieldEditorTests : IDisposable
         }
     }
 
+    [Fact]
+    public void A_field_with_a_host_s_look_places_its_text_as_the_host_does()
+    {
+        var look = new HostTextStyle("Georgia", 20, 700 << 16, new Color(255, 0, 0), 30, Align: 1);
+        Assert.Equal((150f, 0f), (look.Offset(200, 50), look.Offset(40, 50)));
+        var field = new TextBox
+        {
+            Flat = true,
+            Text = "ab",
+            HostText = look,
+        };
+        var context = new RecordingDrawingContext();
+
+        field.OnPaintContent(context, new Rectangle(5, 7, 200, 60));
+
+        float width = context.MeasureText("ab", "Georgia", 20, 700 << 16, 200).Width;
+        Assert.Equal(5 + 200 - width, Assert.Single(context.Texts).X, 0.01f);
+    }
+
     // Down then goes to the option after it, as in a browser, and not to the first.
     [Fact]
     public void A_select_s_list_opens_on_its_chosen_option()
