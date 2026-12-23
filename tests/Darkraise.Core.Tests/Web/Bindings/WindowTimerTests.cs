@@ -65,6 +65,21 @@ public sealed class WindowTimerTests
         Assert.Equal("3", page.Eval("ticks"));
     }
 
+    // As in Chrome: the ticks of the host's clock are coarse, and being late does not add up from one run to the next.
+    [Fact]
+    public void An_interval_keeps_its_rate_on_a_coarse_clock_and_makes_up_for_no_turn_it_missed()
+    {
+        using Scripted.Page page = Scripted.Open("", "var n = 0; setInterval(() => n++, 20);");
+        for (int i = 0; i < 40; i++)
+            page.Advance(15);
+        Assert.Equal("30", page.Eval("n"));
+
+        page.Advance(1000);
+        Assert.Equal("31", page.Eval("n"));
+        page.Advance(20);
+        Assert.Equal("32", page.Eval("n"));
+    }
+
     [Fact]
     public void Animation_frames_run_once_per_update_with_their_time()
     {

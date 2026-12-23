@@ -27,7 +27,7 @@ internal sealed partial class DomBindings
     // The media query lists something listens to.
     private readonly List<MediaList> _watched = [];
     private (double Width, double Height) _viewport;
-    private (double Width, double Height, CssColorScheme Scheme) _mediaSeen;
+    private (double Width, double Height, double Ratio, CssColorScheme Scheme) _mediaSeen;
     private TimeSpan _nextTurn;
 
     // The window's load event waits for the images, style sheets and scripts the scripts asked for.
@@ -83,7 +83,7 @@ internal sealed partial class DomBindings
         _origin = Page.Now;
         CssMedia media = Page.Media;
         _viewport = (media.ViewportWidth, media.ViewportHeight);
-        _mediaSeen = (media.ViewportWidth, media.ViewportHeight, media.ColorScheme);
+        _mediaSeen = (media.ViewportWidth, media.ViewportHeight, media.DevicePixelRatio, media.ColorScheme);
 
         global.Add("window", global.AsValue(), PropertyFlags.Enumerable);
         global.Add("document", DocumentValue, PropertyFlags.Enumerable);
@@ -354,7 +354,7 @@ internal sealed partial class DomBindings
                 _queue.Dequeue();
                 if (!IsLive(timer, key.Sequence))
                     continue;
-                Run(timer, now);
+                Run(timer, key.Due, now);
                 ran = worked = true;
             }
             RunFrame(now, frames: !(ran && isHeld));
@@ -368,14 +368,18 @@ internal sealed partial class DomBindings
     // The page still shows this document and its scripts were not stopped.
     private bool IsRunnable => Engine.StoppedBy is null && Page.IsShown;
 
-    private void Run(Timer timer, TimeSpan now)
+    private void Run(Timer timer, TimeSpan due, TimeSpan now)
     {
         if (timer.Repeat)
         {
             timer.Nesting++;
             if (timer.Nesting > 5 && timer.Delay < TimeSpan.FromMilliseconds(4))
                 timer.Delay = TimeSpan.FromMilliseconds(4);
-            Schedule(timer, now + timer.Delay);
+            // From when it was due, as in Chrome: being late does not add up, and the turns it missed are not made up for.
+            Schedule(
+                timer,
+                timer.Delay > TimeSpan.Zero ? now + timer.Delay - TimeSpan.FromTicks((now - due).Ticks % timer.Delay.Ticks) : now
+            );
         }
         else
             _timers.Remove(timer.Id);
@@ -435,7 +439,12 @@ internal sealed partial class DomBindings
     private List<MediaList> Turned(CssMedia media)
     {
         var turned = new List<MediaList>();
-        (double, double, CssColorScheme) state = (media.ViewportWidth, media.ViewportHeight, media.ColorScheme);
+        (double, double, double, CssColorScheme) state = (
+            media.ViewportWidth,
+            media.ViewportHeight,
+            media.DevicePixelRatio,
+            media.ColorScheme
+        );
         if (state == _mediaSeen)
             return turned;
         _mediaSeen = state;
