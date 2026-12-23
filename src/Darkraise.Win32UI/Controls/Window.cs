@@ -467,6 +467,24 @@ public partial class Window : ContainerControl
     }
 
     /// <summary>
+    /// Hands a key-down this window received to the native EDIT of a TextBox that has the focus: the preview hooks were
+    /// offered it already.
+    /// </summary>
+    internal void SendKeyDownToEdit(TextBox box, int virtualKey, IntPtr flags)
+    {
+        if (InputState.IsSelectAll(virtualKey))
+        {
+            box.SelectAllByKey(virtualKey);
+            DropQueuedChar();
+            return;
+        }
+        WithKeyDivertedToEdit(() =>
+            NativeMethods.SendMessage(box.NativeEditHandle, NativeConstants.WM_KEYDOWN, virtualKey, flags)
+        );
+        box.SyncAndInvalidate();
+    }
+
+    /// <summary>
     /// Offers an Alt chord that arrived as WM_SYSKEYDOWN to the same preview hooks a WM_KEYDOWN chord reaches.
     /// Alt itself and F10 keep their menubar meaning and are never offered. A claimed chord arms the swallow of
     /// this keystroke's WM_SYSCHAR, which DefWindowProc would turn into SC_KEYMENU and a beep.
@@ -1755,14 +1773,7 @@ public partial class Window : ContainerControl
                         && !_inputRouter.TopmostOverlayIsMenu
                     )
                     {
-                        if ((int)wParam == 0x41 && InputState.IsKeyDown(0x11))
-                        {
-                            NativeMethods.SendMessage(tb.NativeEditHandle, NativeConstants.EM_SETSEL, IntPtr.Zero, (IntPtr)(-1));
-                            tb.SyncAndInvalidate();
-                            return IntPtr.Zero;
-                        }
-                        WithKeyDivertedToEdit(() => NativeMethods.SendMessage(tb.NativeEditHandle, msg, wParam, lParam));
-                        tb.SyncAndInvalidate();
+                        SendKeyDownToEdit(tb, (int)wParam, lParam);
                         return IntPtr.Zero;
                     }
                     _inputRouter.HandleKeyDown((int)wParam);

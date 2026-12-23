@@ -181,15 +181,6 @@ public class Textarea : TextBox, IScrollable
         Invalidate();
     }
 
-    /// <summary>Select the entire value.</summary>
-    public void SelectAll()
-    {
-        if (NativeEditHandle == IntPtr.Zero)
-            return;
-        NativeMethods.SendMessage(NativeEditHandle, NativeConstants.EM_SETSEL, IntPtr.Zero, (IntPtr)(-1));
-        Invalidate();
-    }
-
     /// <summary>Clear the value.</summary>
     public void Clear() => Text = "";
 
@@ -199,9 +190,6 @@ public class Textarea : TextBox, IScrollable
 
     // Stands in for the first line a native EDIT shows, which a headless field has none to tell.
     internal int? FirstLineForTest { get; set; }
-
-    // A never-shown EDIT keeps its native caret at 0,0 whatever the selection, so a headless test supplies the point.
-    internal POINT? CaretPointForTest { get; set; }
 
     internal void SetTextForTest(string s) => Text = s;
 
@@ -349,12 +337,10 @@ public class Textarea : TextBox, IScrollable
         RequestHostLayout();
     }
 
-    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    private protected override void OnEditChanged()
     {
-        var result = base.HandleMessage(msg, wParam, lParam);
-        if (msg == NativeConstants.WM_COMMAND && unchecked((short)((long)wParam >> 16)) == NativeConstants.EN_CHANGE)
-            MaybeAutoGrow();
-        return result;
+        base.OnEditChanged();
+        MaybeAutoGrow();
     }
 
     // ── Rendering ──
@@ -423,16 +409,9 @@ public class Textarea : TextBox, IScrollable
         int caretChar = 0;
         if (IsFocused)
         {
-            unsafe
-            {
-                int s = 0,
-                    e = 0;
-                NativeMethods.SendMessage(edit, NativeConstants.EM_GETSEL, (IntPtr)(&s), (IntPtr)(&e));
-                selStart = s;
-                selEnd = e;
-            }
+            (selStart, selEnd) = GetSelectionRange();
             hasSel = selStart != selEnd;
-            caretChar = hasSel ? MovingSelectionEnd(edit, selStart, selEnd) : selEnd;
+            caretChar = hasSel ? MovingSelectionEnd(selStart, selEnd) : selEnd;
         }
         int lo = Math.Min(selStart, selEnd);
         int hi = Math.Max(selStart, selEnd);
@@ -449,7 +428,7 @@ public class Textarea : TextBox, IScrollable
                 break;
             int lineLen = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINELENGTH, (IntPtr)lineStart, IntPtr.Zero);
             string line = GetEditLine(row, lineLen);
-            float lx = tx + AlignOffset(ctx, line, tw);
+            float lx = tx + AlignOffset(ctx, edit, row, lineStart, line, tw);
 
             // Selection fill is a translucent rectangle drawn BEHIND the text in one pass — never
             // redraw a recolored substring on top (that double-draws the glyphs and ghosts).
@@ -506,11 +485,16 @@ public class Textarea : TextBox, IScrollable
         ctx.FillRectangle(tx + xs, ly, xe - xs + extra, lineH, Tokens.TextSelectionFill);
     }
 
-    // How far a host's text-align moves a line; the spaces that end it hang.
-    private float AlignOffset(IDrawingContext ctx, string line, float room) =>
-        HostText is { Align: > 0 } host
-            ? host.Offset(room, ctx.MeasureText(line.TrimEnd(' '), host.Family, host.Size, host.FontStyle).Width)
-            : 0;
+    // How far a host's text-align moves a line, as it is painted and as a press finds it. The spaces at its end hang past the edge
+    // where the EDIT broke the line, and count where the text did.
+    private float AlignOffset(IDrawingContext ctx, IntPtr edit, int row, int lineStart, string line, float room)
+    {
+        if (HostText is not { Align: > 0 } host)
+            return 0;
+        int next = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINEINDEX, (IntPtr)(row + 1), IntPtr.Zero);
+        string counted = next == lineStart + line.Length ? line.TrimEnd(' ') : line;
+        return host.Offset(room, ctx.MeasureText(counted, host.Family, host.Size, host.FontStyle).Width);
+    }
 
     private static int FirstVisibleLine(IntPtr edit) =>
         (int)NativeMethods.SendMessage(edit, NativeConstants.EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
@@ -533,25 +517,6 @@ public class Textarea : TextBox, IScrollable
         int end = (int)Math.Clamp(Math.Ceiling((bottom - origin) / rowHeight), start, count);
         return (start, end);
     }
-
-    // EM_GETSEL reports the selection sorted, so only the native caret shows which end moved, and the EDIT has
-    // one only while it holds keyboard focus. Without it the higher end stands in.
-    private int MovingSelectionEnd(IntPtr edit, int selStart, int selEnd)
-    {
-        POINT pt;
-        if (CaretPointForTest is { } testPoint)
-            pt = testPoint;
-        else if (Window.NativeFocus() != edit || !NativeMethods.GetCaretPos(out pt))
-            return selEnd;
-        var point = (IntPtr)(((pt.Y & 0xFFFF) << 16) | (pt.X & 0xFFFF));
-        int ch = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_CHARFROMPOS, IntPtr.Zero, point) & 0xFFFF;
-        return PickMovingEnd(ch, selStart, selEnd);
-    }
-
-    // EM_CHARFROMPOS carries the character index in the low 16 bits only, so an index is compared by its low 16 bits
-    // and only a match with the lower end alone settles it; a collision with both ends falls back to the higher one.
-    internal static int PickMovingEnd(int charLow16, int selStart, int selEnd) =>
-        charLow16 == (selStart & 0xFFFF) && charLow16 != (selEnd & 0xFFFF) ? selStart : selEnd;
 
     private RectangleF? CaretRect(
         IDrawingContext ctx,
@@ -577,7 +542,7 @@ public class Textarea : TextBox, IScrollable
         int lineLen = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINELENGTH, (IntPtr)lineStart, IntPtr.Zero);
         string line = GetEditLine(caretLine, lineLen);
         int col = Math.Clamp(caretChar - lineStart, 0, line.Length);
-        float offset = AlignOffset(ctx, line, tw);
+        float offset = AlignOffset(ctx, edit, caretLine, lineStart, line, tw);
         float cx = tx + offset + (col > 0 ? ctx.MeasureText(line[..col], TextFontFamily, fontSize, TextFontStyle).Width : 0);
         if (offset > 0)
             cx = Math.Min(cx, tx + tw - 1.5f);
@@ -673,17 +638,8 @@ public class Textarea : TextBox, IScrollable
         int lineLen = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINELENGTH, (IntPtr)lineStart, IntPtr.Zero);
         string line = GetEditLine(row, lineLen);
 
-        float clickX = x - tx;
-        if (HostText is { Align: > 0 } host)
-        {
-            int weight = host.FontStyle >> 16;
-            bool italic = (host.FontStyle & 2) != 0;
-            string solid = line.TrimEnd(' ');
-            clickX -= host.Offset(
-                tw,
-                ThemeRenderer.MeasureText(solid, host.Family, host.Size, fontWeight: weight, italic: italic).Width
-            );
-        }
+        using var measuring = new MeasuringDrawingContext();
+        float clickX = x - tx - AlignOffset(measuring, edit, row, lineStart, line, tw);
         int col =
             clickX <= 0
                 ? 0
@@ -715,9 +671,7 @@ public class Textarea : TextBox, IScrollable
                 var track = ScrollbarTrack(area);
                 int viewport = track.Height;
                 int contentSize = (int)Math.Ceiling(LineCount * LineHeight);
-                int first = (int)
-                    NativeMethods.SendMessage(NativeEditHandle, NativeConstants.EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
-                int offset = (int)(first * LineHeight);
+                int offset = (int)(FirstLine * LineHeight);
                 var target = _vbar.BeginDrag(track, x, y, offset, contentSize, viewport);
                 if (target is { } newOffset)
                 {
@@ -776,16 +730,27 @@ public class Textarea : TextBox, IScrollable
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
-        if (_resizing || _scrollDragging)
+        if (button == MouseButton.Left && (_resizing || _scrollDragging))
         {
             _resizing = false;
             _scrollDragging = false;
             _vbar.EndDrag();
             OwnerWindow?.InputRouter?.ReleaseCapture();
+            // The host never heard of the press, but takes the mouse for another button that is still down.
+            HostPointer?.Invoke(new HostPointerInput(HostPointerKind.Up, button, x, y));
             Invalidate();
             return;
         }
         base.OnMouseUp(button, x, y);
+    }
+
+    protected internal override void OnMouseCaptureLost()
+    {
+        if (_resizing || _scrollDragging)
+            Invalidate();
+        _resizing = _scrollDragging = false;
+        _vbar.EndDrag();
+        base.OnMouseCaptureLost();
     }
 
     protected internal override void OnMouseLeave()
@@ -821,20 +786,33 @@ public class Textarea : TextBox, IScrollable
     {
         if (horizontal || NativeEditHandle == IntPtr.Zero || !ContentOverflows())
             return false;
-        int lines = delta > 0 ? -3 : 3; // wheel forward scrolls toward the top
-        NativeMethods.SendMessage(NativeEditHandle, NativeConstants.EM_LINESCROLL, IntPtr.Zero, (IntPtr)lines);
-        Invalidate();
+        ScrollByLines(-3f * delta / NativeConstants.WHEEL_DELTA); // wheel forward scrolls toward the top
         return true;
     }
 
-    // Scrolls down by lines, at least one; false when the text is at its end already.
+    // The part of a line a touchpad or a fine wheel has sent since the last whole one.
+    private float _partOfLine;
+
+    // Scrolls down by lines; false when the text is at its end that way already.
     internal bool ScrollByLines(float lines)
     {
         if (lines == 0 || NativeEditHandle == IntPtr.Zero || !ContentOverflows())
             return false;
-        int before = FirstVisibleLine(NativeEditHandle);
-        ScrollToLine(before + Math.Sign(lines) * Math.Max(1, (int)Math.Round(Math.Abs(lines))));
-        return FirstVisibleLine(NativeEditHandle) != before;
+        int first = FirstVisibleLine(NativeEditHandle);
+        int last = Math.Max(first, LineCount - RowsThatFit);
+        (int whole, _partOfLine) = WholeLines(_partOfLine, lines);
+        ScrollToLine(Math.Clamp(first + whole, 0, last));
+        return lines < 0 ? first > 0 : first < last;
+    }
+
+    /// <summary>
+    /// The whole lines of a part of one kept from before and what comes to it now, and the part left; a turn back starts over.
+    /// </summary>
+    internal static (int Whole, float Part) WholeLines(float part, float lines)
+    {
+        float sum = part * lines < 0 ? lines : part + lines;
+        int whole = (int)sum;
+        return (whole, sum - whole);
     }
 
     private static bool Contains(Rectangle r, int x, int y) => x >= r.X && x < r.Right && y >= r.Y && y < r.Bottom;

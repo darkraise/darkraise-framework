@@ -34,6 +34,25 @@ public class InputStateTests
         Assert.False(InputState.IsKeyDown(VkShift));
     }
 
+    /// <summary>Windows reports AltGr as Ctrl with Alt, and AltGr+A types a letter on many layouts.</summary>
+    [Theory]
+    [InlineData('A', true, false, true)]
+    [InlineData('A', true, true, false)]
+    [InlineData('A', false, false, false)]
+    [InlineData('B', true, false, false)]
+    public void SelectAll_IsCtrlA_WithoutAlt(char key, bool ctrl, bool alt, bool expected)
+    {
+        InputState.KeyDownOverrideForTest = vk => vk == 0x11 && ctrl || vk == 0x12 && alt;
+        try
+        {
+            Assert.Equal(expected, InputState.IsSelectAll(key));
+        }
+        finally
+        {
+            InputState.KeyDownOverrideForTest = _ => false;
+        }
+    }
+
     /// <summary>
     /// The branch that was deciding those failures, now reachable on purpose. A Slider at 4 with Step 2
     /// steps to 6 unshifted and takes the ×10 step shifted — clamped to Max, which is exactly the "10

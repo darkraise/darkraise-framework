@@ -57,4 +57,9 @@ internal static class InputState
         KeyPointer?.KeyboardPointerKeyState(virtualKey) is { } byPointer ? byPointer
         : KeyDownOverrideForTest is { } probe ? probe(virtualKey)
         : Controls.Window.DrivenKeyState?.Invoke(virtualKey) ?? (NativeMethods.GetKeyState(virtualKey) & 0x8000) != 0;
+
+    /// <summary>
+    /// Whether a key-down is Ctrl+A. Windows reports AltGr as Ctrl with Alt, and AltGr+A types a letter on many layouts.
+    /// </summary>
+    internal static bool IsSelectAll(int virtualKey) => virtualKey == 'A' && IsKeyDown(0x11) && !IsKeyDown(0x12);
 }

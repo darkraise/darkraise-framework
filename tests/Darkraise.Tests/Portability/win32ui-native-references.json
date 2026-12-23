@@ -226,16 +226,15 @@
       "type": 9
     },
     "Controls/TextBox.cs": {
-      "constant": 61,
+      "constant": 57,
       "direct2d": 3,
-      "pinvoke": 40,
-      "type": 1
+      "pinvoke": 37,
+      "type": 3
     },
     "Controls/Textarea.cs": {
-      "constant": 28,
+      "constant": 23,
       "direct2d": 2,
-      "pinvoke": 21,
-      "type": 2
+      "pinvoke": 16
     },
     "Controls/ThumbnailGrid.cs": {
       "constant": 1,
@@ -263,7 +262,7 @@
       "constant": 6
     },
     "Controls/Web/DirectWriteRunMeasurer.cs": {
-      "direct2d": 45
+      "direct2d": 44
     },
     "Controls/Web/WebView.Input.cs": {
       "constant": 2,
@@ -286,7 +285,7 @@
     "Controls/Window.cs": {
       "constant": 187,
       "direct2d": 32,
-      "pinvoke": 82,
+      "pinvoke": 81,
       "type": 27
     },
     "Controls/WindowDialog.cs": {
@@ -318,7 +317,7 @@
     },
     "Core/InputRouter.cs": {
       "constant": 19,
-      "pinvoke": 7
+      "pinvoke": 3
     },
     "Core/InputState.cs": {
       "pinvoke": 2,

@@ -7,6 +7,9 @@ internal enum HostPointerKind
     Down,
     Up,
     Leave,
+
+    /// <summary>The press ended without a release: something took the mouse capture.</summary>
+    Cancel,
 }
 
 /// <summary>The pointer over a field, in the field's coordinates.</summary>

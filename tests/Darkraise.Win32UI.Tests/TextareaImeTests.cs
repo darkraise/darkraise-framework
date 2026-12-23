@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -25,6 +26,8 @@ public sealed class TextareaImeTests
     private const uint EmPosFromChar = 0x00D6;
     private const uint EmLineScroll = 0x00B6;
     private const uint EmGetFirstVisibleLine = 0x00CE;
+    private const uint EmGetLineCount = 0x00BA;
+    private const uint EmGetLimitText = 0x00D5;
     private static readonly IntPtr HwndMessage = new(-3);
 
     public TextareaImeTests() => ThemeManager.Initialize();
@@ -33,7 +36,12 @@ public sealed class TextareaImeTests
         CreateWindowExW(0, "Static", null, 0, 0, 0, 0, 0, HwndMessage, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
 
     // One line high, so EM_LINESCROLL can move the first visible line.
-    private static IntPtr CreateEdit(IntPtr parent, string text = "alpha\r\nbeta\r\ngamma\r\ndelta", int height = 20) =>
+    private static IntPtr CreateEdit(
+        IntPtr parent,
+        string text = "alpha\r\nbeta\r\ngamma\r\ndelta",
+        int height = 20,
+        int width = 300
+    ) =>
         CreateWindowExW(
             0,
             "EDIT",
@@ -41,7 +49,7 @@ public sealed class TextareaImeTests
             WsChild | EsMultiline | EsAutoVScroll,
             0,
             0,
-            300,
+            width,
             height,
             parent,
             IntPtr.Zero,
@@ -199,10 +207,11 @@ public sealed class TextareaImeTests
                 GetFocus() == edit,
                 "A message-only EDIT cannot take focus here, so a backward selection's moving end is unreachable headlessly."
             );
-            // A never-shown EDIT keeps its native caret at 0,0, so this passes because the moving end is index 0; the live
-            // GetCaretPos path at any other moving end cannot be reached headlessly.
-            // Anchor after "alp", caret moved back to the start of the line.
+            // Anchor after "alp", caret moved back to the start of the line. A never-shown EDIT leaves the thread's caret where
+            // an earlier one had it, so the test puts it where a shown one would.
             SendMessageW(edit, EmSetSel, 3, 0);
+            var start = CaretAt(edit, 0);
+            Assert.True(SetCaretPos(start.X, start.Y));
 
             var ctx = Paint(textarea);
 
@@ -352,6 +361,181 @@ public sealed class TextareaImeTests
         }
     }
 
+    private sealed class OneLine : TextBox
+    {
+        internal int At { get; set; }
+
+        protected override int CharIndexFromPoint(int x, int y) => At;
+    }
+
+    // Wide enough for its text, which it therefore never scrolls.
+    private static IntPtr CreateLine(IntPtr parent, string text) =>
+        CreateWindowExW(0, "EDIT", text, WsChild, 0, 0, 2000, 20, parent, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+
+    // Shift+Home, and then Shift+Left from the eighth character: Chrome 150 shows the start of the line and keeps the end that
+    // stood still, 1 to 8, for a press with Shift.
+    [Fact]
+    public void A_line_shows_the_end_the_keys_moved_and_a_press_with_shift_keeps_the_other()
+    {
+        var parent = IntPtr.Zero;
+        var edit = IntPtr.Zero;
+        OneLine? line = null;
+        try
+        {
+            parent = CreateParent();
+            Assert.NotEqual(IntPtr.Zero, parent);
+            line = new OneLine { Text = new string('a', 50), At = 1 };
+            edit = CreateLine(parent, line.Text);
+            Assert.NotEqual(IntPtr.Zero, edit);
+            line.AttachEditForTest(edit);
+            line.OnGotFocus();
+
+            SendMessageW(edit, EmSetSel, 50, 50);
+            Assert.True(PaintedAt(line) < 0);
+            SendMessageW(edit, EmSetSel, 50, 0);
+            line.CaretPointForTest = CaretAt(edit, 0);
+            Assert.Equal((float)TextBox.InnerTextPadding, PaintedAt(line));
+
+            SendMessageW(edit, EmSetSel, 8, 4);
+            line.CaretPointForTest = CaretAt(edit, 4);
+            InputState.KeyDownOverrideForTest = vk => vk == 0x10;
+            line.OnMouseDown(MouseButton.Left, 5, 5);
+            Assert.Equal((1, 8), line.SelectedRange);
+        }
+        finally
+        {
+            InputState.KeyDownOverrideForTest = _ => false;
+            line?.AttachEditForTest(IntPtr.Zero);
+            DestroyAndAssert(parent, edit);
+        }
+
+        static float PaintedAt(TextBox field)
+        {
+            var context = new RecordingDrawingContext();
+            field.OnPaintContent(context, new Rectangle(0, 0, 100, 30));
+            return Assert.Single(context.Texts).X;
+        }
+    }
+
+    private static void WithEdit(Textarea textarea, string text, int width, Action<IntPtr> test)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The EDIT is Windows'.");
+        var parent = IntPtr.Zero;
+        var edit = IntPtr.Zero;
+        try
+        {
+            parent = CreateParent();
+            Assert.NotEqual(IntPtr.Zero, parent);
+            edit = CreateEdit(parent, text, width: width);
+            Assert.NotEqual(IntPtr.Zero, edit);
+            textarea.AttachEditForTest(edit);
+            test(edit);
+        }
+        finally
+        {
+            textarea.AttachEditForTest(IntPtr.Zero);
+            DestroyAndAssert(parent, edit);
+        }
+    }
+
+    // An EDIT breaks a line at both characters of Windows' line end only.
+    [Fact]
+    public void Inserted_text_keeps_its_lines()
+    {
+        var textarea = new Textarea { LineHeightOverrideForTest = LineHeight };
+        WithEdit(
+            textarea,
+            "",
+            300,
+            edit =>
+            {
+                textarea.InsertText("a\nb");
+
+                Assert.Equal(2, (int)SendMessageW(edit, EmGetLineCount, 0, 0));
+                Assert.Equal("a\nb", textarea.Text);
+            }
+        );
+    }
+
+    // Never told a limit an EDIT stops at 32,767 characters.
+    [Theory]
+    [InlineData(0, 1_000_001u, uint.MaxValue)]
+    [InlineData(5, 5u, 5u)]
+    public void The_edit_holds_what_the_field_allows(int maxLength, uint least, uint most)
+    {
+        var textarea = new Textarea { LineHeightOverrideForTest = LineHeight, MaxLength = maxLength };
+        WithEdit(
+            textarea,
+            "",
+            300,
+            edit =>
+            {
+                textarea.LimitText();
+
+                Assert.InRange(unchecked((uint)SendMessageW(edit, EmGetLimitText, 0, 0)), least, most);
+            }
+        );
+    }
+
+    // As a touchpad sends them.
+    [Fact]
+    public void Quarters_of_a_line_scroll_the_edit_once_they_are_whole()
+    {
+        var textarea = new Textarea { LineHeightOverrideForTest = LineHeight };
+        textarea.ArrangeOverride(new Rectangle(0, 0, 300, 100));
+        WithEdit(
+            textarea,
+            string.Join("\r\n", Enumerable.Range(0, 10)),
+            300,
+            edit =>
+            {
+                for (int i = 0; i < 12; i++)
+                    Assert.True(textarea.ScrollByLines(0.25f));
+
+                Assert.Equal(3, (int)SendMessageW(edit, EmGetFirstVisibleLine, 0, 0));
+            }
+        );
+    }
+
+    // Arial Black, which is Arial's weight 900, has letters 13.3 wide here: the last of the thirty begins at 786.7. In Arial's
+    // bold, 11.1 wide, the line would begin 67 pixels further right.
+    [Fact]
+    public void A_press_finds_a_letter_where_its_host_s_font_and_alignment_put_it()
+    {
+        var textarea = new Textarea
+        {
+            Flat = true,
+            HostText = new HostTextStyle("Arial", 20, 900 << 16, new Color(0, 0, 0), 24, Align: 1),
+        };
+        textarea.ArrangeOverride(new Rectangle(0, 0, 800, 100));
+        WithEdit(textarea, new string('a', 30), 2000, _ => Assert.Equal(29, textarea.CharIndexFromPointForTest(790, 10)));
+    }
+
+    // Arial's letters are 11.1 wide here and its spaces 5.6. As in Chrome 150 the spaces at the end of a text are part of its line,
+    // which begins at 755.5; those at the end of a line that was broken for want of room hang, and it begins at 766.6.
+    [Theory]
+    [InlineData("aaa  ", 1, 2)]
+    [InlineData("aaa  aaa", 2, 1)]
+    public void Spaces_at_the_end_of_an_aligned_line_count_where_the_text_ends_it(string text, int lines, int pressed)
+    {
+        var textarea = new Textarea
+        {
+            Flat = true,
+            HostText = new HostTextStyle("Arial", 20, 0, new Color(0, 0, 0), 24, Align: 1),
+        };
+        textarea.ArrangeOverride(new Rectangle(0, 0, 800, 100));
+        WithEdit(
+            textarea,
+            text,
+            44,
+            edit =>
+            {
+                Assert.Equal(lines, (int)SendMessageW(edit, EmGetLineCount, 0, 0));
+                Assert.Equal(pressed, textarea.CharIndexFromPointForTest(780, 10));
+            }
+        );
+    }
+
     private readonly record struct SizeF(float Width, float Height);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -382,4 +566,8 @@ public sealed class TextareaImeTests
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetFocus();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetCaretPos(int x, int y);
 }

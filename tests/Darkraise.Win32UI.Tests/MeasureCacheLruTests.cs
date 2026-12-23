@@ -66,4 +66,17 @@ public class MeasureCacheLruTests
             }
         );
     }
+
+    [Fact]
+    public void The_measure_cache_keeps_no_long_text()
+    {
+        D2DOffscreenHarness.Render(
+            8,
+            ctx =>
+            {
+                ctx.MeasureText(new string('a', 100_000), "Segoe UI", 14f, 0);
+                Assert.Equal(0, ctx.MeasureCacheCountForTest);
+            }
+        );
+    }
 }

@@ -98,8 +98,21 @@ internal sealed partial class InputRouter
     public void Capture(Control control)
     {
         _capturedControl = control;
-        NativeMethods.SetCapture(_window.Handle);
+        TakeNativeCapture();
         SyncGestureState();
+    }
+
+    // Windows captures the mouse for a window's handle. A window without one, as in a test, only notes which control has it.
+    private void TakeNativeCapture()
+    {
+        if (_window.Handle != IntPtr.Zero)
+            NativeMethods.SetCapture(_window.Handle);
+    }
+
+    private void DropNativeCapture()
+    {
+        if (_window.Handle != IntPtr.Zero)
+            NativeMethods.ReleaseCapture();
     }
 
     /// <summary>
@@ -110,7 +123,7 @@ internal sealed partial class InputRouter
     {
         _capturedControl = null;
         DisarmPress();
-        NativeMethods.ReleaseCapture();
+        DropNativeCapture();
         SyncGestureState();
     }
 
@@ -240,7 +253,7 @@ internal sealed partial class InputRouter
         _capturedControl = null;
         lost?.OnMouseCaptureLost();
         _pointerSession = session;
-        NativeMethods.SetCapture(_window.Handle);
+        TakeNativeCapture();
         PushOverlay(session);
         SyncGestureState();
     }
@@ -255,7 +268,7 @@ internal sealed partial class InputRouter
         PopOverlay(session);
         if (!_keepCaptureOnSessionEnd)
         {
-            NativeMethods.ReleaseCapture();
+            DropNativeCapture();
             SessionCaptureReleasesForTest++;
         }
         SyncGestureState();
@@ -455,7 +468,7 @@ internal sealed partial class InputRouter
 
             // Capture so the matching mouse-up reaches this window even when released outside it;
             // otherwise the armed control's pressed state would be stuck.
-            NativeMethods.SetCapture(_window.Handle);
+            TakeNativeCapture();
             _pressCaptureHeld = true;
             SyncGestureState();
         }
@@ -480,7 +493,9 @@ internal sealed partial class InputRouter
         // CodeDisplay find bar re-focusing its hit field) — including a redirect back onto the
         // already-focused control, which leaves FocusedControl == focusBefore and so is invisible to
         // that comparison; the _focusRedirectedDuringMouseDown flag records that SetFocus ran.
-        if (armsPress && target.Focusable && FocusedControl == focusBefore && !_focusRedirectedDuringMouseDown)
+        // A target its own press disposed of takes no keys.
+        bool takesFocus = target.Focusable && !target.IsDisposed;
+        if (armsPress && takesFocus && FocusedControl == focusBefore && !_focusRedirectedDuringMouseDown)
             SetFocus(target, focusVisible: false);
     }
 
@@ -514,7 +529,7 @@ internal sealed partial class InputRouter
             // Release the implicit press capture before routing the up, so a handler that opens a
             // capture-holding popup (menu, popover) isn't immediately un-captured by us.
             if (armed is not null && _capturedControl is null)
-                NativeMethods.ReleaseCapture();
+                DropNativeCapture();
 
             if (armed is not null)
             {
