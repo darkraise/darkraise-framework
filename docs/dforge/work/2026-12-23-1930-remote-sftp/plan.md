@@ -84,8 +84,11 @@ run.
   36,867 pass, and 452 of 455 acceptance tests, with three skipped.
 - 2026-12-24, phase 2, the fuzz target's budgets: its dearest input is a listing of names with one letter and a path that is no text. It took 1,436,792
   bytes of heap, 68,168 of buffers and 33,986 at once; the budgets are 2,097,152, 340,000 and 34,000. The dearest seed took 31,768 bytes of heap.
-- 2026-12-24: `darkraise-core-tests` has 11,998 tests, 10,914 without Timing, Webview and RemoteServer. Its floor in CI stays 8,150; that of the Remote
-  suites is 91.
-- Not proved yet: nothing has run on Linux or macOS. The changed image of the Dropbear server was never built, the 51 rows of the behaviour tests of SFTP
+- 2026-12-24, phase 3, after the wiring: two readers, one for the module and one for CI, made ten findings, one medium and nine low. All ten are real and carried
+  out (061fb1048, e407ab233, 60a3483ec); `verify.md` lists them. The medium one: in the upload of a tree the only message that names the files of a
+  replacement that stopped half way could be lost. The log has it too now.
+- 2026-12-24: `darkraise-core-tests` has 12,000 tests, 10,915 without Timing, Webview and RemoteServer. Its floor in CI stays 8,150; that of the Remote
+  suites is 94.
+- Not proved yet: nothing has run on Linux or macOS. The changed image of the Dropbear server was never built, the 54 rows of the behaviour tests of SFTP
   have met no server, and the 27 rows that want Unix have never run. The three framework jobs run for the first time in the push run. Gate 4 waits for its
   dispatch.
