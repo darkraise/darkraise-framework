@@ -425,6 +425,9 @@ public sealed class SshTransportCloseTests
         run.Wire.IgnoresDispose = true;
         run.Peer.PauseReading();
 
+        // The login is done while its last packet is still being handled, and an end that came then would find no read.
+        await TransportRun.UntilAsync(() => run.Wire.IsReading);
+
         Task closing = run.Transport.DisposeAsync().AsTask();
         await TransportRun.UntilAsync(() => run.Wire.Disposals == 1);
         Assert.False(closing.IsCompleted);
