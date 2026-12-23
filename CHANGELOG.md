@@ -18,7 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   bytes. The program inherits no handle but its standard ones. A time limit or a cancellation ends that program and
   nothing it started, and a program left running with the output open delays the result by half a second at most.
 - `PickedRegion.Window`: the top-level window under the middle of the region, or a null handle over the bare desktop.
-  It has a default, so code that builds a `PickedRegion` from a rectangle and an image keeps compiling.
+  It has a default, so code that builds a `PickedRegion` from a rectangle and an image keeps compiling; code that takes
+  one apart (`var (rect, image) = region`) needs a third variable.
 - `Clipboard.TryGetText(out text)`: reads the clipboard text and says whether it could be read. Null is a clipboard
   without text; false is one that another process kept locked, or text its owner did not deliver, which
   `Clipboard.Text` answers with the same empty string. `Clipboard.SequenceNumber`: Windows' count of clipboard
@@ -231,7 +232,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `KeyboardHookData.IsInjected`: whether the keyboard hook reported the event as injected (`LLKHF_INJECTED`), such as
   the keys an expansion sends itself.
 - `KeyboardHookData.IsExtended`: whether the keyboard hook reported an extended key (`LLKHF_EXTENDED`), which tells the
-  numeric keypad's Enter from the other one.
+  numeric keypad's Enter from the other one. Code that takes the record apart into variables needs one more.
 - `TriggerManager.AddAutotext(AutotextTrigger)`: adds an autotext whose `Scope` or `Postfix` is set before it is live.
 - `TreeNode.Description`: muted text painted after the label, such as a file's folder. The label keeps its natural
   width and the description takes what is left, ending in an ellipsis; a label too wide on its own trims and no
@@ -490,6 +491,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Breaking:** `IOcrEngine.Recognize` takes an `ImageData` and a `CancellationToken` in place of PNG bytes, and scale 0
   leaves the scale to the engine, which names the ones worth trying in `AutomaticScales` (one, unless it says otherwise).
+  An engine of your own reads `ImageData.Pixels` (0xAARRGGBB) and gives the words' places in pixels of that picture,
+  whatever the scale; one that needs a PNG file writes it with `ImageData.SaveAsPng`. It throws an `AutomationException`
+  when it cannot read, and returns no words only where there is no text.
 - **Breaking:** `OcrFinder` compares letter by letter with spaces ignored: letters are equal ignoring case, and `I l 1 |`
   and `O o 0` count as equal, because recognition mixes them up ("OK" is read as "0K"). A text without a space is put
   together only from whole words: "View" is found in "Vi ew", but "OK" is not found in "Go Kart". In Chinese and
@@ -499,7 +503,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   again that did not change.
 - `AutomationDialog.ShowInput` throws a `Win32Exception` with Windows' reason when the dialog, or a control in it, could
   not be created. It used to return null, which reads as Cancel, or to show a dialog without its text box. A dialog that
-  cannot be made cancellable throws the same exception instead of an `InvalidOperationException`.
+  cannot be made cancellable throws the same exception instead of an `InvalidOperationException`. Catch it where the
+  program is to go on without an answer.
 - `DetachedProcess.Start` and `StartTracked`: the message of a failed start ends with Windows' reason, such as
   `Access is denied.`, so a missing program, a missing working directory and a program that needs elevation read
   differently.
@@ -1174,11 +1179,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** `Darkraise.Win32UI.AutomationApp` (1.x `Darkraise.AutomationApp`), the class-based script runtime:
   `ScriptBase`, `AutomationApplicationBase`, `ScriptScanner`, the resolution-based collections, the image and text search
   helpers, the script loggers and notifiers, the Azure and Google OCR engines, and the registrations `AddAutomation`,
-  `AddEmailNotifier`, `AddTelegramNotifier` and the empty `AddAutomationCore`. Nothing replaces it.
-  `Darkraise.Win32UI.Automation` keeps input, windows, image search, triggers and the OCR contracts (`IOcrEngine`,
-  `OcrFinder`); `Darkraise.Telegram` and `Darkraise.Mailing` send messages.
-- **Breaking:** `OcrText.ToCaseInsensitive` and the prefix `**i ` of a text to find: the comparison ignores case by
-  default, and a text is now taken as it is written.
+  `AddEmailNotifier`, `AddTelegramNotifier` and the empty `AddAutomationCore`. Nothing replaces the runtime: a program
+  runs its own loop over `Darkraise.Win32UI.Automation`, which keeps input, windows, image search and triggers. For text,
+  use its `WindowsOcrEngine` or `TesseractOcrEngine` with `OcrFinder`, or put a cloud service behind an `IOcrEngine` of
+  your own; `Darkraise.Telegram` and `Darkraise.Mailing` send messages.
+- **Breaking:** `OcrText.ToCaseInsensitive` and the prefix `**i ` of a text to find: leave both out. The
+  comparison ignores case by default, and a text is now taken as it is written.
 - `Darkraise.Win32UI.Automation.Os.TrayIcon` (1.x `Darkraise.Automation.Os.TrayIcon`): use
   `Darkraise.Win32UI.Controls.TrayIcon`, created on a thread that runs a message loop.
 - **Breaking:** the old image codec seam: `IImageCodecPlugin`, `IImageCodecBackend`, `IRasterSink`,
@@ -1193,7 +1199,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `OcrFinder.Find`, `FindAll` and `Wait` return the place of the text they found; they returned the rectangle of
   everything that was read, so `OcrResult.MouseClick` clicked its middle. `skip` finds the later places, counted in
-  reading order, and `FindAll` returns one result for each.
+  reading order, and `FindAll` returns one result for each. A result's `Text` and `Words` hold only the words found; for
+  everything that was read, call `OcrFinder.Recognize`.
 - `Resizable`: in a split of three or more panes a drag or an arrow key moves the two panes beside its handle and no
   other, also off a pixel bound, and the split stays as it was left until the window's size changes. A reset of the only
   handle moved brings back the declared split at every size.
@@ -1368,7 +1375,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Win32UI` file dialogs: renaming an entry to a different capitalisation of its own name is one
   move instead of two through a temporary name, so a failure can no longer leave the entry under that name.
 - Win32UI reads machine-facing text culture-invariant: registry values through `RegistryHelper.GetValue<T>`,
-  numbers bound from `.draml` markup and OCR pattern prefixes.
+  and numbers bound from `.draml` markup.
 - `RegistryHelper.GetValue<T>` no longer calls itself without end (a stack overflow on every call).
 - A window title, an input dialog's text and a dropped or copied file path are read at the length the system
   reports for the second read, instead of a string padded with NUL characters when that read fails or the text
