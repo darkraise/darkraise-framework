@@ -45,6 +45,14 @@ namespace Darkraise.Imaging.Documents
     {
         private const double DefaultPpi = 72.0;
 
+        // What a document can hold bounds what a decode for one may declare (NFR-10).
+        private static readonly CodecDecodeLimits ImageLimits = CodecDecodeLimits.Default with
+        {
+            MaxWidth = DocumentLimits.MaxAxisPixels,
+            MaxHeight = DocumentLimits.MaxAxisPixels,
+            MaxPixels = DocumentLimits.MaxTotalPixels,
+        };
+
         /// <summary>The runtime's codec registry, which open, place and export go through.</summary>
         public global::Darkraise.Imaging.Codecs.CodecRegistry Codecs => _runtime.Codecs;
 
@@ -139,6 +147,11 @@ namespace Darkraise.Imaging.Documents
         /// been developed — which is why OpenAsync diverts raw at the probe with
         /// <see cref="NeedsDevelopException"/> rather than flattening it in place.
         /// </summary>
+        /// <exception cref="CodecUnavailableException">
+        /// The runtime has the engine's own decoder, which does not read the file's camera raw format; only the header was read.
+        /// </exception>
+        /// <exception cref="RawDecodeException">The file is damaged, or is no camera raw file the decoder reads.</exception>
+        /// <exception cref="ImageLimitExceededException">The file passes a limit.</exception>
         public async Task<OpenResult> OpenRawAsync(
             string path,
             IProgress<OperationProgress>? progress = null,
@@ -146,10 +159,16 @@ namespace Darkraise.Imaging.Documents
         )
         {
             ArgumentNullException.ThrowIfNull(path);
-            // Before the read and the hash: a build with no raw decoder refuses without touching the file.
-            var decoder =
-                _runtime.RawDecoder ?? throw new CodecUnavailableException("No camera raw decoder is available in this build.");
             progress?.Report(new OperationProgress(0.0, "Reading"));
+            // Before the read and the hash: the engine's own decoder knows from its header a file that it cannot decode.
+            if (
+                _runtime.RawDecoder is Formats.Raw.RawDecoder
+                && await Task.Run(() => MissingRawReader(path), ct).ConfigureAwait(false) is { } reason
+            )
+            {
+                throw new CodecUnavailableException(reason);
+            }
+
             byte[] bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
 
@@ -162,9 +181,10 @@ namespace Darkraise.Imaging.Documents
             Formats.Raw.RawCameraColor color;
             DecodedImage image;
             TileDeltaSet delta;
+            using (var file = new Formats.Raw.RawInput(bytes))
             using (var sink = new Formats.Ingest.TileRasterSink(_runtime.Store))
             {
-                color = decoder.DecodeCameraSpace(bytes, sink, ct);
+                color = _runtime.RawDecoder.DecodeCameraSpace(file, ImageLimits, sink, ct);
                 image = sink.Complete(out delta);
             }
 
@@ -205,6 +225,12 @@ namespace Darkraise.Imaging.Documents
             }
             progress?.Report(new OperationProgress(1.0, "Done"));
             return new OpenResult { Document = doc };
+        }
+
+        private static string? MissingRawReader(string path)
+        {
+            using IByteSource file = ByteSource.FromFile(path);
+            return Formats.Raw.RawFormats.MissingReader(file);
         }
 
         // Everything the probe alone decides (doc 10 §Probe funnel): the app's own containers and camera raw are told
@@ -250,15 +276,7 @@ namespace Darkraise.Imaging.Documents
 
             IByteSource input = source ?? throw new ArgumentNullException(nameof(source));
             progress?.Report(new OperationProgress(null, "Decoding"));
-            var request = new CodecDecodeRequest
-            {
-                Limits = CodecDecodeLimits.Default with
-                {
-                    MaxWidth = DocumentLimits.MaxAxisPixels,
-                    MaxHeight = DocumentLimits.MaxAxisPixels,
-                    MaxPixels = DocumentLimits.MaxTotalPixels,
-                },
-            };
+            var request = new CodecDecodeRequest { Limits = ImageLimits };
             // Decoding is synchronous CPU work, so it leaves the caller's thread as the file read before it used to.
             return await Task.Run(
                     () =>

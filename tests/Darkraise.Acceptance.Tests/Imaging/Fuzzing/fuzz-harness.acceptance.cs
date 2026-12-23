@@ -80,6 +80,9 @@ public sealed class FuzzHarnessAcceptanceTests
         "text-paragraph",
         "tiff-decode",
         "ccitt-fax",
+        "jbig2-decode",
+        "raw-dng",
+        "raw-lossless-jpeg",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -156,6 +159,16 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id == "ccitt-fax")
             {
                 Assert.Equal(new[] { "Darkraise.IO" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The raw targets instrument the raw decoder, and raw-dng the codecs it calls too; RawDngTargetTests and
+            // RawLosslessJpegTargetTests pin the rest.
+            if (id is "raw-dng" or "raw-lossless-jpeg")
+            {
+                string[] codecs = ["Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO"];
+                Assert.Equal(["Darkraise.Imaging.Formats.Raw", .. id == "raw-dng" ? codecs : []], prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
@@ -317,8 +330,8 @@ public sealed class FuzzHarnessAcceptanceTests
             Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
 
             // JpegDecodeTargetTests, GifDecodeTargetTests, WebPDecodeTargetTests, SimpleDecodeTargetTests and
-            // DdsDecodeTargetTests, AvifEncodeTargetTests and the JPEG XL, AVIF, HEIC and TIFF target tests pin the
-            // rest of those targets.
+            // DdsDecodeTargetTests, AvifEncodeTargetTests and the JPEG XL, AVIF, HEIC, TIFF and JBIG2 target tests
+            // pin the rest of those targets.
             if (
                 id
                 is "jpeg-decode"
@@ -336,6 +349,7 @@ public sealed class FuzzHarnessAcceptanceTests
                     or "avif-decode"
                     or "heic-decode"
                     or "tiff-decode"
+                    or "jbig2-decode"
             )
             {
                 Assert.False(item.GetProperty("selfTest").GetBoolean());

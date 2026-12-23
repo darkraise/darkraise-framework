@@ -50,6 +50,45 @@ public sealed class SimdGuardTests
         "op_Subtraction",
     ];
 
+    // The demosaic lanes, reached the same way.
+    private static readonly string[] RawLaneMembers =
+    [
+        .. new[]
+        {
+            "Abs",
+            "Less",
+            "LessOrEqual",
+            "Load",
+            "Lookup",
+            "Max",
+            "Min",
+            "Select",
+            "Splat",
+            "Store",
+            "ToFloat",
+            "op_Addition",
+            "op_BitwiseAnd",
+            "op_LeftShift",
+            "op_Multiply",
+            "op_RightShift",
+            "op_Subtraction",
+        }.Select(member => $"IntLane{{0}}.{member}"),
+        .. new[]
+        {
+            "Less",
+            "LessOrEqual",
+            "Load",
+            "Min",
+            "Splat",
+            "Store",
+            "Truncate",
+            "op_Addition",
+            "op_Division",
+            "op_Multiply",
+            "op_Subtraction",
+        }.Select(member => $"FloatLane{{0}}.{member}"),
+    ];
+
     private static readonly Dictionary<string, string> Allowlist = new Dictionary<string, string>
     {
         ["ColorRows.Gather"] = "the 256-bit Avx2 gather has no Arm counterpart; arm64 runs the element-wise fallback",
@@ -74,6 +113,13 @@ public sealed class SimdGuardTests
                     )
                 )
         )
+        .Concat(
+            RawLaneMembers
+                .SelectMany(m => new[] { m.Replace("{0}", "4"), m.Replace("{0}", "8") })
+                .Select(key =>
+                    KeyValuePair.Create(key, "a demosaic lane; the simd checks of RawDemosaic run every method at every width")
+                )
+        )
         .ToDictionary();
 
     // 256-bit helpers whose 128-bit twin carries another name than an overload or a V128 suffix.
@@ -93,6 +139,7 @@ public sealed class SimdGuardTests
     }
         .Concat(AvifLaneMembers.Select(m => KeyValuePair.Create($"Vector256Lane.{m}", $"Vector128Lane.{m}")))
         .Concat(JxlLaneMembers.Select(m => KeyValuePair.Create($"JxlLane256.{m}", $"JxlLane128.{m}")))
+        .Concat(RawLaneMembers.Select(m => KeyValuePair.Create(m.Replace("{0}", "8"), m.Replace("{0}", "4"))))
         .ToDictionary();
 
     private static readonly Dictionary<string, string> TwinAllowlist = NamedTwins.ToDictionary(

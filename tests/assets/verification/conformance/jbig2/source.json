@@ -13,6 +13,6 @@
  },
  "licences": {"suite-*": "BSD-2-Clause (LICENSE, the SerenityOS developers); THIRD-PARTY-NOTICES.md", "the others": "written by the generator"},
  "note": "jbig2dec 0.20 decodes most refinement and some AND, XNOR and custom adaptive pixel cases wrongly; those rows rest on their source bitmap and PDFium. PDFium places a refined symbol wrongly in Huffman text regions; those rows rest on their source bitmap and poppler (pdfimages 25.03.0)",
- "cases": 288,
- "bytes": 2010868
+ "cases": 296,
+ "bytes": 2012631
 }

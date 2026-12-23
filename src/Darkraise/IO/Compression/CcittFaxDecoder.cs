@@ -26,7 +26,9 @@ internal enum CcittFaxCoding : byte
 }
 
 // ByteAligned: every line begins on a byte boundary (a PDF's EncodedByteAlign), the bits before it being fill. The EOL of
-// a Group 3 line may begin or end on the boundary, and the line's codes follow it at once.
+// a Group 3 line may begin or end on the boundary, and the line's codes follow it at once. Where the first line has no
+// EOL, which T.4 asks for, the first EOL after it is found only if it begins on the boundary: one that ends there cannot
+// be told from fill and the white codes that begin with seven zeros, and a caller that knows of EOLs has to put one first.
 internal readonly record struct CcittFaxOptions(CcittFaxCoding Coding, bool ByteAligned = false);
 
 // What CcittFaxDecoder.ReadLine gave.

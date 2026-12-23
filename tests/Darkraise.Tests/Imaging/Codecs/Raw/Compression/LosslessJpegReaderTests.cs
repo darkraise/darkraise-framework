@@ -286,6 +286,60 @@ public class LosslessJpegReaderTests
         Assert.Throws<MalformedFileException>(() => Open(stream));
     }
 
+    public static TheoryData<string> Damages => [.. s_damages.Keys];
+
+    // A sound stream of 2x1 samples is an SOI marker, the two Huffman tables, the frame, the scan's header and its data.
+    private static readonly byte[] s_soi = [0xFF, 0xD8];
+    private static readonly byte[] s_tables =
+    [
+        .. LosslessJpegStream.Table(0, [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 1]),
+    ];
+    private static readonly byte[] s_frame = [0xFF, 0xC3, 0, 11, 8, 0, 1, 0, 2, 1, 1, 0x11, 0];
+    private static readonly byte[] s_scan = [0xFF, 0xDA, 0, 8, 1, 1, 0, 1, 0, 0, 0x3F];
+
+    private static readonly Dictionary<string, byte[]> s_damages = new()
+    {
+        ["no SOI marker"] = [0xFF, 0xE0, .. s_tables, .. s_frame, .. s_scan],
+        ["an end before its scan"] = [.. s_soi, .. s_tables, .. s_frame, 0xFF, 0xD9, .. s_scan],
+        ["a restart marker before its scan"] = [.. s_soi, 0xFF, 0xD0, .. s_tables, .. s_frame, .. s_scan],
+        ["a second SOI marker"] = [.. s_soi, .. s_soi, .. s_tables, .. s_frame, .. s_scan],
+        ["a segment of one byte"] = [.. s_soi, 0xFF, 0xFE, 0, 1, .. s_tables, .. s_frame, .. s_scan],
+        ["two frames"] = [.. s_soi, .. s_tables, .. s_frame, .. s_frame, .. s_scan],
+        ["a scan before its frame"] = [.. s_soi, .. s_tables, .. s_scan, .. s_frame],
+        ["a restart interval without a value"] = [.. s_soi, 0xFF, 0xDD, 0, 2, .. s_tables, .. s_frame, .. s_scan],
+        ["a table longer than its segment"] = [.. s_soi, 0xFF, 0xC4, 0, 20, .. s_tables.AsSpan(4), .. s_frame, .. s_scan],
+        ["three codes of one bit"] =
+        [
+            .. s_soi,
+            .. LosslessJpegStream.Table(0, [3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 2]),
+            .. s_frame,
+            .. s_scan,
+        ],
+        ["a frame header of seven bytes"] = [.. s_soi, .. s_tables, 0xFF, 0xC3, 0, 7, 8, 0, 1, 0, 2, .. s_scan],
+        ["a frame without its component"] = [.. s_soi, .. s_tables, 0xFF, 0xC3, 0, 8, 8, 0, 1, 0, 2, 1, .. s_scan],
+        ["an empty scan header"] = [.. s_soi, .. s_tables, .. s_frame, 0xFF, 0xDA, 0, 2, 0x3F],
+        ["a scan header without its predictor"] = [.. s_soi, .. s_tables, .. s_frame, 0xFF, 0xDA, 0, 5, 1, 1, 0, 0x3F],
+        ["an end inside its frame header"] = [.. s_soi, .. s_tables, .. s_frame.AsSpan(0, 7)],
+    };
+
+    [Theory]
+    [MemberData(nameof(Damages))]
+    public void A_stream_with_a_damaged_segment_is_refused(string damage)
+    {
+        using (LosslessJpegReader sound = Open([.. s_soi, .. s_tables, .. s_frame, .. s_scan, 0xFF, 0xD9]))
+            Assert.Equal([128, 128], ReadRow(sound));
+
+        Assert.Throws<MalformedFileException>(() => Open(s_damages[damage]));
+    }
+
+    [Fact]
+    public void A_scan_of_a_part_of_the_components_is_refused()
+    {
+        byte[] frame = [0xFF, 0xC3, 0, 14, 8, 0, 1, 0, 2, 2, 1, 0x11, 0, 2, 0x11, 0];
+
+        Assert.Throws<UnsupportedFormatException>(() => Open([.. s_soi, .. s_tables, .. frame, .. s_scan]));
+    }
+
     [Theory]
     [InlineData(0xC1, 1, 0x11, 1)]
     [InlineData(0xCB, 1, 0x11, 1)]

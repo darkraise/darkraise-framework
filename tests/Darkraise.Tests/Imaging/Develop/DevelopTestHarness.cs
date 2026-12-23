@@ -803,17 +803,19 @@ internal sealed class DevelopTestHarness : IDisposable
 
     /// <summary>A real <see cref="Document"/> whose only layer is a raster base -- what Develop expects.</summary>
     public static DevelopTestHarness SingleLayerDocument(int width, int height) =>
-        DocumentWith(width, height, textAtTheBottom: false);
+        DocumentWith(width, height, textAtTheBottom: false, rawDecoder: new Formats.FixtureRawDecoder());
 
-    public static DevelopTestHarness SingleLayerDocumentWithoutRawDecoder(int width, int height) =>
-        DocumentWith(width, height, textAtTheBottom: false, withRawDecoder: false);
+    /// <summary>The same on an engine that opens raw files with <paramref name="decoder"/>; null is the engine's own decoder,
+    /// to which the stand-in of <see cref="Formats.RawTestCorpus"/> is no camera raw.</summary>
+    public static DevelopTestHarness SingleLayerDocumentWithRawDecoder(int width, int height, IRawDecoder? decoder) =>
+        DocumentWith(width, height, textAtTheBottom: false, rawDecoder: decoder);
 
     /// <summary>
     /// A raster base with a second raster layer stacked on top of it: the shape a develop commit warns
     /// about, and the one that makes "touches only the base layer" a question with a wrong answer.
     /// </summary>
     public static DevelopTestHarness DocumentWithLayerAbove(int width, int height) =>
-        DocumentWith(width, height, textAtTheBottom: false, layerAbove: true);
+        DocumentWith(width, height, textAtTheBottom: false, layerAbove: true, rawDecoder: new Formats.FixtureRawDecoder());
 
     /// <summary>
     /// A document whose BOTTOM layer is text rather than raster, so Develop has no pristine pixels to
@@ -821,7 +823,7 @@ internal sealed class DevelopTestHarness : IDisposable
     /// be an artefact of the document having no pixels at all.
     /// </summary>
     public static DevelopTestHarness DocumentWithTextLayerAtTheBottom(int width, int height) =>
-        DocumentWith(width, height, textAtTheBottom: true);
+        DocumentWith(width, height, textAtTheBottom: true, rawDecoder: new Formats.FixtureRawDecoder());
 
     /// <summary>
     /// A real document whose one raster layer is painted by <see cref="Texture"/>, on an engine with
@@ -865,7 +867,7 @@ internal sealed class DevelopTestHarness : IDisposable
         int height,
         bool textAtTheBottom,
         bool layerAbove = false,
-        bool withRawDecoder = true
+        IRawDecoder? rawDecoder = null
     )
     {
         var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
@@ -873,7 +875,7 @@ internal sealed class DevelopTestHarness : IDisposable
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                RawDecoder = withRawDecoder ? new Formats.FixtureRawDecoder() : null,
+                RawDecoder = rawDecoder,
             }
         );
         var size = new SizeI(width, height);

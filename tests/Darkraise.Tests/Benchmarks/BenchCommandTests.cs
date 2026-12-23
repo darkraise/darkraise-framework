@@ -140,6 +140,10 @@ public sealed class BenchCommandTests : IDisposable
             "avif.encode.s6",
             "avif.encode.s9",
             "avif.decode",
+            "jbig2.generic",
+            "jbig2.symbol",
+            "jbig2.mmr",
+            "raw.dng-ahd",
             "data.postgres.driver.bykey",
             "data.postgres.driver.list",
             "data.postgres.driver.insert",
@@ -322,6 +326,8 @@ public sealed class BenchCommandTests : IDisposable
             id.StartsWith("jpeg.", StringComparison.Ordinal) ? _jpegFiles
             : id.StartsWith("webp.", StringComparison.Ordinal) ? _webpFiles
             : id[..4] is "bmp." or "tga." or "pnm." or "qoi." ? _simpleFiles
+            : id.StartsWith("jbig2.", StringComparison.Ordinal) ? BenchRowsTests.Jbig2Files
+            : id == "raw.dng-ahd" ? [BenchRowsTests.RawFile]
             : [_file];
         // The WebP encode, resampling, colour, serve and AVIF rows take the options rows.json gives them; every other
         // row reached here takes none.
@@ -378,9 +384,10 @@ public sealed class BenchCommandTests : IDisposable
         using JsonDocument document = SingleObject(output);
         Assert.Equal(id, document.RootElement.GetProperty("row").GetString());
         JsonValueKind bytesOut = document.RootElement.GetProperty("bytesOut").ValueKind;
-        // The serve row reports no sizes: it is not an encode row, and it serves this PNG as it would its JPEG.
+        // The serve row reports no sizes: it is not an encode row, and it serves this PNG as it would its JPEG. The raw row
+        // decodes too.
         Assert.Equal(
-            operation.StartsWith("decode", StringComparison.Ordinal) || operation == "tiers",
+            operation.StartsWith("decode", StringComparison.Ordinal) || operation is "tiers" or "dng-ahd",
             bytesOut == JsonValueKind.Null
         );
     }

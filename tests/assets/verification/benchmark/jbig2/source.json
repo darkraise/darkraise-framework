@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "origin": "pages drawn by tools/benchmarks/jbig2_corpus.py from its own words in Noto Serif",
+  "licence": "the pages are this project's; Noto Serif is under the SIL Open Font License 1.1, which does not reach a document made with it",
+  "encoder": "generic and symbol: jbig2enc 0.32 with Leptonica 1.85.0 (-s for symbol); mmr: the Group 4 strip of Pillow's libtiff in a segment jbig2_corpus.py writes",
+  "pageSha256": "the page's rows as conformance/jbig2/cases.json hashes them, as PDFium decodes it",
+  "files": [
+    {
+      "name": "article-generic.jb2",
+      "kind": "generic",
+      "page": "38 px text in 2 column(s)",
+      "size": 60888,
+      "sha256": "06cd4a785260d39555dbcea42740cab890dcc3e6a366b25f5802abce4209d6f1",
+      "pageSha256": "d83c64754a580cc41e5758ab0eb01d4eefe9cb316eef50456efbaefe136f5154"
+    },
+    {
+      "name": "article-mmr.jb2",
+      "kind": "mmr",
+      "page": "38 px text in 2 column(s)",
+      "size": 99560,
+      "sha256": "8819989fecfe8be8d0e8605f4ef68767a7a9a080ecffc826f8b9361954eda871",
+      "pageSha256": "d83c64754a580cc41e5758ab0eb01d4eefe9cb316eef50456efbaefe136f5154"
+    },
+    {
+      "name": "article-symbol.jb2",
+      "kind": "symbol",
+      "page": "38 px text in 2 column(s)",
+      "size": 11334,
+      "sha256": "2307d974c3b7ea0ac190efa47728fb3486e01972b589e09bffb9832ed9ba4313",
+      "pageSha256": "a4b8d45ee9b13a58cfef1410e9e532501b0f85d8c5dcad424f6a9918437901cb"
+    },
+    {
+      "name": "letter-generic.jb2",
+      "kind": "generic",
+      "page": "46 px text in 1 column(s)",
+      "size": 58183,
+      "sha256": "76338d41d26f1187d69cbf2a6564c458cfde28d08c618487fcc545ed7857741f",
+      "pageSha256": "4c81ef962416684b86e9c6703d443d4e6731491d8e0fcc4a57d3c8e47c5690e9"
+    },
+    {
+      "name": "letter-mmr.jb2",
+      "kind": "mmr",
+      "page": "46 px text in 1 column(s)",
+      "size": 93309,
+      "sha256": "d44b0748a96af317acfacecc7c227b731428cba87be34b482c431e2d83a8f466",
+      "pageSha256": "4c81ef962416684b86e9c6703d443d4e6731491d8e0fcc4a57d3c8e47c5690e9"
+    },
+    {
+      "name": "letter-symbol.jb2",
+      "kind": "symbol",
+      "page": "46 px text in 1 column(s)",
+      "size": 10632,
+      "sha256": "f9059d95a63bd235193581b6bff71f55df96976d40ad5870052b42183ecd164e",
+      "pageSha256": "bf1d6cf65fc7da6370063c94bf665b047f619a1001711b8929522a597f499d48"
+    },
+    {
+      "name": "table-generic.jb2",
+      "kind": "generic",
+      "page": "33 px text in 4 column(s)",
+      "size": 60065,
+      "sha256": "be1a43fc9b7edb0f0adf2687b40c6c12c36f4870918a8da24573b311a5dfd9e4",
+      "pageSha256": "6d35ea91a15394150a30e39c70d912aeca9269b8136af9ecbdaefb24e4f2ea0d"
+    },
+    {
+      "name": "table-mmr.jb2",
+      "kind": "mmr",
+      "page": "33 px text in 4 column(s)",
+      "size": 101400,
+      "sha256": "5a52da21df0bdb9b0f86cc540ee8f5421c32985ec82ce46cebd505b98284d589",
+      "pageSha256": "6d35ea91a15394150a30e39c70d912aeca9269b8136af9ecbdaefb24e4f2ea0d"
+    },
+    {
+      "name": "table-symbol.jb2",
+      "kind": "symbol",
+      "page": "33 px text in 4 column(s)",
+      "size": 14419,
+      "sha256": "d99c87de920d7507282842c74936183a02adfc958377e32490bc5a460b86f169",
+      "pageSha256": "cfd53dee26b8cbbccadb988f35c49fe9667dc98be0e600d012f5e2611d0c256f"
+    }
+  ]
+}

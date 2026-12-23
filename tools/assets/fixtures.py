@@ -20,6 +20,11 @@ import sys
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "tools", "conformance"))
+
+import jbig2_reference  # noqa: E402
+import jbig2_writer  # noqa: E402
+
 FIXTURES = os.path.join(ROOT, "tests", "assets", "verification", "fixtures")
 GENERATOR = "darkraise tools/assets/fixtures.py"
 SIZE = 16
@@ -471,6 +476,18 @@ def wav_tone():
     return header + data
 
 
+def jbig2_checks():
+    """A page of 4x4 checks as one generic region, the first check black."""
+    page = [[(x // 4 + y // 4 + 1) % 2 for x in range(SIZE)] for y in range(SIZE)]
+    segments = [
+        jbig2_writer.page_information(0, SIZE, SIZE),
+        jbig2_writer.generic_region(1, page, template=0),
+        jbig2_writer.end_of_page(2),
+        jbig2_writer.end_of_file(3),
+    ]
+    return jbig2_reference.file_bytes(segments, pages=1)
+
+
 def scripted():
     """Each fixture whose every byte this script writes, by its path under the fixture folder."""
     rows = picture()
@@ -480,6 +497,7 @@ def scripted():
         "gif/quadrants.gif": gif([quadrants(turn) for turn in range(4)], delay=25),
         "dds/bgra8.dds": dds_bgra(rows),
         "dds/bc1-mips.dds": dds_bc1_mips(),
+        "jbig2/checks.jb2": jbig2_checks(),
         "svg/landscape.svg": SVG.encode("utf-8"),
         "gltf/triangle.gltf": gltf_triangle(),
         "glb/quad.glb": glb_quad(png(rows)),

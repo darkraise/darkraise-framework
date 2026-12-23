@@ -15,7 +15,9 @@ using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Memory;
+using Darkraise.Imaging.Tests.Codecs.Jbig2;
 using Darkraise.Imaging.Tests.Codecs.Tiff;
+using Darkraise.Tests.Imaging.Codecs.Jbig2.Procedures;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
 namespace Darkraise.Imaging.Tests.Serving;
@@ -60,23 +62,25 @@ public sealed class MemoryProbeTests
         Variant v = Variants[variant];
         JsonObject row = DecoderRow(v.FormatId);
         long divisor = (long)row["divisor"]!;
+        long units = (long?)row["unitsPerByte"] ?? 1;
         using var temp = new TempDirectory();
         string file = v.Write(temp.Path, v.Width, v.Height);
 
-        MemoryProbeResult result = MemoryProbeRunner.Run("decode", "--source", file, "--divisor", divisor.ToString(Culture));
+        MemoryProbeResult result = Probe(file, divisor, units);
 
         Assert.Equal("ok", result.Outcome);
         long required = result.DetailNumber("required");
-        long share = divisor * required + ShareSlack;
+        long held = divisor * required / units;
+        long share = held + ShareSlack;
         Assert.Equal(share, result.DetailNumber("share"));
         long rowBytes = result.DetailNumber("storedWidth") * result.DetailNumber("bytesPerPixel");
         long allowance = (long)row["fixedBytes"]! + (long)row["rowMultiple"]! * rowBytes;
         long sourceBytes = result.DetailNumber("sourceBytes");
         // The allowance is fitted to one run's peaks, and runs of the same file differ by some 15 KiB.
-        long bound = divisor * required + allowance + sourceBytes + Slack;
+        long bound = held + allowance + sourceBytes + Slack;
         Assert.True(
             result.Peak <= bound,
-            $"{variant}: peak {result.Peak} above required x divisor {divisor * required} + allowance {allowance} + source {sourceBytes} + slack {Slack}"
+            $"{variant}: peak {result.Peak} above required x divisor / units {held} + allowance {allowance} + source {sourceBytes} + slack {Slack}"
         );
     }
 
@@ -105,8 +109,8 @@ public sealed class MemoryProbeTests
     }
 
     // Writes tests/assets/verification/serving-memory.json from fresh probe runs (Task 1, step 3.4). Opt-in: it runs
-    // every fit size of every variant. A format keeps its committed divisor, which no probe run measures, and the
-    // allowance is fitted beside it, as Decode_peaks_fit_the_share checks it.
+    // every fit size of every variant. A format keeps its committed divisor and units, which no probe run measures, and the
+    // allowance is fitted beside them, as Decode_peaks_fit_the_share checks it.
     [Fact]
     public void Measure_serving_memory()
     {
@@ -118,7 +122,8 @@ public sealed class MemoryProbeTests
         {
             long fixedBytes = 0;
             long rowMultiple = 0;
-            long divisor = CommittedDivisor(format.Key);
+            long divisor = Committed(format.Key, "divisor");
+            long units = Committed(format.Key, "unitsPerByte");
             var measured = new JsonObject();
             foreach ((string name, Variant v) in format)
             {
@@ -127,16 +132,10 @@ public sealed class MemoryProbeTests
                 foreach (int quarter in (int[])[1, 2, 3])
                 {
                     string file = v.Write(temp.Path, v.Width * quarter / 4, v.Height * quarter / 4);
-                    MemoryProbeResult r = MemoryProbeRunner.Run(
-                        "decode",
-                        "--source",
-                        file,
-                        "--divisor",
-                        divisor.ToString(Culture)
-                    );
+                    MemoryProbeResult r = Probe(file, divisor, units);
                     Assert.Equal("ok", r.Outcome);
                     long rowBytes = r.DetailNumber("storedWidth") * r.DetailNumber("bytesPerPixel");
-                    long excess = r.Peak - divisor * r.DetailNumber("required") - r.DetailNumber("sourceBytes");
+                    long excess = r.Peak - divisor * r.DetailNumber("required") / units - r.DetailNumber("sourceBytes");
                     points.Add((rowBytes, excess));
                     sizes.Add(
                         new JsonObject
@@ -165,6 +164,8 @@ public sealed class MemoryProbeTests
                 ["divisor"] = divisor,
                 ["measured"] = measured,
             };
+            if (units != 1)
+                row.Insert(3, "unitsPerByte", units);
             if (AnimatedIds.Contains(format.Key))
             {
                 NullFrameRun run = NullFrame(WriteAnimation(temp.Path, format.Key, frames: 20, side: 64));
@@ -239,6 +240,10 @@ public sealed class MemoryProbeTests
             new EncoderOptions(),
             Writer: image => JpegTiff(image, new JpegEncoderOptions { Progressive = true }, tiled: true)
         ),
+        ["jbig2-blank"] = new("jbig2", 4200, 1024, PixelFormat.Rgb8, new EncoderOptions(), Writer: BlankJbig2),
+        ["jbig2-generic"] = new("jbig2", 2480, 3508, PixelFormat.Rgb8, new EncoderOptions(), Writer: GenericJbig2),
+        ["jbig2-symbols"] = new("jbig2", 2480, 3508, PixelFormat.Rgb8, new EncoderOptions(), Writer: SymbolsJbig2),
+        ["jbig2-contexts"] = new("jbig2", 2480, 3508, PixelFormat.Rgb8, new EncoderOptions(), Writer: ContextsJbig2),
     };
 
     // Uncompressed tiles of 256 x 256 pixels, which the encoder does not write; the decoder holds a row of them.
@@ -293,10 +298,73 @@ public sealed class MemoryProbeTests
         return file.Build();
     }
 
-    private static long CommittedDivisor(string formatId)
+    // A page of the image's size without a segment to decode, which leaves the band of rows it is delivered in.
+    private static byte[] BlankJbig2(PixelBuffer image) =>
+        Jbig2TestStream.File(Jbig2TestStream.PageInformation(0, 1, (uint)image.Width, (uint)image.Height));
+
+    // A page of the image's size under one arithmetic region of it, both of which the decoder holds.
+    private static byte[] GenericJbig2(PixelBuffer image)
+    {
+        (uint width, uint height) = ((uint)image.Width, (uint)image.Height);
+        return Jbig2TestStream.File(
+            Jbig2TestStream.PageInformation(0, 1, width, height),
+            Jbig2TestStream.Segment(
+                1,
+                38,
+                1,
+                [],
+                Jbig2TestStream.Region(width, height, 0, 0, Jbig2TestStream.Or),
+                [0, 3, 0xFF, 0xFD, 0xFF, 2, 0xFE, 0xFE, 0xFE],
+                [0]
+            )
+        );
+    }
+
+    // The page with a Huffman dictionary of symbols of one pixel, one for every 256 of its own. In a class of the height 1
+    // the first is 1 wide and the others change that by 0; their collective bitmap comes uncoded, and two runs export all.
+    private static byte[] SymbolsJbig2(PixelBuffer image)
+    {
+        int count = image.Width * image.Height / 256;
+        byte[] coded =
+        [
+            .. Jbig2CodedBits.Bytes("0" + "10" + new string('0', count - 1) + "111111" + "00000"),
+            .. new byte[(count + 7) / 8],
+            .. Jbig2CodedBits.Bytes("00000" + "110" + Jbig2CodedBits.Binary((uint)count - 272, 16)),
+        ];
+        return Jbig2TestStream.File(
+            Jbig2TestStream.PageInformation(0, 1, (uint)image.Width, (uint)image.Height),
+            Jbig2TestStream.Symbols(1, 1, [], (uint)count, (uint)count, coded)
+        );
+    }
+
+    // The page with dictionaries that hold no symbol and leave the 65,536 states of their contexts, one for as many pixels.
+    private static byte[] ContextsJbig2(PixelBuffer image)
+    {
+        int count = image.Width * image.Height / 65_536;
+        byte[] fields = [2, 0, 3, 0xFF, 0xFD, 0xFF, 2, 0xFE, 0xFE, 0xFE];
+        return Jbig2TestStream.File([
+            Jbig2TestStream.PageInformation(0, 1, (uint)image.Width, (uint)image.Height),
+            .. Enumerable
+                .Range(1, count)
+                .Select(number => Jbig2TestStream.Segment((uint)number, 0, 1, [], fields, new byte[8], [0])),
+        ]);
+    }
+
+    private static MemoryProbeResult Probe(string file, long divisor, long units) =>
+        MemoryProbeRunner.Run(
+            "decode",
+            "--source",
+            file,
+            "--divisor",
+            divisor.ToString(Culture),
+            "--units-per-byte",
+            units.ToString(Culture)
+        );
+
+    private static long Committed(string formatId, string value)
     {
         JsonNode table = JsonNode.Parse(File.ReadAllText(VerificationAssets.Path("serving-memory.json")))!;
-        return (long?)table["decoders"]?[formatId]?["divisor"] ?? 1;
+        return (long?)table["decoders"]?[formatId]?[value] ?? 1;
     }
 
     private static JsonObject DecoderRow(string formatId)

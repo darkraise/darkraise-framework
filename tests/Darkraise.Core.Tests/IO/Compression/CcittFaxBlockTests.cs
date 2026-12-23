@@ -193,16 +193,29 @@ public sealed class CcittFaxBlockTests
         Assert.Equal(3, Decoder(CcittFaxCoding.Group4, Eol + Eol + ThreeTwoThree).FinishBlock());
     }
 
-    // Three lines each: 1 before a line's codes says that they are one-dimensional.
+    // Three lines each: 1 before a line's codes says that they are one-dimensional. Left out is a first line without an EOL
+    // before EOLs that end on the boundary, which CcittFaxOptions says the data alone does not tell.
     [Theory]
     [InlineData("each EOL ends on the boundary", false, "0000" + Eol + One + "00" + Eol + Black + "000000" + Eol + One)]
     [InlineData("each EOL ends on the boundary", true, "0000" + Eol + "1" + One + "0" + Eol + "0" + Same + Eol + "1" + Black)]
     [InlineData("each EOL begins on the boundary", true, Eol + "1" + One + "0" + Eol + "0" + Same + Eol + "1" + Black)]
     [InlineData("no EOL", false, One + "000000" + Black + "00" + One)]
     [InlineData("no EOL", true, "1" + One + "00000" + "0" + Same + "0000" + "1" + Black)]
-    [InlineData("no EOL before the first line", false, One + "000000" + Eol + Black + "000000" + Eol + One)]
-    [InlineData("no EOL before the first line", true, "1" + One + "00000" + Eol + "0" + Same + Eol + "1" + Black)]
-    public void Byte_aligned_Group_3_lines_are_read_wherever_their_EOLs_stand(string what, bool twoDimensional, string codes)
+    [InlineData(
+        "no EOL before the first line, the next begins on the boundary",
+        false,
+        One + "000000" + Eol + Black + "000000" + Eol + One
+    )]
+    [InlineData(
+        "no EOL before the first line, the next begins on the boundary",
+        true,
+        "1" + One + "00000" + Eol + "0" + Same + Eol + "1" + Black
+    )]
+    public void Byte_aligned_Group_3_lines_are_read_in_the_layouts_the_data_tells_apart(
+        string what,
+        bool twoDimensional,
+        string codes
+    )
     {
         CcittFaxCoding coding = twoDimensional ? CcittFaxCoding.Group3TwoDimensional : CcittFaxCoding.Group3OneDimensional;
         CcittFaxDecoder decoder = Decoder(coding, codes, byteAligned: true);
@@ -216,6 +229,28 @@ public sealed class CcittFaxBlockTests
                 $"{what}: {row[0]:X2}, {decoder.Problem}"
             );
         }
+    }
+
+    // One-dimensional lines whose EOLs end on the boundary, the first line without one. The bytes 00 01, such an EOL, tell
+    // the layout when they are put before the data; before data that begins with one they end the block.
+    [Fact]
+    public void An_EOL_put_before_the_data_tells_the_layout_only_where_there_is_none()
+    {
+        const string prefix = "0000" + Eol;
+        const string lines = One + "00" + Eol + Black + "00" + "0000" + Eol + One;
+
+        CcittFaxDecoder plain = Decoder(CcittFaxCoding.Group3OneDimensional, lines, byteAligned: true);
+        AssertLine(plain, CcittFaxLine.Whole, 0b0001_1000);
+        AssertLine(plain, CcittFaxLine.Damaged, 0);
+
+        CcittFaxDecoder once = Decoder(CcittFaxCoding.Group3OneDimensional, prefix + lines, byteAligned: true);
+        AssertLine(once, CcittFaxLine.Whole, 0b0001_1000);
+        AssertLine(once, CcittFaxLine.Whole, 0xFF);
+        AssertLine(once, CcittFaxLine.Whole, 0b0001_1000);
+
+        CcittFaxDecoder twice = Decoder(CcittFaxCoding.Group3OneDimensional, prefix + prefix + lines, byteAligned: true);
+        AssertLine(twice, CcittFaxLine.Damaged, 0);
+        Assert.True(twice.EndOfBlock);
     }
 
     // The lines 1C 54 00 end in seven bits of fill, so 54 00 1C holds thirteen zeros and a one, as an EOL after fill does.

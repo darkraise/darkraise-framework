@@ -193,9 +193,11 @@ internal sealed class RawSegmentDecoder : IDisposable
 
         var codec = new JpegCodec();
         DecodeLimits limits = _codecLimits with { MaxDecompressedBytes = codecBytes - stream.Length };
+        ImageInfo head = codec.Identify(stream, limits, _context.CancellationToken);
+        CheckSamples(offset, head.Width, head.Height, head.PixelFormat.ChannelCount);
         int bits = _layout.BitsPerSample;
         if (bits is > 8 and < 16)
-            bits = FrameDepth(codec.Identify(stream, limits, _context.CancellationToken).BitsPerSample);
+            bits = FrameDepth(head.BitsPerSample);
         ImageInfo info = DecodeWith(codec, stream, limits, bits);
         foreach (DecodeWarning warning in info.Warnings)
         {
@@ -212,6 +214,8 @@ internal sealed class RawSegmentDecoder : IDisposable
         var codec = new JpegXlCodec();
         DecodeLimits limits = _codecLimits with { MaxDecompressedBytes = codecBytes };
         JpegXlInfo info = codec.ReadInfo(stream, limits, _context.CancellationToken);
+        int colours = info.ColorEncoding.ColorSpace == JpegXlColorSpace.Gray ? 1 : 3;
+        CheckSamples(offset, info.Width, info.Height, colours + info.ExtraChannels.Count);
 
         // The file's levels are numbers of its own sample type, bytes, words or floats, and mean nothing for another. The
         // reference refuses such a stream too.
@@ -226,6 +230,18 @@ internal sealed class RawSegmentDecoder : IDisposable
         DecodeWith(codec, stream, limits, _isFloat ? 0 : FrameDepth(info.BitsPerSample));
 
         static string Name(bool isFloat, int bits) => $"{(isFloat ? "floats" : "integers")} of {bits} bits";
+    }
+
+    // The codecs' limits count pixels, whatever a pixel holds, and a codec may give its first row only when the whole stream
+    // is decoded.
+    private void CheckSamples(long offset, int width, int height, int channels)
+    {
+        if ((Int128)width * height * channels > _mostSamples)
+        {
+            throw new ImageLimitExceededException(
+                $"The stream at offset {offset} holds {width}x{height} pixels of {channels} channels; its segment may hold {_mostSamples} samples."
+            );
+        }
     }
 
     // The codecs widen a stream of 9 to 15 bits to 16, but not one that declares 16: with a file of fewer bits its numbers

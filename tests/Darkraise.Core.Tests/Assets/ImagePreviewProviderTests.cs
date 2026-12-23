@@ -106,6 +106,20 @@ public sealed class ImagePreviewProviderTests : IDisposable
         Assert.Equal<byte>([255, 255, 255, 255, 0, 0, 0, 255, 119, 119, 119, 255], preview.GetRow(0, 0)[..12].ToArray());
     }
 
+    // Bilevel pages arrive in JBIG2's own polarity, 1 black, and show as gray.
+    [Theory]
+    [InlineData(false, 255)]
+    [InlineData(true, 0)]
+    public void CreatePreview_Jbig2_ShowsThePageInItsColour(bool black, byte gray)
+    {
+        AssetEntry entry = _folder.Write("a.jb2", AssetFolder.Jbig2(3, 1, black), AssetKind.Image);
+
+        using PixelBuffer preview = _provider.CreatePreview(entry, 64);
+
+        Assert.Equal((3, 1), (preview.Width, preview.Height));
+        Assert.Equal<byte>([gray, gray, gray, 255], preview.GetRow(0, 0)[..4].ToArray());
+    }
+
     [Theory]
     [InlineData("width")]
     [InlineData("height")]

@@ -18,9 +18,9 @@ namespace Darkraise.Imaging.Codecs.Jbig2;
 // their nominal places the adaptive pixels extend the rows' runs, which is the layout the fast decoder shifts along.
 internal static class Jbig2GenericDecoder
 {
-    // What a pixel costs, by the time it takes, whose context cannot just be shifted along the rows: one with a moved
-    // adaptive pixel or in a region with skipped pixels, and every pixel of a refinement.
-    public const int SlowPixelUnits = 4;
+    // How many times the units of its rows and pixels a bitmap costs, by the time it takes, whose contexts cannot just be
+    // shifted along the rows: one with a moved adaptive pixel or skipped pixels, and every refinement.
+    private const int SlowTimes = 4;
 
     // Pixels of one row, in bytes. Symbols or patterns side by side can make a row of hundreds of millions of pixels.
     private const int BytesBetweenChecks = 8192;
@@ -109,9 +109,13 @@ internal static class Jbig2GenericDecoder
         }
 
         int runs = (int)Math.Min((2L * width) + 64, (8L * data.Length) + SpareRuns);
-        work.Charge(2L * sizeof(uint) * runs);
+        work.Charge(2L * sizeof(uint) * Jbig2Work.UnitsPerByte * runs);
         return new CcittFaxDecoder(data, new CcittFaxOptions(CcittFaxCoding.Group4), width, runs);
     }
+
+    // Charges what a slow bitmap costs beside Jbig2Work.ChargeBitmap.
+    public static void ChargeSlow(int width, int height, Jbig2Work work) =>
+        work.Charge((SlowTimes - 1) * (Jbig2Work.BitmapCost(width, height) - Jbig2Work.BitmapUnits));
 
     public static Jbig2Bitmap White(int width, int height, Jbig2Work work)
     {
@@ -130,7 +134,7 @@ internal static class Jbig2GenericDecoder
             );
         }
 
-        work.Charge(Jbig2Work.BitmapUnits + (width * height));
+        work.Charge(Jbig2Work.BitmapCost((int)width, height));
         return new Jbig2Bitmap((int)width, height);
     }
 
@@ -153,7 +157,7 @@ internal static class Jbig2GenericDecoder
         bool nominal = region.Skip is null && region.Adaptive.AsSpan().SequenceEqual(T.Nominal);
         if (!nominal)
         {
-            work.Charge((SlowPixelUnits - 1L) * region.Width * region.Height);
+            ChargeSlow(region.Width, region.Height, work);
         }
 
         byte[] white = AllocationHook.Allocate<byte>(bitmap.Stride);

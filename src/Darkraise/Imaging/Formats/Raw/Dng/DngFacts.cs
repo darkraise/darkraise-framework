@@ -19,7 +19,7 @@ internal static class DngFacts
             Crop = Crop(raw, picture, active),
             Levels = Levels(raw, picture, active),
             Color = DngColor.Read(file.First, picture.HasColor),
-            Orientation = file.First.Integer(DngTags.Orientation) is >= 1 and <= 8 and var turn ? (int)turn : 1,
+            Orientation = file.Orientation,
         };
     }
 

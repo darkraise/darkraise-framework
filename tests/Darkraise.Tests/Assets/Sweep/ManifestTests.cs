@@ -12,6 +12,8 @@ public sealed class ManifestTests
     [InlineData("anim.gif", "gif")]
     [InlineData("old.bmp", "bmp")]
     [InlineData("tex.dds", "dds")]
+    [InlineData("scan.jb2", "jbig2")]
+    [InlineData("scan.JBIG2", "jbig2")]
     [InlineData("icon.svg", "svg")]
     [InlineData("scene.gltf", "gltf")]
     [InlineData("scene.glb", "glb")]
@@ -29,7 +31,7 @@ public sealed class ManifestTests
     [Fact]
     public void Every_format_a_path_maps_to_is_a_listed_id() =>
         Assert.Equal(
-            ["png", "jpg", "gif", "bmp", "dds", "svg", "gltf", "glb", "obj", "fbx", "wav", "ogg", "mp3"],
+            ["png", "jpg", "gif", "bmp", "dds", "jbig2", "svg", "gltf", "glb", "obj", "fbx", "wav", "ogg", "mp3"],
             SweepFormats.Ids
         );
 

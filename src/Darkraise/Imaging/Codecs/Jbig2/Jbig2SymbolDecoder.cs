@@ -17,7 +17,7 @@ internal static class Jbig2SymbolDecoder
         Jbig2Work work
     )
     {
-        work.ChargeSteps(parameters.New);
+        work.ChargeSteps(parameters.New, Jbig2Work.EntryUnits);
         long total = (long)parameters.Input.Count + parameters.New;
         byte[] generic = parameters.Huffman
             ? []
@@ -46,10 +46,14 @@ internal static class Jbig2SymbolDecoder
         var symbols = new List<Jbig2Bitmap>(parameters.Input);
         ReadHeightClasses(parameters, ref coder, generic, in refinement, symbols, total, work);
         List<Jbig2Bitmap> exported = ReadExported(parameters, ref coder, symbols, work);
-        return new Jbig2SymbolDictionary(
-            exported,
-            parameters.Retain ? new Jbig2RetainedContexts(generic, refinement.Contexts) : null
-        );
+        if (!parameters.Retain)
+        {
+            return new Jbig2SymbolDictionary(exported, null);
+        }
+
+        // Contexts cost their length where a segment drops them.
+        work.Charge((Jbig2Work.UnitsPerByte - 1L) * (generic.Length + refinement.Contexts.Length));
+        return new Jbig2SymbolDictionary(exported, new Jbig2RetainedContexts(generic, refinement.Contexts));
     }
 
     private static void ReadHeightClasses(

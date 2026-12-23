@@ -14,7 +14,7 @@ namespace Darkraise.Imaging.Codecs.Jbig2;
 internal sealed class Jbig2HuffmanTable
 {
     // What a table costs beside its lines, which covers its arrays and objects: a kept table's cost bounds its memory.
-    public const int Units = 4096;
+    public const int Units = 4096 * Jbig2Work.UnitsPerByte;
 
     private const int QuickBits = 8;
     private const int MaxPrefixLength = 255;
@@ -128,7 +128,7 @@ internal sealed class Jbig2HuffmanTable
         {
             // A line of a table is a row to the checkpoints.
             work.Check(Jbig2Checkpoint.Row, lines.Count);
-            work.ChargeSteps(1);
+            work.Charge(Jbig2Work.EntryUnits);
             prefixes.Add((byte)bits.ReadBits(prefixBits));
             uint range = bits.ReadBits(rangeBits);
             if (range >= 32)
@@ -140,7 +140,7 @@ internal sealed class Jbig2HuffmanTable
             current += 1L << (int)range;
         } while (current < high);
 
-        work.ChargeSteps(3);
+        work.ChargeSteps(3, Jbig2Work.EntryUnits);
         prefixes.Add((byte)bits.ReadBits(prefixBits));
         lines.Add(new Line(low - 1L, 32, LineKind.LowerRange));
         prefixes.Add((byte)bits.ReadBits(prefixBits));

@@ -17,6 +17,7 @@ run through `tools/bench-imaging.sh`. Nothing here changes it.
 | `tools/benchmarks/jpeg_bench.c` (`jpeg_bench`) | libjpeg-turbo's side of the JPEG rows: `<decode\|decode.progressive\|decode.scaled8\|encode\|encode.progressive> --warmup <w> --passes <p> --options {} <file>...`, printing the same keys plus the library version (and the quality, subsampling and progressive settings for encode); built by `run.py` on the runner |
 | `tools/benchmarks/webp_bench.c` (`webp_bench`) | libwebp's side of the WebP rows: `<decode.lossy\|decode.lossless\|decode.alpha\|decode.anim\|encode.lossy\|encode.lossless> --warmup <w> --passes <p> --options <json> <file>...`, printing the same keys plus the library version; built by `run.py` on the runner |
 | `tools/benchmarks/simple_bench.c` (`simple_bench`) | the side of the BMP, TGA, PNM and QOI rows (libnsbmp, stb, libnetpbm, `qoi.h`): `<decode\|encode>.<bmp\|tga\|pnm\|qoi> --warmup <w> --passes <p> --options <json> <file>...`, reading only the files of its format |
+| `tools/benchmarks/pdfium_jbig2_bench.c` (`pdfium_jbig2_bench`) | PDFium's side of the JBIG2 rows: `decode.<generic\|symbol\|mmr> --warmup <w> --passes <p> --options {} <file>...`, reading only the files of its coding |
 | `tests/Darkraise.Benchmarks/rows.json` | the row table: each row's corpus, native tool, operation, compare mode, options, bar and `gated` flag, and each native tool's source, build recipe and required tools |
 | `tools/benchmarks/run.py` | the orchestrator: preflight, rounds, checks, statistics, report, job summary and ledger |
 | `tests/Darkraise.Benchmarks/results.jsonl` | the ledger of kept baselines, one compact JSON line per dispatch |
@@ -316,6 +317,42 @@ with its assembly (`nasm`), so libavif encodes through libaom and decodes throug
 is one 6000x4000 JPEG, quality 90 and 4:2:0, an 8x8 mosaic of 750x500 centre crops of the 24 `benchmark.png`
 photographs (portrait ones turned first) with `conformance.icc`'s Display P3 profile embedded; its `source.json`
 names the file's `derivedFrom`, layout and profile.
+
+## JBIG2 rows
+
+Three rows time `Jbig2Codec` against PDFium, the library its procedures are ported from, on `benchmark.jbig2`, all
+`exact`, bar 2.0, not gated:
+
+| Row | Work |
+|---|---|
+| `jbig2.generic` | decode the pages coded as one arithmetic generic region |
+| `jbig2.symbol` | decode the pages coded as a symbol dictionary and a text region |
+| `jbig2.mmr` | decode the pages coded as one MMR region |
+
+Both sides give 8-bit gray. PDFium has no entry point for a JBIG2 file, so `pdfium_jbig2_bench.c` wraps each page in a
+one-page PDF before the timing; a pass opens that PDF and takes its image with `FPDFImageObj_GetBitmap`, and a managed
+pass opens the file through the registry. The native's `build` line unpacks `libpdfium.so` from the wheel
+`tools/conformance/jbig2_tools.json` pins, the same library that gave the conformance corpus its pages, and the tool
+declares the few functions it calls, because the wheel holds no header. Each side gets the files without names, so both
+pick by the first text or generic region segment.
+
+The corpus (`tools/benchmarks/jbig2_corpus.py`) is three A4 pages of text at 300 dpi, drawn in Noto Serif with the
+uneven letter edges and the dust of a scan, each in the three codings: jbig2enc 0.32 writes the generic and the symbol
+files, and the MMR data is libtiff's Group 4 strip. Its `source.json` names each file's `kind` and the SHA-256 of the
+page PDFium decodes from it.
+
+## Raw row
+
+`raw.dng-ahd` times `RawDecoder.DecodeCameraSpace`, from a camera's file to linear rows, against LibRaw 0.22.1's
+unpacking and AHD interpolation, bar 2.0, not gated. `libraw_bench.py` runs `raw_reference time`, which
+`tools/conformance/raw_build.py` builds at the pins of `conformance/raw-dng/source.json`; LibRaw's time leaves out opening
+the file. The row compares `self`: LibRaw gives the whole picture and leaves the camera's balance in it. The equality of the
+two at every sample is `conformance.raw-dng`'s part.
+
+The corpus `benchmark.raw` is two camera files of raw.pixls.us (CC0): a Ricoh GR's, 4960x3280 at 12 bits in one lossless
+JPEG strip, and a KanDao QooCam's, 4320x2160 at 16 bits in tiles of 256x240. They are fetched by the pins of its
+`source.json`, never committed: `python3 tools/benchmarks/raw_corpus.py`, which the bench job runs when the plan names the
+corpus.
 
 ## Data rows
 

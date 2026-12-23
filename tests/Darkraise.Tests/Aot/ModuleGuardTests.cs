@@ -14,6 +14,7 @@ public sealed class ModuleGuardTests
     private const string HevcStage = "an HEVC stage: HeicChecks decodes through it end to end (HEIC D16)";
     private const string Av1Stage = "an AV1 stage: AvifChecks' pinned encodes and decodes run it end to end at every width";
     private const string JxlStage = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end";
+    private const string RawStage = "a stage of the camera raw decoder: RawChecks' decodes run it end to end";
 
     private static readonly Dictionary<string, string> Allowlist = new()
     {
@@ -43,6 +44,10 @@ public sealed class ModuleGuardTests
         ["Imaging/Codecs/JpegXl/Modular"] = JxlStage,
         ["Imaging/Codecs/JpegXl/Render"] = JxlStage,
         ["Imaging/Codecs/JpegXl/VarDct"] = JxlStage,
+        ["Imaging/Formats/Raw/Compression"] = RawStage,
+        ["Imaging/Formats/Raw/Correction"] = RawStage,
+        ["Imaging/Formats/Raw/Demosaic"] = RawStage,
+        ["Imaging/Formats/Raw/Dng"] = RawStage,
     };
 
     [Fact]
@@ -61,6 +66,7 @@ public sealed class ModuleGuardTests
             "Imaging/Codecs",
             "Imaging/Codecs/Dct",
             "Imaging/Codecs/Png",
+            "Imaging/Formats/Raw",
             "Imaging/Pixels",
             "Imaging",
         ];
@@ -125,6 +131,7 @@ public sealed class ModuleGuardTests
             "Darkraise.Imaging.Codecs.Heic.HeicCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Ico.CurCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Ico.IcoCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Jbig2.Jbig2Codec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.JpegXl.JpegXlCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Pnm.PnmCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Qoi.QoiCodec: no codec check lists this codec",

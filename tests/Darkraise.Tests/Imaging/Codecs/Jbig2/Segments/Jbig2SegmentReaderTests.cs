@@ -114,14 +114,18 @@ public sealed class Jbig2SegmentReaderTests
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
+    [InlineData(10)]
+    [InlineData(11)]
     [InlineData(18)]
     public void Data_cut_short_is_malformed_in_both_organisations(int cut)
     {
         byte[] page = PageInformation(0, 1, 8, 2);
         byte[] region = Generic(1, 1, Region(8, 2, 0, 0, Or), [0x12, 0x34]);
-        byte[] randomAccess = [.. File()[..8], 2, .. page[..11], .. region[..11], .. page[11..], .. region[11..]];
+        byte[] headers = [.. File()[..8], 2, .. page[..11], .. region[..11]];
+        byte[] data = [.. page[11..], .. region[11..]];
         Assert.Throws<MalformedFileException>(() => ReadSegments(File(page, region)[..^cut]));
-        Assert.Throws<MalformedFileException>(() => ReadSegments(randomAccess[..^cut]));
+        Assert.Throws<MalformedFileException>(() => ReadSegments([.. headers, .. data[..^cut]]));
+        Assert.Throws<MalformedFileException>(() => ReadSegments([.. headers, .. Segment(2, 51, 0, []), .. data[..^cut]]));
     }
 
     [Fact]
@@ -172,8 +176,8 @@ public sealed class Jbig2SegmentReaderTests
     public void Segments_cost_work_before_they_are_kept()
     {
         byte[] file = File([.. Enumerable.Range(0, 11).Select(i => Segment((uint)i, 52, 0, []))]);
-        Assert.Equal(11, Count(11 * 256));
-        Assert.Throws<ImageLimitExceededException>(() => Count(11 * 256 - 1));
+        Assert.Equal(11, Count(11 * 2_048));
+        Assert.Throws<ImageLimitExceededException>(() => Count(11 * 2_048 - 1));
 
         int Count(long bytes) =>
             Jbig2SegmentReader
@@ -181,7 +185,8 @@ public sealed class Jbig2SegmentReaderTests
                 .Count;
     }
 
-    // Eleven bytes of file each. Stripes, because every kind of segment that a page may need is kept with the document.
+    // Eleven bytes of file each, 2,048 units, which stand for 256 bytes of memory. Stripes, because every kind of segment
+    // that a page may need is kept with the document.
     [Fact]
     public void Opening_a_file_allocates_no_more_than_it_charges()
     {
@@ -193,9 +198,9 @@ public sealed class Jbig2SegmentReaderTests
         }
 
         byte[] file = File(PageInformation(0, 1, 8, 2), stripes);
-        Assert.Throws<ImageLimitExceededException>(() => Open(file, new DecodeLimits { MaxDecompressedBytes = count * 256 }));
+        Assert.Throws<ImageLimitExceededException>(() => Open(file, new DecodeLimits { MaxDecompressedBytes = count * 2_048 }));
         long before = GC.GetAllocatedBytesForCurrentThread();
-        Open(file, new DecodeLimits { MaxDecompressedBytes = (count + 1) * 256 });
+        Open(file, new DecodeLimits { MaxDecompressedBytes = (count + 1) * 2_048 });
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, (count + 1) * 256);
     }
 

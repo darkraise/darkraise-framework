@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
@@ -49,14 +50,15 @@ public sealed class DfpDevelopRoundTripTests
         return h;
     }
 
-    private static DevelopTestHarness RawDocumentWith(RawCameraColor camera, bool withRawDecoder) =>
-        RawDocumentWith(camera, withRawDecoder, "C:/photos/IMG_0001.ARW", new string('a', 64));
-
-    private static DevelopTestHarness RawDocumentWith(RawCameraColor camera, bool withRawDecoder, string path, string sha256)
+    private static DevelopTestHarness RawDocumentWith(
+        RawCameraColor camera,
+        IRawDecoder? decoder,
+        string path = "C:/photos/IMG_0001.ARW",
+        string? sha256 = null
+    )
     {
-        var h = withRawDecoder
-            ? DevelopTestHarness.SingleLayerDocument(512, 512)
-            : DevelopTestHarness.SingleLayerDocumentWithoutRawDecoder(512, 512);
+        sha256 ??= new string('a', 64);
+        var h = DevelopTestHarness.SingleLayerDocumentWithRawDecoder(512, 512, decoder);
         h.Document.SeedDevelopSourceForTests(new RawFileSource(path, sha256, h.Document.BaseRasterForTests(), camera));
         return h;
     }
@@ -676,10 +678,13 @@ public sealed class DfpDevelopRoundTripTests
         Assert.True(kept.RootElement.GetProperty("source").TryGetProperty("camera", out _));
     }
 
-    [Fact]
-    public async Task ARawSectionWithNoPersistedCamera_AndNoDecoder_TakesTheUnusableCameraExit()
+    // The engine's own decoder does not know the stand-in; another decoder may find the file past a limit.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARawSectionWithNoPersistedCamera_AndADecoderThatRefusesTheFile_TakesTheUnusableCameraExit(bool byLimit)
     {
-        using var h = RawDocumentWith(ACorpusShapedCamera(), withRawDecoder: false);
+        using var h = RawDocumentWith(ACorpusShapedCamera(), byLimit ? new LimitedDecoder() : null);
         byte[] corpusBytes = RawTestCorpus.SonyArw();
         string corpusPath = RawTestCorpus.SonyArwPath();
         string corpusHash = Convert.ToHexStringLower(SHA256.HashData(corpusBytes));
@@ -688,17 +693,17 @@ public sealed class DfpDevelopRoundTripTests
         var opened = await h.OpenWithWarningsAsync(path);
 
         // ARawSectionWithNoPersistedCamera_ReconstructsFromAReadableRawFile is the presence control:
-        // the same readable raw file rebuilds there, so this exit is the missing decoder's.
+        // the same readable raw file rebuilds there, so this exit is the decoder's refusal.
         Assert.Null(opened.Document.CurrentRevision.Develop);
         Assert.Contains(opened.Warnings, w => w.Message.Contains("no usable camera colour", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task ARawSectionWithAPersistedCamera_AndNoDecoder_OpensAsWithOne()
+    public async Task ARawSectionWithAPersistedCamera_NeedsNoDecoderThatReadsTheFile()
     {
         using var h = RawDocumentWith(
             ACorpusShapedCamera(),
-            withRawDecoder: false,
+            decoder: null,
             RawTestCorpus.SonyArwPath(),
             Convert.ToHexStringLower(SHA256.HashData(RawTestCorpus.SonyArw()))
         );
@@ -1723,6 +1728,15 @@ public sealed class DfpDevelopRoundTripTests
             if (Directory.Exists(root))
                 Directory.Delete(root, recursive: true);
         }
+    }
+
+    private sealed class LimitedDecoder : IRawDecoder
+    {
+        public RawCameraColor ReadCameraColor(ReadOnlySpan<byte> file) =>
+            throw new ImageLimitExceededException("The file is larger than this decoder takes.");
+
+        public RawCameraColor DecodeCameraSpace(ReadOnlySpan<byte> file, IPixelSink sink, CancellationToken ct) =>
+            ReadCameraColor(file);
     }
 }
 

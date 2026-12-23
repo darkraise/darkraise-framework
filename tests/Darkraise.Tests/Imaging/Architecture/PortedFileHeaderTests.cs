@@ -53,12 +53,30 @@ public sealed class PortedFileHeaderTests
 
     private const string Libtiff = "https://download.osgeo.org/libtiff/tiff-4.7.1.tar.gz";
 
+    private const string PdfiumCommit = "5f9b5daac01fad24c0d6604d120922ce10a7b910";
+
+    private const string Pdfium = "https://pdfium.googlesource.com/pdfium/ (core/fxcodec/jbig2/";
+
+    private const string Dcraw = "https://dechifro.org/dcraw/dcraw.c";
+
     internal static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
         ("IO/Compression/CcittFaxTables.cs", Libtiff + " (tools/mkg3states.c", "libtiff 4.7.1"),
         ("IO/Compression/CcittFaxDecoder.cs", Libtiff + " (libtiff/tif_fax3.c", "libtiff 4.7.1"),
         ("Imaging/Codecs/Tiff/TiffYCbCr.cs", Libtiff + " (libtiff/tif_color.c", "libtiff 4.7.1"),
+        ("Imaging/Codecs/Jbig2/Jbig2Bitmap.cs", Pdfium + "jbig2_image.cpp", PdfiumCommit),
+        ("Imaging/Codecs/Jbig2/Jbig2BitReader.cs", Pdfium + "jbig2_bit_stream.cpp", PdfiumCommit),
+        ("Imaging/Codecs/Jbig2/Jbig2ArithmeticDecoder.cs", Pdfium + "jbig2_arith_decoder.cpp", PdfiumCommit),
+        ("Imaging/Codecs/Jbig2/Jbig2IntegerDecoder.cs", Pdfium + "jbig2_arith_int_decoder.cpp", PdfiumCommit),
+        ("Imaging/Codecs/Jbig2/Jbig2HuffmanTable.cs", Pdfium + "jbig2_huffman_table.cpp", PdfiumCommit),
+        ("Imaging/Codecs/Jbig2/Jbig2HuffmanStandardTables.cs", Pdfium + "jbig2_huffman_table.cpp", PdfiumCommit),
+        ("Imaging/Codecs/Jbig2/Jbig2GenericDecoder.cs", Pdfium + "jbig2_grd_proc.cpp", PdfiumCommit),
+        ("Imaging/Codecs/Jbig2/Jbig2RefinementDecoder.cs", Pdfium + "jbig2_grrd_proc.cpp", PdfiumCommit),
+        ("Imaging/Codecs/Jbig2/Jbig2SymbolCoder.cs", Pdfium + "jbig2_sdd_proc.cpp", PdfiumCommit),
+        ("Imaging/Codecs/Jbig2/Jbig2SymbolDecoder.cs", Pdfium + "jbig2_sdd_proc.cpp", PdfiumCommit),
+        ("Imaging/Codecs/Jbig2/Jbig2TextDecoder.cs", Pdfium + "jbig2_trd_proc.cpp", PdfiumCommit),
+        ("Imaging/Codecs/Jbig2/Jbig2HalftoneDecoder.cs", Pdfium + "jbig2_pdd_proc.cpp", PdfiumCommit),
         ("Imaging/Codecs/Dct/JpegIdct.cs", LibjpegTurbo + "jidctint.c", LibjpegTurboTag),
         ("Imaging/Codecs/Dct/JpegIdct.Reduced.cs", LibjpegTurbo + "jidctred.c", LibjpegTurboTag),
         ("Imaging/Codecs/Dct/JpegIdct.Vector.cs", LibjpegTurbo + "jidctint.c", LibjpegTurboTag),
@@ -227,6 +245,17 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Color/Icc/IccLink.cs", LittleCms + "cmscnvrt.c", "Little CMS 2.19.1"),
         ("Imaging/Color/Icc/IccBlackPoint.cs", LittleCms + "cmssamp.c", "Little CMS 2.19.1"),
         ("Imaging/Color/Icc/IccPcs.cs", LittleCms + "cmspcs.c", "Little CMS 2.19.1"),
+        ("Imaging/Formats/Raw/CameraColorBuilder.cs", Dcraw + " (cam_xyz_coeff", "9.28"),
+        ("Imaging/Formats/Raw/Compression/LosslessJpegReader.cs", Dcraw + " (ljpeg_start", "9.28"),
+        ("Imaging/Formats/Raw/Compression/LosslessJpegTable.cs", Dcraw + " (make_decoder_ref", "9.28"),
+        ("Imaging/Formats/Raw/Compression/RawSegmentPlacer.cs", Dcraw + " (lossless_dng_load_raw", "9.28"),
+        ("Imaging/Formats/Raw/Demosaic/AhdWorker.cs", Dcraw + " (ahd_interpolate", "9.28"),
+        ("Imaging/Formats/Raw/Demosaic/BilinearWorker.cs", Dcraw + " (lin_interpolate", "9.28"),
+        ("Imaging/Formats/Raw/Demosaic/BorderRule.cs", Dcraw + " (border_interpolate", "9.28"),
+        ("Imaging/Formats/Raw/Demosaic/CameraLab.cs", Dcraw + " (cielab", "9.28"),
+        ("Imaging/Formats/Raw/Demosaic/PpgWorker.cs", Dcraw + " (ppg_interpolate", "9.28"),
+        ("Imaging/Formats/Raw/Demosaic/XTransLayout.cs", Dcraw + " (xtrans_interpolate", "9.28"),
+        ("Imaging/Formats/Raw/Demosaic/XTransWorker.cs", Dcraw + " (xtrans_interpolate", "9.28"),
         (
             "Text/Fonts/GlyphList.cs",
             "https://github.com/adobe-type-tools/agl-aglfn/blob/4036a9ca80a62f64f9de4f7321a9a045ad0ecfd6/glyphlist.txt",

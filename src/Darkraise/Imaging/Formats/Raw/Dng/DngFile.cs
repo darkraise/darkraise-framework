@@ -32,6 +32,9 @@ internal sealed class DngFile
     /// <summary>DNGVersion, one byte a part: 1.7.1.0 is 0x01070100.</summary>
     public uint Version { get; private init; }
 
+    /// <summary>The EXIF orientation of every picture in the file, 1-8; 1 for a number that means nothing.</summary>
+    public int Orientation => First.Integer(DngTags.Orientation) is >= 1 and <= 8 and var turn ? (int)turn : 1;
+
     /// <exception cref="UnsupportedFormatException">The file needs a reader of a later version than 1.7.1.0.</exception>
     /// <exception cref="MalformedFileException">The file is not a DNG, or its first directory is damaged.</exception>
     public static DngFile Open(IByteSource source, RawDecodeContext context)

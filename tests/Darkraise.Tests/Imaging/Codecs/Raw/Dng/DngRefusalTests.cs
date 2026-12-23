@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Formats.Raw;
@@ -5,6 +6,7 @@ using Darkraise.Imaging.Formats.Raw.Compression;
 using Darkraise.Imaging.Formats.Raw.Dng;
 using Darkraise.Imaging.Tests.Codecs.Tiff;
 using Darkraise.IO;
+using Darkraise.Tests.Imaging.Codecs.Raw.Compression;
 
 namespace Darkraise.Tests.Imaging.Codecs.Raw.Dng;
 
@@ -337,7 +339,28 @@ public class DngRefusalTests
         ["an analog balance of zero"] = raw => raw.Rationals(50727, 10000, 0, 10000),
         ["a calibration of four numbers"] = raw => raw.Rationals(50723, 1, 0, 0, 1),
         ["a list cut in an opcode"] = raw => raw.Bytes(51009, 7, [0, 0, 0, 1, 0, 0, 0, 6]),
+        ["a list of three bytes"] = raw => raw.Bytes(51009, 7, [0, 0, 0]),
+        ["an opcode longer than its list"] = raw =>
+            raw.Bytes(51009, 7, [0, 0, 0, 1, 0, 0, 0, 6, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16]),
         ["a trim past the picture"] = raw => raw.Opcodes(51009, (6, [0, 0, 7, 8])),
+        ["a trim of three numbers"] = raw => raw.Opcodes(51009, (6, [0, 0, 6])),
+        ["trims that leave nothing of the crop"] = raw =>
+            raw.Opcodes(51022, (6, [0, 0, 1, 1])).Set(50719, 4, 4, 4).Set(50720, 4, 2, 2),
+        ["a version of three bytes"] = raw => raw.Remove(50706).Bytes(50706, 1, [1, 4, 0]),
+        ["a crop of one number"] = raw => raw.Set(50720, 4, 4),
+        ["a crop that is not finite"] = raw => raw.Set(50719, 5, 1, 1),
+        ["a pattern of no rows"] = raw => raw.Set(33421, 3, 0, 2),
+        ["a black that is not finite"] = raw => raw.Set(50714, 5, 1),
+        ["tiles of no width"] = raw =>
+            raw.Remove(278).Remove(273).Remove(279).Set(322, 4, 0).Set(323, 4, 16).Set(324, 4, 8).Set(325, 4, 96),
+        ["an interleave of no rows"] = raw => raw.Set(50975, 4, 0),
+        ["blocks of no columns"] = raw => raw.Set(50974, 4, 2, 0),
+        ["blocks higher than a strip"] = raw => raw.Set(50974, 4, 7, 2),
+        ["a damaged Deflate strip"] = raw => raw.Set(259, 3, 8).Strip(Deflated(stream => stream.AsSpan(6, 6).Fill(0xFF))),
+        ["a wrong Deflate checksum"] = raw => raw.Set(259, 3, 8).Strip(Deflated(stream => stream[^1] ^= 1)),
+        ["a Deflate strip with a preset dictionary"] = raw => raw.Set(259, 3, 8).Strip(Deflated(stream => stream[1] |= 0x20)),
+        ["a JPEG segment without an SOI marker"] = raw =>
+            raw.Set(258, 3, 8).Set(259, 3, 34892).Bytes(347, 7, [0xFF, 0xD8, 0xFF, 0xD9]).Strip([0xFF, 0xC0, 0xFF, 0xD9]),
     };
 
     private static readonly Dictionary<string, Action<TiffTestDirectory>> s_unsupported = new()
@@ -352,6 +375,21 @@ public class DngRefusalTests
         ["a table on floats"] = raw => raw.Set(258, 3, 32).Set(339, 3, 3).Short(50712, 0, 1),
         ["a stored list on floats"] = raw => raw.Set(258, 3, 32).Set(339, 3, 3).Opcodes(51008, (6, [0, 0, 6, 8])),
         ["another order of colours"] = raw => raw.Bytes(50710, 1, [1, 0, 2]),
+        ["a pattern of nine rows"] = raw => raw.Set(33421, 3, 9, 1).Remove(33422).Bytes(33422, 1, [0, 1, 2, 0, 1, 2, 0, 1, 2]),
+        ["a black pattern of nine columns"] = raw => raw.Set(50713, 3, 1, 9).Set(50714, 4, [.. Enumerable.Repeat(1UL, 9)]),
+        ["channels of different depths"] = raw => raw.Set(262, 3, 34892).Set(277, 3, 3).Set(258, 3, 16, 8, 16),
+        ["an unknown predictor"] = raw => raw.Set(259, 3, 8).Set(317, 3, 5),
+        ["a lossless JPEG strip with subsampled components"] = raw =>
+            raw.Set(259, 3, 7)
+                .Strip(
+                    new LosslessJpegStream
+                    {
+                        Width = 8,
+                        Height = 6,
+                        Components = 3,
+                        FirstFactors = 0x21,
+                    }.ToArray()
+                ),
         ["a matrix of four colours"] = raw => raw.Rationals(50721, [.. Enumerable.Repeat(1, 12)]),
     };
 
@@ -366,6 +404,57 @@ public class DngRefusalTests
         Assert.Throws<UnsupportedFormatException>(() => ReadAll(DngTestFile.Build(s_unsupported[change])));
 
     [Fact]
+    public void A_side_past_the_range_of_an_integer_is_refused() =>
+        Assert.Throws<ImageLimitExceededException>(() =>
+            DngTestFile.Size(DngTestFile.Build(raw => raw.Set(256, 4, uint.MaxValue)))
+        );
+
+    // Whatever stands in one byte, the public decoder decodes the file or fails as it says it does.
+    [Theory]
+    [InlineData("uncompressed")]
+    [InlineData("lossless JPEG")]
+    [InlineData("Deflate")]
+    [InlineData("opcodes")]
+    public void A_file_with_any_byte_changed_fails_only_as_documented(string form)
+    {
+        byte[] file = DngTestFile.Build(raw =>
+        {
+            if (form == "lossless JPEG")
+                raw.Set(259, 3, 7).Strip(RawLimitsTests.Flat(DngTestFile.Width, DngTestFile.Height));
+            else if (form == "Deflate")
+                raw.Set(259, 3, 8).Set(317, 3, 2).Strip(Deflated());
+            else if (form == "opcodes")
+                raw.Set(50713, 3, 2, 2)
+                    .Set(50714, 4, 1, 2, 3, 4)
+                    .Opcodes(51009, (6, [0, 0, 5, 7]))
+                    .Opcodes(51022, (8, [0, 0, 5, 7, 0, 3, 1, 1, 1, 0, 0, 0x3FE00000, 0]));
+        });
+        DecodeLimits limits = DecodeLimits.Default with { MaxPixels = 1 << 20, MaxDecompressedBytes = 64 << 20 };
+        Assert.Null(Failure());
+
+        for (int at = 0; at < file.Length; at++)
+        {
+            byte sound = file[at];
+            foreach (byte value in (byte[])[0, 1, 0x7F, 0x80, 0xFF, (byte)(sound ^ 1), (byte)(sound + 1), (byte)(sound ^ 0x10)])
+            {
+                file[at] = value;
+                Exception? failure = Failure();
+                Assert.True(failure is null or RawDecodeException or ImageLimitExceededException, $"{value} at {at}: {failure}");
+            }
+
+            file[at] = sound;
+        }
+
+        Exception? Failure() =>
+            Record.Exception(() =>
+            {
+                using IByteSource source = ByteSource.FromMemory(file);
+                using var sink = new BufferSink();
+                new RawDecoder().DecodeCameraSpace(source, limits, sink);
+            });
+    }
+
+    [Fact]
     public void A_directory_that_holds_itself_is_read_once()
     {
         // The offset takes the same room whatever it is, so the directory stays where the first build put it.
@@ -375,6 +464,7 @@ public class DngRefusalTests
         raw.Set(330, 4, (ulong)raw.Offset);
         byte[] file = tiff.Build();
 
+        Assert.Single(DngFile.Open(ByteSource.FromMemory(file), RawCorpusCase.Context()).Directories);
         Assert.Equal(new(DngTestFile.Width, DngTestFile.Height), DngTestFile.Size(file));
     }
 
@@ -396,6 +486,17 @@ public class DngRefusalTests
         Assert.ThrowsAny<OperationCanceledException>(() =>
             new DngReader().ReadSize(ByteSource.FromMemory(DngTestFile.Build()), context)
         );
+    }
+
+    // The samples of the 8x6 picture, compressed, with a change.
+    private static byte[] Deflated(Action<byte[]>? change = null)
+    {
+        using var stream = new MemoryStream();
+        using (var deflate = new ZLibStream(stream, CompressionLevel.Optimal, leaveOpen: true))
+            deflate.Write([.. Enumerable.Range(0, DngTestFile.Width * DngTestFile.Height * 2).Select(i => (byte)(i * 7))]);
+        byte[] data = stream.ToArray();
+        change?.Invoke(data);
+        return data;
     }
 
     private static void ReadAll(byte[] file)

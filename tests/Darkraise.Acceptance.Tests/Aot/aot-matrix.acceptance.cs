@@ -1420,6 +1420,10 @@ public sealed class AotMatrixAcceptanceTests
             ["Imaging/Codecs/JpegXl/Modular"] = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end",
             ["Imaging/Codecs/JpegXl/Render"] = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end",
             ["Imaging/Codecs/JpegXl/VarDct"] = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end",
+            ["Imaging/Formats/Raw/Compression"] = "a stage of the camera raw decoder: RawChecks' decodes run it end to end",
+            ["Imaging/Formats/Raw/Correction"] = "a stage of the camera raw decoder: RawChecks' decodes run it end to end",
+            ["Imaging/Formats/Raw/Demosaic"] = "a stage of the camera raw decoder: RawChecks' decodes run it end to end",
+            ["Imaging/Formats/Raw/Dng"] = "a stage of the camera raw decoder: RawChecks' decodes run it end to end",
         };
         IReadOnlyList<string> problems = ModuleGuard.Problems(
             folders,

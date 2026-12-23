@@ -88,6 +88,8 @@
     { "id": "conformance/pnm", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
     { "id": "conformance/qoi", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
     { "id": "conformance/tiff", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
+    { "id": "conformance/jbig2", "depth": 8, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
+    { "id": "conformance/raw-dng", "depth": 16, "basis": "native", "maxPerChannelDelta": 8, "decisionRef": "each reference states its own tolerance in cases.json, 0 for lossless samples and demosaiced pictures; 8 is the most, for one 4:2:0 JPEG segment, which the DNG SDK's own libjpeg upsamples otherwise than libjpeg-turbo" },
     { "id": "conformance/avif-decode", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 }
   ]
 }

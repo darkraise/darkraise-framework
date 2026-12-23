@@ -145,13 +145,14 @@ public sealed class Jbig2GuardTests
         }
     }
 
-    // The part of the page a refinement without a reference refines is a bitmap of the region's size: 256 and 8 units for
-    // the page, 64 for each of its two segments, and 256 and 12 for the part.
+    // The part of the page a refinement without a reference refines is a bitmap of the region's size: 640 units and 16 for
+    // the page, 2,048 for each of its two segments, once when they are found and once here, 640 and 36 for the part, and 17
+    // for the one row of the page that is drawn onto the part and then back.
     [Fact]
     public void The_part_of_the_page_a_region_refines_costs_its_pixels()
     {
         byte[] file = File(PageInformation(0, 1, 8, 1), Refinement(1, 1, [], Region(4, 3, 0, 0, Or), [0]));
-        const long cost = (256 + 8) + (2 * 64) + (256 + 12);
+        const long cost = (640 + 16) + (2 * 2 * 2_048) + (640 + (3 * 12)) + (2 * 17);
 
         Decode(cost);
         Assert.Throws<ImageLimitExceededException>(() => Decode(cost - 1));

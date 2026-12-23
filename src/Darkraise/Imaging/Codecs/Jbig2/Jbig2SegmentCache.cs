@@ -1,8 +1,8 @@
 namespace Darkraise.Imaging.Codecs.Jbig2;
 
 // The decoded dictionaries and tables of no page, kept for the document's later pages with what decoding each cost. A
-// unit of cost is at least the bit it stands for, so the bound on the costs bounds the memory. One that does not fit any
-// more is not kept.
+// byte costs Jbig2Work.UnitsPerByte at least, so the bound on the costs bounds the memory. One that does not fit any more
+// is not kept.
 internal sealed class Jbig2SegmentCache(long capacity)
 {
     private readonly Dictionary<int, Entry> _entries = [];

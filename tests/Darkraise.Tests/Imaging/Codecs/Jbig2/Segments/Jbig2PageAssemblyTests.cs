@@ -191,13 +191,14 @@ public sealed class Jbig2PageAssemblyTests
         Assert.Equal([.. second, .. first, .. second], calls.Parameters<Jbig2TextParameters>().Symbols);
     }
 
-    // 256 + 8 for the page, 64 for each of its three segments, the two references and the 2 x 5 symbols they bring, although
-    // the text region places none.
+    // The symbols are charged although the text region places none.
     [Fact]
     public void Every_reference_and_every_symbol_it_brings_cost_a_step()
     {
         byte[] file = File(Page(8, 1), Symbols(1, 1, [], 5, 5), TextRegion(2, 1, [1, 1], Region(8, 1, 0, 0, Or), 0));
-        const long cost = 264 + 3 * 64 + 2 * 64 + 10 * 64;
+
+        // The page, its three segments twice, two references, the ten symbols they bring, and the region's row.
+        const long cost = 640 + 16 + 2 * 3 * 2_048 + 2 * 64 + 10 * 512 + 17;
         Open(file, new DecodeLimits { MaxDecompressedBytes = cost })
             .Decode(0, new Jbig2StandIn().Procedures, CancellationToken.None);
         Jbig2Document tooSmall = Open(file, new DecodeLimits { MaxDecompressedBytes = cost - 1 });

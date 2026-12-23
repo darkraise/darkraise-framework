@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Formats.Raw;
-using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Testing;
+using RectI = Darkraise.Imaging.Primitives.RectI;
 
 namespace Darkraise.Tests.Imaging.Codecs.Raw;
 
@@ -25,11 +26,12 @@ public class RawCorpusTests
     }
 
     [Fact]
-    public void No_reference_allows_more_than_eight() =>
-        Assert.All(
-            RawCorpusCase.All,
-            sample => Assert.All(sample.References, reference => Assert.InRange(reference.Tolerance, 0, 8))
-        );
+    public void No_reference_allows_more_than_the_corpus_may()
+    {
+        double most = VerificationAssets.Locate().Tolerances.For("conformance", "raw-dng", BitDepth.Sixteen).MaxPerChannelDelta;
+
+        Assert.Equal(most, RawCorpusCase.All.SelectMany(sample => sample.References).Max(reference => reference.Tolerance));
+    }
 
     [Fact]
     public void An_uncompressed_case_stores_the_samples_of_its_reference()

@@ -98,6 +98,7 @@ internal static class Program
     {
         string path = options["source"] ?? throw new ArgumentException("--source is required.");
         int divisor = options.TryGetValue("divisor", out string? k) ? int.Parse(k!, CultureInfo.InvariantCulture) : 1;
+        int units = options.TryGetValue("units-per-byte", out string? u) ? int.Parse(u!, CultureInfo.InvariantCulture) : 1;
         byte[] bytes = File.ReadAllBytes(path);
         using IByteSource source = ByteSource.FromMemory(bytes);
         CodecRegistry codecs = CodecRegistry.CreateDefault();
@@ -111,7 +112,7 @@ internal static class Program
         if (options.TryGetValue("share", out string? fixedShare))
         {
             share = long.Parse(fixedShare!, CultureInfo.InvariantCulture);
-            required = (share - ShareSlack) / divisor;
+            required = (share - ShareSlack) / divisor * units;
         }
         else
         {
@@ -119,7 +120,7 @@ internal static class Program
             if (found is null)
                 return new Result(0, null, 0, "RefusedAtDefault", null);
             required = found.Value;
-            share = divisor * required + ShareSlack;
+            share = divisor * required / units + ShareSlack;
         }
 
         var detail = new Dictionary<string, long>
@@ -127,6 +128,7 @@ internal static class Program
             ["required"] = required,
             ["share"] = share,
             ["divisor"] = divisor,
+            ["unitsPerByte"] = units,
             ["sourceBytes"] = bytes.Length,
             ["storedWidth"] = info.Width,
             ["storedHeight"] = info.Height,
@@ -134,7 +136,7 @@ internal static class Program
         };
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
         using var meter = new LiveBytesMeter(share);
-        string outcome = Run(() => Decode(codecs, source, hint, share / divisor, box));
+        string outcome = Run(() => Decode(codecs, source, hint, share / divisor * units, box));
         if (meter.UnknownPool is not null)
             outcome = "UnknownPool";
         return new Result(

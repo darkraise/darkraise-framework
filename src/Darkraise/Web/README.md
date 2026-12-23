@@ -61,7 +61,8 @@ empty, as Chrome draws it. `StateOf(item)` says where an `ImageItem` stands (`Lo
 `NotShown`) and `FrameOf(item)` gives its current `WebImageFrame`, whose `Version` changes with its pixels; the pixels
 belong to the page and are read on the owner thread before its next post. Animated GIF, WebP and PNG play on the
 host's clock from the moment their frames arrive (a delay of 10 ms or less shows for 100 ms, as in Chrome);
-`NextFrameAt` says when a drawn animation next changes, and `Update()` repaints when it has.
+`NextFrameAt` says when a drawn animation next changes, and `Update()` repaints when it has. A file whose frames are
+pages or sizes (TIFF, JBIG2, icons) shows its first.
 
 Limits (`WebLimits`, each reported): an image of more than `MaxImagePixels` (64 Mi pixels, 256 MiB of BGRA) is laid
 out at its size and drawn empty; decoded pixels are held under `ImageMemoryBudget` (512 MiB), each decode's full size

@@ -23,6 +23,9 @@ public class RawSegmentsTests
     private const string JpegXlOnPq =
         "AAAADEpYTCANCocKAAAAFGZ0eXBqeGwgAAAAAGp4bCAAAAAJanhsbAoAAAD0anhsY/8KQwT8AEWPOBwAAAAAAggEAQBcA0sSxYIFUmCN48UYHNeoqIts5OEuxos+xmB4MCMtADzaVFVVVVVVVRWQhZaw2YBHnTCGh5BgWVmlTp5V3wRVVeZylVUCMROO86qqqqqqqkgLtyLhjaqqqqqq6hSOlUJVVVVVVdXLD60wY5Wqqqqqqo68yIopbKuqqqqqqgrRUCvWW6aqqqqqqrCadoSqqqqqqiqQvMJqHYypqqqqqupACawYQaeqqqqqqqr4jrViqh59qqqqqgqrLEeoqqqqqqpq6wes9IGYqqqqqqrmf8AKCtipqqqqqqoK";
 
+    // cjxl -d 0 of 24x24 black pixels of three channels.
+    private const string JpegXlOfRgb = "/wpFQEDRIggEAQAcAEsYixWCAwA=";
+
     public static TheoryData<string> Cases =>
         new(
             RawCorpusCase.All.Where(sample => sample.References.Any(reference => reference.Stage == "samples")).Select(s => s.Id)
@@ -150,6 +153,58 @@ public class RawSegmentsTests
         Assert.Equal(first, frame.Row(0).ToArray().Select(sample => (int)sample));
     }
 
+    // The codecs count pixels against their limits, and three channels hold three times the samples.
+    [Theory]
+    [InlineData(34892, 1)]
+    [InlineData(34892, 3)]
+    [InlineData(52546, 1)]
+    [InlineData(52546, 3)]
+    public void A_stream_of_more_than_twice_its_tiles_samples_is_refused(int compression, int channels)
+    {
+        byte[] stream = Convert.FromBase64String(JpegXlOfRgb);
+        int side = 24;
+        if (compression == 34892)
+        {
+            RawCorpusCase sample = RawCorpusCase.Get("lossy-jpeg-rgb-444");
+            RawSegmentLayout stored = LayoutOf(sample);
+            Assert.Equal(stored.SegmentWidth, stored.SegmentHeight);
+            stream = File.ReadAllBytes(sample.FilePath).AsSpan((int)stored.Offsets[0], (int)stored.ByteCounts[0]).ToArray();
+            side = stored.SegmentWidth;
+        }
+
+        // A quarter of the stream's pixels for three channels, all of them for one.
+        int width = channels == 3 ? side / 4 : side;
+        RawSegmentLayout tile = Uncompressed(width, side, 8, stream.Length) with { Compression = compression };
+
+        Assert.Throws<ImageLimitExceededException>(() => Decode(stream, tile, width, side, channels));
+    }
+
+    // A row of one sample more than the whole tile of 16x16 has, which the buffers of its decoder do not hold.
+    [Fact]
+    public void A_lossless_JPEG_frame_of_longer_rows_than_its_tile_has_samples_is_refused()
+    {
+        byte[] stream = new LosslessJpegStream { Width = 257, Height = 1 }.ToArray();
+        RawSegmentLayout tile = Uncompressed(16, 16, 8, stream.Length) with { Compression = 7 };
+
+        var failure = Assert.Throws<MalformedFileException>(() => Decode(stream, tile, 16, 16));
+
+        Assert.Contains("rows of 257 samples", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_JPEG_segment_of_four_inks_is_refused()
+    {
+        byte[] stream = File.ReadAllBytes(
+            global::Darkraise.Imaging.Testing.VerificationAssets.Path(
+                "conformance/jpeg/cases/synthetic-huff-base-cmyk-app14-q90.jpg"
+            )
+        );
+        ImageInfo info = CodecRegistry.CreateDefault().Identify(ByteSource.FromMemory(stream));
+        RawSegmentLayout strip = Uncompressed(info.Width, info.Height, 8, stream.Length) with { Compression = 34892 };
+
+        Assert.Throws<UnsupportedFormatException>(() => Decode(stream, strip, info.Width, info.Height, channels: 3));
+    }
+
     // dng_validate gives these numbers for a file of 10, 12 or 14 bits with the same stream of 16.
     [Fact]
     public void A_JPEG_XL_stream_of_more_bits_than_its_file_holds_the_files_numbers()
@@ -206,9 +261,10 @@ public class RawSegmentsTests
     {
         (byte[] file, RawSegmentLayout tile, _) = Tile(id);
         RawSegmentLayout layout = tile with { BitsPerSample = bits };
+        int channels = id.StartsWith("jxl-linear", StringComparison.Ordinal) ? 3 : 1;
 
         var failure = Assert.Throws<MalformedFileException>(() =>
-            Decode(file, layout, layout.SegmentWidth, layout.SegmentHeight, isFloat: isFloat)
+            Decode(file, layout, layout.SegmentWidth, layout.SegmentHeight, channels, isFloat)
         );
 
         Assert.Contains("JPEG XL", failure.Message, StringComparison.Ordinal);

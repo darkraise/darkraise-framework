@@ -54,7 +54,8 @@ internal static class DemosaicRun
         DemosaicMethod method,
         float[]? gains = null,
         int workers = 1,
-        SimdWidth? simd = null
+        SimdWidth? simd = null,
+        float[]? rgbCam = null
     )
     {
         using RawPicture picture = Picture(samples, width, height, pattern);
@@ -62,7 +63,7 @@ internal static class DemosaicRun
         int next = 0;
         RawDemosaic.Run(
             picture,
-            new DemosaicOptions(method, gains ?? UnityGains, RgbCam),
+            new DemosaicOptions(method, gains ?? UnityGains, rgbCam ?? RgbCam),
             (y, rowCount, rows) =>
             {
                 Assert.Equal(next, y);

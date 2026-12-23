@@ -49,7 +49,12 @@ internal static class Jbig2RefinementDecoder
         ArgumentOutOfRangeException.ThrowIfLessThan(coding.Contexts.Length, T.ContextCount, nameof(coding));
         Jbig2Bitmap reference = refined.Reference;
         Jbig2Bitmap bitmap = Jbig2GenericDecoder.White(refined.Width, refined.Height, work);
-        work.Charge((Jbig2GenericDecoder.SlowPixelUnits - 1L) * refined.Width * refined.Height);
+        if (refined.Width == 0 || refined.Height == 0)
+        {
+            return bitmap;
+        }
+
+        Jbig2GenericDecoder.ChargeSlow(refined.Width, refined.Height, work);
 
         // Empty for template 1, which has none and no context bits for them, and at their nominal places.
         Jbig2At[] adaptive =
