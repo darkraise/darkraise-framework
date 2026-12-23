@@ -1,6 +1,6 @@
 # Remote module — programme design
 
-**Status:** partly planned — 5 of 12 parts
+**Status:** partly planned — 6 of 12 parts
 
 The Remote programme's one live tracker since 2026-12-22 (dforge 6). It replaces the epic register
 `docs/dforge/registers/2026-12-07-remote.md`, which stays as history. The architecture is not repeated here:
@@ -146,7 +146,7 @@ Part 12's review of `src/Darkraise/Net` leaves these five out. No part of this p
 | 2 Cryptography kernels | 3 | `Remote/Cryptography`, `Core.Tests/Remote`, `AotTests`, `SimdGuard`'s list, Wycheproof assets | 1 | `docs/dforge/work/2026-12-22-1920-remote-kernels` |
 | 3 SSH transport and host trust | 4, 5 | `Remote` root, `Connections`, `Ssh/Transport`, `Ssh/Keys`, `Ssh/KnownHosts`, `Darkraise.Remote.Testing`, fuzz targets, the `remote` CI job | 2 | `docs/dforge/work/2026-12-23-0110-remote-ssh` |
 | 4 Login, channels and the terminal | 6, 7, 18 | `Ssh/Agent`, `Ssh/Authentication`, `Ssh/Channels`, `Ssh`, benchmark rows | 3 | `docs/dforge/work/2026-12-23-0110-remote-ssh` |
-| 5 SFTP | 8, 18 | `Sftp`, `RemoteLimits`, `tools/remote` | 4 | |
+| 5 SFTP | 8, 18 | `Sftp`, `RemoteLimits`, `tools/remote` | 4 | `docs/dforge/work/2026-12-23-1930-remote-sftp` |
 | 6 Forwarding, jump hosts and ssh_config | 9, 10, 11 | `Ssh/Forwarding`, `Ssh/Configuration`, `Connections`, `Ssh`, `Ssh/Agent`, `Ssh/Channels`, `Ssh/Transport`, `RemoteLimits` | 4 | |
 | 7 Telnet and raw TCP | 12 | `Telnet`, `RemoteLimits` | 3 | `docs/dforge/work/2026-12-23-1930-remote-telnet` |
 | 8 Modern authentication | 13 | `Ssh/Keys`, `Ssh/KnownHosts`, `Ssh/Agent`, `Ssh/Authentication`, `Ssh/Transport`, `Ssh/Configuration`, `Ssh`, `RemoteLimits`, `tools/remote` | 4 | |
