@@ -63,7 +63,7 @@ internal sealed class WebViewerView : LPC.DockPanel
         _toggle = View.Button("Show").Variant(ButtonVariant.Ghost).OnClick(() => PanelOpen = !PanelOpen).Build();
         _ignoredToggle = View.Button("").Variant(ButtonVariant.Ghost).OnClick(ToggleIgnored).Build();
 
-        var left = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        var left = new LPC.Inline { Gap = LPC.StackGap.Sm, Padding = new(12, 0, 0, 0) };
         left.Add(View.Icon(IconKind.TriangleAlert).Build());
         left.Add(_summary);
         var right = new LPC.Inline { Gap = LPC.StackGap.Sm };
