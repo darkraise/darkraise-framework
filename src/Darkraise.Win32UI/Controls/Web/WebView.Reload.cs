@@ -4,22 +4,26 @@ using Darkraise.Win32UI.Theming;
 namespace Darkraise.Win32UI.Controls.Web;
 
 // Loading and AutoReload (UX-11): a load's result is taken on the next pump; the files the page read are watched and
-// a change reloads 200 ms later with the scroll position kept, a change during a reload waiting for it to end.
+// a change reloads 200 ms after the last one with the scroll position kept, a change during a reload waiting for it to end.
 public sealed partial class WebView
 {
     private static readonly TimeSpan ReloadDelay = TimeSpan.FromMilliseconds(200);
 
+    // From the first change: a file that is written all the time puts a reload off no longer than this.
+    private static readonly TimeSpan LongestDelay = TimeSpan.FromSeconds(1);
+
     private Task<WebLoadResult>? _loading;
     private string _loadingPath = "";
     private (float X, float Y)? _keepScroll;
-    private TimeSpan? _reloadDue;
+    private (TimeSpan Due, TimeSpan Latest)? _reload;
     private bool _autoReload;
     private IDisposable? _watch;
     private long _watchedVersion = -1;
 
     /// <summary>
     /// Gets or sets whether the page reloads when its file, or a local style sheet, script or image it read, changes on
-    /// disk: 200 ms after the change, keeping the scroll position.
+    /// disk: 200 ms after the change, or a second after the first of many that leave no such pause, keeping the scroll
+    /// position.
     /// </summary>
     public bool AutoReload
     {
@@ -38,10 +42,13 @@ public sealed partial class WebView
         WebPage page = EnsurePage();
         // After a failed load there is no frame: the position kept for it waits for the reload that works.
         if (!keepScroll)
+        {
             _keepScroll = null;
+            StopWatching();
+        }
         else if (_frame is { } frame)
             _keepScroll = (frame.ScrollX, frame.ScrollY);
-        _reloadDue = null;
+        _reload = null;
         _recorder!.Reset();
         page.PrefersReducedMotion = !MotionSettings.AnimationsEnabled;
         if (_source is { } path)
@@ -91,106 +98,164 @@ public sealed partial class WebView
     {
         if (!_autoReload || _recorder is null || _page is null)
         {
-            _watch?.Dispose();
-            _watch = null;
-            _watchedVersion = -1;
+            StopWatching();
             return;
         }
         if (_recorder.Version == _watchedVersion)
             return;
         // A reload starts with no file read yet: the files watched so far stay watched until it reads one.
-        IReadOnlyCollection<string> files = _recorder.Files();
+        Dictionary<string, FileStamp?> files = _recorder.Files();
         if (files.Count == 0)
             return;
         _watchedVersion = _recorder.Version;
         _watch?.Dispose();
-        _watch = WatchFiles(files, FilesChanged);
+        _watch = WatchFiles?.Invoke(files.Keys, FilesChanged) ?? new LocalFileWatch(files, FilesChanged);
     }
 
-    // Called on a watcher's thread: the reload is due 200 ms after the change, on the owner thread.
+    private void StopWatching()
+    {
+        _watch?.Dispose();
+        _watch = null;
+        _watchedVersion = -1;
+        _reload = null;
+    }
+
+    // Called on a watcher's or a timer's thread; the reload is on the owner thread.
     private void FilesChanged()
     {
         IWebHost host = Host;
         TimeSpan at = host.Now;
         host.Post(() =>
         {
-            if (IsDisposed || _page is null)
+            if (IsDisposed || _page is null || !_autoReload)
                 return;
-            _reloadDue = at + ReloadDelay;
+            TimeSpan latest = _reload?.Latest ?? at + LongestDelay;
+            TimeSpan due = at + ReloadDelay;
+            _reload = (due < latest ? due : latest, latest);
             ScheduleTicks();
         });
     }
+}
 
-    /// <summary>Watches files for changes; the callback runs on a watcher thread.</summary>
-    internal static IDisposable WatchLocalFiles(IReadOnlyCollection<string> files, Action changed)
+// A file's time and length, by which a change to it is seen.
+internal readonly record struct FileStamp(DateTime Written, long Length)
+{
+    // Null for a file that is not there. File.Exists comes first because FileInfo throws for a path no file can have.
+    internal static FileStamp? Of(string path) =>
+        File.Exists(path) && new FileInfo(path) is { Exists: true } file ? new(file.LastWriteTimeUtc, file.Length) : null;
+}
+
+// Tells when one of the files a page read is no longer as it was then. Watchers tell at once, but none sees a folder that was
+// missing or was replaced, or a change from before it started, and one can end or never tell of anything, as on some network
+// drives: so the files are looked at on a slow timer too. The looks end with the first change told, because the page then reads
+// its files anew and gets another watch; the watchers go on, to put the reload off while files are still being saved.
+internal sealed class LocalFileWatch : IDisposable
+{
+    private static readonly TimeSpan LookAfter = TimeSpan.FromSeconds(1);
+
+    private readonly object _gate = new();
+    private readonly Dictionary<string, FileStamp?> _files;
+    private readonly Action _changed;
+    private readonly List<FileSystemWatcher> _watchers = [];
+    private readonly Timer _timer;
+    private bool _hasTold;
+    private bool _isDisposed;
+
+    /// <summary>Watches files, given as they were when read; the callback runs on a watcher's or a timer's thread.</summary>
+    internal LocalFileWatch(Dictionary<string, FileStamp?> files, Action changed)
     {
-        var watchers = new List<FileSystemWatcher>();
-        foreach (IGrouping<string, string> folder in files.GroupBy(f => Path.GetDirectoryName(f) ?? "", PathComparer))
-        {
-            if (!Directory.Exists(folder.Key))
-                continue;
-            var names = new HashSet<string>(folder.Select(Path.GetFileName)!, PathComparer);
-            var watcher = new FileSystemWatcher
-            {
-                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.CreationTime,
-            };
-            void Changed(object sender, FileSystemEventArgs e)
-            {
-                if (e.Name is { } name && names.Contains(name))
-                    changed();
-            }
-            watcher.Changed += Changed;
-            watcher.Created += Changed;
-            watcher.Deleted += Changed;
-            watcher.Renamed += (sender, e) =>
-            {
-                if (names.Contains(e.Name ?? "") || names.Contains(e.OldName ?? ""))
-                    changed();
-            };
-            // Changes were lost, in a folder where many files change at once: one of them may have been to a file of the page.
-            // After any other error, as on a drive that tells of no changes, there is nothing to read again.
-            watcher.Error += (_, e) =>
-            {
-                if (e.GetException() is InternalBufferOverflowException)
-                    changed();
-            };
-            try
-            {
-                watcher.Path = folder.Key;
-                watcher.EnableRaisingEvents = true;
-                watchers.Add(watcher);
-            }
-            // A file can be read in a folder that cannot be: its changes show at the next reload.
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                watcher.Dispose();
-            }
-        }
-        return new Watchers(watchers);
+        _files = files;
+        _changed = changed;
+        _timer = new Timer(_ => Look(), null, LookAfter, Timeout.InfiniteTimeSpan);
+        foreach (IGrouping<string, string> folder in files.Keys.GroupBy(f => Path.GetDirectoryName(f) ?? "", PathComparer))
+            if (Directory.Exists(folder.Key))
+                Watch(folder.Key, new HashSet<string>(folder.Select(Path.GetFileName)!, PathComparer));
     }
 
-    private static StringComparer PathComparer =>
+    internal static StringComparer PathComparer { get; } =
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
-    private sealed class Watchers(List<FileSystemWatcher> watchers) : IDisposable
+    // A file that is gone is no change until it is there again: its drive may be away for a moment.
+    internal void Look()
     {
-        public void Dispose()
+        bool isChanged = _files.Any(file => FileStamp.Of(file.Key) is { } now && now != file.Value);
+        lock (_gate)
         {
-            foreach (FileSystemWatcher watcher in watchers)
-                watcher.Dispose();
-            watchers.Clear();
+            if (_isDisposed || _hasTold)
+                return;
+            if (isChanged)
+                Tell();
+            else
+                _timer.Change(LookAfter, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    internal void Tell()
+    {
+        lock (_gate)
+        {
+            if (_isDisposed)
+                return;
+            _hasTold = true;
+            _changed();
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+            _isDisposed = true;
+        _timer.Dispose();
+        foreach (FileSystemWatcher watcher in _watchers)
+            watcher.Dispose();
+    }
+
+    private void Watch(string folder, HashSet<string> names)
+    {
+        var watcher = new FileSystemWatcher
+        {
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.CreationTime,
+        };
+        void Changed(object sender, FileSystemEventArgs e)
+        {
+            if (names.Contains(e.Name ?? ""))
+                Tell();
+        }
+        watcher.Changed += Changed;
+        watcher.Created += Changed;
+        watcher.Deleted += Changed;
+        watcher.Renamed += (_, e) =>
+        {
+            if (names.Contains(e.Name ?? "") || names.Contains(e.OldName ?? ""))
+                Tell();
+        };
+        // Changes were lost, in a folder where many files change at once: one of them may have been to a file of the page.
+        // Any other error ends the watcher, and the looks go on without it.
+        watcher.Error += (_, e) =>
+        {
+            if (e.GetException() is InternalBufferOverflowException)
+                Tell();
+        };
+        try
+        {
+            watcher.Path = folder;
+            watcher.EnableRaisingEvents = true;
+            _watchers.Add(watcher);
+        }
+        // A file can be read in a folder that cannot be: the looks still see it.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            watcher.Dispose();
         }
     }
 }
 
-// Passes reads to the host's loader and keeps the local paths read since the last reset, so a reload can watch them.
-// Reads come from background threads.
+// Passes reads to the host's loader and keeps the local files read since the last reset, each as it was when first read, so a
+// reload can watch them. Reads come from background threads.
 internal sealed class RecordingResourceLoader(IResourceLoader inner) : IResourceLoader
 {
     private readonly object _gate = new();
-    private readonly HashSet<string> _files = new(
-        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal
-    );
+    private readonly Dictionary<string, FileStamp?> _files = new(LocalFileWatch.PathComparer);
     private long _version;
 
     internal long Version
@@ -202,10 +267,10 @@ internal sealed class RecordingResourceLoader(IResourceLoader inner) : IResource
         }
     }
 
-    internal IReadOnlyCollection<string> Files()
+    internal Dictionary<string, FileStamp?> Files()
     {
         lock (_gate)
-            return [.. _files];
+            return new(_files, _files.Comparer);
     }
 
     internal void Reset()
@@ -220,11 +285,35 @@ internal sealed class RecordingResourceLoader(IResourceLoader inner) : IResource
     public ResourceLoadResult Load(string location, int maxBytes, CancellationToken cancellationToken)
     {
         ResourceLoadResult result = inner.Load(location, maxBytes, cancellationToken);
-        // A refused path is not watched either: that would contact the server or device it names.
-        if (result.Failure != ResourceFailure.Refused && Path.IsPathFullyQualified(location))
-            lock (_gate)
-                if (_files.Add(location))
-                    _version++;
+        // A refused path is neither looked at nor watched: that would contact the server or device it names.
+        if (result.Failure == ResourceFailure.Refused || !Path.IsPathFullyQualified(location))
+            return result;
+        Record(location);
+        if (LinkedFile(location) is { } target)
+            Record(target);
         return result;
+    }
+
+    private void Record(string path)
+    {
+        FileStamp? stamp = FileStamp.Of(path);
+        lock (_gate)
+            if (_files.TryAdd(path, stamp))
+                _version++;
+    }
+
+    // The file a link to a file ends at. The link has a time of its own, which an edit of that file does not change.
+    private static string? LinkedFile(string path)
+    {
+        try
+        {
+            return File.Exists(path) && new FileInfo(path) is { LinkTarget: not null } link
+                ? link.ResolveLinkTarget(returnFinalTarget: true)?.FullName
+                : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 }

@@ -203,9 +203,9 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     public CursorType CurrentCursor { get; private set; } = CursorType.Arrow;
 
     // Test seams: the host's posts, background work and clock; the modifier keys held and the character a key gives; where
-    // copied text goes; how a select's popup opens; how the focus leaves the control; how files are watched; how a text
-    // field is edited, and given the key that opened its editor again; how the control is woken once after a delay (null: not
-    // at all).
+    // copied text goes; how a select's popup opens; how the focus leaves the control; what watches the files (null: a
+    // LocalFileWatch); how a text field is edited, and given the key that opened its editor again; how the control is woken once
+    // after a delay (null: not at all).
     internal IWebHost Host
     {
         get =>
@@ -235,7 +235,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
 
     internal Action<bool> MoveFocusOut { get; set; }
 
-    internal Func<IReadOnlyCollection<string>, Action, IDisposable> WatchFiles { get; set; } = WatchLocalFiles;
+    internal Func<IReadOnlyCollection<string>, Action, IDisposable>? WatchFiles { get; set; }
 
     internal IFieldEditorHost FieldEditor { get; set; }
 
@@ -473,9 +473,9 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         if (IsDisposed)
             return;
         TimeSpan now = Host.Now;
-        if (_reloadDue is { } due && now >= due && _loading is null)
+        if (now >= _reload?.Due && _loading is null)
         {
-            _reloadDue = null;
+            _reload = null;
             Reload();
         }
         if (_barsChangeAt is { } hide && now >= hide)
@@ -574,7 +574,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
         TimeSpan now = Host.Now;
         _barsChangeAt = _page is null ? null : _bars.NextChangeAt(now);
         TimeSpan? next = null;
-        ReadOnlySpan<TimeSpan?> dues = [_reloadDue, _barsChangeAt, _reportDue, _page?.Images?.NextFrameAt, _page?.NextWake];
+        ReadOnlySpan<TimeSpan?> dues = [_reload?.Due, _barsChangeAt, _reportDue, _page?.Images?.NextFrameAt, _page?.NextWake];
         foreach (TimeSpan? due in dues)
             if (due is not null && !(due >= next))
                 next = due;
@@ -667,10 +667,7 @@ public sealed partial class WebView : ContainerControl, IQuietFrameTickable
     private void ClosePage()
     {
         _loading = null;
-        _reloadDue = null;
-        _watch?.Dispose();
-        _watch = null;
-        _watchedVersion = -1;
+        StopWatching();
         _page?.Dispose();
         _page = null;
         _painter?.Dispose();
