@@ -30,8 +30,10 @@ internal sealed class SshServerPeerOptions
 
     public IReadOnlyList<string>? Macs { get; init; }
 
-    // What stands behind the key exchanges in the first KEXINIT, and in no later one.
+    // What stands behind the key exchanges in the first KEXINIT, and in the later ones, where it means nothing.
     public IReadOnlyList<string> Markers { get; init; } = ["ext-info-s", "kex-strict-s", "kex-strict-s-v00@openssh.com"];
+
+    public IReadOnlyList<string> LaterMarkers { get; init; } = [];
 
     // server-sig-algs, in an EXT_INFO right behind the first NEWKEYS, for a client that takes one. Null: no EXT_INFO.
     public IReadOnlyList<string>? SignatureAlgorithms { get; init; }

@@ -171,8 +171,7 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
     // Under the lock.
     private void Begin(bool isFirst)
     {
-        KexLists lists = Offer();
-        _own = KexInit.Create(isFirst ? lists : lists.ForRekey(), options.Guesses);
+        _own = KexInit.Create(Offer(isFirst ? options.Markers : options.LaterMarkers), options.Guesses);
         sender.EnqueueKexInit(_own.Payload.Span);
         if (options.Guesses)
         {
@@ -180,7 +179,7 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
         }
     }
 
-    private KexLists Offer()
+    private KexLists Offer(IReadOnlyList<string> markers)
     {
         IReadOnlyList<string> ciphers =
             options.Ciphers ?? [.. SshAlgorithms.Modern.Ciphers.Select(static cipher => SshAlgorithms.NameOf(cipher))];
@@ -191,7 +190,7 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
             ?? [.. SshAlgorithms.Modern.KeyExchanges.Select(static exchange => SshAlgorithms.NameOf(exchange))];
         return new KexLists
         {
-            KeyExchanges = [.. exchanges, .. options.Markers],
+            KeyExchanges = [.. exchanges, .. markers],
             HostKeys =
                 options.HostKeyAlgorithms
                 ??

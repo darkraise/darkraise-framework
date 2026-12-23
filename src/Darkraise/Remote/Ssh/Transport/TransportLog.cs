@@ -1,0 +1,170 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using Darkraise.Logging;
+using Darkraise.Remote.Ssh.Keys;
+
+namespace Darkraise.Remote.Ssh.Transport;
+
+// What a transport logs. A line is built only when its level is on. Text of the server is escaped, and of a payload no line says
+// more than its message number: the length of one could be that of a password.
+[Experimental("DRREMOTE001")]
+internal static class TransportLog
+{
+    // The most characters of one list of a KEXINIT. The lists of a server in use fit; a hostile one may send more.
+    private const int MaxListLength = 1024;
+
+    public static void Connected(ISimpleLogger? logger, RemoteEndpoint endpoint, SshTransportInfo info)
+    {
+        if (!RemoteDiagnostics.IsEnabled(logger, LogLevel.Information))
+        {
+            return;
+        }
+
+        KexAgreement agreement = info.Agreement;
+        string toServer = NameOf(agreement.CipherToServer, agreement.MacToServer);
+        string toClient = NameOf(agreement.CipherToClient, agreement.MacToClient);
+        RemoteDiagnostics.Log(
+            logger,
+            LogLevel.Information,
+            $"Connected to {endpoint}, which is \"{RemoteText.Escape(info.ServerIdentification)}\":"
+                + $" {SshAlgorithms.NameOf(agreement.KeyExchange)}{(info.StrictKeyExchange ? " (strict)" : "")},"
+                + $" {SshAlgorithms.NameOf(agreement.HostKey)}, {toServer} to the server, {toClient} to the client."
+        );
+    }
+
+    // A null cause: this side closed the connection.
+    public static void Closed(ISimpleLogger? logger, RemoteEndpoint endpoint, RemoteException? cause)
+    {
+        if (cause is RemoteProtocolException { Limit: not null })
+        {
+            RemoteDiagnostics.Log(logger, LogLevel.Warning, $"{cause.Message} It ends the connection to {endpoint}.");
+        }
+
+        if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Information))
+        {
+            string reason = cause is null ? "by this side." : $"because of a failure: {cause.Message}";
+            RemoteDiagnostics.Log(logger, LogLevel.Information, $"The connection to {endpoint} was closed {reason}");
+        }
+    }
+
+    public static void Unanswered(ISimpleLogger? logger, RemoteEndpoint endpoint, int count)
+    {
+        if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Warning))
+        {
+            string message = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{endpoint} has left {count} keep-alive intervals in a row without an answer."
+            );
+            RemoteDiagnostics.Log(logger, LogLevel.Warning, message);
+        }
+    }
+
+    public static void Identifying(ISimpleLogger? logger, RemoteEndpoint endpoint)
+    {
+        if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Debug))
+        {
+            RemoteDiagnostics.Log(logger, LogLevel.Debug, $"Exchanging identifications with {endpoint}.");
+        }
+    }
+
+    public static void Identified(ISimpleLogger? logger, RemoteEndpoint endpoint, ReadOnlySpan<byte> line)
+    {
+        if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Debug))
+        {
+            RemoteDiagnostics.Log(logger, LogLevel.Debug, $"{endpoint} identifies itself as \"{RemoteText.Escape(line)}\".");
+        }
+    }
+
+    public static void Negotiating(ISimpleLogger? logger, RemoteEndpoint endpoint, KexLists client, KexLists server)
+    {
+        if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Debug))
+        {
+            RemoteDiagnostics.Log(
+                logger,
+                LogLevel.Debug,
+                $"Exchanging keys with {endpoint}. This side offers {Describe(client)}. The server offers {Describe(server)}."
+            );
+        }
+    }
+
+    public static void KeysChanged(ISimpleLogger? logger, RemoteEndpoint endpoint)
+    {
+        if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Debug))
+        {
+            RemoteDiagnostics.Log(logger, LogLevel.Debug, $"The connection to {endpoint} has new keys.");
+        }
+    }
+
+    public static void Rekeying(ISimpleLogger? logger, RemoteEndpoint endpoint)
+    {
+        if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Debug))
+        {
+            RemoteDiagnostics.Log(logger, LogLevel.Debug, $"The keys of the connection to {endpoint} are to be replaced.");
+        }
+    }
+
+    // Neither the type nor the fingerprint needs escaping: a key type is printable US-ASCII, or there is no SshPublicKey.
+    public static void Verifying(ISimpleLogger? logger, HostKeyContext context)
+    {
+        if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Debug))
+        {
+            RemoteDiagnostics.Log(
+                logger,
+                LogLevel.Debug,
+                $"Waiting for the verifier of the host key of {context.Endpoint}: {context.Key.KeyType} {context.Fingerprint}."
+            );
+        }
+    }
+
+    public static void Verified(ISimpleLogger? logger, HostKeyContext context)
+    {
+        if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Debug))
+        {
+            RemoteDiagnostics.Log(logger, LogLevel.Debug, $"The host key of {context.Endpoint} was accepted.");
+        }
+    }
+
+    public static void Unimplemented(ISimpleLogger? logger, RemoteEndpoint endpoint, uint sequenceNumber)
+    {
+        if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Debug))
+        {
+            string message = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{endpoint} does not know the message in packet {sequenceNumber}."
+            );
+            RemoteDiagnostics.Log(logger, LogLevel.Debug, message);
+        }
+    }
+
+    // The size is that of the packet, with its padding and its tag.
+    public static void Received(ISimpleLogger? logger, RemoteEndpoint endpoint, byte number, int size) =>
+        Trace(logger, endpoint, "Received from", number, size);
+
+    public static void Sent(ISimpleLogger? logger, RemoteEndpoint endpoint, byte number, int size) =>
+        Trace(logger, endpoint, "Sent to", number, size);
+
+    private static void Trace(ISimpleLogger? logger, RemoteEndpoint endpoint, string direction, byte number, int size)
+    {
+        if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Trace))
+        {
+            string message = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{direction} {endpoint}: message {number} in a packet of {size} bytes."
+            );
+            RemoteDiagnostics.Log(logger, LogLevel.Trace, message);
+        }
+    }
+
+    private static string NameOf(SshCipherAlgorithm cipher, SshMacAlgorithm? mac) =>
+        mac is { } code ? $"{SshAlgorithms.NameOf(cipher)} with {SshAlgorithms.NameOf(code)}" : SshAlgorithms.NameOf(cipher);
+
+    private static string Describe(KexLists lists) =>
+        $"key exchange {Describe(lists.KeyExchanges)}; host keys {Describe(lists.HostKeys)};"
+        + $" ciphers {Describe(lists.CiphersToServer)} to the server, {Describe(lists.CiphersToClient)} to the client;"
+        + $" MACs {Describe(lists.MacsToServer)} to the server, {Describe(lists.MacsToClient)} to the client;"
+        + $" compression {Describe(lists.CompressionToServer)} to the server,"
+        + $" {Describe(lists.CompressionToClient)} to the client";
+
+    private static string Describe(IReadOnlyList<string> names) =>
+        names.Count == 0 ? "none at all" : RemoteText.Escape(string.Join(",", names), MaxListLength);
+}
