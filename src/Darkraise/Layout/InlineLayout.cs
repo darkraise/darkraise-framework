@@ -43,38 +43,94 @@ internal static class InlineLayout
         return formatter.LayoutLines(canCollapseTop, ref top, out allThrough, out pending);
     }
 
+    // The recursion into atomic inlines and blocks in inlines, apart from the sums, so that a deep tree's levels hold only
+    // this frame.
     internal static (float Min, float Max) Intrinsic(LayoutBox container, LayoutContext context)
     {
         InlineContent content = ContentOf(container, context);
-        context.Step(content.Events.Length);
+        List<(float Min, float Max)>? objects = null;
+        for (int i = 0; i < content.Items.Count; i++)
+            if (content.Items[i].Kind is InlineItemKind.Atomic or InlineItemKind.BlockInInline)
+                (objects ??= []).Add(BlockLayout.Intrinsic(content.Items[i].Box, context));
+        return IntrinsicOf(container, content, objects, context);
+    }
+
+    // The widths without wraps and with every one, given those of the atomic inlines and blocks in order. As in Chrome, a
+    // text that starts a line is there as wide as its widest word, and the boxes that end behind it stand behind that word.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (float Min, float Max) IntrinsicOf(
+        LayoutBox container,
+        InlineContent content,
+        List<(float Min, float Max)>? objects,
+        LayoutContext context
+    )
+    {
+        var events = content.Events;
+        context.Step(events.Length);
         ComputedStyle style = container.Style;
         float indent = Indent(style, null, isFirst: !container.FollowsBlock);
         float indentAfterBreak = Indent(style, null, isFirst: false, isAfterBreak: true);
         float indentWithin = Indent(style, null, isFirst: false);
         bool isFirst = true;
+        int nextObject = 0;
         float min = 0;
         float max = 0;
         float line = indent;
         float piece = indent;
         float lineRounding = 0;
         float pieceRounding = 0;
-        float trailing = 0;
         // The hanging white space at the end of the piece, which a break after it leaves out.
         float pieceTrailing = 0;
         bool lineStart = true;
+        bool pieceStart = true;
         int textItem = -1;
         int styledItem = -1;
         bool anywhere = false;
         bool lineText = false;
         bool pieceText = false;
-        foreach ((int itemIndex, int c) in content.Events)
+        // The text's widest word and the edges behind the text's start; whether the piece began in this text, at 0.
+        float widest = 0;
+        float textEdges = 0;
+        bool isTextFirst = false;
+        bool closed = false;
+        for (int ev = 0; ev < events.Length; ev++)
         {
+            (int itemIndex, int c) = events[ev];
             InlineItem item = content.Items[itemIndex];
+            float edges;
+            closed &= item.Kind == InlineItemKind.Close;
             if (item.Kind == InlineItemKind.OutOfFlow)
+            {
+                widest = 0;
+                continue;
+            }
+            if (c < 0)
+            {
+                edges = EdgeOf(item);
+                line += edges;
+                piece += edges;
+                textEdges += edges;
+                if (item.Kind == InlineItemKind.Close && !closed && content.ClosesBeforeSpace(itemIndex))
+                {
+                    closed = true;
+                    edges = EdgesBehind(content, ev, content.LineEnd(ev, spills: true));
+                    Raise(ref min, piece + pieceRounding - pieceTrailing + edges);
+                    piece = indentWithin - edges;
+                    pieceTrailing = pieceRounding = widest = 0;
+                    pieceText = false;
+                    pieceStart = true;
+                    isTextFirst = piece == 0;
+                }
+                continue;
+            }
+            CharFlags flags = content.Flags[c];
+            LineBreakKind kind = content.Breaks[c];
+            bool isGone = content.IsGone(c);
+            if (isGone && kind != LineBreakKind.Mandatory || flags == CharFlags.CollapsibleSpace && lineStart)
                 continue;
             // FindEnd takes 1/64 px for each text fragment after a line's first, and the widths made of these sums are
             // truncated to layout units: rounded up here, a box at its max-content width keeps its line.
-            if (c >= 0 && item.Kind == InlineItemKind.Text && itemIndex != textItem)
+            if (item.Kind == InlineItemKind.Text && itemIndex != textItem)
             {
                 textItem = itemIndex;
                 if (lineText)
@@ -82,27 +138,26 @@ internal static class InlineLayout
                 if (pieceText)
                     pieceRounding += TextRounding;
                 lineText = pieceText = true;
+                widest = textEdges = 0;
+                isTextFirst = piece == 0;
             }
-            if (c < 0)
-            {
-                float edge = item.Kind == InlineItemKind.Open ? StartEdge(item.Style, null) : EndEdge(item.Style, null);
-                line += edge;
-                piece += edge;
-                continue;
-            }
+            else if (item.Kind is InlineItemKind.Atomic or InlineItemKind.BlockInInline)
+                widest = 0;
             if (itemIndex != styledItem)
             {
                 styledItem = itemIndex;
                 anywhere = BreaksAnywhere(item.Style);
             }
-            CharFlags flags = content.Flags[c];
-            if (flags == CharFlags.CollapsibleSpace && lineStart)
+            if (flags == CharFlags.CollapsibleSpace && pieceStart && kind != LineBreakKind.Mandatory)
+            {
+                line += content.Advance[c];
                 continue;
+            }
             float maxAdvance;
             float minAdvance;
             if (item.Kind is InlineItemKind.Atomic or InlineItemKind.BlockInInline)
             {
-                (minAdvance, maxAdvance) = BlockLayout.Intrinsic(item.Box, context);
+                (minAdvance, maxAdvance) = objects![nextObject++];
                 // In Chrome no block inside an inline stands on the first line.
                 if (item.Kind == InlineItemKind.BlockInInline && isFirst)
                 {
@@ -116,49 +171,74 @@ internal static class InlineLayout
                 (minAdvance, maxAdvance) = (ToTabStop(stops, piece), ToTabStop(stops, line));
             }
             else
-                minAdvance = maxAdvance = content.Advance[c];
+                minAdvance = maxAdvance = isGone ? 0 : content.Advance[c];
             bool hangs = Hangs(flags, item.Style);
             line += maxAdvance;
             piece += minAdvance;
             // Preserved white space counts at the end of a line that nothing but a forced break ends.
-            trailing = flags == CharFlags.CollapsibleSpace ? trailing + maxAdvance : 0;
-            pieceTrailing = hangs ? pieceTrailing + minAdvance : 0;
-            lineStart &= hangs;
-            if (anywhere && !hangs && !(c + 1 < content.Flags.Length && content.Flags[c + 1] == CharFlags.Joined))
+            if (flags != CharFlags.ForcedBreak)
+                pieceTrailing = hangs ? pieceTrailing + minAdvance : 0;
+            lineStart = pieceStart = false;
+            // A text that goes on behind a break is a fragment of the new piece as well.
+            if (item.Kind == InlineItemKind.Text)
+                lineText = pieceText = true;
+            // The edges a break leaves on its line are taken off the next one, which gets them as their events come.
+            if (kind == LineBreakKind.Mandatory)
             {
-                min = Math.Max(min, CeilToUnit(piece + pieceRounding));
-                piece = pieceRounding = 0;
-                pieceText = false;
-            }
-            LineBreakKind kind = content.Breaks[c];
-            if (kind == LineBreakKind.Mandatory || item.Kind == InlineItemKind.BlockInInline)
-            {
-                max = Math.Max(max, CeilToUnit(line + lineRounding - trailing));
-                min = Math.Max(min, CeilToUnit(piece + pieceRounding - pieceTrailing));
-                line = piece = indentAfterBreak;
-                trailing = pieceTrailing = lineRounding = pieceRounding = 0;
-                lineStart = true;
+                // That of a block is as wide without them.
+                edges = item.Kind == InlineItemKind.BlockInInline ? 0 : EdgesBehind(content, ev, content.OverCloses(ev));
+                Raise(ref max, line + lineRounding + edges);
+                Raise(ref min, Math.Max(piece + pieceRounding - pieceTrailing, widest > 0 ? widest + textEdges : 0) + edges);
+                line = piece = indentAfterBreak - edges;
+                pieceTrailing = lineRounding = pieceRounding = widest = 0;
+                lineStart = pieceStart = true;
                 isFirst = false;
                 lineText = pieceText = false;
                 textItem = -1;
+                continue;
             }
-            else if (kind == LineBreakKind.Allowed)
+            bool breaks = kind == LineBreakKind.Allowed;
+            bool within =
+                anywhere || item.Kind == InlineItemKind.Text && c + 1 == item.End && BreaksAnywhere(content.StyleBehind(c));
+            if (!breaks && !(within && !hangs && MayBreakWithin(content, c)) && !(content.IsLast(c) && Wraps(item.Style)))
+                continue;
+            float word = piece + pieceRounding - pieceTrailing;
+            if (breaks && flags == CharFlags.SoftHyphen)
+                word += context.AdvanceOf(context.FontOf(item.Style), "\u2010");
+            edges = 0;
+            if (c + 1 < item.End && !content.IsGone(c + 1))
             {
-                if (flags == CharFlags.SoftHyphen)
-                    piece += context.AdvanceOf(context.FontOf(item.Style), "\u2010");
-                min = Math.Max(min, CeilToUnit(piece + pieceRounding - pieceTrailing));
-                piece = indentWithin;
-                pieceTrailing = pieceRounding = 0;
-                pieceText = false;
+                if (isTextFirst)
+                    widest = Math.Max(widest, word);
             }
+            else
+            {
+                if (item.Kind == InlineItemKind.Text)
+                    word = Math.Max(word, widest);
+                edges = EdgesBehind(content, ev, content.LineEnd(ev, spills: true));
+                widest = 0;
+            }
+            Raise(ref min, word + edges);
+            piece = indentWithin - edges;
+            pieceTrailing = pieceRounding = 0;
+            pieceText = false;
+            pieceStart = true;
+            isTextFirst = piece == 0;
         }
-        max = Math.Max(max, CeilToUnit(line + lineRounding - trailing));
-        min = Math.Max(min, CeilToUnit(piece + pieceRounding - pieceTrailing));
+        Raise(ref max, line + lineRounding);
+        Raise(ref min, piece + pieceRounding - pieceTrailing);
         return (min, Math.Max(min, max));
     }
 
-    // Up to the next layout unit, a float sum's last bits of error left out.
-    private static float CeilToUnit(float width) => (float)(Math.Ceiling(width * 64.0 - 1e-3) / 64);
+    // Whether overflow-wrap: anywhere may end a line behind a character: not where the space behind it does.
+    private static bool MayBreakWithin(InlineContent content, int c) =>
+        c + 1 == content.Flags.Length
+        || content.Flags[c + 1] != CharFlags.Joined
+            && (content.Flags[c + 1] != CharFlags.CollapsibleSpace || content.Breaks[c + 1] != LineBreakKind.Allowed);
+
+    // To a width up to the next layout unit, a float sum's last bits of error left out.
+    private static void Raise(ref float most, float width) =>
+        most = Math.Max(most, (float)(Math.Ceiling(width * 64.0 - 1e-3) / 64));
 
     private static bool Hangs(CharFlags flags, ComputedStyle style) =>
         flags == CharFlags.CollapsibleSpace
@@ -172,7 +252,7 @@ internal static class InlineLayout
     private static bool BreaksWhenNeeded(ComputedStyle style) =>
         BreaksAnywhere(style) || style.Keyword(BoxStyles.OverflowWrap) == "break-word" && Wraps(style);
 
-    private static bool Wraps(ComputedStyle style) => style.Keyword(BoxStyles.WhiteSpace) is not ("nowrap" or "pre");
+    internal static bool Wraps(ComputedStyle style) => style.Keyword(BoxStyles.WhiteSpace) is not ("nowrap" or "pre");
 
     // How far text-indent moves a line: the first one of its element, with each-line one after a forced break as well, and with
     // hanging the others instead. A percentage without a basis is 0.
@@ -198,6 +278,23 @@ internal static class InlineLayout
 
     private static float EndEdge(ComputedStyle style, float? basis) =>
         (style.Margin(1, basis) ?? 0) + style.BorderWidths().Right + style.PaddingEdges(basis).Right;
+
+    private static float EdgeOf(InlineItem item) =>
+        item.Kind switch
+        {
+            InlineItemKind.Open => StartEdge(item.Style, null),
+            InlineItemKind.Close => EndEdge(item.Style, null),
+            _ => 0,
+        };
+
+    // The edges of the inline boxes that start and end behind an event up to another.
+    private static float EdgesBehind(InlineContent content, int ev, int end)
+    {
+        float edges = 0;
+        while (++ev <= end)
+            edges += EdgeOf(content.Items[content.Events[ev].Item]);
+        return edges;
+    }
 
     // The distance between two tab stops, and how near the one a tab leads to may be.
     private readonly record struct TabStops(float Distance, float Nearest);
@@ -343,19 +440,19 @@ internal static class InlineLayout
                     line.Height += Math.Max(0, pending.Value);
                 }
                 ev = end + 1;
-                indent = forced || block is not null ? indentAfterBreak : indentWithin;
                 if (clamp > 0 && lines.Count == clamp && ev < events.Length && clampHeight is null)
                 {
                     clampHeight = y;
-                    SetEllipsis(line, force: true);
+                    SetEllipsis(line, line.Left - indent);
                 }
+                indent = forced || block is not null ? indentAfterBreak : indentWithin;
             }
             container.Lines = lines;
             container.PlacedAdvances = _placed;
             if (style.Keyword(BoxStyles.TextOverflow) == "ellipsis" && style.IsScrollContainer())
                 foreach (LineBox line in lines)
-                    if (line.EllipsisAt < 0 && line.Left + line.ContentWidth > width + Epsilon)
-                        SetEllipsis(line, force: false);
+                    if (line.EllipsisAt < 0 && line.Left - container.ContentLeft + line.ContentWidth > width + Epsilon)
+                        SetEllipsis(line, container.ContentLeft);
             if (leavesTop)
             {
                 top.Add(pending);
@@ -402,71 +499,183 @@ internal static class InlineLayout
 
         private float TabAdvance(int c, float x) => ToTabStop(StopsOf(container.Style, StyleAt(c), context), x);
 
-        // The last event of the line that starts at an event: greedy, at the last break opportunity that fits.
+        // A place where a line may end when what follows does not fit: the last one that fits, else the first.
+        private struct Opportunity()
+        {
+            internal int Event { get; private set; } = -1;
+            internal bool Fits { get; private set; }
+            internal bool Spills { get; private set; }
+
+            internal void Offer(int ev, bool fits, bool spills)
+            {
+                if (fits || Event < 0)
+                    (Event, Fits, Spills) = (ev, fits, spills);
+            }
+        }
+
+        // The last event of the line that starts at an event, as Chrome ends it: at the last break between words that fits,
+        // else at one within a word where overflow-wrap allows it, else at the first there is. What fits counts the edges of
+        // the boxes that end behind the break, and a box that opens there leaves the line; whether a line is too long is
+        // asked only where a character, an atomic inline or a forced break follows, and at the end.
         private int FindEnd(int start, float available)
         {
             var events = content.Events;
             if (context.Budget.AreLinesCut)
                 return FindBlock(start);
+            float limit = available + Epsilon;
             float w = 0;
+            // What of it takes room where the line ends here: not the white space that hangs there.
+            float taken = 0;
             bool solid = false;
             bool overflowing = false;
-            int lastBreak = -1;
             // Chrome rounds each text fragment's width up by 1/64 px: the fragments before the last one take it.
-            int textItem = -1;
             float rounding = -TextRounding;
-            // The event of the character being added, and whether the line held anything before it.
-            int character = start;
+            int textItem = -1;
+            int styledItem = -1;
+            bool breaksWhenNeeded = false;
+            // Whether the line held anything before the character being added.
             bool afterContent = false;
+            var between = new Opportunity();
+            var within = new Opportunity();
+            // The event of a break that the boxes ending behind it may still move, and the hyphen it takes.
+            int waiting = -1;
+            float hyphen = 0;
+            bool isBetween = false;
+            bool isWithin = false;
+            bool spills = false;
+
+            void Offer(int at, bool fits)
+            {
+                if (isBetween)
+                    between.Offer(at, fits, spills);
+                if (isWithin)
+                    within.Offer(at, fits, spills);
+            }
+
             for (int ev = start; ev < events.Length; ev++)
             {
                 (int itemIndex, int c) = events[ev];
                 InlineItem item = content.Items[itemIndex];
-                if (c >= 0 && item.Kind == InlineItemKind.Text && itemIndex != textItem)
+                if (item.Kind == InlineItemKind.Close)
                 {
-                    textItem = itemIndex;
-                    rounding += TextRounding;
+                    w += _endEdge[itemIndex];
+                    taken += _endEdge[itemIndex];
+                    if (!isBetween && solid && content.ClosesBeforeSpace(itemIndex))
+                    {
+                        isBetween = true;
+                        waiting = ev;
+                        hyphen = 0;
+                    }
+                    continue;
                 }
-                if (c < 0)
+                bool isMandatory = c >= 0 && content.Breaks[c] == LineBreakKind.Mandatory;
+                if (c >= 0 && !isMandatory && content.IsGone(c))
+                    continue;
+                if (waiting >= 0)
                 {
-                    float edge = item.Kind == InlineItemKind.Open ? _startEdge[itemIndex] : _endEdge[itemIndex];
-                    if (edge > 0 && w + edge > available + Epsilon && solid && lastBreak >= 0 && !overflowing)
-                        return ExtendOverCloses(lastBreak);
-                    w += edge;
+                    if (overflowing)
+                        return content.LineEnd(waiting, spills: true);
+                    Offer(waiting, taken + hyphen <= limit);
+                    waiting = -1;
+                }
+                if (item.Kind == InlineItemKind.Open)
+                {
+                    isBetween = isWithin = false;
+                    w += _startEdge[itemIndex];
+                    taken += _startEdge[itemIndex];
+                    continue;
+                }
+                if (item.Kind == InlineItemKind.OutOfFlow)
+                {
+                    // The line may end behind it too, which keeps it there.
+                    if (isBetween || isWithin)
+                    {
+                        waiting = ev;
+                        hyphen = 0;
+                        taken = w + rounding;
+                    }
                     continue;
                 }
                 CharFlags flags = content.Flags[c];
                 if (flags == CharFlags.CollapsibleSpace && !solid)
                     continue;
-                if (flags != CharFlags.Joined)
+                if (itemIndex != styledItem)
                 {
-                    character = ev;
-                    afterContent = solid;
+                    styledItem = itemIndex;
+                    breaksWhenNeeded = item.Kind == InlineItemKind.Text && BreaksWhenNeeded(item.Style);
                 }
+                if (flags != CharFlags.Joined)
+                    afterContent = solid;
                 float advance = flags == CharFlags.Tab ? TabAdvance(c, width - available + w) : _advance[c];
-                bool hangs = Hangs(flags, item.Style);
-                if (!hangs && advance > 0 && w + rounding + advance > available + Epsilon && afterContent)
+                // A text without an advance, as of a wbr, adds nothing.
+                if (item.Kind == InlineItemKind.Text && itemIndex != textItem && advance > 0)
                 {
-                    if (lastBreak >= 0 && !overflowing)
-                        return ExtendOverCloses(lastBreak);
-                    if (BreaksWhenNeeded(item.Style) && character > start)
-                        return ExtendOverCloses(BeforeOpens(character - 1));
+                    textItem = itemIndex;
+                    rounding += TextRounding;
+                }
+                bool hangs = Hangs(flags, item.Style);
+                bool takesRoom = !hangs && flags != CharFlags.ForcedBreak && advance > 0;
+                if (!overflowing && afterContent && (takesRoom ? w + rounding + advance : taken) > limit)
+                {
+                    if (LastEvent(between, within) is >= 0 and int end)
+                        return end;
+                    // Without a break, the space at the start of a box still moves it to the next line.
+                    if (
+                        flags == CharFlags.CollapsibleSpace
+                        && content.Breaks[c] == LineBreakKind.Allowed
+                        && c + 1 < item.End
+                        && content.Items[events[ev - 1].Item].Kind == InlineItemKind.Open
+                    )
+                        return BeforeOpens(ev - 1);
                     overflowing = true;
                 }
                 w += advance;
+                if (!hangs)
+                    taken = w + rounding;
                 solid |= flags != CharFlags.CollapsibleSpace;
-                LineBreakKind kind = content.Breaks[c];
-                if (kind == LineBreakKind.Mandatory)
-                    return ExtendOverCloses(ev);
-                if (kind == LineBreakKind.Allowed)
+                if (isMandatory)
+                    return content.OverCloses(ev);
+                isBetween = content.Breaks[c] == LineBreakKind.Allowed || content.IsLast(c) && Wraps(item.Style);
+                isWithin =
+                    (
+                        breaksWhenNeeded
+                        || item.Kind == InlineItemKind.Text && c + 1 == item.End && BreaksWhenNeeded(content.StyleBehind(c))
+                    )
+                    && !hangs
+                    && (c + 1 == content.Flags.Length || content.Flags[c + 1] is not (CharFlags.Joined or CharFlags.SoftHyphen));
+                spills = w + rounding > limit;
+                if (!isBetween && !isWithin)
+                    continue;
+                // A collapsible space that does not wrap takes its room where a line ends behind it.
+                bool isUnwrappedSpace = flags == CharFlags.CollapsibleSpace && !Wraps(item.Style);
+                if (hangs && !overflowing && !isUnwrappedSpace)
+                    Offer(ev, taken <= limit);
+                else
                 {
-                    if (overflowing)
-                        return ExtendOverCloses(ev);
-                    if (flags != CharFlags.SoftHyphen || w + Hyphen(c) <= available + Epsilon)
-                        lastBreak = ev;
+                    if (isUnwrappedSpace)
+                        taken = w + rounding;
+                    waiting = ev;
+                    hyphen = flags == CharFlags.SoftHyphen ? Hyphen(c) : 0;
                 }
             }
-            return events.Length - 1;
+            if (waiting >= 0)
+            {
+                if (overflowing)
+                    return content.LineEnd(waiting, spills: true);
+                Offer(waiting, taken + hyphen <= limit);
+            }
+            return !overflowing && solid && taken > limit && LastEvent(between, within) is >= 0 and int last
+                ? last
+                : events.Length - 1;
+        }
+
+        // The last event of a line that ends at one of two breaks, the one between words before the one within; -1 for none.
+        private int LastEvent(Opportunity between, Opportunity within)
+        {
+            bool isBetween =
+                between.Fits || !within.Fits && between.Event >= 0 && (within.Event < 0 || between.Event <= within.Event);
+            Opportunity chosen = isBetween ? between : within;
+            return chosen.Event < 0 ? -1 : content.LineEnd(chosen.Event, chosen.Spills);
         }
 
         // The last event of a line that breaks nowhere but around a block inside an inline, which stands on its own.
@@ -475,7 +684,7 @@ internal static class InlineLayout
             var events = content.Events;
             for (int ev = start; ev < events.Length; ev++)
                 if (events[ev].Char is >= 0 and int c && (IsBlock(c) || c + 1 < content.Text.Length && IsBlock(c + 1)))
-                    return ExtendOverCloses(ev);
+                    return content.OverCloses(ev);
             return events.Length - 1;
         }
 
@@ -495,18 +704,6 @@ internal static class InlineLayout
                     end = ev - 1;
             }
             return end;
-        }
-
-        private int ExtendOverCloses(int ev)
-        {
-            var events = content.Events;
-            while (
-                ev + 1 < events.Length
-                && events[ev + 1].Char < 0
-                && content.Items[events[ev + 1].Item].Kind == InlineItemKind.Close
-            )
-                ev++;
-            return ev;
         }
 
         private float Hyphen(int c) => context.AdvanceOf(context.FontOf(StyleAt(c)), "\u2010");
@@ -536,7 +733,7 @@ internal static class InlineLayout
                     continue;
                 firstSolid = Math.Min(firstSolid, c);
                 hasContent = true;
-                if (!Hangs(flags, item.Style))
+                if (flags != CharFlags.ForcedBreak && !Hangs(flags, item.Style))
                     lastContent = c;
             }
             bool hyphenate = lastChar >= 0 && content.Flags[lastChar] == CharFlags.SoftHyphen && end < events.Length - 1;
@@ -565,7 +762,7 @@ internal static class InlineLayout
                 x += content.Flags[c] == CharFlags.Tab ? TabAdvance(c, x) : _advance[c];
                 if (Hanging(c))
                     hung = true;
-                else
+                else if (content.Flags[c] != CharFlags.ForcedBreak)
                     contentRight = x;
                 if (c > firstSolid && c < lastContent && Expands(content.Text[c]))
                     opportunities++;
@@ -944,14 +1141,15 @@ internal static class InlineLayout
             return (above, font.LineHeight - above);
         }
 
-        // How far below its parent's baseline vertical-align puts a box's baseline.
+        // How far below its parent's baseline vertical-align puts a box's baseline. Chrome lowers and raises sub and super by a
+        // device pixel more than their part of the font size.
         private static float Shift(CssValue align, Entry parent, Entry entry)
         {
             float lineHeight = entry.Atomic ? entry.Above + entry.Below : entry.Font.LineHeight;
             return align switch
             {
-                CssKeyword { Name: "sub" } => entry.Style.Snap(parent.Font.Size / 5 + 1),
-                CssKeyword { Name: "super" } => -entry.Style.Snap(parent.Font.Size / 3 + 1),
+                CssKeyword { Name: "sub" } => entry.Style.Snap(parent.Font.Size / 5 + 1 / parent.Font.DevicePixelRatio),
+                CssKeyword { Name: "super" } => -entry.Style.Snap(parent.Font.Size / 3 + 1 / parent.Font.DevicePixelRatio),
                 CssKeyword { Name: "text-top" } => -parent.Font.Ascent + entry.Above,
                 CssKeyword { Name: "text-bottom" } => parent.Font.Descent - entry.Below,
                 CssKeyword { Name: "middle" } => entry.Style.Snap(
@@ -962,40 +1160,70 @@ internal static class InlineLayout
             };
         }
 
-        // text-overflow: ellipsis, or the last line a line clamp shows: the first character that does not fit before
-        // an ellipsis, and where the ellipsis starts.
-        private void SetEllipsis(LineBox line, bool force)
+        // text-overflow: ellipsis, or the last line a line clamp shows, whose room starts at an x: the ellipsis follows the last
+        // text or atomic inline that leaves it room, or the characters of a text that do. As in Chrome, the line's first
+        // character or atomic inline stays without that room, and the ellipsis is 1/64 px wider, as every text is.
+        private void SetEllipsis(LineBox line, float start)
         {
-            float ellipsis = context.AdvanceOf(_rootFont, "\u2026");
-            float limit = container.ContentLeft + width - ellipsis;
-            foreach (LineFragment fragment in line.Fragments)
+            float limit = start + width - context.AdvanceOf(_rootFont, "\u2026") - TextRounding + Epsilon;
+            foreach (LineFragment fragment in line.Fragments.OrderBy(f => f.Start))
             {
-                if (fragment.Kind != LineFragmentKind.Text)
-                    continue;
-                float x = fragment.Rect.X;
-                int character = fragment.Start;
-                float characterX = x;
-                for (int c = fragment.Start; c < fragment.End; c++)
+                bool isFirst = line.EllipsisAt < 0;
+                // Chrome counts the left margin twice.
+                float size =
+                    fragment.Kind == LineFragmentKind.Atomic
+                        ? fragment.Box.Width + fragment.Box.Margin.Horizontal
+                        : fragment.Rect.Width;
+                (int end, float right) = (fragment.End, fragment.Rect.X + size);
+                bool fits = right <= limit;
+                if (!fits && fragment.Kind == LineFragmentKind.Text)
+                    (end, right) = CharactersWithin(fragment, limit, isFirst);
+                else if (!fits && !isFirst)
                 {
-                    if (content.Flags[c] != CharFlags.Joined)
-                        (character, characterX) = (c, x);
-                    float next =
-                        x + _advance[c] + (line.Expansion > 0 && content.Text[c] is ' ' or '\u00A0' ? line.Expansion : 0);
-                    if (next > limit + Epsilon)
-                    {
-                        line.EllipsisAt = character;
-                        line.EllipsisX = characterX;
-                        return;
-                    }
-                    x = next;
+                    // A hyphen stands on the character that asks for it.
+                    line.EllipsisAt = Math.Min(line.EllipsisAt, fragment.Start);
+                    return;
                 }
+                if (end > fragment.Start)
+                    (line.EllipsisAt, line.EllipsisX) = (end, right);
+                if (!fits)
+                    return;
             }
-            if (force && line.Fragments.Count > 0)
+            if (BreakAtEnd(line) is not { } lineBreak)
+                return;
+            // A br that has the room takes the ellipsis behind the boxes that end in front of it.
+            float x = lineBreak.Box.Fragments![^1].X;
+            if (x <= limit || line.EllipsisAt < 0)
+                (line.EllipsisAt, line.EllipsisX) = (lineBreak.End, x);
+        }
+
+        // The br that ends a line; null without one.
+        private InlineItem? BreakAtEnd(LineBox line)
+        {
+            for (int ev = line.EndEvent; ev >= line.StartEvent; ev--)
+                if (content.Events[ev].Char >= 0)
+                {
+                    InlineItem item = content.Items[content.Events[ev].Item];
+                    return item.Kind == InlineItemKind.ForcedBreak ? item : null;
+                }
+            return null;
+        }
+
+        // Where the characters of a text that end within a limit end, in the content and on the line: at least one character
+        // of a line's first text.
+        private (int End, float Right) CharactersWithin(LineFragment fragment, float limit, bool isFirst)
+        {
+            float x = fragment.Rect.X;
+            (int end, float right) = (fragment.Start, x);
+            for (int c = fragment.Start; c < fragment.End; c++)
             {
-                LineFragment last = line.Fragments[^1];
-                line.EllipsisAt = last.End;
-                line.EllipsisX = last.Rect.Right;
+                if (content.Flags[c] != CharFlags.Joined)
+                    (end, right) = (c, x);
+                x += _placed[c];
+                if (x > limit && !(isFirst && end == fragment.Start))
+                    return (end, right);
             }
+            return (fragment.End, x);
         }
     }
 }

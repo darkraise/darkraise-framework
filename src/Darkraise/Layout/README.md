@@ -44,8 +44,14 @@ break opportunities; `InlineLayout` breaks lines, places inline boxes, inline bl
 (`vertical-align`, `text-align`, `text-indent`) and marks `text-overflow` and `-webkit-line-clamp` ellipses;
 `DocumentLayout` answers each element's border box and line count. Rules taken from Chrome: ascent, descent and line gap
 round to whole device pixels and a normal line height is their sum; every text fragment is 1/64 px wider than its glyphs, so two
-fragments that fill a line exactly do not fit; a break after spaces follows the `white-space` of the character before
-them. `text-transform: uppercase` and `lowercase` follow the nearest `lang` for Turkish, Azerbaijani, Lithuanian and Greek,
+fragments that fill a line exactly do not fit; a break after a space follows the space's own `white-space`, and one behind
+the last word of an inline box that does not wrap that of the box around it; a break fits when the closing edges of the
+boxes that end behind it do, and a line keeps the boxes without content behind its break; a break that does not fit is
+taken only where there is no other, and `overflow-wrap` breaks a word before that; the collapsible space at the end of the
+content or in front of a forced break takes part in nothing; a text that starts a line counts in a `min-content` width as
+wide as its widest word, with the closing edges behind it. Known differences: a soft hyphen in a word that `overflow-wrap`
+breaks, a `<wbr>` in text that does not wrap, and a line of its own for the edges around a block inside an inline.
+`text-transform: uppercase` and `lowercase` follow the nearest `lang` for Turkish, Azerbaijani, Lithuanian and Greek,
 whose polytonic letters keep their accents; `capitalize` changes the first letter of each word, and a word is what
 `WordScan` says, for a double click too (`in_progress`, `don't` and `3.14` are one, `foo-bar` two).
 The unit pages under `tests/assets/verification/webview/units/` hold Chrome's boxes for these features.
@@ -56,15 +62,23 @@ Internal: `ReplacedLayout` sizes replaced elements and form fields by CSS 2.1 §
 table: an image's natural size comes from the host (`DocumentLayout.Run`'s image sizes, already turned for EXIF
 orientations 5-8; none known is an empty box), an outer `svg` has the sizes of its `width` and
 `height` attributes, percentages apart, and their ratio, or the `viewBox`'s when one is missing; without a size it fills its
-line (300x150 without a ratio either), `video`, `iframe`, `embed` and `object` are 300x150, and a `canvas` shows its
-fallback content while scripts do not run. Fields take Chrome 150's sizes from their font: a text field is `size`
-average characters wide (rounded up) and one line high, a text area `cols` characters and a 15 px scrollbar (unless
-`overflow-y` hides it) wide and `rows` lines high, a select its widest option and 20 px, a list box its widest row and one row of at least 1.2em per
+line (300x150 without a ratio either), `video`, `iframe`, `embed` and `object` are 300x150, and a `canvas` is as
+large as its attributes say (300x150 without them) and empty, or shows its fallback content where scripts do not run. Fields take Chrome 150's sizes from their font: a text field is as wide as
+`size` average characters (`FontLineMetrics.AverageAdvance`) and what the font's glyph box (`MaxAdvance`) has more than
+one of them, rounded up, and one line high; a text area is `cols` average characters and a 15 px scrollbar (unless
+`overflow-y` hides it) wide and `rows` lines high. Zeros alone take the place of both where the average is over 1.7
+zeros, as in a font of full-width characters, or the first family is one of the old ones whose average Chrome does not
+take (`Helvetica`, `Courier`, `Times`); a font that gives no average has its `x` for one, or the height of an x where it has no
+such letter. A select is as wide as its widest option and 20 px (the scrollbar and the
+select's paddings in whole device pixels, as in Chrome), a list box as its widest row, with a row of at least 1.2em per
 line, both with the case and the spacing the select shows its options in; checkboxes and radios are 13x13 and ranges
 129x16; the user agent sheet sizes colour inputs, progress bars and meters. `TypedFields` sizes the inputs Chrome builds
 from parts: a number field with `min` and `max` by the longest of them and its `step`, a date or time field by its fields
-and indicator (`DateFieldValue` parses their values), a file input by its button and label, which `DisplayListBuilder`
-paints. A checkbox or radio button with `appearance: none` is an ordinary box, and such a select has no arrow. A percentage
+and indicator (`DateFieldValue` parses their values), a file input by its button and the words beside it. The button has the
+style of `::file-selector-button` (`ComputedStyle.FileButton`): `TypedFields.FileLineOf` lays it out for the size, the baseline
+and `DisplayListBuilder`, which paints both. It is always an inline block on the words' baseline, whatever its `display`,
+`float`, `position` or `vertical-align`, but for `display: none`; words without room are clipped, where Chrome shortens them with
+an ellipsis. A checkbox or radio button with `appearance: none` is an ordinary box, and such a select has no arrow. A percentage
 width leaves a replaced element or field no min-content width, and a percentage `max-width` a replaced element, so a fluid
 image never widens its track or item; checkboxes, radios and ranges sit on their bottom border edge and text fields and
 selects on their text's baseline, which a flex or grid line aligns too (a text area's and a list box's first line there,
@@ -185,6 +199,11 @@ repetition counted against a minimum size makes the fewest tracks that fill it.
 `align-content` also moves the content of a block container in a height that is not its own, and makes it a formatting
 context; in a table cell it replaces `vertical-align`. `justify-self` moves a block narrower than its container.
 
+Known differences from Chrome, all rare: the width of a grid that fits its content does not follow rows whose fixed height
+gives an image its width; sizing keywords on an item with an `aspect-ratio`, and `max-width` with a ratio and
+`justify-self: start` in a definite row; an item with a ratio around an image with a percentage width and padding; and a
+wrapping flex column with empty items inside a grid item.
+
 ## Tables, fieldsets and details
 
 Tables follow CSS Tables 3 as Chrome's TablesNG does. The box tree gives each table part its role (`TablePart`) and
@@ -265,7 +284,8 @@ Gradients are resolved for their image size (`DisplayGradient`: line, ellipse or
 hints expanded, premultiplied sRGB interpolation; stops past `LayoutLimits.MaxGradientStops`, 1,000, are left out and
 reported) and rasterized in core by `GradientRasterizer`, so every host draws
 the same pixels: a linear gradient as a one-pixel strip along its line, a radial or conic one, or a linear one whose image
-a host needs whole, at its drawn size up to `GradientRasterizer.MaxPixels`, smaller beyond. A layer's first image
+a host needs whole, at its drawn size up to `GradientRasterizer.MaxPixels`, smaller beyond. In a group that magnifies it a
+host asks for a finer raster of a gradient with hard stops, or they blur. A layer's first image
 (`GradientItem.Tile`, a background's `ImageItem.Destination`) is measured on the device pixels the box covers at
 `CssMedia.DevicePixelRatio`: an image that fills the box ends with it, and a length keeps its fraction of a pixel, so that a
 pattern does not drift. The host draws each image between the device pixels nearest to its edges.

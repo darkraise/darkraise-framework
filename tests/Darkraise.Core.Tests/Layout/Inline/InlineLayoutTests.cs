@@ -47,8 +47,8 @@ public sealed class InlineLayoutTests
             "<body style='margin:0'><div id=d style='width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>abcdefghijklmnop</div>"
         );
         LineBox line = Assert.Single(BoxOf(layout, document.GetElementById("d")!).Lines!);
-        Assert.Equal(9, line.EllipsisAt);
-        Assert.Equal(144, line.EllipsisX);
+        Assert.Equal(8, line.EllipsisAt);
+        Assert.Equal(128, line.EllipsisX);
         Assert.Equal(256, line.ContentWidth);
     }
 
@@ -62,9 +62,54 @@ public sealed class InlineLayoutTests
         Assert.Equal(3, box.Lines!.Count);
         Assert.Equal(32, box.Height);
         Assert.Equal(-1, box.Lines[0].EllipsisAt);
-        Assert.Equal(19, box.Lines[1].EllipsisAt);
-        Assert.Equal(144, box.Lines[1].EllipsisX);
+        Assert.Equal(18, box.Lines[1].EllipsisAt);
+        Assert.Equal(128, box.Lines[1].EllipsisX);
     }
+
+    // What Chromium 159 shows of a line, as text@x, with characters and an ellipsis of 16 px: its room starts where the line
+    // does, an inline block goes whole, and the first thing on the line stays.
+    [Theory]
+    [InlineData(Overflow + "display:inline-block;padding:0 20px", "aaaa", "aaaa@20")]
+    [InlineData(Overflow + "width:100px;padding-left:40px;text-align:right", "aaaa", "aaaa@76")]
+    [InlineData(Overflow + "width:100px;padding-left:40px;text-align:center", "aaaa", "aaaa@58")]
+    [InlineData(Overflow + "width:100px;padding:0 30px", "aaaaaaaa", "aaaaa@30 \u2026@110")]
+    [InlineData(Overflow + "width:100px;padding:0 30px;text-align:right", "aaaaaaaa", "aaaaa@30 \u2026@110")]
+    [InlineData(Overflow + "width:160.25px", "aaaaaaaaaaaaaaaa", "aaaaaaaaa@0 \u2026@144")]
+    [InlineData(Overflow + "width:170px;white-space:pre;tab-size:3", "a\taaaaaaaa", "a aaaaaa@0 \u2026@144")]
+    [InlineData(Overflow + "width:20px", "aaa", "a@0 \u2026@16")]
+    [InlineData(Overflow + "width:64px", "aaaa <br>a", "aaaa@0")]
+    [InlineData(Overflow + "width:100px", "aaa<i style='width:40px'>b</i>aa", "aaa@0 \u2026@48")]
+    [InlineData(Overflow + "width:100px", "<i style='width:95px'>b</i>aa", "b@0 \u2026@95")]
+    [InlineData(Overflow + "width:100px", "<i style='width:20px;margin:0 8px'>b</i>aaaaa", "b@8 aa@36 \u2026@68")]
+    [InlineData(Overflow + "width:100px", "a<i style='width:30px;margin-left:24px'>b</i>aaaaa", "a@0 \u2026@16")]
+    [InlineData(Overflow + "width:100px", "aaa<b style='padding-left:60px'>aa</b>", "aaa@0 \u2026@48")]
+    [InlineData(Overflow + "width:100px", "aaaa<b style='padding-right:50px'></b>", "aaaa@0 \u2026@64")]
+    [InlineData(Clamp + "width:100px;padding-right:20px;text-align:right", "aa aaaaaa", "aa@68 \u2026@100")]
+    [InlineData(Clamp + "width:100px;text-align:center", "aa aaaaaa", "aa@34 \u2026@66")]
+    [InlineData(Clamp + "width:110px", "a <i style='width:20px'>b</i> a aaaaaa", "a @0 b@32  a@52 \u2026@84")]
+    [InlineData(Clamp + "width:90px", "aaaa&shy;aaaa", "aaaa@0 \u2026@64")]
+    [InlineData(Clamp + "width:100px", "aaaa&shy;aaaa", "aaaa\u200B@0 \u2010@64 \u2026@80")]
+    [InlineData(Clamp + "width:200px", "aaa <br>aaa", "aaa@0 \u2026@48")]
+    [InlineData(Clamp + "width:200px", "<br>aaa", "\u2026@0")]
+    [InlineData(Clamp + "width:10px", "<br>aaa", "\u2026@0")]
+    [InlineData(Clamp + "width:200px;text-align:center", "<br>aaa", "\u2026@100")]
+    [InlineData(Clamp + "width:200px", "<i style='width:20px'></i><br>aaa", "\u2026@20")]
+    [InlineData(Clamp + "width:200px", "<b style='padding-right:20px'>aaa</b><br>aaa", "aaa@0 \u2026@68")]
+    [InlineData(Clamp + "width:200px", "<b style='padding-right:150px'>aaa</b><br>aaa", "aaa@0 \u2026@48")]
+    public void An_ellipsis_follows_what_leaves_it_room(string style, string content, string shown)
+    {
+        (_, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<style>i {{ display: inline-block }}</style><body style='margin:0'><div style='{style}'>{content}</div>"
+        );
+        IEnumerable<TextRunItem> runs = layout.Paint().Items.OfType<TextRunItem>().Where(run => run.LineTop < 16);
+        Assert.Equal(
+            shown,
+            string.Join(' ', runs.Select(run => string.Create(CultureInfo.InvariantCulture, $"{run.Text}@{run.X}")))
+        );
+    }
+
+    private const string Overflow = "overflow:hidden;white-space:nowrap;text-overflow:ellipsis;";
+    private const string Clamp = "overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;";
 
     [Fact]
     public void Decorations_propagate_to_text_but_not_into_inline_blocks()
@@ -501,6 +546,155 @@ public sealed class InlineLayoutTests
         Assert.InRange(layout.BorderBox(document.GetElementById("d")!)!.Value.Width, expected, expected + 1f / 64);
     }
 
+    // The widths Chromium 159 gives boxes, and where their words start as x/y: white space that ends a line takes no room, nor
+    // does it before the edge of an inline box that closes there or before a forced break.
+    [Theory]
+    [InlineData("max-content", "<b style='white-space:pre-wrap'> </b> aaaa bbb", 80, "16/0 56/0")]
+    [InlineData("max-content", Padded + " aaaa bbbb </b>", 84, "6/0 46/0")]
+    [InlineData("max-content", "<b style='margin-right:6px'>aaaa bbbb </b>", 78, "0/0 40/0")]
+    [InlineData("max-content", Padded + " a </b>b", 36, "6/0 28/0")]
+    [InlineData("max-content", Padded + " aaaa </b>" + Padded + " bbbb </b>", 96, "6/0 58/0")]
+    [InlineData("max-content", "aaaa bbbb " + Padded + "</b>", 84, "0/0 40/0")]
+    [InlineData("max-content;white-space:pre-wrap", Padded + "aaaa bbbb  </b>", 100, "6/0 46/0")]
+    [InlineData("84px;white-space:pre-wrap", Padded + "aaaa bbbb  </b>", 84, "6/0 46/0")]
+    [InlineData("80px", Padded + "aaaa bbbb </b>", 80, "6/0 0/20")]
+    [InlineData("80px", Padded + "aaaa bbbb </b>cc", 80, "6/0 46/0 0/20")]
+    [InlineData("76px", Padded + "aaaa bbbb </b>cc", 76, "6/0 0/20 46/20")]
+    [InlineData("min-content", Padded + "aaaa </b>bb", 44, "6/0 0/20")]
+    [InlineData("min-content", Padded + Padded + "aaaa </b></b>bb", 56, "12/0 0/20")]
+    [InlineData("min-content", Padded + "aaaa-</b>bb", 52, "6/0 0/20")]
+    [InlineData("min-content", Padded + "aaaa<br></b>b", 44, "6/0 0/20")]
+    [InlineData("max-content", Padded + "aaaa<br></b>b", 44, "6/0 0/20")]
+    [InlineData("min-content", "<b style='margin-right:-6px'>aaaa </b>bb", 26, "0/0 0/20")]
+    [InlineData("min-content;overflow-wrap:anywhere", "<b style='padding-right:6px'>aa</b>", 14, "0/0 0/20")]
+    [InlineData("min-content;white-space:pre-wrap", "aaaa  \nbb", 32, "0/0 0/20")]
+    [InlineData("max-content", "aaaa <br>b", 32, "0/0 0/20")]
+    [InlineData("max-content", Padded + "aaaa </b><br>b", 44, "6/0 0/20")]
+    [InlineData("100px;text-align:right", "aaaa <br>b", 100, "68/0 92/20")]
+    [InlineData("100px;text-align:center", "aaaa <br>b", 100, "34/0 46/20")]
+    [InlineData("100px;text-align:right", Padded + "aaaa </b><br>b", 100, "62/0 92/20")]
+    [InlineData("100px;text-align:right", "aaaa<b style='white-space:pre-wrap'>  </b> <br>b", 100, "52/0 92/20")]
+    [InlineData("100px;text-align:right;white-space:pre-line", "aaaa <b>\nbb</b>", 100, "68/0 84/20")]
+    public void White_space_at_a_lines_end_takes_no_room(string width, string content, float expected, string places)
+    {
+        A_box_is_as_wide_as_its_content_in_Chrome(width, content, expected);
+        Assert.Equal(places, PlacesOfWords($"width:{width}", content));
+    }
+
+    // The same for where lines end: the white-space of a space says whether one ends behind it, and the last word of a box
+    // that does not wrap leaves that to the box around it.
+    [Theory]
+    [InlineData("50px", "<b style='white-space:nowrap'>aaaa</b> bbbb", 50, "0/0 0/20")]
+    [InlineData("50px", "<b style='white-space:nowrap'>aaaa </b>bbbb", 50, "0/0 40/0")]
+    [InlineData("50px", "<b style='white-space:nowrap'>aaaa </b> bbbb", 50, "0/0 0/20")]
+    [InlineData("50px", "<b style='white-space:nowrap'>aaaa-</b>bb", 50, "0/0 0/20")]
+    [InlineData("50px", "<b style='white-space:pre'>aaaa </b>bbbb", 50, "0/0 40/0")]
+    [InlineData("50px;white-space:nowrap", "aaaa<b style='white-space:normal'> </b>bbbb", 50, "0/0 0/20")]
+    [InlineData("50px;white-space:pre-wrap", "aaaa <b style='white-space:nowrap'> bbbb</b>", 50, "0/0 0/20")]
+    [InlineData("100px;white-space:nowrap", "aaaa <b style='white-space:normal'>bbbb cccc</b>", 100, "0/0 40/0 0/20")]
+    [InlineData("min-content", "<b style='white-space:nowrap'>aaaa</b> bbbb", 32, "0/0 0/20")]
+    [InlineData("max-content", "aa <br style='white-space:pre'>bb", 24, "0/0 0/20")]
+    [InlineData("max-content;white-space:pre", "<b style='white-space:normal'>aa </b><br>b", 24, "0/0 0/20")]
+    public void White_space_says_where_a_line_ends(string width, string content, float expected, string places) =>
+        White_space_at_a_lines_end_takes_no_room(width, content, expected, places);
+
+    // The edges of the boxes that end behind a break count for whether it fits, all of them; a box that opens there, one that
+    // is empty too, goes to the next line; and a break that does not fit, or needs a hyphen that does not, is taken where
+    // there is no other, unless overflow-wrap breaks the word. The least width has the edges at the widest word of a text
+    // that starts a line and may end one, else at its last word. A hyphen counts as a word of its own.
+    [Theory]
+    [InlineData("80px", "aaaa <b style='padding-right:20px'>bbbb</b>", 80, "0/0 0/20")]
+    [InlineData("80.02px", "aaaa <b style='padding-right:4px'><b style='padding-right:4px'>bbbb</b></b>", 80, "0/0 40/0")]
+    [InlineData("78px", "aaaa <b style='padding-right:4px'><b style='padding-right:4px'>bbbb</b></b>", 78, "0/0 0/20")]
+    [InlineData("90px", "aaaa <b style='padding-right:6px'>bbbb</b>" + Padded + "cc</b>", 90, "0/0 0/20 44/20")]
+    [InlineData("70px", Padded + "aaaa bbbb</b>" + Padded + "cc</b>", 70, "6/0 0/20 44/20")]
+    [InlineData("80px", "aaaa <u style='position:absolute'></u><b style='padding-right:20px'>bbbb</b>", 80, "0/0 0/20")]
+    [InlineData("80px", "aaaa <b style='padding-right:20px'>bbbb<u style='position:absolute'></u></b>", 80, "0/0 40/0")]
+    [InlineData("90px", "aaaa bbbb" + Padded + "</b>cc", 90, "0/0 0/20 44/20")]
+    [InlineData("60px", "aaaa<b style='padding-left:40px'> bbbb</b>", 60, "0/0 40/20")]
+    [InlineData("60px", "aaaa <b style='padding-left:40px'>bbbb</b>", 60, "0/0 40/20")]
+    [InlineData("40px", "aaaa&shy;bbbb", 40, "0/0 32/0 0/20")]
+    [InlineData("32px", "aaaa&shy;bbbb", 32, "0/0 32/0 0/20")]
+    [InlineData("32px", "aaaa&shy;&shy;&shy;bbbb", 32, "0/0 32/0 0/20")]
+    [InlineData("80px;overflow-wrap:anywhere", "<b style='padding-right:20px'>aaaaaaaaa</b>", 80, "0/0 0/20")]
+    [InlineData("80px;overflow-wrap:break-word", "<b style='padding-right:20px'>aaaaaaaaa</b>", 80, "0/0 0/20")]
+    [InlineData("80px;overflow-wrap:anywhere", "aaaa <b style='padding-right:6px'>bbbbb</b>", 80, "0/0 0/20")]
+    [InlineData("40px", "aa <i style='display:inline-block;width:16px'></i> bb", 40, "0/0 0/20")]
+    [InlineData("min-content", "<b style='padding-right:20px'>aaaaaa bb</b>", 68, "0/0 0/20")]
+    [InlineData("min-content", "<b style='padding-right:20px'>aaaaaa bb</b> cccc", 48, "0/0 0/20 0/40")]
+    [InlineData("min-content", Padded + "aaaaaa bb</b>", 54, "6/0 0/20")]
+    public void Closing_edges_belong_to_the_line_of_a_break(string width, string content, float expected, string places) =>
+        White_space_at_a_lines_end_takes_no_room(width, content, expected, places);
+
+    // The same around a box that does not wrap and behind a break: the box around it says whether a word may break there, its
+    // last space takes room, and a text that goes on, but not a wbr, takes its layout unit.
+    [Theory]
+    [InlineData(
+        "92.5px;overflow-wrap:break-word",
+        "see " + Unwrapped + "foo-bar baz</b>word next",
+        92.5f,
+        "0/0 0/20 64/20 0/40 40/40"
+    )]
+    [InlineData("76.5px;overflow-wrap:anywhere", Unwrapped + "foobarbaz</b>. Next", 76.5f, "0/0 0/20 16/20")]
+    [InlineData("84.5px", "<b style='overflow-wrap:break-word'>" + Unwrapped + "foobar baz</b></b>words", 84.5f, "0/0 56/0 0/20")]
+    [InlineData("min-content;overflow-wrap:anywhere", "ab " + Unwrapped + "foobar</b>word", 48, "0/0 0/20 0/40")]
+    [InlineData("min-content", "<b style='overflow-wrap:break-word'>a abc</b>def x", 48, "0/0 0/20 24/20 0/40")]
+    [InlineData("min-content;overflow-wrap:break-word", "a abc" + Unwrapped + "def</b>", 48, "0/0 0/20 24/20")]
+    [InlineData("64.5px;white-space:pre", "<b style='white-space:pre-wrap'>foo barbaz</b> more", 64.5f, "0/0 0/20 8/40")]
+    [InlineData("64.5px;white-space:pre", "<b style='white-space:normal'>foo barbaz</b>\tmore", 64.5f, "0/0 0/20 64/40")]
+    [InlineData("min-content;white-space:pre", "<b style='white-space:pre-wrap'>foo barbaz</b> more", 48, "0/0 0/20 8/40")]
+    [InlineData("72px", "see src/a<wbr>pp/x", 72, "0/0 32/0 0/20")]
+    [InlineData("72px", "see src-a<wbr>pp-x", 72, "0/0 32/0 0/20")]
+    [InlineData("min-content", "abc a<wbr>def abcde", 40, "0/0 32/0 0/20 0/40")]
+    [InlineData("65.25px", "abc " + Unwrapped + "abcd </b> def ghi", 65.25f, "0/0 0/20 40/20 0/40")]
+    [InlineData("76.5px", "abc " + Unwrapped + "abcd </b> def ghi", 76.5f, "0/0 32/0 0/20 32/20")]
+    public void A_box_that_does_not_wrap_ends_a_line_as_in_Chrome(string width, string content, float expected, string places) =>
+        White_space_at_a_lines_end_takes_no_room(width, content, expected, places);
+
+    private const string Unwrapped = "<b style='white-space:nowrap'>";
+
+    // As in Chrome, inline blocks alone on a line share the layout unit that a text would add.
+    [Theory]
+    [InlineData("79.99px", "0/0 40/0")]
+    [InlineData("79.97px", "0/0 0/20")]
+    public void Inline_blocks_have_a_layout_unit_to_spare(string width, string places)
+    {
+        (HtmlDocument document, DocumentLayout layout) = LoadLines(
+            $"width:{width}",
+            "<i id=a style='display:inline-block;width:40px;height:4px'></i><i id=b style='display:inline-block;width:40px;height:4px'></i>"
+        );
+        Assert.Equal(places, $"{Place("a")} {Place("b")}");
+
+        string Place(string id)
+        {
+            LayoutRect box = layout.BorderBox(document.GetElementById(id)!)!.Value;
+            return string.Create(CultureInfo.InvariantCulture, $"{box.X}/{20 * MathF.Floor(box.Y / 20)}");
+        }
+    }
+
+    private const string Padded = "<b style='padding:0 6px'>";
+
+    // How far below and above the text beside them Chromium 159 puts sub and super: a part of the font size and one device pixel.
+    [Theory]
+    [InlineData(1, 16, 4.1875f, 6.328125f)]
+    [InlineData(1.25, 13, 3.4f, 5.125f)]
+    [InlineData(1.25, 16, 4, 6.125f)]
+    [InlineData(1.5, 13, 3.2604f, 5)]
+    [InlineData(1.5, 16, 3.8646f, 6)]
+    [InlineData(2, 16, 3.6953f, 5.8281f)]
+    public void Sub_and_super_are_a_device_pixel_further_away(double ratio, int size, float below, float above)
+    {
+        (HtmlDocument document, DocumentLayout layout) = WebUnitLayout.Load(
+            $"<div style='font-size:{size}px;line-height:40px'><b id=a>a</b><b id=b style='vertical-align:sub'>a</b>"
+                + "<b id=c style='vertical-align:super'>a</b></div>",
+            devicePixelRatio: ratio
+        );
+        Assert.Equal(below, Top("b") - Top("a"), 0.001f);
+        Assert.Equal(above, Top("a") - Top("c"), 0.001f);
+
+        float Top(string id) => Assert.Single(BoxOf(layout, document.GetElementById(id)!).Fragments!).Y;
+    }
+
     private static (HtmlDocument Document, DocumentLayout Layout) LoadLines(string style, string content) =>
         WebUnitLayout.Load(
             "<style>body, p, fieldset { margin: 0 } p, legend, summary { padding: 0; text-indent: 0; list-style: none } "
@@ -514,7 +708,7 @@ public sealed class InlineLayoutTests
         {
             float x = run.X;
             for (int i = 0; i < run.Text.Length; x += run.Advances[i++])
-                if (!char.IsWhiteSpace(run.Text[i]) && (i == 0 || char.IsWhiteSpace(run.Text[i - 1])))
+                if (run.Text[i] != '\u200B' && !char.IsWhiteSpace(run.Text[i]) && (i == 0 || char.IsWhiteSpace(run.Text[i - 1])))
                     places.Add(string.Create(CultureInfo.InvariantCulture, $"{x}/{20 * MathF.Floor(run.LineTop / 20)}"));
         }
         return string.Join(' ', places);

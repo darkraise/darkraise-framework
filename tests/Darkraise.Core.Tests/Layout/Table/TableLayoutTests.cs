@@ -142,6 +142,16 @@ public sealed class TableLayoutTests
         "20+30 50+60"
     )]
     [InlineData(
+        "<div style='display:flex;flex-direction:column'><table id=t style='min-height:300px'>"
+            + "<tr><td style='height:20px'>a<tr><td style='height:20px'>b",
+        "0+150 150+150"
+    )]
+    [InlineData(
+        "<div style='display:flex;flex-direction:column'><table id=t style='min-height:300px'><caption style='height:20px'></caption>"
+            + "<tr><td style='height:20px'>a<tr><td style='height:20px'>b",
+        "20+140 160+140"
+    )]
+    [InlineData(
         "<div style='display:grid;height:110px'><table id=t style='border:1px solid'><tr><td class=a><tr><td class=b>",
         "1+36 37+72"
     )]
