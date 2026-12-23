@@ -1,0 +1,64 @@
+namespace Darkraise.Imaging.Formats.Raw.Dng;
+
+// The tag numbers of TIFF 6.0 and the DNG specification 1.7.1.0 that the reader uses.
+internal static class DngTags
+{
+    internal const ushort NewSubFileType = 254;
+    internal const ushort ImageWidth = 256;
+    internal const ushort ImageLength = 257;
+    internal const ushort BitsPerSample = 258;
+    internal const ushort Compression = 259;
+    internal const ushort Photometric = 262;
+    internal const ushort Make = 271;
+    internal const ushort Model = 272;
+    internal const ushort StripOffsets = 273;
+    internal const ushort Orientation = 274;
+    internal const ushort SamplesPerPixel = 277;
+    internal const ushort RowsPerStrip = 278;
+    internal const ushort StripByteCounts = 279;
+    internal const ushort PlanarConfiguration = 284;
+    internal const ushort Predictor = 317;
+    internal const ushort TileWidth = 322;
+    internal const ushort TileLength = 323;
+    internal const ushort TileOffsets = 324;
+    internal const ushort TileByteCounts = 325;
+    internal const ushort SubIfds = 330;
+    internal const ushort SampleFormat = 339;
+    internal const ushort JpegTables = 347;
+    internal const ushort CfaRepeatPatternDim = 33421;
+    internal const ushort CfaPattern = 33422;
+    internal const ushort DngVersion = 50706;
+    internal const ushort DngBackwardVersion = 50707;
+    internal const ushort UniqueCameraModel = 50708;
+    internal const ushort CfaPlaneColor = 50710;
+    internal const ushort CfaLayout = 50711;
+    internal const ushort LinearizationTable = 50712;
+    internal const ushort BlackLevelRepeatDim = 50713;
+    internal const ushort BlackLevel = 50714;
+    internal const ushort BlackLevelDeltaH = 50715;
+    internal const ushort BlackLevelDeltaV = 50716;
+    internal const ushort WhiteLevel = 50717;
+    internal const ushort DefaultCropOrigin = 50719;
+    internal const ushort DefaultCropSize = 50720;
+    internal const ushort ColorMatrix1 = 50721;
+    internal const ushort ColorMatrix2 = 50722;
+    internal const ushort CameraCalibration1 = 50723;
+    internal const ushort CameraCalibration2 = 50724;
+    internal const ushort AnalogBalance = 50727;
+    internal const ushort AsShotNeutral = 50728;
+    internal const ushort AsShotWhiteXY = 50729;
+    internal const ushort CalibrationIlluminant1 = 50778;
+    internal const ushort CalibrationIlluminant2 = 50779;
+    internal const ushort ActiveArea = 50829;
+    internal const ushort CameraCalibrationSignature = 50931;
+    internal const ushort ProfileCalibrationSignature = 50932;
+    internal const ushort SubTileBlockSize = 50974;
+    internal const ushort RowInterleaveFactor = 50975;
+    internal const ushort OpcodeList1 = 51008;
+    internal const ushort OpcodeList2 = 51009;
+    internal const ushort OpcodeList3 = 51022;
+    internal const ushort CalibrationIlluminant3 = 52529;
+    internal const ushort CameraCalibration3 = 52530;
+    internal const ushort ColorMatrix3 = 52531;
+    internal const ushort ColumnInterleaveFactor = 52547;
+}
