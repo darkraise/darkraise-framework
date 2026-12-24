@@ -1,0 +1,1375 @@
+{
+  "schemaVersion": 1,
+  "reference": {
+    "kvazaar": "2.3.1",
+    "hm": "HM-18.0"
+  },
+  "sources": [
+    {
+      "file": "../avif-encode/sources/alpha.png",
+      "sha256": "24f8b4175aab059ed7a617477c10cfeb159ba88da938adeba1161f8964e842c2"
+    },
+    {
+      "file": "../avif-encode/sources/gradient.png",
+      "sha256": "7a19a43c8eedeb070e0512cc581f3f8f96e3113acaf702d9dd0c366506a5bc0d"
+    },
+    {
+      "file": "../avif-encode/sources/graphic.png",
+      "sha256": "ab29e60fa9f1d11d7ddf95f153c9157f19c69e54816d1e07f1e607bd5411d596"
+    },
+    {
+      "file": "../avif-encode/sources/gray16.png",
+      "sha256": "aa04130efc6a9f3f60450e1928d5e8b6fd50fd053c4db52afcd8b11e067c1d15"
+    },
+    {
+      "file": "../avif-encode/sources/gray8.png",
+      "sha256": "c3de2259eed5b1c9aead494e9b4bba2fdc144728075b5c44bc7ee0459a76a7a1"
+    },
+    {
+      "file": "../avif-encode/sources/odd.png",
+      "sha256": "66c0fec851047a3ee25b676f65a516d6c1c033cfc286cb8af9279e969b731848"
+    },
+    {
+      "file": "../avif-encode/sources/photo.png",
+      "sha256": "34207d61b31b64280b827aa2f27b2101ca54fb5ac409c89c94d11d89468483e8"
+    },
+    {
+      "file": "../avif-encode/sources/rgb16.png",
+      "sha256": "5a533873706ce407dc4589e588aed9261d074aec4a3fa65016aa076b2561f676"
+    },
+    {
+      "file": "../avif-encode/sources/row.png",
+      "sha256": "bca750c9a03744a436b264b354177553670c703b59f04f868ae42ef05e784837"
+    },
+    {
+      "file": "../avif-encode/sources/tiny.png",
+      "sha256": "89c021c1388759f050ba36f87139c0c8efc4d9ed926b0b0b78d787c8efd85814"
+    },
+    {
+      "file": "../avif-encode/sources/wide.png",
+      "sha256": "7d31c1dae5261c94749bc2acaed7bee84e96b6cf2663beb59b8dba2621b25cf9"
+    }
+  ],
+  "files": [
+    {
+      "file": "references/alpha-10-alpha.yuv",
+      "sha256": "24f603826876e1b608d6af507bcd67960dd9f0098b0e4399968e6d14c1d680b2"
+    },
+    {
+      "file": "references/alpha-8-420-q25-slow.hevc",
+      "sha256": "5add45a075459c29bdc8ab7e3f9678a2f43796522ca452843959b6c8ae7cd6fe"
+    },
+    {
+      "file": "references/alpha-8-420.yuv",
+      "sha256": "7af7552cd0ec7f520ed79ef32c8e98959abd689b5ebead0d1dbae7e3dc74964a"
+    },
+    {
+      "file": "references/alpha-8-alpha.yuv",
+      "sha256": "b5de56b84c83ade64a723c9fce5870877268b9c66299907ea3dc5fc130a591a6"
+    },
+    {
+      "file": "references/gradient-10-400-q25-slow.hevc",
+      "sha256": "a60c8b7ddb5b5321ff2149ea6291a5669e8f0d720233de0292443f16bb3c3704"
+    },
+    {
+      "file": "references/gradient-10-400.yuv",
+      "sha256": "3ec15344891d23379391b0e3941ef36c8ceb7a4bf94062d3e50bd6951cd149db"
+    },
+    {
+      "file": "references/gradient-10-420-q25-slow.hevc",
+      "sha256": "18f84b2bb05b3b213a8c6ff5effd4dc373a2aa3a4f756e4051eb827aa5dadd9c"
+    },
+    {
+      "file": "references/gradient-10-420.yuv",
+      "sha256": "8cb79fece398c16369a9682d69757c3a848f4cec067375e42fdb748edf76ec4c"
+    },
+    {
+      "file": "references/gradient-8-400-q25-slow.hevc",
+      "sha256": "dcde6e54980a70b467b38fa743117d85c55078a2451e81284a0be5161df80e56"
+    },
+    {
+      "file": "references/gradient-8-400.yuv",
+      "sha256": "5f8bb86aab55c5867a60ded1a7c9ecba6d78f96e4be76e50610304ac4ba353ca"
+    },
+    {
+      "file": "references/gradient-8-420-q25-slow.hevc",
+      "sha256": "768840107eda5c512a48d1d4156ab9a9d0fe36c4c427bd99603e7813dc40cfbd"
+    },
+    {
+      "file": "references/gradient-8-420.yuv",
+      "sha256": "280f812bbdc5407cbea19d4bd395411856248286f120290dbe1113465c677992"
+    },
+    {
+      "file": "references/graphic-10-420-q20-fast.hevc",
+      "sha256": "82b03c5e54f99f59bd4b09dad5260365f8fd6f9587fb545e488081acd12006ab"
+    },
+    {
+      "file": "references/graphic-10-420-q20-slow.hevc",
+      "sha256": "54347545460ecf6ff00dfd494cb6444c7750e7982bb614e97fe231ba627d88b7"
+    },
+    {
+      "file": "references/graphic-10-420-q32-fast.hevc",
+      "sha256": "41683c6b9f74dbdc2572a1aed1934a0c383b8ab94a82449b974abe0f2a2744e2"
+    },
+    {
+      "file": "references/graphic-10-420-q32-slow.hevc",
+      "sha256": "b54c95bbc83edd24c11610c88863a81be75a934ce02dddda9237ce5677f735e0"
+    },
+    {
+      "file": "references/graphic-10-420.yuv",
+      "sha256": "6f078d430dc1d83273ac48818d6701faef9436176bf519c636c945654a063129"
+    },
+    {
+      "file": "references/graphic-8-420-q20-fast.hevc",
+      "sha256": "f49851f0c87b01e04b4771f8535491c3d53758fe31ad2769483cbce7f0d37138"
+    },
+    {
+      "file": "references/graphic-8-420-q20-slow.hevc",
+      "sha256": "33ccb954cefaddf938dddc51c07a10aca601afa42064f91bd46f1cf66fc1c642"
+    },
+    {
+      "file": "references/graphic-8-420-q32-fast.hevc",
+      "sha256": "cad2869473a8f03476dfeead0bda63b13b4b4eb3a2ddd40d16bc1dd247378267"
+    },
+    {
+      "file": "references/graphic-8-420-q32-slow.ctus.gz",
+      "sha256": "6368c28538a39ef738ba0a68dce21a74bead73017eefd367f7a4d01afa75b55d"
+    },
+    {
+      "file": "references/graphic-8-420-q32-slow.hevc",
+      "sha256": "be84fb84ce59fdbb0156426b552ada2bc0e7c12eba738c3bba2e502c2b1355a3"
+    },
+    {
+      "file": "references/graphic-8-420.yuv",
+      "sha256": "5cbf3119ef9509acf3fef92aa7fa6e644be597f7cb65cfa190ed17e81e3a1938"
+    },
+    {
+      "file": "references/gray16-10-400-q25-slow.hevc",
+      "sha256": "58ca77fae4c6ec88a4320eb573021fb2f2c58fdd3bb491891fe28e2fb57f4151"
+    },
+    {
+      "file": "references/gray16-10-400.yuv",
+      "sha256": "d609a79fb8a8aa1eae223f4668ebd23ba9bcef49f4c6fe9b0be89c7802d2a336"
+    },
+    {
+      "file": "references/gray8-8-400-q25-slow.hevc",
+      "sha256": "c8c4a9b9e68b34c7abce5e151d5368adc8063848dfc51deeaa7e9ca4be793713"
+    },
+    {
+      "file": "references/gray8-8-400.yuv",
+      "sha256": "c0239e23d63b451baf05829771f3abbccb92fd7bd2ef5869ac388de9c635db0f"
+    },
+    {
+      "file": "references/odd-10-420-q0-slow.hevc",
+      "sha256": "9a428ec55347624e08046bf5650c2f007d3b8297e4a59da8a496e9217c197fba"
+    },
+    {
+      "file": "references/odd-10-420-q51-slow.hevc",
+      "sha256": "15a15ac427a3199a65c0a4c2f0535541dce9f68cbd03967c7578966b66d1c5e6"
+    },
+    {
+      "file": "references/odd-10-420.yuv",
+      "sha256": "9295827befdf94f1ba026802193dbc4b2e1bf7d4c1b4b9f9e460c8fd51e94f32"
+    },
+    {
+      "file": "references/odd-8-400-q0-slow.hevc",
+      "sha256": "0cde646de1cde41430c5bd47d26990de93ef81149f04929d109b66727738c336"
+    },
+    {
+      "file": "references/odd-8-400-q51-slow.hevc",
+      "sha256": "3d4afba87194ac280a371e66f5c098879502350db409b5aa985a97be62844882"
+    },
+    {
+      "file": "references/odd-8-400.yuv",
+      "sha256": "ebb5c46ad565c0dbb847d8efaaa4e9f09abcf26be07e4b50de6f9b984083e01c"
+    },
+    {
+      "file": "references/odd-8-420-q0-slow.ctus.gz",
+      "sha256": "90b00521602e96d84002af4ab4fe3b29ac747f67c48a31169e8f87ea690a7838"
+    },
+    {
+      "file": "references/odd-8-420-q0-slow.hevc",
+      "sha256": "c049e53ada2fa72e56c226ac0b60ae2a74544ba5fc3b81c4edd5a8230f278a93"
+    },
+    {
+      "file": "references/odd-8-420-q51-slow.hevc",
+      "sha256": "e677fcf7bdfc7574653b25100b741c27a709f10372fd138f79c94daa1271a614"
+    },
+    {
+      "file": "references/odd-8-420.yuv",
+      "sha256": "2b6a1c42761befb9115538681cc0bc8cee3ed9ae4296e1ddd5343e4c4b5a9969"
+    },
+    {
+      "file": "references/photo-10-400-q12-fast.hevc",
+      "sha256": "8722079416001ec03968ca57c9d84c772d996567ed11c018f5a0e96ffd029304"
+    },
+    {
+      "file": "references/photo-10-400-q12-slow.hevc",
+      "sha256": "1a744312fc7afaa85092a71ecab7f87716d7b8fa2c56b81d970ac238abf6eee0"
+    },
+    {
+      "file": "references/photo-10-400-q25-fast.hevc",
+      "sha256": "bc7e27ad1de07e5d81f321d474a767c6193ea53bd6c943c00c1d8231b638fb37"
+    },
+    {
+      "file": "references/photo-10-400-q25-slow.hevc",
+      "sha256": "a8693911ec0966ac7c6da13f25357eb0e56ca42420f9bbe35e2ec15cacba63c8"
+    },
+    {
+      "file": "references/photo-10-400-q38-fast.hevc",
+      "sha256": "3bbc3ac3f498478f33a0385c3c6171ddbed4a9ebc58ccb614d38ca31e9568408"
+    },
+    {
+      "file": "references/photo-10-400-q38-slow.hevc",
+      "sha256": "c1f99a39668946f67cc73388f36c5d382755999ce63c65dba901ff5a6a442ee4"
+    },
+    {
+      "file": "references/photo-10-400.yuv",
+      "sha256": "c8bed6c8cba23ee95696848bd783de4f8ca5ada0a402a212a515028312e11f0e"
+    },
+    {
+      "file": "references/photo-10-420-q12-fast.hevc",
+      "sha256": "43fdfd797537cb76eaaed81dfdd1f7a8f906521db686fe65e114c6269f9a59da"
+    },
+    {
+      "file": "references/photo-10-420-q12-slow.hevc",
+      "sha256": "1c5799a4cab77386c6d824278eb1b4ec436e2bb70d9aa5f1ce7ecf59742e4c9b"
+    },
+    {
+      "file": "references/photo-10-420-q12-slow.kernels.gz",
+      "sha256": "a7af39ab455f4e8034fde2e865a02cc2b287b808939c096c224af9d360f34280"
+    },
+    {
+      "file": "references/photo-10-420-q25-fast.hevc",
+      "sha256": "d22ec752d39a3ad5d41535b225585b64ceb5eff03cedf514e4c7d323d79bb9af"
+    },
+    {
+      "file": "references/photo-10-420-q25-slow.ctus.gz",
+      "sha256": "e167247091689d4caa33be173b59233b8bf50cf0fd1c4058fde5fd176efdf024"
+    },
+    {
+      "file": "references/photo-10-420-q25-slow.hevc",
+      "sha256": "4f431fa39d01ea3dc761f9571e87a6884becda6ea5a64d52dd21076ed56a11b5"
+    },
+    {
+      "file": "references/photo-10-420-q38-fast.hevc",
+      "sha256": "93b81d2748bedc9270134aef56b8874f18a9fc4a2cc6a5413bf44404ca4cc9e2"
+    },
+    {
+      "file": "references/photo-10-420-q38-slow.hevc",
+      "sha256": "a2717195a4efb61e24ddfe974d083260df8be812477e25f38b8db5bce8589904"
+    },
+    {
+      "file": "references/photo-10-420-q38-slow.kernels.gz",
+      "sha256": "2c3bd1df60d56635b7b45ddeac253b652e2382aa1f1bc7e3a057fd05ccc4b233"
+    },
+    {
+      "file": "references/photo-10-420.yuv",
+      "sha256": "57278b8638b85ec0883a4e96dd2643ca0d3bed034123bd65db9d764bb8e3afbf"
+    },
+    {
+      "file": "references/photo-8-400-q12-fast.hevc",
+      "sha256": "eef4f33e23c106302e5047ba156284d9996e928cdc7a195866c6aff9669bda57"
+    },
+    {
+      "file": "references/photo-8-400-q12-slow.hevc",
+      "sha256": "82d66f810b6664f94e26ec81c445f0f2091cd3eb1d1a8ac75fe0726747aa4ded"
+    },
+    {
+      "file": "references/photo-8-400-q25-fast.hevc",
+      "sha256": "3bec371dfbe74f4fc42d4ba42f1cd119903829cd65ffa74cb77df64b278f81bd"
+    },
+    {
+      "file": "references/photo-8-400-q25-slow.ctus.gz",
+      "sha256": "22c0e32a6ee4c113f4af058e355962e11163516fb7a299493cee445d54031fe3"
+    },
+    {
+      "file": "references/photo-8-400-q25-slow.hevc",
+      "sha256": "617f2e4b112767e39147f31ca8dfae378e350d2c29b29965d2892f2970a0445c"
+    },
+    {
+      "file": "references/photo-8-400-q38-fast.hevc",
+      "sha256": "eb49ca21aec3cd56d3ac689bb38ba766f8417d0fcec362c126466a14b2c518a6"
+    },
+    {
+      "file": "references/photo-8-400-q38-slow.hevc",
+      "sha256": "65aa22f92fbd077e0884870d38359e4a7a3169fa3596e68d0540970e08d71346"
+    },
+    {
+      "file": "references/photo-8-400.yuv",
+      "sha256": "92a2f519ce92386d727ca4d84e954cd8b729d89416c8692f1681aced36564134"
+    },
+    {
+      "file": "references/photo-8-420-q12-fast.hevc",
+      "sha256": "ee4f3957b6d9b17a8922732fbf473977b39292344147136b27e6d35d11ebd8e5"
+    },
+    {
+      "file": "references/photo-8-420-q12-slow.hevc",
+      "sha256": "88ebef5db534e82dbf77b22ac81e6e7f940f42d645074540a9e1dd4102f93c20"
+    },
+    {
+      "file": "references/photo-8-420-q12-slow.kernels.gz",
+      "sha256": "b2c03cb7fbba8cad1885ff5c37d63e3d8349dc40790905bfd9c49f2054061eb1"
+    },
+    {
+      "file": "references/photo-8-420-q25-fast.ctus.gz",
+      "sha256": "e92e62161d3ce94a442bbfdb90cd5ba26fdcc47dbeb07653afd853f72bebab6e"
+    },
+    {
+      "file": "references/photo-8-420-q25-fast.hevc",
+      "sha256": "c6e1013ab0ab3b7977a5b81a1028a9ad0441bc18fc0200851840e0792baeb1b2"
+    },
+    {
+      "file": "references/photo-8-420-q25-slow.ctus.gz",
+      "sha256": "8dc7c8150f469dfe194b6451c3bbcb5baa0894e624059dfdf5f84dd8af7b44b0"
+    },
+    {
+      "file": "references/photo-8-420-q25-slow.hevc",
+      "sha256": "d54a55a97d1df65b07745dfec4007c339a49905a4d3322e803eae501af045328"
+    },
+    {
+      "file": "references/photo-8-420-q38-fast.hevc",
+      "sha256": "d661d42bef2b38a5005e41af828b276174a6024959d969fc4b11d9a8ce45ac27"
+    },
+    {
+      "file": "references/photo-8-420-q38-slow.hevc",
+      "sha256": "77f467f060396229f1fd95dd77229e33cbb4d0c1fa4823cd422e6bdac9da624f"
+    },
+    {
+      "file": "references/photo-8-420-q38-slow.kernels.gz",
+      "sha256": "ebc80f39a8e25f0156d35dbef18ca8617a59a1938ad129accb505ff426939271"
+    },
+    {
+      "file": "references/photo-8-420.yuv",
+      "sha256": "3feee36656b95b05e776171855a226bfe72ed6b7a3821dfc8e6853d6264dec7a"
+    },
+    {
+      "file": "references/rgb16-10-420-q25-slow.ctus.gz",
+      "sha256": "7ed678522e266517d6e350721a4d7ec00fb15b8a7e6619676f9dc68b3358786f"
+    },
+    {
+      "file": "references/rgb16-10-420-q25-slow.hevc",
+      "sha256": "efb79639094453d8abf1e911fb42c9488ff76909643401484a81e5f8b132678a"
+    },
+    {
+      "file": "references/rgb16-10-420.yuv",
+      "sha256": "2b7a1ff91819fc470d96e6745206b6519c05310f0d174035450ed3ab10424534"
+    },
+    {
+      "file": "references/row-8-420-q25-slow.hevc",
+      "sha256": "46c2360df0d1fa3a149900c8bd3a70b2b9ab89cc4df30b1103135e8c33eeea2b"
+    },
+    {
+      "file": "references/row-8-420.yuv",
+      "sha256": "5612152b1fc804ed7bb5d5a4a32f940a8e525e003f9112c2fca954e33da4bcc1"
+    },
+    {
+      "file": "references/smooth-10-400-q25-fast.hevc",
+      "sha256": "21d70486af00ceb281c14bdd9097200148b37471ef2e5dd88f3b6ec7bb0fbe32"
+    },
+    {
+      "file": "references/smooth-10-400-q25-slow.hevc",
+      "sha256": "32299f5dee9283601177bc1d23c50ccb45fbe0eec699a2b0c92357d97c236ce0"
+    },
+    {
+      "file": "references/smooth-10-400.yuv",
+      "sha256": "210e631af63df99f314c8aaba2b04febaeead6dd08d0acccf0a622764f87b1ad"
+    },
+    {
+      "file": "references/smooth-10-420-q25-fast.hevc",
+      "sha256": "6d2b948362abb976ae7ef5df26333e581a757f1847c2305feaab31636c962c4e"
+    },
+    {
+      "file": "references/smooth-10-420-q25-slow.hevc",
+      "sha256": "e9fa155756a00a429c8cfbf787c91d2dfa24ecdf3ecb068645341ef75fdecf71"
+    },
+    {
+      "file": "references/smooth-10-420.yuv",
+      "sha256": "879ba0c19c47f25b2bee59afd9f4c9845a1a6a3dfea1a1d44d8942531377296b"
+    },
+    {
+      "file": "references/smooth-8-400-q25-fast.hevc",
+      "sha256": "655d0d414d92a3cfeb22b057b8db344be3a8b9439d37d238fe645706e3af1c6b"
+    },
+    {
+      "file": "references/smooth-8-400-q25-slow.hevc",
+      "sha256": "588f1d8cf0d2cda2357a72faf19192d9cf128da115fd3dbbaa709d245e449442"
+    },
+    {
+      "file": "references/smooth-8-400.yuv",
+      "sha256": "ef9e7496503f6d6ffceb62e405b5ae38e9d7602f07724f8d8a3e93f37664dfae"
+    },
+    {
+      "file": "references/smooth-8-420-q25-fast.ctus.gz",
+      "sha256": "494931def54e5599d0212b073e264ed3539f4497a80023544af09df5b776f902"
+    },
+    {
+      "file": "references/smooth-8-420-q25-fast.hevc",
+      "sha256": "5329b5cfde657cf5a9b246ce259bcc015c48ff1ad407e9b16934c470ec235a6f"
+    },
+    {
+      "file": "references/smooth-8-420-q25-slow.ctus.gz",
+      "sha256": "0ab05f841d53a34d238ad1fe0e3d4a435cd8aa1bde5bf97bf1c15dac045bc046"
+    },
+    {
+      "file": "references/smooth-8-420-q25-slow.hevc",
+      "sha256": "d505c141f799800d242ef342b85a1947495713f2108decd557a6468596f4f613"
+    },
+    {
+      "file": "references/smooth-8-420-q25-slow.kernels.gz",
+      "sha256": "037f9c642b4ee13a3e11ae201c1ad06f7d61818d43853aa07cd533f55d5b8ba9"
+    },
+    {
+      "file": "references/smooth-8-420.yuv",
+      "sha256": "0abcdf74723fc17b233fa178debef02236ac502869e3aca9f06a53c2ba20dba0"
+    },
+    {
+      "file": "references/tiny-10-400-q25-fast.hevc",
+      "sha256": "5d0b476d89b2492f00da9e3009bf523752975b572e05a182a37697ea912c1aa5"
+    },
+    {
+      "file": "references/tiny-10-400.yuv",
+      "sha256": "ffbb97ec190e6f05c5ebda409aac409442c151b208e309d311e9532ef21e964a"
+    },
+    {
+      "file": "references/tiny-8-420-q25-slow.hevc",
+      "sha256": "97da5c4610b0090174811b8893457314dde920730b368ed86691a4ed8a366471"
+    },
+    {
+      "file": "references/tiny-8-420.yuv",
+      "sha256": "ae5b011a45975deea4897334329c28a0e3ae3763fe4a43d5a7d04881b4460f78"
+    },
+    {
+      "file": "references/wide-8-420-q30-slow.hevc",
+      "sha256": "0f24f70da9ffaa905d15a81b0a8c3397fad267323d83e11e443aef95720185bb"
+    },
+    {
+      "file": "references/wide-8-420.yuv",
+      "sha256": "7ade0f1683b8e49c86f026b40d1d78b1d2d166395804cf15955b5879445c4084"
+    }
+  ],
+  "kernels": [
+    {
+      "file": "references/photo-8-420-q12-slow.kernels.gz",
+      "depth": 8,
+      "records": 183
+    },
+    {
+      "file": "references/photo-8-420-q38-slow.kernels.gz",
+      "depth": 8,
+      "records": 183
+    },
+    {
+      "file": "references/photo-10-420-q12-slow.kernels.gz",
+      "depth": 10,
+      "records": 183
+    },
+    {
+      "file": "references/photo-10-420-q38-slow.kernels.gz",
+      "depth": 10,
+      "records": 183
+    },
+    {
+      "file": "references/smooth-8-420-q25-slow.kernels.gz",
+      "depth": 8,
+      "records": 218
+    }
+  ],
+  "alpha": [
+    {
+      "source": "alpha",
+      "depth": 8,
+      "codedWidth": 80,
+      "codedHeight": 56,
+      "planes": "references/alpha-8-alpha.yuv"
+    },
+    {
+      "source": "alpha",
+      "depth": 10,
+      "codedWidth": 80,
+      "codedHeight": 56,
+      "planes": "references/alpha-10-alpha.yuv"
+    }
+  ],
+  "cases": [
+    {
+      "id": "alpha-8-420-q25-slow",
+      "source": "alpha",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 25,
+      "speed": "slow",
+      "width": 80,
+      "height": 56,
+      "codedWidth": 80,
+      "codedHeight": 56,
+      "planes": "references/alpha-8-420.yuv",
+      "stream": "references/alpha-8-420-q25-slow.hevc",
+      "reconstruction": "a816ff2472bff389aa2079b36ffffd3ae998e43a37c3c6b75ee2071dbd2c1388"
+    },
+    {
+      "id": "gradient-10-400-q25-slow",
+      "source": "gradient",
+      "depth": 10,
+      "chroma": 400,
+      "qp": 25,
+      "speed": "slow",
+      "width": 96,
+      "height": 64,
+      "codedWidth": 96,
+      "codedHeight": 64,
+      "planes": "references/gradient-10-400.yuv",
+      "stream": "references/gradient-10-400-q25-slow.hevc",
+      "reconstruction": "2cba42b0b06f8997720d0c55311a73cea720d31ce527bb3ff42cd876682f061c"
+    },
+    {
+      "id": "gradient-10-420-q25-slow",
+      "source": "gradient",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 25,
+      "speed": "slow",
+      "width": 96,
+      "height": 64,
+      "codedWidth": 96,
+      "codedHeight": 64,
+      "planes": "references/gradient-10-420.yuv",
+      "stream": "references/gradient-10-420-q25-slow.hevc",
+      "reconstruction": "3d0d136932525778c579ff769901c5a1b0cc96a596b29a3c787e01d7f6482d98"
+    },
+    {
+      "id": "gradient-8-400-q25-slow",
+      "source": "gradient",
+      "depth": 8,
+      "chroma": 400,
+      "qp": 25,
+      "speed": "slow",
+      "width": 96,
+      "height": 64,
+      "codedWidth": 96,
+      "codedHeight": 64,
+      "planes": "references/gradient-8-400.yuv",
+      "stream": "references/gradient-8-400-q25-slow.hevc",
+      "reconstruction": "97447b6719efcf063fae87a0a3c5937b2c0e0661436bf9fbf6f107883a469fcd"
+    },
+    {
+      "id": "gradient-8-420-q25-slow",
+      "source": "gradient",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 25,
+      "speed": "slow",
+      "width": 96,
+      "height": 64,
+      "codedWidth": 96,
+      "codedHeight": 64,
+      "planes": "references/gradient-8-420.yuv",
+      "stream": "references/gradient-8-420-q25-slow.hevc",
+      "reconstruction": "76763a396ad5ef6f48285bccf0e25659978bc69963e3916b1acd46711bea34c1"
+    },
+    {
+      "id": "graphic-10-420-q20-fast",
+      "source": "graphic",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 20,
+      "speed": "fast",
+      "width": 128,
+      "height": 96,
+      "codedWidth": 128,
+      "codedHeight": 96,
+      "planes": "references/graphic-10-420.yuv",
+      "stream": "references/graphic-10-420-q20-fast.hevc",
+      "reconstruction": "d9cde582ba20e0db90b61ee90b84b4f0edaa95297bab6400a9a73bb965211317"
+    },
+    {
+      "id": "graphic-10-420-q20-slow",
+      "source": "graphic",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 20,
+      "speed": "slow",
+      "width": 128,
+      "height": 96,
+      "codedWidth": 128,
+      "codedHeight": 96,
+      "planes": "references/graphic-10-420.yuv",
+      "stream": "references/graphic-10-420-q20-slow.hevc",
+      "reconstruction": "7f73b6fc330921e2fa59d483e0a783e8e091e40dbc859451f1c48c7b6b71a496"
+    },
+    {
+      "id": "graphic-10-420-q32-fast",
+      "source": "graphic",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 32,
+      "speed": "fast",
+      "width": 128,
+      "height": 96,
+      "codedWidth": 128,
+      "codedHeight": 96,
+      "planes": "references/graphic-10-420.yuv",
+      "stream": "references/graphic-10-420-q32-fast.hevc",
+      "reconstruction": "670ea297293b46f5dacfd69899142b0a26a88292b514e9c9f58fbbcd1d9b239b"
+    },
+    {
+      "id": "graphic-10-420-q32-slow",
+      "source": "graphic",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 32,
+      "speed": "slow",
+      "width": 128,
+      "height": 96,
+      "codedWidth": 128,
+      "codedHeight": 96,
+      "planes": "references/graphic-10-420.yuv",
+      "stream": "references/graphic-10-420-q32-slow.hevc",
+      "reconstruction": "7539c679c478ef1bf990d3cb6bb72ebba84da8d24cbc3e532ecf1725ce909e3e"
+    },
+    {
+      "id": "graphic-8-420-q20-fast",
+      "source": "graphic",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 20,
+      "speed": "fast",
+      "width": 128,
+      "height": 96,
+      "codedWidth": 128,
+      "codedHeight": 96,
+      "planes": "references/graphic-8-420.yuv",
+      "stream": "references/graphic-8-420-q20-fast.hevc",
+      "reconstruction": "a71badeea8cbaba6cc845b9f73f1b13de73bc75b8253a247d2c60623ede7b859"
+    },
+    {
+      "id": "graphic-8-420-q20-slow",
+      "source": "graphic",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 20,
+      "speed": "slow",
+      "width": 128,
+      "height": 96,
+      "codedWidth": 128,
+      "codedHeight": 96,
+      "planes": "references/graphic-8-420.yuv",
+      "stream": "references/graphic-8-420-q20-slow.hevc",
+      "reconstruction": "aa33637a75ddf10efe8ac7b6091bf007106714f88c57c1711c19e454f82dc766"
+    },
+    {
+      "id": "graphic-8-420-q32-fast",
+      "source": "graphic",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 32,
+      "speed": "fast",
+      "width": 128,
+      "height": 96,
+      "codedWidth": 128,
+      "codedHeight": 96,
+      "planes": "references/graphic-8-420.yuv",
+      "stream": "references/graphic-8-420-q32-fast.hevc",
+      "reconstruction": "03200c78817dcdf07d5477823f4c5d9f67eadcb0ce83396805653753c502df52"
+    },
+    {
+      "id": "graphic-8-420-q32-slow",
+      "source": "graphic",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 32,
+      "speed": "slow",
+      "width": 128,
+      "height": 96,
+      "codedWidth": 128,
+      "codedHeight": 96,
+      "planes": "references/graphic-8-420.yuv",
+      "stream": "references/graphic-8-420-q32-slow.hevc",
+      "reconstruction": "e498697b5e1322a217c8d080289672d74362b05d3e73d8d5524e0cacbb74c1d0",
+      "ctus": "references/graphic-8-420-q32-slow.ctus.gz"
+    },
+    {
+      "id": "gray16-10-400-q25-slow",
+      "source": "gray16",
+      "depth": 10,
+      "chroma": 400,
+      "qp": 25,
+      "speed": "slow",
+      "width": 64,
+      "height": 48,
+      "codedWidth": 64,
+      "codedHeight": 48,
+      "planes": "references/gray16-10-400.yuv",
+      "stream": "references/gray16-10-400-q25-slow.hevc",
+      "reconstruction": "a21fa22b25abba9eadf0e40ad82efaef6621e074d54e94774638d3621cd02a91"
+    },
+    {
+      "id": "gray8-8-400-q25-slow",
+      "source": "gray8",
+      "depth": 8,
+      "chroma": 400,
+      "qp": 25,
+      "speed": "slow",
+      "width": 64,
+      "height": 48,
+      "codedWidth": 64,
+      "codedHeight": 48,
+      "planes": "references/gray8-8-400.yuv",
+      "stream": "references/gray8-8-400-q25-slow.hevc",
+      "reconstruction": "00d3d739ad234c27f7ea3278cffdc67e97cd4fbfd2fb5cbe3373e8c57fdf8caf"
+    },
+    {
+      "id": "odd-10-420-q0-slow",
+      "source": "odd",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 0,
+      "speed": "slow",
+      "width": 67,
+      "height": 45,
+      "codedWidth": 68,
+      "codedHeight": 46,
+      "planes": "references/odd-10-420.yuv",
+      "stream": "references/odd-10-420-q0-slow.hevc",
+      "reconstruction": "988a32f8c7a1ffc472156cb9a99b0b62f3afb483a5f17fed4595910b91c9e34c"
+    },
+    {
+      "id": "odd-10-420-q51-slow",
+      "source": "odd",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 51,
+      "speed": "slow",
+      "width": 67,
+      "height": 45,
+      "codedWidth": 68,
+      "codedHeight": 46,
+      "planes": "references/odd-10-420.yuv",
+      "stream": "references/odd-10-420-q51-slow.hevc",
+      "reconstruction": "4f2994c1df597a4eb1762a82b8a27c8053ab903464172a6d5e0c3081563c9b5d"
+    },
+    {
+      "id": "odd-8-400-q0-slow",
+      "source": "odd",
+      "depth": 8,
+      "chroma": 400,
+      "qp": 0,
+      "speed": "slow",
+      "width": 67,
+      "height": 45,
+      "codedWidth": 68,
+      "codedHeight": 46,
+      "planes": "references/odd-8-400.yuv",
+      "stream": "references/odd-8-400-q0-slow.hevc",
+      "reconstruction": "ebb5c46ad565c0dbb847d8efaaa4e9f09abcf26be07e4b50de6f9b984083e01c"
+    },
+    {
+      "id": "odd-8-400-q51-slow",
+      "source": "odd",
+      "depth": 8,
+      "chroma": 400,
+      "qp": 51,
+      "speed": "slow",
+      "width": 67,
+      "height": 45,
+      "codedWidth": 68,
+      "codedHeight": 46,
+      "planes": "references/odd-8-400.yuv",
+      "stream": "references/odd-8-400-q51-slow.hevc",
+      "reconstruction": "53393d627a47aa8e1c7a99f4e587ae6d935afd78a304ea5b96d139b82f500d93"
+    },
+    {
+      "id": "odd-8-420-q0-slow",
+      "source": "odd",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 0,
+      "speed": "slow",
+      "width": 67,
+      "height": 45,
+      "codedWidth": 68,
+      "codedHeight": 46,
+      "planes": "references/odd-8-420.yuv",
+      "stream": "references/odd-8-420-q0-slow.hevc",
+      "reconstruction": "ad33e32613a9d323e8b472cd0935a3a987683955d712144e8cb63858de35487a",
+      "ctus": "references/odd-8-420-q0-slow.ctus.gz"
+    },
+    {
+      "id": "odd-8-420-q51-slow",
+      "source": "odd",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 51,
+      "speed": "slow",
+      "width": 67,
+      "height": 45,
+      "codedWidth": 68,
+      "codedHeight": 46,
+      "planes": "references/odd-8-420.yuv",
+      "stream": "references/odd-8-420-q51-slow.hevc",
+      "reconstruction": "777703d85d562c4591e32c3a5b4f8df1a37127e7757e23ceb7f16fef09109d12"
+    },
+    {
+      "id": "photo-10-400-q12-fast",
+      "source": "photo",
+      "depth": 10,
+      "chroma": 400,
+      "qp": 12,
+      "speed": "fast",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-10-400.yuv",
+      "stream": "references/photo-10-400-q12-fast.hevc",
+      "reconstruction": "8b4b3218061f13ec838b51bf29a5056ac39e99740c7b29b871c7e5c326c35f1b"
+    },
+    {
+      "id": "photo-10-400-q12-slow",
+      "source": "photo",
+      "depth": 10,
+      "chroma": 400,
+      "qp": 12,
+      "speed": "slow",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-10-400.yuv",
+      "stream": "references/photo-10-400-q12-slow.hevc",
+      "reconstruction": "a7d5675851214dff5e34359f6eb514c57bf5306516c5b941c0a336c4a6f647a8"
+    },
+    {
+      "id": "photo-10-400-q25-fast",
+      "source": "photo",
+      "depth": 10,
+      "chroma": 400,
+      "qp": 25,
+      "speed": "fast",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-10-400.yuv",
+      "stream": "references/photo-10-400-q25-fast.hevc",
+      "reconstruction": "55c0eea58b656cddbb2b94d24041283b213a3d31739acb29896b7e9d6b26e8f2"
+    },
+    {
+      "id": "photo-10-400-q25-slow",
+      "source": "photo",
+      "depth": 10,
+      "chroma": 400,
+      "qp": 25,
+      "speed": "slow",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-10-400.yuv",
+      "stream": "references/photo-10-400-q25-slow.hevc",
+      "reconstruction": "4a7193c02d5a2107ab7b96425a1b14f2d503180ece61e3d4ccc62d7db368db6d"
+    },
+    {
+      "id": "photo-10-400-q38-fast",
+      "source": "photo",
+      "depth": 10,
+      "chroma": 400,
+      "qp": 38,
+      "speed": "fast",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-10-400.yuv",
+      "stream": "references/photo-10-400-q38-fast.hevc",
+      "reconstruction": "8843ba7d9e4d213d67ab69bae00d983511c4beaea0d60f2e46ced503fea99955"
+    },
+    {
+      "id": "photo-10-400-q38-slow",
+      "source": "photo",
+      "depth": 10,
+      "chroma": 400,
+      "qp": 38,
+      "speed": "slow",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-10-400.yuv",
+      "stream": "references/photo-10-400-q38-slow.hevc",
+      "reconstruction": "277267877f01b567148dbbac53ca07a686d61d1f08129ae362295d7ffd9fa971"
+    },
+    {
+      "id": "photo-10-420-q12-fast",
+      "source": "photo",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 12,
+      "speed": "fast",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-10-420.yuv",
+      "stream": "references/photo-10-420-q12-fast.hevc",
+      "reconstruction": "25b0e8b81688742893204d9bffa79da3f8e799e6ba4c26a71de4f658cf4f2d47"
+    },
+    {
+      "id": "photo-10-420-q12-slow",
+      "source": "photo",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 12,
+      "speed": "slow",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-10-420.yuv",
+      "stream": "references/photo-10-420-q12-slow.hevc",
+      "reconstruction": "42654b631941a453244bb7b5b665159145389bc65abcc96c0581d956490ee9d3"
+    },
+    {
+      "id": "photo-10-420-q25-fast",
+      "source": "photo",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 25,
+      "speed": "fast",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-10-420.yuv",
+      "stream": "references/photo-10-420-q25-fast.hevc",
+      "reconstruction": "08f7e214611f1b5e50676cd754b086dd08233f65e0248c7ed031af7a0014c3ec"
+    },
+    {
+      "id": "photo-10-420-q25-slow",
+      "source": "photo",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 25,
+      "speed": "slow",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-10-420.yuv",
+      "stream": "references/photo-10-420-q25-slow.hevc",
+      "reconstruction": "aaf0f9353779ab208d4afe016d97d310063a504e0e8514371e205cf5a3db4e0f",
+      "ctus": "references/photo-10-420-q25-slow.ctus.gz"
+    },
+    {
+      "id": "photo-10-420-q38-fast",
+      "source": "photo",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 38,
+      "speed": "fast",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-10-420.yuv",
+      "stream": "references/photo-10-420-q38-fast.hevc",
+      "reconstruction": "183e5ea49a61d0334deb6718efe43bc43f2ed759d1dd9fa454ac9af1cd5c8b83"
+    },
+    {
+      "id": "photo-10-420-q38-slow",
+      "source": "photo",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 38,
+      "speed": "slow",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-10-420.yuv",
+      "stream": "references/photo-10-420-q38-slow.hevc",
+      "reconstruction": "f22051f7ea1fdf3ccd7f778bf2826630916ce3e94a18c78075998448b0330f66"
+    },
+    {
+      "id": "photo-8-400-q12-fast",
+      "source": "photo",
+      "depth": 8,
+      "chroma": 400,
+      "qp": 12,
+      "speed": "fast",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-8-400.yuv",
+      "stream": "references/photo-8-400-q12-fast.hevc",
+      "reconstruction": "f9c99b92a81917fae02641596a0c7a595df244bd318a2a18d6ef8ebdce560bf6"
+    },
+    {
+      "id": "photo-8-400-q12-slow",
+      "source": "photo",
+      "depth": 8,
+      "chroma": 400,
+      "qp": 12,
+      "speed": "slow",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-8-400.yuv",
+      "stream": "references/photo-8-400-q12-slow.hevc",
+      "reconstruction": "6fcbe941c7adb211e0c119ef870d8467464f39b624d6ee18872399ec683f8c3d"
+    },
+    {
+      "id": "photo-8-400-q25-fast",
+      "source": "photo",
+      "depth": 8,
+      "chroma": 400,
+      "qp": 25,
+      "speed": "fast",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-8-400.yuv",
+      "stream": "references/photo-8-400-q25-fast.hevc",
+      "reconstruction": "cdb6ecbe849a2e97ade9ba145fb9e23f4942ec32c179357931790288c04ff2b3"
+    },
+    {
+      "id": "photo-8-400-q25-slow",
+      "source": "photo",
+      "depth": 8,
+      "chroma": 400,
+      "qp": 25,
+      "speed": "slow",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-8-400.yuv",
+      "stream": "references/photo-8-400-q25-slow.hevc",
+      "reconstruction": "03f56120ea77499765c4543fe9657ba14248db8615a1d6746a68a64436c118b4",
+      "ctus": "references/photo-8-400-q25-slow.ctus.gz"
+    },
+    {
+      "id": "photo-8-400-q38-fast",
+      "source": "photo",
+      "depth": 8,
+      "chroma": 400,
+      "qp": 38,
+      "speed": "fast",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-8-400.yuv",
+      "stream": "references/photo-8-400-q38-fast.hevc",
+      "reconstruction": "a75a023e899a4ff1f7e2e3e3b66b1ad754a5f2347520e1d3a167d65c3435a9a0"
+    },
+    {
+      "id": "photo-8-400-q38-slow",
+      "source": "photo",
+      "depth": 8,
+      "chroma": 400,
+      "qp": 38,
+      "speed": "slow",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-8-400.yuv",
+      "stream": "references/photo-8-400-q38-slow.hevc",
+      "reconstruction": "6b6525ade491a8b838ddf8a0c516129bf46e0d3e2d12511f61134332e72e0a79"
+    },
+    {
+      "id": "photo-8-420-q12-fast",
+      "source": "photo",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 12,
+      "speed": "fast",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-8-420.yuv",
+      "stream": "references/photo-8-420-q12-fast.hevc",
+      "reconstruction": "41dede4dc88f17e2122e6e0e5818f98fd9c7aa5924a7b411dfd2ad5cfebd44aa"
+    },
+    {
+      "id": "photo-8-420-q12-slow",
+      "source": "photo",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 12,
+      "speed": "slow",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-8-420.yuv",
+      "stream": "references/photo-8-420-q12-slow.hevc",
+      "reconstruction": "d094c1764e80bff26a8c21dd0b7f2581da49980bdd9c9a111d146aa91a9107e9"
+    },
+    {
+      "id": "photo-8-420-q25-fast",
+      "source": "photo",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 25,
+      "speed": "fast",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-8-420.yuv",
+      "stream": "references/photo-8-420-q25-fast.hevc",
+      "reconstruction": "6aee98467711986a45b71721f9730ba8d7800c7c4f6564791558b898463ed76b",
+      "ctus": "references/photo-8-420-q25-fast.ctus.gz"
+    },
+    {
+      "id": "photo-8-420-q25-slow",
+      "source": "photo",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 25,
+      "speed": "slow",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-8-420.yuv",
+      "stream": "references/photo-8-420-q25-slow.hevc",
+      "reconstruction": "86f0a334769fe5cbc93ced43dd7e2d310c90caf780dc8f5f3d830eb1a778c310",
+      "ctus": "references/photo-8-420-q25-slow.ctus.gz"
+    },
+    {
+      "id": "photo-8-420-q38-fast",
+      "source": "photo",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 38,
+      "speed": "fast",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-8-420.yuv",
+      "stream": "references/photo-8-420-q38-fast.hevc",
+      "reconstruction": "f50084a06028bf4e1f41d2cc23251a7e38df0474ec29254183771c7ee75cf02d"
+    },
+    {
+      "id": "photo-8-420-q38-slow",
+      "source": "photo",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 38,
+      "speed": "slow",
+      "width": 227,
+      "height": 149,
+      "codedWidth": 228,
+      "codedHeight": 150,
+      "planes": "references/photo-8-420.yuv",
+      "stream": "references/photo-8-420-q38-slow.hevc",
+      "reconstruction": "57bcfa21bcabfd0b151e7b8fac7672770708a823eeaad48767eaad036978a5f9"
+    },
+    {
+      "id": "rgb16-10-420-q25-slow",
+      "source": "rgb16",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 25,
+      "speed": "slow",
+      "width": 72,
+      "height": 40,
+      "codedWidth": 72,
+      "codedHeight": 40,
+      "planes": "references/rgb16-10-420.yuv",
+      "stream": "references/rgb16-10-420-q25-slow.hevc",
+      "reconstruction": "a872f6f1dc1975fa68646049536e5a498330ae4886ab5c25c83612bd7e7e65d1",
+      "ctus": "references/rgb16-10-420-q25-slow.ctus.gz"
+    },
+    {
+      "id": "row-8-420-q25-slow",
+      "source": "row",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 25,
+      "speed": "slow",
+      "width": 61,
+      "height": 1,
+      "codedWidth": 62,
+      "codedHeight": 2,
+      "planes": "references/row-8-420.yuv",
+      "stream": "references/row-8-420-q25-slow.hevc",
+      "reconstruction": "82dc5be63c0b5b2b9b131697e6abc78af343f4977af37b22301b6b415e73500c"
+    },
+    {
+      "id": "smooth-10-400-q25-fast",
+      "source": "smooth",
+      "depth": 10,
+      "chroma": 400,
+      "qp": 25,
+      "speed": "fast",
+      "width": 192,
+      "height": 128,
+      "codedWidth": 192,
+      "codedHeight": 128,
+      "planes": "references/smooth-10-400.yuv",
+      "stream": "references/smooth-10-400-q25-fast.hevc",
+      "reconstruction": "fc896beb0c6792d11a00a360f24250868ece84b3fb1834c1b81584bfa9f634dc"
+    },
+    {
+      "id": "smooth-10-400-q25-slow",
+      "source": "smooth",
+      "depth": 10,
+      "chroma": 400,
+      "qp": 25,
+      "speed": "slow",
+      "width": 192,
+      "height": 128,
+      "codedWidth": 192,
+      "codedHeight": 128,
+      "planes": "references/smooth-10-400.yuv",
+      "stream": "references/smooth-10-400-q25-slow.hevc",
+      "reconstruction": "5befd2a55d4ea47803c93d2151c3571c826c73fe75c56b7c6b9568b2f316ed3b"
+    },
+    {
+      "id": "smooth-10-420-q25-fast",
+      "source": "smooth",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 25,
+      "speed": "fast",
+      "width": 192,
+      "height": 128,
+      "codedWidth": 192,
+      "codedHeight": 128,
+      "planes": "references/smooth-10-420.yuv",
+      "stream": "references/smooth-10-420-q25-fast.hevc",
+      "reconstruction": "a08b07effb4febe703877dd05e305db39309cf72d6036f5a0fc92ffebf3a1623"
+    },
+    {
+      "id": "smooth-10-420-q25-slow",
+      "source": "smooth",
+      "depth": 10,
+      "chroma": 420,
+      "qp": 25,
+      "speed": "slow",
+      "width": 192,
+      "height": 128,
+      "codedWidth": 192,
+      "codedHeight": 128,
+      "planes": "references/smooth-10-420.yuv",
+      "stream": "references/smooth-10-420-q25-slow.hevc",
+      "reconstruction": "5a55c454b0469b601b2697f906b95208cc93ea0d8cec4caab906d571975978c8"
+    },
+    {
+      "id": "smooth-8-400-q25-fast",
+      "source": "smooth",
+      "depth": 8,
+      "chroma": 400,
+      "qp": 25,
+      "speed": "fast",
+      "width": 192,
+      "height": 128,
+      "codedWidth": 192,
+      "codedHeight": 128,
+      "planes": "references/smooth-8-400.yuv",
+      "stream": "references/smooth-8-400-q25-fast.hevc",
+      "reconstruction": "48c18f2c4877729af3af955fd8ee61daef82534db83850413f61979e597ba3a0"
+    },
+    {
+      "id": "smooth-8-400-q25-slow",
+      "source": "smooth",
+      "depth": 8,
+      "chroma": 400,
+      "qp": 25,
+      "speed": "slow",
+      "width": 192,
+      "height": 128,
+      "codedWidth": 192,
+      "codedHeight": 128,
+      "planes": "references/smooth-8-400.yuv",
+      "stream": "references/smooth-8-400-q25-slow.hevc",
+      "reconstruction": "90a9bcaec63f2c99951978dde319d259c42299d66f5d119a3361a7ee8aba7c02"
+    },
+    {
+      "id": "smooth-8-420-q25-fast",
+      "source": "smooth",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 25,
+      "speed": "fast",
+      "width": 192,
+      "height": 128,
+      "codedWidth": 192,
+      "codedHeight": 128,
+      "planes": "references/smooth-8-420.yuv",
+      "stream": "references/smooth-8-420-q25-fast.hevc",
+      "reconstruction": "ec5ac1af872146dd56f0f9f3bebc8a7cd0d61b9285a976fbae4647b0cecfef14",
+      "ctus": "references/smooth-8-420-q25-fast.ctus.gz"
+    },
+    {
+      "id": "smooth-8-420-q25-slow",
+      "source": "smooth",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 25,
+      "speed": "slow",
+      "width": 192,
+      "height": 128,
+      "codedWidth": 192,
+      "codedHeight": 128,
+      "planes": "references/smooth-8-420.yuv",
+      "stream": "references/smooth-8-420-q25-slow.hevc",
+      "reconstruction": "9d024c40e987d9afe6aeac1c8e2ee21c6471c8ed5857765313bffbf389d973e4",
+      "ctus": "references/smooth-8-420-q25-slow.ctus.gz"
+    },
+    {
+      "id": "tiny-10-400-q25-fast",
+      "source": "tiny",
+      "depth": 10,
+      "chroma": 400,
+      "qp": 25,
+      "speed": "fast",
+      "width": 1,
+      "height": 1,
+      "codedWidth": 2,
+      "codedHeight": 2,
+      "planes": "references/tiny-10-400.yuv",
+      "stream": "references/tiny-10-400-q25-fast.hevc",
+      "reconstruction": "0f79befc3fc82b147e46c7013b4b1b07d0793deb6736f08a413675bccebc3960"
+    },
+    {
+      "id": "tiny-8-420-q25-slow",
+      "source": "tiny",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 25,
+      "speed": "slow",
+      "width": 1,
+      "height": 1,
+      "codedWidth": 2,
+      "codedHeight": 2,
+      "planes": "references/tiny-8-420.yuv",
+      "stream": "references/tiny-8-420-q25-slow.hevc",
+      "reconstruction": "37c40f1d66bae2a62e7f890c483c412227bbd3075a64f31548db33110d253582"
+    },
+    {
+      "id": "wide-8-420-q30-slow",
+      "source": "wide",
+      "depth": 8,
+      "chroma": 420,
+      "qp": 30,
+      "speed": "slow",
+      "width": 2056,
+      "height": 8,
+      "codedWidth": 2056,
+      "codedHeight": 8,
+      "planes": "references/wide-8-420.yuv",
+      "stream": "references/wide-8-420-q30-slow.hevc",
+      "reconstruction": "30a7022f95ca7e1c62ffb9c0e67404a0a5e5dadb4064822d58d1ecea70dee6c1"
+    }
+  ]
+}

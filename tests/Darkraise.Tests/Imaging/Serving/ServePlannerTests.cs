@@ -136,6 +136,7 @@ public sealed class ServePlannerTests
     [InlineData("webp", 16_383)]
     [InlineData("gif", 65_535)]
     [InlineData("avif", 65_536)]
+    [InlineData("heic", 1_048_576)]
     [InlineData("jpeg", 65_535)]
     [InlineData("png", int.MaxValue)]
     [InlineData("bmp", null)]

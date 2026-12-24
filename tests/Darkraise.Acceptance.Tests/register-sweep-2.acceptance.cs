@@ -286,6 +286,8 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
                 "jbig2.symbol",
                 "jbig2.mmr",
                 "raw.dng-ahd",
+                "heic.encode.slow",
+                "heic.encode.fast",
                 "data.postgres.driver.bykey",
                 "data.postgres.driver.list",
                 "data.postgres.driver.insert",

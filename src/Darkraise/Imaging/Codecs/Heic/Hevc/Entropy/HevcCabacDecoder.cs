@@ -169,7 +169,7 @@ internal sealed class HevcCabacDecoder
 
     // rangeTabLps[pStateIdx][qRangeIdx], four entries per state.
     // csharpier-ignore
-    private static ReadOnlySpan<byte> LpsTable =>
+    internal static ReadOnlySpan<byte> LpsTable =>
     [
         128, 176, 208, 240, 128, 167, 197, 227, 128, 158, 187, 216, 123, 150, 178, 205,
         116, 142, 169, 195, 111, 135, 160, 185, 105, 128, 152, 175, 100, 122, 144, 166,
@@ -191,7 +191,7 @@ internal sealed class HevcCabacDecoder
 
     // The renormalization shift after an LPS, by rangeTabLps >> 3.
     // csharpier-ignore
-    private static ReadOnlySpan<byte> RenormTable =>
+    internal static ReadOnlySpan<byte> RenormTable =>
     [
         6, 5, 4, 4, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2,
         1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
@@ -199,7 +199,7 @@ internal sealed class HevcCabacDecoder
 
     // transIdxMps and transIdxLps over the combined state byte.
     // csharpier-ignore
-    private static ReadOnlySpan<byte> NextStateMps =>
+    internal static ReadOnlySpan<byte> NextStateMps =>
     [
         2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
         18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
@@ -212,7 +212,7 @@ internal sealed class HevcCabacDecoder
     ];
 
     // csharpier-ignore
-    private static ReadOnlySpan<byte> NextStateLps =>
+    internal static ReadOnlySpan<byte> NextStateLps =>
     [
         1, 0, 0, 1, 2, 3, 4, 5, 4, 5, 8, 9, 8, 9, 10, 11,
         12, 13, 14, 15, 16, 17, 18, 19, 18, 19, 22, 23, 22, 23, 24, 25,

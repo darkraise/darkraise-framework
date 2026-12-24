@@ -659,8 +659,10 @@ Alliance for Open Media Patent License 1.0
 ## libavif
 
 The AVIF container writer under `src/Darkraise/Imaging/Codecs/Avif/Container/` is ported to C# from
-[libavif](https://github.com/AOMediaCodec/libavif) 1.4.2 (`src/write.c`, and `src/stream.c` for `AvifBoxWriter.cs`), as are
-`src/Darkraise/Imaging/Codecs/Avif/AvifColourInput.cs` (`src/reformat.c`, `src/alpha.c`, `src/colr.c`) and
+[libavif](https://github.com/AOMediaCodec/libavif) 1.4.2 (`src/write.c`), as are the HEIF still writer under
+`src/Darkraise/Imaging/Codecs/Heif/Writing/` (`HeifStill.cs` and `HeifStillWriter.cs`: `src/write.c`; `HeifBoxWriter.cs`:
+`src/stream.c`; `RgbToYuv.cs`: `src/reformat.c`, `src/alpha.c`, `src/colr.c`),
+`src/Darkraise/Imaging/Codecs/Avif/AvifColourInput.cs` (`src/reformat.c`, `src/alpha.c`) and
 `src/Darkraise/Imaging/Codecs/Avif/AvifQuality.cs` (`src/codec_aom.c`), and the HEIF layer's colour conversion
 `src/Darkraise/Imaging/Codecs/Heif/YuvToRgb.cs` and `YuvToRgb.Vector.cs` (`src/reformat.c`, `src/alpha.c`, `src/colr.c`,
 `src/read.c`), and the HEIF layer's `HeifImageReader.cs` and `HeifImageComposer.cs` (`src/read.c`) and
@@ -1617,6 +1619,61 @@ nightly set `raw-dng-full` commits no file. `source.json` pins its files by URL 
 [raw.pixls.us](https://raw.pixls.us/), which their photographers gave into the public domain (CC0 1.0), and the sample
 files of Adobe's DNG SDK 1.7.1, whose licence agreement does not let them be redistributed. The references come from LibRaw
 0.22.1 and the SDK's `dng_validate`, run as test tools; no code of either is ported or shipped.
+
+## Kvazaar
+
+The HEVC intra encoder of `HeicCodec` is ported to C# from [Kvazaar](https://github.com/ultravideo/kvazaar) 2.3.1
+(`kvazaar-2.3.1.tar.xz`, SHA-256 `ca30575026d2f1a1201af4b94697bb0fcd05913388008631dc3332bae94122bd`). Under
+`src/Darkraise/Imaging/Codecs/Heic/Hevc/Encoding/`: `HevcBitCounter.cs` (`src/rdo.c`, `src/cabac.h`); `HevcBitWriter.cs`
+(`src/bitstream.c`, `src/nal.c`); `HevcCabacWriter.cs` (`src/cabac.c`, `src/bitstream.c`); `HevcCtuSearch.Units.cs`
+(`src/search_intra.c`, `src/search.c`, `src/transform.c`, `src/rdo.c`); `HevcCtuSearch.cs` (`src/search.c`,
+`src/search_intra.c`, `src/intra.c`, `src/transform.c`); `HevcCtuSearchModes.cs` (`src/search_intra.c`, `src/search.c`,
+`src/intra.c`); `HevcDistortion.cs` (`src/strategies/generic/picture-generic.c`); `HevcEncoderSyntax.Residual.cs`
+(`src/strategies/generic/encode_coding_tree-generic.c`, `src/encode_coding_tree.c`, `src/context.c`, `src/cabac.c`);
+`HevcEncoderSyntax.cs` (`src/encode_coding_tree.c`, `src/strategies/generic/encode_coding_tree-generic.c`,
+`src/encoderstate.c`, `src/cabac.c`, `src/context.c`, `src/intra.c`); `HevcEntropyBits.cs` (`src/rdo.c`);
+`HevcLambda.cs` (`src/rate_control.c`); `HevcParameterSets.cs` (`src/encoder_state-bitstream.c`);
+`HevcPictureEncoder.cs` (`src/encoderstate.c`); `HevcResidualCoder.Rdoq.cs` (`src/rdo.c`, `src/context.c`,
+`src/scalinglist.c`); `HevcResidualCoder.cs` (`src/strategies/generic/dct-generic.c`,
+`src/strategies/generic/quant-generic.c`, `src/transform.c`); `HevcSaoSearch.Deblocking.cs` (`src/filter.c`);
+`HevcSaoSearch.cs` (`src/sao.c`); `HevcSaoSearchPlane.cs` (`src/sao.c`, `src/strategies/generic/sao_shared_generics.h`).
+Under `src/Darkraise/Imaging/Codecs/Heic/Hevc/Simd/`: `HevcEncoderSimd.Distortion.cs`
+(`src/strategies/generic/picture-generic.c`); `HevcEncoderSimd.Forward.cs` (`src/strategies/generic/dct-generic.c`);
+`HevcEncoderSimd.Quantization.cs` (`src/strategies/generic/quant-generic.c`, `src/rdo.c`); `HevcSaoSearchSimd.cs`
+(`src/strategies/generic/sao-generic.c`, `src/sao.c`).
+
+`tools/conformance/heic_kvazaar_patches/` holds three patches to Kvazaar, which carry its lines as context and change
+some of them, and `tests/assets/verification/conformance/heic-encode/` the streams, traces and lambda values that the
+patched and the unpatched program wrote. Kvazaar's context tables come from the HEVC reference software (section HM).
+Kvazaar is distributed under this licence:
+
+Copyright (c) 2021, Tampere University, ITU/ISO/IEC, project contributors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+
+* Neither the name of the Tampere University or ITU/ISO/IEC nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## HEVC conformance corpora
 

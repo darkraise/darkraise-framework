@@ -5,12 +5,13 @@
 // and public NuGet distribution.
 
 using System.Buffers.Binary;
+using Darkraise.IO;
 
-namespace Darkraise.Imaging.Codecs.Avif.Container;
+namespace Darkraise.Imaging.Codecs.Heif.Writing;
 
 // A growable big-endian buffer of ISOBMFF boxes. A box is opened with its size unknown and closed once its content is
 // written, which patches the 32-bit size in place, as libavif's avifRWStreamWriteBox and avifRWStreamFinishBox do.
-internal sealed class AvifBoxWriter
+internal sealed class HeifBoxWriter
 {
     private byte[] _buffer = new byte[1024];
 
@@ -37,7 +38,7 @@ internal sealed class AvifBoxWriter
     {
         long size = Offset - start;
         if (size > uint.MaxValue)
-            throw new ArgumentException($"A box of {size} bytes is too large for an AVIF.");
+            throw new ArgumentException($"A box of {size} bytes is past the 4 GiB its size field holds.");
         BinaryPrimitives.WriteUInt32BigEndian(_buffer.AsSpan(start), (uint)size);
     }
 
@@ -81,8 +82,10 @@ internal sealed class AvifBoxWriter
         {
             long needed = (long)Offset + count;
             if (needed > Array.MaxLength)
-                throw new ArgumentException($"An AVIF of {needed} bytes is past the largest array.");
-            Array.Resize(ref _buffer, (int)Math.Min(Array.MaxLength, Math.Max(needed, (long)_buffer.Length * 2)));
+                throw new ArgumentException($"A file of {needed} bytes is past the largest array.");
+            byte[] larger = AllocationHook.Allocate<byte>(Math.Min(Array.MaxLength, Math.Max(needed, (long)_buffer.Length * 2)));
+            Written.CopyTo(larger);
+            _buffer = larger;
         }
 
         Span<byte> span = _buffer.AsSpan(Offset, count);

@@ -97,6 +97,15 @@
         "perl"
       ],
       "lossy": true
+    },
+    "heic": {
+      "source": "tools/benchmarks/heic_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d\" && python3 -c 'import shutil, sys; sys.path.insert(0, \"tools/conformance\"); import avif_build, generate, heic_encode_build, hevc_build; d = sys.argv[1]; hevc_build.unpack(heic_encode_build.load_pins()[\"kvazaar\"], d + \"/kvazaar\"); shutil.copyfile(generate.fetch(avif_build.load_pins()[\"stb_image\"]), d + \"/stb_image.h\")' \"$d\" && cmake -S \"$d/kvazaar\" -B \"$d/build\" -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTS=OFF -DCMAKE_C_FLAGS=\"-DKVZ_BIT_DEPTH=8 -ffp-contract=off\" >/dev/null && cmake --build \"$d/build\" -j 2 --target kvazaar >/dev/null && cc -O2 -ffp-contract=off -o {out} {source} -I\"$d/kvazaar/src\" -I\"$d\" -DKVZ_BIT_DEPTH=8 -DLIBRARIES='\"Kvazaar 2.3.1 (vector kernels, run-time dispatch)\"' \"$d/build/libkvazaar.a\" -lm -lpthread",
+      "tools": [
+        "cc=gcc",
+        "cmake"
+      ],
+      "lossy": true
     }
   },
   "rows": [
@@ -538,6 +547,32 @@
       "operation": "dng-ahd",
       "compare": "self",
       "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "heic.encode.slow",
+      "corpus": "benchmark.png",
+      "native": "heic",
+      "operation": "encode.slow",
+      "compare": "self",
+      "options": {
+        "quality": 60,
+        "photos": 8
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "heic.encode.fast",
+      "corpus": "benchmark.png",
+      "native": "heic",
+      "operation": "encode.fast",
+      "compare": "self",
+      "options": {
+        "quality": 60,
+        "photos": 8
+      },
       "bar": 2.0,
       "gated": false
     },

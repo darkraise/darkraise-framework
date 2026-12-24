@@ -354,6 +354,16 @@ JPEG strip, and a KanDao QooCam's, 4320x2160 at 16 bits in tiles of 256x240. The
 `source.json`, never committed: `python3 tools/benchmarks/raw_corpus.py`, which the bench job runs when the plan names the
 corpus.
 
+## HEIC rows
+
+`heic.encode.slow` and `heic.encode.fast` time `HeicCodec.Encode` of the first 8 `benchmark.png` photographs at quality
+60, without and with `Fast`, against `heic_bench.c`; both are `self`, bar 2.0, not gated, and take `{"quality": 60,
+"photos": 8}`. The reference is Kvazaar 2.3.1, the encoder the managed one is ported from, built from the pin of
+`tools/conformance/heic_encode_tools.json` as shipped, with the vector kernels it picks at run time, on one thread, at
+the QP quality 60 means (20) and with the options of `conformance/heic-encode`. Both sides convert to 4:2:0 as libavif
+does and write the same slices, so the rows compare time alone; `sizeRatio` differs from 1 only by the HEIF boxes and
+the parameter sets. x265, with which most HEIC files are written, is not the reference: it is GPL.
+
 ## Data rows
 
 The 40 `data.<provider>.<operation>` rows (providers `postgres`, `mysql`, `sqlserver`, `sqlite`; ten operations each,

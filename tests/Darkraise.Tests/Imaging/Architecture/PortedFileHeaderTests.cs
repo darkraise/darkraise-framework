@@ -44,6 +44,7 @@ public sealed class PortedFileHeaderTests
     private const string Woff2 = "https://github.com/google/woff2/blob/v1.0.3/src/";
 
     private const string LibAvif = "https://github.com/AOMediaCodec/libavif/blob/v1.4.2/src/";
+    private const string Kvazaar = "https://github.com/ultravideo/kvazaar/blob/v2.3.1/src/";
 
     private const string LibAom = "https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 ";
 
@@ -236,6 +237,52 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/Heif/HeifImageReader.cs", LibAvif + "read.c", "libavif 1.4.2"),
         ("Imaging/Codecs/Heif/HeifImageComposer.cs", LibAvif + "read.c", "libavif 1.4.2"),
         ("Imaging/Codecs/Heif/HeifTransformReader.cs", LibAvif + "avif.c", "libavif 1.4.2"),
+        ("Imaging/Codecs/Heif/Writing/HeifBoxWriter.cs", LibAvif + "stream.c", "libavif 1.4.2"),
+        ("Imaging/Codecs/Heif/Writing/HeifStill.cs", LibAvif + "write.c", "libavif 1.4.2"),
+        ("Imaging/Codecs/Heif/Writing/HeifStillWriter.cs", LibAvif + "write.c", "libavif 1.4.2"),
+        ("Imaging/Codecs/Heif/Writing/RgbToYuv.cs", LibAvif + "reformat.c", "libavif 1.4.2"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcBitCounter.cs", Kvazaar + "rdo.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcBitWriter.cs", Kvazaar + "bitstream.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcCabacWriter.cs", Kvazaar + "cabac.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcCtuSearch.Units.cs", Kvazaar + "search_intra.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcCtuSearch.cs", Kvazaar + "search.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcCtuSearchModes.cs", Kvazaar + "search_intra.c", "Kvazaar 2.3.1"),
+        (
+            "Imaging/Codecs/Heic/Hevc/Encoding/HevcDistortion.cs",
+            Kvazaar + "strategies/generic/picture-generic.c",
+            "Kvazaar 2.3.1"
+        ),
+        (
+            "Imaging/Codecs/Heic/Hevc/Encoding/HevcEncoderSyntax.Residual.cs",
+            Kvazaar + "strategies/generic/encode_coding_tree-generic.c",
+            "Kvazaar 2.3.1"
+        ),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcEncoderSyntax.cs", Kvazaar + "encode_coding_tree.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcEntropyBits.cs", Kvazaar + "rdo.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcLambda.cs", Kvazaar + "rate_control.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcParameterSets.cs", Kvazaar + "encoder_state-bitstream.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcPictureEncoder.cs", Kvazaar + "encoderstate.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcResidualCoder.Rdoq.cs", Kvazaar + "rdo.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcResidualCoder.cs", Kvazaar + "strategies/generic/dct-generic.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcSaoSearch.Deblocking.cs", Kvazaar + "filter.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcSaoSearch.cs", Kvazaar + "sao.c", "Kvazaar 2.3.1"),
+        ("Imaging/Codecs/Heic/Hevc/Encoding/HevcSaoSearchPlane.cs", Kvazaar + "sao.c", "Kvazaar 2.3.1"),
+        (
+            "Imaging/Codecs/Heic/Hevc/Simd/HevcEncoderSimd.Distortion.cs",
+            Kvazaar + "strategies/generic/picture-generic.c",
+            "Kvazaar 2.3.1"
+        ),
+        (
+            "Imaging/Codecs/Heic/Hevc/Simd/HevcEncoderSimd.Forward.cs",
+            Kvazaar + "strategies/generic/dct-generic.c",
+            "Kvazaar 2.3.1"
+        ),
+        (
+            "Imaging/Codecs/Heic/Hevc/Simd/HevcEncoderSimd.Quantization.cs",
+            Kvazaar + "strategies/generic/quant-generic.c",
+            "Kvazaar 2.3.1"
+        ),
+        ("Imaging/Codecs/Heic/Hevc/Simd/HevcSaoSearchSimd.cs", Kvazaar + "strategies/generic/sao-generic.c", "Kvazaar 2.3.1"),
         ("Imaging/Codecs/WebP/WebPAlphaDecoder.cs", LibWebP + "dec/alpha_dec.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/WebPCompositor.cs", LibWebP + "demux/anim_decode.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/WebPMath.cs", OptimizedRoutines + "exp.c", "optimized-routines " + OptimizedRoutinesTag),

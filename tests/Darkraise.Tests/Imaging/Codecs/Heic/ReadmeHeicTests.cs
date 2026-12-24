@@ -7,7 +7,7 @@ using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 
 namespace Darkraise.Imaging.Tests.Codecs.Heic;
 
-// A9 and D16: the README's HEIC sample is this test's code and runs.
+// A9 and D16: the README's HEIC samples are these tests' code and run.
 public sealed class ReadmeHeicTests
 {
     [Fact]
@@ -34,5 +34,26 @@ public sealed class ReadmeHeicTests
         Assert.Equal((info.Width, info.Height, PixelFormat.Rgba8), (image.Width, image.Height, image.Format));
         Assert.Equal((depth.Width, depth.Height), (depthMap.Width, depthMap.Height));
         Assert.Equal(PixelFormat.Gray8, depthMap.Format);
+    }
+
+    [Fact]
+    public void Encoding_sample()
+    {
+        ReadmeResamplingColourTests.AssertTheReadmeShows("### HEIC encoding", "heic-encode", "Codecs/Heic/ReadmeHeicTests.cs");
+        using PixelBuffer image = PixelBuffer.Allocate(40, 24, PixelFormat.Rgb8);
+        byte[] exif = PngQa.ExifWithOrientation(1);
+        // README:heic-encode
+        using var heic = new MemoryStream();
+        var options = new HeicEncoderOptions
+        {
+            Quality = 60,
+            Metadata = new ImageMetadata { Exif = exif },
+        };
+        CodecRegistry.CreateDefault().Encode("heic", [new EncodeFrame(image)], heic, options);
+        // README:end
+
+        ImageInfo info = CodecRegistry.CreateDefault().Identify(ByteSource.FromMemory(heic.ToArray()));
+        Assert.Equal(("heic", 40, 24), (info.FormatId, info.Width, info.Height));
+        Assert.Equal(exif, info.Exif);
     }
 }

@@ -949,6 +949,19 @@
       "passCriteriaRef": "conformance/heic"
     },
     {
+      "id": "conformance.heic-encode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/heic-encode/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "heic_encode_generate.py over Kvazaar 2.3.1 built once per bit depth with the patches of heic_encode_tools.json and libavif 1.4.2's conversion (heic_encode_build.py): the planes of 11 of conformance/avif-encode's pictures and of one computed picture, and for 58 cases (8 and 10 bits, 4:2:0 and 4:0:0, both speeds, QP 0 to 51) the stream Kvazaar writes, equal with its generic and its vector kernels, whose reconstruction HM-18.0 and libde265 1.1.3 decode (hevc_build.py); records of its searches and kernels, lambda for every QP and the alpha planes of alpha.png",
+      "passCriteriaRef": "conformance/heic-encode"
+    },
+    {
       "id": "serving.heic-probe",
       "kind": "corpus",
       "requirementIds": [
@@ -1487,6 +1500,18 @@
       ],
       "owningDoc": "fuzz/README.md",
       "pathGlob": "fuzz/heic-decode/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.heic-encode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/heic-encode/**",
       "storage": "git",
       "gate": "commit"
     },

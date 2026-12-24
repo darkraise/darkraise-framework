@@ -1090,6 +1090,35 @@ Git LFS): `python3 tools/conformance/heic_generate.py --probe-out <dir>` writes 
 at 1008x756, 2016x1512, 3024x2268 and 4032x3024 with `probe.json`, under 400 KB. The probe cannot encode HEIC, so
 `MemoryProbeTests` decodes these files for the `heic` row of `serving-memory.json`.
 
+## HEIC encode corpus
+
+`conformance/heic-encode` (asset `conformance.heic-encode`, gate `commit`, `references/` in Git LFS, 1.4 MB) checks
+`HeicCodec`'s encoder against Kvazaar 2.3.1, from which it is ported. `tools/conformance/heic_encode_generate.py` writes
+it with the programs of `heic_encode_build.py` (Kvazaar once per bit depth, and libavif's plane conversion) and
+`hevc_build.py` (HM and libde265); its docstring describes the traces.
+
+```
+conformance/heic-encode/
+  source.json                     the generator, Kvazaar's options for both speeds, and its archive's pin and licence (git)
+  encode.json                     the cases, the sources' SHA-256 and the kernel and alpha files (git)
+  lambda.json                     the bits of Kvazaar's lambda and its square root for each QP (git)
+  references/<planes>.yuv         the planes a case is coded from, and the alpha planes of alpha.png (LFS)
+  references/<case>.hevc          Kvazaar's stream: parameter sets and one slice (LFS)
+  references/<case>.ctus.gz, *.kernels.gz   records of the search and of its kernels (LFS)
+```
+
+The 58 cases are 11 of `avif-encode`'s pictures and one computed picture (`smooth`) at 8 and 10 bits, 4:2:0 and 4:0:0, both
+speeds and QP 0 to 51. Kvazaar's generic and vector kernels write one stream for each, and HM and libde265 both decode it
+to Kvazaar's reconstruction. `HeicEncodeConformanceTests` (trait `Category=Conformance`) converts each source picture,
+compares its planes, and codes them into the slice, byte for byte; the parameter sets are the encoder's own. The tests under
+`tests/Darkraise.Tests/Imaging/Codecs/Heic/Encoding` read the traces, a stage each.
+
+Three patches change Kvazaar (`tools/conformance/heic_kvazaar_patches`): the traces, the conformance window of a 4:0:0
+picture, and the padding of 10-bit pictures, whose file reader leaves half of each padding row unwritten. To regenerate,
+run `python3 tools/conformance/generate.py heic-encode <new dir>` and replace the directory with the result.
+`heic_encode_generate.py --random N` and `--judge DIR` check random pictures and the encoder's own files without
+writing to the corpus.
+
 ## JPEG XL corpora
 
 Two `values` corpora check the JPEG XL decoder (plan `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md`, D15 and D16).

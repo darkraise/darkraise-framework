@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `HeicCodec.Encode` and `HeicEncoderOptions` (`Darkraise.Imaging.Codecs.Heic`): HEIC stills through an HEVC intra
+  encoder ported from Kvazaar 2.3.1, whose slices it writes byte for byte on `conformance/heic-encode`. It takes 8- and
+  16-bit gray, RGB and RGBA and codes 4:2:0 or, for gray, 4:0:0 at 8 or 10 bits, with alpha as an auxiliary image,
+  ICC, EXIF, XMP and the orientation; a picture no HEVC level holds becomes a grid of tiles and an odd side is cut by a
+  clean aperture. `HeicCodec.Capabilities` now holds `Encode`, so the default registry encodes `heic`, and `heic` is a
+  serving output. Fuzz target `heic-encode`.
 - `TiffCodec` (`Darkraise.Imaging.Codecs.Tiff`, in the default registry): a portable TIFF and BigTIFF codec. It decodes
   strips and tiles, chunky and planar pages and every page of the main chain (`DecodeFrames`); the compressions None,
   PackBits, LZW, Deflate, CCITT Modified Huffman, Group 3 and Group 4 (ported from libtiff 4.7.1) and JPEG; predictors
@@ -1145,6 +1151,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `ImageServer.Serve` no longer refuses a thin, noisy JPEG or AVIF output (2x16000 pixels at quality 100, say) with
+  `ImageLimitExceededException`: it reserves the whole blocks those encoders code. A JPEG or AVIF output whose sides are
+  no multiple of the block therefore needs a slightly larger `ServeRequest.MemoryBudget`.
+- `TiffCodec.EncodeFormats` is read-only: a caller could cast it to an array and change what the encoder accepts.
 - `Textarea` paints its text selection with `TextSelectionFill`, as `TextBox` does, not with the row token
   `SelectionFill`.
 - Win32UI: a window shown `Hidden` keeps its requested size on a desktop smaller than it instead of being clamped to

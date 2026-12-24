@@ -25,9 +25,6 @@ internal static class HevcInverseTransform
 
     private static readonly int[][] s_matrices = [Square(4), Square(8), Square(16), Square(32)];
 
-    // The 4x4 DST matrix of 8.6.4.2.
-    private static ReadOnlySpan<int> Dst4 => [29, 55, 74, 84, 74, 74, 0, -74, 84, -29, -74, 55, 55, -84, 74, -29];
-
     internal static void Inverse(ReadOnlySpan<int> coefficients, Span<int> residual, int log2Size, bool dst, int bitDepth)
     {
         int size = 1 << log2Size;
@@ -39,9 +36,7 @@ internal static class HevcInverseTransform
         int high = (1 << DynamicRange) - 1;
         if (dst)
         {
-            Span<int> sums = stackalloc int[size];
-            Pass(coefficients[..count], intermediate, size, true, firstShift, low, high, sums);
-            Pass(intermediate, residual[..count], size, true, secondShift, short.MinValue, short.MaxValue, sums);
+            HevcTransformSimd.InverseSine(coefficients, residual, bitDepth);
             return;
         }
 
@@ -53,7 +48,7 @@ internal static class HevcInverseTransform
     internal static void DctPass(ReadOnlySpan<int> source, Span<int> target, int size, int shift, int minimum, int maximum)
     {
         Span<int> sums = stackalloc int[size];
-        Pass(source, target, size, false, shift, minimum, maximum, sums);
+        Pass(source, target, size, shift, minimum, maximum, sums);
     }
 
     // The n-point matrix M_n[i][k] at [i * n + k]: rows 0, 32/n, 2*32/n, ... of transMatrix, columns 0 to n-1.
@@ -75,7 +70,6 @@ internal static class HevcInverseTransform
         ReadOnlySpan<int> source,
         Span<int> target,
         int size,
-        bool dst,
         int shift,
         int minimum,
         int maximum,
@@ -85,10 +79,7 @@ internal static class HevcInverseTransform
         int add = 1 << (shift - 1);
         for (int line = 0; line < size; line++)
         {
-            if (dst)
-                Sine(source, line, size, sums);
-            else
-                Butterfly(source, line, size, size, sums);
+            Butterfly(source, line, size, size, sums);
             Span<int> row = target.Slice(line * size, size);
             for (int k = 0; k < size; k++)
                 row[k] = Math.Clamp((sums[k] + add) >> shift, minimum, maximum);
@@ -123,19 +114,6 @@ internal static class HevcInverseTransform
             int odd = sums[n - 1 - k];
             sums[k] = even + odd;
             sums[n - 1 - k] = even - odd;
-        }
-    }
-
-    // HM's fastInverseDst.
-    private static void Sine(ReadOnlySpan<int> source, int offset, int stride, Span<int> sums)
-    {
-        ReadOnlySpan<int> matrix = Dst4;
-        for (int k = 0; k < 4; k++)
-        {
-            int sum = 0;
-            for (int i = 0; i < 4; i++)
-                sum += matrix[(i * 4) + k] * source[offset + (i * stride)];
-            sums[k] = sum;
         }
     }
 

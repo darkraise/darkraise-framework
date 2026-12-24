@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs.Avif.Av1;
 using Darkraise.Imaging.Codecs.Avif.Container;
+using Darkraise.Imaging.Codecs.Heif.Writing;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 
@@ -106,7 +107,7 @@ internal sealed class AvifPushSession : IPushEncodeSession
         var colour = new AvifTrack(AvifCodec.Item(_colour[0], settings, _size), _colour);
         Av1EncodeSettings alphaSettings = AlphaSettings(settings);
         AvifTrack? alpha = _alpha.Count == 0 ? null : new AvifTrack(AvifCodec.Item(_alpha[0], alphaSettings, _size), _alpha);
-        var nclx = new AvifColourBox(
+        var nclx = new HeifColourBox(
             settings.ColourPrimaries,
             settings.TransferCharacteristics,
             settings.MatrixCoefficients,
@@ -168,6 +169,9 @@ internal sealed class AvifPushSession : IPushEncodeSession
             _format = buffer.Format;
             _size = size;
             _orientation = buffer.Orientation;
+            // The container refuses such a block too, but only once every frame is coded.
+            if (_options.Metadata?.Exif is { Length: > 0 } exif)
+                HeifStillWriter.TiffHeader(exif);
         }
         else if (buffer.Format != _format || size != _size)
         {

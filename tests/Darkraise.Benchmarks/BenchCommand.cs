@@ -92,6 +92,8 @@ internal static class BenchCommand
         Jbig2(Jbig2DecodeRow.SymbolId, Jbig2InputKind.Symbol),
         Jbig2(Jbig2DecodeRow.MmrId, Jbig2InputKind.Mmr),
         new(RawDecodeRow.Id, (inputs, _, warmup, passes) => RawDecodeRow.Run(inputs, warmup, passes), TakesOptions: false),
+        Heic(HeicRows.SlowId, fast: false),
+        Heic(HeicRows.FastId, fast: true),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
@@ -151,6 +153,14 @@ internal static class BenchCommand
             id,
             (inputs, options, warmup, passes) =>
                 AvifRows.Run(CodecRegistry.CreateDefault(), inputs, options, speed, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow Heic(string id, bool fast) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                HeicRows.Run(CodecRegistry.CreateDefault(), inputs, options, fast, warmup, passes),
             TakesOptions: true
         );
 

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif.Container;
+using Darkraise.Imaging.Codecs.Heif.Writing;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -34,7 +35,7 @@ public sealed class AvifContainerTests
             Exif,
             Xmp,
             Icc,
-            new AvifColourBox(2, 2, 6, true)
+            new HeifColourBox(2, 2, 6, true)
         );
 
         using IByteSource source = ByteSource.FromMemory(file);
@@ -122,7 +123,7 @@ public sealed class AvifContainerTests
             exif,
             null,
             null,
-            new AvifColourBox(1, 13, 6, true)
+            new HeifColourBox(1, 13, 6, true)
         );
 
         HeifMeta heif = Read(file, out _);
@@ -135,7 +136,7 @@ public sealed class AvifContainerTests
                 [1, 2, 3, 4, 5, 6],
                 null,
                 null,
-                new AvifColourBox(1, 13, 6, true)
+                new HeifColourBox(1, 13, 6, true)
             )
         );
     }
@@ -149,7 +150,7 @@ public sealed class AvifContainerTests
             null,
             null,
             null,
-            new AvifColourBox(1, 13, 6, true)
+            new HeifColourBox(1, 13, 6, true)
         );
 
         HeifMeta heif = Read(file, out IsoBmffReader reader);
@@ -175,7 +176,7 @@ public sealed class AvifContainerTests
             null,
             null,
             null,
-            new AvifColourBox(1, 13, 6, true)
+            new HeifColourBox(1, 13, 6, true)
         );
 
         using IByteSource source = ByteSource.FromMemory(file);
@@ -231,7 +232,7 @@ public sealed class AvifContainerTests
                 null,
                 null,
                 null,
-                new AvifColourBox(nclx.Primaries, nclx.Transfer, nclx.Matrix, nclx.FullRange)
+                new HeifColourBox(nclx.Primaries, nclx.Transfer, nclx.Matrix, nclx.FullRange)
             );
 
             Assert.Equal(Convert.ToHexStringLower(expected), Convert.ToHexStringLower(ours));
@@ -242,7 +243,7 @@ public sealed class AvifContainerTests
         }
     }
 
-    private static byte[] Write(AvifItem colour, AvifItem? alpha, byte[]? exif, byte[]? xmp, byte[]? icc, AvifColourBox nclx)
+    private static byte[] Write(AvifItem colour, AvifItem? alpha, byte[]? exif, byte[]? xmp, byte[]? icc, HeifColourBox nclx)
     {
         using var output = new MemoryStream();
         AvifStillWriter.Write(output, colour, alpha, exif, xmp, icc, nclx);

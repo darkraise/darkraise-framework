@@ -15,6 +15,8 @@ NEW_ROWS = {
     "avif.encode.s6": ("avif", "benchmark.png"),
     "avif.encode.s9": ("avif", "benchmark.png"),
     "avif.decode": ("avif", "benchmark.png"),
+    "heic.encode.slow": ("heic", "benchmark.png"),
+    "heic.encode.fast": ("heic", "benchmark.png"),
 }
 # A published darkraise-bench (NativeAOT); without it, or on a host run.py refuses, the local run is skipped.
 BENCH = os.environ.get("DARKRAISE_BENCH")
@@ -46,7 +48,12 @@ class NewRowsTests(unittest.TestCase):
             self.assertEqual(row["options"], {"quality": 60, "speed": speed, "photos": 8})
         self.assertEqual(rows["avif.decode"]["operation"], "decode")
         self.assertEqual(rows["avif.decode"]["options"], {"quality": 60, "speed": 6, "photos": 8})
-        for native, source in (("serve", "tools/benchmarks/serve_bench.c"), ("avif", "tools/benchmarks/avif_bench.c")):
+        for effort in ("slow", "fast"):
+            row = rows[f"heic.encode.{effort}"]
+            self.assertEqual(row["operation"], f"encode.{effort}")
+            self.assertEqual(row["options"], {"quality": 60, "photos": 8})
+        for native, source in (("serve", "tools/benchmarks/serve_bench.c"), ("avif", "tools/benchmarks/avif_bench.c"),
+                               ("heic", "tools/benchmarks/heic_bench.c")):
             with self.subTest(native):
                 self.assertEqual(table["natives"][native]["source"], source)
                 self.assertIs(table["natives"][native]["lossy"], True)
@@ -68,8 +75,16 @@ class NewRowsTests(unittest.TestCase):
         self.assertIn("-DAVIF_CODEC_DAV1D=SYSTEM", build)
         self.assertNotIn("enable_asm=false", build)
 
+    def test_heic_native_is_the_pinned_kvazaar_with_its_vector_kernels(self):
+        build = load_table()["natives"]["heic"]["build"]
+        self.assertIn('load_pins()["kvazaar"]', build)
+        self.assertIn("-DCMAKE_BUILD_TYPE=Release", build)
+        self.assertNotIn("KVAZAAR_DISABLE", build)
+        with open(os.path.join(ROOT, "tools", "benchmarks", "heic_bench.c"), encoding="utf-8") as f:
+            self.assertNotIn("cpuid", f.read())
+
     def test_plan_names_the_corpora(self):
-        proc = subprocess.run([sys.executable, RUN, "--plan", "--rows", "serve.*,avif.*"], capture_output=True,
+        proc = subprocess.run([sys.executable, RUN, "--plan", "--rows", "serve.*,avif.*,heic.*"], capture_output=True,
                               text=True, timeout=120)
         self.assertEqual((proc.returncode, proc.stdout), (0, "corpora: benchmark.png benchmark.serve\nservices: \n"),
                          proc.stderr)
