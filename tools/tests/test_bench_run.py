@@ -412,7 +412,14 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(self.plan(*hour, "61").returncode, 0)
         self.assertEqual(self.plan(*hour, "60", "--mode", "settle").returncode, 0)
         self.assertEqual(self.plan("--rows", "png.decode", "--minutes", "0").returncode, 0)
-        self.assertEqual(self.plan("--minutes", "240").returncode, 0)
+
+    def test_the_workflows_time_limit_takes_the_rows_of_one_provider(self):
+        for provider in ("postgres", "mysql", "sqlserver", "sqlite"):
+            with self.subTest(provider):
+                self.assertEqual(self.plan("--rows", f"data.{provider}.*", "--minutes", "240").returncode, 0)
+        proc = self.plan("--minutes", "240")
+        self.assertEqual((proc.returncode, proc.stdout), (2, ""), proc.stderr)
+        self.assertIn("one provider at a time", proc.stderr)
 
     def test_tools_line(self):
         proc = subprocess.run([sys.executable, RUN, "--tools"], capture_output=True, text=True, timeout=120)
@@ -2607,7 +2614,8 @@ class MetTests(unittest.TestCase):
     @staticmethod
     def kept(row_id, ratios, **extra):
         rounds = [ratios[i % len(ratios)] for i in range(5)]
-        return {"id": row_id, "settled": True, "floorMs": 60_000, "roundMedians": {"managed": rounds, "native": [1.0] * 5}, **extra}
+        return {"id": row_id, "settled": True, "floorMs": load_run_module().FLOOR_MS,
+                "roundMedians": {"managed": rounds, "native": [1.0] * 5}, **extra}
 
     def judge(self, lines, *ids, rulings=None, provider="sqlite", asked=5):
         """lines are (CPU model, commit, its rows), oldest first; the judgement of the first id."""

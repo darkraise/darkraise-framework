@@ -35,7 +35,7 @@ on:
         type: boolean
         default: false
       bench_rows:
-        description: The bench rows to run (ids or prefixes ending in *, comma-separated; empty runs every row).
+        description: The bench rows to run (ids or prefixes ending in *, comma-separated; data rows of one provider a run).
         type: string
         default: ''
       bench_mode:
@@ -99,7 +99,7 @@ on:
         type: boolean
         default: false
       bench_rows:
-        description: The bench rows to run (ids or prefixes ending in *, comma-separated; empty runs every row).
+        description: The bench rows to run (ids or prefixes ending in *, comma-separated; data rows of one provider a run).
         type: string
         default: ''
       bench_mode:

@@ -3115,14 +3115,19 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         foreach (string flag in new[] { "avx2", "bmi1", "bmi2", "fma", "abm", "movbe" })
             Assert.Contains($"\"{flag}\"", flags, StringComparison.Ordinal);
 
-        int start = source.IndexOf("def run(args):", StringComparison.Ordinal);
+        int start = source.IndexOf("def prepare(", StringComparison.Ordinal);
         Assert.True(start >= 0);
         int end = source.IndexOf("\ndef ", start + 1, StringComparison.Ordinal);
         string body = end < 0 ? source[start..] : source[start..end];
         int check = body.IndexOf("missing_v3_flags(", StringComparison.Ordinal);
-        int list = body.IndexOf("\"list\"", StringComparison.Ordinal);
+        int list = body.IndexOf("check_listing(", StringComparison.Ordinal);
         Assert.True(check >= 0 && list >= 0 && check < list, "the flag check must precede darkraise-bench list");
         Assert.Contains("errors", body[check..list], StringComparison.Ordinal);
+
+        int listing = source.IndexOf("def check_listing(", StringComparison.Ordinal);
+        string listingBody = source[listing..source.IndexOf("\ndef ", listing + 1, StringComparison.Ordinal)];
+        Assert.Contains("[args.managed, \"list\"]", listingBody, StringComparison.Ordinal);
+        Assert.Equal(2, source.Split("check_listing(").Length - 1);
 
         int helper = source.IndexOf("def missing_v3_flags", StringComparison.Ordinal);
         string helperBody = source[helper..source.IndexOf("\ndef ", helper + 1, StringComparison.Ordinal)];

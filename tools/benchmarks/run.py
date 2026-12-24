@@ -40,8 +40,9 @@ NON_PENDING = ("managedMs", "ratio", "spread")
 # The harness's own pinned process plus one more.
 LOAD_LIMIT = 2.0
 COLD_START = "orm.coldstart"
-# How long the JIT reference warms up before its timed passes; a kept run with a lower floor proves nothing.
-FLOOR_MS = 3000
+# How long the JIT reference warms up before its timed passes; a kept run with a lower floor proves nothing. It is 1.5 times
+# the longest any operation took to settle on the hosted CPU models (--mode settle: 44.5 s, MySQL's updates, 2026-12-24).
+FLOOR_MS = 67_000
 STEP = 5
 # The two-sided 95 % quantile of Student's t for the rounds after which a row is judged.
 STUDENT_T = {5: 2.776, 10: 2.262, 15: 2.145}

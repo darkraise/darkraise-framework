@@ -390,7 +390,8 @@ have run, so the JIT reaches steady state. Its result names the floor (`floorMs`
 (`warmupMs`) with the process's CPU time at the end of each (`warmupCpuMs`). A cold start warms nothing and prints
 empty lists. The floor applies only to the reference: the NativeAOT side does not tier. It warms for at least three
 passes whatever `--warmup` says (`Rows/DriverRows.cs`), and prints `warmupMs` too. A run whose floor is under today's
-(`FLOOR_MS` in `run.py`), or whose reference had not settled, counts for nothing in `met`.
+(`FLOOR_MS` in `run.py`, 1.5 times the longest any operation took to settle), or whose reference had not settled,
+counts for nothing in `met`.
 
 **Cold start.** For `orm.coldstart`, `run.py` launches the child itself under the same `taskset` pinning, in its own
 session, with `--warmup 0 --passes 1`: `--warmup` untimed launches, then `--passes` timed ones, each timed from
@@ -418,14 +419,14 @@ userland proxy. The probe found neither the container's bridge address (lower sp
 the containers off the bench CPU worth building (register row 8 of
 `docs/dforge/registers/2026-11-29-data-benchmark-rows.md` holds its figures); `host.servers[].cpuset` is null.
 
-**Selecting rows.** The dispatch input `bench_rows` takes ids and prefixes ending in `*`, comma-separated; empty runs
-every row, the data rows included. `run.py --plan` refuses, before anything is published, a selection of data rows
-whose reference would warm up for 240 minutes or longer in the first five rounds: select one provider's rows at a
-time then. A selection with server rows starts only the database servers it needs (`run.py --plan` names them) and
-stops them afterwards:
+**Selecting rows.** The dispatch input `bench_rows` takes ids and prefixes ending in `*`, comma-separated; empty selects
+every row. `run.py --plan` refuses, before anything is published, a selection of data rows whose reference would warm up
+for 240 minutes or longer in the first five rounds. At today's floor of 67 s one provider takes 67 minutes and the four
+together 268, so a run measures the data rows of one provider at a time. A selection with server rows starts only the
+database servers it needs (`run.py --plan` names them) and stops them afterwards:
 
 ```bash
-gh workflow run ci.yml --ref <branch> -f bench=true -f bench_rows='data.*'
+gh workflow run ci.yml --ref <branch> -f bench=true -f bench_rows='data.sqlite.*'
 gh workflow run ci.yml --ref <branch> -f bench=true -f bench_rows='data.postgres.*,png.decode'
 ```
 
