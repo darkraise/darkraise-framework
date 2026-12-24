@@ -279,6 +279,17 @@ alternating pixels at 1,024 a line, one bit a change, to 1 MiB. Its `corpus/` ho
 fetches no LFS object. The remarks of `TiffDecodeTarget.cs` and `CcittFaxTarget.cs` record the peak inputs'
 measurements, and `serving`'s seeds hold `tiff.tif`, the `pred2-u16-lzw` case.
 
+## The JPEG 2000 target
+
+`jpeg2000-decode` reads the whole input as a JP2 file or a bare codestream. A run identifies it, decodes it, decodes a
+region of its middle, and decodes its components halved once with the palette not applied
+(`Jpeg2000Decoder.DecodeComponents`), under `Jpeg2000DecodeTarget.Limits`: 1,048,576 pixels and 16,384 a side, 32 MiB
+held and 1 MiB of metadata. It fails an input, outside the three expected exceptions, when a sink's protocol is broken, a
+decode is left before its last row, a call disagrees with Identify (size, format, orientation) or a component does not
+have the samples of its size. Its seeds are the `conformance/jpeg2000` cases; its starting `corpus/` holds every one of at
+most 1 KiB by id. The remarks of `Jpeg2000DecodeTarget.cs` record the peak input's measurement, and `serving`'s seeds
+hold `jpeg2000.jp2`, the `jp2-rgb` case.
+
 ## Running a campaign
 
 ```bash
@@ -296,8 +307,8 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    `conformance/icc` profiles and malformed list for `icc-profile`, the `conformance/dds` cases for `dds-decode`,
    the `conformance/vorbis` cases for `vorbis-decode`, the small `conformance/fonts` cases for the three font
    targets (see above), the `conformance/avif-decode` cases for `avif-decode`, the `conformance/heic` cases for
-   `heic-decode` and the `conformance/tiff` cases for `tiff-decode`; no other target is seeded from a conformance
-   corpus (`av1-frame`, `hevc-stream`, `jxl-decode`, `jxl-jbrd` and `ccitt-fax` start from their stores' `seeds/`
+   `heic-decode`, the `conformance/tiff` cases for `tiff-decode` and the `conformance/jpeg2000` cases for
+   `jpeg2000-decode`; no other target is seeded from a conformance corpus (`av1-frame`, `hevc-stream`, `jxl-decode`, `jxl-jbrd` and `ccitt-fax` start from their stores' `seeds/`
    alone).
    `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst`
    APNG, copied so the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its
