@@ -5,6 +5,7 @@ using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Heic;
 using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Jpeg2000;
 using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
@@ -39,8 +40,8 @@ public sealed class CodecRegistry
     public IReadOnlyList<IImageCodec> Codecs { get; }
 
     /// <summary>
-    /// A registry of the built-in PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM, QOI, DDS, AVIF, HEIC and TIFF
-    /// codecs at <see cref="CodecPriority.Default"/>.
+    /// A registry of the built-in PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM, QOI, DDS, AVIF, HEIC, TIFF and
+    /// JPEG 2000 codecs at <see cref="CodecPriority.Default"/>.
     /// </summary>
     /// <remarks>
     /// Codecs of equal priority resolve in the order they were added, so a host codec for one of these formats, such as
@@ -64,6 +65,7 @@ public sealed class CodecRegistry
             .Add(new AvifCodec())
             .Add(new HeicCodec())
             .Add(new TiffCodec())
+            .Add(new Jpeg2000Codec())
             .Build();
 
     /// <summary>A builder holding this registry's codecs with their priorities, to add more to.</summary>

@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using System.Runtime.InteropServices;
+using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 
@@ -31,7 +32,16 @@ internal sealed record SampleMapping
     private const int RunLength = 256;
     private const int MostChannels = 5;
 
+    private const int IccHeaderBytes = 128;
+
+    private static readonly PixelFormat LabFormat = new(ColorModel.Lab, SampleType.UInt16);
+
+    // One of Offers.
     internal required PixelFormat Format { get; init; }
+
+    // The formats MapRow can write, the picture's own first. No general conversion takes Lab, so it is offered as sRGB too.
+    internal IReadOnlyList<PixelFormat> Offers =>
+        Rule == Conversion.Lab ? [LabFormat, PixelFormat.Rgb16, PixelFormat.Rgb8] : [Format];
 
     // The delivered picture's size at reduction 0.
     internal required SizeI Size { get; init; }
@@ -54,7 +64,7 @@ internal sealed record SampleMapping
 
     // Applies the palette, the channel definitions and the colour rules, without samples. Throws
     // UnsupportedFormatException for a YCbCr picture whose three depths differ or pass 16 bits, and
-    // MalformedFileException for a palette that names a missing component and a picture without a pixel.
+    // MalformedFileException for a palette that names a missing component and a picture without a pixel or a sample.
     internal static SampleMapping Create(CodestreamHeader header, Jp2File file, List<DecodeWarning> warnings)
     {
         SampleChannel[] channels = SampleChannels.Resolve(header, file, warnings);
@@ -118,11 +128,7 @@ internal sealed record SampleMapping
 
         if (profile is not null)
         {
-            ReadOnlySpan<byte> expected =
-                gray ? "GRAY"u8
-                : cmyk ? "CMYK"u8
-                : "RGB "u8;
-            if (profile.Length < 128 || !IsFor(profile, expected))
+            if (!Describes(profile, model))
             {
                 Jp2Boxes.Warn(
                     warnings,
@@ -144,11 +150,19 @@ internal sealed record SampleMapping
             Channels = delivered,
             Rule = conversion,
         };
+        // Sampled finely across by one component and finely down by another, a picture has pixels where neither has a sample.
         SizeI size = mapping.ReducedSize(header, 0);
-        if (size.Width == 0 || size.Height == 0)
-            throw new MalformedFileException("The JPEG 2000 picture holds no sample of its finest component.");
+        if (size.Width == 0 || size.Height == 0 || !mapping.Components.Any(component => HasSample(header, component, 0)))
+            throw new MalformedFileException("The JPEG 2000 picture lies between the samples of its components.");
         return mapping with { Size = size };
     }
+
+    // Whether every one of Components that has a sample in the picture still has one after reduction halvings.
+    internal bool KeepsSamples(CodestreamHeader header, int reduction) =>
+        Components.All(component => HasSample(header, component, reduction) || !HasSample(header, component, 0));
+
+    private static bool HasSample(CodestreamHeader header, int component, int reduction) =>
+        !TileLayout.ResolutionArea(TileLayout.ComponentArea(header.Image, header.Components[component]), reduction).IsEmpty;
 
     // The delivered picture's size after reduction halvings; a side may be 0 when the picture is smaller than one step.
     internal SizeI ReducedSize(CodestreamHeader header, int reduction)
@@ -158,6 +172,16 @@ internal sealed record SampleMapping
             (int)(Reduced(image.Right, StepX, reduction) - Reduced(image.X, StepX, reduction)),
             (int)(Reduced(image.Bottom, StepY, reduction) - Reduced(image.Y, StepY, reduction))
         );
+    }
+
+    // How many rows of the reduced picture, counted from its first, bands and those before them complete: those the
+    // component with the smallest Dy has reached. bands: one for each of Components.
+    internal int CompletedRows(ReadOnlySpan<ComponentBand> bands, CodestreamHeader header, int reduction)
+    {
+        int finest = 0;
+        while (header.Components[Components[finest]].Dy != StepY)
+            finest++;
+        return (int)(bands[finest].Y + (long)bands[finest].Height - Reduced(header.Image.Y, StepY, reduction));
     }
 
     // The reference-grid area to decode for area, which is in delivered pixels at reduction 0. It begins at or before
@@ -194,6 +218,7 @@ internal sealed record SampleMapping
     )
     {
         Span<int> values = stackalloc int[MostChannels * RunLength];
+        Span<ushort> lab = stackalloc ushort[Format != LabFormat && Rule == Conversion.Lab ? 3 * RunLength : 0];
         int count = Channels.Length;
         int pixelBytes = Format.BytesPerPixel(0);
         bool deep = Format.SampleType == SampleType.UInt16;
@@ -216,7 +241,10 @@ internal sealed record SampleMapping
             Span<byte> target = pixels.Slice(done * pixelBytes, run * pixelBytes);
             if (Rule == Conversion.Lab)
             {
-                WriteLab(first, second, third, file.Colour.Lab, MemoryMarshal.Cast<byte, ushort>(target));
+                Span<ushort> encoded = lab.IsEmpty ? MemoryMarshal.Cast<byte, ushort>(target) : lab[..(3 * run)];
+                WriteLab(first, second, third, file.Colour.Lab, encoded);
+                if (!lab.IsEmpty)
+                    WriteSrgb(encoded, deep, target);
                 continue;
             }
 
@@ -289,6 +317,19 @@ internal sealed record SampleMapping
     }
 
     private static bool IsColourNumber(int colour) => colour is > 0 and < ushort.MaxValue;
+
+    // Whether an ICC profile is one for gray, RGB or CMYK pixels.
+    internal static bool Describes(byte[] profile, ColorModel model) =>
+        profile.Length >= IccHeaderBytes
+        && IsFor(
+            profile,
+            model switch
+            {
+                ColorModel.Gray => "GRAY"u8,
+                ColorModel.Cmyk => "CMYK"u8,
+                _ => "RGB "u8,
+            }
+        );
 
     private static bool IsFor(byte[] profile, ReadOnlySpan<byte> space) =>
         profile.Length >= 20 && profile.AsSpan(16, 4).SequenceEqual(space);
@@ -431,6 +472,22 @@ internal sealed record SampleMapping
         }
 
         static ushort Encode(double value) => (ushort)Math.Floor(Math.Clamp(value, 0, 65535) + 0.5);
+    }
+
+    // What WriteLab wrote as sRGB, 16 bits a sample where deep and 8 otherwise.
+    private static void WriteSrgb(ReadOnlySpan<ushort> lab, bool deep, Span<byte> pixels)
+    {
+        Span<ushort> wide = deep ? MemoryMarshal.Cast<byte, ushort>(pixels) : [];
+        Span<double> rgb = stackalloc double[3];
+        for (int i = 0; i < lab.Length; i += 3)
+        {
+            TiffLab.ToSrgb(lab[i] / 655.35, lab[i + 1] / 257.0 - 128, lab[i + 2] / 257.0 - 128, rgb);
+            for (int c = 0; c < 3; c++)
+                if (deep)
+                    wide[i + c] = (ushort)Math.Round(rgb[c] * 65535);
+                else
+                    pixels[i + c] = (byte)Math.Round(rgb[c] * 255);
+        }
     }
 
     private static void Write8(ReadOnlySpan<int> samples, int precision, Span<byte> pixels, int step)

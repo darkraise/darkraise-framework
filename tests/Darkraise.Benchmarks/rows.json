@@ -81,6 +81,15 @@
         "perl"
       ],
       "lossy": true
+    },
+    "jpeg2000": {
+      "source": "tools/benchmarks/jpeg2000_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d\" && python3 -c 'import json, shutil, sys; sys.path.insert(0, \"tools/conformance\"); import generate; d = sys.argv[1]; pins = {e[\"name\"]: e for e in json.load(open(\"tests/assets/verification/conformance/jpeg2000/source.json\"))[\"sources\"]}; generate.unpack_library(generate.fetch(pins[\"openjpeg\"]), d + \"/openjpeg\"); shutil.copyfile(generate.fetch(json.load(open(\"tools/conformance/avif_tools.json\"))[\"stb_image\"]), d + \"/stb_image.h\")' \"$d\" && s=\"$(echo \"$d\"/openjpeg/openjpeg-*)\" && cmake -S \"$s\" -B \"$d/build\" -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DBUILD_CODEC=OFF >/dev/null && cmake --build \"$d/build\" -j 2 >/dev/null && cc -O2 -o {out} {source} -DOPJ_STATIC -I\"$s/src/lib/openjp2\" -I\"$d/build/src/lib/openjp2\" -I\"$d\" \"$d/build/bin/libopenjp2.a\" -lm -lpthread",
+      "tools": [
+        "cc=gcc",
+        "cmake"
+      ],
+      "lossy": true
     }
   },
   "rows": [
@@ -480,6 +489,43 @@
       "options": {
         "quality": 60,
         "speed": 6,
+        "photos": 8
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg2000.decode.lossless",
+      "corpus": "benchmark.png",
+      "native": "jpeg2000",
+      "operation": "decode.lossless",
+      "compare": "exact",
+      "options": {
+        "photos": 8
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg2000.decode.lossy",
+      "corpus": "benchmark.png",
+      "native": "jpeg2000",
+      "operation": "decode.lossy",
+      "compare": "self",
+      "options": {
+        "photos": 8,
+        "ratio": 10
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg2000.encode.lossless",
+      "corpus": "benchmark.png",
+      "native": "jpeg2000",
+      "operation": "encode.lossless",
+      "compare": "self",
+      "options": {
         "photos": 8
       },
       "bar": 2.0,

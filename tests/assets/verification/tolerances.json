@@ -88,6 +88,7 @@
     { "id": "conformance/pnm", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
     { "id": "conformance/qoi", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
     { "id": "conformance/tiff", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
+    { "id": "conformance/jpeg2000", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
     { "id": "conformance/avif-decode", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 }
   ]
 }

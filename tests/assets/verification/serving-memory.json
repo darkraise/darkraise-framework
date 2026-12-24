@@ -369,6 +369,65 @@
       },
       "stopsAtNullFrame": false
     },
+    "jpeg2000": {
+      "fixedBytes": 307200,
+      "rowMultiple": 36,
+      "divisor": 1,
+      "measured": {
+        "jpeg2000": [
+          {
+            "width": 512,
+            "required": 2633728,
+            "peak": 2900344
+          },
+          {
+            "width": 1024,
+            "required": 10432512,
+            "peak": 10419888
+          },
+          {
+            "width": 1536,
+            "required": 23392256,
+            "peak": 23346440
+          }
+        ],
+        "jpeg2000-lossy": [
+          {
+            "width": 512,
+            "required": 2482176,
+            "peak": 2900296
+          },
+          {
+            "width": 1024,
+            "required": 9740288,
+            "peak": 10390096
+          },
+          {
+            "width": 1536,
+            "required": 21897216,
+            "peak": 22528056
+          }
+        ],
+        "jpeg2000-tiled": [
+          {
+            "width": 512,
+            "required": 2633728,
+            "peak": 2900296
+          },
+          {
+            "width": 1024,
+            "required": 9797632,
+            "peak": 10567712
+          },
+          {
+            "width": 1536,
+            "required": 12947456,
+            "peak": 14222984
+          }
+        ]
+      },
+      "stopsAtNullFrame": false
+    },
     "tiff": {
       "fixedBytes": 53248,
       "rowMultiple": 381,

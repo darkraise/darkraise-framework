@@ -308,6 +308,8 @@ public sealed class CodecArchitectureAcceptanceTests
             { "heif", "000000186674797068656963" },
             { "avif", "0000001C6674797061766966" },
             { "jxl", "FF0A00000000" },
+            { "jpeg2000", "0000000C6A5020200D0A870A" },
+            { "jpeg2000", "FF4FFF51002F" },
             { "psd", "38425053000100000000" },
         };
 

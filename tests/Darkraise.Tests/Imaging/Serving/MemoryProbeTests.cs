@@ -6,6 +6,7 @@ using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Jpeg2000;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Qoi;
@@ -206,6 +207,15 @@ public sealed class MemoryProbeTests
         ["qoi"] = new("qoi", 2048, 1536, PixelFormat.Rgba8, new QoiEncoderOptions()),
         ["avif"] = new("avif", 1024, 768, PixelFormat.Rgb8, new AvifEncoderOptions { Speed = 9 }),
         ["heic"] = new("heic", 4032, 3024, PixelFormat.Rgb8, new EncoderOptions(), Probe: "serving/heic-probe"),
+        ["jpeg2000"] = new("jpeg2000", 2048, 1536, PixelFormat.Rgb8, new Jpeg2000EncoderOptions()),
+        ["jpeg2000-lossy"] = new(
+            "jpeg2000",
+            2048,
+            1536,
+            PixelFormat.Rgb8,
+            new Jpeg2000EncoderOptions { CompressionRatios = [10] }
+        ),
+        ["jpeg2000-tiled"] = new("jpeg2000", 2048, 1536, PixelFormat.Rgb8, new Jpeg2000EncoderOptions { TileSize = 512 }),
         ["tiff-lzw"] = new("tiff", 2048, 1536, PixelFormat.Rgb8, new TiffEncoderOptions()),
         ["tiff-deflate"] = new(
             "tiff",

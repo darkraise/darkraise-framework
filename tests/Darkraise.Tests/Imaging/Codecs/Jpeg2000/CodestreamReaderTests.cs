@@ -143,7 +143,7 @@ internal static class CodestreamBytes
 
     internal static JsonElement Row(string id) => Manifest.Value[id];
 
-    private static string File(string id) => "jpeg2000/" + Row(id).GetProperty("input").GetString();
+    internal static string File(string id) => "jpeg2000/" + Row(id).GetProperty("input").GetString();
 
     private static readonly Lazy<Dictionary<string, JsonElement>> Manifest = new(() =>
     {
@@ -689,17 +689,14 @@ public class CodestreamReaderTests
     public void The_pictures_size_is_checked_before_its_components()
     {
         byte[] header = CodestreamBytes.Size(300, 200, 300, 200, [.. Enumerable.Repeat((byte)8, 16384)]);
-        long requested = 0;
-        AllocationHook.Requested = bytes => requested += bytes;
-        try
-        {
+        Refuse();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Refuse();
+        // Twice the segment's bytes; the 16384 components would take 262144.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 2 * header.Length);
+
+        void Refuse() =>
             Assert.Throws<ImageLimitExceededException>(() => CodestreamBytes.Read(header, new DecodeLimits { MaxWidth = 299 }));
-        }
-        finally
-        {
-            AllocationHook.Requested = null;
-        }
-        Assert.InRange(requested, 0, 65536);
     }
 
     [Fact]

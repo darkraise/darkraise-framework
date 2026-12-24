@@ -80,6 +80,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "text-paragraph",
         "tiff-decode",
         "ccitt-fax",
+        "jpeg2000-decode",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -317,7 +318,7 @@ public sealed class FuzzHarnessAcceptanceTests
             Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
 
             // JpegDecodeTargetTests, GifDecodeTargetTests, WebPDecodeTargetTests, SimpleDecodeTargetTests and
-            // DdsDecodeTargetTests, AvifEncodeTargetTests and the JPEG XL, AVIF, HEIC and TIFF target tests pin the
+            // DdsDecodeTargetTests, AvifEncodeTargetTests and the JPEG XL, AVIF, HEIC, TIFF and JPEG 2000 target tests pin the
             // rest of those targets.
             if (
                 id
@@ -336,6 +337,7 @@ public sealed class FuzzHarnessAcceptanceTests
                     or "avif-decode"
                     or "heic-decode"
                     or "tiff-decode"
+                    or "jpeg2000-decode"
             )
             {
                 Assert.False(item.GetProperty("selfTest").GetBoolean());

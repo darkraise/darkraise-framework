@@ -44,7 +44,7 @@ import jpeg2000_build  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(HERE))
 COMMITTED = os.path.join(REPO, "tests", "assets", "verification", "conformance", "jpeg2000", "manifest.json")
-PENDING = "docs/dforge/registers/2026-11-24-m4-pdf-read-render.md#2"
+COMMITTED_ENCODE = os.path.join(REPO, "tests", "assets", "verification", "conformance", "jpeg2000-encode", "source.json")
 TIMEOUT = 300
 # Extra decodes of a case: (suffix, reference arguments).
 REDUCED = [(f"reduce-{n}", ["--reduce", str(n)]) for n in (1, 2)]
@@ -540,12 +540,10 @@ def commit_cases(bench):
     edited("refuse-header-only", ["refusal"], [], lambda s: s[:60], refuse=malformed, seed=142)
     edited("refuse-no-tile-part", ["refusal"], [], lambda s: s[:s.index(b"\xff\x90")], refuse=malformed, seed=142)
 
-    def custom_mct(path):
-        matrix = os.path.join(bench.work, "matrix.txt")
-        with open(matrix, "w", encoding="ascii") as f:
-            f.write("0.5,0.5,0\n0.5,-0.5,0\n0,0,1\n0,0,0\n")
-        return j2k(path, ["-m", matrix, "-I"], seed=143)
-    bench.case("refuse-custom-mct", ["refusal"], custom_mct, refuse=unsupported)
+    # An MCT segment (ITU-T T.801) before the quantisation. opj_compress takes -m and writes none.
+    edited("refuse-custom-mct", ["refusal"], [],
+           lambda s: s[:marker(s, 0xFF5C)] + bytes.fromhex("ff740008000001010000") + s[marker(s, 0xFF5C):],
+           refuse=unsupported, seed=143)
 
     # Truncation and damage. OpenJPEG keeps what it decoded before the damage when strict mode is off.
     for percent in (15, 35, 60, 85, 99):
@@ -793,6 +791,8 @@ def encode_corpus(bench, out):
     with open(os.path.join(out, "encode.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps({"schemaVersion": 1, "format": "jpeg2000-encode", "reference": "opj_compress 2.5.4 -C darkraise",
                             "sources": sources, "cases": cases}, indent=1) + "\n")
+    # The regeneration check compares the corpus file by file.
+    shutil.copyfile(COMMITTED_ENCODE, os.path.join(out, "source.json"))
     print(f"{len(cases)} encode cases")
 
 
@@ -906,7 +906,7 @@ def main(argv):
         print(f"::error::{error}", file=sys.stderr)
         return 1
     for row in bench.rows:
-        mark = marks.get(row["id"], PENDING)
+        mark = marks.get(row["id"])
         if mark:
             row["pending"] = mark
     bench.rows.sort(key=lambda row: row["id"])

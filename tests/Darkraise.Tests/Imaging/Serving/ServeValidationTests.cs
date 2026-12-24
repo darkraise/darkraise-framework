@@ -1,7 +1,9 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Jpeg2000;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Serving;
 using Darkraise.Imaging.Testing;
@@ -28,6 +30,8 @@ public sealed class ServeValidationTests
     [InlineData("cmyk-profile", 1)]
     [InlineData("gray-profile", 1)]
     [InlineData("input-class-profile", 1)]
+    [InlineData("codestream-profile", 1)]
+    [InlineData("codestream-metadata", 1)]
     public void Refuses_invalid_requests(string name, int? failingOutput)
     {
         using var source = new UnreadableSource();
@@ -67,6 +71,13 @@ public sealed class ServeValidationTests
                     FormatId = "gif",
                     Animate = true,
                     Encoder = new EncoderOptions(),
+                },
+                Codestream(valid),
+                Codestream(valid) with
+                {
+                    Encoder = new Jpeg2000EncoderOptions(),
+                    Profile = ColorProfile.DisplayP3,
+                    Metadata = MetadataScope.All,
                 },
             ],
             MemoryBudget = 1_048_576,
@@ -115,7 +126,16 @@ public sealed class ServeValidationTests
             {
                 Profile = ColorProfile.Parse(IccProfileBuilder.Matrix(4).WithHeader(12, "scnr").Build()),
             },
+            "codestream-profile" => Codestream(valid) with { Profile = ColorProfile.DisplayP3 },
+            "codestream-metadata" => Codestream(valid) with { Metadata = MetadataScope.All },
             _ => throw new ArgumentOutOfRangeException(nameof(name)),
+        };
+
+    private static ServeOutput Codestream(ServeOutput output) =>
+        output with
+        {
+            FormatId = "jpeg2000",
+            Encoder = new Jpeg2000EncoderOptions { Container = Jpeg2000Container.Codestream },
         };
 
     private static ServeOutput Valid() =>

@@ -317,6 +317,23 @@ is one 6000x4000 JPEG, quality 90 and 4:2:0, an 8x8 mosaic of 750x500 centre cro
 photographs (portrait ones turned first) with `conformance.icc`'s Display P3 profile embedded; its `source.json`
 names the file's `derivedFrom`, layout and profile.
 
+## JPEG 2000 rows
+
+Three rows time `Jpeg2000Codec` against OpenJPEG 2.5.4 on the first 8 `benchmark.png` photographs, bar 2.0, not gated,
+one thread on both sides, as JP2 files with the settings the two encoders default to (six resolutions, 64x64 code-blocks,
+one layer, one tile, the component transform):
+
+| Row | Compare | Work of a pass |
+|---|---|---|
+| `jpeg2000.decode.lossless` | `exact` | decoding to RGBA 8-bit the files each side's own encoder wrote losslessly before the timing; both give the photographs' pixels |
+| `jpeg2000.decode.lossy` | `self` | the same for files of a tenth of the photograph's size with the 9/7 wavelet |
+| `jpeg2000.encode.lossless` | `self` | encoding the photographs losslessly; `bytesOut` gives the row's `sizeRatio` |
+
+Their options are `{"photos": 8}`, and `{"photos": 8, "ratio": 10}` for the lossy row. `natives.jpeg2000` builds the
+OpenJPEG that `conformance/jpeg2000/source.json` pins with its own CMake in Release (its SSE and AVX paths, `-O3` and
+`-ffast-math`), so the ratios are against the library as its users run it, unlike `jpeg2000_build.py`, whose build serves
+the bit-exact corpora.
+
 ## Data rows
 
 The 40 `data.<provider>.<operation>` rows (providers `postgres`, `mysql`, `sqlserver`, `sqlite`; ten operations each,

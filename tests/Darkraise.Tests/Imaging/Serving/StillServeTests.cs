@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Jpeg2000;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Codecs.WebP;
@@ -96,7 +97,7 @@ public sealed class StillServeTests
                 row[(x * 3) + 2] = 127;
             }
         }
-        Assert.Equal(PixelFormat.Rgb8, OutputEncoder.ChooseFormat(new JpegCodec(), PixelFormat.Rgba8, "jpeg"));
+        Assert.Equal(PixelFormat.Rgb8, OutputEncoder.ChooseFormat(new JpegCodec(), PixelFormat.Rgba8, "jpeg", null));
         using PixelBuffer expected = Decode(Encode("jpeg", flat, new JpegEncoderOptions()));
         using PixelBuffer actual = Decode(jpeg.ToArray());
         Assert.Equal(Bytes(expected), Bytes(actual));
@@ -324,6 +325,88 @@ public sealed class StillServeTests
         using PixelBuffer served = Decode(destination.ToArray());
         Assert.Equal(PixelFormat.Rgb16, served.Format);
         Assert.Equal(Bytes(image), Bytes(served));
+    }
+
+    // JPEG 2000 is a source and an output: a 16-bit RGB picture serves at its own size to a tiled lossless file with its
+    // samples kept, and the lossy options reach the encoder.
+    [Fact]
+    public void Sixteen_bit_jpeg_2000_serves_to_jpeg_2000()
+    {
+        using var image = PixelBuffer.Allocate(96, 80, PixelFormat.Rgb16);
+        var random = new Random(20261223);
+        for (int y = 0; y < 80; y++)
+            random.NextBytes(image.GetRow(0, y)[..(96 * 6)]);
+        byte[] file = Encode("jpeg2000", image, new Jpeg2000EncoderOptions());
+        using var lossless = new MemoryStream();
+        using var lossy = new MemoryStream();
+        var tiled = new Jpeg2000EncoderOptions { TileSize = 64 };
+        var small = new Jpeg2000EncoderOptions { CompressionRatios = [20] };
+
+        ServeResult result = ImageServer.Serve(
+            ByteSource.FromMemory(file),
+            new ServeRequest
+            {
+                Outputs =
+                [
+                    Output("jpeg2000", 96, lossless) with
+                    {
+                        Encoder = tiled,
+                    },
+                    Output("jpeg2000", 96, lossy) with
+                    {
+                        Encoder = small,
+                    },
+                ],
+            },
+            Codecs,
+            Ct
+        );
+
+        Assert.Equal(("jpeg2000", new SizeI(96, 80)), (result.Outputs[0].FormatId, result.Outputs[0].Size));
+        using PixelBuffer served = Decode(lossless.ToArray());
+        Assert.Equal(PixelFormat.Rgb16, served.Format);
+        Assert.Equal(Bytes(image), Bytes(served));
+        Assert.InRange(lossy.Length, 1, 96 * 80 * 6 / 20 + 256);
+    }
+
+    // A bare codestream carries no alpha, so it is flattened as for JPEG: (255 x 128 + 127) / 255 = 128 red over blue.
+    [Fact]
+    public void Alpha_is_flattened_into_a_bare_jpeg_2000_codestream()
+    {
+        using var image = PixelBuffer.Allocate(16, 8, PixelFormat.Rgba8);
+        for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 16; x++)
+            ((ReadOnlySpan<byte>)[255, 0, 0, 128]).CopyTo(image.GetRow(0, y)[(x * 4)..]);
+        using var bare = new MemoryStream();
+        using var file = new MemoryStream();
+        ServeOutput output = Output("jpeg2000", 16, bare) with { Background = new ColorRgba(0, 0, 255, 255) };
+
+        ImageServer.Serve(
+            ByteSource.FromMemory(Encode("png", image, new PngEncoderOptions())),
+            new ServeRequest
+            {
+                Outputs =
+                [
+                    output with
+                    {
+                        Encoder = new Jpeg2000EncoderOptions { Container = Jpeg2000Container.Codestream },
+                    },
+                    output with
+                    {
+                        Destination = file,
+                    },
+                ],
+            },
+            Codecs,
+            Ct
+        );
+
+        using PixelBuffer flat = Decode(bare.ToArray());
+        using PixelBuffer kept = Decode(file.ToArray());
+        Assert.Equal(PixelFormat.Rgb8, flat.Format);
+        Assert.Equal([128, 0, 127], flat.GetRow(0, 7)[^3..].ToArray());
+        Assert.Equal(PixelFormat.Rgba8, kept.Format);
+        Assert.Equal([255, 0, 0, 128], kept.GetRow(0, 7)[..4].ToArray());
     }
 
     // TIFF is a source and an output: a 16-bit RGB page in LZW serves at its own size to Deflate with its samples kept.

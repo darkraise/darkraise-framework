@@ -218,5 +218,6 @@ internal static partial class SimdChecks
         RegisterHeif(checks);
         RegisterHevc(checks);
         RegisterJpegXl(checks);
+        RegisterJpeg2000(checks);
     }
 }

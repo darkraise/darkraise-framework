@@ -140,6 +140,9 @@ public sealed class BenchCommandTests : IDisposable
             "avif.encode.s6",
             "avif.encode.s9",
             "avif.decode",
+            "jpeg2000.decode.lossless",
+            "jpeg2000.decode.lossy",
+            "jpeg2000.encode.lossless",
             "data.postgres.driver.bykey",
             "data.postgres.driver.list",
             "data.postgres.driver.insert",
@@ -323,13 +326,14 @@ public sealed class BenchCommandTests : IDisposable
             : id.StartsWith("webp.", StringComparison.Ordinal) ? _webpFiles
             : id[..4] is "bmp." or "tga." or "pnm." or "qoi." ? _simpleFiles
             : [_file];
-        // The WebP encode, resampling, colour, serve and AVIF rows take the options rows.json gives them; every other
+        // The WebP encode, resampling, colour, serve, AVIF and JPEG 2000 rows take the options rows.json gives them; every other
         // row reached here takes none.
         bool resampleOrColour =
             id.StartsWith("resample.", StringComparison.Ordinal) || id.StartsWith("colour.", StringComparison.Ordinal);
         bool serveOrAvif = id.StartsWith("serve.", StringComparison.Ordinal) || id.StartsWith("avif.", StringComparison.Ordinal);
+        bool jpeg2000 = id.StartsWith("jpeg2000.", StringComparison.Ordinal);
         string options =
-            id.StartsWith("webp.encode.", StringComparison.Ordinal) || resampleOrColour || serveOrAvif
+            id.StartsWith("webp.encode.", StringComparison.Ordinal) || resampleOrColour || serveOrAvif || jpeg2000
                 ? RowOptionsText(id)
                 : "{}";
         var (exit, output, error) = Run(["run", id, "--warmup", "0", "--passes", "1", "--options", options, .. files]);
@@ -355,6 +359,13 @@ public sealed class BenchCommandTests : IDisposable
             // An AVIF row encodes the first eight photographs its options name, so one PNG reaches only its count.
             Assert.Equal(2, exit);
             Assert.Equal("an AVIF row encodes 8 photographs and was given 1 inputs", error.TrimEnd());
+            return;
+        }
+
+        if (jpeg2000)
+        {
+            Assert.Equal(2, exit);
+            Assert.Equal("a JPEG 2000 row encodes 8 photographs and was given 1 inputs", error.TrimEnd());
             return;
         }
 

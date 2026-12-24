@@ -76,6 +76,9 @@ internal delegate void ComponentReader(int component, RectI area, Span<int> samp
 // blocks, and with TilePartLengths every tile's bytes, because their lengths stand in the main header.
 internal static class Jpeg2000Encoder
 {
+    // One component's plane is a single array of 32-bit samples.
+    internal static readonly long MostTilePixels = Array.MaxLength / sizeof(int);
+
     private const int MaxLayers = 100;
     private const int MaxTiles = 65535;
     private const int MaxTileParts = 255;
@@ -85,16 +88,17 @@ internal static class Jpeg2000Encoder
 
     private const int DefaultGuardBits = 2;
 
-    // What makes the longest side, 65,535, a single sample.
-    private const int MaxHalvings = 16;
+    // What makes the longest side of a tile, MostTilePixels, a single sample.
+    private const int MaxHalvings = 29;
 
     // BlockEncoder holds 25 bit-planes, which leaves room for what the transforms add.
     private const int MaxPrecision = 16;
 
-    // size: 1 to 65,535 a side. Every component has Dx and Dy 1. Throws ArgumentException for parameters the format does
+    // Every component has Dx and Dy 1. Throws ArgumentException for parameters the format does
     // not allow. output is written front to back and never sought; nothing is written before the first tile is coded.
-    // precedingBytes: what the file holds before the codestream, 0 for a bare one. A ratio's budget counts it with the
-    // main header, as opj_j2k_update_rates does, so the same options give a JP2 file a slightly smaller codestream.
+    // precedingBytes: what counts into a ratio of the file's boxes before the codestream, which leaves out a profile, EXIF
+    // and XMP; 0 for a bare codestream. A ratio's budget counts it with the main header, as opj_j2k_update_rates does, so
+    // the same options give a JP2 file a slightly smaller codestream.
     // Returns the codestream's length.
     internal static long Encode(
         Stream output,
@@ -183,7 +187,7 @@ internal static class Jpeg2000Encoder
         );
         RectI largest = header.TileArea(0);
         Require(
-            (long)largest.Width * largest.Height <= Array.MaxLength / sizeof(int),
+            (long)largest.Width * largest.Height <= MostTilePixels,
             $"A tile of {largest.Width}x{largest.Height} pixels is too large to code at once; choose smaller ones."
         );
         Require(

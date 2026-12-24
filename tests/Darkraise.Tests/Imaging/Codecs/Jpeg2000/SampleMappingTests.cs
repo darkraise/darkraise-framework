@@ -434,10 +434,15 @@ public sealed class SampleMappingTests
         Assert.Equal(ColorModel.Rgb, SampleMapping.Create(header, Boxes(Jp2ColourSpace.Srgb), []).Format.ColorModel);
     }
 
-    [Fact]
-    public void A_picture_between_the_samples_of_its_components_is_malformed()
+    [Theory]
+    [InlineData(1, 0, 1, 1, "3,1")]
+    // Together the steps give pixels, but no component has a sample.
+    [InlineData(1, 1, 61, 47, "1,255 255,1 255,255")]
+    // The first component has the sample at 3, but no pixel of the second's step of 2 lies there.
+    [InlineData(3, 0, 1, 1, "3,1 2,1 2,1")]
+    public void A_picture_between_the_samples_of_its_components_is_malformed(int x, int y, int width, int height, string steps)
     {
-        CodestreamHeader header = Header(new RectI(1, 0, 1, 1), Steps("3,1"));
+        CodestreamHeader header = Header(new RectI(x, y, width, height), Steps(steps));
         Assert.Throws<MalformedFileException>(() => SampleMapping.Create(header, Boxes(), []));
     }
 

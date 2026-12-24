@@ -3,7 +3,7 @@
 The tiled, layered image engine darkfoto is built on, moved into the framework
 (spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
 has no native import and runs on every OS. Every flat image format is an `IImageCodec` in a `CodecRegistry` (below):
-PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC and TIFF are portable codecs, and text comes
+PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC, TIFF and JPEG 2000 are portable codecs, and text comes
 from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. Raw decoding reaches the engine through `IRawDecoder`, supplied by the host.
 
 ## Namespaces
@@ -31,7 +31,7 @@ from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. Raw decoding reache
 | `Darkraise.Imaging.Formats` | `Darkfoto.Engine.Formats` | `.dfp`, PSD, `DocumentFormats`, DCP, export, `IRawDecoder` |
 | `Darkraise.IO` | new | `IByteSource` and `ByteSource`: thread-safe reads at any offset over memory, files and streams |
 | `Darkraise.Imaging.Pixels` | new | `PixelFormat`, `PixelBuffer`, `PixelConverter` |
-| `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Ico`, `.Gif`, `.Jpeg`, `.JpegXl`, `.WebP`, `.Tga`, `.Pnm`, `.Qoi`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`, `PaletteQuantizer`, `PaletteDither`; the PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM and QOI codecs and the JPEG DCTs |
+| `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Ico`, `.Gif`, `.Jpeg`, `.JpegXl`, `.WebP`, `.Tga`, `.Pnm`, `.Qoi`, `.Dds`, `.Avif`, `.Heic`, `.Tiff`, `.Jpeg2000`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`, `PaletteQuantizer`, `PaletteDither`; the PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC, TIFF and JPEG 2000 codecs and the JPEG DCTs |
 | `Darkraise.Imaging.Ops` | `Darkfoto.Engine.Ops` | painting, healing, inpainting |
 | `Darkraise.Imaging.Selections` | `Darkfoto.Engine.Selections` | selections and their commands |
 | `Darkraise.Imaging.Text` | `Darkfoto.Engine.Text` | text layers and the text backend seam |
@@ -58,8 +58,8 @@ darkfoto's design documents remain its design record: `docs/design/` in the dark
 `Darkraise.IO`, `Darkraise.Imaging.Pixels` and `Darkraise.Imaging.Codecs*` form a portable module that depends on
 nothing else in the engine. A `CodecRegistry` finds the codec for some bytes by their content (an extension is only
 a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps any unexpected failure inside a codec
-as `CodecFaultException`. `CreateDefault()` holds fifteen codecs, in this order: PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM,
-QOI, DDS, AVIF, HEIC and TIFF (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
+as `CodecFaultException`. `CreateDefault()` holds sixteen codecs, in this order: PNG, BMP, GIF, JPEG, JPEG XL, WebP, ICO, CUR, TGA, PNM,
+QOI, DDS, AVIF, HEIC, TIFF and JPEG 2000 (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
 Codecs of equal priority resolve in the order they were added, so a host codec for a built-in format (a host WebP
 codec, say) is added above `CodecPriority.Default`, or the built-in codec keeps the format.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
@@ -1026,6 +1026,66 @@ using PixelBuffer lastPage = sink.TakeBuffer();
 using var output = new MemoryStream();
 var deflate = new TiffEncoderOptions { Compression = TiffCompression.Zip };
 registry.Encode("tiff", [new EncodeFrame(lastPage)], output, deflate);
+```
+
+## JPEG 2000
+
+`Jpeg2000Codec` (in the default registry) decodes and encodes JPEG 2000 Part 1, as a JP2 file or a bare codestream, and
+decodes high throughput JPEG 2000 (HTJ2K, Part 15). It is a port of OpenJPEG 2.5.4: its samples equal OpenJPEG's on the
+conformance corpora (`conformance/jpeg2000`, and the ITU-T T.803 codestreams of `conformance/jpeg2000-t803` in the
+nightly corpus), and with the same parameters its codestreams are `opj_compress`'s byte for byte
+(`conformance/jpeg2000-encode`). Where OpenJPEG departs from the standard, the codec follows the standard.
+
+- **Pixels:** samples of 1 to 8 bits arrive as 8-bit formats and of 9 to 31 bits as 16-bit ones, scaled to the full
+  range. A picture is gray, RGB, CMYK or CIELab. Gray and RGB have straight or premultiplied alpha as the file says; that
+  of a CMYK or Lab picture is dropped. YCbCr becomes RGB, a palette is applied, coarser components are repeated.
+  A Lab picture is `new PixelFormat(ColorModel.Lab, SampleType.UInt16)`, in the encoding `ColorTransform` reads, and is
+  offered to an `IFormatChoosingSink` as `Rgb16` and `Rgb8` in sRGB too, which `DecodeToBuffer`, the previews and the
+  engine take.
+  Colours come from the JP2 boxes; in a bare codestream one or two components are gray, three RGB, or YCbCr when the
+  second is coarser than the first. A profile is reported and not applied.
+- **Sizes:** `DecodeRequest.TargetSize` gives the smallest of the halved pictures the file stores that still reaches the
+  size, and leaves the finer resolutions undecoded. A `Region` decodes only the tiles and code-blocks it needs.
+- **Damage:** a cut or damaged file gives what could be decoded, with a warning: `jpeg2000.truncated` (the file ends
+  before its last packet), `jpeg2000.damaged` (a part contradicts itself and is left out), `jpeg2000.precision-reduced`
+  (a code-block has more bit-planes than the 30 a decoder takes) or `jpeg2000.profile-ignored` (the ICC profile does not
+  describe the picture's colours). Samples nothing is known of are zero. A file whose main header or JP2 structure
+  cannot be read, or without one tile-part, is refused with `MalformedFileException`.
+- **Refused** with `UnsupportedFormatException`: the transforms of Part 2, pictures that mix both kinds of code-block,
+  samples of more than 31 bits, YCbCr components of unequal depth or of more than 16 bits, and the other kinds of file of
+  the family (Motion JPEG 2000, JPM, a JPX without a plain picture).
+- **Metadata:** ICC, EXIF and XMP of a JP2 file, the latter two in the `uuid` boxes other software writes; the orientation
+  comes from EXIF. A bare codestream has none.
+- **Encoding:** one frame of `Gray8`, `Gray16`, `GrayAlpha8`, `GrayAlpha16`, `Rgb8`, `Rgb16`, `Rgba8`, `Rgba16`, `Bgra8`
+  or `Bgra16`. `Jpeg2000EncoderOptions` writes a lossless JP2 of one tile by default; `CompressionRatios` or
+  `PeakSignalToNoise` give one lossy quality layer each, and `Container`, `TileSize`, `Levels`, `Progression` and
+  `Reversible` the rest. A ratio is the picture's: the profile, EXIF and XMP are written on top of it. HTJ2K is not written. A JP2 carries ICC, EXIF, XMP and the orientation, IPTC is left out; a
+  profile that does not describe the frame's colours is refused, and a bare codestream refuses alpha, metadata and an
+  orientation rather than lose them (`ArgumentException`). A JP2 is held in memory until it is complete, because its box states
+  its length first; a bare codestream is written tile by tile.
+- **Untrusted input:** the size, the tiles, the metadata, the boxes and everything a decode holds are checked against
+  `DecodeLimits` before they allocate. Beyond those, a file is refused with `ImageLimitExceededException` when all its
+  tiles, components and resolutions together pass a sixteenth of `MaxPixels` (at least 65,536), or its components
+  together 32 times `MaxPixels` samples. A file within all of them can still be slow: one of some 50 KB takes about
+  14 seconds under `DecodeLimits.Default`, and `MaxPixels` scales that. Give an untrusted decode a cancellation token with
+  a deadline.
+- **Memory:** an untiled picture holds each component whole as 32-bit samples, a tiled one a row of tiles; a serving
+  host sees that in the decoder's share of its budget.
+- **Cancellation:** the token is checked per marker, tile, code-block and 256 packets, and within the wavelet and the
+  bands of rows.
+- **Serving:** alpha is flattened over `ServeOutput.Background` when the output's options ask for a bare codestream, and a
+  `Profile` or `Metadata` there is refused before the source is read.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using var output = new MemoryStream();
+var tenToOne = new Jpeg2000EncoderOptions { CompressionRatios = [40, 10] };
+registry.Encode("jpeg2000", [new EncodeFrame(picture)], output, tenToOne);
+
+using IByteSource source = ByteSource.FromMemory(output.ToArray());
+using var sink = new BufferSink();
+registry.Decode(source, new DecodeRequest { TargetSize = new SizeI(100, 75) }, sink);
+using PixelBuffer thumbnail = sink.TakeBuffer();
 ```
 
 ## Performance floor

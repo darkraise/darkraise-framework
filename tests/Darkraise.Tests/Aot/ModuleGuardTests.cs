@@ -125,6 +125,7 @@ public sealed class ModuleGuardTests
             "Darkraise.Imaging.Codecs.Heic.HeicCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Ico.CurCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Ico.IcoCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Jpeg2000.Jpeg2000Codec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.JpegXl.JpegXlCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Pnm.PnmCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Qoi.QoiCodec: no codec check lists this codec",

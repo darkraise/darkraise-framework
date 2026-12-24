@@ -47,13 +47,24 @@ public sealed record Jpeg2000EncoderOptions : EncoderOptions
     /// values of at least 1, at most 100 of them. 1, in the last place only, stores the picture exactly. Empty, with
     /// <see cref="PeakSignalToNoise"/> empty too, writes one lossless layer.
     /// </summary>
+    /// <remarks>
+    /// A ratio is the picture's: the ICC profile, EXIF and XMP of a JP2 file come on top of it. As in OpenJPEG, its bytes
+    /// count the file's other headers but not the 14 bytes that begin each tile nor the 2 that end the file, and the
+    /// coarsest layer of a tile gets at least 30 bytes, whatever the headers took. So a file can be larger by the 14 and the
+    /// 2, and a small picture, or one of many small tiles, can pass its ratio by far more.
+    /// </remarks>
     public IReadOnlyList<double> CompressionRatios { get; init; } = [];
 
     /// <summary>
-    /// The peak signal-to-noise ratio in decibels each quality layer reaches, from the coarsest layer to the finest:
+    /// The peak signal-to-noise ratio in decibels each quality layer aims at, from the coarsest layer to the finest:
     /// strictly increasing values over 0, at most 100 of them. Used instead of <see cref="CompressionRatios"/>, never
     /// with them.
     /// </summary>
+    /// <remarks>
+    /// The encoder estimates the error of what it leaves out, and not that of rounding the decoded samples: an 8-bit
+    /// picture comes back at some 50 to 55 decibels at most, however many are asked. Set <see cref="Reversible"/> to come
+    /// closer, or leave both lists empty for an exact picture.
+    /// </remarks>
     public IReadOnlyList<double> PeakSignalToNoise { get; init; } = [];
 
     /// <summary>
@@ -62,7 +73,11 @@ public sealed record Jpeg2000EncoderOptions : EncoderOptions
     /// </summary>
     public bool Reversible { get; init; }
 
-    /// <summary>The tile side in pixels, at least 64, or 0 for one tile; 0 by default.</summary>
+    /// <summary>
+    /// The tile side in pixels, at least 64, or 0 for one tile; 0 by default. A picture of more than 536,870,897 pixels,
+    /// which does not fit one tile, is then stored in tiles of 4,096. A side that cuts the picture into more than 65,535
+    /// tiles is refused.
+    /// </summary>
     public int TileSize { get; init; }
 
     /// <summary>

@@ -22,6 +22,7 @@ internal static class ServingDecoderTable
         ["avif"] = new(0, 0, 1),
         ["heic"] = new(0, 5, 1),
         ["tiff"] = new(53_248, 381, 1),
+        ["jpeg2000"] = new(307_200, 36, 1),
     };
 
     // A codec nobody measured, such as a host's, gets the row-wise maximum: a guess the README states.

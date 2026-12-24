@@ -113,6 +113,7 @@ internal sealed class CodestreamCoding(int componentCount)
             MultiComponentTransform = defaults.MultiComponentTransform,
             StartMarkers = defaults.StartMarkers,
             EndMarkers = defaults.EndMarkers,
+            // A tile's progression changes replace the main header's (T.800 A.6.6); OpenJPEG appends them.
             Changes = _changes ?? main?._changes ?? [],
             Components = components,
         };
