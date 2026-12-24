@@ -94,6 +94,23 @@ public sealed class ImagePreviewProviderTests : IDisposable
         Assert.Equal<byte>([0, 0, 255, 255, 0, 128, 0, 128], preview.GetRow(0, 0)[..8].ToArray());
     }
 
+    // JPEG 2000 previews through its codec: a lossless JP2 file's straight alpha arrives premultiplied.
+    [Fact]
+    public void CreatePreview_Jpeg2000_KeepsEveryPixel_Premultiplied()
+    {
+        AssetEntry entry = _folder.WriteImage(
+            "a.jp2",
+            "jpeg2000",
+            2,
+            1,
+            (x, _) => x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)128)
+        );
+
+        using PixelBuffer preview = _provider.CreatePreview(entry, 64);
+
+        Assert.Equal<byte>([0, 0, 255, 255, 0, 128, 0, 128], preview.GetRow(0, 0)[..8].ToArray());
+    }
+
     // A CIELab TIFF reaches the preview through the sRGB the codec offers beside Lab: white, black, and the gray of L* 50.2.
     [Fact]
     public void CreatePreview_LabTiff_IsConvertedToSRgb()
@@ -118,6 +135,21 @@ public sealed class ImagePreviewProviderTests : IDisposable
 
         Assert.Equal((3, 1), (preview.Width, preview.Height));
         Assert.Equal<byte>([gray, gray, gray, 255], preview.GetRow(0, 0)[..4].ToArray());
+    }
+
+    // The same three colours in a JP2 file, whose CIELab stores b* 0 as 96: an sRGB file with its colour space renamed.
+    [Fact]
+    public void CreatePreview_LabJpeg2000_IsConvertedToSRgb()
+    {
+        AssetEntry entry = _folder.WriteImage("lab.jp2", "jpeg2000", 3, 1, (x, _) => ((byte)(x * 128 - x / 2), 128, 96, 255));
+        byte[] file = File.ReadAllBytes(entry.Path);
+        file[file.AsSpan().IndexOf("colr"u8) + 10] = 14;
+        File.WriteAllBytes(entry.Path, file);
+
+        using PixelBuffer preview = _provider.CreatePreview(entry, 64);
+
+        Assert.Equal((3, 1), (preview.Width, preview.Height));
+        Assert.Equal<byte>([0, 0, 0, 255, 119, 119, 119, 255, 255, 255, 255, 255], preview.GetRow(0, 0)[..12].ToArray());
     }
 
     [Theory]

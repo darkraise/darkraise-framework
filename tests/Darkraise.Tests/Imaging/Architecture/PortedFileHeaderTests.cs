@@ -53,6 +53,7 @@ public sealed class PortedFileHeaderTests
     private const string Libjxl = "https://github.com/libjxl/libjxl/blob/v0.11.2/lib/jxl/";
 
     private const string Libtiff = "https://download.osgeo.org/libtiff/tiff-4.7.1.tar.gz";
+    private const string OpenJpeg = "https://github.com/uclouvain/openjpeg/blob/v2.5.4/src/lib/openjp2/";
 
     private const string PdfiumCommit = "5f9b5daac01fad24c0d6604d120922ce10a7b910";
 
@@ -78,6 +79,40 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/Jbig2/Jbig2SymbolDecoder.cs", Pdfium + "jbig2_sdd_proc.cpp", PdfiumCommit),
         ("Imaging/Codecs/Jbig2/Jbig2TextDecoder.cs", Pdfium + "jbig2_trd_proc.cpp", PdfiumCommit),
         ("Imaging/Codecs/Jbig2/Jbig2HalftoneDecoder.cs", Pdfium + "jbig2_pdd_proc.cpp", PdfiumCommit),
+        ("Imaging/Codecs/Jpeg2000/BlockDecoder.cs", OpenJpeg + "t1.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/BlockEncoder.cs", OpenJpeg + "t1.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/BlockTables.cs", OpenJpeg + "t1_luts.h", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/CodestreamCoding.cs", OpenJpeg + "j2k.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/CodestreamMarkers.cs", OpenJpeg + "j2k.h", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/CodestreamPackedHeaders.cs", OpenJpeg + "j2k.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/CodestreamReader.cs", OpenJpeg + "j2k.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/CodestreamSegments.cs", OpenJpeg + "j2k.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/CodestreamWriter.cs", OpenJpeg + "j2k.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/ComponentTransform.cs", OpenJpeg + "mct.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/HighThroughputBits.cs", OpenJpeg + "ht_dec.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/HighThroughputBlockDecoder.cs", OpenJpeg + "ht_dec.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/HighThroughputEventDecoder.cs", OpenJpeg + "ht_dec.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/HighThroughputRefinement.cs", OpenJpeg + "ht_dec.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/HighThroughputTables.cs", OpenJpeg + "t1_ht_luts.h", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/Jp2Boxes.cs", OpenJpeg + "jp2.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/Jpeg2000Decoder.cs", OpenJpeg + "j2k.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/Jpeg2000Encoder.cs", OpenJpeg + "j2k.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/MqDecoder.cs", OpenJpeg + "mqc_inl.h", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/MqEncoder.cs", OpenJpeg + "mqc.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/PacketReader.cs", OpenJpeg + "t2.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/PacketSequence.cs", OpenJpeg + "pi.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/PacketWriter.cs", OpenJpeg + "t2.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/PrecinctTrees.cs", OpenJpeg + "tgt.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/RateAllocator.cs", OpenJpeg + "tcd.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/SampleChannels.cs", OpenJpeg + "jp2.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/SampleMapping.cs", OpenJpeg + "jp2.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/TagTree.cs", OpenJpeg + "tgt.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/TileDecoder.cs", OpenJpeg + "tcd.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/TileEncoder.cs", OpenJpeg + "tcd.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/TileLayout.cs", OpenJpeg + "tcd.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/Wavelet.cs", OpenJpeg + "dwt.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/WaveletFilters.cs", OpenJpeg + "dwt.c", "OpenJPEG 2.5.4"),
+        ("Imaging/Codecs/Jpeg2000/WaveletKernels.cs", OpenJpeg + "dwt.c", "OpenJPEG 2.5.4"),
         ("Imaging/Codecs/Dct/JpegIdct.cs", LibjpegTurbo + "jidctint.c", LibjpegTurboTag),
         ("Imaging/Codecs/Dct/JpegIdct.Reduced.cs", LibjpegTurbo + "jidctred.c", LibjpegTurboTag),
         ("Imaging/Codecs/Dct/JpegIdct.Vector.cs", LibjpegTurbo + "jidctint.c", LibjpegTurboTag),

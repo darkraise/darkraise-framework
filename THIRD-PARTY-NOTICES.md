@@ -1216,6 +1216,94 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+## OpenJPEG
+
+The JPEG 2000 codec in `Darkraise` is a C# port of [OpenJPEG](https://github.com/uclouvain/openjpeg) 2.5.4, taken from
+the archive of its `v2.5.4` tag (commit `6c4a29b00211eb0430fa0e5e890f1ce5c80f409f`, SHA-256
+`a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a`): its `src/bin/common/color.c`,
+`src/lib/openjp2/bio.c`, `src/lib/openjp2/dwt.c`, `src/lib/openjp2/ht_dec.c`, `src/lib/openjp2/j2k.c`,
+`src/lib/openjp2/j2k.h`, `src/lib/openjp2/jp2.c`, `src/lib/openjp2/mct.c`, `src/lib/openjp2/mqc.c`,
+`src/lib/openjp2/mqc_inl.h`, `src/lib/openjp2/pi.c`, `src/lib/openjp2/t1.c`, `src/lib/openjp2/t1.h`,
+`src/lib/openjp2/t1_ht_luts.h`, `src/lib/openjp2/t1_luts.h`, `src/lib/openjp2/t2.c`, `src/lib/openjp2/tcd.c` and
+`src/lib/openjp2/tgt.c`. The ported files are `Imaging/Codecs/Jpeg2000/BlockDecoder.cs`,
+`Imaging/Codecs/Jpeg2000/BlockEncoder.cs`, `Imaging/Codecs/Jpeg2000/BlockTables.cs`,
+`Imaging/Codecs/Jpeg2000/CodestreamCoding.cs`, `Imaging/Codecs/Jpeg2000/CodestreamMarkers.cs`,
+`Imaging/Codecs/Jpeg2000/CodestreamPackedHeaders.cs`, `Imaging/Codecs/Jpeg2000/CodestreamReader.cs`,
+`Imaging/Codecs/Jpeg2000/CodestreamSegments.cs`, `Imaging/Codecs/Jpeg2000/CodestreamWriter.cs`,
+`Imaging/Codecs/Jpeg2000/ComponentTransform.cs`, `Imaging/Codecs/Jpeg2000/HighThroughputBits.cs`,
+`Imaging/Codecs/Jpeg2000/HighThroughputBlockDecoder.cs`, `Imaging/Codecs/Jpeg2000/HighThroughputEventDecoder.cs`,
+`Imaging/Codecs/Jpeg2000/HighThroughputRefinement.cs`, `Imaging/Codecs/Jpeg2000/HighThroughputTables.cs`,
+`Imaging/Codecs/Jpeg2000/Jp2Boxes.cs`, `Imaging/Codecs/Jpeg2000/Jpeg2000Decoder.cs`,
+`Imaging/Codecs/Jpeg2000/Jpeg2000Encoder.cs`, `Imaging/Codecs/Jpeg2000/MqDecoder.cs`,
+`Imaging/Codecs/Jpeg2000/MqEncoder.cs`, `Imaging/Codecs/Jpeg2000/PacketReader.cs`,
+`Imaging/Codecs/Jpeg2000/PacketSequence.cs`, `Imaging/Codecs/Jpeg2000/PacketWriter.cs`,
+`Imaging/Codecs/Jpeg2000/PrecinctTrees.cs`, `Imaging/Codecs/Jpeg2000/RateAllocator.cs`,
+`Imaging/Codecs/Jpeg2000/SampleChannels.cs`, `Imaging/Codecs/Jpeg2000/SampleMapping.cs`,
+`Imaging/Codecs/Jpeg2000/TagTree.cs`, `Imaging/Codecs/Jpeg2000/TileDecoder.cs`,
+`Imaging/Codecs/Jpeg2000/TileEncoder.cs`, `Imaging/Codecs/Jpeg2000/TileLayout.cs`,
+`Imaging/Codecs/Jpeg2000/Wavelet.cs`, `Imaging/Codecs/Jpeg2000/WaveletFilters.cs` and
+`Imaging/Codecs/Jpeg2000/WaveletKernels.cs`; the header of each names the sources it comes from.
+
+The conformance corpora `jpeg2000` and `jpeg2000-encode` in `tests/assets/verification/conformance` hold pictures the
+repository's own generator makes from seeds, as OpenJPEG's `opj_compress` and, for HTJ2K,
+[OpenJPH](https://github.com/aous72/OpenJPH) 0.33.0's `ojph_compress` write them, and what OpenJPEG decodes them to;
+OpenJPH is used only as a tool, under its BSD 2-Clause licence. The ITU-T T.803 codestreams of the nightly run may be
+used for conformance testing of JPEG 2000 implementations only: they are fetched when the tests run and are neither
+part of this repository nor of anything built from it.
+
+The copyright in this software is being made available under the 2-clauses
+BSD License, included below. This software may be subject to other third
+party and contributor rights, including patent rights, and no such rights
+are granted under this license.
+
+Copyright (c) 2002-2014, Universite catholique de Louvain (UCL), Belgium
+Copyright (c) 2002-2014, Professor Benoit Macq
+Copyright (c) 2003-2014, Antonin Descampe
+Copyright (c) 2003-2009, Francois-Olivier Devaux
+Copyright (c) 2005, Herve Drolon, FreeImage Team
+Copyright (c) 2002-2003, Yannick Verschueren
+Copyright (c) 2001-2003, David Janssens
+Copyright (c) 2011-2012, Centre National d'Etudes Spatiales (CNES), France
+Copyright (c) 2012, CS Systemes d'Information, France
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS `AS IS'
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+The ported files name these authors besides:
+
+- Copyright (c) 2003-2007, Francois-Olivier Devaux
+- Copyright (c) 2006-2007, Parvatha Elangovan
+- Copyright (c) 2007, Callum Lerwick <seg@haxxed.com>
+- Copyright (c) 2007, Jonathan Ballard <dzonatas@dzonux.net>
+- Copyright (c) 2008, 2011-2012, Centre National d'Etudes Spatiales (CNES), FR
+- Copyright (c) 2008, Jerome Fimes, Communications & Systemes <jerome.fimes@c-s.fr>
+- Copyright (c) 2010-2011, Kaori Hagihara
+- Copyright (c) 2012, Carl Hetherington
+- Copyright (c) 2017, IntoPIX SA <support@intopix.com>
+- Copyright (c) 2021, Aous Naman
+- Copyright (c) 2021, Kakadu Software Pty Ltd, Australia
+- Copyright (c) 2021, The University of New South Wales, Australia
+
 ## Unicode and shaping conformance corpora
 
 The corpora `tests/assets/verification/conformance/unicode`, `shaping` and `shaping-nightly` (written by

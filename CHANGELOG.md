@@ -13,6 +13,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ICC, EXIF, XMP and the orientation; a picture no HEVC level holds becomes a grid of tiles and an odd side is cut by a
   clean aperture. `HeicCodec.Capabilities` now holds `Encode`, so the default registry encodes `heic`, and `heic` is a
   serving output. Fuzz target `heic-encode`.
+- `Jpeg2000Codec` (`Darkraise.Imaging.Codecs.Jpeg2000`, in the default registry): a portable JPEG 2000 codec, a port of
+  OpenJPEG 2.5.4. It decodes JP2 files and bare codestreams, HTJ2K included, with OpenJPEG's samples on
+  `conformance/jpeg2000`; `TargetSize` decodes a stored smaller resolution and `Region` only the tiles and code-blocks
+  it needs. It encodes 8- and 16-bit gray and RGB, with or without alpha, losslessly or to compression ratios or
+  decibels per quality layer (`Jpeg2000EncoderOptions`), and carries ICC, EXIF and XMP in a JP2 file. Fuzz target
+  `jpeg2000-decode`.
 - `TiffCodec` (`Darkraise.Imaging.Codecs.Tiff`, in the default registry): a portable TIFF and BigTIFF codec. It decodes
   strips and tiles, chunky and planar pages and every page of the main chain (`DecodeFrames`); the compressions None,
   PackBits, LZW, Deflate, CCITT Modified Huffman, Group 3 and Group 4 (ported from libtiff 4.7.1) and JPEG; predictors

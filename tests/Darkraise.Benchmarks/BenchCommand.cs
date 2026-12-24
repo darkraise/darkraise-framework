@@ -94,6 +94,14 @@ internal static class BenchCommand
         new(RawDecodeRow.Id, (inputs, _, warmup, passes) => RawDecodeRow.Run(inputs, warmup, passes), TakesOptions: false),
         Heic(HeicRows.SlowId, fast: false),
         Heic(HeicRows.FastId, fast: true),
+        Jpeg2000Decode(Jpeg2000Rows.DecodeLosslessId, lossy: false),
+        Jpeg2000Decode(Jpeg2000Rows.DecodeLossyId, lossy: true),
+        new(
+            Jpeg2000Rows.EncodeLosslessId,
+            (inputs, options, warmup, passes) =>
+                Jpeg2000Rows.Encode(CodecRegistry.CreateDefault(), inputs, options, warmup, passes),
+            TakesOptions: true
+        ),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
@@ -161,6 +169,14 @@ internal static class BenchCommand
             id,
             (inputs, options, warmup, passes) =>
                 HeicRows.Run(CodecRegistry.CreateDefault(), inputs, options, fast, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow Jpeg2000Decode(string id, bool lossy) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                Jpeg2000Rows.Decode(CodecRegistry.CreateDefault(), inputs, options, lossy, warmup, passes),
             TakesOptions: true
         );
 

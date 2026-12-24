@@ -226,6 +226,12 @@ FORMATS = {
     # source.json and cases.json: --materialize fetches the files by their pins.
     "raw-dng": {"kind": "values", "generator": "raw_generate.py", "timeout": 3600},
     "raw-dng-full": {"kind": "values", "generator": "raw_full.py", "timeout": 3600, "materialize": ["--materialize"]},
+    # The JPEG 2000 corpora: jpeg2000_generate.py builds OpenJPEG and OpenJPH (jpeg2000_build.py) and writes the commit
+    # matrix, or decodes the T.803 codestreams, which source.json pins file by file and nobody may redistribute.
+    # jpeg2000-encode holds the hashes of what opj_compress writes, which the managed encoder has to give.
+    "jpeg2000": {"build": "openjpeg", "tolerance": "conformance/jpeg2000", "kind": "decode"},
+    "jpeg2000-t803": {"build": "openjpeg", "tolerance": "conformance/jpeg2000", "kind": "decode"},
+    "jpeg2000-encode": {"kind": "values", "generator": "jpeg2000_generate.py", "arguments": ["--encode"]},
 }
 AVIF_BUILD_FORMATS = ("avif-encode", "avif-decode", "av1-streams", "avif-decode-full", "av1-streams-full")
 VALUES_TIMEOUT_SECONDS = 1800
@@ -472,7 +478,9 @@ def main(argv):
             jbig2 = " c++ make pdfimages=poppler-utils" if args.format.startswith("jbig2") else ""
             # raw_build.py builds LibRaw and Adobe's DNG SDK (C++, the pinned cmake and make).
             raw = " c++ make" if args.format.startswith("raw-dng") else ""
-            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts + hevc + jbig2 + raw)
+            # jpeg2000_build.py compiles OpenJPH, which is C++.
+            jpeg2000 = " c++" if args.format == "jpeg2000-encode" else ""
+            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts + hevc + jbig2 + raw + jpeg2000)
         elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
         elif "pkg_config" not in spec and spec.get("build") in (
@@ -482,6 +490,8 @@ def main(argv):
             print("cc=gcc cmake python3 curl git-lfs")
         elif spec.get("build") == "libtiff":
             print("cc=gcc cmake make python3 curl git-lfs")
+        elif spec.get("build") == "openjpeg":
+            print("cc=gcc c++ python3 curl git-lfs")
         else:
             print(f"cc=gcc pkg-config=pkg-config pkg:{spec['pkg_config']}={spec['apt']} python3 curl git-lfs")
         return 0
@@ -511,6 +521,9 @@ def main(argv):
                 paths = []
             # Its pages come from the pinned archives.
             if args.format == "jbig2-full":
+                paths = []
+            # Its sources are made from seeds.
+            if args.format == "jpeg2000-encode":
                 paths = []
             # The suite's files are fetched by their pins; the commit set recompresses conformance/jpeg's JPEGs.
             if args.format == "jpeg-xl-full":
@@ -704,6 +717,10 @@ def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_to
             return
         if spec.get("build") == "libtiff":
             generate_tiff(name, spec, source, tree, work, root, reference_tool, carried)
+            os.replace(tree, out_dir)
+            return
+        if spec.get("build") == "openjpeg":
+            generate_jpeg2000(name, spec, source, tree, work, root, carried)
             os.replace(tree, out_dir)
             return
         if spec.get("suite") == "libwebp-test-data":
@@ -1170,6 +1187,48 @@ def generate_tiff(name, spec, source, tree, work, root, reference_tool, carried)
             "library": "libtiff",
             "version": run([tool, "--version"]).stdout.strip(),
             "compiler": "n/a" if reference_tool else run(["cc", "--version"]).stdout.splitlines()[0].strip(),
+            "os": os_name(),
+            "canonical": "rgba16",
+        },
+        "cases": cases,
+    }
+    with open(os.path.join(tree, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(manifest, indent=2) + "\n")
+
+
+def generate_jpeg2000(name, spec, source, tree, work, root, carried):
+    """Writes a JPEG 2000 corpus into tree through jpeg2000_generate.py, keeping the pending marks of a carried
+    manifest. The T.803 set's files are fetched one by one, each by its own pin, and OpenJPEG's decodes of them checked
+    against the standard's class 1 references first."""
+    rows_path, marks_path = os.path.join(work, "rows.json"), os.path.join(work, "marks.json")
+    with open(marks_path, "w", encoding="utf-8") as f:
+        json.dump({case["id"]: case["pending"] for case in (carried or {}).get("cases", []) if case.get("pending")}, f)
+    command = [sys.executable, os.path.join(HERE, "jpeg2000_generate.py"), "--out", tree, "--rows", rows_path,
+               "--marks", marks_path]
+    if source["set"] == "t803":
+        folders = {folder: os.path.join(work, folder) for folder in ("t803", "baseline", "htj2k")}
+        for folder in folders.values():
+            os.makedirs(folder)
+        for entry in source["sources"]:
+            if entry["kind"] == "library":
+                continue
+            folder = "baseline" if entry["kind"] == "baseline" else "htj2k" if "/htj2k/" in entry["path"] else "t803"
+            shutil.copyfile(fetch(entry), os.path.join(folders[folder], entry["name"]))
+        for option, folder in folders.items():
+            command += [f"--{option}", folder]
+    print(run(command, timeout=GENERATOR_TIMEOUT_SECONDS).stdout, end="")
+    with open(rows_path, encoding="utf-8") as f:
+        cases = json.load(f)
+    if source.get("byteCap"):
+        check_caps(name, source, tree, len(cases), root)
+    manifest = {
+        "schemaVersion": 1,
+        "format": name,
+        "toleranceId": spec["tolerance"],
+        "reference": {
+            "library": "openjpeg",
+            "version": next(entry["version"] for entry in source["sources"] if entry["name"] == "openjpeg"),
+            "compiler": run(["cc", "--version"]).stdout.splitlines()[0].strip(),
             "os": os_name(),
             "canonical": "rgba16",
         },
@@ -4526,8 +4585,9 @@ def verify(generated, committed):
                 strict.append(f"differs: {rel}")
 
     # An encode corpus's maths.log (every maths call the reference made) and its SIMD-on record are part of what it
-    # proves: the benchmark labels its rows exact from the committed simdOnMatches.
-    for name in ("maths.log",):
+    # proves: the benchmark labels its rows exact from the committed simdOnMatches. The JPEG 2000 corpora hold the
+    # reference's samples and single steps beside the manifest.
+    for name in ("maths.log", "components.json", "vectors.json"):
         a, b = (os.path.join(root, name) for root in (generated, committed))
         if (os.path.isfile(a) or os.path.isfile(b)) and (
                 not os.path.isfile(a) or not os.path.isfile(b) or file_sha256(a) != file_sha256(b)):

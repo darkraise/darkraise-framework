@@ -151,6 +151,31 @@ message (no `diag` line) and give the managed decoder's pixels, and every case i
 `inflated`: its hash is the SHA-256 of its strips inflated, in order, because zlib's output depends on the runtime; every
 other case hashes the file. `generate.py tiff-encode` writes the directory in place, through `simple-encode-host`.
 
+**JPEG 2000.** JPEG 2000 has three directories: `jpeg2000` and `jpeg2000-encode` (gate `commit`, in LFS) and
+`jpeg2000-t803` (gate `nightly`, storage `generated`). `tools/conformance/jpeg2000_build.py` builds the references at the
+pins of `jpeg2000/source.json`: OpenJPEG 2.5.4 as `opj_compress`, `opj_decompress` and `jpeg2000_reference` (from
+`jpeg2000_reference.c`), and OpenJPH 0.33.0 as `ojph_compress`, which writes the high throughput cases. It compiles
+OpenJPEG without the `-ffast-math` its own CMake sets, so its lossy samples and files do not depend on the compiler or
+the instruction set, and the codec is held to them exactly (tolerance 0). `tools/conformance/jpeg2000_generate.py`
+writes all three; `generate.py jpeg2000`, `jpeg2000-encode` and `jpeg2000-t803` call it.
+
+`jpeg2000` holds 193 rows made from seeded pictures, 181 that decode and 12 that are refused, with two files beside the
+manifest: `components.json` (265 decodes to integer planes: whole, reduced, windowed and with the palette unapplied, a
+SHA-256 per component, and 66 reduced decodes as pixels) and `vectors.json` (313 single code-blocks and wavelet planes,
+recorded from OpenJPEG's own calls). A file is damaged, refused or given an unusual marker by editing the encoder's
+output. Two kinds of case are not what one tool wrote or read alone: no free encoder writes high throughput refinement
+passes, so the generator adds seeded ones to OpenJPH's streams (`refined`), and OpenJPEG leaves high throughput blocks
+out of a windowed decode, so the expected window is cut from its whole decode, which the other cases' windows must equal.
+
+`jpeg2000-encode` has no output stored: `encode.json` gives 88 sets of `opj_compress` arguments over the eight pictures of
+`sources/` and the SHA-256 of the file each must give.
+
+`jpeg2000-t803` is the 57 codestreams of ITU-T T.803 in OpenJPEG's test data and 4 high throughput ones, pinned file by
+file in its `source.json`. Their notice allows conformance testing and nothing else, so no file of it, and no picture
+decoded from one, is committed or uploaded: `.gitignore` leaves `cases/` and `references/` out, and the manifest holds
+hashes. Given the standard's own reference pictures (`--t803 <cases> --baseline <references>`) the generator also checks
+OpenJPEG against the class 1 limits of T.803.
+
 **glTF.** `gltf` is the model reader's set, not an image corpus: it has no `manifest.json`, so no image tool or gate 3
 reads it, and it is in plain git (gate `commit`, under `models/`, which `.gitattributes` keeps byte for byte). It holds
 23 cases from Khronos glTF-Sample-Assets at a pinned commit, copied unchanged with each model's `LICENSE.md`:

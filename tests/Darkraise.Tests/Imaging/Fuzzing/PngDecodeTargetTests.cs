@@ -87,6 +87,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "jbig2-decode",
         "raw-dng",
         "raw-lossless-jpeg",
+        "jpeg2000-decode",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",

@@ -366,6 +366,11 @@ class WorkflowTests(unittest.TestCase):
              "- if: steps.value.outputs.format == 'metadata-rewrite' || steps.value.outputs.format == 'metadata-raw'"],
         )
 
+    def test_references_never_uploads_the_t803_codestreams(self):
+        texts = ["\n".join(step) for step in steps(jobs(read("ci.yml"))["references"])]
+        validate = next(text for text in texts if "name: Validate the references value" in text)
+        self.assertRegex(validate, r'\[ "\$format" != jpeg2000-t803 \] \|\| \{ [^}]*exit 1; \}')
+
     def test_references_uploads_before_it_verifies(self):
         job_steps = steps(jobs(read("ci.yml"))["references"])
         texts = ["\n".join(step) for step in job_steps]
@@ -990,6 +995,10 @@ class FuzzJobTests(unittest.TestCase):
             fetch,
         )
         self.assertIn(
+            'if [ "$FUZZ" = jpeg2000-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg2000)"; fi',
+            fetch,
+        )
+        self.assertIn(
             'if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi', fetch
         )
         self.assertIn(
@@ -1024,6 +1033,7 @@ class FuzzJobTests(unittest.TestCase):
             'if [ "$FUZZ" = hevc-stream ]; then seeds=(--seeds tests/assets/verification/fuzz/hevc-stream/seeds); fi',
             'if [ "$FUZZ" = tiff-decode ]; then seeds=(--seeds tests/assets/verification/conformance/tiff/cases --seeds tests/assets/verification/fuzz/tiff-decode/seeds); fi',
             'if [ "$FUZZ" = jbig2-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jbig2/cases --seeds tests/assets/verification/fuzz/jbig2-decode/seeds); fi',
+            'if [ "$FUZZ" = jpeg2000-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg2000/cases); fi',
             'if [ "$FUZZ" = ccitt-fax ]; then seeds=(--seeds tests/assets/verification/fuzz/ccitt-fax/seeds); fi',
             'if [ "$FUZZ" = raw-dng ]; then seeds=(--seeds tests/assets/verification/conformance/raw-dng/cases --seeds tests/assets/verification/fuzz/raw-dng/seeds); fi',
             'if [ "$FUZZ" = raw-lossless-jpeg ]; then seeds=(--seeds tests/assets/verification/fuzz/raw-lossless-jpeg/seeds); fi',

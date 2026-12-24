@@ -199,7 +199,7 @@ internal static partial class HevcEncoderSimd
         );
 
         ref int rows = ref MemoryMarshal.GetArrayDataReference(s_rowPairs[matrix]);
-        ref short target = ref Block<short>(coefficients, 4, 4);
+        ref short target = ref Block(coefficients, 4, 4);
         Vector128.Narrow(Column(ref rows, 0), Column(ref rows, 2)).StoreUnsafe(ref target);
         Vector128.Narrow(Column(ref rows, 4), Column(ref rows, 6)).StoreUnsafe(ref target, 8);
 
@@ -238,7 +238,7 @@ internal static partial class HevcEncoderSimd
     {
         ref int pairs = ref MemoryMarshal.GetArrayDataReference(s_frequencyPairs[int.Log2(size) - 2]);
         ref short sourceStart = ref Block(source, size, size);
-        ref short targetStart = ref Block<short>(target, size, size);
+        ref short targetStart = ref Block(target, size, size);
         int half = size >> 1;
         Span<short> sums = stackalloc short[16];
         Span<short> differences = stackalloc short[16];
@@ -279,7 +279,7 @@ internal static partial class HevcEncoderSimd
     {
         ref int pairs = ref MemoryMarshal.GetArrayDataReference(s_frequencyPairs[int.Log2(size) - 2]);
         ref short sourceStart = ref Block(source, size, size);
-        ref short targetStart = ref Block<short>(target, size, size);
+        ref short targetStart = ref Block(target, size, size);
         int half = size >> 1;
         Span<short> sums = stackalloc short[16];
         Span<short> differences = stackalloc short[16];
@@ -335,7 +335,7 @@ internal static partial class HevcEncoderSimd
     {
         ref int matrix = ref MemoryMarshal.GetArrayDataReference(s_rowPairs[int.Log2(size) - 2]);
         ref short sourceStart = ref Block(source, size, size);
-        ref short targetStart = ref Block<short>(target, size, size);
+        ref short targetStart = ref Block(target, size, size);
         int count = isSmall ? size >> 2 : size >> 1;
         int oddRows = isSmall ? size >> 1 : 0;
         Span<Vector128<short>> pairs = stackalloc Vector128<short>[32];
@@ -380,7 +380,7 @@ internal static partial class HevcEncoderSimd
     {
         ref int matrix = ref MemoryMarshal.GetArrayDataReference(s_rowPairs[int.Log2(size) - 2]);
         ref short sourceStart = ref Block(source, size, size);
-        ref short targetStart = ref Block<short>(target, size, size);
+        ref short targetStart = ref Block(target, size, size);
         int count = isSmall ? size >> 2 : size >> 1;
         int oddRows = isSmall ? size >> 1 : 0;
         Span<Vector256<short>> pairs = stackalloc Vector256<short>[32];

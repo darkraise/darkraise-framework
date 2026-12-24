@@ -15,6 +15,13 @@ internal static partial class HevcEncoderSimd
         return ref MemoryMarshal.GetReference(span);
     }
 
+    // For a block that is written; the read-only form would hide the write from CA1517.
+    private static ref T Block<T>(Span<T> span, int stride, int size)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((stride * (size - 1)) + size, span.Length);
+        return ref MemoryMarshal.GetReference(span);
+    }
+
     // Four 16-bit entries, in the lower half.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<short> Row4<T>(ref T start)

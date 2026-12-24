@@ -14,6 +14,7 @@ internal static class CheckRegistry
         TiffChecks.Register(checks);
         Jbig2Checks.Register(checks);
         RawChecks.Register(checks);
+        Jpeg2000Checks.Register(checks);
         AvifChecks.Register(checks);
         HeifChecks.Register(checks);
         HeicChecks.Register(checks);

@@ -84,6 +84,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "jbig2-decode",
         "raw-dng",
         "raw-lossless-jpeg",
+        "jpeg2000-decode",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -331,8 +332,8 @@ public sealed class FuzzHarnessAcceptanceTests
             Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
 
             // JpegDecodeTargetTests, GifDecodeTargetTests, WebPDecodeTargetTests, SimpleDecodeTargetTests and
-            // DdsDecodeTargetTests, AvifEncodeTargetTests and the JPEG XL, AVIF, HEIC, TIFF and JBIG2 target tests
-            // pin the rest of those targets.
+            // DdsDecodeTargetTests, AvifEncodeTargetTests and the JPEG XL, AVIF, HEIC, TIFF, JBIG2 and JPEG 2000 target
+            // tests pin the rest of those targets.
             if (
                 id
                 is "jpeg-decode"
@@ -352,6 +353,7 @@ public sealed class FuzzHarnessAcceptanceTests
                     or "heic-encode"
                     or "tiff-decode"
                     or "jbig2-decode"
+                    or "jpeg2000-decode"
             )
             {
                 Assert.False(item.GetProperty("selfTest").GetBoolean());

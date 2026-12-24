@@ -146,6 +146,9 @@ public sealed class BenchCommandTests : IDisposable
             "raw.dng-ahd",
             "heic.encode.slow",
             "heic.encode.fast",
+            "jpeg2000.decode.lossless",
+            "jpeg2000.decode.lossy",
+            "jpeg2000.encode.lossless",
             "data.postgres.driver.bykey",
             "data.postgres.driver.list",
             "data.postgres.driver.insert",
@@ -331,15 +334,16 @@ public sealed class BenchCommandTests : IDisposable
             : id.StartsWith("jbig2.", StringComparison.Ordinal) ? BenchRowsTests.Jbig2Files
             : id == "raw.dng-ahd" ? [BenchRowsTests.RawFile]
             : [_file];
-        // The WebP encode, resampling, colour, serve, AVIF and HEIC rows take the options rows.json gives them; every
-        // other row reached here takes none.
+        // The WebP encode, resampling, colour, serve, AVIF, HEIC and JPEG 2000 rows take the options rows.json gives them;
+        // every other row reached here takes none.
         bool resampleOrColour =
             id.StartsWith("resample.", StringComparison.Ordinal) || id.StartsWith("colour.", StringComparison.Ordinal);
         bool avif = id.StartsWith("avif.", StringComparison.Ordinal);
         bool heic = id.StartsWith("heic.", StringComparison.Ordinal);
         bool servesOrEncodesStills = id.StartsWith("serve.", StringComparison.Ordinal) || avif || heic;
+        bool jpeg2000 = id.StartsWith("jpeg2000.", StringComparison.Ordinal);
         string options =
-            id.StartsWith("webp.encode.", StringComparison.Ordinal) || resampleOrColour || servesOrEncodesStills
+            id.StartsWith("webp.encode.", StringComparison.Ordinal) || resampleOrColour || servesOrEncodesStills || jpeg2000
                 ? RowOptionsText(id)
                 : "{}";
         var (exit, output, error) = Run(["run", id, "--warmup", "0", "--passes", "1", "--options", options, .. files]);
@@ -366,6 +370,13 @@ public sealed class BenchCommandTests : IDisposable
             Assert.Equal(2, exit);
             string row = avif ? "an AVIF row" : "a HEIC row";
             Assert.Equal($"{row} encodes 8 photographs and was given 1 inputs", error.TrimEnd());
+            return;
+        }
+
+        if (jpeg2000)
+        {
+            Assert.Equal(2, exit);
+            Assert.Equal("a JPEG 2000 row encodes 8 photographs and was given 1 inputs", error.TrimEnd());
             return;
         }
 

@@ -71,7 +71,7 @@ internal static partial class HevcEncoderSimd
     {
         ref ushort aStart = ref Block(a, aStride, size);
         ref ushort bStart = ref Block(b, bStride, size);
-        ref short start = ref Block<short>(target, size, size);
+        ref short start = ref Block(target, size, size);
         if (size == 4)
         {
             (Rows4(ref aStart, aStride) - Rows4(ref bStart, bStride)).StoreUnsafe(ref start);
@@ -107,7 +107,7 @@ internal static partial class HevcEncoderSimd
 
         ref ushort aStart = ref Block(a, aStride, size);
         ref ushort bStart = ref Block(b, bStride, size);
-        ref short start = ref Block<short>(target, size, size);
+        ref short start = ref Block(target, size, size);
         for (int y = 0; y < size; y++)
         {
             for (int x = 0; x < size; x += 16)
@@ -167,7 +167,7 @@ internal static partial class HevcEncoderSimd
     {
         ref ushort samples = ref Block(prediction, predictionStride, size);
         ref int differences = ref Block(residual, size, size);
-        ref ushort start = ref Block<ushort>(target, targetStride, size);
+        ref ushort start = ref Block(target, targetStride, size);
         var highest = Vector128.Create(maximum);
         for (int y = 0; y < size; y++)
         {

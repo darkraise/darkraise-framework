@@ -3029,6 +3029,7 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
             "heic",
             "tiff",
             "jbig2",
+            "jpeg2000",
         ];
         string[] seededFromStore =
         [

@@ -1,0 +1,933 @@
+{
+ "set": "t803",
+ "byteCap": 0,
+ "contents": "the ITU-T T.803 codestreams and class 1 references as openjpeg-data carries them, with OpenJPEG's four HTJ2K files; fetched and generated for the nightly run, never committed",
+ "version": "openjpeg-data 39524bd3a601d90ed8e0177559400d23945f96a9",
+ "licence": "input/conformance/COPYRIGHT: use for conformance testing by JPEG 2000 implementers, no other right; htj2k: no licence stated. Both are used in place and not redistributed.",
+ "sources": [
+  {
+   "name": "openjpeg",
+   "kind": "library",
+   "url": "https://github.com/uclouvain/openjpeg/archive/refs/tags/v2.5.4.tar.gz",
+   "sha256": "a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a",
+   "size": 2157028,
+   "version": "2.5.4",
+   "origin": "OpenJPEG 2.5.4 source archive (commit 6c4a29b00211eb0430fa0e5e890f1ce5c80f409f); jpeg2000_build.py compiles it without -ffast-math",
+   "licence": "BSD 2-Clause (LICENSE)"
+  },
+  {
+   "name": "openjph",
+   "kind": "library",
+   "url": "https://github.com/aous72/OpenJPH/archive/refs/tags/0.33.0.tar.gz",
+   "sha256": "3437f296ff8531b35558650b0ed7fde45cad39394329eef4064a3d4900cf101f",
+   "size": 584955,
+   "version": "0.33.0",
+   "origin": "OpenJPH 0.33.0 source archive; its ojph_compress writes the HTJ2K cases, which OpenJPEG cannot encode",
+   "licence": "BSD 2-Clause (LICENSE)"
+  },
+  {
+   "name": "a1_mono.j2c",
+   "kind": "case",
+   "path": "input/conformance/a1_mono.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/a1_mono.j2c",
+   "sha256": "fcdef2e91367a6e2e94849e7fdc818f186eb9685d6e7cdeab6d49d4399c8064a",
+   "size": 33588
+  },
+  {
+   "name": "a2_colr.j2c",
+   "kind": "case",
+   "path": "input/conformance/a2_colr.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/a2_colr.j2c",
+   "sha256": "fb9f75203ec45fa88bcb98f583e086a42c172da272a9038fc538d6a568a73a12",
+   "size": 58989
+  },
+  {
+   "name": "a3_mono.j2c",
+   "kind": "case",
+   "path": "input/conformance/a3_mono.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/a3_mono.j2c",
+   "sha256": "35e2a38ebfad1a1f626e0684a0021ee9397e853100619be26e51bcb6b6fc7ee6",
+   "size": 34151
+  },
+  {
+   "name": "a4_colr.j2c",
+   "kind": "case",
+   "path": "input/conformance/a4_colr.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/a4_colr.j2c",
+   "sha256": "558c23bda95e902dc879f0cecbc2a67f524678217096d875618c3ffd1ddc2fec",
+   "size": 62791
+  },
+  {
+   "name": "a5_mono.j2c",
+   "kind": "case",
+   "path": "input/conformance/a5_mono.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/a5_mono.j2c",
+   "sha256": "778236f572254390472d6271879c71a0d6508fb850fe86b919dc36753859e0e0",
+   "size": 34747
+  },
+  {
+   "name": "a6_mono_colr.j2c",
+   "kind": "case",
+   "path": "input/conformance/a6_mono_colr.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/a6_mono_colr.j2c",
+   "sha256": "0991410ac3588b922ec8b72362b1149a63e8b117be76298eb5378696757968d4",
+   "size": 98081
+  },
+  {
+   "name": "b1_mono.j2c",
+   "kind": "case",
+   "path": "input/conformance/b1_mono.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/b1_mono.j2c",
+   "sha256": "e4d59f0bf721bb9d0878f7d15a858e44f1c0d7b19449a6f7cdca2fb3cd586826",
+   "size": 34848
+  },
+  {
+   "name": "b2_mono.j2c",
+   "kind": "case",
+   "path": "input/conformance/b2_mono.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/b2_mono.j2c",
+   "sha256": "f77e0269a1ff7028a116efcab5a97becfccc7e85bb5d58e1493bbf363971ded4",
+   "size": 35366
+  },
+  {
+   "name": "b3_mono.j2c",
+   "kind": "case",
+   "path": "input/conformance/b3_mono.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/b3_mono.j2c",
+   "sha256": "58a74bd5e1c395d56aee9bf34e3c3a21ea1a8d6789c6d50da2a7f848f44d86fd",
+   "size": 34086
+  },
+  {
+   "name": "c1_mono.j2c",
+   "kind": "case",
+   "path": "input/conformance/c1_mono.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/c1_mono.j2c",
+   "sha256": "7ed01bd12e2123579b3177200162c9f6b684dc9ee92585cc4f89d2a7cd9e9b50",
+   "size": 33608
+  },
+  {
+   "name": "c2_mono.j2c",
+   "kind": "case",
+   "path": "input/conformance/c2_mono.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/c2_mono.j2c",
+   "sha256": "488b87bd0849c565016a163f23627ba51f63236a77d2bdcf42e48c088a6b4afd",
+   "size": 34208
+  },
+  {
+   "name": "d1_colr.j2c",
+   "kind": "case",
+   "path": "input/conformance/d1_colr.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/d1_colr.j2c",
+   "sha256": "2ae646d5ac862a8d242a16791cdcee7d09b7014611c0ad0b3b6e9d86e0e3db09",
+   "size": 60080
+  },
+  {
+   "name": "d2_colr.j2c",
+   "kind": "case",
+   "path": "input/conformance/d2_colr.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/d2_colr.j2c",
+   "sha256": "93d15b6eb0e13bf8dbda4426c15eb7fe2cb2b7949cb7d562ee316a8bbd9415cc",
+   "size": 67797
+  },
+  {
+   "name": "e1_colr.j2c",
+   "kind": "case",
+   "path": "input/conformance/e1_colr.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/e1_colr.j2c",
+   "sha256": "a85d660414998c4390e61004a7c8d9d788b93e9f98210a2e0ad068b960ea535d",
+   "size": 67792
+  },
+  {
+   "name": "e2_colr.j2c",
+   "kind": "case",
+   "path": "input/conformance/e2_colr.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/e2_colr.j2c",
+   "sha256": "dd990146bd92a4ade81f26f4a7187a83251755745779a64965ca8de06d1c84eb",
+   "size": 60939
+  },
+  {
+   "name": "f1_mono.j2c",
+   "kind": "case",
+   "path": "input/conformance/f1_mono.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/f1_mono.j2c",
+   "sha256": "0311a126c25e5c9631d1bf634dd9ddd6d90da24e03be6c186a78eed71a1d04c3",
+   "size": 35107
+  },
+  {
+   "name": "f2_mono.j2c",
+   "kind": "case",
+   "path": "input/conformance/f2_mono.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/f2_mono.j2c",
+   "sha256": "0c9a9ff964f58629544d81e8405091f7393dcc304ff067212500635ebb63e3f6",
+   "size": 36794
+  },
+  {
+   "name": "file1.jp2",
+   "kind": "case",
+   "path": "input/conformance/file1.jp2",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/file1.jp2",
+   "sha256": "4e3d51df7bc66cf367162acfff88b0889d2b2c79ea8d99d93b2d2bd165398deb",
+   "size": 650678
+  },
+  {
+   "name": "file2.jp2",
+   "kind": "case",
+   "path": "input/conformance/file2.jp2",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/file2.jp2",
+   "sha256": "c87b78e7c3298ddb5e2c4b9a27485ae52ed0906184ae4eecf13b7525ad160960",
+   "size": 452004
+  },
+  {
+   "name": "file3.jp2",
+   "kind": "case",
+   "path": "input/conformance/file3.jp2",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/file3.jp2",
+   "sha256": "fe922461d6928f9b9c86c222a133c42c19d119351400d5e8dd6a1e60db437e66",
+   "size": 242213
+  },
+  {
+   "name": "file4.jp2",
+   "kind": "case",
+   "path": "input/conformance/file4.jp2",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/file4.jp2",
+   "sha256": "b3474f23bcf622f4f82c8ede5c473a4a1bae1c287b713fbd8447442e37edcee0",
+   "size": 220443
+  },
+  {
+   "name": "file5.jp2",
+   "kind": "case",
+   "path": "input/conformance/file5.jp2",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/file5.jp2",
+   "sha256": "b47d7d162d6f31b7b159b6df8a60c24146f6893d14a4043a570c6ece99c063d3",
+   "size": 586560
+  },
+  {
+   "name": "file6.jp2",
+   "kind": "case",
+   "path": "input/conformance/file6.jp2",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/file6.jp2",
+   "sha256": "78ae553dc97b22352a2417aba739160e3b6c5b187b2efb867fb50f9814f1bc67",
+   "size": 394542
+  },
+  {
+   "name": "file7.jp2",
+   "kind": "case",
+   "path": "input/conformance/file7.jp2",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/file7.jp2",
+   "sha256": "c9e6c845fde3db494035b9be8728239da45791b3269687a043a1fcedd8d11dbf",
+   "size": 1368095
+  },
+  {
+   "name": "file8.jp2",
+   "kind": "case",
+   "path": "input/conformance/file8.jp2",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/file8.jp2",
+   "sha256": "81e8a8bae1e3d7e632091a120a8a6650a04636b2276a550889b153290348eb01",
+   "size": 150619
+  },
+  {
+   "name": "file9.jp2",
+   "kind": "case",
+   "path": "input/conformance/file9.jp2",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/file9.jp2",
+   "sha256": "6dfea011b013b62353fedcce9520e7c061dbbe8bf0c06d9edad4ac8889274b91",
+   "size": 300208
+  },
+  {
+   "name": "g1_colr.j2c",
+   "kind": "case",
+   "path": "input/conformance/g1_colr.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/g1_colr.j2c",
+   "sha256": "e292d2317f4bc4fb444073e9ae77f95ea59e376d2c2c54a991049209274d07de",
+   "size": 62380
+  },
+  {
+   "name": "g2_colr.j2c",
+   "kind": "case",
+   "path": "input/conformance/g2_colr.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/g2_colr.j2c",
+   "sha256": "b59354b8bcccd0cb85a22e77fe2ea0e213c508228354a9935f45e9a100af1971",
+   "size": 66268
+  },
+  {
+   "name": "g3_colr.j2c",
+   "kind": "case",
+   "path": "input/conformance/g3_colr.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/g3_colr.j2c",
+   "sha256": "9109b94831477e76dec18723ac1163a40992b7e6080f7cc46f81764716277c29",
+   "size": 67333
+  },
+  {
+   "name": "g4_colr.j2c",
+   "kind": "case",
+   "path": "input/conformance/g4_colr.j2c",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/g4_colr.j2c",
+   "sha256": "b4f779dbfbe7252e6fc07eee3bf180e12a63cdec67e462408f729cb7f966a68d",
+   "size": 67325
+  },
+  {
+   "name": "p0_01.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_01.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_01.j2k",
+   "sha256": "a61ea8d21ad0f7f9b76796e0f841c3e125240f83e308e3b8d626f4356b9a1113",
+   "size": 7390
+  },
+  {
+   "name": "p0_02.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_02.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_02.j2k",
+   "sha256": "150c8554b827c25b48029f3455b43ce3c029a26bea06eea2c60076c868bb07be",
+   "size": 6183
+  },
+  {
+   "name": "p0_03.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_03.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_03.j2k",
+   "sha256": "0aa26db75e8414d554e1fa93a0c7e101f16bb203f1fe06983fdd0c01fa61ddee",
+   "size": 12845
+  },
+  {
+   "name": "p0_04.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_04.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_04.j2k",
+   "sha256": "3d35a4eeffb00e150bb69611afec80fba9570d5fca18a04c4e644badfd052c6f",
+   "size": 264635
+  },
+  {
+   "name": "p0_05.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_05.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_05.j2k",
+   "sha256": "35f3840030802898d5ff2fc6ff39eea3b8080cad65db859830b869d48579cf9f",
+   "size": 1310767
+  },
+  {
+   "name": "p0_06.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_06.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_06.j2k",
+   "sha256": "8a98292f29c4f04ef57c9a2974a1c254cca8297ce270c8baeb911bfe975c013d",
+   "size": 33826
+  },
+  {
+   "name": "p0_07.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_07.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_07.j2k",
+   "sha256": "46c4f5d64880a2df20d3faa22f6697384a6599dedb1b283e41a2efb1009cd9d1",
+   "size": 7885684
+  },
+  {
+   "name": "p0_08.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_08.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_08.j2k",
+   "sha256": "4eb4eb2b356e16640ee94a24327fb66385c387657863072d774d633cf4379ef8",
+   "size": 3820794
+  },
+  {
+   "name": "p0_09.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_09.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_09.j2k",
+   "sha256": "409c62a227497e7f2fc7e49055c02530cce742b6b385800b8a5aa4ae5bfab1a4",
+   "size": 594
+  },
+  {
+   "name": "p0_10.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_10.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_10.j2k",
+   "sha256": "0146480434740e7580ec5a413fd19654a2f1273dd7db25dc5d0b75ab98a9d706",
+   "size": 14131
+  },
+  {
+   "name": "p0_11.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_11.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_11.j2k",
+   "sha256": "d20d8a13b570ef4adb0c8d4166568b043d00124c2db652ce7f78d85ac1d77b62",
+   "size": 233
+  },
+  {
+   "name": "p0_12.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_12.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_12.j2k",
+   "sha256": "741885b801b7b8a901b61792f52e0d67d05b7a87a7fc2a718c92cb6c969416fc",
+   "size": 285
+  },
+  {
+   "name": "p0_13.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_13.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_13.j2k",
+   "sha256": "12463d0c67e803fac6637d384263abbb6b546826419ecb725aed18fd45bcabb0",
+   "size": 2486
+  },
+  {
+   "name": "p0_14.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_14.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_14.j2k",
+   "sha256": "3e8df4a1dc7e5edcd9478d2e5d350e16f802ef8da3161d63a979f94906440e54",
+   "size": 1634
+  },
+  {
+   "name": "p0_15.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_15.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_15.j2k",
+   "sha256": "0aa26db75e8414d554e1fa93a0c7e101f16bb203f1fe06983fdd0c01fa61ddee",
+   "size": 12845
+  },
+  {
+   "name": "p0_16.j2k",
+   "kind": "case",
+   "path": "input/conformance/p0_16.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p0_16.j2k",
+   "sha256": "853d78ff805eff1aa9d6b97cea42ea4975d334b0d4d6b36f217baa0bc1314d27",
+   "size": 7407
+  },
+  {
+   "name": "p1_01.j2k",
+   "kind": "case",
+   "path": "input/conformance/p1_01.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p1_01.j2k",
+   "sha256": "26919bf56968ab57137bb478badb0bde8d2d53dfa26233935eecfbd40f235b81",
+   "size": 4761
+  },
+  {
+   "name": "p1_02.j2k",
+   "kind": "case",
+   "path": "input/conformance/p1_02.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p1_02.j2k",
+   "sha256": "9fb9a26fbd769ea4fce1ca450ed605764af9931783eba49b3551b3a37b7a6f87",
+   "size": 263090
+  },
+  {
+   "name": "p1_03.j2k",
+   "kind": "case",
+   "path": "input/conformance/p1_03.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p1_03.j2k",
+   "sha256": "0ff5572be1d0411550ceaf3b935f2c9f100bbd0399efbb8d48143add8d56ffb7",
+   "size": 1410721
+  },
+  {
+   "name": "p1_04.j2k",
+   "kind": "case",
+   "path": "input/conformance/p1_04.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p1_04.j2k",
+   "sha256": "fbbe812a6ce6abfc5d1eef02c2e3838c023c24f0ff0b1dcd79c4e1d018b3351f",
+   "size": 101844
+  },
+  {
+   "name": "p1_05.j2k",
+   "kind": "case",
+   "path": "input/conformance/p1_05.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p1_05.j2k",
+   "sha256": "6b1eb070cb40585a9c0ce8569a957dcdbb1948e6129c0af50ec38ee9c0cef994",
+   "size": 282505
+  },
+  {
+   "name": "p1_06.j2k",
+   "kind": "case",
+   "path": "input/conformance/p1_06.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p1_06.j2k",
+   "sha256": "08a7fb96ba93bb3cd57183eee56ee92e91cb58193a378c6a4208d8cf1877459b",
+   "size": 3356
+  },
+  {
+   "name": "p1_07.j2k",
+   "kind": "case",
+   "path": "input/conformance/p1_07.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/p1_07.j2k",
+   "sha256": "59576c42568098e4e5d9967eefb0a59b0002fedd7776c201c2c9f9aeb3cf1949",
+   "size": 569
+  },
+  {
+   "name": "subsampling_1.jp2",
+   "kind": "case",
+   "path": "input/conformance/subsampling_1.jp2",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/subsampling_1.jp2",
+   "sha256": "f670eca22afcef910205c4af2478a310ce4a0c01434fe13994695e000d43f3f9",
+   "size": 666410
+  },
+  {
+   "name": "subsampling_2.jp2",
+   "kind": "case",
+   "path": "input/conformance/subsampling_2.jp2",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/subsampling_2.jp2",
+   "sha256": "fc891e0852f13a484df07db802024512d47c6a88d45d42cb01de258582caa1a8",
+   "size": 320601
+  },
+  {
+   "name": "zoo1.jp2",
+   "kind": "case",
+   "path": "input/conformance/zoo1.jp2",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/zoo1.jp2",
+   "sha256": "42e767e42436649b3ee0dc3589af02501cf4592b81ff7d70201cc10b223bbc00",
+   "size": 4280781
+  },
+  {
+   "name": "zoo2.jp2",
+   "kind": "case",
+   "path": "input/conformance/zoo2.jp2",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/conformance/zoo2.jp2",
+   "sha256": "4022bf677f35d35f092eada25769a6f8add65f727ad57d2b3f9593bf6ebda1f3",
+   "size": 2493217
+  },
+  {
+   "name": "Bretagne1_ht.j2k",
+   "kind": "case",
+   "path": "input/nonregression/htj2k/Bretagne1_ht.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/nonregression/htj2k/Bretagne1_ht.j2k",
+   "sha256": "fa82708024118771d58d90231e406ec40ad3eedf623927697c3659c123d89ec4",
+   "size": 392635
+  },
+  {
+   "name": "Bretagne1_ht_lossy.j2k",
+   "kind": "case",
+   "path": "input/nonregression/htj2k/Bretagne1_ht_lossy.j2k",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/nonregression/htj2k/Bretagne1_ht_lossy.j2k",
+   "sha256": "372c5b8c5f136c8cabca266d1af7bd8078c0fee14441e7dc850f228d28152d2d",
+   "size": 235021
+  },
+  {
+   "name": "byte.jph",
+   "kind": "case",
+   "path": "input/nonregression/htj2k/byte.jph",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/nonregression/htj2k/byte.jph",
+   "sha256": "87841874ed8f530babe1ea49aef3cbdf1a605f1984b9c06713fc9d9ca0fcd5a0",
+   "size": 990
+  },
+  {
+   "name": "byte_causal.jhc",
+   "kind": "case",
+   "path": "input/nonregression/htj2k/byte_causal.jhc",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/input/nonregression/htj2k/byte_causal.jhc",
+   "sha256": "8d4a48d1cfff47420203283f3eb1b5c48f92dd1a6c23916a18934a44f154002f",
+   "size": 568
+  },
+  {
+   "name": "c1p0_01_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_01_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_01_0.pgx",
+   "sha256": "d1c24494c873c6c6bf84021bcbbf4606ade7c1755f9bf4ee0c2fd999ce9ae211",
+   "size": 16401
+  },
+  {
+   "name": "c1p0_02_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_02_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_02_0.pgx",
+   "sha256": "f8928b6d8d200c7dbc56e754c1826caf773d99e52c2c1bc4bbfdea7bc1e0d236",
+   "size": 8080
+  },
+  {
+   "name": "c1p0_03_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_03_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_03_0.pgx",
+   "sha256": "edbdfc559b314d6ec3b3f75d94c50ba2b65040cf02ef0017a97ba92e9fedaa86",
+   "size": 65553
+  },
+  {
+   "name": "c1p0_04_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_04_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_04_0.pgx",
+   "sha256": "51705f9c5e9a0abf2890a6d05d8e5cc509bc0dedc46a590acf04255318e25001",
+   "size": 307216
+  },
+  {
+   "name": "c1p0_04_1.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_04_1.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_04_1.pgx",
+   "sha256": "9949ce4c13203132f6200926fec8c24ccb2381b8888ade607d9b73f403ee6c42",
+   "size": 307216
+  },
+  {
+   "name": "c1p0_04_2.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_04_2.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_04_2.pgx",
+   "sha256": "81c8dda3f54ac601b0e9a4e18d7556ec69fddbb7997ae8aed75e3b512e6cbd60",
+   "size": 307216
+  },
+  {
+   "name": "c1p0_05_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_05_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_05_0.pgx",
+   "sha256": "87122bc8f4a15c2b507d3d766c91b3fee54142c1935c0cdef43444a319f0a77f",
+   "size": 1048594
+  },
+  {
+   "name": "c1p0_05_1.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_05_1.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_05_1.pgx",
+   "sha256": "92876bda577d5ea7b2ba7c4c2c2a646251043f681f9e3cbf4f92260fac3ee3b7",
+   "size": 1048594
+  },
+  {
+   "name": "c1p0_05_2.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_05_2.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_05_2.pgx",
+   "sha256": "8183c2a7682d34b62cb09a747ab803207282f882590f5a533e61a9d6b1922511",
+   "size": 262160
+  },
+  {
+   "name": "c1p0_05_3.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_05_3.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_05_3.pgx",
+   "sha256": "1d52fc3949c1110036d7f478f378a11bc7d91a2d02743d6c5eccde72e345cc6f",
+   "size": 262160
+  },
+  {
+   "name": "c1p0_06_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_06_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_06_0.pgx",
+   "sha256": "8e4fe489e03fd5579f28c527bb966526a4cbc8bd2957277f9ef71f4d366ad286",
+   "size": 132371
+  },
+  {
+   "name": "c1p0_06_1.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_06_1.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_06_1.pgx",
+   "sha256": "37cd7cbb59d8a8a6868d90b458fe7f1c1ca9cc8c3d1aaeb3279401cdac0a007f",
+   "size": 66323
+  },
+  {
+   "name": "c1p0_06_2.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_06_2.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_06_2.pgx",
+   "sha256": "37da1bfb1f6fc90e65ecb62efab284daaf8828235e808bb3f1dcc819e242a87f",
+   "size": 66706
+  },
+  {
+   "name": "c1p0_06_3.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_06_3.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_06_3.pgx",
+   "sha256": "e3a2ddfc7a37a16dde4c51d4bca43bc07fe65505d1d03986f9516713e6527f57",
+   "size": 33426
+  },
+  {
+   "name": "c1p0_07_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_07_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_07_0.pgx",
+   "sha256": "2f59fff782b20c1648b68019ce6069960aac5efb2bf98a4df509ad4ba5a72b3b",
+   "size": 8388628
+  },
+  {
+   "name": "c1p0_07_1.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_07_1.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_07_1.pgx",
+   "sha256": "967181e82d33e3442160bf0ae3e5ffa6db99a21584e6736acb2719030ad1e412",
+   "size": 8388628
+  },
+  {
+   "name": "c1p0_07_2.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_07_2.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_07_2.pgx",
+   "sha256": "2d8d2ae1d2e33a486c3187206599944856b8a75525a165069042f4cfc295dc74",
+   "size": 8388628
+  },
+  {
+   "name": "c1p0_08_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_08_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_08_0.pgx",
+   "sha256": "69a2af90074593b007d50c96b1c5e4ecb1e591e265dc4f2ab5a230359ab2c87d",
+   "size": 789523
+  },
+  {
+   "name": "c1p0_08_1.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_08_1.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_08_1.pgx",
+   "sha256": "fa2598b68dde7613b50caa1e5692dcecec934b33e2eb8327f44a274869bc3025",
+   "size": 789523
+  },
+  {
+   "name": "c1p0_08_2.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_08_2.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_08_2.pgx",
+   "sha256": "7c3c05a5c5d4fe8efa55975e1b6d24869b3e1bf140db2b32b5dd14e42d65f77e",
+   "size": 789523
+  },
+  {
+   "name": "c1p0_09_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_09_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_09_0.pgx",
+   "sha256": "174557fca48a83f7a474d2307984051326350266fec1acf623466e8f92bc8a29",
+   "size": 644
+  },
+  {
+   "name": "c1p0_10_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_10_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_10_0.pgx",
+   "sha256": "feee51c4c4519bd4ddbd53fb9e8186ddc95c4e64b42ffc9681d65d26172f76c4",
+   "size": 4111
+  },
+  {
+   "name": "c1p0_10_1.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_10_1.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_10_1.pgx",
+   "sha256": "4857f0f3247bac8bef2354dc88727cece95bb5713cbe1e83c346601c8cd395d1",
+   "size": 4111
+  },
+  {
+   "name": "c1p0_10_2.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_10_2.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_10_2.pgx",
+   "sha256": "460dede2e04d2be3f2c74334784b58bac59bd640c2f2fbad64489e788d2c511a",
+   "size": 4111
+  },
+  {
+   "name": "c1p0_11_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_11_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_11_0.pgx",
+   "sha256": "2255812746edf02b988b0efefedf99ad2a9c1e01f2260a223490480d53e69c99",
+   "size": 143
+  },
+  {
+   "name": "c1p0_12_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_12_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_12_0.pgx",
+   "sha256": "2336f73b2596e62ce5fd46a09813c4e88f2b57eabdfa5178008f8ef6982de8bd",
+   "size": 28
+  },
+  {
+   "name": "c1p0_13_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_13_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_13_0.pgx",
+   "sha256": "a3250795aa7c31d0caf0a9ad706e21652060768b404210624e5dd695787dbc07",
+   "size": 14
+  },
+  {
+   "name": "c1p0_13_1.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_13_1.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_13_1.pgx",
+   "sha256": "ff079e7fe2ca5fd542f6b85bda838fa9f11428a59d7584f6523cb649cb8b79c7",
+   "size": 14
+  },
+  {
+   "name": "c1p0_13_2.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_13_2.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_13_2.pgx",
+   "sha256": "83d2079dcfaee85fcd75e8a23d6dd69686b966ba334d2c8ca9a25b2bbc7079b0",
+   "size": 14
+  },
+  {
+   "name": "c1p0_13_3.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_13_3.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_13_3.pgx",
+   "sha256": "d1bb447c46cf81b0673ff570eb5d5f940aeebd8e6fee68f21e061c6d5cb064ae",
+   "size": 14
+  },
+  {
+   "name": "c1p0_14_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_14_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_14_0.pgx",
+   "sha256": "c4e96524ccf8f0520e92f335dc4bf968c74187ab491660992fff4740e6a1cd63",
+   "size": 2416
+  },
+  {
+   "name": "c1p0_14_1.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_14_1.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_14_1.pgx",
+   "sha256": "b1e1b60cda396c16803da500f8b3006a2bf7375f39f1c79cf79f827881bbd714",
+   "size": 2416
+  },
+  {
+   "name": "c1p0_14_2.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_14_2.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_14_2.pgx",
+   "sha256": "c4e96524ccf8f0520e92f335dc4bf968c74187ab491660992fff4740e6a1cd63",
+   "size": 2416
+  },
+  {
+   "name": "c1p0_15_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_15_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_15_0.pgx",
+   "sha256": "edbdfc559b314d6ec3b3f75d94c50ba2b65040cf02ef0017a97ba92e9fedaa86",
+   "size": 65553
+  },
+  {
+   "name": "c1p0_16_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p0_16_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p0_16_0.pgx",
+   "sha256": "48876e9905a149b70299072d8f148bf697589c6c5aa15b328af8566bb4daecf5",
+   "size": 16401
+  },
+  {
+   "name": "c1p1_01_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_01_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_01_0.pgx",
+   "sha256": "fd1730adccecdfa90c31e895ea58083670ccedbe6fe053b20c3bb7c7cf8fb96b",
+   "size": 6054
+  },
+  {
+   "name": "c1p1_02_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_02_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_02_0.pgx",
+   "sha256": "0ed11a110b40f1f7174546decf075a12ba201e1d5bbba18dcfa638d6b320bc3f",
+   "size": 307216
+  },
+  {
+   "name": "c1p1_02_1.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_02_1.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_02_1.pgx",
+   "sha256": "23551bc04b229de63344f7a7f4b0cc19d8512681ad3fbd5d7b3fbd55d23228dc",
+   "size": 307216
+  },
+  {
+   "name": "c1p1_02_2.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_02_2.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_02_2.pgx",
+   "sha256": "46349e1ccb1df738b58ce7d0f706bd6c2937eb6457596e9ec9f858ed0d9b47a4",
+   "size": 307216
+  },
+  {
+   "name": "c1p1_03_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_03_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_03_0.pgx",
+   "sha256": "416ff6c9b3d917ff20d3bd6405e224049137d04ed80dec9f8f42dfa070deb794",
+   "size": 1048594
+  },
+  {
+   "name": "c1p1_03_1.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_03_1.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_03_1.pgx",
+   "sha256": "9cfbc8ebb61d6447cc4fc98d8cca63016a288037a4609b7424685fd72a984ca1",
+   "size": 1048594
+  },
+  {
+   "name": "c1p1_03_2.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_03_2.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_03_2.pgx",
+   "sha256": "71fd301fb0da107998a8805a46faff754c14316d1544e4159778b43055b210a5",
+   "size": 262160
+  },
+  {
+   "name": "c1p1_03_3.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_03_3.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_03_3.pgx",
+   "sha256": "1d52fc3949c1110036d7f478f378a11bc7d91a2d02743d6c5eccde72e345cc6f",
+   "size": 262160
+  },
+  {
+   "name": "c1p1_04_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_04_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_04_0.pgx",
+   "sha256": "46208571732cee8d274ec11629da785c6358599a040ddeb3d5e8f0b76e38594a",
+   "size": 2097171
+  },
+  {
+   "name": "c1p1_05_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_05_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_05_0.pgx",
+   "sha256": "e60798e11ca7af7fba5af5805f0cdb0682d903f698b4f4fc3f2bceab56331ad0",
+   "size": 262160
+  },
+  {
+   "name": "c1p1_05_1.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_05_1.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_05_1.pgx",
+   "sha256": "c9858b293f37c4c831cec4c7fc21cae83493b6f60995ddd8cfe67e5f7c85c1c1",
+   "size": 262160
+  },
+  {
+   "name": "c1p1_05_2.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_05_2.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_05_2.pgx",
+   "sha256": "c9279428c9c879a590fe70e991ddc76ab41a9441b43c349020a1b8582fb2671a",
+   "size": 262160
+  },
+  {
+   "name": "c1p1_06_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_06_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_06_0.pgx",
+   "sha256": "5f1fea232444c1afa6f1e06738a64910436d122f2fe69b0bf5ea59a55ac7f66e",
+   "size": 158
+  },
+  {
+   "name": "c1p1_06_1.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_06_1.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_06_1.pgx",
+   "sha256": "52acc2a2c4374dcdcdf4b795c430fef1e632e5fc35590401c7c0a618935f6749",
+   "size": 158
+  },
+  {
+   "name": "c1p1_06_2.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_06_2.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_06_2.pgx",
+   "sha256": "01cb2817388ee05f1f4524b0420f86580e62e098ac17680f18ec53cf7f470fc0",
+   "size": 158
+  },
+  {
+   "name": "c1p1_07_0.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_07_0.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_07_0.pgx",
+   "sha256": "ee0f0dd90be110241c60dbed84e03c94ff4f83d5cbdae603db9182f24cf5f8a4",
+   "size": 38
+  },
+  {
+   "name": "c1p1_07_1.pgx",
+   "kind": "baseline",
+   "path": "baseline/conformance/c1p1_07_1.pgx",
+   "url": "https://raw.githubusercontent.com/uclouvain/openjpeg-data/39524bd3a601d90ed8e0177559400d23945f96a9/baseline/conformance/c1p1_07_1.pgx",
+   "sha256": "b72f60a12ec7dcb1360cc9adfd86bfb2e81d929262df5e0167d00c02e61b4df4",
+   "size": 110
+  }
+ ]
+}

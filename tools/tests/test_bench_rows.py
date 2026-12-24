@@ -27,6 +27,35 @@ def load_table():
         return json.load(f)
 
 
+class Jpeg2000RowsTests(unittest.TestCase):
+    """OpenJPEG at the conformance corpus's pin, built as its own CMake builds a release."""
+
+    def test_rows_and_native(self):
+        table = load_table()
+        rows = {row["id"]: row for row in table["rows"] if row["native"] == "jpeg2000"}
+        expected = {
+            "jpeg2000.decode.lossless": ("exact", {"photos": 8}),
+            "jpeg2000.decode.lossy": ("self", {"photos": 8, "ratio": 10}),
+            "jpeg2000.encode.lossless": ("self", {"photos": 8}),
+        }
+        self.assertEqual(list(expected), list(rows))
+        source_path = os.path.join(ROOT, "tools", "benchmarks", "jpeg2000_bench.c")
+        with open(source_path, encoding="utf-8") as f:
+            source = f.read()
+        for row_id, (compare, options) in expected.items():
+            row = rows[row_id]
+            self.assertEqual(("benchmark.png", compare, options, 2.0, False),
+                             (row["corpus"], row["compare"], row["options"], row["bar"], row["gated"]))
+            self.assertEqual("jpeg2000." + row["operation"], row_id)
+            # jpeg2000_bench refuses any other text than the one run.py passes.
+            text = json.dumps(options, separators=(",", ":")).replace('"', '\\"')
+            self.assertIn(f'{{"{row["operation"]}", "{text}"', source)
+        native = table["natives"]["jpeg2000"]
+        self.assertEqual("tools/benchmarks/jpeg2000_bench.c", native["source"])
+        self.assertIn("conformance/jpeg2000/source.json", native["build"])
+        self.assertIn("-DCMAKE_BUILD_TYPE=Release", native["build"])
+
+
 class NewRowsTests(unittest.TestCase):
     def test_new_rows_declared(self):
         table = load_table()

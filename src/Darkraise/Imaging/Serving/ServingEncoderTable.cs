@@ -3,6 +3,7 @@ using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Heic;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Jpeg2000;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Tiff;
@@ -73,6 +74,10 @@ internal static class ServingEncoderTable
         new("tiff-packbits", "tiff", new TiffEncoderOptions { Compression = TiffCompression.PackBits }),
         new("tiff-lzw", "tiff", new TiffEncoderOptions()),
         new("tiff-deflate", "tiff", new TiffEncoderOptions { Compression = TiffCompression.Zip }),
+        new("jpeg2000-lossless", "jpeg2000", new Jpeg2000EncoderOptions()),
+        new("jpeg2000-lossy", "jpeg2000", new Jpeg2000EncoderOptions { CompressionRatios = [10] }),
+        new("jpeg2000-lossy-half", "jpeg2000", new Jpeg2000EncoderOptions { CompressionRatios = [2] }),
+        new("jpeg2000-lossy-reversible", "jpeg2000", new Jpeg2000EncoderOptions { CompressionRatios = [10], Reversible = true }),
     ];
 
     public static EncoderCost For(string formatId, EncoderOptions options)
@@ -96,6 +101,7 @@ internal static class ServingEncoderTable
             // Plain PNM writes up to six characters per 16-bit sample.
             "pnm" => options is PnmEncoderOptions { Plain: true } ? new(19, 24.5) : new(12.75, 12.75),
             "tiff" => Tiff(options as TiffEncoderOptions ?? new TiffEncoderOptions()),
+            "jpeg2000" => Jpeg2000(options as Jpeg2000EncoderOptions ?? new Jpeg2000EncoderOptions()),
             _ => Unknown,
         };
     }
@@ -160,6 +166,18 @@ internal static class ServingEncoderTable
             >= 50 => new(19, 3),
             _ => new(17.5, 1.5),
         };
+
+    // The widest format, 16-bit RGBA, sets every row. An encode holds its planes as 32-bit values, and later every
+    // bit-plane it coded, up to a lossless file's size, beside the file, which is complete in memory before it is written
+    // and grows by doubling. A ratio bounds the file alone; decibels bound nothing.
+    private static EncoderCost Jpeg2000(Jpeg2000EncoderOptions options)
+    {
+        double ratio = options.CompressionRatios is [.., var last] ? last : 1;
+        if (!(ratio > 1))
+            return new(35.25, 9.25);
+        double encoded = 8 / ratio + 0.25;
+        return new(Math.Max(18.5, 8.75 + 4 * encoded), encoded);
+    }
 
     // The widest format, 16-bit RGBA, sets every row: an encode holds its file and one strip's output buffer, and LZW
     // codes noise past its raw size.
