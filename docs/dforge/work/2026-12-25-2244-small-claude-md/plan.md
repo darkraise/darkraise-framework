@@ -123,7 +123,7 @@ Delivers: asked 1, 2 · Needs: phase 1 · Changes: the guides of Git and Jobs, `
 - Move them with their rows
 - Check: `check_map.py --base <base> --phase 3`
 
-### Phase 4: Commands and CI
+### Phase 4: Commands and CI (done)
 Delivers: asked 1, 2, 3 · Needs: phase 1 · Changes: `docs/guides/commands.md`, `docs/guides/ci.md` · about 55 KB to read and write
 - Move them with their verdicts; leave the floors out by Decision 2
 - Check: `check_map.py --base <base> --phase 4`
@@ -177,3 +177,5 @@ Session 1: phases 1-2 · Session 2: phases 3-5 · Session 3: phase 6 · Session 
 - 2026-12-26 · phase 2 · The gate's first run: 221 of 222 without a failure (3 skipped: no database server, no generated corpus), `a29_no_project_and_no_native_import_are_added_and_the_core_is_strict` red (`evidence/gates/guides-phase2.txt`). Not by this work: it gave git the 3,544 paths of a fixed old range as arguments, 292,095 characters where Windows takes 32,767, so it never could pass on this PC. The test is changed: git lists all added files of the range and C# keeps those of the same paths, with `--no-renames`, so a project that was moved in counts too. It asks for no less; `a29_the_range_check_names_a_project_its_range_adds` shows that it still finds one
 - 2026-12-26 · phase 2 · The gate's second run: all green, and yet exit 9 (`evidence/gates/guides-phase2-second.txt`), because the platform does not count a skipped test for `--minimum-expected-tests`, tried on two filters: the 222 of the plan is what the filter lists, and three of those skip here (two need a PostgreSQL server, one a corpus that is not generated). So the gate's command is changed, in the Gates too: `evidence/guides_tests.sh` holds the whole 222 and 3, a floor on those that run, and the names of the only three that may skip. That asks for more than before: a fourth skip was not named by the old one. It was seen red with a wrong count and with a wrong skip
 - 2026-12-26 · phase 2 · The classes run side by side in one place of `dq`, the long one in four parts whose last is "all the others leave": 44 s for what took about 70 s one after the other. Last run: 225 tests, 222 passed, 3 skipped as named (`evidence/gates/phase2/`)
+- 2026-12-26 · phase 4 · Only line 61 is written anew: its three floors are gone (Decision 2), and the line says that the workflow holds them. The introduction of `docs/guides/commands.md` says D10, because the page describes `tools/test.sh` whole
+- 2026-12-26 · phase 4 · Owner choice 1 (name the script and D10 together): what the guides and the root say about running tests, when their command is `tools/test.sh` and D10 forbids it on this PC — because without it every session here is sent to a forbidden command, and D10 is the owner's own rule; not the script alone; affects asked 2, phases 4 and 6, `docs/guides/commands.md`, `CLAUDE.md`

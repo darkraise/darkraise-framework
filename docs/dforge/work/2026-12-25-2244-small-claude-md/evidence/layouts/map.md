@@ -14,3 +14,5 @@ yourself before you work on its module from another folder.
 - `src/Darkraise.WpfEx/CLAUDE.md` - before you change WPF code: conventions, architecture, samples
 - `src/Darkraise.Testing/CLAUDE.md` - before you change the test framework, its generator or its platform adapter
 - `docs/guides/samples.md` - before you use DI, business actions, CQRS, REST, mail, HTML, Telegram, settings or proxies
+- `docs/guides/commands.md` - before you run a script of `tools/` or a published test program: every option, what it needs
+- `docs/guides/ci.md` - before you push, dispatch or read a run, change a workflow, or commit an improvement epic's spec
