@@ -16,7 +16,7 @@ with when to read it.
 
 ## Merge `master` into a branch that still has the big file
 
-The small file always wins, and what the branch itself changed is carried over.
+The small file always wins, and what the branch itself changed is carried over. On the Linux host `python` is `python3`.
 
 1. Note both commits, then merge and take master's file, conflict or not:
 
@@ -26,16 +26,16 @@ The small file always wins, and what the branch itself changed is carried over.
    git checkout master -- CLAUDE.md
    ```
 
-2. `python3 tools/guides-carry.py $base $head` prints each line that the branch added to `CLAUDE.md` and that no guide has,
+2. `python tools/guides-carry.py $base $head` prints each line that the branch added to `CLAUDE.md` and that no guide has,
    with the guide its old section became, and each line it removed that a guide still has. Put each where it says, word for
    word, and run it again until it ends with exit 0. A whole new section about a folder of its own becomes the `CLAUDE.md`
    of that folder, with a line in the map. A branch that never changed `CLAUDE.md` has nothing to carry.
 3. Read the lines it prints as held by their names alone: both sides changed them, and only their names and numbers are
    compared.
-4. `python3 tools/tool-tests.py test_guides.py` is red when the big file came back. Then commit the merge.
+4. `python tools/tool-tests.py test_guides.py` is red when the big file came back. Then commit the merge.
 
 The other way round, when the small file is the branch's own and `master` still has the big one: `git checkout $head --
-CLAUDE.md` in step 1, and `python3 tools/guides-carry.py $base master` in step 2.
+CLAUDE.md` in step 1, and `python tools/guides-carry.py $base master` in step 2.
 
 ## Which old section went where
 

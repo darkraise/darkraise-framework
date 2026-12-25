@@ -25,6 +25,8 @@ IMPORT = re.compile(r"(?:^|(?<=[\s(]))@[\w~./\\][^\s)]*", re.MULTILINE)
 COUNTS = (
     re.compile(r"--minimum-expected-tests[^\w\n]{0,6}\d[\d,.]*"),
     re.compile(r"\d[\d,.]*[^\w]{1,6}(?:tests\b(?!/)|xUnit results\b|on xUnit\b)"),
+    # One word between, from two digits on: "exit 8 when tests are missing" is no size.
+    re.compile(r"\d[\d,.]*\d[^\w/]{1,6}[A-Za-z][\w-]*\s+tests\b(?!/)"),
 )
 # The input of a benchmark, not the size of a suite.
 NO_COUNT = "20,000 empty tests"
@@ -208,6 +210,9 @@ class RuleTests(Repository):
             "`--minimum-expected-tests 222`",
             "about **100,000** tests",
             "the suite has 4636\ntests",
+            "the host runs 12,680 portable tests",
+            "core runs 69,533 xUnit tests",
+            "13 server-less tests",
         ):
             for path in ("src/A/CLAUDE.md", "docs/guides/b.md"):
                 with self.subTest(text, path=path):
@@ -218,7 +223,8 @@ class RuleTests(Repository):
     def test_what_is_no_size_of_a_suite(self):
         self.write(
             "docs/guides/b.md",
-            "[--minimum-expected-tests N], 20,000 empty tests, runs on xUnit, xUnit v3, `tests/A`, gate 15 runs the tests\n",
+            "[--minimum-expected-tests N], 20,000 empty tests, runs on xUnit, xUnit v3, `tests/A`, gate 15 runs the tests, "
+            "exit 8 when tests are missing, net10.0/core-tests.dll\n",
         )
         self.assertEqual([], problems(self.root))
 

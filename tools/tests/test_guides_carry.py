@@ -141,6 +141,12 @@ class CarryTests(unittest.TestCase):
                     self.write(path, file.read() + line + "\n")
                 self.carry(side, 0)
 
+    def test_a_new_guide_counts_before_git_knows_it(self):
+        side = self.merged(OLD + "\n## Module B\n\n- `Pipe` is new.\n")
+        self.assertIn("2 left", self.carry(side, 1))
+        self.write("src/B/CLAUDE.md", "## Module B\n\n- `Pipe` is new.\n")
+        self.assertIn("nothing left", self.carry(side, 0))
+
     def test_a_section_the_table_does_not_know_goes_by_the_one_before_it(self):
         output = self.carry(self.merged(OLD.replace("### Samples", "### New\n\nText of it.\n\n### Samples")), 1)
         self.assertIn("add to `src/A/CLAUDE.md`, was under \"New\"", output)

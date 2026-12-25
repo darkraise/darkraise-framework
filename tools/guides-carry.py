@@ -30,7 +30,9 @@ def git(*args):
 
 
 def read_guides():
-    paths = [path for path in git("ls-files", "-z", "--", "*.md").split("\0") if path]
+    # With the files that are not added yet: a guide just written for a carried section counts.
+    listed = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md")
+    paths = [path for path in listed.split("\0") if path]
     paths = [path for path in paths if os.path.basename(path) == "CLAUDE.md" or path.startswith("docs/guides/")]
     guides = {}
     for path in paths:
