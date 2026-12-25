@@ -1,5 +1,5 @@
-1	6		CLAUDE.md	
-3	6		CLAUDE.md	
+1	6	moved	CLAUDE.md	
+3	6	moved	CLAUDE.md	
 5	4	moved	docs/guides/commands.md	
 7	4	moved	docs/guides/commands.md	
 8	4	moved	docs/guides/commands.md	
@@ -49,59 +49,59 @@
 53	4	moved	docs/guides/commands.md	
 55	4	moved	docs/guides/ci.md	
 57	4	moved	docs/guides/ci.md	
-59	6		CLAUDE.md	
+59	6	moved	CLAUDE.md	
 61	4	reworded	docs/guides/ci.md	the floors are said to stand in the workflow; dropped: 8150 | 4500 | 6000 -- Decision 2: the workflow holds the floors, and each part had to correct them here
 63	4	moved	docs/guides/ci.md	
-65	6		CLAUDE.md	
-67	6		CLAUDE.md	
-68	6		CLAUDE.md	
-69	6		CLAUDE.md	
-70	6		CLAUDE.md	
-71	6		CLAUDE.md	
-72	6		CLAUDE.md	
-73	6		CLAUDE.md	
-75	6		CLAUDE.md	
-76	6		CLAUDE.md	
-77	6		CLAUDE.md	
-78	6		CLAUDE.md	
-79	6		CLAUDE.md	
-80	6		CLAUDE.md	
-82	6		CLAUDE.md	
-83	6		CLAUDE.md	
-84	6		CLAUDE.md	
-85	6		CLAUDE.md	
-86	6		CLAUDE.md	
-87	6		CLAUDE.md	
-88	6		CLAUDE.md	
-90	6		CLAUDE.md	
-91	6		CLAUDE.md	
-92	6		CLAUDE.md	
-93	6		CLAUDE.md	
-94	6		CLAUDE.md	
-96	6		CLAUDE.md	
-98	6		CLAUDE.md	
-99	6		CLAUDE.md	
-100	6		CLAUDE.md	
+65	6	moved	CLAUDE.md	
+67	6	moved	CLAUDE.md	
+68	6	moved	CLAUDE.md	
+69	6	moved	CLAUDE.md	
+70	6	moved	CLAUDE.md	
+71	6	moved	CLAUDE.md	
+72	6	moved	CLAUDE.md	
+73	6	moved	CLAUDE.md	
+75	6	moved	CLAUDE.md	
+76	6	moved	CLAUDE.md	
+77	6	moved	CLAUDE.md	
+78	6	moved	CLAUDE.md	
+79	6	moved	CLAUDE.md	
+80	6	moved	CLAUDE.md	
+82	6	moved	CLAUDE.md	
+83	6	moved	CLAUDE.md	
+84	6	moved	CLAUDE.md	
+85	6	moved	CLAUDE.md	
+86	6	moved	CLAUDE.md	
+87	6	moved	CLAUDE.md	
+88	6	moved	CLAUDE.md	
+90	6	moved	CLAUDE.md	
+91	6	moved	CLAUDE.md	
+92	6	moved	CLAUDE.md	
+93	6	moved	CLAUDE.md	
+94	6	moved	CLAUDE.md	
+96	6	moved	CLAUDE.md	
+98	6	moved	CLAUDE.md	
+99	6	moved	CLAUDE.md	
+100	6	moved	CLAUDE.md	
 101	4	moved	docs/guides/ci.md	
-102	6		CLAUDE.md	
-103	6		CLAUDE.md	
-104	6		CLAUDE.md	
-105	6		CLAUDE.md	
-106	6		CLAUDE.md	
-107	6		CLAUDE.md	
-108	6		CLAUDE.md	
-109	6		CLAUDE.md	
-111	6		CLAUDE.md	
-113	6		CLAUDE.md	
+102	6	moved	CLAUDE.md	
+103	6	moved	CLAUDE.md	
+104	6	moved	CLAUDE.md	
+105	6	moved	CLAUDE.md	
+106	6	moved	CLAUDE.md	
+107	6	moved	CLAUDE.md	
+108	6	moved	CLAUDE.md	
+109	6	moved	CLAUDE.md	
+111	6	moved	CLAUDE.md	
+113	6	reworded	CLAUDE.md	the whole line, and after it where the exceptions are
 114	5	moved	tests/CLAUDE.md	
 115	5	moved	tests/CLAUDE.md	
 116	5	moved	tests/CLAUDE.md	
 117	5	moved	tests/CLAUDE.md	
-118	6		CLAUDE.md	
+118	6	moved	CLAUDE.md	
 119	5	moved	tests/CLAUDE.md	
 120	5	moved	tests/CLAUDE.md	
 121	5	reworded	tests/CLAUDE.md	dropped: 100,000 | 69,533 | 11,584 | 12,680 | 16,981 | 4,636 | 2026-12-24 | 2026-12-17 | 698 | 640 | 315 | 979 -- Decision 2: the summary of each CI run holds the counts
-122	6		CLAUDE.md	
+122	6	moved	CLAUDE.md	
 123	5	moved	tests/CLAUDE.md	
 124	5	moved	tests/CLAUDE.md	
 125	2	moved	src/Darkraise/Remote/CLAUDE.md	
@@ -119,14 +119,14 @@
 139	2	moved	src/Darkraise.Win32UI/CLAUDE.md	
 140	2	moved	src/Darkraise.Win32UI/CLAUDE.md	
 141	2	moved	src/Darkraise.Win32UI/CLAUDE.md	
-143	6		CLAUDE.md	
-145	6		CLAUDE.md	
+143	6	moved	CLAUDE.md	
+145	6	moved	CLAUDE.md	
 146	2	moved	src/Darkraise/Imaging/CLAUDE.md	
-147	6		CLAUDE.md	
-148	6		CLAUDE.md	
-149	6		CLAUDE.md	
-150	6		CLAUDE.md	
-151	6		CLAUDE.md	
+147	6	moved	CLAUDE.md	
+148	6	moved	CLAUDE.md	
+149	6	moved	CLAUDE.md	
+150	6	moved	CLAUDE.md	
+151	6	moved	CLAUDE.md	
 153	2	moved	src/Darkraise/CLAUDE.md	
 155	2	moved	src/Darkraise/CLAUDE.md	
 156	2	moved	src/Darkraise/CLAUDE.md	
@@ -169,8 +169,8 @@
 200	2	moved	src/Darkraise/CLAUDE.md	
 201	2	moved	src/Darkraise/CLAUDE.md	
 202	2	moved	src/Darkraise/CLAUDE.md	
-204	6		CLAUDE.md	
-206	6		CLAUDE.md	
+204	6	moved	CLAUDE.md	
+206	6	moved	CLAUDE.md	
 208	2	moved	src/Darkraise/CLAUDE.md	
 210	2	moved	src/Darkraise/CLAUDE.md	
 211	2	moved	src/Darkraise/CLAUDE.md	

@@ -23,4 +23,4 @@ Check all three before touching the next plan; report any that fails and stop th
 
 ## Dispatch
 
-Announce in three lines: phase name, plan path, task count. Then execute with superpowers:subagent-driven-development, which is the owner's standing choice for plans in this repo. Carry into every brief the guardrails from CLAUDE.md "Standing Rules" and "Testing & Build Gotchas".
+Announce in three lines: phase name, plan path, task count. Then execute with superpowers:subagent-driven-development, which is the owner's standing choice for plans in this repo. Carry into every brief the guardrails from "Standing Rules" and "Testing & Build Gotchas" of `CLAUDE.md`, and what `tests/CLAUDE.md` says about the tests a task touches.

@@ -3,6 +3,7 @@ import glob
 import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -164,7 +165,9 @@ class RemoteGuardTests(unittest.TestCase):
             with self.subTest(red=red), tempfile.TemporaryDirectory() as work:
                 stub = 'dotnet() { local name="${1##*/}"; echo "ran $name"; [ "$name" != "$RED" ]; }\n'
                 env = dict(os.environ, RED=red, GITHUB_WORKSPACE=work, RUNNER_TEMP=work)
-                run = subprocess.run(["bash", "-e", "-c", stub + self.script], env=env, capture_output=True, text=True, timeout=30)
+                # Not plain "bash": from Python on Windows that is the launcher of WSL.
+                command = [shutil.which("bash"), "-e", "-c", stub + self.script]
+                run = subprocess.run(command, env=env, capture_output=True, text=True, timeout=30)
                 self.assertEqual(code, run.returncode, run.stdout + run.stderr)
                 for name in ("Darkraise.Tests.dll", "Darkraise.Acceptance.Tests.dll"):
                     self.assertIn(f"ran {name}", run.stdout)

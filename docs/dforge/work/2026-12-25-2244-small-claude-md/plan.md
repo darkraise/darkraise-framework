@@ -133,7 +133,7 @@ Delivers: asked 1, 2, 3 · Needs: phase 1 · Changes: `docs/guides/projects.md`,
 - Move them with their verdicts; leave the counts out by Decision 2, and close row 16 with that reason
 - Check: `check_map.py --base <base> --phase 5`
 
-### Phase 6: The root and its guard
+### Phase 6: The root and its guard (done)
 Delivers: asked 1, 2, 3, 4, 6 · Needs: phases 2, 3, 4, 5 · Changes: `CLAUDE.md`, `docs/guides/README.md`, `tools/tests/test_guides.py`, the list `remote` of the tool tests, `tools/guides-carry.py` with its test `test_guides_carry.py`, `tools/session-start.sh`, two skills · about 55 KB to read
 - Write `test_guides.py` first and see it red on the root as it is; then the root by D1, with the rows of what stays
 - The table of old sections and the recipe; replay `guides-carry.py`, which only reads, on `gamed-studio`'s 4 lines and on master's 14 added and 10 removed, and note in `evidence/carry.md` where each goes
@@ -180,3 +180,8 @@ Session 1: phases 1-2 · Session 2: phases 3-5 · Session 3: phase 6 · Session 
 - 2026-12-26 · phase 4 · Only line 61 is written anew: its three floors are gone (Decision 2), and the line says that the workflow holds them. The introduction of `docs/guides/commands.md` says D10, because the page describes `tools/test.sh` whole
 - 2026-12-26 · phase 4 · Owner choice 1 (name the script and D10 together): what the guides and the root say about running tests, when their command is `tools/test.sh` and D10 forbids it on this PC — because without it every session here is sent to a forbidden command, and D10 is the owner's own rule; not the script alone; affects asked 2, phases 4 and 6, `docs/guides/commands.md`, `CLAUDE.md`
 - 2026-12-26 · phase 5 · Lines 121 and 317 are written anew without their counts (Decision 2); line 121 keeps what is no count: the hosts, what each leaves out, which servers' counts differ, how to run. Row 16 of the register is `done` with that reason, since its register knows no state for "not needed any more". Gate 11 does not apply: the roadmap does not name this register
+- 2026-12-26 · phase 6 · `test_guides.py` was seen red on the base's root in a fixture folder: 129,424 bytes, and the counts of lines 61, 121 and 317. The root is 15,760 bytes now
+- 2026-12-26 · phase 6 · Line 113, the HWND rule, is `reworded`: it stands word for word, and after it one sentence names `tests/CLAUDE.md` for the exceptions, as A4 wants them named in the same line
+- 2026-12-26 · phase 6 · `test_remote_ci_scope.py` was red on this PC, in `test_the_step_is_red_when_either_program_is` alone, and not by this work: it started plain `bash`, which from Python is the launcher of WSL here (D5). It starts `shutil.which("bash")` now, and asks for the same as before
+- 2026-12-26 · phase 6 · `guides-carry.py` also prints a line that it counts as held by its names and numbers alone (D8), for a person to compare the words; its exit code stays as D8 says
+- 2026-12-26 · phase 6 · Noticed: about 20 other files of `tools/tests` start plain `bash` too, so on this PC they run in WSL or fail; CI is not touched by it

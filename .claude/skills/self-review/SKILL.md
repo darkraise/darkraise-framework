@@ -22,7 +22,7 @@ One pass never finds everything; a review is done when a fresh pass finds nothin
 - Spec → plan coverage: every requirement in the spec section maps to a task; every task traces to a requirement.
 - Task shape (plans): files touched, exact verification command, expected result, and what the task must not change. A task whose files cannot be listed is split.
 - Interfaces between tasks: what a later task consumes is exactly what the earlier task produces.
-- Risk called out: HWND in tests, theme propagation, modder relative-reference, and the other CLAUDE.md gotchas, wherever a task touches that area.
+- Risk called out: HWND in tests, theme propagation, modder relative-reference, and the other gotchas of `CLAUDE.md` and `tests/CLAUDE.md`, wherever a task touches that area.
 - Open questions are either answered or listed in one place at the end.
 
 ## Independent seat

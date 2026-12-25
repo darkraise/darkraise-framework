@@ -18,3 +18,4 @@ yourself before you work on its module from another folder.
 - `docs/guides/ci.md` - before you push, dispatch or read a run, change a workflow, or commit an improvement epic's spec
 - `docs/guides/projects.md` - before you add a project, or look for the one that holds a test, a sample or a provider
 - `tests/CLAUDE.md` - before you write, change or run a test: the HWND exceptions, the suites, their traits and servers
+- `docs/guides/README.md` - before you merge `master` into a branch that still has the big file, or look for an old section
