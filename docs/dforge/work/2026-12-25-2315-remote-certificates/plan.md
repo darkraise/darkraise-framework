@@ -160,7 +160,7 @@ Delivers: asked 13, 22 · Needs: phases 5, 7 · Changes: `SshHostResolverKeyFile
 - Rows H4, H9, H13 to H15, K6, K10, C2 to C5; gaps N53 to N62; faults F46 to F48, F53
 - Part 6's Low 4, the message names the variable and not its value, and Low 11
 
-### Phase 9: What the files hold is read again at each login
+### Phase 9: What the files hold is read again at each login (done)
 Delivers: asked 13, 22 · Needs: phase 8 · Changes: `ReadFiles` in `SshAgentAuthentication`, `SshPublicKeyAuthentication`, `SshAuthenticatorAgent` and `SshAuthenticatorKeyFiles`; `SshHostResolverKeyFiles`, `SshHostResolverLogin`, their tests · about 45 KB to read
 - Rule 41 as amended, test first, over an `SshReconnectingConnection`, a host behind a jump host among them. Rows U7, U19; gap N63; faults F49, F50
 
@@ -272,3 +272,7 @@ Session 1: phases 1-3 · Session 2: phase 4 · Session 3: phase 5 · Session 4: 
 - 2026-12-26 · phase 8 · The check took 41 s at most, with its build: 5,416 passed, 0 failed, 88 skipped; the last run found the program built (28 s before) and took 13 s
 - 2026-12-26 · phase 8 · `planted.py --phase 8` found all 4 faults in 22 s, on 1d21bdcc8. The new tests that were green from the start were seen red the same way against eleven more broken clauses. A plant in `VerifyAsync` alone stays green, because the verifier judges once more before it asks: such a clause is broken in `JudgeAsync`
 - 2026-12-26 · phase 8 · Nothing was pushed, and D11 was not run: phase 10 runs it before push 2
+- 2026-12-26 · phase 9 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 9 · The resolver's methods have no fixed `Certificates` any more, only `ReadFiles`, as rule 41 says; so `SshHostResolverCertificateTests` describes what each method reads, and looks at the log before it does. An agent's files are read once the agent has answered, so that a machine without one reads nothing; each of the methods of a login reads for itself, so a file that is of no use has a line at Debug for each
+- 2026-12-26 · phase 9 · The two rows with a key file and no `CertificateFile` line were green before the change, because the login looks beside each file itself; all other tests of `SshHostResolverRenewalTests` were red
+- 2026-12-26 · phase 9 · The check took 38 s: 5,435 passed, 0 failed, 88 skipped. `planted.py` found F48 with its new text, F49 and F50 in 24 s, and six more broken clauses of the new code the same way

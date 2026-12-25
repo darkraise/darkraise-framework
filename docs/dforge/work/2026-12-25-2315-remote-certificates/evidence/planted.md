@@ -53,8 +53,8 @@ A phase that changes a security rule, or finds one here without a fault, adds a 
 | F46 | 41b | The key of a host that an authority covers is stored unasked | SshHostResolverTrustTests.The_key_of_a_new_host_that_an_authority_covers_is_not_stored_unasked; SshHostResolverCertificateTests.A_new_host_is_stored_unasked_unless_an_authority_covers_it | 8 |
 | F47 | 41a | A part of the list that is empty means the default | SshHostResolverAlgorithmsTests.Each_list_works_on_the_one_of_the_module; SshHostResolverCertificateTests.A_host_without_a_certificate_is_not_reached_where_the_lines_take_nothing_else; SshHostResolverCertificateTests.A_login_uses_a_certificate_as_far_as_the_lines_allow | 8 |
 | F48 | 41 | An old PEM file asks for its passphrase before the server has judged | N58 | 8 |
-| F49 | 41 | A certificate is read once, as the host is resolved | U7 | 9 |
-| F50 | 41 | A certificate file that cannot be read ends the login | N63 | 9 |
+| F49 | 41 | A certificate is read once, as the host is resolved | SshHostResolverRenewalTests.A_certificate_renewed_on_disk_is_found_when_a_connection_comes_back; SshHostResolverRenewalTests.A_key_replaced_with_its_certificate_is_found_when_a_connection_comes_back; SshHostResolverRenewalTests.The_certificates_of_a_jump_host_and_of_the_host_behind_it_are_read_again | 9 |
+| F50 | 41 | A certificate file that cannot be read ends the login | SshHostResolverRenewalTests.A_certificate_file_that_cannot_be_read_at_a_later_login_is_passed_over | 9 |
 | F51 | 21 | What the host shows is not held against the type that was agreed | SshTransportCertificateTests.What_is_no_certificate_or_not_the_hosts_ends_the_connect_before_anybody_is_asked | 5 |
 | F52 | 28 | `AcceptAndRemember` stores the certificate | KnownHostsCertificateTests.The_key_is_stored_and_never_its_certificate_or_an_authority | 5 |
 | F53 | 40 | The connection names a certificate although the key itself was accepted | SshConnectionCertificateTests.The_connection_names_the_certificate_that_vouched_for_the_host | 8 |

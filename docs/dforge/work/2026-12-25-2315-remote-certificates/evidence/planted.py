@@ -590,8 +590,8 @@ FAULTS = [
     Fault(
         "F48",
         "Ssh/SshHostResolverLogin.cs",
-        """files.AreCertificatesNamed ? files""",
-        """files.AreCertificatesNamed || Planted.On("F48") ? files""",
+        """files.AreCertificatesNamed ? readAgain""",
+        """files.AreCertificatesNamed || Planted.On("F48") ? readAgain""",
         ["SshHostResolverCertificateTests.An_old_key_file_with_a_certificate_beside_it_asks_nobody_before_the_server_has_judged"],
     ),
     Fault(
@@ -600,6 +600,31 @@ FAULTS = [
         """        return decision == HostKeyDecision.AcceptCertificate ? info""",
         """        return decision == HostKeyDecision.AcceptCertificate || Planted.On("F53") ? info""",
         ["SshConnectionCertificateTests.The_connection_names_the_certificate_that_vouched_for_the_host"],
+    ),
+    Fault(
+        "F49",
+        "Ssh/SshHostResolverLogin.cs",
+        """                        ReadAgainAsync(lines, resolver.Logger, token);""",
+        """                        Planted.On("F49")
+                            ? Task.FromResult(new SshLoginFiles(files.PublicHalves, files.Certificates))
+                            : ReadAgainAsync(lines, resolver.Logger, token);""",
+        [
+            "SshHostResolverRenewalTests.A_certificate_renewed_on_disk_is_found_when_a_connection_comes_back",
+            "SshHostResolverRenewalTests.A_key_replaced_with_its_certificate_is_found_when_a_connection_comes_back",
+            "SshHostResolverRenewalTests.The_certificates_of_a_jump_host_and_of_the_host_behind_it_are_read_again",
+        ],
+    ),
+    Fault(
+        "F50",
+        "Ssh/SshHostResolverLogin.cs",
+        """            .ReadAsync(lines, PassOver, logger, cancellationToken)""",
+        """            .ReadAsync(
+                lines,
+                Planted.On("F50") ? static (_, reason) => throw new IOException(reason) : PassOver,
+                logger,
+                cancellationToken
+            )""",
+        ["SshHostResolverRenewalTests.A_certificate_file_that_cannot_be_read_at_a_later_login_is_passed_over"],
     ),
 ]
 

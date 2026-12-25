@@ -66,5 +66,5 @@ N32 is gone: `RemoteText.Escape` cuts at 256 characters by itself.
 | N60 | 41 | The file of a security key with no agent says to use `ssh-add`, without a question | 8 | SshHostResolverCertificateTests.The_file_of_a_security_key_that_no_agent_has_says_what_to_do_without_a_question |
 | N61 | 41 | Certificates and `SecurityKeyWait` on the options of jump hosts | 8 | SshHostResolverCertificateTests.A_jump_host_has_its_own_certificates_and_says_when_its_security_key_waits |
 | N62 | 41 | A PuTTY file with a stored certificate as `IdentityFile` | 8 | SshHostResolverCertificateTests.A_PuTTY_file_logs_in_with_the_certificate_that_it_stores |
-| N63 | 41 | A certificate file that cannot be read at a later login is passed over, and the login goes on | 9 | |
+| N63 | 41 | A certificate file that cannot be read at a later login is passed over, and the login goes on | 9 | SshHostResolverRenewalTests.A_certificate_file_that_cannot_be_read_at_a_later_login_is_passed_over |
 | N64 | 10, 41 | The file of a security key whose key an agent has already offered or declined in this walk adds no attempt | 7 | SshAuthenticatorSecurityKeyTests.The_file_of_a_security_key_that_an_agent_has_offered_is_no_attempt |
