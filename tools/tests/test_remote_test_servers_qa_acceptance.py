@@ -1460,12 +1460,12 @@ class A16Workflows(unittest.TestCase):
         self.assertNotIn(f"steps.{tools}", upload["if"] or "")
 
     def test_a16_the_remote_tests_steps_and_the_two_variables(self):
-        """A16: the Remote tests steps filter the trait with --minimum-expected-tests 143, own results directories, and alone set the two variables, equal, naming the compose services."""
+        """A16: the Remote tests steps filter the trait with --minimum-expected-tests 203, own results directories, and alone set the two variables, equal, naming the compose services."""
         remote = [self.step("Remote tests (JIT)"), self.step("Remote tests (linux-x64)")]
         directories = []
         for s in remote:
             self.assertIn("--trait Category=RemoteServer", s["run"])
-            self.assertRegex(s["run"], r"--minimum-expected-tests 143(?!\d)")
+            self.assertRegex(s["run"], r"--minimum-expected-tests 203(?!\d)")
             directories.append(re.search(r'--results-directory "?([^"\s]+)', s["run"]).group(1))
         self.assertEqual(2, len(set(directories)))
         everywhere = [s for job in self.jobs.values() for s in steps_of(job)]

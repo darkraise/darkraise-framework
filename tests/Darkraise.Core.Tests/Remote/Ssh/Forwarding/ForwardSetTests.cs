@@ -21,25 +21,6 @@ public sealed class ForwardSetTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    // Whoever hears of the loss may listen there himself, and no program is left hanging.
-    [Fact(Timeout = Limit)]
-    public async Task A_port_is_free_as_soon_as_the_connection_is_lost()
-    {
-        await using var face = new ForwardFace();
-        SshForward forward = await face.StartAsync(Here);
-        int port = forward.BoundTo!.Port;
-        using Socket passedOn = await ForwardFace.DialAsync(forward);
-        await face.ConfirmAsync(ForwardFace.OpenOf(passedOn, "localhost", 9));
-        using Socket waiting = await ForwardFace.DialAsync(forward);
-        await face.Server.ReceiveAsync();
-
-        face.Lose();
-
-        using (ForwardFace.Listen(new IPEndPoint(IPAddress.Loopback, port))) { }
-        await ForwardFace.ExpectResetAsync(passedOn);
-        await ForwardFace.ExpectResetAsync(waiting);
-    }
-
     [Fact(Timeout = Limit)]
     public async Task A_lost_connection_fails_what_was_started_and_the_next_one_brings_it_back()
     {

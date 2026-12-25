@@ -1526,7 +1526,7 @@ jobs:
           DARKRAISE_REMOTE_REQUIRE: openssh-10.6,openssh-8.9,dropbear-2026.94
         run: |
           dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build \
-            --trait Category=RemoteServer --minimum-expected-tests 143 \
+            --trait Category=RemoteServer --minimum-expected-tests 203 \
             --results-directory "$GITHUB_WORKSPACE/test-results/remote" --report-trx --report-trx-filename remote.trx \
             --journal "$RUNNER_TEMP/remote.journal"
 
@@ -1538,7 +1538,7 @@ jobs:
           DARKRAISE_REMOTE_REQUIRE: openssh-10.6,openssh-8.9,dropbear-2026.94
         run: |
           "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" \
-            --trait Category=RemoteServer --minimum-expected-tests 143 \
+            --trait Category=RemoteServer --minimum-expected-tests 203 \
             --results-directory "$GITHUB_WORKSPACE/test-results/remote-aot" --report-trx --report-trx-filename remote-aot.trx \
             --journal "$RUNNER_TEMP/remote-aot.journal"
 

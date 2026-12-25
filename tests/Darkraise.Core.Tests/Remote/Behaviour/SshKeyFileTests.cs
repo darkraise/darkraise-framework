@@ -21,7 +21,8 @@ public sealed class SshKeyFileTests : IDisposable
 
     public void Dispose() => _files.Dispose();
 
-    // PuTTYgen makes the keys too. Before the server knows them it refuses every one.
+    // PuTTYgen makes the keys too. Before the server knows them it refuses every one. It writes a file of its own again only
+    // with --reencrypt: a new passphrase from a file is no reason for it.
     [Theory(Timeout = 60000)]
     [MemberData(nameof(AnnouncedServers.OpenSshIds), MemberType = typeof(AnnouncedServers))]
     public async Task Each_file_that_puttygen_writes_logs_in(string server)
@@ -33,11 +34,11 @@ public sealed class SshKeyFileTests : IDisposable
             $$"""
             echo > none
             printf '{{Passphrase}}' > passphrase
-            save() { puttygen $1.ppk -O private -o $1-$2.ppk "${@:3}"; }
+            save() { puttygen $1.ppk -O private --reencrypt -o $1-$2.ppk "${@:3}"; }
             make() {
               puttygen -q "${@:2}" -C $1 -O private --new-passphrase none -o $1.ppk >&2
               save $1 locked --new-passphrase passphrase
-              save $1 old --reencrypt --ppk-param version=2
+              save $1 old --ppk-param version=2
               save $1 old-locked --ppk-param version=2 --new-passphrase passphrase
               puttygen $1.ppk -L
             }

@@ -74,7 +74,12 @@ public sealed class SshOtherHostTests : IDisposable
         {
             SshPublicKey key = SshPublicKey.Parse(files[$"{type}.pub"]);
             SshAlgorithms bare = SshAlgorithms.Modern with { HostKeys = [algorithm], HostCertificates = [] };
-            SshAlgorithms certified = bare with { HostCertificates = [algorithm] };
+            SshAlgorithms certified = bare with
+            {
+                HostCertificates = [algorithm],
+                // Else the authority would have to sign with one of the HostKeys, and its own key is no security key.
+                AuthoritySignatures = [SshSignatureAlgorithm.Ed25519],
+            };
 
             SshConnectionInfo info = await ConnectAsync($"[{Name}]:{port} {key}\n", bare);
             Assert.Equal((key, algorithm), (info.HostKey, info.HostKeyAlgorithm));
