@@ -232,12 +232,202 @@ FAULTS = [
         ],
     ),
     Fault(
+        "F20",
+        "Ssh/KnownHosts/KnownHostsFileFinding.cs",
+        """_authorities.Keys.Where(key => !_revoked.ContainsKey(key))""",
+        """_authorities.Keys.Where(key => Planted.On("F20") || !_revoked.ContainsKey(key))""",
+        [
+            "KnownHostsCertificateTests.A_revoked_key_and_a_revoked_authority_are_refused_without_a_question",
+            "KnownHostsCertificateTests.Where_only_certificates_are_taken_nobody_is_asked_about_the_key",
+        ],
+    ),
+    Fault(
+        "F20",
+        "Ssh/KnownHosts/KnownHostsText.cs",
+        """        return context.Certificate is { } certificate && finding""",
+        """        return !Planted.On("F20") && context.Certificate is { } certificate && finding""",
+        [
+            "KnownHostsCertificateTests.A_revoked_key_and_a_revoked_authority_are_refused_without_a_question",
+            "KnownHostsCertificateTests.Where_only_certificates_are_taken_nobody_is_asked_about_the_key",
+        ],
+    ),
+    Fault(
+        "F21",
+        "Ssh/KnownHosts/KnownHostsFileFinding.cs",
+        """        if (!SshCertificate.KeyTypes.Contains(key.KeyType))""",
+        """        if (Planted.On("F21") || !SshCertificate.KeyTypes.Contains(key.KeyType))""",
+        [
+            "KnownHostsCertificateTests.A_revoked_certificate_revokes_its_key_for_the_file_too",
+        ],
+    ),
+    Fault(
+        "F22",
+        "Ssh/KnownHosts/KnownHostsFileFinding.cs",
+        """                _keys.Add(key);""",
+        """                _keys.Add(key);
+                if (Planted.On("F22"))
+                {
+                    CoveredAt ??= TextOf(file.Path, lines.Number);
+                    _authorities.TryAdd(key, (file.Path, lines.Number));
+                }""",
+        [
+            "KnownHostsCertificateTests.A_line_without_a_marker_names_no_authority",
+        ],
+    ),
+    Fault(
+        "F23",
+        "Ssh/KnownHosts/KnownHostsVerifier.cs",
+        """{ CertificateProblem = judgement.Problem };""",
+        """{ CertificateProblem = Planted.On("F23") ? null : judgement.Problem };""",
+        [
+            "KnownHostsCertificateTests.A_certificate_that_does_not_count_leaves_the_key_and_the_prompt_is_told_why",
+        ],
+    ),
+    Fault(
+        "F24",
+        "Ssh/KnownHosts/KnownHostsJudgement.cs",
+        """        else if (!context.AllowsBareKey)""",
+        """        else if (!Planted.On("F24") && !context.AllowsBareKey)""",
+        [
+            "KnownHostsCertificateTests.Where_only_certificates_are_taken_nobody_is_asked_about_the_key",
+        ],
+    ),
+    Fault(
+        "F25",
+        "Ssh/KnownHosts/KnownHostsVerifier.cs",
+        """            if (_prompt is null)
+            {""",
+        """            if (_prompt is null)
+            {
+                if (Planted.On("F25") && judgement.Problem is not null) return HostKeyDecision.Accept;""",
+        [
+            "KnownHostsCertificateTests.Without_a_prompt_a_certificate_that_does_not_count_ends_in_a_refusal_that_says_why",
+        ],
+    ),
+    Fault(
+        "F26",
+        "Ssh/Transport/KexLists.cs",
+        """                knownKeyTypes.Contains(SshSignatureAlgorithms.CertificateTypeOf(""",
+        """                !Planted.On("F26") && knownKeyTypes.Contains(SshSignatureAlgorithms.CertificateTypeOf(""",
+        [
+            "KexListsTests.A_certificate_that_was_asked_for_leads_and_the_others_stand_behind_the_keys",
+        ],
+    ),
+    Fault(
+        "F27",
+        "Ssh/Transport/SshTransportExchange.cs",
+        """Agreement.HostKey, _hash, _method.Signature.Span)""",
+        """Planted.On("F27")
+                ? key.SignatureAlgorithms.FirstOrDefault(one => key.Verify(one, _hash, _method.Signature.Span), Agreement.HostKey)
+                : Agreement.HostKey, _hash, _method.Signature.Span)""",
+        [
+            "SshTransportCertificateTests.A_proof_by_another_algorithm_than_was_agreed_on_is_none",
+        ],
+    ),
+    Fault(
+        "F28",
+        "Ssh/Transport/SshTransportExchange.cs",
+        """        return key.Verify(""",
+        """        return Planted.On("F28") || key.Verify(""",
+        [
+            "SshTransportCertificateTests.What_is_no_certificate_or_not_the_hosts_ends_the_connect_before_anybody_is_asked",
+        ],
+    ),
+    Fault(
+        "F29",
+        "Ssh/Transport/SshTransportHandshake.cs",
+        """flaw = decision == HostKeyDecision.AcceptCertificate ?""",
+        """flaw = !Planted.On("F29") && decision == HostKeyDecision.AcceptCertificate ?""",
+        [
+            "SshTransportCertificateTests.A_certificate_that_the_verifier_trusts_has_to_hold",
+        ],
+    ),
+    Fault(
+        "F30",
+        "Ssh/Transport/SshTransportHandshake.cs",
+        """            HostKeyDecision.Accept when context.AllowsBareKey => null,""",
+        """            HostKeyDecision.Accept when Planted.On("F30") || context.AllowsBareKey => null,""",
+        [
+            "SshTransportCertificateTests.What_the_answer_about_a_certificate_means_depends_on_whether_the_key_is_taken_alone",
+        ],
+    ),
+    Fault(
+        "F31",
+        "Ssh/Transport/SshTransportHandshake.cs",
+        """context.CheckCertificate([certificate.Authority], transport.Time.GetUtcNow());""",
+        """context.CheckCertificate(
+            [certificate.Authority],
+            (Planted.On("F31") ? TimeProvider.System : transport.Time).GetUtcNow()
+        );""",
+        [
+            "SshTransportCertificateTests.What_the_verifier_trusts_is_held_to_the_clock_and_the_policy_of_the_connection",
+        ],
+    ),
+    Fault(
+        "F32",
+        "Ssh/Transport/SshTransportReceiver.cs",
+        """            if (!shown.Span.SequenceEqual(accepted.Shown.Span))""",
+        """            if (Planted.On("F32") ? key != accepted.Key : !shown.Span.SequenceEqual(accepted.Shown.Span))""",
+        [
+            "SshTransportCertificateTests.Anything_else_than_what_was_accepted_ends_the_connection_at_new_keys",
+        ],
+    ),
+    Fault(
+        "F51",
+        "Ssh/Transport/SshTransportExchange.cs",
+        """            if (shown.KeyType != agreedType)""",
+        """            if (!Planted.On("F51") && shown.KeyType != agreedType)""",
+        [
+            "SshTransportCertificateTests.What_is_no_certificate_or_not_the_hosts_ends_the_connect_before_anybody_is_asked",
+        ],
+    ),
+    Fault(
+        "F52",
+        "Ssh/KnownHosts/KnownHostsVerifier.cs",
+        """            return await _file.TryAddAsync(context, shown, HashNewHosts)""",
+        """            if (Planted.On("F52") && context.Certificate is { } stored) context = context with { Key = SshPublicKey.FromBlob(stored.Blob.Span) };
+            return await _file.TryAddAsync(context, shown, HashNewHosts)""",
+        [
+            "KnownHostsCertificateTests.The_key_is_stored_and_never_its_certificate_or_an_authority",
+        ],
+    ),
+    Fault(
         "F54",
         "Ssh/Keys/SshCertificate.cs",
         """            names.Add(ReadText(reader.ReadString(), "The name of an option"));""",
         """            names.Add(Planted.On("F54") ? reader.ReadText() : ReadText(reader.ReadString(), "The name of an option"));""",
         [
             "SshCertificateTests.A_NUL_in_the_name_of_an_option_is_malformed",
+        ],
+    ),
+    Fault(
+        "F55",
+        "Ssh/KnownHosts/KnownHostsFileFinding.cs",
+        """                _unreadRevocations.Add(TextOf(file.Path, number));""",
+        """                if (!Planted.On("F55")) _unreadRevocations.Add(TextOf(file.Path, number));""",
+        [
+            "KnownHostsCertificateTests.A_line_that_should_revoke_and_cannot_be_read_is_named_in_a_warning",
+        ],
+    ),
+    Fault(
+        "F56",
+        "Ssh/Transport/SshTransportReceiver.cs",
+        """            AuthoritySignatures = algorithms.AuthoritySignaturesInEffect,""",
+        """            AuthoritySignatures = Planted.On("F56")
+                ? SshSignatureAlgorithms.ForCertificates
+                : algorithms.AuthoritySignaturesInEffect,""",
+        [
+            "SshTransportCertificateTests.What_the_verifier_trusts_is_held_to_the_clock_and_the_policy_of_the_connection",
+            "SshTransportCertificateTests.The_verifier_judges_by_what_the_connection_asks_of_an_authority",
+        ],
+    ),
+    Fault(
+        "F57",
+        "Ssh/KnownHosts/KnownHostsVerifier.cs",
+        """                    if (!judgement.IsQuestion(outcome.Status, outcome.Problem))""",
+        """                    if (!Planted.On("F57") && !judgement.IsQuestion(outcome.Status, outcome.Problem))""",
+        [
+            "KnownHostsCertificateTests.A_yes_to_one_certificate_is_none_to_another_that_has_come_to_be_judged_otherwise",
         ],
     ),
 ]

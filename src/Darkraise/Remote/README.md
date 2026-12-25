@@ -155,7 +155,8 @@ async ValueTask<HostKeyAnswer> AskAboutKeyAsync(HostKeyPrompt prompt, Cancellati
   `WriteFailed` is told.
 - A key on a `@revoked` line is refused without a question. A certificate on such a line stands for the key in it,
   whoever signed it. A `@cert-authority` line names an authority whose certificates are trusted (Certificates below). A
-  file that cannot be read refuses every host, because it might have known the key.
+  file that cannot be read refuses every host, because it might have known the key. A `@revoked` line that cannot be
+  read revokes nothing, and a warning in the log names it.
 - A host is listed with its port, as OpenSSH does it: `host` for port 22 and `[host]:port` for any other. An IPv6
   address is looked up in the form in which the system's OpenSSH writes it. Unlike OpenSSH, the verifier does not look
   for a host on another port under its name alone, so the same key is asked about once more there. A `@revoked` line
@@ -1277,8 +1278,10 @@ was tried and which key file did not open.
 
 `KnownHostsVerifier` has a `Logger` of its own, for the host key that could not be stored and for the hosts that an
 authority covers. At Debug it says which line of which file has trusted a certificate, or that the host showed none,
-and at Warning that a certificate does not count, and why. `SshConfiguration` has one for the files that it reads,
-and `SshHostResolver` one for the lines that it lets pass, which its verifiers and its connections get as well.
+and that a connect waits for the answer to a question that another one has asked. At Warning it says that a certificate
+does not count, and why, and which `@revoked` line for the host cannot be read. `SshConfiguration` has one for the
+files that it reads, and `SshHostResolver` one for the lines that it lets pass, which its verifiers and its connections
+get as well.
 
 ## Inside the module
 

@@ -20,22 +20,22 @@ N32 is gone: `RemoteText.Escape` cuts at 256 characters by itself.
 | N13 | 18 | The same with no answer | 4 | SshPrivateKeyLoadTests.An_encrypted_PuTTY_file_without_a_passphrase_says_so |
 | N14 | 12, 13 | Nobody is asked for an encrypted PuTTY file that is too large, damaged or encrypted in an unknown way | 4 | SshPrivateKeyLoadTests.Nobody_is_asked_for_a_PuTTY_file_that_cannot_be_opened |
 | N15 | 17 | A stored certificate past a limit is `TooLarge` | 4 | PuttyKeyFileTests.A_stored_certificate_past_a_limit_is_too_large |
-| N16 | 26 | A `@revoked` line whose certificate cannot be read gives a warning | 5 | |
-| N17 | 26 | A `@revoked` line for the authority that does not cover this host or port leaves it counting, without `ssh-keygen` | 5 | |
-| N18 | 28 | The warnings of a verification are waited for by a signal, not by a hundred yields | 5 | |
-| N19 | 27 | A host known by another key shows a valid certificate: accepted, nobody asked, the file unchanged | 5 | |
-| N20 | 27 | No prompt callback and a certificate that fails: refused, with status and reason | 5 | |
-| N21 | 27 | A revoked authority where `AllowsBareKey` is false | 5 | |
-| N22 | 26 | A security key as the authority of a line | 5 | |
-| N23 | 39 | The scripted server announces all three extensions together | 5 | |
-| N24 | 23 | `AllowsBareKey` goes by the type of the key: `HostKeys = [RsaSha256]`, `HostCertificates = [RsaSha512]`, answer `Accept` goes on | 5 | |
-| N25 | 21, 24 | A malformed certificate at a later exchange | 5 | |
-| N26 | 22 | `rsa-sha2-512-cert-v01@openssh.com` agreed and the proof signed with `rsa-sha2-256` | 5 | |
-| N27 | 23 | A certificate not yet valid, and a verifier that always answers `AcceptCertificate` | 5 | |
-| N28 | 23 | The same with an authority's signature that `AuthoritySignatures` leaves out | 5 | |
-| N29 | 23 | Expiry goes by the clock of the connection: a window in which the system's clock would judge otherwise | 5 | |
-| N30 | 24 | `Changed` from a certificate to one over another key, from a certificate to another bare key, and from a bare key to a certificate over another key | 5 | |
-| N31 | 24 | The same key without its certificate at a later exchange: the message says that the certificate is missing | 5 | |
+| N16 | 26 | A `@revoked` line whose certificate cannot be read gives a warning | 5 | KnownHostsCertificateTests.A_line_that_should_revoke_and_cannot_be_read_is_named_in_a_warning |
+| N17 | 26 | A `@revoked` line for the authority that does not cover this host or port leaves it counting, without `ssh-keygen` | 5 | KnownHostsCertificateTests.A_line_that_revokes_for_other_hosts_changes_nothing_for_this_one |
+| N18 | 28 | The warnings of a verification are waited for by a signal, not by a hundred yields | 5 | KnownHostsCertificateTests.Connects_whose_certificates_fail_alike_ask_once; KnownHostsCertificateTests.A_yes_to_one_certificate_is_none_to_another_that_has_come_to_be_judged_otherwise |
+| N19 | 27 | A host known by another key shows a valid certificate: accepted, nobody asked, the file unchanged | 5 | KnownHostsCertificateTests.A_valid_certificate_wins_over_the_other_keys_that_a_host_is_known_by |
+| N20 | 27 | No prompt callback and a certificate that fails: refused, with status and reason | 5 | KnownHostsCertificateTests.Without_a_prompt_a_certificate_that_does_not_count_ends_in_a_refusal_that_says_why |
+| N21 | 27 | A revoked authority where `AllowsBareKey` is false | 5 | KnownHostsCertificateTests.Where_only_certificates_are_taken_nobody_is_asked_about_the_key |
+| N22 | 26 | A security key as the authority of a line | 5 | KnownHostsCertificateTests.An_authority_may_be_a_security_key |
+| N23 | 39 | The scripted server announces all three extensions together | 5 | SshServerPeerCertificateTests.What_the_server_announces_is_one_message; SshTransportCertificateTests.A_server_announces_that_it_takes_logins_bound_to_its_host_key |
+| N24 | 23 | `AllowsBareKey` goes by the type of the key: `HostKeys = [RsaSha256]`, `HostCertificates = [RsaSha512]`, answer `Accept` goes on | 5 | SshTransportCertificateTests.Whether_a_key_is_taken_alone_goes_by_its_type |
+| N25 | 21, 24 | A malformed certificate at a later exchange | 5 | SshTransportCertificateTests.A_damaged_certificate_at_new_keys_ends_the_connection |
+| N26 | 22 | `rsa-sha2-512-cert-v01@openssh.com` agreed and the proof signed with `rsa-sha2-256` | 5 | SshTransportCertificateTests.A_proof_by_another_algorithm_than_was_agreed_on_is_none |
+| N27 | 23 | A certificate not yet valid, and a verifier that always answers `AcceptCertificate` | 5 | SshTransportCertificateTests.What_the_verifier_trusts_is_held_to_the_clock_and_the_policy_of_the_connection |
+| N28 | 23 | The same with an authority's signature that `AuthoritySignatures` leaves out | 5 | SshTransportCertificateTests.What_the_verifier_trusts_is_held_to_the_clock_and_the_policy_of_the_connection |
+| N29 | 23 | Expiry goes by the clock of the connection: a window in which the system's clock would judge otherwise | 5 | SshTransportCertificateTests.What_the_verifier_trusts_is_held_to_the_clock_and_the_policy_of_the_connection |
+| N30 | 24 | `Changed` from a certificate to one over another key, from a certificate to another bare key, and from a bare key to a certificate over another key | 5 | SshTransportCertificateTests.Another_key_at_new_keys_is_a_changed_one_with_a_certificate_or_without |
+| N31 | 24 | The same key without its certificate at a later exchange: the message says that the certificate is missing | 5 | SshTransportCertificateTests.Anything_else_than_what_was_accepted_ends_the_connection_at_new_keys |
 | N33 | 30 | A certificate type outside `KeyTypes` in an agent's list is an unsupported key and skipped | 6 | |
 | N34 | 31 | A `webauthn-sk-ecdsa` signature over 4,096 bytes is refused | 6 | |
 | N35 | 38 | An agent that never answers the binding uses up the time limit and is passed over | 6 | |

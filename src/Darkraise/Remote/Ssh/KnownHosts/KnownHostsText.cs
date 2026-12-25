@@ -64,9 +64,28 @@ internal static class KnownHostsText
             error
         );
 
-    // What came of the certificate that the host has shown. What the certificate says is logged by the transport.
+    // For a connect that takes the answer of another one, so that it asks nobody itself.
+    public static void LogWaiting(ISimpleLogger? logger, HostKeyContext context) =>
+        RemoteDiagnostics.Log(
+            logger,
+            LogLevel.Debug,
+            $"A connect to {context.Endpoint} waits for the answer to the question that another one has asked about "
+                + $"{Describe(context)}."
+        );
+
+    // The lines that should have revoked something, and what came of the certificate that the host has shown. What the
+    // certificate says is logged by the transport.
     public static void LogJudged(ISimpleLogger? logger, HostKeyContext context, KnownHostsJudgement judgement)
     {
+        foreach (string place in judgement.UnreadRevocations)
+        {
+            RemoteDiagnostics.Log(
+                logger,
+                LogLevel.Warning,
+                $"{place} should revoke a key for {context.Endpoint} and revokes none, because what it holds cannot be read."
+            );
+        }
+
         if (judgement.IsTrustedByCertificate)
         {
             RemoteDiagnostics.Log(

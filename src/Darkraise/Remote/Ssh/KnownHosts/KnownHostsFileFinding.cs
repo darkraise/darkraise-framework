@@ -17,6 +17,7 @@ internal sealed class KnownHostsFileFinding(RemoteEndpoint endpoint, SshPublicKe
     // The keys of the lines with a marker, each with the place of the first line that holds it.
     private readonly Dictionary<SshPublicKey, (string Path, int Line)> _revoked = [];
     private readonly Dictionary<SshPublicKey, (string Path, int Line)> _authorities = [];
+    private readonly List<string> _unreadRevocations = [];
 
     // The keys of the host's own lines, each once, in the order of the files and their lines.
     public IReadOnlyList<SshPublicKey> Keys => _keys;
@@ -28,6 +29,10 @@ internal sealed class KnownHostsFileFinding(RemoteEndpoint endpoint, SshPublicKe
     // line whose authority is revoked, or signs in a way that cannot be checked, still says that the host ought to show a
     // certificate, so a host with such a line is never simply new.
     public string? CoveredAt { get; private set; }
+
+    // File and line of each line that should revoke a key for the host and revokes none, because the key or the certificate that
+    // it holds cannot be read. Nobody can say which key was meant, so whoever wrote the line has to hear of it.
+    public IReadOnlyList<string> UnreadRevocations => _unreadRevocations;
 
     // Whether one of the host's own lines holds the offered key, be it revoked or not.
     public bool IsKnown => offered is not null && _known.Contains(offered);
@@ -74,12 +79,25 @@ internal sealed class KnownHostsFileFinding(RemoteEndpoint endpoint, SshPublicKe
     // host uses it, and an authority signs for the host and not for one of its servers.
     private void ReadMarked(KnownHostsFileLine line, KnownHostsFile file, int number)
     {
-        if (!(line.Covers(_name) || line.Covers(_nameWithoutPort)) || !line.TryReadKey(out SshPublicKey? key))
+        if (!(line.Covers(_name) || line.Covers(_nameWithoutPort)))
         {
             return;
         }
 
-        if (line.IsAuthority)
+        // Null when it cannot be read.
+        _ = line.TryReadKey(out SshPublicKey? key);
+        if (line.IsRevoked)
+        {
+            if (key is not null && PlainKeyOf(key) is { } revoked)
+            {
+                _revoked.TryAdd(revoked, (file.Path, number));
+            }
+            else
+            {
+                _unreadRevocations.Add(TextOf(file.Path, number));
+            }
+        }
+        else if (key is not null)
         {
             CoveredAt ??= TextOf(file.Path, number);
 
@@ -88,10 +106,6 @@ internal sealed class KnownHostsFileFinding(RemoteEndpoint endpoint, SshPublicKe
             {
                 _authorities.TryAdd(key, (file.Path, number));
             }
-        }
-        else if (PlainKeyOf(key) is { } revoked)
-        {
-            _revoked.TryAdd(revoked, (file.Path, number));
         }
     }
 

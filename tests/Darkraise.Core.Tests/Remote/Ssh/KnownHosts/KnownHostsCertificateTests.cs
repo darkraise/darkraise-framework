@@ -17,6 +17,9 @@ public sealed class KnownHostsCertificateTests : IDisposable
     // 2026-10-16 00:00:00 UTC, where a ManualClock begins, in seconds since 1970.
     private const ulong Now = 1_792_108_800;
 
+    // Of the line that a connect logs once it has found the question of another one, whose answer it takes from there on.
+    private const string Waits = "waits for the answer";
+
     private static readonly RemoteEndpoint Endpoint = new(Host, 22);
 
     // The authority that the files name, and two that they do not.
@@ -98,27 +101,8 @@ public sealed class KnownHostsCertificateTests : IDisposable
     [Fact]
     public async Task A_certificate_that_does_not_count_leaves_the_key_and_the_prompt_is_told_why()
     {
-        (HostKeyContext Context, HostCertificateProblem Problem, string Words)[] rows =
-        [
-            (Context(null), HostCertificateProblem.Missing, "has shown no certificate"),
-            (Context(Certify(key: Third)), HostCertificateProblem.Missing, "has shown no certificate"),
-            (Context(Certify(authority: Stranger)), HostCertificateProblem.UntrustedAuthority, "not trusted for the host"),
-            (
-                Context(Certify()) with
-                {
-                    AuthoritySignatures = [SshSignatureAlgorithm.RsaSha512],
-                },
-                HostCertificateProblem.AlgorithmNotAllowed,
-                "in a way that is not allowed"
-            ),
-            (Context(Certify(role: 1)), HostCertificateProblem.NotForHosts, "certificate of a user"),
-            (Context(Certify(after: Now + 1)), HostCertificateProblem.NotYetValid, "not valid before 2026-10-16 00:00:01Z"),
-            (Context(Certify(before: Now)), HostCertificateProblem.Expired, "valid until 2026-10-16 00:00:00Z"),
-            (Context(Certify(principal: "other.example.org")), HostCertificateProblem.WrongHost, "not for a host of this name"),
-            (Context(Certify(option: "force-command")), HostCertificateProblem.CriticalOption, "critical option"),
-        ];
         List<string> wrong = [];
-        foreach ((HostKeyContext context, HostCertificateProblem problem, string words) in rows)
+        foreach ((HostKeyContext context, HostCertificateProblem problem, string words) in Flawed())
         {
             await CheckAsync("", HostKeyStatus.Unknown, problem);
             await CheckAsync($"{Host} {Old}\n", HostKeyStatus.Changed, problem);
@@ -153,6 +137,116 @@ public sealed class KnownHostsCertificateTests : IDisposable
         }
 
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+    }
+
+    // The way of a program without a person at it. Whoever reads its log learns what was known of the key and what was wrong with
+    // the certificate.
+    [Fact]
+    public async Task Without_a_prompt_a_certificate_that_does_not_count_ends_in_a_refusal_that_says_why()
+    {
+        List<string> wrong = [];
+        foreach ((HostKeyContext context, HostCertificateProblem problem, string words) in Flawed())
+        {
+            foreach ((string own, HostKeyStatus status) in new[] { ("", HostKeyStatus.Unknown), (Old, HostKeyStatus.Changed) })
+            {
+                string content = own.Length == 0 ? Trusted : $"{Trusted}{Host} {own}\n";
+                KnownHostsVerifier verifier = Verifier(content, prompt: null);
+
+                SshHostKeyException refused = await RefusedAsync(verifier, context);
+
+                if (
+                    refused.Status != status
+                    || !ReferenceEquals(refused.Context, context)
+                    || !refused.Message.Contains("An authority covers the host", StringComparison.Ordinal)
+                    || !refused.Message.Contains(words, StringComparison.Ordinal)
+                    || _folder.Read() != content
+                )
+                {
+                    wrong.Add($"{problem}, {status}: {refused.Status}, {refused.Message}");
+                }
+            }
+
+            // Nothing but the certificate stood in the way: a key that is known needs none.
+            KnownHostsVerifier knows = Verifier($"{Trusted}{Host} {New}\n", prompt: null);
+            Assert.Equal(HostKeyDecision.Accept, await knows.VerifyAsync(context, Token));
+        }
+
+        Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+        KnownHostsVerifier trusts = Verifier(Trusted, prompt: null);
+        Assert.Equal(HostKeyDecision.AcceptCertificate, await trusts.VerifyAsync(Context(Certify()), Token));
+    }
+
+    // A host that was installed again shows another key than before and a new certificate over it. The authority has the last
+    // word, silently, and the old key stays where it is.
+    [Fact]
+    public async Task A_valid_certificate_wins_over_the_other_keys_that_a_host_is_known_by()
+    {
+        (string User, string System)[] rows =
+        [
+            ($"{Trusted}{Host} {Old}\n", ""),
+            ($"{Host} {Old}\n{Trusted}", ""),
+            ($"{Trusted}{Host} {Rsa}\n{Host} {Old}\n{HashedHost} {Third}\n", ""),
+            (Trusted, $"{Host} {Old}\n"),
+            ($"{Host} {Old}\n", Trusted),
+        ];
+        foreach ((string user, string system) in rows)
+        {
+            var log = new RecordingLogger();
+            var verifier = new KnownHostsVerifier(_folder.Write(user), NeverAsked)
+            {
+                Logger = log,
+                ReadOnlyFiles = [Another("system", system)],
+                Time = new ManualClock(),
+            };
+
+            Assert.Equal(HostKeyDecision.AcceptCertificate, await verifier.VerifyAsync(Context(Certify()), Token));
+
+            Assert.Equal(user, _folder.Read());
+            Assert.StartsWith("The certificate of", Assert.Single(log.Lines), StringComparison.Ordinal);
+
+            // The key by itself is that of a stranger still.
+            SshHostKeyException refused = await RefusedAsync(
+                new KnownHostsVerifier(_folder.Write(user)) { ReadOnlyFiles = verifier.ReadOnlyFiles },
+                Context(null)
+            );
+            Assert.Equal(HostKeyStatus.Changed, refused.Status);
+        }
+    }
+
+    // An authority may keep its own key on a device that has to be touched for each certificate.
+    [Fact]
+    public async Task An_authority_may_be_a_security_key()
+    {
+        foreach (
+            SshSignatureAlgorithm algorithm in new[]
+            {
+                SshSignatureAlgorithm.SecurityKeyEd25519,
+                SshSignatureAlgorithm.SecurityKeyEcdsaNistP256,
+            }
+        )
+        {
+            SshPrivateKey authority = SoftwareSecurityKey.Create(algorithm);
+            string line = $"@cert-authority *.example.org {authority.PublicKey}\n";
+            KnownHostsVerifier verifier = Verifier(line, NeverAsked);
+
+            Assert.Equal(
+                HostKeyDecision.AcceptCertificate,
+                await verifier.VerifyAsync(Context(Certify(authority: authority)), Token)
+            );
+            Assert.Equal(SshCertificate.KeyTypes, await verifier.GetKnownKeyTypesAsync(Endpoint, Token));
+
+            // The same numbers for another application are another key.
+            SshPrivateKey other = SoftwareSecurityKey.Create(algorithm, application: "ssh:other");
+            List<HostKeyPrompt> prompts = [];
+            KnownHostsVerifier asks = Verifier(line, Answer(HostKeyAnswer.Reject, prompts));
+            await RefusedAsync(asks, Context(Certify(authority: other)));
+            Assert.Equal(HostCertificateProblem.UntrustedAuthority, Assert.Single(prompts).CertificateProblem);
+
+            // One that is lost is revoked like any other.
+            KnownHostsVerifier revokes = Verifier($"{line}@revoked * {authority.PublicKey}\n", NeverAsked);
+            SshHostKeyException refused = await RefusedAsync(revokes, Context(Certify(authority: authority)));
+            Assert.Equal(HostKeyStatus.Revoked, refused.Status);
+        }
     }
 
     // A callback that accepts new hosts by itself, as the constructor's documentation has it.
@@ -251,6 +345,128 @@ public sealed class KnownHostsCertificateTests : IDisposable
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
     }
 
+    // Who has lost trust elsewhere is trusted here as before: the authority, the host's key, and a key in a certificate.
+    [Fact]
+    public async Task A_line_that_revokes_for_other_hosts_changes_nothing_for_this_one()
+    {
+        string certificate = new CertificateBuilder(Key(New), Stranger) { Role = 2 }.Line();
+        string overAuthority = new CertificateBuilder(Authority.PublicKey, Stranger).Line();
+        (string Hosts, int Port)[] elsewhere =
+        [
+            ("other.example.org", 22),
+            ($"*.example.org,!{Host}", 22),
+            ($"[{Host}]:2222", 22),
+            (HashedHostOn2222, 22),
+            ("other.example.org", 2222),
+            ($"[{Host}]:2223", 2222),
+            ("[*.example.org]:22", 2222),
+        ];
+        List<string> wrong = [];
+        foreach ((string hosts, int port) in elsewhere)
+        {
+            var endpoint = new RemoteEndpoint(Host, port);
+            foreach (string revoked in new[] { $"{Authority.PublicKey}", New, certificate, overAuthority })
+            {
+                string line = $"@revoked {hosts} {revoked}\n";
+                foreach (bool isReadOnly in new[] { false, true })
+                {
+                    var verifier = new KnownHostsVerifier(_folder.Write(isReadOnly ? Trusted : line + Trusted), NeverAsked)
+                    {
+                        ReadOnlyFiles = [Another("system", isReadOnly ? line : "")],
+                        Time = new ManualClock(),
+                    };
+                    var context = new HostKeyContext(endpoint, Key(New)) { Certificate = Certify() };
+
+                    HostKeyDecision? decision = null;
+                    Exception? thrown = await Record.ExceptionAsync(async () =>
+                        decision = await verifier.VerifyAsync(context, Token)
+                    );
+
+                    IReadOnlyList<string> types = await verifier.GetKnownKeyTypesAsync(endpoint, Token);
+                    if (decision != HostKeyDecision.AcceptCertificate || !types.SequenceEqual(SshCertificate.KeyTypes))
+                    {
+                        wrong.Add($"{line.TrimEnd()} on port {port}: {thrown?.Message}, {types.Count} types");
+                    }
+                }
+            }
+        }
+
+        Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+    }
+
+    // Whoever wrote the line believes that a key is out of use, and it is not. So the log names the line, each time that a host
+    // is judged which it covers.
+    [Fact]
+    public async Task A_line_that_should_revoke_and_cannot_be_read_is_named_in_a_warning()
+    {
+        string certificate = new CertificateBuilder(Key(New), Stranger) { Role = 2 }.Line();
+        string blob = certificate.Split(' ')[1];
+        // The name of the type and nothing behind it.
+        const string Empty = "ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29t";
+        (string Line, bool IsNamed)[] rows =
+        [
+            ($"@revoked * {Empty}", true),
+            ($"@revoked {HashedHost} {Empty}", true),
+            // Cut in the middle, of another type than it says, no base64, and nothing at all.
+            ($"@revoked * ssh-ed25519-cert-v01@openssh.com {blob[..200]}", true),
+            ($"@revoked * ssh-rsa-cert-v01@openssh.com {blob}", true),
+            ("@revoked * ssh-ed25519-cert-v01@openssh.com !!!!", true),
+            ($"@revoked * {New[..^8]}", true),
+            ($"@revoked {Host}", true),
+            // One that can be read, one of a type that nobody here knows, and lines that say nothing about this host.
+            ($"@revoked * {Third}", false),
+            ($"@revoked * {Dss}", false),
+            ($"@revoked other.example.org {Empty}", false),
+            ($"@revoked [{Host}]:2222 {Empty}", false),
+            ($"#@revoked * {Empty}", false),
+            // An authority that cannot be read vouches for nobody, which is the safe side, and so is a key.
+            ($"@cert-authority {Host} {Empty}", false),
+            ($"{Host} {Empty}", false),
+        ];
+        List<string> wrong = [];
+        foreach ((string line, bool isNamed) in rows)
+        {
+            var log = new RecordingLogger();
+            var verifier = new KnownHostsVerifier(_folder.Write($"{Host} {New}\n"), NeverAsked)
+            {
+                Logger = log,
+                ReadOnlyFiles = [Another("system", $"# lost\n{line}\n")],
+                Time = new ManualClock(),
+            };
+
+            HostKeyDecision decision = await verifier.VerifyAsync(Context(null), Token);
+
+            string[] warnings = [.. log.Lines.Where(static said => said.StartsWith("Warning: ", StringComparison.Ordinal))];
+            string warning =
+                $"Warning: {_folder.PathOf("system")}:2 should revoke a key for {Host}:22 and revokes none, because what it holds cannot be read.";
+            if (decision != HostKeyDecision.Accept || !warnings.SequenceEqual(isNamed ? [warning] : []))
+            {
+                wrong.Add($"{line}: {decision}, {string.Join(" | ", log.Lines)}");
+            }
+        }
+
+        Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+
+        // Every such line of every file, also where the host is refused for another one, and once however often the files are read.
+        var all = new RecordingLogger();
+        KnownHostsVerifier refuses = Verifier($"@revoked * {Empty}\n@revoked {Host}\n@revoked * {New}\n", NeverAsked, all);
+        await RefusedAsync(refuses, Context(null));
+        Assert.Equal(["1", "2"], WarnedLines(all));
+
+        var once = new RecordingLogger();
+        await Verifier($"@revoked * {Empty}\n", Answer(HostKeyAnswer.AcceptOnce), once).VerifyAsync(Context(null), Token);
+        Assert.Equal(["1"], WarnedLines(once));
+
+        string[] WarnedLines(RecordingLogger log) =>
+            [
+                .. log.Lines.Select(line =>
+                {
+                    Assert.StartsWith($"Warning: {_folder.FilePath}:", line, StringComparison.Ordinal);
+                    return line[$"Warning: {_folder.FilePath}:".Length..].Split(' ')[0];
+                }),
+            ];
+    }
+
     [Fact]
     public async Task A_revoked_certificate_revokes_its_key_for_the_file_too()
     {
@@ -343,6 +559,8 @@ public sealed class KnownHostsCertificateTests : IDisposable
     {
         string known = $"{Host} {New}\n";
         string unknownType = $"@cert-authority * {Dss}\n";
+        string revoked = $"{Trusted}@revoked * {Authority.PublicKey}\n";
+        string authority = $"{Authority.PublicKey.KeyType} {Authority.PublicKey.Fingerprint}";
         KnownHostsVerifier trusts = Verifier(Trusted + known, NeverAsked);
         Assert.Equal(
             HostKeyDecision.AcceptCertificate,
@@ -359,6 +577,10 @@ public sealed class KnownHostsCertificateTests : IDisposable
             (unknownType + known, null, null, "it has shown none"),
             (unknownType + known, Certify(), null, "not trusted for the host"),
             ($"{Trusted}@revoked * {New}\n", Certify(before: Now), HostKeyStatus.Revoked, "is revoked by"),
+            // A revoked authority: its certificate says more than that none counts, and a host that shows none owes one still.
+            (revoked + known, Certify(), HostKeyStatus.Revoked, $"{authority}, which is revoked by {_folder.FilePath}:2."),
+            (revoked + known, null, null, "it has shown none"),
+            (revoked + known, Certify(authority: Stranger), null, "not trusted for the host"),
         ];
         foreach ((string content, SshCertificate? certificate, HostKeyStatus? status, string words) in rows)
         {
@@ -396,9 +618,11 @@ public sealed class KnownHostsCertificateTests : IDisposable
         Assert.Empty(await verifier.GetKnownKeyTypesAsync(Endpoint, Token));
     }
 
-    // The answer is a yes that is remembered: a connect that comes too late to wait for it finds the key in the file.
-    [Fact(Timeout = 30_000)]
-    public async Task Connects_whose_certificates_fail_alike_ask_once()
+    // A yes that is not remembered counts for the one who waits as well: nothing in the file speaks for the key then.
+    [Theory(Timeout = 30_000)]
+    [InlineData(HostKeyAnswer.AcceptOnce)]
+    [InlineData(HostKeyAnswer.AcceptAndRemember)]
+    public async Task Connects_whose_certificates_fail_alike_ask_once(HostKeyAnswer answer)
     {
         var person = new KnownHostsPerson();
         var log = new RecordingLogger();
@@ -406,12 +630,13 @@ public sealed class KnownHostsCertificateTests : IDisposable
         Task<HostKeyDecision> first = VerifyAsync(verifier, Certify(before: Now, serial: 1));
         KnownHostsQuestion question = await person.NextAsync();
         Task<HostKeyDecision> second = VerifyAsync(verifier, Certify(before: Now - 5, serial: 2));
-        await WaitForWarningsAsync(log, 2);
+        await log.WaitForAsync(Waits, Token);
 
-        question.Answer.SetResult(HostKeyAnswer.AcceptAndRemember);
+        question.Answer.SetResult(answer);
 
         Assert.Equal([HostKeyDecision.Accept, HostKeyDecision.Accept], await Task.WhenAll(first, second));
         Assert.Equal(1, person.Asked);
+        Assert.Equal(answer == HostKeyAnswer.AcceptOnce ? Trusted : $"{Trusted}{Host} {New}\n", _folder.Read());
     }
 
     [Fact(Timeout = 30_000)]
@@ -456,7 +681,7 @@ public sealed class KnownHostsCertificateTests : IDisposable
             Task<HostKeyDecision> first = VerifyAsync(verifier, Certify(authority: Stranger));
             KnownHostsQuestion question = await person.NextAsync();
             Task<HostKeyDecision> second = VerifyAsync(verifier, Certify(authority: OtherStranger));
-            await WaitForWarningsAsync(log, 2);
+            await log.WaitForAsync(Waits, Token);
 
             _folder.Write($"{Trusted}{(isRevoked ? "@revoked" : "@cert-authority")} * {OtherStranger.PublicKey}\n");
             question.Answer.SetResult(HostKeyAnswer.AcceptOnce);
@@ -691,6 +916,27 @@ public sealed class KnownHostsCertificateTests : IDisposable
 
     private static HostKeyContext Context(SshCertificate? certificate) => new(Endpoint, Key(New)) { Certificate = certificate };
 
+    // Everything that can be wrong with a certificate under Trusted, and what the texts say of it.
+    private static (HostKeyContext Context, HostCertificateProblem Problem, string Words)[] Flawed() =>
+        [
+            (Context(null), HostCertificateProblem.Missing, "has shown no certificate"),
+            (Context(Certify(key: Third)), HostCertificateProblem.Missing, "has shown no certificate"),
+            (Context(Certify(authority: Stranger)), HostCertificateProblem.UntrustedAuthority, "not trusted for the host"),
+            (
+                Context(Certify()) with
+                {
+                    AuthoritySignatures = [SshSignatureAlgorithm.RsaSha512],
+                },
+                HostCertificateProblem.AlgorithmNotAllowed,
+                "in a way that is not allowed"
+            ),
+            (Context(Certify(role: 1)), HostCertificateProblem.NotForHosts, "certificate of a user"),
+            (Context(Certify(after: Now + 1)), HostCertificateProblem.NotYetValid, "not valid before 2026-10-16 00:00:01Z"),
+            (Context(Certify(before: Now)), HostCertificateProblem.Expired, "valid until 2026-10-16 00:00:00Z"),
+            (Context(Certify(principal: "other.example.org")), HostCertificateProblem.WrongHost, "not for a host of this name"),
+            (Context(Certify(option: "force-command")), HostCertificateProblem.CriticalOption, "critical option"),
+        ];
+
     // A certificate that Trusted makes a host trusted by, but for what the test says.
     private static SshCertificate Certify(
         string key = New,
@@ -744,25 +990,9 @@ public sealed class KnownHostsCertificateTests : IDisposable
             return ValueTask.FromResult(answer);
         };
 
-    // A connect logs its warning right before it asks or waits, so when all have logged theirs, all but the first wait or are
-    // about to.
-    private static async Task WaitForWarningsAsync(RecordingLogger log, int count)
-    {
-        while (log.Lines.Count(line => line.StartsWith("Warning: ", StringComparison.Ordinal)) < count)
-        {
-            Token.ThrowIfCancellationRequested();
-            await Task.Yield();
-        }
-
-        for (int i = 0; i < 100; i++)
-        {
-            await Task.Yield();
-        }
-    }
-
     private KnownHostsVerifier Verifier(
         string content,
-        Func<HostKeyPrompt, CancellationToken, ValueTask<HostKeyAnswer>> prompt,
+        Func<HostKeyPrompt, CancellationToken, ValueTask<HostKeyAnswer>>? prompt,
         RecordingLogger? log = null
     ) =>
         new(_folder.Write(content), prompt)

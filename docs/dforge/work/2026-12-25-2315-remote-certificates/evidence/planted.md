@@ -24,7 +24,7 @@ A phase that changes a security rule, or finds one here without a fault, adds a 
 | F17 | 15 | What was decrypted stays in its buffer | PuttyKeyFileTests.Nothing_of_a_key_is_left_in_memory | 4 |
 | F18 | 16 | Halves that do not belong together are taken | PuttyKeyFileTests.A_private_part_that_is_not_that_of_the_public_half_is_malformed | 4 |
 | F19 | 16 | q^-1 of an RSA key is not checked | N11 | 4 |
-| F20 | 26, 27 | An authority that a line revokes still counts | KnownHostsCertificateTests.A_revoked_key_and_a_revoked_authority_are_refused_without_a_question | 5 |
+| F20 | 26, 27 | An authority that a line revokes still counts | KnownHostsCertificateTests.A_revoked_key_and_a_revoked_authority_are_refused_without_a_question; N21 | 5 |
 | F21 | 27 | The key of a revoked certificate is not revoked | KnownHostsCertificateTests.A_revoked_certificate_revokes_its_key_for_the_file_too | 5 |
 | F22 | 26 | A line without a marker names an authority | KnownHostsCertificateTests.A_line_without_a_marker_names_no_authority | 5 |
 | F23 | 25, 27 | The question does not say that the certificate failed | KnownHostsCertificateTests.A_certificate_that_does_not_count_leaves_the_key_and_the_prompt_is_told_why | 5 |
@@ -59,3 +59,6 @@ A phase that changes a security rule, or finds one here without a fault, adds a 
 | F52 | 28 | `AcceptAndRemember` stores the certificate | KnownHostsCertificateTests.The_key_is_stored_and_never_its_certificate_or_an_authority | 5 |
 | F53 | 40 | The connection names a certificate although the key itself was accepted | SshConnectionCertificateTests.The_connection_names_the_certificate_that_vouched_for_the_host | 8 |
 | F54 | 2 | A NUL in the name of an option is taken | N2 | 4 |
+| F55 | 26 | A line that should revoke and cannot be read is dropped without a word | N16 | 5 |
+| F56 | 23 | What the policy allows an authority to sign with does not reach the verifier or the check behind it | N28; SshTransportCertificateTests.The_verifier_judges_by_what_the_connection_asks_of_an_authority | 5 |
+| F57 | 27 | A yes that another connect got counts without a look at one's own certificate | KnownHostsCertificateTests.A_yes_to_one_certificate_is_none_to_another_that_has_come_to_be_judged_otherwise | 5 |

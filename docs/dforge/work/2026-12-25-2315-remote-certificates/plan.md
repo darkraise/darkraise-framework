@@ -139,7 +139,7 @@ Delivers: asked 13, 22 · Needs: phase 2 · Changes: `R/Ssh/Keys/{SshCertificate
   faster or split before the next push
 - Stop: build phase 5 three times from this commit, at three efforts, and keep the best; then go on with phase 6
 
-### Phase 5: Hosts: known_hosts and the key exchange
+### Phase 5: Hosts: known_hosts and the key exchange (done)
 Delivers: asked 13, 22 · Needs: phase 4 · Changes: `KnownHostsFileFinding.cs`, `SshTransportReceiver.cs`, `KnownHostsCertificateTests`, `SshTransportCertificateTests`, `SshServerPeerCertificateTests` · about 75 KB to read
 - Rules 19 to 29; `W/evidence/draft-host.md`. The mends of the table: a warning for a revoked line that cannot be read, the text for a host that shows no certificate any more, warnings waited for by a signal
 - Rows H4, H7, H8, H10 to H12, K1, K12; gaps N16 to N31, first N19, the valid certificate of a host that is known by another key; faults F20 to F32, F51, F52
@@ -239,3 +239,9 @@ Session 1: phases 1-3 · Session 2: phase 4 · Session 3: phase 5 · Session 4: 
 - 2026-12-26 · phase 4 · F54 is added to `planted.md`, a NUL in the name of an option: 54 faults now
 - 2026-12-26 · phase 4 · The check took 43 s: 5,311 passed, 0 failed, 87 skipped. D11's guards: `before_push.sh guards` exits 0
 - 2026-12-26 · phase 4 · `planted.py --phase 4` found all 20 faults in 23 s, on 1df8f3258. The new tests that no fault of `planted.md` stands for were each seen red once the same way, against ten more broken clauses
+- 2026-12-26 · phase 5 · Built on the branch `effort/1` from df156676d and not on the plan's: one of the three tries that phase 4's stop asks for
+- 2026-12-26 · phase 5 · The warning about a line that should revoke covers every `@revoked` line for the host that cannot be read, not only one with a damaged certificate: a cut plain key, a wrong type and a line without a key are lost in the same way. The line still revokes nothing, as in OpenSSH, and the host is judged by the rest. Each line is named once for each host key that is judged, by file and line
+- 2026-12-26 · phase 5 · Waiting for the warnings themselves (N18) would not have been enough: a connect logs its warning before it joins the question of another one, so the answer could still come first. `KnownHostsVerifier` now says at Debug that a connect waits for another one's answer, and the tests wait for that line, by a signal in `RecordingLogger`. Both new lines stand in the README and in rule 42, so phase 12's test of the log lines has to have them
+- 2026-12-26 · phase 5 · `Anything_else_than_what_was_accepted_ends_the_connection_at_new_keys` pinned "another host key" for a key that lost its certificate; it pins the text of amended rule 24 now. It also asks first whether the exchange broke off, so that a fault ends it at once and not after 30 s
+- 2026-12-26 · phase 5 · F55 to F57 are added to `planted.md`: the unread line that revokes, the policy for authorities that does not reach the check, and a yes to one connect that counts for the certificate of another. F20 has the test of N21 too. 57 faults now
+- 2026-12-26 · phase 5 · The check took 39 s: 5,336 passed, 0 failed, 87 skipped

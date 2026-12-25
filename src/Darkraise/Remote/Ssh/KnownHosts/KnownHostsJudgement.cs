@@ -20,6 +20,7 @@ internal sealed class KnownHostsJudgement
         IReadOnlyList<SshPublicKey> authorities = finding.Authorities;
         Status = finding.Status;
         KnownKeys = finding.Keys;
+        UnreadRevocations = finding.UnreadRevocations;
         HostCertificateProblem? found = finding.CoveredAt is null ? null : context.CheckCertificate(authorities, now);
         bool isVouchedFor = found == HostCertificateProblem.None;
         Problem = isVouchedFor ? null : found;
@@ -51,6 +52,9 @@ internal sealed class KnownHostsJudgement
     public HostKeyStatus Status { get; }
 
     public IReadOnlyList<SshPublicKey> KnownKeys { get; }
+
+    // File and line of each line that should revoke a key for the host and cannot be read.
+    public IReadOnlyList<string> UnreadRevocations { get; }
 
     // Why the certificate does not count, null when no line names an authority for the host, or when one vouches for the key.
     // Where none of those that are named counts, a certificate has an untrusted authority.

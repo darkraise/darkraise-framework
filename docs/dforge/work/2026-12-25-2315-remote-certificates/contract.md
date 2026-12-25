@@ -250,7 +250,8 @@ Both `Certificates` members refuse a host's certificate with an `ArgumentExcepti
     rejected, because a host that an authority covers is not simply new. This is stricter than `ssh`, which stores it; the README says so, and that a line `@cert-authority *` covers every host. Tests: a covered host with a bare key and one
     with an expired certificate under `accept-new`, with and without `ConfirmHostKey`; a host no authority covers is stored as before.
 42. Added to the README's list (T14), texts through `RemoteText`. Debug: a host certificate shown (authority fingerprint, key id, serial, validity) and the file and line that trusted it; a covered host that showed none; each attempt's
-    certificate; an agent bound or not; a wait for a security key begun and ended; a certificate file passed over, with its reason. Warning: a host certificate that does not count although an authority covers the host, with its problem.
+    certificate; an agent bound or not; a wait for a security key begun and ended; a certificate file passed over, with its reason. Warning: a host certificate that does not count although an authority covers the host, with its problem;
+    a `@revoked` line that covers the host and cannot be read, by file and line. Debug too: a connect that waits for the answer to the question of another one.
 
 ## What changes in the parts before, and why nothing breaks
 | Type | Change | Code written before |

@@ -3,6 +3,7 @@ using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.KnownHosts;
+using Darkraise.Remote.Testing;
 using static Darkraise.Tests.Remote.Ssh.KnownHosts.KnownHostsKeys;
 
 namespace Darkraise.Tests.Remote.Ssh.KnownHosts;
@@ -257,6 +258,63 @@ public sealed class KnownHostsFileTests : IDisposable
     }
 
     // Behind the line that decides, in a comment and at the end of the file: a file is read whole, or it is not read.
+    // Its application is a part of the key, and so is that it is a security key: the plain key with the same numbers is another.
+    [Fact]
+    public async Task A_host_is_known_by_a_security_key_as_by_any_other()
+    {
+        foreach (
+            SshSignatureAlgorithm algorithm in new[]
+            {
+                SshSignatureAlgorithm.SecurityKeyEd25519,
+                SshSignatureAlgorithm.SecurityKeyEcdsaNistP256,
+            }
+        )
+        {
+            SshPublicKey key = SoftwareSecurityKey.Create(algorithm).PublicKey;
+            SshPublicKey other = SoftwareSecurityKey.Create(algorithm, application: "ssh:other").PublicKey;
+            var host = new RemoteEndpoint(Host, 22);
+            foreach (bool hashHost in new[] { false, true })
+            {
+                KnownHostsFile file = _folder.Write($"other.example.org {Old}\n");
+
+                await file.AddAsync(host, key, hashHost, Token);
+
+                string line = _folder.Read().Split('\n')[1];
+                Assert.EndsWith($" {key.KeyType} {Convert.ToBase64String(key.Blob.Span)}", line, StringComparison.Ordinal);
+                Assert.Equal([key], await file.GetKeysAsync(host, Token));
+                Assert.Equal(HostKeyStatus.Trusted, await file.LookupAsync(host, key, Token));
+                Assert.Equal(HostKeyStatus.Changed, await file.LookupAsync(host, other, Token));
+                Assert.Equal(HostKeyStatus.Changed, await file.LookupAsync(host, PlainKeyOf(key), Token));
+
+                var verifier = new KnownHostsVerifier(file) { ReadOnlyFiles = [] };
+                Assert.Equal(HostKeyDecision.Accept, await verifier.VerifyAsync(new HostKeyContext(host, key), Token));
+                Assert.Equal([key.KeyType], await verifier.GetKnownKeyTypesAsync(host, Token));
+
+                // The other one takes its place, because it is of the same type.
+                await file.AddAsync(host, other, hashHost, Token);
+                Assert.Equal([other], await file.GetKeysAsync(host, Token));
+            }
+
+            KnownHostsFile revokes = _folder.Write($"{Host} {key}\n@revoked * {key}\n");
+            Assert.Equal(HostKeyStatus.Revoked, await revokes.LookupAsync(host, key, Token));
+        }
+
+        // The type without its "sk-", the fields that the plain type has too, and no application.
+        static SshPublicKey PlainKeyOf(SshPublicKey key)
+        {
+            var reader = new WireReader(key.Blob.Span, "The security key");
+            string type = reader.ReadText();
+            using var plain = new WireBuffer();
+            plain.WriteText(type["sk-".Length..^"@openssh.com".Length]);
+            for (int fields = type.StartsWith("sk-ecdsa", StringComparison.Ordinal) ? 2 : 1; fields > 0; fields--)
+            {
+                plain.WriteString(reader.ReadString());
+            }
+
+            return SshPublicKey.FromBlob(plain.Span);
+        }
+    }
+
     [Fact]
     public async Task A_line_past_the_limit_fails_whatever_the_line_holds()
     {

@@ -344,9 +344,12 @@ internal sealed class SshTransportReceiver : IDisposable
             // certificate that has run out in the meantime does not end the connection: it was judged when it was accepted.
             if (!shown.Span.SequenceEqual(accepted.Shown.Span))
             {
-                string kind = certificate is null ? "key" : "certificate";
+                string what =
+                    certificate is not null ? "another host certificate"
+                    : key != accepted.Key ? "another host key"
+                    : "the same host key without its certificate";
                 throw new SshHostKeyException(
-                    $"The server {_transport.Endpoint} showed another host {kind} when the keys were exchanged again:"
+                    $"The server {_transport.Endpoint} showed {what} when the keys were exchanged again:"
                         + $" {key.KeyType} {key.Fingerprint}.",
                     ContextOf(key, certificate),
                     key == accepted.Key ? null : HostKeyStatus.Changed

@@ -17,7 +17,8 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 /// Every file counts for every answer. A key that one of them revokes is refused without a question, even where another one
 /// trusts it. A key that one of them lists for the host is accepted. For any other key the prompt is asked, and it is told
 /// whether the host is new or shows another key than before. A file that cannot be read makes no host unknown: the key is refused
-/// then.
+/// then. A single line that cannot be read says nothing, and where it is one that should revoke a key for the host, a warning in
+/// the log names it.
 /// </para>
 /// <para>
 /// A host may show a certificate over its key. When an authority signed it that a <c>@cert-authority</c> line names for the host,
@@ -185,6 +186,7 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
             }
             else
             {
+                KnownHostsText.LogWaiting(Logger, context);
                 outcome = await other.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
                 if (Accepts(outcome.Answer))
                 {

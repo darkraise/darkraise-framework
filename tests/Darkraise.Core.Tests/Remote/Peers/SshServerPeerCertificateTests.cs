@@ -156,17 +156,27 @@ public sealed class SshServerPeerCertificateTests
     [Fact(Timeout = 30_000)]
     public async Task What_the_server_announces_is_one_message()
     {
-        const string both = "ssh-ed25519,rsa-sha2-256";
-        (string[]? Algorithms, bool IsHostBound, string[] Extensions)[] rows =
+        string[] names = ["ssh-ed25519", "rsa-sha2-256"];
+        string[] algorithms = ["server-sig-algs", "ssh-ed25519,rsa-sha2-256"];
+        string[] agentForward = ["agent-forward", "0"];
+        string[] hostBound = ["publickey-hostbound@openssh.com", "0"];
+        (bool HasAlgorithms, bool ForwardsAgent, bool IsHostBound, string[] Extensions)[] rows =
         [
-            (null, false, []),
-            (["ssh-ed25519", "rsa-sha2-256"], false, ["server-sig-algs", both]),
-            (null, true, ["publickey-hostbound@openssh.com", "0"]),
-            (["ssh-ed25519", "rsa-sha2-256"], true, ["server-sig-algs", both, "publickey-hostbound@openssh.com", "0"]),
+            (false, false, false, []),
+            (true, false, false, algorithms),
+            (false, false, true, hostBound),
+            (true, false, true, [.. algorithms, .. hostBound]),
+            (false, true, true, [.. agentForward, .. hostBound]),
+            (true, true, true, [.. algorithms, .. agentForward, .. hostBound]),
         ];
-        foreach ((string[]? algorithms, bool isHostBound, string[] extensions) in rows)
+        foreach ((bool hasAlgorithms, bool forwardsAgent, bool isHostBound, string[] extensions) in rows)
         {
-            var options = new SshServerPeerOptions { SignatureAlgorithms = algorithms, AnnouncesHostBound = isHostBound };
+            var options = new SshServerPeerOptions
+            {
+                SignatureAlgorithms = hasAlgorithms ? names : null,
+                AnnouncesAgentForward = forwardsAgent,
+                AnnouncesHostBound = isHostBound,
+            };
             await using var peer = new SshServerPeer(options);
             await using PeerClient client = await ConnectAsync(peer);
             await client.ExchangeAsync();
