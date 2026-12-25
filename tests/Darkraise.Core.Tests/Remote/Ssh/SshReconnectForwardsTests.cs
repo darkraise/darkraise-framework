@@ -9,11 +9,14 @@ using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Forwarding;
 using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
+using Darkraise.Tests.Remote.Ssh.Forwarding;
 
 namespace Darkraise.Tests.Remote.Ssh;
 
 // The forwards of a connection that is made again. They outlive the connections under them: what was started listens again on the
 // next one, and what cannot is tried again as long as there is a connection.
+// Some of them need a port again that a forward has just closed, so they run alone, as `ForwardPortTests` says.
+[Collection(nameof(ForwardPortTests))]
 public sealed class SshReconnectForwardsTests
 {
     private const int Limit = 60_000;

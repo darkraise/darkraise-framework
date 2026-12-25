@@ -5,6 +5,8 @@ using Darkraise.Remote.Ssh.Forwarding;
 namespace Darkraise.Tests.Remote.Ssh.Forwarding;
 
 // What a forward listens with on this machine. An address of the block 192.0.2.0/24 belongs to no machine (RFC 5737).
+// Some of them need a port again that a forward has just closed, so they run alone, as `ForwardPortTests` says.
+[Collection(nameof(ForwardPortTests))]
 public sealed class ForwardBinderTests : IDisposable
 {
     private const int Limit = ForwardFace.Limit;

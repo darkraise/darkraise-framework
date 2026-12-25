@@ -5,11 +5,14 @@ using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Forwarding;
 using Darkraise.Remote.Testing;
+using Darkraise.Tests.Remote.Ssh.Forwarding;
 
 namespace Darkraise.Tests.Remote.Ssh;
 
 // What a connection does with its forwards: it lists them, starts none by itself, and lets go of their ports before it says that
 // it has ended.
+// Some of them need a port again that a forward has just closed, so they run alone, as `ForwardPortTests` says.
+[Collection(nameof(ForwardPortTests))]
 public sealed class SshConnectionForwardsTests
 {
     private const int Limit = 60_000;
