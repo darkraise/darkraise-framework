@@ -3,7 +3,9 @@ import glob
 import importlib.util
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -155,6 +157,17 @@ class RemoteGuardTests(unittest.TestCase):
             self.assertIn(f"dotnet tests/{assembly}/bin/Release/net10.0/{assembly}.dll", self.script)
         self.assertEqual(2, self.script.count('"${filters[@]}"'))
         self.assertEqual(2, len(re.findall(r"--minimum-expected-tests [1-9]\d+ ", self.script)))
+
+    def test_the_step_is_red_when_either_program_is(self):
+        # The acceptance program runs in the background, where its exit code is lost unless the step waits for it.
+        for red, code in (("", 0), ("Darkraise.Tests.dll", 1), ("Darkraise.Acceptance.Tests.dll", 1)):
+            with self.subTest(red=red), tempfile.TemporaryDirectory() as work:
+                stub = 'dotnet() { local name="${1##*/}"; echo "ran $name"; [ "$name" != "$RED" ]; }\n'
+                env = dict(os.environ, RED=red, GITHUB_WORKSPACE=work, RUNNER_TEMP=work)
+                run = subprocess.run(["bash", "-e", "-c", stub + self.script], env=env, capture_output=True, text=True, timeout=30)
+                self.assertEqual(code, run.returncode, run.stdout + run.stderr)
+                for name in ("Darkraise.Tests.dll", "Darkraise.Acceptance.Tests.dll"):
+                    self.assertIn(f"ran {name}", run.stdout)
 
     def test_every_xunit_file_that_names_the_module_is_in_it(self):
         found, outside = 0, []

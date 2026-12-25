@@ -141,6 +141,10 @@ class PublishWorkflowAcceptance(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(tmp, "tools"), ignore=shutil.ignore_patterns("__pycache__"))
             shutil.copytree(os.path.join(ROOT, ".github"), os.path.join(tmp, ".github"))
+            # The one file outside these two folders that test_workflows.py reads.
+            project = os.path.join("tests", "Darkraise.Core.Tests", "Darkraise.Core.Tests.csproj")
+            os.makedirs(os.path.dirname(os.path.join(tmp, project)))
+            shutil.copy(os.path.join(ROOT, project), os.path.join(tmp, project))
             control = run_unittest_file("tools/tests/test_workflows.py", tmp)
             self.assertEqual(0, control.returncode, f"control copy\n{control.stdout}\n{control.stderr}")
 

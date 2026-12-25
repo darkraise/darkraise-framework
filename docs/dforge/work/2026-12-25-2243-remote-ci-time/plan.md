@@ -121,7 +121,7 @@ Delivers: asked 3 · Needs: none · Changes: `tests/Darkraise.Remote.Dev`, `tool
 - Write `evidence/after-local.md`: five runs, beside the times before
 - Check: `tools/remote-check.sh`
 
-### Phase 5: Read the first run, push the last
+### Phase 5: Read the first run, push the last (building from bf2d1c0f7)
 Delivers: asked 1, 2, 5 · Needs: phases 2, 3, 4 · Changes: what the runs show to be slow or red · about 20 KB to read
 - Read the push run with `tools/ci-wait.sh --event push '@{u}'`, which cancels it when it is over 30 minutes old, then start the rest (Approvals 1) and read it while other work goes on
 - `evidence/job_times.py`, which holds the limits of D2, multiplies each measured time by 1.6, because the worst runner so far took 1.54 times the median. It fails when a job then passes its limit or the longest chain
@@ -183,3 +183,7 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phases 3-5 · Session 4: 
 - 2026-12-26 · phase 4 · D7 and D8 as planned but for this: the program takes the test framework as built DLLs too, not only `Darkraise.dll`; the compiled `job.cs`, the lock and the log of `dq` lie in `~/bin/.dotnet-queue`; the project is not in the solution, because it needs a built DLL first
 - 2026-12-26 · phase 4 · What the local check does not see and the push run does: the architecture guards, the native build, what trimming says about the generated test registry, CA1822 in the tests' helpers. Planted faults showed the rest
 - 2026-12-26 · phase 4 · `SftpServerProcessTests` is two classes now, so that its two tests, the longest of the module, run side by side; neither changed. The second test's id has a new class name
+- Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 5 · `tools` red: `test_a8_test_workflows_asserts_both_workflows` copied two folders and `test_workflows.py` reads one file outside them; the test copies that file too now. It asks for no less: the copy gives the same results as the repository
+- 2026-12-26 · phase 5 · `test-remote` was slow by one class: xUnit runs a class on one core, and `FuzzReplayTests` replays 34,776 inputs. It is four classes now, with a guard that every committed input is in one of them, and the two test programs run side by side. On four processors here 353 s became 192 s, with the same 37,071 tests and the guard. Three quarters of the replay ids have a new class name
+- 2026-12-26 · phase 5 · The LFS step of `tools`, `test-remote` and `aot-app` took 56 to 108 s for 5,913 objects of 130 MB, so the requests were the wait: `lfs.concurrenttransfers` is 32 there, not git-lfs's 8

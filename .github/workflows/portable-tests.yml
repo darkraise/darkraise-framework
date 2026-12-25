@@ -76,6 +76,8 @@ jobs:
           cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
           mkdir -p "$cache"
           git config lfs.storage "$cache"
+          # Thousands of small objects: the requests take the time, not the bytes, and the default is 8 at once.
+          git config lfs.concurrenttransfers 32
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           include="$(python3 tools/lfs-include.py --gate commit)"
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
@@ -257,6 +259,8 @@ jobs:
           cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
           mkdir -p "$cache"
           git config lfs.storage "$cache"
+          # Thousands of small objects: the requests take the time, not the bytes, and the default is 8 at once.
+          git config lfs.concurrenttransfers 32
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           include="$(python3 tools/lfs-include.py --gate commit)"
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
@@ -282,13 +286,18 @@ jobs:
           filters=(--filter-namespace Darkraise.Tests)
           for name in Darkraise.Tests.Remote Darkraise.Tests.Aot Darkraise.Tests.Portability Darkraise.Tests.Benchmarks Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Architecture; do filters+=(--filter-namespace "$name" --filter-namespace "$name.*"); done
           for trait in Timing Corpus ServingMemory Webview Database; do filters+=(--filter-not-trait "Category=$trait"); done
+          results="$GITHUB_WORKSPACE/test-results/core"
+          # Side by side: the longest class of the second assembly keeps one core busy for as long as the first needs the others.
+          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll --no-ansi "${filters[@]}" \
+            --minimum-expected-tests 400 --timeout 600s --report-trx --report-trx-filename core-acceptance-remote.trx \
+            --results-directory "$results" > "$RUNNER_TEMP/core-acceptance-remote.log" 2>&1 &
+          acceptance=$!
           rc=0
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi "${filters[@]}" \
             --minimum-expected-tests 33000 --timeout 600s --report-trx --report-trx-filename core-remote.trx \
-            --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
-          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll --no-ansi "${filters[@]}" \
-            --minimum-expected-tests 400 --timeout 600s --report-trx --report-trx-filename core-acceptance-remote.trx \
-            --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
+            --results-directory "$results" || rc=1
+          wait "$acceptance" || rc=1
+          cat "$RUNNER_TEMP/core-acceptance-remote.log"
           exit $rc
 
       - name: Summary
@@ -408,6 +417,8 @@ jobs:
           cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
           mkdir -p "$cache"
           git config lfs.storage "$cache"
+          # Thousands of small objects: the requests take the time, not the bytes, and the default is 8 at once.
+          git config lfs.concurrenttransfers 32
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           include="$(python3 tools/lfs-include.py --gate commit)"
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
