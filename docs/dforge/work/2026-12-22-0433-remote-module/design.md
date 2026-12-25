@@ -1,6 +1,6 @@
 # Remote module — programme design
 
-**Status:** partly planned — 7 of 12 parts
+**Status:** partly planned — 8 of 12 parts
 
 The Remote programme's one live tracker since 2026-12-22 (dforge 6). It replaces the epic register
 `docs/dforge/registers/2026-12-07-remote.md`, which stays as history. The architecture is not repeated here:
@@ -34,6 +34,13 @@ the scope list, whose items these are:
 19. A NativeAOT sample app on the public API (R25)
 20. A stable, documented public API (R27)
 21. "Network polishment": a review of the existing `src/Darkraise/Net` (R28)
+
+Asked for part 8, 2026-12-25:
+
+22. "Every flow and use case of this part is tested: each kind of certificate, key file and security key, its good way and each way it can fail, up to the
+    logins at real servers on CI."
+23. "It can be built by an auto run in fresh sessions, phase by phase, each phase small enough for one session, committed and checked on its own. A check at
+    the end of a phase takes a minute at most on this PC. Nobody waits more than 30 minutes for CI."
 
 ## Ways
 
@@ -152,7 +159,7 @@ Part 12's review of `src/Darkraise/Net` leaves these five out. No part of this p
 | 5 SFTP | 8, 18 | `Sftp`, `RemoteLimits`, `tools/remote` | 4 | `docs/dforge/work/2026-12-23-1930-remote-sftp` |
 | 6 Forwarding, jump hosts and ssh_config | 9, 10, 11 | `Ssh/Forwarding`, `Ssh/Configuration`, `Connections`, `Ssh`, `Ssh/Agent`, `Ssh/Channels`, `Ssh/Transport`, `RemoteLimits` | 4 | `docs/dforge/work/2026-12-23-1930-remote-forwarding` |
 | 7 Telnet and raw TCP | 12 | `Telnet`, `RemoteLimits` | 3 | `docs/dforge/work/2026-12-23-1930-remote-telnet` |
-| 8 Modern authentication | 13 | `Ssh/Keys`, `Ssh/KnownHosts`, `Ssh/Agent`, `Ssh/Authentication`, `Ssh/Transport`, `Ssh/Configuration`, `Ssh`, `RemoteLimits`, `tools/remote` | 4 | |
+| 8 Modern authentication | 13, 22, 23 | `Ssh/Keys`, `Ssh/KnownHosts`, `Ssh/Agent`, `Ssh/Authentication`, `Ssh/Transport`, `Ssh/Configuration`, `Ssh`, `RemoteLimits`, `tools/remote` | 4, 6 | `docs/dforge/work/2026-12-25-2315-remote-certificates` |
 | 9 Legacy profile | 14 | `Ssh/Transport`, `Ssh/Keys`, `Ssh/Authentication`, `Cryptography`, the resolver in `Ssh`, `tools/remote` servers, gate 19 | 4 | |
 | 10 Windows half | 15, 16, 17 | `Darkraise.Win32UI/Remote`, `Darkraise.Win32UI/Platform/Windows/Remote`, `Core/NativeMethods`, the secret store's interface in core, gate 19 | 4 | |
 | 11 Performance, sample and stable API | 18, 19, 20 | benchmark rows, `tools/benchmarks`, `samples`, `tools/remote`, the workflow, the public API, the README, gate 19 | 5, 6, 7, 8, 9, 10 | |
