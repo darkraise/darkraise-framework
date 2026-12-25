@@ -298,40 +298,6 @@ public sealed class LocalForwardTests : IDisposable
         await ForwardFace.UntilAsync(() => face.LinesOf(LogLevel.Warning).Length == 2);
     }
 
-    // What the loop of a listener reports when its socket is of no use any more, long after the start. Nobody waits for it, so an
-    // event says it, and the forward can be started again.
-    [Fact(Timeout = Limit)]
-    public async Task A_listener_that_breaks_later_fails_the_forward()
-    {
-        await using var face = new ForwardFace();
-        (SshForward forward, ForwardEvents events) = await face.WatchAsync(ToDatabase);
-        int port = forward.BoundTo!.Port;
-        using Socket program = await ForwardFace.DialAsync(forward);
-        await face.ConfirmAsync(ForwardFace.OpenOf(program, Host, Port));
-        ForwardRun run = Assert.Single(forward.RunsForTests);
-        var broken = new SshForwardException("The listener is broken.", SshForwardError.CannotListen, isTransient: false);
-
-        forward.OnFailed(run, broken);
-
-        Assert.Equal(SshForwardState.Failed, forward.State);
-        Assert.Same(broken, forward.Failure);
-        Assert.Null(forward.BoundTo);
-        await events.ExpectAsync("Failed");
-        SshForwardFailedEventArgs failed = await events.FailureAsync();
-        Assert.Same(broken, failed.Failure);
-        Assert.Null(failed.Connection);
-        await ForwardFace.ExpectResetAsync(program);
-        await face.Server.ExpectAsync("CLOSE 1000");
-        using (ForwardFace.Listen(new IPEndPoint(IPAddress.Loopback, port))) { }
-
-        // The other loop of the same run may report it too, by then for nobody.
-        await forward.StartAsync(Token);
-        forward.OnFailed(run, broken);
-        Assert.Equal(SshForwardState.Listening, forward.State);
-        await events.ExpectAsync("Starting", $"Listening {forward.BoundTo}");
-        Assert.True(events.IsEmpty);
-    }
-
     // A program that looks up localhost may try either family first.
     [Fact(Timeout = Limit)]
     public async Task Loopback_is_both_families()

@@ -352,6 +352,33 @@ public sealed class SshAuthenticatorCertificateFileTests : IDisposable
     [Fact(Timeout = Limit)]
     public Task The_certificate_in_a_PuTTY_file_is_offered_first() => RequireOfferedAsync(null, "stored,beside,");
 
+    // Once the server has refused both, the key itself has its turn, and only then is anybody asked for the passphrase.
+    [Fact(Timeout = Limit)]
+    public async Task The_key_of_a_PuTTY_file_logs_in_when_its_certificates_are_refused()
+    {
+        string path = Write("id.ppk", PuttyFile("stored").Write());
+        Write("id.ppk-cert.pub", Line(PuttyKey, "beside"));
+        await using var login = new ScriptedLogin();
+
+        await login.RunAsync(
+            [Files(_application.Passphrase(Passphrase), path)],
+            message => message.Algorithm == Ed25519Certificate ? Refuse(message) : Take(message)
+        );
+
+        Assert.Equal(
+            [$"{Ed25519Certificate}?", $"{Ed25519Certificate}?", "ssh-ed25519?", "passphrase of id.ppk 1", "ssh-ed25519!"],
+            _application.Asked
+        );
+        string?[] shown = ["stored", "beside", null];
+        Assert.Equal(shown, login.Attempts!.Select(attempt => attempt.CertificateId));
+        Assert.Equal(SshCertificate.Parse(Line(PuttyKey, "stored")).Blob.ToArray(), login.Messages[2].Blob);
+        Assert.All(login.Attempts!, attempt => Assert.Equal(PuttyKey.Fingerprint, attempt.KeyFingerprint));
+        LoginMessage request = login.Messages[^1];
+        byte[] signed = [.. Field(login.Link.SessionId.Span), .. request.SignedPart];
+        Assert.True(PuttyKey.Verify(SshSignatureAlgorithm.Ed25519, signed, request.Signature));
+        Assert.Equal(0, _application.Undisposed);
+    }
+
     // The list of the method takes the place of the file beside the key and not that of the stored one, which may stand in the
     // list too.
     [Theory(Timeout = Limit)]

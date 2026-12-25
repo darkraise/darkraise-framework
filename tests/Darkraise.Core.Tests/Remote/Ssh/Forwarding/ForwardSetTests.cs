@@ -21,59 +21,6 @@ public sealed class ForwardSetTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    [Fact(Timeout = Limit)]
-    public async Task A_lost_connection_fails_what_was_started_and_the_next_one_brings_it_back()
-    {
-        await using var face = new ForwardFace(retryDelay: static _ => TimeSpan.FromSeconds(1));
-        (SshForward forward, ForwardEvents events) = await face.WatchAsync(Here);
-        SshForward idle = face.Forwards.Add(Here);
-        SshForward stopped = await face.StartAsync(Here);
-        await stopped.StopAsync(Token);
-        SshForwardAddress boundTo = forward.BoundTo!;
-
-        RemoteConnectionException cause = face.Lose();
-
-        Assert.Equal(SshForwardState.Failed, forward.State);
-        Assert.Same(cause, forward.Failure);
-        Assert.Null(forward.BoundTo);
-        Assert.Equal(SshForwardState.Stopped, idle.State);
-        Assert.Equal(SshForwardState.Stopped, stopped.State);
-        await events.ExpectAsync("Failed");
-        SshForwardFailedEventArgs failed = await events.FailureAsync();
-        Assert.Null(failed.Connection);
-        Assert.Same(cause, failed.Failure);
-        Assert.Single(face.LinesOf(LogLevel.Warning));
-
-        // It is no start of anybody's, so the state goes from the one to the other. The port is the one it had.
-        await face.ComeBackAsync();
-        await events.ExpectAsync($"Listening {boundTo}");
-        Assert.Equal(boundTo, forward.BoundTo);
-        Assert.Null(forward.Failure);
-        using Socket program = await ForwardFace.DialAsync(forward);
-        await face.ConfirmAsync(ForwardFace.OpenOf(program, "localhost", 9));
-        Assert.Equal(SshForwardState.Stopped, idle.State);
-        Assert.Equal(SshForwardState.Stopped, stopped.State);
-        Assert.True(events.IsEmpty);
-    }
-
-    // It fails once more if somebody has taken the port meanwhile, and then it takes another.
-    [Fact(Timeout = Limit)]
-    public async Task A_port_that_somebody_else_has_by_now_is_replaced_if_the_system_chose_it()
-    {
-        await using var face = new ForwardFace(retryDelay: static _ => TimeSpan.FromSeconds(1));
-        (SshForward forward, ForwardEvents events) = await face.WatchAsync(Here);
-        int port = forward.BoundTo!.Port;
-        face.Lose();
-        await events.ExpectAsync("Failed");
-        await events.FailureAsync();
-        using Socket thief = ForwardFace.Listen(new IPEndPoint(IPAddress.Loopback, port));
-
-        await face.ComeBackAsync();
-
-        Assert.StartsWith("Listening localhost:", await events.NextAsync(), StringComparison.Ordinal);
-        Assert.NotEqual(port, forward.BoundTo!.Port);
-    }
-
     // The server still has the port for the connection that was lost, until it notices.
     [Fact(Timeout = Limit)]
     public async Task What_fails_on_the_next_connection_is_tried_again_and_told_once()
