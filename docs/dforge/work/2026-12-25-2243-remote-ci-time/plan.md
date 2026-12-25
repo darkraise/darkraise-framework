@@ -100,7 +100,7 @@ Delivers: asked 1, 5 · Needs: none · Changes: `.github/workflows/nightly.yml`,
 - Check: `timeout 60 python tools/tool-tests.py test_nightly_sweep.py test_sweep_green.py`
 - No stop: write `git -C D:/Repositories/Personal/darkraise-framework cherry-pick <the commit's sha>` into the Log as `Open for the owner`, and go on. Verify puts it into the report
 
-### Phase 2: The short push run
+### Phase 2: The short push run (done)
 Delivers: asked 1, 2, 5, 6 · Needs: none · Changes: `portable-tests.yml` with its header, `ci.yml` (`only`, the input `rest`, its concurrency group), `tools/tool-tests.py`, a new
 `test_remote_ci_scope.py`, the tests that pin these lines · about 70 KB to read, in parts
 - D2, D3, D9 and the jobs of D4
@@ -166,3 +166,9 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phases 3-5 · Session 4: 
 - 2026-12-25 · phase 1 · Open for the owner: `git -C D:/Repositories/Personal/darkraise-framework cherry-pick abadea6cdef7da388951ab2ec1c17c9e5e14affc`
 - 2026-12-25 · phase 1 · `queue: max` is in GitHub's reference (up to 100 waiting runs, not together with `cancel-in-progress: true`), so the group `nightly` uses it
 - 2026-12-25 · phase 1 · `test_nightly_sweep.py` green here; `test_sweep_green.py` cannot start on Windows (it runs `python3` and a `gh` stub with a shebang) and was so before; the push run holds it
+- 2026-12-25 · phase 2 · Built in 750ee455a: `only: remote` (8 jobs) and `only: rest`, `test-remote`, `tool-tests.py --part`, the limits of D9; `test_remote_ci_scope.py` was seen red first
+- 2026-12-25 · phase 2 · Pins changed because the plan changes what they pin: the job conditions and limits, the concurrency group, the scenes condition, the Tool tests command. Four tests that evaluate conditions learned `startsWith(github.ref_name, …)`. The limits that went down are D9's, those of `aot-app` and `framework-jit` went from 12 to 15 by D2
+- 2026-12-25 · phase 2 · `test-remote` selects 37,071 and 467 tests here; its floors are 33,000 and 400. By the times of run 51454996746 it needs about 11 minutes, at 1.6 more than its 15: phase 5 looks at it first
+- 2026-12-25 · phase 2 · Check: 785 tests of 35 files, no failure that `evidence/tool-tests-windows-baseline.txt` lacks (this PC has no bash for a test's subprocess), run with `evidence/local_tool_tests.py`. It takes 91 s, not the plan's 60, in the background; the push run holds what is red here
+- 2026-12-25 · phase 2 · `FrameworkTestsStepsTests` ran here whole before its rebuild tests were left out by name; they failed at the missing bash, so no `dotnet` started
+- 2026-12-25 · phase 2 · Noticed: a `rest=true` dispatch beside `bench`, `fuzz`, `scenes`, `references`, `captures` or `webview` runs no rest and is not refused, as `webview` is not beside `bench`; the `--expect-step` of gate 20 catches it
