@@ -1,0 +1,70 @@
+# The clauses that no test of the draft proves
+
+Found by the three readers (`evidence/draft-*.md`); one row a gap. The phase fills **Tests** with `Class.Method`, several with `;`, in its commit; `evidence/work_check.py` holds it to that.
+N32 is gone: `RemoteText.Escape` cuts at 256 characters by itself.
+
+| Id | Rule | What has to be shown | Phase | Tests |
+|---|---|---|---|---|
+| N1 | 2 | `ReadUnverified` refuses more entries than `MaxCertificateEntries` | 4 | |
+| N2 | 1 | A NUL in an option's name is refused (the draft accepts it) | 4 | |
+| N3 | 3, 7 | A key file loads with a certificate beside it whose authority signed with SHA-1, or is of a newer type, and keeps it as unverified | 4 | |
+| N4 | 7 | A `-cert.pub` with more entries than the limit: the key loads and the problem says so | 4 | |
+| N5 | 7 | A `-cert.pub` beside a PEM file, and beside a PKCS#8 file | 4 | |
+| N6 | 1 | `ssh-keygen` reads a certificate with empty lists and an empty key id (from the dropped test) | 4 | |
+| N7 | 11 | A line of 68 characters is refused for its length, the count of lines being right | 4 | |
+| N8 | 11 | Base64 padding in the middle of the lines is refused | 4 | |
+| N9 | 15 | A derivation that was cancelled leaves no secret in its buffers | 4 | |
+| N10 | 12 | A certificate over a security key as the algorithm of a PuTTY file is `Unsupported` | 4 | |
+| N11 | 16 | An RSA key in which only q^-1 is wrong is refused | 4 | |
+| N12 | 18 | `LoadAsync` of an encrypted PuTTY file: a wrong passphrase, asked again, then the right one | 4 | |
+| N13 | 18 | The same with no answer | 4 | |
+| N14 | 12, 13 | Nobody is asked for an encrypted PuTTY file that is too large, damaged or encrypted in an unknown way | 4 | |
+| N15 | 17 | A stored certificate past a limit is `TooLarge` | 4 | |
+| N16 | 26 | A `@revoked` line whose certificate cannot be read gives a warning | 5 | |
+| N17 | 26 | A `@revoked` line for the authority that does not cover this host or port leaves it counting, without `ssh-keygen` | 5 | |
+| N18 | 28 | The warnings of a verification are waited for by a signal, not by a hundred yields | 5 | |
+| N19 | 27 | A host known by another key shows a valid certificate: accepted, nobody asked, the file unchanged | 5 | |
+| N20 | 27 | No prompt callback and a certificate that fails: refused, with status and reason | 5 | |
+| N21 | 27 | A revoked authority where `AllowsBareKey` is false | 5 | |
+| N22 | 26 | A security key as the authority of a line | 5 | |
+| N23 | 39 | The scripted server announces all three extensions together | 5 | |
+| N24 | 23 | `AllowsBareKey` goes by the type of the key: `HostKeys = [RsaSha256]`, `HostCertificates = [RsaSha512]`, answer `Accept` goes on | 5 | |
+| N25 | 21, 24 | A malformed certificate at a later exchange | 5 | |
+| N26 | 22 | `rsa-sha2-512-cert-v01@openssh.com` agreed and the proof signed with `rsa-sha2-256` | 5 | |
+| N27 | 23 | A certificate not yet valid, and a verifier that always answers `AcceptCertificate` | 5 | |
+| N28 | 23 | The same with an authority's signature that `AuthoritySignatures` leaves out | 5 | |
+| N29 | 23 | Expiry goes by the clock of the connection: a window in which the system's clock would judge otherwise | 5 | |
+| N30 | 24 | `Changed` from a certificate to one over another key, from a certificate to another bare key, and from a bare key to a certificate over another key | 5 | |
+| N31 | 24 | The same key without its certificate at a later exchange: the message says that the certificate is missing | 5 | |
+| N33 | 30 | A certificate type outside `KeyTypes` in an agent's list is an unsupported key and skipped | 6 | |
+| N34 | 31 | A `webauthn-sk-ecdsa` signature over 4,096 bytes is refused | 6 | |
+| N35 | 38 | An agent that never answers the binding uses up the time limit and is passed over | 6 | |
+| N36 | 32 | A loaded key's own certificates are offered, first, and once when the method has the same one | 6 | |
+| N37 | 34a | The length of the host-bound form, host key included, decides whether an offer is too long | 6 | |
+| N38 | 32 | A PuTTY file's stored certificate together with a method's list, and with an empty one | 6 | |
+| N39 | 32 | A security key's `.pub` or `-cert.pub` beside a file that shows no public half does not hide that file | 6 | |
+| N40 | 34a | A certificate too long for a packet beside a key file: the key is offered | 6 | |
+| N41 | 39 | A key file with a host-bound signature | 6 | |
+| N42 | 3 | An unverified certificate beside a key file is offered at a login | 6 | |
+| N43 | 32 | A key partly accepted from the agent is not offered again by a key file | 7 | |
+| N44 | 32 | The agent lists a certificate without its bare key, and the application has one over that key | 7 | |
+| N45 | 31 | A login in which the agent answers in the form of a browser: the blob reaches the server unchanged | 7 | |
+| N46 | 35 | Two waits in one login, each with its own `Completion` | 7 | |
+| N47 | 35 | The link ends, or the caller cancels, while the callback runs | 7 | |
+| N48 | 42 | The log says that a wait is over on the ways that fail | 7 | |
+| N49 | 36 | A silent agent at a login | 7 | |
+| N50 | 37 | Another algorithm, nonsense and too much for a message are `NotTried`: the attempts are asserted | 7 | |
+| N51 | 37 | A key that was declined is asked for again in the walk after a partial success | 7 | |
+| N52 | 37 | Two methods over one agent: a declined key is asked for once, its certificate and itself counted together | 7 | |
+| N53 | 27 | `HostKeys = []` with the real `KnownHostsVerifier`: a valid certificate connects, an expired one is refused without a question | 8 | |
+| N54 | 40 | A host certificate behind an `SshJumpRoute` | 8 | |
+| N55 | 40 | `Info` of a connection that came back | 8 | |
+| N56 | 41a | `HostKeyAlgorithms` with certificate names alone against a host without one | 8 | |
+| N57 | 41a | `PubkeyAcceptedAlgorithms` with certificates at a login | 8 | |
+| N58 | 41 | An old encrypted PEM file with its certificate beside it: nobody is asked before the server has judged | 8 | |
+| N59 | 41 | A stale `.pub` of a security key beside a PEM file keeps the file | 8 | |
+| N60 | 41 | The file of a security key with no agent says to use `ssh-add`, without a question | 8 | |
+| N61 | 41 | Certificates and `SecurityKeyWait` on the options of jump hosts | 8 | |
+| N62 | 41 | A PuTTY file with a stored certificate as `IdentityFile` | 8 | |
+| N63 | 41 | A certificate file that cannot be read at a later login is passed over, and the login goes on | 9 | |
+| N64 | 10, 41 | The file of a security key whose key an agent has already offered or declined in this walk adds no attempt | 7 | |

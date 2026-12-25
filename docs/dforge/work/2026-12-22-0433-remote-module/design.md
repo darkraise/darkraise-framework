@@ -72,6 +72,8 @@ Asked for part 8, 2026-12-25:
   outside hosts — a new branch cannot read another's CI cache, and `master` never runs the `remote` job. Part 3 decides whether
   the images go into a registry (old row 32).
 - A part may be built as an auto run, which never pushes or merges. Its CI runs and its landing are attended.
+  **Changed 2026-12-26** by the owner, for part 8: its auto run pushes its own branch, `feat/remote-certificates`, and no other,
+  as often as its plan's Approvals say. Its landing stays the owner's.
 - Every part's panel takes the `risk` lens — the module handles keys, passwords and bytes from strangers.
 - The finished RM0 work is replayed onto the new `master` history, never merged from the old one (see Found).
 - ML-KEM-768's fallback brings a hand-written Keccak (SHA-3, SHAKE) with it, inside ask 3 — the spike found that macOS

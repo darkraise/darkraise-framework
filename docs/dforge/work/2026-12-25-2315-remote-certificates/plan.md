@@ -1,0 +1,219 @@
+# Remote part 8: certificates, PuTTY key files and security keys
+
+**Design:** docs/dforge/work/2026-12-22-0433-remote-module/design.md · part 8 of 12
+**Panel:** requirements, design, feasibility, verification, risk by judge-fable, design, feasibility and verification twice; judge judge-opus; 29 confirmed and fixed, 0 refuted; reworked on 2026-12-26 and compared with the plan before by a fresh judge-opus, 11 found and fixed
+**Approved:** 2026-12-26, as recommended
+**Branch:** feat/remote-certificates
+**Closed:** -
+**Lands by:** keep
+
+## Asked
+
+13. Modern authentication: certificates, PuTTY keys, security keys (R19)
+22. "Every flow and use case of this part is tested: each kind of certificate, key file and security key, its good way and each way it can fail, up to the logins at real servers on CI."
+23. "It can be built by an auto run in fresh sessions, phase by phase, each phase small enough for one session, committed and checked on its own. A check at the end of a phase takes a
+    minute at most on this PC. Nobody waits more than 30 minutes for CI."
+
+## What reading the code found
+
+- The draft, 189f0d76d, is one commit on part 6's last one (aba2910e4), kept on `origin/feat/remote-drafts`: 528 files, 359 of them in the fuzz stores, about 330 KB of source changes and 600 KB of tests, never compiled. Three readers held it against
+  its contract and the tree: `evidence/draft-keys.md`, `draft-host.md`, `draft-login.md`. They found nothing that does not compile and no way by which a wrong host or user gets in. It merges with `feat/remote-ci-time` as of e3ad7d54d without a conflict (tried).
+- `feat/remote-ci-time` brings what this part is built with: `tools/remote-check.sh` compiles the module with its tests as one small program, with the analyzers beside it, and runs them in 37 to 39 s (4,802 tests); a push run of `feat/remote*` takes about 11 minutes without
+  the queue. Its replay tests take the inputs of new fuzz stores by themselves. The local check does not see the architecture guards, the native build, the fuzz targets and the xUnit tests.
+- 63 clauses have no test in the draft, or one that proves nothing: `gaps.md`. Its server tests knew no PuTTY file, no refusal but an expired certificate and a missing touch, and no real `ssh-agent`.
+- Left from before: part 6's report lists Low findings that touch this part. 1: the README promises too much for `AllowUnapplied`; 8: it calls the windows all that is buffered, while `SshAgentForwarderChannel` also holds one
+  message of the agent; 4: `ConfigurationCheck.cs:38` quotes a `SendEnv NAME=value`, which may be a secret, in a message; 11: comments in `SshConnection.cs` and `SshReconnectingConnection.cs` promise a wrong exception. All four are mended here (question 5).
+  10, a longer wait in `OpenSshClientTests`, stays as part 6 chose it. Two rare IPv6 forms are written otherwise than OpenSSH writes them; they stay (`deferred.md` 4).
+- Not tried: whether the draft compiles and what turns red (phase 1 tries it, before anything else); on the servers: `puttygen` of Debian's `putty-tools` 0.78, certificates in its files, OpenSSH's software authenticator `sk-dummy.so`
+  (`make regress/misc/sk-dummy/sk-dummy.so`, in the Makefile of both versions), an agent that loads it, `ssh-add -h`, `no-touch-required`, and an `sshd` of the user's own with a host key on a security key (phase 3 tries each by itself, before phases 10 and 11 rest on them);
+  how long the native build of the Remote half takes with 600 tests more, whose step may take 8 minutes (push 1 shows it, phase 4 reads it with `job_times.py`).
+
+**What is wrong with the draft, and the phase that mends it.** All else in it is taken as it stands.
+
+| Fault | Phase |
+|---|---|
+| The scripted server puts the host-bound announcement in the place of `agent-forward` (`SshServerPeerExchange.cs:326,341-345`): four rows of today go red (`SshServerPeerTests.cs:254` twice, `SshAgentForwardingTests.cs:41`, `SshTransportMessageTests.cs:43`) | 2 |
+| The native build of the server tests lacks `Remote/Ssh/KnownHosts/KnownHostsFolder.cs` (`Darkraise.Core.Tests.csproj:48-52`) | 2 |
+| The fuzz target `remote-ssh-keys-private` now reaches Argon2 with the default limits, 256 MiB and 4 GiB of work (`RemotePrivateKeyTarget.cs`, `Read`) | 2 |
+| A NUL in an option's name is accepted (`SshCertificate.cs:313`) | 4 |
+| A stored certificate past a limit is `Malformed`, not `TooLarge` (`PuttyKeyFile.cs:221`), and it is read and verified twice (`SshPrivateKey.cs:403`) | 4 |
+| The test of a line of 68 characters stays green without the limit (`PuttyKeyFileTests.cs:305`) | 4 |
+| A `@revoked` line whose certificate cannot be read is dropped without a word (`KnownHostsFileFinding.cs:112`) | 5 |
+| The same host key without its certificate, at a later exchange, is called another key (`SshTransportReceiver.cs:347`) | 5 |
+| The tests wait for warnings by a hundred yields and hope (`KnownHostsCertificateTests`, `WaitForWarningsAsync`) | 5 |
+| A key that its user declined is asked for up to four times (`SshAuthenticatorWalk.cs:116`, `SshHostResolverLogin.cs:87`) | 7 |
+| Three faults of an agent would pass for a no of its user: the test asks only what the server heard (`SshAuthenticatorAgentTests.cs:175-218`) | 7 |
+| An old PEM file asks for its passphrase before the server was asked (`SshHostResolverLogin.cs:49`) | 8 |
+| The file of a security key is dropped without a word, so nobody hears of `ssh-add` (`SshHostResolverKeyFiles.cs:51`) | 8 |
+| A stale `.pub` of a security key makes the resolver drop a good PEM file (`SshHostResolverKeyFiles.cs:45-54`) | 8 |
+| A renewed certificate is not found when a connection comes back (`SshHostResolverKeyFiles.cs:42`) | 9 |
+
+- Dropped of the draft: `CertificateBuilderTests.Ssh_keygen_reads_them` (its two rows of its own move to `SshCertificateOpenSshTests`, gap N6) and `CertificateFileTests.A_host_certificate_in_a_PuTTY_file_is_left_out` (`PuttyKeyFileTests.A_stored_certificate_of_a_host_is_left_out` proves the
+  same). Of three writers of PuTTY files in the tests one stays, that of `PuttyKeyFileTests`; phases 4 and 6 put it in the place of the others, which stand in files they change anyway.
+
+## Design decisions
+
+- D1: `contract.md` binds the build: public signatures, internal seams, 45 numbered rules, ten of them amended. A phase reads the rules it names. It also cites rules of `contract-transport.md` and `contract-login.md`
+  (`docs/dforge/work/2026-12-23-0110-remote-ssh`) by letter and number; those are looked up one at a time.
+- D2: **The draft comes in whole, green, as one commit** (phase 2), after a trial branch has shown what it does (phase 1). From then on a phase is what tests and review find. It reads the code that its rules name and not the draft. A test of today that the draft changes comes
+  with that change in the same commit; the same holds for a mend that changes what an existing test pins.
+- D3: **A test has to be able to fail.** New behaviour and each mend are written test first. A new test for what the draft does already is seen red once, against a broken clause; several may be broken in one build, and nothing is written about it. For the security rules
+  `evidence/planted.py` proves it again at any time: `evidence/planted.md` lists 53 faults with the tests that have to go red. An entry is `Fault("F12", "<file>", """<text that stands there once>""", """<its replacement>""", ["Class.Method", …]),`, in which the broken clause hangs on
+  `Planted.On("F12")`. The script plants all entries at once and builds once (`tools/remote-check.sh --list`), runs the named tests with no fault switched on, all green, then once for each fault, switched on by an environment variable, each named test red; a test that skips counts as
+  a failure. `--phase <n>` or the ids of faults take only those. It refuses to start when one of its files differs from HEAD, and puts them back however it ends; so it runs after a commit, and nobody edits meanwhile. The runs go through `tools/dq/dq` in one command.
+- D4: A test that runs on CI alone, at a server or on Linux, cannot be seen to fail here, so it carries its own control: the same login or connect with only the refused property put right goes through, in the same test, and the refusal is asserted by its exact outcome or
+  `HostCertificateProblem`, and for a user's certificate by the reason in `sshd`'s log, which phase 3 makes readable. `evidence/controls.md` names the twin of each such test in a line, and `work_check.py` asks for it.
+- D5: `flows.md` has every flow and failure, 71 rows, each with the draft's tests that prove it, by name, and the level and phase of what is still to write; `gaps.md` has the 63 single clauses. `evidence/work_check.py --phase <n>`, part of a phase's check, demands that each named test
+  exists at its level. That a test proves its row no script can say; the reviewer of Verify does.
+- D6: `Key` stays the plain key everywhere and the certificate stands beside it, so a verifier that knows nothing of certificates sees what it saw before. Signing with a security key is the agent's,
+  because core cannot reach the device; a callback says which key waits to be touched, for which host.
+- D7: a stale or damaged certificate never keeps a good key from being tried. A PuTTY file is bounded in memory, work and lanes; its SHA-1 and AES-CBC stay in the key file readers. A key that an agent declined is not asked for again in the same walk; a key file may still offer it.
+- D8: the servers' image gets `puttygen` and OpenSSH's software authenticator, so files and signatures on CI are made by the programs that users have, not only by the tests' own writers. The agent and a second
+  `sshd` run inside the container and are reached over a connection of the test's own; no test starts a program on the runner for it. Every program there ends by itself (`timeout 60`).
+- D9: what the files of an `ssh_config` host hold is read again at each login, through an internal member of the login methods (rule 41). The other way, resolving the host again at each reconnect, would run `Match` lines and reports again in the middle of a session.
+- D10: **Four pushes**, after phases 3, 10, 11 and 12, and a fifth in reserve for Verify. Nobody waits for a run: the phase that comes next does its own work, reads the run once it has ended, at the latest before its own commit, and mends what it shows as a commit of its own, which
+  goes out with the next push. A run that was cancelled at 30 minutes counts as unread, and the next push shows the same. When push 1 never reached the step `Remote tests (JIT)`, the repaired image is pushed right after phase 4 with the push in reserve, so that nothing of phases 10 and 11
+  rests on a server that was never seen; phase 12's push is then the last. Only Verify waits, in the background, for the last one. When the fifth push is used and a job is still red, the report says which test and why, and the branch does not land.
+- D11: what the local check does not see is tried here in the background before each push, so that a push is not spent on it: `tools/dq/dq --builds --limit 900 dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -p:RemoteServerTestsOnly=true` (the server
+  tests with just the files of their native build) and `tools/test.sh --project core 'Remote|Imaging.Tests.Fuzzing|FuzzHarnessAcceptance'` (the guards, the acceptance tests, the fuzz targets' own tests and the replay of all their stores; it takes minutes). Phase 4, which changes parsers, runs the second one too. Beside `tools/remote-check.sh` and `planted.py` these are the only `dotnet` runs of a phase.
+- Interfaces: the public types `SshCertificate`, `SshCertificateRole`, `HostCertificateProblem`, `SshSecurityKeyWait` and the members that `contract.md` shows, all `[Experimental("DRREMOTE001")]` until part 11.
+- Out of scope: making certificates, writing PuTTY files, revocation lists (KRL), SSHFP, keys of DSA and Ed448, adding keys to an agent; list D of `api-changes.md`, which is part 11's. Later: `deferred.md`.
+- Rules: `CLAUDE.md`, `docs/dforge/gates.md`, `src/Darkraise/Remote/README.md`. `csharpier format` on each changed C# file. The branch is `feat/remote-certificates`, cut in `../darkraise-framework-remote` from `feat/remote-ci-time` once that has its report.
+
+## Decisions for the owner
+
+All six are answered, on 2026-12-26: as recommended.
+
+1. How does the branch land after the report? — `keep`, because the parts of this programme stand on one another and you land them.
+2. May the auto run push `feat/remote-certificates` itself? — yes, this branch alone.
+3. A host that an authority covers and whose certificate fails or is missing: is the person asked about its key? — yes, with the reason in the question, and refused where nobody can be asked, under `StrictHostKeyChecking accept-new` too, where OpenSSH stores the key unasked.
+4. Is `ssh-mldsa44-ed25519` left out? — yes (`deferred.md` 1).
+5. Shall this part mend part 6's Low findings 1, 4, 8 and 11? — yes, in phases 8 and 12.
+6. A login with a real security key is not shown by this part, only with keys made in software, OpenSSH's own among them. — accepted; a device is tried with part 11's sample app (`deferred.md` 3).
+
+## Approvals
+
+1. `ALLOW_PUSH=1 git push -u origin feat/remote-certificates`, 5 times: publishes this branch and starts its push run; never with force — approved
+2. `tools/ci-wait.sh --event push '@{u}'`, as often as needed: reads this branch's own push run, and cancels it when it is over 30 minutes old — approved
+3. `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true`, twice: runs the rest of the suite on this branch; free, about 8,500 s of runner time each — approved
+4. `gh workflow run ci.yml --ref feat/remote-certificates -f fuzz=remote-ssh-keys-certificate -f fuzz_minutes=20`, twice: one runner for 20 minutes — approved
+5. `gh workflow run ci.yml --ref feat/remote-certificates -f fuzz=remote-ssh-keys-putty -f fuzz_minutes=20`, twice: one runner for 20 minutes — approved
+6. `gh workflow run ci.yml --ref feat/remote-certificates -f fuzz=remote-ssh-keys-private -f fuzz_minutes=20`, twice: one runner for 20 minutes — approved
+
+## Phases
+
+**The check of every phase from 2 on:** `tools/remote-check.sh && python docs/dforge/work/2026-12-25-2315-remote-certificates/evidence/work_check.py --phase <n>`. The session writes its time into the Log. Over 60 s without the queue's wait, the slowest new tests are made faster in the
+same phase; none is dropped. `W/` is this folder, `R/`, `T/`, `D/`, `Z/` as in `contract.md`. The rows of `flows.md`, the gaps and the faults of `planted.md` that carry a phase's number are that phase's; it writes their tests and entries. After its commit it runs
+`python W/evidence/planted.py --phase <n>` and edits nothing until that has ended; what it finds becomes a second commit. The KB are what a phase reads and writes: its rules and notes, the parts of the code they name, its tests.
+
+### Phase 1: The trial: compile the whole draft and run it once (building from 56a2390)
+Delivers: asked 13, 23 · Needs: none · Changes: this folder, the programme's `design.md`; the trial branch · about 20 KB to read
+- Commit this folder as it was approved, with `git add -f`. In the programme's `design.md` write asks 22 and 23, this folder and the asks `13, 22, 23` into the row of part 8, `partly planned — 8 of 12 parts`, and under Decided that this
+  part's auto run pushes its own branch, where they are not there yet
+- `git switch -c trial/remote-certificates`, `git cherry-pick 189f0d76d`. Mend there what does not compile, with the smallest change, and commit it; mend nothing else. Run `tools/remote-check.sh` once, whole; in the background the two commands of D11
+- Back on `feat/remote-certificates`, write `W/evidence/trial.md`: each compile error with its change, each finding of the analyzers, each red test (`Class.Method`) with its cause in one line and the phase that mends it, the run's time and the slowest ten tests. Every later phase starts from this list.
+  What does not belong to a later phase by the table above is phase 2's. The trial branch is never pushed; it stays, and the report names it for the owner to delete
+- Check: `python docs/dforge/work/2026-12-25-2315-remote-certificates/evidence/work_check.py --trial`
+
+### Phase 2: The draft in whole, and green
+Delivers: asked 13, 22 · Needs: phase 1 · Changes: all of the draft's files, by the patch; `D/SshServerPeerExchange.cs`, the list in `Darkraise.Core.Tests.csproj`, `Z/RemotePrivateKeyTarget.cs` with a seed, what `trial.md` gives this phase, `W/evidence/planted.py` · about 45 KB to read
+- `git merge --squash trial/remote-certificates`; mend its three rows of the table. All three announcements of the scripted server stand together (N23 proves it in phase 5). The target for private keys gets the three limits of `RemotePuttyKeyTarget.cs:77-79`, `Argon2` and `Blake2b` among its sources, and
+  two seeds: a small PuTTY file that opens within them, and one that asks for more
+- One commit, with all that was red mended in it. A red test that belongs to a later phase is mended here when that takes a few lines, else that phase's mend is brought forward whole; no test is skipped or weakened
+- Then `planted.py` as D3 says, as a commit of its own, tried with F1 and F15, and with a fault that breaks nothing, on which it has to fail
+
+### Phase 3: What the real servers need, tried before anything rests on it; push
+Delivers: asked 22 · Needs: phase 2 · Changes: `tools/remote/images/openssh/{Dockerfile,entrypoint.sh}`, `tools/remote/offers.json`, `T/Behaviour/ServerProgramsTests.cs` (new), the count in `T/remote-test-servers.acceptance.cs`, tool tests · about 45 KB to read
+- The image gets `putty-tools`, and `sk-dummy.so` under a folder that `ssh-agent` allows (`-P` names it). The server's log goes to a file as well, which the tests' user can read, and stays on the container's output
+- `ServerProgramsTests` tries, one test each, over a plain connection and `RunCommandAsync`, with the container's own `ssh` as the client where a login is needed: `puttygen` writes a file, and one with a certificate; `ssh-keygen -s` signs;
+  `ssh-keygen -t ed25519-sk` and `ecdsa-sk` make keys over the library; an `ssh-agent` signs with such a key; a key added with `ssh-add -h` signs for that host alone, and through a forwarded agent for the next host it names; an `sshd` of the user's own answers on a port, with a host key on
+  a security key; the log says why a certificate was refused
+- Check: the check of every phase, and `python tools/tool-tests.py test_remote_offers_record.py test_remote_test_servers_qa_acceptance.py`
+- D11, then push 1: the draft on Linux, natively and at the servers, and these trials
+
+### Phase 4: Keys, certificates and PuTTY's files
+Delivers: asked 13, 22 · Needs: phase 2 · Changes: `R/Ssh/Keys/{SshCertificate,SshPrivateKey}.cs`, `Parsers/PuttyKeyFile.cs`, `SshCertificateTests`, `CertificateFileTests`, `SshCertificateOpenSshTests`, `PuttyKeyFileTests`, `SshPrivateKeyTests` · about 70 KB to read
+- Rules 1 to 18; `W/evidence/draft-keys.md`. The mends of the table: a NUL in an option's name, `TooLarge` for a stored certificate, read once, the row of 68 characters. Every way of `LoadAsync` with a callback for an encrypted PuTTY file
+- Rows U3, U10 to U12, P5 to P9; gaps N1 to N15; faults F1 to F19
+- Read push 1's run (D10); what a server cannot do goes into `flows.md`, and what the image cannot do is repaired here. `python docs/dforge/work/2026-12-25-2243-remote-ci-time/evidence/job_times.py <push 1's run>`: a job or step that 1.6 times its time takes past its limit is made
+  faster or split before the next push
+- Stop: build phase 5 three times from this commit, at three efforts, and keep the best; then go on with phase 6
+
+### Phase 5: Hosts: known_hosts and the key exchange
+Delivers: asked 13, 22 · Needs: phase 4 · Changes: `KnownHostsFileFinding.cs`, `SshTransportReceiver.cs`, `KnownHostsCertificateTests`, `SshTransportCertificateTests`, `SshServerPeerCertificateTests` · about 75 KB to read
+- Rules 19 to 29; `W/evidence/draft-host.md`. The mends of the table: a warning for a revoked line that cannot be read, the text for a host that shows no certificate any more, warnings waited for by a signal
+- Rows H4, H7, H8, H10 to H12, K1, K12; gaps N16 to N31, first N19, the valid certificate of a host that is known by another key; faults F20 to F32, F51, F52
+
+### Phase 6: The login: loaded keys, key files, and what the agent lists
+Delivers: asked 13, 22 · Needs: phase 4 · Changes: `SshAgentCertificateTests`, `SshAgentBindingTests`, `SshAgentOpenSshTests`, `SshAuthenticatorCertificateTests`, `SshAuthenticatorCertificateFileTests`; sources only where a test finds a fault · about 65 KB to read
+- Rules 30 to 34a, 38, 39; `W/evidence/draft-login.md`. On Linux OpenSSH's own agent gets a key added with `ssh-add -h`: it signs over the bound connection, and refuses over an unbound one and for another host
+- Rows U5, U10, U13, U16, P4, P5, A1 to A4; gaps N33 to N42; faults F33 to F40
+
+### Phase 7: The login with an agent, and the touch
+Delivers: asked 13, 22 · Needs: phase 6 · Changes: `SshAuthenticatorWalk`, `SshAuthenticatorAgent`, `OfferFileAsync` of `SshAuthenticatorKeyFiles`, `SshAuthenticatorAgentTests`, `SshAuthenticatorAgentCertificateTests`, `SshAuthenticatorSecurityKeyTests` · about 65 KB to read
+- Rules 10, 32, 35 to 37 as amended, 41 for the file of a key that an agent has offered, 42 for the wait. The mends of the table: a declined key is asked for once in a walk; the attempts are asserted, not only what the server heard
+- Rows U16, K5, K6, K9; gaps N43 to N52, N64; faults F41 to F45
+
+### Phase 8: The connection and `ssh_config`
+Delivers: asked 13, 22 · Needs: phases 5, 7 · Changes: `SshHostResolverKeyFiles`, `SshHostResolverLogin`, `ConfigurationCheck.cs`, two comments, `SshConnectionCertificateTests`, `SshHostResolverCertificateTests`, `SshHostResolverTrustTests`, `SshConfigurationOpenSshTests` · about 75 KB to read
+- Rules 40, 41 without what is read again, 41a, 41b. The mends of the table: files of security keys stay among the key files, a stale `.pub` keeps nothing out, an old PEM file asks for nothing before the server has judged
+- Rows H4, H9, H13 to H15, K6, K10, C2 to C5; gaps N53 to N62; faults F46 to F48, F53
+- Part 6's Low 4, the message names the variable and not its value, and Low 11
+
+### Phase 9: What the files hold is read again at each login
+Delivers: asked 13, 22 · Needs: phase 8 · Changes: `ReadFiles` in `SshAgentAuthentication`, `SshPublicKeyAuthentication`, `SshAuthenticatorAgent` and `SshAuthenticatorKeyFiles`; `SshHostResolverKeyFiles`, `SshHostResolverLogin`, their tests · about 45 KB to read
+- Rule 41 as amended, test first, over an `SshReconnectingConnection`, a host behind a jump host among them. Rows U7, U19; gap N63; faults F49, F50
+
+### Phase 10: The real servers: PuTTY's files, `ssh-keygen`'s certificates, each refusal; push
+Delivers: asked 13, 22 · Needs: phases 3, 9 · Changes: `T/Behaviour` (three new classes), `SshResolvedHostTests`, `T/Servers/AnnouncedServersTests.cs` when it needs a new kind of row, the count in `T/remote-test-servers.acceptance.cs` · about 70 KB to read
+- Each kind of file that `puttygen` writes; certificates that `ssh-keygen -s` signs on the server; what the server refuses, by the reason in its log, and what goes on after it; Dropbear, which knows no certificates; `@revoked`; `verify-required`; `no-touch-required`, in
+  `authorized_keys` and in a certificate; a whole `ssh_config`. The draft's own server tests get their controls (D4). Rows U3, U6, U8, U9, U17, H6, H7, P3, P4, K8, K13, C6
+- D11, then push 2: phases 4 to 10
+
+### Phase 11: The real servers: OpenSSH's own agent, and hosts that fail; push
+Delivers: asked 13, 22 · Needs: phase 10 · Changes: `T/Behaviour` (an agent and an `sshd` in the container, two new classes), `SshForwardedAgentTests`, the count in `T/remote-test-servers.acceptance.cs` · about 65 KB to read
+- The agent in the container, reached over a forward to its socket: a certificate, also from a program on the server; a key held to one host; a key held to this host and the next, used there through the forwarded agent, which signs for no third; a security key of the software authenticator.
+  The second `sshd`: an expired certificate, one not yet valid, one of another authority, a user's certificate, a host key on a security key, a later key exchange, a jump by certificates. Rows H2, H5, H8, H12, H14, K4, A3, A5, A6
+- Read push 2's run and mend it first of all when it is there; D11, then push 3
+
+### Phase 12: What the runs show, and the documents; push
+Delivers: asked 13, 22, 23 · Needs: phase 11 · Changes: what the runs show; the floors of the Remote tests in `portable-tests.yml` and the two tool tests that pin one; the README, the two specs, `CLAUDE.md` (the module's entry, the tests' count) · about 70 KB to read, the README by its diff
+- The documents first: what the amended rules ask of the README (20, 23, 38, 41, an empty list of principals); part 6's Lows 1 and 8; the public types in the table of namespaces; a test that each log line the README lists is written (rule 42). Row G2
+- Then push 3's run: mend it, and set the floors to what a green run counted, or, when none was green, to the number that push 3's run executed; push 4 then proves them. No server row may be skipped but those that `flows.md` names
+- Check: the check of every phase, and `python tools/tool-tests.py test_remote_offers_record.py test_remote_test_servers_qa_acceptance.py test_remote_vectors.py`. `test_workflows.py`, which pins the floor too, needs a `bash` that Python can start and runs in the push run's `tools` job
+- D11, then push 4, and the three fuzz campaigns (Approvals 4 to 6), their links into the Log. Nobody waits; Verify reads them
+
+## Sessions
+
+Session 1: phases 1-3 · Session 2: phase 4 · Session 3: phase 5 · Session 4: phase 6 · Session 5: phase 7 · Session 6: phase 8 · Session 7: phases 9-10 · Session 8: phase 11 · Session 9: phase 12 · Session 10: Verify — each ends with a handoff note
+
+## Acceptance
+
+- A1 (asked 22): each of the 71 flows has an existing test at every level it names, each of the 63 gaps has one, and every rule stands in a flow — `python docs/dforge/work/2026-12-25-2315-remote-certificates/evidence/work_check.py --phase 12`; that the tests prove what the row says is the reviewer's reading, who breaks ten clauses of their own choice, of rules that no fault of `planted.md` stands for first
+- A2 (asked 22): each of the 53 faults in the security rules turns its tests red, and without a fault they are green — `python docs/dforge/work/2026-12-25-2315-remote-certificates/evidence/planted.py`
+- A3 (asked 13): all tests of the module pass on this PC, and on Linux under the JIT and natively with the same outcome test by test — `tools/remote-check.sh`; the steps `Framework runs agree` and `Framework outcomes agree by test ID` of the last push run
+- A4 (asked 13, 22): on the OpenSSH 10.6, OpenSSH 8.9 and Dropbear servers every `server` row passes under the JIT and natively with equal counts, none skipped but those that `flows.md` says a version cannot do, and the reviewer names for each refusal at a server its twin and the reason it is held to — the steps `Remote tests (JIT)`, `Remote tests (linux-x64)` and `Remote runs agree` of the last push run
+- A5 (asked 13): the client offers exactly `modern.json` and the servers exactly `offers.json` — the steps `Remote client audit` and `Remote offers` of that run
+- A6 (asked 22): the tests against OpenSSH's own programs ran on this PC, and the `linux` ones in the push run — no `skip` line of `SshCertificateOpenSshTests`, `KnownHostsOpenSshTests` or `OpenSshClientTests` in `artifacts/remote-check/tests.log`; `SshAgentOpenSshTests` passed in the report of `framework-jit`
+- A7 (asked 22): the stores of the fuzz targets replay clean, none of a Remote target being skipped as empty, and the two new ones and the one for private keys ran 20 minutes each without a finding — `FuzzReplayTests` in `test-remote` of the last push run; the three runs of Approvals 4 to 6
+- A8 (asked 13): every fault of the table above is mended, and every line of `evidence/trial.md` has its commit — the reviewer's reading, line by line
+- A9 (asked 23): every phase's check took at most 60 s without the queue's wait, at most five pushes were made, and no run was waited for longer than 30 minutes — the Log's times; `python docs/dforge/work/2026-12-25-2243-remote-ci-time/evidence/job_times.py <the last push run>`
+
+## Gates
+
+- Scripts 2, 3 and 12: `bash -c 'git ls-files "src/*.csproj" | LC_ALL=C sort | diff - tools/gates/src-projects.txt && python tools/gates/conformance_pending.py && python tools/gates/ratchet_held.py'` — budget 10 s
+- Local check: `tools/remote-check.sh` — budget 60 s
+- Tables: `python docs/dforge/work/2026-12-25-2315-remote-certificates/evidence/work_check.py --phase 12` — budget 10 s
+- Planted faults: `python docs/dforge/work/2026-12-25-2315-remote-certificates/evidence/planted.py` — budget 600 s, `heavy`
+- Start gate: `python tools/gates/start_gate.py` — budget 10 s
+  phase 12 changes two files of `docs/dforge/specs`; the gate needs a local `master`, which the worktree has and this planning copy has not
+- Push run: `tools/ci-wait.sh --event push '@{u}'` — budget 1800 s
+- Rest of the suite: `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true` — budget 1800 s
+- Untrusted input, Documentation and Remote review (7, 8, 19): the review of Verify, with the lens `risk`; its diff begins at the commit this branch was made from
+- On CI: gates 5, 15 and 16 by the push run, gate 20 by the rest of the suite, both on the last pushed head
+- Known: gate 7 stays open in one clause, the fuzz target "which gate 4 covered", because 20 minutes a target are no gate 4; gate 1 fails while `master` is ahead of the programme's branches, and gate 14 while `master`'s nightly is red; gates 4 (an hour a target, for all Remote targets, because each reads `RemoteLimits`), 6 and 13 are run once, on the programme's last branch before it lands
+
+## Log
+
+- 2026-12-26 · Built from 56a2390e0
+- 2026-12-26 · Owner's files: .superpowers/run/core-native.journal
