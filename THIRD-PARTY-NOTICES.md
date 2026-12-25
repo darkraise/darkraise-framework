@@ -1547,3 +1547,25 @@ out, `testPassed` is renamed `passed`, and the hex is in lower case. NIST's noti
 > operation. This software is not intended to be used in any situation where a failure could cause risk of injury or
 > damage to property. The software developed by NIST employees is not subject to copyright protection within the
 > United States.
+
+## SSH.NET
+
+`ppk.json` of `tests/assets/verification/remote-vectors` (written by `tools/remote/vectors.py`) holds the thirteen
+files `test/Data/Key.PuTTY*.ppk` of [SSH.NET](https://github.com/sshnet/SSH.NET) at commit
+`395519167fa0f1a4cc17b0e9d35a92e50e07de24`, unchanged but for their base64: key files that PuTTYgen wrote for
+SSH.NET's own tests. The extract's `origin` names each one and its SHA-256.
+
+Copyright (c) Renci, Oleg Kapeljushnik, Gert Driesen and contributors. Licensed under the MIT License
+(`tests/assets/verification/remote-vectors/licences/ssh-net.txt`).
+
+## OpenSSH
+
+`security-keys.json` of `tests/assets/verification/remote-vectors` (written by `tools/remote/vectors.py`) holds six
+files of `regress/unittests/sshsig/testdata` of [OpenSSH](https://github.com/openssh/openssh-portable) at commit
+`d449e662b6b8b8cb20e852d8084c269af1c5e8f1`, the tag `V_10_6_P2`, unchanged but for their base64: the public halves of
+two test keys that live in security keys, a signature of each, and what the two signed. The extract's `origin` names
+each one and its SHA-256.
+
+The files have no notice of their own. What OpenSSH's `LICENCE` does not name one by one is under a BSD licence with
+two conditions, whose copyright holders and text are in its section 6
+(`tests/assets/verification/remote-vectors/licences/openssh.txt`).

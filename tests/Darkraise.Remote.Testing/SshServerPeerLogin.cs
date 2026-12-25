@@ -9,6 +9,9 @@ namespace Darkraise.Remote.Testing;
 [Experimental("DRREMOTE001")]
 internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServerPeerSender sender, SshServerPeerExchange exchange)
 {
+    // OpenSSH's own way to log in with a key, which names the host key in front of the signature.
+    private const string HostBound = "publickey-hostbound-v00@openssh.com";
+
     private readonly HashSet<string> _passed = [];
     private bool _hasService;
     private bool _hasSaidBanner;
@@ -69,7 +72,11 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
         _promptedUser = null;
         string user = reader.ReadText();
         string service = reader.ReadText();
-        string method = reader.ReadText();
+        string name = reader.ReadText();
+
+        // It is the method "publickey" in all but its form.
+        bool isHostBound = options.AnnouncesHostBound && name == HostBound;
+        string method = isHostBound ? "publickey" : name;
         SayBanner();
         bool isMethodOpen = options.Methods.Contains(method) && !_passed.Contains(method);
         bool mayPass = isMethodOpen && user == options.UserName && service == "ssh-connection";
@@ -83,7 +90,7 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
                 OnPassword(method, mayPass, ref reader);
                 break;
             case "publickey":
-                OnPublicKey(method, mayPass, payload, ref reader);
+                OnPublicKey(method, mayPass, isHostBound, payload, ref reader);
                 break;
             case "keyboard-interactive" when isMethodOpen:
                 _ = reader.ReadString();
@@ -113,22 +120,29 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
     }
 
     // Without a signature it is the question whether the key would do. The signature is over the session id and the request
-    // in front of it (RFC 4252 section 7).
-    private void OnPublicKey(string method, bool mayPass, ReadOnlySpan<byte> payload, ref WireReader reader)
+    // in front of it (RFC 4252 section 7), the host key of a host-bound one included.
+    private void OnPublicKey(string method, bool mayPass, bool isHostBound, ReadOnlySpan<byte> payload, ref WireReader reader)
     {
         bool isSigned = reader.ReadBoolean();
         string name = reader.ReadText();
         ReadOnlySpan<byte> blob = reader.ReadString();
+        if (isHostBound)
+        {
+            bool isOurs = reader.ReadString().SequenceEqual(exchange.HostKeyBlob.Span);
+            Require(isOurs, "a login that is bound to another host key than it was shown");
+        }
+
         ReadOnlySpan<byte> request = payload[..^reader.Remaining];
         ReadOnlySpan<byte> signature = isSigned ? reader.ReadString() : default;
         reader.ExpectEnd();
 
-        SshPublicKey? key = mayPass ? FindUserKey(blob) : null;
-        bool isKnown =
-            SshSignatureAlgorithms.TryParse(name, out SshSignatureAlgorithm algorithm)
-            && key is not null
-            && key.SignatureAlgorithms.Contains(algorithm)
-            && IsAnnounced(name);
+        // A certificate goes under a name of its own, and its signature names the plain algorithm.
+        bool isNamed = SshSignatureAlgorithms.TryParse(name, out SshSignatureAlgorithm algorithm, out bool isCertificate);
+        SshPublicKey? key =
+            !mayPass || !isNamed ? null
+            : isCertificate ? FindCertifiedKey(blob)
+            : FindUserKey(blob);
+        bool isKnown = key is not null && key.SignatureAlgorithms.Contains(algorithm) && IsAnnounced(algorithm, isCertificate);
         if (isKnown && !isSigned)
         {
             using var wouldDo = new WireBuffer();
@@ -158,10 +172,41 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
         return null;
     }
 
+    // The key that a certificate lets in, or null. OpenSSH asks the same of one (PROTOCOL.certkeys).
+    private SshPublicKey? FindCertifiedKey(ReadOnlySpan<byte> blob)
+    {
+        SshCertificate certificate;
+        try
+        {
+            certificate = SshCertificate.FromBlob(blob, options.Limits);
+        }
+        catch (SshKeyException)
+        {
+            return null;
+        }
+
+        DateTimeOffset now = options.Time.GetUtcNow();
+        bool isIssued =
+            certificate.IsVerified
+            && certificate.Role == SshCertificateRole.User
+            && options.UserAuthorities.Contains(certificate.Authority);
+        bool isValid =
+            (certificate.ValidAfter is not { } start || start <= now) && (certificate.ValidBefore is not { } end || now < end);
+        return isIssued && isValid && certificate.CriticalOptions.Count == 0 && certificate.Principals.Contains(options.UserName)
+            ? certificate.Key
+            : null;
+    }
+
     // What the server announced binds RSA keys, which have two algorithms. A list that names neither of the two says nothing
-    // about them: OpenSSH 7.4 sent such a one and took both.
-    private bool IsAnnounced(string algorithm) =>
-        !IsOfRsa(algorithm) || options.SignatureAlgorithms is not { } names || names.Contains(algorithm) || !names.Any(IsOfRsa);
+    // about them: OpenSSH 7.4 sent such a one and took both, but no certificate under either, whose names came later.
+    private bool IsAnnounced(SshSignatureAlgorithm algorithm, bool isCertificate)
+    {
+        string name = SshAlgorithms.NameOf(algorithm);
+        return !IsOfRsa(name)
+            || options.SignatureAlgorithms is not { } names
+            || names.Contains(name)
+            || (!isCertificate && !names.Any(IsOfRsa));
+    }
 
     private static bool IsOfRsa(string algorithm) => algorithm.StartsWith("rsa-sha2-", StringComparison.Ordinal);
 

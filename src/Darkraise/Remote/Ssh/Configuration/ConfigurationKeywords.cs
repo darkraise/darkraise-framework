@@ -61,6 +61,7 @@ internal static class ConfigurationKeywords
             "KbdInteractiveAuthentication",
             "NumberOfPasswordPrompts",
             "IdentityFile",
+            "CertificateFile",
             "IdentityAgent",
             "IdentitiesOnly",
             "BatchMode",
@@ -96,6 +97,7 @@ internal static class ConfigurationKeywords
             "KexAlgorithms",
             "HostKeyAlgorithms",
             "PubkeyAcceptedAlgorithms",
+            "CASignatureAlgorithms",
             "RequiredRSASize",
             "StrictHostKeyChecking",
             "HostKeyAlias"
@@ -115,8 +117,6 @@ internal static class ConfigurationKeywords
         ),
         .. Of(
             ConfigurationGroup.Reported,
-            "CASignatureAlgorithms",
-            "CertificateFile",
             "AddKeysToAgent",
             "ChannelTimeout",
             "Compression",

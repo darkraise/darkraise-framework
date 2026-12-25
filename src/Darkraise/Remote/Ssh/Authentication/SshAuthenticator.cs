@@ -17,8 +17,9 @@ namespace Darkraise.Remote.Ssh.Authentication;
 [Experimental("DRREMOTE001")]
 internal sealed class SshAuthenticator : ISshPacketHandler, IDisposable
 {
-    // RFC 4253 section 6.1: the payload that every implementation takes. Only the data of a channel may be longer.
-    private const int MaxMessageLength = 32_768;
+    // RFC 4253 section 6.1: the payload that every implementation takes. Only the data of a channel may be longer. Who offers a
+    // certificate looks at it before he sends, because one that is too long is no reason to end the login.
+    public const int MaxMessageLength = 32_768;
 
     // How long the application has to take the last banners of a link that has closed: a callback that never returns must not
     // keep the login.

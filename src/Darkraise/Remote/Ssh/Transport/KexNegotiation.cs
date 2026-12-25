@@ -22,11 +22,13 @@ internal static class KexNegotiation
             SshAlgorithmNames.TryParse,
             endpoint
         );
+        bool isHostCertificate = false;
         SshSignatureAlgorithm hostKey = Choose<SshSignatureAlgorithm>(
             "host key algorithm",
             client.HostKeys,
             server.HostKeys,
-            SshSignatureAlgorithms.TryParse,
+            (string name, out SshSignatureAlgorithm algorithm) =>
+                SshSignatureAlgorithms.TryParse(name, out algorithm, out isHostCertificate),
             endpoint
         );
         SshCipherAlgorithm cipherToServer = Choose<SshCipherAlgorithm>(
@@ -63,6 +65,7 @@ internal static class KexNegotiation
         {
             KeyExchange = keyExchange,
             HostKey = hostKey,
+            IsHostCertificate = isHostCertificate,
             CipherToServer = cipherToServer,
             CipherToClient = cipherToClient,
             MacToServer = macToServer,

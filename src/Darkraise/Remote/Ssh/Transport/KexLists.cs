@@ -37,7 +37,7 @@ internal sealed record KexLists
     public IReadOnlyList<string> CompressionToClient { get; init; } = [NoCompression];
 
     // What this side offers in the first exchange. The known key types are those of the keys that are known for the host, by
-    // the name inside the key blob.
+    // the name inside the key blob, and those of the certificates that an authority vouches for it with.
     public static KexLists Offer(SshAlgorithms policy, IReadOnlyList<string> knownKeyTypes, ChaChaPlace chaCha)
     {
         string[] ciphers = [.. Place(policy.Ciphers, chaCha).Select(SshAlgorithms.NameOf)];
@@ -51,7 +51,7 @@ internal sealed record KexLists
                 StrictClient,
                 OpenSshStrictClient,
             ],
-            HostKeys = [.. Order(policy.HostKeys, knownKeyTypes).Select(SshAlgorithms.NameOf)],
+            HostKeys = HostKeyNames(policy, knownKeyTypes),
             CiphersToServer = ciphers,
             CiphersToClient = ciphers,
             MacsToServer = macs,
@@ -84,6 +84,24 @@ internal sealed record KexLists
         return placed;
     }
 
+    // A host that is known by an authority is asked for its certificate first, and every other one for its key. The certificates
+    // that nobody has named stand last: they are for a server that has nothing else, and one that has a key shows the key, which
+    // can be checked.
+    private static string[] HostKeyNames(SshAlgorithms policy, IReadOnlyList<string> knownKeyTypes)
+    {
+        ILookup<bool, string> certificates = policy.HostCertificatesInEffect.ToLookup(
+            algorithm =>
+                knownKeyTypes.Contains(SshSignatureAlgorithms.CertificateTypeOf(SshSignatureAlgorithms.KeyTypeOf(algorithm))),
+            static algorithm => SshSignatureAlgorithms.CertificateNameOf(algorithm)
+        );
+        return
+        [
+            .. certificates[true],
+            .. Order(policy.HostKeys, knownKeyTypes).Select(SshAlgorithms.NameOf),
+            .. certificates[false],
+        ];
+    }
+
     // As OpenSSH orders them, so that a server with several keys shows one that is known: the algorithms of the known types
     // come first, each group in the policy's order. When the type of the policy's first algorithm is known, or none is, the
     // order is the policy's own, and an observer learns nothing about what this side knows of the host (CVE-2020-14145).
@@ -93,6 +111,6 @@ internal sealed record KexLists
     )
     {
         bool IsKnown(SshSignatureAlgorithm algorithm) => knownKeyTypes.Contains(SshSignatureAlgorithms.KeyTypeOf(algorithm));
-        return IsKnown(algorithms[0]) ? algorithms : algorithms.OrderByDescending(IsKnown);
+        return algorithms.Count == 0 || IsKnown(algorithms[0]) ? algorithms : algorithms.OrderByDescending(IsKnown);
     }
 }

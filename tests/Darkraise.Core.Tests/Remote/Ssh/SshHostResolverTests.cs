@@ -3,6 +3,7 @@ using Darkraise.Remote.Connections;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Configuration;
+using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.KnownHosts;
 using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Tests.Remote.Ssh.Configuration;
@@ -32,6 +33,8 @@ public sealed class SshHostResolverTests
         Assert.Equal(defaults.RekeyAfter, options.RekeyAfter);
         Assert.Equal(defaults.RekeyAfterBytes, options.RekeyAfterBytes);
         Assert.Equal<SshCipherAlgorithm>(SshAlgorithms.Modern.Ciphers, options.Algorithms.Ciphers);
+        Assert.Equal<SshSignatureAlgorithm>(SshAlgorithms.Modern.HostKeys, options.Algorithms.HostKeys);
+        Assert.Equal<SshSignatureAlgorithm>(SshAlgorithms.Modern.UserKeys, options.Algorithms.UserKeys);
         Assert.Equal(SshAlgorithms.Modern.MinimumRsaKeySize, options.Algorithms.MinimumRsaKeySize);
         Assert.Empty(host.JumpHosts);
         Assert.Empty(host.Forwards);

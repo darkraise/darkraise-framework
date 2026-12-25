@@ -47,6 +47,7 @@
   <ItemGroup Condition="'$(RemoteServerTestsOnly)' == 'true'">
     <Compile Include="Remote/Behaviour/**/*.cs;Remote/Ssh/ReconnectEvents.cs;Remote/Ssh/SessionLog.cs" />
     <Compile Include="Remote/Ssh/Channels/ChannelServer.cs;Remote/Ssh/Configuration/ConfigurationFolder.cs;Remote/Ssh/Forwarding/ForwardFace.cs" />
+    <Compile Include="Remote/Ssh/KnownHosts/KnownHostsFolder.cs" />
     <Compile Include="ManualClock.cs;RepositoryFiles.cs" />
     <EmbeddedResource Remove="@(EmbeddedResource)" />
   </ItemGroup>

@@ -69,6 +69,7 @@ public sealed class SshConfigurationTests : IDisposable
             IdentityFile /a
             CertificateFile /c
             CertificateFile /d
+            CertificateFile /c
             LocalForward 80 a:22
             LocalForward 81 a:22
             LocalForward 80 a:22
@@ -81,15 +82,16 @@ public sealed class SshConfigurationTests : IDisposable
             SetEnv A=1 B=2 A=3
             SetEnv C=4
             """,
-            "IdentityFile /e\nIdentityFile /b"
+            "IdentityFile /e\nIdentityFile /b\nCertificateFile /f\nCertificateFile /d"
         ).EvaluateAsync();
         Assert.Equal(["/a", "/b", "/e"], Values(read, "IdentityFile"));
+        Assert.Equal(["/c", "/d", "/f"], Values(read, "CertificateFile"));
         Assert.Equal(["80|a:22", "81|a:22"], Values(read, "LocalForward"));
         Assert.Equal(["80|a:22", "1080"], Values(read, "RemoteForward"));
         Assert.Equal(["1080", "1081"], Values(read, "DynamicForward"));
         Assert.Equal(["/one"], Values(read, "UserKnownHostsFile"));
         Assert.Equal(["A=1|B=2"], Values(read, "SetEnv"));
-        Assert.Equal(["CertificateFile /c", "CertificateFile /d"], ShowNotApplied(read));
+        Assert.Empty(read.NotApplied);
     }
 
     [Fact]

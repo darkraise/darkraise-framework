@@ -15,9 +15,10 @@ namespace Darkraise.Remote;
 /// member. More data than a window allows ends the connection too, and there the message names the channel.
 /// </para>
 /// <para>
-/// A value is from 1 to 1,073,741,824 (1 GiB), but for <see cref="MaxTotalWindow"/>, which goes up to 1 TiB,
-/// <see cref="MaxPacketLength"/>, which starts at 35,000, and <see cref="MaxSubnegotiationLength"/>, which starts at 64. An
-/// initializer given anything else throws <see cref="ArgumentOutOfRangeException"/>. A default that OpenSSH has too says so.
+/// A value is from 1 to 1,073,741,824 (1 GiB), but for <see cref="MaxTotalWindow"/> and <see cref="MaxKeyDerivationWork"/>,
+/// which go up to 1 TiB, <see cref="MaxPacketLength"/>, which starts at 35,000, and <see cref="MaxSubnegotiationLength"/>,
+/// which starts at 64. An initializer given anything else throws <see cref="ArgumentOutOfRangeException"/>. A default that
+/// OpenSSH has too says so.
 /// </para>
 /// <para>
 /// The members about channels have to fit together, which an SSH connection checks before it connects:
@@ -35,7 +36,7 @@ namespace Darkraise.Remote;
 public sealed record RemoteLimits
 {
     private const int Largest = 1024 * 1024 * 1024;
-    private const long LargestTotalWindow = 1024L * Largest;
+    private const long LargestLong = 1024L * Largest;
 
     // draft-ietf-secsh-filexfer-02 section 3: every server takes messages of this length.
     internal const int SmallestSftpMessageLength = 34_000;
@@ -160,6 +161,46 @@ public sealed record RemoteLimits
         init => field = Checked(value);
     } = 10_000_000;
 
+    /// <summary>
+    /// The most memory in bytes that a private key file of PuTTY may ask for, whose passphrase goes through Argon2. Default
+    /// 256 MiB. PuTTY's own files ask for 8 MiB.
+    /// </summary>
+    public int MaxKeyDerivationMemory
+    {
+        get;
+        init => field = Checked(value);
+    } = 256 * 1024 * 1024;
+
+    /// <summary>
+    /// The most work that a private key file of PuTTY may ask for: the memory of Argon2 in bytes times the passes over it, which
+    /// is what the time depends on. Default 4 GiB, which takes several seconds. PuTTY's own files ask for up to about 0.3 GiB.
+    /// </summary>
+    public long MaxKeyDerivationWork
+    {
+        get;
+        init => field = Checked(value);
+    } = 4L * 1024 * 1024 * 1024;
+
+    /// <summary>
+    /// The most lanes that a private key file of PuTTY may ask for, which is the parallelism of Argon2. Default 64. PuTTY's own
+    /// files ask for one.
+    /// </summary>
+    public int MaxKeyDerivationParallelism
+    {
+        get;
+        init => field = Checked(value);
+    } = 64;
+
+    /// <summary>
+    /// The most entries of one kind in a certificate: of principals, of critical options and of extensions, each. Default 256,
+    /// which is OpenSSH's value for the principals.
+    /// </summary>
+    public int MaxCertificateEntries
+    {
+        get;
+        init => field = Checked(value);
+    } = 256;
+
     /// <summary>The longest message in bytes to or from an SSH agent. Default 256 KiB, which is OpenSSH's value.</summary>
     public int MaxAgentMessageLength
     {
@@ -272,12 +313,7 @@ public sealed record RemoteLimits
     public long MaxTotalWindow
     {
         get;
-        init
-        {
-            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1, nameof(MaxTotalWindow));
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, LargestTotalWindow, nameof(MaxTotalWindow));
-            field = value;
-        }
+        init => field = Checked(value);
     } = 256L * 1024 * 1024;
 
     /// <summary>
@@ -355,6 +391,13 @@ public sealed record RemoteLimits
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(value, smallest, property);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(value, Largest, property);
+        return value;
+    }
+
+    private static long Checked(long value, [CallerMemberName] string property = "")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(value, 1, property);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(value, LargestLong, property);
         return value;
     }
 }

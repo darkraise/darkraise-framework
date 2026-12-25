@@ -10,22 +10,23 @@ public sealed class SshConfigurationGroupTests
     private const string Applied = """
         Host Match Tag IgnoreUnknown ConnectTimeout ServerAliveInterval ServerAliveCountMax HashKnownHosts
         PreferredAuthentications PubkeyAuthentication PasswordAuthentication KbdInteractiveAuthentication
-        NumberOfPasswordPrompts IdentityFile IdentityAgent IdentitiesOnly BatchMode RekeyLimit LocalForward RemoteForward
-        DynamicForward GatewayPorts ClearAllForwardings StreamLocalBindUnlink ForwardAgent SetEnv SendEnv RemoteCommand
-        RequestTTY
+        NumberOfPasswordPrompts IdentityFile CertificateFile IdentityAgent IdentitiesOnly BatchMode RekeyLimit LocalForward
+        RemoteForward DynamicForward GatewayPorts ClearAllForwardings StreamLocalBindUnlink ForwardAgent SetEnv SendEnv
+        RemoteCommand RequestTTY
         """;
 
     private const string Required = """
         Include Hostname Port User ProxyJump AddressFamily BindAddress BindInterface CanonicalizeHostname CanonicalDomains
         CanonicalizeFallbackLocal CanonicalizeMaxDots CanonicalizePermittedCNAMEs Ciphers MACs KexAlgorithms HostKeyAlgorithms
-        PubkeyAcceptedAlgorithms RequiredRSASize StrictHostKeyChecking HostKeyAlias UserKnownHostsFile GlobalKnownHostsFile
+        PubkeyAcceptedAlgorithms CASignatureAlgorithms RequiredRSASize StrictHostKeyChecking HostKeyAlias UserKnownHostsFile
+        GlobalKnownHostsFile
         """;
 
     private const string Refused = "ProxyCommand KnownHostsCommand RevokedHostKeys CheckHostIP RefuseConnection";
 
     private const string Reported = """
-        CASignatureAlgorithms CertificateFile AddKeysToAgent ChannelTimeout Compression ConnectionAttempts ControlMaster
-        ControlPath ControlPersist EnableEscapeCommandline EnableSSHKeysign EscapeChar ExitOnForwardFailure FingerprintHash
+        AddKeysToAgent ChannelTimeout Compression ConnectionAttempts ControlMaster ControlPath ControlPersist
+        EnableEscapeCommandline EnableSSHKeysign EscapeChar ExitOnForwardFailure FingerprintHash
         ForkAfterAuthentication ForwardX11 ForwardX11Timeout ForwardX11Trusted GSSAPIAuthentication GSSAPIDelegateCredentials
         HostbasedAcceptedAlgorithms HostbasedAuthentication IPQoS KbdInteractiveDevices LocalCommand PermitLocalCommand LogLevel
         LogVerbose NoHostAuthenticationForLocalhost ObscureKeystrokeTiming PermitRemoteOpen PKCS11Provider ProxyUseFdpass
@@ -81,8 +82,7 @@ public sealed class SshConfigurationGroupTests
         {
             SshHostConfiguration read = await new FakeMachine($"{name.ToLowerInvariant()} x\n{name} y").EvaluateAsync();
             Assert.Empty(read.Directives);
-            string[] expected = name == "CertificateFile" ? [$"{name} x", $"{name} y"] : [$"{name} x"];
-            Assert.Equal(expected, ShowNotApplied(read));
+            Assert.Equal([$"{name} x"], ShowNotApplied(read));
         }
     }
 

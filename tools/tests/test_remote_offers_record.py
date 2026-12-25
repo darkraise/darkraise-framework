@@ -23,6 +23,16 @@ MODERN_HOST_KEYS = {
     "ecdsa-sha2-nistp521",
     "rsa-sha2-512",
     "rsa-sha2-256",
+    "sk-ssh-ed25519@openssh.com",
+    "sk-ecdsa-sha2-nistp256@openssh.com",
+    "ssh-ed25519-cert-v01@openssh.com",
+    "ecdsa-sha2-nistp256-cert-v01@openssh.com",
+    "ecdsa-sha2-nistp384-cert-v01@openssh.com",
+    "ecdsa-sha2-nistp521-cert-v01@openssh.com",
+    "rsa-sha2-512-cert-v01@openssh.com",
+    "rsa-sha2-256-cert-v01@openssh.com",
+    "sk-ssh-ed25519-cert-v01@openssh.com",
+    "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com",
 }
 MODERN_AEAD = {"aes256-gcm@openssh.com", "aes128-gcm@openssh.com", "chacha20-poly1305@openssh.com"}
 MODERN_CTR = {"aes256-ctr", "aes128-ctr"}
@@ -70,6 +80,13 @@ class RecordTests(unittest.TestCase):
         self.assertNotIn("sntrup", older["kex"][0])
 
         self.assertIs(record["dropbear-2026.94"]["strictKex"], True)
+
+    def test_both_openssh_servers_offer_a_certificate_over_each_host_key(self):
+        for server_id, entry in self.record().items():
+            plain = {name for name in entry["hostKeys"] if "-cert-v01@" not in name}
+            certified = {name.partition("-cert-v01@")[0] for name in entry["hostKeys"] if "-cert-v01@" in name}
+            with self.subTest(server_id):
+                self.assertEqual(plain if server_id.startswith("openssh") else set(), certified)
 
     def assert_shares_modern(self, server_id):
         shared = shared_with_modern(self.record()[server_id])

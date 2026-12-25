@@ -84,6 +84,67 @@ public sealed class KnownHostsOpenSshTests : IDisposable
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
     }
 
+    // ssh looks for an authority and for a revoked key under the name with the port first, and then without it.
+    [Fact(Timeout = 60_000)]
+    public async Task Ssh_keygen_finds_a_host_in_the_same_marked_lines()
+    {
+        string[] lists =
+        [
+            $"@cert-authority {Host}",
+            "@cert-authority *",
+            $"@cert-authority *.example.org,!{Host}",
+            $"@cert-authority [{Host}]:2222",
+            "@cert-authority [*.example.org]:22??",
+            $"@cert-authority {HashedHost}",
+            $"@cert-authority {HashedHostOn2222}",
+            $"@cert-authority #,{Host}",
+            $"  @cert-authority {Host}",
+            "@cert-authority  ,HOST.Example.ORG",
+            "@cert-authority 2001:db8::1",
+            $"@cert-authority @revoked {Host}",
+            $"@revoked @cert-authority {Host}",
+            $"@Cert-Authority {Host}",
+            $"@cert-authority: {Host}",
+            $"#@cert-authority {Host}",
+            $"@revoked {Host}",
+            $"@revoked #,{Host}",
+            $"@revoked [{Host}]:2222",
+            Host,
+        ];
+        KnownHostsFile file = _folder.Write(string.Concat(lists.Select((hosts, line) => $"{hosts} {KeyOf(line)}\n")));
+        SshPublicKey[] keys = [.. lists.Select((_, line) => Key(KeyOf(line)))];
+
+        List<string> wrong = [];
+        foreach (string host in new[] { Host, "other.example.org" })
+        {
+            (string Marker, string Fingerprint)[] bare = await FindLinesAsync(new RemoteEndpoint(host, 22));
+            (string Marker, string Fingerprint)[] withPort = await FindLinesAsync(new RemoteEndpoint(host, 2222));
+            await CompareAsync(new RemoteEndpoint(host, 22), bare);
+            await CompareAsync(new RemoteEndpoint(host, 2222), [.. bare, .. withPort]);
+        }
+
+        Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+
+        async Task CompareAsync(RemoteEndpoint endpoint, (string Marker, string Fingerprint)[] found)
+        {
+            var finding = new KnownHostsFileFinding(endpoint, offered: null);
+            await file.ReadAsync(finding, Token);
+            string authorities = InOrder(finding.Authorities);
+            string revoked = InOrder(keys.Where(key => finding.WhereRevoked(key) is not null));
+            string theirAuthorities = InOrder(keys.Where(key => found.Contains(("CA", key.Fingerprint))));
+            string theirRevoked = InOrder(keys.Where(key => found.Contains(("REVOKED", key.Fingerprint))));
+            if (authorities != theirAuthorities || revoked != theirRevoked)
+            {
+                wrong.Add($"{endpoint}: ssh-keygen finds the authorities {theirAuthorities} and revoked {theirRevoked}, ");
+                wrong.Add($"and this side {authorities} and {revoked}");
+            }
+        }
+
+        // The lines that hold the keys, counted from 1.
+        string InOrder(IEnumerable<SshPublicKey> some) =>
+            string.Join(' ', some.Select(key => Array.IndexOf(keys, key) + 1).Order());
+    }
+
     [Fact(Timeout = 60_000)]
     public async Task Each_side_finds_the_names_that_the_other_hashed()
     {
@@ -162,9 +223,13 @@ public sealed class KnownHostsOpenSshTests : IDisposable
         return $"ssh-ed25519 {Convert.ToBase64String(blob)}";
     }
 
-    // The fingerprints of the keys in the lines that ssh-keygen finds a host in, those with a marker left out. For each line it
-    // prints `# Host NAME found: line NUMBER MARKER`, and behind it `NAME TYPE FINGERPRINT COMMENT`.
-    private async Task<string[]> FindAsync(RemoteEndpoint endpoint)
+    // The fingerprints of the keys in the lines without a marker that ssh-keygen finds a host in.
+    private async Task<string[]> FindAsync(RemoteEndpoint endpoint) =>
+        [.. (await FindLinesAsync(endpoint)).Where(line => line.Marker.Length == 0).Select(line => line.Fingerprint)];
+
+    // The lines that ssh-keygen finds a host in. For each it prints `# Host NAME found: line NUMBER MARKER`, the marker being CA,
+    // REVOKED or nothing, and behind it `NAME TYPE FINGERPRINT COMMENT`.
+    private async Task<(string Marker, string Fingerprint)[]> FindLinesAsync(RemoteEndpoint endpoint)
     {
         string name = endpoint.Port == 22 ? endpoint.Host : $"[{endpoint.Host}]:{endpoint.Port}";
         // The search itself lowers no letters before it hashes. ssh does that before it looks.
@@ -175,8 +240,8 @@ public sealed class KnownHostsOpenSshTests : IDisposable
         [
             .. lines
                 .Chunk(2)
-                .Where(pair => char.IsAsciiDigit(pair[0][^1]) && pair[0].StartsWith("# Host ", StringComparison.Ordinal))
-                .Select(pair => pair[1].Split(' ')[2]),
+                .Where(pair => pair[0].StartsWith("# Host ", StringComparison.Ordinal))
+                .Select(pair => (string.Join(' ', pair[0].Split(' ').Skip(6)), pair[1].Split(' ')[2])),
         ];
     }
 

@@ -34,6 +34,7 @@ public sealed class RemoteReadmeTests
     private const string ForwardedAgents = "tests/Darkraise.Core.Tests/Remote/Ssh/SshAgentForwardingTests.cs";
     private const string Reconnects = "tests/Darkraise.Core.Tests/Remote/Ssh/SshReconnectSampleTests.cs";
     private const string Configurations = "tests/Darkraise.Core.Tests/Remote/Ssh/SshHostResolverSampleTests.cs";
+    private const string Certificates = "tests/Darkraise.Core.Tests/Remote/Ssh/SshConnectionCertificateTests.cs";
 
     // Heading, file and marker, in the order of the README.
     public static TheoryData<string, string, string> Samples { get; } =
@@ -57,6 +58,8 @@ public sealed class RemoteReadmeTests
             { "Reading ssh_config", Configurations, "ssh-config" },
             { "A Telnet session", TelnetSamples, "telnet-session" },
             { "A raw TCP session", TelnetSamples, "tcp-session" },
+            { "Certificates", Certificates, "certificates" },
+            { "Security keys", Certificates, "security-keys" },
             { "What to tell the user", Here, "failures" },
         };
 

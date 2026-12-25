@@ -14,14 +14,18 @@ internal sealed class SshServerPeerOptions
 
     public IReadOnlyList<SshPrivateKey> HostKeys { get; init; } = [PeerKeys.Ed25519Host];
 
+    // Each over one of HostKeys, which proves the host then too. One over another key is passed over.
+    public IReadOnlyList<SshCertificate> HostCertificates { get; init; } = [];
+
     public TimeProvider Time { get; init; } = TimeProvider.System;
 
     // What the server reads within.
     public RemoteLimits Limits { get; init; } = RemoteLimits.Default;
 
     // The lists of the KEXINIT, by their names on the wire, each cipher and MAC in both directions. Null: those of
-    // SshAlgorithms.Modern, and for the host key algorithms those that HostKeys can make. When a client agrees on one that
-    // none of them can, the first key proves the host with an algorithm of its own.
+    // SshAlgorithms.Modern, and for the host key algorithms the certificate names of HostCertificates and then the plain names of
+    // what HostKeys can make. When a client agrees on one that none of them can, the first key proves the host with an algorithm
+    // of its own, and when it agrees on a certificate that there is none of, the bare key does.
     public IReadOnlyList<string>? KeyExchanges { get; init; }
 
     public IReadOnlyList<string>? HostKeyAlgorithms { get; init; }
@@ -43,6 +47,11 @@ internal sealed class SshServerPeerOptions
     // "@openssh.com". Without it the server takes both names all the same.
     public bool AnnouncesAgentForward { get; init; }
 
+    // publickey-hostbound@openssh.com with the value "0", in the same EXT_INFO: a login with a key may name the host key it goes
+    // to (OpenSSH's PROTOCOL section 3.1), and one that names another than this server has shown ends the connection. Without it
+    // that way to log in is an unknown method.
+    public bool AnnouncesHostBound { get; init; }
+
     // From the client's identification to the first KEXINIT, on Time.
     public TimeSpan KexInitDelay { get; init; }
 
@@ -58,6 +67,10 @@ internal sealed class SshServerPeerOptions
     public string Password { get; init; } = "password";
 
     public IReadOnlyList<SshPublicKey> UserKeys { get; init; } = [PeerKeys.Ed25519User.PublicKey];
+
+    // Whose certificates let the user in, by the method "publickey" too: a user's certificate that one of these signed, that is
+    // valid on Time, names UserName among its principals and has no critical option, which this server knows none of.
+    public IReadOnlyList<SshPublicKey> UserAuthorities { get; init; } = [];
 
     // The methods that a refusal names. One of them suffices, or all are needed in any order, with a partial success after
     // each but the last. "none" may be among them, and lets a client in that asks what the server accepts.

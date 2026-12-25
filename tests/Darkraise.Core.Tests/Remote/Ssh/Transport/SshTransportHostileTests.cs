@@ -380,7 +380,7 @@ public sealed class SshTransportHostileTests
         SshHostKeyException refused = await Assert.ThrowsAsync<SshHostKeyException>(() => run.Transport.Closed);
         Assert.Equal(PeerKeys.OtherEd25519Host.PublicKey, refused.Context.Key);
         Assert.Equal(TransportRun.Endpoint, refused.Context.Endpoint);
-        Assert.Null(refused.Status);
+        Assert.Equal(HostKeyStatus.Changed, refused.Status);
         Assert.Single(verifier.Asked);
         await Assert.ThrowsAsync<EndOfStreamException>(() => run.Peer.ReceivedAsync(SshMessage.NewKeys, Token));
         await Assert.ThrowsAnyAsync<IOException>(() => rekey);

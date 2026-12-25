@@ -47,8 +47,8 @@ public sealed class SshHostResolver
     public SshHostResolver(SshConfiguration? configuration = null) => _configuration = configuration ?? new SshConfiguration();
 
     /// <summary>
-    /// The logger for the lines that <see cref="AllowUnapplied"/> lets pass, for the <c>known_hosts</c> files and for the
-    /// connections, or null, the default, for none. It must not block.
+    /// The logger for the lines that <see cref="AllowUnapplied"/> lets pass, for the certificates beside key files that are of
+    /// no use, for the <c>known_hosts</c> files and for the connections, or null, the default, for none. It must not block.
     /// </summary>
     public ISimpleLogger? Logger { get; init; }
 
@@ -60,8 +60,14 @@ public sealed class SshHostResolver
     /// <para>
     /// Without <c>StrictHostKeyChecking</c> it is asked about the key of a new host and about one that has changed. With
     /// <c>ask</c> a key that has changed is rejected without a question, and with <c>yes</c> or <c>BatchMode yes</c> nobody is
-    /// asked at all. With <c>accept-new</c>, <c>no</c> and <c>off</c> nobody is asked either: the key of a new host is stored,
-    /// and one that has changed is rejected.
+    /// asked at all. With <c>accept-new</c>, <c>no</c> and <c>off</c> the key of a new host is stored without a question, and one
+    /// that has changed is rejected.
+    /// </para>
+    /// <para>
+    /// Those three words have an exception, which <c>ssh</c> does not make. Where a <c>@cert-authority</c> line covers a new
+    /// host that has shown no certificate, or one that does not count, its key is not stored unasked: this is asked, and told the
+    /// <see cref="HostKeyPrompt.CertificateProblem"/>. Without it, or with <c>BatchMode yes</c>, the key is rejected. A line
+    /// <c>@cert-authority *</c> covers every host.
     /// </para>
     /// <para>
     /// The <see cref="HostKeyContext.Endpoint"/> that it is asked about is the host the key belongs to and the port it was
@@ -102,6 +108,12 @@ public sealed class SshHostResolver
     public Func<SshInteractiveRequest, CancellationToken, ValueTask<IReadOnlyList<RemoteSecret>?>>? AnswerPrompts { get; init; }
 
     /// <summary>
+    /// Told when the SSH agent is asked to sign with a security key, whose user may have to touch it, as for
+    /// <see cref="SshAgentAuthentication.SecurityKeyWait"/>. Null, the default, tells nobody, and the login waits all the same.
+    /// </summary>
+    public Action<SshSecurityKeyWait>? SecurityKeyWait { get; init; }
+
+    /// <summary>
     /// Whether a host is resolved although a line that must not be passed over is not applied. The default is false.
     /// </summary>
     /// <remarks>
@@ -129,7 +141,8 @@ public sealed class SshHostResolver
     /// <summary>Resolves a host.</summary>
     /// <remarks>
     /// The key files that the files name are looked at, because their public halves pick the keys of the SSH agent that are
-    /// offered first. No passphrase is asked for, and the agent is not asked for anything yet.
+    /// offered first. The certificates are read too: those of the <c>CertificateFile</c> lines or, without such a line, those
+    /// beside the key files. No passphrase is asked for, and the agent is not asked for anything yet.
     /// </remarks>
     /// <param name="query">The host, and what a command line of <c>ssh</c> would say of it.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

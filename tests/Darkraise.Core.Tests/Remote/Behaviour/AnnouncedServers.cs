@@ -15,26 +15,50 @@ public static class AnnouncedServers
     // AnnouncementTests reports what is wrong with it.
     public static TheoryData<string> Ids => [.. Rows(Announcement)];
 
-    public static IReadOnlyList<string> Rows(RemoteAnnouncement announcement)
+    /// <summary>The rows of a theory about what only OpenSSH has: Dropbear knows no certificates.</summary>
+    public static TheoryData<string> OpenSshIds => [.. Rows(Announcement, static server => server.Software == "openssh")];
+
+    /// <summary>The announced servers that <paramref name="which"/> takes, or all without it.</summary>
+    public static IReadOnlyList<string> Rows(RemoteAnnouncement announcement, Func<RemoteServer, bool>? which = null)
     {
         ArgumentNullException.ThrowIfNull(announcement);
-        string[] ids = [.. announcement.Servers.Select(server => server.Id).Distinct(StringComparer.Ordinal)];
+        string[] ids =
+        [
+            .. announcement
+                .Servers.Where(server => which is null || which(server))
+                .Select(server => server.Id)
+                .Distinct(StringComparer.Ordinal),
+        ];
         return ids.Length == 0 ? [Placeholder] : ids;
     }
 
     public static RemoteServer Get(string id) => Get(id, Announcement);
 
-    /// <summary>The server a row names; skips when nothing is announced and fails when the announcement is unusable.</summary>
+    /// <summary>
+    /// The server a row names. Skips when nothing is announced or no server of the kind the row's theory is about, and fails when
+    /// the announcement is unusable.
+    /// </summary>
     public static RemoteServer Get(string id, RemoteAnnouncement announcement)
     {
         ArgumentNullException.ThrowIfNull(announcement);
         if (id == Placeholder && !announcement.Announced)
+        {
             Assert.Skip(RemoteServers.NotAnnounced);
+        }
+
+        if (id == Placeholder && announcement.Servers.Count > 0)
+        {
+            Assert.Skip("none of the announced servers is of the kind that this test is about");
+        }
+
         RemoteServer? server = announcement.Servers.FirstOrDefault(server => server.Id == id);
         if (server is null)
+        {
             Assert.Fail(
                 $"no usable server for the row {id}; {nameof(AnnouncementTests)}.{nameof(AnnouncementTests.Announcement_is_usable)} lists the announcement's problems"
             );
+        }
+
         return server!;
     }
 

@@ -90,6 +90,62 @@ public sealed class SshServerExtensionsTests
         Assert.Empty(empty.SignatureAlgorithms);
     }
 
+    // OpenSSH's PROTOCOL section 3.1: the value is the version, and there is no other than "0". What a later one would mean
+    // nobody knows, so it is as if the server had said nothing.
+    [Theory]
+    [InlineData("0", true)]
+    [InlineData("", false)]
+    [InlineData("1", false)]
+    [InlineData("00", false)]
+    [InlineData("0 ", false)]
+    [InlineData("\0", false)]
+    public void A_login_bound_to_the_host_key_counts_in_the_one_version_there_is(string value, bool expected)
+    {
+        (string Name, string Value) hostBound = ("publickey-hostbound@openssh.com", value);
+        (string Name, string Value) algorithms = ("server-sig-algs", Algorithms);
+        foreach (
+            byte[] message in new[]
+            {
+                Message(1, hostBound),
+                Message(3, hostBound, ("ping@openssh.com", "0"), algorithms),
+                Message(2, algorithms, hostBound),
+            }
+        )
+        {
+            Assert.Equal(expected, SshServerExtensions.Read(message, RemoteLimits.Default, Endpoint).HostBoundPublicKey);
+        }
+
+        SshServerExtensions both = SshServerExtensions.Read(Message(2, algorithms, hostBound), RemoteLimits.Default, Endpoint);
+        Assert.Equal(Algorithms, string.Join(',', both.SignatureAlgorithms!));
+        byte[] whole = Message(1, hostBound);
+        for (int length = 0; length < whole.Length; length++)
+        {
+            Assert.Throws<RemoteProtocolException>(() =>
+                SshServerExtensions.Read(whole.AsSpan(0, length), RemoteLimits.Default, Endpoint)
+            );
+        }
+    }
+
+    // The method that a client then asks for has -v00 in its name, and the extension has not.
+    [Fact]
+    public void A_server_that_does_not_name_the_host_bound_login_has_not_announced_it()
+    {
+        Assert.False(SshServerExtensions.None.HostBoundPublicKey);
+        foreach (
+            string name in new[]
+            {
+                "ping@openssh.com",
+                "publickey-hostbound",
+                "publickey-hostbound-v00@openssh.com",
+                "publickey-hostbound@openssh.co",
+                "Publickey-Hostbound@openssh.com",
+            }
+        )
+        {
+            Assert.False(SshServerExtensions.Read(Message(1, (name, "0")), RemoteLimits.Default, Endpoint).HostBoundPublicKey);
+        }
+    }
+
     [Fact]
     public void A_message_that_ends_early_or_goes_on_is_refused()
     {

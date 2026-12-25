@@ -11,4 +11,13 @@ public enum HostKeyDecision
 
     /// <summary>The key is the host's: the connect goes on.</summary>
     Accept,
+
+    /// <summary>
+    /// An authority that is trusted for this host vouches for the key, by <see cref="HostKeyContext.Certificate"/>: the connect
+    /// goes on. What was trusted is the certificate and not the key, which is worth nothing without it. The connection checks the
+    /// certificate itself, but for two things that the verifier alone knows: that the authority is trusted for this host, and
+    /// that the certificate names the host. For a host that showed no certificate, or one with any other problem, the connect
+    /// ends with an <see cref="SshHostKeyException"/>.
+    /// </summary>
+    AcceptCertificate,
 }

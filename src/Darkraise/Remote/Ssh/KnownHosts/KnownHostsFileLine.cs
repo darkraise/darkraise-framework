@@ -11,12 +11,19 @@ internal readonly ref struct KnownHostsFileLine
 {
     private readonly ReadOnlySpan<byte> _hosts;
 
-    private KnownHostsFileLine(ReadOnlySpan<byte> before, ReadOnlySpan<byte> hosts, ReadOnlySpan<byte> after, bool isRevoked)
+    private KnownHostsFileLine(
+        ReadOnlySpan<byte> before,
+        ReadOnlySpan<byte> hosts,
+        ReadOnlySpan<byte> after,
+        bool isRevoked,
+        bool isAuthority
+    )
     {
         Before = before;
         _hosts = hosts;
         After = after;
         IsRevoked = isRevoked;
+        IsAuthority = isAuthority;
     }
 
     // What stands in front of the host list, and what follows it, for a line that is written back with another list.
@@ -27,30 +34,35 @@ internal readonly ref struct KnownHostsFileLine
     // Whether the hosts of the line have lost trust in its key, instead of being known by it.
     public bool IsRevoked { get; }
 
+    // Whether the key of the line is an authority that signs the certificates of its hosts. They are not known by it.
+    public bool IsAuthority { get; }
+
     private bool IsHashed => _hosts[0] == (byte)'|';
 
-    // False for a line that says nothing about the key of a host: an empty one, a comment, and one with any marker but
-    // @revoked, @cert-authority and a second marker included.
+    // False for a line that says nothing about the key of a host: an empty one, a comment, and one with any other marker than
+    // the two or with a second one.
     public static bool TryRead(ReadOnlySpan<byte> text, out KnownHostsFileLine line)
     {
         line = default;
         ReadOnlySpan<byte> rest = text;
         ReadOnlySpan<byte> hosts = NextField(ref rest);
         bool isRevoked = hosts.SequenceEqual("@revoked"u8);
-        if (isRevoked)
+        bool isAuthority = hosts.SequenceEqual("@cert-authority"u8);
+        bool isMarked = isRevoked || isAuthority;
+        if (isMarked)
         {
             hosts = NextField(ref rest);
         }
 
-        // A '#' makes a comment only of a line that starts with it. Behind the marker it is a part of the hosts, and a line that
+        // A '#' makes a comment only of a line that starts with it. Behind a marker it is a part of the hosts, and a line that
         // revokes a key is not to be missed.
-        if (hosts.IsEmpty || hosts[0] == (byte)'@' || (!isRevoked && hosts[0] == (byte)'#'))
+        if (hosts.IsEmpty || hosts[0] == (byte)'@' || (!isMarked && hosts[0] == (byte)'#'))
         {
             return false;
         }
 
         int end = text.Length - rest.Length;
-        line = new KnownHostsFileLine(text[..(end - hosts.Length)], hosts, text[end..], isRevoked);
+        line = new KnownHostsFileLine(text[..(end - hosts.Length)], hosts, text[end..], isRevoked, isAuthority);
         return true;
     }
 
@@ -97,7 +109,7 @@ internal readonly ref struct KnownHostsFileLine
     public bool TryReadOwn(KnownHostsFileName name, [NotNullWhen(true)] out SshPublicKey? key)
     {
         key = null;
-        return !IsRevoked && Covers(name) && TryReadKey(out key);
+        return !IsRevoked && !IsAuthority && Covers(name) && TryReadKey(out key);
     }
 
     // The host list of a line that covers `name`, changed so that it does not and that nothing changes for any other host.

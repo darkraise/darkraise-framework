@@ -7,9 +7,9 @@ namespace Darkraise.Remote.Ssh.Authentication;
 public enum SshAuthenticationOutcome
 {
     /// <summary>
-    /// The server has not judged it. The key could not be read, may not be used or was not signed with; no agent answered; a
-    /// callback gave nothing; the password has expired and no new one took its place; or the server did not accept the method
-    /// when its turn came. <see cref="SshAuthenticationAttempt.WhyNotTried"/> says which.
+    /// The server has not judged it. The key could not be read or may not be used; no agent answered, or it signed with something
+    /// else than it was asked for; a callback gave nothing; the password has expired and no new one took its place; or the server
+    /// did not accept the method when its turn came. <see cref="SshAuthenticationAttempt.WhyNotTried"/> says which.
     /// </summary>
     NotTried,
 
@@ -21,4 +21,11 @@ public enum SshAuthenticationOutcome
 
     /// <summary>The server accepted it and let the user in.</summary>
     Accepted,
+
+    /// <summary>
+    /// The server would take the key, and the agent did not sign with it: its user declined, a security key was not touched in
+    /// time, or the agent is locked. The server has not judged it, so the same key is tried again where a later method has it.
+    /// <see cref="SshAuthenticationAttempt.WhyNotTried"/> has a sentence for it too.
+    /// </summary>
+    NotSigned,
 }

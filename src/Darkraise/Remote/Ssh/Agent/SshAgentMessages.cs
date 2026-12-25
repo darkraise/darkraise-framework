@@ -25,6 +25,10 @@ internal static class SshAgentMessages
     private const uint RsaSha256Flag = 2;
     private const uint RsaSha512Flag = 4;
 
+    // What an agent signs with a security key that it reaches through a browser's interface, which Windows has. The signature
+    // is one of the same key all the same, and servers take it.
+    private const string BrowserSecurityKeyName = "webauthn-sk-ecdsa-sha2-nistp256@openssh.com";
+
     private const string Answer = "The SSH agent's answer";
     private const int MaxNameLength = 64;
 
@@ -52,7 +56,7 @@ internal static class SshAgentMessages
             );
         }
 
-        using var message = new WireBuffer();
+        using var message = new WireBuffer(LengthSize + (int)length);
         message.WriteUInt32((uint)length);
         message.WriteByte(SignRequest);
         message.WriteString(keyBlob);
@@ -68,10 +72,15 @@ internal static class SshAgentMessages
         return message.Span.ToArray();
     }
 
-    // The length of an answer, held against the limit before a buffer is made for it.
+    // The length of an answer, held against the limit before a buffer is made for it. An answer has a type byte at least.
     public static int ReadLength(ReadOnlySpan<byte> bytes, RemoteLimits limits)
     {
         uint length = BinaryPrimitives.ReadUInt32BigEndian(bytes);
+        if (length == 0)
+        {
+            throw new SshAgentException($"{Answer} is empty.", SshAgentError.Malformed);
+        }
+
         if (length > limits.MaxAgentMessageLength)
         {
             throw Exceeds($"{Answer} is too long.", nameof(RemoteLimits.MaxAgentMessageLength), limits.MaxAgentMessageLength);
@@ -80,7 +89,7 @@ internal static class SshAgentMessages
         return (int)length;
     }
 
-    // The keys in the agent's order, without those whose blob is no key at all.
+    // The keys and certificates in the agent's order, without those whose blob is no key at all.
     public static List<SshAgentIdentity> ReadIdentities(ReadOnlySpan<byte> answer, RemoteLimits limits)
     {
         try
@@ -103,9 +112,9 @@ internal static class SshAgentMessages
             {
                 ReadOnlySpan<byte> blob = reader.ReadString();
                 string comment = reader.ReadText();
-                if (ReadKey(blob) is { } key)
+                if (ReadIdentity(blob, comment, limits) is { } identity)
                 {
-                    identities.Add(new SshAgentIdentity(key, comment));
+                    identities.Add(identity);
                 }
             }
 
@@ -136,7 +145,8 @@ internal static class SshAgentMessages
     }
 
     // A signature blob starts with the name of its algorithm. An agent that does not know the flags signs with SHA-1
-    // whatever it was asked for, and some hold keys that they sign with in a way of their own.
+    // whatever it was asked for, and some hold keys that they sign with in a way of their own. A signature with a certified key
+    // carries the plain name too. What stands behind the name is passed on as it is: the server judges it.
     public static void ExpectAlgorithm(ReadOnlySpan<byte> signature, SshSignatureAlgorithm algorithm)
     {
         if (signature.Length > MaxSignatureLength)
@@ -149,7 +159,10 @@ internal static class SshAgentMessages
         {
             var reader = new WireReader(signature, "The SSH agent's signature");
             ReadOnlySpan<byte> name = reader.ReadString();
-            if (!Ascii.Equals(name, wanted))
+            bool isRight =
+                Ascii.Equals(name, wanted)
+                || (algorithm == SshSignatureAlgorithm.SecurityKeyEcdsaNistP256 && Ascii.Equals(name, BrowserSecurityKeyName));
+            if (!isRight)
             {
                 throw new SshAgentException(
                     $"The SSH agent signed with '{RemoteText.Escape(name, MaxNameLength)}' and not with '{wanted}'.",
@@ -181,11 +194,34 @@ internal static class SshAgentMessages
         }
     }
 
-    private static SshPublicKey? ReadKey(ReadOnlySpan<byte> blob)
+    private static SshAgentIdentity? ReadIdentity(ReadOnlySpan<byte> blob, string comment, RemoteLimits limits)
     {
+        SshPublicKey key;
         try
         {
-            return SshPublicKey.FromBlob(blob);
+            key = SshPublicKey.FromBlob(blob);
+        }
+        catch (SshKeyException)
+        {
+            return null;
+        }
+
+        return ReadCertificate(blob, key.KeyType, limits) is { } certificate
+            ? new SshAgentIdentity(certificate.Key, comment, certificate)
+            : new SshAgentIdentity(key, comment);
+    }
+
+    // Null for a plain key, and for a certificate that is damaged, which stays a key of a type that nobody can use.
+    private static SshCertificate? ReadCertificate(ReadOnlySpan<byte> blob, string type, RemoteLimits limits)
+    {
+        if (!SshCertificate.KeyTypes.Contains(type))
+        {
+            return null;
+        }
+
+        try
+        {
+            return SshCertificate.FromBlob(blob, limits);
         }
         catch (SshKeyException)
         {

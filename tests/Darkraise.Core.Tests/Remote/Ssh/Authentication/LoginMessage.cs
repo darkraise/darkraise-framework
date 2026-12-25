@@ -8,6 +8,8 @@ namespace Darkraise.Tests.Remote.Ssh.Authentication;
 // field, fails the test. ToString says it in a few words, so that a test can compare all that a login has said.
 internal sealed class LoginMessage
 {
+    private const string HostBound = "publickey-hostbound-v00@openssh.com";
+
     private int _position = 1;
 
     public LoginMessage(byte[] payload)
@@ -54,6 +56,9 @@ internal sealed class LoginMessage
 
     public byte[] Signature { get; private set; } = [];
 
+    // The host's key in a request that names it, as section 3.1 of OpenSSH's PROTOCOL has it.
+    public byte[] HostKey { get; private set; } = [];
+
     // The part of a signed request that the signature covers, behind the session's id.
     public byte[] SignedPart { get; private set; } = [];
 
@@ -69,6 +74,7 @@ internal sealed class LoginMessage
             {
                 "password" => $"password {string.Join(" > ", Secrets)}",
                 "publickey" => $"{(IsFlagged ? "sign" : "query")} {LoginKeys.NameOf(Blob)} {Algorithm}",
+                HostBound => $"{(IsFlagged ? "host-bound sign" : "host-bound query")} {LoginKeys.NameOf(Blob)} {Algorithm}",
                 "keyboard-interactive" => "interactive",
                 _ => Method,
             },
@@ -82,10 +88,15 @@ internal sealed class LoginMessage
                 IsFlagged = Boolean();
                 Secrets = IsFlagged ? [Text(), Text()] : [Text()];
                 break;
-            case "publickey":
+            case "publickey" or HostBound:
                 IsFlagged = Boolean();
                 Algorithm = Text();
                 Blob = Field().ToArray();
+                if (Method == HostBound)
+                {
+                    HostKey = Field().ToArray();
+                }
+
                 if (IsFlagged)
                 {
                     SignedPart = Payload[.._position];

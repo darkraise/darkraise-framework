@@ -55,7 +55,7 @@ internal static class SshAgentForwarderChannel
         if (ended.IsCancellationRequested)
         {
             RefuseUnasked(offer);
-            await CloseAsync(agent).ConfigureAwait(false);
+            await SshAgentStreams.CloseAsync(agent).ConfigureAwait(false);
             return;
         }
 
@@ -74,7 +74,7 @@ internal static class SshAgentForwarderChannel
         }
 
         channel.Close();
-        await CloseAsync(agent).ConfigureAwait(false);
+        await SshAgentStreams.CloseAsync(agent).ConfigureAwait(false);
 
         // What closing the two makes of it is of no interest.
         await relaying.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
@@ -86,26 +86,16 @@ internal static class SshAgentForwarderChannel
     private static async Task<Stream> ReachAsync(SshAgentConnector connector, ISshPacketLink link, CancellationToken ended)
     {
         using var deadline = new RemoteDeadline(ConnectLimit, RemotePhase.Connecting, endpoint: null, link.Time, ended);
-        Task<Stream> connecting = ConnectAsync(connector, deadline.Token);
-        Task<bool>? binding = null;
+        Task<(Stream Agent, bool IsBound)> opening = OpenAsync(connector, link, deadline.Token);
         try
         {
-            Stream agent = await connecting.WaitAsync(deadline.Token).ConfigureAwait(false);
-            binding = SshAgentBinding.BindAsync(
-                agent,
-                link.HostKeyBlob,
-                link.SessionId,
-                link.HostKeySignature,
-                forwarding: true,
-                link.Limits,
-                deadline.Token
-            );
-            SshAgentForwarderLog.Connected(link, await binding.WaitAsync(deadline.Token).ConfigureAwait(false));
+            (Stream agent, bool isBound) = await opening.WaitAsync(deadline.Token).ConfigureAwait(false);
+            SshAgentForwarderLog.Connected(link, isBound);
             return agent;
         }
         catch (Exception error)
         {
-            _ = DiscardAsync(connecting, binding);
+            _ = DiscardAsync(opening);
             if (error is OperationCanceledException cancelled && deadline.Token.IsCancellationRequested)
             {
                 throw deadline.Translate(cancelled);
@@ -116,24 +106,33 @@ internal static class SshAgentForwarderChannel
     }
 
     // Yields first, so that a connector which blocks its thread holds up neither the receiving loop nor the wait for the limit.
-    // One that throws before it has given a task fails like any other.
-    private static async Task<Stream> ConnectAsync(SshAgentConnector connector, CancellationToken cancellationToken)
+    private static async Task<(Stream Agent, bool IsBound)> OpenAsync(
+        SshAgentConnector connector,
+        ISshPacketLink link,
+        CancellationToken cancellationToken
+    )
     {
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-        return await connector.ConnectAsync(cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException("The connector gave no stream.");
+        return await SshAgentBinding
+            .OpenAsync(
+                connector,
+                link.HostKeyBlob,
+                link.SessionId,
+                link.HostKeySignature,
+                forwarding: true,
+                link.Limits,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
     }
 
-    // Nobody waits for the agent any more. Its stream may come only now, and closing it is what ends a binding that waits.
-    private static async Task DiscardAsync(Task<Stream> connecting, Task<bool>? binding)
+    // Nobody waits for the agent any more, whose stream may come only now.
+    private static async Task DiscardAsync(Task<(Stream Agent, bool IsBound)> opening)
     {
         try
         {
-            await CloseAsync(await connecting.ConfigureAwait(false)).ConfigureAwait(false);
-            if (binding is not null)
-            {
-                _ = await binding.ConfigureAwait(false);
-            }
+            (Stream agent, _) = await opening.ConfigureAwait(false);
+            await SshAgentStreams.CloseAsync(agent).ConfigureAwait(false);
         }
         catch (Exception)
         {
@@ -220,19 +219,6 @@ internal static class SshAgentForwarderChannel
         finally
         {
             RemoteBuffers.Return(message);
-        }
-    }
-
-    // It never throws.
-    private static async Task CloseAsync(Stream agent)
-    {
-        try
-        {
-            await agent.DisposeAsync().ConfigureAwait(false);
-        }
-        catch (Exception)
-        {
-            // Nobody uses the stream any more, so nothing depends on how it ends.
         }
     }
 }

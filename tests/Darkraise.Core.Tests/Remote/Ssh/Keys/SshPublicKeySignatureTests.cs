@@ -8,7 +8,8 @@ using Darkraise.Remote.Ssh.Keys;
 namespace Darkraise.Tests.Remote.Ssh.Keys;
 
 // What SshPublicKey.Verify takes and refuses. The signatures are OpenSSH's, the platform's and the Ed25519 kernel's; those with
-// an unusual form were computed with the private halves of the same keys and checked with OpenSSL.
+// an unusual form were computed with the private halves of the same keys and checked with OpenSSL, and those of the two security
+// keys, which no device made, with `ssh-keygen -Y verify`.
 public sealed class SshPublicKeySignatureTests
 {
     private static readonly SshSignatureAlgorithm[] Algorithms = Enum.GetValues<SshSignatureAlgorithm>();
@@ -20,8 +21,9 @@ public sealed class SshPublicKeySignatureTests
         public bool Holds(byte[] signature) => PublicKey.Verify(Algorithm, Data, signature);
     }
 
-    // `ssh-keygen -Y sign -n test@darkraise.invalid` made all but the last, which is the signature that an RSA authority put
-    // under a host certificate with `ssh-keygen -s`. It covers the certificate up to its own length.
+    // `ssh-keygen -Y sign -n test@darkraise.invalid` made the first five. The one of the short RSA key is the signature that an
+    // authority put under a host certificate with `ssh-keygen -s`: it covers the certificate up to its own length. The last two are
+    // over the same file as the first five.
     private static Sample[] Samples()
     {
         byte[] file = SignedFile("test@darkraise.invalid", "a message of the key test\n"u8);
@@ -77,6 +79,20 @@ public sealed class SshPublicKeySignatureTests
                     + "t6gaRIVaahns9U8z1oY5KzSUgqVGlgk72x+yZrfPbF4HWSGc0S7OBtXd0rYX9dOVD2+R"
             ),
             new("rsa, sha-256", OpenSshKey.SmallRsa, SshSignatureAlgorithm.RsaSha256, certificate[..^152], certificate[^148..]),
+            OfFile(
+                "sk-ed25519",
+                OpenSshKey.SecurityKeyEd25519,
+                SshSignatureAlgorithm.SecurityKeyEd25519,
+                "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAQC3Lb34S4M3nEtKWRduSaYf7LZszfFzTgSaV1tamEBCiJH91RuqZXTwG/fRm"
+                    + "HRCEaA2PvXPvYAQW2X5bT6CLYwoBAQIDBA=="
+            ),
+            OfFile(
+                "sk-p256",
+                OpenSshKey.SecurityKeyP256,
+                SshSignatureAlgorithm.SecurityKeyEcdsaNistP256,
+                "AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAABJAAAAIDLkhHXDZBnpeogcVwHwjSNuhTOnCYVuSBIabZuhCWdC"
+                    + "AAAAIQDDqJ0cC/3Lb6hkPurJAV46eUXMVu9ydWec5ELMPSlUkgEBAgME"
+            ),
         ];
     }
 
@@ -481,10 +497,7 @@ public sealed class SshPublicKeySignatureTests
     public void A_key_of_an_unknown_type_verifies_nothing()
     {
         Sample sample = Samples()[0];
-        SshPublicKey key = SshPublicKey.FromBlob([
-            .. KeyWire.Text("ssh-ed25519-cert-v01@openssh.com"),
-            .. OpenSshKey.Ed25519.Blob,
-        ]);
+        SshPublicKey key = SshPublicKey.FromBlob([.. KeyWire.Text("ssh-mldsa44-ed25519"), .. OpenSshKey.Ed25519.Blob]);
 
         Assert.All(Algorithms, algorithm => Assert.False(key.Verify(algorithm, sample.Data, sample.Signature)));
         Assert.False(sample.PublicKey.Verify((SshSignatureAlgorithm)99, sample.Data, sample.Signature));
@@ -519,7 +532,7 @@ public sealed class SshPublicKeySignatureTests
     }
 
     // PROTOCOL.sshsig of OpenSSH: the hash of the file, with the purpose it is signed for.
-    private static byte[] SignedFile(string purpose, ReadOnlySpan<byte> file) =>
+    internal static byte[] SignedFile(string purpose, ReadOnlySpan<byte> file) =>
         [
             .. "SSHSIG"u8,
             .. KeyWire.Text(purpose),

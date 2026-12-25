@@ -8,6 +8,10 @@ namespace Darkraise.Tests.Remote.Ssh.Authentication;
 // The keys of the login tests, by names that a test can write down. All tests share them, and none disposes of one.
 internal static class LoginKeys
 {
+    // Keys of a device that is played in memory. They stand here because the names below are made of them.
+    public static readonly SshPrivateKey SkEd25519 = SoftwareSecurityKey.Create(SshSignatureAlgorithm.SecurityKeyEd25519);
+    public static readonly SshPrivateKey SkP256 = SoftwareSecurityKey.Create(SshSignatureAlgorithm.SecurityKeyEcdsaNistP256);
+
     private static readonly Dictionary<string, SshPublicKey> Names = new()
     {
         ["ed25519"] = Ed25519.PublicKey,
@@ -17,6 +21,8 @@ internal static class LoginKeys
         ["rsa1024"] = SmallRsa.PublicKey,
         ["file"] = SshPublicKey.Parse(OpenSshKeyFileTests.Ed25519Public),
         ["file-p256"] = SshPublicKey.Parse(OpenSshKeyFileTests.P256Public),
+        ["sk-ed25519"] = SkEd25519.PublicKey,
+        ["sk-p256"] = SkP256.PublicKey,
     };
 
     public static SshPrivateKey Ed25519 => PeerKeys.Ed25519User;
@@ -30,10 +36,15 @@ internal static class LoginKeys
 
     public static SshPrivateKey SmallRsa => PeerKeys.Rsa1024Host;
 
-    // The key's name here, or its type for a key that has none.
+    // The key's name here, or its type for a key that has none. A certificate is named by its key, with "-cert" behind it.
     public static string NameOf(ReadOnlySpan<byte> blob)
     {
         SshPublicKey key = SshPublicKey.FromBlob(blob);
+        if (SshCertificate.KeyTypes.Contains(key.KeyType))
+        {
+            return $"{NameOf(SshCertificate.FromBlob(blob).Key.Blob.Span)}-cert";
+        }
+
         return Names.FirstOrDefault(named => named.Value.Equals(key)).Key ?? key.KeyType;
     }
 

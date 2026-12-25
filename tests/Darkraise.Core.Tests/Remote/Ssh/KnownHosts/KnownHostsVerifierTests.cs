@@ -1,4 +1,3 @@
-using System.Threading.Channels;
 using Darkraise.Logging;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Keys;
@@ -38,7 +37,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
         (string User, string System, HostKeyStatus Status, string[] KnownKeys)[] rows =
         [
             ("", "", HostKeyStatus.Unknown, []),
-            ($"other.example.org {New}", $"@cert-authority * {New}", HostKeyStatus.Unknown, []),
+            ($"other.example.org {New}", $"@cert-authority other.example.org {New}", HostKeyStatus.Unknown, []),
             ($"{Host} {Old}", "", HostKeyStatus.Changed, [Old]),
             // A server that shows a key of another type than those that are known has changed as well.
             ($"{Host} {Rsa}", "", HostKeyStatus.Changed, [Rsa]),
@@ -59,6 +58,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
             HostKeyPrompt prompt = Assert.Single(prompts);
             Assert.Same(context, prompt.Context);
             Assert.Equal(status, prompt.Status);
+            Assert.Null(prompt.CertificateProblem);
             Assert.Equal(knownKeys.Select(Key).ToArray(), prompt.KnownKeys.ToArray());
             Assert.Equal(user, _folder.Read());
         }
@@ -213,14 +213,14 @@ public sealed class KnownHostsVerifierTests : IDisposable
     [Fact(Timeout = 30_000)]
     public async Task Connects_that_meet_the_same_key_at_once_ask_once()
     {
-        var person = new Person();
+        var person = new KnownHostsPerson();
         KnownHostsVerifier verifier = Asks(person);
         Task<HostKeyDecision> first = verifier.VerifyAsync(Context(New), Token).AsTask();
         Task<HostKeyDecision> second = verifier.VerifyAsync(Context(New), Token).AsTask();
         // The same host by another spelling.
         Task<HostKeyDecision> third = verifier.VerifyAsync(new(new("HOST.example.ORG", 22), Key(New)), Token).AsTask();
 
-        Question question = await person.NextAsync();
+        KnownHostsQuestion question = await person.NextAsync();
         Assert.Equal(1, person.Asked);
         question.Answer.SetResult(HostKeyAnswer.AcceptOnce);
 
@@ -237,7 +237,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
     [Fact(Timeout = 30_000)]
     public async Task A_no_is_the_answer_of_every_connect_that_waits_for_it()
     {
-        var person = new Person();
+        var person = new KnownHostsPerson();
         KnownHostsVerifier verifier = Asks(person);
         HostKeyContext[] contexts = [Context(New), new(new("HOST.example.ORG", 22), Key(New))];
         Task<SshHostKeyException>[] refusals = [.. contexts.Select(context => RefusedAsync(verifier, context))];
@@ -254,7 +254,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
     [Fact(Timeout = 30_000)]
     public async Task Another_key_another_host_and_another_port_are_questions_of_their_own()
     {
-        var person = new Person();
+        var person = new KnownHostsPerson();
         KnownHostsVerifier verifier = Asks(person);
         HostKeyContext[] contexts =
         [
@@ -266,7 +266,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
         Task<HostKeyDecision>[] connects = [.. contexts.Select(context => verifier.VerifyAsync(context, Token).AsTask())];
 
         // All of them are open at once, in no order.
-        List<Question> questions = [];
+        List<KnownHostsQuestion> questions = [];
         while (questions.Count < contexts.Length)
         {
             questions.Add(await person.NextAsync());
@@ -282,19 +282,19 @@ public sealed class KnownHostsVerifierTests : IDisposable
     [Fact(Timeout = 30_000)]
     public async Task When_the_connect_that_asked_is_cancelled_the_next_one_asks()
     {
-        var person = new Person();
+        var person = new KnownHostsPerson();
         KnownHostsVerifier verifier = Asks(person);
         using var gone = new CancellationTokenSource();
         Task<HostKeyDecision> first = verifier.VerifyAsync(Context(New), gone.Token).AsTask();
         Task<HostKeyDecision> second = verifier.VerifyAsync(Context(New), Token).AsTask();
-        Question abandoned = await person.NextAsync();
+        KnownHostsQuestion abandoned = await person.NextAsync();
         Assert.Equal(gone.Token, abandoned.Token);
 
         await gone.CancelAsync();
         OperationCanceledException cancelled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
         Assert.Equal(gone.Token, cancelled.CancellationToken);
 
-        Question question = await person.NextAsync();
+        KnownHostsQuestion question = await person.NextAsync();
         Assert.Equal(Token, question.Token);
         abandoned.Answer.SetResult(HostKeyAnswer.Reject);
         question.Answer.SetResult(HostKeyAnswer.AcceptOnce);
@@ -305,7 +305,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
     [Fact]
     public async Task A_connect_that_is_cancelled_already_asks_nobody()
     {
-        var person = new Person();
+        var person = new KnownHostsPerson();
         KnownHostsVerifier verifier = Asks(person);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
@@ -362,10 +362,10 @@ public sealed class KnownHostsVerifierTests : IDisposable
     public Task What_a_prompt_throws_after_its_connect_has_ended_is_observed() =>
         LateFailure.IsObservedAsync(async late =>
         {
-            var person = new Person();
+            var person = new KnownHostsPerson();
             using var gone = new CancellationTokenSource();
             Task<HostKeyDecision> connect = Asks(person).VerifyAsync(Context(New), gone.Token).AsTask();
-            Question abandoned = await person.NextAsync();
+            KnownHostsQuestion abandoned = await person.NextAsync();
             await gone.CancelAsync();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connect);
             abandoned.Answer.SetException(late);
@@ -382,7 +382,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
         ];
         foreach (Exception failure in failures)
         {
-            var person = new Person();
+            var person = new KnownHostsPerson();
             KnownHostsVerifier verifier = Asks(person);
             Task<HostKeyDecision> first = verifier.VerifyAsync(Context(New), Token).AsTask();
             Task<HostKeyDecision> second = verifier.VerifyAsync(Context(New), Token).AsTask();
@@ -405,7 +405,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
     [Fact(Timeout = 30_000)]
     public async Task A_connect_that_waits_for_anothers_answer_waits_under_its_own_token()
     {
-        var person = new Person();
+        var person = new KnownHostsPerson();
         KnownHostsVerifier verifier = Asks(person);
         using var gone = new CancellationTokenSource();
         Task<HostKeyDecision> first = verifier.VerifyAsync(Context(New), Token).AsTask();
@@ -423,10 +423,10 @@ public sealed class KnownHostsVerifierTests : IDisposable
     public async Task A_key_that_was_stored_meanwhile_is_not_asked_about()
     {
         KnownHostsFile file = _folder.Write("");
-        var person = new Person();
+        var person = new KnownHostsPerson();
         var verifier = new KnownHostsVerifier(file, person.AskAsync) { ReadOnlyFiles = [] };
         Task<HostKeyDecision> first = verifier.VerifyAsync(Context(New), Token).AsTask();
-        Question question = await person.NextAsync();
+        KnownHostsQuestion question = await person.NextAsync();
         Task<HostKeyDecision> second = verifier.VerifyAsync(Context(New), Token).AsTask();
 
         // Another program stores the key, and the first connect goes without an answer.
@@ -446,19 +446,19 @@ public sealed class KnownHostsVerifierTests : IDisposable
     public async Task A_first_contact_is_asked_about_again_when_the_host_is_known_by_the_time_of_the_answer(HostKeyAnswer answer)
     {
         KnownHostsFile file = _folder.Write("");
-        var person = new Person();
+        var person = new KnownHostsPerson();
         var verifier = new KnownHostsVerifier(file, person.AskAsync) { ReadOnlyFiles = [] };
         Task<HostKeyDecision> first = verifier.VerifyAsync(Context(Old), Token).AsTask();
-        Question one = await person.NextAsync();
+        KnownHostsQuestion one = await person.NextAsync();
         Task<HostKeyDecision> second = verifier.VerifyAsync(Context(New), Token).AsTask();
-        Question other = await person.NextAsync();
+        KnownHostsQuestion other = await person.NextAsync();
         Assert.Equal([HostKeyStatus.Unknown, HostKeyStatus.Unknown], new[] { one.Prompt.Status, other.Prompt.Status });
 
         one.Answer.SetResult(HostKeyAnswer.AcceptAndRemember);
         Assert.Equal(HostKeyDecision.Accept, await first);
         other.Answer.SetResult(answer);
 
-        Question again = await person.NextBeforeAsync(second);
+        KnownHostsQuestion again = await person.NextBeforeAsync(second);
         Assert.Equal(HostKeyStatus.Changed, again.Prompt.Status);
         Assert.Equal([Key(Old)], again.Prompt.KnownKeys.ToArray());
         Assert.Equal($"{Host} {Old}\n", _folder.Read());
@@ -513,17 +513,17 @@ public sealed class KnownHostsVerifierTests : IDisposable
         for (int round = 0; round < 20; round++)
         {
             KnownHostsFile file = _folder.Write("");
-            var person = new Person();
+            var person = new KnownHostsPerson();
             var verifier = new KnownHostsVerifier(file, person.AskAsync) { ReadOnlyFiles = [] };
             Task<HostKeyDecision>[] connects =
             [
                 .. new[] { Old, New }.Select(key => verifier.VerifyAsync(Context(key), Token).AsTask()),
             ];
-            Question[] questions = [await person.NextAsync(), await person.NextAsync()];
+            KnownHostsQuestion[] questions = [await person.NextAsync(), await person.NextAsync()];
 
             Array.ForEach(questions, question => question.Answer.SetResult(HostKeyAnswer.AcceptAndRemember));
 
-            Question again = await person.NextBeforeAsync(Task.WhenAll(connects));
+            KnownHostsQuestion again = await person.NextBeforeAsync(Task.WhenAll(connects));
             Assert.Equal(HostKeyStatus.Changed, again.Prompt.Status);
             SshPublicKey stored = Assert.Single(again.Prompt.KnownKeys);
             Assert.NotEqual(stored, again.Prompt.Context.Key);
@@ -704,7 +704,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
     [Fact]
     public async Task A_missing_host_is_an_argument_error()
     {
-        KnownHostsVerifier verifier = Asks(new Person());
+        KnownHostsVerifier verifier = Asks(new KnownHostsPerson());
         await Assert.ThrowsAsync<ArgumentNullException>(() => verifier.VerifyAsync(null!, Token).AsTask());
         await Assert.ThrowsAsync<ArgumentNullException>(() => verifier.GetKnownKeyTypesAsync(null!, Token).AsTask());
     }
@@ -718,6 +718,7 @@ public sealed class KnownHostsVerifierTests : IDisposable
         var prompt = new HostKeyPrompt(context, HostKeyStatus.Changed, keys);
         keys[0] = Key(New);
         Assert.Equal(Key(Old), Assert.Single(prompt.KnownKeys));
+        Assert.Null(prompt.CertificateProblem);
 
         (string Name, Func<object?> Make)[] missing =
         [
@@ -741,6 +742,30 @@ public sealed class KnownHostsVerifierTests : IDisposable
             Assert.Equal("Status", error.ParamName);
             Assert.Throws<ArgumentOutOfRangeException>(() => prompt with { Status = status });
         }
+
+        // Nobody is asked about a certificate that vouches for the key, so None is no answer to why there is a question.
+        HostCertificateProblem[] problems = Enum.GetValues<HostCertificateProblem>();
+        foreach (HostCertificateProblem problem in problems.Where(problem => problem != HostCertificateProblem.None))
+        {
+            HostKeyPrompt told = prompt with { CertificateProblem = problem };
+            Assert.Equal(problem, told.CertificateProblem);
+            Assert.Null((told with { CertificateProblem = null }).CertificateProblem);
+        }
+
+        foreach (
+            HostCertificateProblem problem in new[]
+            {
+                HostCertificateProblem.None,
+                (HostCertificateProblem)(-1),
+                HostCertificateProblem.CriticalOption + 1,
+            }
+        )
+        {
+            Assert.Equal(
+                "CertificateProblem",
+                Assert.Throws<ArgumentOutOfRangeException>(() => prompt with { CertificateProblem = problem }).ParamName
+            );
+        }
     }
 
     private static HostKeyContext Context(string key) => new(Endpoint, Key(key));
@@ -761,45 +786,12 @@ public sealed class KnownHostsVerifierTests : IDisposable
             return ValueTask.FromResult(answer);
         };
 
-    private static KnownHostsVerifier Asks(Person person) => new(null, person.AskAsync) { ReadOnlyFiles = [] };
+    private static KnownHostsVerifier Asks(KnownHostsPerson person) => new(null, person.AskAsync) { ReadOnlyFiles = [] };
 
     private KnownHostsFile Another(string name, string content)
     {
         File.WriteAllText(_folder.PathOf(name), content);
         return new KnownHostsFile(_folder.PathOf(name));
-    }
-
-    private sealed record Question(HostKeyPrompt Prompt, TaskCompletionSource<HostKeyAnswer> Answer, CancellationToken Token);
-
-    // Somebody at the prompt, who answers when the test does and does not look at the token.
-    private sealed class Person
-    {
-        private readonly Channel<Question> _questions = Channel.CreateUnbounded<Question>();
-        private int _asked;
-
-        public int Asked => Volatile.Read(ref _asked);
-
-        public ValueTask<HostKeyAnswer> AskAsync(HostKeyPrompt prompt, CancellationToken cancellationToken)
-        {
-            var question = new Question(
-                prompt,
-                new TaskCompletionSource<HostKeyAnswer>(TaskCreationOptions.RunContinuationsAsynchronously),
-                cancellationToken
-            );
-            Interlocked.Increment(ref _asked);
-            Assert.True(_questions.Writer.TryWrite(question));
-            return new ValueTask<HostKeyAnswer>(question.Answer.Task);
-        }
-
-        public ValueTask<Question> NextAsync() => _questions.Reader.ReadAsync(KnownHostsVerifierTests.Token);
-
-        // The next question, which has to come before the connects are over.
-        public async Task<Question> NextBeforeAsync(Task connects)
-        {
-            Task<Question> next = NextAsync().AsTask();
-            Assert.Same(next, await Task.WhenAny(next, connects));
-            return await next;
-        }
     }
 
     private sealed class Logger : ISimpleLogger

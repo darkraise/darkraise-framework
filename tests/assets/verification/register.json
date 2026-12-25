@@ -1532,6 +1532,28 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.remote-ssh-keys-putty",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/remote-ssh-keys-putty/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.remote-ssh-keys-certificate",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/remote-ssh-keys-certificate/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.remote-ssh-knownhosts-file",
       "kind": "corpus",
       "requirementIds": [
@@ -1870,8 +1892,8 @@
       "pathGlob": "remote-vectors/**",
       "storage": "git",
       "gate": "commit",
-      "provenance": "tools/remote/vectors.py: the cases of Project Wycheproof's X25519, Ed25519, ChaCha20-Poly1305 and ML-KEM-768 files at commit cb2308fa39a7451e03405ef4796d62dc9924d82d (Apache-2.0) and the ML-KEM-768 cases of NIST's ACVP server at commit c719d09ba78c58c8a2083f0967c23fafb2e088bc (NIST-Software); the script pins each original and each extract by SHA-256",
-      "passCriteriaRef": "every case gives its values or is refused as its result says (the kernel tests of tests/Darkraise.Core.Tests/Remote/Cryptography)"
+      "provenance": "tools/remote/vectors.py: the cases of Project Wycheproof's X25519, Ed25519, ChaCha20-Poly1305 and ML-KEM-768 files at commit cb2308fa39a7451e03405ef4796d62dc9924d82d (Apache-2.0), the ML-KEM-768 cases of NIST's ACVP server at commit c719d09ba78c58c8a2083f0967c23fafb2e088bc (NIST-Software), and whole files: thirteen PuTTY key files of SSH.NET at commit 395519167fa0f1a4cc17b0e9d35a92e50e07de24 (MIT) and six files with signatures of security keys of OpenSSH at commit d449e662b6b8b8cb20e852d8084c269af1c5e8f1, the tag V_10_6_P2 (BSD-2-Clause); the script pins each original and each extract by SHA-256",
+      "passCriteriaRef": "every case gives its values or is refused as its result says (the kernel tests of tests/Darkraise.Core.Tests/Remote/Cryptography); every key file opens to the key of its public half, and every signature verifies (tests/Darkraise.Core.Tests/Remote/Ssh/Keys)"
     }
   ]
 }

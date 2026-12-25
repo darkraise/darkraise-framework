@@ -10,7 +10,6 @@ using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Keys.Parsers;
 using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
-using Darkraise.Tests.Remote.Ssh.Agent;
 using Darkraise.Tests.Remote.Ssh.Authentication;
 using Darkraise.Tests.Remote.Ssh.Configuration;
 using Darkraise.Tests.Remote.Ssh.Keys;
@@ -208,15 +207,18 @@ public sealed class SshHostResolverLoginTests : IDisposable
     {
         Assert.SkipUnless(Socket.OSSupportsUnixDomainSockets, "This system has no Unix sockets.");
         SshPrivateKey named = PeerKeys.EcdsaP521Host;
-        var keys = new SigningAgent(
-            PeerKeys.Ed25519User,
-            PeerKeys.Ed25519Host,
-            PeerKeys.OtherEd25519Host,
-            PeerKeys.EcdsaP256Host,
-            PeerKeys.EcdsaP384Host,
-            named,
-            PeerKeys.RsaUser
-        );
+        var keys = new ScriptedAgent(PeerKeys.Ed25519User)
+        {
+            OtherKeys =
+            [
+                PeerKeys.Ed25519Host,
+                PeerKeys.OtherEd25519Host,
+                PeerKeys.EcdsaP256Host,
+                PeerKeys.EcdsaP384Host,
+                named,
+                PeerKeys.RsaUser,
+            ],
+        };
         string path = _folder.PathOf("a");
         await using var agent = new ListeningAgent(path, keys);
         int refused = 0;
@@ -372,55 +374,92 @@ public sealed class SshHostResolverLoginTests : IDisposable
         host.Options.Route = peer.Route;
         await using SshConnection connection = await SshConnection.ConnectAsync(host.Options, Token);
     }
+}
 
-    // An agent behind a Unix socket, for one client after the other, until it is disposed of.
-    private sealed class ListeningAgent : IAsyncDisposable
+// An agent of a test behind a Unix socket, for a host whose files name the path of one. It serves until it is disposed of, and
+// its clients go with it: on Windows a Unix socket may miss that the other side has closed.
+internal sealed class ListeningAgent : IAsyncDisposable
+{
+    private readonly Socket _listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+    private readonly CancellationTokenSource _over = new();
+    private readonly SshAgentConnector _agent;
+    private readonly Task _serving;
+
+    public ListeningAgent(string path, SshAgentConnector agent)
     {
-        private readonly Socket _listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        private readonly Task _serving;
-        private volatile Socket? _client;
+        _agent = agent;
+        _listener.Bind(new UnixDomainSocketEndPoint(path));
+        _listener.Listen(4);
+        _serving = ServeAsync();
+    }
 
-        public ListeningAgent(string path, SigningAgent agent)
+    public async ValueTask DisposeAsync()
+    {
+        _listener.Dispose();
+        await _over.CancelAsync();
+        await _serving;
+        _over.Dispose();
+    }
+
+    // The length of a message and the message, null at the end of the stream.
+    private static async Task<byte[]?> ReadAsync(Stream stream)
+    {
+        byte[] length = new byte[4];
+        if (await stream.ReadAtLeastAsync(length, length.Length, throwOnEndOfStream: false) < length.Length)
         {
-            _listener.Bind(new UnixDomainSocketEndPoint(path));
-            _listener.Listen(4);
-            _serving = ServeAsync(agent);
+            return null;
         }
 
-        public async ValueTask DisposeAsync()
-        {
-            // On Windows a Unix socket may miss that the other side has closed, so the client goes with the listener.
-            _listener.Dispose();
-            _client?.Dispose();
-            await _serving;
-        }
+        byte[] message = new byte[length.Length + BinaryPrimitives.ReadInt32BigEndian(length)];
+        length.CopyTo(message, 0);
+        await stream.ReadExactlyAsync(message.AsMemory(length.Length));
+        return message;
+    }
 
-        private async Task ServeAsync(SigningAgent agent)
+    private async Task ServeAsync()
+    {
+        List<Task> clients = [];
+        while (true)
         {
-            byte[] length = new byte[4];
-            while (true)
+            Socket client;
+            try
             {
-                try
-                {
-                    _client = await _listener.AcceptAsync();
-                    await using var client = new NetworkStream(_client, ownsSocket: true);
-                    while (await client.ReadAtLeastAsync(length, length.Length, throwOnEndOfStream: false) == length.Length)
-                    {
-                        byte[] request = new byte[BinaryPrimitives.ReadInt32BigEndian(length)];
-                        await client.ReadExactlyAsync(request);
-                        await client.WriteAsync(RecordedAgent.Message(agent.Answer(request)));
-                    }
-                }
-                catch (Exception e) when (e is SocketException or ObjectDisposedException)
-                {
-                    // The test is over.
-                    return;
-                }
-                catch (IOException)
-                {
-                    // The client hung up in the middle of it.
-                }
+                client = await _listener.AcceptAsync();
             }
+            catch (Exception e) when (e is SocketException or ObjectDisposedException)
+            {
+                // The test is over.
+                break;
+            }
+
+            clients.Add(ServeAsync(client));
+        }
+
+        await Task.WhenAll(clients);
+    }
+
+    // Hands each request on to the agent, and its answer back, until one of the two hangs up.
+    private async Task ServeAsync(Socket socket)
+    {
+        await using var client = new NetworkStream(socket, ownsSocket: true);
+        await using CancellationTokenRegistration end = _over.Token.Register(socket.Dispose);
+        await using Stream agent = await _agent.ConnectAsync();
+        try
+        {
+            while (await ReadAsync(client) is { } request)
+            {
+                await agent.WriteAsync(request);
+                if (await ReadAsync(agent) is not { } answer)
+                {
+                    break;
+                }
+
+                await client.WriteAsync(answer);
+            }
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException)
+        {
+            // The client hung up in the middle of it, or the test is over.
         }
     }
 }

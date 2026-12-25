@@ -71,28 +71,16 @@ internal sealed class SshTransportExchange : IDisposable
     }
 
     // The server's key, after it has proved that it holds the private half: its signature covers everything the two sides said in
-    // this exchange. Whether the key is the right one for the host is for others to judge.
-    public SshPublicKey Prove(ReadOnlySpan<byte> clientLine, ReadOnlySpan<byte> serverLine, int minimumRsaKeySize)
+    // this exchange. Beside it stands the certificate, when the server showed one over that key. Whether the key is the right one
+    // for the host, and what the certificate is worth, is for others to judge.
+    public (SshPublicKey Key, SshCertificate? Certificate) Prove(
+        ReadOnlySpan<byte> clientLine,
+        ReadOnlySpan<byte> serverLine,
+        int minimumRsaKeySize,
+        RemoteLimits limits
+    )
     {
-        SshPublicKey key;
-        try
-        {
-            key = SshPublicKey.FromBlob(_method.HostKey.Span);
-        }
-        catch (SshKeyException e)
-        {
-            throw KeyExchangeMethod.Failure($"The server's host key was refused. {e.Message}", _endpoint, e);
-        }
-
-        string agreedType = SshSignatureAlgorithms.KeyTypeOf(Agreement.HostKey);
-        if (key.KeyType != agreedType)
-        {
-            throw KeyExchangeMethod.Failure(
-                $"The server shows a host key of type {key.KeyType}, but {agreedType} was agreed on.",
-                _endpoint
-            );
-        }
-
+        (SshPublicKey key, SshCertificate? certificate) = ReadHostKey(limits);
         if (
             Agreement.HostKey is SshSignatureAlgorithm.RsaSha512 or SshSignatureAlgorithm.RsaSha256
             && key.KeySize < minimumRsaKeySize
@@ -118,7 +106,7 @@ internal sealed class SshTransportExchange : IDisposable
             _method.Secret
         );
         return key.Verify(Agreement.HostKey, _hash, _method.Signature.Span)
-            ? key
+            ? (key, certificate)
             : throw KeyExchangeMethod.Failure("The server's signature over the key exchange does not hold.", _endpoint);
     }
 
@@ -127,4 +115,44 @@ internal sealed class SshTransportExchange : IDisposable
         KeyDerivation.CreateCipher(Agreement, toServer, _method.Hash, _method.Secret, _hash, sessionId);
 
     public void Dispose() => _method.Dispose();
+
+    // K_S, which has to be of the type that was agreed on. A certificate reads as a key of a type that cannot do anything, which
+    // is enough to see its type, and is then read again as what it is.
+    private (SshPublicKey Key, SshCertificate? Certificate) ReadHostKey(RemoteLimits limits)
+    {
+        string agreedType = SshSignatureAlgorithms.KeyTypeOf(Agreement.HostKey);
+        if (Agreement.IsHostCertificate)
+        {
+            agreedType = SshSignatureAlgorithms.CertificateTypeOf(agreedType);
+        }
+
+        ReadOnlySpan<byte> blob = _method.HostKey.Span;
+        try
+        {
+            SshPublicKey shown = SshPublicKey.FromBlob(blob);
+            if (shown.KeyType != agreedType)
+            {
+                throw KeyExchangeMethod.Failure(
+                    $"The server shows a host key of type {shown.KeyType}, but {agreedType} was agreed on.",
+                    _endpoint
+                );
+            }
+
+            if (!Agreement.IsHostCertificate)
+            {
+                return (shown, null);
+            }
+
+            SshCertificate certificate = SshCertificate.FromBlob(blob, limits);
+            return (certificate.Key, certificate);
+        }
+        catch (SshKeyException e)
+        {
+            throw KeyExchangeMethod.Failure(
+                $"The server's host {(Agreement.IsHostCertificate ? "certificate" : "key")} was refused. {e.Message}",
+                _endpoint,
+                e
+            );
+        }
+    }
 }

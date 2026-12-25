@@ -1,10 +1,15 @@
 # Remote vectors
 
-The published cases that the kernels of `Darkraise.Remote.Cryptography` are tested with (register entry
-`verification.remote-vectors`, storage git, gate commit); their tests are in
-`tests/Darkraise.Core.Tests/Remote/Cryptography`. `tools/remote/vectors.py` extracts them from files of
-[Project Wycheproof](https://github.com/C2SP/wycheproof) and of NIST's
-[ACVP server](https://github.com/usnistgov/ACVP-Server), and holds the commit and the SHA-256 of every original.
+Published test data of the Remote module (register entry `verification.remote-vectors`, storage git, gate commit).
+`tools/remote/vectors.py` extracts it from files of public repositories, and holds the commit and the SHA-256 of every
+original. There are two kinds of extracts: cases for the kernels of `Darkraise.Remote.Cryptography`, and whole files
+of other programs for the key types of `Darkraise.Remote.Ssh.Keys`.
+
+## Cases
+
+They come from [Project Wycheproof](https://github.com/C2SP/wycheproof) and NIST's
+[ACVP server](https://github.com/usnistgov/ACVP-Server); their tests are in
+`tests/Darkraise.Core.Tests/Remote/Cryptography`.
 
 | Extract | Array | Cases | Fields of a case | Original |
 |---|---|---|---|---|
@@ -25,7 +30,7 @@ Every Wycheproof case is here. Of the ACVP files the 160 cases of ML-KEM-512 and
 module implements neither. The fields of a case that no test reads stay behind: comments, further encodings of a key,
 ACVP's `reason`, and the other half of the key pair where a case uses one.
 
-## Reading a case
+### Reading a case
 
 - A byte string is hex in lower case. `id` is the original's `tcId`, a number that is unique in its array.
 - A Wycheproof case also has `result` and `flags`, unchanged. `valid`: the values given are the answer. `invalid`: the
@@ -39,6 +44,23 @@ ACVP's `reason`, and the other half of the key pair where a case uses one.
   whose seed is not 64 bytes long, and `k` in the six invalid cases of `expandedDecapsulation`. In the invalid cases of
   `decapsulation` and `encapsulation` `k` is present and empty, and in those of `encapsulation` `c` is too.
 
+## Whole files
+
+They are as their authors wrote them, one object per file in the array `files`, with the file's `name` and its
+`content` in base64. Their tests are in `tests/Darkraise.Core.Tests/Remote/Ssh/Keys`.
+
+| Extract | Array | Files | Fields of a file | Original |
+|---|---|---|---|---|
+| `ppk.json` | `files` | 13 | `name`, `content` | [SSH.NET](https://github.com/sshnet/SSH.NET) `test/Data/Key.PuTTY*.ppk` |
+| `security-keys.json` | `files` | 6 | `name`, `content` | [OpenSSH](https://github.com/openssh/openssh-portable) `regress/unittests/sshsig/testdata` |
+
+- `ppk.json`: private keys that PuTTYgen wrote, made for tests and used nowhere. The name of a file says its version,
+  its key type and, for an encrypted one, how its key is derived; the passphrase of all of them is `12345`. The
+  private number in `LeadingZero` has its highest bit set, so a zero byte stands in front of it.
+- `security-keys.json`: `ed25519_sk` and `ecdsa_sk`, each the public half (`.pub`) of a key that lives in a security
+  key and a signature (`.sig`) that it made. The signatures are in the format SSHSIG over the text in `signed-data`,
+  for the namespace in `namespace`.
+
 ## Making them again
 
 ```bash
@@ -50,6 +72,11 @@ python3 tools/remote/vectors.py --check   # compares the extracts with their rec
 
 ## Licences
 
-Each extract's `origin` names its repository and commit, its licence as an SPDX id, the changes made, and the originals
-with their SHA-256. The Wycheproof cases are under the Apache License 2.0 (`licences/apache-2.0.txt`, the project's own
-`LICENSE`), and NIST's notice is in `THIRD-PARTY-NOTICES.md`, which has a section for each source.
+Each extract's `origin` names its repository and commit, its licence as an SPDX id, the changes made, and the
+originals with their SHA-256. `THIRD-PARTY-NOTICES.md` has a section for each source, and NIST's notice is in it. The
+other licences are here:
+
+- `licences/apache-2.0.txt`, Wycheproof's own `LICENSE`: the Apache License 2.0;
+- `licences/ssh-net.txt`, SSH.NET's own `LICENSE`: the MIT License;
+- `licences/openssh.txt`, section 6 of OpenSSH's own `LICENCE`: a BSD licence with two conditions, for every file that
+  the sections before it do not name.

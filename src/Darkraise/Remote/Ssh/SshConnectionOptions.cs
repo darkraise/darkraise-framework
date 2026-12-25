@@ -231,6 +231,7 @@ public sealed class SshConnectionOptions
         }
 
         RequireSet(nameof(Algorithms), Algorithms);
+        RequireHostAlgorithm(Algorithms);
         RequireSet(nameof(Route), Route);
         RequireSet(nameof(Limits), Limits);
         RequireLimit(nameof(ConnectTimeout), ConnectTimeout);
@@ -358,6 +359,19 @@ public sealed class SshConnectionOptions
                 limits.MaxTotalWindow,
                 $"at least {nameof(RemoteLimits.MaxChannels)} times {nameof(RemoteLimits.MaxChannelPacketLength)},"
                     + $" which is {least}"
+            );
+        }
+    }
+
+    // The two lists are set one after the other, so neither can know that the other is empty too.
+    private static void RequireHostAlgorithm(SshAlgorithms algorithms)
+    {
+        if (algorithms.HostKeys.Count == 0 && algorithms.HostCertificatesInEffect.Count == 0)
+        {
+            throw Invalid(
+                nameof(Algorithms),
+                "a policy without an algorithm for the host's key",
+                $"one that names at least one, in {nameof(SshAlgorithms.HostKeys)} or {nameof(SshAlgorithms.HostCertificates)}"
             );
         }
     }

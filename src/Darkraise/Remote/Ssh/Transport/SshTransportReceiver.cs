@@ -52,8 +52,9 @@ internal sealed class SshTransportReceiver : IDisposable
     // The cipher of the packet behind the peer's next NEWKEYS.
     private PacketCipher? _nextKeys;
 
-    // The key that was accepted in the first exchange. Every later one has to show it again.
-    private SshPublicKey? _hostKey;
+    // What the server showed for its host key in the first exchange, and was accepted: the key, or the whole certificate. Every
+    // later exchange has to show the same bytes again. Key is the host's own in both cases.
+    private (ReadOnlyMemory<byte> Shown, SshPublicKey Key)? _accepted;
 
     // What to go on with once Awaited has completed.
     private Action? _next;
@@ -330,16 +331,25 @@ internal sealed class SshTransportReceiver : IDisposable
         }
 
         _step = PeerStep.NewKeys;
-        SshPublicKey key = exchange.Prove(ClientLine, _identification.Line.Span, _transport.Algorithms.MinimumRsaKeySize);
-        if (_hostKey is not null)
+        (SshPublicKey key, SshCertificate? certificate) = exchange.Prove(
+            ClientLine,
+            _identification.Line.Span,
+            _transport.Algorithms.MinimumRsaKeySize,
+            _transport.Limits
+        );
+        ReadOnlyMemory<byte> shown = certificate?.Blob ?? key.Blob;
+        if (_accepted is { } accepted)
         {
-            // Nobody is asked again, so nothing is sent or opened under the new keys unless the key is the accepted one.
-            if (!key.Equals(_hostKey))
+            // Nobody is asked again, so nothing is sent or opened under the new keys unless this is what was accepted. A
+            // certificate that has run out in the meantime does not end the connection: it was judged when it was accepted.
+            if (!shown.Span.SequenceEqual(accepted.Shown.Span))
             {
+                string kind = certificate is null ? "key" : "certificate";
                 throw new SshHostKeyException(
-                    $"The server {_transport.Endpoint} showed another host key when the keys were exchanged again:"
+                    $"The server {_transport.Endpoint} showed another host {kind} when the keys were exchanged again:"
                         + $" {key.KeyType} {key.Fingerprint}.",
-                    new HostKeyContext(_transport.Endpoint, key)
+                    ContextOf(key, certificate),
+                    key == accepted.Key ? null : HostKeyStatus.Changed
                 );
             }
 
@@ -358,15 +368,28 @@ internal sealed class SshTransportReceiver : IDisposable
             Agreement = exchange.Agreement,
             StrictKeyExchange = _transport.IsStrict,
         };
-        _transport.Handshake.KeyProven.TrySetResult(info);
+        _transport.Handshake.KeyProven.TrySetResult((info, ContextOf(key, certificate)));
         Await(
             _transport.Handshake.KeyAccepted.Task,
             () =>
             {
-                _hostKey = key;
+                _accepted = (shown, key);
                 ChangeKeys();
             }
         );
+    }
+
+    // What a verifier judges, with what this connection asks of the authority behind a certificate.
+    private HostKeyContext ContextOf(SshPublicKey key, SshCertificate? certificate)
+    {
+        SshAlgorithms algorithms = _transport.Algorithms;
+        return new HostKeyContext(_transport.Endpoint, key)
+        {
+            Certificate = certificate,
+            AuthoritySignatures = algorithms.AuthoritySignaturesInEffect,
+            MinimumRsaKeySize = algorithms.MinimumRsaKeySize,
+            AllowsBareKey = algorithms.HostKeys.Any(algorithm => SshSignatureAlgorithms.KeyTypeOf(algorithm) == key.KeyType),
+        };
     }
 
     // The host key is accepted. The exchange has done its work then, and its secrets go.

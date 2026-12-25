@@ -50,6 +50,31 @@ public class AnnouncedServersTests
         Assert.Same(listed, AnnouncedServers.Get("a", new RemoteAnnouncement(true, [Server("b"), listed], [])));
     }
 
+    // Where other servers are announced, the placeholder of a kind that is missing skips and does not fail.
+    [Fact]
+    public void Rows_of_one_kind_leave_the_other_servers_out()
+    {
+        var announcement = new RemoteAnnouncement(true, [Server("a"), Server("b") with { Software = "dropbear" }], []);
+
+        Assert.Equal(["a"], AnnouncedServers.Rows(announcement, static server => server.Software == "openssh"));
+        Assert.Equal(
+            [AnnouncedServers.Placeholder],
+            AnnouncedServers.Rows(announcement, static server => server.Software == "other")
+        );
+
+        string? skipped = null;
+        try
+        {
+            AnnouncedServers.Get(AnnouncedServers.Placeholder, announcement);
+        }
+        catch (SkipException exception)
+        {
+            skipped = exception.Message;
+        }
+
+        Assert.Contains("none of the announced servers", skipped ?? "", StringComparison.Ordinal);
+    }
+
     private static RemoteServer Server(string id) =>
         new(id, "openssh", "10.6p2", new RemoteEndpoint("127.0.0.1", 49180), "darkraise", "throwaway", "/k", ["ssh-ed25519 A"]);
 }

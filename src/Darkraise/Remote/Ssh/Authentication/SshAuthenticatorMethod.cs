@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Authentication;
 
@@ -20,6 +19,6 @@ internal abstract class SshAuthenticatorMethod(SshAuthenticatorWalk walk, string
     public abstract Task<SshAuthenticationOutcome> TakeTurnAsync();
 
     // Notes an attempt that the server has not judged. `why` is a whole sentence, which the user may come to read.
-    protected SshAuthenticationOutcome NotTried(string why, SshPublicKey? key = null) =>
-        Walk.Record(Name, key, SshAuthenticationOutcome.NotTried, why);
+    protected SshAuthenticationOutcome NotTried(string why, SshAuthenticatorOffer? offer = null) =>
+        Walk.Record(Name, offer, SshAuthenticationOutcome.NotTried, why);
 }

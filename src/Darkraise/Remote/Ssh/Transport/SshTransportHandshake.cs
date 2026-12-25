@@ -24,8 +24,9 @@ internal sealed class SshTransportHandshake(SshTransport transport)
     // The connect has made this side's KEXINIT. SshTransport.StartFirstExchange completes it.
     public TaskCompletionSource<KexInit> Offered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    // The loop has a host key, and the proof that the server holds its private half.
-    public TaskCompletionSource<SshTransportInfo> KeyProven { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    // The loop has a host key, and the proof that the server holds its private half. The context is what the verifier judges.
+    public TaskCompletionSource<(SshTransportInfo Info, HostKeyContext Context)> KeyProven { get; } =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     // The verifier has accepted that key.
     public TaskCompletionSource KeyAccepted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -47,25 +48,65 @@ internal sealed class SshTransportHandshake(SshTransport transport)
         transport.StartFirstExchange(offer);
 
         await StepAsync(KeyProven.Task).ConfigureAwait(false);
-        SshTransportInfo info = await KeyProven.Task.ConfigureAwait(false);
-        var context = new HostKeyContext(endpoint, info.HostKey);
+        (SshTransportInfo info, HostKeyContext context) = await KeyProven.Task.ConfigureAwait(false);
+        TransportLog.Certified(transport.Logger, context);
         TransportLog.Verifying(transport.Logger, context);
         HostKeyDecision decision = await AskAsync(token => verifier.VerifyAsync(context, token), deadline).ConfigureAwait(false);
-        if (decision != HostKeyDecision.Accept)
-        {
-            throw new SshHostKeyException(
-                $"The host key of {endpoint} was not accepted: {context.Key.KeyType} {context.Fingerprint}.",
-                context
-            );
-        }
-
+        RequireAccepted(decision, context);
         TransportLog.Verified(transport.Logger, context);
 
         // The question is answered. What is waited for from here on is the server.
         deadline.Enter(RemotePhase.KeyExchange, endpoint);
         KeyAccepted.TrySetResult();
         await StepAsync(Connected.Task).ConfigureAwait(false);
-        return info;
+
+        // Who accepted the key alone has not trusted the certificate it may have come in.
+        return decision == HostKeyDecision.AcceptCertificate ? info with { HostCertificate = context.Certificate } : info;
+    }
+
+    // An Accept is trust in the key itself, also when the key came in a certificate that counts for nothing. Where the policy
+    // takes no such key without a certificate it is not enough. A key that was shown alone is always one that the policy takes,
+    // for it was agreed on. An AcceptCertificate is trust in the certificate alone, so that one has to hold.
+    private void RequireAccepted(HostKeyDecision decision, HostKeyContext context)
+    {
+        HostCertificateProblem? flaw = decision == HostKeyDecision.AcceptCertificate ? FindFlaw(context) : null;
+        string? reason = decision switch
+        {
+            HostKeyDecision.Accept when context.AllowsBareKey => null,
+            HostKeyDecision.Accept =>
+                "was accepted, but not the certificate it came in, without which no key of its type is taken",
+            HostKeyDecision.AcceptCertificate => flaw is { } problem
+                ? $"was accepted for its certificate, which does not hold: {context.Explain(problem)}"
+                : null,
+            _ => "was not accepted",
+        };
+        if (reason is not null)
+        {
+            throw new SshHostKeyException(
+                $"The host key of {context.Endpoint}, {context.Key.KeyType} {context.Fingerprint}, {reason}.",
+                context
+            );
+        }
+    }
+
+    // Why the certificate that the verifier trusts does not hold, or null. A verifier may have looked at the authority alone,
+    // which anyone on the path can name in a certificate of their own. Two things it alone knows and is taken at its word for:
+    // that the authority is trusted for this host, and that the certificate names the host, which it may know by another name.
+    private HostCertificateProblem? FindFlaw(HostKeyContext context)
+    {
+        if (context.Certificate is not { } certificate)
+        {
+            return HostCertificateProblem.Missing;
+        }
+
+        HostCertificateProblem problem = context.CheckCertificate([certificate.Authority], transport.Time.GetUtcNow());
+        if (problem == HostCertificateProblem.WrongHost && certificate.CriticalOptions.Count > 0)
+        {
+            // The check names the first problem alone, and this one comes behind the name.
+            return HostCertificateProblem.CriticalOption;
+        }
+
+        return problem is HostCertificateProblem.None or HostCertificateProblem.WrongHost ? null : problem;
     }
 
     // Waits until the receive loop has come to a step, or throws what ended the connection before.

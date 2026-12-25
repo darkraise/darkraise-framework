@@ -1,0 +1,100 @@
+using System.Diagnostics.CodeAnalysis;
+using Darkraise.Logging;
+using Darkraise.Remote.Ssh.Keys;
+
+namespace Darkraise.Remote.Ssh.KnownHosts;
+
+// What a verifier writes into its exceptions and into the log.
+//
+// Everything in a certificate is a claim of whoever sent it until its authority is known and its signature is verified. So the
+// sentences say what a certificate names, never who issued it, and quote none of its texts. A key type and a fingerprint need no
+// escaping: a type is printable US-ASCII, or there is no SshPublicKey.
+[Experimental("DRREMOTE001")]
+internal static class KnownHostsText
+{
+    public static string Unreadable(HostKeyContext context, KnownHostsFile file, Exception error) =>
+        $"The host key of {context.Endpoint}, {Describe(context)}, was refused: "
+        + $"{file.Path} could not be read ({error.GetType().Name}).";
+
+    // Null when nothing is revoked, neither the host's key nor that of the authority its certificate names.
+    public static string? Revoked(HostKeyContext context, KnownHostsFileFinding finding)
+    {
+        if (finding.RevokedAt is { } keyAt)
+        {
+            return $"The host key of {context.Endpoint}, {Describe(context)}, is revoked by {keyAt}.";
+        }
+
+        return context.Certificate is { } certificate && finding.WhereRevoked(certificate.Authority) is { } authorityAt
+            ? $"The host key of {context.Endpoint}, {Describe(context)}, was refused: its certificate names the authority "
+                + $"{Describe(certificate.Authority)}, which is revoked by {authorityAt}."
+            : null;
+    }
+
+    // For a connection that is to go by certificates alone.
+    public static string CertificateNeeded(HostKeyContext context, HostCertificateProblem? problem)
+    {
+        string reason = problem switch
+        {
+            null => "no authority in the known_hosts files covers the host",
+            HostCertificateProblem.Missing => "it has shown none",
+            { } other => $"the one it has shown does not count: {context.Explain(other)}",
+        };
+        return $"The host key of {context.Endpoint}, {Describe(context)}, was refused: "
+            + $"this connection takes only a certificate from the host, and {reason}.";
+    }
+
+    public static string NotAccepted(HostKeyContext context, HostKeyStatus status, HostCertificateProblem? problem)
+    {
+        string known = status == HostKeyStatus.Changed ? "known by other keys" : "not known";
+        string certificate = problem switch
+        {
+            null => "",
+            HostCertificateProblem.Missing => " An authority covers the host, which has shown no certificate.",
+            { } other =>
+                $" An authority covers the host, but the certificate it has shown does not count: {context.Explain(other)}.",
+        };
+        return $"The host {context.Endpoint} is {known} and has shown {Describe(context)}, which was not accepted.{certificate}";
+    }
+
+    public static void LogNotStored(ISimpleLogger? logger, HostKeyContext context, KnownHostsFile file, Exception error) =>
+        RemoteDiagnostics.Log(
+            logger,
+            LogLevel.Warning,
+            $"The host key of {context.Endpoint}, {Describe(context)}, is accepted once: {file.Path} could not be written.",
+            error
+        );
+
+    // What came of the certificate that the host has shown. What the certificate says is logged by the transport.
+    public static void LogJudged(ISimpleLogger? logger, HostKeyContext context, KnownHostsJudgement judgement)
+    {
+        if (judgement.IsTrustedByCertificate)
+        {
+            RemoteDiagnostics.Log(
+                logger,
+                LogLevel.Debug,
+                $"The certificate of {context.Endpoint} is trusted by {judgement.AuthorityAt}."
+            );
+        }
+        else if (judgement.Problem == HostCertificateProblem.Missing)
+        {
+            RemoteDiagnostics.Log(
+                logger,
+                LogLevel.Debug,
+                $"{context.Endpoint} has shown no certificate, although {judgement.AuthorityAt} names an authority for it."
+            );
+        }
+        else if (judgement.Problem is { } problem)
+        {
+            RemoteDiagnostics.Log(
+                logger,
+                LogLevel.Warning,
+                $"The certificate that {context.Endpoint} has shown does not count, although {judgement.AuthorityAt} names an "
+                    + $"authority for it: {context.Explain(problem)}."
+            );
+        }
+    }
+
+    private static string Describe(HostKeyContext context) => Describe(context.Key);
+
+    private static string Describe(SshPublicKey key) => $"{key.KeyType} {key.Fingerprint}";
+}

@@ -9,7 +9,11 @@ internal sealed record KexAgreement
 {
     public required SshKeyExchangeAlgorithm KeyExchange { get; init; }
 
+    // What the host signs with, whether it shows a key or a certificate: the plain algorithm in both cases.
     public required SshSignatureAlgorithm HostKey { get; init; }
+
+    // The name that was agreed on is that of a certificate, so the host shows one, over a key that makes such signatures.
+    public bool IsHostCertificate { get; init; }
 
     public required SshCipherAlgorithm CipherToServer { get; init; }
 

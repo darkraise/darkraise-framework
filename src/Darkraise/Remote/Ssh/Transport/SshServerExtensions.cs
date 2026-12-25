@@ -17,6 +17,10 @@ internal sealed record SshServerExtensions
     // version of that, and "0" is the only one there is.
     public bool AgentForward { get; init; }
 
+    // publickey-hostbound@openssh.com: the server takes a login with a key that names the host key it goes to (OpenSSH's PROTOCOL
+    // section 3.1). The value is the version of that, and "0" is the only one there is.
+    public bool HostBoundPublicKey { get; init; }
+
     // The message is its number, uint32 count, and so often `string name, string value`. A value may hold any bytes, and a name
     // that is not known here is passed over with its value. The count sizes nothing: each entry has to be there.
     public static SshServerExtensions Read(ReadOnlySpan<byte> payload, RemoteLimits limits, RemoteEndpoint? endpoint)
@@ -25,6 +29,7 @@ internal sealed record SshServerExtensions
         _ = reader.ReadByte();
         string[]? signatureAlgorithms = null;
         bool agentForward = false;
+        bool hostBoundPublicKey = false;
         for (uint left = reader.ReadUInt32(); left > 0; left--)
         {
             ReadOnlySpan<byte> name = reader.ReadString();
@@ -36,6 +41,10 @@ internal sealed record SshServerExtensions
             {
                 agentForward = reader.ReadString().SequenceEqual("0"u8);
             }
+            else if (name.SequenceEqual("publickey-hostbound@openssh.com"u8))
+            {
+                hostBoundPublicKey = reader.ReadString().SequenceEqual("0"u8);
+            }
             else
             {
                 _ = reader.ReadString();
@@ -43,6 +52,11 @@ internal sealed record SshServerExtensions
         }
 
         reader.ExpectEnd();
-        return new SshServerExtensions { SignatureAlgorithms = signatureAlgorithms, AgentForward = agentForward };
+        return new SshServerExtensions
+        {
+            SignatureAlgorithms = signatureAlgorithms,
+            AgentForward = agentForward,
+            HostBoundPublicKey = hostBoundPublicKey,
+        };
     }
 }

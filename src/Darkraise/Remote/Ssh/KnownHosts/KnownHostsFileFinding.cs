@@ -5,7 +5,7 @@ using Darkraise.Remote.Ssh.Keys;
 namespace Darkraise.Remote.Ssh.KnownHosts;
 
 // What known_hosts files, one or several, say about a host and about the key it has shown. Each file is read to its last line:
-// a line that revokes the key outweighs all those that trust it, wherever it stands.
+// a line that revokes a key outweighs all those that trust it, wherever it stands.
 [Experimental("DRREMOTE001")]
 internal sealed class KnownHostsFileFinding(RemoteEndpoint endpoint, SshPublicKey? offered)
 {
@@ -14,22 +14,40 @@ internal sealed class KnownHostsFileFinding(RemoteEndpoint endpoint, SshPublicKe
     private readonly HashSet<SshPublicKey> _known = [];
     private readonly List<SshPublicKey> _keys = [];
 
+    // The keys of the lines with a marker, each with the place of the first line that holds it.
+    private readonly Dictionary<SshPublicKey, (string Path, int Line)> _revoked = [];
+    private readonly Dictionary<SshPublicKey, (string Path, int Line)> _authorities = [];
+
     // The keys of the host's own lines, each once, in the order of the files and their lines.
     public IReadOnlyList<SshPublicKey> Keys => _keys;
+
+    // The authorities whose certificates count for the host, each once. One that is revoked anywhere is none.
+    public IReadOnlyList<SshPublicKey> Authorities => [.. _authorities.Keys.Where(key => !_revoked.ContainsKey(key))];
+
+    // File and line of the first line that names an authority for the host, null when none does. The authority need not count: a
+    // line whose authority is revoked, or signs in a way that cannot be checked, still says that the host ought to show a
+    // certificate, so a host with such a line is never simply new.
+    public string? CoveredAt { get; private set; }
 
     // Whether one of the host's own lines holds the offered key, be it revoked or not.
     public bool IsKnown => offered is not null && _known.Contains(offered);
 
     // File and line of the first line that revokes the offered key, null when none does.
-    public string? RevokedAt { get; private set; }
+    public string? RevokedAt => offered is null ? null : WhereRevoked(offered);
 
-    // The types of the keys do not matter: the host was asked for a key of a known type first, so one that shows a key of
-    // another type is not the host that was known.
+    // What is known of the offered key itself, whatever the authorities are. The types of the keys do not matter: the host was
+    // asked for a key of a known type first, so one that shows a key of another type is not the host that was known.
     public HostKeyStatus Status =>
         RevokedAt is not null ? HostKeyStatus.Revoked
         : IsKnown ? HostKeyStatus.Trusted
         : _keys.Count > 0 ? HostKeyStatus.Changed
         : HostKeyStatus.Unknown;
+
+    // File and line of the first line that revokes a key for the host, null when none does.
+    public string? WhereRevoked(SshPublicKey key) => PlaceOf(_revoked, key);
+
+    // File and line of the first line that names a key as an authority of the host, null when none does.
+    public string? WhereAuthority(SshPublicKey key) => PlaceOf(_authorities, key);
 
     public void Read(ReadOnlySpan<byte> content, KnownHostsFile file, CancellationToken cancellationToken)
     {
@@ -41,12 +59,9 @@ internal sealed class KnownHostsFileFinding(RemoteEndpoint endpoint, SshPublicKe
                 continue;
             }
 
-            if (line.IsRevoked)
+            if (line.IsRevoked || line.IsAuthority)
             {
-                if (RevokedAt is null && Revokes(line))
-                {
-                    RevokedAt = string.Create(CultureInfo.InvariantCulture, $"{file.Path}:{lines.Number}");
-                }
+                ReadMarked(line, file, lines.Number);
             }
             else if (line.TryReadOwn(_name, out SshPublicKey? key) && _known.Add(key))
             {
@@ -55,10 +70,53 @@ internal sealed class KnownHostsFileFinding(RemoteEndpoint endpoint, SshPublicKe
         }
     }
 
-    // A revocation that names no port holds on every port: the private half is lost, whichever server of the host uses it.
-    private bool Revokes(KnownHostsFileLine line) =>
-        offered is not null
-        && (line.Covers(_name) || line.Covers(_nameWithoutPort))
-        && line.TryReadKey(out SshPublicKey? key)
-        && key.Equals(offered);
+    // A marked line that names no port holds on every port. The private half of a revoked key is lost, whichever server of the
+    // host uses it, and an authority signs for the host and not for one of its servers.
+    private void ReadMarked(KnownHostsFileLine line, KnownHostsFile file, int number)
+    {
+        if (!(line.Covers(_name) || line.Covers(_nameWithoutPort)) || !line.TryReadKey(out SshPublicKey? key))
+        {
+            return;
+        }
+
+        if (line.IsAuthority)
+        {
+            CoveredAt ??= TextOf(file.Path, number);
+
+            // A certificate signs nothing, and what a key of an unknown type has signed cannot be checked.
+            if (key.IsSupported)
+            {
+                _authorities.TryAdd(key, (file.Path, number));
+            }
+        }
+        else if (PlainKeyOf(key) is { } revoked)
+        {
+            _revoked.TryAdd(revoked, (file.Path, number));
+        }
+    }
+
+    // A certificate in a line that revokes stands for the key in it, whoever signed it. Null when it cannot be read. No limit on
+    // its lists may keep it from revoking, and none is needed: they fit in a line, which has a limit of its own.
+    private static SshPublicKey? PlainKeyOf(SshPublicKey key)
+    {
+        if (!SshCertificate.KeyTypes.Contains(key.KeyType))
+        {
+            return key;
+        }
+
+        var limits = new RemoteLimits { MaxCertificateEntries = key.Blob.Length };
+        try
+        {
+            return SshCertificate.ReadUnverified(key.Blob.Span, limits).Key;
+        }
+        catch (SshKeyException)
+        {
+            return null;
+        }
+    }
+
+    private static string? PlaceOf(Dictionary<SshPublicKey, (string Path, int Line)> places, SshPublicKey key) =>
+        places.TryGetValue(key, out (string Path, int Line) place) ? TextOf(place.Path, place.Line) : null;
+
+    private static string TextOf(string path, int line) => string.Create(CultureInfo.InvariantCulture, $"{path}:{line}");
 }

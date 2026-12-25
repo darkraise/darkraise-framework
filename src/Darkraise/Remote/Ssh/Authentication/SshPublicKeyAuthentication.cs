@@ -4,7 +4,10 @@ using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Ssh.Authentication;
 
-/// <summary>Logs in with private keys (RFC 4252 section 7), offered one after another in their order.</summary>
+/// <summary>
+/// Logs in with private keys (RFC 4252 section 7), offered one after another in their order, each behind the certificates
+/// over it.
+/// </summary>
 /// <remarks>
 /// <para>
 /// A key is offered by its public half, and signs only when the server says that it would take the key. Each key that is
@@ -12,7 +15,13 @@ namespace Darkraise.Remote.Ssh.Authentication;
 /// right one first.
 /// </para>
 /// <para>
-/// The algorithms come from <see cref="SshAlgorithms.UserKeys"/>. A key that has none there, or an RSA key below
+/// A certificate is offered by itself and signed for with the key it certifies. When the server refuses it, the key itself
+/// has its turn. A certificate that is damaged, a host's, or over another key is passed over. Whether it is valid now, for
+/// this user and from this address, is for the server to say.
+/// </para>
+/// <para>
+/// The algorithms come from <see cref="SshAlgorithms.UserKeys"/>, and for certificates from
+/// <see cref="SshAlgorithms.UserCertificates"/>. A key or certificate that has none there, or whose RSA key is below
 /// <see cref="SshAlgorithms.MinimumRsaKeySize"/>, is passed over.
 /// </para>
 /// </remarks>
@@ -23,7 +32,7 @@ public sealed class SshPublicKeyAuthentication : SshAuthenticationMethod
     private readonly string[] _files = [];
     private readonly Func<SshPassphraseRequest, CancellationToken, ValueTask<RemoteSecret?>>? _passphrase;
 
-    /// <summary>Logs in with keys that are loaded.</summary>
+    /// <summary>Logs in with keys that are loaded. Each brings its <see cref="SshPrivateKey.Certificates"/> along.</summary>
     /// <param name="keys">
     /// The keys. They stay the caller's, who keeps them until the connect has ended. The list is copied.
     /// </param>
@@ -40,9 +49,17 @@ public sealed class SshPublicKeyAuthentication : SshAuthenticationMethod
 
     /// <summary>Logs in with key files, each of which is read when its turn comes.</summary>
     /// <remarks>
+    /// <para>
     /// The public half comes from the file itself, or else from the file beside it whose name ends in <c>.pub</c>. So the
     /// passphrase is asked for only when the server would take the key; a file whose public half cannot be had is opened before
-    /// it is offered. A file that is missing, holds no key or does not open is passed over.
+    /// it is offered. It is asked for once, however many certificates are offered with the key. A file that is missing, holds no
+    /// key or does not open is passed over. So is the file of a security key, whose private half is in the device: such a key is
+    /// used through an agent, with <see cref="SshAgentAuthentication"/>.
+    /// </para>
+    /// <para>
+    /// Where only the certificate beside a file shows which key that is, the certificate and its key are offered first. When the
+    /// server takes neither, the file is opened after all, because the certificate may be left over from an older key.
+    /// </para>
     /// </remarks>
     /// <param name="keyFiles">
     /// The paths, as the file system takes them: <c>~</c> has no meaning. The list is copied.
@@ -73,8 +90,24 @@ public sealed class SshPublicKeyAuthentication : SshAuthenticationMethod
     /// <inheritdoc/>
     public override string Name => "publickey";
 
+    /// <summary>
+    /// Certificates for the keys, whether these are loaded or still in their files. Each is offered in front of the key that it
+    /// certifies, behind those that the key brings itself, and one over none of the keys is passed over. The list is copied.
+    /// </summary>
+    /// <remarks>
+    /// Null, the default, takes for a key file the certificate that <c>ssh-keygen</c> puts beside it, in the file whose name
+    /// ends in <c>-cert.pub</c>. With a list, an empty one too, no such file is used.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">One of the certificates is null.</exception>
+    /// <exception cref="ArgumentException">One of the certificates is a host's.</exception>
+    public IReadOnlyList<SshCertificate>? Certificates
+    {
+        get;
+        init => field = value is null ? null : SshAuthenticatorOffer.Copy(value, nameof(Certificates));
+    }
+
     internal override SshAuthenticatorMethod Begin(SshAuthenticatorWalk walk) =>
         _files.Length > 0
-            ? new SshAuthenticatorKeyFiles(walk, Name, _files, _passphrase)
-            : new SshAuthenticatorKeyList(walk, Name, _keys);
+            ? new SshAuthenticatorKeyFiles(walk, Name, _files, _passphrase, Certificates)
+            : new SshAuthenticatorKeyList(walk, Name, _keys, Certificates ?? []);
 }

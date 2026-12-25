@@ -32,12 +32,20 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
     private bool _dropsGuess;
 
     private volatile IReadOnlyList<SshPrivateKey> _hostKeys = options.HostKeys;
+    private volatile IReadOnlyList<SshCertificate> _hostCertificates = options.HostCertificates;
 
     // What an exchange proves the host with. The next exchange uses the keys that are set by then.
     public IReadOnlyList<SshPrivateKey> HostKeys
     {
         get => _hostKeys;
         set => _hostKeys = value;
+    }
+
+    // Those over a key of HostKeys count, from the next exchange on.
+    public IReadOnlyList<SshCertificate> HostCertificates
+    {
+        get => _hostCertificates;
+        set => _hostCertificates = value;
     }
 
     // The client's identification, which the receiving loop sets.
@@ -47,6 +55,9 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
     public ReadOnlyMemory<byte> SessionId { get; private set; }
 
     public bool IsStrict { get; private set; }
+
+    // What the first exchange has shown as the host key: the whole certificate where it was one.
+    public ReadOnlyMemory<byte> HostKeyBlob { get; private set; }
 
     // From the client's KEXINIT to its NEWKEYS, in which it may send nothing but the exchange, and before the first of them.
     public bool IsClientInExchange => _client is not null || SessionId.IsEmpty;
@@ -191,21 +202,29 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
         return new KexLists
         {
             KeyExchanges = [.. exchanges, .. markers],
-            HostKeys =
-                options.HostKeyAlgorithms
-                ??
-                [
-                    .. HostKeys
-                        .SelectMany(static key => key.PublicKey.SignatureAlgorithms)
-                        .Distinct()
-                        .Select(static algorithm => SshAlgorithms.NameOf(algorithm)),
-                ],
+            HostKeys = options.HostKeyAlgorithms ?? HostKeyNames(),
             CiphersToServer = ciphers,
             CiphersToClient = ciphers,
             MacsToServer = macs,
             MacsToClient = macs,
         };
     }
+
+    private string[] HostKeyNames() =>
+        [
+            .. AlgorithmsOf(Certified().Select(static pair => pair.Key))
+                .Select(static algorithm => SshSignatureAlgorithms.CertificateNameOf(algorithm)),
+            .. AlgorithmsOf(HostKeys).Select(static algorithm => SshAlgorithms.NameOf(algorithm)),
+        ];
+
+    private static IEnumerable<SshSignatureAlgorithm> AlgorithmsOf(IEnumerable<SshPrivateKey> keys) =>
+        keys.SelectMany(static key => key.PublicKey.SignatureAlgorithms).Distinct();
+
+    // The certificates, each with the key that proves it.
+    private IEnumerable<(SshCertificate Certificate, SshPrivateKey Key)> Certified() =>
+        from certificate in HostCertificates
+        join key in HostKeys on certificate.Key equals key.PublicKey
+        select (certificate, key);
 
     // Looks like the answer to a value that the client has not sent, which is all that a server can guess.
     private byte[] Guess()
@@ -258,8 +277,8 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
         }
 
         (HashAlgorithmName hash, byte[] serverValue, byte[] secret) = PeerKeyAgreement.Answer(agreement.KeyExchange, clientValue);
-        (SshPrivateKey key, SshSignatureAlgorithm algorithm) = HostKeyFor(agreement.HostKey);
-        ReadOnlySpan<byte> hostKey = key.PublicKey.Blob.Span;
+        (ReadOnlyMemory<byte> blob, SshPrivateKey key, SshSignatureAlgorithm algorithm) = HostKeyFor(agreement);
+        ReadOnlySpan<byte> hostKey = blob.Span;
         using var hashFields = new WireBuffer();
         hashFields.WriteString(clientValue);
         hashFields.WriteString(serverValue);
@@ -276,6 +295,7 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
         if (IsFirst)
         {
             SessionId = exchangeHash;
+            HostKeyBlob = blob;
         }
 
         ReadOnlySpan<byte> sessionId = SessionId.Span;
@@ -303,7 +323,10 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
     // EXT_INFO, if there is something to say.
     private void Announce()
     {
-        uint count = (options.SignatureAlgorithms is null ? 0u : 1u) + (options.AnnouncesAgentForward ? 1u : 0u);
+        uint count =
+            (options.SignatureAlgorithms is null ? 0u : 1u)
+            + (options.AnnouncesAgentForward ? 1u : 0u)
+            + (options.AnnouncesHostBound ? 1u : 0u);
         if (count == 0)
         {
             return;
@@ -324,16 +347,35 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
             extensions.WriteText("0");
         }
 
+        if (options.AnnouncesHostBound)
+        {
+            extensions.WriteText("publickey-hostbound@openssh.com");
+            extensions.WriteText("0");
+        }
+
         sender.EnqueueInExchange(extensions.Span);
     }
 
-    // A key that signs as agreed. A test that offers an algorithm which none of its keys can make gets its first key all the
-    // same.
-    private (SshPrivateKey Key, SshSignatureAlgorithm Algorithm) HostKeyFor(SshSignatureAlgorithm agreed)
+    // What is shown as the host key, and the key that signs as agreed: with a certificate over it, where one was agreed on and is
+    // there. A test that offers an algorithm which none of its keys can make gets its first key all the same.
+    private (ReadOnlyMemory<byte> Blob, SshPrivateKey Key, SshSignatureAlgorithm Algorithm) HostKeyFor(KexAgreement agreement)
     {
+        SshSignatureAlgorithm agreed = agreement.HostKey;
+        if (agreement.IsHostCertificate)
+        {
+            foreach ((SshCertificate certificate, SshPrivateKey certified) in Certified())
+            {
+                if (certified.PublicKey.SignatureAlgorithms.Contains(agreed))
+                {
+                    return (certificate.Blob, certified, agreed);
+                }
+            }
+        }
+
         IReadOnlyList<SshPrivateKey> keys = HostKeys;
         SshPrivateKey? able = keys.FirstOrDefault(key => key.PublicKey.SignatureAlgorithms.Contains(agreed));
-        return able is null ? (keys[0], keys[0].PublicKey.SignatureAlgorithms[0]) : (able, agreed);
+        SshPrivateKey shown = able ?? keys[0];
+        return (shown.PublicKey.Blob, shown, able is null ? shown.PublicKey.SignatureAlgorithms[0] : agreed);
     }
 
     private void Pass(bool isOwn)

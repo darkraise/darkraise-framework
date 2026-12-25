@@ -79,6 +79,8 @@ public sealed class FuzzHarnessAcceptanceTests
         "remote-connections-proxies",
         "remote-ssh-keys-public",
         "remote-ssh-keys-private",
+        "remote-ssh-keys-putty",
+        "remote-ssh-keys-certificate",
         "remote-ssh-knownhosts-file",
         "remote-ssh-transport-packets",
         "remote-ssh-agent-messages",

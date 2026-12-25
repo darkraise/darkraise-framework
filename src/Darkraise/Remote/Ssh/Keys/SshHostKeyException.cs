@@ -3,8 +3,8 @@ using System.Diagnostics.CodeAnalysis;
 namespace Darkraise.Remote.Ssh.Keys;
 
 /// <summary>
-/// The key a host has shown was not accepted, or the host showed another key when the keys of a connection were exchanged
-/// again. It is never transient.
+/// The key a host has shown was not accepted, or the host showed another key or certificate when the keys of a connection were
+/// exchanged again. It is never transient.
 /// </summary>
 [Experimental("DRREMOTE001")]
 public sealed class SshHostKeyException : RemoteHostKeyException
@@ -21,14 +21,17 @@ public sealed class SshHostKeyException : RemoteHostKeyException
         Status = status;
     }
 
-    /// <summary>The host and the key it has shown.</summary>
+    /// <summary>The host, the key it has shown and the certificate it showed for the key, if any.</summary>
     public HostKeyContext Context { get; }
 
     /// <summary>What the verifier knew about the key, or null when nothing says so.</summary>
     /// <remarks>
-    /// It is null in three cases: the verifier said no more than <see cref="HostKeyDecision.Reject"/>, a <c>known_hosts</c> file
-    /// could not be read, for which <see cref="Exception.InnerException"/> has the reason, or the host showed another key when
-    /// the keys of the connection were exchanged again.
+    /// It is <see cref="HostKeyStatus.Changed"/> too when the host showed another key while the keys of an open connection were
+    /// exchanged again. It is null when nothing says so: the verifier answered <see cref="HostKeyDecision.Reject"/>, or
+    /// <see cref="HostKeyDecision.AcceptCertificate"/> for a certificate that does not hold; a <c>known_hosts</c> file could not
+    /// be read, for which <see cref="Exception.InnerException"/> has the reason; the connection takes nothing but a certificate
+    /// from the host, and it showed none that counts; or the host showed another certificate over the same key at that later
+    /// exchange.
     /// </remarks>
     public HostKeyStatus? Status { get; }
 }

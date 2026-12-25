@@ -2,6 +2,7 @@ using Darkraise.Remote;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.KnownHosts;
+using Darkraise.Remote.Testing;
 using Darkraise.Tests.Remote.Ssh.KnownHosts;
 using static Darkraise.Tests.Remote.Ssh.KnownHosts.KnownHostsKeys;
 
@@ -12,6 +13,7 @@ public sealed class ConfiguredHostKeyVerifierTests : IDisposable
 {
     private static readonly RemoteEndpoint Address = new("10.0.0.7", 2222);
     private static readonly RemoteEndpoint Alias = new("cluster", 22);
+    private static readonly SshPrivateKey Authority = PeerKeys.EcdsaP256Host;
 
     private readonly KnownHostsFolder _folder = new();
     private readonly List<HostKeyPrompt> _prompts = [];
@@ -56,6 +58,43 @@ public sealed class ConfiguredHostKeyVerifierTests : IDisposable
         Assert.Equal($"cluster {New}\n", _folder.Read());
     }
 
+    // OpenSSH compares the principals of a certificate with the alias too.
+    [Fact]
+    public async Task A_certificate_counts_when_it_is_one_for_the_alias()
+    {
+        ConfiguredHostKeyVerifier verifier = Over($"@cert-authority cluster {Authority.PublicKey}\n");
+        var shown = new HostKeyContext(Address, Key(New)) { Certificate = Certify(Alias.Host) };
+
+        Assert.Equal(HostKeyDecision.AcceptCertificate, await verifier.VerifyAsync(shown, Token));
+        Assert.Empty(_prompts);
+        IReadOnlyList<string> types = await verifier.GetKnownKeyTypesAsync(Address, Token);
+        Assert.Equal(SshCertificate.KeyTypes.ToArray(), types.ToArray());
+
+        SshCertificate other = Certify(Address.Host);
+        await Assert.ThrowsAsync<SshHostKeyException>(() =>
+            verifier.VerifyAsync(shown with { Certificate = other }, Token).AsTask()
+        );
+        HostKeyPrompt prompt = Assert.Single(_prompts);
+        Assert.Equal(HostCertificateProblem.WrongHost, prompt.CertificateProblem);
+        Assert.Equal(Alias, prompt.Context.Endpoint);
+        Assert.Same(other, prompt.Context.Certificate);
+    }
+
+    // The policy of the connection goes along with the context.
+    [Fact]
+    public async Task Where_the_connection_takes_only_certificates_nobody_is_asked_about_the_key()
+    {
+        ConfiguredHostKeyVerifier verifier = Over($"cluster {New}\n", HostKeyAnswer.AcceptOnce);
+        var shown = new HostKeyContext(Address, Key(New)) { AllowsBareKey = false };
+
+        SshHostKeyException refused = await Assert.ThrowsAsync<SshHostKeyException>(() =>
+            verifier.VerifyAsync(shown, Token).AsTask()
+        );
+
+        Assert.Null(refused.Status);
+        Assert.Empty(_prompts);
+    }
+
     [Fact]
     public async Task The_types_that_are_asked_for_first_are_those_of_the_alias()
     {
@@ -71,6 +110,10 @@ public sealed class ConfiguredHostKeyVerifierTests : IDisposable
 
         await Assert.ThrowsAsync<ArgumentNullException>(() => verifier.VerifyAsync(null!, Token).AsTask());
     }
+
+    // A certificate of a host by this name over the key New.
+    private static SshCertificate Certify(string host) =>
+        new CertificateBuilder(Key(New), Authority) { Role = 2, Principals = [host] }.Certificate();
 
     private static Task<SshHostKeyException> RefusedAsync(ConfiguredHostKeyVerifier verifier, string key) =>
         Assert.ThrowsAsync<SshHostKeyException>(() =>

@@ -2,11 +2,13 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Remote.Ssh.Keys;
 
-/// <summary>Why a key could not be read.</summary>
+/// <summary>Why a key or a certificate could not be read.</summary>
 [Experimental("DRREMOTE001")]
 public enum SshKeyError
 {
-    /// <summary>It is no key, or a damaged one, or one written in another way than the one its format allows.</summary>
+    /// <summary>
+    /// It is no key or certificate, or a damaged one, or one written in another way than the one its format allows.
+    /// </summary>
     Malformed,
 
     /// <summary>It is of a format, a type or a cipher that this module does not have. The message names it.</summary>

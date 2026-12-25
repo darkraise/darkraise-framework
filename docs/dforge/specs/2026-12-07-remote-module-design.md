@@ -369,7 +369,7 @@ public interface IHostKeyVerifier
     ValueTask<HostKeyDecision> VerifyAsync(HostKeyContext context, CancellationToken cancellationToken);
 }
 
-public enum HostKeyDecision { Reject, Accept }
+public enum HostKeyDecision { Reject, Accept, AcceptCertificate }
 ```
 
   The transport asks only whether to go on, so the verifier answers accept or reject; remembering a key is the
@@ -384,8 +384,8 @@ public enum HostKeyDecision { Reject, Accept }
     warning is logged, and the verifier reports the failed write through a member of its own;
   - two connects that the same unknown host offers the same key ask once: the second waits for the first's answer
     and takes it; a different key asks again;
-  - a `@cert-authority` line is read and kept from row 6 on, and a host matched only by such a line counts as
-    unknown until row 14 adds certificates.
+  - a `@cert-authority` line names an authority whose certificates are trusted for the hosts it covers. Such a host
+    whose certificate does not count is unknown, and the prompt is told what was wrong with the certificate.
 
   No built-in verifier accepts every key. `ConnectAsync` with no verifier throws `InvalidOperationException` before
   any I/O.
@@ -400,16 +400,16 @@ algorithm is named by a member, never by a string the module might not know.
 
 - **`Modern`**, the default. Key exchange: `mlkem768x25519-sha256`, `curve25519-sha256` and its older
   name `curve25519-sha256@libssh.org`, `ecdh-sha2-nistp256/384/521`. Host keys and signatures: `ssh-ed25519`, `ecdsa-sha2-nistp256/384/521`,
-  `rsa-sha2-512`, `rsa-sha2-256`. Ciphers: `aes256-gcm@openssh.com`, `aes128-gcm@openssh.com`,
-  `chacha20-poly1305@openssh.com`, then `aes256-ctr` and `aes128-ctr` with `hmac-sha2-512-etm@openssh.com` or
-  `hmac-sha2-256-etm@openssh.com`. AES-GCM leads where the processor has AES instructions, ChaCha20 otherwise.
-  The transport epic fixes the final order inside this list, after row 3 has recorded what each server of the CI
-  matrix offers. `Modern` is narrower than OpenSSH's default lists. Left out, with the reason: finite-field
-  Diffie-Hellman and MACs that are not encrypt-then-MAC (in `Legacy`); `sntrup761x25519-sha512` (a second
-  hand-written lattice kernel for a method OpenSSH now ranks below ML-KEM); certificate and security-key host key
-  algorithms (row 14 adds them); `ssh-mldsa44-ed25519` (no consumer yet; row 14 reconsiders it); `aes192-ctr`
-  (every server that offers it offers the 128- or 256-bit one); the UMAC MACs (one more hand-written kernel);
-  `hmac-sha1-etm@openssh.com` (SHA-1, in `Legacy`). A server that
+  `rsa-sha2-512`, `rsa-sha2-256`, `sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`, and for host keys
+  the certificate algorithm of each of these eight behind them. Ciphers: `aes256-gcm@openssh.com`,
+  `aes128-gcm@openssh.com`, `chacha20-poly1305@openssh.com`, then `aes256-ctr` and `aes128-ctr` with
+  `hmac-sha2-512-etm@openssh.com` or `hmac-sha2-256-etm@openssh.com`. AES-GCM leads where the processor has AES
+  instructions, ChaCha20 otherwise. The transport epic fixes the final order inside this list, after row 3 has recorded
+  what each server of the CI matrix offers. `Modern` is narrower than OpenSSH's default lists. Left out, with the
+  reason: finite-field Diffie-Hellman and MACs that are not encrypt-then-MAC (in `Legacy`); `sntrup761x25519-sha512` (a
+  second hand-written lattice kernel for a method OpenSSH now ranks below ML-KEM); `ssh-mldsa44-ed25519` (no consumer,
+  and a login of today cannot be forged later); `aes192-ctr` (every server that offers it offers the 128- or 256-bit
+  one); the UMAC MACs (one more hand-written kernel); `hmac-sha1-etm@openssh.com` (SHA-1, in `Legacy`). A server that
   needs one of these fails with a `RemoteProtocolException` naming both lists until the epic that adds it.
 - **`Legacy`**, opt-in per connection, never a global switch: what R20's interoperability run shows old gear needs
   (finite-field Diffie-Hellman groups 14, 16 and 18, MACs that are not encrypt-then-MAC, `ssh-rsa` with SHA-1). Its

@@ -64,36 +64,17 @@ public sealed class SshAgentClient : IAsyncDisposable
         CancellationToken cancellationToken = default
     )
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        Task<Stream>? connecting = null;
-        try
-        {
-            connecting = (connector ?? SshAgentConnector.Default).ConnectAsync(cancellationToken);
-            Stream stream = await connecting.WaitAsync(cancellationToken).ConfigureAwait(false);
-            return new SshAgentClient(stream, limits ?? RemoteLimits.Default);
-        }
-        catch (Exception error)
-        {
-            if (connecting is not null)
-            {
-                _ = DiscardAsync(connecting);
-            }
-
-            // A cancelled connect is one whatever the connector made of it.
-            cancellationToken.ThrowIfCancellationRequested();
-            if (error is OperationCanceledException)
-            {
-                throw;
-            }
-
-            throw Unavailable("The SSH agent could not be reached", error);
-        }
+        Stream stream = await SshAgentStreams
+            .ConnectAsync(connector ?? SshAgentConnector.Default, cancellationToken)
+            .ConfigureAwait(false);
+        return Over(stream, limits ?? RemoteLimits.Default);
     }
 
     /// <summary>Asks which keys the agent holds.</summary>
     /// <remarks>
     /// <para>
-    /// The keys come in the agent's order. One of a type this module cannot use is among them, with
+    /// The keys come in the agent's order. A certificate stands among them by itself, with
+    /// <see cref="SshAgentIdentity.Certificate"/> set. A key of a type this module cannot use is among them too, with
     /// <see cref="SshPublicKey.IsSupported"/> false; one that is no key at all is left out. A locked agent may list none.
     /// </para>
     /// <para>
@@ -118,9 +99,14 @@ public sealed class SshAgentClient : IAsyncDisposable
             )
             .ConfigureAwait(false);
 
-    // The wire blob of a signature over the data. It has no time limit of its own, because the agent may be asking its user.
-    // The next key can still be tried after an SshAgentException for a refusal, for a signature that is too long or of another
-    // algorithm than the one asked for (the agent has answered), and for a request over the limit (nothing was sent).
+    // A client over a connection that was opened already, and that has read all that it had to say. The client owns the
+    // stream from here on and disposes it.
+    internal static SshAgentClient Over(Stream agent, RemoteLimits limits) => new(agent, limits);
+
+    // The wire blob of a signature over the data, by the certified key when the identity is a certificate. It has no time
+    // limit of its own, because the agent may be asking its user. The next key can still be tried after an SshAgentException
+    // for a refusal, for a signature that is too long or of another algorithm than the one asked for (the agent has
+    // answered), and for a request over the limit (nothing was sent).
     internal async Task<byte[]> SignAsync(
         SshAgentIdentity identity,
         SshSignatureAlgorithm algorithm,
@@ -129,7 +115,7 @@ public sealed class SshAgentClient : IAsyncDisposable
     )
     {
         ArgumentNullException.ThrowIfNull(identity);
-        byte[] request = SshAgentMessages.WriteSignRequest(identity.Key.Blob.Span, data.Span, algorithm, _limits);
+        byte[] request = SshAgentMessages.WriteSignRequest(identity.Blob.Span, data.Span, algorithm, _limits);
         byte[] signature = await AskAsync(
                 request,
                 static answer => SshAgentMessages.ReadSignature(answer.Span),
@@ -149,7 +135,7 @@ public sealed class SshAgentClient : IAsyncDisposable
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            await CloseAsync(_stream).ConfigureAwait(false);
+            await SshAgentStreams.CloseAsync(_stream).ConfigureAwait(false);
         }
     }
 
@@ -183,8 +169,8 @@ public sealed class SshAgentClient : IAsyncDisposable
             {
                 // Nothing here waits for the stream: whoever cancelled goes on at once, however long it takes to end.
                 _failure = error;
-                _ = CloseAsync(_stream);
-                ObserveLater(exchange);
+                _ = SshAgentStreams.CloseAsync(_stream);
+                SshAgentStreams.ObserveLater(exchange);
 
                 // A stream fails in ways of its own when it is closed, or its token fires, under a pending read.
                 ObjectDisposedException.ThrowIf(IsDisposed, this);
@@ -194,7 +180,7 @@ public sealed class SshAgentClient : IAsyncDisposable
                     throw;
                 }
 
-                throw Unavailable("The connection to the SSH agent broke", error);
+                throw SshAgentStreams.Unavailable("The connection to the SSH agent broke", error);
             }
         }
         finally
@@ -227,50 +213,4 @@ public sealed class SshAgentClient : IAsyncDisposable
             RemoteBuffers.Return(answer);
         }
     }
-
-    // The module's own exceptions say in safe words what failed. Of one from elsewhere only the type is named.
-    private static SshAgentException Unavailable(string what, Exception cause)
-    {
-        string why = cause switch
-        {
-            RemoteException => cause.Message,
-            EndOfStreamException => "it ended before the answer did.",
-            _ => $"{cause.GetType().Name}.",
-        };
-        return new SshAgentException($"{what}: {why}", SshAgentError.Unavailable, cause);
-    }
-
-    // A connector may bring its stream after the caller has stopped waiting for it.
-    private static async Task DiscardAsync(Task<Stream> connecting)
-    {
-        try
-        {
-            await CloseAsync(await connecting.ConfigureAwait(false)).ConfigureAwait(false);
-        }
-        catch (Exception)
-        {
-            // It brought none, and the caller knows already that there is no agent.
-        }
-    }
-
-    // It never throws.
-    private static async Task CloseAsync(Stream stream)
-    {
-        try
-        {
-            await stream.DisposeAsync().ConfigureAwait(false);
-        }
-        catch (Exception)
-        {
-            // Nobody uses the stream any more, so nothing depends on how it ends.
-        }
-    }
-
-    private static void ObserveLater(Task task) =>
-        _ = task.ContinueWith(
-            static ended => _ = ended.Exception,
-            CancellationToken.None,
-            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default
-        );
 }

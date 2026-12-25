@@ -3,6 +3,7 @@ using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Configuration;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.KnownHosts;
+using Darkraise.Remote.Testing;
 using Darkraise.Tests.Remote.Ssh.Configuration;
 using static Darkraise.Tests.Remote.Ssh.KnownHosts.KnownHostsKeys;
 using static Darkraise.Tests.Remote.Ssh.ResolverFace;
@@ -12,6 +13,9 @@ namespace Darkraise.Tests.Remote.Ssh;
 // Which files the keys of a host are looked up in, and what becomes of a key that they do not have.
 public sealed class SshHostResolverTrustTests : IDisposable
 {
+    // Whom the files name in a @cert-authority line.
+    private static readonly SshPrivateKey Authority = PeerKeys.EcdsaP256Host;
+
     private readonly ConfigurationFolder _folder = new();
     private readonly List<HostKeyPrompt> _prompts = [];
 
@@ -199,6 +203,90 @@ public sealed class SshHostResolverTrustTests : IDisposable
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
     }
 
+    // Such a host should have shown a certificate that counts, so it is not simply new. OpenSSH stores its key all the same.
+    [Fact]
+    public async Task The_key_of_a_new_host_that_an_authority_covers_is_not_stored_unasked()
+    {
+        (string Lines, bool HasCallback, string Expected)[] rows =
+        [
+            ("StrictHostKeyChecking accept-new", true, "asked accepted"),
+            ("StrictHostKeyChecking no", true, "asked accepted"),
+            ("StrictHostKeyChecking off", true, "asked accepted"),
+            ("StrictHostKeyChecking accept-new", false, "rejected"),
+            ("StrictHostKeyChecking no", false, "rejected"),
+            ("BatchMode yes\nStrictHostKeyChecking accept-new", true, "rejected"),
+            ("BatchMode yes\nStrictHostKeyChecking no", true, "rejected"),
+        ];
+        const string Covered = "web.example.org";
+        string trusted = $"@cert-authority *.example.org {Authority.PublicKey}\n";
+        SshCertificate valid = Certify(Covered);
+        SshCertificate expired = Certify(Covered, validBefore: 1);
+        List<string> wrong = [];
+        foreach ((string lines, bool hasCallback, string expected) in rows)
+        {
+            _folder.Write($"GlobalKnownHostsFile none\n{lines}\n", ".ssh", "config");
+            string file = _folder.Write(trusted, ".ssh", "known_hosts");
+            IHostKeyVerifier verifier = await ResolveAsync(hasCallback ? HostKeyAnswer.AcceptOnce : null);
+            _prompts.Clear();
+
+            string shown = await ShowAsync(verifier, Context(Covered, New) with { Certificate = valid });
+            string withNone = await ShowAsync(verifier, Context(Covered, New));
+            string withExpired = await ShowAsync(verifier, Context(Covered, New) with { Certificate = expired });
+            // No authority covers this one, so what it shows says nothing.
+            string uncovered = await ShowAsync(verifier, Context("db", New) with { Certificate = expired });
+
+            string problems = string.Join(' ', _prompts.Select(static prompt => prompt.CertificateProblem));
+            string told = expected.StartsWith("asked", StringComparison.Ordinal) ? "Missing Expired" : "";
+            string stored = await File.ReadAllTextAsync(file, Token);
+            if (
+                (shown, withNone, withExpired, uncovered) != ("accepted", expected, expected, "accepted")
+                || problems != told
+                || stored != $"{trusted}db {New}\n"
+            )
+            {
+                wrong.Add($"{lines}, {hasCallback}: {shown}, {withNone}, {withExpired}, {uncovered}; {problems}; {stored}");
+            }
+        }
+
+        Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+    }
+
+    // Neither authority vouches for a certificate, so OpenSSH takes the host for one that no authority covers.
+    [Fact]
+    public async Task Nor_is_that_of_a_host_whose_authority_is_revoked_or_of_an_unknown_type()
+    {
+        string[] contents =
+        [
+            $"@cert-authority *.example.org {Dss}\n",
+            $"@cert-authority *.example.org {Authority.PublicKey}\n@revoked * {Authority.PublicKey}\n",
+        ];
+        foreach (string content in contents)
+        {
+            foreach (string value in (string[])["accept-new", "no", "off"])
+            {
+                _folder.Write($"GlobalKnownHostsFile none\nStrictHostKeyChecking {value}\n", ".ssh", "config");
+                string file = _folder.Write(content, ".ssh", "known_hosts");
+                IHostKeyVerifier verifier = await ResolveAsync(answer: null);
+
+                Assert.Equal("rejected", await ShowAsync(verifier, "web.example.org"));
+                Assert.Equal("accepted", await ShowAsync(verifier, "db"));
+                Assert.Equal($"{content}db {New}\n", await File.ReadAllTextAsync(file, Token));
+            }
+        }
+    }
+
+    // The callback has no say in it, whatever was wrong with the certificate.
+    [Fact]
+    public async Task A_key_that_has_changed_is_rejected_where_new_ones_are_stored()
+    {
+        _folder.Write("GlobalKnownHostsFile none\nStrictHostKeyChecking accept-new\n", ".ssh", "config");
+        _folder.Write($"@cert-authority web {Authority.PublicKey}\nweb {Old}\n", ".ssh", "known_hosts");
+        IHostKeyVerifier verifier = await ResolveAsync(HostKeyAnswer.AcceptAndRemember);
+
+        Assert.Equal("rejected", await ShowAsync(verifier, Context("web", New)));
+        Assert.Equal("rejected", await ShowAsync(verifier, Context("web", New) with { Certificate = Certify("web", 1) }));
+    }
+
     [Fact]
     public async Task An_application_that_answers_nothing_connects_to_known_hosts_alone()
     {
@@ -249,6 +337,10 @@ public sealed class SshHostResolverTrustTests : IDisposable
               StrictHostKeyChecking ask
             Host batch strict
               StrictHostKeyChecking yes
+            Host stores silent
+              StrictHostKeyChecking accept-new
+            Host silent
+              BatchMode yes
             Host other
               UserKnownHostsFile /other
             Host less
@@ -262,7 +354,8 @@ public sealed class SshHostResolverTrustTests : IDisposable
         Assert.Same(web, await VerifierOfAsync(resolver, "db"));
         Assert.Same(web, await VerifierOfAsync(resolver, "alias"));
         Assert.Same(await VerifierOfAsync(resolver, "batch"), await VerifierOfAsync(resolver, "strict"));
-        foreach (string host in new[] { "hashed", "asked", "strict", "other", "less" })
+        Assert.NotSame(await VerifierOfAsync(resolver, "stores"), await VerifierOfAsync(resolver, "silent"));
+        foreach (string host in new[] { "hashed", "asked", "strict", "stores", "other", "less" })
         {
             Assert.NotSame(web, await VerifierOfAsync(resolver, host));
         }
@@ -284,6 +377,15 @@ public sealed class SshHostResolverTrustTests : IDisposable
 
     private static HostKeyContext Context(string host, string key) => new(new RemoteEndpoint(host, 22), Key(key));
 
+    // A certificate of the host over the key New.
+    private static SshCertificate Certify(string host, ulong validBefore = ulong.MaxValue) =>
+        new CertificateBuilder(Key(New), Authority)
+        {
+            Role = 2,
+            Principals = [host],
+            ValidBefore = validBefore,
+        }.Certificate();
+
     private static string[] ReadOnlyPaths(SshResolvedHost host) =>
         [.. Assert.IsType<KnownHostsVerifier>(host.Options.HostKeyVerifier).ReadOnlyFiles.Select(static file => file.Path)];
 
@@ -293,24 +395,26 @@ public sealed class SshHostResolverTrustTests : IDisposable
         return verifier is ConfiguredHostKeyVerifier alias ? alias.Files : Assert.IsType<KnownHostsVerifier>(verifier);
     }
 
-    // The verifier of the host "web", for an application that gives this answer whenever it is asked.
-    private async Task<IHostKeyVerifier> ResolveAsync(HostKeyAnswer answer)
+    // The verifier of the host "web", for an application that gives this answer whenever it is asked, or that has no callback.
+    private async Task<IHostKeyVerifier> ResolveAsync(HostKeyAnswer? answer)
     {
-        SshHostResolver resolver = _folder.MakeResolver(
-            (prompt, _) =>
-            {
-                _prompts.Add(prompt);
-                return ValueTask.FromResult(answer);
-            }
-        );
+        SshHostResolver resolver = _folder.MakeResolver(answer is { } given ? AnswerAsync : null);
         return (await resolver.ResolveAsync("web", Token)).Options.HostKeyVerifier!;
+
+        ValueTask<HostKeyAnswer> AnswerAsync(HostKeyPrompt prompt, CancellationToken cancellationToken)
+        {
+            _prompts.Add(prompt);
+            return ValueTask.FromResult(given);
+        }
     }
 
     // What becomes of a key that no file has for the host.
-    private async Task<string> ShowAsync(IHostKeyVerifier verifier, string host)
+    private Task<string> ShowAsync(IHostKeyVerifier verifier, string host) => ShowAsync(verifier, Context(host, New));
+
+    private async Task<string> ShowAsync(IHostKeyVerifier verifier, HostKeyContext context)
     {
         int asked = _prompts.Count;
-        Exception? error = await Record.ExceptionAsync(() => verifier.VerifyAsync(Context(host, New), Token).AsTask());
+        Exception? error = await Record.ExceptionAsync(() => verifier.VerifyAsync(context, Token).AsTask());
         Assert.True(error is null or SshHostKeyException, $"{error}");
         return (_prompts.Count > asked ? "asked " : "") + (error is null ? "accepted" : "rejected");
     }

@@ -27,28 +27,35 @@ namespace Darkraise.Remote.Ssh.Keys;
 public interface IHostKeyVerifier
 {
     /// <summary>
-    /// Judges the key a host has shown. This is asked once for each connection, after the host has proved that it holds the
-    /// private half and before anything is sent to it under the new keys. When the keys are exchanged again later, the host has
-    /// to show the same key and nobody is asked.
+    /// Judges the key a host has shown, and the certificate it showed for it, if any. This is asked once for each connection,
+    /// after the host has proved that it holds the private half and before anything is sent to it under the new keys. When the
+    /// keys are exchanged again later, the host has to show the same key or the same certificate and nobody is asked, not even
+    /// when the certificate has run out meanwhile.
     /// </summary>
-    /// <param name="context">The host and its key.</param>
+    /// <param name="context">
+    /// The host and its key. <see cref="HostKeyContext.CheckCertificate"/> says whether an authority vouches for the key.
+    /// </param>
     /// <param name="cancellationToken">Cancelled when the connect ends before there is an answer.</param>
     /// <returns>
-    /// <see cref="HostKeyDecision.Accept"/> to go on. Any other value ends the connect with an
-    /// <see cref="SshHostKeyException"/>.
+    /// <see cref="HostKeyDecision.Accept"/> to go on because the key is the host's, and
+    /// <see cref="HostKeyDecision.AcceptCertificate"/> to go on because a trusted authority vouches for it, which the connection
+    /// checks as far as it can. Any other value ends the connect with an <see cref="SshHostKeyException"/>, and so does
+    /// <see cref="HostKeyDecision.Accept"/> where the connection takes a certificate alone.
     /// </returns>
     ValueTask<HostKeyDecision> VerifyAsync(HostKeyContext context, CancellationToken cancellationToken);
 
     /// <summary>
     /// Names the types of the keys that are known for a host. This is asked once for each connection, before the key exchange,
-    /// and the host is asked for a key of these types first: a host with several keys then shows the one that is known. The
-    /// answer decides nothing about trust. Without an implementation it is empty.
+    /// and the host is asked for a key of these types first: a host with several keys then shows the one that is known. A host
+    /// that has a key as well shows its certificate only when a type of certificate is named here. The answer decides nothing
+    /// about trust. Without an implementation it is empty.
     /// </summary>
     /// <param name="endpoint">The host and port the connect is about.</param>
     /// <param name="cancellationToken">Cancelled when the connect ends before there is an answer.</param>
     /// <returns>
     /// The values of <see cref="SshPublicKey.KeyType"/>, so <c>ssh-rsa</c> for an RSA key and not the name of a signature
-    /// algorithm such as <c>rsa-sha2-512</c>. Types the connection does not allow are ignored.
+    /// algorithm such as <c>rsa-sha2-512</c>, and in front of them, for a host that a trusted authority covers,
+    /// <see cref="SshCertificate.KeyTypes"/>. Types the connection does not allow are ignored.
     /// </returns>
     ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken) =>
         ValueTask.FromResult<IReadOnlyList<string>>([]);

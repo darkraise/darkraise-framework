@@ -1,0 +1,42 @@
+{
+"origin": {
+  "repository": "https://github.com/openssh/openssh-portable",
+  "commit": "d449e662b6b8b8cb20e852d8084c269af1c5e8f1",
+  "licence": "BSD-2-Clause",
+  "changes": "none: tools/remote/vectors.py holds each file whole, in base64",
+  "files": [
+    {
+      "path": "regress/unittests/sshsig/testdata/ed25519_sk.pub",
+      "sha256": "fd23f56957d5f5c223dd626622d765f6cd772b07eb9820df20ed2d0c54846d68"
+    },
+    {
+      "path": "regress/unittests/sshsig/testdata/ed25519_sk.sig",
+      "sha256": "7493ac6f4492828783623d892ae4b25230b59a0b2e07d070a26357c2bd66ef59"
+    },
+    {
+      "path": "regress/unittests/sshsig/testdata/ecdsa_sk.pub",
+      "sha256": "4908d92f3b401e145f711c3de437ec6b502442acf2900ebc0844556bddf5ae3a"
+    },
+    {
+      "path": "regress/unittests/sshsig/testdata/ecdsa_sk.sig",
+      "sha256": "2d1314ac6fab8fa56b82414f72f819ee2db48d9d34aec4ddd263768df803229e"
+    },
+    {
+      "path": "regress/unittests/sshsig/testdata/signed-data",
+      "sha256": "3d69dd3e7115cb2f5e44836852a8a8dcf0c3642a15faee1b34bbf1bf9f9980f6"
+    },
+    {
+      "path": "regress/unittests/sshsig/testdata/namespace",
+      "sha256": "df08227309c92f2f3f030b423009e697445371283d89352a26d064d39fb73c36"
+    }
+  ]
+},
+"files": [
+{"name":"ed25519_sk.pub","content":"c2stc3NoLWVkMjU1MTlAb3BlbnNzaC5jb20gQUFBQUduTnJMWE56YUMxbFpESTFOVEU1UUc5d1pXNXpjMmd1WTI5dEFBQUFJSnNhRFlYUVlydWM2YmlsQ1lESUs0WVNPZUcrem1yUk8yTTl0MDMvLzdMSEFBQUFCSE56YURvPSBFRDI1NTE5LVNLIHRlc3Qga2V5Cg=="},
+{"name":"ed25519_sk.sig","content":"LS0tLS1CRUdJTiBTU0ggU0lHTkFUVVJFLS0tLS0KVTFOSVUwbEhBQUFBQVFBQUFFb0FBQUFhYzJzdGMzTm9MV1ZrTWpVMU1UbEFiM0JsYm5OemFDNWpiMjBBQUFBZ214b05oZApCaXU1enB1S1VKZ01ncmhoSTU0YjdPYXRFN1l6MjNUZi8vc3NjQUFBQUVjM05vT2dBQUFBaDFibWwwZEdWemRBQUFBQUFBCkFBQUdjMmhoTlRFeUFBQUFad0FBQUJwemF5MXpjMmd0WldReU5UVXhPVUJ2Y0dWdWMzTm9MbU52YlFBQUFFQWkrN2VUalcKLytMUTJNK3NDRCtLRnRIMW43VkZGSm9uL1NaRnN4T0R5VjhjV1RsRktqNjE3WXMxVXI1VFY2dWFFWFFoY2s4ckJBMm9RSQpIVFBBTkxJUEFSSTBWbmc9Ci0tLS0tRU5EIFNTSCBTSUdOQVRVUkUtLS0tLQo="},
+{"name":"ecdsa_sk.pub","content":"c2stZWNkc2Etc2hhMi1uaXN0cDI1NkBvcGVuc3NoLmNvbSBBQUFBSW5OckxXVmpaSE5oTFhOb1lUSXRibWx6ZEhBeU5UWkFiM0JsYm5OemFDNWpiMjBBQUFBSWJtbHpkSEF5TlRZQUFBQkJCS0RWYTVqUmNUNVY3RTZ5c213Vmk3SEpXaDdwNUQraGViTFBha1FjcG5EMmFqSlo2Ry80V3p1aGxZV25jbFdZNjNKc3BEcDI5OVJsaHE1QVQ4Ni9nOEFBQUFBRWMzTm9PZz09IEVDRFNBLVNLIHRlc3Qga2V5Cg=="},
+{"name":"ecdsa_sk.sig","content":"LS0tLS1CRUdJTiBTU0ggU0lHTkFUVVJFLS0tLS0KVTFOSVUwbEhBQUFBQVFBQUFIOEFBQUFpYzJzdFpXTmtjMkV0YzJoaE1pMXVhWE4wY0RJMU5rQnZjR1Z1YzNOb0xtTnZiUQpBQUFBaHVhWE4wY0RJMU5nQUFBRUVFb05Wcm1ORnhQbFhzVHJLeWJCV0xzY2xhSHVua1A2RjVzczlxUkJ5bWNQWnFNbG5vCmIvaGJPNkdWaGFkeVZaanJjbXlrT25iMzFHV0dya0JQenIrRHdBQUFBQVJ6YzJnNkFBQUFDSFZ1YVhSMFpYTjBBQUFBQUEKQUFBQVp6YUdFMU1USUFBQUIzQUFBQUluTnJMV1ZqWkhOaExYTm9ZVEl0Ym1semRIQXlOVFpBYjNCbGJuTnphQzVqYjIwQQpBQUJJQUFBQUlIb2hHd3l5OGlLVDN6d2QxVFlBOVYvSW9vN2gvM3pDSlV0eXEvUWlndC9IQUFBQUlHemlkVHdxN0Qva0ZhCjdYamNwL0trZGJJczRNZlFwZkFXLzBPY2lhamxwekFSSTBWbmc9Ci0tLS0tRU5EIFNTSCBTSUdOQVRVUkUtLS0tLQo="},
+{"name":"signed-data","content":"VGhpcyBpcyBhIHRlc3QsIHRoaXMgaXMgb25seSBhIHRlc3Q="},
+{"name":"namespace","content":"dW5pdHRlc3Q="}
+]
+}

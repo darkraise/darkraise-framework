@@ -4,7 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Darkraise.Remote.Ssh.Keys;
 
 // The numbers of a public key whose type the module knows, in the form that checks a signature: one class for each way of
-// signing. The private halves are classes of their own beside these.
+// signing. The class for security keys wraps one of the others. The private halves are classes of their own beside these.
 //
 // A key may be used by several threads at once. Nothing in it changes, but .NET promises nothing when two threads use one ECDsa
 // or RSA object. So the first signature that is checked makes that object, it stays with the key, and every use of it is under
@@ -26,11 +26,31 @@ internal abstract class SshPublicKeyMaterial
             SshSignatureAlgorithm.EcdsaNistP384 => SshPublicKeyEcdsa.Read(SshCurve.NistP384, ref fields),
             SshSignatureAlgorithm.EcdsaNistP521 => SshPublicKeyEcdsa.Read(SshCurve.NistP521, ref fields),
             SshSignatureAlgorithm.RsaSha512 or SshSignatureAlgorithm.RsaSha256 => SshPublicKeyRsa.Read(ref fields),
+            SshSignatureAlgorithm.SecurityKeyEd25519 => SshPublicKeySecurityKey.Read(
+                SshSignatureAlgorithm.Ed25519,
+                SshPublicKeyEd25519.Read(ref fields),
+                ref fields
+            ),
+            SshSignatureAlgorithm.SecurityKeyEcdsaNistP256 => SshPublicKeySecurityKey.Read(
+                SshSignatureAlgorithm.EcdsaNistP256,
+                SshPublicKeyEcdsa.Read(SshCurve.NistP256, ref fields),
+                ref fields
+            ),
             _ => throw new UnreachableException(),
         };
 
-    // `signature` is the string behind the name in a signature blob, and `algorithm` one that this key can make. A signature
-    // that does not hold is false. Bytes that are no signature at all, and numbers of the key that the platform cannot use,
-    // may end in an exception of the reader or of .NET, which SshPublicKey.Verify makes false.
+    // `signature` is everything behind the name in a signature blob, what SshPrivateKeyMaterial.Sign writes, and `algorithm` one
+    // that this key can make. Where a signature ends is for each class to say: nothing may follow it. A signature that does not
+    // hold is false. Bytes that are no signature at all, and numbers of the key that the platform cannot use, may end in an
+    // exception of the reader or of .NET, which SshPublicKey.Verify makes false.
     public abstract bool Verify(SshSignatureAlgorithm algorithm, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature);
+
+    // The signature of a key type that writes it as one string.
+    protected static ReadOnlySpan<byte> ReadSingleString(ReadOnlySpan<byte> signature)
+    {
+        var reader = new WireReader(signature, "The signature");
+        ReadOnlySpan<byte> value = reader.ReadString();
+        reader.ExpectEnd();
+        return value;
+    }
 }

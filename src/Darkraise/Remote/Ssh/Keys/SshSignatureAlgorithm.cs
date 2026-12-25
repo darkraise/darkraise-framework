@@ -26,4 +26,17 @@ public enum SshSignatureAlgorithm
 
     /// <summary><c>rsa-sha2-256</c>: the same with SHA-256.</summary>
     RsaSha256,
+
+    /// <summary>
+    /// <c>sk-ssh-ed25519@openssh.com</c>: Ed25519 on a security key, a FIDO device that keeps the private half to itself and
+    /// signs when its owner touches it (<c>PROTOCOL.u2f</c> of OpenSSH). This side checks such a signature; an SSH agent, which
+    /// reaches the device, makes it.
+    /// </summary>
+    SecurityKeyEd25519,
+
+    /// <summary>
+    /// <c>sk-ecdsa-sha2-nistp256@openssh.com</c>: ECDSA over NIST P-256 with SHA-256 on a security key, as
+    /// <see cref="SecurityKeyEd25519"/> says.
+    /// </summary>
+    SecurityKeyEcdsaNistP256,
 }

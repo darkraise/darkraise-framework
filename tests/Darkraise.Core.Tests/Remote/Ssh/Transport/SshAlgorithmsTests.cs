@@ -7,7 +7,8 @@ namespace Darkraise.Tests.Remote.Ssh.Transport;
 public sealed class SshAlgorithmsTests
 {
     private const string ModernSignatures =
-        "ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256";
+        "ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256,"
+        + "sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com";
 
     // The names as they go over the wire, written out: a member that an enum gains later must not turn up here by itself.
     [Fact]
@@ -22,6 +23,12 @@ public sealed class SshAlgorithmsTests
         );
         Assert.Equal(ModernSignatures, string.Join(',', modern.HostKeys.Select(SshAlgorithms.NameOf)));
         Assert.Equal(ModernSignatures, string.Join(',', modern.UserKeys.Select(SshAlgorithms.NameOf)));
+        Assert.Null(modern.HostCertificates);
+        Assert.Null(modern.AuthoritySignatures);
+        Assert.Null(modern.UserCertificates);
+        Assert.Equal(ModernSignatures, Names(modern.HostCertificatesInEffect));
+        Assert.Equal(ModernSignatures, Names(modern.AuthoritySignaturesInEffect));
+        Assert.Equal(ModernSignatures, Names(modern.UserCertificatesInEffect));
         Assert.Equal(
             "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com",
             string.Join(',', modern.Macs.Select(SshAlgorithms.NameOf))
@@ -148,18 +155,145 @@ public sealed class SshAlgorithmsTests
             SshMacAlgorithm.HmacSha256Etm,
             (SshMacAlgorithm)99
         );
-        Refuses(
+        RefusesList<SshSignatureAlgorithm>(
+            nameof(SshAlgorithms.AuthoritySignatures),
+            list => new SshAlgorithms { AuthoritySignatures = list },
+            [],
+            [SshSignatureAlgorithm.RsaSha256, SshSignatureAlgorithm.RsaSha256],
+            [SshSignatureAlgorithm.RsaSha256, (SshSignatureAlgorithm)99]
+        );
+    }
+
+    // No key and certificates alone, or no certificate at all. An empty list is not the null that follows the keys.
+    [Fact]
+    public void The_lists_of_keys_and_of_certificates_may_be_empty_and_refuse_the_rest_by_name()
+    {
+        (
+            string Property,
+            Func<IReadOnlyList<SshSignatureAlgorithm>, SshAlgorithms> Set,
+            Func<SshAlgorithms, IReadOnlyList<SshSignatureAlgorithm>?> Get
+        )[] lists =
+        [
+            (
+                nameof(SshAlgorithms.HostKeys),
+                static list => new SshAlgorithms { HostKeys = list },
+                static policy => policy.HostKeys
+            ),
+            (
+                nameof(SshAlgorithms.UserKeys),
+                static list => new SshAlgorithms { UserKeys = list },
+                static policy => policy.UserKeys
+            ),
+            (
+                nameof(SshAlgorithms.HostCertificates),
+                static list => new SshAlgorithms { HostCertificates = list },
+                static policy => policy.HostCertificates
+            ),
+            (
+                nameof(SshAlgorithms.UserCertificates),
+                static list => new SshAlgorithms { UserCertificates = list },
+                static policy => policy.UserCertificates
+            ),
+        ];
+        foreach (
+            (
+                string property,
+                Func<IReadOnlyList<SshSignatureAlgorithm>, SshAlgorithms> set,
+                Func<SshAlgorithms, IReadOnlyList<SshSignatureAlgorithm>?> get
+            ) in lists
+        )
+        {
+            IReadOnlyList<SshSignatureAlgorithm>? empty = get(set([]));
+            Assert.NotNull(empty);
+            Assert.Empty(empty);
+            RefusesList(
+                property,
+                set,
+                [SshSignatureAlgorithm.RsaSha256, SshSignatureAlgorithm.RsaSha256],
+                [SshSignatureAlgorithm.RsaSha256, (SshSignatureAlgorithm)99]
+            );
+        }
+
+        Assert.Equal(
             nameof(SshAlgorithms.HostKeys),
-            list => new SshAlgorithms { HostKeys = list },
-            SshSignatureAlgorithm.RsaSha256,
-            (SshSignatureAlgorithm)99
+            Assert.Throws<ArgumentNullException>(static () => new SshAlgorithms { HostKeys = null! }).ParamName
         );
-        Refuses(
+        Assert.Equal(
             nameof(SshAlgorithms.UserKeys),
-            list => new SshAlgorithms { UserKeys = list },
-            SshSignatureAlgorithm.RsaSha256,
-            (SshSignatureAlgorithm)99
+            Assert.Throws<ArgumentNullException>(static () => new SshAlgorithms { UserKeys = null! }).ParamName
         );
+    }
+
+    // Whoever narrowed the keys before there were certificates stays as narrow, authorities included. The user's side and the
+    // host's have nothing to do with each other.
+    [Fact]
+    public void A_list_of_certificates_that_is_not_set_follows_the_keys()
+    {
+        var hosts = new SshAlgorithms { HostKeys = [SshSignatureAlgorithm.RsaSha256, SshSignatureAlgorithm.Ed25519] };
+        Assert.Equal("rsa-sha2-256,ssh-ed25519", Names(hosts.HostCertificatesInEffect));
+        Assert.Equal("rsa-sha2-256,ssh-ed25519", Names(hosts.AuthoritySignaturesInEffect));
+        Assert.Equal(ModernSignatures, Names(hosts.UserCertificatesInEffect));
+
+        var users = new SshAlgorithms { UserKeys = [SshSignatureAlgorithm.EcdsaNistP256] };
+        Assert.Equal("ecdsa-sha2-nistp256", Names(users.UserCertificatesInEffect));
+        Assert.Equal(ModernSignatures, Names(users.HostCertificatesInEffect));
+        Assert.Equal(ModernSignatures, Names(users.AuthoritySignaturesInEffect));
+
+        // It is worked out when it is read, so a copy with other keys follows those.
+        SshAlgorithms copy = hosts with
+        {
+            HostKeys = [SshSignatureAlgorithm.EcdsaNistP521],
+        };
+        Assert.Equal("ecdsa-sha2-nistp521", Names(copy.HostCertificatesInEffect));
+        Assert.Equal("ecdsa-sha2-nistp521", Names(copy.AuthoritySignaturesInEffect));
+    }
+
+    [Fact]
+    public void A_list_of_certificates_that_is_set_holds_whatever_the_keys_are_and_wherever_it_stands()
+    {
+        var before = new SshAlgorithms
+        {
+            HostCertificates = [SshSignatureAlgorithm.RsaSha512],
+            AuthoritySignatures = [SshSignatureAlgorithm.EcdsaNistP384, SshSignatureAlgorithm.Ed25519],
+            UserCertificates = [SshSignatureAlgorithm.SecurityKeyEd25519],
+            HostKeys = [SshSignatureAlgorithm.Ed25519],
+            UserKeys = [],
+        };
+        var behind = new SshAlgorithms
+        {
+            HostKeys = [SshSignatureAlgorithm.Ed25519],
+            UserKeys = [],
+            HostCertificates = [SshSignatureAlgorithm.RsaSha512],
+            AuthoritySignatures = [SshSignatureAlgorithm.EcdsaNistP384, SshSignatureAlgorithm.Ed25519],
+            UserCertificates = [SshSignatureAlgorithm.SecurityKeyEd25519],
+        };
+        foreach (SshAlgorithms policy in new[] { before, behind })
+        {
+            Assert.Equal("rsa-sha2-512", Names(policy.HostCertificatesInEffect));
+            Assert.Equal("ecdsa-sha2-nistp384,ssh-ed25519", Names(policy.AuthoritySignaturesInEffect));
+            Assert.Equal("sk-ssh-ed25519@openssh.com", Names(policy.UserCertificatesInEffect));
+            Assert.Equal("ssh-ed25519", Names(policy.HostKeys));
+            Assert.Empty(policy.UserKeys);
+        }
+    }
+
+    // Certificates alone: with no key to go by, every algorithm that certificates have holds for the authority.
+    [Fact]
+    public void Without_host_keys_an_authority_may_sign_with_everything_unless_a_list_says_otherwise()
+    {
+        var policy = new SshAlgorithms { HostKeys = [], HostCertificates = [SshSignatureAlgorithm.Ed25519] };
+        Assert.Equal("ssh-ed25519", Names(policy.HostCertificatesInEffect));
+        Assert.Equal(ModernSignatures, Names(policy.AuthoritySignaturesInEffect));
+
+        SshAlgorithms narrow = policy with { AuthoritySignatures = [SshSignatureAlgorithm.RsaSha512] };
+        Assert.Equal("rsa-sha2-512", Names(narrow.AuthoritySignaturesInEffect));
+
+        var none = new SshAlgorithms { HostCertificates = [], UserCertificates = [] };
+        Assert.Empty(none.HostCertificatesInEffect);
+        Assert.Empty(none.UserCertificatesInEffect);
+        Assert.Equal(ModernSignatures, Names(none.AuthoritySignaturesInEffect));
+        Assert.Empty(new SshAlgorithms { HostKeys = [], UserKeys = [] }.HostCertificatesInEffect);
+        Assert.Empty(new SshAlgorithms { HostKeys = [], UserKeys = [] }.UserCertificatesInEffect);
     }
 
     [Fact]
@@ -178,6 +312,18 @@ public sealed class SshAlgorithmsTests
         policy = new SshAlgorithms { Ciphers = array };
         array[0] = SshCipherAlgorithm.ChaCha20Poly1305;
         Assert.Equal("aes256-ctr,aes128-ctr", string.Join(',', policy.Ciphers.Select(SshAlgorithms.NameOf)));
+
+        SshSignatureAlgorithm[] signatures = [SshSignatureAlgorithm.Ed25519];
+        policy = new SshAlgorithms
+        {
+            HostCertificates = signatures,
+            AuthoritySignatures = signatures,
+            UserCertificates = signatures,
+        };
+        signatures[0] = SshSignatureAlgorithm.RsaSha256;
+        Assert.Equal("ssh-ed25519", Names(policy.HostCertificatesInEffect));
+        Assert.Equal("ssh-ed25519", Names(policy.AuthoritySignaturesInEffect));
+        Assert.Equal("ssh-ed25519", Names(policy.UserCertificatesInEffect));
     }
 
     [Fact]
@@ -198,7 +344,7 @@ public sealed class SshAlgorithmsTests
 
         Assert.Equal(2048, narrow.MinimumRsaKeySize);
         Assert.Equal(4096, strict.MinimumRsaKeySize);
-        Assert.Equal(6, modern.HostKeys.Count);
+        Assert.Equal(8, modern.HostKeys.Count);
     }
 
     [Fact]
@@ -218,9 +364,17 @@ public sealed class SshAlgorithmsTests
     private static void Refuses<T>(string property, Func<IReadOnlyList<T>, SshAlgorithms> set, T member, T undefined)
     {
         Assert.Equal(property, Assert.Throws<ArgumentNullException>(() => set(null!)).ParamName);
-        foreach (T[] list in new T[][] { [], [member, member], [member, undefined] })
+        RefusesList(property, set, [], [member, member], [member, undefined]);
+    }
+
+    private static void RefusesList<T>(string property, Func<IReadOnlyList<T>, SshAlgorithms> set, params T[][] lists)
+    {
+        foreach (T[] list in lists)
         {
             Assert.Equal(property, Assert.Throws<ArgumentException>(() => set(list)).ParamName);
         }
     }
+
+    private static string Names(IReadOnlyList<SshSignatureAlgorithm> algorithms) =>
+        string.Join(',', algorithms.Select(SshAlgorithms.NameOf));
 }

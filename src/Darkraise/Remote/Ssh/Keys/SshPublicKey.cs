@@ -55,7 +55,7 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
 
     /// <summary>
     /// The size of the key in bits: 256 for Ed25519, the size of the curve for ECDSA, that of the modulus for RSA, and 0 for a
-    /// type this module does not know.
+    /// type this module does not know. A key that lives in a security key is one of the first two, and has 256.
     /// </summary>
     public int KeySize => _material?.KeySize ?? 0;
 
@@ -78,6 +78,10 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
     public static bool operator !=(SshPublicKey? left, SshPublicKey? right) => !(left == right);
 
     /// <summary>Reads a key from its blob, which is copied.</summary>
+    /// <remarks>
+    /// A certificate is taken as a key of a type this module does not know, with <see cref="IsSupported"/> false:
+    /// <see cref="SshCertificate"/> reads it, and its <see cref="SshCertificate.Key"/> is the key in it.
+    /// </remarks>
     /// <param name="blob">The key as it stands in an SSH message.</param>
     /// <returns>The key.</returns>
     /// <exception cref="SshKeyException">
@@ -107,6 +111,10 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
     }
 
     /// <summary>Reads a key from a line as a <c>.pub</c> file has it.</summary>
+    /// <remarks>
+    /// A certificate is taken as a key of a type this module does not know, with <see cref="IsSupported"/> false:
+    /// <see cref="SshCertificate"/> reads it, and its <see cref="SshCertificate.Key"/> is the key in it.
+    /// </remarks>
     /// <param name="line">
     /// The type, the blob in base64 and, optionally, a comment, with spaces or tabs between them. White space around the line,
     /// its line break included, is ignored, and so is the comment.
@@ -200,9 +208,8 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
         {
             var reader = new WireReader(signature, "The signature");
             ReadOnlySpan<byte> name = reader.ReadString();
-            ReadOnlySpan<byte> value = reader.ReadString();
-            reader.ExpectEnd();
-            return Ascii.Equals(name, SshSignatureAlgorithms.NameOf(algorithm)) && _material.Verify(algorithm, data, value);
+            return Ascii.Equals(name, SshSignatureAlgorithms.NameOf(algorithm))
+                && _material.Verify(algorithm, data, reader.ReadBytes(reader.Remaining));
         }
         // The last three are how the platforms say that a number of the key or the signature is impossible: Windows calls a
         // point that is off its curve unsupported.

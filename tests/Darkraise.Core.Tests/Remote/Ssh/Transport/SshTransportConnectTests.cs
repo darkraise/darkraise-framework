@@ -436,7 +436,7 @@ public sealed class SshTransportConnectTests
         await run.EndAsync();
     }
 
-    // Nothing but Accept goes on, whatever number an application makes up.
+    // Nothing but Accept and AcceptCertificate goes on, whatever number an application makes up.
     [Theory(Timeout = 30_000)]
     [InlineData(HostKeyDecision.Reject)]
     [InlineData((HostKeyDecision)7)]

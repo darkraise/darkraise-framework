@@ -3,7 +3,7 @@ using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Authentication;
 
-/// <summary>One attempt of a login: a key, a password, or one run of keyboard-interactive.</summary>
+/// <summary>One attempt of a login: a key, a certificate, a password, or one run of keyboard-interactive.</summary>
 /// <param name="Method">The method's name in the protocol. It is neither null nor empty.</param>
 /// <param name="KeyFingerprint">The fingerprint of the key, or null where no key is known.</param>
 /// <param name="Outcome">What became of it.</param>
@@ -23,8 +23,9 @@ public sealed record SshAuthenticationAttempt(string Method, string? KeyFingerpr
     } = RequireMethod(Method);
 
     /// <summary>
-    /// The fingerprint of the key, as <see cref="SshPublicKey.Fingerprint"/> gives it. Null for the other methods, for a key
-    /// file whose public half is not known, and for an agent that gave no key.
+    /// The fingerprint of the key, as <see cref="SshPublicKey.Fingerprint"/> gives it. For a certificate it is that of the key it
+    /// certifies, so a key and the certificates over it are attempts with the same fingerprint. Null for the other methods, for a
+    /// key file whose public half is not known, and for an agent that gave no key.
     /// </summary>
     public string? KeyFingerprint { get; init; } = KeyFingerprint;
 
@@ -36,9 +37,16 @@ public sealed record SshAuthenticationAttempt(string Method, string? KeyFingerpr
     } = RequireOutcome(Outcome, nameof(Outcome));
 
     /// <summary>
+    /// The key id of the certificate that was offered, the name that its authority gave it. It is escaped and shortened by
+    /// <see cref="RemoteText.Escape(string, int, bool)"/>, so it can be shown and logged as it is;
+    /// <see cref="SshCertificate.KeyId"/> has the text as it came. Null when no certificate was offered.
+    /// </summary>
+    public string? CertificateId { get; init; }
+
+    /// <summary>
     /// Why the server has not judged it, in a sentence that can be shown to the user: which key file did not open, that no agent
-    /// answered, that the server does not accept the method, that the password has expired. What it quotes of a file or an agent
-    /// is escaped. Null for an attempt that the server has judged.
+    /// answered or that it did not sign, that the server does not accept the method, that the password has expired. What it
+    /// quotes of a file or an agent is escaped. Null for an attempt that the server has judged.
     /// </summary>
     public string? WhyNotTried { get; init; }
 

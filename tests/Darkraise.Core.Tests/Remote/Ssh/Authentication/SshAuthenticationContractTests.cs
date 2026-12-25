@@ -1,6 +1,7 @@
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
+using Darkraise.Remote.Testing;
 
 namespace Darkraise.Tests.Remote.Ssh.Authentication;
 
@@ -8,6 +9,11 @@ namespace Darkraise.Tests.Remote.Ssh.Authentication;
 public sealed class SshAuthenticationContractTests
 {
     private static readonly RemoteEndpoint Host = new("example.org", 22);
+
+    private static readonly SshCertificate UserCertificate = Certify(role: 1);
+    private static readonly SshCertificate HostCertificate = Certify(role: 2);
+
+    private static SshPublicKey Key => LoginKeys.SkEd25519.PublicKey;
 
     [Fact]
     public void A_method_has_the_name_that_the_protocol_gives_it()
@@ -64,6 +70,33 @@ public sealed class SshAuthenticationContractTests
             ("keyFiles", typeof(ArgumentNullException), () => new SshPublicKeyAuthentication(["id_ed25519", null!])),
             ("keyFiles", typeof(ArgumentException), () => new SshPublicKeyAuthentication(["id_ed25519", ""])),
             ("OnlyKeys", typeof(ArgumentNullException), () => new SshAgentAuthentication { OnlyKeys = [null!] }),
+            ("Certificates", typeof(ArgumentNullException), () => new SshAgentAuthentication { Certificates = null! }),
+            ("Certificates", typeof(ArgumentNullException), () => new SshAgentAuthentication { Certificates = [null!] }),
+            (
+                "Certificates",
+                typeof(ArgumentException),
+                () => new SshAgentAuthentication { Certificates = [UserCertificate, HostCertificate] }
+            ),
+            (
+                "Certificates",
+                typeof(ArgumentNullException),
+                () => new SshPublicKeyAuthentication(LoginKeys.Ed25519) { Certificates = [null!] }
+            ),
+            (
+                "Certificates",
+                typeof(ArgumentException),
+                () => new SshPublicKeyAuthentication(["id_ed25519"]) { Certificates = [UserCertificate, HostCertificate] }
+            ),
+            ("endpoint", typeof(ArgumentNullException), () => new SshSecurityKeyWait(null!, "user", Key, "", Task.CompletedTask)),
+            ("userName", typeof(ArgumentNullException), () => new SshSecurityKeyWait(Host, null!, Key, "", Task.CompletedTask)),
+            ("userName", typeof(ArgumentException), () => new SshSecurityKeyWait(Host, "", Key, "", Task.CompletedTask)),
+            ("key", typeof(ArgumentNullException), () => new SshSecurityKeyWait(Host, "user", null!, "", Task.CompletedTask)),
+            (
+                "comment",
+                typeof(ArgumentNullException),
+                () => new SshSecurityKeyWait(Host, "user", Key, null!, Task.CompletedTask)
+            ),
+            ("completion", typeof(ArgumentNullException), () => new SshSecurityKeyWait(Host, "user", Key, "", null!)),
             ("Endpoint", typeof(ArgumentNullException), () => new SshPasswordRequest(null!, "user", 1)),
             ("UserName", typeof(ArgumentNullException), () => new SshPasswordRequest(Host, null!, 1)),
             ("UserName", typeof(ArgumentException), () => new SshPasswordRequest(Host, "", 1)),
@@ -90,7 +123,7 @@ public sealed class SshAuthenticationContractTests
             (
                 "Outcome",
                 typeof(ArgumentOutOfRangeException),
-                () => new SshAuthenticationAttempt("password", null, (SshAuthenticationOutcome)4)
+                () => new SshAuthenticationAttempt("password", null, (SshAuthenticationOutcome)5)
             ),
         ];
         List<string> wrong = [];
@@ -122,10 +155,44 @@ public sealed class SshAuthenticationContractTests
             ).MaxAttempts
         );
         Assert.Null(new SshAgentAuthentication().OnlyKeys);
-        Assert.Null(new SshAuthenticationAttempt("password", null, SshAuthenticationOutcome.NotTried).WhyNotTried);
+        Assert.Empty(new SshAgentAuthentication().Certificates);
+        Assert.Null(new SshAgentAuthentication().SecurityKeyWait);
 
-        // A value that nobody set must not say that a login was good.
-        Assert.Equal(SshAuthenticationOutcome.NotTried, default(SshAuthenticationOutcome));
+        // None is not the same as an empty list here: it looks for a file beside each key file.
+        Assert.Null(new SshPublicKeyAuthentication(["id_ed25519"]).Certificates);
+        var attempt = new SshAuthenticationAttempt("password", null, SshAuthenticationOutcome.NotTried);
+        Assert.Null(attempt.WhyNotTried);
+        Assert.Null(attempt.CertificateId);
+    }
+
+    // A value that nobody set must not say that a login was good, and an application may have stored the numbers.
+    [Fact]
+    public void The_outcomes_keep_their_numbers()
+    {
+        SshAuthenticationOutcome[] outcomes =
+        [
+            SshAuthenticationOutcome.NotTried,
+            SshAuthenticationOutcome.Refused,
+            SshAuthenticationOutcome.PartiallyAccepted,
+            SshAuthenticationOutcome.Accepted,
+            SshAuthenticationOutcome.NotSigned,
+        ];
+
+        Assert.Equal([0, 1, 2, 3, 4], outcomes.Select(outcome => (int)outcome));
+    }
+
+    [Fact]
+    public void A_wait_for_a_security_key_says_what_it_was_made_with()
+    {
+        var completion = new TaskCompletionSource();
+
+        var wait = new SshSecurityKeyWait(Host, "user", Key, "a comment", completion.Task);
+
+        Assert.Same(Host, wait.Endpoint);
+        Assert.Equal("user", wait.UserName);
+        Assert.Same(Key, wait.Key);
+        Assert.Equal("a comment", wait.Comment);
+        Assert.Same(completion.Task, wait.Completion);
     }
 
     [Fact]
@@ -140,6 +207,13 @@ public sealed class SshAuthenticationContractTests
         var agent = new SshAgentAuthentication { OnlyKeys = keys };
         keys.Clear();
         Assert.Equal(LoginKeys.Ed25519.PublicKey, Assert.Single(agent.OnlyKeys!));
+
+        List<SshCertificate> certificates = [UserCertificate];
+        var agentWithCertificate = new SshAgentAuthentication { Certificates = certificates };
+        var fileWithCertificate = new SshPublicKeyAuthentication(["id_ed25519"]) { Certificates = certificates };
+        certificates.Clear();
+        Assert.Same(UserCertificate, Assert.Single(agentWithCertificate.Certificates));
+        Assert.Same(UserCertificate, Assert.Single(fileWithCertificate.Certificates!));
 
         List<SshAuthenticationAttempt> attempts = [new("password", null, SshAuthenticationOutcome.Refused)];
         List<string> methods = ["password"];
@@ -164,4 +238,7 @@ public sealed class SshAuthenticationContractTests
 
         Assert.All(requests, request => Assert.DoesNotContain("evil", request.ToString(), StringComparison.Ordinal));
     }
+
+    private static SshCertificate Certify(uint role) =>
+        new CertificateBuilder(LoginKeys.Ed25519.PublicKey, LoginKeys.Other) { Role = role }.Certificate();
 }

@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
-"""The test vectors of the Remote module's cryptography kernels, under tests/assets/verification/remote-vectors.
+"""The published test data of the Remote module, under tests/assets/verification/remote-vectors.
 
   python3 tools/remote/vectors.py           download the pinned originals, check each against its SHA-256 and write
                                             the extracts
   python3 tools/remote/vectors.py --check   exit 1 naming each committed extract that differs from its recorded
                                             SHA-256; needs no network
 
-The originals are files of Project Wycheproof and of NIST's ACVP server, each source at one commit. An extract keeps
-every case of the parameter sets the kernels implement, one case per line, with the fields a test reads and hex in
-lower case. The run prints how many cases of each original it took, and how many it left out and why.
+The originals are files of public repositories, each source at one commit. There are two kinds of extracts. Those of
+Project Wycheproof and of NIST's ACVP server hold the cases that the cryptography kernels are tested with: every case
+of the parameter sets the kernels implement, one case per line, with the fields a test reads and hex in lower case. The
+run prints how many cases of each original it took, and how many it left out and why. The others hold small files as
+they are, one per line in base64: key files that PuTTYgen wrote, from SSH.NET, and signatures of security keys, from
+OpenSSH.
 
-To move a pin, change its commit and SHA-256 and the date in CHANGES, run the script, and record in EXTRACTS the
-SHA-256 it names for each extract; it exits 1 until they are recorded.
+To move a pin, change its commit and SHA-256 and the date in CHANGES, run the script, and record in EXTRACTS or
+WHOLE_FILES the SHA-256 it names for each extract; it exits 1 until they are recorded.
 """
 
 import argparse
+import base64
 import collections
 import hashlib
 import http.client
@@ -41,11 +45,24 @@ ACVP = {
     "commit": "c719d09ba78c58c8a2083f0967c23fafb2e088bc",
     "licence": "NIST-Software",
 }
-# Both licences ask a changed file to say that it was changed, NIST's also when and how.
+SSH_NET = {
+    "repository": "https://github.com/sshnet/SSH.NET",
+    "commit": "395519167fa0f1a4cc17b0e9d35a92e50e07de24",
+    "licence": "MIT",
+}
+# The commit of the tag V_10_6_P2. The files have no notice of their own, so the licence is the one that OpenSSH's
+# LICENCE gives for what it does not name.
+OPENSSH = {
+    "repository": "https://github.com/openssh/openssh-portable",
+    "commit": "d449e662b6b8b8cb20e852d8084c269af1c5e8f1",
+    "licence": "BSD-2-Clause",
+}
+# The licences of the first two ask a changed file to say that it was changed, NIST's also when and how.
 CHANGES = (
     "2026-12-22, by tools/remote/vectors.py: the cases of the parameter sets the module implements, each with the "
     "fields a test reads, some renamed, in lower-case hex"
 )
+UNCHANGED = "none: tools/remote/vectors.py holds each file whole, in base64"
 
 X25519 = "testvectors_v1/x25519_test.json"
 ED25519 = "testvectors_v1/ed25519_test.json"
@@ -56,6 +73,8 @@ MLKEM_KEY_GENERATION = "testvectors_v1/mlkem_768_keygen_seed_test.json"
 MLKEM_EXPANDED = "testvectors_v1/mlkem_768_semi_expanded_decaps_test.json"
 ACVP_KEY_GENERATION = "gen-val/json-files/ML-KEM-keyGen-FIPS203/internalProjection.json"
 ACVP_ENCAPSULATION = "gen-val/json-files/ML-KEM-encapDecap-FIPS203/internalProjection.json"
+PUTTY_KEYS = "test/Data/"
+SECURITY_KEYS = "regress/unittests/sshsig/testdata/"
 
 # Each original's source and SHA-256.
 ORIGINALS = {
@@ -68,6 +87,64 @@ ORIGINALS = {
     MLKEM_EXPANDED: (WYCHEPROOF, "e4438ab7d4dd7b6ace7165e45aeed4403082f981f86300c8369f69d3d071060a"),
     ACVP_KEY_GENERATION: (ACVP, "1708c2d54d17a53577cd56694c002ef7a6687baaf05d567a077fee770a56d713"),
     ACVP_ENCAPSULATION: (ACVP, "42d4cf0816c9998fd43259ffd28773944be096a94dff2140346fa3f6de75f055"),
+    PUTTY_KEYS + "Key.PuTTY2.Ed25519.Encrypted.12345.ppk": (
+        SSH_NET,
+        "d0cb7ff7a2aa06f8e026752c04e09aa7d36aae1ee4d4ec578525b4d4c7ff51a1",
+    ),
+    PUTTY_KEYS + "Key.PuTTY2.Ed25519.ppk": (
+        SSH_NET,
+        "b0074f31799883a58236dc224f0b00eb56f05e5804799e8430c9decc792a5617",
+    ),
+    PUTTY_KEYS + "Key.PuTTY2.RSA.Encrypted.12345.ppk": (
+        SSH_NET,
+        "125b07915a1b489046033c5a4c486fc87234a1bf77ca5601ff127f269c1850ec",
+    ),
+    PUTTY_KEYS + "Key.PuTTY2.RSA.ppk": (
+        SSH_NET,
+        "ffca38e05ddf759e29af3a43fd43b8e7328da8efb86649d1870f6deaa0df9513",
+    ),
+    PUTTY_KEYS + "Key.PuTTY3.ECDSA.Encrypted.Argon2id.12345.ppk": (
+        SSH_NET,
+        "0bca31604ef177634b27ce8e738a7b0fb913b49278f0042d4210c1ae69373ac5",
+    ),
+    PUTTY_KEYS + "Key.PuTTY3.ECDSA.LeadingZero.ppk": (
+        SSH_NET,
+        "707beaab02339384ffb78e717d229874461b31c7632b87132db7e206ac3dd1f0",
+    ),
+    PUTTY_KEYS + "Key.PuTTY3.ECDSA.ppk": (
+        SSH_NET,
+        "1449e7e95e9a54196f015f02a910b4f0ebcb061d637f370c3d6de07ef10384f7",
+    ),
+    PUTTY_KEYS + "Key.PuTTY3.Ed25519.Encrypted.Argon2d.12345.ppk": (
+        SSH_NET,
+        "16dcf7317580f32e1f2e7a17802ee165fe0bb041fe7e8d3e61ab3660daeb71ea",
+    ),
+    PUTTY_KEYS + "Key.PuTTY3.Ed25519.Encrypted.Argon2i.12345.ppk": (
+        SSH_NET,
+        "44ab7aa71c20a9317641a46506b6ee1a282b9bee0680d5d7e6da26f440036d0b",
+    ),
+    PUTTY_KEYS + "Key.PuTTY3.Ed25519.Encrypted.Argon2id.12345.ppk": (
+        SSH_NET,
+        "951418fc9fe5f17ef645477610679c7bcf3c8819173491423146ac6597fd8c8c",
+    ),
+    PUTTY_KEYS + "Key.PuTTY3.Ed25519.ppk": (
+        SSH_NET,
+        "97fdd3756379bd7b640587c0b7952710511e61f2ab40e34099e4dcecc2d10e77",
+    ),
+    PUTTY_KEYS + "Key.PuTTY3.RSA.Encrypted.Argon2id.12345.ppk": (
+        SSH_NET,
+        "8544961b697c2d40f93f2e8a64058c9f907b134a2248de05bd95b5bbe1b735e0",
+    ),
+    PUTTY_KEYS + "Key.PuTTY3.RSA.ppk": (
+        SSH_NET,
+        "6a4ff79774ee2702fca0e4f887653d8404f639ee003ad96b5e2a4a0385288391",
+    ),
+    SECURITY_KEYS + "ed25519_sk.pub": (OPENSSH, "fd23f56957d5f5c223dd626622d765f6cd772b07eb9820df20ed2d0c54846d68"),
+    SECURITY_KEYS + "ed25519_sk.sig": (OPENSSH, "7493ac6f4492828783623d892ae4b25230b59a0b2e07d070a26357c2bd66ef59"),
+    SECURITY_KEYS + "ecdsa_sk.pub": (OPENSSH, "4908d92f3b401e145f711c3de437ec6b502442acf2900ebc0844556bddf5ae3a"),
+    SECURITY_KEYS + "ecdsa_sk.sig": (OPENSSH, "2d1314ac6fab8fa56b82414f72f819ee2db48d9d34aec4ddd263768df803229e"),
+    SECURITY_KEYS + "signed-data": (OPENSSH, "3d69dd3e7115cb2f5e44836852a8a8dcf0c3642a15faee1b34bbf1bf9f9980f6"),
+    SECURITY_KEYS + "namespace": (OPENSSH, "df08227309c92f2f3f030b423009e697445371283d89352a26d064d39fb73c36"),
 }
 
 # An array of an extract: its original, the kind of groups it takes from it (Wycheproof's type, ACVP's function, None
@@ -84,7 +161,7 @@ RENAMED = {
     "testPassed": "passed",
 }
 
-# Each extract's SHA-256, with LF line ends as it is committed, and its arrays.
+# The extracts of cases: each one's SHA-256, with LF line ends as it is committed, and its arrays.
 EXTRACTS = {
     "x25519.json": (
         "d22d414334ba8903caa4169ac66fcc295713c818da7bc8254d12ac1fde323a23",
@@ -119,6 +196,19 @@ EXTRACTS = {
     ),
 }
 
+# The extracts of whole files: each one's SHA-256, as above, and its originals, which make the array "files" of name and
+# content.
+WHOLE_FILES = {
+    "ppk.json": (
+        "d7a07f1c2ccb1e0838dcf2476095038d347b046eb5a4c5d43cbad4f129026601",
+        [path for path in ORIGINALS if path.startswith(PUTTY_KEYS)],
+    ),
+    "security-keys.json": (
+        "1cbf4403e024f8c9b1ff29a21e3347d95e299226d267675dc7e9ed99c53c38cd",
+        [path for path in ORIGINALS if path.startswith(SECURITY_KEYS)],
+    ),
+}
+
 
 class VectorError(Exception):
     pass
@@ -144,7 +234,7 @@ def _sha256(data):
 
 
 def _fetch(path, directory):
-    """One original's JSON, downloaded into directory; raises VectorError when its SHA-256 is not the pinned one."""
+    """One original's bytes, downloaded into directory; raises VectorError when their SHA-256 is not the pinned one."""
     source, pinned = ORIGINALS[path]
     repository = source["repository"].replace("//github.com/", "//raw.githubusercontent.com/")
     file = os.path.join(directory, path.replace("/", "-"))
@@ -161,7 +251,7 @@ def _fetch(path, directory):
     actual = _sha256(data)
     if actual != pinned:
         raise VectorError(f"{path}: the download's SHA-256 is {actual}, not the pinned {pinned}")
-    return json.loads(data)
+    return data
 
 
 def _case(group, test, fields):
@@ -210,39 +300,66 @@ def _report(path, original, taken, left_out):
     return line
 
 
-def origin(arrays):
+def origin(paths, changes):
     """What an extract says of its originals."""
-    paths = list(dict.fromkeys(array.original for array in arrays))
     source, _ = ORIGINALS[paths[0]]
-    return {**source, "changes": CHANGES, "files": [{"path": path, "sha256": ORIGINALS[path][1]} for path in paths]}
+    return {**source, "changes": changes, "files": [{"path": path, "sha256": ORIGINALS[path][1]} for path in paths]}
+
+
+def origins():
+    """The origin of each extract, by its name."""
+    of_cases = {
+        name: origin(list(dict.fromkeys(array.original for array in arrays)), CHANGES)
+        for name, (_, arrays) in EXTRACTS.items()
+    }
+    return of_cases | {name: origin(paths, UNCHANGED) for name, (_, paths) in WHOLE_FILES.items()}
 
 
 def render(members):
-    """An extract's text, one case per line."""
+    """An extract's text, one case or file per line."""
     parts = []
     for name, value in members.items():
         if isinstance(value, list):
-            lines = ",\n".join(json.dumps(case, separators=(",", ":")) for case in value)
+            lines = ",\n".join(json.dumps(item, separators=(",", ":")) for item in value)
             parts.append(f'"{name}": [\n{lines}\n]')
         else:
             parts.append(f'"{name}": {json.dumps(value, indent=2)}')
     return "{\n" + ",\n".join(parts) + "\n}\n"
 
 
+def _take_cases(originals, extracts):
+    """Adds the arrays of cases to extracts; returns the lines of the report."""
+    parsed = {
+        array.original: json.loads(originals[array.original]) for _, arrays in EXTRACTS.values() for array in arrays
+    }
+    taken = collections.Counter()
+    left_out = collections.defaultdict(collections.Counter)
+    for name, (_, arrays) in EXTRACTS.items():
+        for array in arrays:
+            cases = _cases(array, parsed[array.original], left_out[array.original])
+            extracts[name][array.name] = cases
+            taken[array.original] += len(cases)
+    return [_report(path, original, taken[path], left_out[path]) for path, original in parsed.items()]
+
+
+def _take_files(originals, extracts):
+    """Adds the arrays of whole files to extracts; returns the lines of the report."""
+    lines = []
+    for name, (_, paths) in WHOLE_FILES.items():
+        extracts[name]["files"] = [
+            {"name": path.rsplit("/", 1)[-1], "content": base64.b64encode(originals[path]).decode("ascii")}
+            for path in paths
+        ]
+        lines += [f"{path}: took all {len(originals[path])} bytes" for path in paths]
+    return lines
+
+
 def write():
     """Writes every extract, or raises VectorError and writes none."""
     with tempfile.TemporaryDirectory(prefix="remote-vectors-") as directory:
         originals = {path: _fetch(path, directory) for path in ORIGINALS}
-    taken = collections.Counter()
-    left_out = collections.defaultdict(collections.Counter)
-    extracts = {}
-    for name, (_, arrays) in EXTRACTS.items():
-        extracts[name] = {"origin": origin(arrays)}
-        for array in arrays:
-            cases = _cases(array, originals[array.original], left_out[array.original])
-            extracts[name][array.name] = cases
-            taken[array.original] += len(cases)
-    lines = [_report(path, original, taken[path], left_out[path]) for path, original in originals.items()]
+    extracts = {name: {"origin": members} for name, members in origins().items()}
+    lines = _take_cases(originals, extracts) + _take_files(originals, extracts)
     print("\n".join(lines))
     os.makedirs(VECTORS, exist_ok=True)
     for name, members in extracts.items():
@@ -255,7 +372,8 @@ def write():
 def check():
     """The exit code: 1 when an extract is missing or is not the one recorded."""
     problems = []
-    for name, (recorded, _) in EXTRACTS.items():
+    extracts = EXTRACTS | WHOLE_FILES
+    for name, (recorded, _) in extracts.items():
         try:
             with open(os.path.join(VECTORS, name), "rb") as f:
                 # A checkout may have written CRLF line ends.
@@ -268,7 +386,7 @@ def check():
     for problem in problems:
         print(f"vectors.py: {problem}", file=sys.stderr)
     if not problems:
-        print(f"vectors.py: the {len(EXTRACTS)} extracts are the recorded ones")
+        print(f"vectors.py: the {len(extracts)} extracts are the recorded ones")
     return 1 if problems else 0
 
 

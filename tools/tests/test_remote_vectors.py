@@ -1,3 +1,4 @@
+import base64
 import contextlib
 import hashlib
 import http.client
@@ -35,6 +36,33 @@ ARRAYS = {
     ("mlkem768-acvp.json", "decapsulationKeyCheck"): (10, "id dk passed", {}),
 }
 
+# The committed extracts of whole files, with the names in their array "files".
+FILES = {
+    "ppk.json": [
+        "Key.PuTTY2.Ed25519.Encrypted.12345.ppk",
+        "Key.PuTTY2.Ed25519.ppk",
+        "Key.PuTTY2.RSA.Encrypted.12345.ppk",
+        "Key.PuTTY2.RSA.ppk",
+        "Key.PuTTY3.ECDSA.Encrypted.Argon2id.12345.ppk",
+        "Key.PuTTY3.ECDSA.LeadingZero.ppk",
+        "Key.PuTTY3.ECDSA.ppk",
+        "Key.PuTTY3.Ed25519.Encrypted.Argon2d.12345.ppk",
+        "Key.PuTTY3.Ed25519.Encrypted.Argon2i.12345.ppk",
+        "Key.PuTTY3.Ed25519.Encrypted.Argon2id.12345.ppk",
+        "Key.PuTTY3.Ed25519.ppk",
+        "Key.PuTTY3.RSA.Encrypted.Argon2id.12345.ppk",
+        "Key.PuTTY3.RSA.ppk",
+    ],
+    "security-keys.json": [
+        "ed25519_sk.pub",
+        "ed25519_sk.sig",
+        "ecdsa_sk.pub",
+        "ecdsa_sk.sig",
+        "signed-data",
+        "namespace",
+    ],
+}
+
 
 def load_script():
     spec = importlib.util.spec_from_file_location("remote_vectors", SCRIPT)
@@ -63,8 +91,13 @@ def acvp(number, parameter_set="ML-KEM-768", function=None, **fields):
     return {**group, "tests": [{"tcId": number, "deferred": False, "reason": "a reason", **fields}]}
 
 
+def small_file(path):
+    """The bytes of a whole file in small_originals, with what base64 has to carry: line ends, zeros and no line end."""
+    return b"a\r\n\0\xff\n" + path.encode("ascii")
+
+
 def small_originals(vectors):
-    """An original of a few cases for each pinned one, with what the real files have beside the fields taken."""
+    """What each pinned original holds here: cases with what the real files have beside the fields taken, or bytes."""
     key = {"type": "EDDSAPublicKey", "curve": "edwards25519", "keySize": 255}
     decapsulation = [
         test_of(1, seed="01", ek="02", c="03", K="04"),
@@ -106,7 +139,8 @@ def small_originals(vectors):
             acvp(5, function="encapsulationKeyCheck", testPassed=True, ek="E1", dk="E2"),
         ],
     }
-    return {path: {"testGroups": value} for path, value in groups.items()}
+    whole = [path for _, paths in vectors.WHOLE_FILES.values() for path in paths]
+    return {path: {"testGroups": value} for path, value in groups.items()} | {path: small_file(path) for path in whole}
 
 
 SMALL_EXTRACTS = {
@@ -191,17 +225,22 @@ class WriteTests(VectorsTest):
         repository = source["repository"].replace("https://github.com/", "https://raw.githubusercontent.com/")
         self.assertEqual(f"{repository}/{source['commit']}/{path}", url)
         with open(file, "wb") as f:
-            f.write(json.dumps(self.originals[path]).encode("utf-8"))
+            f.write(self.bytes_of(path))
+
+    def bytes_of(self, path):
+        original = self.originals[path]
+        return original if isinstance(original, bytes) else json.dumps(original).encode("utf-8")
 
     def pin(self):
-        for path, original in self.originals.items():
+        for path in self.originals:
             source, _ = self.vectors.ORIGINALS[path]
-            self.vectors.ORIGINALS[path] = (source, hashlib.sha256(json.dumps(original).encode("utf-8")).hexdigest())
+            self.vectors.ORIGINALS[path] = (source, hashlib.sha256(self.bytes_of(path)).hexdigest())
 
     def record(self):
-        for name, (_, arrays) in self.vectors.EXTRACTS.items():
-            with open(os.path.join(self.vectors.VECTORS, name), "rb") as f:
-                self.vectors.EXTRACTS[name] = (hashlib.sha256(f.read()).hexdigest(), arrays)
+        for extracts in (self.vectors.EXTRACTS, self.vectors.WHOLE_FILES):
+            for name, (_, content) in extracts.items():
+                with open(os.path.join(self.vectors.VECTORS, name), "rb") as f:
+                    extracts[name] = (hashlib.sha256(f.read()).hexdigest(), content)
 
     def assert_refused(self, *messages):
         code, output = self.main()
@@ -213,14 +252,27 @@ class WriteTests(VectorsTest):
     def test_the_extracts_hold_every_case_with_the_fields_of_the_contract(self):
         self.pin()
         self.main()
-        self.assertEqual(sorted(SMALL_EXTRACTS), self.written())
+        self.assertEqual(sorted([*SMALL_EXTRACTS, *FILES]), self.written())
         for name, arrays in SMALL_EXTRACTS.items():
             text = read(os.path.join(self.vectors.VECTORS, name))
             extract = json.loads(text)
-            self.assertEqual(self.vectors.origin(self.vectors.EXTRACTS[name][1]), extract.pop("origin"), name)
+            self.assertEqual(self.vectors.origins()[name], extract.pop("origin"), name)
             self.assertEqual(arrays, extract, name)
             lines = sum(line.startswith('{"id":') for line in text.splitlines())
             self.assertEqual(sum(len(cases) for cases in arrays.values()), lines, f"{name}: one case per line")
+
+    def test_an_extract_of_whole_files_holds_every_byte_of_each(self):
+        self.pin()
+        self.main()
+        for name, (_, paths) in self.vectors.WHOLE_FILES.items():
+            text = read(os.path.join(self.vectors.VECTORS, name))
+            extract = json.loads(text)
+            self.assertEqual(self.vectors.origins()[name], extract.pop("origin"), name)
+            self.assertEqual(["files"], list(extract), name)
+            files = [(file["name"], base64.b64decode(file["content"], validate=True)) for file in extract["files"]]
+            self.assertEqual([(os.path.basename(path), small_file(path)) for path in paths], files, name)
+            lines = sum(line.startswith('{"name":') for line in text.splitlines())
+            self.assertEqual(len(paths), lines, f"{name}: one file per line")
 
     def test_the_run_prints_what_it_took_of_each_original_and_what_it_left_out(self):
         self.pin()
@@ -232,6 +284,8 @@ class WriteTests(VectorsTest):
             f"{self.vectors.ACVP_KEY_GENERATION}: took 1 of 3 cases; {left_out}: 1 of ML-KEM-1024, 1 of ML-KEM-512", lines
         )
         self.assertIn(f"{self.vectors.ACVP_ENCAPSULATION}: took 4 of 5 cases; {left_out}: 1 of ML-KEM-512", lines)
+        namespace = self.vectors.SECURITY_KEYS + "namespace"
+        self.assertIn(f"{namespace}: took all {len(small_file(namespace))} bytes", lines)
         for path in self.vectors.ORIGINALS:
             self.assertEqual(1, sum(line.startswith(f"{path}: took ") for line in lines), path)
 
@@ -239,6 +293,12 @@ class WriteTests(VectorsTest):
         self.pin()
         path = self.vectors.MLKEM_EXPANDED
         self.originals[path]["testGroups"][0]["tests"][0]["K"] = "05"
+        self.assert_refused(path, "SHA-256", self.vectors.ORIGINALS[path][1])
+
+    def test_a_whole_file_with_another_hash_writes_nothing(self):
+        self.pin()
+        path = self.vectors.PUTTY_KEYS + "Key.PuTTY3.RSA.ppk"
+        self.originals[path] += b"\n"
         self.assert_refused(path, "SHA-256", self.vectors.ORIGINALS[path][1])
 
     def test_a_download_is_tried_three_times(self):
@@ -251,7 +311,7 @@ class WriteTests(VectorsTest):
                 self.assertEqual(3, len(self.downloads))
         self.failures = [OSError("connection reset")] * 2
         self.main()
-        self.assertEqual(sorted(SMALL_EXTRACTS), self.written())
+        self.assertEqual(sorted([*SMALL_EXTRACTS, *FILES]), self.written())
 
     def test_a_group_of_an_unknown_kind_writes_nothing(self):
         for path, group in (
@@ -277,7 +337,7 @@ class WriteTests(VectorsTest):
         code, output = self.main()
         self.assertEqual(1, code)
         self.record()
-        for name, (recorded, _) in self.vectors.EXTRACTS.items():
+        for name, (recorded, _) in (self.vectors.EXTRACTS | self.vectors.WHOLE_FILES).items():
             self.assertIn(f"{name}: its SHA-256 is {recorded}, not the recorded ", output)
         code, output = self.main()
         self.assertEqual(0, code, output)
@@ -337,14 +397,16 @@ class CheckTests(VectorsTest):
 
     def test_it_names_the_extracts_that_differ_and_are_missing(self):
         self.change("ed25519.json", lambda data: data.replace(b'"result":"invalid"', b'"result":"valid"', 1))
+        self.change("ppk.json", lambda data: data.replace(b'"name":"Key', b'"name":"key', 1))
         os.remove(os.path.join(self.vectors.VECTORS, "mlkem768-acvp.json"))
+        os.remove(os.path.join(self.vectors.VECTORS, "security-keys.json"))
         code, output = self.main("--check")
         self.assertEqual(1, code)
         problems = [line.split(":")[1].strip() for line in output.splitlines()]
-        self.assertEqual(["ed25519.json", "mlkem768-acvp.json"], problems, output)
+        self.assertEqual(["ed25519.json", "mlkem768-acvp.json", "ppk.json", "security-keys.json"], problems, output)
 
     def test_a_checkout_with_crlf_line_ends_passes(self):
-        for name in self.vectors.EXTRACTS:
+        for name in self.vectors.EXTRACTS | self.vectors.WHOLE_FILES:
             self.change(name, lambda data: data.replace(b"\n", b"\r\n"))
         code, output = self.main("--check")
         self.assertEqual(0, code, output)
@@ -359,7 +421,7 @@ class CommittedTests(unittest.TestCase):
 
     def test_every_array_holds_its_cases_with_the_fields_of_the_contract(self):
         arrays = {(name, array) for name, extract in self.extracts.items() for array in extract if array != "origin"}
-        self.assertEqual(set(ARRAYS), arrays)
+        self.assertEqual(set(ARRAYS) | {(name, "files") for name in FILES}, arrays)
         for (name, array), (count, fields, absent) in ARRAYS.items():
             cases = self.extracts[name][array]
             with self.subTest(extract=name, array=array):
@@ -378,9 +440,21 @@ class CommittedTests(unittest.TestCase):
                     elif field not in ("id", "flags", "passed"):
                         self.assertIsNotNone(HEX.fullmatch(value), f"{name} {array} {case['id']} {field}")
 
+    def test_every_whole_file_has_the_sha_256_of_its_original(self):
+        for name, names in FILES.items():
+            extract = self.extracts[name]
+            self.assertEqual(names, [file["name"] for file in extract["files"]])
+            self.assertEqual(names, [os.path.basename(original["path"]) for original in extract["origin"]["files"]])
+            for file, original in zip(extract["files"], extract["origin"]["files"], strict=True):
+                self.assertEqual({"name", "content"}, set(file))
+                content = base64.b64decode(file["content"], validate=True)
+                self.assertEqual(original["sha256"], hashlib.sha256(content).hexdigest(), original["path"])
+
     def test_every_extract_names_the_pins_of_the_script(self):
-        for name, (_, arrays) in self.vectors.EXTRACTS.items():
-            self.assertEqual(self.vectors.origin(arrays), self.extracts[name]["origin"], name)
+        origins = self.vectors.origins()
+        self.assertEqual(set(self.extracts), set(origins))
+        for name, origin in origins.items():
+            self.assertEqual(origin, self.extracts[name]["origin"], name)
 
     def test_the_folder_is_registered_and_its_document_counts_the_cases(self):
         register = json.loads(read(os.path.join(VERIFICATION, "register.json")))
@@ -389,23 +463,31 @@ class CommittedTests(unittest.TestCase):
             ("golden", "remote-vectors/**", "git", "commit"),
             (entry["kind"], entry["pathGlob"], entry["storage"], entry["gate"]),
         )
-        for source in (self.vectors.WYCHEPROOF, self.vectors.ACVP):
+        for source in (self.vectors.WYCHEPROOF, self.vectors.ACVP, self.vectors.SSH_NET, self.vectors.OPENSSH):
             self.assertIn(source["commit"], entry["provenance"])
         document = read(os.path.join(VERIFICATION, entry["owningDoc"]))
-        for (name, array), (count, _, _) in ARRAYS.items():
+        counts = {key: count for key, (count, _, _) in ARRAYS.items()}
+        counts |= {(name, "files"): len(names) for name, names in FILES.items()}
+        for (name, array), count in counts.items():
             self.assertRegex(document, rf"(?m)^\| `{re.escape(name)}` \| `{array}` \| {count} \| ")
 
-    def test_the_notices_name_both_sources_and_the_licence_is_beside_the_extracts(self):
+    def test_the_notices_name_every_source_and_the_licences_are_beside_the_extracts(self):
         notices = read(os.path.join(ROOT, "THIRD-PARTY-NOTICES.md"))
-        licence = "tests/assets/verification/remote-vectors/licences/apache-2.0.txt"
-        sources = (self.vectors.WYCHEPROOF, self.vectors.ACVP)
+        folder = "tests/assets/verification/remote-vectors/licences"
+        licences = {
+            "apache-2.0.txt": "Version 2.0, January 2004",
+            "ssh-net.txt": "Copyright (c) Renci, Oleg Kapeljushnik, Gert Driesen and contributors",
+            "openssh.txt": "Redistributions in binary form must reproduce the above copyright",
+        }
+        sources = (self.vectors.WYCHEPROOF, self.vectors.ACVP, self.vectors.SSH_NET, self.vectors.OPENSSH)
         expected = [
             *(source[key] for source in sources for key in ("repository", "commit")),
             "NIST-developed software is provided by NIST as a public service.",
-            f"`{licence}`",
+            *(f"`{folder}/{licence}`" for licence in licences),
         ]
         self.assertEqual([], [text for text in expected if text not in notices])
-        self.assertIn("Version 2.0, January 2004", read(os.path.join(ROOT, licence)))
+        for licence, text in licences.items():
+            self.assertIn(text, read(os.path.join(ROOT, folder, licence)))
 
 
 if __name__ == "__main__":

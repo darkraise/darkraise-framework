@@ -115,7 +115,7 @@ Delivers: asked 13, 23 · Needs: none · Changes: this folder, the programme's `
   What does not belong to a later phase by the table above is phase 2's. The trial branch is never pushed; it stays, and the report names it for the owner to delete
 - Check: `python docs/dforge/work/2026-12-25-2315-remote-certificates/evidence/work_check.py --trial`
 
-### Phase 2: The draft in whole, and green
+### Phase 2: The draft in whole, and green (building from 02db30829)
 Delivers: asked 13, 22 · Needs: phase 1 · Changes: all of the draft's files, by the patch; `D/SshServerPeerExchange.cs`, the list in `Darkraise.Core.Tests.csproj`, `Z/RemotePrivateKeyTarget.cs` with a seed, what `trial.md` gives this phase, `W/evidence/planted.py` · about 45 KB to read
 - `git merge --squash trial/remote-certificates`; mend its three rows of the table. All three announcements of the scripted server stand together (N23 proves it in phase 5). The target for private keys gets the three limits of `RemotePuttyKeyTarget.cs:77-79`, `Argon2` and `Blake2b` among its sources, and
   two seeds: a small PuTTY file that opens within them, and one that asks for more
@@ -222,3 +222,6 @@ Session 1: phases 1-3 · Session 2: phase 4 · Session 3: phase 5 · Session 4: 
 - 2026-12-26 · phases 1, 3, 4, 10 to 12 · `tools/test.sh` of D11 is not run, because `CLAUDE.md` forbids it on this PC (owner rule 2026-12-25): `evidence/before_push.sh` builds the same projects and runs the same three programs with the same filter through `tools/dq/dq`, in Release, and both commands of D11 are in it. It leaves `Category=Timing` out, as the push run does: such a test measures the PC when it runs beside others, and in the Debug build of D11 the one that was red skips itself
 - 2026-12-26 · phase 1 · `evidence/planted.py` is written and compiles as Python, but has not run: phase 2 tries it. It puts the sources back as soon as the program with the faults is built, before the runs
 - 2026-12-26 · phase 1 · Drafts for phase 3 are in `evidence/phase3`, written while the trial ran
+- 2026-12-26 · phase 2 · Three tests of the draft were wrong and are changed, none of them asks less: `What_ssh_keygen_signs_is_read_as_it_prints_it` writes the authority's file with the line end that OpenSSH demands; `A_certificate_that_the_system_does_not_open_is_as_good_as_none` refuses the two files it is about, and not those beside the four other default names; the certificate row of `What_the_answer_about_a_certificate_means_…` names `AuthoritySignatures`, because without it the contract lets an authority sign only with the algorithms of `HostKeys`
+- 2026-12-26 · phase 2 · The two seeds of `remote-ssh-keys-private` are PuTTY files made by the format, by a script that first opened a seed of the other target; `RemoteFuzzTargetTests.The_target_for_private_keys_does_little_work_for_a_PuTTY_file` pins that one opens and the other is refused, and was red without the limits
+- 2026-12-26 · phase 2 · The check took 38 s: 5,292 passed, 0 failed, 81 skipped. The server tests build with the files of their native build

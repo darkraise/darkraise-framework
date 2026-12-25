@@ -46,9 +46,9 @@ for it.
 | `Darkraise.Remote` | `RemoteEndpoint` (a host and a port), `RemoteLimits`, `RemoteSecret`, `RemoteText`, `RemotePhase`, `RemoteProgress`; `ITerminalChannel`, `TerminalSize`, `TerminalExit`; `RemoteException`, `RemoteConnectionException`, `RemoteProtocolException`, `RemoteHostKeyException`, `RemoteAuthenticationException`, `RemoteTimeoutException` |
 | `Darkraise.Remote.Connections` | `ConnectionRoute` and `ConnectionRequest`; `DirectRoute`, `Socks5Route`, `HttpConnectRoute`; `ProxyCredentials` |
 | `Darkraise.Remote.Ssh` | `SshConnection`, `SshConnectionOptions`, `SshConnectionInfo`; `SshShell`, `SshShellOptions`, `SshTerminalOptions`, `SshTerminalMode`; `SshCommand`, `SshCommandOptions`, `SshCommandResult`; `SshSubsystem`; `SshJumpRoute`; `SshReconnectingConnection`, `SshReconnectPolicy`, `SshReconnectState`, `SshReconnectEventArgs`; `SshHostResolver`, `SshResolvedHost` |
-| `Darkraise.Remote.Ssh.Keys` | `SshPublicKey`, `SshPrivateKey`, `SshPassphraseRequest`, `SshSignatureAlgorithm`; `IHostKeyVerifier`, `HostKeyContext`, `HostKeyDecision`, `HostKeyStatus`; `SshKeyException`, `SshKeyError`, `SshHostKeyException` |
+| `Darkraise.Remote.Ssh.Keys` | `SshPublicKey`, `SshPrivateKey`, `SshPassphraseRequest`, `SshSignatureAlgorithm`; `SshCertificate`, `SshCertificateRole`; `IHostKeyVerifier`, `HostKeyContext`, `HostKeyDecision`, `HostKeyStatus`, `HostCertificateProblem`; `SshKeyException`, `SshKeyError`, `SshHostKeyException` |
 | `Darkraise.Remote.Ssh.KnownHosts` | `KnownHostsFile`, `KnownHostsVerifier`, `HostKeyPrompt`, `HostKeyAnswer`, `KnownHostsWriteFailure` |
-| `Darkraise.Remote.Ssh.Authentication` | `SshAuthenticationMethod`; `SshPasswordAuthentication`, `SshPasswordRequest`, `SshPasswordChangeRequest`; `SshPublicKeyAuthentication`; `SshAgentAuthentication`; `SshKeyboardInteractiveAuthentication`, `SshInteractiveRequest`, `SshInteractivePrompt`; `SshAuthenticationException`, `SshAuthenticationAttempt`, `SshAuthenticationOutcome` |
+| `Darkraise.Remote.Ssh.Authentication` | `SshAuthenticationMethod`; `SshPasswordAuthentication`, `SshPasswordRequest`, `SshPasswordChangeRequest`; `SshPublicKeyAuthentication`; `SshAgentAuthentication`, `SshSecurityKeyWait`; `SshKeyboardInteractiveAuthentication`, `SshInteractiveRequest`, `SshInteractivePrompt`; `SshAuthenticationException`, `SshAuthenticationAttempt`, `SshAuthenticationOutcome` |
 | `Darkraise.Remote.Ssh.Agent` | `SshAgentConnector`, `SshAgentClient`, `SshAgentIdentity`, `SshAgentException`, `SshAgentError` |
 | `Darkraise.Remote.Ssh.Transport` | `SshAlgorithms`, `SshKeyExchangeAlgorithm`, `SshCipherAlgorithm`, `SshMacAlgorithm` |
 | `Darkraise.Remote.Ssh.Channels` | `SshChannelException`, `SshChannelOpenFailure` |
@@ -85,9 +85,10 @@ callback throws ends the connect and comes out of it unchanged.
 `Progress` is told of each phase as the connect enters it: `Resolving`, `Connecting`, `ProxyHandshake`,
 `Identification`, `KeyExchange`, `HostKeyVerification`, `Authentication`. So an application can say where a slow connect
 stands. `Banner` is given the text that a server wants shown before the login. `Info` of the connection says afterwards
-which key the host has, which algorithms were agreed on, and how the user got in: `AuthenticationAttempts` has every
-attempt in order, the accepted one last, and `AuthenticationMethod` is the last method that the server wanted, or `none`
-when it asked for nothing. No method proves that the server has checked who the user is.
+which key the host has and which certificate vouched for it, which algorithms were agreed on, and how the user got in:
+`AuthenticationAttempts` has every attempt in order, the accepted one last, and `AuthenticationMethod` is the last
+method that the server wanted, or `none` when it asked for nothing. No method proves that the server has checked who the
+user is.
 
 A `ConnectionRoute` makes the way to the host. `DirectRoute`, the default, resolves the name and tries the addresses,
 IPv6 and IPv4 in turn, another one every 250 milliseconds; it can be held to one address family or to a local address.
@@ -152,8 +153,9 @@ async ValueTask<HostKeyAnswer> AskAboutKeyAsync(HostKeyPrompt prompt, Cancellati
   `ssh_known_hosts2` on Linux and macOS, and none on Windows. Those are read and never written.
 - `HashNewHosts` stores the names of new hosts as hashes. When a key cannot be stored, it is accepted once and
   `WriteFailed` is told.
-- A key on a `@revoked` line is refused without a question. A `@cert-authority` line trusts nothing by itself: the
-  module knows no host certificates. A file that cannot be read refuses every host, because it might have known the key.
+- A key on a `@revoked` line is refused without a question. A certificate on such a line stands for the key in it,
+  whoever signed it. A `@cert-authority` line names an authority whose certificates are trusted (Certificates below). A
+  file that cannot be read refuses every host, because it might have known the key.
 - A host is listed with its port, as OpenSSH does it: `host` for port 22 and `[host]:port` for any other. An IPv6
   address is looked up in the form in which the system's OpenSSH writes it. Unlike OpenSSH, the verifier does not look
   for a host on another port under its name alone, so the same key is asked about once more there. A `@revoked` line
@@ -161,7 +163,7 @@ async ValueTask<HostKeyAnswer> AskAboutKeyAsync(HostKeyPrompt prompt, Cancellati
 
 An application that keeps host keys elsewhere implements `IHostKeyVerifier`. It is asked once for each connection, after
 the host has proved that it holds the key and before anything is sent to it under the new keys. When the keys of the
-connection are replaced later, the host has to show the same key again.
+connection are replaced later, the host has to show the same key or the same certificate again.
 
 ## Logging in
 
@@ -186,8 +188,9 @@ programs would ask, by `SSH_AUTH_SOCK` or on Windows by its pipe. `keyFiles` are
 - **A key file is read when its turn comes,** and its passphrase is asked for only when the server would take the key. A
   file that is missing or does not open is passed over, and `SshAuthenticationException` says so. The module reads what
   `ssh-keygen` writes, encrypted or not: OpenSSH's own format, PKCS#8, and the older PEM forms of RSA and ECDSA keys.
-  The keys are Ed25519, ECDSA over NIST P-256, P-384 and P-521, and RSA. `SshPrivateKey.LoadAsync` reads one for a login
-  with keys that the application holds.
+  It reads PuTTY's files too (PuTTY key files below). The keys are Ed25519, ECDSA over NIST P-256, P-384 and P-521, and
+  RSA. A certificate beside the file is offered with its key (Certificates), and a security key is used through an agent
+  (Security keys). `SshPrivateKey.LoadAsync` reads one for a login with keys that the application holds.
 - **A password** comes from a callback or is a `RemoteSecret`. The callback is asked again after a refusal, three times
   by default. One that has only a stored password returns null when `Attempt` is above 1. `ChangePassword` is asked for
   a new one when the server says that the old one has expired. Without it, or when it returns null, the attempt is
@@ -779,6 +782,16 @@ stored. `Progress`, `Banner` and `Limits` are set on each host, those of `JumpHo
   `Include` that would put it into a path is left out. The comparisons of names with patterns are bounded as well:
   files that need more than 2²⁸ steps, about a second, are refused.
 
+**Certificates and security keys.** Certificates come from the `CertificateFile` lines or, without one, from
+`<path>-cert.pub` beside each key file; `CertificateFile none` turns both off. The files of security keys
+(`id_ecdsa_sk`, `id_ed25519_sk`, or an `IdentityFile` that holds one) only pick keys of the agent, and
+`SecurityKeyWait` of the resolver is told when one is to sign. An authority may have signed a host's certificate with
+any algorithm that certificates have, whatever `HostKeyAlgorithms` says, unless a `CASignatureAlgorithms` line names
+fewer. With `StrictHostKeyChecking accept-new`, `no` or `off` the key of a new host that a `@cert-authority` line
+covers is not stored unasked, which is stricter than `ssh`: the application is asked, and without a callback or with
+`BatchMode yes` the key is rejected. That holds for a line of a revoked or an unknown authority too, and a line
+`@cert-authority *` covers every host.
+
 ### What it applies
 
 These are the options of OpenSSH 10.6. A line of an option that is never applied is reported only when it asks for
@@ -786,29 +799,30 @@ something: `no`, `none` and `false` do not. For `ProxyCommand`, `KnownHostsComma
 `none` alone, because `ssh` would run a command of the name `false`.
 
 - **Applied:** `BatchMode`, `ClearAllForwardings`, `ConnectTimeout`, `DynamicForward`, `ForwardAgent`,
-  `GatewayPorts`, `HashKnownHosts`, `Host`, `IdentitiesOnly`, `IdentityAgent`, `IdentityFile`, `IgnoreUnknown`,
-  `KbdInteractiveAuthentication`, `LocalForward`, `Match`, `NumberOfPasswordPrompts`, `PasswordAuthentication`,
-  `PreferredAuthentications`, `PubkeyAuthentication`, `RekeyLimit`, `RemoteCommand`, `RemoteForward`, `RequestTTY`,
-  `SendEnv`, `ServerAliveCountMax`, `ServerAliveInterval`, `SetEnv`, `StreamLocalBindUnlink`, `Tag`.
+  `GatewayPorts`, `HashKnownHosts`, `Host`, `IdentitiesOnly`, `IdentityAgent`, `IdentityFile`, `CertificateFile`,
+  `IgnoreUnknown`, `KbdInteractiveAuthentication`, `LocalForward`, `Match`, `NumberOfPasswordPrompts`,
+  `PasswordAuthentication`, `PreferredAuthentications`, `PubkeyAuthentication`, `RekeyLimit`, `RemoteCommand`,
+  `RemoteForward`, `RequestTTY`, `SendEnv`, `ServerAliveCountMax`, `ServerAliveInterval`, `SetEnv`,
+  `StreamLocalBindUnlink`, `Tag`.
 - **Applied, and stops the resolver when that is impossible:** `AddressFamily`, `BindAddress`, `BindInterface`,
   `CanonicalDomains`, `CanonicalizeFallbackLocal`, `CanonicalizeHostname`, `CanonicalizeMaxDots`,
   `CanonicalizePermittedCNAMEs`, `Ciphers`, `GlobalKnownHostsFile`, `HostKeyAlgorithms`, `HostKeyAlias`, `Hostname`,
-  `Include`, `KexAlgorithms`, `MACs`, `Port`, `ProxyJump`, `PubkeyAcceptedAlgorithms`, `RequiredRSASize`,
-  `StrictHostKeyChecking`, `User`, `UserKnownHostsFile`.
+  `Include`, `KexAlgorithms`, `MACs`, `Port`, `ProxyJump`, `PubkeyAcceptedAlgorithms`, `CASignatureAlgorithms`,
+  `RequiredRSASize`, `StrictHostKeyChecking`, `User`, `UserKnownHostsFile`.
 - **Never applied, and stops the resolver:** `CheckHostIP`, `KnownHostsCommand`, `ProxyCommand`, `RefuseConnection`,
   `RevokedHostKeys`.
-- **Never applied, and reported:** `AddKeysToAgent`, `AFSTokenPassing`, `CASignatureAlgorithms`, `CertificateFile`,
-  `ChannelTimeout`, `Cipher`, `Compression`, `CompressionLevel`, `ConnectionAttempts`, `ControlMaster`,
-  `ControlPath`, `ControlPersist`, `EnableEscapeCommandline`, `EnableSSHKeysign`, `EscapeChar`,
-  `ExitOnForwardFailure`, `FallBackToRsh`, `FingerprintHash`, `ForkAfterAuthentication`, `ForwardX11`,
-  `ForwardX11Timeout`, `ForwardX11Trusted`, `GlobalKnownHostsFile2`, `GSSAPIAuthentication`,
-  `GSSAPIDelegateCredentials`, `HostbasedAcceptedAlgorithms`, `HostbasedAuthentication`, `IPQoS`,
-  `KbdInteractiveDevices`, `KerberosAuthentication`, `KerberosTGTPassing`, `LocalCommand`, `LogLevel`, `LogVerbose`,
-  `NoHostAuthenticationForLocalhost`, `ObscureKeystrokeTiming`, `PermitLocalCommand`, `PermitRemoteOpen`,
-  `PKCS11Provider`, `Protocol`, `ProxyUseFdpass`, `RhostsAuthentication`, `RhostsRSAAuthentication`,
-  `RSAAuthentication`, `SecurityKeyProvider`, `SessionType`, `StdinNull`, `StreamLocalBindMask`, `SyslogFacility`,
-  `TCPKeepAlive`, `Tunnel`, `TunnelDevice`, `UpdateHostKeys`, `UsePrivilegedPort`, `UserKnownHostsFile2`,
-  `UseRoaming`, `UseRsh`, `VerifyHostKeyDNS`, `VersionAddendum`, `VisualHostKey`, `WarnWeakCrypto`, `XAuthLocation`.
+- **Never applied, and reported:** `AddKeysToAgent`, `AFSTokenPassing`, `ChannelTimeout`, `Cipher`, `Compression`,
+  `CompressionLevel`, `ConnectionAttempts`, `ControlMaster`, `ControlPath`, `ControlPersist`,
+  `EnableEscapeCommandline`, `EnableSSHKeysign`, `EscapeChar`, `ExitOnForwardFailure`, `FallBackToRsh`,
+  `FingerprintHash`, `ForkAfterAuthentication`, `ForwardX11`, `ForwardX11Timeout`, `ForwardX11Trusted`,
+  `GlobalKnownHostsFile2`, `GSSAPIAuthentication`, `GSSAPIDelegateCredentials`, `HostbasedAcceptedAlgorithms`,
+  `HostbasedAuthentication`, `IPQoS`, `KbdInteractiveDevices`, `KerberosAuthentication`, `KerberosTGTPassing`,
+  `LocalCommand`, `LogLevel`, `LogVerbose`, `NoHostAuthenticationForLocalhost`, `ObscureKeystrokeTiming`,
+  `PermitLocalCommand`, `PermitRemoteOpen`, `PKCS11Provider`, `Protocol`, `ProxyUseFdpass`, `RhostsAuthentication`,
+  `RhostsRSAAuthentication`, `RSAAuthentication`, `SecurityKeyProvider`, `SessionType`, `StdinNull`,
+  `StreamLocalBindMask`, `SyslogFacility`, `TCPKeepAlive`, `Tunnel`, `TunnelDevice`, `UpdateHostKeys`,
+  `UsePrivilegedPort`, `UserKnownHostsFile2`, `UseRoaming`, `UseRsh`, `VerifyHostKeyDNS`, `VersionAddendum`,
+  `VisualHostKey`, `WarnWeakCrypto`, `XAuthLocation`.
 - **Never applied, reported, and not OpenSSH's own:** `GSSAPIClientIdentity`, `GSSAPIKexAlgorithms`,
   `GSSAPIKeyExchange`, `GSSAPIRenewalForcesRekey`, `GSSAPIServerIdentity`, `GSSAPITrustDns`, `UseKeychain`.
 - **Older names, which count as the present ones:** `ChallengeResponseAuthentication`, `DSAAuthentication`,
@@ -916,6 +930,143 @@ a Telnet session there sends `SendCommandAsync(TelnetCommand.NoOperation)` on a 
 do it unasked, because not every console takes it well: that of QEMU loses the key that is typed next. A raw TCP
 session has nothing that it could send.
 
+## Certificates
+
+A certificate is a public key together with what an authority says about it, whose key it is and how long that holds,
+signed by the authority. A host that has one needs no entry of its own in a `known_hosts` file, and a user who has one
+needs no line of their own on each host. The certificates are those of OpenSSH, which `ssh-keygen -s` makes, for every
+type of key that the module knows.
+
+```csharp
+// One line of the file stands for all hosts that the authority has certified, also for those that come later:
+// @cert-authority *.example.com ssh-ed25519 AAAA...
+var verifier = new KnownHostsVerifier(new KnownHostsFile(knownHosts), AskAboutKeyAsync) { ReadOnlyFiles = [] };
+options.HostKeyVerifier = verifier;
+
+// The user's certificate stands beside the key file, in id_ed25519-cert.pub, and is offered in front of the key.
+options.Authentication = [new SshPublicKeyAuthentication([keyFile])];
+await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
+
+// Null when the user has accepted the key of the host instead.
+SshCertificate? shown = connection.Info.HostCertificate;
+
+async ValueTask<HostKeyAnswer> AskAboutKeyAsync(HostKeyPrompt prompt, CancellationToken cancellationToken)
+{
+    if (prompt.Status == HostKeyStatus.Changed)
+    {
+        return HostKeyAnswer.Reject;
+    }
+
+    string question = $"{prompt.Context.Endpoint} is new. Is this its key? {prompt.Context.Fingerprint}";
+    if (prompt.CertificateProblem is { } problem)
+    {
+        // An authority of the file covers this host, so a certificate should have answered the question. Somebody who
+        // only pretends to be the host has none either.
+        question = $"It has no valid certificate ({problem}), and it should have one. {question}";
+    }
+
+    bool isRight = await AskUserAsync(question, cancellationToken);
+    return isRight ? HostKeyAnswer.AcceptOnce : HostKeyAnswer.Reject;
+}
+```
+
+`knownHosts` and `keyFile` are the paths of two files, and `AskUserAsync` is a dialog of the application.
+
+For hosts:
+
+- **A `@cert-authority` line** names a key whose certificates are trusted for the hosts it covers, on every port where
+  it names none, unless a `@revoked` line holds that key. A host with such a certificate is accepted without a
+  question, whatever its key is, and nothing is stored. The certificate has to be over this very key, a host's, valid
+  now and for this name, without a critical option, and signed with an algorithm that the connection allows.
+- **A certificate that does not count** leaves the key to be judged by itself, as though it had come alone.
+  `HostKeyPrompt.CertificateProblem` says why it does not count, and is `Missing` when the host showed none. It is
+  null only for a host that no authority covers. A callback that accepts new hosts by itself accepts only those: a
+  host that an authority covers should have a certificate, and somebody who pretends to be that host has none.
+- **An authority that is revoked,** or whose type the module does not know, vouches for nobody and still covers its
+  hosts. So one of them is asked about all the same, with the problem `Missing` or `UntrustedAuthority`. When its
+  certificate is one of a revoked authority, it is refused without a question.
+- **A line `@cert-authority *`** covers every host. Each new one that has no certificate then comes with the problem
+  `Missing`.
+- **A verifier of the application's own** names `SshCertificate.KeyTypes` in `GetKnownKeyTypesAsync`, in front of the
+  types of the keys it knows, for a host that one of its authorities covers: a host that has a key as well shows its
+  certificate only then. In `VerifyAsync` it answers `AcceptCertificate` when `HostKeyContext.CheckCertificate` finds
+  no problem, and `Accept` when it trusts the key itself. The connection checks the certificate once more, but not
+  whether the authority is trusted for the host or whether the certificate names it.
+- **What was trusted** is in `Info.HostCertificate`: the certificate, or null when it was the key. A certificate that
+  runs out while the connection is open does not end it.
+
+For users:
+
+- **A certificate is offered in front of its key,** and the key has its turn when the server refuses it. It comes from
+  `<file>-cert.pub` beside the key file, where `ssh-keygen` puts it, from a PuTTY file, from the agent, or from the
+  `Certificates` of `SshPublicKeyAuthentication` and `SshAgentAuthentication`. With a list of `Certificates`, an empty
+  one too, `SshPublicKeyAuthentication` does not look beside the key files. `SshCertificate.Parse` reads the text of
+  such a file. The attempt of a certificate has its name in `CertificateId`.
+- **Only the server knows whether it is valid** for this user, now and from this address. A certificate that is
+  damaged, a host's, or over another key is passed over, and a line of the log says why. For a key that
+  `SshPrivateKey.LoadAsync` has loaded, `CertificateFailure` says it.
+- **An encrypted key file of an older format** does not show which key it holds. Without a `.pub` file beside it the
+  certificate in `<file>-cert.pub` and the key in it are offered first, and the file is opened for its own key when
+  the server takes neither. A certificate left over from an older key therefore costs up to two refused tries, and
+  servers allow only a few: remove it.
+
+What a certificate says is text of the other side: pass `KeyId`, `Principals` and `CriticalOptions` through
+`RemoteText.Escape`. While `IsVerified` is false nobody vouches for any of it, the name of the authority included.
+That is so where the module cannot check the authority's signature: of a type that it does not know, or made with
+SHA-1, as before OpenSSH 8.2.
+
+## Security keys
+
+A security key is a small device that keeps its private key to itself and often signs only when somebody touches it.
+The module uses one through the SSH agent, which speaks to the device and asks for its PIN. `ssh-keygen` makes such
+keys as the types `ed25519-sk` and `ecdsa-sk`.
+
+```csharp
+// The agent holds the key. `agent` is SshAgentConnector.Default in most applications.
+options.Authentication = [new SshAgentAuthentication(agent) { SecurityKeyWait = wait => _ = ShowAsync(wait) }];
+await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
+
+// The login goes on when this waits for the first time. The wait is over in every case: the key was touched, its owner
+// has declined, or the server has lost its patience.
+async Task ShowAsync(SshSecurityKeyWait wait)
+{
+    ShowMessage($"Touch your security key to log in to {wait.Endpoint.Host}.");
+    await wait.Completion;
+    HideMessage();
+}
+```
+
+`ShowMessage` and `HideMessage` stand for the application's own message.
+
+- **The callback comes for every security key,** because nothing says beforehand whether this one wants a touch, a PIN
+  or neither. The server has said by then that it takes the key, and the agent is asked when the callback has
+  returned. The wait counts against none of the times of Connecting. The server's own limit ends it, two minutes for
+  the whole login with OpenSSH.
+- **Security keys come last** among the keys of an agent, so that nobody has to touch one while another key would do.
+- **An agent that does not sign,** because its user declined or nobody touched the key in time, does not end the
+  login. The attempt is `NotSigned`, and the next way has its turn.
+- **The file of a security key** (`id_ed25519_sk` say) holds nothing to sign with. As a key file it is refused with
+  the advice to add it to the agent with `ssh-add`.
+
+## PuTTY key files
+
+A `.ppk` file that PuTTYgen wrote is a key file like any other, for `SshPublicKeyAuthentication` and for
+`SshPrivateKey`.
+
+- **What is read:** the versions 2 and 3 of the format, encrypted or not, with an Ed25519, an ECDSA or an RSA key. A
+  file that holds a certificate brings it along. A file of version 1, which only snapshots of PuTTY before 0.52 wrote,
+  is refused: load it in PuTTYgen and save it again.
+- **The passphrase** is asked for only when the server would take the key, because the public half stands in the
+  clear. In a file that is not encrypted nothing but a checksum protects the key, so whoever can read the file has it.
+- **How long opening takes** is for the file to say. Version 3 makes the keys of the passphrase with Argon2:
+  `MaxKeyDerivationMemory`, `MaxKeyDerivationWork` and `MaxKeyDerivationParallelism` cap the memory, the memory times
+  the passes over it, and the lanes. PuTTYgen's own files ask for 8 MiB, up to about 0.3 GiB of work and one lane, far
+  below the defaults. A file that asks for more is an `SshKeyException` with the reason `TooLarge`, which names the
+  member.
+
+Decrypting a key file is not negotiation: a PuTTY file uses AES-256-CBC, and a version 2 file also SHA-1 and HMAC-SHA-1,
+because its format says so; these uses are in the key file readers alone, and no connection reaches them.
+
 ## Algorithm policy
 
 `SshAlgorithms` lists the algorithms that a connection may use, each kind in the order of preference. An algorithm is
@@ -923,26 +1074,38 @@ named by a member, never by a string that the module might not know. `SshAlgorit
 for display.
 
 - **`Modern`** is the default. Key exchange: `mlkem768x25519-sha256`, `curve25519-sha256` and its older name
-  `curve25519-sha256@libssh.org`, `ecdh-sha2-nistp256`, `-nistp384` and `-nistp521`. Host keys and login keys:
-  `ssh-ed25519`, `ecdsa-sha2-nistp256`, `-nistp384` and `-nistp521`, `rsa-sha2-512`, `rsa-sha2-256`. Ciphers:
-  `aes256-gcm@openssh.com`, `aes128-gcm@openssh.com`, `chacha20-poly1305@openssh.com`, `aes256-ctr` and `aes128-ctr`.
-  The two in counter mode go with `hmac-sha2-512-etm@openssh.com` or `hmac-sha2-256-etm@openssh.com`. On a processor
-  without AES instructions ChaCha20-Poly1305 is the first cipher. RSA keys have at least 2,048 bits
+  `curve25519-sha256@libssh.org`, `ecdh-sha2-nistp256`, `-nistp384` and `-nistp521`. Host keys and login keys, alone
+  or in a certificate, and the keys of authorities: `ssh-ed25519`, `ecdsa-sha2-nistp256`, `-nistp384` and
+  `-nistp521`, `rsa-sha2-512`, `rsa-sha2-256`, `sk-ssh-ed25519@openssh.com` and `sk-ecdsa-sha2-nistp256@openssh.com`.
+  Ciphers: `aes256-gcm@openssh.com`, `aes128-gcm@openssh.com`, `chacha20-poly1305@openssh.com`, `aes256-ctr` and
+  `aes128-ctr`. The two in counter mode go with `hmac-sha2-512-etm@openssh.com` or `hmac-sha2-256-etm@openssh.com`.
+  On a processor without AES instructions ChaCha20-Poly1305 is the first cipher. RSA keys have at least 2,048 bits
   (`MinimumRsaKeySize`).
 - **A list of one's own** starts from `Modern`: `new SshAlgorithms { Ciphers = [SshCipherAlgorithm.Aes256Gcm] }` changes
   the ciphers and leaves the rest.
+- **Certificates have lists of their own,** which follow the others while they are null. `HostCertificates` is then
+  `HostKeys`, `UserCertificates` is `UserKeys`, and `AuthoritySignatures`, by which an authority may have signed the
+  certificate of a host, is `HostKeys` as well. So whoever narrows the list of keys narrows what is taken in a
+  certificate too. With an empty list of certificates none is taken, and with an empty list of keys nothing but
+  certificates. The offer to a host has three groups: the certificates whose types the verifier has named, the keys,
+  and the other certificates. This is why a host that has both shows its certificate only to a verifier that asks for
+  one.
 - **No algorithm in common** is a `RemoteProtocolException` that names both lists. `Modern` is narrower than OpenSSH's
   lists, and the module has no wider one for old servers. It does not negotiate finite-field Diffie-Hellman, `ssh-rsa`
   with SHA-1, a MAC over the plain text or `hmac-sha1-etm@openssh.com`. Nor does it have `sntrup761x25519-sha512`, a
   second lattice method that OpenSSH ranks below ML-KEM; `aes192-ctr`, which every server that has it offers with 128 or
-  256 bits too; the UMAC MACs; or certificates and security keys.
+  256 bits too; or the UMAC MACs. `ssh-mldsa44-ed25519` is left out as well: a login of today cannot be forged with a
+  machine of tomorrow, so unlike a key exchange it needs no protection yet, and OpenSSH gives a host the older keys
+  beside that one.
 - **Strict key exchange** is always offered, and enforced whenever the server offers it. Without it
   `chacha20-poly1305@openssh.com` is not negotiated, because a connection under it could lose packets unnoticed (the
   Terrapin attack, CVE-2023-48795).
 - **Never offered or negotiated:** SSH protocol 1; the `none` cipher and MAC; CBC ciphers; RC4; 3DES; DSA; MACs with
   MD5; compression; GSSAPI; host-based authentication. Recent weaknesses of SSH clients cluster in exactly these, and
-  OpenSSH has removed or disabled most of them. Reading a key file is not negotiation: the older encrypted PEM files,
-  whose key derivation is MD5, are read.
+  OpenSSH has removed or disabled most of them. Decrypting a key file is not negotiation: a PuTTY file uses
+  AES-256-CBC, and a version 2 file also SHA-1 and HMAC-SHA-1, because its format says so; these uses are in the key
+  file readers alone, and no connection reaches them. The older encrypted PEM files, whose key derivation is MD5, are
+  read there too.
 
 ## Bounded input
 
@@ -963,6 +1126,8 @@ takes a changed copy, as in `RemoteLimits.Default with { MaxChannels = 64 }`.
 | `MaxKeyFileLength` | 1 MiB (OpenSSH's value) | a private key file |
 | `MaxKeyDerivationRounds` | 2,048 | the bcrypt rounds that a key file asks for |
 | `MaxKeyDerivationIterations` | 10,000,000 | the PBKDF2 iterations that a key file asks for |
+| `MaxKeyDerivationMemory`, `MaxKeyDerivationWork`, `MaxKeyDerivationParallelism` | 256 MiB, 4 GiB, 64 | what a PuTTY key file asks of Argon2: the memory, the memory times the passes over it, and the lanes |
+| `MaxCertificateEntries` | 256 (OpenSSH's value for the principals) | the principals, the critical options and the extensions of a certificate, each |
 | `MaxAgentMessageLength`, `MaxAgentIdentities` | 256 KiB, 2,048 (OpenSSH's values) | a message of an agent, and the keys that it lists |
 | `MaxAuthenticationPrompts`, `MaxAuthenticationRequests` | 64, 64 | the prompts of one request of a login, and the requests of one run of a method |
 | `MaxBannerLength` | 64 KiB | all banners of one login together |
@@ -980,10 +1145,10 @@ takes a changed copy, as in `RemoteLimits.Default with { MaxChannels = 64 }`.
 | `MaxDirectoryEntries`, `MaxDirectoryBytes` | 1,000,000, 256 MiB (OpenSSH's value) | the entries that one listing gives, and that the download of a tree holds at a time; the memory for the names that it holds |
 | `MaxDirectoryDepth` | 64 (OpenSSH's value) | the levels of directories below the root of a tree |
 
-A member holds 1 to 1 GiB, `MaxTotalWindow` up to 1 TiB. Those about channels have to fit together, which `ConnectAsync`
-checks: `MaxChannelPacketLength` is at most `InitialChannelWindow` and at most `MaxPacketLength` less 1,024,
-`InitialChannelWindow` is at most `MaxChannelWindow`, and `MaxTotalWindow` is at least `MaxChannels` times
-`MaxChannelPacketLength`.
+A member holds 1 to 1 GiB, `MaxTotalWindow` and `MaxKeyDerivationWork` up to 1 TiB. Those about channels have to fit
+together, which `ConnectAsync` checks: `MaxChannelPacketLength` is at most `InitialChannelWindow` and at most
+`MaxPacketLength` less 1,024, `InitialChannelWindow` is at most `MaxChannelWindow`, and `MaxTotalWindow` is at least
+`MaxChannels` times `MaxChannelPacketLength`.
 
 - A server or a proxy that passes a limit ends the connection with a `RemoteProtocolException` that names the member. It
   never becomes a lack of memory or an index out of range. More data than a window allows ends it too, and there the
@@ -1022,12 +1187,12 @@ is one.
 | `RemoteConnectionException` | The host or the proxy could not be reached, refused, or the connection was lost. `Phase` says what the connect was doing, and is null for a connection that had been open. `DisconnectCode` and `DisconnectMessage` are the server's own words for its end. | yes for the network. For a server that ends the connection, by its code: no for 1, 2, 3, 5, 7, 8, 9, 13, 14 and 15. For a proxy's refusal, only when the proxy could not reach the host. |
 | `RemoteTimeoutException` | One of the times of Connecting ran out. `Phase` says which part it was. | yes |
 | `RemoteProtocolException` | The other side does not speak the protocol, broke it, passed a limit or has no algorithm in common. Another try ends in the same way. | no |
-| `RemoteHostKeyException` | The host may not be the one it says it is. It is always an `SshHostKeyException`, with the key in `Context` and in `Status` what was known about it, or null when a `known_hosts` file could not be read or nothing says so. | no |
+| `RemoteHostKeyException` | The host may not be the one it says it is. It is always an `SshHostKeyException`, with the key in `Context` and in `Status` what was known about it, `Changed` also when it shows another key in the middle of a connection, or null when a `known_hosts` file could not be read, when the connection takes nothing but a certificate and the host showed none that counts, or when nothing says so. | no |
 | `RemoteAuthenticationException` | The user was not let in. An `SshAuthenticationException` is about the host, and has the `Attempts` and the `AcceptedMethods`. Any other one is about a proxy, which is its `Endpoint`. | no |
 | `SshChannelException` | One shell, command or tunnel was refused, or the server has closed it. The connection goes on. `Reason` says why it was not opened. | for `ConnectFailed` and `ResourceShortage` |
 | `SshForwardException` | A forward does not listen, on this machine (`CannotListen`) or on the server (`RefusedByServer`), or a program asked a dynamic one for what it does not do (`UnusableRequest`). `Reason` says which. The connection goes on. | for a port of this machine that is in use |
 | `SftpException` | The SFTP server refused a request, or a request cannot be made of this server or this file. The client and the connection go on. `Reason` says what kind of refusal it is, `Path` what was refused, and `ServerMessage` what the server said about it. | no |
-| `SshKeyException` | A key could not be read. `Reason` is `Malformed`, `Unsupported`, `PassphraseRequired`, `WrongPassphrase` or `TooLarge`. Only a program that loads keys itself meets it. | no |
+| `SshKeyException` | A key or a certificate could not be read. `Reason` is `Malformed`, `Unsupported`, `PassphraseRequired`, `WrongPassphrase` or `TooLarge`. Only a program that loads keys itself meets it. | no |
 | `SshAgentException` | An agent could not be reached (`Unavailable`), said no (`Refused`) or made no sense (`Malformed`). Only a program that uses `SshAgentClient` itself meets it. | for `Unavailable` |
 | `SshConfigurationException` | An `ssh_config` file could not be read, holds what no such file may hold, or has lines that are not applied and must not be passed over, which are in `Directives`. The message names the file and the line. | no |
 
@@ -1092,10 +1257,11 @@ was tried and which key file did not open.
 
 ## Untrusted text, secrets and diagnostics
 
-- **Text from the other side is data.** A banner, a prompt, a server's identification or the comment of a key can forge
-  a line of a log, drive a terminal or hide a part of itself. The members that give it as it came say so. Pass it
-  through `RemoteText.Escape` before it is shown or logged. That keeps 256 characters by default, which is less than
-  most banners have: `RemoteText.Escape(banner, int.MaxValue, keepLineBreaks: true)` keeps all of one, in its lines.
+- **Text from the other side is data.** A banner, a prompt, a server's identification, the comment of a key or a name
+  in a certificate can forge a line of a log, drive a terminal or hide a part of itself. The members that give it as it
+  came say so. Pass it through `RemoteText.Escape` before it is shown or logged. That keeps 256 characters by default,
+  which is less than most banners have: `RemoteText.Escape(banner, int.MaxValue, keepLineBreaks: true)` keeps all of
+  one, in its lines.
 - **A secret is a `RemoteSecret`,** never a `string`: a password, a passphrase or an answer to a prompt. It owns a
   buffer that it clears when it is disposed. A private key is an `SshPrivateKey`, which signs inside the module and
   never gives its private half away.
@@ -1106,12 +1272,13 @@ was tried and which key file did not open.
 |---|---|
 | Information | connected, with the server's identification and the algorithms; logged in, with the method; closed, with the cause; a Telnet or raw TCP session connected, with the words that it is not encrypted, and ended, with the cause; a forward that listens or was stopped, with its address and its target; a link that was lost, each attempt to connect again, and the connection that is there again |
 | Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a `ModeChanged` that threw; names of an SFTP listing that were left out, their number and the first of them; writes that failed after the `Dispose` of an SFTP stream; a replacement in steps that stopped between two of them inside a tree; a forward that failed; an address on which a server may go on listening; the first channel of each type that a server opens for no forward; a line of an `ssh_config` file that was let pass although it says how safe the connection has to be |
-| Debug | each step of the route, of the identification and of a key exchange with the lists of both sides; the wait for the verifier; each attempt of a login, with the key's fingerprint and the outcome; new keys; a message that the server did not know; a channel opened, closed or refused; a window that is used up, with the side that waits; a variable that the server refused; each option and each sub-negotiation of a Telnet session, sent or received, by name and length, each change of its mode and each new size; an option of the TCP connection that the system does not take; a Telnet or raw TCP connection that failed as it was closed; an SFTP session opened, with its lengths and extensions, and closed, with the cause; the end of each transfer, with both paths, the bytes and the time; a `.part` file that was of no use; a refusal that nobody waited for; each connection of a forward, with its end and its bytes; each connection to a forwarded agent, and each request of it, with whether the agent got it; each `ssh_config` file that is read; a channel of the server that is one too many |
+| Debug | each step of the route, of the identification and of a key exchange with the lists of both sides; the wait for the verifier; each attempt of a login, with the key's fingerprint, the certificate's key id and the outcome; new keys; a message that the server did not know; a channel opened, closed or refused; a window that is used up, with the side that waits; a variable that the server refused; each option and each sub-negotiation of a Telnet session, sent or received, by name and length, each change of its mode and each new size; an option of the TCP connection that the system does not take; a Telnet or raw TCP connection that failed as it was closed; an SFTP session opened, with its lengths and extensions, and closed, with the cause; the end of each transfer, with both paths, the bytes and the time; a `.part` file that was of no use; a refusal that nobody waited for; each connection of a forward, with its end and its bytes; each connection to a forwarded agent, and each request of it, with whether the agent got it; each `ssh_config` file that is read; a channel of the server that is one too many; the certificate that a host showed, with the type and the fingerprint of its authority, its key id, serial number and validity; whether the agent knows which host it signs for; the wait for a security key, begun and ended; a certificate file that is passed over, with the reason |
 | Trace | the number and the size of each packet; the length of each read and each write of a Telnet or raw TCP session, and the Telnet commands without an option; the type, the id and the length of each SFTP message |
 
-`KnownHostsVerifier` has a `Logger` of its own for the host key that could not be stored. `SshConfiguration` has one
-for the files that it reads, and `SshHostResolver` one for the lines that it lets pass, which its verifiers and its
-connections get as well.
+`KnownHostsVerifier` has a `Logger` of its own, for the host key that could not be stored and for the hosts that an
+authority covers. At Debug it says which line of which file has trusted a certificate, or that the host showed none,
+and at Warning that a certificate does not count, and why. `SshConfiguration` has one for the files that it reads,
+and `SshHostResolver` one for the lines that it lets pass, which its verifiers and its connections get as well.
 
 ## Inside the module
 
@@ -1125,7 +1292,7 @@ Everything is under `src/Darkraise/Remote`, namespace by folder.
 | `Darkraise.Remote.Cryptography` | the internal kernels and their constant-time helpers; no public type | nothing, and not `Darkraise.Logging` |
 | `Darkraise.Remote.Connections` | resolving and connecting: name resolution, the TCP connect, the SOCKS5 and HTTP CONNECT clients, the abstract `ConnectionRoute` and its direct and proxy routes | root |
 | `Darkraise.Remote.Ssh.Transport` | packets, key exchange, ciphers, rekeying, keep-alive, the packet seam, `SshAlgorithms` and the members that name an algorithm | root, `Cryptography`, `Connections`, `Ssh.Keys` |
-| `Darkraise.Remote.Ssh.Keys` | public and private key types, key file parsers, signatures, the host key verifier contract | root, `Cryptography` |
+| `Darkraise.Remote.Ssh.Keys` | public and private key types, certificates, key file parsers, signatures, the host key verifier contract | root, `Cryptography` |
 | `Darkraise.Remote.Ssh.KnownHosts` | the `known_hosts` store and the built-in verifier | root, `Ssh.Keys` |
 | `Darkraise.Remote.Ssh.Agent` | the agent protocol client | root, `Ssh.Keys` |
 | `Darkraise.Remote.Ssh.Authentication` | the authentication methods | root, `Ssh.Transport`, `Ssh.Keys`, `Ssh.Agent` |
@@ -1167,7 +1334,7 @@ writes throws them too. The other two have internal ones.
   a wrapper over the built-in AES, ML-KEM-768 with the SHA-3 and SHAKE functions under it (macOS has none of them,
   and OpenSSL before 3.3 cannot read SHAKE in pieces), finite-field Diffie-Hellman in groups 14, 16 and 18
   (RFC 3526) over a modular exponentiation that takes any odd modulus of 1,024 to 8,192 bits, bcrypt-pbkdf for
-  OpenSSH key files, and Argon2 with BLAKE2b. Only the tests use the finite-field groups and Argon2. When a runtime
+  OpenSSH key files, and Argon2 with BLAKE2b for PuTTY's. Only the tests use the finite-field groups. When a runtime
   gains one of these (X25519 is announced for .NET 11), the kernel defers to it where it is supported.
 - **Constant time.** No branch and no table index depends on a secret in the curve arithmetic, ChaCha20, Poly1305,
   ML-KEM or the modular exponentiation. The key derivations cannot promise that: bcrypt indexes Blowfish's S-boxes
@@ -1350,9 +1517,10 @@ Where each kind of test goes:
 - **The samples of this file** are the bodies of tests in `tests/Darkraise.Core.Tests/Remote/RemoteReadmeTests.cs`,
   between `// README:<name>` and `// README:end`, run against the scripted server. The one that reads a terminal is in
   `tests/Darkraise.Tests/Remote/TerminalChannelSample.cs`. A test fails when a block here and its body differ, and when
-  a C# block has none. Each block has a heading of its own. The bodies of the five from Forwarding ports to Reading
-  ssh_config are in the test files that the rows of `RemoteReadmeTests` name, and `ReadmeOptionsTests` holds the lists
-  of options to the module's own table. The bodies of the two in Telnet and raw TCP are in
+  a C# block has none. Each block has a heading of its own. The bodies of Certificates and Security keys are in
+  `tests/Darkraise.Core.Tests/Remote/Ssh/SshConnectionCertificateTests.cs`. The bodies of the five from Forwarding
+  ports to Reading ssh_config are in the test files that the rows of `RemoteReadmeTests` name, and `ReadmeOptionsTests`
+  holds the lists of options to the module's own table. The bodies of the two in Telnet and raw TCP are in
   `tests/Darkraise.Core.Tests/Remote/Telnet/TelnetSampleTests.cs`.
 - **The support project** `tests/Darkraise.Remote.Testing` reads the announced servers (`RemoteServers`,
   `RemoteAnnouncement`, `RemoteServer`) and holds the doubles, which are granted core's internals: `MemoryDuplex`, two
@@ -1366,27 +1534,30 @@ Where each kind of test goes:
   installed `sftp-server`, so that the two cannot drift apart.
 - **A test that starts an installed program,** `ssh` or `ssh-keygen` say, does it through `LimitedProgram`, which bounds
   how many run at a time, how many there are in all and how long each may take.
-- **Published vectors** for the kernels are extracts under `tests/assets/verification/remote-vectors`, whose README
-  names each origin and says how a case reads; `python3 tools/remote/vectors.py` writes them from pinned originals, and
-  `--check` compares them with their recorded hashes.
+- **Published vectors** for the kernels, and whole key files of PuTTY and signatures of security keys for their
+  readers, are under `tests/assets/verification/remote-vectors`, whose README names each origin and says how a case
+  reads; `python3 tools/remote/vectors.py` writes them from pinned originals, and `--check` compares them with their
+  recorded hashes.
 - **Fuzz targets** feed each parser what a server, a proxy, an agent or a file could send: `remote-connections-proxies`,
   `remote-telnet-stream`, `remote-ssh-transport-packets`, `remote-ssh-keys-public`, `remote-ssh-keys-private`,
-  `remote-ssh-knownhosts-file`, `remote-ssh-agent-messages`, `remote-ssh-configuration-files`,
-  `remote-ssh-forwarding-requests`, `remote-ssh-authentication-messages`, `remote-ssh-channels-messages` and
-  `remote-sftp-replies`.
+  `remote-ssh-keys-putty`, `remote-ssh-keys-certificate`, `remote-ssh-knownhosts-file`, `remote-ssh-agent-messages`,
+  `remote-ssh-configuration-files`, `remote-ssh-forwarding-requests`, `remote-ssh-authentication-messages`,
+  `remote-ssh-channels-messages` and `remote-sftp-replies`.
 - **The NativeAOT check app** (`tests/Darkraise.AotTests`) checks the root namespace's types and the kernels, each
   kernel on a known answer and the vector kernels at every width, and nothing else of this module.
-- **Behaviour tests** run the module's client against real servers: a login by key file, by password and by answering a
-  question; every algorithm that a server shares with `Modern`; commands with their status and both outputs, signals and
-  the size of a terminal; many channels at once and one after another; a tunnel; forwards of every kind, both ways; a
-  login over one jump host and over two; a forwarded agent; a connection that is cut and made again, with its forwards;
-  a host that is known from an `ssh_config` file; large transfers both ways while the keys are replaced; keep-alive
-  questions; and over SFTP listings, links, renames and attributes, 64 MiB each way with the AEAD ciphers, a transfer
-  that is cut off and goes on over a new connection, and a tree with odd names. Each is an ordinary theory of the same
-  host, in `Darkraise.Tests.Remote.Behaviour`, with the trait `Category=RemoteServer`, the collection `RemoteServers`
-  and one row per announced server; with no server announced it has the one placeholder row `(none)`, which skips.
-  `RemoteServer.ConnectOptions()` gives the options for one: a login with its key file, and a verifier that takes the
-  announced host keys and no other.
+- **Behaviour tests** run the module's client against real servers: a login by key file, by password, by answering a
+  question, by a certificate over each type of key and by a security key in a scripted agent; a host that is trusted by
+  the authority of its certificate; every algorithm that a server shares with `Modern`; commands with their status and
+  both outputs, signals and the size of a terminal; many channels at once and one after another; a tunnel; forwards of
+  every kind, both ways; a login over one jump host and over two; a forwarded agent; a connection that is cut and made
+  again, with its forwards; a host that is known from an `ssh_config` file; large transfers both ways while the keys are
+  replaced; keep-alive questions; and over SFTP listings, links, renames and attributes, 64 MiB each way with the AEAD
+  ciphers, a transfer that is cut off and goes on over a new connection, and a tree with odd names. Each is an ordinary
+  theory of the same host, in `Darkraise.Tests.Remote.Behaviour`, with the trait `Category=RemoteServer`, the collection
+  `RemoteServers` and one row per announced server; with no server announced it has the one placeholder row `(none)`,
+  which skips. A theory about certificates has rows for the OpenSSH servers alone (`AnnouncedServers.OpenSshIds`),
+  because Dropbear knows none. `RemoteServer.ConnectOptions()` gives the options for one: a login with its key file, and
+  a verifier that takes the announced host keys and no other.
 - **Guards** stay in `tests/Darkraise.Tests/Remote` (Guard rules above).
 - **The time to connect** is measured beside OpenSSH's own client by the rows `remote.connect-ed25519`, whose bar of
   1.25 is reported and not gated, and `remote.connect-mlkem` (`tests/Darkraise.Benchmarks/README.md`, Remote rows).
@@ -1397,10 +1568,11 @@ OpenSSH 8.9p1 (`openssh-8.9`, before the post-quantum default and strict key exc
 (`dropbear-2026.94`). `python3 tools/remote/servers.py up` builds and starts them, proves each with OpenSSH's own client
 by key and by password, and writes the servers file. Both OpenSSH servers are built with PAM, so that they ask by
 keyboard-interactive, and `openssh-10.6` exempts every address from its connection penalties, which refused logins would
-earn the tests. Dropbear has no SFTP server of its own, so its image has that of Debian's OpenSSH. The servers run only
-in the Linux CI job, on a push of a branch whose name starts with `feat/remote`; Windows and macOS skip these tests.
-`tools/remote/offers.json` records what each server offers (key exchange, host key, cipher and MAC lists, strict key
-exchange), read by `ssh-audit` and checked on every such push. The same job points the module's own client at
+earn the tests. Their start script also makes an authority of hosts and its certificate over each host key, for the
+address 127.0.0.1. Dropbear has no SFTP server of its own, so its image has that of Debian's OpenSSH. The servers run
+only in the Linux CI job, on a push of a branch whose name starts with `feat/remote`; Windows and macOS skip these
+tests. `tools/remote/offers.json` records what each server offers (key exchange, host key, cipher and MAC lists, strict
+key exchange), read by `ssh-audit` and checked on every such push. The same job points the module's own client at
 `ssh-audit` and at the Terrapin scanner, and compares what it offers with `tools/remote/modern.json`.
 
 Two variables announce the servers to the tests. `DARKRAISE_REMOTE_SERVERS` names the servers file and

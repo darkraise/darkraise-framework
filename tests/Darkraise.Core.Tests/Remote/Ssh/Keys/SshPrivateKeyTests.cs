@@ -172,6 +172,21 @@ public sealed class SshPrivateKeyTests
         }
     }
 
+    // The doubles of these tests make a security key this way, whose signatures no key file could give.
+    [Fact]
+    public void A_key_is_made_of_what_signs_for_it()
+    {
+        SshPrivateKeyEd25519 material = SshPrivateKeyEd25519.Create(Convert.FromHexString(Seed));
+        SshPrivateKey key = SshPrivateKey.FromMaterial(material, "in memory");
+        Assert.Equal("in memory", key.Comment);
+        Assert.Empty(key.Certificates);
+        Assert.Null(key.CertificateFailure);
+        OpenSshKeyFileTests.AssertSigns(key, OpenSshKeyFileTests.Ed25519Public);
+
+        key.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => key.Sign(SshSignatureAlgorithm.Ed25519, "a message"u8));
+    }
+
     [Fact]
     public void A_file_may_be_as_long_as_the_limit()
     {
@@ -417,6 +432,11 @@ public sealed class SshPrivateKeyLoadTests : IDisposable
             (WithRounds(uint.MaxValue), SshKeyError.TooLarge),
             (WithRounds(0), SshKeyError.Malformed),
             ("no key", SshKeyError.Malformed),
+            ("PuTTY-User-Key-File-1: ssh-rsa\r\n", SshKeyError.Unsupported),
+            (SecurityKeyFile(OpenSshKeyFileTests.SkEd25519, isEncrypted: false), SshKeyError.Unsupported),
+            (SecurityKeyFile(OpenSshKeyFileTests.SkEd25519, isEncrypted: true), SshKeyError.Unsupported),
+            (SecurityKeyFile(OpenSshKeyFileTests.SkP256, isEncrypted: false), SshKeyError.Unsupported),
+            (SecurityKeyFile(OpenSshKeyFileTests.SkP256, isEncrypted: true), SshKeyError.Unsupported),
         ];
         foreach ((string file, SshKeyError reason) in rows)
         {
@@ -590,24 +610,24 @@ public sealed class SshPrivateKeyLoadTests : IDisposable
     {
         (Task<SshPrivateKey> load, List<byte[]> buffers) = Load(Write(OpenSshKeyFileTests.Ed25519));
         using SshPrivateKey key = await load;
-        byte[] file = Assert.Single(buffers);
+        Assert.NotEmpty(buffers);
+        byte[] file = buffers[0];
         Assert.InRange(file.Length, OpenSshKeyFileTests.Ed25519.Length, OpenSshKeyFileTests.Ed25519.Length + 1);
         Assert.False(file.AsSpan().ContainsAnyExcept((byte)0));
     }
 
-    // Starts a load, and returns with it the buffers that were made before its first wait. The first one is, and so on this
-    // thread.
+    // Starts a load, and returns with it the buffers that it makes, on whatever thread. The first is that of the file.
     private static (Task<SshPrivateKey> Load, List<byte[]> Buffers) Load(string path, RemoteLimits? limits = null)
     {
         List<byte[]> buffers = [];
-        SecretBuffer.CreatedForTests = buffers.Add;
+        SecretBuffer.CreatedInFlowForTests.Value = buffers.Add;
         try
         {
             return (SshPrivateKey.LoadAsync(path, null, limits, TestContext.Current.CancellationToken), buffers);
         }
         finally
         {
-            SecretBuffer.CreatedForTests = null;
+            SecretBuffer.CreatedInFlowForTests.Value = null;
         }
     }
 
@@ -652,6 +672,9 @@ public sealed class SshPrivateKeyLoadTests : IDisposable
         string path,
         Func<SshPassphraseRequest, CancellationToken, ValueTask<RemoteSecret?>>? passphrase
     ) => Assert.ThrowsAsync<SshKeyException>(() => SshPrivateKey.LoadAsync(path, passphrase));
+
+    private static string SecurityKeyFile(string type, bool isEncrypted) =>
+        Encoding.ASCII.GetString(OpenSshKeyFileTests.SecurityKeyFile(type, isEncrypted));
 
     private void AssertSecretsAreDisposed(int count)
     {

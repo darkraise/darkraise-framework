@@ -1,35 +1,40 @@
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Keys;
+using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Ssh.Authentication;
 
-// The public key method over the keys of an SSH agent. Whatever the agent does or fails to do ends no login: it is an attempt
-// that was not made, and the walk goes on.
+// The public key method over the keys and certificates of an SSH agent, and over certificates of the application for keys
+// that the agent holds. Whatever the agent does or fails to do ends no login: it is an attempt that was not made, and the
+// walk goes on.
 [Experimental("DRREMOTE001")]
 internal sealed class SshAuthenticatorAgent(
     SshAuthenticatorWalk walk,
     string name,
     SshAgentConnector? connector,
-    IReadOnlyList<SshPublicKey>? onlyKeys
+    IReadOnlyList<SshPublicKey>? onlyKeys,
+    IReadOnlyList<SshCertificate> certificates,
+    Action<SshSecurityKeyWait>? securityKeyWait
 ) : SshAuthenticatorKeys(walk, name)
 {
-    // The keys of the agent's first list in this login. One that it lists only later is not offered: an agent that always has a
-    // new one and a server that accepts each and wants more would keep the login going for ever.
+    // The keys of the agent's first list in this login. One that it lists only later is not offered, nor is a certificate
+    // over it: an agent that always has a new one and a server that accepts each and wants more would keep the login going
+    // for ever.
     private HashSet<SshPublicKey>? _listed;
 
     public override async Task<SshAuthenticationOutcome> TakeTurnAsync()
     {
-        (SshAgentClient? client, IReadOnlyList<SshAgentIdentity> identities, string? fault) = await ListInTimeAsync()
-            .ConfigureAwait(false);
-        if (client is null)
+        Listing listing = await ListInTimeAsync().ConfigureAwait(false);
+        if (listing.Client is not { } client)
         {
-            return NotTried(fault ?? "No SSH agent answered.");
+            return NotTried(listing.Fault ?? "No SSH agent answered.");
         }
 
         try
         {
-            return await OfferAllAsync(client, identities).ConfigureAwait(false);
+            SshAuthenticatorLog.AgentConnected(Walk.Link, listing.IsBound);
+            return await OfferAllAsync(client, listing.Identities).ConfigureAwait(false);
         }
         finally
         {
@@ -43,17 +48,24 @@ internal sealed class SshAuthenticatorAgent(
         SshAgentIdentity[] wanted =
         [
             .. identities.Where(identity =>
-                _listed.Contains(identity.Key) && (onlyKeys is null || onlyKeys.Contains(identity.Key))
+                _listed.Contains(identity.Key) && (onlyKeys is null || onlyKeys.Contains(identity.Key)) && !IsPassedOver(identity)
             ),
         ];
-        if (!Array.Exists(wanted, identity => AlgorithmsFor(identity.Key).Length > 0))
+
+        // Nobody touches a security key while another key would do.
+        List<AgentOffer> offers =
+        [
+            .. OffersOf(wanted.Where(identity => !IsSecurityKey(identity.Key))),
+            .. OffersOf(wanted.Where(identity => IsSecurityKey(identity.Key))),
+        ];
+        if (!offers.Exists(offer => AlgorithmsFor(offer.Shown).Length > 0))
         {
             return NotTried("The SSH agent holds no key that may be used.");
         }
 
         SshAuthenticationOutcome outcome = SshAuthenticationOutcome.NotTried;
         bool isGone = false;
-        foreach (SshAgentIdentity identity in wanted)
+        foreach (AgentOffer offer in offers)
         {
             if (isGone || !Walk.Accepts(Name))
             {
@@ -61,16 +73,16 @@ internal sealed class SshAuthenticatorAgent(
             }
 
             outcome = await OfferAsync(
-                    identity.Key,
+                    offer.Shown,
                     async (algorithm, data) =>
                     {
-                        (byte[]? signature, string? fault, isGone) = await SignAsync(client, identity, algorithm, data)
-                            .ConfigureAwait(false);
-                        return (signature, fault);
+                        Signing signing = await SignAsync(client, offer.Signer, algorithm, data).ConfigureAwait(false);
+                        isGone = signing.IsGone;
+                        return (signing.Signature, signing.Fault, signing.IsDeclined);
                     }
                 )
                 .ConfigureAwait(false);
-            if (outcome is SshAuthenticationOutcome.Accepted or SshAuthenticationOutcome.PartiallyAccepted)
+            if (IsAccepted(outcome))
             {
                 break;
             }
@@ -79,9 +91,50 @@ internal sealed class SshAuthenticatorAgent(
         return outcome;
     }
 
-    // Connects to the agent and asks for its keys. For both together it has as long as the server has for one answer. The walk
-    // keeps the time, not the work, because a connector may block its thread.
-    private async Task<(SshAgentClient? Client, IReadOnlyList<SshAgentIdentity> Identities, string? Fault)> ListInTimeAsync()
+    // A certificate that nobody logs in with is no attempt: one of a host, and one that is damaged, which the agent's list has as
+    // a key of the certificate's type.
+    private static bool IsPassedOver(SshAgentIdentity identity) =>
+        identity.Certificate is { } certificate
+            ? certificate.Role != SshCertificateRole.User
+            : SshCertificate.KeyTypes.Contains(identity.Key.KeyType);
+
+    // Certificates first: the agent's own in its order, and then those of the application that it does not have, each over a key
+    // that it lists by itself, by which it is asked to sign. Behind them the keys, in the agent's order.
+    private List<AgentOffer> OffersOf(IEnumerable<SshAgentIdentity> identities)
+    {
+        List<AgentOffer> offers = [];
+        List<SshAgentIdentity> keys = [];
+        foreach (SshAgentIdentity identity in identities)
+        {
+            if (identity.Certificate is null)
+            {
+                keys.Add(identity);
+            }
+            else
+            {
+                offers.Add(new AgentOffer(new SshAuthenticatorOffer(identity.Key, identity.Certificate), identity));
+            }
+        }
+
+        foreach (SshCertificate certificate in certificates)
+        {
+            if (
+                keys.Find(identity => identity.Key.Equals(certificate.Key)) is { } holder
+                && !offers.Exists(offer => offer.Shown.Blob.Span.SequenceEqual(certificate.Blob.Span))
+            )
+            {
+                offers.Add(new AgentOffer(new SshAuthenticatorOffer(certificate.Key, certificate), holder));
+            }
+        }
+
+        offers.AddRange(keys.Select(identity => new AgentOffer(new SshAuthenticatorOffer(identity.Key), identity)));
+        return offers;
+    }
+
+    // Connects to the agent, has it bind the connection to this session, and asks for its keys. For all of that together it
+    // has as long as the server has for one answer. The walk keeps the time, not the work, because a connector may block its
+    // thread.
+    private async Task<Listing> ListInTimeAsync()
     {
         using var limit = new RemoteDeadline(
             Walk.Options.RoundTripTimeout,
@@ -96,19 +149,34 @@ internal sealed class SshAuthenticatorAgent(
         }
         catch (RemoteTimeoutException e) when (limit.IsExpired && !ReferenceEquals(e, Authenticator.Cause))
         {
-            return (null, [], "The SSH agent did not answer in time.");
+            return new Listing(null, [], IsBound: false, "The SSH agent did not answer in time.");
         }
     }
 
-    private async ValueTask<(SshAgentClient? Client, IReadOnlyList<SshAgentIdentity> Identities, string? Fault)> ListAsync(
-        CancellationToken cancellationToken
-    )
+    private async ValueTask<Listing> ListAsync(CancellationToken cancellationToken)
     {
+        ISshPacketLink link = Walk.Link;
         SshAgentClient? client = null;
         try
         {
-            client = await SshAgentClient.ConnectAsync(connector, Walk.Link.Limits, cancellationToken).ConfigureAwait(false);
-            return (client, await client.GetIdentitiesAsync(cancellationToken).ConfigureAwait(false), null);
+            (Stream agent, bool isBound) = await SshAgentBinding
+                .OpenAsync(
+                    connector ?? SshAgentConnector.Default,
+                    link.HostKeyBlob,
+                    link.SessionId,
+                    link.HostKeySignature,
+                    forwarding: false,
+                    link.Limits,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+            client = SshAgentClient.Over(agent, link.Limits);
+            return new Listing(
+                client,
+                await client.GetIdentitiesAsync(cancellationToken).ConfigureAwait(false),
+                isBound,
+                Fault: null
+            );
         }
         catch (Exception e)
         {
@@ -118,27 +186,79 @@ internal sealed class SshAuthenticatorAgent(
                 throw;
             }
 
-            return (null, [], Describe(e));
+            return new Listing(null, [], IsBound: false, Describe(e));
         }
     }
 
-    // Has the agent sign, for which it has as long as it needs, because it may be asking its user. It is gone when it will not
-    // answer another request either.
-    private Task<(byte[]? Signature, string? Fault, bool IsGone)> SignAsync(
+    // Has the agent sign. For a security key the application is told first, so that it can tell its user to touch the key, and is
+    // told again when the wait is over, in whatever way it ended.
+    private async Task<Signing> SignAsync(
         SshAgentClient client,
-        SshAgentIdentity identity,
+        SshAgentIdentity signer,
+        SshSignatureAlgorithm algorithm,
+        byte[] data
+    )
+    {
+        if (!IsSecurityKey(signer.Key))
+        {
+            return await AskToSignAsync(client, signer, algorithm, data).ConfigureAwait(false);
+        }
+
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        SshAuthenticatorLog.SecurityKeyWaitBegun(Walk.Link, signer.Key);
+        try
+        {
+            if (securityKeyWait is { } callback)
+            {
+                var wait = new SshSecurityKeyWait(
+                    Walk.Link.Endpoint,
+                    Walk.Options.UserName,
+                    signer.Key,
+                    signer.Comment,
+                    completion.Task
+                );
+                await Authenticator
+                    .AskAsync(_ =>
+                    {
+                        callback(wait);
+                        return ValueTask.FromResult(true);
+                    })
+                    .ConfigureAwait(false);
+            }
+
+            return await AskToSignAsync(client, signer, algorithm, data).ConfigureAwait(false);
+        }
+        finally
+        {
+            completion.SetResult();
+            SshAuthenticatorLog.SecurityKeyWaitEnded(Walk.Link, signer.Key);
+        }
+    }
+
+    // The agent has as long as it needs, because it may be asking its user. It is gone when it will not answer another request
+    // either.
+    private Task<Signing> AskToSignAsync(
+        SshAgentClient client,
+        SshAgentIdentity signer,
         SshSignatureAlgorithm algorithm,
         byte[] data
     ) =>
-        Authenticator.RunAsync<(byte[]? Signature, string? Fault, bool IsGone)>(async token =>
+        Authenticator.RunAsync(async token =>
         {
             try
             {
-                return (await client.SignAsync(identity, algorithm, data, token).ConfigureAwait(false), null, false);
+                byte[] signature = await client.SignAsync(signer, algorithm, data, token).ConfigureAwait(false);
+                return new Signing(signature, Fault: null, IsDeclined: false, IsGone: false);
             }
             catch (Exception e) when (IsFault(e, token))
             {
-                return (null, Describe(e), e is not SshAgentException { Reason: not SshAgentError.Unavailable });
+                SshAgentError reason = (e as SshAgentException)?.Reason ?? SshAgentError.Unavailable;
+                return new Signing(
+                    null,
+                    Describe(e),
+                    IsDeclined: reason == SshAgentError.Refused,
+                    IsGone: reason == SshAgentError.Unavailable
+                );
             }
         });
 
@@ -151,4 +271,18 @@ internal sealed class SshAuthenticatorAgent(
 
     // It never throws, and an agent that takes its time to hang up holds nobody up.
     private static void Close(SshAgentClient? client) => _ = client?.DisposeAsync().AsTask();
+
+    // What is shown to the server, and the identity by which the agent finds the key that signs for it.
+    private readonly record struct AgentOffer(SshAuthenticatorOffer Shown, SshAgentIdentity Signer);
+
+    // The agent's list and the connection it came over, or why there is none.
+    private readonly record struct Listing(
+        SshAgentClient? Client,
+        IReadOnlyList<SshAgentIdentity> Identities,
+        bool IsBound,
+        string? Fault
+    );
+
+    // A signature blob, or why there is none: the agent said no, or something is wrong with it.
+    private readonly record struct Signing(byte[]? Signature, string? Fault, bool IsDeclined, bool IsGone);
 }

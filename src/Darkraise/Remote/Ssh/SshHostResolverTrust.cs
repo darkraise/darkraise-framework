@@ -23,8 +23,12 @@ internal sealed class SshHostResolverTrust
         // It is asked about that of a new host. That of a known host has changed, and is rejected.
         AskAboutNew,
 
-        // That of a new host is stored.
+        // That of a new host is stored. A host that an authority covers should have shown a certificate that counts, so it is
+        // not simply new: the application is asked about it.
         StoreNew,
+
+        // The same without a question, so that the key of a host which an authority covers is rejected.
+        StoreNewUnasked,
 
         Reject,
     }
@@ -107,8 +111,12 @@ internal sealed class SshHostResolverTrust
             "yes" or "true" => Answers.Reject,
             _ => Answers.StoreNew,
         };
-        bool asks = answers is Answers.Ask or Answers.AskAboutNew;
-        return asks && lines.ReadFlag("BatchMode", otherwise: false) ? Answers.Reject : answers;
+        if (!lines.ReadFlag("BatchMode", otherwise: false))
+        {
+            return answers;
+        }
+
+        return answers == Answers.StoreNew ? Answers.StoreNewUnasked : Answers.Reject;
     }
 
     private static Func<HostKeyPrompt, CancellationToken, ValueTask<HostKeyAnswer>>? PromptOf(
@@ -122,11 +130,22 @@ internal sealed class SshHostResolverTrust
                 prompt.Status == HostKeyStatus.Unknown
                     ? confirm(prompt, cancellationToken)
                     : ValueTask.FromResult(HostKeyAnswer.Reject),
-            Answers.StoreNew => static (prompt, _) =>
-                ValueTask.FromResult(
-                    prompt.Status == HostKeyStatus.Unknown ? HostKeyAnswer.AcceptAndRemember : HostKeyAnswer.Reject
-                ),
+            Answers.StoreNew => (prompt, cancellationToken) => StoreNewAsync(prompt, confirm, cancellationToken),
+            Answers.StoreNewUnasked => static (prompt, cancellationToken) =>
+                StoreNewAsync(prompt, confirm: null, cancellationToken),
             _ => null,
+        };
+
+    private static ValueTask<HostKeyAnswer> StoreNewAsync(
+        HostKeyPrompt prompt,
+        Func<HostKeyPrompt, CancellationToken, ValueTask<HostKeyAnswer>>? confirm,
+        CancellationToken cancellationToken
+    ) =>
+        prompt switch
+        {
+            { Status: HostKeyStatus.Unknown, CertificateProblem: null } => ValueTask.FromResult(HostKeyAnswer.AcceptAndRemember),
+            { Status: HostKeyStatus.Unknown } when confirm is not null => confirm(prompt, cancellationToken),
+            _ => ValueTask.FromResult(HostKeyAnswer.Reject),
         };
 
     private readonly record struct Rules(string? Written, string ReadOnly, bool HashesHosts, Answers Answers);

@@ -19,9 +19,12 @@ internal sealed class SshPublicKeyEd25519 : SshPublicKeyMaterial
         ReadOnlySpan<byte> key = fields.ReadString();
         return key.Length == Ed25519.PublicKeySize
             ? new SshPublicKeyEd25519(key.ToArray())
-            : throw new SshKeyException("An ssh-ed25519 key has 32 bytes.", SshKeyError.Malformed);
+            : throw new SshKeyException("An Ed25519 key has 32 bytes.", SshKeyError.Malformed);
     }
 
-    public override bool Verify(SshSignatureAlgorithm algorithm, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature) =>
-        signature.Length == Ed25519.SignatureSize && Ed25519.Verify(_key, data, signature);
+    public override bool Verify(SshSignatureAlgorithm algorithm, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature)
+    {
+        ReadOnlySpan<byte> value = ReadSingleString(signature);
+        return value.Length == Ed25519.SignatureSize && Ed25519.Verify(_key, data, value);
+    }
 }

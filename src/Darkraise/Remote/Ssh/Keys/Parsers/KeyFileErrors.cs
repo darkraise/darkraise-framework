@@ -13,15 +13,16 @@ internal static class KeyFileErrors
         new(message, SshKeyError.Malformed, innerException);
 
     // `what` says what the file names, as in "The encryption of the key file", and `name` is the word for it, the file's own or,
-    // for an object identifier, the module's.
-    public static SshKeyException Unsupported(string what, ReadOnlySpan<byte> name) =>
-        NotSupported(what, RemoteText.Escape(name, MaxNameLength));
+    // for an object identifier, the module's. `advice`, where there is any to give, is a sentence that tells the user what to do
+    // with the file.
+    public static SshKeyException Unsupported(string what, ReadOnlySpan<byte> name, string? advice = null) =>
+        NotSupported(what, RemoteText.Escape(name, MaxNameLength), advice);
 
-    public static SshKeyException Unsupported(string what, string name) =>
-        NotSupported(what, RemoteText.Escape(name, MaxNameLength));
+    public static SshKeyException Unsupported(string what, string name, string? advice = null) =>
+        NotSupported(what, RemoteText.Escape(name, MaxNameLength), advice);
 
     // `limit` is the name of a member of RemoteLimits, `value` what it holds, and `found` what the file has or asks for.
-    public static SshKeyException TooLarge(string limit, int value, string found) =>
+    public static SshKeyException TooLarge(string limit, long value, string found) =>
         new(string.Create(CultureInfo.InvariantCulture, $"{limit} is {value}; {found}."), SshKeyError.TooLarge);
 
     public static SshKeyException PassphraseRequired() =>
@@ -30,6 +31,9 @@ internal static class KeyFileErrors
     public static SshKeyException WrongPassphrase(Exception? innerException = null) =>
         new("The passphrase does not open the key file.", SshKeyError.WrongPassphrase, innerException);
 
-    private static SshKeyException NotSupported(string what, string escaped) =>
-        new($"{what} is not supported: {escaped}.", SshKeyError.Unsupported);
+    private static SshKeyException NotSupported(string what, string escaped, string? advice) =>
+        new(
+            advice is null ? $"{what} is not supported: {escaped}." : $"{what} is not supported: {escaped}. {advice}",
+            SshKeyError.Unsupported
+        );
 }

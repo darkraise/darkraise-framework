@@ -28,7 +28,7 @@ internal static class TransportLog
             LogLevel.Information,
             $"Connected to {endpoint}, which is \"{RemoteText.Escape(info.ServerIdentification)}\":"
                 + $" {SshAlgorithms.NameOf(agreement.KeyExchange)}{(info.StrictKeyExchange ? " (strict)" : "")},"
-                + $" {SshAlgorithms.NameOf(agreement.HostKey)}, {toServer} to the server, {toClient} to the client."
+                + $" {HostKeyNameOf(agreement)}, {toServer} to the server, {toClient} to the client."
         );
     }
 
@@ -103,6 +103,28 @@ internal static class TransportLog
         }
     }
 
+    // Nothing for a host that showed its key alone. The authority of a certificate that was not verified is only what somebody
+    // has written into it, so the line does not say that it signed.
+    public static void Certified(ISimpleLogger? logger, HostKeyContext context)
+    {
+        if (context.Certificate is not { } certificate || !RemoteDiagnostics.IsEnabled(logger, LogLevel.Debug))
+        {
+            return;
+        }
+
+        string origin = certificate.IsVerified ? "signed by" : "with a signature that could not be verified, which names";
+        string serial = certificate.Serial.ToString(CultureInfo.InvariantCulture);
+        string validAfter = certificate.ValidAfter?.ToString("u", CultureInfo.InvariantCulture) ?? "always";
+        string validBefore = certificate.ValidBefore?.ToString("u", CultureInfo.InvariantCulture) ?? "forever";
+        RemoteDiagnostics.Log(
+            logger,
+            LogLevel.Debug,
+            $"The host key of {context.Endpoint} came in a certificate {origin} {certificate.Authority.KeyType}"
+                + $" {certificate.Authority.Fingerprint}: key id \"{RemoteText.Escape(certificate.KeyId)}\", serial {serial},"
+                + $" valid from {validAfter} to {validBefore}."
+        );
+    }
+
     // Neither the type nor the fingerprint needs escaping: a key type is printable US-ASCII, or there is no SshPublicKey.
     public static void Verifying(ISimpleLogger? logger, HostKeyContext context)
     {
@@ -154,6 +176,12 @@ internal static class TransportLog
             RemoteDiagnostics.Log(logger, LogLevel.Trace, message);
         }
     }
+
+    // The name that was agreed on.
+    private static string HostKeyNameOf(KexAgreement agreement) =>
+        agreement.IsHostCertificate
+            ? SshSignatureAlgorithms.CertificateNameOf(agreement.HostKey)
+            : SshAlgorithms.NameOf(agreement.HostKey);
 
     private static string NameOf(SshCipherAlgorithm cipher, SshMacAlgorithm? mac) =>
         mac is { } code ? $"{SshAlgorithms.NameOf(cipher)} with {SshAlgorithms.NameOf(code)}" : SshAlgorithms.NameOf(cipher);

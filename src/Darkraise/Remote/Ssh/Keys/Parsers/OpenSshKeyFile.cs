@@ -64,6 +64,20 @@ internal static class OpenSshKeyFile
                 throw KeyFileErrors.Unsupported("The type of the key", publicKey.KeyType);
             }
 
+            // The private section holds a handle, with which only the device can sign. No passphrase would help.
+            if (
+                publicKey.SignatureAlgorithms[0]
+                is SshSignatureAlgorithm.SecurityKeyEd25519
+                    or SshSignatureAlgorithm.SecurityKeyEcdsaNistP256
+            )
+            {
+                throw KeyFileErrors.Unsupported(
+                    "Signing with the key file of a security key",
+                    publicKey.KeyType,
+                    "Add the file to an agent with ssh-add and log in with the agent."
+                );
+            }
+
             OpenSshKeyCipher cipher = CipherOf(envelope);
             if (!cipher.Encrypts)
             {

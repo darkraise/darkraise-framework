@@ -21,6 +21,9 @@ public sealed class RemoteFuzzTargetTests
         ("remote-ssh-keys-public", LineOfUnknownType),
         ("remote-ssh-keys-public", LongestPublicKey),
         ("remote-ssh-keys-private", LongestPrivateKey),
+        ("remote-ssh-keys-putty", LongestPuttyKey),
+        ("remote-ssh-keys-putty", LinesThatHoldNothing),
+        ("remote-ssh-keys-certificate", LongestCertificate),
         ("remote-ssh-knownhosts-file", KeysThatCannotBeRead),
         ("remote-ssh-knownhosts-file", KeysOfUnknownType),
         ("remote-ssh-transport-packets", LinesOfControlCharacters),
@@ -28,6 +31,8 @@ public sealed class RemoteFuzzTargetTests
         ("remote-ssh-transport-packets", MessagesAnsweredOneByOne),
         ("remote-ssh-agent-messages", ListOfBrokenKeys),
         ("remote-ssh-agent-messages", LongestSignatures),
+        ("remote-ssh-agent-messages", ListOfBrokenCertificates),
+        ("remote-ssh-agent-messages", ListOfForgedCertificates),
         ("remote-ssh-authentication-messages", QuestionsOfManyPrompts),
         ("remote-ssh-authentication-messages", ListOfManyMethods),
         ("remote-ssh-channels-messages", OutputOnReopenedChannels),
@@ -88,6 +93,25 @@ public sealed class RemoteFuzzTargetTests
         Assert.True(whole > 0, "No seed gets through its target.");
     }
 
+    // Two files of PuTTY that differ in what they ask of Argon2: 8 KiB of memory, and 1 MiB, which the module's own limits allow.
+    [Theory]
+    [InlineData("53ebd12e41b7564b4181c87416c2f0b4747495b6", null)]
+    [InlineData("cd7eba3a8cf9985c3426a6d853400e57f63d72a5", "Darkraise.Remote.Ssh.Keys.SshKeyException")]
+    public void The_target_for_private_keys_does_little_work_for_a_PuTTY_file(string seed, string? refusal)
+    {
+        const string Id = "remote-ssh-keys-private";
+        using var oracle = new FuzzOracle();
+
+        FuzzVerdict verdict = oracle.Evaluate(
+            Find(Id),
+            File.ReadAllBytes(VerificationAssets.Path($"fuzz/{Id}/seeds/{seed}")),
+            FuzzOracle.TheoryDeadline
+        );
+
+        AssertPass(verdict, seed);
+        Assert.Equal(refusal, verdict.ExceptionType);
+    }
+
     [Theory]
     [MemberData(nameof(Targets))]
     public void Only_a_failure_of_the_module_is_a_refusal(string id)
@@ -141,16 +165,10 @@ public sealed class RemoteFuzzTargetTests
     // 16,384 bits, and the longest exponent.
     private static byte[] LongestPublicKey() => [0, .. Text("ssh-rsa"u8), .. Text([0, .. Ones(8)]), .. Text([0, .. Ones(2_048)])];
 
-    // A PKCS#1 file, which has to be read twice, because nothing in it shows the public half beforehand. Its numbers belong
-    // together, so that the work is done to the end, although p and q are no primes.
+    // A PKCS#1 file, which has to be read twice, because nothing in it shows the public half beforehand.
     private static byte[] LongestPrivateKey()
     {
-        BigInteger e = 65_537;
-        BigInteger p = (BigInteger.One << 8_192) - 1;
-        BigInteger q = p - 2;
-        BigInteger phi = (p - 1) * (q - 1);
-        BigInteger d = (((e - BigInteger.ModPow(phi, e - 2, e)) * phi) + 1) / e;
-        BigInteger inverseQ = (p - 1) / 2;
+        (BigInteger e, BigInteger d, BigInteger p, BigInteger q, BigInteger inverseQ) = LongestRsaKey();
         BigInteger[] numbers = [0, p * q, e, d, p, q, d % (p - 1), d % (q - 1), inverseQ];
         var file = new AsnWriter(AsnEncodingRules.DER);
         using (file.PushSequence())
@@ -162,6 +180,55 @@ public sealed class RemoteFuzzTargetTests
         }
 
         return [4, .. file.Encode()];
+    }
+
+    // The same key as the parts behind the MAC of a PuTTY file.
+    private static byte[] LongestPuttyKey()
+    {
+        (BigInteger e, BigInteger d, BigInteger p, BigInteger q, BigInteger inverseQ) = LongestRsaKey();
+        byte[] type = Text("ssh-rsa"u8);
+        byte[] blob = [.. type, .. Mpint(e), .. Mpint(p * q)];
+        return [1, .. type, .. Text(blob), .. Mpint(d), .. Mpint(p), .. Mpint(q), .. Mpint(inverseQ)];
+    }
+
+    // Every line is one of base64, and each time the file is read a buffer as long as the rest of it is made.
+    private static byte[] LinesThatHoldNothing() =>
+        Filled(
+            1 + RemotePuttyKeyTarget.MaxInputBytes,
+            [0, .. "PuTTY-User-Key-File-3: ssh-rsa\nEncryption: none\nComment: \nPublic-Lines: 4294967295\n"u8],
+            "\n"u8
+        );
+
+    // A line of a file, which is read twice: as many names as each list takes, between the longest key and the longest authority.
+    // Nobody checks a signature with SHA-1, so any bytes make one.
+    private static byte[] LongestCertificate()
+    {
+        const string type = "ssh-rsa-cert-v01@openssh.com";
+        int count = RemoteLimits.Default.MaxCertificateEntries;
+        byte[] name = Text("a"u8);
+        byte[] option = [.. name, .. Text([])];
+        byte[] keyType = Text("ssh-rsa"u8);
+        byte[] key = LongestPublicKey()[1..];
+        byte[] blob = Certificate(
+            Encoding.ASCII.GetBytes(type),
+            key.AsSpan(keyType.Length),
+            Filled(count * name.Length, [], name),
+            Filled(count * option.Length, [], option),
+            key,
+            [.. keyType, .. Text([0])]
+        );
+        return [2, .. Encoding.ASCII.GetBytes($"{type} {Convert.ToBase64String(blob)}")];
+    }
+
+    // 16,384 bits. The numbers belong together, so that the work is done to the end, although p and q are no primes.
+    private static (BigInteger E, BigInteger D, BigInteger P, BigInteger Q, BigInteger InverseQ) LongestRsaKey()
+    {
+        BigInteger e = 65_537;
+        BigInteger p = (BigInteger.One << 8_192) - 1;
+        BigInteger q = p - 2;
+        BigInteger phi = (p - 1) * (q - 1);
+        BigInteger d = (((e - BigInteger.ModPow(phi, e - 2, e)) * phi) + 1) / e;
+        return (e, d, p, q, (p - 1) / 2);
     }
 
     // Each line costs an exception, each time the file is read.
@@ -186,13 +253,30 @@ public sealed class RemoteFuzzTargetTests
         Filled(2 + RemoteTransportTarget.MaxInputBytes, [0x0B, 1], Announced(200));
 
     // As many keys as the client takes, each of a known type and with a negative number.
-    private static byte[] ListOfBrokenKeys()
+    private static byte[] ListOfBrokenKeys() => ListOf([.. Text("ssh-rsa"u8), .. Text([1, 0, 1]), .. Text([0x80])]);
+
+    // As many again, each a certificate that ends where its key should stand.
+    private static byte[] ListOfBrokenCertificates() => ListOf([.. Text("ssh-ed25519-cert-v01@openssh.com"u8), .. Text([])]);
+
+    // As many whole certificates as one answer holds. Each names an authority whose signature has to be worked out before it is
+    // seen not to hold: the key is the base point of the curve.
+    private static byte[] ListOfForgedCertificates()
     {
-        byte[] blob = [.. Text("ssh-rsa"u8), .. Text([1, 0, 1]), .. Text([0x80])];
+        byte[] type = Text("ssh-ed25519"u8);
+        byte[] point = Text([0x58, .. Enumerable.Repeat((byte)0x66, 31)]);
+        byte[] signature = Text([.. Enumerable.Repeat((byte)0x0F, 64)]);
+        return ListOf(
+            Certificate("ssh-ed25519-cert-v01@openssh.com"u8, point, [], [], [.. type, .. point], [.. type, .. signature])
+        );
+    }
+
+    // The answer of an agent that lists one key without a comment as often as the client takes it and one answer holds it.
+    private static byte[] ListOf(ReadOnlySpan<byte> blob)
+    {
         byte[] key = [.. Text(blob), .. Text([])];
-        int count = RemoteLimits.Default.MaxAgentIdentities;
-        byte[] list = [12, .. Number(count), .. Enumerable.Repeat(key, count).SelectMany(bytes => bytes)];
-        return [0, 0, .. Text(list)];
+        int room = RemoteLimits.Default.MaxAgentMessageLength - 1 - sizeof(int);
+        int count = Math.Min(RemoteLimits.Default.MaxAgentIdentities, room / key.Length);
+        return [0, 0, .. Text([12, .. Number(count), .. Filled(count * key.Length, [], key)])];
     }
 
     // Answers of the length that the client allows, byte by byte.
@@ -326,6 +410,35 @@ public sealed class RemoteFuzzTargetTests
 
     // A string of the SSH protocol, which its length stands in front of.
     private static byte[] Text(ReadOnlySpan<byte> value) => [.. Number(value.Length), .. value];
+
+    private static byte[] Mpint(BigInteger value) => Text(value.ToByteArray(isUnsigned: false, isBigEndian: true));
+
+    // The certificate of a user that holds for ever, with the options in both of its lists. `key` is the fields of the key
+    // behind its type.
+    private static byte[] Certificate(
+        ReadOnlySpan<byte> type,
+        ReadOnlySpan<byte> key,
+        ReadOnlySpan<byte> principals,
+        ReadOnlySpan<byte> options,
+        ReadOnlySpan<byte> authority,
+        ReadOnlySpan<byte> signature
+    ) =>
+        [
+            .. Text(type),
+            .. Text("nonce"u8),
+            .. key,
+            .. new byte[sizeof(ulong)],
+            .. Number(1),
+            .. Text("id"u8),
+            .. Text(principals),
+            .. new byte[sizeof(ulong)],
+            .. Ones(sizeof(ulong)),
+            .. Text(options),
+            .. Text(options),
+            .. Text([]),
+            .. Text(authority),
+            .. Text(signature),
+        ];
 
     // A message of a script, behind its length in two bytes.
     private static byte[] Announced(params ReadOnlySpan<byte> message) =>

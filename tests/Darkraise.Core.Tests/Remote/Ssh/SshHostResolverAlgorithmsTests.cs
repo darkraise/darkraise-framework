@@ -14,36 +14,82 @@ public sealed class SshHostResolverAlgorithmsTests
         + "ecdh-sha2-nistp256 ecdh-sha2-nistp384 ecdh-sha2-nistp521";
 
     private const string Ecdsa = "ecdsa-sha2-nistp256 ecdsa-sha2-nistp384 ecdsa-sha2-nistp521";
-    private const string Keys = $"ssh-ed25519 {Ecdsa} rsa-sha2-512 rsa-sha2-256";
+    private const string Rsa = "rsa-sha2-512 rsa-sha2-256";
+    private const string SecurityKeys = "sk-ssh-ed25519@openssh.com sk-ecdsa-sha2-nistp256@openssh.com";
+    private const string Keys = $"ssh-ed25519 {Ecdsa} {Rsa} {SecurityKeys}";
+
+    private const string Ed25519Certificates = "ssh-ed25519-cert-v01@openssh.com";
+
+    private const string EcdsaCertificates =
+        "ecdsa-sha2-nistp256-cert-v01@openssh.com ecdsa-sha2-nistp384-cert-v01@openssh.com "
+        + "ecdsa-sha2-nistp521-cert-v01@openssh.com";
+
+    private const string RsaCertificates = "rsa-sha2-512-cert-v01@openssh.com rsa-sha2-256-cert-v01@openssh.com";
+
+    private const string SecurityKeyCertificates =
+        "sk-ssh-ed25519-cert-v01@openssh.com sk-ecdsa-sha2-nistp256-cert-v01@openssh.com";
+
+    private const string Certificates = $"{Ed25519Certificates} {EcdsaCertificates} {RsaCertificates} {SecurityKeyCertificates}";
+
     private const string Macs = "hmac-sha2-512-etm@openssh.com hmac-sha2-256-etm@openssh.com";
 
-    // The value, what is left of the list, and what is reported: "" for nothing.
+    // The value, what is left of the list, and what is reported: "" for nothing. The two options that name certificates too have
+    // the plain names in front of the slash and those of certificates behind it, and no slash where the certificates follow the
+    // keys.
     private static readonly (string Line, string Expected, string Reported)[] Rows =
     [
         // A plain list replaces, in its own order.
         ("KexAlgorithms curve25519-sha256,mlkem768x25519-sha256", "curve25519-sha256 mlkem768x25519-sha256", ""),
         ("Ciphers aes128-ctr", "aes128-ctr", ""),
         ("MACs hmac-sha2-256-etm@openssh.com", "hmac-sha2-256-etm@openssh.com", ""),
-        ("HostKeyAlgorithms rsa-sha2-256,ssh-ed25519", "rsa-sha2-256 ssh-ed25519", ""),
-        ("PubkeyAcceptedAlgorithms rsa-sha2-256", "rsa-sha2-256", ""),
-        ("PubkeyAcceptedKeyTypes ssh-ed25519", "ssh-ed25519", ""),
+        ("HostKeyAlgorithms rsa-sha2-256,ssh-ed25519", "rsa-sha2-256 ssh-ed25519 / none", ""),
+        ("PubkeyAcceptedAlgorithms rsa-sha2-256", "rsa-sha2-256 / none", ""),
+        ("PubkeyAcceptedKeyTypes ssh-ed25519", "ssh-ed25519 / none", ""),
+        // One list is split into two, each in its own order.
+        ("HostKeyAlgorithms ssh-ed25519", "ssh-ed25519 / none", ""),
+        ("HostKeyAlgorithms *-cert-v01@openssh.com", $"none / {Certificates}", ""),
+        ("PubkeyAcceptedAlgorithms *-cert-v01@openssh.com", $"none / {Certificates}", ""),
+        ("HostKeyAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com", $"ssh-ed25519 / {Ed25519Certificates}", ""),
+        (
+            "PubkeyAcceptedAlgorithms rsa-sha2-256-cert-v01@openssh.com,rsa-sha2-512,"
+                + "ssh-ed25519-cert-v01@openssh.com,ssh-ed25519",
+            $"rsa-sha2-512 ssh-ed25519 / rsa-sha2-256-cert-v01@openssh.com {Ed25519Certificates}",
+            ""
+        ),
         // `+` appends what is not there, `-` takes away by pattern, `^` puts in front.
         ("KexAlgorithms +curve25519-sha256", Kex, ""),
         ("KexAlgorithms -mlkem*,curve*", "ecdh-sha2-nistp256 ecdh-sha2-nistp384 ecdh-sha2-nistp521", ""),
         ("MACs ^hmac-sha2-256-etm@openssh.com", "hmac-sha2-256-etm@openssh.com hmac-sha2-512-etm@openssh.com", ""),
         ("MACs -hmac-md5", Macs, ""),
-        ("HostKeyAlgorithms -ecdsa*", "ssh-ed25519 rsa-sha2-512 rsa-sha2-256", ""),
-        ("HostKeyAlgorithms ^rsa-*", $"rsa-sha2-512 rsa-sha2-256 ssh-ed25519 {Ecdsa}", ""),
+        (
+            "HostKeyAlgorithms -ecdsa*",
+            $"ssh-ed25519 {Rsa} {SecurityKeys} / {Ed25519Certificates} {RsaCertificates} {SecurityKeyCertificates}",
+            ""
+        ),
+        (
+            "HostKeyAlgorithms ^rsa-*",
+            $"{Rsa} ssh-ed25519 {Ecdsa} {SecurityKeys} / "
+                + $"{RsaCertificates} {Ed25519Certificates} {EcdsaCertificates} {SecurityKeyCertificates}",
+            ""
+        ),
+        ("PubkeyAcceptedAlgorithms -*-cert-v01@openssh.com", $"{Keys} / none", ""),
+        ("CASignatureAlgorithms ssh-ed25519", "ssh-ed25519", ""),
+        ("CASignatureAlgorithms -rsa*,ecdsa*", $"ssh-ed25519 {SecurityKeys}", ""),
+        ("CASignatureAlgorithms ^sk-*", $"{SecurityKeys} ssh-ed25519 {Ecdsa} {Rsa}", ""),
         // A wildcard stands for the names of the module's table, in its order.
-        ("HostKeyAlgorithms ecdsa-*,ssh-ed25519", $"{Ecdsa} ssh-ed25519", ""),
-        ("PubkeyAcceptedAlgorithms *", Keys, ""),
-        ("PubkeyAcceptedAlgorithms rsa-sha2-?56", "rsa-sha2-256", ""),
+        ("HostKeyAlgorithms ecdsa-*,ssh-ed25519", $"{Ecdsa} ssh-ed25519 / {EcdsaCertificates}", ""),
+        ("HostKeyAlgorithms sk-*", $"{SecurityKeys} / {SecurityKeyCertificates}", ""),
+        ("PubkeyAcceptedAlgorithms *", $"{Keys} / {Certificates}", ""),
+        ("PubkeyAcceptedAlgorithms rsa-sha2-?56", "rsa-sha2-256 / none", ""),
+        ("CASignatureAlgorithms *", Keys, ""),
         // What the module does not have only makes the list shorter.
         ("KexAlgorithms diffie-hellman-group14-sha1,curve25519-sha256", "curve25519-sha256", "web KexAlgorithms"),
         ("KexAlgorithms +diffie-hellman-group14-sha1", Kex, "web KexAlgorithms"),
         ("MACs +hmac-sha1,hmac-md5", Macs, "web MACs"),
-        ("HostKeyAlgorithms +ssh-dss", Keys, "web HostKeyAlgorithms"),
-        ("PubkeyAcceptedAlgorithms ssh-ed25519-cert-v01@openssh.com,ssh-ed25519", "ssh-ed25519", "web PubkeyAcceptedAlgorithms"),
+        ("HostKeyAlgorithms +ssh-dss", $"{Keys} / {Certificates}", "web HostKeyAlgorithms"),
+        ("HostKeyAlgorithms ssh-dss-cert-v01@openssh.com,ssh-ed25519", "ssh-ed25519 / none", "web HostKeyAlgorithms"),
+        // An authority signs with a key, not with a certificate.
+        ("CASignatureAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com", "ssh-ed25519", "web CASignatureAlgorithms"),
         // Names are written in one case, and these three lists take no wildcard.
         ("Ciphers AES128-CTR,aes256-ctr", "aes256-ctr", "web Ciphers"),
         ("Ciphers aes256-*,aes256-ctr", "aes256-ctr", "web Ciphers"),
@@ -51,8 +97,9 @@ public sealed class SshHostResolverAlgorithmsTests
         ("KexAlgorithms diffie-hellman-group14-sha1", Kex, "!web KexAlgorithms"),
         ("KexAlgorithms -*", Kex, "!web KexAlgorithms"),
         ("MACs hmac-sha2-256", Macs, "!web MACs"),
-        ("HostKeyAlgorithms sk-*", Keys, "!web HostKeyAlgorithms"),
+        ("HostKeyAlgorithms ssh-dss*", Keys, "!web HostKeyAlgorithms"),
         ("PubkeyAcceptedAlgorithms -*", Keys, "!web PubkeyAcceptedAlgorithms"),
+        ("CASignatureAlgorithms ssh-dss", Keys, "!web CASignatureAlgorithms"),
     ];
 
     [Fact]
@@ -65,7 +112,7 @@ public sealed class SshHostResolverAlgorithmsTests
                 .MakeResolver(allowsUnapplied: true)
                 .ResolveAsync("web", TestContext.Current.CancellationToken);
 
-            string value = string.Join(' ', NamesOf(line.Split(' ')[0], host.Options.Algorithms));
+            string value = Show(line.Split(' ')[0], host.Options.Algorithms);
             string found = string.Join(
                 ' ',
                 ShowLines(host.NotApplied).Select(static one => string.Join(' ', one.Split(' ')[..2]))
@@ -88,6 +135,29 @@ public sealed class SshHostResolverAlgorithmsTests
 
         SshResolvedHost db = await machine.ResolveAsync("db");
         Assert.Contains("3des-cbc", Assert.Single(db.NotApplied).Reason, StringComparison.Ordinal);
+    }
+
+    // OpenSSH's list for the authorities does not follow that for the hosts, and the module's own would.
+    [Theory]
+    [InlineData("")]
+    [InlineData("HostKeyAlgorithms ssh-ed25519")]
+    [InlineData("HostKeyAlgorithms ssh-ed25519-cert-v01@openssh.com")]
+    public async Task Without_a_list_of_their_own_the_authorities_sign_with_any_algorithm(string line)
+    {
+        SshAlgorithms algorithms = (await new FakeMachine(line).ResolveAsync()).Options.Algorithms;
+
+        Assert.Equal(Keys, Join(algorithms.AuthoritySignatures!, SshSignatureAlgorithms.NameOf));
+    }
+
+    [Fact]
+    public async Task Without_a_line_the_certificates_follow_the_keys()
+    {
+        SshAlgorithms algorithms = (await new FakeMachine().ResolveAsync()).Options.Algorithms;
+
+        Assert.Equal(Keys, Show("HostKeyAlgorithms", algorithms));
+        Assert.Equal(Keys, Show("PubkeyAcceptedAlgorithms", algorithms));
+        Assert.Equal(Certificates, Join(algorithms.HostCertificatesInEffect, SshSignatureAlgorithms.CertificateNameOf));
+        Assert.Equal(Certificates, Join(algorithms.UserCertificatesInEffect, SshSignatureAlgorithms.CertificateNameOf));
     }
 
     // The order of the module's own ciphers depends on the processor.
@@ -121,13 +191,23 @@ public sealed class SshHostResolverAlgorithmsTests
         Assert.DoesNotContain(host.NotApplied, static one => one.IsSecurityRelevant);
     }
 
-    private static IEnumerable<string> NamesOf(string option, SshAlgorithms algorithms) =>
+    private static string Show(string option, SshAlgorithms algorithms) =>
         option switch
         {
-            "KexAlgorithms" => algorithms.KeyExchanges.Select(SshAlgorithmNames.NameOf),
-            "Ciphers" => algorithms.Ciphers.Select(SshAlgorithmNames.NameOf),
-            "MACs" => algorithms.Macs.Select(SshAlgorithmNames.NameOf),
-            "HostKeyAlgorithms" => algorithms.HostKeys.Select(SshSignatureAlgorithms.NameOf),
-            _ => algorithms.UserKeys.Select(SshSignatureAlgorithms.NameOf),
+            "KexAlgorithms" => Join(algorithms.KeyExchanges, SshAlgorithmNames.NameOf),
+            "Ciphers" => Join(algorithms.Ciphers, SshAlgorithmNames.NameOf),
+            "MACs" => Join(algorithms.Macs, SshAlgorithmNames.NameOf),
+            "CASignatureAlgorithms" => Join(algorithms.AuthoritySignatures!, SshSignatureAlgorithms.NameOf),
+            "HostKeyAlgorithms" => ShowBoth(algorithms.HostKeys, algorithms.HostCertificates),
+            _ => ShowBoth(algorithms.UserKeys, algorithms.UserCertificates),
         };
+
+    private static string ShowBoth(IReadOnlyList<SshSignatureAlgorithm> keys, IReadOnlyList<SshSignatureAlgorithm>? certificates)
+    {
+        string plain = Join(keys, SshSignatureAlgorithms.NameOf);
+        return certificates is null ? plain : $"{plain} / {Join(certificates, SshSignatureAlgorithms.CertificateNameOf)}";
+    }
+
+    private static string Join<T>(IReadOnlyList<T> algorithms, Func<T, string> nameOf) =>
+        algorithms.Count == 0 ? "none" : string.Join(' ', algorithms.Select(nameOf));
 }

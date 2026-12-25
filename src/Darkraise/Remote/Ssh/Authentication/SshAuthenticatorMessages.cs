@@ -11,6 +11,10 @@ internal static class SshAuthenticatorMessages
 {
     public const string LoginService = "ssh-userauth";
 
+    // OpenSSH's form of a signed request with a key, which ends with the host's key (PROTOCOL section 3.1). The method is
+    // publickey all the same: the query goes under that name, and so do the server's lists.
+    public const string HostBoundPublicKey = "publickey-hostbound-v00@openssh.com";
+
     // What a login leads to. Every request names it, although there is no other.
     private const string ConnectionService = "ssh-connection";
 
@@ -29,7 +33,8 @@ internal static class SshAuthenticatorMessages
         message.WriteText(method);
     }
 
-    // The fields of a public key request, but for the signature that ends a signed one.
+    // The fields of a public key request, but for what ends a signed one: the host's key in OpenSSH's form, and the
+    // signature. For a certificate `algorithm` is the certificate's, and `blob` is the certificate.
     public static void WriteKey(WireBuffer message, bool isSigned, string algorithm, ReadOnlySpan<byte> blob)
     {
         message.WriteBoolean(isSigned);

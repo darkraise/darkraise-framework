@@ -46,6 +46,58 @@ public sealed class KexNegotiationTests
         );
     }
 
+    // PROTOCOL.certkeys of OpenSSH: the name says that the host shows a certificate, and the signature has the plain one.
+    [Theory]
+    [InlineData("ssh-ed25519", "ssh-ed25519-cert-v01@openssh.com", SshSignatureAlgorithm.Ed25519)]
+    [InlineData("ecdsa-sha2-nistp256", "ecdsa-sha2-nistp256-cert-v01@openssh.com", SshSignatureAlgorithm.EcdsaNistP256)]
+    [InlineData("ecdsa-sha2-nistp384", "ecdsa-sha2-nistp384-cert-v01@openssh.com", SshSignatureAlgorithm.EcdsaNistP384)]
+    [InlineData("ecdsa-sha2-nistp521", "ecdsa-sha2-nistp521-cert-v01@openssh.com", SshSignatureAlgorithm.EcdsaNistP521)]
+    [InlineData("rsa-sha2-512", "rsa-sha2-512-cert-v01@openssh.com", SshSignatureAlgorithm.RsaSha512)]
+    [InlineData("rsa-sha2-256", "rsa-sha2-256-cert-v01@openssh.com", SshSignatureAlgorithm.RsaSha256)]
+    [InlineData("sk-ssh-ed25519@openssh.com", "sk-ssh-ed25519-cert-v01@openssh.com", SshSignatureAlgorithm.SecurityKeyEd25519)]
+    [InlineData(
+        "sk-ecdsa-sha2-nistp256@openssh.com",
+        "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com",
+        SshSignatureAlgorithm.SecurityKeyEcdsaNistP256
+    )]
+    public void A_host_key_and_its_certificate_have_one_algorithm_and_two_names(
+        string plain,
+        string certificate,
+        SshSignatureAlgorithm algorithm
+    )
+    {
+        KexLists server = Lists(hostKeys: $"{certificate},{plain}");
+
+        KexAgreement key = KexNegotiation.Negotiate(Lists(hostKeys: $"{plain},{certificate}"), server);
+        KexAgreement certified = KexNegotiation.Negotiate(server, Lists(hostKeys: $"{plain},{certificate}"));
+        KexAgreement alone = KexNegotiation.Negotiate(Lists(hostKeys: $"{plain},{certificate}"), Lists(hostKeys: certificate));
+
+        Assert.Equal(algorithm, key.HostKey);
+        Assert.False(key.IsHostCertificate);
+        foreach (KexAgreement agreement in new[] { certified, alone })
+        {
+            Assert.Equal(algorithm, agreement.HostKey);
+            Assert.True(agreement.IsHostCertificate);
+        }
+    }
+
+    // The first was the algorithm of an RSA certificate that signs with SHA-1, and is still the type of every RSA certificate.
+    // The third is a name that a draft proposes and no server takes.
+    [Theory]
+    [InlineData("ssh-rsa-cert-v01@openssh.com")]
+    [InlineData("ssh-dss-cert-v01@openssh.com")]
+    [InlineData("ssh-ed25519-cert")]
+    [InlineData("ssh-ed25519-cert-v00@openssh.com")]
+    [InlineData("SSH-ED25519-CERT-V01@OPENSSH.COM")]
+    public void A_name_that_is_no_certificate_of_the_module_is_not_agreed_on(string name)
+    {
+        KexLists both = Lists(hostKeys: $"{name},ssh-ed25519");
+
+        RemoteProtocolException refused = Assert.Throws<RemoteProtocolException>(() => KexNegotiation.Negotiate(both, both));
+
+        Assert.Contains("host key algorithm", refused.Message, StringComparison.Ordinal);
+    }
+
     // draft-miller-sshm-aes-gcm section 2: under a cipher with a tag of its own the MAC lists are not looked at. They need not
     // agree then, and what they agree on by chance is not used. Each direction stands by itself.
     [Theory]

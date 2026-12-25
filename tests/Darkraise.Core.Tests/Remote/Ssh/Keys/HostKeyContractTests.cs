@@ -1,5 +1,6 @@
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Keys;
+using Darkraise.Remote.Testing;
 
 namespace Darkraise.Tests.Remote.Ssh.Keys;
 
@@ -33,6 +34,11 @@ public sealed class HostKeyContractTests
     {
         Assert.Equal(HostKeyDecision.Reject, default(HostKeyDecision));
         Assert.Equal(HostKeyStatus.Unknown, default(HostKeyStatus));
+
+        // The answers as they were compiled into an application keep their meaning.
+        HostKeyDecision[] decisions = [HostKeyDecision.Reject, HostKeyDecision.Accept, HostKeyDecision.AcceptCertificate];
+        Assert.Equal(decisions, Enum.GetValues<HostKeyDecision>());
+        Assert.Equal([0, 1, 2], decisions.Select(decision => (int)decision));
     }
 
     [Fact]
@@ -42,6 +48,7 @@ public sealed class HostKeyContractTests
 
         Assert.Same(Endpoint, context.Endpoint);
         Assert.Same(Key, context.Key);
+        Assert.Null(context.Certificate);
         Assert.Equal(OpenSshKey.Ed25519.Fingerprint, context.Fingerprint);
         Assert.Equal(context, new HostKeyContext(new RemoteEndpoint("example.org", 22), SshPublicKey.FromBlob(Key.Blob.Span)));
 
@@ -62,6 +69,47 @@ public sealed class HostKeyContractTests
 
         Assert.Equal("Endpoint", Assert.Throws<ArgumentNullException>(() => context with { Endpoint = null! }).ParamName);
         Assert.Equal("Key", Assert.Throws<ArgumentNullException>(() => context with { Key = null! }).ParamName);
+    }
+
+    // What the connection asks of a certificate goes with it, or a verifier that asks another one would let more through.
+    [Fact]
+    public void A_context_for_an_alias_keeps_the_certificate_and_what_the_connection_asks_of_it()
+    {
+        SshCertificate certificate = new CertificateBuilder(Key, PeerKeys.RsaHost)
+        {
+            Role = 2,
+            Principals = ["alias.example.org"],
+        }.Certificate();
+        SshPublicKey[] authorities = [PeerKeys.RsaHost.PublicKey];
+        var context = new HostKeyContext(Endpoint, Key)
+        {
+            Certificate = certificate,
+            AuthoritySignatures = [SshSignatureAlgorithm.Ed25519],
+            MinimumRsaKeySize = 3_072,
+            AllowsBareKey = false,
+        };
+
+        HostKeyContext aliased = context with { Endpoint = new RemoteEndpoint("alias.example.org", 22) };
+        Assert.Same(certificate, aliased.Certificate);
+        Assert.Same(context.AuthoritySignatures, aliased.AuthoritySignatures);
+        Assert.Equal((3_072, false), (aliased.MinimumRsaKeySize, aliased.AllowsBareKey));
+        Assert.Equal(HostCertificateProblem.AlgorithmNotAllowed, aliased.CheckCertificate(authorities, DateTimeOffset.UnixEpoch));
+
+        // Without all that the alias is what the certificate names, and the host is not.
+        var free = new HostKeyContext(aliased.Endpoint, Key) { Certificate = certificate };
+        Assert.Equal(HostCertificateProblem.None, free.CheckCertificate(authorities, DateTimeOffset.UnixEpoch));
+        Assert.Equal(
+            HostCertificateProblem.WrongHost,
+            (free with { Endpoint = Endpoint }).CheckCertificate(authorities, DateTimeOffset.UnixEpoch)
+        );
+    }
+
+    [Fact]
+    public void A_context_that_an_application_makes_asks_what_a_connection_does_by_itself()
+    {
+        var context = new HostKeyContext(Endpoint, Key);
+        Assert.Equal(SshSignatureAlgorithms.ForCertificates, context.AuthoritySignatures);
+        Assert.Equal((2_048, true), (context.MinimumRsaKeySize, context.AllowsBareKey));
     }
 
     [Fact]

@@ -3,10 +3,15 @@ using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Authentication;
 
-// The public key method over keys that the application has loaded, and keeps.
+// The public key method over keys that the application has loaded, and keeps. In front of each key stand the certificates
+// over it: those that came with its file, and those of the method.
 [Experimental("DRREMOTE001")]
-internal sealed class SshAuthenticatorKeyList(SshAuthenticatorWalk walk, string name, SshPrivateKey[] keys)
-    : SshAuthenticatorKeys(walk, name)
+internal sealed class SshAuthenticatorKeyList(
+    SshAuthenticatorWalk walk,
+    string name,
+    SshPrivateKey[] keys,
+    IReadOnlyList<SshCertificate> certificates
+) : SshAuthenticatorKeys(walk, name)
 {
     public override async Task<SshAuthenticationOutcome> TakeTurnAsync()
     {
@@ -16,7 +21,7 @@ internal sealed class SshAuthenticatorKeyList(SshAuthenticatorWalk walk, string 
         }
 
         SshAuthenticationOutcome outcome = SshAuthenticationOutcome.NotTried;
-        foreach (SshPrivateKey key in keys)
+        foreach ((SshPrivateKey key, SshAuthenticatorOffer offer) in Offers())
         {
             if (!Walk.Accepts(Name))
             {
@@ -24,16 +29,27 @@ internal sealed class SshAuthenticatorKeyList(SshAuthenticatorWalk walk, string 
             }
 
             outcome = await OfferAsync(
-                    key.PublicKey,
-                    (algorithm, data) => Task.FromResult<(byte[]?, string?)>((key.Sign(algorithm, data), null))
+                    offer,
+                    (algorithm, data) => Task.FromResult<(byte[]?, string?, bool)>((key.Sign(algorithm, data), null, false))
                 )
                 .ConfigureAwait(false);
-            if (outcome is SshAuthenticationOutcome.Accepted or SshAuthenticationOutcome.PartiallyAccepted)
+            if (IsAccepted(outcome))
             {
                 break;
             }
         }
 
         return outcome;
+    }
+
+    private IEnumerable<(SshPrivateKey Key, SshAuthenticatorOffer Offer)> Offers()
+    {
+        foreach (SshPrivateKey key in keys)
+        {
+            foreach (SshAuthenticatorOffer offer in OffersOf(key.PublicKey, [.. key.Certificates, .. certificates]))
+            {
+                yield return (key, offer);
+            }
+        }
     }
 }

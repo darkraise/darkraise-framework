@@ -1,33 +1,70 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Ssh.Authentication;
 
 // The public key method in one login (RFC 4252 section 7), whoever holds the keys. What goes to the server is an offer: the
-// public half of a key and an algorithm. The server says first whether it would take it, and only then is the key used, which
-// may ask its owner for a passphrase or a touch.
+// public half of a key, or a certificate over it, and an algorithm. The server says first whether it would take it, and only then
+// is the key used, which may ask its owner for a passphrase or a touch.
 [Experimental("DRREMOTE001")]
 internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string name) : SshAuthenticatorMethod(walk, name)
 {
     private const string RsaKeyType = "ssh-rsa";
 
-    // Offers a key with one algorithm after another. `sign` returns the signature blob over the data, or why there is none.
+    // A security key signs only where it is plugged in, and may want to be touched.
+    protected static bool IsSecurityKey(SshPublicKey key) =>
+        key.SignatureAlgorithms.Any(static algorithm =>
+            algorithm is SshSignatureAlgorithm.SecurityKeyEd25519 or SshSignatureAlgorithm.SecurityKeyEcdsaNistP256
+        );
+
+    protected static bool IsAccepted(SshAuthenticationOutcome outcome) =>
+        outcome is SshAuthenticationOutcome.Accepted or SshAuthenticationOutcome.PartiallyAccepted;
+
+    // What there is to show of a key: each of the certificates that a user can log in with and that is over this key, once, and
+    // behind them the key itself. The others are passed over, which is no attempt.
+    protected static List<SshAuthenticatorOffer> OffersOf(SshPublicKey key, IEnumerable<SshCertificate> certificates)
+    {
+        List<SshAuthenticatorOffer> offers = [];
+        foreach (SshCertificate certificate in certificates)
+        {
+            if (
+                certificate.Role == SshCertificateRole.User
+                && certificate.Key.Equals(key)
+                && !offers.Exists(offer => offer.Blob.Span.SequenceEqual(certificate.Blob.Span))
+            )
+            {
+                offers.Add(new SshAuthenticatorOffer(key, certificate));
+            }
+        }
+
+        offers.Add(new SshAuthenticatorOffer(key));
+        return offers;
+    }
+
+    // Makes an offer with one algorithm after another. `sign` returns the signature blob over the data, or why there is none, and
+    // whether that is because the key's holder said no.
     protected async Task<SshAuthenticationOutcome> OfferAsync(
-        SshPublicKey key,
-        Func<SshSignatureAlgorithm, byte[], Task<(byte[]? Signature, string? Fault)>> sign
+        SshAuthenticatorOffer offer,
+        Func<SshSignatureAlgorithm, byte[], Task<(byte[]? Signature, string? Fault, bool IsDeclined)>> sign
     )
     {
-        // The key has its attempt already: refused earlier in this walk, or accepted earlier in the login.
-        if (Walk.HasJudged(key))
+        // It has its attempt already: refused earlier in this walk, or its key accepted earlier in the login.
+        if (Walk.HasJudged(offer))
         {
             return SshAuthenticationOutcome.NotTried;
         }
 
-        SshSignatureAlgorithm[] algorithms = AlgorithmsFor(key);
+        SshSignatureAlgorithm[] algorithms = AlgorithmsFor(offer);
         if (algorithms.Length == 0)
         {
-            return NotTried($"The algorithm policy does not allow the key {key.Fingerprint}.", key);
+            return NotTried(
+                AllowedFor(offer).Length == 0
+                    ? $"The algorithm policy does not allow {offer.Description}."
+                    : $"The server names no algorithm that the policy allows for {offer.Description}.",
+                offer
+            );
         }
 
         foreach (SshSignatureAlgorithm algorithm in algorithms)
@@ -37,65 +74,97 @@ internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string n
                 break;
             }
 
-            string algorithmName = SshSignatureAlgorithms.NameOf(algorithm);
-            SshAuthenticationOutcome? outcome = await QueryAsync(key, algorithmName).ConfigureAwait(false);
+            string algorithmName = offer.Certificate is null
+                ? SshSignatureAlgorithms.NameOf(algorithm)
+                : SshSignatureAlgorithms.CertificateNameOf(algorithm);
+            WireBuffer query = Walk.NewRequest(Name);
+            SshAuthenticatorMessages.WriteKey(query, isSigned: false, algorithmName, offer.Blob.Span);
+            if (query.Length > SshAuthenticator.MaxMessageLength)
+            {
+                return NotTried(TooLong(offer, query.Length), offer);
+            }
+
+            SshAuthenticationOutcome? outcome = await QueryAsync(offer).ConfigureAwait(false);
             if (outcome is null)
             {
-                (byte[] data, int start) = DataToSign(key, algorithmName);
-                (byte[]? signature, string? fault) = await sign(algorithm, data).ConfigureAwait(false);
+                (byte[] data, int start) = DataToSign(offer, algorithmName);
+                (byte[]? signature, string? fault, bool isDeclined) = await sign(algorithm, data).ConfigureAwait(false);
                 if (signature is null)
                 {
-                    return NotTried(fault ?? $"The key {key.Fingerprint} did not sign.", key);
+                    fault ??= $"The key {offer.Key.Fingerprint} did not sign.";
+                    return isDeclined
+                        ? Walk.Record(Name, offer, SshAuthenticationOutcome.NotSigned, fault)
+                        : NotTried(fault, offer);
                 }
 
                 WireBuffer request = Authenticator.NewMessage();
                 request.WriteBytes(data.AsSpan(start));
                 request.WriteString(signature);
+                if (request.Length > SshAuthenticator.MaxMessageLength)
+                {
+                    return NotTried(TooLong(offer, request.Length), offer);
+                }
+
                 outcome = await Walk.SendAsync(mayReply60: false).ConfigureAwait(false);
             }
 
-            if (outcome is SshAuthenticationOutcome.Accepted or SshAuthenticationOutcome.PartiallyAccepted)
+            if (outcome is { } verdict && IsAccepted(verdict))
             {
-                return Walk.Record(Name, key, outcome.Value);
+                return Walk.Record(Name, offer, verdict);
             }
         }
 
-        return Walk.Record(Name, key, SshAuthenticationOutcome.Refused);
+        return Walk.Record(Name, offer, SshAuthenticationOutcome.Refused);
     }
 
-    // The algorithms to offer the key with, one after another: none when it may not be used.
-    protected SshSignatureAlgorithm[] AlgorithmsFor(SshPublicKey key)
+    // The algorithms to make the offer with, one after another: none when it is not to be made.
+    protected SshSignatureAlgorithm[] AlgorithmsFor(SshAuthenticatorOffer offer)
+    {
+        SshSignatureAlgorithm[] allowed = AllowedFor(offer);
+
+        // What the server announces decides only between the algorithms of an RSA key. OpenSSH 7.2 and 7.3 announce the RSA ones
+        // alone and take the others too, so a key with one algorithm is offered with it whatever the list says.
+        IReadOnlyList<SshSignatureAlgorithm> possible = offer.Key.SignatureAlgorithms;
+        if (possible.Count == 1 || Walk.Link.Extensions.SignatureAlgorithms is not { } announced)
+        {
+            // One refusal is enough to know that a certificate is not taken: the server judges what is in it, not the algorithm.
+            return offer.Certificate is null ? allowed : [.. allowed.Take(1)];
+        }
+
+        SshSignatureAlgorithm[] named = [.. allowed.Where(IsAnnounced).Take(1)];
+
+        // OpenSSH 7.4 leaves the RSA algorithms out of its list although it has them, so for a key a list without them is as
+        // good as none. It does not have the names under which RSA certificates are offered: they came later.
+        return offer.Certificate is not null || possible.Any(IsAnnounced) ? named : allowed;
+
+        bool IsAnnounced(SshSignatureAlgorithm algorithm) => announced.Contains(SshSignatureAlgorithms.NameOf(algorithm));
+    }
+
+    // What the policy lets the offer be made with, the strongest first, because a key has its algorithms in that order.
+    private SshSignatureAlgorithm[] AllowedFor(SshAuthenticatorOffer offer)
     {
         SshAlgorithms policy = Walk.Link.Algorithms;
-        if (key.KeyType == RsaKeyType && key.KeySize < policy.MinimumRsaKeySize)
+        if (offer.Key.KeyType == RsaKeyType && offer.Key.KeySize < policy.MinimumRsaKeySize)
         {
             return [];
         }
 
-        // A key has them in the order of their strength.
-        SshSignatureAlgorithm[] allowed = [.. key.SignatureAlgorithms.Where(algorithm => policy.UserKeys.Contains(algorithm))];
-
-        // What the server announces decides only between the algorithms of an RSA key. OpenSSH 7.2 and 7.3 announce the RSA
-        // ones alone and take the others too, and 7.4 leaves the RSA ones out although it has them. So a key with one algorithm
-        // is offered with it whatever the list says, and a list without RSA is as good as none.
-        IReadOnlyList<string>? announced = Walk.Link.Extensions.SignatureAlgorithms;
-        if (
-            key.SignatureAlgorithms.Count == 1
-            || announced is null
-            || !key.SignatureAlgorithms.Any(algorithm => announced.Contains(SshSignatureAlgorithms.NameOf(algorithm)))
-        )
-        {
-            return allowed;
-        }
-
-        return [.. allowed.Where(algorithm => announced.Contains(SshSignatureAlgorithms.NameOf(algorithm))).Take(1)];
+        IReadOnlyList<SshSignatureAlgorithm> listed = offer.Certificate is null
+            ? policy.UserKeys
+            : policy.UserCertificatesInEffect;
+        return [.. offer.Key.SignatureAlgorithms.Where(algorithm => listed.Contains(algorithm))];
     }
 
-    // Asks whether the server would take the key. Null: it would.
-    private async Task<SshAuthenticationOutcome?> QueryAsync(SshPublicKey key, string algorithm)
+    private static string TooLong(SshAuthenticatorOffer offer, int length) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"The request with {offer.Description} has {length} bytes, and a message of the login holds "
+                + $"{SshAuthenticator.MaxMessageLength} at most."
+        );
+
+    // Sends the question that was written, whether the server would take the offer. Null: it would.
+    private async Task<SshAuthenticationOutcome?> QueryAsync(SshAuthenticatorOffer offer)
     {
-        WireBuffer query = Walk.NewRequest(Name);
-        SshAuthenticatorMessages.WriteKey(query, isSigned: false, algorithm, key.Blob.Span);
         SshAuthenticationOutcome? outcome = await Walk.SendAsync(mayReply60: true).ConfigureAwait(false);
         if (outcome is not null)
         {
@@ -106,7 +175,7 @@ internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string n
         byte[] blob = Authenticator.Read(
             static (answer, _, endpoint) => SshAuthenticatorMessages.ReadPublicKeyOk(answer.Span, endpoint)
         );
-        if (!key.Blob.Span.SequenceEqual(blob))
+        if (!offer.Blob.Span.SequenceEqual(blob))
         {
             throw Authenticator.Breach(
                 new RemoteProtocolException("The server answered for another key than it was asked about.", Walk.Link.Endpoint)
@@ -118,13 +187,27 @@ internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string n
 
     // The id of the session, and the request that starts at `Start` and wants only the signature. The array is no rented one,
     // because an agent that nobody waits for any more may still read it.
-    private (byte[] Data, int Start) DataToSign(SshPublicKey key, string algorithm)
+    //
+    // For a server that takes it, the request names the key that the host has proved itself with. So the signature is worth
+    // nothing to another host, and an agent that holds a key to certain hosts can see which one it signs for.
+    private (byte[] Data, int Start) DataToSign(SshAuthenticatorOffer offer, string algorithm)
     {
+        ISshPacketLink link = Walk.Link;
+        bool isHostBound = link.Extensions.HostBoundPublicKey && !link.HostKeyBlob.IsEmpty;
         using var data = new WireBuffer();
-        data.WriteString(Walk.Link.SessionId.Span);
+        data.WriteString(link.SessionId.Span);
         int start = data.Length;
-        SshAuthenticatorMessages.WriteRequest(data, Walk.Options.UserName, Name);
-        SshAuthenticatorMessages.WriteKey(data, isSigned: true, algorithm, key.Blob.Span);
+        SshAuthenticatorMessages.WriteRequest(
+            data,
+            Walk.Options.UserName,
+            isHostBound ? SshAuthenticatorMessages.HostBoundPublicKey : Name
+        );
+        SshAuthenticatorMessages.WriteKey(data, isSigned: true, algorithm, offer.Blob.Span);
+        if (isHostBound)
+        {
+            data.WriteString(link.HostKeyBlob.Span);
+        }
+
         return (data.Span.ToArray(), start);
     }
 }

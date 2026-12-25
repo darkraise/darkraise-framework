@@ -19,8 +19,13 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 /// A host is listed as <c>host</c> for port 22 and as <c>[host]:port</c> for any other port, an address in its shortest form.
 /// Its own lines are those without a marker whose host list covers it, by its name, a wildcard or a hash. The key of a
 /// <c>@revoked</c> line is never trusted for the hosts it covers, and a host that it names without a port is covered on every
-/// port. A <c>@cert-authority</c> line is kept and trusts no key by itself. A line that cannot be read is kept too and says
-/// nothing.
+/// port. When it holds a certificate, it is the key in the certificate that is revoked, whoever signed it. A line that cannot be
+/// read is kept and says nothing.
+/// </para>
+/// <para>
+/// A <c>@cert-authority</c> line names an authority whose certificates a <see cref="KnownHostsVerifier"/> trusts for the hosts
+/// that the line covers, on every port where it names none. It makes no host known, so the members here say nothing about it, and
+/// they never change it.
 /// </para>
 /// <para>
 /// A write replaces the file in one step, and every line that it does not change stays as it is, byte for byte. When the path is

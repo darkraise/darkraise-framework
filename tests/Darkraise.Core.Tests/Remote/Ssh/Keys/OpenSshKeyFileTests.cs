@@ -16,6 +16,9 @@ public sealed class OpenSshKeyFileTests
     internal const string Passphrase = "correct horse";
     internal const string Comment = "darkraise test key";
 
+    internal const string SkEd25519 = "sk-ssh-ed25519@openssh.com";
+    internal const string SkP256 = "sk-ecdsa-sha2-nistp256@openssh.com";
+
     // The file, and the key as ssh-keygen wrote it into the .pub file beside it.
     private static readonly Dictionary<string, (string File, string PublicKey)> Plain = new()
     {
@@ -140,11 +143,12 @@ public sealed class OpenSshKeyFileTests
             ("two keys", new() { Count = 2 }, SshKeyError.Unsupported, "2"),
             ("a DSA key", new() { PublicBlob = Text("ssh-dss") }, SshKeyError.Unsupported, "ssh-dss"),
             (
-                "a key in a security key",
-                new() { PublicBlob = Text("sk-ssh-ed25519@openssh.com") },
+                "a key of a newer type",
+                new() { PublicBlob = Text("ssh-mldsa44-ed25519") },
                 SshKeyError.Unsupported,
-                "sk-ssh-ed25519@openssh.com"
+                "ssh-mldsa44-ed25519"
             ),
+            ("a security key without its fields", new() { PublicBlob = Text(SkEd25519) }, SshKeyError.Malformed, ""),
             ("another key in the clear", new() { PublicBlob = Blob(otherPublicKey) }, SshKeyError.Malformed, ""),
             ("a public blob that goes on", new() { PublicBlob = [.. Blob(RfcPublicKey), 0] }, SshKeyError.Malformed, ""),
             ("two check numbers", new() { SecondCheck = 8 }, SshKeyError.Malformed, ""),
@@ -185,6 +189,33 @@ public sealed class OpenSshKeyFileTests
         Assert.Equal("made by a test", good.Comment);
         using SshPrivateKey ecdsa = SshPrivateKey.Parse(EcdsaParts(SshPublicKey.Parse(P256Public).Blob[^65..].ToArray()).Write());
         Assert.Equal(P256Public, ecdsa.PublicKey.ToString());
+    }
+
+    // The file of a security key holds a handle, with which only the device signs. It is refused before anything is derived, and
+    // without a passphrase as with one, for none would help.
+    [Theory]
+    [InlineData(SkEd25519, false)]
+    [InlineData(SkEd25519, true)]
+    [InlineData(SkP256, false)]
+    [InlineData(SkP256, true)]
+    public void The_file_of_a_security_key_sends_its_user_to_the_agent(string type, bool isEncrypted)
+    {
+        byte[] file = SecurityKeyFile(type, isEncrypted);
+        using RemoteSecret passphrase = RemoteSecret.FromText(Passphrase);
+        foreach (SshKeyException error in new[] { Refusal(file), Refusal(file, passphrase) })
+        {
+            Assert.Equal(SshKeyError.Unsupported, error.Reason);
+            Assert.Contains(type, error.Message, StringComparison.Ordinal);
+            Assert.Contains("ssh-add", error.Message, StringComparison.Ordinal);
+            Assert.Contains("agent", error.Message, StringComparison.Ordinal);
+        }
+
+        // The login picks the key in the agent by it.
+        string line = type == SkEd25519 ? OpenSshKey.SecurityKeyEd25519.Line : OpenSshKey.SecurityKeyP256.Line;
+        SshPublicKey? shown = SshPrivateKey.ReadPublicHalf(file, RemoteLimits.Default);
+        Assert.Equal(SshPublicKey.Parse(line), shown);
+        Assert.True(shown?.IsSupported);
+        Assert.Equal(isEncrypted, OpenSshKeyFile.IsEncrypted(file));
     }
 
     // Other programs than ssh-keygen fill up a section that ends on a block with a whole one. OpenSSH takes any number of bytes,
@@ -432,6 +463,29 @@ public sealed class OpenSshKeyFileTests
     }
 
     internal static byte[] Bytes(string text) => Encoding.ASCII.GetBytes(text);
+
+    // A file as ssh-keygen writes it for one of OpenSshKey's security keys. The section of an encrypted one is no ciphertext, and
+    // it asks for more rounds than the limit allows: the file has to be refused before anybody looks at either.
+    internal static byte[] SecurityKeyFile(string type, bool isEncrypted)
+    {
+        byte[] blob = type == SkEd25519 ? OpenSshKey.SecurityKeyEd25519.Blob : OpenSshKey.SecurityKeyP256.Blob;
+        byte[] handle = [.. Enumerable.Repeat((byte)0x48, 64)];
+        byte[] section =
+        [
+            .. Number(7),
+            .. Number(7),
+            // The public half again, and then the flags of a touch, the handle, a reserved string and the comment.
+            .. blob,
+            1,
+            .. Field(handle),
+            .. Field([]),
+            .. Text(Comment),
+        ];
+        int padding = 15 - ((section.Length + 15) % 16);
+        section = [.. section, .. Enumerable.Range(1, padding).Select(i => (byte)i)];
+        Parts parts = isEncrypted ? EncryptedParts(Options(salt: 16, rounds: 1_000_000)) : new Parts();
+        return (parts with { PublicBlob = blob, Section = section }).Write();
+    }
 
     // The same file with one bit changed at a place of its decoded content.
     internal static string Damaged(string file, Index at)

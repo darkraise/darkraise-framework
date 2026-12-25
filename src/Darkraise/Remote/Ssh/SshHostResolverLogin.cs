@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Authentication;
+using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh;
 
@@ -26,7 +27,7 @@ internal static class SshHostResolverLogin
         bool takesAnswers = lines.ReadFlag("KbdInteractiveAuthentication", otherwise: true) && asks && prompts > 0;
         bool takesNamedKeysOnly = lines.ReadFlag("IdentitiesOnly", otherwise: false);
 
-        // The two long words are about certificates of the host, which change nothing here.
+        // The two long words say whether the login is bound to the host's key. It always is here, where the server knows how.
         string? keys = lines.ReadWord("PubkeyAuthentication", "yes", "true", "unbound", "host-bound", "no", "false");
         List<SshAuthenticationMethod> methods = [];
         string order = lines.Find("PreferredAuthentications")?.Arguments[0] ?? DefaultOrder;
@@ -36,12 +37,18 @@ internal static class SshHostResolverLogin
             {
                 case "publickey" when keys is not ("no" or "false"):
                     SshHostResolverKeyFiles files = await SshHostResolverKeyFiles
-                        .ReadAsync(lines, cancellationToken)
+                        .ReadAsync(lines, resolver.Logger, cancellationToken)
                         .ConfigureAwait(false);
-                    AddAgent(methods, agent, files, takesNamedKeysOnly);
+                    AddAgent(methods, agent, files, takesNamedKeysOnly, resolver.SecurityKeyWait);
                     if (files.Paths.Count > 0)
                     {
-                        methods.Add(new SshPublicKeyAuthentication(files.Paths, asks ? resolver.AskPassphrase : null));
+                        methods.Add(
+                            new SshPublicKeyAuthentication(files.Paths, asks ? resolver.AskPassphrase : null)
+                            {
+                                // An empty list counts too: the login looks for no certificate itself then.
+                                Certificates = files.Certificates,
+                            }
+                        );
                     }
 
                     break;
@@ -68,7 +75,8 @@ internal static class SshHostResolverLogin
         List<SshAuthenticationMethod> methods,
         SshAgentConnector? agent,
         SshHostResolverKeyFiles files,
-        bool takesNamedKeysOnly
+        bool takesNamedKeysOnly,
+        Action<SshSecurityKeyWait>? wait
     )
     {
         if (agent is null)
@@ -78,12 +86,20 @@ internal static class SshHostResolverLogin
 
         if (files.PublicHalves.Count > 0)
         {
-            methods.Add(new SshAgentAuthentication(agent) { OnlyKeys = files.PublicHalves });
+            methods.Add(MakeAgentMethod(files.PublicHalves));
         }
 
         if (!takesNamedKeysOnly)
         {
-            methods.Add(new SshAgentAuthentication(agent));
+            methods.Add(MakeAgentMethod(onlyKeys: null));
         }
+
+        SshAgentAuthentication MakeAgentMethod(IReadOnlyList<SshPublicKey>? onlyKeys) =>
+            new(agent)
+            {
+                OnlyKeys = onlyKeys,
+                Certificates = files.Certificates,
+                SecurityKeyWait = wait,
+            };
     }
 }

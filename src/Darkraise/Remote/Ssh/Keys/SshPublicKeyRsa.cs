@@ -76,15 +76,16 @@ internal sealed class SshPublicKeyRsa : SshPublicKeyMaterial
 
     public override bool Verify(SshSignatureAlgorithm algorithm, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature)
     {
+        ReadOnlySpan<byte> number = ReadSingleString(signature);
         int size = (KeySize + 7) / 8;
-        if (signature.Length > size)
+        if (number.Length > size)
         {
             return false;
         }
 
         // Some signers leave out the leading zero bytes, which RFC 8332 section 3 lets a verifier accept and .NET does not.
         byte[] padded = new byte[size];
-        signature.CopyTo(padded.AsSpan(size - signature.Length));
+        number.CopyTo(padded.AsSpan(size - number.Length));
         lock (_gate)
         {
             return _key.Value.VerifyData(data, padded, HashOf(algorithm), RSASignaturePadding.Pkcs1);

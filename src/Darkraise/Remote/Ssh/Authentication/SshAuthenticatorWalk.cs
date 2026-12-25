@@ -6,7 +6,7 @@ using Darkraise.Remote.Ssh.Transport;
 namespace Darkraise.Remote.Ssh.Authentication;
 
 // The walk of one login through its methods, and what the login has to remember for all of them: the server's latest list of
-// the methods it accepts, which keys it has judged, and the attempts. One flow uses it.
+// the methods it accepts, which keys and certificates it has judged, and the attempts. One flow uses it.
 [Experimental("DRREMOTE001")]
 internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshPacketLink link, SshAuthenticationOptions options)
 {
@@ -18,12 +18,14 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
 
     private readonly List<SshAuthenticationAttempt> _attempts = [];
 
-    // Accepted in this login, whatever else the server wanted. Such a key is not offered again, so a server that is never
+    // Accepted in this login, whatever else the server wanted, by themselves or in a certificate. A server takes a key once,
+    // whichever way it is shown, so neither such a key nor a certificate over it is offered again, and a server that is never
     // content runs out of keys.
     private readonly HashSet<SshPublicKey> _acceptedKeys = [];
 
-    // Refused since the walk last started. The server counts each refusal, so no other method offers the key once more.
-    private readonly HashSet<SshPublicKey> _refusedKeys = [];
+    // What was refused since the walk last started, as it was shown. The server counts each refusal, so no other method offers it
+    // once more. A refused certificate says nothing of the key in it or of another certificate over that key.
+    private readonly List<ReadOnlyMemory<byte>> _refusedBlobs = [];
 
     private string[] _acceptedMethods = [];
 
@@ -52,7 +54,8 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
     // Whether the server's latest list names the method. An empty list says nothing, and any method may go on.
     public bool Accepts(string method) => _acceptedMethods.Length == 0 || _acceptedMethods.Contains(method);
 
-    public bool HasJudged(SshPublicKey key) => _acceptedKeys.Contains(key) || _refusedKeys.Contains(key);
+    public bool HasJudged(SshAuthenticatorOffer offer) =>
+        _acceptedKeys.Contains(offer.Key) || _refusedBlobs.Exists(blob => blob.Span.SequenceEqual(offer.Blob.Span));
 
     // Starts a request of the method. Its own fields follow, and then SendAsync.
     public WireBuffer NewRequest(string method)
@@ -84,22 +87,39 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
         }
     }
 
-    // Notes an attempt, and what became of its key, and returns the outcome.
+    // Notes an attempt, and what the server made of the key or the certificate that was offered, and returns the outcome.
     public SshAuthenticationOutcome Record(
         string method,
-        SshPublicKey? key,
+        SshAuthenticatorOffer? offer,
         SshAuthenticationOutcome outcome,
         string? whyNotTried = null
     )
     {
-        var attempt = new SshAuthenticationAttempt(method, key?.Fingerprint, outcome) { WhyNotTried = whyNotTried };
-        _attempts.Add(attempt);
-        if (key is not null && outcome != SshAuthenticationOutcome.NotTried)
+        SshCertificate? certificate = offer?.Certificate;
+        var attempt = new SshAuthenticationAttempt(method, offer?.Key.Fingerprint, outcome)
         {
-            (outcome == SshAuthenticationOutcome.Refused ? _refusedKeys : _acceptedKeys).Add(key);
+            WhyNotTried = whyNotTried,
+            CertificateId = certificate is null ? null : RemoteText.Escape(certificate.KeyId),
+        };
+        _attempts.Add(attempt);
+        if (offer is not null)
+        {
+            switch (outcome)
+            {
+                case SshAuthenticationOutcome.Accepted:
+                case SshAuthenticationOutcome.PartiallyAccepted:
+                    _acceptedKeys.Add(offer.Key);
+                    break;
+                case SshAuthenticationOutcome.Refused:
+                    _refusedBlobs.Add(offer.Blob);
+                    break;
+                default:
+                    // The server has judged nothing.
+                    break;
+            }
         }
 
-        SshAuthenticatorLog.Attempt(Link.Logger, Link.Endpoint, attempt);
+        SshAuthenticatorLog.Attempt(Link, attempt, certificate);
         return outcome;
     }
 
@@ -152,7 +172,7 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
             if (outcome == SshAuthenticationOutcome.PartiallyAccepted)
             {
                 // What the server has refused by itself it may take as the next step.
-                _refusedKeys.Clear();
+                _refusedBlobs.Clear();
                 next = 0;
             }
         }

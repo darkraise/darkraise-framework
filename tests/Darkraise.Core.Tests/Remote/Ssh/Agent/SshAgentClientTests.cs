@@ -22,15 +22,20 @@ public sealed class SshAgentClientTests
         IReadOnlyList<SshAgentIdentity> identities = await client.GetIdentitiesAsync(Token);
 
         Assert.Equal(Message([11]), stream.Written);
-        string[] types = ["ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa", "ssh-ed25519-cert-v01@openssh.com"];
+        string[] types = ["ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa", "ssh-ed25519"];
         Assert.Equal(types, identities.Select(identity => identity.Key.KeyType));
         string[] comments = ["ed25519 of the test", "ecdsa of the test", "rsa of the test", "ed25519 of the test"];
         Assert.Equal(comments, identities.Select(identity => identity.Comment));
-        Assert.Equal(Fingerprints, identities.Take(3).Select(identity => identity.Key.Fingerprint));
+        Assert.All(identities, identity => Assert.True(identity.Key.IsSupported));
 
-        // The certificate is of a type this module cannot use, and is listed all the same.
-        bool[] supported = [true, true, true, false];
-        Assert.Equal(supported, identities.Select(identity => identity.Key.IsSupported));
+        // The certificate is an identity of its own, with the key that it certifies.
+        string[] fingerprints = [.. Fingerprints, Fingerprints[Ed25519]];
+        Assert.Equal(fingerprints, identities.Select(identity => identity.Key.Fingerprint));
+        Assert.All(identities.Take(3), identity => Assert.Null(identity.Certificate));
+        SshCertificate? certificate = identities[3].Certificate;
+        Assert.NotNull(certificate);
+        Assert.Equal("test-id", certificate.KeyId);
+        Assert.Equal(KeyBlob(3), certificate.Blob.ToArray());
     }
 
     [Theory]

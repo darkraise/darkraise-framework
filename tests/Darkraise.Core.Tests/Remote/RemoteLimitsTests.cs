@@ -72,6 +72,24 @@ public sealed class RemoteLimitsTests
             v => new() { MaxKeyDerivationIterations = v }
         ),
         new(
+            nameof(RemoteLimits.MaxKeyDerivationMemory),
+            256 * MiB,
+            l => l.MaxKeyDerivationMemory,
+            v => new() { MaxKeyDerivationMemory = v }
+        ),
+        new(
+            nameof(RemoteLimits.MaxKeyDerivationParallelism),
+            64,
+            l => l.MaxKeyDerivationParallelism,
+            v => new() { MaxKeyDerivationParallelism = v }
+        ),
+        new(
+            nameof(RemoteLimits.MaxCertificateEntries),
+            256,
+            l => l.MaxCertificateEntries,
+            v => new() { MaxCertificateEntries = v }
+        ),
+        new(
             nameof(RemoteLimits.MaxAgentMessageLength),
             256 * KiB,
             l => l.MaxAgentMessageLength,
@@ -149,11 +167,25 @@ public sealed class RemoteLimitsTests
         new(nameof(RemoteLimits.MaxDirectoryDepth), 64, l => l.MaxDirectoryDepth, v => new() { MaxDirectoryDepth = v }),
     ];
 
+    // Those that count further than an int.
+    private static readonly LongLimit[] LongTable =
+    [
+        new(
+            nameof(RemoteLimits.MaxKeyDerivationWork),
+            4 * GiB,
+            l => l.MaxKeyDerivationWork,
+            v => new() { MaxKeyDerivationWork = v }
+        ),
+        new(nameof(RemoteLimits.MaxTotalWindow), 256 * MiB, l => l.MaxTotalWindow, v => new() { MaxTotalWindow = v }),
+    ];
+
+    private static readonly LongLimit[] All = [.. Table.Select(limit => limit.Widened()), .. LongTable];
+
     [Fact]
     public void Each_member_has_its_default()
     {
         var wrong = new List<string>();
-        foreach (Limit limit in Table)
+        foreach (LongLimit limit in All)
         {
             if (limit.Read(RemoteLimits.Default) != limit.Default)
             {
@@ -162,7 +194,6 @@ public sealed class RemoteLimitsTests
         }
 
         Assert.True(wrong.Count == 0, string.Join("; ", wrong));
-        Assert.Equal(256L * MiB, RemoteLimits.Default.MaxTotalWindow);
         Assert.Equal(new RemoteLimits(), RemoteLimits.Default);
         Assert.Same(RemoteLimits.Default, RemoteLimits.Default);
     }
@@ -171,14 +202,14 @@ public sealed class RemoteLimitsTests
     public void Each_member_takes_its_bounds_and_changes_no_other()
     {
         var wrong = new List<string>();
-        foreach (Limit limit in Table)
+        foreach (LongLimit limit in All)
         {
-            foreach (int value in new[] { limit.Smallest, limit.Default + 1, (int)GiB })
+            foreach (long value in new[] { limit.Smallest, limit.Default + 1, limit.Largest })
             {
                 RemoteLimits limits = limit.With(value);
-                foreach (Limit other in Table)
+                foreach (LongLimit other in All)
                 {
-                    int expected = other.Name == limit.Name ? value : other.Default;
+                    long expected = other.Name == limit.Name ? value : other.Default;
                     if (other.Read(limits) != expected)
                     {
                         wrong.Add($"{limit.Name} = {value} leaves {other.Name} at {other.Read(limits)}");
@@ -188,17 +219,15 @@ public sealed class RemoteLimitsTests
         }
 
         Assert.True(wrong.Count == 0, string.Join("; ", wrong));
-        Assert.Equal(1, new RemoteLimits { MaxTotalWindow = 1 }.MaxTotalWindow);
-        Assert.Equal(TiB, new RemoteLimits { MaxTotalWindow = TiB }.MaxTotalWindow);
     }
 
     [Fact]
     public void Each_member_refuses_what_is_out_of_its_bounds_and_is_named()
     {
         var wrong = new List<string>();
-        foreach (Limit limit in Table)
+        foreach (LongLimit limit in All)
         {
-            foreach (int value in new[] { limit.Smallest - 1, 0, -1, int.MinValue, (int)GiB + 1, int.MaxValue })
+            foreach (long value in new[] { limit.Smallest - 1, 0, -1, int.MinValue, limit.Largest + 1, limit.LargestOfItsType })
             {
                 Exception? thrown = Record.Exception(() => limit.With(value));
                 if (thrown is not ArgumentOutOfRangeException refused || refused.ParamName != limit.Name)
@@ -209,21 +238,13 @@ public sealed class RemoteLimitsTests
         }
 
         Assert.True(wrong.Count == 0, string.Join("; ", wrong));
-        foreach (long value in new[] { 0, -1, TiB + 1, long.MaxValue })
-        {
-            ArgumentOutOfRangeException refused = Assert.Throws<ArgumentOutOfRangeException>(() =>
-                new RemoteLimits { MaxTotalWindow = value }
-            );
-            Assert.Equal(nameof(RemoteLimits.MaxTotalWindow), refused.ParamName);
-        }
-
         Assert.Throws<ArgumentOutOfRangeException>(() => RemoteLimits.Default with { MaxChannels = 0 });
     }
 
     [Fact]
     public void The_table_above_holds_every_member()
     {
-        string[] tested = [.. Table.Select(limit => limit.Name), nameof(RemoteLimits.MaxTotalWindow)];
+        string[] tested = [.. All.Select(limit => limit.Name)];
         string[] members =
         [
             .. typeof(RemoteLimits).GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(member => member.Name),
@@ -240,5 +261,20 @@ public sealed class RemoteLimitsTests
         Func<RemoteLimits, int> Read,
         Func<int, RemoteLimits> With,
         int Smallest = 1
+    )
+    {
+        // The same limit for a test that counts in longs. It gives such a limit no value that is no int.
+        public LongLimit Widened() =>
+            new(Name, Default, limits => Read(limits), value => With((int)value), Smallest, GiB, int.MaxValue);
+    }
+
+    private sealed record LongLimit(
+        string Name,
+        long Default,
+        Func<RemoteLimits, long> Read,
+        Func<long, RemoteLimits> With,
+        long Smallest = 1,
+        long Largest = TiB,
+        long LargestOfItsType = long.MaxValue
     );
 }

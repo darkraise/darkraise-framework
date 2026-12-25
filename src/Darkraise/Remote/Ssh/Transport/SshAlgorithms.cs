@@ -17,7 +17,14 @@ namespace Darkraise.Remote.Ssh.Transport;
 /// <code>
 /// var algorithms = new SshAlgorithms { Ciphers = [SshCipherAlgorithm.Aes256Gcm] };
 /// </code>
-/// <para>A list is copied and checked when it is set: it has at least one algorithm, and none twice.</para>
+/// <para>
+/// A list is copied and checked when it is set: it has no algorithm twice, and at least one unless its own documentation says
+/// that it may be empty.
+/// </para>
+/// <para>
+/// <see cref="HostCertificates"/>, <see cref="AuthoritySignatures"/> and <see cref="UserCertificates"/> are null unless they are
+/// set, and follow the lists of keys then: whoever narrows <see cref="HostKeys"/> narrows what is taken in a certificate too.
+/// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
 public sealed record SshAlgorithms
@@ -37,7 +44,7 @@ public sealed record SshAlgorithms
         SshKeyExchangeAlgorithm.EcdhNistP521,
     ];
 
-    private static readonly IReadOnlyList<SshSignatureAlgorithm> ModernSignatures =
+    private static readonly IReadOnlyList<SshSignatureAlgorithm> ModernHostKeys =
     [
         SshSignatureAlgorithm.Ed25519,
         SshSignatureAlgorithm.EcdsaNistP256,
@@ -45,6 +52,20 @@ public sealed record SshAlgorithms
         SshSignatureAlgorithm.EcdsaNistP521,
         SshSignatureAlgorithm.RsaSha512,
         SshSignatureAlgorithm.RsaSha256,
+        SshSignatureAlgorithm.SecurityKeyEd25519,
+        SshSignatureAlgorithm.SecurityKeyEcdsaNistP256,
+    ];
+
+    private static readonly IReadOnlyList<SshSignatureAlgorithm> ModernUserKeys =
+    [
+        SshSignatureAlgorithm.Ed25519,
+        SshSignatureAlgorithm.EcdsaNistP256,
+        SshSignatureAlgorithm.EcdsaNistP384,
+        SshSignatureAlgorithm.EcdsaNistP521,
+        SshSignatureAlgorithm.RsaSha512,
+        SshSignatureAlgorithm.RsaSha256,
+        SshSignatureAlgorithm.SecurityKeyEd25519,
+        SshSignatureAlgorithm.SecurityKeyEcdsaNistP256,
     ];
 
     private static readonly IReadOnlyList<SshCipherAlgorithm> ModernCiphers = CiphersFor(KernelAcceleration.Aes);
@@ -58,9 +79,10 @@ public sealed record SshAlgorithms
     /// <summary>
     /// The default. Its lists hold, in this order: <c>mlkem768x25519-sha256</c>, <c>curve25519-sha256</c> under its two
     /// names, and <c>ecdh-sha2-nistp256</c>, <c>384</c> and <c>521</c>; for host keys and login keys Ed25519, ECDSA over the
-    /// same three curves, and RSA with SHA-512, then with SHA-256; AES-GCM with 256 and 128 bits, ChaCha20-Poly1305, and AES
-    /// in counter mode with 256 and 128 bits; HMAC with SHA-512 and SHA-256, over the encrypted packet. On a processor
-    /// without AES instructions ChaCha20-Poly1305 is the first cipher.
+    /// same three curves, RSA with SHA-512, then with SHA-256, and the two kinds of security key, Ed25519 and ECDSA over P-256;
+    /// AES-GCM with 256 and 128 bits, ChaCha20-Poly1305, and AES in counter mode with 256 and 128 bits; HMAC with SHA-512 and
+    /// SHA-256, over the encrypted packet. On a processor without AES instructions ChaCha20-Poly1305 is the first cipher. The
+    /// same signature algorithms hold for certificates, those of hosts, of users and of the authorities behind them.
     /// </summary>
     public static SshAlgorithms Modern { get; } = new();
 
@@ -102,29 +124,77 @@ public sealed record SshAlgorithms
     /// that <see cref="IHostKeyVerifier.GetKnownKeyTypesAsync"/> names for the host are asked for first, so that a server with
     /// several keys shows the one that is known.
     /// </summary>
+    /// <remarks>
+    /// A key of a type that this list does not name is not taken by itself. It may still come in a certificate, and only
+    /// <see cref="HostKeyDecision.AcceptCertificate"/> lets the connect go on then. The list may be empty, for hosts that are
+    /// trusted by their certificates alone; <see cref="HostCertificates"/> has to be set in that case, for it is as empty as this
+    /// list without a value of its own.
+    /// </remarks>
     /// <exception cref="ArgumentNullException">The list is null.</exception>
-    /// <exception cref="ArgumentException">The list is empty, or holds an algorithm twice or one that is not defined.</exception>
+    /// <exception cref="ArgumentException">The list holds an algorithm twice or one that is not defined.</exception>
     public IReadOnlyList<SshSignatureAlgorithm> HostKeys
     {
         get;
-        init => field = CopyOf(value, nameof(HostKeys));
-    } = ModernSignatures;
+        init => field = CopyOf(value, nameof(HostKeys), mayBeEmpty: true);
+    } = ModernHostKeys;
+
+    /// <summary>
+    /// The signature algorithms a server may prove itself with by a certificate: those of the key in it. Null, the default, are
+    /// those of <see cref="HostKeys"/>, and an empty list takes no certificate.
+    /// </summary>
+    /// <remarks>
+    /// A host that has a key and a certificate shows the key, unless <see cref="IHostKeyVerifier.GetKnownKeyTypesAsync"/> names
+    /// the type of the certificate.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The list holds an algorithm twice or one that is not defined.</exception>
+    public IReadOnlyList<SshSignatureAlgorithm>? HostCertificates
+    {
+        get;
+        init => field = value is null ? null : CopyOf(value, nameof(HostCertificates), mayBeEmpty: true);
+    }
+
+    /// <summary>
+    /// The signature algorithms with which an authority may have signed the certificate of a host. Null, the default, are those
+    /// of <see cref="HostKeys"/>, or every one that certificates have when <see cref="HostKeys"/> names none of them. A
+    /// certificate that was signed with another one does not count: <see cref="HostKeyContext.CheckCertificate"/> says
+    /// <see cref="HostCertificateProblem.AlgorithmNotAllowed"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The list is empty, or holds an algorithm twice or one that is not defined.</exception>
+    public IReadOnlyList<SshSignatureAlgorithm>? AuthoritySignatures
+    {
+        get;
+        init => field = value is null ? null : CopyOf(value, nameof(AuthoritySignatures));
+    }
 
     /// <summary>
     /// The signature algorithms a key of the user may log in with. This list stands by itself: a narrower
-    /// <see cref="HostKeys"/> does not change it.
+    /// <see cref="HostKeys"/> does not change it. It may be empty, for a user who logs in with certificates alone:
+    /// <see cref="UserCertificates"/> names the algorithms then.
     /// </summary>
     /// <exception cref="ArgumentNullException">The list is null.</exception>
-    /// <exception cref="ArgumentException">The list is empty, or holds an algorithm twice or one that is not defined.</exception>
+    /// <exception cref="ArgumentException">The list holds an algorithm twice or one that is not defined.</exception>
     public IReadOnlyList<SshSignatureAlgorithm> UserKeys
     {
         get;
-        init => field = CopyOf(value, nameof(UserKeys));
-    } = ModernSignatures;
+        init => field = CopyOf(value, nameof(UserKeys), mayBeEmpty: true);
+    } = ModernUserKeys;
+
+    /// <summary>
+    /// The signature algorithms a key of the user may log in with when a certificate over it is presented. Null, the default, are
+    /// those of <see cref="UserKeys"/>, and with an empty list no certificate is presented. What the authority of such a
+    /// certificate signed with is for the server to judge.
+    /// </summary>
+    /// <exception cref="ArgumentException">The list holds an algorithm twice or one that is not defined.</exception>
+    public IReadOnlyList<SshSignatureAlgorithm>? UserCertificates
+    {
+        get;
+        init => field = value is null ? null : CopyOf(value, nameof(UserCertificates), mayBeEmpty: true);
+    }
 
     /// <summary>
     /// The least size of an RSA key in bits, from 1,024 to 16,384. The default is 2,048. A host with a smaller key is
-    /// refused, and a smaller key of the user is not offered.
+    /// refused, with a certificate too, and a smaller key of the user is not offered. The certificate of an authority with a
+    /// smaller key does not count.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 1,024 or above 16,384.</exception>
     public int MinimumRsaKeySize
@@ -137,6 +207,18 @@ public sealed record SshAlgorithms
             field = value;
         }
     } = 2048;
+
+    // What a null stands for is worked out here and nowhere else, and when it is asked for, so that the order of an initializer
+    // does not matter. An algorithm that no certificate goes by drops out, also one that a list above was set to.
+    internal IReadOnlyList<SshSignatureAlgorithm> HostCertificatesInEffect => WithCertificates(HostCertificates ?? HostKeys);
+
+    // Without a host key algorithm to go by there is no telling how narrow the application wants its authorities.
+    internal IReadOnlyList<SshSignatureAlgorithm> AuthoritySignaturesInEffect =>
+        AuthoritySignatures is { } named ? WithCertificates(named)
+        : WithCertificates(HostKeys) is { Length: > 0 } followed ? followed
+        : SshSignatureAlgorithms.ForCertificates;
+
+    internal IReadOnlyList<SshSignatureAlgorithm> UserCertificatesInEffect => WithCertificates(UserCertificates ?? UserKeys);
 
     /// <summary>The name of a key exchange method on the wire, for display.</summary>
     /// <param name="algorithm">The method.</param>
@@ -183,12 +265,15 @@ public sealed record SshAlgorithms
                 SshCipherAlgorithm.Aes128Ctr,
             ];
 
-    private static ReadOnlyCollection<T> CopyOf<T>(IReadOnlyList<T> value, string name)
+    private static SshSignatureAlgorithm[] WithCertificates(IReadOnlyList<SshSignatureAlgorithm> algorithms) =>
+        [.. algorithms.Where(static algorithm => SshSignatureAlgorithms.ForCertificates.Contains(algorithm))];
+
+    private static ReadOnlyCollection<T> CopyOf<T>(IReadOnlyList<T> value, string name, bool mayBeEmpty = false)
         where T : struct, Enum
     {
         ArgumentNullException.ThrowIfNull(value, name);
         T[] copy = [.. value];
-        if (copy.Length == 0)
+        if (copy.Length == 0 && !mayBeEmpty)
         {
             throw new ArgumentException("A list of algorithms holds at least one.", name);
         }

@@ -47,7 +47,7 @@ internal sealed class ConfigurationTokens(ConfigurationState state)
                 "Hostname" => Replace(directive, argument, OfHostname, takesVariables: false, out reason),
                 "User" => ReadUser(out reason),
                 "ProxyJump" => ReplaceJump(directive, argument, out reason),
-                "IdentityFile" or "IdentityAgent" or "ForwardAgent" or "UserKnownHostsFile" => ReplacePath(
+                "IdentityFile" or "CertificateFile" or "IdentityAgent" or "ForwardAgent" or "UserKnownHostsFile" => ReplacePath(
                     directive,
                     argument,
                     out reason

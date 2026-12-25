@@ -16,6 +16,51 @@ public sealed class SshPublicKeyTests
         (SshSignatureAlgorithm.EcdsaNistP521, "ecdsa-sha2-nistp521", "ecdsa-sha2-nistp521"),
         (SshSignatureAlgorithm.RsaSha512, "rsa-sha2-512", "ssh-rsa"),
         (SshSignatureAlgorithm.RsaSha256, "rsa-sha2-256", "ssh-rsa"),
+        (SshSignatureAlgorithm.SecurityKeyEd25519, "sk-ssh-ed25519@openssh.com", "sk-ssh-ed25519@openssh.com"),
+        (
+            SshSignatureAlgorithm.SecurityKeyEcdsaNistP256,
+            "sk-ecdsa-sha2-nistp256@openssh.com",
+            "sk-ecdsa-sha2-nistp256@openssh.com"
+        ),
+    ];
+
+    // Those of PROTOCOL.certkeys and PROTOCOL.u2f of OpenSSH: the name that is negotiated and requested, the type of the key
+    // that is certified, and the type inside the certificate's blob.
+    private static readonly (SshSignatureAlgorithm Algorithm, string Name, string KeyType, string Type)[] Certificates =
+    [
+        (SshSignatureAlgorithm.Ed25519, "ssh-ed25519-cert-v01@openssh.com", "ssh-ed25519", "ssh-ed25519-cert-v01@openssh.com"),
+        (
+            SshSignatureAlgorithm.EcdsaNistP256,
+            "ecdsa-sha2-nistp256-cert-v01@openssh.com",
+            "ecdsa-sha2-nistp256",
+            "ecdsa-sha2-nistp256-cert-v01@openssh.com"
+        ),
+        (
+            SshSignatureAlgorithm.EcdsaNistP384,
+            "ecdsa-sha2-nistp384-cert-v01@openssh.com",
+            "ecdsa-sha2-nistp384",
+            "ecdsa-sha2-nistp384-cert-v01@openssh.com"
+        ),
+        (
+            SshSignatureAlgorithm.EcdsaNistP521,
+            "ecdsa-sha2-nistp521-cert-v01@openssh.com",
+            "ecdsa-sha2-nistp521",
+            "ecdsa-sha2-nistp521-cert-v01@openssh.com"
+        ),
+        (SshSignatureAlgorithm.RsaSha512, "rsa-sha2-512-cert-v01@openssh.com", "ssh-rsa", "ssh-rsa-cert-v01@openssh.com"),
+        (SshSignatureAlgorithm.RsaSha256, "rsa-sha2-256-cert-v01@openssh.com", "ssh-rsa", "ssh-rsa-cert-v01@openssh.com"),
+        (
+            SshSignatureAlgorithm.SecurityKeyEd25519,
+            "sk-ssh-ed25519-cert-v01@openssh.com",
+            "sk-ssh-ed25519@openssh.com",
+            "sk-ssh-ed25519-cert-v01@openssh.com"
+        ),
+        (
+            SshSignatureAlgorithm.SecurityKeyEcdsaNistP256,
+            "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com",
+            "sk-ecdsa-sha2-nistp256@openssh.com",
+            "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com"
+        ),
     ];
 
     [Fact]
@@ -46,6 +91,8 @@ public sealed class SshPublicKeyTests
         Assert.Equal([SshSignatureAlgorithm.EcdsaNistP384], AlgorithmsOf(OpenSshKey.P384));
         Assert.Equal([SshSignatureAlgorithm.EcdsaNistP521], AlgorithmsOf(OpenSshKey.P521));
         Assert.Equal([SshSignatureAlgorithm.RsaSha512, SshSignatureAlgorithm.RsaSha256], AlgorithmsOf(OpenSshKey.Rsa));
+        Assert.Equal([SshSignatureAlgorithm.SecurityKeyEd25519], AlgorithmsOf(OpenSshKey.SecurityKeyEd25519));
+        Assert.Equal([SshSignatureAlgorithm.SecurityKeyEcdsaNistP256], AlgorithmsOf(OpenSshKey.SecurityKeyP256));
     }
 
     [Fact]
@@ -58,6 +105,8 @@ public sealed class SshPublicKeyTests
             Assert.Equal(keyType, SshSignatureAlgorithms.KeyTypeOf(algorithm));
             Assert.True(SshSignatureAlgorithms.TryParse(name, out SshSignatureAlgorithm parsed), name);
             Assert.Equal(algorithm, parsed);
+            Assert.True(SshSignatureAlgorithms.TryParse(name, out parsed, out bool isCertificate), name);
+            Assert.Equal((name, algorithm, false), (name, parsed, isCertificate));
         }
 
         // ssh-rsa is the name of a key type, and of a signature with SHA-1 that this table does not have.
@@ -69,8 +118,58 @@ public sealed class SshPublicKeyTests
         Assert.Throws<ArgumentOutOfRangeException>(() => SshSignatureAlgorithms.KeyTypeOf(Undefined));
     }
 
+    [Fact]
+    public void Eight_algorithms_go_with_certificates_and_have_a_second_name_for_them()
+    {
+        Assert.Equal(Certificates.Select(row => row.Algorithm).ToArray(), SshSignatureAlgorithms.ForCertificates.ToArray());
+        foreach ((SshSignatureAlgorithm algorithm, string name, string keyType, string type) in Certificates)
+        {
+            Assert.Equal(name, SshSignatureAlgorithms.CertificateNameOf(algorithm));
+            Assert.Equal((algorithm, keyType), (algorithm, SshSignatureAlgorithms.KeyTypeOf(algorithm)));
+            Assert.Equal(type, SshSignatureAlgorithms.CertificateTypeOf(keyType));
+            Assert.True(SshSignatureAlgorithms.TryParse(name, out SshSignatureAlgorithm parsed, out bool isCertificate), name);
+            Assert.Equal((name, algorithm, true), (name, parsed, isCertificate));
+
+            // Where only the name of a signature is expected, that of a certificate is none.
+            Assert.False(SshSignatureAlgorithms.TryParse(name, out _), name);
+        }
+
+        // The second is the type of an RSA certificate, which as an algorithm stands for a signature with SHA-1. The third comes
+        // from a draft of the IETF, the fourth from agents that sign through a web browser, and the fifth from the certificates
+        // before version 01.
+        string[] unknown =
+        [
+            "ssh-rsa",
+            "ssh-rsa-cert-v01@openssh.com",
+            "ssh-ed25519-cert",
+            "webauthn-sk-ecdsa-sha2-nistp256@openssh.com",
+            "ssh-ed25519-cert-v00@openssh.com",
+            "ssh-ed25519-cert-v01",
+            "ssh-ed25519-cert-v01@openssh.com ",
+            "SSH-ED25519-CERT-V01@OPENSSH.COM",
+            "ssh-ed25519-cert-v01@openssh.com-cert-v01@openssh.com",
+            "sk-ssh-ed25519@openssh.com-cert-v01@openssh.com",
+            "ssh-dss-cert-v01@openssh.com",
+            "ssh-mldsa44-ed25519",
+            "",
+        ];
+        foreach (string name in unknown)
+        {
+            Assert.False(SshSignatureAlgorithms.TryParse(name, out _, out bool isCertificate), name);
+            Assert.False(isCertificate, name);
+        }
+
+        const SshSignatureAlgorithm Undefined = (SshSignatureAlgorithm)99;
+        Assert.Throws<ArgumentOutOfRangeException>(() => SshSignatureAlgorithms.CertificateNameOf(Undefined));
+        string[] typesWithoutCertificates = ["rsa-sha2-512", "ssh-ed25519-cert-v01@openssh.com", "ssh-mldsa44-ed25519", ""];
+        Assert.All(
+            typesWithoutCertificates,
+            type => Assert.Throws<ArgumentOutOfRangeException>(() => SshSignatureAlgorithms.CertificateTypeOf(type))
+        );
+    }
+
     // One of them holds nothing behind its type, one breaks off there, and one has the name of an algorithm that is no key
-    // type.
+    // type. The last is the beginning of a certificate, which is no key: SshCertificate reads it.
     [Fact]
     public void A_key_of_an_unknown_type_is_kept_as_it_came()
     {
@@ -79,7 +178,12 @@ public sealed class SshPublicKeyTests
             KeyWire.Text("x"),
             [.. KeyWire.Text("ssh-dss"), 0, 0, 0],
             [.. KeyWire.Text("rsa-sha2-512"), .. OpenSshKey.Rsa.Blob[11..]],
-            [.. KeyWire.Text("sk-ssh-ed25519@openssh.com"), .. KeyWire.Field(new byte[32]), .. KeyWire.Text("ssh:")],
+            [.. KeyWire.Text("ssh-mldsa44-ed25519"), .. KeyWire.Field(new byte[1344])],
+            [
+                .. KeyWire.Text("ssh-ed25519-cert-v01@openssh.com"),
+                .. KeyWire.Field(new byte[32]),
+                .. OpenSshKey.Ed25519.Blob[15..],
+            ],
         ];
         foreach (byte[] blob in blobs)
         {
@@ -126,6 +230,9 @@ public sealed class SshPublicKeyTests
         byte[] p256 = OpenSshKey.P256.Blob[^65..];
         byte[] p384 = OpenSshKey.P384.Blob[^97..];
         byte evenOrOdd = (byte)(p256[^1] & 1);
+        byte[] skEd25519 = KeyWire.Text("sk-ssh-ed25519@openssh.com");
+        byte[] skP256 = KeyWire.Text("sk-ecdsa-sha2-nistp256@openssh.com");
+        byte[] application = KeyWire.Text("ssh:");
         (string Name, byte[] Blob)[] malformed =
         [
             ("nothing", []),
@@ -145,6 +252,31 @@ public sealed class SshPublicKeyTests
             ("p256: no point", Ecdsa("nistp256", "nistp256", [])),
             ("p256: a point without its 04", Ecdsa("nistp256", "nistp256", p256[1..])),
             ("p256: a point with a zero byte before it", Ecdsa("nistp256", "nistp256", [0, .. p256])),
+            ("sk-ed25519: 31 bytes", [.. skEd25519, .. KeyWire.Field(ed25519.AsSpan(1)), .. application]),
+            ("sk-ed25519: 33 bytes", [.. skEd25519, .. KeyWire.Field([.. ed25519, 0]), .. application]),
+            ("sk-ed25519: no application", [.. skEd25519, .. KeyWire.Field(ed25519)]),
+            ("sk-ed25519: the application in front", [.. skEd25519, .. application, .. KeyWire.Field(ed25519)]),
+            ("sk-ed25519: a second application", [.. skEd25519, .. KeyWire.Field(ed25519), .. application, .. application]),
+            ("sk-p256: no curve", [.. skP256, .. KeyWire.Field(p256), .. application]),
+            ("sk-p256: another curve", [.. skP256, .. KeyWire.Text("nistp384"), .. KeyWire.Field(p384), .. application]),
+            (
+                "sk-p256: the point of another curve",
+                [.. skP256, .. KeyWire.Text("nistp256"), .. KeyWire.Field(p384), .. application]
+            ),
+            (
+                "sk-p256: a compressed point",
+                [
+                    .. skP256,
+                    .. KeyWire.Text("nistp256"),
+                    .. KeyWire.Field([(byte)(2 + evenOrOdd), .. p256[1..33]]),
+                    .. application,
+                ]
+            ),
+            ("sk-p256: no application", [.. skP256, .. KeyWire.Text("nistp256"), .. KeyWire.Field(p256)]),
+            (
+                "sk-p256: a second application",
+                [.. skP256, .. KeyWire.Text("nistp256"), .. KeyWire.Field(p256), .. application, .. application]
+            ),
             ("rsa: 1,023 bits", KeyWire.Rsa(e, OddOf(1023))),
             ("rsa: an even modulus", KeyWire.Rsa(e, n - 1)),
             ("rsa: a modulus of 0", KeyWire.Rsa(e, 0)),
@@ -362,7 +494,8 @@ public sealed class SshPublicKeyTests
 }
 
 // A key that ssh-keygen of OpenSSH 10.6p2 made for these tests: the line of its .pub file, and the size and the fingerprint
-// that `ssh-keygen -l` prints. The private halves exist no more.
+// that `ssh-keygen -l` prints. The two that stand for security keys were written without a device, by the text of PROTOCOL.u2f,
+// and ssh-keygen reads them. The private halves exist no more.
 internal sealed record OpenSshKey(string Line, int KeySize, string Fingerprint)
 {
     public static OpenSshKey Ed25519 { get; } =
@@ -417,7 +550,24 @@ internal sealed record OpenSshKey(string Line, int KeySize, string Fingerprint)
             "SHA256:dcid1UgPpt52s+g7fphFHpcJ7yUL1zF5LRS3NlCUPMU"
         );
 
-    public static OpenSshKey[] All => [Ed25519, P256, P384, P521, Rsa, SmallRsa];
+    public static OpenSshKey SecurityKeyEd25519 { get; } =
+        new(
+            "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIFg6dePlje0q2nz2YPFU72fMPB/wPPSM27fZ"
+                + "zlg4yJlqAAAABHNzaDo= sk-ed25519 of a test",
+            256,
+            "SHA256:QnToAYiIFtlqizjz7iyT5fPJlpMu1aSb0LkAA5YYWH8"
+        );
+
+    public static OpenSshKey SecurityKeyP256 { get; } =
+        new(
+            "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABB"
+                + "BLDpw/N+Oz7mmCLyC3GzwkIc9+Yon8etNUtnAVYOilCxZFMBp94tHa5AngkTPrdKnjw2krxULOBGirjDYBz2J20AAAAEc3NoOg== sk-p256 "
+                + "of a test",
+            256,
+            "SHA256:k4uC0DYOgZE2nz8AIpIkDhGkhaFvewd3R3uHzfmFQMk"
+        );
+
+    public static OpenSshKey[] All => [Ed25519, P256, P384, P521, Rsa, SmallRsa, SecurityKeyEd25519, SecurityKeyP256];
 
     // A new array each time.
     public byte[] Blob => Convert.FromBase64String(Line.Split(' ')[1]);

@@ -154,7 +154,7 @@ public static class RemotePublicKeyTarget
         using var value = new WireBuffer();
         switch (algorithm)
         {
-            case SshSignatureAlgorithm.Ed25519:
+            case SshSignatureAlgorithm.Ed25519 or SshSignatureAlgorithm.SecurityKeyEd25519:
                 value.WriteBytes([.. Enumerable.Repeat((byte)1, 64)]);
                 break;
             case SshSignatureAlgorithm.RsaSha512 or SshSignatureAlgorithm.RsaSha256:
@@ -169,6 +169,13 @@ public static class RemotePublicKeyTarget
         using var blob = new WireBuffer();
         blob.WriteText(SshSignatureAlgorithms.NameOf(algorithm));
         blob.WriteString(value.Span);
+        if (algorithm is SshSignatureAlgorithm.SecurityKeyEd25519 or SshSignatureAlgorithm.SecurityKeyEcdsaNistP256)
+        {
+            // The flags of a device that was touched, and its counter.
+            blob.WriteByte(1);
+            blob.WriteUInt32(1);
+        }
+
         return blob.Span.ToArray();
     }
 

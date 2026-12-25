@@ -77,6 +77,13 @@ internal sealed class SshServerPeer : IAsyncDisposable
         set => _exchange.HostKeys = value;
     }
 
+    // The certificates over those keys that the next key exchange may show.
+    public IReadOnlyList<SshCertificate> HostCertificates
+    {
+        get => _exchange.HostCertificates;
+        set => _exchange.HostCertificates = value;
+    }
+
     // In place of Route: serves the client on this stream, which it disposes of, and returns as Completion does. A token that
     // is cancelled cuts the connection.
     public async Task ServeAsync(Stream stream, CancellationToken cancellationToken)

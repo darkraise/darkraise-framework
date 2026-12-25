@@ -28,7 +28,7 @@ internal sealed class SshPublicKeyEcdsa : SshPublicKeyMaterial
         if (!Ascii.Equals(fields.ReadString(), curve.Name))
         {
             throw new SshKeyException(
-                $"An ecdsa-sha2-{curve.Name} key names another curve than its type.",
+                $"The key names another curve than {curve.Name}, which is the one of its type.",
                 SshKeyError.Malformed
             );
         }
@@ -36,14 +36,14 @@ internal sealed class SshPublicKeyEcdsa : SshPublicKeyMaterial
         return curve.TryReadPoint(fields.ReadString(), out ECPoint point)
             ? new SshPublicKeyEcdsa(curve, point)
             : throw new SshKeyException(
-                $"An ecdsa-sha2-{curve.Name} key does not hold an uncompressed point of its curve's length.",
+                $"The key does not hold an uncompressed point of the length that {curve.Name} has.",
                 SshKeyError.Malformed
             );
     }
 
     public override bool Verify(SshSignatureAlgorithm algorithm, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature)
     {
-        var numbers = new WireReader(signature, "The ECDSA signature");
+        var numbers = new WireReader(ReadSingleString(signature), "The ECDSA signature");
         ReadOnlySpan<byte> r = numbers.ReadUnsignedMpint();
         ReadOnlySpan<byte> s = numbers.ReadUnsignedMpint();
         numbers.ExpectEnd();

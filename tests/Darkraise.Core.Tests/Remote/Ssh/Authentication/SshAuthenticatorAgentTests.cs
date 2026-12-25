@@ -217,9 +217,10 @@ public sealed class SshAuthenticatorAgentTests
         Assert.Equal(1, agent.Connections);
     }
 
-    // The user said no to the agent. The server had no say in it, and the failure tells the two apart.
+    // The user said no to the agent. The server would have taken the key and has judged nothing, and the failure tells that from
+    // a key that the server refused and from an agent that is of no use.
     [Fact(Timeout = Limit)]
-    public async Task A_key_that_the_agent_refuses_to_use_is_an_attempt_that_was_not_made()
+    public async Task A_key_that_the_agent_refuses_to_use_is_one_that_was_not_signed_for()
     {
         var agent = new SigningAgent(LoginKeys.Ed25519) { InsteadOfSigning = _ => [5] };
         await using var login = new ScriptedLogin();
@@ -229,7 +230,7 @@ public sealed class SshAuthenticatorAgentTests
         );
 
         Assert.Equal(["none", "query ed25519 ssh-ed25519"], login.Heard);
-        Assert.Equal(["publickey ed25519 NotTried"], Describe(error));
+        Assert.Equal(["publickey ed25519 NotSigned"], Describe(error));
         Assert.Equal("The SSH agent refused the request.", error.Attempts[0].WhyNotTried);
     }
 

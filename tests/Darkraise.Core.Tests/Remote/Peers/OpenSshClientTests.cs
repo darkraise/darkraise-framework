@@ -139,6 +139,118 @@ public sealed class OpenSshClientTests : IDisposable
         ]);
     }
 
+    // It is told of the authority alone, and of no host key. The certificate names the host as the client was given it.
+    [Fact(Timeout = 120_000)]
+    public async Task It_trusts_a_host_by_the_authority_of_its_certificate()
+    {
+        SshPrivateKey authority = PeerKeys.OtherEd25519Host;
+        string[] names = await KnownAsync(
+            "HostKeyAlgorithms",
+            SshSignatureAlgorithms.ForCertificates.Select(static item => SshSignatureAlgorithms.CertificateNameOf(item))
+        );
+        SshPrivateKey[] keys =
+        [
+            PeerKeys.Ed25519Host,
+            PeerKeys.EcdsaP256Host,
+            PeerKeys.EcdsaP384Host,
+            PeerKeys.EcdsaP521Host,
+            PeerKeys.RsaHost,
+            SoftwareSecurityKey.Create(SshSignatureAlgorithm.SecurityKeyEd25519),
+            SoftwareSecurityKey.Create(SshSignatureAlgorithm.SecurityKeyEcdsaNistP256),
+        ];
+        await CheckAsync(
+            from key in keys
+            from algorithm in key.PublicKey.SignatureAlgorithms
+            let name = SshSignatureAlgorithms.CertificateNameOf(algorithm)
+            where names.Contains(name)
+            select new Row(
+                name,
+                new SshServerPeerOptions
+                {
+                    Methods = ["none"],
+                    HostKeys = [key],
+                    HostCertificates = [CertificateOfHost(key.PublicKey, authority)],
+                },
+                [.. Quiet, "-o", $"HostKeyAlgorithms={name}"]
+            )
+            {
+                Authority = authority.PublicKey,
+            }
+        );
+    }
+
+    // The server knows the authority and not the key. A client since 8.9 names the host key in its login where the server has
+    // announced that it may.
+    [Fact(Timeout = 120_000)]
+    public async Task It_logs_in_with_a_certificate_and_binds_the_login_to_the_host()
+    {
+        RequireSsh();
+        SshPrivateKey authority = PeerKeys.OtherEd25519Host;
+        IReadOnlyList<SshPublicKey> authorities = [authority.PublicKey];
+        string ed25519 = WriteKey("ed25519", PeerKeys.Ed25519UserFile);
+        string rsa = WriteKey("rsa", PeerKeys.RsaUserFile);
+        string ed25519Certificate = WriteCertificate("ed25519-user", PeerKeys.Ed25519User.PublicKey, authority);
+        string rsaCertificate = WriteCertificate("rsa-user", PeerKeys.RsaUser.PublicKey, authority);
+        await CheckAsync([
+            new(
+                "an Ed25519 certificate",
+                new()
+                {
+                    Methods = ["publickey"],
+                    UserKeys = [],
+                    UserAuthorities = authorities,
+                },
+                Method("publickey", "-i", ed25519, "-o", ed25519Certificate)
+            ),
+            new(
+                "an RSA certificate with SHA-512",
+                new()
+                {
+                    Methods = ["publickey"],
+                    UserKeys = [],
+                    UserAuthorities = authorities,
+                    SignatureAlgorithms = ["rsa-sha2-512"],
+                },
+                Method("publickey", "-i", rsa, "-o", rsaCertificate)
+            ),
+            new(
+                "an RSA certificate with SHA-256",
+                new()
+                {
+                    Methods = ["publickey"],
+                    UserKeys = [],
+                    UserAuthorities = authorities,
+                    SignatureAlgorithms = ["rsa-sha2-256"],
+                },
+                Method("publickey", "-i", rsa, "-o", rsaCertificate)
+            ),
+            new(
+                "a key, bound to a host key",
+                new() { Methods = ["publickey"], AnnouncesHostBound = true },
+                Method("publickey", "-i", ed25519)
+            )
+            {
+                BindsLogin = true,
+            },
+            new(
+                "a certificate, bound to a host's certificate",
+                new()
+                {
+                    Methods = ["publickey"],
+                    UserKeys = [],
+                    UserAuthorities = authorities,
+                    HostCertificates = [CertificateOfHost(PeerKeys.Ed25519Host.PublicKey, authority)],
+                    AnnouncesHostBound = true,
+                },
+                Method("publickey", "-i", ed25519, "-o", ed25519Certificate)
+            )
+            {
+                Authority = authority.PublicKey,
+                BindsLogin = true,
+            },
+        ]);
+    }
+
     // In the middle of a transfer both ways: once the server begins the exchanges, once the client, which counts what it sends.
     // Behind its own NEWKEYS the server may send all that the client's window of 2 MiB takes before the client's NEWKEYS comes,
     // and it begins no further exchange until then. Only more data than that make a third exchange certain.
@@ -176,6 +288,9 @@ public sealed class OpenSshClientTests : IDisposable
     private static string[] Method(string names, params string[] options) =>
         ["-o", $"PreferredAuthentications={names}", "-o", "NumberOfPasswordPrompts=1", .. options];
 
+    private static SshCertificate CertificateOfHost(SshPublicKey key, SshPrivateKey authority) =>
+        new CertificateBuilder(key, authority) { Role = 2, Principals = ["127.0.0.1"] }.Certificate();
+
     // The peer runs on the thread pool of all the tests. On a machine with few processors it can be many seconds until it has a
     // thread and says its first word, and ConnectTimeout counts those too.
     private void RequireSsh() => _ssh ??= LimitedProgram.Require("ssh", TimeSpan.FromSeconds(40));
@@ -211,13 +326,15 @@ public sealed class OpenSshClientTests : IDisposable
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         string port = ((IPEndPoint)listener.LocalEndpoint).Port.ToString(CultureInfo.InvariantCulture);
-        Task<int> serving = ServeAsync(listener, row.Options, limit.Token);
+        Task<(int Exchanges, bool IsBound)> serving = ServeAsync(listener, row.Options, limit.Token);
 
         string folder = _folder.FullName.Replace('\\', '/');
         string askpass = WriteAskpass($"askpass_{port}");
         await File.WriteAllTextAsync(
             Path.Combine(_folder.FullName, $"known_hosts_{port}"),
-            string.Concat(row.Options.HostKeys.Select(key => $"[127.0.0.1]:{port} {key.PublicKey}\n")),
+            row.Authority is null
+                ? string.Concat(row.Options.HostKeys.Select(key => $"[127.0.0.1]:{port} {key.PublicKey}\n"))
+                : $"@cert-authority [127.0.0.1]:{port} {row.Authority}\n",
             limit.Token
         );
         string[] arguments =
@@ -271,8 +388,9 @@ public sealed class OpenSshClientTests : IDisposable
 
         try
         {
-            int exchanges = await serving;
+            (int exchanges, bool isBound) = await serving;
             fault += exchanges < row.Exchanges ? $"{exchanges} key exchanges; " : "";
+            fault += row.BindsLogin && !isBound ? "no login that names the host key; " : "";
         }
         catch (Exception e)
         {
@@ -282,8 +400,8 @@ public sealed class OpenSshClientTests : IDisposable
         return fault.Length == 0 ? null : $"{row.Name}: {fault}\n{log}";
     }
 
-    // Serves one client and returns how many key exchanges it made.
-    private static async Task<int> ServeAsync(
+    // Serves one client and returns how many key exchanges it made, and whether it named the host key in a login.
+    private static async Task<(int Exchanges, bool IsBound)> ServeAsync(
         TcpListener listener,
         SshServerPeerOptions options,
         CancellationToken cancellationToken
@@ -292,15 +410,27 @@ public sealed class OpenSshClientTests : IDisposable
         using Socket socket = await listener.AcceptSocketAsync(cancellationToken);
         await using var peer = new SshServerPeer(options);
         await peer.ServeAsync(new NetworkStream(socket, ownsSocket: true), cancellationToken);
-        for (int exchanges = 0; ; exchanges++)
+        List<byte[]> exchanges = await AllAsync(peer, SshMessage.NewKeys, cancellationToken);
+        List<byte[]> logins = await AllAsync(peer, SshMessage.UserAuthRequest, cancellationToken);
+        return (
+            exchanges.Count,
+            logins.Exists(static login => login.AsSpan().IndexOf("publickey-hostbound-v00@openssh.com"u8) >= 0)
+        );
+    }
+
+    // Every message with this number that the client has sent, once it is gone.
+    private static async Task<List<byte[]>> AllAsync(SshServerPeer peer, byte number, CancellationToken cancellationToken)
+    {
+        List<byte[]> messages = [];
+        while (true)
         {
             try
             {
-                _ = await peer.ReceivedAsync(SshMessage.NewKeys, cancellationToken);
+                messages.Add(await peer.ReceivedAsync(number, cancellationToken));
             }
             catch (EndOfStreamException)
             {
-                return exchanges;
+                return messages;
             }
         }
     }
@@ -324,6 +454,14 @@ public sealed class OpenSshClientTests : IDisposable
         }
 
         return script.Replace('\\', '/');
+    }
+
+    // Returns the option that shows the file to the client.
+    private string WriteCertificate(string name, SshPublicKey key, SshPrivateKey authority)
+    {
+        string path = Path.Combine(_folder.FullName, $"{name}-cert.pub");
+        File.WriteAllText(path, new CertificateBuilder(key, authority).Line() + "\n");
+        return $"CertificateFile=\"{path.Replace('\\', '/')}\"";
     }
 
     // A client does not touch a private key that somebody else can read.
@@ -360,5 +498,11 @@ public sealed class OpenSshClientTests : IDisposable
 
         // The first one included.
         public int Exchanges { get; init; } = 1;
+
+        // Whom the client trusts to vouch for the host. Null: it knows the host's keys themselves.
+        public SshPublicKey? Authority { get; init; }
+
+        // The client has to name the host key in a login.
+        public bool BindsLogin { get; init; }
     }
 }

@@ -18,6 +18,7 @@ public sealed class SshConnectionInfo
         KexAgreement agreement = transport.Agreement;
         ServerIdentification = transport.ServerIdentification;
         HostKey = transport.HostKey;
+        HostCertificate = transport.HostCertificate;
         KeyExchange = agreement.KeyExchange;
         HostKeyAlgorithm = agreement.HostKey;
         CipherToServer = agreement.CipherToServer;
@@ -35,8 +36,16 @@ public sealed class SshConnectionInfo
     /// </summary>
     public string ServerIdentification { get; }
 
-    /// <summary>The key the host proved to hold and the verifier accepted.</summary>
+    /// <summary>
+    /// The key the host proved to hold and the verifier accepted. For a host with a certificate it is the key in the certificate.
+    /// </summary>
     public SshPublicKey HostKey { get; }
+
+    /// <summary>
+    /// The certificate over <see cref="HostKey"/> whose authority vouched for the host, or null when the verifier accepted
+    /// the key itself. A host may have shown a certificate also then, whose authority is not trusted for it.
+    /// </summary>
+    public SshCertificate? HostCertificate { get; }
 
     /// <summary>The key exchange method.</summary>
     public SshKeyExchangeAlgorithm KeyExchange { get; }

@@ -629,6 +629,7 @@ public sealed class SshAgentForwardingTests
         const string Mark = "the application's own words";
         var gone = new AgentStream();
         gone.End();
+        int connects = 0;
         var agent = new StubConnector(_ =>
             way switch
             {
@@ -636,7 +637,9 @@ public sealed class SshAgentForwardingTests
                 "fails" => Task.FromException<Stream>(new IOException(Mark)),
                 "cancels" => Task.FromCanceled<Stream>(new CancellationToken(canceled: true)),
                 "gives nothing" => Task.FromResult<Stream>(null!),
-                _ => Task.FromResult<Stream>(gone),
+
+                // It is there for the binding, and gone when it is connected to once more.
+                _ => connects++ == 0 ? Task.FromResult<Stream>(gone) : throw new IOException(Mark),
             }
         );
         await using var peer = new SshServerPeer();
@@ -654,6 +657,26 @@ public sealed class SshAgentForwardingTests
         }
 
         await AssertEchoesAsync(shell);
+    }
+
+    // Windows' agent up to 8.6 closes its pipe on every message that it does not know, the binding among them. It is connected to
+    // once more, and serves without.
+    [Fact(Timeout = Limit)]
+    public async Task An_agent_that_hangs_up_on_the_binding_serves_without_it()
+    {
+        var log = new SessionLog();
+        var agent = new ScriptedAgent(PeerKeys.Ed25519User) { Answers = request => request.Span[0] == 27 ? [] : null };
+        await using var peer = new SshServerPeer();
+        await using SshConnection connection = await ConnectAsync(peer, options => options.Logger = log);
+        await using SshShell shell = await OpenShellAsync(connection, agent);
+        AgentChannel channel = OpenChannel(peer);
+
+        Assert.Equal(KeysOf(PeerKeys.Ed25519User), await channel.AskAsync(ListKeys));
+
+        Assert.True(await channel.EndAsync());
+        Assert.Equal(2, agent.Connections);
+        Assert.Equal((byte[])[27, 11], agent.Requests.Select(static request => request[0]));
+        Assert.Contains(log.Lines, line => line.Level == LogLevel.Debug && Says(line, "does not bind a connection to a session"));
     }
 
     // Thirty seconds on the connection's clock are for the connect and the binding together. Neither the connector nor the stream

@@ -274,21 +274,33 @@ counts the module's buffers against them.
   `selector / 3 % 5` picks (Ed25519, P-256, P-384, P-521, RSA).
 - `remote-ssh-keys-private`: a selector byte, then a private key file. `selector % 6` is 0 for a whole file as text. From 1
   to 5 the rest is what a PEM block holds, and the target writes the block around it: OpenSSH's own format, PKCS#8,
-  encrypted PKCS#8, PKCS#1 or SEC 1. The passphrase is always `correct horse`, and the limits allow one round of bcrypt and
-  1,000 iterations of PBKDF2, so a seed must ask for no more.
+  encrypted PKCS#8, PKCS#1 or SEC 1. The passphrase is always `correct horse`, and the limits allow one round of bcrypt,
+  1,000 iterations of PBKDF2, and Argon2 64 KiB of memory, 256 KiB of work and 4 lanes. A seed must ask for no more, but
+  for the one that shows such a file refused.
+- `remote-ssh-keys-putty`: a selector byte, then a private key file of PuTTY when the byte is even. When it is odd,
+  the rest is the parts of one behind its MAC, which no change of a file gets past: the algorithm and the public half,
+  each behind its length in four bytes, then the private half in the clear. The passphrase is always `fuzz`, and the
+  limits allow Argon2 64 KiB of memory, 256 KiB of work and 4 lanes, so a seed must ask for no more.
+- `remote-ssh-keys-certificate`: a selector byte, then what `selector % 4` says: the blob of a certificate that is
+  read without its signature and then judged for a host that trusts its own authority; the same blob, read with its
+  signature; the text of a `-cert.pub` file; or a signature blob over the data `fuzz` for the fixed security key that
+  `selector / 4 % 2` picks (Ed25519, P-256).
 - `remote-ssh-knownhosts-file`: a selector byte, then a `known_hosts` file with lines of at most 4,096 bytes. `selector % 4`
-  picks the host (`host.example.org` on port 22, the same on port 2222, `other.example.org`, `2001:db8::1`), and bit 4
-  writes its name hashed. A run adds a fixed Ed25519 key for the host, adds it again, and removes the host. It is a finding
-  when a neighbour's keys or a revocation change, when another key of the type stays known, or when the second time changes
-  the file.
+  picks the host (`host.example.org` on port 22, the same on port 2222, `other.example.org`, `2001:db8::1`), bit 4
+  writes its name hashed, and bit 8 has each of the four show a fixed certificate over the key that a run adds. It
+  counts for a host when a line names its authority and none revokes that or the key. A run adds a fixed Ed25519 key for
+  the host, adds it again, and removes the host. It is a finding when a neighbour's keys, a revocation, an authority or
+  which hosts are covered change, when another key of the type stays known, or when the second time changes the file.
 - `remote-ssh-transport-packets`: two selector bytes, then what an SSH server sends. The second one picks the key exchange
   method, `byte % 6`. When the first is even, the rest is the server's stream from its first byte on, in the clear, read in
   pieces of `byte / 16` bytes (0: no limit). When it is odd, both sides have their first keys, and the rest is payloads,
   each behind its length in two bytes: bit 2 is a user who is logged in, bit 4 this side wanting new keys, bit 8 answers
   that leave after each payload. The keys of a run are random, on which no verdict depends.
 - `remote-ssh-agent-messages`: two selector bytes, then the answers of an SSH agent, each behind its length in four bytes.
-  When the first is even, the client asks for the agent's keys and then for signatures with them, else for signatures with a
-  key of the target alone. The second is the most bytes that one read returns, 0 for no limit.
+  When the first bit of the first is clear, the client asks for the agent's keys and then for signatures with them, else
+  for signatures with a key of the target alone. When its second bit is set, the first message is the answer to the
+  binding of the connection; an agent that breaks off there is connected to once more and says the same bytes again. The
+  second is the most bytes that one read returns, 0 for no limit.
 - `remote-ssh-authentication-messages`: a selector byte, then what an SSH server says during a login. `selector % 4` picks the
   client's methods: 0 a password that may be changed, 1 keyboard-interactive, 2 two Ed25519 keys (from seeds of 32 bytes
   0x01 and 32 bytes 0x02), 3 all of them. `selector / 4 % 2` is 1 for a client that shows banners. Each message stands

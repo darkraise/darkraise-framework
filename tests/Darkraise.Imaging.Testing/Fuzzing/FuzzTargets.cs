@@ -65,6 +65,8 @@ public static class FuzzTargets
         RemoteProxiesTarget.Target,
         RemotePublicKeyTarget.Target,
         RemotePrivateKeyTarget.Target,
+        RemotePuttyKeyTarget.Target,
+        RemoteCertificateTarget.Target,
         RemoteKnownHostsTarget.Target,
         RemoteTransportTarget.Target,
         RemoteAgentTarget.Target,

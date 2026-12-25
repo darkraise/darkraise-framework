@@ -6,5 +6,15 @@ keys=/opt/openssh/etc
 [ -f "$keys/ssh_host_ed25519_key" ] || /opt/openssh/bin/ssh-keygen -q -N '' -t ed25519 -f "$keys/ssh_host_ed25519_key"
 [ -f "$keys/ssh_host_ecdsa_key" ] || /opt/openssh/bin/ssh-keygen -q -N '' -t ecdsa -b 256 -f "$keys/ssh_host_ecdsa_key"
 [ -f "$keys/ssh_host_rsa_key" ] || /opt/openssh/bin/ssh-keygen -q -N '' -t rsa -b 3072 -f "$keys/ssh_host_rsa_key"
+# An authority, and its certificate over each host key for the address at which the server is published.
+[ -f "$keys/host_ca" ] || /opt/openssh/bin/ssh-keygen -q -N '' -t ed25519 -f "$keys/host_ca"
+for type in ed25519 ecdsa rsa; do
+  [ -f "$keys/ssh_host_${type}_key-cert.pub" ] || /opt/openssh/bin/ssh-keygen -q -s "$keys/host_ca" -h -I "$type" \
+    -n 127.0.0.1 -V always:forever "$keys/ssh_host_${type}_key.pub"
+done
 # DARKRAISE_SSHD_OPTIONS holds several arguments, so it stands without quotes and the shell splits it.
-exec /opt/openssh/sbin/sshd -D -e ${DARKRAISE_SSHD_OPTIONS:-}
+exec /opt/openssh/sbin/sshd -D -e \
+  -o "HostCertificate=$keys/ssh_host_ed25519_key-cert.pub" \
+  -o "HostCertificate=$keys/ssh_host_ecdsa_key-cert.pub" \
+  -o "HostCertificate=$keys/ssh_host_rsa_key-cert.pub" \
+  ${DARKRAISE_SSHD_OPTIONS:-}
