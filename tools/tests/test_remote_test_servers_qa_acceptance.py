@@ -1556,9 +1556,9 @@ class A18Gates(unittest.TestCase):
         self.preamble, self.sections = gates()
         self.by_number = {number: (title, fields) for number, title, fields in self.sections}
 
-    def test_a18_nineteen_gates_in_order_the_nineteenth_remote_review(self):
-        """A18: gates.md holds nineteen gates in order, the nineteenth "Remote review" with the fields of §3.9 and its note."""
-        self.assertEqual([str(n) for n in range(1, 20)], [number for number, _, _ in self.sections])
+    def test_a18_the_gates_in_order_the_nineteenth_remote_review(self):
+        """A18: gates.md holds its gates in order, the nineteenth "Remote review" with the fields of §3.9 and its note."""
+        self.assertEqual([str(n) for n in range(1, 21)], [number for number, _, _ in self.sections])
         title, fields = self.by_number["19"]
         self.assertEqual("Remote review", title)
         self.assertEqual("true", fields["Command"])

@@ -6,9 +6,11 @@ must merge `master` and push again. A milestone close runs the gates from a `fea
 commit, with `GATES_BASE=all`.
 
 Gates 5, 15 and 16 are proven by one push run of `ci.yml`, and gate 13 reads the same run's jobs, so they wait together,
-not in turn. `Tier: sweep` gates (4, 6 and 10) run in the nightly sweep (`nightly.yml`), not at a merge; gate 14 holds a
-merge while the last sweep is red or stale. `Evidence: review` gates (7, 8, 9 and 19) are judged by the final reviewer
-beside the review, not in the serial pass. Each `Budget` of a script gate is at most twice its time measured in
+not in turn. A branch whose name starts with `feat/remote` has a shorter push run, which holds what a change to the
+Remote module can turn red; gate 20 dispatches the rest of the suite there, on the head that lands. `Tier: sweep` gates
+(4, 6 and 10) run in the nightly sweep (`nightly.yml`), not at a merge; gate 14 holds a merge while the last sweep is
+red or stale. `Evidence: review` gates (7, 8, 9 and 19) are judged by the final reviewer beside the review, not in the
+serial pass. Each `Budget` of a script gate is at most twice its time measured in
 `docs/dforge/records/2026-12-13-build-server-sharing.md`, and at least 1 s.
 
 Requirement numbers without a prefix are the portable media stack spec's
@@ -93,12 +95,17 @@ Why: the push run enforces the core build at zero warnings with CS1591 an error 
   `Category=Database` tests and the NativeAOT data test app against the same servers with matching counts (data R3 on
   linux-x64). For this programme the run also holds the native-reference ratchet test in the portable core suite
   (framework R5) and the scenes job's NativeAOT publish and scene checks on `windows-latest` (framework R7), whose
-  budget verdict a push only reports (gate 13 enforces it). For the Remote module the run, which is the push run of a
-  branch whose name starts with `feat/remote` (no other branch starts the servers), also holds guard rules RG1 to RG8
-  of `src/Darkraise/Remote/README.md` (remote R1 to R4) and, in its `remote` job, the `Category=RemoteServer` tests
-  under the JIT and as the NativeAOT binary against the same servers with matching counts and the servers' offers equal
-  to the committed record (remote R6 on linux-x64), and the client audit and the Terrapin scan (remote R5, remote R26),
-  which run the module's own client and compare what it offers with `tools/remote/modern.json`.
+  budget verdict a push only reports (gate 13 enforces it). A branch whose name starts with `feat/remote` has the short
+  push run: the core build, `CorePortabilityTests`, the fuzz replay rows, the origin-header scan and the ratchet test
+  run in it; the data module's tests, the conformance rows and the web renderer's tests run in gate 20, and the scenes
+  in gate 13's own dispatch. That run has 30 minutes from its push: the command cancels a later one, exits 1 and names
+  the part that made it slow, which is made faster before anything else. For the Remote module the run, which is the
+  push run of a branch whose name starts with `feat/remote` (no other branch starts the servers), also holds guard
+  rules RG1 to RG8 of `src/Darkraise/Remote/README.md` (remote R1 to R4) and, in its `remote` job, the
+  `Category=RemoteServer` tests under the JIT and as the NativeAOT binary against the same servers with matching
+  counts and the servers' offers equal to the committed record (remote R6 on linux-x64), and the client audit and the
+  Terrapin scan (remote R5, remote R26), which run the module's own client and compare what it offers with
+  `tools/remote/modern.json`.
 
 ## 6. Full corpus
 Command: `tools/ci-dispatch.sh --expect-step "Corpus tests" corpus=true`
@@ -265,7 +272,9 @@ Applies: changes under gate 5's programme paths
 Why: the portable core suite (`Darkraise.Tests`, `Darkraise.Acceptance.Tests` and `darkraise-core-tests`) runs in the
   push run's `test` shards and its jobs `framework-jit` and `framework-aot`, the run gate 5 waits for; a plan whose
   `**Integration check:**` is this command and whose `**CI:**` line names `ci.yml` has it covered by that run and does
-  not run it on the dev host.
+  not run it on the dev host. On a branch whose name starts with `feat/remote` the push run holds the two framework
+  jobs and, in its job `test-remote`, the xUnit namespaces a Remote change can turn red; gate 20 holds the
+  `test` shards.
 
 ## 16. Tool tests
 Command: `python3 tools/tool-tests.py`
@@ -277,7 +286,8 @@ CI: ci.yml
 Applies: always
 Why: the Python tool tests (`tools/tests`, the gate scripts' own tests and the manifest's checks included) run in the
   push run's `tools` job, the run gate 5 waits for, so a plan whose `**CI:**` line names `ci.yml` has them covered by
-  that run.
+  that run. On a branch whose name starts with `feat/remote` that job leaves out the files `tools/tool-tests.py` lists
+  as the rest, the tools of other areas, and gate 20 holds them.
 
 ## 17. Asset sweep
 Command: `tools/assets-sweep.sh sweep`
@@ -331,3 +341,16 @@ Applies: changes under `src/Darkraise/Remote/` or `src/Darkraise.Win32UI/Remote/
 Why: remote R5 and the constant-time rule of the programme spec's §4.5 are not machine-checked; guard RG6 sees types
   and not an algorithm named by value or a cipher's mode; and the guards scan `Darkraise.dll` only, so the Windows
   half's rules (§4.2) are seen only by a reviewer.
+
+## 20. Rest of the suite
+Command: `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true`
+Green: exit 0
+Evidence: exit
+Tier: branch
+Budget: 1800s
+Applies: a branch whose name starts with `feat/remote`
+Why: the push run of such a branch holds only what a change to the Remote module can turn red (gates 5, 15 and 16), so
+  that nobody waits more than 30 minutes for it; this dispatch runs every other portable job on the head that lands:
+  the `test` shards, the data module's jobs, the web renderer's tests, the coverage run and the other tool tests.
+  `serving-memory` runs on `master` alone and the scenes in gate 13. The two steps are named because a dispatch with
+  another input beside `rest` skips these jobs and still ends green.

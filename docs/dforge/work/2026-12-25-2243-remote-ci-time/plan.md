@@ -108,7 +108,7 @@ Delivers: asked 1, 2, 5, 6 · Needs: none · Changes: `portable-tests.yml` with 
   `test_ci_scenes_ratchet_acceptance.py` (78 s) runs in the background, and `FrameworkTestsStepsTests` only on CI, because it starts `dotnet` past the queue
 - Push (Approvals 3), write the run's link into the Log and go on with phases 3 and 4. Nobody waits for this run
 
-### Phase 3: The 30-minute rule and the gates
+### Phase 3: The 30-minute rule and the gates (done)
 Delivers: asked 2, 4 · Needs: phase 2 · Changes: `tools/ci-wait.sh`, `test_ci_wait.py`, `docs/dforge/gates.md` (5, 15, 16, 20), `CLAUDE.md` (its CI part),
 `test_data_gates_acceptance.py` (it counts 19 gates) and what else pins the gates · about 50 KB to read
 - D6, tested with a stand-in for `gh`: a run in time, one whose queue is too long, one whose job is too long; the gates of D4
@@ -173,3 +173,7 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phases 3-5 · Session 4: 
 - 2026-12-25 · phase 2 · `FrameworkTestsStepsTests` ran here whole before its rebuild tests were left out by name; they failed at the missing bash, so no `dotnet` started
 - 2026-12-25 · phase 2 · Noticed: a `rest=true` dispatch beside `bench`, `fuzz`, `scenes`, `references`, `captures` or `webview` runs no rest and is not refused, as `webview` is not beside `bench`; the `--expect-step` of gate 20 catches it
 - 2026-12-25 · phase 2 · Push run of b6680250d: https://github.com/darkraise/darkraise-framework/actions/runs/51814140947, made 16:24:45Z; its seven first jobs had runners within a minute, `framework-agree` follows them
+- Owner's files: .superpowers/run/core-native.journal
+- 2026-12-25 · phase 3 · Built: the limit in `tools/ci-wait.sh`, gate 20, the rule in `CLAUDE.md`. The limit needs `--event push` and a push run whose branch starts with `feat/remote`; a run that ended after more than 30 minutes unwatched is red too, so the verdict does not depend on who watched. Each of three breakages of the script turned its tests red; run 51454996746 read with it: 49.5 minutes, slow part the queue
+- 2026-12-25 · phase 3 · Pins changed because D4 adds gate 20: the lists and counts of gates in four files, and the two tests that add up the budgets of the branch gates (at most 1,800 s). Gate 20 runs on `feat/remote*` alone, so those two hold it to 1,800 s by itself and the sum of all other gates to 1,800 s as before
+- 2026-12-25 · phase 3 · Check: `test_ci_wait.py` 17 tests green here with Git's bash in place of WSL's; the 13 files that read the gates or the scripts have no new failure but what this PC cannot run (`test_start_gate_acceptance` needs `SIGKILL`; it was not in the baseline). The push run holds them

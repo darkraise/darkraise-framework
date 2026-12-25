@@ -88,6 +88,9 @@ class VerificationSpeedAcceptanceTests(unittest.TestCase):
             self.assertEqual("ci.yml", manifest[number][1].get("CI"), number)
         push_group = {5, 13, 15, 16}
         branch = {n: seconds(f["Budget"]) for n, (_, f) in manifest.items() if f["Tier"] == "branch"}
+        # Gate 20 is no part of any other branch's path; its own dispatch is held to the same 1800 s.
+        self.assertEqual("a branch whose name starts with `feat/remote`", manifest[20][1]["Applies"])
+        self.assertLessEqual(branch.pop(20), 1800)
         total = sum(b for n, b in branch.items() if n not in push_group) + 900
         self.assertLessEqual(total, 1800)
         timings = recorded_timings()

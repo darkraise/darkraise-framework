@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FAKE_GH = os.path.join(ROOT, "tools", "tests", "fixtures", "fake-gh")
@@ -23,6 +24,18 @@ GIT_ENV = {
 def job(name, conclusion="success", steps=None):
     return {"id": hash(name) & 0xFFFF, "name": name, "status": "completed", "conclusion": conclusion,
             "runner_name": "GitHub Actions 1", "labels": ["ubuntu-24.04"], "steps": steps or []}
+
+
+def ago(minutes):
+    return (datetime.now(timezone.utc) - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def timed(name, made, started, ended, conclusion="success"):
+    """A job by the minutes ago at which it was made, got its runner and ended; None for what has not happened."""
+    done = ended is not None
+    return {**job(name, conclusion if done else None), "status": "completed" if done else "in_progress" if started else "queued",
+            "runner_name": "GitHub Actions 1" if started else "", "created_at": ago(made),
+            "started_at": ago(started if started else made), "completed_at": ago(ended) if done else None}
 
 
 class CiFixture:
@@ -229,6 +242,67 @@ class CiWaitTests(unittest.TestCase):
                 code, out, err = f.run(CI_DISPATCH, "corpus=true")
                 self.assertEqual(2, code, out + err)
                 self.assertFalse([c for c in f.gh_calls() if c[:2] == ["workflow", "run"]])
+
+
+class PushRunLimitTests(unittest.TestCase):
+    """--event push gives the push run of a feat/remote* branch 30 minutes from the push and names what made it slow."""
+
+    def wait(self, *args, branch="feat/remote-x", age, jobs, **record):
+        f = CiFixture()
+        self.addCleanup(f.close)
+        f.scenario_with([{**f.run_record(11, "push", jobs=jobs), "head_branch": branch, "run_started_at": ago(age), **record}])
+        code, out, err = f.run(CI_WAIT, *args)
+        cancelled = [call for call in f.gh_calls() if call[:2] == ["run", "cancel"]]
+        self.assertIn(cancelled, ([], [["run", "cancel", "11"]]))
+        return code, out, err, bool(cancelled)
+
+    def test_a_run_in_time_prints_each_jobs_wait_and_run_time(self):
+        code, out, err, cancelled = self.wait("--event", "push", age=20, jobs=[
+            timed("tools", 20, 18, 6), timed("agree", 6, 5.5, 5), job("scenes", "skipped")])
+        self.assertEqual((0, False), (code, cancelled), out + err)
+        self.assertIn("tools | success | GitHub Actions 1 | ubuntu-24.04 | waited 2.0 min | ran 12.0 min\n", out)
+        self.assertIn("agree | success | GitHub Actions 1 | ubuntu-24.04 | waited 0.5 min | ran 0.5 min\n", out)
+        self.assertRegex(out, r"(?m)^scenes \| skipped \| .* \| ubuntu-24\.04$")
+        self.assertNotIn("slow part", out + err)
+
+    def test_a_run_that_ends_while_it_is_watched_is_left_alone(self):
+        code, out, err, cancelled = self.wait("--event", "push", age=10, jobs=[timed("tools", 10, 9, None)],
+                                              status="in_progress", conclusion=None, finishes=True)
+        self.assertEqual((0, False), (code, cancelled), out + err)
+
+    def test_a_queue_that_is_too_long_cancels_the_run_and_is_named(self):
+        code, out, err, cancelled = self.wait("--event", "push", age=31, status="in_progress", conclusion=None, jobs=[
+            timed("tools", 31, 26, 14), timed("framework-jit", 31, 5, None), timed("remote", 31, None, None)])
+        self.assertEqual((1, True), (code, cancelled), out + err)
+        self.assertRegex(out, r"remote \| cancelled \| - \| ubuntu-24\.04 \| waited 31\.\d min \| ran 0\.0 min")
+        self.assertRegex(err, r"cancelled after 3\d\.\d minutes, the limit is 30")
+        self.assertRegex(err, r"slow part: the queue, remote waited 31\.\d min")
+
+    def test_a_job_that_is_too_long_cancels_the_run_at_the_limit_and_is_named(self):
+        # Two seconds before the limit the run still goes on, so the script waits for the limit itself.
+        age = 30 - 2 / 60
+        code, out, err, cancelled = self.wait("--event", "push", age=age, status="in_progress", conclusion=None, jobs=[
+            timed("tools", age, 29, 17), timed("framework-aot", age, 28, None)])
+        self.assertEqual((1, True), (code, cancelled), out + err)
+        self.assertRegex(err, r"slow part: framework-aot ran 28\.\d min")
+
+    def test_a_run_that_ended_late_is_red_without_a_cancel(self):
+        code, out, err, cancelled = self.wait("--event", "push", age=90, jobs=[timed("tools", 90, 89, 50)])
+        self.assertEqual((1, False), (code, cancelled), out + err)
+        self.assertRegex(err, r"took 40\.0 minutes, the limit is 30")
+        self.assertIn("slow part: tools ran 39.0 min", err)
+
+    def test_no_other_run_has_the_limit(self):
+        for args, record in (
+            (("--event", "push"), {"branch": "feat/x"}),
+            ((), {}),
+            (("--run", "11"), {"event": "workflow_dispatch"}),
+            (("--event", "push", "--run", "11"), {"event": "workflow_dispatch"}),
+        ):
+            with self.subTest(args=args, **record):
+                code, out, err, cancelled = self.wait(*args, age=90, jobs=[timed("corpus", 90, 89, None)],
+                                                      status="in_progress", conclusion=None, finishes=True, **record)
+                self.assertEqual((0, False), (code, cancelled), out + err)
 
 
 if __name__ == "__main__":

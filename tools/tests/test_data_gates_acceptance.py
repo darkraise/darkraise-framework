@@ -78,11 +78,12 @@ class GatesManifestAcceptance(unittest.TestCase):
         first_paragraph_end = squash(head).index("A milestone close")
         self.assertGreater(squash(head).index(PREFIX_LINE), first_paragraph_end, "the prefix line follows the existing paragraph")
 
-        self.assertEqual(list(range(1, 20)), [g["number"] for g in gates])
+        self.assertEqual(list(range(1, 21)), [g["number"] for g in gates])
         self.assertEqual(
             MEDIA_TITLES
             + ["Data review", "NativeAOT matrix", "Start gate", "Ratchet held", "Scene budgets"]
-            + ["Last sweep green", "Core suite", "Tool tests", "Asset sweep", "Visual capture", "Remote review"],
+            + ["Last sweep green", "Core suite", "Tool tests", "Asset sweep", "Visual capture", "Remote review"]
+            + ["Rest of the suite"],
             [g["title"] for g in gates],
         )
 
@@ -98,7 +99,7 @@ class GatesManifestAcceptance(unittest.TestCase):
     def test_a2_each_data_requirement_and_each_bare_requirement_is_named_in_a_why(self):
         _, _, gates = read_gates()
         whys = [squash(g["Why"]) for g in gates]
-        self.assertEqual(19, len(whys))
+        self.assertEqual(20, len(whys))
 
         for n in range(1, 8):
             pattern = re.compile(rf"\bdata R{n}\b")

@@ -6,14 +6,32 @@ import json
 import os
 import re
 import sys
+from datetime import datetime, timezone
 
 
 def lines(values):
     return "".join(f"{v}\n" for v in values)
 
 
-def job_line(job):
-    return f"{job['name']} | {job['conclusion']} | {job.get('runner_name') or '-'} | {','.join(job['labels'])}"
+def epoch(text):
+    return int(datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()) if text else ""
+
+
+def now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def job_times(job):
+    fields = [job["name"], job["conclusion"], job.get("runner_name") or "", ",".join(job["labels"])]
+    return "\t".join(map(str, fields + [epoch(job.get(at)) for at in ("created_at", "started_at", "completed_at")]))
+
+
+def finish(run, conclusion):
+    """Ends a run: each job that still ran or waited gets the conclusion."""
+    run.update(status="completed", conclusion=conclusion)
+    for job in run["jobs"]:
+        if job["status"] != "completed":
+            job.update(status="completed", conclusion=conclusion, completed_at=now())
 
 
 FILTERS = {
@@ -26,8 +44,11 @@ FILTERS = {
         j["id"] for j in d["jobs"] if j["status"] == "in_progress"),
     '[.jobs[] | select(.status != "completed" or .conclusion == null)] | length': lambda d: lines(
         [sum(1 for j in d["jobs"] if j["status"] != "completed" or j["conclusion"] is None)]),
-    '.jobs[] | "\\(.name) | \\(.conclusion) | \\(.runner_name // "-") | \\(.labels | join(","))"': lambda d: lines(
-        job_line(j) for j in d["jobs"]),
+    '"\\(.event) \\(.head_branch) \\(.run_started_at | fromdate)"': lambda d: lines(
+        [f"{d['event']} {d.get('head_branch', 'feat/x')} {epoch(d.get('run_started_at') or now())}"]),
+    '.jobs[] | [.name, .conclusion, .runner_name // "", (.labels | join(",")), '
+    '((.created_at, .started_at, .completed_at) | if . then fromdate else "" end)] | @tsv': lambda d: lines(
+        job_times(j) for j in d["jobs"]),
     '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")] | length': lambda d: lines(
         [sum(1 for j in d["jobs"] if j["conclusion"] not in ("success", "skipped"))]),
     ".jobs | length": lambda d: lines([len(d["jobs"])]),
@@ -71,7 +92,13 @@ def main(args):
         if option(args, "--limit"):
             chosen = chosen[:int(option(args, "--limit"))]
         data = [{"databaseId": r["databaseId"]} for r in chosen]
-    elif args[:2] == ["run", "watch"]:
+    elif args[:2] in (["run", "watch"], ["run", "cancel"]):
+        # A run marked "finishes" ends green while it is watched; any other watch returns at once, as on an error.
+        run = next(r for r in runs if r["databaseId"] == int(args[2]))
+        if args[1] == "cancel" or run.get("finishes"):
+            finish(run, "cancelled" if args[1] == "cancel" else "success")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(scenario, handle)
         return 0
     elif args[:2] == ["run", "view"] and "--log-failed" in args:
         sys.stdout.write(next(r for r in runs if r["databaseId"] == int(args[2])).get("log", ""))

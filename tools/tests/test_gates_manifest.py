@@ -26,6 +26,7 @@ TITLES = [
     "Asset sweep",
     "Visual capture",
     "Remote review",
+    "Rest of the suite",
 ]
 FRAMEWORK_PREFIX = (
     "`framework R<n>` are the framework improvement spec's "
@@ -224,6 +225,25 @@ class GatesManifestTests(unittest.TestCase):
         self.assertIn("src/Darkraise.Win32UI.Generators/", fields["Applies"])
         for words in ("framework R5", "framework R7", "gate 13"):
             self.assertIn(words, fields["Why"])
+
+    def test_gate_20_dispatches_the_rest_on_a_remote_branch(self):
+        text, gates = self.gates()
+        _, fields = gates[20]
+        self.assertEqual(
+            'tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true',
+            fields["Command"],
+        )
+        self.assertEqual("exit 0", fields["Green"])
+        self.assertEqual("exit", fields["Evidence"])
+        self.assertEqual("a branch whose name starts with `feat/remote`", fields["Applies"])
+        with open(os.path.join(ROOT, ".github", "workflows", "portable-tests.yml"), encoding="utf-8") as handle:
+            workflow = handle.read()
+        for step in re.findall(r'--expect-step "([^"]+)"', fields["Command"]):
+            self.assertIn(f"      - name: {step}\n", workflow)
+        # The gates that the short push run proves only in part say where the other part is.
+        for number in (5, 15, 16):
+            self.assertRegex(gates[number][1]["Why"], r"`feat/remote`.*gate 20", number)
+        self.assertIn("gate 20 dispatches the rest", re.sub(r"\s+", " ", text[: text.index("\n## 1.")]))
 
     def test_gate_6_covers_every_corpus_test(self):
         _, gates = self.gates()

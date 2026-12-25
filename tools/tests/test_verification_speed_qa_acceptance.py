@@ -140,7 +140,12 @@ class GatesManifestAcceptance(unittest.TestCase):
         self.assertEqual(900, seconds(gates[5]["Budget"]))
         for number in group:
             self.assertLessEqual(seconds(gates[number]["Budget"]), 900, f"gate {number}")
-        serial = sum(seconds(g["Budget"]) for n, g in gates.items() if g["Tier"] == "branch" and n not in group)
+        # "Rest of the suite" is no part of any other branch's path; its own dispatch is held to the same 1800 s.
+        rest = gate_by_title(gates, "Rest of the suite")
+        self.assertIn("a branch whose name starts with", gates[rest]["Applies"])
+        self.assertIn("feat/remote", gates[rest]["Applies"])
+        self.assertLessEqual(seconds(gates[rest]["Budget"]), 1800)
+        serial = sum(seconds(g["Budget"]) for n, g in gates.items() if g["Tier"] == "branch" and n not in group | {rest})
         self.assertLessEqual(serial + 900, 1800, f"serial branch gates sum to {serial} s")
 
     def test_a3_no_branch_gate_dispatches_fuzz_corpus_or_the_aot_matrix(self):

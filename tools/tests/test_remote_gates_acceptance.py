@@ -37,6 +37,7 @@ TITLES = [
     "Asset sweep",
     "Visual capture",
     "Remote review",
+    "Rest of the suite",
 ]
 
 GATE_19 = {
@@ -143,7 +144,7 @@ def read():
 class GatesTests(unittest.TestCase):
     def test_gate_19_is_the_remote_review(self):
         text, gates = read()
-        self.assertEqual(list(range(1, 20)), sorted(gates))
+        self.assertEqual(list(range(1, 21)), sorted(gates))
         self.assertEqual(TITLES, [gates[number][0] for number in sorted(gates)])
         self.assertLess(text.index("## 18. "), text.index("## 19. "))
         _, fields = gates[19]
