@@ -3426,7 +3426,7 @@ public sealed partial class DataEntityModelAcceptanceTests
     private static string RepositoryRoot()
     {
         string? directory = AppContext.BaseDirectory;
-        while (directory is not null && !File.Exists(Path.Combine(directory, "CLAUDE.md")))
+        while (directory is not null && !File.Exists(Path.Combine(directory, "Darkraise Framework.slnx")))
             directory = Path.GetDirectoryName(directory);
         return directory ?? throw new InvalidOperationException("The repository root is not above the test binaries.");
     }

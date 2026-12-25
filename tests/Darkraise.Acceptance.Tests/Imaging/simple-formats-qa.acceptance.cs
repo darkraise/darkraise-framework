@@ -558,7 +558,7 @@ internal static class Sq
     public static string RepoRoot()
     {
         string dir = AppContext.BaseDirectory;
-        while (dir is not null && !File.Exists(Path.Combine(dir, "CLAUDE.md")))
+        while (dir is not null && !File.Exists(Path.Combine(dir, "Darkraise Framework.slnx")))
             dir = Path.GetDirectoryName(dir)!;
         return dir!;
     }
