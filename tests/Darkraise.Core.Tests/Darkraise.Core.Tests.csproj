@@ -50,6 +50,22 @@
     <Compile Include="ManualClock.cs;RepositoryFiles.cs" />
     <EmbeddedResource Remove="@(EmbeddedResource)" />
   </ItemGroup>
+  <!-- The push run compiles the suite natively in two jobs side by side, because one build of it all outgrew the time that the run
+       may take: `remote` is the tests of the Remote module, `others` all the rest. Every file with a test is in exactly one part,
+       and what both need holds none. Without the property the project is the whole suite, as everywhere else. -->
+  <PropertyGroup Condition="'$(FrameworkTestsPart)' == 'remote'">
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(FrameworkTestsPart)' == 'remote'">
+    <Compile Include="Remote/**/*.cs;ManualClock.cs;PlatformReport.cs;RepositoryFiles.cs" />
+    <EmbeddedResource Remove="@(EmbeddedResource)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(FrameworkTestsPart)' == 'others'">
+    <Compile Remove="Remote/**/*.cs" />
+  </ItemGroup>
+  <Target Name="CheckFrameworkTestsPart" BeforeTargets="BeforeBuild" Condition="'$(FrameworkTestsPart)' != '' and '$(FrameworkTestsPart)' != 'remote' and '$(FrameworkTestsPart)' != 'others'">
+    <Error Text="FrameworkTestsPart is '$(FrameworkTestsPart)'; it is 'remote', 'others' or not set." />
+  </Target>
   <!-- Coverage works under the JIT only, so nothing NativeAOT-published references it. PublishAot would otherwise write
        IsDynamicCodeSupported=false into the JIT runtimeconfig, and the coverage provider then runs in process and
        instruments nothing. testconfig.json turns static instrumentation off: it rewrites the assemblies in place while
@@ -77,7 +93,7 @@
   <!-- The helper is published by a separate dotnet process: restoring it for NativeAOT rewrites the imports its
        evaluation reads, and an MSBuild node that already loaded the old ones publishes it self-contained for the JIT,
        with no executable. -->
-  <Target Name="PublishAskpassHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' and '$(RemoteServerTestsOnly)' != 'true'">
+  <Target Name="PublishAskpassHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' and '$(RemoteServerTestsOnly)' != 'true' and '$(FrameworkTestsPart)' != 'remote'">
     <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; publish &quot;$(MSBuildThisFileDirectory)../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj&quot; -c $(Configuration) -r $(RuntimeIdentifier) -p:PublishAot=true -p:SelfContained=true -o &quot;$([System.IO.Path]::GetFullPath('$(PublishDir)')).&quot; -nologo -nodeReuse:false" />
   </Target>
 </Project>

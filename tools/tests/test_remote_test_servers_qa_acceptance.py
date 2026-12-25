@@ -1495,9 +1495,13 @@ class A16Workflows(unittest.TestCase):
         for key, s in found.items():
             with self.subTest(key):
                 self.assertIn("--not-trait Category=RemoteServer", s["run"])
-                minimum = re.findall(r"--minimum-expected-tests (\d+)", s["run"])
+                minimum = re.findall(r"--minimum-expected-tests (\d+|\$\{\{ matrix\.minimum \}\})", s["run"])
                 self.assertEqual(1, len(minimum))
-                numbers.add(minimum[0])
+                if key[0] == "framework-aot":
+                    # Two builds share the native run, each with a floor of its own.
+                    self.assertEqual(["${{ matrix.minimum }}"], minimum)
+                else:
+                    numbers.add(minimum[0])
                 journal = re.search(r'--journal "?([^"\s]+)"?', s["run"])
                 if journal:
                     journals += 1

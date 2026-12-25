@@ -47,6 +47,24 @@ class JournalOutcomeTests(unittest.TestCase):
         self.assertEqual(1, result.returncode)
         self.assertIn("missing", result.stderr)
 
+    def test_a_native_run_in_parts(self):
+        first = "darkraise-journal\t1\t1\ncase\tA\tFirst\nstart\tA\nend\tA\tPassed\t1\t\t\n"
+        second = "darkraise-journal\t1\t1\ncase\tB\tSecond\nend\tB\tSkipped\t0\toffline\t\n"
+        for name, parts, expected in (
+            ("whole", (first, second), None),
+            ("overlap", (first, COMPLETE), "'A' is in"),
+            ("gap", (first,), "'B' differs: JIT Skipped, NativeAOT missing"),
+            ("outcome", (first.replace("Passed", "Failed"), second), "'A' differs: JIT Passed, NativeAOT Failed"),
+            ("empty", (first, ""), "cannot compare"),
+        ):
+            with self.subTest(parts=name):
+                paths = [self.root / f"{i}.journal" for i in range(len(parts) + 1)]
+                for path, data in zip(paths, (COMPLETE, *parts)):
+                    path.write_bytes(data.encode("utf-8"))
+                result = subprocess.run([sys.executable, SCRIPT, *paths], capture_output=True, text=True, timeout=30)
+                self.assertEqual(0 if expected is None else 1, result.returncode, result.stderr)
+                self.assertIn(expected or "", result.stderr)
+
     def test_rejects_both_journals_being_identically_broken(self):
         for data in (
             None,

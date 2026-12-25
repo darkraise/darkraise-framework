@@ -129,11 +129,23 @@ class SliceMove(unittest.TestCase):
         self.assertIsNotNone(recorded)
         minimums = set()
         for workflow in ("portable-tests.yml", "ci.yml"):
+            text = read(f".github/workflows/{workflow}")
             found = [
-                int(re.search(r"--minimum-expected-tests (\d+)", line).group(1))
-                for line in read(f".github/workflows/{workflow}").splitlines()
-                if "--minimum-expected-tests" in line and ("core-tests" in line or "tests_exe" in line)
+                re.search(r"--minimum-expected-tests (\d+|\$\{\{ matrix\.minimum \}\})", line).group(1)
+                for line in text.splitlines()
+                if "--minimum-expected-tests" in line
+                and any(host in line for host in ("core-tests", "tests_exe", "Darkraise.Core.Tests.csproj"))
+                # The webview job runs its own slice of the suite.
+                and " --trait Category=" not in line
             ]
+            whole = [int(number) for number in found if number.isdigit()]
+            if workflow == "portable-tests.yml":
+                # The pool's native run is in two parts, whose floors together hold the one of a whole run.
+                self.assertEqual(1, len(found) - len(whole))
+                parts = re.findall(r"\n          - part: \w+\n            minimum: (\d+)", text)
+                self.assertEqual(2, len(parts))
+                self.assertGreaterEqual(sum(map(int, parts)), max(whole))
+            found = whole
             self.assertTrue(found, workflow)
             minimums.update(found)
         self.assertEqual(1, len(minimums), f"the framework hosts' minimums differ: {sorted(minimums)}")
@@ -164,14 +176,15 @@ class Workflows(unittest.TestCase):
         self.assertIn("/darkraise-core-tests", native)
         agree = steps["Framework runs agree"]
         self.assertIn("--same-counts", agree)
-        self.assertRegex(agree, r"ci-list-uids\.py\s+\S*core-tests\.list\.json\S*\s+\S*core-tests-aot\.list\.json")
+        self.assertRegex(agree, r"ci-list-uids\.py\s+\S*core-tests\.list\.json\S*(\s+\\)?(\s+\S*core-tests-aot\.list\.json){2}")
         for job, earlier, later in [
             ("framework-jit", "Build the framework tests", "Framework tests (JIT)"),
             ("framework-jit", "Framework tests (JIT)", "Upload core-tests-results"),
             ("framework-aot", "Publish the framework tests", "Framework tests (linux-x64)"),
             ("framework-aot", "Framework tests (linux-x64)", "Upload core-tests-aot-results"),
             ("framework-agree", "Download core-tests-results", "Framework runs agree"),
-            ("framework-agree", "Download core-tests-aot-results", "Framework runs agree"),
+            ("framework-agree", "Download core-tests-aot-results (remote)", "Framework runs agree"),
+            ("framework-agree", "Download core-tests-aot-results (others)", "Framework runs agree"),
         ]:
             order = list(by_job[job])
             self.assertLess(order.index(earlier), order.index(later))
@@ -203,7 +216,7 @@ class Workflows(unittest.TestCase):
                 "Framework tests (linux-x64)",
                 "Rebuild the native report from its journal",
                 ("core-tests-aot.journal",),
-                "--suite core-tests-aot=test-results/core-tests-aot",
+                "--suite core-tests-aot-${{ matrix.part }}=test-results/core-tests-aot",
             ),
             (
                 "aot-app",

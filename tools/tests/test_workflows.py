@@ -1516,6 +1516,8 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         "--not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer"
         " --minimum-expected-tests 8150"
     )
+    # The native build is two, one for each part of the suite, and each part has a floor of its own.
+    PART_FILTER = POOL_FILTER.replace("8150", "${{ matrix.minimum }}")
     JIT = "dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build"
 
     @staticmethod
@@ -1549,7 +1551,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertNotIn("aot-framework", portable)
         for job, named, minutes, order in (
             ("framework-jit", linux, "12", ["Build the framework tests", "Framework tests (JIT)"]),
-            ("framework-aot", published, "20", ["Publish the framework tests", "Framework tests (linux-x64)"]),
+            ("framework-aot", published, "15", ["Publish the framework tests", "Framework tests (linux-x64)"]),
         ):
             with self.subTest(job=job):
                 positions = [named[name][0] for name in order if name in named]
@@ -1581,21 +1583,21 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         # The publish has no build before it, so its bound holds both.
         publish = self.text(published, "Publish the framework tests")
         self.assertIn("        id: core-tests-aot", publish)
-        self.assertIn("        timeout-minutes: 14", publish)
+        self.assertIn("        timeout-minutes: 11", publish)
         self.assertNotIn("        if:", publish)
         self.assertIn(
             'dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64'
-            ' -o "$RUNNER_TEMP/core-tests-aot" -m:2',
+            ' -o "$RUNNER_TEMP/core-tests-aot" -m:2 -p:FrameworkTestsPart=${{ matrix.part }}',
             publish,
         )
 
         native = self.text(published, "Framework tests (linux-x64)")
         self.assertIn("if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}", native)
-        self.assertIn("        timeout-minutes: 10", native)
+        self.assertIn("        timeout-minutes: 6", native)
         self.assertIn('"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests"', native)
         native_command = self.flat(native)
         self.assertIn(
-            f'"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" {self.POOL_FILTER}'
+            f'"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" {self.PART_FILTER}'
             ' --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot"'
             ' --report-trx --report-trx-filename core-tests-aot.trx --journal "$RUNNER_TEMP/core-tests-aot.journal"',
             native_command,
@@ -1604,7 +1606,25 @@ class FrameworkTestsStepsTests(unittest.TestCase):
             '"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --list-tests json > "$RUNNER_TEMP/core-tests-aot.list.json"',
             native,
         )
-        self.assertEqual(self.minimum(jit), self.minimum(native))
+
+    def test_the_native_parts_have_floors_that_hold_the_whole(self):
+        body = jobs(read("portable-tests.yml"))["framework-aot"]
+        text = "\n".join(body)
+        self.assertIn("    name: framework-aot (${{ matrix.part }})", body)
+        # One part that fails does not hide what the other says.
+        self.assertIn("      fail-fast: false", body)
+        parts = dict(re.findall(r"(?m)^          - part: (\w+)\n            minimum: (\d+)$", text))
+        self.assertEqual(["remote", "others"], list(parts))
+        self.assertEqual(2, text.count("- part:"))
+        whole = int(self.minimum(self.text(self.named("framework-jit"), "Framework tests (JIT)")))
+        self.assertGreaterEqual(sum(map(int, parts.values())), whole)
+        for part, minimum in parts.items():
+            self.assertGreaterEqual(int(minimum), 1000, part)
+        # The project knows the parts, and refuses any other.
+        with open(os.path.join(ROOT, "tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj"), encoding="utf-8") as handle:
+            project = handle.read()
+        self.assertEqual(set(parts), set(re.findall(r"'\$\(FrameworkTestsPart\)' == '(\w+)'", project)))
+        self.assertIn('<Error Text="FrameworkTestsPart is ', project)
 
     def test_the_pool_measures_coverage_outside_the_compared_runs(self):
         for job in ("framework-jit", "framework-aot", "framework-agree"):
@@ -1749,14 +1769,15 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn('journal="$report.journal"', app_script)
 
         rebuilds = [(app_step, app_script, self.DLL)]
-        for job, run, rebuild, suite, host in (
-            ("framework-jit", "Framework tests (JIT)", "Rebuild reports from journals", "core-tests", self.DLL),
+        for job, run, rebuild, suite, host, listed in (
+            ("framework-jit", "Framework tests (JIT)", "Rebuild reports from journals", "core-tests", self.DLL, "core-tests"),
             (
                 "framework-aot",
                 "Framework tests (linux-x64)",
                 "Rebuild the native report from its journal",
                 "core-tests-aot",
                 '"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests"',
+                "core-tests-aot-${{ matrix.part }}",
             ),
         ):
             with self.subTest(job=job):
@@ -1772,7 +1793,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
                 # A suite whose host was built is listed even with no report, so the table shows it as `no results`.
                 self.assertIn(
                     f'if [ "${{{{ steps.{suite}.outcome }}}}" = success ]; then'
-                    f" suites+=(--suite {suite}=test-results/{suite}); fi",
+                    f" suites+=(--suite {listed}=test-results/{suite}); fi",
                     step_script(named["Summary"][1]),
                 )
         for rebuild, text, host in rebuilds:
@@ -1878,15 +1899,33 @@ class FrameworkTestsStepsTests(unittest.TestCase):
 
 
 class FrameworkAgreeTests(unittest.TestCase):
-    """The framework-agree job of portable-tests.yml, and what the two framework jobs upload for it."""
+    """The framework-agree job of portable-tests.yml, and what the framework jobs upload for it: the run under the JIT, and
+    the two parts of the native run."""
 
-    SUITES = (("framework-jit", "core-tests", "jit-results", "JIT"), ("framework-aot", "core-tests-aot", "aot-results", "native"))
+    PARTS = ("remote", "others")
+    # Per job: its suite, what its artifact's name has after `<suite>-results`, how its steps name the host, and the download
+    # of each artifact: the step, its id, what stands for the part in the name, and the folder.
+    SUITES = (
+        ("framework-jit", "core-tests", "", "JIT", [("Download core-tests-results", "jit-results", "", "core-tests")]),
+        (
+            "framework-aot",
+            "core-tests-aot",
+            "-${{ matrix.part }}",
+            "native",
+            [
+                (f"Download core-tests-aot-results ({part})", f"aot-{part}-results", f"-{part}", f"core-tests-aot/{part}")
+                for part in PARTS
+            ],
+        ),
+    )
     COMPARED_IF = (
-        "        if: ${{ !cancelled() && steps.jit-results.outcome == 'success' && steps.aot-results.outcome == 'success' }}"
+        "        if: ${{ !cancelled() && steps.jit-results.outcome == 'success'"
+        " && steps.aot-remote-results.outcome == 'success' && steps.aot-others-results.outcome == 'success' }}"
     )
     ORDER = [
         "Download core-tests-results",
-        "Download core-tests-aot-results",
+        "Download core-tests-aot-results (remote)",
+        "Download core-tests-aot-results (others)",
         "Framework runs agree",
         "Framework outcomes agree by test ID",
     ]
@@ -1903,7 +1942,7 @@ class FrameworkAgreeTests(unittest.TestCase):
         self.assertEqual(list(self.agree), self.ORDER)
 
     def test_each_host_uploads_its_report_its_listing_and_its_journal(self):
-        for job, suite, step_id, host in self.SUITES:
+        for job, suite, part, host, downloads in self.SUITES:
             with self.subTest(job=job):
                 named = DatabaseServersTests.named_steps(self.portable[job])
                 gather_at, gather = named[f"Gather the {host} run"]
@@ -1923,22 +1962,24 @@ class FrameworkAgreeTests(unittest.TestCase):
                     self.assertIn(f"        if: ${{{{ !cancelled() && steps.{suite}.outcome == 'success' }}}}", step)
                     self.assertNotIn("continue-on-error", "\n".join(step))
                 self.assertIn("        uses: actions/upload-artifact@v4", upload)
-                self.assertIn(f"          name: {suite}-results-${{{{ env.DATA_CALL }}}}", upload)
+                self.assertIn(f"          name: {suite}-results{part}-${{{{ env.DATA_CALL }}}}", upload)
                 self.assertIn(f"          path: test-results/{suite}", upload)
                 self.assertIn("          if-no-files-found: error", upload)
 
-                download = self.agree[f"Download {suite}-results"][1]
-                self.assertIn(f"        id: {step_id}", download)
-                self.assertIn("        uses: actions/download-artifact@v4", download)
-                # A download by name fails when the artifact is missing; one by pattern would find nothing and pass.
-                self.assertIn(f"          name: {suite}-results-${{{{ env.DATA_CALL }}}}", download)
-                self.assertNotIn("pattern:", "\n".join(download))
-                self.assertIn(f"          path: test-results/{suite}", download)
+                for name, step_id, which, folder in downloads:
+                    download = self.agree[name][1]
+                    self.assertIn(f"        id: {step_id}", download)
+                    self.assertIn("        uses: actions/download-artifact@v4", download)
+                    # A download by name fails when the artifact is missing; one by pattern would find nothing and pass.
+                    self.assertIn(f"          name: {suite}-results{which}-${{{{ env.DATA_CALL }}}}", download)
+                    self.assertNotIn("pattern:", "\n".join(download))
+                    self.assertIn(f"          path: test-results/{folder}", download)
         self.assertNotIn("continue-on-error", "\n".join(self.portable["framework-agree"]))
-        self.assertIn("        if: ${{ !cancelled() }}", self.agree["Download core-tests-aot-results"][1])
+        for name in self.ORDER[1:3]:
+            self.assertIn("        if: ${{ !cancelled() }}", self.agree[name][1])
 
     def test_the_runs_are_compared_by_counts_uids_and_outcomes(self):
-        runs, outcomes = (self.agree[name][1] for name in self.ORDER[2:])
+        runs, outcomes = (self.agree[name][1] for name in self.ORDER[3:])
         for step in (runs, outcomes):
             self.assertIn(self.COMPARED_IF, step)
         self.assertEqual(
@@ -1946,53 +1987,69 @@ class FrameworkAgreeTests(unittest.TestCase):
             [
                 "python3 tools/ci-summary.py --same-counts core-tests=test-results/core-tests"
                 " core-tests-aot=test-results/core-tests-aot",
-                "python3 tools/ci-list-uids.py test-results/core-tests/core-tests.list.json"
-                " test-results/core-tests-aot/core-tests-aot.list.json",
+                "python3 tools/ci-list-uids.py test-results/core-tests/core-tests.list.json \\",
+                "  test-results/core-tests-aot/remote/core-tests-aot.list.json"
+                " test-results/core-tests-aot/others/core-tests-aot.list.json",
             ],
         )
-        self.assertIn(
-            "        run: python3 tools/ci-journal-outcomes.py test-results/core-tests/core-tests.journal"
-            " test-results/core-tests-aot/core-tests-aot.journal",
-            outcomes,
+        self.assertEqual(
+            step_script(outcomes).strip().splitlines(),
+            [
+                "python3 tools/ci-journal-outcomes.py test-results/core-tests/core-tests.journal \\",
+                "  test-results/core-tests-aot/remote/core-tests-aot.journal"
+                " test-results/core-tests-aot/others/core-tests-aot.journal",
+            ],
         )
 
     def test_a_missing_or_different_file_fails_the_comparison(self):
-        scripts = [step_script(self.agree["Framework runs agree"][1])]
-        scripts += [line.removeprefix("        run: ") for line in self.agree["Framework outcomes agree by test ID"][1] if " run: " in line]
-        self.assertEqual(2, len(scripts))
+        # The JIT host ran the tests a, b and c; natively a is in the one part, b and c are in the other.
+        scripts = [step_script(self.agree[name][1]) for name in self.ORDER[3:]]
         trx = '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results>{}</Results></TestRun>'
-        result = '<UnitTestResult testName="{}" outcome="Passed" />'
-        journal = "darkraise-journal\t1\t1\ncase\ta\tA\nstart\ta\nend\ta\t{}\t1\t\t\n"
-        for broken, content, expected in (
-            (None, None, [0, 0]),
-            ("trx", None, [1, 0]),
-            ("trx", trx.format(""), [1, 0]),
-            ("list.json", None, [1, 0]),
-            ("list.json", '{"tests": [{"uid": "b"}]}', [1, 0]),
-            ("journal", None, [0, 1]),
-            ("journal", journal.format("Failed"), [0, 1]),
-        ):
-            with self.subTest(broken=broken, content=content), tempfile.TemporaryDirectory() as work:
-                shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(work, "tools"), ignore=lambda *_: ["tests", "remote", "data"])
-                for suite in ("core-tests", "core-tests-aot"):
-                    os.makedirs(os.path.join(work, "test-results", suite))
-                    files = {
-                        "trx": trx.format(result.format("a")),
-                        "list.json": '{"tests": [{"uid": "a"}]}',
-                        "journal": journal.format("Passed"),
-                    }
-                    if suite == "core-tests-aot" and broken is not None:
-                        files[broken] = content
-                    for extension, text in files.items():
-                        if text is not None:
-                            path = os.path.join(work, "test-results", suite, f"{suite}.{extension}")
-                            with open(path, "w", encoding="utf-8", newline="\n") as handle:
-                                handle.write(text)
-                codes = [
-                    subprocess.run(["bash", "-e", "-c", script], cwd=work, capture_output=True, text=True, timeout=60).returncode
-                    for script in scripts
-                ]
-                self.assertEqual(expected, codes)
+
+        def files(uids, outcome="Passed"):
+            journal = [f"darkraise-journal\t1\t{len(uids)}", *(f"case\t{uid}\t{uid.upper()}" for uid in uids)]
+            journal += [f"start\t{uid}\nend\t{uid}\t{outcome}\t1\t\t" for uid in uids]
+            return {
+                "trx": trx.format("".join(f'<UnitTestResult testName="{uid}" outcome="Passed" />' for uid in uids)),
+                "list.json": json.dumps({"tests": [{"uid": uid} for uid in uids]}),
+                "journal": "\n".join(journal) + "\n",
+            }
+
+        with tempfile.TemporaryDirectory() as work:
+            shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(work, "tools"), ignore=lambda *_: ["tests", "remote", "data"])
+            for part, broken, content, expected in (
+                ("remote", None, None, [0, 0]),
+                ("remote", "trx", None, [1, 0]),
+                ("others", "trx", None, [1, 0]),
+                ("others", "trx", trx.format(""), [1, 0]),
+                ("remote", "list.json", None, [1, 0]),
+                ("others", "list.json", None, [1, 0]),
+                ("others", "list.json", files("bd")["list.json"], [1, 0]),
+                ("remote", "journal", None, [0, 1]),
+                ("others", "journal", None, [0, 1]),
+                ("others", "journal", files("bc", "Failed")["journal"], [0, 1]),
+                # A test that is in no part, and one that is in both.
+                ("others", "all", files("b"), [1, 1]),
+                ("others", "all", files("abc"), [1, 1]),
+                ("others", "all", dict.fromkeys(files("bc")), [1, 1]),
+            ):
+                with self.subTest(part=part, broken=broken, content=content):
+                    shutil.rmtree(os.path.join(work, "test-results"), ignore_errors=True)
+                    for folder, uids in (("core-tests", "abc"), ("core-tests-aot/remote", "a"), ("core-tests-aot/others", "bc")):
+                        written = files(uids)
+                        if broken is not None and folder.endswith(part):
+                            written.update(content if broken == "all" else {broken: content})
+                        os.makedirs(os.path.join(work, "test-results", folder))
+                        for extension, text in written.items():
+                            if text is not None:
+                                path = os.path.join(work, "test-results", folder, f"{folder.split('/')[0]}.{extension}")
+                                with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                                    handle.write(text)
+                    codes = [
+                        subprocess.run(["bash", "-e", "-c", script], cwd=work, capture_output=True, text=True, timeout=60).returncode
+                        for script in scripts
+                    ]
+                    self.assertEqual(expected, codes)
 
 
 class WindowsMySqlTests(unittest.TestCase):
