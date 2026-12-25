@@ -131,6 +131,41 @@ class RemotePushTests(unittest.TestCase):
         # Three minutes for the checkout, the setup and the upload.
         self.assertLessEqual(sum(bounded) + 3, limit(body, 4))
 
+    def test_the_builds_of_the_short_set_run_without_the_tiered_profile_and_the_tests_with_it(self):
+        portable, without = jobs(read("portable-tests.yml")), []
+        for job in ("test-remote", "framework-jit", "remote", "framework-aot", "aot-app"):
+            for step in steps(portable[job]):
+                if "          DOTNET_TieredPGO: 0" in step:
+                    without.append(job)
+                    self.assertTrue(any(re.search(r"dotnet (build|publish) ", line) for line in step), step[0])
+                    self.assertFalse(any(re.search(r"dotnet test|--minimum-expected", line) for line in step), step[0])
+        self.assertEqual(["test-remote", "framework-jit", "remote", "framework-aot", "aot-app", "aot-app"], without)
+        self.assertEqual(6, sum(line.count("TieredPGO") for line in read("portable-tests.yml")))
+
+    def test_only_the_native_publishes_skip_the_analyzers(self):
+        # What they compile is analyzed in the same run, so these builds must not skip them too.
+        analyzed = {
+            "framework-jit": "dotnet build tests/Darkraise.Core.Tests/",
+            "test-remote": "dotnet build tests/Darkraise.Acceptance.Tests/",
+            "test": "dotnet build tests/Darkraise.Acceptance.Tests/",
+        }
+        portable, skipping = jobs(read("portable-tests.yml")), {}
+        for job, body in portable.items():
+            for step in steps(body):
+                if any("RunAnalyzers" in line for line in step):
+                    self.assertIn("          RunAnalyzers: false", step)
+                    self.assertTrue(any("dotnet publish" in line for line in step), step[0])
+                    skipping[job] = skipping.get(job, 0) + 1
+            outside = [line for line in body[: next(i for i, line in enumerate(body) if line == "    steps:")] if "RunAnalyzers" in line]
+            self.assertEqual([], outside, job)
+        self.assertEqual({"framework-aot": 1, "aot-app": 2}, skipping)
+        for job, build in analyzed.items():
+            self.assertTrue(any(build in line for line in portable[job]), job)
+        with open(os.path.join(ROOT, "tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj"), encoding="utf-8") as handle:
+            self.assertIn("Darkraise.Tests.csproj", handle.read())
+        with open(os.path.join(ROOT, "tests/Darkraise.Tests/Darkraise.Tests.csproj"), encoding="utf-8") as handle:
+            self.assertIn("Darkraise.AotTests.csproj", handle.read())
+
 
 class RemoteGuardTests(unittest.TestCase):
     """test-remote runs every xUnit test that can turn red by a change to the Remote module."""

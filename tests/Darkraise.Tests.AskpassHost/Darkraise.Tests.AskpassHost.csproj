@@ -9,6 +9,12 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
 
+  <!-- The native publish of darkraise-core-tests asks for it by a name that no referenced project reads. -->
+  <PropertyGroup Condition="'$(PublishHostNatively)' == 'true'">
+    <PublishAot>true</PublishAot>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
   </ItemGroup>
