@@ -95,7 +95,7 @@ internal sealed class DfpNodeDtoConverter : JsonConverter<DfpNodeDto>
             writer.WriteEndObject();
         }
 
-        var typeInfo = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+        var typeInfo = options.GetTypeInfo<T>();
         var reader = new Utf8JsonReader(buffer.WrittenSpan);
         return JsonSerializer.Deserialize(ref reader, typeInfo)!;
     }
@@ -103,7 +103,7 @@ internal sealed class DfpNodeDtoConverter : JsonConverter<DfpNodeDto>
     private static void WriteConcrete<T>(Utf8JsonWriter writer, T value, string kind, JsonSerializerOptions options)
         where T : DfpNodeDto
     {
-        var typeInfo = (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
+        var typeInfo = options.GetTypeInfo<T>();
         var element = JsonSerializer.SerializeToElement(value, typeInfo);
 
         writer.WriteStartObject();

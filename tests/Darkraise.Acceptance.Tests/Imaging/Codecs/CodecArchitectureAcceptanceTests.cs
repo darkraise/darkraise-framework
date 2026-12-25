@@ -2119,8 +2119,8 @@ public sealed class CodecArchitectureAcceptanceTests
         string? xmlPath = new[]
         {
             Path.Combine(AppContext.BaseDirectory, "Darkraise.xml"),
-            Path.Combine(RepositoryRoot(), "src", "Darkraise", "bin", "Release", "net10.0", "Darkraise.xml"),
-            Path.Combine(RepositoryRoot(), "src", "Darkraise", "bin", "Debug", "net10.0", "Darkraise.xml"),
+            Path.Combine(RepositoryRoot(), "src", "Darkraise", "bin", "Release", "net11.0", "Darkraise.xml"),
+            Path.Combine(RepositoryRoot(), "src", "Darkraise", "bin", "Debug", "net11.0", "Darkraise.xml"),
         }.FirstOrDefault(File.Exists);
         Assert.NotNull(xmlPath);
 

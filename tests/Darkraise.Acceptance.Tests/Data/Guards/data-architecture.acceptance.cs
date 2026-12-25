@@ -517,12 +517,12 @@ public sealed class DataArchitectureAcceptanceTests
         IReadOnlyList<GuardViolation> found = GuardScanner.AssemblyReferences([
             .. real,
             "Newtonsoft.Json",
-            "Microsoft.Extensions.Logging.Abstractions",
+            "Microsoft.Extensions.Logging",
         ]);
 
         Assert.All(found, violation => Assert.Equal("G7", violation.Rule));
         Assert.Equal(
-            ["Microsoft.Extensions.Logging.Abstractions", "Newtonsoft.Json"],
+            ["Microsoft.Extensions.Logging", "Newtonsoft.Json"],
             found.Select(violation => violation.Target).Order(StringComparer.Ordinal)
         );
     }

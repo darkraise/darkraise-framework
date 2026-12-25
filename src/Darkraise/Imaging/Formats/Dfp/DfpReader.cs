@@ -75,7 +75,7 @@ internal sealed class DfpReader
         // resolves to the real primaries and curve instead of silently falling back to sRGB.
         var warnings = new List<ImportWarning>();
         RestoreEmbeddedProfile(zip, manifest, runtime, warnings);
-        var blocks = ReadMetadataBlocks(zip);
+        var blocks = ReadMetadataBlocks(zip, warnings);
 
         ct.ThrowIfCancellationRequested();
         progress?.Report(new OperationProgress(null, "Reading tiles"));
@@ -127,11 +127,11 @@ internal sealed class DfpReader
     // mimetype is STORED and first so the container is identifiable without inflating anything.
     // The raw EXIF/XMP the container carries (doc 10's metadata entries). Reading them back is what
     // keeps a saved document's metadata alive across a reopen.
-    private static (byte[]? Exif, byte[]? Xmp, byte[]? Iptc) ReadMetadataBlocks(ZipArchive zip) =>
+    private static (byte[]? Exif, byte[]? Xmp, byte[]? Iptc) ReadMetadataBlocks(ZipArchive zip, List<ImportWarning> warnings) =>
         (
-            BareExif(ReadEntry(zip, "metadata/exif.bin", FormatCaps.ExifBlockBytes)),
-            ReadEntry(zip, "metadata/xmp.xml", FormatCaps.XmpPacketBytes),
-            ReadEntry(zip, "metadata/iptc.bin", FormatCaps.IptcBlockBytes)
+            BareExif(ReadBlock(zip, "metadata/exif.bin", FormatCaps.ExifBlockBytes, "EXIF", warnings)),
+            ReadBlock(zip, "metadata/xmp.xml", FormatCaps.XmpPacketBytes, "XMP", warnings),
+            ReadBlock(zip, "metadata/iptc.bin", FormatCaps.IptcBlockBytes, "IPTC", warnings)
         );
 
     // A document saved before the codec registry stored a JPEG's EXIF with its APP1 "Exif\0\0" prefix; an open now
@@ -143,7 +143,7 @@ internal sealed class DfpReader
     // hostile and fails the open naming the cap, while a merely CORRUPT one loses the metadata and keeps the
     // document. ReadCapped raises MalformedFileException, which is not an InvalidDataException, so the cap
     // violation travels straight past the corrupt-entry catch below.
-    private static byte[]? ReadEntry(ZipArchive zip, string name, long cap)
+    private static byte[]? ReadBlock(ZipArchive zip, string name, long cap, string block, List<ImportWarning> warnings)
     {
         var entry = zip.GetEntry(name);
         if (entry is null)
@@ -162,7 +162,14 @@ internal sealed class DfpReader
         }
         catch (InvalidDataException)
         {
-            return null; // a corrupt entry loses metadata, never the document
+            // A corrupt entry loses metadata, never the document; the next save writes the file without the block.
+            warnings.Add(
+                new ImportWarning(
+                    ImportWarningKind.MetadataUnreadable,
+                    $"The document's stored {block} metadata is damaged and was left out; saving over the file removes it."
+                )
+            );
+            return null;
         }
     }
 
@@ -199,7 +206,14 @@ internal sealed class DfpReader
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException)
         {
-            return; // a corrupt entry leaves the document on the sRGB fallback
+            // a corrupt entry leaves the document on the sRGB fallback
+            warnings.Add(
+                new ImportWarning(
+                    ImportWarningKind.ProfileDiscarded,
+                    "The document's stored colour profile is damaged; its pixels are interpreted as sRGB."
+                )
+            );
+            return;
         }
         try
         {

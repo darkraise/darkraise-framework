@@ -1,6 +1,6 @@
 # Darkraise
 
-The core of the [Darkraise Framework](https://github.com/darkraise/darkraise-framework) — a modular .NET 10 application
+The core of the [Darkraise Framework](https://github.com/darkraise/darkraise-framework) — a modular .NET 11 application
 framework written against the BCL alone. No third-party packages, so nothing arrives transitively with it.
 
 ```bash
@@ -90,7 +90,7 @@ var created = await client.Post("users").WithJsonBody(new { Name = "Alice" }).Wi
 
 ## Requirements
 
-Targets `net10.0` and runs on Windows, Linux and macOS. Windows automation and crash dumps live in the
+Targets `net11.0` and runs on Windows, Linux and macOS. Windows automation and crash dumps live in the
 `Darkraise.Win32UI` package.
 
 ## Related packages

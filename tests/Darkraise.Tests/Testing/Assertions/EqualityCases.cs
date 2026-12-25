@@ -325,7 +325,7 @@ internal static partial class DifferentialCases
             () => X.Equal(double.NaN, double.NaN, 2),
             () => D.Equal(double.NaN, double.NaN, 2)
         );
-        yield return Case(dp, "precision out of range", false, () => X.Equal(1.0, 1.0, 16), () => D.Equal(1.0, 1.0, 16));
+        yield return Case(dp, "precision out of range", false, () => X.Equal(1.0, 1.0, -1), () => D.Equal(1.0, 1.0, -1));
 
         const string dt = "Assert.Equal(double, double, double)";
         yield return Case(dt, "within tolerance", true, () => X.Equal(1.0, 1.05, 0.1), () => D.Equal(1.0, 1.05, 0.1));

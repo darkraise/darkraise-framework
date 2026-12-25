@@ -46,7 +46,7 @@ class ProjectShape(unittest.TestCase):
             values = [element.text for element in root.iter(name)]
             return values[-1] if values else None
 
-        self.assertEqual("net10.0", prop(testing, "TargetFramework"))
+        self.assertEqual("net11.0", prop(testing, "TargetFramework"))
         self.assertEqual([], list(testing.iter("PackageReference")))
         self.assertEqual([], list(testing.iter("ProjectReference")))
         self.assertEqual("true", prop(testing, "IsAotCompatible"))
@@ -224,7 +224,7 @@ class ToolScript(unittest.TestCase):
     def test_a41_test_sh_carries_the_second_executable_and_the_tool_test_pins_it(self):
         script = read("tools/test.sh")
         for needle in (
-            "tests/Darkraise.Core.Tests/bin/$config/net10.0/darkraise-core-tests$EXE_SUFFIX",
+            "tests/Darkraise.Core.Tests/bin/$config/net11.0/darkraise-core-tests$EXE_SUFFIX",
             "tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj",
             "--filter",
             "--not-trait",

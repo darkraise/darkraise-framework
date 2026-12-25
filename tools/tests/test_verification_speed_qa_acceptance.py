@@ -546,9 +546,9 @@ class WorkflowsAcceptance(unittest.TestCase):
 
 COPIED_TOP_LEVEL = ("test.sh", "lib.sh", "lfs-include.py", "lfs-pointers.py")
 EXECUTABLES = {
-    "tests/Darkraise.Tests/bin/Debug/net10.0/Darkraise.Tests": "xunit",
-    "tests/Darkraise.Acceptance.Tests/bin/Debug/net10.0/Darkraise.Acceptance.Tests": "acceptance",
-    "tests/Darkraise.Core.Tests/bin/Debug/net10.0/darkraise-core-tests": "native",
+    "tests/Darkraise.Tests/bin/Debug/net11.0/Darkraise.Tests": "xunit",
+    "tests/Darkraise.Acceptance.Tests/bin/Debug/net11.0/Darkraise.Acceptance.Tests": "acceptance",
+    "tests/Darkraise.Core.Tests/bin/Debug/net11.0/darkraise-core-tests": "native",
 }
 
 

@@ -362,7 +362,7 @@ for suite in "${SUITES[@]}"; do
   if [ "$SUITE_MODE" = sharded ]; then run_sharded "$suite" "$exe"
   elif [ "$suite" = core ]; then
     run_core "$exe" "$ROOT/tests/Darkraise.Acceptance.Tests/bin/$config/$SUITE_TFM/Darkraise.Acceptance.Tests$EXE_SUFFIX" \
-      "$ROOT/tests/Darkraise.Core.Tests/bin/$config/net10.0/darkraise-core-tests$EXE_SUFFIX"
+      "$ROOT/tests/Darkraise.Core.Tests/bin/$config/net11.0/darkraise-core-tests$EXE_SUFFIX"
   else run_whole "$suite" "$exe"; fi
   if [ $? -ne 0 ]; then echo "$suite: FAILED"; OVERALL=1
   elif [ "$NO_MATCH" -eq 0 ]; then echo "$suite: passed"; ANY_RAN=1; fi

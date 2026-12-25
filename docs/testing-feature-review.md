@@ -141,7 +141,7 @@ Windows x64, .NET SDK 11.0.101, .NET 10.0.16 and Release configuration. The norm
 
 ### Repeating the portable comparison
 
-From the repository root, build the [portable project](../tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj) with `dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2`, then publish it with `dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r win-x64 -m:2 -o <native-dir>`. Use `dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll` and `<native-dir>/darkraise-core-tests.exe` as the two hosts. Run them sequentially.
+From the repository root, build the [portable project](../tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj) with `dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2`, then publish it with `dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r win-x64 -m:2 -o <native-dir>`. Use `dotnet tests/Darkraise.Core.Tests/bin/Release/net11.0/darkraise-core-tests.dll` and `<native-dir>/darkraise-core-tests.exe` as the two hosts. Run them sequentially.
 
 1. Save each host's `--list-tests json` output separately and run `python tools/ci-list-uids.py <jit.json> <native.json>`.
 2. Run each with `--not-trait Category=Timing --minimum-expected-tests 4152 --results-directory <absolute-dir> --report-trx --journal <absolute-file>`. Give each run a separate output directory and journal. Check both exit codes.

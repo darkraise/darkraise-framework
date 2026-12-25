@@ -2437,7 +2437,7 @@ public sealed class ServingPipelineAcceptanceTests
             root,
             "tests/Darkraise.Imaging.MemoryProbe/bin",
             configuration,
-            "net10.0/darkraise-memory-probe.dll"
+            "net11.0/darkraise-memory-probe.dll"
         );
         Assert.True(File.Exists(dll), dll + " is not built");
         var info = new System.Diagnostics.ProcessStartInfo("dotnet")

@@ -214,7 +214,7 @@ public sealed class BenchCommandTests : IDisposable
             "Darkraise.Benchmarks",
             "bin",
             configuration,
-            "net10.0",
+            "net11.0",
             "darkraise-bench.dll"
         );
         Assert.True(File.Exists(bench), bench);

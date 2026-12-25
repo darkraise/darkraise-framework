@@ -88,7 +88,7 @@ if [ -z "$JIT" ]; then
   timeout 1500 dotnet publish "$PROJECT" -c Release -r win-x64 -o artifacts/scenes-bin "${BUILD_FLAGS[@]}" -m:2 -v q -nologo ||
     { build_server_shutdown; exit 1; }
 else
-  EXE=tests/Darkraise.Win32UI.Scenes/bin/Release/net10.0-windows/win32ui-scenes.exe
+  EXE=tests/Darkraise.Win32UI.Scenes/bin/Release/net11.0-windows/win32ui-scenes.exe
   timeout 1200 dotnet build "$PROJECT" -c Release "${BUILD_FLAGS[@]}" -m:2 -v q -nologo || { build_server_shutdown; exit 1; }
 fi
 build_server_shutdown

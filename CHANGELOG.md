@@ -330,7 +330,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `EngineOptions.UseWindowsImaging()`. An engine without a text backend loads and saves documents
   with text layers unchanged and draws the text transparent.
 - `Darkraise.Imaging.Testing`: image comparison, tolerance tables, asset registers and a deterministic fake text
-  backend for imaging tests, portable (`net10.0`) (not packed).
+  backend for imaging tests, portable (`net11.0`) (not packed).
 - `Darkraise.Imaging.Editor`: an embeddable image editor over `Darkraise.Imaging` (canvas, rulers, tool rail
   and tools, options bar, the Layers, History, Properties, Color, Adjustments and Develop panels, free
   transform, content-aware fill, and the New, Image Size, Canvas Size, Fill, Rotate, Gradient Editor and
@@ -505,6 +505,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Breaking:** the framework targets .NET 11: `net11.0`, and `net11.0-windows` for `Darkraise.Win32UI`,
+  `Darkraise.WpfEx` and `Darkraise.Imaging.Editor`. A `net10.0` project can no longer reference it and moves to
+  `net11.0` with SDK 11.0.101 or newer, which `global.json` asks for. An x64 app needs a processor with SSE4.2 and
+  POPCNT (x86-64-v2), and a NativeAOT build for macOS needs macOS 14 or later. What the runtime changes in results:
+  - `Math.Round` to a number of digits rounds the stored binary value, so 2.675 shows as 2.67 and no longer as 2.68
+    where the framework rounds a number for display (`NumberInput`, `ScrubField`, the editor's readouts, `Reporter`).
+  - A `double` or `float` converted to `decimal` keeps its exact value and is no longer rounded to 15 or 7 digits: a
+    `double` of 19.99 becomes 19.989999999999998436805981328. `IDbExecutor` still reads such a column into a `decimal`
+    property as 19.99; a cast or `Convert` in your own code changes.
+  - A ZIP entry with a wrong CRC-32 is refused, so an EPUB or a Don't Starve archive that opened in spite of one may
+    not open any more. A `.dfp` with a damaged EXIF, XMP, IPTC or colour profile entry opens without that entry, where
+    .NET 10 kept its bytes, and `OpenResult.Warnings` names it (`MetadataUnreadable`, `ProfileDiscarded`): saving over
+    the file removes a damaged metadata block for good. A `.dfp` whose manifest entry has a wrong CRC-32 is refused as
+    malformed, where .NET 10 opened it when the damaged text still parsed.
+  - `Environment.TickCount64` no longer counts the time Windows sleeps; `Computer.TickCount`, the system's uptime,
+    still does.
+  - A JSON file that lacks an `init` member now reads it as the member's own default and no longer as `null` or 0
+    through a source-generated context: a `.dfp` node without `opacity` is opaque and not invisible, and develop
+    parameters without a section have that section's defaults. The same holds for a consumer's own contexts.
+  - `Assert.Equal(expected, actual, precision)` of `Darkraise.Testing` takes any precision from zero up.
+- The Entity Framework providers stay on EF Core 10 (10.0.16, Npgsql 10.0.4, MySQL 10.0.12) and run on .NET 11, because
+  MySQL has no stable provider for EF Core 11. `Darkraise.Api` uses `JwtBearer` 11.0.1, and the logging packages
+  Microsoft's and Serilog's version 11 extensions.
 - TIFF decodes and encodes through the portable `TiffCodec` on Windows too: `AddWindowsCodecs()` skips `WicTiffCodec`
   as it skips WIC JPEG and WIC GIF, and a host that wants WIC adds `WicTiffCodec` above `CodecPriority.Default`.
   Exported TIFF bytes differ from WIC's, ICC profiles are exported, BigTIFF and later pages open, and a file that only
@@ -927,7 +950,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** `Darkraise.Imaging` is no longer a project or a package: its code is part of `Darkraise`, under the
   same `Darkraise.Imaging.*` namespaces, and its Windows half is in `Darkraise.Win32UI`.
   - Replace a `ProjectReference` or `PackageReference` to `Darkraise.Imaging` with one to `Darkraise`; a host
-    that wants JPEG, TIFF and GIF or text also references `Darkraise.Win32UI` (`net10.0-windows`) and creates its
+    that wants JPEG, TIFF and GIF or text also references `Darkraise.Win32UI` (`net11.0-windows`) and creates its
     engine with `EngineOptions.UseWindowsImaging()` (`using Darkraise.Win32UI.Imaging;`). Without it an engine
     has no system codecs and no text backend.
   - `Darkraise.Imaging.Windows.WindowsImaging` is `Darkraise.Win32UI.Imaging.WindowsImaging`; `WicFactory`,
@@ -936,7 +959,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     backend; `DecodedImage`, `MetadataBlocks` and `PixelDepthOption` moved from `Darkraise.Imaging.Formats.Wic` to
     `Darkraise.Imaging.Formats`, `ChromaSubsampling` to `Darkraise.Imaging.Pixels` and `TiffCompression` to
     `Darkraise.Imaging.Codecs.Tiff`.
-  - `Darkraise.Imaging.Benchmarks` and its runner target `net10.0-windows`; `Darkraise.Imaging.Testing`'s
+  - `Darkraise.Imaging.Benchmarks` and its runner target `net11.0-windows`; `Darkraise.Imaging.Testing`'s
     `TestEngines.Create` no longer registers the Windows backends: a Windows test host calls
     `TestEngines.Use(CodecRegistry.CreateDefault().ToBuilder().AddWindowsCodecs().Build(), WindowsImaging.Text,
     WindowsImaging.Fonts)` once.
@@ -1014,8 +1037,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** Windows automation and crash dumps moved from `Darkraise` to `Darkraise.Win32UI`, with new
   namespaces: `Darkraise.Automation[.*]` → `Darkraise.Win32UI.Automation[.*]`, `Darkraise.Diagnostics` →
   `Darkraise.Win32UI.Diagnostics`. A consumer of these types now references `Darkraise.Win32UI`.
-  `Darkraise.Win32UI` targets `net10.0-windows`, so a project that used Automation from a plain `net10.0` project
-  must retarget to `net10.0-windows` (or stay on the 1.x packages). `Darkraise` is portable: it builds and its
+  `Darkraise.Win32UI` targets `net11.0-windows`, so a project that used Automation from a plain `net10.0` project
+  must retarget to `net11.0-windows` (or stay on the 1.x packages). `Darkraise` is portable: it builds and its
   tests pass on Windows, Linux and macOS. Every package moves to 2.0.0.
 - **Breaking:** `EpubFile.AbsolutePath`, `Href`, `MimeType` and `Content` are `required`: an `EpubTextFile` or
   `EpubByteFile` built outside the library sets all four in its initializer.

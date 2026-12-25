@@ -10,7 +10,7 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$(dirname "$0")/.."
 PROJECT=tests/Darkraise.Imaging.Benchmarks.Runner/Darkraise.Imaging.Benchmarks.Runner.csproj
-EXE=tests/Darkraise.Imaging.Benchmarks.Runner/bin/Release/net10.0-windows/imaging-bench.exe
+EXE=tests/Darkraise.Imaging.Benchmarks.Runner/bin/Release/net11.0-windows/imaging-bench.exe
 
 if ! timeout 1200 dotnet build "$PROJECT" "${BUILD_FLAGS[@]}" -c Release -v q -nologo; then
   build_server_shutdown

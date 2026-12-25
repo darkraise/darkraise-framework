@@ -27,13 +27,14 @@ internal static class CallSiteCensus
     [
         "NET",
         "NETCOREAPP",
-        "NET10_0",
+        "NET11_0",
         "NET5_0_OR_GREATER",
         "NET6_0_OR_GREATER",
         "NET7_0_OR_GREATER",
         "NET8_0_OR_GREATER",
         "NET9_0_OR_GREATER",
         "NET10_0_OR_GREATER",
+        "NET11_0_OR_GREATER",
         "RELEASE",
     ];
 
@@ -57,7 +58,7 @@ internal static class CallSiteCensus
         bool withSdkGenerators = false
     )
     {
-        CSharpParseOptions parseOptions = new(LanguageVersion.CSharp14, preprocessorSymbols: PreprocessorSymbols);
+        CSharpParseOptions parseOptions = new(LanguageVersion.CSharp15, preprocessorSymbols: PreprocessorSymbols);
         StringBuilder usings = new();
         foreach (string name in ImplicitUsings.Concat(globalUsings))
             usings.Append("global using global::").Append(name).Append(";\n");
@@ -258,11 +259,11 @@ internal static class CallSiteCensus
         string? version = Directory
             .EnumerateDirectories(packs)
             .Select(Path.GetFileName)
-            .Where(name => name!.StartsWith("10.", StringComparison.Ordinal) && Version.TryParse(name.Split('-')[0], out _))
+            .Where(name => name!.StartsWith("11.", StringComparison.Ordinal) && Version.TryParse(name.Split('-')[0], out _))
             .OrderBy(name => Version.Parse(name!.Split('-')[0]))
             .LastOrDefault();
         if (version is null)
-            throw new InvalidOperationException($"No 10.* reference pack was found in {packs}");
+            throw new InvalidOperationException($"No 11.* reference pack was found in {packs}");
 
         string analyzers = Path.Combine(packs, version, "analyzers", "dotnet", "cs");
         List<ISourceGenerator> generators = [];

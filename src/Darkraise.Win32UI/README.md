@@ -201,7 +201,7 @@ To measure the five fixed scenes, run `tools/scenes.sh` on Windows or the `scene
 
 ## Requirements
 
-Targets `net10.0-windows` and requires Windows. Direct2D rendering needs a D3D-capable device; the framework falls back
+Targets `net11.0-windows` and requires Windows. Direct2D rendering needs a D3D-capable device; the framework falls back
 gracefully on device loss.
 
 ## Documentation

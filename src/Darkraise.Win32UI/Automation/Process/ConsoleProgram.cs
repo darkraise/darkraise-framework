@@ -18,8 +18,9 @@ public static class ConsoleProgram
     static readonly TimeSpan Grace = TimeSpan.FromMilliseconds(500);
 
     // Process.Start passes on every inheritable handle of this process, the program's ends of the pipes included, and what
-    // it starts would then hold them open. It takes this lock around its own pipes, so the two never overlap.
-    static readonly object StartLock = WindowsProcessLauncher.ProcessStartLock.Value ?? new object();
+    // it starts would then hold them open. It holds this lock, for reading or writing, while it creates the process, so
+    // holding it for writing keeps the two apart.
+    static readonly ReaderWriterLockSlim StartLock = WindowsProcessLauncher.ProcessStartLock.Value ?? new ReaderWriterLockSlim();
 
     /// <summary>
     /// Runs a console program without a window, and outside the caller's job when that job lets it leave, and returns what
@@ -161,7 +162,8 @@ public static class ConsoleProgram
         nint job
     )
     {
-        lock (StartLock)
+        StartLock.EnterWriteLock();
+        try
         {
             // Closed unwritten when this method returns, which is the end of the program's input. The null device would say
             // the same, but programs take it for a terminal.
@@ -196,6 +198,10 @@ public static class ConsoleProgram
                 NativeMethods.DeleteProcThreadAttributeList(startup.AttributeList);
                 Marshal.FreeHGlobal(startup.AttributeList);
             }
+        }
+        finally
+        {
+            StartLock.ExitWriteLock();
         }
     }
 

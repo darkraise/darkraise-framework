@@ -498,7 +498,7 @@ public sealed class DataBaseExitAcceptanceTests
         string[] candidates =
         [
             .. new[] { "Debug", "Release" }.Select(c =>
-                Path.Combine(Root, "samples", "Darkraise.Data.Sample", "bin", c, "net10.0", "darkraise-data-sample.dll")
+                Path.Combine(Root, "samples", "Darkraise.Data.Sample", "bin", c, "net11.0", "darkraise-data-sample.dll")
             ),
         ];
         return candidates.Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault()

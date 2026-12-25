@@ -735,7 +735,7 @@ A **fast** and _zero-dependency_ framework.
 
 Run `dotnet add package Darkraise` to begin.
 
-> Note: requires .NET 10 or newer.
+> Note: requires .NET 11 or newer.
 
 - First item
 - Second item

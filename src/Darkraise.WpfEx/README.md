@@ -73,10 +73,10 @@ var confirmed = await Dialog.ShowConfirmationAsync("Delete this item?", "Confirm
 
 ## Requirements
 
-Targets `net10.0-windows` with `UseWPF`, so consuming projects need the same:
+Targets `net11.0-windows` with `UseWPF`, so consuming projects need the same:
 
 ```xml
-<TargetFramework>net10.0-windows</TargetFramework>
+<TargetFramework>net11.0-windows</TargetFramework>
 <UseWPF>true</UseWPF>
 ```
 

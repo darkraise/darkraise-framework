@@ -80,6 +80,46 @@ public sealed class DfpEntryCapTests
         }
     }
 
+    // The writer stores these entries uncompressed, so only the entry's CRC-32 tells that a byte of one changed. The
+    // next save writes the file without the block, so the open has to name it.
+    [Theory]
+    [InlineData("metadata/exif.bin", "EXIF")]
+    [InlineData("metadata/xmp.xml", "XMP")]
+    [InlineData("metadata/iptc.bin", "IPTC")]
+    public async Task ADamagedMetadataEntry_IsLeftOutWithAWarningThatNamesIt(string entryName, string block)
+    {
+        string dfp = Path.Combine(Path.GetTempPath(), $"darkraise-imaging-{Guid.NewGuid():N}.dfp");
+        byte[] content = "the content of the metadata entry"u8.ToArray();
+        try
+        {
+            await using (var engine = NewEngine())
+                await SaveDfp(engine, dfp);
+            using (var zip = ZipFile.Open(dfp, ZipArchiveMode.Update))
+            {
+                await using var entry = zip.CreateEntry(entryName, CompressionLevel.NoCompression).Open();
+                await entry.WriteAsync(content, Ct);
+            }
+            byte[] file = await File.ReadAllBytesAsync(dfp, Ct);
+            int start = file.AsSpan().IndexOf(content);
+            Assert.True(start >= 0);
+            file[start + 4] ^= 1;
+            await File.WriteAllBytesAsync(dfp, file, Ct);
+
+            await using var reopened = NewEngine();
+            var result = await reopened.Documents.OpenAsync(dfp, ct: Ct);
+
+            var warning = Assert.Single(result.Warnings);
+            Assert.Equal(ImportWarningKind.MetadataUnreadable, warning.Kind);
+            Assert.Contains(block, warning.Message, StringComparison.Ordinal);
+            var metadata = result.Document.CurrentRevision.Metadata;
+            Assert.True(metadata.ExifBlock.IsEmpty && metadata.XmpBlock.IsEmpty && metadata.IptcBlock.IsEmpty);
+        }
+        finally
+        {
+            File.Delete(dfp);
+        }
+    }
+
     [Fact]
     public async Task AnOversizedEmbeddedProfile_IsRejectedByTheIccCap()
     {

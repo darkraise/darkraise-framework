@@ -45,7 +45,7 @@ def smoke(directory):
     subprocess.run(["dotnet", "new", "darkraise-tests", "-n", "Smoke", "-o", project,
                     "--framework-root", ROOT, *hive], check=True)
     shutil.copyfile(TOOLS / "SmokeTests.cs", project / "SmokeTests.cs")
-    build = [project / "Smoke.csproj", "--artifacts-path", outputs, "-c", "Release", "-v:q"]
+    build = [project / "Smoke.csproj", "--artifacts-path", outputs, "-c", "Release", "-nodeReuse:false", "-v:q"]
     subprocess.run(["dotnet", "build", *build], check=True)
     jit = outputs / "bin/Smoke/release"
     dependencies = (jit / "Smoke.deps.json").read_text(encoding="utf-8")

@@ -46,9 +46,8 @@ public sealed class CheckerSizeJsonConverter() : LenientEnumConverter<CheckerSiz
 
 public sealed record PanelLayoutSettings
 {
-    // Every member needs the same init-accessor normalizing as DarkfotoSettings.RecentFiles, and for
-    // the same reason: once the file carries a panelLayout section at all, System.Text.Json assigns
-    // all three of these in one object initializer and passes default for whichever the section omits.
+    // Every member needs the same init-accessor normalizing as DarkfotoSettings.RecentFiles: a file can
+    // hold an explicit null for any of them, which System.Text.Json assigns.
     // PanelLayoutController reads Order in its constructor and Collapsed/Widths on every query.
     private readonly ImmutableDictionary<string, bool> _collapsed = ImmutableDictionary<string, bool>.Empty;
     private readonly ImmutableDictionary<string, double> _widths = ImmutableDictionary<string, double>.Empty;
@@ -170,9 +169,8 @@ public sealed record ExportDefaultsSettings(
 
 public sealed record ToolOptionsSettings
 {
-    // Every member needs the same init-accessor normalizing as DarkfotoSettings' sections, and for
-    // the same reason: once the file carries a toolOptions section at all, System.Text.Json assigns
-    // every one of them in one object initializer and passes null for whichever the section omits.
+    // Every member needs the same init-accessor normalizing as DarkfotoSettings' sections: a file can
+    // hold an explicit null for any of them, which System.Text.Json assigns.
     private readonly BrushOptions _brush = new();
     private readonly BrushOptions _pencil = new();
     private readonly CloneToolOptions _clone = new();

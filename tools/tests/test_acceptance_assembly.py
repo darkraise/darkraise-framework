@@ -14,9 +14,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 FIXTURES = "tests/Darkraise.Tests/Data/Guards/AcceptanceFixtures/"
 COPIED = ("tools/test.sh", "tools/lib.sh")
 EXECUTABLES = (
-    "tests/Darkraise.Tests/bin/Debug/net10.0/Darkraise.Tests",
-    "tests/Darkraise.Acceptance.Tests/bin/Debug/net10.0/Darkraise.Acceptance.Tests",
-    "tests/Darkraise.Core.Tests/bin/Debug/net10.0/darkraise-core-tests",
+    "tests/Darkraise.Tests/bin/Debug/net11.0/Darkraise.Tests",
+    "tests/Darkraise.Acceptance.Tests/bin/Debug/net11.0/Darkraise.Acceptance.Tests",
+    "tests/Darkraise.Core.Tests/bin/Debug/net11.0/darkraise-core-tests",
 )
 EXECUTABLE_STUB = """#!/bin/sh
 echo "$(basename "$0")" >> "{log}"
@@ -145,7 +145,7 @@ def run_lines(text, assembly):
             current.append(stripped)
         else:
             current = None
-    marker = f"tests/{assembly}/bin/Release/net10.0/{assembly}.dll"
+    marker = f"tests/{assembly}/bin/Release/net11.0/{assembly}.dll"
     return [" ".join(command) for command in commands if command[0].startswith(f"dotnet {marker}")]
 
 

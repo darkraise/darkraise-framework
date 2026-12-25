@@ -77,7 +77,7 @@ internal static class QaTooling
             Root,
             "tests/Darkraise.Testing.Platform.Fixture/bin",
             Config,
-            "net10.0",
+            "net11.0",
             "darkraise-testing-platform-fixture"
         );
 
@@ -86,12 +86,12 @@ internal static class QaTooling
             Root,
             "tests/Darkraise.Testing.Platform.AcceptanceHost/bin",
             Config,
-            "net10.0",
+            "net11.0",
             "darkraise-testing-platform-acceptance-host"
         );
 
     public static string CoreDll =>
-        Path.Combine(Root, "tests/Darkraise.Core.Tests/bin", Config, "net10.0", "darkraise-core-tests.dll");
+        Path.Combine(Root, "tests/Darkraise.Core.Tests/bin", Config, "net11.0", "darkraise-core-tests.dll");
 
     public sealed record Ran(int Exit, string Out, string Err, TimeSpan Elapsed)
     {
@@ -851,7 +851,7 @@ public sealed class TestingPlatformToolingAcceptance
 
         QaTooling.Ran checks = QaTooling.Dotnet(
             QaTooling.Short,
-            Path.Combine(QaTooling.Root, "tests/Darkraise.AotTests/bin", QaTooling.Config, "net10.0/darkraise-aot.dll"),
+            Path.Combine(QaTooling.Root, "tests/Darkraise.AotTests/bin", QaTooling.Config, "net11.0/darkraise-aot.dll"),
             "--minimum-expected-checks",
             Darkraise.AotTests.CheckRegistry.All.Count.ToString(CultureInfo.InvariantCulture)
         );

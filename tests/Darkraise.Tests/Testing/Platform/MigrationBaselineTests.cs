@@ -193,7 +193,7 @@ public sealed class MigrationBaselineTests
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         string dll = Path.Combine(
             CallSiteCensus.RepositoryRoot(),
-            $"tests/Darkraise.Core.Tests/bin/{configuration}/net10.0/darkraise-core-tests.dll"
+            $"tests/Darkraise.Core.Tests/bin/{configuration}/net11.0/darkraise-core-tests.dll"
         );
         Assert.True(File.Exists(dll), $"darkraise-core-tests is not built in {configuration}");
         ProcessStartInfo start = new("dotnet")

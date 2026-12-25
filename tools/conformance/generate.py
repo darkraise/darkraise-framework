@@ -344,7 +344,7 @@ PNG_ENCODE_HOST = os.path.join(HERE, "png-encode-host")
 PNG_ENCODE_HOST_PROJECT = """<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <AssemblyName>png-encode-host</AssemblyName>
     <RootNamespace>PngEncodeHost</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -2061,7 +2061,7 @@ def encode_host(work, host_name, source_dir):
         f.write(text.format(source=os.path.join(source_dir, "Program.cs"), testing=testing))
     try:
         # From the repository root, so its global.json selects the SDK.
-        run(["dotnet", "build", project, "-c", "Release", "-o", out, "-m:2", "-nologo", "-v:q"],
+        run(["dotnet", "build", project, "-c", "Release", "-o", out, "-m:2", "-nodeReuse:false", "-nologo", "-v:q"],
             timeout=PNG_ENCODE_HOST_BUILD_TIMEOUT_SECONDS, cwd=REPO_ROOT)
     finally:
         subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120)

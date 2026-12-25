@@ -9,7 +9,6 @@ the whole folder) and clone the repository. Run one at a time, e.g.:
     python3 -m unittest tools/tests/master_baseline_green_acceptance.py -k a10 -v
 
 Environment:
-  QA_RUNTIME_10_0_16   a folder holding a `dotnet` host and the 10.0.16 shared frameworks only (A4's second runtime)
   QA_LFS_ROOT          a checkout of this repository whose commit-gate LFS objects are fetched (A8's fetched half)
   QA_A10_END           the range end A10 judges (default: the epic's tip, so later commits are not judged as its own)
 """
@@ -27,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 CAP = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "CPUQuota=800%", "--"]
 DOTNET = shutil.which("dotnet") is not None
 NESTED = os.environ.get("QA_MBG_NESTED") == "1"
-XUNIT_BIN = "tests/Darkraise.Tests/bin/Debug/net10.0"
+XUNIT_BIN = "tests/Darkraise.Tests/bin/Debug/net11.0"
 
 # The epic's own range: the commit before its first one, and its tip.
 EPIC_BASE = "825d0d552"
@@ -125,7 +124,7 @@ def scratch_clone(workdir):
     return clone, head
 
 
-NEW_PROJECT = '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>\n</Project>\n'
+NEW_PROJECT = '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>\n</Project>\n'
 UNDOCUMENTED = "namespace Darkraise;\n\npublic sealed class QaScratchUndocumented\n{\n    public int Value { get; set; }\n}\n"
 SCRATCH_FILES = {
     "tests/QaScratch/QaScratch.csproj": NEW_PROJECT,
@@ -215,26 +214,11 @@ class SuiteStatements(unittest.TestCase):
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
 
-    def _run_mimetype_test(self, dotnet_root):
-        filt = "FullyQualifiedName~MalformedCorpusTests.MimetypeDeclaresUndersized_RejectedByReadCappedOvershootGuard|FullyQualifiedName~MasterBaselineGreenAcceptance.a4"
-        env = {"DOTNET_ROOT": dotnet_root} if dotnet_root else {}
-        return run([os.path.join(ROOT, XUNIT_BIN, "Darkraise.Tests"), "--filter", filt, "--progress", "off"], 600, env=env, check_cap=True)
-
-    def test_a4_the_mimetype_test_passes_on_runtime_10_0_15(self):
-        result = self._run_mimetype_test(None)
+    def test_a4_the_mimetype_test_passes_on_the_installed_runtime(self):
+        filt = "FullyQualifiedName~MalformedCorpusTests.MimetypeDeclaresUndersized_IsRejected"
+        result = run([os.path.join(ROOT, XUNIT_BIN, "Darkraise.Tests"), "--filter", filt, "--progress", "off"], 600, check_cap=True)
         self.assertEqual(0, result.returncode, text(result))
-        self.assertEqual((2, 0, 2, 0), summary(result.stdout), text(result))
-
-    def test_a4_the_mimetype_test_passes_on_runtime_10_0_16(self):
-        private = os.environ.get("QA_RUNTIME_10_0_16")
-        if not private:
-            self.skipTest("QA_RUNTIME_10_0_16 names a folder with the 10.0.16 runtime")
-        runtimes = subprocess.run([os.path.join(private, "dotnet"), "--list-runtimes"], capture_output=True, text=True).stdout
-        self.assertIn("Microsoft.NETCore.App 10.0.16", runtimes)
-        self.assertNotIn("Microsoft.NETCore.App 10.0.15", runtimes)
-        result = self._run_mimetype_test(private)
-        self.assertEqual(0, result.returncode, text(result))
-        self.assertEqual((2, 0, 2, 0), summary(result.stdout), text(result))
+        self.assertEqual((1, 0, 1, 0), summary(result.stdout), text(result))
 
 
 MODULES = [

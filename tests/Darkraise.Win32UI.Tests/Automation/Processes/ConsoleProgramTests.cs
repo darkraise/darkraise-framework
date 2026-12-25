@@ -349,11 +349,17 @@ public sealed class ConsoleProgramTests : IDisposable
     public async Task TheStart_WaitsForAnotherStartOfThisProcess()
     {
         Task<ConsoleOutput> run;
-        lock (WindowsProcessLauncher.ProcessStartLock.Value!)
+        ReaderWriterLockSlim startLock = WindowsProcessLauncher.ProcessStartLock.Value!;
+        startLock.EnterWriteLock();
+        try
         {
             run = Task.Run(() => Run("write", "1"), Token);
             Thread.Sleep(1000);
             Assert.False(run.IsCompleted);
+        }
+        finally
+        {
+            startLock.ExitWriteLock();
         }
 
         Assert.Equal(7, (await run.WaitAsync(Ample, Token)).ExitCode);

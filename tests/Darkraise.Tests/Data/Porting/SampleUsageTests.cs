@@ -18,7 +18,7 @@ public sealed class SampleUsageTests
             CallSiteCensus.RepositoryRoot(),
             "samples/Darkraise.Data.Sample/bin",
             new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name,
-            "net10.0",
+            "net11.0",
             "darkraise-data-sample.dll"
         );
 

@@ -19,8 +19,7 @@ public sealed record DfpManifest
 
     private readonly ImmutableArray<DfpAlphaChannelDto> _alphaChannels = [];
 
-    // Normalize default→empty (see DfpNodeDto.Effects): a manifest from a newer writer may omit these arrays,
-    // and source-gen would then hand deserialization a default ImmutableArray that throws on re-serialize.
+    // Normalize default→empty (see DfpNodeDto.Effects).
     public ImmutableArray<DfpAlphaChannelDto> AlphaChannels
     {
         get => _alphaChannels;

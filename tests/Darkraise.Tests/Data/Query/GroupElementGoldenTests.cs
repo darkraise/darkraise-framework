@@ -229,7 +229,7 @@ public sealed class GroupElementGoldenTests
     [Fact]
     public void Refusals()
     {
-        using Led.LedgerContext ledger = LedgerOracle.Offline();
+        using Led.LedgerContext ledger = LedgerOf<GroupElementGoldenTests>.Offline();
         QueryCache cache = ledger.GetQueries();
         IReadOnlyList<int> before = cache.TextsPerShape();
         decimal t = 10m;

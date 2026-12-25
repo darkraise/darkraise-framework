@@ -94,7 +94,7 @@ host and the hosted x64 runners have AVX2, which `-p:IlcInstructionSet=x86-64-v3
 
 ```bash
 export AOT_OUT=$(mktemp -d) AOT_V3=$(mktemp -d)
-systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$AOT_OUT" -m:2 && timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -p:IlcInstructionSet=x86-64-v3 -o "$AOT_V3" -m:2'
+systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$AOT_OUT" -m:2 -nodeReuse:false && timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -p:IlcInstructionSet=x86-64-v3 -o "$AOT_V3" -m:2 -nodeReuse:false'
 dotnet build-server shutdown
 "$AOT_OUT/darkraise-aot" --expect v128
 "$AOT_V3/darkraise-aot" --expect v128,v256

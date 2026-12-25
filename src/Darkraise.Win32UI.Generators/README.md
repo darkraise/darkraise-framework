@@ -70,7 +70,7 @@ everywhere else.
 
 ## Requirements
 
-Targets `netstandard2.0`, as Roslyn components must. Consuming projects need the .NET 10 SDK and a reference to
+Targets `netstandard2.0`, as Roslyn components must. Consuming projects need the .NET 11 SDK and a reference to
 `Darkraise.Win32UI`.
 
 ## License

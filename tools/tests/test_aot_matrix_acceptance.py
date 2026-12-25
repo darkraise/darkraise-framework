@@ -119,12 +119,12 @@ def source_files(directory):
 
 class ProjectAcceptance(unittest.TestCase):
     def test_a1_project_declares_the_rooted_nativeaot_publish(self):
-        """A1: PublishAot, TreatWarningsAsErrors and TrimmerRootAssembly Darkraise, net10.0, no package."""
+        """A1: PublishAot, TreatWarningsAsErrors and TrimmerRootAssembly Darkraise, net11.0, no package."""
         root = project_xml(APP_PROJECT)
         properties = {e.tag: (e.text or "").strip() for e in root.iter() if e.tag in ("PublishAot", "TreatWarningsAsErrors", "TargetFramework", "OutputType")}
         self.assertEqual("true", properties["PublishAot"])
         self.assertEqual("true", properties["TreatWarningsAsErrors"])
-        self.assertEqual("net10.0", properties["TargetFramework"])
+        self.assertEqual("net11.0", properties["TargetFramework"])
         self.assertEqual("Exe", properties["OutputType"])
         roots = [e.get("Include") for e in elements(root, "TrimmerRootAssembly")]
         self.assertEqual(["Darkraise"], roots)
@@ -375,13 +375,13 @@ class HostedWorkflowAcceptance(unittest.TestCase):
         self.assertIn("build-server shutdown", text)
 
     def test_a15_setup_and_link_tools(self):
-        """A15: no LFS at checkout, actions/setup-dotnet@v4 with 10.0.x (not the composite), clang checked on linux-arm64."""
+        """A15: no LFS at checkout, actions/setup-dotnet@v4 with the SDK of global.json (not the composite), clang checked on linux-arm64."""
         steps = self.job["steps"]
         checkout = next(s for s in steps if s.get("uses", "").startswith("actions/checkout"))
         self.assertFalse(checkout.get("with", {}).get("lfs", False))
         setup = next(s for s in steps if "setup-dotnet" in s.get("uses", ""))
         self.assertEqual("actions/setup-dotnet@v4", setup["uses"])
-        self.assertEqual("10.0.x", setup["with"]["dotnet-version"])
+        self.assertEqual("global.json", setup["with"]["global-json-file"])
         tool = next(s for s in steps if "tools/ci-tool-check.sh clang" in s.get("run", ""))
         self.assertIn("linux-arm64", condition(tool))
 

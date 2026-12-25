@@ -84,7 +84,7 @@ def rewrite_host(test):
             command = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "CPUQuota=800%", "--", *command]
         result = subprocess.run(command, capture_output=True, text=True, timeout=900, cwd=ROOT)
         test.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        _rewrite_host.append(["dotnet", os.path.join(REWRITE_HOST, "bin", "Release", "net10.0",
+        _rewrite_host.append(["dotnet", os.path.join(REWRITE_HOST, "bin", "Release", "net11.0",
                                                      "metadata-rewrite-host.dll")])
     return _rewrite_host[0]
 

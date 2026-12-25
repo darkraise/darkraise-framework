@@ -1,6 +1,6 @@
 # Darkraise Framework
 
-A modular .NET 10 application framework with **zero third-party dependencies in its core**. It ships a general-purpose
+A modular .NET 11 application framework with **zero third-party dependencies in its core**. It ships a general-purpose
 core library, a hardware-accelerated Win32/Direct2D desktop UI framework, a WPF extension layer, and opt-in data
 provider packages.
 
@@ -42,7 +42,7 @@ Consumer projects can also reference the framework by `ProjectReference`:
 </ItemGroup>
 ```
 
-`Darkraise.Win32UI` targets `net10.0-windows`; the core `Darkraise` library targets `net10.0` and runs on Windows, Linux and macOS.
+`Darkraise.Win32UI` targets `net11.0-windows`; the core `Darkraise` library targets `net11.0` and runs on Windows, Linux and macOS.
 
 ## Quickstart: a Win32UI app
 
@@ -135,7 +135,9 @@ dotnet test --project tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.cspr
 csharpier format .                                         # format (printWidth 130)
 ```
 
-Requires the .NET 10 SDK. The Win32UI framework and its demo/tests run on Windows.
+Requires the .NET 11 SDK (`global.json` holds the oldest accepted version). An app runs on the
+[systems .NET 11 supports](https://github.com/dotnet/core/blob/main/release-notes/11.0/supported-os.md) and, on x64,
+needs a processor with SSE4.2 and POPCNT (x86-64-v2). The Win32UI framework and its demo/tests run on Windows.
 
 ## Documentation
 
