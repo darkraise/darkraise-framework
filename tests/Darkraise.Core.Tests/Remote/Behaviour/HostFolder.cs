@@ -1,3 +1,4 @@
+using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh;
 
@@ -32,6 +33,16 @@ internal sealed class HostFolder : IAsyncDisposable
 
     // What the script prints.
     public Task<string> RunAsync(string script) => _connection.AskAsync($"cd {_path}\n{Prologue}{script}");
+
+    // The files that a pattern of the shell names, by their names. All of them are text.
+    public async Task<Dictionary<string, string>> ReadAsync(string pattern)
+    {
+        string listed = await RunAsync($"for file in {pattern}; do echo \"$file $(base64 -w0 \"$file\")\"; done");
+        return listed
+            .Split('\n')
+            .Select(static line => line.Split(' '))
+            .ToDictionary(static file => file[0], static file => Encoding.UTF8.GetString(Convert.FromBase64String(file[1])));
+    }
 
     public async ValueTask DisposeAsync()
     {

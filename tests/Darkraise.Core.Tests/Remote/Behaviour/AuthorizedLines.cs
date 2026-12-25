@@ -20,10 +20,12 @@ internal sealed class AuthorizedLines : IAsyncDisposable
     }
 
     // An authority of users that nobody else has.
-    public static SshPrivateKey NewAuthority() =>
-        SshPrivateKey.FromEd25519(RandomNumberGenerator.GetBytes(32), "an authority of one test");
+    public static SshPrivateKey NewAuthority() => NewKey("an authority of one test");
 
-    // A line is an option without a value, a type and base64, so no character in it means anything to a shell between quotes.
+    public static SshPrivateKey NewKey(string comment = "a key of one test") =>
+        SshPrivateKey.FromEd25519(RandomNumberGenerator.GetBytes(32), comment);
+
+    // A line is options without a value, a type, base64 and perhaps a word, so no character in it means anything to a shell between quotes.
     public static async Task<AuthorizedLines> AddAsync(SshConnection connection, params string[] lines)
     {
         await connection.AskAsync($"printf '%s\\n' {string.Join(' ', lines.Select(Quoted))} >> ~/.ssh/authorized_keys");

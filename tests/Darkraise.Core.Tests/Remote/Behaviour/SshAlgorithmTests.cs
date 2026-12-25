@@ -14,7 +14,8 @@ public sealed class SshAlgorithmTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     // Every connection has one algorithm of each kind to agree on, and takes the next ones, until none is left. The two ciphers
-    // in counter mode stand side by side in the list, so they get both MACs.
+    // in counter mode stand side by side in the list, so they get both MACs. With an algorithm that no server has a key for there is
+    // no connection.
     [Theory(Timeout = 60000)]
     [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
     public async Task Each_algorithm_that_a_server_shares_with_the_policy_works(string server)
@@ -57,6 +58,9 @@ public sealed class SshAlgorithmTests
         }
 
         Assert.True(failures.Count == 0, string.Join('\n', failures));
+        await Assert.ThrowsAsync<RemoteProtocolException>(() =>
+            UseAsync(announced, policy with { HostKeys = [SshSignatureAlgorithm.SecurityKeyEd25519] })
+        );
         if (!offer.IsStrict)
         {
             await RefuseChaChaAsync(announced);
