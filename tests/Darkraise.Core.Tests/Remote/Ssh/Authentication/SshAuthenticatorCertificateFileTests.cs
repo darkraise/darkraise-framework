@@ -438,6 +438,13 @@ public sealed class SshAuthenticatorCertificateFileTests : IDisposable
 
         Assert.Equal(["passphrase of id 1", "ecdsa-sha2-nistp256?", "ecdsa-sha2-nistp256!"], _application.Asked);
         Assert.Equal(["file-p256  Accepted"], Describe(login.Attempts!));
+
+        // Without the passphrase nobody knows which key the file holds, and it is not said to be the other one.
+        await using var failing = new ScriptedLogin();
+        SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
+            failing.RunAsync([Files(_application.Passphrase((string?)null), path)], Take)
+        );
+        Assert.Equal(["  NotTried"], Describe(error.Attempts));
     }
 
     // 81 bytes stand around the certificate in the question. The second certificate is short enough for that and too long for the
