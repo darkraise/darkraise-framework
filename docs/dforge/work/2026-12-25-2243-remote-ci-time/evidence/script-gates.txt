@@ -1,0 +1,10 @@
+$ git merge-base --is-ancestor master HEAD
+exit 1 (master 657774c09, 77 commits ahead)
+$ git merge-base --is-ancestor master aba2910e4   # the base
+exit 1
+$ the other three parts
+no new project: exit 0
+conformance pending: none (no format touched)
+exit 0
+ratchet: held (base 94977d8)
+exit 0
