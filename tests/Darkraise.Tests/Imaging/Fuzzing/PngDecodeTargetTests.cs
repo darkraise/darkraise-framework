@@ -26,6 +26,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "jpeg-decode",
         "jxl-decode",
         "jxl-jbrd",
+        "jxl-encode",
         "gif-decode",
         "dds-decode",
         "webp-decode",

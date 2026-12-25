@@ -1,0 +1,364 @@
+--- a/lib/jxl/darkraise_trace.h
++++ b/lib/jxl/darkraise_trace.h
+@@ -0,0 +1,74 @@
++// Stage dumps for tools/conformance/jxl_trace.cc: one binary record per call, written to the file the environment
++// variable DARKRAISE_JXL_TRACE names, and nothing when it is unset. A record is the name's length and bytes, a type
++// letter (b uint8, c int8, i int32, u uint32, f float32), the number of dimensions, the dimensions (uint32), then the
++// samples in row order. All integers are little-endian. Records are only in a fixed order without a thread pool.
++#ifndef LIB_JXL_DARKRAISE_TRACE_H_
++#define LIB_JXL_DARKRAISE_TRACE_H_
++
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <string>
++#include <vector>
++
++namespace jxl {
++namespace darkraise {
++
++inline FILE* TraceFile() {
++  static FILE* file = [] {
++    const char* path = std::getenv("DARKRAISE_JXL_TRACE");
++    return path == nullptr ? nullptr : std::fopen(path, "wb");
++  }();
++  return file;
++}
++
++inline bool Tracing() { return TraceFile() != nullptr; }
++
++inline char TraceType(const uint8_t*) { return 'b'; }
++inline char TraceType(const int8_t*) { return 'c'; }
++inline char TraceType(const int32_t*) { return 'i'; }
++inline char TraceType(const uint32_t*) { return 'u'; }
++inline char TraceType(const float*) { return 'f'; }
++
++inline void TraceHeader(const std::string& name, char type,
++                        const std::vector<uint32_t>& dims) {
++  FILE* f = TraceFile();
++  uint32_t length = name.size();
++  uint8_t rank = dims.size();
++  std::fwrite(&length, 4, 1, f);
++  std::fwrite(name.data(), 1, length, f);
++  std::fwrite(&type, 1, 1, f);
++  std::fwrite(&rank, 1, 1, f);
++  std::fwrite(dims.data(), 4, rank, f);
++}
++
++template <typename T>
++void TraceValues(const std::string& name, const std::vector<T>& values,
++                 uint32_t columns = 1) {
++  if (!Tracing()) return;
++  std::vector<uint32_t> dims = {
++      static_cast<uint32_t>(values.size() / columns)};
++  if (columns != 1) dims.push_back(columns);
++  TraceHeader(name, TraceType(values.data()), dims);
++  std::fwrite(values.data(), sizeof(T), values.size(), TraceFile());
++  std::fflush(TraceFile());
++}
++
++// The xsize x ysize samples at the top left of a Plane<T>, or of the rectangle's part of it.
++template <typename PlaneT>
++void TracePlane(const std::string& name, const PlaneT& plane, size_t xsize,
++                size_t ysize, size_t x0 = 0, size_t y0 = 0) {
++  if (!Tracing()) return;
++  TraceHeader(name, TraceType(plane.ConstRow(0)),
++              {static_cast<uint32_t>(ysize), static_cast<uint32_t>(xsize)});
++  for (size_t y = 0; y < ysize; y++) {
++    std::fwrite(plane.ConstRow(y0 + y) + x0, sizeof(*plane.ConstRow(0)), xsize,
++                TraceFile());
++  }
++  std::fflush(TraceFile());
++}
++
++}  // namespace darkraise
++}  // namespace jxl
++
++#endif  // LIB_JXL_DARKRAISE_TRACE_H_
+--- a/lib/jxl/enc_ans.cc
++++ b/lib/jxl/enc_ans.cc
+@@ -5,6 +5,8 @@
+ 
+ #include "lib/jxl/enc_ans.h"
+ 
++#include "lib/jxl/darkraise_trace.h"
++
+ #include <jxl/memory_manager.h>
+ #include <jxl/types.h>
+ 
+@@ -1576,6 +1578,33 @@
+     EntropyEncodingData* codes, std::vector<uint8_t>* context_map,
+     BitWriter* writer, LayerType layer, AuxOut* aux_out) {
+   size_t cost = 0;
++  static size_t trace_call = 0;
++  const std::string trace = "code/" + std::to_string(trace_call++) + "/";
++  if (darkraise::Tracing()) {
++    std::vector<uint32_t> traced;
++    std::vector<uint32_t> lengths;
++    for (const auto& stream : tokens) {
++      lengths.push_back(stream.size());
++      for (const Token& token : stream) {
++        traced.push_back(token.context);
++        traced.push_back(token.value);
++      }
++    }
++    darkraise::TraceValues(trace + "tokens", traced, 2);
++    darkraise::TraceValues(trace + "stream_lengths", lengths);
++    std::vector<uint32_t> widths(params.image_widths.begin(),
++                                 params.image_widths.end());
++    darkraise::TraceValues(trace + "image_widths", widths);
++    darkraise::TraceValues<uint32_t>(
++        trace + "params",
++        {static_cast<uint32_t>(num_contexts),
++         static_cast<uint32_t>(params.clustering),
++         static_cast<uint32_t>(params.uint_method),
++         static_cast<uint32_t>(params.lz77_method),
++         static_cast<uint32_t>(params.ans_histogram_strategy),
++         params.force_huffman ? 1u : 0u, writer == nullptr ? 0u : 1u});
++  }
++  const size_t trace_start = writer == nullptr ? 0 : writer->BitsWritten();
+   codes->lz77.nonserialized_distance_context = num_contexts;
+   std::vector<std::vector<Token>> tokens_lz77;
+   ApplyLZ77(params, num_contexts, tokens, codes->lz77, tokens_lz77);
+@@ -1725,6 +1754,23 @@
+     aux_out->layer(layer).num_clustered_histograms +=
+         codes->encoding_info.size();
+   }
++  if (darkraise::Tracing()) {
++    std::vector<uint32_t> configs;
++    for (const HybridUintConfig& config : codes->uint_config) {
++      configs.insert(configs.end(), {config.split_exponent, config.msb_in_token,
++                                     config.lsb_in_token});
++    }
++    darkraise::TraceValues(trace + "context_map", *context_map);
++    darkraise::TraceValues(trace + "uint_configs", configs, 3);
++    darkraise::TraceValues<uint32_t>(
++        trace + "result",
++        {codes->use_prefix_code ? 1u : 0u, codes->lz77.enabled ? 1u : 0u,
++         codes->lz77.min_symbol, codes->lz77.min_length,
++         static_cast<uint32_t>(cost),
++         writer == nullptr ? 0u
++                           : static_cast<uint32_t>(writer->BitsWritten() -
++                                                   trace_start)});
++  }
+   return cost;
+ }
+ 
+--- a/lib/jxl/enc_frame.cc
++++ b/lib/jxl/enc_frame.cc
+@@ -5,6 +5,8 @@
+ 
+ #include "lib/jxl/enc_frame.h"
+ 
++#include "lib/jxl/darkraise_trace.h"
++
+ #include <jxl/memory_manager.h>
+ 
+ #include <algorithm>
+@@ -1420,6 +1422,13 @@
+       return true;
+     }));
+   }
++  if (darkraise::Tracing()) {
++    std::vector<uint32_t> sizes;
++    for (std::unique_ptr<BitWriter>& bw : *group_codes) {
++      sizes.push_back(bw->BitsWritten() / 8);
++    }
++    darkraise::TraceValues("section_bytes", sizes);
++  }
+   return true;
+ }
+ 
+@@ -1565,6 +1574,16 @@
+                                  &mutable_frame_header);
+   }
+ 
++  if (darkraise::Tracing() && !jpeg_data) {
++    for (size_t c = 0; c < 3; c++) {
++      darkraise::TracePlane("xyb/" + std::to_string(c), color.Plane(c),
++                            color.xsize(), color.ysize());
++    }
++    darkraise::TraceValues<int32_t>(
++        "qm_scale", {static_cast<int32_t>(frame_header.x_qm_scale),
++                     static_cast<int32_t>(frame_header.b_qm_scale)});
++  }
++
+   bool has_jpeg_data = (jpeg_data != nullptr);
+   ComputeNoiseParams(cparams, enc_state.streaming_mode, has_jpeg_data, color,
+                      frame_dim, &mutable_frame_header,
+@@ -1603,6 +1622,33 @@
+     }
+     JXL_RETURN_IF_ERROR(
+         TokenizeAllCoefficients(frame_header, pool, &enc_state));
++    if (darkraise::Tracing()) {
++      darkraise::TracePlane("epf_sharpness", shared.epf_sharpness,
++                            frame_dim.xsize_blocks, frame_dim.ysize_blocks);
++      const BlockCtxMap& map = shared.block_ctx_map;
++      for (size_t c = 0; c < 3; c++) {
++        darkraise::TraceValues<int32_t>(
++            "block_context/dc_thresholds/" + std::to_string(c),
++            map.dc_thresholds[c]);
++      }
++      darkraise::TraceValues("block_context/qf_thresholds", map.qf_thresholds);
++      darkraise::TraceValues("block_context/map", map.ctx_map);
++      for (size_t g = 0; g < frame_dim.num_groups; g++) {
++        const Rect blocks = frame_dim.BlockGroupRect(g);
++        for (size_t c = 0; c < 3; c++) {
++          const int32_t* row = enc_state.coeffs[0]->PlaneRow(c, g, 0).ptr32;
++          const size_t count = blocks.xsize() * blocks.ysize() * 64;
++          darkraise::TraceValues(
++              "coefficients/" + std::to_string(g) + "/" + std::to_string(c),
++              std::vector<int32_t>(row, row + count), 64);
++        }
++      }
++      darkraise::TraceValues<uint32_t>("used_orders", {enc_state.used_orders[0]});
++      darkraise::TraceValues<uint32_t>(
++          "coefficient_orders",
++          std::vector<uint32_t>(shared.coeff_orders.begin(),
++                                shared.coeff_orders.end()));
++    }
+   }
+ 
+   if (cparams.modular_mode || !extra_channels.empty()) {
+--- a/lib/jxl/enc_heuristics.cc
++++ b/lib/jxl/enc_heuristics.cc
+@@ -5,6 +5,8 @@
+ 
+ #include "lib/jxl/enc_heuristics.h"
+ 
++#include "lib/jxl/darkraise_trace.h"
++
+ #include <jxl/cms_interface.h>
+ #include <jxl/memory_manager.h>
+ 
+@@ -1116,6 +1118,22 @@
+     quantizer.ComputeGlobalScaleAndQuant(quant_dc, q, 0);
+   }
+ 
++  if (darkraise::Tracing()) {
++    if (cparams.speed_tier <= SpeedTier::kHare) {
++      darkraise::TracePlane("quant_field_initial", initial_quant_field,
++                            frame_dim.xsize_blocks, frame_dim.ysize_blocks);
++      darkraise::TracePlane("masking", initial_quant_masking,
++                            frame_dim.xsize_blocks, frame_dim.ysize_blocks);
++      darkraise::TracePlane("masking1x1", initial_quant_masking1x1,
++                            initial_quant_masking1x1.xsize(),
++                            initial_quant_masking1x1.ysize());
++    }
++    QuantizerParams params = quantizer.GetParams();
++    darkraise::TraceValues<int32_t>(
++        "quantizer", {static_cast<int32_t>(params.global_scale),
++                      static_cast<int32_t>(params.quant_dc)});
++  }
++
+   // TODO(veluca): do something about animations.
+ 
+   // Apply inverse-gaborish.
+@@ -1130,6 +1148,12 @@
+     JXL_RETURN_IF_ERROR(GaborishInverse(opsin, rect, weight, pool));
+   }
+ 
++  for (size_t c = 0; c < 3; c++) {
++    darkraise::TracePlane("xyb_sharpened/" + std::to_string(c), opsin->Plane(c),
++                          rect.xsize(), rect.ysize(), rect.x0(), rect.y0());
++  }
++  std::vector<int8_t> trace_cfl;
++
+   if (initialize_global_state) {
+     JXL_RETURN_IF_ERROR(FindBestDequantMatrices(
+         memory_manager, cparams, modular_frame_encoder, &matrices));
+@@ -1162,6 +1186,11 @@
+           /*quantizer=*/nullptr, /*fast=*/false, thread, &cmap));
+     }
+ 
++    if (darkraise::Tracing()) {
++      trace_cfl.push_back(cmap.ytox_map.ConstRow(ty)[tx]);
++      trace_cfl.push_back(cmap.ytob_map.ConstRow(ty)[tx]);
++    }
++
+     // Choose block sizes.
+     JXL_RETURN_IF_ERROR(
+         acs_heuristics.ProcessRect(r, cmap, &ac_strategy, thread));
+@@ -1193,6 +1222,26 @@
+       RunOnPool(pool, 0, num_tiles, prepare, process_tile, "Enc Heuristics"));
+ 
+   JXL_RETURN_IF_ERROR(acs_heuristics.Finalize(frame_dim, ac_strategy, aux_out));
++  if (darkraise::Tracing()) {
++    darkraise::TraceValues("cfl_first", trace_cfl, 2);
++    std::vector<uint8_t> strategies;
++    for (size_t y = 0; y < frame_dim.ysize_blocks; y++) {
++      AcStrategyRow row = ac_strategy.ConstRow(y);
++      for (size_t x = 0; x < frame_dim.xsize_blocks; x++) {
++        strategies.push_back(row[x].RawStrategy() * 2 +
++                             (row[x].IsFirstBlock() ? 1 : 0));
++      }
++    }
++    darkraise::TraceValues("ac_strategy", strategies, frame_dim.xsize_blocks);
++    darkraise::TracePlane("quant_field_adjusted", initial_quant_field,
++                          frame_dim.xsize_blocks, frame_dim.ysize_blocks);
++    darkraise::TracePlane("raw_quant_field", raw_quant_field,
++                          frame_dim.xsize_blocks, frame_dim.ysize_blocks);
++    darkraise::TracePlane("ytox", cmap.ytox_map, cmap.ytox_map.xsize(),
++                          cmap.ytox_map.ysize());
++    darkraise::TracePlane("ytob", cmap.ytob_map, cmap.ytob_map.xsize(),
++                          cmap.ytob_map.ysize());
++  }
+ 
+   // Refine quantization levels.
+   if (!streaming_mode && !cparams.disable_perceptual_optimizations) {
+--- a/lib/jxl/enc_modular.cc
++++ b/lib/jxl/enc_modular.cc
+@@ -5,6 +5,8 @@
+ 
+ #include "lib/jxl/enc_modular.h"
+ 
++#include "lib/jxl/darkraise_trace.h"
++
+ #include <jxl/memory_manager.h>
+ 
+ #include <array>
+@@ -1038,6 +1040,26 @@
+ }
+ 
+ Status ModularFrameEncoder::ComputeTree(ThreadPool* pool) {
++  for (size_t i = 0; darkraise::Tracing() && i < stream_images_.size(); i++) {
++    const Image& image = stream_images_[i];
++    if (image.channel.empty()) continue;
++    const std::string prefix = "stream/" + std::to_string(i) + "/";
++    std::vector<int32_t> transforms;
++    for (const Transform& t : image.transform) {
++      for (uint32_t v : {static_cast<uint32_t>(t.id), t.begin_c, t.rct_type,
++                         t.num_c, t.nb_colors, t.nb_deltas,
++                         static_cast<uint32_t>(t.predictor)}) {
++        transforms.push_back(static_cast<int32_t>(v));
++      }
++    }
++    darkraise::TraceValues(prefix + "transforms", transforms, 7);
++    for (size_t c = 0; c < image.channel.size(); c++) {
++      const Channel& channel = image.channel[c];
++      if (channel.plane.ysize() < channel.h || channel.w == 0) continue;
++      darkraise::TracePlane(prefix + "channel/" + std::to_string(c),
++                            channel.plane, channel.w, channel.h);
++    }
++  }
+   std::vector<ModularMultiplierInfo> multiplier_info;
+   if (!quants_.empty()) {
+     for (uint32_t stream_id = 0; stream_id < stream_images_.size();
+@@ -1212,6 +1234,17 @@
+   JXL_RETURN_IF_ERROR(TokenizeTree(tree_, tree_tokens_.data(), &decoded_tree));
+   JXL_ENSURE(tree_.size() == decoded_tree.size());
+   tree_ = std::move(decoded_tree);
++  if (darkraise::Tracing()) {
++    std::vector<int32_t> nodes;
++    for (const PropertyDecisionNode& node : tree_) {
++      nodes.insert(nodes.end(),
++                   {node.property, node.splitval, node.lchild, node.rchild,
++                    static_cast<int32_t>(node.predictor),
++                    static_cast<int32_t>(node.predictor_offset),
++                    static_cast<int32_t>(node.multiplier)});
++    }
++    darkraise::TraceValues("tree", nodes, 7);
++  }
+ 
+   /* TODO(szabadka) Add text output callback to cparams
+   if (kPrintTree && WantDebugOutput(aux_out)) {

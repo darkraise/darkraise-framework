@@ -78,6 +78,26 @@ public sealed class AvifSequenceTests
         }
     }
 
+    [Theory]
+    [InlineData(long.MaxValue, uint.MaxValue)]
+    [InlineData((uint.MaxValue * 10_000L) - 5_000, uint.MaxValue)]
+    [InlineData((uint.MaxValue * 10_000L) - 5_001, uint.MaxValue - 1)]
+    [InlineData(-10_000, 0u)]
+    public void A_delay_is_rounded_to_milliseconds_and_held_to_32_bits(long ticks, uint milliseconds)
+    {
+        List<EncodeFrame> frames = Frames(withAlpha: false);
+        frames[0] = frames[0] with { Delay = TimeSpan.FromTicks(ticks) };
+
+        AvifEncodeResult result = AvifCodec.EncodeForTest(
+            frames,
+            new AvifEncoderOptions { Speed = 9 },
+            TestContext.Current.CancellationToken
+        );
+
+        int stts = Find(result.File, "stts");
+        Assert.Equal(milliseconds, BinaryPrimitives.ReadUInt32BigEndian(result.File.AsSpan(stts + 20)));
+    }
+
     // The frames' 8-bit planes in y4m order, each frame behind its FRAME line.
     private static byte[] Expected(IReadOnlyList<Av1Picture> pictures)
     {

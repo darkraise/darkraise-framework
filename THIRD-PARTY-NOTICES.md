@@ -346,8 +346,50 @@ The JPEG XL readers under `src/Darkraise/Imaging/Codecs/JpegXl/` that open with 
 [libjxl](https://github.com/libjxl/libjxl) 0.11.2, the JPEG XL reference implementation: `Bitstream/JxlEntropyDecoder.cs`
 (`lib/jxl/dec_ans.cc`, `ans_common.cc`, `dec_huffman.cc`, `dec_context_map.cc`), `Bitstream/JxlHeader.cs`
 (`lib/jxl/headers.cc`, `image_metadata.cc`, `color_encoding_internal.cc`, `fields.cc`, `icc_codec.cc`, `decode.cc`) and
-`Bitstream/JxlIccPredictor.cs` (`lib/jxl/icc_codec.cc`, `enc_icc_codec.cc`, `icc_codec_common.cc`). libjxl is distributed
-under this licence (its `LICENSE` file):
+`Bitstream/JxlIccPredictor.cs` (`lib/jxl/icc_codec.cc`, `enc_icc_codec.cc`, `icc_codec_common.cc`).
+
+The JPEG XL encoder under `src/Darkraise/Imaging/Codecs/JpegXl/Encoding/` is ported from the same release; the origins
+are relative to `lib/jxl/`: `JxlEncoderParameters.cs` (`enc_frame.cc`, `enc_cache.cc`); `JxlFileWriter.cs`
+(`encode.cc`); `JxlFrameEncoder.cs` (`enc_frame.cc`, `enc_modular.cc`); `JxlLossyPipeline.cs` (`enc_heuristics.cc`,
+`enc_frame.cc`); in `Bitstream/`: `JxlAnsEncoder.cs` (`enc_ans.cc`, `enc_ans.h`, `ans_common.cc`, `ans_common.h`);
+`JxlBitWriter.cs` (`enc_bit_writer.cc`, `enc_fields.cc`, `fields.cc`); `JxlContextMapEncoder.cs` (`enc_context_map.cc`);
+`JxlEntropyEncoder.cs` (`enc_ans.cc`, `enc_ans.h`, `dec_ans.h`, `dec_ans.cc`); `JxlFieldWriter.cs` (`enc_fields.cc`,
+`fields.cc`); `JxlHeaderFields.cs` (`enc_fields.cc`, `enc_toc.cc`, `headers.cc`, `image_metadata.cc`,
+`color_encoding_internal.cc`, `frame_header.cc`, `loop_filter.cc`); `JxlHistogramClustering.cs` (`enc_cluster.cc`,
+`enc_cluster.h`); `JxlHistogramParameters.cs` (`enc_ans_params.h`, `enc_ans.cc`); `JxlIccWriter.cs`
+(`enc_icc_codec.cc`); `JxlLz77.cs` (`enc_ans.cc`, `dec_ans.h`); `JxlPrefixEncoder.cs` (`enc_huffman.cc`,
+`enc_huffman_tree.cc`); in `Jpeg/`: `JxlJpegDataFields.cs` (`jpeg/jpeg_data.cc`, `jpeg/enc_jpeg_data.cc`);
+`JxlJpegFrame.cs` (`enc_frame.cc`); `JxlJpegParser.cs` (`jpeg/enc_jpeg_data_reader.cc`); `JxlJpegRecompressor.cs`
+(`jpeg/enc_jpeg_data.cc`); `JxlJpegScanReader.cs` (`jpeg/enc_jpeg_data_reader.cc`, `jpeg/enc_jpeg_huffman_decode.cc`);
+`JxlJpegSegments.cs` (`jpeg/enc_jpeg_data.cc`); in `Modular/`: `JxlEncodeImage.cs` (`modular/modular_image.h`);
+`JxlFixedTrees.cs` (`modular/encoding/enc_encoding.cc`); `JxlForwardPalette.cs` (`modular/transform/enc_palette.cc`);
+`JxlForwardRct.cs` (`modular/transform/enc_rct.cc`); `JxlModularCost.cs` (`enc_modular.cc`, `enc_cluster.cc`);
+`JxlModularTransforms.cs` (`enc_modular.cc`); `JxlModularWriter.cs` (`enc_modular.cc`,
+`modular/encoding/enc_encoding.cc`); `JxlNeighbours.cs` (`modular/encoding/context_predict.h`); `JxlSampleTokenizer.cs`
+(`modular/encoding/enc_encoding.cc`, `modular/encoding/encoding.cc`); `JxlTreeBuilder.cs` (`enc_modular.cc`,
+`modular/encoding/enc_encoding.cc`, `modular/encoding/enc_ma.cc`); `JxlTreeLearner.cs` (`modular/encoding/enc_ma.cc`);
+`JxlTreeSamples.cs` (`modular/encoding/enc_ma.cc`, `modular/encoding/enc_encoding.cc`); in `VarDct/`:
+`JxlAcQuantizer.cs` (`enc_group.cc`, `quantizer.h`, `quantizer-inl.h`); `JxlAdaptiveQuantization.cs`
+(`enc_adaptive_quantization.cc`, `enc_heuristics.cc`, `quantizer.cc`); `JxlBlockContextSearch.cs` (`enc_heuristics.cc`);
+`JxlCoefficientOrders.cs` (`enc_coeff_order.cc`); `JxlCoefficientTokens.cs` (`enc_entropy_coder.cc`);
+`JxlCorrelationSearch.cs` (`enc_chroma_from_luma.cc`); `JxlDcQuantizer.cs` (`enc_modular.cc`, `quantizer.h`,
+`compressed_dc.cc`); `JxlDcStreams.cs` (`enc_modular.cc`); `JxlForwardDct.cs` (`dct-inl.h`); `JxlForwardTransforms.cs`
+(`enc_transforms-inl.h`); `JxlFrameQuantizer.cs` (`enc_frame.cc`, `enc_cache.cc`); `JxlInputProfile.cs`
+(`cms/jxl_cms.cc`, `cms/color_encoding_cms.h`, `cms/transfer_functions-inl.h`); `JxlInverseGaborish.cs`
+(`enc_gaborish.cc`); `JxlInverseTransforms.cs` (`dec_transforms-inl.h`); `JxlQuantMasking.cs`
+(`enc_adaptive_quantization.cc`); `JxlQuantTableStreams.cs` (`enc_quant_weights.cc`, `enc_modular.cc`);
+`JxlSharpnessSearch.cs` (`enc_heuristics.cc`, `dec_group.cc`, `epf.cc`); `JxlStrategySearch.cs` (`enc_ac_strategy.cc`);
+`JxlSymmetricFilter.cs` (`convolve_symmetric5.cc`); `JxlTileSearch.cs` (`enc_ac_strategy.cc`,
+`enc_chroma_from_luma.cc`); `JxlVarDctState.cs` (`ac_context.h`, `compressed_dc.cc`, `frame_dimensions.h`);
+`JxlVarDctWriter.cs` (`enc_frame.cc`, `enc_group.cc`, `enc_chroma_from_luma.cc`, `quantizer.cc`); `JxlXybConverter.cs`
+(`enc_xyb.cc`, `base/fast_math-inl.h`, `image_ops.cc`). The test support's SSIMULACRA 2 metric is ported too:
+`tests/Darkraise.Imaging.Testing/Quality/Ssimulacra2.cs` (`tools/ssimulacra2.cc`, `lib/jxl/enc_xyb.cc`,
+`lib/jxl/base/fast_math-inl.h`, `lib/jxl/cms/transfer_functions-inl.h`) and `RecursiveGaussian.cs`
+(`tools/gauss_blur.cc`, `lib/jxl/base/matrix_ops.h`). `tools/conformance/jxl_encode_patches/` holds a patch to libjxl,
+which carries its lines as context and changes some of them, and `tests/assets/verification/conformance/jpeg-xl-encode/`
+the files and traces that the patched and the released programs wrote.
+
+libjxl is distributed under this licence (its `LICENSE` file):
 
 Copyright (c) the JPEG XL Project Authors.
 All rights reserved.

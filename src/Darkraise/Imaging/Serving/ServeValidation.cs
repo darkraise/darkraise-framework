@@ -6,6 +6,7 @@ using Darkraise.Imaging.Codecs.Heic;
 using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Jpeg2000;
+using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Qoi;
@@ -82,8 +83,14 @@ internal static class ServeValidation
             );
 
         string format = output.FormatId;
-        if (codecs.Find(format, CodecCapabilities.Encode) is null)
+        IImageCodec? codec = codecs.Find(format, CodecCapabilities.Encode);
+        if (codec is null)
             throw Refuse($"Output {index} asks for '{format}', which no codec of the registry encodes.", nameof(request));
+        if (codec is JpegXlCodec)
+            throw Refuse(
+                $"Output {index} asks for '{format}', which serving does not write with JpegXlCodec, whose memory is not measured; an encoder added above CodecPriority.Default is used instead.",
+                nameof(request)
+            );
         if (output.Animate)
         {
             if (format is "ico" or "cur")

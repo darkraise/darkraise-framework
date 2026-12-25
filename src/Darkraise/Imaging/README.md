@@ -136,10 +136,11 @@ registry.Encode("jpeg", [new EncodeFrame(preview)], stream, options);
 ## JPEG XL
 
 `JpegXlCodec` (`Darkraise.Imaging.Codecs.JpegXl`, in the default registry after `JpegCodec`) is a port of libjxl
-0.11.2's decoder. It reads bare codestreams and the box container (`jxlc` or `jxlp` parts, `Exif`, `xml ` and `brob`
-metadata boxes) and delivers what libjxl's decoder delivers by default, within the per-frame peak and RMSE limits of
-the libjxl conformance suite on `conformance/jpeg-xl` and, in the nightly corpus, `conformance/jpeg-xl-full`. It
-decodes only: `Encode` throws `NotSupportedException`.
+0.11.2's decoder and encoder. It reads bare codestreams and the box container (`jxlc` or `jxlp` parts, `Exif`, `xml `
+and `brob` metadata boxes) and delivers what libjxl's decoder delivers by default, within the per-frame peak and RMSE
+limits of the libjxl conformance suite on `conformance/jpeg-xl` and, in the nightly corpus, `conformance/jpeg-xl-full`.
+It writes stills and animations, lossy or lossless, with the choices cjxl makes at the same effort
+(`conformance/jpeg-xl-encode`), and stores a JPEG in a smaller file from which it comes back byte for byte.
 
 - **What it decodes:** VarDCT frames (XYB, YCbCr or no colour transform; Gaborish, the edge-preserving filter, any
   number of passes, LF frames) and modular frames (every transform, the weighted predictor, palettes and squeeze),
@@ -175,6 +176,31 @@ decodes only: `Encode` throws `NotSupportedException`.
 - **Cancellation:** the token is checked per frame, pass, LF group and AC or modular group, per 65,536 symbols of a
   global stream, per 256 patches or splines, per band of 256 rows and, in the JPEG rebuild, per MCU row and per
   64 KiB written.
+- **Encoding:** `JpegXlEncoderOptions` has `Distance` (0.1 to below 20, default 1, hard to see beside the original),
+  `Lossless`, `Effort` (3 to 7, default 7, as cjxl counts them) and `LoopCount`. It takes `Gray`, `GrayAlpha`, `Rgb`,
+  `Rgba` and `Bgra` at 8 or 16 bits, up to 262,144 pixels on a side and 268,435,456 in all. More than one frame makes
+  an animation in whole milliseconds. ICC, EXIF and XMP are written from `EncoderOptions.Metadata`, never from the
+  buffer: a picture that is not sRGB needs its profile there, or the file calls it sRGB. The first frame's orientation is
+  stored. Without Exif, XMP or more than 12 bits a sample that must be exact, the file is a bare codestream. There is no
+  lossy alpha, no progressive output, no float input and no thread but the caller's.
+- **Lossless or lossy:** `Lossless` gives every sample back, the colour of transparent pixels included, and embeds the
+  profile byte for byte. A lossy file keeps alpha exactly but not the colour of fully transparent pixels, which becomes
+  one near its surroundings. A lossy encode takes a gray profile with a curve or an RGB profile with a matrix and
+  curves, and states its colour space in the file where JPEG XL can. A profile with a lookup table (`A2B0` or `A2B1`),
+  also beside a matrix, or of PQ or HLG, by `cicp` or by its curves, is refused with an `ArgumentException`: convert the
+  picture with a `ColorConvertingSink` first, or encode it losslessly.
+- **Recompressing a JPEG:** `TryRecompressJpeg` stores the JPEG's own coefficients, its profile, Exif and XMP, and what
+  `TryReconstructJpeg` needs to give the same bytes back; every JPEG XL decoder shows the picture. It rebuilds the JPEG
+  from what it read before it writes, and returns false with nothing written for one that JPEG XL cannot carry:
+  arithmetic or lossless coding, 12-bit samples, 2 or 4 components, a sampling factor above 2, a damaged ICC profile, or
+  data its decoder would not write back alike. The JPEG is untrusted input, held to the `DecodeLimits` given and, as in
+  `JpegCodec`, to scans that visit its blocks 64 times each. Another version of .NET may write another file for the same
+  JPEG; the JPEG that comes back is the same.
+- **Memory of an encode:** measured on photographs, 25 to 37 bytes a pixel for a lossy picture at effort 3 and about 50
+  at effort 7. A lossless one takes 25 to 47, or 2 to 6 when a side is above 2048 pixels, where each group of 256 by 256
+  has a tree of its own; a recompressed JPEG 16 (a 4:2:0 photograph) to 45. Small and thin pictures take more a pixel:
+  up to 75 at 256 by 256 or with 16 rows, up to 190 at 64 by 64. The finished frames are held until the last one, so an
+  animation adds its compressed size.
 
 ```csharp
 CodecRegistry registry = CodecRegistry.CreateDefault();
@@ -188,6 +214,20 @@ JpegXlInfo details = codec.ReadInfo(source, DecodeLimits.Default, CancellationTo
 using var jpeg = new MemoryStream();
 bool rebuilt =
     details.HasJpegReconstruction && codec.TryReconstructJpeg(source, jpeg, DecodeLimits.Default, CancellationToken.None);
+
+using var lossless = new MemoryStream();
+var options = new JpegXlEncoderOptions
+{
+    Lossless = true,
+    Effort = 3,
+    Metadata = new ImageMetadata(info.IccProfile, info.Exif, info.Xmp),
+};
+registry.Encode("jxl", [new EncodeFrame(image)], lossless, options);
+
+using var smaller = new MemoryStream();
+using IByteSource original = ByteSource.FromMemory(jpeg.ToArray());
+bool recompressed =
+    rebuilt && codec.TryRecompressJpeg(original, smaller, null, DecodeLimits.Default, CancellationToken.None);
 ```
 
 ## PNG
@@ -824,6 +864,9 @@ resampling, colour and metadata modules and uses no document model; nothing else
   so a JPEG served at 1/8 still needs that size to fit.
 - **Guesses:** an encoder the table does not know (a host codec) is reserved 16 bytes per pixel working and 16
   encoded; a decoder it does not know gets the largest measured allowance.
+- **No JPEG XL output:** a serve reads JPEG XL but refuses an output `JpegXlCodec` would write with an
+  `ArgumentException`: no row of the table measures its encoder, whose need can pass the guess above. A host serves `jxl`
+  through an encoder of its own, added above `CodecPriority.Default`.
 - **Linear light** applies to gray and RGB sources and uses the sRGB curve whatever the RGB profile says.
 - **EXIF:** a kept EXIF block keeps its stored dimension tags (`PixelXDimension`, `PixelYDimension`), which then name
   the source's size, not the output's.

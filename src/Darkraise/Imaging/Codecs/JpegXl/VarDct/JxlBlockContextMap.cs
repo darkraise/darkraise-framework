@@ -205,7 +205,7 @@ internal sealed class JxlBlockContextMap
             206,
         ];
 
-    private JxlBlockContextMap(int[][] dcThresholds, uint[] qfThresholds, byte[] ctxMap, int numCtxs, int numDcCtxs)
+    public JxlBlockContextMap(int[][] dcThresholds, uint[] qfThresholds, byte[] ctxMap, int numCtxs, int numDcCtxs)
     {
         DcThresholds = dcThresholds;
         QfThresholds = qfThresholds;

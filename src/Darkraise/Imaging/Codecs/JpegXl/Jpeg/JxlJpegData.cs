@@ -191,23 +191,23 @@ internal sealed class JxlJpegData
 
     public int Height { get; set; }
 
-    public uint RestartInterval { get; private set; }
+    public uint RestartInterval { get; set; }
 
-    public byte[][] AppData { get; private set; } = [];
+    public byte[][] AppData { get; set; } = [];
 
-    public JxlAppMarkerType[] AppMarkerTypes { get; private set; } = [];
+    public JxlAppMarkerType[] AppMarkerTypes { get; set; } = [];
 
-    public byte[][] ComData { get; private set; } = [];
+    public byte[][] ComData { get; set; } = [];
 
-    public JxlJpegQuantTable[] Quant { get; private set; } = [];
+    public JxlJpegQuantTable[] Quant { get; set; } = [];
 
-    public JxlJpegHuffmanCode[] HuffmanCodes { get; private set; } = [];
+    public JxlJpegHuffmanCode[] HuffmanCodes { get; set; } = [];
 
-    public JxlJpegComponent[] Components { get; private set; } = [];
+    public JxlJpegComponent[] Components { get; set; } = [];
 
-    public JxlJpegScanInfo[] Scans { get; private set; } = [];
+    public JxlJpegScanInfo[] Scans { get; set; } = [];
 
-    public byte[] MarkerOrder { get; private set; } = [];
+    public byte[] MarkerOrder { get; set; } = [];
 
     // The sizes of the APP and COM segments (marker and length bytes included), of the data between markers and of the
     // data after EOI, read before dec_jpeg_data.cc allocates and fills their arrays.
@@ -223,10 +223,10 @@ internal sealed class JxlJpegData
 
     public byte[] TailData { get; set; } = [];
 
-    public bool HasZeroPaddingBit { get; private set; }
+    public bool HasZeroPaddingBit { get; set; }
 
     // One bit per byte, as libjxl keeps them.
-    public byte[] PaddingBits { get; private set; } = [];
+    public byte[] PaddingBits { get; set; } = [];
 
     // JPEGData::VisitFields for a reader: the box's bundle up to its padding bits. Segment contents are left for the
     // Brotli stream that follows.

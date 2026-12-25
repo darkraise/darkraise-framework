@@ -20,6 +20,7 @@ internal static class CheckRegistry
         HeicChecks.Register(checks);
         HeicEncodeChecks.Register(checks);
         JpegXlChecks.Register(checks);
+        JpegXlEncodeChecks.Register(checks);
         ServingChecks.Register(checks);
         PixelChecks.Register(checks);
         EngineChecks.Register(checks);

@@ -15,6 +15,7 @@ public sealed class ModuleGuardTests
     private const string Av1Stage = "an AV1 stage: AvifChecks' pinned encodes and decodes run it end to end at every width";
     private const string JxlStage = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end";
     private const string RawStage = "a stage of the camera raw decoder: RawChecks' decodes run it end to end";
+    private const string JxlEncoderStage = "a JPEG XL encoder stage: JpegXlEncodeChecks' encodes run it end to end";
 
     private static readonly Dictionary<string, string> Allowlist = new()
     {
@@ -39,6 +40,8 @@ public sealed class ModuleGuardTests
         ["Imaging/Codecs/JpegXl/Bitstream"] = JxlStage,
         ["Imaging/Codecs/JpegXl/Color"] = JxlStage,
         ["Imaging/Codecs/JpegXl/Container"] = JxlStage,
+        ["Imaging/Codecs/JpegXl/Encoding/Bitstream"] = JxlEncoderStage,
+        ["Imaging/Codecs/JpegXl/Encoding/Simd"] = JxlEncoderStage,
         ["Imaging/Codecs/JpegXl/Frames"] = JxlStage,
         ["Imaging/Codecs/JpegXl/Jpeg"] = JxlStage,
         ["Imaging/Codecs/JpegXl/Modular"] = JxlStage,

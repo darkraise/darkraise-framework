@@ -115,6 +115,15 @@
         "cmake"
       ],
       "lossy": true
+    },
+    "jxl": {
+      "source": "tools/benchmarks/jxl_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d\" && python3 -c 'import shutil, sys; sys.path.insert(0, \"tools/conformance\"); import avif_build, generate, jxl_encode_build; p = jxl_encode_build.load_pins(); d = sys.argv[1]; jxl_encode_build.unpack_source(p, d + \"/jxl\"); shutil.copyfile(generate.fetch(avif_build.load_pins()[\"stb_image\"]), d + \"/stb_image.h\"); print(*p[\"options\"])' \"$d\" > \"$d/options\" && cmake -S \"$d/jxl\" -B \"$d/build\" -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release $(cat \"$d/options\") >/dev/null && cmake --build \"$d/build\" --target jxl -j \"$(nproc)\" >/dev/null && cc -O2 -DJXL_STATIC_DEFINE -o {out} {source} -I\"$d/jxl/lib/include\" -I\"$d/build/lib/include\" -I\"$d\" -DLIBRARIES='\"libjxl 0.11.2 (SIMD, run-time dispatch)\"' \"$d/build/lib/libjxl.a\" \"$d/build/lib/libjxl_cms.a\" \"$d/build/third_party/highway/libhwy.a\" \"$d/build/third_party/brotli/libbrotlienc.a\" \"$d/build/third_party/brotli/libbrotlidec.a\" \"$d/build/third_party/brotli/libbrotlicommon.a\" -lstdc++ -lm -lpthread",
+      "tools": [
+        "cc=gcc",
+        "cmake"
+      ],
+      "lossy": true
     }
   },
   "rows": [
@@ -618,6 +627,78 @@
       "compare": "self",
       "options": {
         "photos": 8
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jxl.encode.lossless.e3",
+      "corpus": "benchmark.png",
+      "native": "jxl",
+      "operation": "encode.lossless.e3",
+      "compare": "self",
+      "options": {
+        "photos": 8
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jxl.encode.lossless.e7",
+      "corpus": "benchmark.png",
+      "native": "jxl",
+      "operation": "encode.lossless.e7",
+      "compare": "self",
+      "options": {
+        "photos": 2
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jxl.recompress",
+      "corpus": "benchmark.jpeg",
+      "native": "jxl",
+      "operation": "recompress",
+      "compare": "self",
+      "options": {
+        "photos": 8
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jxl.encode.d1.e3",
+      "corpus": "benchmark.png",
+      "native": "jxl",
+      "operation": "encode.d1.e3",
+      "compare": "self",
+      "options": {
+        "photos": 8
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jxl.encode.d1.e5",
+      "corpus": "benchmark.png",
+      "native": "jxl",
+      "operation": "encode.d1.e5",
+      "compare": "self",
+      "options": {
+        "photos": 8
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jxl.encode.d1.e7",
+      "corpus": "benchmark.png",
+      "native": "jxl",
+      "operation": "encode.d1.e7",
+      "compare": "self",
+      "options": {
+        "photos": 4
       },
       "bar": 2.0,
       "gated": false

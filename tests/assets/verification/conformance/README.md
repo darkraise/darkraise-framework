@@ -1232,3 +1232,50 @@ files of the DNG SDK, whose licence does not let them be redistributed. `source.
 picture on a grid of eight columns and six rows, and LibRaw's colour facts. The files come with
 `generate.py raw-dng-full --materialize tests/assets/verification/conformance/raw-dng-full`, which the nightly corpus job
 runs for every `generated` asset; `RawDngFullCorpusTests` skips until they are there.
+
+## JPEG XL encode corpus
+
+`conformance/jpeg-xl-encode` (asset `conformance.jpeg-xl-encode`, gate `commit`, 5.6 MB) checks `JpegXlCodec`'s encoder
+and its JPEG recompression against libjxl 0.11.2, from which they are ported. `tools/conformance/jxl_encode_generate.py`
+writes it with the programs of `jxl_encode_build.py`: the released `cjxl`, `djxl`, `cjpegli` and `ssimulacra2`, and
+`jxl_trace`, a build of the same release for AVX2 without fused multiply-adds, whose one patch
+(`tools/conformance/jxl_encode_patches`, pinned in `jxl_encode_tools.json`) writes the stages of an encode.
+
+```
+conformance/jpeg-xl-encode/
+  source.json                   the generator, the photographs' and profiles' sources, the reference's licence (git)
+  encode.json                   the cases, the photographs' sizes and scores, the recompressed sizes, SHA-256 per file (git)
+  cases/<source>                pictures (PPM, PGM, PAM), JPEGs and ICC profiles (LFS)
+  references/<case>.jxl         what jxl_trace writes for the case (LFS)
+  references/<case>.trace.gz    the stages of that encode (LFS)
+```
+
+Of the 52 cases 21 are lossless (efforts 3 to 7), 25 lossy (efforts 3 to 7, distances 0.1 to 19) and 6 recompressed
+JPEGs; the released `djxl` gives each lossless source and each JPEG back exactly. The tests under
+`tests/Darkraise.Tests/Imaging/Codecs/JpegXl/Encoding` read the traces, a stage each: integers must be equal, and
+floats within 2^-18. The XYB samples of the three lossy cases with a profile (`lossy-odd-p3-d1-e7`,
+`lossy-odd-adobe-d1-e7`, `lossy-gray8-profile-d1-e7`) are held to 2^-12: libjxl's colour library, skcms, approximates the
+power function of a curve, and this encoder computes it. Without fused multiply-adds a file's size differs from the
+released `cjxl`'s by up to 0.03 %.
+
+Whole files are compared in one of two ways:
+
+- **Byte for byte** with `references/<case>.jxl`: every lossless case but `lossless-wide-e7`, and every lossy case
+  without a profile.
+- **By size and score**: `lossless-wide-e7`, which libjxl codes in streaming mode, at most 2 % larger; the three lossy
+  cases with a profile, within 1.5 % of the size; the recompressed JPEGs, whose reconstruction data another Brotli encoder
+  writes, at most 0.5 % larger; and six Kodak photographs (`benchmark/png`, gate `milestone`), for which `encode.json` has
+  the reference's sizes, lossless at efforts 3, 5 and 7, and its sizes and SSIMULACRA 2 scores at distances 0.5, 1, 2 and
+  4 with those efforts. A lossless photograph has the reference's size exactly; a lossy one is at most 1.5 % larger and
+  scores at most 0.4 lower, and per distance and effort the six together are at most 0.5 % larger with a mean score at most
+  0.1 lower.
+
+With `DARKRAISE_JXL_ENCODE_DIR` naming a folder the tests write their files there, and `jxl_encode_generate.py --check <folder>` decodes each with the released `djxl`,
+compares pixels, alpha, profile, colour space and orientation, scores it with the released `ssimulacra2` and exits 1 on
+any fault. It never compares bytes: its limits, constants of the script, are those of the second list, and 0.1 % over the
+reference's size for a lossless case and 0.2 % for the lossless photographs of one effort together. The rows of the photographs need trait `Category=Corpus`; the push run holds the lossy limits on the corpus's
+own pictures.
+
+To regenerate, run `python3 tools/conformance/generate.py jpeg-xl-encode <new dir>` (Linux x86-64 with AVX2; the
+first run builds libjxl in about four minutes of CPU) and replace the directory with the result, or
+`jxl_encode_generate.py --verify` to compare; two runs write the same bytes.

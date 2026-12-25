@@ -3045,6 +3045,7 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
             "hevc-stream",
             "jxl-decode",
             "jxl-jbrd",
+            "jxl-encode",
             "text-paragraph",
             "serving",
             "ccitt-fax",

@@ -1415,6 +1415,9 @@ public sealed class AotMatrixAcceptanceTests
             ["Imaging/Codecs/JpegXl/Bitstream"] = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end",
             ["Imaging/Codecs/JpegXl/Color"] = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end",
             ["Imaging/Codecs/JpegXl/Container"] = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end",
+            ["Imaging/Codecs/JpegXl/Encoding/Bitstream"] =
+                "a JPEG XL encoder stage: JpegXlEncodeChecks' encodes run it end to end",
+            ["Imaging/Codecs/JpegXl/Encoding/Simd"] = "a JPEG XL encoder stage: JpegXlEncodeChecks' encodes run it end to end",
             ["Imaging/Codecs/JpegXl/Frames"] = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end",
             ["Imaging/Codecs/JpegXl/Jpeg"] = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end",
             ["Imaging/Codecs/JpegXl/Modular"] = "a JPEG XL decoder stage: JpegXlChecks' decodes run it end to end",
