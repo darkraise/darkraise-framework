@@ -14,7 +14,7 @@
 | # | Asked | Result | Evidence or what is missing |
 |---|---|---|---|
 | 1 | `CLAUDE.md` holds only what every session needs, 25 KB at most; the rest is read when that work is done | done and checked | `wc -c CLAUDE.md` → 15,760 bytes, before 129,424; `test_guides.py` passes, so its map names all 16 guides. A main session and an agent each opened one file of `src/Darkraise/Git`: both transcripts show the core's and Git's guides loaded right after it and not before (`evidence/verify-session.md`) |
-| 2 | No rule and no fact is lost | done and checked | `check_map.py --base e3ad7d54d` → 696 lines, 691 moved word for word, 5 reworded, 0 dropped, 0 errors. The reviewer read each owner rule of Git Workflow, Standing Rules, HWND and CI in the root: all there in full sense. The 5: lines 39, 61, 121 and 317 lost only test counts or floors and their dates (Decision 2), line 113 gained a sentence. `master` has 14 newer lines, to be carried when it is merged in: item 2 |
+| 2 | No rule and no fact is lost | not verified | item 2: `master` has 14 newer lines of its own, some of them your rules, that can be carried only when it is merged in; owner: at that merge `python tools/guides-carry.py <merge base> master` until it ends with exit 0, each line's place is in `evidence/carry.md`. For this branch's own file it is shown: `check_map.py --base e3ad7d54d` → 696 lines, 691 moved word for word, 5 reworded, 0 dropped, 0 errors. The reviewer read each owner rule of Git Workflow, Standing Rules, HWND and CI in the root: all there in full sense. The 5: lines 39, 61, 121 and 317 lost only test counts or floors and their dates (Decision 2), line 113 gained a sentence. |
 | 3 | What reads or writes `CLAUDE.md` goes on working or needs no update | done and checked | The four test classes that read it pass (225 tests, 0 fail, 3 skipped as named). No reference outside `docs/dforge` names a section that is gone, and no guide states a test count any more |
 | 4 | The size cannot grow back unseen | done and checked | `test_guides.py` has a red case for each way back, and is in the list every push run runs; `session-start.sh` prints its line at 25,001 bytes and none at 25,000 |
 | 5 | Tokens a session starts with, before and after | done and checked | First call of a session started by the cockpit: 83,490 → 34,110. Of an agent: about 80,130 → 30,823. One run of each after. A session you start yourself has more lists in its first call: about 101,000 → about 51,500, reckoned with the same saving, not measured (`evidence/verify-session.md`) |
@@ -31,7 +31,7 @@ Remote session, the most frequent kind in this checkout, from starting the full 
 | Guide tests | `python tools/tool-tests.py test_guides.py test_guides_carry.py test_remote_ci_scope.py test_no_pipelines_in_tests.py` | pass (39 tests, 0 fail) | 30 s of 60 s |
 | Tests that read the guides | `bash evidence/guides_gate.sh evidence/gates/verify`, through `heavy.mjs`; 3 skipped, the ones the gate names; output in `evidence/gates/verify-gate.txt` | pass (225 tests, 0 fail) | 360 s of 980 s, after its turn |
 | Scripts 2, 3 and 12 | `bash -c 'git ls-files "src/*.csproj" \| LC_ALL=C sort \| diff - tools/gates/src-projects.txt && python tools/gates/conformance_pending.py && python tools/gates/ratchet_held.py'`; run on 8584bfc, the fixes after it touch nothing it reads | pass | 1 s of 10 s |
-| Gates 8, 9, 18 and 19 | read by the reviewer: nothing to name, only guides changed under `src/` | pass | - |
+| Gates 8, 9, 18 and 19 of `docs/dforge/gates.md`, by the reviewer | read: nothing to name, only guides changed under `src/` | pass | - |
 | Gate 5 | the push run | on CI, until its run is read | - |
 | Gate 15 | the push run | on CI, until its run is read | - |
 | Gate 16 | the push run | on CI, until its run is read | - |
@@ -73,5 +73,6 @@ The reviewers did not check whether old facts that moved word for word are still
 
 ## Next
 
-1. **Recommended:** Fix the four Low findings before it lands — F7 and F8 are wrong lines in the file every session reads · `Continue docs/dforge/work/2026-12-25-2244-small-claude-md/plan.md`
-2. Finish the CI time plan — its Verify is still open, and the push run it shapes holds gates 5, 15 and 16 of this one · `Continue docs/dforge/work/2026-12-25-2243-remote-ci-time/plan.md`
+1. **Recommended:** Accept asked 2 as open until `master` is merged in — its 14 newer lines cannot be carried before that · `Continue docs/dforge/work/2026-12-25-2244-small-claude-md/plan.md`
+2. Fix the four Low findings before it lands — F7 and F8 are wrong lines in the file every session reads · `Continue docs/dforge/work/2026-12-25-2244-small-claude-md/plan.md`
+3. Finish the CI time plan — its Verify is still open, and the push run it shapes holds gates 5, 15 and 16 of this one · `Continue docs/dforge/work/2026-12-25-2243-remote-ci-time/plan.md`
