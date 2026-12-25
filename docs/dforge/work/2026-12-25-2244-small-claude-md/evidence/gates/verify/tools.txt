@@ -1,5 +1,5 @@
-test_remote_ci_scope.py: ok 12 tests 0.8s
-test_guides.py: ok 15 tests 4.8s
-test_guides_carry.py: ok 10 tests 7.1s
-test_no_pipelines_in_tests.py: ok 2 tests 20.0s
-tool tests: 39 tests in 4 files, 0 failed (20.0 s)
+test_remote_ci_scope.py: ok 12 tests 0.7s
+test_no_pipelines_in_tests.py: ok 2 tests 20.2s
+test_guides.py: ok 15 tests 47.1s
+test_guides_carry.py: ok 10 tests 98.4s
+tool tests: 39 tests in 4 files, 0 failed (98.5 s)

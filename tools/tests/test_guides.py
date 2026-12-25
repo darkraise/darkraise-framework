@@ -27,7 +27,7 @@ COUNTS = (
     re.compile(r"--minimum-expected-tests[^\w\n]{0,6}\d[\d,.]*"),
     re.compile(r"\d[\d,.]*[^\w]{1,6}(?:tests\b(?!/)|xUnit results\b|on xUnit\b)"),
     # One word between, from two digits on, that can describe tests: "exit 75 when tests wait" is no size.
-    re.compile(rf"\d[\d,.]*\d[^\w/]{{1,6}}(?!(?i:{NO_KIND})\b)[A-Za-z][\w-]*\s+tests\b(?!/)"),
+    re.compile(rf"\d[\d,.]*\d[^\w/]{{1,6}}(?!(?i:{NO_KIND})(?![\w-]))[A-Za-z][\w-]*\s+tests\b(?!/)"),
 )
 # The input of a benchmark, not the size of a suite.
 NO_COUNT = "20,000 empty tests"
@@ -214,6 +214,7 @@ class RuleTests(Repository):
             "the host runs 12,680 portable tests",
             "core runs 69,533 xUnit tests",
             "13 server-less tests",
+            "1,200 in-process tests",
         ):
             for path in ("src/A/CLAUDE.md", "docs/guides/b.md"):
                 with self.subTest(text, path=path):
