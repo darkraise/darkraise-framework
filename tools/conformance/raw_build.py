@@ -37,6 +37,11 @@ LIBRAW_FLAGS = ("-O3", "-w", "-ffp-contract=off", "-DLIBRAW_NOTHREADS", "-DUSE_Z
 SDK_FLAGS = ("-O2", "-w", "-std=c++17", "-ffp-contract=off", "-DqLinux=1", "-DqMacOS=0", "-DqWinOS=0", "-DqDNGUseStdInt=1",
              "-DqDNGUseXMP=0", "-DqDNGThreadSafe=0", "-DqDNGValidate=1", "-DqDNGValidateTarget=1", "-DqDNGUseLibJPEG=1",
              "-DUNIX_ENV=1")
+# libjxl's Highway and skcms pick their vector code by the CPU, and a lossy picture then differs by one between machines.
+# The portable target runs the same everywhere; a static SSE4 one would not, its approximate reciprocals are the maker's.
+JXL_FLAGS = ("-O2", "-w", "-std=c++17", "-ffp-contract=off", "-DJXL_INTERNAL_LIBRARY_BUILD", "-DJPEGXL_ENABLE_SKCMS=1",
+             "-DJPEGXL_BUNDLE_SKCMS=0", "-DJXL_STATIC_DEFINE", "-DJXL_THREADS_STATIC_DEFINE", "-DHWY_STATIC_DEFINE",
+             "-DHWY_COMPILE_ONLY_EMU128", "-DSKCMS_PORTABLE")
 # dng_jxl.cpp names the XMP classes whatever qDNGUseXMP says; a DNG's own XMP plays no part in the stages compared.
 JXL_WITHOUT_XMP = (
     ("if (includeXMP && metadata->GetXMP ())", "if (false && includeXMP)"),
@@ -58,7 +63,7 @@ def load_pins():
 def tool_dir(pins=None):
     pins = pins or load_pins()
     key = hashlib.sha256(json.dumps({name: pin["sha256"] for name, pin in pins.items()}, sort_keys=True).encode())
-    key.update(" ".join(LIBRAW_FLAGS + SDK_FLAGS).encode())
+    key.update(" ".join(LIBRAW_FLAGS + SDK_FLAGS + JXL_FLAGS).encode())
     with open(os.path.join(HERE, "raw_reference.cpp"), "rb") as f:
         key.update(f.read())
     cache = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
@@ -124,9 +129,7 @@ def build_dng_validate(paths, work, bin_dir, cmake, zlib, libz):
     brotli = [path for path in tree if path.endswith(".c")]
     objects = compile_all(sorted(brotli), os.path.join(work, "brotli-o"), ["cc"],
                           ["-O2", "-w", f"-I{os.path.join(third, 'brotli', 'c', 'include')}"])
-    jxl_flags = ["-O2", "-w", "-std=c++17", "-DJXL_INTERNAL_LIBRARY_BUILD", "-DJPEGXL_ENABLE_SKCMS=1",
-                 "-DJPEGXL_BUNDLE_SKCMS=0", "-DJXL_STATIC_DEFINE", "-DJXL_THREADS_STATIC_DEFINE", "-DHWY_STATIC_DEFINE",
-                 *include, f"-I{jxl}", f"-I{os.path.join(third, 'brotli', 'c', 'include')}",
+    jxl_flags = [*JXL_FLAGS, *include, f"-I{jxl}", f"-I{os.path.join(third, 'brotli', 'c', 'include')}",
                  f"-I{os.path.join(third, 'highway')}", f"-I{os.path.join(third, 'skcms')}"]
     objects += compile_all(sorted(path for path in tree if path.endswith(".cc")), os.path.join(work, "jxl-o"), ["g++"],
                            jxl_flags)

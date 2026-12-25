@@ -25,8 +25,9 @@ encode.json holds, per case: source (a PNG of avif-encode, or smooth, whose plan
 (420 or 400), qp, speed (slow or fast), the coded size, planes (references/*.yuv, no padding, two little-endian bytes a
 sample at 10 bits), stream (references/*.hevc: VPS, SPS, PPS and one IDR slice, Annex B), reconstruction (the SHA-256 of
 the decoded planes in the same layout) and ctus (references/*.ctus.gz where the case has one). alpha lists the straight
-alpha planes libavif makes of alpha.png, in the layout of the planes. lambda.json holds the bits of Kvazaar's lambda and
-its square root for each QP, as hexadecimal doubles.
+alpha planes libavif makes of alpha.png, in the layout of the planes. files lists the SHA-256 of every reference, a .gz
+one's of its unpacked content, which zlib versions pack into different bytes; --check compares those files unpacked too.
+lambda.json holds the bits of Kvazaar's lambda and its square root for each QP, as hexadecimal doubles.
 
 A trace is a sequence of records, little-endian, no padding: kind (one byte), width (one byte), then
   S  SATD         ref w*w u16, prediction w*w u16, cost i32
@@ -44,7 +45,8 @@ A trace is a sequence of records, little-endian, no padding: kind (one byte), wi
                   part size, transform skip, luma mode, chroma mode, coded block flags (u16); levels of Y 4096 i16, then
                   Cb and Cr 1024 each, a TU's levels together in z-order. Stage 1: the samples the SAO search reads (all
                   but the right and bottom edges deblocked), then SAO for luma and for chroma: type, edge class, merge
-                  left, merge up, two band positions, ten offsets: i32. Stage 2: contexts after it is coded.
+                  left, merge up, two band positions, ten offsets: i32, 0 where the type or the plane uses none.
+                  Stage 2: contexts after it is coded.
 contexts are 169 bytes in HevcContexts' order, 0xff where an intra slice of Kvazaar holds none; but the 15 chroma states
 of sig_coeff_flag stand at 122, where Kvazaar has them, and HevcContexts has them at 123."""
 
@@ -347,7 +349,8 @@ def corpus(work):
         "schemaVersion": 1,
         "reference": {"kvazaar": pins["version"], "hm": hevc_build.load_pins()["hm"]["version"]},
         "sources": [used[name] for name in sorted(used)],
-        "files": [{"file": name, "sha256": sha256(content)} for name, content in sorted(files.items())],
+        "files": [{"file": name, "sha256": sha256(generate.unpacked(name, content))}
+                  for name, content in sorted(files.items())],
         "kernels": kernels,
         "alpha": alpha,
         "cases": sorted(cases, key=lambda entry: entry["id"]),
@@ -508,7 +511,8 @@ def main(argv):
         return 1
     if args.check:
         differing = [name for name, content in files.items()
-                     if not os.path.isfile(os.path.join(OUT, name)) or read(os.path.join(OUT, name)) != content]
+                     if not os.path.isfile(os.path.join(OUT, name))
+                     or not generate.same_content(name, read(os.path.join(OUT, name)), content)]
         for name in differing:
             print(f"{name} differs", file=sys.stderr)
         return 1 if differing else 0

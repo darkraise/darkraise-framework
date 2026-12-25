@@ -24,11 +24,22 @@ def committed(name):
 
 
 def content_sha256(path):
-    """The SHA-256 of a committed file's content, which a Git LFS pointer names too."""
+    """The SHA-256 of a committed file's content, which a Git LFS pointer names too; None for the pointer of a .gz file,
+    whose recorded hash is that of its unpacked content."""
     data = g.read(path)
     if data.startswith(LFS_POINTER):
-        return data.split(b"oid sha256:")[1][:64].decode()
-    return hashlib.sha256(data).hexdigest()
+        return None if path.endswith(".gz") else data.split(b"oid sha256:")[1][:64].decode()
+    return hashlib.sha256(generate.unpacked(path, data)).hexdigest()
+
+
+def sao_records(trace_content):
+    """The SAO records of a CTU trace: whether each is chroma's, and its 16 values."""
+    for _, stage, at in g.records(trace_content, "L"):
+        if stage == 1:
+            _, _, w, h, colour = struct.unpack_from("<5i", trace_content, at)
+            start = at + 20 + 2 * (w * h * 3 // 2 if colour else w * h)
+            for i in range(2 if colour else 1):
+                yield i == 1, struct.unpack_from("<16i", trace_content, start + 64 * i)
 
 
 class CorpusTests(unittest.TestCase):
@@ -60,7 +71,24 @@ class CorpusTests(unittest.TestCase):
         self.assertEqual(set(named), set(listed))
         self.assertEqual({f"references/{name}" for name in os.listdir(os.path.join(g.OUT, "references"))}, set(listed))
         for name, sha256 in listed.items():
-            self.assertEqual(sha256, content_sha256(os.path.join(g.OUT, name)), name)
+            self.assertIn(content_sha256(os.path.join(g.OUT, name)), (sha256, None), name)
+
+    def test_an_sao_field_without_a_meaning_is_zero(self):
+        """type, edge class, merge left, merge up, two band positions, then per plane an unused offset and four used ones."""
+        types = set()
+        for row in self.cases:
+            data = g.read(os.path.join(g.OUT, row["ctus"])) if "ctus" in row else LFS_POINTER
+            if data.startswith(LFS_POINTER):
+                continue
+            for chroma, sao in sao_records(generate.unpacked(row["ctus"], data)):
+                kind = sao[0]
+                unused = {6, 11} | (set() if kind == 2 else {1}) | (set() if kind == 1 else {4, 5})
+                unused |= set() if chroma else {5, *range(11, 16)}
+                unused |= set() if kind else set(range(6, 16))
+                self.assertEqual({0}, {sao[i] for i in unused}, (row["id"], sao))
+                types.add((chroma, kind))
+        if types:
+            self.assertEqual({(chroma, kind) for chroma in (False, True) for kind in (0, 1, 2)}, types)
 
     def test_smooth_is_the_computed_picture(self):
         listed = {row["file"]: row["sha256"] for row in self.manifest["files"]}
