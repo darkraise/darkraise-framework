@@ -11,37 +11,6 @@ namespace Darkraise.Tests.Remote.Behaviour;
 [Collection("RemoteServers")]
 public sealed class ServerProgramsTests
 {
-    // `known` names the server itself `here`, and the way in asks nobody anything.
-    private const string Here = """
-        echo "here $(cut -d' ' -f1,2 /opt/openssh/etc/ssh_host_ed25519_key.pub)" > known
-        hop() {
-          local alias=$1 port=$2; shift 2
-          timeout 20 ssh -F none -n -p $port -o HostKeyAlias=$alias -o HostKeyAlgorithms=${KIND:-ssh-ed25519} -o IdentityFile=none \
-            -o UserKnownHostsFile=$PWD/known -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o BatchMode=yes \
-            -o ConnectTimeout=10 "$@"
-        }
-
-        """;
-
-    // An agent of the test's own, which takes the authenticator in software.
-    private const string Agent = """
-        export SSH_AUTH_SOCK=$PWD/agent
-        timeout 60 ssh-agent -D -a "$SSH_AUTH_SOCK" -P '/usr/local/lib/*' >agent.log 2>&1 &
-        await test -S "$SSH_AUTH_SOCK"
-
-        """;
-
-    // Another server, of the user's own: `next` on port 2201, whose host key is the file `$1`.
-    private const string Next = """
-        serve() {
-          printf '%s\n' "ListenAddress 127.0.0.1" "Port 2201" "HostKey $PWD/$1" "AuthorizedKeysFile $PWD/authorized" "PidFile none" \
-            "UsePAM no" "StrictModes no" "SecurityKeyProvider $PROVIDER" "PasswordAuthentication no" > sshd_config
-          timeout 60 /opt/openssh/sbin/sshd -D -e -f "$PWD/sshd_config" >sshd.log 2>&1 &
-          await grep -q 'Server listening' sshd.log
-        }
-
-        """;
-
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Theory(Timeout = 60000)]
@@ -120,8 +89,8 @@ public sealed class ServerProgramsTests
         await using AuthorizedLines authorized = await AuthorizedLines.AddAsync(connection, keys);
 
         string answers = await folder.RunAsync(
-            Here
-                + Agent
+            HostScripts.Here
+                + HostScripts.Agent
                 + """
                 for type in ed25519-sk ecdsa-sk; do
                   ssh-add -q -S "$PROVIDER" $type
@@ -153,11 +122,11 @@ public sealed class ServerProgramsTests
         await using AuthorizedLines authorized = await AuthorizedLines.AddAsync(connection, key.TrimEnd());
 
         string answers = await folder.RunAsync(
-            Here
-                + Agent
-                + Next
+            HostScripts.Here
+                + HostScripts.Agent
+                + HostScripts.Serve
                 + """
-                serve next
+                serve 2201 next
                 echo "next $(cut -d' ' -f1,2 next.pub)" >> known
                 ssh-add -q -H known -h here key
                 hop here 22 127.0.0.1 echo "here"
@@ -182,13 +151,13 @@ public sealed class ServerProgramsTests
         await using HostFolder folder = await HostFolder.MakeAsync(connection);
 
         string answer = await folder.RunAsync(
-            Here
-                + Next
+            HostScripts.Here
+                + HostScripts.Serve
                 + """
                 ssh-keygen -q -t ed25519-sk -w "$PROVIDER" -N '' -f next >&2
                 ssh-keygen -q -t ed25519 -N '' -f key
                 cp key.pub authorized
-                serve next
+                serve 2201 next
                 echo "next $(cut -d' ' -f1,2 next.pub)" >> known
                 KIND=sk-ssh-ed25519@openssh.com hop next 2201 -o IdentityFile=$PWD/key 127.0.0.1 echo "beyond"
                 """
@@ -216,7 +185,7 @@ public sealed class ServerProgramsTests
         );
 
         string reasons = await folder.RunAsync(
-            Here
+            HostScripts.Here
                 + """
                 log=/var/log/darkraise/sshd.log
                 enter() {
