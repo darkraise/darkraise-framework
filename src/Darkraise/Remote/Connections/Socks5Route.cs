@@ -139,7 +139,7 @@ public sealed class Socks5Route : ConnectionRoute
 
             message.Reset();
             WriteLogin(message, given);
-            await exchange.SendAsync(message.Memory).ConfigureAwait(false);
+            await exchange.SendAsync(message.Memory, carriesLogin: true).ConfigureAwait(false);
             message.Reset();
         }
 

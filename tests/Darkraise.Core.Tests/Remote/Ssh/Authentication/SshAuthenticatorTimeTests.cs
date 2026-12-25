@@ -13,16 +13,17 @@ public sealed class SshAuthenticatorTimeTests
     private static readonly TimeSpan Moment = TimeSpan.FromMilliseconds(1);
 
     // The server goes silent on one message after another: the service, the first request, a password, a key, its signature,
-    // the start of keyboard-interactive and its answers.
+    // the start of keyboard-interactive and its answers. Once it has refused the password, its silence ends the login for good:
+    // another try would send that password again.
     [Theory(Timeout = Limit)]
-    [InlineData("service ssh-userauth")]
-    [InlineData("none")]
-    [InlineData("password p")]
-    [InlineData("query ed25519 ssh-ed25519")]
-    [InlineData("sign ed25519 ssh-ed25519")]
-    [InlineData("interactive")]
-    [InlineData("answer a")]
-    public async Task Each_answer_of_the_server_has_a_limit(string last)
+    [InlineData("service ssh-userauth", false)]
+    [InlineData("none", false)]
+    [InlineData("password p", false)]
+    [InlineData("query ed25519 ssh-ed25519", true)]
+    [InlineData("sign ed25519 ssh-ed25519", true)]
+    [InlineData("interactive", true)]
+    [InlineData("answer a", true)]
+    public async Task Each_answer_of_the_server_has_a_limit(string last, bool isRefused)
     {
         var clock = new ManualClock();
         var application = new LoginApplication();
@@ -52,7 +53,15 @@ public sealed class SshAuthenticatorTimeTests
         Assert.False(running.IsCompleted);
         clock.Advance(Moment);
 
-        RemoteTimeoutException error = await Assert.ThrowsAsync<RemoteTimeoutException>(() => login.EndAsync(running));
+        Exception? thrown = await Record.ExceptionAsync(() => login.EndAsync(running));
+        if (isRefused)
+        {
+            SshAuthenticationException refused = Assert.IsType<SshAuthenticationException>(thrown);
+            Assert.Equal(new SshAuthenticationAttempt("password", null, SshAuthenticationOutcome.Refused), refused.Attempts[0]);
+            thrown = refused.InnerException;
+        }
+
+        RemoteTimeoutException error = Assert.IsType<RemoteTimeoutException>(thrown);
         Assert.Equal(RemotePhase.Authentication, error.Phase);
         Assert.Equal(login.Link.Endpoint, error.Endpoint);
         Assert.False(login.Next.WasAttached);

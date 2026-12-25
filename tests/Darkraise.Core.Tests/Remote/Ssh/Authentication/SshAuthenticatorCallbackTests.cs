@@ -384,6 +384,46 @@ public sealed class SshAuthenticatorCallbackTests : IDisposable
         );
     }
 
+    // Some servers hang up on a wrong password without a word. The empty answer to a request that asks nothing is none: sshd ends
+    // each login through PAM with one.
+    [Theory(Timeout = Limit)]
+    [InlineData("password old", true)]
+    [InlineData("password old > new", true)]
+    [InlineData("answer typed", true)]
+    [InlineData("answer", false)]
+    public async Task A_connection_lost_in_place_of_the_answer_to_a_secret_is_a_refused_login(string last, bool isRefused)
+    {
+        await using var login = new ScriptedLogin();
+        Task<string> running = login.Start([
+            last.StartsWith("password", StringComparison.Ordinal)
+                ? new SshPasswordAuthentication((request, _) => _application.Password(request, ["old"]))
+                {
+                    ChangePassword = _application.NewPassword("new"),
+                }
+                : _application.Interactive(["typed"]),
+        ]);
+        LoginMessage message;
+        while ((message = await login.ReceiveAsync()).ToString().TrimEnd() != last)
+        {
+            login.Send(
+                message.ToString() switch
+                {
+                    "service ssh-userauth" => ServiceAccept,
+                    "none" => Failure("password", "keyboard-interactive"),
+                    "interactive" => Questions("", "", ("? ", false)),
+                    "answer typed" => Questions("", ""),
+                    _ => PasswordChange("It has expired."),
+                }
+            );
+        }
+
+        var cause = new RemoteConnectionException("The server is gone.", isTransient: true);
+        login.Link.End(cause);
+
+        Exception? error = await Record.ExceptionAsync(() => login.EndAsync(running));
+        Assert.Same(cause, isRefused ? Assert.IsType<SshAuthenticationException>(error).InnerException : error);
+    }
+
     // The failure holds what was tried before.
     [Fact(Timeout = Limit)]
     public async Task A_server_that_hangs_up_after_refusals_ends_the_login_with_its_attempts()

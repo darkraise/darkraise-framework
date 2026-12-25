@@ -393,9 +393,10 @@ public sealed class SshReconnectingConnectionTests
     // Its refusal of the login, or of the host by its rules (code 2), will be the same in a minute, and the login would be sent
     // once more each time.
     [Theory(Timeout = Limit)]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_proxy_that_refuses_is_asked_once(bool refusesLogin)
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task A_proxy_that_refuses_is_asked_once(bool refusesLogin, bool hangsUp)
     {
         var clock = new ManualClock();
         int logins = 0;
@@ -405,7 +406,8 @@ public sealed class SshReconnectingConnectionTests
                 PlayProxyAsync(
                     stream,
                     login: number > 1 && refusesLogin ? (byte)1 : (byte)0,
-                    reply: number > 1 ? (byte)2 : (byte)0
+                    reply: number > 1 ? (byte)2 : (byte)0,
+                    hangsUp: number > 1 && hangsUp
                 ),
         };
         SshConnectionOptions options = host.OptionsOn(clock);
@@ -514,6 +516,43 @@ public sealed class SshReconnectingConnectionTests
         Assert.IsType<RemoteConnectionException>(failure.InnerException);
         await clock.WaitUntilDisarmedAsync();
         Assert.Equal(2, host.Connects);
+    }
+
+    // A server that keeps the link and says nothing has judged nothing: it hangs, or the network does.
+    [Fact(Timeout = Limit)]
+    public async Task A_password_that_only_waits_too_long_is_sent_again()
+    {
+        var clock = new ManualClock();
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = new ReconnectHost(number => new SshServerPeerOptions
+        {
+            Outgoing = payload =>
+            {
+                if (number != 2 || payload.IsEmpty || payload.Span[0] != SshMessage.UserAuthSuccess)
+                {
+                    return [payload];
+                }
+
+                arrived.SetResult();
+                return [];
+            },
+        });
+        SshConnectionOptions options = host.OptionsOn(clock);
+        using RemoteSecret password = RemoteSecret.FromText("password");
+        options.Authentication = [new SshPasswordAuthentication(password)];
+        await using SshReconnectingConnection connection = await ConnectAsync(options);
+        var events = new ReconnectEvents(connection);
+        clock.Advance((await host.LoseAsync(events)).Delay);
+        await events.NextAsync(SshReconnectState.Connecting);
+        await arrived.Task.WaitAsync(Token);
+
+        clock.Advance(options.AuthenticationTimeout);
+
+        SshReconnectEventArgs waiting = await events.NextAsync(SshReconnectState.Waiting);
+        Assert.Equal(RemotePhase.Authentication, Assert.IsType<RemoteTimeoutException>(waiting.Failure).Phase);
+        clock.Advance(waiting.Delay);
+        await events.NextAsync(SshReconnectState.Connecting);
+        await events.NextAsync(SshReconnectState.Connected);
     }
 
     // Each attempt has the whole of ConnectTimeout, and one that it ends is followed by another.
@@ -977,7 +1016,7 @@ public sealed class SshReconnectingConnectionTests
 
     // The proxy's side of RFC 1928, up to the first byte of the tunnel, and in it the login of RFC 1929 when there is a status to
     // answer it with, of which 0 alone takes it. It says whether the host was reached, which is what the reply 0 means.
-    private static async Task<bool> PlayProxyAsync(Stream stream, byte? login, byte reply)
+    private static async Task<bool> PlayProxyAsync(Stream stream, byte? login, byte reply, bool hangsUp = false)
     {
         await stream.ReadExactlyAsync(new byte[login is null ? 3 : 4]);
         await stream.WriteAsync(new byte[] { 5, login is null ? (byte)0 : (byte)2 });
@@ -985,6 +1024,11 @@ public sealed class SshReconnectingConnectionTests
         {
             // A version, and behind a length each "user" and "password".
             await stream.ReadExactlyAsync(new byte[1 + 1 + 4 + 1 + 8]);
+            if (hangsUp)
+            {
+                return false;
+            }
+
             await stream.WriteAsync(new byte[] { 1, status });
             if (status != 0)
             {

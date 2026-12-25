@@ -1032,13 +1032,15 @@ is one.
 | `SshConfigurationException` | An `ssh_config` file could not be read, holds what no such file may hold, or has lines that are not applied and must not be passed over, which are in `Directives`. The message names the file and the line. | no |
 
 **A proxy** has the same types, and `Endpoint` is the proxy where the failure is the proxy's own. A login that it does
-not take, or wants and does not get, is a `RemoteAuthenticationException`. A refusal is a `RemoteConnectionException`
+not take, or wants and does not get, is a `RemoteAuthenticationException`, and so is a connection that ends in place of
+the proxy's answer to the user name and the password. A refusal is a `RemoteConnectionException`
 with the proxy's reason. An answer that is not of its protocol is a `RemoteProtocolException`.
 
 **A login that ends with the connection** is an `SshAuthenticationException` when the server had refused something
 before, or ended the connection for a reason that will not go away: OpenSSH hangs up after too many keys. It is one
 too when the connection is lost in place of the answer to a password or to what the user has typed, because some
-servers hang up on a wrong one without a word: so no reconnect sends it again. A connection that is lost earlier, while
+servers hang up on a wrong one without a word: so no reconnect sends it again. A server that has refused something and
+then does not answer in time ends the login in the same way. A connection that is lost earlier, while
 the user types the first password say, stays a `RemoteConnectionException` with the phase `Authentication`.
 
 What is no `RemoteException`: `OperationCanceledException` for a cancelled call, `ArgumentException` and

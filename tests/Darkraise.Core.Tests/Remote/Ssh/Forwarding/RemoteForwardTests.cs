@@ -419,6 +419,33 @@ public sealed class RemoteForwardTests : IDisposable
         Assert.Empty(face.LinesOf(LogLevel.Warning));
     }
 
+    // The one that stopped was open to the network, and the other is for the server's own programs.
+    [Fact(Timeout = Limit)]
+    public async Task What_comes_for_a_stopped_forward_never_reaches_the_target_of_another_on_its_port()
+    {
+        await using var face = new ForwardFace();
+        using Socket listener = ForwardFace.Listen();
+        SshForward open = await face.StartRemoteAsync(SshForwardRequest.Remote(SshForwardAddress.Any(80), Nowhere));
+        await face.StartRemoteAsync(SshForwardRequest.Remote(SshForwardAddress.Loopback(80), ForwardFace.TargetOf(listener)));
+        Task stopping = open.StopAsync(Token);
+        await face.Server.ExpectAsync($"GLOBAL cancel-tcpip-forward True {ForwardFace.Fields("", 80)}");
+        face.Server.Send(SshMessage.RequestFailure);
+        await stopping;
+
+        face.Server.Send(SshMessage.ChannelOpen, TcpIp, 70, 1000, 100, "", 80, "10.0.0.9", 1);
+        await face.Server.ExpectAsync("REFUSE 70 1 'No forward listens there.' ''");
+        Assert.False(listener.Poll(0, SelectMode.SelectRead));
+
+        face.Server.Send(SshMessage.ChannelOpen, TcpIp, 71, 1000, 100, "localhost", 80, "127.0.0.1", 1);
+        using Socket first = await listener.AcceptAsync(Token);
+        await face.Server.ExpectAsync($"CONFIRM 71 0 {ForwardFace.Window}");
+
+        // Some servers name the address on which the program came in, whatever they were asked for.
+        face.Server.Send(SshMessage.ChannelOpen, TcpIp, 72, 1000, 100, "127.0.0.1", 80, "127.0.0.1", 1);
+        using Socket second = await listener.AcceptAsync(Token);
+        await face.Server.ExpectAsync($"CONFIRM 72 1 {ForwardFace.Window}");
+    }
+
     // Many a server takes no cancel. The forward has stopped as far as this side can tell, and somebody should know the rest.
     [Theory(Timeout = Limit)]
     [InlineData(true)]

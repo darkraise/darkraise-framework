@@ -62,8 +62,13 @@ public sealed class ProxyRouteTests
 
     [Theory(Timeout = 30_000)]
     [MemberData(nameof(Questions))]
-    public async Task A_proxy_that_hangs_up_is_a_transient_failure_of_the_handshake(string kind, bool withLogin, int question)
+    public async Task A_proxy_that_hangs_up_is_a_transient_failure_unless_it_owes_the_answer_to_a_login(
+        string kind,
+        bool withLogin,
+        int question
+    )
     {
+        bool isLogin = withLogin && question == (kind == "http" ? 0 : 1);
         CancellationToken token = TestContext.Current.CancellationToken;
         (byte[] Heard, byte[] Said)[] steps = Steps(kind, withLogin);
         foreach (int said in new[] { 0, steps[question].Said.Length - 1 })
@@ -77,10 +82,16 @@ public sealed class ProxyRouteTests
             var via = new RecordingRoute();
             ConnectionRoute route = Route(kind, proxy.Endpoint, withLogin ? Give(TestLogin.Create()) : null, via);
 
-            var lost = await Assert.ThrowsAsync<RemoteConnectionException>(() =>
-                route.OpenAsync(new ConnectionRequest(Target), token)
-            );
+            Exception? error = await Record.ExceptionAsync(() => route.OpenAsync(new ConnectionRequest(Target), token));
+            if (isLogin)
+            {
+                // Some proxies do that to a wrong password, and nobody should send it again.
+                var refused = Assert.IsType<RemoteAuthenticationException>(error);
+                Assert.Equal(proxy.Endpoint, refused.Endpoint);
+                error = refused.InnerException;
+            }
 
+            var lost = Assert.IsType<RemoteConnectionException>(error);
             Assert.Equal(RemotePhase.ProxyHandshake, lost.Phase);
             Assert.True(lost.IsTransient);
             Assert.Equal(proxy.Endpoint, lost.Endpoint);

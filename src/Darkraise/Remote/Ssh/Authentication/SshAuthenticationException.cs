@@ -9,9 +9,10 @@ namespace Darkraise.Remote.Ssh.Authentication;
 /// <remarks>
 /// <para>
 /// A connection that ends during the login is this failure when the server had refused an attempt before, when it ended in place
-/// of the answer to a password or to what the user had typed, or when the end is not transient.
-/// The <see cref="Exception.InnerException"/> is the lost connection then. OpenSSH hangs up after a number of
-/// refusals, which an agent with many keys soon reaches: <see cref="SshAgentAuthentication.OnlyKeys"/> is the way out. Any other
+/// of the answer to a password or to what the user had typed, or when the end is not transient. A server that had refused an
+/// attempt and then does not answer in time is this failure too. The <see cref="Exception.InnerException"/> is the lost
+/// connection or the time that ran out. OpenSSH hangs up after a number of refusals, which an agent with many keys soon reaches:
+/// <see cref="SshAgentAuthentication.OnlyKeys"/> is the way out. Any other
 /// connection that is lost, while a person is still typing the first password, say, comes out of the connect as the
 /// <see cref="RemoteConnectionException"/> that it is.
 /// </para>

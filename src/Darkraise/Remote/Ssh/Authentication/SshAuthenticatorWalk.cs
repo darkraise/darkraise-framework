@@ -43,7 +43,7 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
             string method = await WalkAsync().ConfigureAwait(false);
             return new SshAuthenticationResult(method, _attempts);
         }
-        catch (RemoteConnectionException e) when (IsRefusal(e))
+        catch (RemoteException e) when (IsRefusal(e))
         {
             throw Failure($"The connection to {Link.Endpoint} ended during the login: {e.Message}", e);
         }
@@ -103,18 +103,23 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
         return outcome;
     }
 
-    // Whether the end of the link is the server's last word on this login. Servers hang up on a user whom they have refused too
-    // often, and not all of them say so. A link that is lost before any refusal, while a person types the password, is no
-    // refused login. Neither is what a callback throws, which may have lost a connection of its own. One that is lost where the
-    // answer to a password should be is: some servers hang up on a wrong one without a word, and whoever took it for a broken
-    // link would send the password again and again, until the account is locked.
-    private bool IsRefusal(RemoteConnectionException error) =>
-        ReferenceEquals(error, Authenticator.Cause)
-        && (
-            !error.IsTransient
-            || _isSecretOpen
-            || _attempts.Exists(static attempt => attempt.Outcome == SshAuthenticationOutcome.Refused)
-        );
+    // Whether the end of the link, or a server that answers no more, is the last word on this login. Servers hang up on a user
+    // whom they have refused too often, and not all of them say so. A link that is lost before any refusal, while a person types
+    // the password, is no refused login. Neither is what a callback throws, which may have lost a connection of its own. One that
+    // is lost where the answer to a password should be is: some servers hang up on a wrong one without a word. Whoever took
+    // either for a passing fault would send the password again and again, until the account is locked.
+    private bool IsRefusal(RemoteException error)
+    {
+        if (!ReferenceEquals(error, Authenticator.Cause) && !ReferenceEquals(error, Authenticator.Expired))
+        {
+            return false;
+        }
+
+        bool isLost = error is RemoteConnectionException;
+        return error.IsTransient
+            ? (isLost && _isSecretOpen) || _attempts.Exists(static one => one.Outcome == SshAuthenticationOutcome.Refused)
+            : isLost;
+    }
 
     // Returns the name of the method that let the user in.
     private async Task<string> WalkAsync()
@@ -186,7 +191,7 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
         return $"The login to {Link.Endpoint} failed: {tried}. {accepted}";
     }
 
-    private SshAuthenticationException Failure(string message, RemoteConnectionException? cause = null)
+    private SshAuthenticationException Failure(string message, RemoteException? cause = null)
     {
         IEnumerable<string> reasons = _attempts.Select(attempt => attempt.WhyNotTried).OfType<string>().Take(MaxExplained);
         return new SshAuthenticationException(

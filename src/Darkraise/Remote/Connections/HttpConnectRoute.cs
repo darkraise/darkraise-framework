@@ -117,7 +117,7 @@ public sealed class HttpConnectRoute : ConnectionRoute
         using (var message = new WireBuffer(512))
         {
             WriteRequest(message, request.Target, credentials);
-            await exchange.SendAsync(message.Memory).ConfigureAwait(false);
+            await exchange.SendAsync(message.Memory, carriesLogin: credentials is not null).ConfigureAwait(false);
         }
 
         credentials?.Dispose();

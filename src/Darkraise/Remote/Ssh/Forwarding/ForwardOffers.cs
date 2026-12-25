@@ -66,12 +66,14 @@ internal sealed class ForwardOffers
         lock (_gate)
         {
             int count = 0;
+            string asked = "";
             foreach ((RemoteForwardRun other, SshForwardAddress boundTo) in _listening)
             {
                 if (boundTo.Path is null && boundTo.Port == port)
                 {
                     count++;
                     run = other;
+                    asked = RemoteForwardRun.AddressOf(boundTo);
                 }
             }
 
@@ -89,11 +91,20 @@ internal sealed class ForwardOffers
                     }
                 }
             }
+            else if (run is not null && asked != address && _stopped.Any(IsStoppedOne))
+            {
+                // One that was stopped may listen on at the server, for the whole network while this one is for the server's own
+                // programs. What comes in there is not for the target of this one.
+                run = null;
+            }
 
             wasStopped = _stopped.Any(stopped => stopped.Path is null && stopped.Port == port);
         }
 
         Pass(offer, run, originator, wasStopped, string.Create(CultureInfo.InvariantCulture, $"port {port}"));
+
+        bool IsStoppedOne(SshForwardAddress stopped) =>
+            stopped.Path is null && stopped.Port == port && RemoteForwardRun.AddressOf(stopped) == address;
     }
 
     private void OnStreamLocal(SshChannelOffer offer, ReadOnlySpan<byte> extra)

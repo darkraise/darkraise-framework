@@ -19,6 +19,9 @@ internal sealed class ProxyExchange
     // The read under way. It stays here until its bytes are taken, for a stream takes one read at a time.
     private Task<int>? _read;
 
+    // Whether a user name and a password have gone out, and the proxy has not answered them yet.
+    private volatile bool _isLoginOpen;
+
     private ProxyExchange(Stream stream, RemoteEndpoint proxy, CancellationToken cancellationToken)
     {
         _stream = stream;
@@ -75,9 +78,12 @@ internal sealed class ProxyExchange
         }
     }
 
-    // One write per message, for some proxies read no further than what came first.
-    public async Task SendAsync(ReadOnlyMemory<byte> message)
+    // One write per message, for some proxies read no further than what came first. `carriesLogin` is for one that the proxy may
+    // count as a wrong password.
+    public async Task SendAsync(ReadOnlyMemory<byte> message, bool carriesLogin = false)
     {
+        // Before it goes out, for the read under way may hear of the end sooner than the write does.
+        _isLoginOpen = carriesLogin;
         try
         {
             await _stream.WriteAsync(message, _cancellationToken).ConfigureAwait(false);
@@ -87,6 +93,7 @@ internal sealed class ProxyExchange
         {
             // A socket whose call is cancelled while it begins says that the call was aborted, and not that it was cancelled.
             _cancellationToken.ThrowIfCancellationRequested();
+            _isLoginOpen = false;
             throw Lost(e);
         }
     }
@@ -107,6 +114,8 @@ internal sealed class ProxyExchange
 
             answer.Take(_buffer.AsSpan(0, count));
         }
+
+        _isLoginOpen = false;
     }
 
     // Asks the application while the proxy waits, which has nothing to say until it has its answer. So the read that is
@@ -169,25 +178,23 @@ internal sealed class ProxyExchange
     private static bool IsLoss(Exception e) =>
         e is (IOException and not RemoteException) or SocketException or ObjectDisposedException;
 
-    private RemoteConnectionException Lost(Exception cause)
+    private RemoteException Lost(Exception cause)
     {
         string reason = (cause as SocketException ?? cause.InnerException as SocketException) is { } failure
             ? failure.SocketErrorCode.ToString()
             : cause.GetType().Name;
-        return new RemoteConnectionException(
-            $"The connection to the proxy {_proxy} was lost before the tunnel stood: {reason}.",
-            isTransient: true,
-            _proxy,
-            cause
-        )
-        {
-            Phase = RemotePhase.ProxyHandshake,
-        };
+        return Ended($"The connection to the proxy {_proxy} was lost before the tunnel stood: {reason}.", cause);
     }
 
-    private RemoteConnectionException Closed() =>
-        new($"The proxy {_proxy} closed the connection before the tunnel stood.", isTransient: true, _proxy)
-        {
-            Phase = RemotePhase.ProxyHandshake,
-        };
+    private RemoteException Closed() => Ended($"The proxy {_proxy} closed the connection before the tunnel stood.");
+
+    // Some proxies hang up on a wrong password without a word. Whoever took that for a broken connection would send it again and
+    // again, until the account is locked.
+    private RemoteException Ended(string message, Exception? cause = null)
+    {
+        var end = new RemoteConnectionException(message, isTransient: true, _proxy, cause) { Phase = RemotePhase.ProxyHandshake };
+        return _isLoginOpen
+            ? new RemoteAuthenticationException($"{message} It did not answer the user name and the password.", _proxy, end)
+            : end;
+    }
 }

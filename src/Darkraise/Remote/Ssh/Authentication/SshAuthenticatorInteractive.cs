@@ -52,19 +52,19 @@ internal sealed class SshAuthenticatorInteractive(
                 );
             }
 
-            if (!await AnswerAsync().ConfigureAwait(false))
+            if (await AnswerAsync().ConfigureAwait(false) is not { } answers)
             {
                 return (NotTried("The server's questions were not answered."), true);
             }
 
-            outcome = await Walk.SendAsync(mayReply60: true, carriesSecret: true).ConfigureAwait(false);
+            outcome = await Walk.SendAsync(mayReply60: true, carriesSecret: answers > 0).ConfigureAwait(false);
         }
 
         return (Walk.Record(Name, null, outcome.Value), asked > 0);
     }
 
-    // Writes the answers to what the server asks. False when the application gives the method up.
-    private async Task<bool> AnswerAsync()
+    // Writes the answers to what the server asks, and returns how many. Null when the application gives the method up.
+    private async Task<int?> AnswerAsync()
     {
         (string title, string instruction, List<SshInteractivePrompt> prompts) = Authenticator.Read(
             static (answer, limits, endpoint) => SshAuthenticatorMessages.ReadInteractiveRequest(answer.Span, limits, endpoint)
@@ -80,13 +80,13 @@ internal sealed class SshAuthenticatorInteractive(
             }
 
             SshAuthenticatorMessages.WriteAnswers(Authenticator.NewMessage(), []);
-            return true;
+            return 0;
         }
 
         RemoteSecret[]? answers = await AskAsync(request).ConfigureAwait(false);
         if (answers is null)
         {
-            return false;
+            return null;
         }
 
         try
@@ -99,7 +99,7 @@ internal sealed class SshAuthenticatorInteractive(
             }
 
             SshAuthenticatorMessages.WriteAnswers(Authenticator.NewMessage(), answers);
-            return true;
+            return answers.Length;
         }
         finally
         {

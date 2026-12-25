@@ -164,7 +164,7 @@ public sealed class SshReconnectingConnection : IAsyncDisposable
     /// </exception>
     /// <exception cref="RemoteConnectionException">
     /// The host, a proxy or a jump host could not be reached, or the connection was lost, in the login too when the server had
-    /// refused nothing by then. <see cref="RemoteConnectionException.Phase"/> says when that was.
+    /// refused nothing by then and no password or typed answer was waiting for its verdict. <see cref="RemoteConnectionException.Phase"/> says when that was.
     /// </exception>
     /// <exception cref="RemoteTimeoutException">
     /// <see cref="SshConnectionOptions.ConnectTimeout"/> or <see cref="SshConnectionOptions.AuthenticationTimeout"/> ran out.

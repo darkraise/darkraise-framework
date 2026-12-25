@@ -85,6 +85,9 @@ internal sealed class SshAuthenticator : ISshPacketHandler, IDisposable
     // What ended the link, or null while it is open.
     public RemoteException? Cause => _cause;
 
+    // The limit of a round trip that ran out, or null.
+    public Exception? Expired { get; private set; }
+
     // `next` is attached inside the OnPacket of USERAUTH_SUCCESS, so no packet falls between the two layers. The link stays its
     // owner's, who closes it after a failure; the login itself ends it only for a server that breaks the protocol.
     public static async Task<SshAuthenticationResult> AuthenticateAsync(
@@ -293,7 +296,8 @@ internal sealed class SshAuthenticator : ISshPacketHandler, IDisposable
             ThrowIfEnded();
             if (deadline.IsExpired)
             {
-                throw deadline.Translate(new OperationCanceledException(deadline.Token));
+                Expired = deadline.Translate(new OperationCanceledException(deadline.Token));
+                throw Expired;
             }
 
             await _signal.WaitAsync().ConfigureAwait(false);
