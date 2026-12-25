@@ -334,7 +334,7 @@ class A9_CiFrameworkSteps(unittest.TestCase):
 
     def test_A9_tool_tests_step_runs_the_tool_tests(self):
         step = re.search(r"- name: Tool tests\n\s+run: (.+)", read(".github/workflows/portable-tests.yml")).group(1)
-        self.assertEqual("python3 tools/tool-tests.py", step)
+        self.assertEqual("python3 tools/tool-tests.py --part ${{ inputs.only || 'all' }}", step)
 
 
 class A3_NoSuppressionInTheHost(unittest.TestCase):

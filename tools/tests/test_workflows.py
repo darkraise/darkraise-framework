@@ -17,7 +17,7 @@ LINUX_RUNNER = "ubuntu-24.04"
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
     "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}"
-    "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+    "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.rest }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
 )
 REFERENCES_IF = "github.event_name != 'push' && inputs.references != ''"
 PORTABLE_SKIP = (
@@ -1098,7 +1098,7 @@ class DataFilterTests(unittest.TestCase):
 
 
 class DatabaseServersTests(unittest.TestCase):
-    JOB_IF = "${{ inputs.database && inputs.only == '' }}"
+    JOB_IF = "${{ inputs.database && (inputs.only == '' || inputs.only == 'rest') }}"
     START_IF = "${{ !cancelled() }}"
     STOP_IF = "always()"
     SERVERS_FILE = '--out "$RUNNER_TEMP/data-servers.json"'
@@ -1391,7 +1391,7 @@ class DataAotStepsTests(unittest.TestCase):
         agree_body = job_with_step("Data runs agree")
         self.assertEqual(agree_body, portable["data-agree"])
         self.assertEqual(job_value(agree_body, "needs"), "[data-jit, data-aot]")
-        self.assertEqual(job_value(agree_body, "if"), "${{ inputs.database && inputs.only == '' && !cancelled() }}")
+        self.assertEqual(job_value(agree_body, "if"), "${{ inputs.database && (inputs.only == '' || inputs.only == 'rest') && !cancelled() }}")
         agree = DatabaseServersTests.named_steps(agree_body)
         at, step = agree["Data runs agree"]
         self.assertEqual(at, agree["Download data-aot-results"][0] + 1)
@@ -1550,7 +1550,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         portable = jobs(read("portable-tests.yml"))
         self.assertNotIn("aot-framework", portable)
         for job, named, minutes, order in (
-            ("framework-jit", linux, "12", ["Build the framework tests", "Framework tests (JIT)"]),
+            ("framework-jit", linux, "15", ["Build the framework tests", "Framework tests (JIT)"]),
             ("framework-aot", published, "15", ["Publish the framework tests", "Framework tests (linux-x64)"]),
         ):
             with self.subTest(job=job):
@@ -1561,7 +1561,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
                 setup = next(i for i, step in enumerate(steps(body)) if step[0] == "      - uses: ./.github/actions/setup-dotnet")
                 self.assertGreater(positions[0], setup)
                 self.assertFalse([name for name in named if name.startswith("Publish the data") or "database servers" in name])
-                self.assertEqual(job_value(body, "if"), "${{ inputs.only == '' }}")
+                self.assertEqual(job_value(body, "if"), "${{ inputs.only == '' || inputs.only == 'remote' }}")
                 self.assertEqual(job_value(body, "timeout-minutes"), minutes)
                 # Neither host waits for the other or hides it.
                 self.assertIsNone(job_value(body, "needs"))
@@ -1583,7 +1583,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         # The publish has no build before it, so its bound holds both.
         publish = self.text(published, "Publish the framework tests")
         self.assertIn("        id: core-tests-aot", publish)
-        self.assertIn("        timeout-minutes: 11", publish)
+        self.assertIn("        timeout-minutes: 8", publish)
         self.assertNotIn("        if:", publish)
         self.assertIn(
             'dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64'
@@ -1593,7 +1593,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
 
         native = self.text(published, "Framework tests (linux-x64)")
         self.assertIn("if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}", native)
-        self.assertIn("        timeout-minutes: 6", native)
+        self.assertIn("        timeout-minutes: 4", native)
         self.assertIn('"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests"', native)
         native_command = self.flat(native)
         self.assertIn(
@@ -1937,7 +1937,7 @@ class FrameworkAgreeTests(unittest.TestCase):
     def test_the_job_waits_for_both_hosts_and_runs_whatever_their_tests_did(self):
         body = self.portable["framework-agree"]
         self.assertEqual(job_value(body, "needs"), "[framework-jit, framework-aot]")
-        self.assertEqual(job_value(body, "if"), "${{ inputs.only == '' && !cancelled() }}")
+        self.assertEqual(job_value(body, "if"), "${{ (inputs.only == '' || inputs.only == 'remote') && !cancelled() }}")
         self.assertEqual(job_value(body, "timeout-minutes"), "5")
         self.assertEqual(list(self.agree), self.ORDER)
 
@@ -2447,7 +2447,7 @@ class RemoteServersTests(unittest.TestCase):
     """The remote job of portable-tests.yml: the SSH test servers, what they offer, the client audit and the behaviour
     suite on both hosts. It runs on the refs of the Remote programme alone."""
 
-    JOB_IF = "${{ inputs.remote && inputs.only == '' }}"
+    JOB_IF = "${{ inputs.remote && (inputs.only == '' || inputs.only == 'remote') }}"
     BUILT_IF = "${{ !cancelled() && steps.core-tests.outcome == 'success' }}"
     SERVERS_FILE = '--out "$RUNNER_TEMP/remote-servers.json"'
     REMOTE_IDS = "openssh-10.6,openssh-8.9,dropbear-2026.94"

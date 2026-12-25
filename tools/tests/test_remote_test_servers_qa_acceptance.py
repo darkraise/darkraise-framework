@@ -1385,7 +1385,7 @@ class A16Workflows(unittest.TestCase):
 
     def test_a16_tools_cache_and_start_follow_build_under_the_remote_condition(self):
         """A16: the job runs under inputs.remote; its tools, cache and start steps follow its build and publish under !cancelled() && steps.core-tests.outcome == 'success'."""
-        self.assertEqual({"inputs.remote", "inputs.only == ''"}, conjuncts(job_value(self.jobs["remote"], "if")))
+        self.assertEqual({"inputs.remote", "(inputs.only == '' || inputs.only == 'remote')"}, conjuncts(job_value(self.jobs["remote"], "if")))
         condition = {"!cancelled()", "steps.core-tests.outcome == 'success'"}
         build = self.step("Build the Remote tests")
         self.assertEqual("core-tests", build["id"])

@@ -122,7 +122,7 @@ class LinuxSampleStepsTests(StepsMixin, unittest.TestCase):
     def test_publish_step(self):
         publish = self.step("Publish the data sample")
         self.assertEqual(publish.get("id"), "data-sample")
-        self.assertEqual(self.job.get("if"), "${{ inputs.database && inputs.only == '' }}")
+        self.assertEqual(self.job.get("if"), "${{ inputs.database && (inputs.only == '' || inputs.only == 'rest') }}")
         self.assertIsNone(publish.get("if"))
         self.assertIn("tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", str(publish["run"]))
         self.assertIn(

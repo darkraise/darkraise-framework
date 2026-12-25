@@ -186,6 +186,8 @@ def eval_condition(expression, event, **inputs):
     text = expression.strip()
     if text.startswith("${{") and text.endswith("}}"):
         text = text[3:-2].strip()
+    # Read for a branch that is not of the Remote programme.
+    text = re.sub(r"startsWith\(github\.ref_name, '[^']*'\)", "False", text)
     text = text.replace("&&", " and ").replace("||", " or ")
     text = re.sub(r"!(?!=)", " not ", text)
     text = re.sub(r"github\.event_name", "EVENT", text)

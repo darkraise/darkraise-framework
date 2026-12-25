@@ -1,7 +1,9 @@
 name: CI
 
 # Pushes to feat/** and auto/** run the portable suite on ubuntu-24.04, and also run the fixed scenes on
-# windows-latest, reporting their budget verdict. The Windows and macOS suites run only from the
+# windows-latest, reporting their budget verdict. A push to a feat/remote* branch runs only the portable
+# jobs that a change to the Remote module can turn red; a dispatch with rest=true runs the others, and gate
+# 13 dispatches the scenes. The Windows and macOS suites run only from the
 # workflow_dispatch inputs; the fixed scenes are the one Windows job a push runs, and a captures
 # dispatch renders named demo pages on windows-latest, as a webview dispatch compares the web
 # renderer's pixels with Chrome's there. Pushes to master and v* tags are built,
@@ -70,6 +72,10 @@ on:
         description: Capture every static webview page with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
         type: boolean
         default: false
+      rest:
+        description: Run the portable jobs that the push run of a feat/remote* branch leaves out, and no others.
+        type: boolean
+        default: false
 
   # nightly.yml calls this workflow with the same inputs.
   workflow_call:
@@ -130,6 +136,10 @@ on:
         description: Capture every static webview page with the NativeAOT viewer and compare its pixels with Chrome's on windows-latest.
         type: boolean
         default: false
+      rest:
+        description: Run the portable jobs that the push run of a feat/remote* branch leaves out, and no others.
+        type: boolean
+        default: false
       sweep:
         description: Set by nightly.yml; a corpus or aot call runs only that leg's jobs, not the rest of the push suite.
         type: boolean
@@ -145,7 +155,7 @@ permissions:
 # so a second campaign never cancels a running one. A scenes, captures or webview dispatch names its input and its
 # arguments, so it has a group of its own.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.rest }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
   cancel-in-progress: true
 
 jobs:
@@ -995,7 +1005,7 @@ jobs:
         run: dotnet build-server shutdown || true
 
   scenes:
-    if: github.event_name == 'push' || (github.event_name != 'push' && inputs.scenes)
+    if: github.event_name == 'push' && !startsWith(github.ref_name, 'feat/remote') || (github.event_name != 'push' && inputs.scenes)
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -1307,6 +1317,6 @@ jobs:
     with:
       macos: ${{ github.event_name != 'push' && inputs.macos }}
       corpus: ${{ github.event_name != 'push' && inputs.corpus && inputs.references == '' }}
-      only: ${{ github.event_name != 'push' && inputs.sweep && inputs.corpus && 'corpus' || github.event_name != 'push' && inputs.sweep && inputs.aot && 'aot' || '' }}
+      only: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'feat/remote') && 'remote' || github.event_name != 'push' && inputs.sweep && inputs.corpus && 'corpus' || github.event_name != 'push' && inputs.sweep && inputs.aot && 'aot' || github.event_name != 'push' && inputs.rest && 'rest' || '' }}
       database: true
       remote: ${{ startsWith(github.ref_name, 'feat/remote') }}

@@ -42,7 +42,7 @@ class WebviewJobTests(unittest.TestCase):
         text = "\n".join(body)
         self.assertIn("    runs-on: ubuntu-24.04", body)
         self.assertIn("    timeout-minutes: 12", body)
-        self.assertIn("    if: ${{ inputs.only == '' }}", body)
+        self.assertIn("    if: ${{ inputs.only == '' || inputs.only == 'rest' }}", body)
         by_name = named(body)
         order = ["Build the Webview tests", "Webview tests (JIT)", "Rebuild the Webview report from its journal", "Summary"]
         self.assertEqual([by_name[name][0] for name in order], sorted(by_name[name][0] for name in order))

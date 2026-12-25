@@ -149,7 +149,7 @@ class ToolTestsRunnerTests(unittest.TestCase):
             text = handle.read()
         step = re.search(r"- name: Tool tests\n\s+run: (.+)", text)
         self.assertIsNotNone(step, "no Tool tests step")
-        self.assertEqual("python3 tools/tool-tests.py", step.group(1).strip())
+        self.assertEqual("python3 tools/tool-tests.py --part ${{ inputs.only || 'all' }}", step.group(1).strip())
 
 
 if __name__ == "__main__":

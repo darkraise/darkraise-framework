@@ -9,7 +9,9 @@ name: Portable tests
 # publish.yml inherits the same fetch and gate. The Linux run is the gate; the dev host runs only filtered checks. With
 # database, the Linux leg then starts the database servers and runs the Category=Database tests as the suite data. With
 # remote, the remote job starts the SSH test servers and runs the Category=RemoteServer tests; publish.yml never passes
-# it.
+# it. With only, the caller asks for a part: a push to a feat/remote* branch runs remote, the jobs that a change to the
+# Remote module can turn red, and a dispatch with rest=true runs rest, all others but serving-memory, which runs in a full
+# run alone. tools/tests/test_remote_ci_scope.py holds that nothing falls between the two.
 on:
   workflow_call:
     inputs:
@@ -30,7 +32,7 @@ on:
         type: boolean
         default: false
       only:
-        description: "Run only this leg's jobs: corpus (the corpus job) or aot (aot-app); empty runs every job."
+        description: "Run only this part's jobs: corpus (the corpus job), aot (aot-app), remote (a Remote branch's push run) or rest (what remote leaves out); empty runs every job."
         type: string
         default: ''
 
@@ -39,13 +41,13 @@ env:
   DATA_CALL: ${{ inputs.only || 'all' }}${{ inputs.corpus && '-corpus' || '' }}${{ inputs.macos && '-macos' || '' }}
 
 jobs:
-  # The push run is these parallel Linux jobs, each bounded at 12 minutes except tools, test, framework-aot, data-jit,
-  # data-aot and data-selection (15), remote (20) and serving-memory (60); the remote job runs only on the Remote
-  # programme's refs, and the corpus job only from a corpus dispatch. Tool tests run with .NET installed: several of
-  # them skip without it.
+  # The push run is these parallel Linux jobs, each bounded at 15 minutes except framework-coverage, webview and
+  # data-sample (12), the two agree jobs (5), remote (20) and serving-memory (60); the remote job runs only on the Remote
+  # programme's refs, test-remote only in their push run, and the corpus job only from a corpus dispatch. Tool tests run
+  # with .NET installed: several of them skip without it.
   tools:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' }}
+    if: ${{ inputs.only == '' || inputs.only == 'remote' || inputs.only == 'rest' }}
     permissions:
       contents: read
       actions: read
@@ -88,7 +90,7 @@ jobs:
       - uses: ./.github/actions/setup-dotnet
 
       - name: Tool tests
-        run: python3 tools/tool-tests.py
+        run: python3 tools/tool-tests.py --part ${{ inputs.only || 'all' }}
 
       - name: Shut down the build server
         if: always()
@@ -99,7 +101,7 @@ jobs:
   # A namespace value selects that namespace and every namespace below it.
   test:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' }}
+    if: ${{ inputs.only == '' || inputs.only == 'rest' }}
     permissions:
       contents: read
       actions: read
@@ -222,6 +224,88 @@ jobs:
         run: dotnet build-server shutdown || true
 
 
+  # The part of the test shards that a change to the Remote module can turn red: the guards over the module and over core, the
+  # AOT and fuzz registries, and the root namespace's own guards. A push to a Remote branch runs it in place of the shards.
+  test-remote:
+    runs-on: ubuntu-24.04
+    if: ${{ inputs.only == 'remote' }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
+      # fetch everything.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --gate commit)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      # PngBenchBuildTests skips without these; CI must never skip it.
+      - name: Bench tools
+        run: tools/ci-tool-check.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev cmake nasm
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Build
+        run: dotnet build tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj -c Release -m:2
+
+      # The traits that the shards leave out stay out here too.
+      - name: Test (remote)
+        timeout-minutes: 11
+        env:
+          DARKRAISE_CONFORMANCE_GATES: commit
+        run: |
+          filters=(--filter-namespace Darkraise.Tests)
+          for name in Darkraise.Tests.Remote Darkraise.Tests.Aot Darkraise.Tests.Portability Darkraise.Tests.Benchmarks Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Architecture; do filters+=(--filter-namespace "$name" --filter-namespace "$name.*"); done
+          for trait in Timing Corpus ServingMemory Webview Database; do filters+=(--filter-not-trait "Category=$trait"); done
+          rc=0
+          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi "${filters[@]}" \
+            --minimum-expected-tests 33000 --timeout 600s --report-trx --report-trx-filename core-remote.trx \
+            --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
+          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll --no-ansi "${filters[@]}" \
+            --minimum-expected-tests 400 --timeout 600s --report-trx --report-trx-filename core-acceptance-remote.trx \
+            --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
+          exit $rc
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          suites=()
+          suites+=(--suite core=test-results/core)
+          python3 tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
   # The serving memory measures (Category=ServingMemory) run one at a time, each over a process-wide meter or in
   # probe child processes, for longer than a shard's 15 minutes allow: this job runs them alone, with its own bound.
   serving-memory:
@@ -295,11 +379,11 @@ jobs:
 
   aot-app:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' || inputs.only == 'aot' }}
+    if: ${{ inputs.only == '' || inputs.only == 'remote' || inputs.only == 'aot' }}
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -408,11 +492,11 @@ jobs:
   # run may: under the JIT here, as NativeAOT binaries in framework-aot. framework-agree compares the two runs.
   framework-jit:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' }}
+    if: ${{ inputs.only == '' || inputs.only == 'remote' }}
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -508,7 +592,7 @@ jobs:
   # holds the two together to the whole run under the JIT.
   framework-aot:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' }}
+    if: ${{ inputs.only == '' || inputs.only == 'remote' }}
     permissions:
       contents: read
       actions: read
@@ -555,17 +639,18 @@ jobs:
 
       - uses: ./.github/actions/setup-dotnet
 
-      # No build comes before it, so its bound holds the compiler's time as well.
+      # No build comes before it, so its bound holds the compiler's time as well. Its bound and that of the tests leave three
+      # of the job's minutes for the setup and the upload of the journal, so a hang never loses it.
       - name: Publish the framework tests
         id: core-tests-aot
-        timeout-minutes: 11
+        timeout-minutes: 8
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
           dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/core-tests-aot" -m:2 -p:FrameworkTestsPart=${{ matrix.part }}
 
       - name: Framework tests (linux-x64)
         if: ${{ !cancelled() && steps.core-tests-aot.outcome == 'success' }}
-        timeout-minutes: 6
+        timeout-minutes: 4
         run: |
           "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --list-tests json > "$RUNNER_TEMP/core-tests-aot.list.json"
           "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --not-trait Category=Timing --not-trait Category=Webview --not-trait Category=RemoteServer --minimum-expected-tests ${{ matrix.minimum }} \
@@ -624,7 +709,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: ${{ inputs.only == '' && !cancelled() }}
+    if: ${{ (inputs.only == '' || inputs.only == 'remote') && !cancelled() }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -670,7 +755,7 @@ jobs:
   # uninstrumented.
   framework-coverage:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' }}
+    if: ${{ inputs.only == '' || inputs.only == 'rest' }}
     permissions:
       contents: read
       actions: read
@@ -731,7 +816,7 @@ jobs:
   # renderer under NativeAOT. Their assets are committed to git, so the job fetches no LFS object.
   webview:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' }}
+    if: ${{ inputs.only == '' || inputs.only == 'rest' }}
     permissions:
       contents: read
       actions: read
@@ -796,7 +881,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: ${{ inputs.database && inputs.only == '' }}
+    if: ${{ inputs.database && (inputs.only == '' || inputs.only == 'rest') }}
     name: data-jit (${{ matrix.leg }})
     strategy:
       fail-fast: false
@@ -897,7 +982,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: ${{ inputs.database && inputs.only == '' }}
+    if: ${{ inputs.database && (inputs.only == '' || inputs.only == 'rest') }}
     name: data-aot (${{ matrix.leg }})
     strategy:
       fail-fast: false
@@ -1002,7 +1087,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: ${{ inputs.database && inputs.only == '' && !cancelled() }}
+    if: ${{ inputs.database && (inputs.only == '' || inputs.only == 'rest') && !cancelled() }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -1051,7 +1136,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: ${{ inputs.database && inputs.only == '' }}
+    if: ${{ inputs.database && (inputs.only == '' || inputs.only == 'rest') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -1137,7 +1222,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: ${{ inputs.database && inputs.only == '' }}
+    if: ${{ inputs.database && (inputs.only == '' || inputs.only == 'rest') }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -1278,7 +1363,7 @@ jobs:
   # before the servers start, so the compiler never holds memory beside them. The tests read no fetched asset.
   remote:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.remote && inputs.only == '' }}
+    if: ${{ inputs.remote && (inputs.only == '' || inputs.only == 'remote') }}
     permissions:
       contents: read
       actions: read

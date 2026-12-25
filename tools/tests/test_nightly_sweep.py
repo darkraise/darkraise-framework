@@ -14,13 +14,15 @@ REGISTER = os.path.join(ROOT, "tests", "assets", "verification", "register.json"
 DEFAULTS = {
     "windows": False, "macos": False, "references": "", "corpus": False, "bench": False, "bench_rows": "",
     "fuzz": "", "fuzz_minutes": 60, "aot": False, "scenes": False, "scenes_args": "", "captures": "", "captures_args": "",
-    "webview": False, "sweep": False, "remote": False,
+    "webview": False, "rest": False, "sweep": False, "remote": False,
 }
 
 
-def evaluate(expression, event, inputs):
-    """A GitHub expression of ==, !=, &&, ||, ! and parentheses over github.event_name and inputs.*."""
-    expression = expression.strip()
+def evaluate(expression, event, inputs, ref="feat/fixture"):
+    """A GitHub expression of ==, !=, &&, ||, !, parentheses and startsWith(github.ref_name, '...') over
+    github.event_name and inputs.*, in a run where nothing was cancelled."""
+    expression = expression.strip().replace("cancelled()", "False")
+    expression = re.sub(r"startsWith\(github\.ref_name, '([^']*)'\)", lambda m: str(ref.startswith(m.group(1))), expression)
     if expression.startswith("${{") and expression.endswith("}}"):
         expression = expression[3:-2]
     python = re.sub(r"github\.event_name", "EVENT", expression)
@@ -119,8 +121,6 @@ class NightlySweepTests(unittest.TestCase):
             running_jobs = []
             for job, body in called.items():
                 condition = job_field(body, "if")
-                if condition is not None:
-                    condition = condition.replace("!cancelled()", "true").replace("true", "True")
                 if condition is None or evaluate(condition, event, values):
                     running_jobs.append(job)
             return sorted(running_jobs)
@@ -135,8 +135,9 @@ class NightlySweepTests(unittest.TestCase):
         self.assertNotIn("corpus", push)
         self.assertEqual(sorted(push + ["corpus"]), inner("workflow_dispatch", {"corpus": True}))
         self.assertEqual(push, inner("workflow_dispatch", {"aot": True}))
-        # On a Remote ref ci.yml passes remote: one more job, and none beside a sweep's own leg.
-        self.assertEqual(sorted(push + ["remote"]), inner("push", {"remote": True}))
+        # A dispatch on a Remote ref passes remote: one more job, and none beside a sweep's own leg. What a push there runs
+        # is in test_remote_ci_scope.py.
+        self.assertEqual(sorted(push + ["remote"]), inner("workflow_dispatch", {"remote": True}))
         self.assertEqual(["aot-app"], inner("workflow_dispatch", {"aot": True, "sweep": True, "remote": True}))
 
 
