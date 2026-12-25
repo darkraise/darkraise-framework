@@ -101,7 +101,7 @@ None.
 
 ## Phases
 
-### Phase 1: One guide as a trial (building from e3ad7d5)
+### Phase 1: One guide as a trial (done)
 Delivers: asked 1, 2, 3 · Needs: none · Changes: `src/Darkraise.WpfEx/CLAUDE.md`, `CLAUDE.md`, three acceptance files, `evidence/` · about 25 KB to read
 - `git switch -c feat/remote-claude-md` from the head the CI time plan left; that commit is the base; commit this folder (`git add -f`)
 - `evidence/check_map.py` and `evidence/move.py`; `line-map.tsv` with line, phase and planned file for every line, by section ranges from the headings; move the WPF lines
@@ -109,7 +109,7 @@ Delivers: asked 1, 2, 3 · Needs: none · Changes: `src/Darkraise.WpfEx/CLAUDE.m
 - Trial: a fresh agent by Read and another by `cat` open a `.cs` file there. `evidence/nested-load.md` says for each whether its transcript has the guide after that call. This session does not count, because it wrote the guide itself; the main session is tried in Verify (A2)
 - Check: `check_map.py --base <base> --phase 1`, and the same with one line taken out of the guide, which must fail
 
-### Phase 2: The modules' guides
+### Phase 2: The modules' guides (building from 10f3c2a)
 Delivers: asked 1, 2, 3 · Needs: phase 1 · Changes: the `CLAUDE.md` of core, Data, Remote, Imaging, Text, Win32UI and Testing; the two tests that assert text · about 60 KB to read
 - Move the architecture entries, namespaces, principle 1a and the Win32UI contracts, with their rows; repoint the two tests
 - The gate "Tests that read the guides", in the background, one command after the other, each only when the one before ended with exit 0. It compiles the changed tests, and session 1 ends only when all three have passed:
@@ -170,3 +170,7 @@ Session 1: phases 1-2 · Session 2: phases 3-5 · Session 3: phase 6 · Session 
 
 - 2026-12-26 · phase 1 · Built from e3ad7d5: `feat/remote-claude-md` was already made from the head the CI time plan left, so the build stays on it; that commit is the base of every check
 - 2026-12-26 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 1 · The CI time plan is not finished (Decision 5): its run 51821351703 and its Verify are left, and its Log has the owner's word that this checkout is needed for another plan meanwhile. Nothing of it is uncommitted, so this build goes on
+- 2026-12-26 · phase 1 · Both agents loaded the nested guide after their call, by Read and by `cat` (`evidence/nested-load.md`)
+- 2026-12-26 · phase 1 · `move.py` writes each guide from `evidence/layouts/`, where `@@ 12-20` stands for lines of the base's file. Until phase 6 the root is the base without the lines already moved, plus the map so far, so that no commit has a text twice or a guide the root does not name
+- 2026-12-26 · phase 1 · The engineering principles go in full to `src/Darkraise/CLAUDE.md`, which D1's table does not say: the root has them in short, D1 wants the full wording in a guide, and this is the one that every C# project's session can be sent to
