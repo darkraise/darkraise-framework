@@ -17,7 +17,7 @@ generate.py <format> --build-only [--root <dir>]
 corpus it prints the Git LFS patterns of the corpus's own cases and references.
 A values corpus (icc, resample, metadata, serving, fonts, the AVIF, HEVC, HEIC, JPEG XL, shaping and unicode corpora;
 kind "values") is written whole by its own generator script, which builds its pinned reference itself: no tool option
-applies, nothing is carried, and --verify compares the two directories byte for byte.
+applies, nothing is carried, and --verify compares the two directories byte for byte, .gz files unpacked.
 webp-encode: --reference-tool is the encode reference and --check-tool its SIMD-on build when generating; under
 --verify, --reference-tool is webp_reference and --encoder-tool the webp-encode-host command.
 bmp-suite, qoi-suite: --check-tool is png_reference, which reads the suite's own PNG reference images.
@@ -612,9 +612,21 @@ def generate_values(spec, out_dir):
         timeout=spec.get("timeout", VALUES_TIMEOUT_SECONDS))
 
 
+def unpacked(name, data):
+    """What the bytes of a corpus file say: those a .gz file packs, since zlib versions pack them differently."""
+    return gzip.decompress(data) if name.endswith(".gz") else data
+
+
+def same_content(name, a, b):
+    try:
+        return a == b or unpacked(name, a) == unpacked(name, b)
+    except (OSError, EOFError, zlib.error):
+        return False
+
+
 def verify_values(name, committed, generated, test_written=()):
     """The problems of a values corpus's regeneration: every file of either directory that the other lacks or holds
-    with other bytes, by its path in the corpus, except under the prefixes a test writes."""
+    with other content (same_content), by its path in the corpus, except under the prefixes a test writes."""
     problems = []
     a, b = ({rel: digest for rel, digest in list_files(root, "").items() if not rel.startswith(tuple(test_written))}
             for root in (committed, generated))
@@ -624,7 +636,12 @@ def verify_values(name, committed, generated, test_written=()):
         elif rel not in a:
             problems.append(f"extra: {rel}")
         elif a[rel] != b[rel]:
-            with open(os.path.join(committed, *rel.split("/")), "rb") as f:
+            path = os.path.join(committed, *rel.split("/"))
+            if rel.endswith(".gz"):
+                with open(path, "rb") as f, open(os.path.join(generated, *rel.split("/")), "rb") as g:
+                    if same_content(rel, f.read(), g.read()):
+                        continue
+            with open(path, "rb") as f:
                 pointer = f.read(len(LFS_POINTER_PREFIX)) == LFS_POINTER_PREFIX
             problems.append(f"differs: {rel}" + (
                 f" (the committed file is a Git LFS pointer: fetch conformance/{name} first)" if pointer else ""))

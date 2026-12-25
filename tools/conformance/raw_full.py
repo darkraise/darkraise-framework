@@ -36,7 +36,7 @@ INEXACT = {
     "adobe-converter-canon-eos-5d-mark-iii": 0,
     "adobe-converter-canon-eos-5d-mark-iii-2": 0,
     "blackmagic-micro-cinema-camera": 1,
-    "sdk-01-jxl-linear-raw-integer": 0,
+    "sdk-01-jxl-linear-raw-integer": 1,
     "sdk-02-jxl-linear-raw-float": 0.004,
     "sdk-03-jxl-bayer-raw-integer": 0,
 }

@@ -104,14 +104,21 @@ void dr_trace_contexts(const cabac_data_t *cabac)
   dr_trace_bytes(s, sizeof(s));
 }
 
-static void put_sao(const sao_info_t *sao)
+/* The search leaves what its choice does not use as the stack held it, and each compiler lays the stack out in its own
+ * way: such a field is written as 0. Offsets 0 and 5 are those of edge category 0, which has none. */
+static void put_sao(const sao_info_t *sao, int planes)
 {
+  const int band = sao->type == SAO_TYPE_BAND;
+  const int edge = sao->type == SAO_TYPE_EDGE;
   dr_trace_i32(sao->type);
-  dr_trace_i32(sao->eo_class);
+  dr_trace_i32(edge ? sao->eo_class : 0);
   dr_trace_i32(sao->merge_left_flag);
   dr_trace_i32(sao->merge_up_flag);
-  dr_trace_bytes(sao->band_position, sizeof(sao->band_position));
-  dr_trace_bytes(sao->offsets, sizeof(sao->offsets));
+  for (int i = 0; i < 2; ++i) dr_trace_i32(band && i < planes ? sao->band_position[i] : 0);
+  for (int i = 0; i < 2 * NUM_SAO_EDGE_CATEGORIES; ++i) {
+    const int used = (band || edge) && i % NUM_SAO_EDGE_CATEGORIES != 0 && i / NUM_SAO_EDGE_CATEGORIES < planes;
+    dr_trace_i32(used ? sao->offsets[i] : 0);
+  }
 }
 
 /* stage 0: the CTU's decisions, levels and unfiltered reconstruction after the search, with the contexts it started
@@ -143,8 +150,8 @@ void dr_trace_lcu(encoder_state_t *state, int x, int y, int stage)
   if (stage == 1) {
     const int at = y / LCU_WIDTH * frame->width_in_lcu + x / LCU_WIDTH;
     if (state->encoder_control->cfg.sao_type) {
-      put_sao(&frame->sao_luma[at]);
-      if (chroma) put_sao(&frame->sao_chroma[at]);
+      put_sao(&frame->sao_luma[at], 1);
+      if (chroma) put_sao(&frame->sao_chroma[at], 2);
     }
     return;
   }

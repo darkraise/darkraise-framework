@@ -726,7 +726,8 @@ Conventions the readings follow:
   per em in pixels.
 
 To regenerate, run `python3 tools/conformance/generate.py fonts --out <new dir>` (or dispatch `references=fonts`)
-and replace the directory's files with the result; `references=fonts:verify` compares byte for byte.
+and replace the directory's files with the result; `references=fonts:verify` compares byte for byte, the gzipped readings
+unpacked.
 
 ## Unicode and shaping corpora
 
@@ -1100,7 +1101,8 @@ it with the programs of `heic_encode_build.py` (Kvazaar once per bit depth, and 
 ```
 conformance/heic-encode/
   source.json                     the generator, Kvazaar's options for both speeds, and its archive's pin and licence (git)
-  encode.json                     the cases, the sources' SHA-256 and the kernel and alpha files (git)
+  encode.json                     the cases, the kernel and alpha files, and the SHA-256 of the sources and of every
+                                  reference, a .gz one's of its unpacked content (git)
   lambda.json                     the bits of Kvazaar's lambda and its square root for each QP (git)
   references/<planes>.yuv         the planes a case is coded from, and the alpha planes of alpha.png (LFS)
   references/<case>.hevc          Kvazaar's stream: parameter sets and one slice (LFS)
