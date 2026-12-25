@@ -149,7 +149,7 @@ Delivers: asked 13, 22 · Needs: phase 4 · Changes: `SshAgentCertificateTests`,
 - Rules 30 to 34a, 38, 39; `W/evidence/draft-login.md`. On Linux OpenSSH's own agent gets a key added with `ssh-add -h`: it signs over the bound connection, and refuses over an unbound one and for another host
 - Rows U5, U10, U13, U16, P4, P5, A1 to A4; gaps N33 to N42; faults F33 to F40
 
-### Phase 7: The login with an agent, and the touch (building from 61d89ab)
+### Phase 7: The login with an agent, and the touch (done)
 Delivers: asked 13, 22 · Needs: phase 6 · Changes: `SshAuthenticatorWalk`, `SshAuthenticatorAgent`, `OfferFileAsync` of `SshAuthenticatorKeyFiles`, `SshAuthenticatorAgentTests`, `SshAuthenticatorAgentCertificateTests`, `SshAuthenticatorSecurityKeyTests` · about 65 KB to read
 - Rules 10, 32, 35 to 37 as amended, 41 for the file of a key that an agent has offered, 42 for the wait. The mends of the table: a declined key is asked for once in a walk; the attempts are asserted, not only what the server heard
 - Rows U16, K5, K6, K9; gaps N43 to N52, N64; faults F41 to F45
@@ -257,3 +257,10 @@ Session 1: phases 1-3 · Session 2: phase 4 · Session 3: phase 5 · Session 4: 
 - 2026-12-26 · phase 6 · The check took 40 s: 5,372 passed, 0 failed, 88 skipped, the new one among them the test for Linux
 - 2026-12-26 · phase 6 · `planted.py --phase 6` found all 8 faults in 22 s, on bf025c79d. The new tests that no fault of `planted.md` stands for were seen red the same way against eleven more broken clauses. Two of these stayed green at first, the ones about what a security key left beside a file, because a second clause makes up for them; the test now looks at the attempt of a file that does not open too, and both are found
 - 2026-12-26 · phase 6 · Nothing was pushed, and D11 was not run: phase 10 runs it before push 2
+- 2026-12-26 · phase 7 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 7 · The walk remembers by key what an agent did not sign with, for all agents, and forgets it behind a partial success. A key that is passed over for that is no attempt of its own. `An_agent_that_says_no_is_asked_for_the_next` pinned two attempts, for the certificate and for its key; amended rule 37 makes that one, and the test pins one now
+- 2026-12-26 · phase 7 · The file of a security key adds no attempt either when the server has refused only a certificate over that key: an agent has it then, and the advice to use `ssh-add` would be wrong. When the agent failed in another way (`NotTried`) the advice still comes, as rule 41 names only judged and declined keys
+- 2026-12-26 · phase 7 · N49 needed no new test: `An_agent_that_does_not_answer_in_time_is_passed_over` was one already, and now asserts the attempts, the reason and that the connection is closed. The README and the documentation of `NotSigned` say that no agent is asked again
+- 2026-12-26 · phase 7 · The check took 39 s: 5,388 passed, 0 failed, 88 skipped
+- 2026-12-26 · phase 7 · `planted.py --phase 7` found all 5 faults in 51 s, on b715c7f13, and F35 with the test of N43 that U16 names now; F43 takes 30 s, because its test waits until its own limit. The new tests that no fault of `planted.md` stands for were seen red the same way against eleven more broken clauses
+- 2026-12-26 · phase 7 · Nothing was pushed, and D11 was not run: phase 10 runs it before push 2
