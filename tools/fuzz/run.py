@@ -266,6 +266,34 @@ def visible_files(directory):
     return sorted(p for p in directory.iterdir() if p.is_file() and not p.name.startswith("."))
 
 
+def antivirus_flags(data):
+    """Whether a JPEG has the shape of the MS04-028 exploit: its marker segments, read from the start, reach a comment,
+    APP1, APP2 or APP13 of declared length 0 or 1. Antivirus software deletes such a file from every checkout. Up to 16
+    stray bytes before a marker are skipped, as ClamAV skips them."""
+    if data[:2] != b"\xff\xd8":
+        return False
+    at, stray = 2, 0
+    while at + 4 <= len(data):
+        marker = data[at + 1]
+        if data[at] != 0xFF or marker == 0x00:
+            stray += 1
+            if stray > 16:
+                return False
+            at += 1
+        elif marker == 0xFF:
+            at += 1
+        elif marker == 0x01 or 0xD0 <= marker <= 0xD8:
+            at, stray = at + 2, 0
+        elif marker in (0xD9, 0xDA):
+            return False
+        else:
+            length = int.from_bytes(data[at + 2:at + 4], "big")
+            if length < 2:
+                return marker in (0xFE, 0xE1, 0xE2, 0xED)
+            at, stray = at + 2 + length, 0
+    return False
+
+
 def write_seeds(seed_dirs, seeds, target_id):
     for seed_dir in seed_dirs:
         for source in visible_files(Path(seed_dir)):
@@ -656,6 +684,10 @@ def take(args):
     attempt = f" attempt {ledger['runAttempt']}" if ledger.get("runAttempt") is not None else ""
     print(f"run.py: appended {ledger['runId']}{attempt} to {campaigns}", file=sys.stderr)
     for finding, source in zip(report["findings"], sources):
+        if antivirus_flags(source.read_bytes()):
+            print(f"run.py: left {finding['file']} out: antivirus software deletes a file of its shape (MS04-028); "
+                  "build its bytes in a test instead", file=sys.stderr)
+            continue
         repro = store / "repros" / f"{finding['kind']}-{sha256_of(source)[:12]}"
         shutil.copyfile(source, repro)
         print(f"run.py: copied {finding['file']} to {repro}", file=sys.stderr)
@@ -663,6 +695,11 @@ def take(args):
     if not corpus.is_dir():
         print("run.py: the artifact has no corpus/; the store's corpus is unchanged", file=sys.stderr)
         return 0
+    flagged = [unit for unit in units if antivirus_flags(unit.read_bytes())]
+    if flagged:
+        units = [unit for unit in units if unit not in flagged]
+        print(f"run.py: left {len(flagged)} units out of the corpus: antivirus software deletes files of their shape "
+              f"(MS04-028): {', '.join(unit.name for unit in flagged)}", file=sys.stderr)
     size = sum(p.stat().st_size for p in units)
     if size > CORPUS_CAP:
         print(f"run.py: the artifact's corpus/ holds {size} bytes, over the 8 MiB cap; the store's corpus is unchanged",
