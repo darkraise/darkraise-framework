@@ -50,6 +50,30 @@ public sealed class SimdGuardTests
         "op_Subtraction",
     ];
 
+    // The JPEG XL encoder's code over JxlFloat8, by member of its type.
+    private static readonly string[] JxlEightLaneMembers =
+    [
+        .. JxlLaneMembers.Append("Sum").Append("get_Value").Select(m => $"JxlFloat8.{m}"),
+        "JxlAcQuantizer.Levels",
+        "JxlAnsEncoder.FastLog2f",
+        "JxlHistogram.Distance",
+        "JxlHistogram.Lanes",
+        "JxlHistogram.UpdateEntropy",
+        "JxlQuantWeights.FastPowf",
+        "JxlStrategySearch.QuantNorm",
+        "JxlStrategySearch.Quantise",
+        "JxlTreeLearner.Bits",
+        "JxlTreeLearner.EstimateBits",
+        "JxlTreeLearner.Move",
+        "JxlTreeLearner.Sum",
+        "JxlXybConverter.BiasedCubeRoot",
+    ];
+
+    private const string JxlEightLanes =
+        "the JPEG XL encoder always sums and rounds in eight lanes, the order of libjxl's AVX2 build, because its choices and "
+        + "so its files must be libjxl's; the runtime splits a vector where the processor has none of 256 bits, and the "
+        + "check app's jpegxl.encode checks pin the files' hashes at every width";
+
     private static readonly Dictionary<string, string> Allowlist = new Dictionary<string, string>
     {
         ["ColorRows.Gather"] = "the 256-bit Avx2 gather has no Arm counterpart; arm64 runs the element-wise fallback",
@@ -74,6 +98,7 @@ public sealed class SimdGuardTests
                     )
                 )
         )
+        .Concat(JxlEightLaneMembers.Select(key => KeyValuePair.Create(key, JxlEightLanes)))
         .ToDictionary();
 
     // 256-bit helpers whose 128-bit twin carries another name than an overload or a V128 suffix.
@@ -95,10 +120,10 @@ public sealed class SimdGuardTests
         .Concat(JxlLaneMembers.Select(m => KeyValuePair.Create($"JxlLane256.{m}", $"JxlLane128.{m}")))
         .ToDictionary();
 
-    private static readonly Dictionary<string, string> TwinAllowlist = NamedTwins.ToDictionary(
-        pair => pair.Key,
-        pair => $"its 128-bit twin is {pair.Value}"
-    );
+    private static readonly Dictionary<string, string> TwinAllowlist = NamedTwins
+        .Select(pair => KeyValuePair.Create(pair.Key, $"its 128-bit twin is {pair.Value}"))
+        .Concat(JxlEightLaneMembers.Select(key => KeyValuePair.Create(key, JxlEightLanes)))
+        .ToDictionary();
 
     private static readonly Dictionary<string, IReadOnlyList<string>> NoHelpers = new();
 

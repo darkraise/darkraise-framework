@@ -23,6 +23,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "jpeg-decode",
         "jxl-decode",
         "jxl-jbrd",
+        "jxl-encode",
         "gif-decode",
         "dds-decode",
         "webp-decode",
@@ -333,6 +334,7 @@ public sealed class FuzzHarnessAcceptanceTests
                     or "avif-encode"
                     or "jxl-decode"
                     or "jxl-jbrd"
+                    or "jxl-encode"
                     or "avif-decode"
                     or "heic-decode"
                     or "tiff-decode"

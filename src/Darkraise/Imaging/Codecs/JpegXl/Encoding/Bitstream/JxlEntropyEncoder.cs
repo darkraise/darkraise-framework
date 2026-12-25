@@ -505,6 +505,8 @@ internal static class JxlEntropyEncoder
         CancellationToken cancellationToken
     )
     {
+        private const int FirstRawSymbol = 16;
+
         // The configuration of each cluster, whose histogram is counted again under it, and the bits of the highest symbol.
         public JxlUintConfig[] Choose(JxlUintMethod method, List<JxlHistogram> clusters, out int logAlphabetSize)
         {
@@ -513,16 +515,22 @@ internal static class JxlEntropyEncoder
             logAlphabetSize = minLengthSymbol is null ? 7 : 8;
             if (method is JxlUintMethod.Fast or JxlUintMethod.Best)
             {
-                ChooseCheapest(method == JxlUintMethod.Fast ? FastConfigs : BestConfigs, chosen);
-                logAlphabetSize = Recount(clusters, chosen);
+                int[]?[] counts = ChooseCheapest(method == JxlUintMethod.Fast ? FastConfigs : BestConfigs, clusters, chosen);
+                logAlphabetSize =
+                    minLengthSymbol is null && Array.TrueForAll(counts, count => count is not null)
+                        ? TakeCounts(clusters, counts)
+                        : Recount(clusters, chosen);
             }
 
             return chosen;
         }
 
-        private void ChooseCheapest(JxlUintConfig[] candidates, JxlUintConfig[] chosen)
+        // The counts of each cluster under its configuration, null where none of the candidates could be used.
+        private int[]?[] ChooseCheapest(JxlUintConfig[] candidates, List<JxlHistogram> clusters, JxlUintConfig[] chosen)
         {
-            uint highest = HighestValue();
+            // Without LZ77 the clusters hold every token's count under the default configuration.
+            uint highest = minLengthSymbol is null ? HighestValue(clusters) : HighestValue();
+            var best = new int[]?[chosen.Length];
             uint symbolLimit = (uint)(usePrefixCode ? JxlPrefixEncoder.MaxAlphabetSize : JxlAnsEncoder.MaxAlphabetSize);
             symbolLimit = Math.Min(symbolLimit, minLengthSymbol ?? symbolLimit);
             var costs = new float[chosen.Length];
@@ -542,7 +550,15 @@ internal static class JxlEntropyEncoder
                 }
 
                 Array.Clear(counts);
-                foreach (JxlTokenBuffer stream in streams)
+                bool counted = minLengthSymbol is null && config == JxlUintConfig.Default;
+                for (int i = 0; counted && i < clusters.Count; i++)
+                {
+                    ReadOnlySpan<int> held = clusters[i].Counts;
+                    held.CopyTo(counts.AsSpan(i * stride, stride));
+                    rawBits[i] = RawBits(held);
+                }
+
+                foreach (JxlTokenBuffer stream in counted ? [] : streams)
                 {
                     ReadOnlySpan<JxlToken> tokens = stream.Tokens;
                     while (!tokens.IsEmpty)
@@ -568,9 +584,50 @@ internal static class JxlEntropyEncoder
                     {
                         chosen[i] = config;
                         costs[i] = cost;
+                        best[i] = histogram.ToArray();
                     }
                 }
             }
+
+            return best;
+        }
+
+        // The highest value a symbol of the clusters can stand for under the default configuration.
+        private static uint HighestValue(List<JxlHistogram> clusters)
+        {
+            int symbol = 0;
+            foreach (JxlHistogram cluster in clusters)
+            {
+                symbol = Math.Max(symbol, cluster.AlphabetSize - 1);
+            }
+
+            return symbol < FirstRawSymbol ? (uint)symbol : uint.MaxValue >> (29 - RawBits(symbol));
+        }
+
+        // The raw bits after a symbol of the default configuration, whose first 16 symbols are the values below 16.
+        private static int RawBits(int symbol) => symbol < FirstRawSymbol ? 0 : 2 + ((symbol - FirstRawSymbol) >> 2);
+
+        private static uint RawBits(ReadOnlySpan<int> counts)
+        {
+            uint bits = 0;
+            for (int symbol = FirstRawSymbol; symbol < counts.Length; symbol++)
+            {
+                bits += (uint)(counts[symbol] * RawBits(symbol));
+            }
+
+            return bits;
+        }
+
+        private static int TakeCounts(List<JxlHistogram> clusters, int[]?[] counts)
+        {
+            int highest = 15;
+            for (int i = 0; i < clusters.Count; i++)
+            {
+                clusters[i].Replace(counts[i]!);
+                highest = Math.Max(highest, clusters[i].AlphabetSize - 1);
+            }
+
+            return BitOperations.Log2((uint)highest) + 1;
         }
 
         private uint HighestValue()

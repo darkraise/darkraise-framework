@@ -7,6 +7,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using Darkraise.Imaging.Codecs.JpegXl.Encoding.Bitstream;
 using Darkraise.Imaging.Codecs.JpegXl.Encoding.Simd;
 using Darkraise.Imaging.Codecs.JpegXl.Modular;
 using Darkraise.Imaging.Codecs.JpegXl.Simd;
@@ -191,10 +192,9 @@ internal sealed class JxlModularCost
             return 0;
         }
 
-        var zero = JxlFloat8.Splat(0);
         var all = JxlFloat8.Splat(total);
         var inverse = JxlFloat8.Splat(1.0f / total);
-        JxlFloat8 sum = zero;
+        var sum = JxlFloat8.Splat(0);
         Span<float> lanes = stackalloc float[8];
         for (int i = 0; i < counts.Length; i += lanes.Length)
         {
@@ -209,8 +209,7 @@ internal sealed class JxlModularCost
                 lanes[lane] = block[lane];
             }
 
-            var count = JxlFloat8.Load(lanes);
-            sum += JxlFloat8.IfLess(count, all, zero - (count * JxlFastMath.FastLog2f(inverse * count)), zero);
+            sum += JxlHistogram.EntropyOf(JxlFloat8.Load(lanes), inverse, all);
         }
 
         return JxlFloat8.Sum(sum);

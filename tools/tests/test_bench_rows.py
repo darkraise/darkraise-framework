@@ -15,6 +15,12 @@ NEW_ROWS = {
     "avif.encode.s6": ("avif", "benchmark.png"),
     "avif.encode.s9": ("avif", "benchmark.png"),
     "avif.decode": ("avif", "benchmark.png"),
+    "jxl.encode.lossless.e3": ("jxl", "benchmark.png"),
+    "jxl.encode.lossless.e7": ("jxl", "benchmark.png"),
+    "jxl.recompress": ("jxl", "benchmark.jpeg"),
+    "jxl.encode.d1.e3": ("jxl", "benchmark.png"),
+    "jxl.encode.d1.e5": ("jxl", "benchmark.png"),
+    "jxl.encode.d1.e7": ("jxl", "benchmark.png"),
 }
 # A published darkraise-bench (NativeAOT); without it, or on a host run.py refuses, the local run is skipped.
 BENCH = os.environ.get("DARKRAISE_BENCH")
@@ -46,7 +52,11 @@ class NewRowsTests(unittest.TestCase):
             self.assertEqual(row["options"], {"quality": 60, "speed": speed, "photos": 8})
         self.assertEqual(rows["avif.decode"]["operation"], "decode")
         self.assertEqual(rows["avif.decode"]["options"], {"quality": 60, "speed": 6, "photos": 8})
-        for native, source in (("serve", "tools/benchmarks/serve_bench.c"), ("avif", "tools/benchmarks/avif_bench.c")):
+        for row_id, photos in (("jxl.encode.lossless.e3", 8), ("jxl.encode.lossless.e7", 2), ("jxl.recompress", 8),
+                               ("jxl.encode.d1.e3", 8), ("jxl.encode.d1.e5", 8), ("jxl.encode.d1.e7", 4)):
+            self.assertEqual((rows[row_id]["operation"], rows[row_id]["options"]), (row_id[4:], {"photos": photos}))
+        for native, source in (("serve", "tools/benchmarks/serve_bench.c"), ("avif", "tools/benchmarks/avif_bench.c"),
+                               ("jxl", "tools/benchmarks/jxl_bench.c")):
             with self.subTest(native):
                 self.assertEqual(table["natives"][native]["source"], source)
                 self.assertIs(table["natives"][native]["lossy"], True)
@@ -68,11 +78,23 @@ class NewRowsTests(unittest.TestCase):
         self.assertIn("-DAVIF_CODEC_DAV1D=SYSTEM", build)
         self.assertNotIn("enable_asm=false", build)
 
+    def test_jxl_native_is_the_pinned_libjxl_as_released(self):
+        build = load_table()["natives"]["jxl"]["build"]
+        self.assertIn("jxl_encode_build.unpack_source", build)
+        self.assertIn("-DCMAKE_BUILD_TYPE=Release", build)
+        self.assertNotIn("HWY_", build)
+        self.assertNotIn("patches", build)
+        with open(os.path.join(ROOT, "tools", "conformance", "jxl_encode_tools.json"), encoding="utf-8") as f:
+            pins = json.load(f)
+        self.assertIn(f"libjxl {pins['libjxl']['version']} ", build)
+        self.assertNotIn("HWY", " ".join(pins["options"]))
+
     def test_plan_names_the_corpora(self):
-        proc = subprocess.run([sys.executable, RUN, "--plan", "--rows", "serve.*,avif.*"], capture_output=True,
-                              text=True, timeout=120)
-        self.assertEqual((proc.returncode, proc.stdout), (0, "corpora: benchmark.png benchmark.serve\nservices: \n"),
-                         proc.stderr)
+        for rows, corpora in (("serve.*,avif.*", "benchmark.png benchmark.serve"), ("jxl.*", "benchmark.jpeg benchmark.png")):
+            with self.subTest(rows):
+                proc = subprocess.run([sys.executable, RUN, "--plan", "--rows", rows], capture_output=True, text=True,
+                                      timeout=120)
+                self.assertEqual((proc.returncode, proc.stdout), (0, f"corpora: {corpora}\nservices: \n"), proc.stderr)
 
     @unittest.skipUnless(BENCH and os.access(BENCH, os.X_OK), "DARKRAISE_BENCH names no published darkraise-bench")
     def test_rows_run_locally(self):

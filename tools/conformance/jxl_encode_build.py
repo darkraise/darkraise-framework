@@ -78,6 +78,14 @@ def unpack(pin, target):
     return target
 
 
+def unpack_source(pins, target):
+    """libjxl's source as released, with the libraries it is built with, in the folder target."""
+    unpack(pins["libjxl"]["source"], target)
+    for pin in pins["thirdParty"]:
+        unpack(pin, os.path.join(target, "third_party", pin["name"]))
+    return target
+
+
 def build(pins):
     root = tool_dir(pins)
     work = os.path.join(root, "work")
@@ -96,9 +104,7 @@ def build(pins):
                     shutil.copyfileobj(tar.extractfile(member), f)
                 os.chmod(path, 0o755)
 
-    source = unpack(pins["libjxl"]["source"], os.path.join(work, "libjxl"))
-    for pin in pins["thirdParty"]:
-        unpack(pin, os.path.join(source, "third_party", pin["name"]))
+    source = unpack_source(pins, os.path.join(work, "libjxl"))
     for patch in pins["patches"]:
         path = os.path.join(REPO, patch["file"])
         if generate.file_sha256(path) != patch["sha256"]:

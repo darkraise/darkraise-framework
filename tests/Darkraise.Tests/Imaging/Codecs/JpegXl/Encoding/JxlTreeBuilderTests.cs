@@ -120,7 +120,12 @@ public sealed class JxlTreeBuilderTests
 
         Assert.Equal(
             expected,
-            string.Join(' ', tree.Select(node => node.IsLeaf ? $"{node.Predictor}" : $"{node.Property}>{node.SplitValue}"))
+            string.Join(
+                ' ',
+                tree.Select(node =>
+                    node.IsLeaf ? $"{node.Predictor}" : FormattableString.Invariant($"{node.Property}>{node.SplitValue}")
+                )
+            )
         );
     }
 

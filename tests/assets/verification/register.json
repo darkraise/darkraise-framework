@@ -373,6 +373,20 @@
       "passCriteriaRef": "conformance/jpeg-xl"
     },
     {
+      "id": "conformance.jpeg-xl-encode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R28"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/jpeg-xl-encode/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "jxl_encode_generate.py over libjxl 0.11.2 built without fused multiply-adds and with the trace patch of jxl_encode_tools.json (jxl_encode_build.py): pictures it draws or crops from a benchmark photograph (8- and 16-bit gray and RGB, alpha, one row, 2,056 pixels wide) with four ICC profiles, and JPEGs the released cjpegli makes of two of them; for 52 cases (lossless at efforts 3 to 7, lossy at distances 0.1 to 19, JPEG recompression) the file jxl_trace writes, checked with the released djxl, and the stages of that encode; encode.json holds the sizes and SSIMULACRA 2 scores of six Kodak photographs at 15 settings and the recompressed sizes of conformance/jpeg's files",
+      "passCriteriaRef": "conformance/jpeg-xl-encode"
+    },
+    {
       "id": "conformance.jpeg-encode",
       "kind": "corpus",
       "requirementIds": [
@@ -1369,6 +1383,18 @@
       ],
       "owningDoc": "fuzz/README.md",
       "pathGlob": "fuzz/jxl-jbrd/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.jxl-encode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/jxl-encode/**",
       "storage": "git",
       "gate": "commit"
     },

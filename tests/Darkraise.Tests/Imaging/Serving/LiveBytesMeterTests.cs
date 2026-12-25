@@ -70,6 +70,32 @@ public sealed class LiveBytesMeterTests
         Assert.True(returned <= Slack, $"measure {returned} still counts the returned buffer");
     }
 
+    // The pool keeps 32 arrays of a size for each processor and one for each thread, and lets the rest go as they come back.
+    [Fact]
+    public void A_pool_that_lets_go_of_arrays_older_than_the_meter_does_not_lower_the_measure()
+    {
+        MeasuredPlatform.SkipUnlessLinuxX64();
+        const int length = 64 * 1024;
+        const int dropped = 512;
+        var older = new byte[(Environment.ProcessorCount * 32) + 1 + dropped][];
+        for (int i = 0; i < older.Length; i++)
+            older[i] = ArrayPool<byte>.Shared.Rent(length);
+        using var meter = new LiveBytesMeter(256L * 1024 * 1024);
+        meter.Reset();
+        long before = GC.GetTotalMemory(false);
+
+        for (int i = 0; i < older.Length; i++)
+        {
+            ArrayPool<byte>.Shared.Return(older[i]);
+            older[i] = [];
+        }
+        long current = meter.Current();
+
+        long freed = before - GC.GetTotalMemory(false);
+        Assert.True(freed >= (dropped * (long)length) - Slack, $"the pool let go of {freed} bytes only");
+        Assert.InRange(current, -Slack, Slack);
+    }
+
     private sealed class FreshRentalProbe(long bytes, Action sample) : EventListener
     {
         private const int Rented = 1;

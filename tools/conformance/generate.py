@@ -68,6 +68,9 @@ FORMATS = {
     "jpeg-xl": {"kind": "values", "generator": "jxl_generate.py", "arguments": ["--corpus", "jpeg-xl"]},
     "jpeg-xl-full": {"kind": "values", "generator": "jxl_generate.py", "arguments": ["--corpus", "jpeg-xl-full"],
                      "materialize": ["--materialize", "jpeg-xl-full"]},
+    # The JPEG XL encoder's corpus: jxl_encode_generate.py builds libjxl 0.11.2 with the trace patch
+    # (jxl_encode_build.py) and reads other corpora's photographs, JPEGs and profiles.
+    "jpeg-xl-encode": {"kind": "values", "generator": "jxl_encode_generate.py", "timeout": 7200},
     "png-apng": {"source": "apng_reference.c", "build": "libpng-apng", "tolerance": "conformance/png", "kind": "decode"},
     "png-encode": {"source": "apng_reference.c", "build": "libpng-apng", "tolerance": "conformance/png", "kind": "encode"},
     "gif": {"source": "gif_reference.c", "build": "libnsgif-giflib", "tolerance": "conformance/gif", "kind": "decode"},
@@ -452,7 +455,9 @@ def main(argv):
             fonts = " c++ make" if args.format == "fonts" else ""
             # hevc_build.py builds HM (make, C++, patch) and libheif, libde265 and x265 with the pinned cmake.
             hevc = " c++ make patch" if args.format in ("hevc", "hevc-jctvc", "heic") else ""
-            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts + hevc)
+            # jxl_encode_build.py builds libjxl (make, C++, patch) with the pinned cmake.
+            jxl = " c++ make patch" if args.format == "jpeg-xl-encode" else ""
+            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts + hevc + jxl)
         elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
         elif "pkg_config" not in spec and spec.get("build") in (
@@ -495,6 +500,8 @@ def main(argv):
             if args.format == "jpeg-xl":
                 paths = [f"{corpus}/cases/**"] + run(
                     [sys.executable, os.path.join(HERE, "jxl_generate.py"), "--inputs"]).stdout.split()
+            if args.format == "jpeg-xl-encode":
+                paths += run([sys.executable, os.path.join(HERE, "jxl_encode_generate.py"), "--inputs"]).stdout.split()
             if args.format in AVIF_BUILD_FORMATS[1:]:
                 paths = [f"{corpus}/cases/**"] + run(
                     [sys.executable, os.path.join(HERE, "avif_decode_generate.py"), "--inputs", args.format]).stdout.split()
@@ -570,13 +577,16 @@ def main(argv):
         return 1
 
 
+def values_command(spec, out_dir):
+    return [sys.executable, os.path.join(HERE, spec["generator"]), *spec.get("arguments", ()), "--out", out_dir]
+
+
 def generate_values(spec, out_dir):
     """Runs a values corpus's own generator, which writes every file of the corpus into out_dir."""
     out_dir = os.path.abspath(out_dir)
     if os.path.lexists(out_dir):
         raise GenerateError(f"out-dir exists: {out_dir}")
-    run([sys.executable, os.path.join(HERE, spec["generator"]), *spec.get("arguments", ()), "--out", out_dir],
-        timeout=spec.get("timeout", VALUES_TIMEOUT_SECONDS))
+    run(values_command(spec, out_dir), timeout=spec.get("timeout", VALUES_TIMEOUT_SECONDS))
 
 
 def verify_values(name, committed, generated, test_written=()):

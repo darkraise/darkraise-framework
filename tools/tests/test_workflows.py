@@ -1018,6 +1018,7 @@ class FuzzJobTests(unittest.TestCase):
             'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',
             'if [ "$FUZZ" = jxl-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-decode/seeds); fi',
             'if [ "$FUZZ" = jxl-jbrd ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-jbrd/seeds); fi',
+            'if [ "$FUZZ" = jxl-encode ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-encode/seeds); fi',
             'if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi',
             'if [ "$FUZZ" = dds-decode ]; then seeds=(--seeds tests/assets/verification/conformance/dds/cases --seeds tests/assets/verification/fuzz/dds-decode/seeds); fi',
             'if [ "$FUZZ" = gltf-read ]; then seeds=(--seeds tests/assets/verification/fuzz/gltf-read/seeds); fi',

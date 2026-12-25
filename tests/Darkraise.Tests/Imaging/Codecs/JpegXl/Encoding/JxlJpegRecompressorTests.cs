@@ -531,6 +531,35 @@ public sealed class JxlJpegRecompressorTests
         Assert.Throws<ImageLimitExceededException>(() => Try(file, out _, new DecodeLimits { MaxScans = scans - 1 }));
     }
 
+    // Every coefficient in a scan of its own is 64 visits to the block, and one sent in two halves makes it 65.
+    [Theory]
+    [InlineData(64)]
+    [InlineData(65)]
+    public void The_scans_visit_a_block_as_often_as_the_JPEG_codec_allows(int visits)
+    {
+        byte[] end = Bits("000");
+        bool halves = visits > 64;
+        byte[] file = Progressive(
+            8,
+            [
+                Scan(0, 0, 0x00, Bits("00")),
+                .. Enumerable.Range(1, 62).Select(i => Scan(i, i, 0x00, end)),
+                Scan(63, 63, halves ? 0x01 : 0x00, end),
+                .. halves ? new[] { Scan(63, 63, 0x10, end) } : [],
+            ]
+        );
+        using IByteSource source = ByteSource.FromMemory(file);
+        using var sink = new BufferSink();
+
+        Exception? decoder = Record.Exception(() =>
+            new JpegCodec().Decode(source, new DecodeRequest(), sink, CancellationToken.None)
+        );
+        Exception? ours = Record.Exception(() => Try(file, out _));
+
+        Assert.Equal(halves ? typeof(ImageLimitExceededException) : null, decoder?.GetType());
+        Assert.Equal(halves ? typeof(ImageLimitExceededException) : null, ours?.GetType());
+    }
+
     // Two APP1 of 1 + 2 + 6 + 26 = 35, a COM of 1 + 2 + 5, three bytes before a marker and a tail of ten.
     [Fact]
     public void The_bytes_kept_are_held_to_the_metadata_limit()
@@ -630,6 +659,37 @@ public sealed class JxlJpegRecompressorTests
         }
 
         Assert.Equal([0, 65536, 2 * 65536], seen);
+    }
+
+    // One bit of a coefficient, one marker, and a scan whose table has no code for what the picture holds.
+    [Theory]
+    [InlineData("none")]
+    [InlineData("coefficient")]
+    [InlineData("marker")]
+    [InlineData("table")]
+    public void What_does_not_give_the_JPEG_back_is_not_stored(string change)
+    {
+        byte[] file = ReadFile("photo-420.jpg");
+        JxlJpegData data = Read(file);
+        switch (change)
+        {
+            case "coefficient":
+                data.Components[2].Coefficients[^64] ^= 1;
+                break;
+            case "marker":
+                data.MarkerOrder[0] ^= 1;
+                break;
+            case "table":
+                data.Components[0].Coefficients[1] = 1023;
+                Assert.Throws<MalformedFileException>(() => Rebuild(data));
+                break;
+        }
+
+        using var output = new MemoryStream();
+        bool stored = JpegXlCodec.TryStore(data, file, output, null, DecodeLimits.Default, CancellationToken.None);
+
+        Assert.Equal(change == "none", stored);
+        Assert.Equal(stored, output.Length > 0);
     }
 
     private static byte[]? Recompress(byte[] file, DecodeLimits? limits = null)
@@ -1118,6 +1178,9 @@ public sealed class JxlJpegRecompressorTests
 [Collection(JxlMemoryGroup.Name)]
 public sealed class JxlJpegMemoryTests
 {
+    private const int Side = 2048;
+    private const long Pixels = Side * Side;
+
     // The bytes per pixel are the least limit in whole ones: the coefficients take 6 as read and 12 as groups in a 4:4:4
     // picture and half of that in a 4:2:0 one, and their tokens up to 24 more.
     [Theory]
@@ -1132,8 +1195,19 @@ public sealed class JxlJpegMemoryTests
         long bytesPerPixel
     )
     {
-        const long Pixels = 2048 * 2048;
-        byte[] file = Jpeg(photograph, subsampling, quality);
+        long groups = Pixels * (subsampling == ChromaSubsampling.Y444 ? 12 : 6);
+        AssertHoldsNoMore(Jpeg(photograph, subsampling, quality), groups, bytesPerPixel);
+    }
+
+    // Its tokens are more than the limit counts for them, which only the coefficients let go of as they turn into tokens
+    // make up for.
+    [Fact]
+    public void A_JPEG_made_against_the_coefficient_order_holds_no_more_than_its_limit() =>
+        AssertHoldsNoMore(AgainstTheOrder(), Pixels * 12, 19);
+
+    // The least limit in whole bytes per pixel that takes file, and that the recompression holds from groups to it.
+    private static void AssertHoldsNoMore(byte[] file, long groups, long bytesPerPixel)
+    {
         using IByteSource source = ByteSource.FromMemory(file);
         using var output = new MemoryStream(file.Length);
         var limits = new DecodeLimits { MaxDecompressedBytes = Pixels * bytesPerPixel };
@@ -1141,22 +1215,54 @@ public sealed class JxlJpegMemoryTests
         using var meter = new LiveBytesMeter(limits.MaxDecompressedBytes);
         meter.Reset();
         Assert.True(JxlEncodeFiles.Codec.TryRecompressJpeg(source, output, null, limits, CancellationToken.None));
-        long peak = meter.Peak;
 
-        TestContext.Current.SendDiagnosticMessage($"{(double)peak / Pixels:F1} bytes per pixel of {bytesPerPixel}");
-        long groups = Pixels * (subsampling == ChromaSubsampling.Y444 ? 12 : 6);
-        Assert.InRange(peak, groups, limits.MaxDecompressedBytes);
+        TestContext.Current.SendDiagnosticMessage($"{(double)meter.Peak / Pixels:F1} bytes per pixel of {bytesPerPixel}");
+        Assert.InRange(meter.Peak, groups, limits.MaxDecompressedBytes);
         limits = new DecodeLimits { MaxDecompressedBytes = Pixels * (bytesPerPixel - 1) };
         Assert.Throws<ImageLimitExceededException>(() =>
             JxlEncodeFiles.Codec.TryRecompressJpeg(source, output, null, limits, CancellationToken.None)
         );
     }
 
+    // A few full blocks and many empty ones of each group of 32 by 32 put the first coefficient last in the order, and the
+    // rest of its blocks hold that one alone: 64 tokens each, where the JPEG's own order takes 2.
+    private static byte[] AgainstTheOrder()
+    {
+        const int Full = 40;
+        const int FirstOfOne = 560;
+        byte[] flat = Jpeg(photograph: false, ChromaSubsampling.Y444, 90);
+        Assert.True(JxlJpegRecompressor.TryRead(flat, DecodeLimits.Default, out JxlJpegData? data, out _, default));
+        var random = new Random(5);
+        foreach (JxlJpegComponent component in data!.Components)
+        {
+            for (int y = 0; y < component.HeightInBlocks; y++)
+            {
+                for (int x = 0; x < component.WidthInBlocks; x++)
+                {
+                    var block = component.Coefficients.AsSpan(((y * component.WidthInBlocks) + x) * 64, 64);
+                    int place = ((y % 32) * 32) + (x % 32);
+                    short one = (short)(random.Next(2) == 0 ? 1 : -1);
+                    if (y < 32 && x < 32 && place < Full)
+                    {
+                        block[2..].Fill(one);
+                    }
+                    else if (place >= FirstOfOne)
+                    {
+                        block[1] = one;
+                    }
+                }
+            }
+        }
+
+        var (bytes, length) = JxlJpegWriter.Write(data, new JxlDecodeBudget(DecodeLimits.Default), CancellationToken.None);
+        return bytes[..length];
+    }
+
     private static byte[] Jpeg(bool photograph, ChromaSubsampling subsampling, int quality)
     {
         using PixelBuffer picture = photograph
-            ? JxlEncodeCorpus.Mosaic(2048)
-            : PixelBuffer.Allocate(2048, 2048, PixelFormat.Rgb8);
+            ? JxlEncodeCorpus.Mosaic(Side)
+            : PixelBuffer.Allocate(Side, Side, PixelFormat.Rgb8);
         using var output = new MemoryStream();
         new JpegCodec().Encode(
             [new EncodeFrame(picture)],

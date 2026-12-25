@@ -317,6 +317,24 @@ is one 6000x4000 JPEG, quality 90 and 4:2:0, an 8x8 mosaic of 750x500 centre cro
 photographs (portrait ones turned first) with `conformance.icc`'s Display P3 profile embedded; its `source.json`
 names the file's `derivedFrom`, layout and profile.
 
+## JPEG XL rows
+
+Six rows time `JpegXlCodec`'s encoder against libjxl 0.11.2 on one thread, all `self`, bar 2.0, not gated:
+
+| Row | Options | Work of a pass |
+|---|---|---|
+| `jxl.encode.lossless.e3` | `{"photos": 8}` | the first 8 `benchmark.png` photographs losslessly at effort 3 |
+| `jxl.encode.lossless.e7` | `{"photos": 2}` | the first 2 at effort 7, the default |
+| `jxl.recompress` | `{"photos": 8}` | the first 8 `benchmark.jpeg` files, sequential and progressive, through `TryRecompressJpeg` |
+| `jxl.encode.d1.e3`, `.e5` | `{"photos": 8}` | the first 8 photographs at distance 1 |
+| `jxl.encode.d1.e7` | `{"photos": 4}` | the first 4 at distance 1 and effort 7 |
+
+The slow rows take fewer photographs so that a pass stays within a few seconds. `natives.jxl` builds the source that
+`tools/conformance/jxl_encode_tools.json` pins as it is released, with cmake in Release and the vector code libjxl picks at
+run time; `jxl_encode_build.py`, whose patched build fixes one target without fused multiply-add, serves the bit-exact
+corpus instead. Both sides report `bytesOut`. A lossless `sizeRatio` is 1 but for the files' order of choices with fused
+multiply-add; `conformance/jpeg-xl-encode` holds the sizes and the quality of the lossy ones.
+
 ## Data rows
 
 The 40 `data.<provider>.<operation>` rows (providers `postgres`, `mysql`, `sqlserver`, `sqlite`; ten operations each,

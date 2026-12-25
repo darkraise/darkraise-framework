@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `JpegXlCodec` encodes: stills and animations, lossy at a visual distance (the default, distance 1) or lossless, at
+  efforts 3 to 7 with cjxl 0.11.2's choices, from 8- and 16-bit gray and RGB, with or without alpha, carrying ICC, EXIF
+  and XMP (`JpegXlEncoderOptions`). `JpegXlCodec.TryRecompressJpeg` stores a JPEG in a smaller JPEG XL file from which
+  `TryReconstructJpeg` gives it back byte for byte. `Encode` no longer throws `NotSupportedException`. A host's own
+  JPEG XL encoder must now be added above `CodecPriority.Default`, because at the default priority `JpegXlCodec` comes
+  first. Serving refuses a `jxl` output of `JpegXlCodec`, whose memory is not measured, and takes such a host encoder.
+  Fuzz target `jxl-encode`.
 - `TiffCodec` (`Darkraise.Imaging.Codecs.Tiff`, in the default registry): a portable TIFF and BigTIFF codec. It decodes
   strips and tiles, chunky and planar pages and every page of the main chain (`DecodeFrames`); the compressions None,
   PackBits, LZW, Deflate, CCITT Modified Huffman, Group 3 and Group 4 (ported from libtiff 4.7.1) and JPEG; predictors

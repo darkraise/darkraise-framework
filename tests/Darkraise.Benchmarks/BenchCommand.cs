@@ -88,6 +88,12 @@ internal static class BenchCommand
                 AvifRows.RunDecode(CodecRegistry.CreateDefault(), inputs, options, warmup, passes),
             TakesOptions: true
         ),
+        JpegXl(JpegXlRows.LosslessEffort3Id, lossless: true, effort: 3),
+        JpegXl(JpegXlRows.LosslessEffort7Id, lossless: true, effort: 7),
+        new(JpegXlRows.RecompressId, JpegXlRows.Recompress, TakesOptions: true),
+        JpegXl(JpegXlRows.LossyEffort3Id, lossless: false, effort: 3),
+        JpegXl(JpegXlRows.LossyEffort5Id, lossless: false, effort: 5),
+        JpegXl(JpegXlRows.LossyEffort7Id, lossless: false, effort: 7),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
@@ -140,6 +146,14 @@ internal static class BenchCommand
             id,
             (inputs, options, warmup, passes) =>
                 AvifRows.Run(CodecRegistry.CreateDefault(), inputs, options, speed, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow JpegXl(string id, bool lossless, int effort) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                JpegXlRows.Encode(CodecRegistry.CreateDefault(), inputs, options, lossless, effort, warmup, passes),
             TakesOptions: true
         );
 

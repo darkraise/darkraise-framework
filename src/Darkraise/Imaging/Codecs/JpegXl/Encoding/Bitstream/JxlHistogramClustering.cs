@@ -42,6 +42,17 @@ internal sealed class JxlHistogram
         Total = 0;
     }
 
+    // Takes counts, whose length is a multiple of eight that ends with the highest symbol's eight.
+    public void Replace(int[] counts)
+    {
+        _counts = counts;
+        Total = 0;
+        foreach (int count in counts)
+        {
+            Total += count;
+        }
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Add(uint symbol)
     {
@@ -78,13 +89,13 @@ internal sealed class JxlHistogram
             return;
         }
 
-        Vector256<float> inverseTotal = Vector256.Create(1.0f / Total);
-        Vector256<float> total = Vector256.Create((float)Total);
+        var inverseTotal = JxlFloat8.Splat(1.0f / Total);
+        var total = JxlFloat8.Splat(Total);
         var sum = JxlFloat8.Splat(0);
         ref int counts = ref MemoryMarshal.GetArrayDataReference(_counts);
         for (int i = 0; i < _counts.Length; i += 8)
         {
-            sum += EntropyOf(Vector256.LoadUnsafe(ref counts, (nuint)i), inverseTotal, total);
+            sum += EntropyOf(Lanes(Vector256.LoadUnsafe(ref counts, (nuint)i)), inverseTotal, total);
         }
 
         Entropy = JxlFloat8.Sum(sum);
@@ -98,8 +109,8 @@ internal sealed class JxlHistogram
             return 0;
         }
 
-        Vector256<float> inverseTotal = Vector256.Create(1.0f / (a.Total + b.Total));
-        Vector256<float> total = Vector256.Create((float)(a.Total + b.Total));
+        var inverseTotal = JxlFloat8.Splat(1.0f / (a.Total + b.Total));
+        var total = JxlFloat8.Splat(a.Total + b.Total);
         var sum = JxlFloat8.Splat(0);
         int[] longer = a._counts.Length >= b._counts.Length ? a._counts : b._counts;
         int[] shorter = a._counts.Length >= b._counts.Length ? b._counts : a._counts;
@@ -110,24 +121,27 @@ internal sealed class JxlHistogram
         {
             Vector256<int> counts =
                 Vector256.LoadUnsafe(ref longerCounts, (nuint)i) + Vector256.LoadUnsafe(ref shorterCounts, (nuint)i);
-            sum += EntropyOf(counts, inverseTotal, total);
+            sum += EntropyOf(Lanes(counts), inverseTotal, total);
         }
 
         for (; i < longer.Length; i += 8)
         {
-            sum += EntropyOf(Vector256.LoadUnsafe(ref longerCounts, (nuint)i), inverseTotal, total);
+            sum += EntropyOf(Lanes(Vector256.LoadUnsafe(ref longerCounts, (nuint)i)), inverseTotal, total);
         }
 
         return JxlFloat8.Sum(sum) - a.Entropy - b.Entropy;
     }
 
+    // Entropy: the bits of eight symbols' counts under a code of total symbols, none for a symbol that is alone.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static JxlFloat8 EntropyOf(Vector256<int> counts, Vector256<float> inverseTotal, Vector256<float> total)
+    public static JxlFloat8 EntropyOf(JxlFloat8 counts, JxlFloat8 inverseTotal, JxlFloat8 total)
     {
-        Vector256<float> count = Vector256.ConvertToSingle(counts);
-        Vector256<float> log = JxlFastMath.FastLog2f(new JxlFloat8(inverseTotal * count)).Value;
-        return new(Vector256.AndNot(Vector256<float>.Zero - (count * log), Vector256.Equals(count, total)));
+        var zero = JxlFloat8.Splat(0);
+        return JxlFloat8.IfLess(counts, total, zero - (counts * JxlFastMath.FastLog2f(inverseTotal * counts)), zero);
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static JxlFloat8 Lanes(Vector256<int> counts) => new(Vector256.ConvertToSingle(counts));
 }
 
 // Groups contexts whose symbols are distributed alike, so that they share a code.

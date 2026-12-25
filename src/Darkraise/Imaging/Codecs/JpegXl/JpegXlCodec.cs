@@ -376,7 +376,9 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     /// <remarks>The JPEG's own coefficients are kept, not its decoded pixels, and its ICC profile, Exif and XMP become the
     /// file's. Before anything is written the JPEG is rebuilt from what was read of it and compared. The finished file is not
     /// read back: a caller that deletes its JPEG checks it first with <see cref="TryReconstructJpeg"/>. An ICC profile for
-    /// other colours than the picture's comes back with the JPEG but does not describe the JPEG XL picture.</remarks>
+    /// other colours than the picture's comes back with the JPEG but does not describe the JPEG XL picture. Another version
+    /// of .NET may write another file for the same JPEG, because what rebuilds the JPEG is compressed with .NET's Brotli
+    /// encoder; the JPEG that comes back is the same.</remarks>
     /// <param name="source">The JPEG, baseline or progressive.</param>
     /// <param name="output">Receives the JPEG XL file; nothing is written on false or on an exception.</param>
     /// <param name="options">Only <see cref="JpegXlEncoderOptions.Effort"/> is used; null for the defaults.</param>
@@ -385,8 +387,10 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>False when JPEG XL cannot carry the JPEG byte for byte: arithmetic or lossless coding, 12-bit samples, 2 or 4
     /// components, a sampling factor above 2, a damaged ICC profile, or data its decoder would not write back alike.</returns>
-    /// <exception cref="MalformedFileException">The file is not a valid JPEG.</exception>
-    /// <exception cref="ImageLimitExceededException">The file exceeds <paramref name="limits"/>.</exception>
+    /// <exception cref="MalformedFileException">The file is not a valid JPEG, or <paramref name="source"/> gives fewer bytes
+    /// than its length.</exception>
+    /// <exception cref="ImageLimitExceededException">The file exceeds <paramref name="limits"/>, or its scans visit its
+    /// blocks more than 64 times each, the limit of <see cref="Codecs.Jpeg.JpegCodec"/> too.</exception>
     /// <exception cref="OperationCanceledException">The work was cancelled.</exception>
     public bool TryRecompressJpeg(
         IByteSource source,
@@ -399,12 +403,23 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(limits);
-        ReadOnlyMemory<byte> file = ReadJpeg(source, limits, cancellationToken);
-        if (
-            !JxlJpegRecompressor.TryRead(file, limits, out JxlJpegData? jpeg, out _, cancellationToken)
-            || jpeg is null
-            || !ComesBack(jpeg, file, limits, cancellationToken)
-        )
+        byte[] file = ReadJpeg(source, limits, cancellationToken);
+        return JxlJpegRecompressor.TryRead(file, limits, out JxlJpegData? jpeg, out _, cancellationToken)
+            && jpeg is not null
+            && TryStore(jpeg, file, output, options, limits, cancellationToken);
+    }
+
+    // Writes what was read of file; false, and nothing written, when it does not give the file back.
+    internal static bool TryStore(
+        JxlJpegData jpeg,
+        ReadOnlySpan<byte> file,
+        Stream output,
+        JpegXlEncoderOptions? options,
+        DecodeLimits limits,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!ComesBack(jpeg, file, limits, cancellationToken))
         {
             return false;
         }
@@ -447,7 +462,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
 
     // The length is checked before the array is allocated, and the token between reads, since a slow source may return
     // little at a time.
-    private static ReadOnlyMemory<byte> ReadJpeg(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
+    private static byte[] ReadJpeg(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
     {
         long length = source.Length;
         long limit = Math.Min(limits.MaxInputBytes, Array.MaxLength);
@@ -464,19 +479,19 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
             int read = source.ReadAt(filled, file.AsSpan(filled));
             if (read <= 0)
             {
-                break;
+                throw new MalformedFileException($"The JPEG ends at {filled}, not at its length {length}.");
             }
 
             filled += read;
         }
 
-        return file.AsMemory(0, filled);
+        return file;
     }
 
     // Whether the decoder's own writer gives the file back from what was read of it.
     private static bool ComesBack(
         JxlJpegData jpeg,
-        ReadOnlyMemory<byte> file,
+        ReadOnlySpan<byte> file,
         DecodeLimits limits,
         CancellationToken cancellationToken
     )
@@ -484,7 +499,7 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
         try
         {
             var (bytes, length) = JxlJpegWriter.Write(jpeg, new JxlDecodeBudget(limits), cancellationToken);
-            return bytes.AsSpan(0, length).SequenceEqual(file.Span);
+            return bytes.AsSpan(0, length).SequenceEqual(file);
         }
         catch (MalformedFileException)
         {

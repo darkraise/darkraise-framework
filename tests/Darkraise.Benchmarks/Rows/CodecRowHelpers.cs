@@ -20,6 +20,72 @@ internal static class CodecRowHelpers
         return sources;
     }
 
+    // The first photos of the inputs, for a row that encodes only those.
+    public static List<IByteSource> Photographs(IReadOnlyList<byte[]> inputs, int photos, string row)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+        if (inputs.Count < photos)
+        {
+            throw new BenchUsageException($"{row} encodes {photos} photographs and was given {inputs.Count} inputs");
+        }
+
+        return Sources([.. inputs.Take(photos)]);
+    }
+
+    // Times encoding the pixels of the first photos, RGB 8-bit, one still each; the checksum covers the last timed pass's
+    // files themselves, which no other encoder's equal.
+    public static RowResult EncodePhotographs(
+        CodecRegistry registry,
+        IReadOnlyList<byte[]> inputs,
+        int photos,
+        string row,
+        IImageCodec codec,
+        EncoderOptions options,
+        int warmup,
+        int passes
+    )
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        List<IByteSource> sources = Photographs(inputs, photos, row);
+        var buffers = new List<PixelBuffer>(sources.Count);
+        var streams = new List<MemoryStream>(sources.Count);
+        try
+        {
+            for (int i = 0; i < sources.Count; i++)
+            {
+                RequireEightBit(registry, sources[i], i);
+                buffers.Add(registry.DecodeToBuffer(sources[i], target: PixelFormat.Rgb8));
+                streams.Add(new MemoryStream());
+            }
+
+            double[] times = BenchProtocol.Time(
+                warmup,
+                passes,
+                () =>
+                {
+                    for (int i = 0; i < buffers.Count; i++)
+                    {
+                        streams[i].SetLength(0);
+                        codec.Encode([new EncodeFrame(buffers[i])], streams[i], options, CancellationToken.None);
+                    }
+                }
+            );
+
+            long[] bytesOut = [.. streams.Select(s => s.Length)];
+            List<ReadOnlyMemory<byte>> files =
+            [
+                .. streams.Select(s => new ReadOnlyMemory<byte>(s.GetBuffer(), 0, (int)s.Length)),
+            ];
+            return new RowResult(times, Checksum.OfBytes(files), bytesOut);
+        }
+        finally
+        {
+            DisposeAll(streams);
+            DisposeAll(buffers);
+            DisposeAll(sources);
+        }
+    }
+
     public static void RequireEightBit(CodecRegistry registry, IByteSource source, int index)
     {
         using PixelBuffer native = registry.DecodeToBuffer(source, target: null);

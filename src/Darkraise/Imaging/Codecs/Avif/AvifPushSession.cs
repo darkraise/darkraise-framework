@@ -179,12 +179,9 @@ internal sealed class AvifPushSession : IPushEncodeSession
 
         (Av1Picture colour, Av1Plane? alpha, Av1EncodeSettings settings) = AvifColourInput.ToPicture(buffer, _options, _ct);
         // A delay is coded in whole milliseconds at the timescale of 1000.
-        // stts holds 32 bits, so a longer delay is clamped.
-        long durationMs = Math.Clamp(
-            (frame.Delay.Ticks + (TimeSpan.TicksPerMillisecond / 2)) / TimeSpan.TicksPerMillisecond,
-            0,
-            uint.MaxValue
-        );
+        // stts holds 32 bits, so a longer delay is clamped, before the rounding could overflow.
+        long ticks = Math.Clamp(frame.Delay.Ticks, 0, uint.MaxValue * TimeSpan.TicksPerMillisecond);
+        long durationMs = (ticks + (TimeSpan.TicksPerMillisecond / 2)) / TimeSpan.TicksPerMillisecond;
         return new Pending(
             colour,
             alpha is null ? null : new Av1Picture(alpha, null, null, Av1ChromaLayout.Mono),

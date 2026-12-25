@@ -80,6 +80,22 @@ internal static partial class SimdChecks
             ["simd JpegIdct.Islow8x8"] = ["JpegIdct.Butterfly", "JpegIdct.Limit", "JpegIdct.Widen128", "JpegIdct.Widen256"],
             ["simd JxlDct.ScaledDct"] = ["JxlDct.Dct1D"],
             ["simd JxlDct.ScaledIdct"] = ["JxlDct.Idct1D"],
+            ["simd JxlForwardTransforms.FromPixels"] =
+            [
+                "JxlForwardDct.Load",
+                "JxlForwardDct.Store",
+                "JxlForwardDct.Transpose4X4",
+                "JxlForwardDct.ZipHigh",
+                "JxlForwardDct.ZipLow",
+            ],
+            ["simd JxlTreeLearner.Learn"] =
+            [
+                "JxlTreeLearner.Bits",
+                "JxlTreeLearner.EstimateBits",
+                "JxlTreeLearner.Extent",
+                "JxlTreeLearner.Move",
+                "JxlTreeLearner.Sum",
+            ],
             ["simd JpegResample.DownsampleH2V2"] = ["JpegResample.PairSums128", "JpegResample.PairSums256"],
             ["simd JpegResample.UpsampleH2V1Fancy"] = ["JpegResample.H2V1Pair"],
             ["simd JpegResample.UpsampleH2V2Fancy"] =
@@ -218,5 +234,6 @@ internal static partial class SimdChecks
         RegisterHeif(checks);
         RegisterHevc(checks);
         RegisterJpegXl(checks);
+        RegisterJpegXlEncode(checks);
     }
 }

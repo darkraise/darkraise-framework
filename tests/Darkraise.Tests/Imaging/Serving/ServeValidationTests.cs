@@ -2,6 +2,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Serving;
 using Darkraise.Imaging.Testing;
@@ -23,6 +24,7 @@ public sealed class ServeValidationTests
     [InlineData("animate-png-color-type", 1)]
     [InlineData("animate-png-bit-depth", 1)]
     [InlineData("unknown-format", 1)]
+    [InlineData("jpeg-xl", 1)]
     [InlineData("foreign-options", 1)]
     [InlineData("encoder-metadata", 1)]
     [InlineData("cmyk-profile", 1)]
@@ -75,6 +77,34 @@ public sealed class ServeValidationTests
         ServeValidation.Validate(request, CodecRegistry.CreateDefault());
     }
 
+    // An encoder without a measured row is planned with ServingEncoderTable.Unknown, a guess that may be far too low:
+    // serving refuses JPEG XL for that, and takes the guess for DDS.
+    [Fact]
+    public void Every_other_encoder_of_the_default_registry_is_measured()
+    {
+        IEnumerable<string> encoders = CodecRegistry
+            .CreateDefault()
+            .Codecs.Where(codec => codec.Capabilities.HasFlag(CodecCapabilities.Encode))
+            .Select(codec => codec.Format.Id);
+
+        Assert.Equal(["jxl", "dds"], encoders.Except(ServingEncoderTable.MeasuredRows.Select(row => row.FormatId)));
+    }
+
+    // At the default priority the built-in codec, which was there first, keeps the format.
+    [Theory]
+    [InlineData(CodecPriority.Default, false)]
+    [InlineData(CodecPriority.Default + 1, true)]
+    public void A_host_encoder_of_JPEG_XL_is_served_above_the_default_priority(int priority, bool served)
+    {
+        CodecRegistry codecs = CodecRegistry.CreateDefault().ToBuilder().Add(new HostJpegXl(), priority).Build();
+        ServeRequest request = new() { Outputs = [Valid() with { FormatId = "jxl" }] };
+
+        Exception? refusal = Record.Exception(() => ServeValidation.Validate(request, codecs));
+
+        Assert.Equal(served ? null : typeof(ArgumentException), refusal?.GetType());
+        Assert.Contains(served ? "" : "above CodecPriority.Default", refusal?.Message ?? "");
+    }
+
     private static ServeRequest Build(string name)
     {
         ServeOutput valid = Valid();
@@ -107,6 +137,7 @@ public sealed class ServeValidationTests
                 Encoder = new PngEncoderOptions { BitDepth = 8 },
             },
             "unknown-format" => valid with { FormatId = "nope" },
+            "jpeg-xl" => valid with { FormatId = "jxl" },
             "foreign-options" => valid with { FormatId = "webp", Encoder = new JpegEncoderOptions() },
             "encoder-metadata" => valid with { Encoder = new EncoderOptions { Metadata = new ImageMetadata(Exif: [1]) } },
             "cmyk-profile" => valid with { Profile = ColorProfile.Parse(IccProfileBuilder.CmykTable(withB2A: true).Build()) },
@@ -125,6 +156,34 @@ public sealed class ServeValidationTests
             FormatId = "webp",
             Size = new SizeI(64, 64),
         };
+
+    private sealed class HostJpegXl : IImageCodec
+    {
+        public ImageFormatInfo Format { get; } = new("jxl", "Host JPEG XL", ["image/jxl"], [".jxl"]);
+        public CodecCapabilities Capabilities => CodecCapabilities.Encode;
+        public IReadOnlyList<PixelFormat> EncodeFormats => [PixelFormat.Rgb8];
+        public MetadataSupport MetadataSupport => MetadataSupport.None;
+        public int SniffLength => 0;
+
+        public bool Sniff(ReadOnlySpan<byte> header) => false;
+
+        public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public ImageInfo Decode(
+            IByteSource source,
+            DecodeRequest request,
+            IPixelSink sink,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
+
+        public void Encode(
+            IEnumerable<EncodeFrame> frames,
+            Stream output,
+            EncoderOptions options,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
+    }
 
     private sealed class UnreadableSource : IByteSource
     {
