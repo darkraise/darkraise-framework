@@ -58,7 +58,7 @@ internal static class Jpeg2000Assets
     }
 
     private static string Full(string relativePath) =>
-        VerificationAssets.Path(Path.Combine("conformance", Path.Combine(relativePath.Split('/'))));
+        VerificationAssets.Path(Path.Combine(["conformance", .. relativePath.Split('/')]));
 
     private static Dictionary<string, JsonElement> Load(string relativePath, string list)
     {

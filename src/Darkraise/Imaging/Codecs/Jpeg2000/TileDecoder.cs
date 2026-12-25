@@ -374,14 +374,15 @@ internal sealed class TileDecoder
         // Such a block has no plane above the shift.
         if (shift >= MaxBitPlanes)
             return;
-        foreach (ref int value in coefficients)
+        for (int i = 0; i < coefficients.Length; i++)
         {
+            int value = coefficients[i];
             long magnitude = Math.Abs((long)value);
             if (magnitude >= 2L << shift)
                 magnitude >>= shift;
             else
                 magnitude = Math.Min(magnitude << Math.Min(excess, MaxBitPlanes + 1), int.MaxValue);
-            value = (int)(value < 0 ? -magnitude : magnitude);
+            coefficients[i] = (int)(value < 0 ? -magnitude : magnitude);
         }
     }
 
