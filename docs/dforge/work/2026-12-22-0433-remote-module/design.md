@@ -1,6 +1,6 @@
 # Remote module — programme design
 
-**Status:** partly planned — 6 of 12 parts
+**Status:** partly planned — 7 of 12 parts
 
 The Remote programme's one live tracker since 2026-12-22 (dforge 6). It replaces the epic register
 `docs/dforge/registers/2026-12-07-remote.md`, which stays as history. The architecture is not repeated here:
@@ -77,6 +77,9 @@ the scope list, whose items these are:
   application asked about a changed key as about an unknown one. Part 11 builds it and amends the spec.
 - The host key verifier is a required argument of `SshConnectionOptions` — the owner, 2026-12-23. It changes the spec's §4.3, where a
   connect without one throws `InvalidOperationException`. Part 11 builds it and amends the spec.
+- **Nobody waits more than 30 minutes for CI** — the owner's standing rule since 2026-12-25: a run that takes longer is cancelled, and what makes it slow
+  is fixed first. A push run took 49 minutes and more that day. So part 6 is not pushed; the first push run of `feat/remote-ci-time`, the branch that makes
+  the run fast, proves it too.
 
 ## Not doing
 
@@ -147,7 +150,7 @@ Part 12's review of `src/Darkraise/Net` leaves these five out. No part of this p
 | 3 SSH transport and host trust | 4, 5 | `Remote` root, `Connections`, `Ssh/Transport`, `Ssh/Keys`, `Ssh/KnownHosts`, `Darkraise.Remote.Testing`, fuzz targets, the `remote` CI job | 2 | `docs/dforge/work/2026-12-23-0110-remote-ssh` |
 | 4 Login, channels and the terminal | 6, 7, 18 | `Ssh/Agent`, `Ssh/Authentication`, `Ssh/Channels`, `Ssh`, benchmark rows | 3 | `docs/dforge/work/2026-12-23-0110-remote-ssh` |
 | 5 SFTP | 8, 18 | `Sftp`, `RemoteLimits`, `tools/remote` | 4 | `docs/dforge/work/2026-12-23-1930-remote-sftp` |
-| 6 Forwarding, jump hosts and ssh_config | 9, 10, 11 | `Ssh/Forwarding`, `Ssh/Configuration`, `Connections`, `Ssh`, `Ssh/Agent`, `Ssh/Channels`, `Ssh/Transport`, `RemoteLimits` | 4 | |
+| 6 Forwarding, jump hosts and ssh_config | 9, 10, 11 | `Ssh/Forwarding`, `Ssh/Configuration`, `Connections`, `Ssh`, `Ssh/Agent`, `Ssh/Channels`, `Ssh/Transport`, `RemoteLimits` | 4 | `docs/dforge/work/2026-12-23-1930-remote-forwarding` |
 | 7 Telnet and raw TCP | 12 | `Telnet`, `RemoteLimits` | 3 | `docs/dforge/work/2026-12-23-1930-remote-telnet` |
 | 8 Modern authentication | 13 | `Ssh/Keys`, `Ssh/KnownHosts`, `Ssh/Agent`, `Ssh/Authentication`, `Ssh/Transport`, `Ssh/Configuration`, `Ssh`, `RemoteLimits`, `tools/remote` | 4 | |
 | 9 Legacy profile | 14 | `Ssh/Transport`, `Ssh/Keys`, `Ssh/Authentication`, `Cryptography`, the resolver in `Ssh`, `tools/remote` servers, gate 19 | 4 | |
