@@ -2,6 +2,13 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Guides
+
+Each guide holds what one folder or one kind of work needs. The one of a folder loads once a file there is read; read it
+yourself before you work on its module from another folder.
+
+- `src/Darkraise.WpfEx/CLAUDE.md` - before you change WPF code: conventions, architecture, samples
+
 ## Build Commands
 
 ```bash
@@ -188,13 +195,6 @@ other programme names a branch that way.
 - **Explicit registration** — every handler, action and job is registered by its type (`AddQueryHandler<TQuery, TResult, THandler>()`, `AddCommandHandler<TCommand, THandler>()`, `AddBusinessAction<TAction>()`, `AddJob<TJob>()`/`AddJob<TJob, TArgs>()`); nothing scans assemblies, and a type that is only in the container is not dispatched or run
 - **Lifetime defaults** — Scoped for handlers/jobs, Singleton for factories/clients/storage, Transient for loggers/stateless utils
 
-### WPF Conventions
-- **DynamicResource for theme-switchable values** (brushes, styles), **StaticResource inside theme dictionaries** (color-to-brush binding within a single theme file)
-- **Resource key naming** — `Darkraise.Category.Subcategory.Variant` (e.g., `Darkraise.Brush.Primary.Hover`, `Darkraise.Spacing.Md`, `Darkraise.Style.Button.Icon`)
-- **Convention-based MVVM** — `FooViewModel` resolves to `FooView` (namespace `.ViewModels` → `.Views`)
-- **ViewModel lifecycle** — `OnInitializedAsync` (once) → `OnActivatedAsync` (each activation) → `OnDeactivatedAsync` (each deactivation)
-- **Pure triggers for control states** — No Storyboards, no VisualStateManager in control templates
-
 ### Project Configuration
 - **`Nullable enable`** in all `.csproj` files; **`ImplicitUsings enable`** and **`LangVersion latest`** in all except a few outliers (the source generator omits `ImplicitUsings`; `Darkraise.Tests` and `Darkraise.Win32UI.Tests` omit `LangVersion`)
 - **File-scoped namespaces** throughout (no block-scoped namespaces)
@@ -297,17 +297,6 @@ The repository's own test framework (`net10.0`, no dependency, no reflection, AO
 - **Darkraise.Jobs.EFCore** - `EfCoreJobStorage` (`UseEfCoreStorage()` on `JobsBuilder`), `EfCoreJobStorageOptions` (TablePrefix, Schema, AutoCreateTables)
 - **Darkraise.Logging.Serilog** - Serilog sink adapter
 - **Darkraise.Logging.OpenTelemetry** - OpenTelemetry enricher
-- **Darkraise.WpfEx** - WPF framework (zero third-party deps, custom MVVM):
-  - `DarkraiseApplication`, `ApplicationBootstrapper`, `ApplicationConfiguration`, `ApplicationExitCodes`, `DarkraiseTheme` (static: `SetPrimaryColor`/`ResetPrimaryColor`, font customization), `RelayCommand`/`RelayCommand<T>`
-  - **Mvvm/** - WPF-specific MVVM: `IWindowManager`, `WindowManager`, `ViewLocator` (convention: `FooViewModel` → `FooView`), `ViewModelPresenter`, `DataTemplateBinder` (the `IScreen`/`IConductor`/`OneActiveConductor` abstractions come from core `Darkraise.Mvvm`)
-  - **Theming/** - `ThemeManager` (Light/Dark runtime switching), `AppTheme`, `AppAccent` (15 preset accents: Red→Rose), `AccentColor`, `DarkraiseThemeDictionary` (XAML Theme/Accent properties), `ColorHelper` (RGB↔HSL, WCAG luminance, contrast), `WindowChromeHelper`. 30 themed control styles in `Themes/Controls/`.
-  - **Dialogs/** - `IDialogService`, `WindowDialogService` (default impl using `IWindowManager`), `DialogResult`, `MessageIcon`, `DialogButtons`, `DialogSettings`, `MessageDialogViewModel`/`MessageDialogView`
-  - Uses core `DarkraiseScreen` (lifecycle: `OnInitializedAsync`/`OnActivatedAsync`/`OnDeactivatedAsync`, `Resolve<T>()`, `Logger`, `Dialog`, `IsBusy`/`RunBlockUITask`) — defined in `Darkraise.Mvvm`, not WpfEx
-  - **Controls/** - `DarkraiseIcon` (`IconKind` ~1900 icons from the Lucide set, `IconData`, `GeometryKey` for custom geometry resources, `IsFilled`, `StrokeThickness`, static Geometry caching), `Animate` (`AnimationType`: Spin/Bounce/Pulse/Ping, `IsActive`, `Duration`), `HotKey` (record struct), `HotKeyTextBox`, `NumericTextBox`, `Pagination`
-  - Converters (`BooleanConverterBase<T>`, `CasingConverter`, `EqualityToBooleanConverter`, `InverseBooleanToVisibilityConverter`, `NullableToVisibilityConverter`, `TotalPageToVisibilityConverter`), Extensions (`DataGridAssist`, `TextBoxAssist`)
-  - ViewModel bases: `CollectionViewModelBase`, `ListViewModelBase` (with default `IDialogService`-based `ShowEditor`/`DeleteConfirmation`), `EditorViewModelBase`, `PaginationViewModel`
-  - Utils: `ResourceMutex` (single-instance), `ViewModelDetector`, `ViewModelRegistration`
-  - Attributes: `[Editor]` (WpfEx-specific, extends core `TransientViewModel`); `[RootViewModel]` and `[ViewModel]` come from core `Darkraise.Mvvm`
 - **Darkraise.Api** - ASP.NET Core: `DarkraiseApi`/`DarkraiseApiBuilder`, extension methods for auth, logging, validation, business, CQRS, data provider. Swagger and its UI are mapped only in the Development environment unless `WithSwagger()` is called (`EnableSwagger` is `bool?`).
 
 ### Tests & Samples
@@ -346,41 +335,6 @@ container.AddSingleton<IComplex>(r => new Complex(r.GetRequiredService<IDep>()))
 container.AddLogging(b => b.MinimumLevel(LogLevel.Debug).AddConsoleSink().AddFileSink("logs/app.log"));
 var service = container.GetRequiredService<IMyService>();
 using var scope = container.CreateScope();
-```
-
-### WPF Application
-
-```csharp
-// App.xaml.cs — DarkraiseApplication handles DI, ViewModel scanning, view registration
-public class App : DarkraiseApplication
-{
-    protected override void ConfigureServices(IServiceRegistry services)
-    {
-        services.AddSingleton<IMyService, MyService>();
-    }
-}
-
-// ViewModel — use Resolve<T>(), Logger, lifecycle hooks, IsBusy
-[RootViewModel]  // marks as the root shell ViewModel
-public class ShellViewModel : OneActiveConductor<DarkraiseScreen>
-{
-    protected override async Task OnInitializedAsync(CancellationToken ct)
-    {
-        await ActivateItemAsync(Resolve<HomeViewModel>());
-    }
-}
-
-public class HomeViewModel : DarkraiseScreen
-{
-    protected override async Task OnInitializedAsync(CancellationToken ct)
-    {
-        await RunBlockUITask(async () =>
-        {
-            var service = Resolve<IMyService>();
-            Logger.Information("Loading data...");
-        });
-    }
-}
 ```
 
 ### Business Actions
@@ -723,89 +677,9 @@ var proxyService = container.GetRequiredService<ProxyService>();
 var proxy = await proxyService.GetNewProxyAsync(maxPing: 1000);
 ```
 
-### Dialogs (WpfEx)
-
-```csharp
-// From any DarkraiseScreen ViewModel — use the Dialog property
-await Dialog.ShowMessageAsync("Operation completed.", "Success", MessageIcon.Information);
-await Dialog.ShowErrorAsync("Something went wrong.");
-var confirmed = await Dialog.ShowConfirmationAsync("Delete this item?", "Confirm");
-var result = await Dialog.ShowDialogAsync("Save changes?", "Unsaved", DialogButtons.YesNoCancel, MessageIcon.Warning);
-
-// ListViewModelBase<T, TEditor> has default ShowEditor/DeleteConfirmation via IDialogService
-// Override is no longer required — dialogs work out of the box
-public class UsersViewModel : ListViewModelBase<User, UserEditorViewModel>
-{
-    protected override string EntityName => "User";
-    protected override Task<bool> DeleteItem(User item) => _repo.DeleteAsync(item);
-    protected override Task<DataSourceResult<User>?> GetDataSourceAsync(int page) => _repo.GetPageAsync(page);
-}
-```
-
-### Icons (WpfEx)
-
-```xml
-<!-- Built-in icon by kind -->
-<controls:DarkraiseIcon Kind="Heart" Size="24" IsFilled="True" />
-<controls:DarkraiseIcon Kind="LoaderCircle" Size="16" StrokeThickness="2.5" />
-
-<!-- System geometry resource -->
-<controls:DarkraiseIcon GeometryKey="Darkraise.Geometry.Dialog.Information" Size="32" />
-
-<!-- Icon button -->
-<Button Style="{DynamicResource Darkraise.Style.Button.Icon}">
-    <controls:DarkraiseIcon Kind="Save" Size="16" />
-</Button>
-```
-
-### Animation (WpfEx)
-
-```xml
-<!-- Spin — loading spinner -->
-<controls:Animate Type="Spin">
-    <controls:DarkraiseIcon Kind="LoaderCircle" Size="24" />
-</controls:Animate>
-
-<!-- Pulse — skeleton/loading placeholder -->
-<controls:Animate Type="Pulse" Duration="0:0:3">
-    <Border Height="20" Background="{DynamicResource Darkraise.Brush.Surface.2}" CornerRadius="4" />
-</controls:Animate>
-
-<!-- Ping — notification badge -->
-<controls:Animate Type="Ping">
-    <Border Width="12" Height="12" CornerRadius="6" Background="{DynamicResource Darkraise.Brush.Error}" />
-</controls:Animate>
-
-<!-- Toggle animation on/off -->
-<controls:Animate Type="Bounce" IsActive="{Binding IsAnimating}">
-    <controls:DarkraiseIcon Kind="ArrowDown" Size="24" />
-</controls:Animate>
-```
-
-### Theming (WpfEx)
-
-```xml
-<!-- App.xaml — apply theme via DarkraiseThemeDictionary -->
-<Application.Resources>
-    <theming:DarkraiseThemeDictionary Theme="Dark" Accent="Blue" />
-</Application.Resources>
-```
-
-```csharp
-// Runtime theme switching
-ThemeManager.SetTheme(AppTheme.Dark);
-ThemeManager.ToggleTheme();
-
-// Custom primary color override
-DarkraiseTheme.SetPrimaryColor(Colors.Teal);
-DarkraiseTheme.ResetPrimaryColor();
-```
-
 ## Namespace Conventions
 
 Namespaces follow folder structure. Root: `Darkraise`. Key sub-namespaces:
 `DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Html`+sub, `.Fonts`+sub, `.Unicode`, `.Shaping`+sub), `Documents.Epub`, `IO`, `Audio` (`.Wav`, `.Vorbis`), `Imaging` (`.Codecs`+sub, `.Pixels`, `.Svg`, +sub), `Models` (`.Gltf`, `.Wavefront`, `.Fbx`, `.Rendering`), `Assets`, `Git` (`.Execution`, `.Layout`, `.Refs`, `.Log`, `.Graph`, `.Objects`, `.Watching`, `.Diff`, `.Blame`, `.Trees`, `.Listing`, `.State`, `.Scanning`, `.Status`, `.Staging`, `.Commits`, `.Remotes`, `.Credentials`, `.Errors`, `.Writing`, `.Branching`, `.Stash`, `.Reflog`, `.Editing`, `.Rebase`, `.Conflicts`, `.Bisect`, `.Undo`, `.Worktrees`, `.Submodules`, `.Lfs`, `.Signing`, `.Flow`, `.Cleaning`, `.Archiving`, `.Patches`, `.Config`, `.Maintenance`), `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage` (`.Database`), `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub), `Data` (`.Drivers` (`.Pooling`, `.Postgres`+sub, `.MySql`+sub, `.SqlServer`+sub), `.Sql`, `.Metadata` (`.Builders`), `.ChangeTracking`, `.Providers` (`.Postgres`, `.MySql`, `.SqlServer`), `.Query`; planned: `.Migrations` and SQLite), `Remote` (`.Cryptography`, `.Connections`, `.Ssh` (`.Transport`, `.Keys`, `.KnownHosts`, `.Agent`, `.Authentication`, `.Channels`, `.Forwarding`, `.Configuration`), `.Sftp`, `.Telnet`).
-
-WpfEx root namespace: `Darkraise.WpfEx`. Key sub-namespaces: `Theming`, `Mvvm`, `Dialogs` (`.ViewModels`, `.Views`) (types exported to root namespace via file-scoped `namespace Darkraise.WpfEx`).
 
 Win32UI root namespace: `Darkraise.Win32UI`. Key sub-namespaces: `Application`, `Controls`, `Builder`, `Layout`, `Graphics` (`.Direct2D`), `Theming`, `Mvvm`, `Binding`, `Dialogs`, `Core`, `Input`, `Registration`, `Audio`, `Imaging`, `Rendering`, `Automation` (+sub), `AutomationApp` (+sub), `Diagnostics`.
