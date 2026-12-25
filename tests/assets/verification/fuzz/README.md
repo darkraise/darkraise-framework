@@ -400,19 +400,34 @@ belongs in the same commit as the decoder fix it proves.
 
 ## Inputs an antivirus deletes
 
-A JPEG whose marker segments, read from the start and over up to 16 stray bytes before a marker, reach a comment, APP1,
-APP2 or APP13 of declared length 0 or 1 has the shape of the MS04-028 GDI+ exploit. ESET reports such a file as `Win32/Exploit.MS04-028 trojan` and deletes it from the
-working tree each time Git restores it. The files hold no code: libFuzzer made them by changing bytes of real pictures.
+Fuzzing makes files with the shape of published exploits, and antivirus software deletes such a file from the working tree
+each time Git restores it. The files hold no code: libFuzzer made them by changing bytes of real pictures. No asset may
+have one of these shapes:
 
-- No asset may have that shape. `run.py take` leaves such units and repros out and names them, and
-  `tools/tests/test_fuzz_run.py` fails when one is committed. A test that needs the bytes builds them in code, as
-  `JpegMarkerReaderTests.A_segment_length_below_2_skips_nothing` does.
-- Removed from `jpeg-decode`: `b6d2554ba060a9beebac12e585b1e5b3666879b4` on 2026-12-14; on 2026-12-25
-  `b357b90351aa6607ee689a72e3aab7d3f54b6bea` and `ded426676cded9dc72e29d2c0d549455aa2d2017`, which ESET deletes too, and
-  18 more inputs with the shape that it had not reported; ClamAV 1.5 names five of them
-  `Heuristics.Exploit.W32.MS04-028` with `--alert-broken-media=yes`, and no other file of `tests/assets`.
-- When an antivirus reports a file of another shape, delete the file, add its shape to `antivirus_flags` in
-  `tools/fuzz/run.py`, and name it here.
+- **MS04-028**, a JPEG whose marker segments, read from the start and over up to 16 stray bytes before a marker, reach a
+  comment, APP1, APP2 or APP13 of declared length 0 or 1. ESET reports it as `Win32/Exploit.MS04-028 trojan`.
+- **CVE-2017-11226**, a JPEG 2000 file whose SIZ segment has a tile width of 2^31 or more, or an origin at or past the
+  image's end. ClamAV reports it as `BC.Img.Exploit.CVE_2017_11226`.
+
+`antivirus_flags` in `run.py` knows both: `run.py take` leaves such units and repros out and names them, and
+`tools/tests/test_fuzz_run.py` fails when one is committed. A test that needs the bytes builds them in code, as
+`JpegMarkerReaderTests.A_segment_length_below_2_skips_nothing` and
+`CodestreamReaderTests.Tiles_wider_than_an_int_cover_the_picture_once` do.
+
+After a take, and after a new corpus, scan the assets before the push, because a campaign can find a shape not named here.
+With ClamAV's signatures in `<db>` (`docker run --rm -v <db>:/var/lib/clamav --entrypoint freshclam
+clamav/clamav:stable_base`):
+
+```
+docker run --rm --network none --memory 2600m -v <db>:/var/lib/clamav:ro -v "$PWD/tests/assets:/scan:ro" \
+  --entrypoint clamscan clamav/clamav:stable_base -r -i --stdout --alert-broken-media=yes /scan | grep Exploit
+```
+
+Lines with `Broken.Media` are damaged pictures, as fuzz inputs are. For an `Exploit` line, delete the file and add its
+shape to `antivirus_flags` and to the list above. Without `--alert-broken-media=yes` ClamAV misses MS04-028.
+
+Removed from `jpeg-decode`: `b6d2554ba060a9beebac12e585b1e5b3666879b4` on 2026-12-14, and 20 more on 2026-12-25, of which
+ESET had deleted `b357b90351aa6607ee689a72e3aab7d3f54b6bea` and `ded426676cded9dc72e29d2c0d549455aa2d2017`.
 
 ## Triaging an `unconfirmed` finding
 

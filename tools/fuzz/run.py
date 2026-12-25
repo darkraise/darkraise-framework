@@ -267,9 +267,28 @@ def visible_files(directory):
 
 
 def antivirus_flags(data):
-    """Whether a JPEG has the shape of the MS04-028 exploit: its marker segments, read from the start, reach a comment,
-    APP1, APP2 or APP13 of declared length 0 or 1. Antivirus software deletes such a file from every checkout. Up to 16
-    stray bytes before a marker are skipped, as ClamAV skips them."""
+    """Whether the bytes have the shape of a published exploit, whose files antivirus software deletes from every
+    checkout: MS04-028 in a JPEG, CVE-2017-11226 in a JPEG 2000 file."""
+    return ms04_028(data) or cve_2017_11226(data)
+
+
+def cve_2017_11226(data):
+    """A JPEG 2000 image and tile size (SIZ) with a tile width of 2^31 or more, or an origin at or past the image's end."""
+    if data[:4] == b"\xff\x4f\xff\x51":
+        at = 0
+    elif data[4:8] == b"jP  ":
+        at = data.find(b"\xff\x4f\xff\x51")
+    else:
+        return False
+    if at < 0 or at + 28 > len(data):
+        return False
+    width, origin, tile = (int.from_bytes(data[at + n:at + n + 4], "big") for n in (8, 16, 24))
+    return tile >= 1 << 31 or origin >= width
+
+
+def ms04_028(data):
+    """A JPEG whose marker segments, read from the start, reach a comment, APP1, APP2 or APP13 of declared length 0 or 1.
+    Up to 16 stray bytes before a marker are skipped, as ClamAV skips them."""
     if data[:2] != b"\xff\xd8":
         return False
     at, stray = 2, 0
@@ -685,7 +704,7 @@ def take(args):
     print(f"run.py: appended {ledger['runId']}{attempt} to {campaigns}", file=sys.stderr)
     for finding, source in zip(report["findings"], sources):
         if antivirus_flags(source.read_bytes()):
-            print(f"run.py: left {finding['file']} out: antivirus software deletes a file of its shape (MS04-028); "
+            print(f"run.py: left {finding['file']} out: antivirus software deletes a file of its shape; "
                   "build its bytes in a test instead", file=sys.stderr)
             continue
         repro = store / "repros" / f"{finding['kind']}-{sha256_of(source)[:12]}"
@@ -698,8 +717,8 @@ def take(args):
     flagged = [unit for unit in units if antivirus_flags(unit.read_bytes())]
     if flagged:
         units = [unit for unit in units if unit not in flagged]
-        print(f"run.py: left {len(flagged)} units out of the corpus: antivirus software deletes files of their shape "
-              f"(MS04-028): {', '.join(unit.name for unit in flagged)}", file=sys.stderr)
+        print(f"run.py: left {len(flagged)} units out of the corpus: antivirus software deletes files of their "
+              f"shape: {', '.join(unit.name for unit in flagged)}", file=sys.stderr)
     size = sum(p.stat().st_size for p in units)
     if size > CORPUS_CAP:
         print(f"run.py: the artifact's corpus/ holds {size} bytes, over the 8 MiB cap; the store's corpus is unchanged",

@@ -712,6 +712,22 @@ class AntivirusTests(unittest.TestCase):
         self.assertFalse(flags(b"\x00" + jpeg_with_segment(0xED, 0)))
         self.assertFalse(flags(b""))
 
+    def test_the_shape_of_cve_2017_11226(self):
+        flags = load_run().antivirus_flags
+
+        def codestream(width=64, origin=0, tile=64):
+            sizes = (width, 64, origin, 0, tile, 64, 0, 0)
+            return b"\xff\x4f\xff\x51\x00\x29\x00\x00" + b"".join(n.to_bytes(4, "big") for n in sizes) + bytes(8)
+
+        jp2 = b"\x00\x00\x00\x0cjP  \r\n\x87\n"
+        for flagged in (codestream(tile=1 << 31), codestream(origin=64), codestream(width=0)):
+            self.assertTrue(flags(flagged))
+            self.assertTrue(flags(jp2 + flagged))
+        self.assertFalse(flags(codestream(tile=(1 << 31) - 1, origin=63)))
+        self.assertFalse(flags(jp2 + codestream()))
+        self.assertFalse(flags(jp2))
+        self.assertFalse(flags(codestream()[:20]))
+
     def test_no_committed_asset_has_it(self):
         flags = load_run().antivirus_flags
         listed = subprocess.run(["git", "ls-files", "-z", "--", "tests/assets"], cwd=ROOT, capture_output=True, check=True)
@@ -721,7 +737,7 @@ class AntivirusTests(unittest.TestCase):
             if not os.path.isfile(path):
                 continue
             with open(path, "rb") as handle:
-                if handle.read(2) != b"\xff\xd8":
+                if handle.read(8)[:2] not in (b"\xff\xd8", b"\xff\x4f", b"\x00\x00"):
                     continue
                 handle.seek(0)
                 read += 1
