@@ -289,7 +289,8 @@ jobs:
         env:
           DARKRAISE_CONFORMANCE_GATES: commit
         run: |
-          filters=(--filter-namespace Darkraise.Tests)
+          # Each of these without the namespaces below it: guards that read every test file, the module's among them.
+          filters=(--filter-namespace Darkraise.Tests --filter-namespace Darkraise.Tests.Testing --filter-namespace Darkraise.Acceptance.Tests)
           for name in Darkraise.Tests.Remote Darkraise.Tests.Aot Darkraise.Tests.Portability Darkraise.Tests.Benchmarks Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Architecture; do filters+=(--filter-namespace "$name" --filter-namespace "$name.*"); done
           for trait in Timing Corpus ServingMemory Webview Database; do filters+=(--filter-not-trait "Category=$trait"); done
           results="$GITHUB_WORKSPACE/test-results/core"

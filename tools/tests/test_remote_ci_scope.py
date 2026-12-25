@@ -90,6 +90,11 @@ def named_step(body, name):
     return next(step for step in steps(body) if step[0] == f"      - name: {name}")
 
 
+def read_file(path):
+    with open(path, encoding="utf-8-sig") as handle:
+        return handle.read()
+
+
 def load_tool_tests():
     spec = importlib.util.spec_from_file_location("tool_tests", os.path.join(ROOT, "tools", "tool-tests.py"))
     module = importlib.util.module_from_spec(spec)
@@ -173,9 +178,10 @@ class RemoteGuardTests(unittest.TestCase):
     def setUp(self):
         self.script = step_script(named_step(jobs(read("portable-tests.yml"))["test-remote"], "Test (remote)"))
         self.trees = re.search(r"for name in ([^;]+); do", self.script).group(1).split()
+        self.alone = re.findall(r"--filter-namespace (\S+)", re.search(r"(?m)^ *filters=\((.*)\)$", self.script).group(1))
 
     def runs(self, namespace):
-        return namespace == "Darkraise.Tests" or any(namespace == tree or namespace.startswith(tree + ".") for tree in self.trees)
+        return namespace in self.alone or any(namespace == tree or namespace.startswith(tree + ".") for tree in self.trees)
 
     def test_it_runs_the_namespaces_of_the_plan(self):
         self.assertEqual(
@@ -186,8 +192,8 @@ class RemoteGuardTests(unittest.TestCase):
             sorted(self.trees),
         )
         self.assertIn('filters+=(--filter-namespace "$name" --filter-namespace "$name.*")', self.script)
-        # The guards in the root namespace, without the namespaces below it.
-        self.assertRegex(self.script, r"filters=\(--filter-namespace Darkraise\.Tests\)")
+        # The guards in these namespaces, without the namespaces below them.
+        self.assertEqual(["Darkraise.Tests", "Darkraise.Tests.Testing", "Darkraise.Acceptance.Tests"], self.alone)
         for assembly in ("Darkraise.Tests", "Darkraise.Acceptance.Tests"):
             self.assertIn(f"dotnet tests/{assembly}/bin/Release/net10.0/{assembly}.dll", self.script)
         self.assertEqual(2, self.script.count('"${filters[@]}"'))
@@ -222,6 +228,36 @@ class RemoteGuardTests(unittest.TestCase):
                         outside.append(os.path.relpath(os.path.join(directory, name), ROOT))
         self.assertGreater(found, 10)
         self.assertEqual([], outside, "add the namespace to test-remote, or a Remote change turns these red only in gate 20")
+
+
+    def test_every_xunit_file_that_reads_the_modules_tests_is_in_it(self):
+        # What reads tests/Darkraise.Core.Tests can turn red by a file under its Remote folder, and need not name the module.
+        others = {
+            "Data/Jobs/ContractCoverageTests.cs": "reads its Jobs folder",
+            "Testing/Census/CallSiteCensusTests.cs": "reads two named files, and only when asked for a census",
+            "Testing/Census/SliceSources.cs": "reads its IO and Text folders",
+            "Testing/Platform/CoreTestsAdoptionTests.cs": "reads its project file; the uids that it lists are compared by framework-agree",
+            "Testing/Platform/MigrationBaselineTests.cs": "holds the lists of the moved tests, which MovedTestsGuardAcceptanceTests reads",
+            "Testing/Platform/SessionFailureTests.cs": "starts its program with a filter",
+            "testing-platform-tooling.acceptance.cs": "tests the generator, through the lines that it writes for each test",
+        }
+        outside = {}
+        for assembly in ("Darkraise.Tests", "Darkraise.Acceptance.Tests"):
+            top = os.path.join(ROOT, "tests", assembly)
+            for path in glob.glob(os.path.join(top, "**", "*.cs"), recursive=True):
+                name = os.path.relpath(path, top).replace(os.sep, "/")
+                if name.split("/")[0] in ("bin", "obj"):
+                    continue
+                with open(path, encoding="utf-8-sig") as handle:
+                    text = handle.read()
+                if "Darkraise.Core.Tests" in text and not all(self.runs(space) for space in re.findall(r"(?m)^namespace ([\w.]+)", text)):
+                    outside[name] = path
+        self.assertEqual(sorted(others), sorted(outside), "add the namespace to test-remote, or say here why no Remote change turns it red")
+        # The two guards that a change to the module's tests can turn red.
+        for path, space in (("Darkraise.Tests/Testing/SliceGuardTests.cs", "Darkraise.Tests.Testing"),
+                            ("Darkraise.Acceptance.Tests/AcceptanceNamingTests.cs", "Darkraise.Acceptance.Tests")):
+            self.assertIn(f"\nnamespace {space};", read_file(os.path.join(ROOT, "tests", path)))
+            self.assertTrue(self.runs(space), space)
 
 
 class ToolTestSplitTests(unittest.TestCase):
