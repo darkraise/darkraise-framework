@@ -30,12 +30,15 @@ internal static class ConfigurationCheck
         };
         if (!isWellFormed)
         {
-            // What a SetEnv holds may be a secret.
+            // The value of a variable may be a secret.
             throw ConfigurationText.Fail(
                 directive,
-                directive.Keyword == "SetEnv"
-                    ? "SetEnv has an argument that is not a name, a = and a value."
-                    : $"{RemoteText.Escape(string.Join(' ', arguments))} is not a value of {directive.Keyword}."
+                directive.Keyword switch
+                {
+                    "SetEnv" => "SetEnv has an argument that is not a name, a = and a value.",
+                    "SendEnv" => $"SendEnv takes names alone, and {NameWithValue(arguments)} has a = and a value.",
+                    _ => $"{RemoteText.Escape(string.Join(' ', arguments))} is not a value of {directive.Keyword}.",
+                }
             );
         }
     }
@@ -76,6 +79,14 @@ internal static class ConfigurationCheck
         {
             return false;
         }
+    }
+
+    // The first name that a value stands behind, for a message.
+    private static string NameWithValue(IReadOnlyList<string> arguments)
+    {
+        string argument = arguments.First(static one => one.Contains('='));
+        string name = argument[..argument.IndexOf('=')];
+        return name.Length > 0 ? RemoteText.Escape(name) : "one of them";
     }
 
     private static bool IsNoneAlone(IReadOnlyList<string> arguments) => arguments.Count == 1 || !arguments.Any(IsNone);

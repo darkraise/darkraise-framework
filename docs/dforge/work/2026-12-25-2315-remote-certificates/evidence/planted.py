@@ -558,6 +558,49 @@ FAULTS = [
             "KnownHostsCertificateTests.A_yes_to_one_certificate_is_none_to_another_that_has_come_to_be_judged_otherwise",
         ],
     ),
+    Fault(
+        "F46",
+        "Ssh/SshHostResolverTrust.cs",
+        """            { Status: HostKeyStatus.Unknown, CertificateProblem: null } => ValueTask""",
+        """            { Status: HostKeyStatus.Unknown } when Planted.On("F46") => ValueTask.FromResult(HostKeyAnswer.AcceptAndRemember),
+            { Status: HostKeyStatus.Unknown, CertificateProblem: null } => ValueTask""",
+        [
+            "SshHostResolverTrustTests.The_key_of_a_new_host_that_an_authority_covers_is_not_stored_unasked",
+            "SshHostResolverCertificateTests.A_new_host_is_stored_unasked_unless_an_authority_covers_it",
+        ],
+    ),
+    Fault(
+        "F47",
+        "Ssh/SshHostResolverAlgorithms.cs",
+        """        return (Take(known, isCertificate: false), Take(known, isCertificate: true));""",
+        """        if (Planted.On("F47"))
+        {
+            SshSignatureAlgorithm[] keys = Take(known, isCertificate: false);
+            SshSignatureAlgorithm[] certificates = Take(known, isCertificate: true);
+            return (keys.Length > 0 ? keys : modernKeys, certificates.Length > 0 ? certificates : modernCertificates);
+        }
+
+        return (Take(known, isCertificate: false), Take(known, isCertificate: true));""",
+        [
+            "SshHostResolverAlgorithmsTests.Each_list_works_on_the_one_of_the_module",
+            "SshHostResolverCertificateTests.A_host_without_a_certificate_is_not_reached_where_the_lines_take_nothing_else",
+            "SshHostResolverCertificateTests.A_login_uses_a_certificate_as_far_as_the_lines_allow",
+        ],
+    ),
+    Fault(
+        "F48",
+        "Ssh/SshHostResolverLogin.cs",
+        """files.AreCertificatesNamed ? files""",
+        """files.AreCertificatesNamed || Planted.On("F48") ? files""",
+        ["SshHostResolverCertificateTests.An_old_key_file_with_a_certificate_beside_it_asks_nobody_before_the_server_has_judged"],
+    ),
+    Fault(
+        "F53",
+        "Ssh/Transport/SshTransportHandshake.cs",
+        """        return decision == HostKeyDecision.AcceptCertificate ? info""",
+        """        return decision == HostKeyDecision.AcceptCertificate || Planted.On("F53") ? info""",
+        ["SshConnectionCertificateTests.The_connection_names_the_certificate_that_vouched_for_the_host"],
+    ),
 ]
 
 

@@ -785,8 +785,8 @@ stored. `Progress`, `Banner` and `Limits` are set on each host, those of `JumpHo
 
 **Certificates and security keys.** Certificates come from the `CertificateFile` lines or, without one, from
 `<path>-cert.pub` beside each key file; `CertificateFile none` turns both off. The files of security keys
-(`id_ecdsa_sk`, `id_ed25519_sk`, or an `IdentityFile` that holds one) only pick keys of the agent, and
-`SecurityKeyWait` of the resolver is told when one is to sign. An authority may have signed a host's certificate with
+(`id_ecdsa_sk`, `id_ed25519_sk`, or an `IdentityFile` that holds one) pick keys of the agent, and when no agent has the
+key, the login says to add it with `ssh-add`. `SecurityKeyWait` of the resolver is told when one is to sign. An authority may have signed a host's certificate with
 any algorithm that certificates have, whatever `HostKeyAlgorithms` says, unless a `CASignatureAlgorithms` line names
 fewer. With `StrictHostKeyChecking accept-new`, `no` or `off` the key of a new host that a `@cert-authority` line
 covers is not stored unasked, which is stricter than `ssh`: the application is asked, and without a callback or with

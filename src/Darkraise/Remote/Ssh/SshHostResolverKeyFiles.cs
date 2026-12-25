@@ -10,12 +10,14 @@ namespace Darkraise.Remote.Ssh;
 
 // The files of a host to log in with. The login opens those that may hold a private key when their turn comes. The public halves
 // and the certificates are read here, because they pick the keys of the agent that are offered first, and a certificate goes
-// with a key of the agent before anybody is asked for a passphrase.
+// with a key of the agent before anybody is asked for a passphrase. AreCertificatesNamed says that the lines have a CertificateFile,
+// be it `none`, and that nobody looks for a certificate beside a key file then.
 [Experimental("DRREMOTE001")]
 internal sealed record SshHostResolverKeyFiles(
     IReadOnlyList<string> Paths,
     IReadOnlyList<SshPublicKey> PublicHalves,
-    IReadOnlyList<SshCertificate> Certificates
+    IReadOnlyList<SshCertificate> Certificates,
+    bool AreCertificatesNamed
 )
 {
     private const string CertificateOption = "CertificateFile";
@@ -32,23 +34,24 @@ internal sealed record SshHostResolverKeyFiles(
         List<SshPublicKey> publicHalves = [];
         List<SshCertificate> certificates = await ReadNamedCertificatesAsync(lines, cancellationToken).ConfigureAwait(false);
 
-        // Whoever names a certificate, be it `none`, does not mean the others.
-        bool looksBeside = lines.Find(CertificateOption) is null && !lines.IsMissing(CertificateOption);
+        // Whoever names a certificate does not mean the others.
+        bool areNamed = lines.Find(CertificateOption) is not null || lines.IsMissing(CertificateOption);
         foreach ((string path, SshDirective? directive) in ListFiles(lines))
         {
             cancellationToken.ThrowIfCancellationRequested();
             (SshPublicKey? publicHalf, bool mayBePrivate) = await LookAtAsync(lines, path, cancellationToken)
                 .ConfigureAwait(false);
-            SshCertificate? certificate = looksBeside
-                ? await ReadCertificateBesideAsync(lines, path, publicHalf, logger, cancellationToken).ConfigureAwait(false)
-                : null;
+            SshCertificate? certificate = areNamed
+                ? null
+                : await ReadCertificateBesideAsync(lines, path, publicHalf, logger, cancellationToken).ConfigureAwait(false);
             if (certificate is not null)
             {
                 certificates.Add(certificate);
                 publicHalf ??= certificate.Key;
             }
 
-            if (mayBePrivate && !IsOfSecurityKey(publicHalf))
+            // The file of a security key has nothing to sign with, and the login says what to do instead when no agent has the key.
+            if (mayBePrivate)
             {
                 paths.Add(path);
             }
@@ -65,7 +68,7 @@ internal sealed record SshHostResolverKeyFiles(
 
         // The agent may hold the key of a certificate that no key file goes with.
         publicHalves.AddRange(certificates.Select(static certificate => certificate.Key));
-        return new SshHostResolverKeyFiles(paths, [.. publicHalves.Distinct()], certificates);
+        return new SshHostResolverKeyFiles(paths, [.. publicHalves.Distinct()], certificates, areNamed);
     }
 
     // The files that an IdentityFile names, or those that OpenSSH looks for when the files have no such line.
@@ -84,7 +87,6 @@ internal sealed record SshHostResolverKeyFiles(
         static (string Path, SshDirective? Directive) ToFile(SshDirective directive) => (directive.Arguments[0], directive);
     }
 
-    // The file of a security key holds no key to sign with, but the name of one that an agent reaches.
     private static bool IsOfSecurityKey(SshPublicKey? key) =>
         key is not null && key.KeyType.StartsWith("sk-", StringComparison.Ordinal);
 
@@ -179,7 +181,8 @@ internal sealed record SshHostResolverKeyFiles(
     }
 
     // The public half as far as it can be had without a passphrase: from the file, or else from the one beside it whose name
-    // ends in `.pub`. A file that cannot be read stays in the login, which says why.
+    // ends in `.pub`. A file that cannot be read stays in the login, which says why. The file of a security key always shows its
+    // public half, so one beside a file that was read and shows none is left over from another key.
     private static async Task<(SshPublicKey? PublicHalf, bool MayBePrivate)> LookAtAsync(
         SshHostResolverLines lines,
         string path,
@@ -187,6 +190,7 @@ internal sealed record SshHostResolverKeyFiles(
     )
     {
         bool mayBePrivate = true;
+        bool showsNone = false;
         try
         {
             using SecretBuffer? file = await ReadAsync(lines, path, cancellationToken).ConfigureAwait(false);
@@ -202,13 +206,18 @@ internal sealed record SshHostResolverKeyFiles(
             {
                 return (publicKey, false);
             }
+            else
+            {
+                showsNone = true;
+            }
         }
         catch (Exception error) when (IsFault(error)) { }
 
         try
         {
             using SecretBuffer? beside = await ReadAsync(lines, $"{path}.pub", cancellationToken).ConfigureAwait(false);
-            return (beside is null ? null : FindPublicKey(beside.Span), mayBePrivate);
+            SshPublicKey? shown = beside is null ? null : FindPublicKey(beside.Span);
+            return (showsNone && IsOfSecurityKey(shown) ? null : shown, mayBePrivate);
         }
         catch (Exception error) when (IsFault(error))
         {

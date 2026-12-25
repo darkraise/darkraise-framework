@@ -154,7 +154,7 @@ Delivers: asked 13, 22 · Needs: phase 6 · Changes: `SshAuthenticatorWalk`, `Ss
 - Rules 10, 32, 35 to 37 as amended, 41 for the file of a key that an agent has offered, 42 for the wait. The mends of the table: a declined key is asked for once in a walk; the attempts are asserted, not only what the server heard
 - Rows U16, K5, K6, K9; gaps N43 to N52, N64; faults F41 to F45
 
-### Phase 8: The connection and `ssh_config`
+### Phase 8: The connection and `ssh_config` (done)
 Delivers: asked 13, 22 · Needs: phases 5, 7 · Changes: `SshHostResolverKeyFiles`, `SshHostResolverLogin`, `ConfigurationCheck.cs`, two comments, `SshConnectionCertificateTests`, `SshHostResolverCertificateTests`, `SshHostResolverTrustTests`, `SshConfigurationOpenSshTests` · about 75 KB to read
 - Rules 40, 41 without what is read again, 41a, 41b. The mends of the table: files of security keys stay among the key files, a stale `.pub` keeps nothing out, an old PEM file asks for nothing before the server has judged
 - Rows H4, H9, H13 to H15, K6, K10, C2 to C5; gaps N53 to N62; faults F46 to F48, F53
@@ -264,3 +264,9 @@ Session 1: phases 1-3 · Session 2: phase 4 · Session 3: phase 5 · Session 4: 
 - 2026-12-26 · phase 7 · The check took 39 s: 5,388 passed, 0 failed, 88 skipped
 - 2026-12-26 · phase 7 · `planted.py --phase 7` found all 5 faults in 51 s, on b715c7f13, and F35 with the test of N43 that U16 names now; F43 takes 30 s, because its test waits until its own limit. The new tests that no fault of `planted.md` stands for were seen red the same way against eleven more broken clauses
 - 2026-12-26 · phase 7 · Nothing was pushed, and D11 was not run: phase 10 runs it before push 2
+- 2026-12-26 · phase 8 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 8 · The key-file method gets a list of certificates only when the host has a `CertificateFile` line, `none` included; else it looks beside each file at its turn. So five expectations of `SshHostResolverCertificateTests` changed with the mend, as `evidence/draft-login.md` foretold: its `Describe` names such files `own files`
+- 2026-12-26 · phase 8 · The `.pub` of a security key beside a file that was read and shows no public half is left out in the resolver, as the login does already, so it hides neither the file nor the certificate over the key in it. Beside a file that could not be read it still picks the key of the agent, because the file may be that key's
+- 2026-12-26 · phase 8 · Part 6's Low 4: a `SendEnv` with a value names the variable, and `one of them` when there is no name. Low 11: both comments say that the time that runs out behind a refusal is an `SshAuthenticationException`. The README's sentence about the files of security keys follows the mend
+- 2026-12-26 · phase 8 · `Ssh_makes_the_same_lists_of_algorithms_with_certificates` compares names and not their order with `ssh -G`, because the two sides order their own lists otherwise; the order is held by `Each_list_works_on_the_one_of_the_module`
+- 2026-12-26 · phase 8 · The check took 41 s at most, with its build: 5,416 passed, 0 failed, 88 skipped; the last run found the program built (28 s before) and took 13 s

@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Text;
+using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Configuration;
+using Darkraise.Remote.Ssh.Keys;
+using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Tests.Remote.Ssh.Configuration;
 
@@ -377,6 +380,21 @@ public sealed class SshConfigurationOpenSshTests(ITestOutputHelper output) : IDi
         new("refused 6", (8, 0), "Port 0") { IsRefused = true },
     ];
 
+    private static readonly string[] AlgorithmLines =
+    [
+        "HostKeyAlgorithms ssh-ed25519",
+        "HostKeyAlgorithms *-cert-v01@openssh.com",
+        "HostKeyAlgorithms ssh-ed25519-cert-v01@openssh.com,rsa-sha2-256",
+        "HostKeyAlgorithms -ecdsa*",
+        "HostKeyAlgorithms ^rsa-sha2-512-cert-v01@openssh.com",
+        "PubkeyAcceptedAlgorithms *-cert-v01@openssh.com",
+        "PubkeyAcceptedAlgorithms -*-cert-v01@openssh.com",
+        "PubkeyAcceptedAlgorithms sk-*,ssh-ed25519-cert-v01@openssh.com",
+        "CASignatureAlgorithms ssh-ed25519,rsa-sha2-512",
+        "CASignatureAlgorithms -rsa*",
+        "CASignatureAlgorithms ^sk-*",
+    ];
+
     // The options that both sides are compared by, beside the host, the user and the port.
     private static readonly HashSet<string> Compared = new(StringComparer.Ordinal)
     {
@@ -428,6 +446,57 @@ public sealed class SshConfigurationOpenSshTests(ITestOutputHelper output) : IDi
         output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Compared: {_compared} files, and {_refused} refused."));
         Assert.True(_compared >= Files.Count(static file => file.Version == OldestVersion && !file.IsRefused));
         Assert.Equal(Files.Count(static file => file.IsRefused), _refused);
+    }
+
+    // The lists that name certificates. What ssh has and this module does not is left out, and the order of its own lists is
+    // another one, so each list is held to the same names.
+    [Fact(Timeout = 120_000)]
+    public async Task Ssh_makes_the_same_lists_of_algorithms_with_certificates()
+    {
+        OpenSshClient client = await StartAsync();
+        Assert.SkipWhen(client.Version.CompareTo((8, 5)) < 0, "This ssh is too old for the names of these options.");
+        string?[] differences = await Task.WhenAll(
+            AlgorithmLines.Select((line, index) => CompareAlgorithmsAsync(client, line, $"algorithms-{index}"))
+        );
+        string[] wrong = [.. differences.OfType<string>()];
+        Assert.True(wrong.Length == 0, string.Join("\n\n", wrong));
+    }
+
+    private async Task<string?> CompareAlgorithmsAsync(OpenSshClient client, string line, string name)
+    {
+        string path = _folder.Write(line + "\n", name);
+        LimitedProgramResult read = await client.Program.RunAsync(
+            [],
+            ["-G", "-F", client.HasUnixPaths ? ToUnix(path) : path, "web"]
+        );
+        Assert.True(read.ExitCode == 0, read.Text);
+        string option = line.Split(' ')[0].ToLowerInvariant();
+        string printed = ReadLines(read).Single(one => one.Key == option).Value;
+        string[] theirs =
+        [
+            .. printed
+                .Split(',')
+                .Where(static one => SshSignatureAlgorithms.TryParse(one, out _, out _))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        var resolver = new SshHostResolver(new SshConfiguration(path) { Machine = client.Machine });
+        SshAlgorithms algorithms = (await resolver.ResolveAsync("web", Token)).Options.Algorithms;
+        (IReadOnlyList<SshSignatureAlgorithm> keys, IReadOnlyList<SshSignatureAlgorithm> certificates) = option switch
+        {
+            "hostkeyalgorithms" => (algorithms.HostKeys, algorithms.HostCertificatesInEffect),
+            "pubkeyacceptedalgorithms" => (algorithms.UserKeys, algorithms.UserCertificatesInEffect),
+            _ => (algorithms.AuthoritySignatures!, []),
+        };
+        string[] own =
+        [
+            .. keys.Select(SshSignatureAlgorithms.NameOf)
+                .Concat(certificates.Select(SshSignatureAlgorithms.CertificateNameOf))
+                .Order(StringComparer.Ordinal),
+        ];
+        return theirs.Length > 0 && own.SequenceEqual(theirs)
+            ? null
+            : $"{line}: ssh has\n{string.Join(' ', theirs)}\nand this side\n{string.Join(' ', own)}";
     }
 
     // Which ssh it is, and what it takes the user, his home directory, this machine and the user id for.

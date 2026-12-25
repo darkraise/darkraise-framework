@@ -45,8 +45,10 @@ internal static class SshHostResolverLogin
                         methods.Add(
                             new SshPublicKeyAuthentication(files.Paths, asks ? resolver.AskPassphrase : null)
                             {
-                                // An empty list counts too: the login looks for no certificate itself then.
-                                Certificates = files.Certificates,
+                                // An empty list counts too: the login looks for no certificate itself then. Without one it
+                                // looks beside each file, and a certificate says there which key an old file holds, so that
+                                // nobody is asked for a passphrase to learn that.
+                                Certificates = files.AreCertificatesNamed ? files.Certificates : null,
                             }
                         );
                     }

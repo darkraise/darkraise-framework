@@ -156,6 +156,21 @@ public sealed class SshConfigurationLineTests
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
     }
 
+    // What stands behind the = may be a secret, and the message goes into logs.
+    [Theory]
+    [InlineData("SendEnv LANG TOKEN=hunter2", "TOKEN")]
+    [InlineData("SendEnv \"A\e[2J=hunter2\"", @"A\u001B[2J")]
+    [InlineData("SendEnv \"=hunter2\"", "SendEnv")]
+    [InlineData("SetEnv \"=hunter2\"", "SetEnv")]
+    public async Task The_value_of_a_variable_is_not_in_the_message(string line, string named)
+    {
+        string message = await new FakeMachine(line).FailAsync();
+
+        Assert.Contains(named, message, StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("\e", message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_malformed_line_of_a_block_that_does_not_hold_is_passed_over_unless_it_shapes_the_reading()
     {

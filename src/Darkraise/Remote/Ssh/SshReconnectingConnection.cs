@@ -167,14 +167,17 @@ public sealed class SshReconnectingConnection : IAsyncDisposable
     /// refused nothing by then and no password or typed answer was waiting for its verdict. <see cref="RemoteConnectionException.Phase"/> says when that was.
     /// </exception>
     /// <exception cref="RemoteTimeoutException">
-    /// <see cref="SshConnectionOptions.ConnectTimeout"/> or <see cref="SshConnectionOptions.AuthenticationTimeout"/> ran out.
+    /// <see cref="SshConnectionOptions.ConnectTimeout"/> or <see cref="SshConnectionOptions.AuthenticationTimeout"/> ran out. When
+    /// the server had refused a way to log in before the second of them ran out, it is an
+    /// <see cref="SshAuthenticationException"/> instead.
     /// </exception>
     /// <exception cref="RemoteProtocolException">
     /// The server has no algorithm in common with this side, broke the protocol or passed a limit.
     /// </exception>
     /// <exception cref="SshHostKeyException">The host's key was not accepted.</exception>
     /// <exception cref="SshAuthenticationException">
-    /// The user could not be logged in. The exception lists the attempts.
+    /// The user could not be logged in, or the connection or the time ran out after the server had refused something. The
+    /// exception lists the attempts.
     /// </exception>
     /// <exception cref="RemoteAuthenticationException">
     /// A proxy did not take the login that the route has for it. <see cref="RemoteException.Endpoint"/> is the proxy.

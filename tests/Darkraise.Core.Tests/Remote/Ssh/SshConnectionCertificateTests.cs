@@ -1,4 +1,5 @@
 using Darkraise.Remote;
+using Darkraise.Remote.Connections;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
@@ -339,12 +340,171 @@ public sealed class SshConnectionCertificateTests
         );
     }
 
-    private static SshCertificate CertifyHost(ulong validBefore = ulong.MaxValue) =>
+    // An authority is trusted for all that it certifies, so a key that the host had before is no reason to ask, and what the file
+    // says stays as it is.
+    [Fact(Timeout = Limit)]
+    public async Task A_valid_certificate_wins_over_another_key_of_the_host()
+    {
+        using var folder = new KnownHostsFolder();
+        string trusted = $"{SshFace.Host} {PeerKeys.EcdsaP256Host.PublicKey}\n{SshFace.Host} {KnownHostsKeys.Old}\n";
+        trusted += $"@cert-authority {SshFace.Host} {Authority.PublicKey}\n";
+        var prompts = new List<HostKeyPrompt>();
+        await using var peer = new SshServerPeer(new SshServerPeerOptions { HostCertificates = [CertifyHost()] });
+        SshConnectionOptions options = SshFace.OptionsFor(peer.Route);
+        options.HostKeyVerifier = VerifierOf(folder.Write(trusted), prompts, HostKeyAnswer.AcceptAndRemember);
+
+        await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+
+        Assert.Equal("the host", connection.Info.HostCertificate?.KeyId);
+        Assert.Empty(prompts);
+        Assert.Equal(trusted, folder.Read());
+    }
+
+    // The person would say yes, and is not asked: the policy takes no key alone, whoever vouches for it.
+    [Theory(Timeout = Limit)]
+    [InlineData(ulong.MaxValue)]
+    [InlineData(1_000UL)]
+    public async Task A_policy_with_certificates_alone_asks_nobody_about_a_key(ulong validBefore)
+    {
+        using var folder = new KnownHostsFolder();
+        KnownHostsFile file = folder.Write($"@cert-authority {SshFace.Host} {Authority.PublicKey}\n");
+        var prompts = new List<HostKeyPrompt>();
+        await using var peer = new SshServerPeer(new SshServerPeerOptions { HostCertificates = [CertifyHost(validBefore)] });
+        SshConnectionOptions options = SshFace.OptionsFor(peer.Route);
+        options.HostKeyVerifier = VerifierOf(file, prompts, HostKeyAnswer.AcceptOnce);
+        options.Algorithms = SshAlgorithms.Modern with
+        {
+            HostKeys = [],
+            HostCertificates = [SshSignatureAlgorithm.Ed25519],
+            AuthoritySignatures = [SshSignatureAlgorithm.Ed25519],
+        };
+
+        if (validBefore == ulong.MaxValue)
+        {
+            await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+            Assert.Equal("the host", connection.Info.HostCertificate?.KeyId);
+        }
+        else
+        {
+            SshHostKeyException error = await Assert.ThrowsAsync<SshHostKeyException>(() =>
+                SshConnection.ConnectAsync(options, Token)
+            );
+            Assert.Null(error.Status);
+            Assert.Contains("valid until", error.Message, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Empty(prompts);
+    }
+
+    // One authority vouches for both hosts, each by its own name. In the second row the host behind the jump host shows a
+    // certificate for the name of that one.
+    [Theory(Timeout = Limit)]
+    [InlineData("db.internal")]
+    [InlineData("jump.test")]
+    public async Task A_jump_host_and_the_host_behind_it_are_each_trusted_by_their_certificate(string name)
+    {
+        using var folder = new KnownHostsFolder();
+        var prompts = new List<HostKeyPrompt>();
+        KnownHostsVerifier verifier = VerifierOf(
+            folder.Write($"@cert-authority * {Authority.PublicKey}\n"),
+            prompts,
+            HostKeyAnswer.Reject
+        );
+        await using var target = new SshServerPeer(new SshServerPeerOptions { HostCertificates = [CertifyHost(name: name)] });
+        await using var jump = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                HostKeys = [PeerKeys.EcdsaP256Host],
+                HostCertificates =
+                [
+                    new CertificateBuilder(PeerKeys.EcdsaP256Host.PublicKey, Authority)
+                    {
+                        Role = 2,
+                        KeyId = "the jump host",
+                        Principals = ["jump.test"],
+                    }.Certificate(),
+                ],
+                Program = session => SshJumpRouteTests.LeadAsync(session, target),
+            }
+        );
+        await using SshConnection first = await SshConnection.ConnectAsync(OptionsOf("jump.test", jump.Route), Token);
+        SshConnectionOptions options = OptionsOf("db.internal", new SshJumpRoute(first));
+
+        Assert.Equal("the jump host", first.Info.HostCertificate?.KeyId);
+        if (name == "db.internal")
+        {
+            await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+            Assert.Equal("the host", connection.Info.HostCertificate?.KeyId);
+            Assert.Empty(prompts);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<SshHostKeyException>(() => SshConnection.ConnectAsync(options, Token));
+            Assert.Equal(HostCertificateProblem.WrongHost, Assert.Single(prompts).CertificateProblem);
+        }
+
+        SshConnectionOptions OptionsOf(string host, ConnectionRoute route) =>
+            new(host, "user")
+            {
+                HostKeyVerifier = verifier,
+                Authentication = [new SshPasswordAuthentication(SshFace.Password)],
+                Route = route,
+            };
+    }
+
+    // The host has a new certificate when the connection comes back, and at last none, so that somebody accepts its key.
+    [Fact(Timeout = Limit)]
+    public async Task A_connection_that_came_back_names_the_certificate_of_its_own_connect()
+    {
+        using var folder = new KnownHostsFolder();
+        KnownHostsFile file = folder.Write($"@cert-authority {SshFace.Host} {Authority.PublicKey}\n");
+        var prompts = new List<HostKeyPrompt>();
+        var clock = new ManualClock();
+        await using var host = new ReconnectHost(number => new SshServerPeerOptions
+        {
+            HostCertificates = number < 3 ? [CertifyHost(keyId: $"number {number}")] : [],
+        });
+        SshConnectionOptions options = host.OptionsOn(clock);
+        options.HostKeyVerifier = VerifierOf(file, prompts, HostKeyAnswer.AcceptOnce);
+        await using SshReconnectingConnection connection = await SshReconnectingConnection.ConnectAsync(
+            options,
+            cancellationToken: Token
+        );
+        var events = new ReconnectEvents(connection);
+
+        Assert.Equal("number 1", connection.Current?.Info.HostCertificate?.KeyId);
+        Assert.Equal("number 2", (await host.ComeBackAsync(connection, events, clock)).Info.HostCertificate?.KeyId);
+        Assert.Empty(prompts);
+        SshConnection last = await host.ComeBackAsync(connection, events, clock);
+        Assert.Null(last.Info.HostCertificate);
+        Assert.Equal(PeerKeys.Ed25519Host.PublicKey, last.Info.HostKey);
+        Assert.Equal(HostCertificateProblem.Missing, Assert.Single(prompts).CertificateProblem);
+    }
+
+    // Goes by one file, writes down what it asks, and gets this answer.
+    private static KnownHostsVerifier VerifierOf(KnownHostsFile file, List<HostKeyPrompt> prompts, HostKeyAnswer answer) =>
+        new(
+            file,
+            (prompt, _) =>
+            {
+                prompts.Add(prompt);
+                return ValueTask.FromResult(answer);
+            }
+        )
+        {
+            ReadOnlyFiles = [],
+        };
+
+    private static SshCertificate CertifyHost(
+        ulong validBefore = ulong.MaxValue,
+        string name = SshFace.Host,
+        string keyId = "the host"
+    ) =>
         new CertificateBuilder(PeerKeys.Ed25519Host.PublicKey, Authority)
         {
             Role = 2,
-            KeyId = "the host",
-            Principals = [SshFace.Host],
+            KeyId = keyId,
+            Principals = [name],
             ValidBefore = validBefore,
         }.Certificate();
 

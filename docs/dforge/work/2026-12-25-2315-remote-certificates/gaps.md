@@ -56,15 +56,15 @@ N32 is gone: `RemoteText.Escape` cuts at 256 characters by itself.
 | N50 | 37 | Another algorithm, nonsense and too much for a message are `NotTried`: the attempts are asserted | 7 | SshAuthenticatorAgentTests.A_key_that_the_agent_does_not_sign_with_is_passed_over |
 | N51 | 37 | A key that was declined is asked for again in the walk after a partial success | 7 | SshAuthenticatorAgentCertificateTests.A_key_that_was_declined_is_asked_for_again_behind_a_partial_success |
 | N52 | 37 | Two methods over one agent: a declined key is asked for once, its certificate and itself counted together | 7 | SshAuthenticatorAgentCertificateTests.A_key_that_was_declined_is_asked_for_once_in_a_walk |
-| N53 | 27 | `HostKeys = []` with the real `KnownHostsVerifier`: a valid certificate connects, an expired one is refused without a question | 8 | |
-| N54 | 40 | A host certificate behind an `SshJumpRoute` | 8 | |
-| N55 | 40 | `Info` of a connection that came back | 8 | |
-| N56 | 41a | `HostKeyAlgorithms` with certificate names alone against a host without one | 8 | |
-| N57 | 41a | `PubkeyAcceptedAlgorithms` with certificates at a login | 8 | |
-| N58 | 41 | An old encrypted PEM file with its certificate beside it: nobody is asked before the server has judged | 8 | |
-| N59 | 41 | A stale `.pub` of a security key beside a PEM file keeps the file | 8 | |
-| N60 | 41 | The file of a security key with no agent says to use `ssh-add`, without a question | 8 | |
-| N61 | 41 | Certificates and `SecurityKeyWait` on the options of jump hosts | 8 | |
-| N62 | 41 | A PuTTY file with a stored certificate as `IdentityFile` | 8 | |
+| N53 | 27 | `HostKeys = []` with the real `KnownHostsVerifier`: a valid certificate connects, an expired one is refused without a question | 8 | SshConnectionCertificateTests.A_policy_with_certificates_alone_asks_nobody_about_a_key |
+| N54 | 40 | A host certificate behind an `SshJumpRoute` | 8 | SshConnectionCertificateTests.A_jump_host_and_the_host_behind_it_are_each_trusted_by_their_certificate |
+| N55 | 40 | `Info` of a connection that came back | 8 | SshConnectionCertificateTests.A_connection_that_came_back_names_the_certificate_of_its_own_connect |
+| N56 | 41a | `HostKeyAlgorithms` with certificate names alone against a host without one | 8 | SshHostResolverCertificateTests.A_host_without_a_certificate_is_not_reached_where_the_lines_take_nothing_else |
+| N57 | 41a | `PubkeyAcceptedAlgorithms` with certificates at a login | 8 | SshHostResolverCertificateTests.A_login_uses_a_certificate_as_far_as_the_lines_allow |
+| N58 | 41 | An old encrypted PEM file with its certificate beside it: nobody is asked before the server has judged | 8 | SshHostResolverCertificateTests.An_old_key_file_with_a_certificate_beside_it_asks_nobody_before_the_server_has_judged |
+| N59 | 41 | A stale `.pub` of a security key beside a PEM file keeps the file | 8 | SshHostResolverCertificateTests.A_stale_public_file_of_a_security_key_keeps_no_key_file_out |
+| N60 | 41 | The file of a security key with no agent says to use `ssh-add`, without a question | 8 | SshHostResolverCertificateTests.The_file_of_a_security_key_that_no_agent_has_says_what_to_do_without_a_question |
+| N61 | 41 | Certificates and `SecurityKeyWait` on the options of jump hosts | 8 | SshHostResolverCertificateTests.A_jump_host_has_its_own_certificates_and_says_when_its_security_key_waits |
+| N62 | 41 | A PuTTY file with a stored certificate as `IdentityFile` | 8 | SshHostResolverCertificateTests.A_PuTTY_file_logs_in_with_the_certificate_that_it_stores |
 | N63 | 41 | A certificate file that cannot be read at a later login is passed over, and the login goes on | 9 | |
 | N64 | 10, 41 | The file of a security key whose key an agent has already offered or declined in this walk adds no attempt | 7 | SshAuthenticatorSecurityKeyTests.The_file_of_a_security_key_that_an_agent_has_offered_is_no_attempt |

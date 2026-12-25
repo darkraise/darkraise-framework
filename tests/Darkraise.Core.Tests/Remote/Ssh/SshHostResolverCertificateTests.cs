@@ -1,10 +1,12 @@
 using System.Net.Sockets;
+using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Configuration;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.KnownHosts;
+using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
 using Darkraise.Tests.Remote.Ssh.Authentication;
 using Darkraise.Tests.Remote.Ssh.Configuration;
@@ -36,17 +38,17 @@ public sealed class SshHostResolverCertificateTests : IDisposable
         const string WithOther = "agent with ed25519 other, agent, files";
         (string Lines, string Methods, string Certificates, string Reported)[] rows =
         [
-            ("", Own, "beside", ""),
-            ("IdentityFile /keys/deploy", "agent with rsa, agent, files", "deploy", ""),
+            ("", "agent with ed25519, agent, own files", "beside", ""),
+            ("IdentityFile /keys/deploy", "agent with rsa, agent, own files", "deploy", ""),
             (
                 "IdentityFile /keys/deploy\nIdentityFile ~/.ssh/id_ed25519",
-                "agent with rsa ed25519, agent, files",
+                "agent with rsa ed25519, agent, own files",
                 "deploy beside",
                 ""
             ),
             ("IdentityFile none", "agent", "", ""),
             // The certificate says whose it is where the key file does not, or is not there.
-            ("IdentityFile /keys/closed", "agent with other, agent, files", "closed", ""),
+            ("IdentityFile /keys/closed", "agent with other, agent, own files", "closed", ""),
             ("IdentityFile /keys/alone", "agent with p256, agent", "alone", ""),
             // A line takes the place of what lies beside the files.
             ("CertificateFile /keys/named", WithOther, "named", ""),
@@ -59,9 +61,9 @@ public sealed class SshHostResolverCertificateTests : IDisposable
             ("CertificateFile /keys/hosts\nCertificateFile /keys/again", Own, "again", "web CertificateFile /keys/hosts"),
             // The agent may hold a key that no file is there for.
             ("IdentityFile none\nCertificateFile /keys/named", "agent with other, agent", "named", ""),
-            ("IdentitiesOnly yes", "agent with ed25519, files", "beside", ""),
+            ("IdentitiesOnly yes", "agent with ed25519, own files", "beside", ""),
             ("IdentitiesOnly yes\nCertificateFile /keys/named", "agent with ed25519 other, files", "named", ""),
-            ("IdentityAgent none", "files", "beside", ""),
+            ("IdentityAgent none", "own files", "", ""),
             ("PubkeyAuthentication no\nCertificateFile /keys/missing", "", "", ""),
         ];
         (string Path, string Content)[] files =
@@ -161,7 +163,7 @@ public sealed class SshHostResolverCertificateTests : IDisposable
                 : logged.StartsWith($"The certificate file {KeyFile}-cert.pub is passed over. ", StringComparison.Ordinal)
                     && logged.Contains(reason, StringComparison.Ordinal)
                     && !logged.Any(char.IsControl);
-            if (!isRight || (methods, certificates) != ("agent with ed25519, agent, files", "") || host.NotApplied.Count > 0)
+            if (!isRight || (methods, certificates) != ("agent with ed25519, agent, own files", "") || host.NotApplied.Count > 0)
             {
                 wrong.Add($"{reason}: <{methods}>, <{certificates}> and <{logged}>");
             }
@@ -190,7 +192,8 @@ public sealed class SshHostResolverCertificateTests : IDisposable
 
             SshResolvedHost host = await machine.ResolveAsync();
 
-            Assert.Equal(("agent with ed25519, agent, files", ""), Describe(host.Options.Authentication));
+            string files = line.Length > 0 ? "files" : "own files";
+            Assert.Equal(($"agent with ed25519, agent, {files}", ""), Describe(host.Options.Authentication));
             string[] expected = line.Length > 0 ? [Words] : [];
             Assert.Equal(expected, host.NotApplied.Select(static one => one.Reason).ToArray());
             string[] logged = line.Length > 0 ? [] : [$"The certificate file {KeyFile}-cert.pub is passed over. {Words}"];
@@ -227,11 +230,11 @@ public sealed class SshHostResolverCertificateTests : IDisposable
         SshResolvedHost host = await machine.ResolveAsync();
 
         const string Keys = $"rsa file-p256 {OpenSshKeyFileTests.SkP256} ed25519 {OpenSshKeyFileTests.SkEd25519}";
-        Assert.Equal(($"agent with {Keys}, agent, files", ""), Describe(host.Options.Authentication));
+        Assert.Equal(($"agent with {Keys}, agent, own files", ""), Describe(host.Options.Authentication));
     }
 
-    // Such a file holds the name of a key that only an agent reaches. The login does not get it, or it would ask for a passphrase
-    // that is of no use.
+    // Such a file holds the name of a key that only an agent reaches. The login gets it too, and says what to do when no agent has
+    // the key.
     [Fact]
     public async Task The_file_of_a_security_key_picks_a_key_of_the_agent()
     {
@@ -240,11 +243,11 @@ public sealed class SshHostResolverCertificateTests : IDisposable
         SshPublicKey device = SshPublicKey.Parse(OpenSshKey.SecurityKeyEd25519.Line);
         (string Path, string Methods, string Certificates)[] rows =
         [
-            ("/keys/open", $"agent with {P256}, agent", ""),
-            ("/keys/locked", $"agent with {Ed25519}, agent", ""),
+            ("/keys/open", $"agent with {P256}, agent, own files", ""),
+            ("/keys/locked", $"agent with {Ed25519}, agent, own files", ""),
             ("/keys/shown", $"agent with {P256}, agent", ""),
             ("/keys/shown.pub", $"agent with {P256}, agent", ""),
-            ("/keys/certified", $"agent with {Ed25519}, agent", "certified"),
+            ("/keys/certified", $"agent with {Ed25519}, agent, own files", "certified"),
             ("/keys/alone", $"agent with {Ed25519}, agent", "alone"),
         ];
         List<string> wrong = [];
@@ -404,6 +407,320 @@ public sealed class SshHostResolverCertificateTests : IDisposable
         Assert.True(connection.Info.HostCertificate.Blob.Span.SequenceEqual(certificate.Blob.Span));
     }
 
+    // An old PEM file does not show its key, so only the certificate beside it says which one it holds. Without an agent the
+    // passphrase is asked for once the server has said that it takes the certificate, and with one never.
+    [Theory(Timeout = Limit)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_old_key_file_with_a_certificate_beside_it_asks_nobody_before_the_server_has_judged(bool isInAgent)
+    {
+        Assert.SkipUnless(!isInAgent || Socket.OSSupportsUnixDomainSockets, "This system has no Unix sockets.");
+        using SshPrivateKey held = SshPrivateKey.Parse(Encoding.ASCII.GetBytes(OpenSshKeyFileTests.P256));
+        string path = _folder.PathOf("a");
+        await using ListeningAgent? agent = isInAgent ? new ListeningAgent(path, new ScriptedAgent(held)) : null;
+        bool hasJudged = false;
+        await using var peer = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                UserKeys = [],
+                UserAuthorities = [Authority.PublicKey],
+                Methods = ["publickey"],
+                Outgoing = payload =>
+                {
+                    hasJudged |= payload.Span[0] == SshMessage.UserAuthReply60;
+                    return [payload];
+                },
+            }
+        );
+        string lines = isInAgent ? "IdentityAgent $AGENT\nIdentitiesOnly yes\n" : NoAgent;
+        _folder.Write($"{lines}User user\nIdentityFile ~/old\n", ".ssh", "config");
+        _folder.Write(PemKeyFileTests.P256Sec1Locked, "old");
+        _folder.Write(Certify("of the desk", held.PublicKey), "old-cert.pub");
+        List<bool> asked = [];
+        var resolver = new SshHostResolver(MakeConfiguration(path))
+        {
+            ConfirmHostKey = AcceptOnceAsync,
+            AskPassphrase = (_, _) =>
+            {
+                asked.Add(hasJudged);
+                return ValueTask.FromResult<RemoteSecret?>(RemoteSecret.FromText(OpenSshKeyFileTests.Passphrase));
+            },
+        };
+
+        await using SshConnection connection = await ConnectAsync(resolver, peer);
+
+        Assert.Equal(isInAgent ? [] : [true], asked);
+        Assert.Equal(["of the desk Accepted"], ShowAttempts(connection.Info.AuthenticationAttempts));
+    }
+
+    // The file beside an old PEM file is left over from a security key. It names no key of this file, and so it hides neither the
+    // file nor the certificate over the key that the file does hold. A file that nobody could read may be the security key's.
+    [Fact]
+    public async Task A_stale_public_file_of_a_security_key_keeps_no_key_file_out()
+    {
+        SshPublicKey key = SshPublicKey.Parse(OpenSshKeyFileTests.P256Public);
+        (bool HasCertificate, bool IsReadable, string Methods, string Certificates)[] rows =
+        [
+            (false, true, "agent, own files", ""),
+            (true, true, "agent with file-p256, agent, own files", "beside"),
+            (false, false, "agent with sk-ed25519, agent, own files", ""),
+        ];
+        foreach ((bool hasCertificate, bool isReadable, string methods, string certificates) in rows)
+        {
+            var machine = new FakeMachine("IdentityFile /keys/old");
+            machine.Write("/keys/old", PemKeyFileTests.P256Sec1Locked);
+            machine.Write("/keys/old.pub", $"{LoginKeys.SkEd25519.PublicKey}\n");
+            if (hasCertificate)
+            {
+                machine.Write("/keys/old-cert.pub", Certify("beside", key));
+            }
+
+            Func<string, bool, Stream?> open = machine.Machine.OpenFile;
+            machine.Machine = machine.Machine with
+            {
+                OpenFile = (path, isGuarded) =>
+                    path == "/keys/old" && !isReadable ? throw new UnauthorizedAccessException() : open(path, isGuarded),
+            };
+
+            SshResolvedHost host = await machine.ResolveAsync();
+
+            Assert.Equal((methods, certificates), Describe(host.Options.Authentication));
+            Assert.Empty(host.NotApplied);
+        }
+    }
+
+    [Theory(Timeout = Limit)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_file_of_a_security_key_that_no_agent_has_says_what_to_do_without_a_question(bool isEncrypted)
+    {
+        await using var peer = new SshServerPeer(new SshServerPeerOptions { Methods = ["publickey"] });
+        _folder.Write($"{NoAgent}User user\n", ".ssh", "config");
+        byte[] file = OpenSshKeyFileTests.SecurityKeyFile(LoginKeys.SkEd25519.PublicKey.Blob.ToArray(), isEncrypted);
+        _folder.Write(Encoding.ASCII.GetString(file), ".ssh", "id_ed25519_sk");
+        int asked = 0;
+        var resolver = new SshHostResolver(MakeConfiguration(""))
+        {
+            ConfirmHostKey = AcceptOnceAsync,
+            AskPassphrase = (_, _) =>
+            {
+                asked++;
+                return ValueTask.FromResult<RemoteSecret?>(null);
+            },
+        };
+
+        SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
+            ConnectAsync(resolver, peer)
+        );
+
+        SshAuthenticationAttempt attempt = Assert.Single(error.Attempts);
+        Assert.Equal(SshAuthenticationOutcome.NotTried, attempt.Outcome);
+        Assert.Equal(LoginKeys.SkEd25519.PublicKey.Fingerprint, attempt.KeyFingerprint);
+        Assert.Contains("ssh-add", attempt.WhyNotTried, StringComparison.Ordinal);
+        Assert.Equal(0, asked);
+    }
+
+    // The resolver makes two methods over one agent, and the key is in both.
+    [Fact(Timeout = Limit)]
+    public async Task A_key_that_the_agent_declined_is_asked_for_once_and_logs_in_from_its_file()
+    {
+        const byte Failure = 5;
+        const byte SignRequest = 13;
+        Assert.SkipUnless(Socket.OSSupportsUnixDomainSockets, "This system has no Unix sockets.");
+        string path = _folder.PathOf("a");
+        var keys = new ScriptedAgent(PeerKeys.Ed25519User)
+        {
+            Answers = static request => request.Span[0] == SignRequest ? [Failure] : null,
+        };
+        await using var agent = new ListeningAgent(path, keys);
+        await using var peer = new SshServerPeer(new SshServerPeerOptions { Methods = ["publickey"] });
+        _folder.Write("User user\nIdentityAgent $AGENT\n", ".ssh", "config");
+        _folder.Write(PeerKeys.Ed25519UserFile, ".ssh", "id_ed25519");
+        var resolver = new SshHostResolver(MakeConfiguration(path)) { ConfirmHostKey = AcceptOnceAsync };
+
+        await using SshConnection connection = await ConnectAsync(resolver, peer);
+
+        Assert.Equal(1, keys.Requests.Count(static request => request[0] == SignRequest));
+        Assert.Equal([" NotSigned", " Accepted"], ShowAttempts(connection.Info.AuthenticationAttempts));
+    }
+
+    // Both servers take nothing but a certificate. That of the jump host is over a security key, which has to be touched for it.
+    [Fact(Timeout = Limit)]
+    public async Task A_jump_host_has_its_own_certificates_and_says_when_its_security_key_waits()
+    {
+        Assert.SkipUnless(Socket.OSSupportsUnixDomainSockets, "This system has no Unix sockets.");
+        string path = _folder.PathOf("a");
+        await using var agent = new ListeningAgent(path, new ScriptedAgent(LoginKeys.SkEd25519));
+        await using var web = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                UserKeys = [],
+                UserAuthorities = [Authority.PublicKey],
+                Methods = ["publickey"],
+            }
+        );
+        await using var jump = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                UserKeys = [],
+                UserAuthorities = [Authority.PublicKey],
+                Methods = ["publickey"],
+                Program = session => SshJumpRouteTests.LeadAsync(session, web),
+            }
+        );
+        _folder.Write(
+            """
+            User user
+            IdentityAgent $AGENT
+            Host web
+              ProxyJump one
+              IdentityFile ~/own
+            Host one
+              IdentityFile ~/device
+            """,
+            ".ssh",
+            "config"
+        );
+        _folder.Write(PeerKeys.Ed25519UserFile, "own");
+        _folder.Write(Certify("for web", PeerKeys.Ed25519User.PublicKey), "own-cert.pub");
+        _folder.Write($"{LoginKeys.SkEd25519.PublicKey}\n", "device.pub");
+        _folder.Write(Certify("for one", LoginKeys.SkEd25519.PublicKey), "device-cert.pub");
+        List<SshSecurityKeyWait> waits = [];
+        var resolver = new SshHostResolver(MakeConfiguration(path))
+        {
+            ConfirmHostKey = AcceptOnceAsync,
+            SecurityKeyWait = waits.Add,
+        };
+        SshResolvedHost host = await resolver.ResolveAsync("web", Token);
+        SshConnectionOptions hop = Assert.Single(host.JumpHosts);
+        hop.Route = jump.Route;
+
+        await using SshConnection connection = await SshConnection.ConnectAsync(host.Options, Token);
+
+        Assert.Equal("for one", Describe(hop.Authentication).Certificates);
+        Assert.Equal("for web", Describe(host.Options.Authentication).Certificates);
+        Assert.Equal(new RemoteEndpoint("one", 22), Assert.Single(waits).Endpoint);
+        Assert.Equal("for web", connection.Info.AuthenticationAttempts[^1].CertificateId);
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task A_PuTTY_file_logs_in_with_the_certificate_that_it_stores()
+    {
+        SshPublicKey key = SshPublicKey.FromBlob(new PuttyKeyFileTests.Parts().PublicBlob);
+        byte[] file = new PuttyKeyFileTests.Parts
+        {
+            Algorithm = "ssh-ed25519-cert-v01@openssh.com",
+            PublicBlob = SshCertificate.Parse(Certify("stored", key)).Blob.ToArray(),
+            Passphrase = Encoding.UTF8.GetBytes(OpenSshKeyFileTests.Passphrase),
+        }.Write();
+        await using var peer = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                UserKeys = [],
+                UserAuthorities = [Authority.PublicKey],
+                Methods = ["publickey"],
+            }
+        );
+        _folder.Write($"{NoAgent}User user\nIdentityFile ~/key.ppk\n", ".ssh", "config");
+        _folder.Write(Encoding.ASCII.GetString(file), "key.ppk");
+        int asked = 0;
+        var resolver = new SshHostResolver(MakeConfiguration(""))
+        {
+            ConfirmHostKey = AcceptOnceAsync,
+            AskPassphrase = (_, _) =>
+            {
+                asked++;
+                return ValueTask.FromResult<RemoteSecret?>(RemoteSecret.FromText(OpenSshKeyFileTests.Passphrase));
+            },
+        };
+
+        await using SshConnection connection = await ConnectAsync(resolver, peer);
+
+        Assert.Equal(["stored Accepted"], ShowAttempts(connection.Info.AuthenticationAttempts));
+        Assert.Equal(1, asked);
+    }
+
+    // The server takes the certificate and the key, so what is offered is the choice of the line alone.
+    [Theory(Timeout = Limit)]
+    [InlineData("", "beside Accepted")]
+    [InlineData("PubkeyAcceptedAlgorithms *-cert-v01@openssh.com", "beside Accepted")]
+    [InlineData("PubkeyAcceptedAlgorithms ssh-ed25519", "beside NotTried, Accepted")]
+    [InlineData("PubkeyAcceptedAlgorithms ecdsa-*,ssh-ed25519", "beside NotTried, Accepted")]
+    public async Task A_login_uses_a_certificate_as_far_as_the_lines_allow(string line, string expected)
+    {
+        await using var peer = new SshServerPeer(new SshServerPeerOptions { UserAuthorities = [Authority.PublicKey] });
+        _folder.Write($"{NoAgent}User user\n{line}\n", ".ssh", "config");
+        _folder.Write(PeerKeys.Ed25519UserFile, ".ssh", "id_ed25519");
+        _folder.Write(Certify("beside", PeerKeys.Ed25519User.PublicKey), ".ssh", "id_ed25519-cert.pub");
+
+        await using SshConnection connection = await ConnectAsync(_folder.MakeResolver(AcceptOnceAsync), peer);
+
+        Assert.Equal(expected, string.Join(",", ShowAttempts(connection.Info.AuthenticationAttempts)));
+    }
+
+    // The two sides have nothing in common then, so nobody is asked about a key.
+    [Fact(Timeout = Limit)]
+    public async Task A_host_without_a_certificate_is_not_reached_where_the_lines_take_nothing_else()
+    {
+        await using var peer = new SshServerPeer();
+        _folder.Write($"{NoAgent}User user\nHostKeyAlgorithms *-cert-v01@openssh.com\n", ".ssh", "config");
+        _folder.Write(PeerKeys.Ed25519UserFile, ".ssh", "id_ed25519");
+        int asked = 0;
+        SshHostResolver resolver = _folder.MakeResolver(
+            (_, _) =>
+            {
+                asked++;
+                return ValueTask.FromResult(HostKeyAnswer.AcceptOnce);
+            }
+        );
+
+        RemoteProtocolException error = await Assert.ThrowsAnyAsync<RemoteProtocolException>(() => ConnectAsync(resolver, peer));
+
+        Assert.Contains("host key", error.Message, StringComparison.Ordinal);
+        Assert.Contains("ssh-ed25519-cert-v01@openssh.com", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, asked);
+    }
+
+    // The certificate has run out. Where no authority covers the host, it says nothing, and the host is a new one like any other.
+    [Theory(Timeout = Limit)]
+    [InlineData("accept-new", true)]
+    [InlineData("accept-new", false)]
+    [InlineData("no", true)]
+    [InlineData("no", false)]
+    public async Task A_new_host_is_stored_unasked_unless_an_authority_covers_it(string value, bool isCovered)
+    {
+        SshCertificate expired = new CertificateBuilder(PeerKeys.Ed25519Host.PublicKey, Authority)
+        {
+            Role = 2,
+            Principals = ["web"],
+            ValidBefore = 1_000,
+        }.Certificate();
+        await using var peer = new SshServerPeer(new SshServerPeerOptions { HostCertificates = [expired] });
+        string lines = $"{NoAgent}User user\nGlobalKnownHostsFile none\nStrictHostKeyChecking {value}\n";
+        _folder.Write(lines, ".ssh", "config");
+        _folder.Write(PeerKeys.Ed25519UserFile, ".ssh", "id_ed25519");
+        string trusted = $"@cert-authority {(isCovered ? "web" : "db")} {Authority.PublicKey}\n";
+        string file = _folder.Write(trusted, ".ssh", "known_hosts");
+
+        // Nobody is there to be asked.
+        Exception? error = await Record.ExceptionAsync(async () =>
+        {
+            await using SshConnection connection = await ConnectAsync(_folder.MakeResolver(), peer);
+        });
+
+        string stored = await File.ReadAllTextAsync(file, Token);
+        if (isCovered)
+        {
+            Assert.Contains("valid until", Assert.IsType<SshHostKeyException>(error).Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(trusted, stored);
+        }
+        else
+        {
+            Assert.Null(error);
+            Assert.Equal($"{trusted}web {PeerKeys.Ed25519Host.PublicKey}\n", stored);
+        }
+    }
+
     // What a file may hold in place of the certificate of a user, null for no file, and words of what is said about it.
     private static (string? Content, string Reason)[] Useless()
     {
@@ -443,7 +760,8 @@ public sealed class SshHostResolverCertificateTests : IDisposable
     private static string Certify(string name, SshPublicKey key, uint role = 1) =>
         new CertificateBuilder(key, Authority) { KeyId = name, Role = role }.Line("alice@desk") + "\n";
 
-    // The methods, and the names of the certificates that each of them has. Lists that differ are parted by a bar.
+    // The methods, and the names of the certificates that each of them has. Lists that differ are parted by a bar. Files without a
+    // list are "own files": the login looks for the certificates beside them itself, when their turn comes.
     private static (string Methods, string Certificates) Describe(IReadOnlyList<SshAuthenticationMethod> methods)
     {
         List<string> shown = [];
@@ -462,7 +780,7 @@ public sealed class SshHostResolverCertificateTests : IDisposable
                     certificates = agent.Certificates;
                     break;
                 case SshPublicKeyAuthentication files:
-                    shown.Add("files");
+                    shown.Add(files.Certificates is null ? "own files" : "files");
                     certificates = files.Certificates;
                     break;
                 default:
@@ -470,11 +788,18 @@ public sealed class SshHostResolverCertificateTests : IDisposable
                     break;
             }
 
-            lists.Add(certificates is null ? "null" : string.Join(' ', certificates.Select(static one => one.KeyId)));
+            if (certificates is not null)
+            {
+                lists.Add(string.Join(' ', certificates.Select(static one => one.KeyId)));
+            }
         }
 
         return (string.Join(", ", shown), string.Join(" | ", lists.Distinct()));
     }
+
+    // Each attempt as the name of its certificate, nothing for the key itself, and what came of it.
+    private static string[] ShowAttempts(IReadOnlyList<SshAuthenticationAttempt> attempts) =>
+        [.. attempts.Select(static attempt => $"{attempt.CertificateId} {attempt.Outcome}")];
 
     private static string[] LoggedOfCertificates(FakeMachine machine) =>
         [.. machine.Logger.Lines.Where(static line => line.Contains("-cert.pub", StringComparison.Ordinal))];
