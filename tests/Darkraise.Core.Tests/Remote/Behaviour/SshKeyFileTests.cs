@@ -37,7 +37,7 @@ public sealed class SshKeyFileTests : IDisposable
             make() {
               puttygen -q "${@:2}" -C $1 -O private --new-passphrase none -o $1.ppk >&2
               save $1 locked --new-passphrase passphrase
-              save $1 old --ppk-param version=2
+              save $1 old --reencrypt --ppk-param version=2
               save $1 old-locked --ppk-param version=2 --new-passphrase passphrase
               puttygen $1.ppk -L
             }

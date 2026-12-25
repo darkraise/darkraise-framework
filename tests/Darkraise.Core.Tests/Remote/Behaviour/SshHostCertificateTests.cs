@@ -28,7 +28,7 @@ public sealed class SshHostCertificateTests : IDisposable
     {
         RemoteServer announced = AnnouncedServers.Get(server);
         RecordedOffer offer = RecordedOffer.Of(server);
-        SshPublicKey authority = await ReadAuthorityAsync(announced);
+        SshPublicKey authority = await HostTrust.ReadAuthorityAsync(announced);
         KnownHostsFile file = _folder.Write($"@cert-authority {announced.Endpoint.Host} {authority}\n");
         SshAlgorithms policy = SshAlgorithms.Modern;
         SshSignatureAlgorithm[] algorithms =
@@ -77,12 +77,12 @@ public sealed class SshHostCertificateTests : IDisposable
     public async Task A_certificate_for_another_name_leaves_the_key_to_a_person(string server)
     {
         RemoteServer announced = AnnouncedServers.Get(server);
-        SshPublicKey authority = await ReadAuthorityAsync(announced);
+        SshPublicKey authority = await HostTrust.ReadAuthorityAsync(announced);
         KnownHostsFile file = _folder.Write($"@cert-authority localhost {authority}\n");
         var asked = new ConcurrentQueue<HostKeyPrompt>();
         SshConnectionOptions options = announced.ConnectOptions();
         options.Host = "localhost";
-        options.HostKeyVerifier = Asking(file, asked);
+        options.HostKeyVerifier = HostTrust.Asking(file, asked);
 
         await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
 
@@ -113,7 +113,7 @@ public sealed class SshHostCertificateTests : IDisposable
         RemoteServer announced = AnnouncedServers.Get(server);
         bool hasCertificates = announced.Software == "openssh";
         using SshPrivateKey made = AuthorizedLines.NewAuthority();
-        SshPublicKey authority = hasCertificates ? await ReadAuthorityAsync(announced) : made.PublicKey;
+        SshPublicKey authority = hasCertificates ? await HostTrust.ReadAuthorityAsync(announced) : made.PublicKey;
         SshAlgorithms bare = hasCertificates ? SshAlgorithms.Modern with { HostCertificates = [] } : SshAlgorithms.Modern;
 
         HostKeyPrompt missing = Assert.Single(await ConnectAsync(announced.Endpoint.Host, bare));
@@ -135,7 +135,7 @@ public sealed class SshHostCertificateTests : IDisposable
             var asked = new ConcurrentQueue<HostKeyPrompt>();
             SshConnectionOptions options = announced.ConnectOptions();
             options.Algorithms = policy;
-            options.HostKeyVerifier = Asking(_folder.Write($"@cert-authority {covered} {authority}\n"), asked);
+            options.HostKeyVerifier = HostTrust.Asking(_folder.Write($"@cert-authority {covered} {authority}\n"), asked);
             await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
             Assert.Equal(announced.User, await connection.AskAsync("whoami"));
             return [.. asked];
@@ -143,13 +143,15 @@ public sealed class SshHostCertificateTests : IDisposable
     }
 
     // The host shows a valid certificate of a known authority. A line that revokes its key, the authority or the certificate
-    // refuses it, and nobody is asked. The same line for another host changes nothing.
+    // refuses it, and nobody is asked. The same line for another host changes nothing. No certificate is called for when the only
+    // authority is revoked, as long as the key alone would do: the host shows that, and a person hears that a certificate is
+    // missing.
     [Theory(Timeout = 60000)]
     [MemberData(nameof(AnnouncedServers.OpenSshIds), MemberType = typeof(AnnouncedServers))]
     public async Task A_host_is_refused_when_its_key_or_its_authority_is_revoked(string server)
     {
         RemoteServer announced = AnnouncedServers.Get(server);
-        SshPublicKey authority = await ReadAuthorityAsync(announced);
+        SshPublicKey authority = await HostTrust.ReadAuthorityAsync(announced);
         await using SshConnection own = await SshConnection.ConnectAsync(announced.ConnectOptions(), Token);
         Dictionary<string, string> revoked = new()
         {
@@ -158,54 +160,47 @@ public sealed class SshHostCertificateTests : IDisposable
             ["the certificate"] = await own.AskAsync("cut -d' ' -f1,2 /opt/openssh/etc/ssh_host_ed25519_key-cert.pub"),
         };
 
-        await EachOf.CheckAsync(revoked.Keys, CheckAsync);
+        SshAlgorithms either = SshAlgorithms.Modern with { HostKeys = [SshSignatureAlgorithm.Ed25519] };
+        SshAlgorithms certified = either with { HostKeys = [], HostCertificates = [SshSignatureAlgorithm.Ed25519] };
 
-        async Task CheckAsync(string what)
+        await EachOf.CheckAsync(revoked.Keys, what => CheckAsync(what, certified));
+        await EachOf.CheckAsync(["the key", "the certificate"], what => CheckAsync(what, either));
+
+        var questions = new ConcurrentQueue<HostKeyPrompt>();
+        await using SshConnection bare = await SshConnection.ConnectAsync(
+            OptionsFor(announced.Endpoint.Host, "the authority", either, questions),
+            Token
+        );
+        HostKeyPrompt question = Assert.Single(questions);
+        Assert.Equal(HostKeyStatus.Unknown, question.Status);
+        Assert.Equal(HostCertificateProblem.Missing, question.CertificateProblem);
+        Assert.Null(bare.Info.HostCertificate);
+
+        async Task CheckAsync(string what, SshAlgorithms policy)
         {
             var asked = new ConcurrentQueue<HostKeyPrompt>();
             SshHostKeyException refused = await Assert.ThrowsAsync<SshHostKeyException>(() =>
-                SshConnection.ConnectAsync(OptionsFor(announced.Endpoint.Host, what, asked), Token)
+                SshConnection.ConnectAsync(OptionsFor(announced.Endpoint.Host, what, policy, asked), Token)
             );
             Assert.Equal(HostKeyStatus.Revoked, refused.Status);
 
             await using SshConnection connection = await SshConnection.ConnectAsync(
-                OptionsFor("another.example", what, asked),
+                OptionsFor("another.example", what, policy, asked),
                 Token
             );
             Assert.Equal(authority, connection.Info.HostCertificate?.Authority);
             Assert.Empty(asked);
         }
 
-        SshConnectionOptions OptionsFor(string host, string what, ConcurrentQueue<HostKeyPrompt> asked)
+        SshConnectionOptions OptionsFor(string host, string what, SshAlgorithms policy, ConcurrentQueue<HostKeyPrompt> asked)
         {
             SshConnectionOptions options = announced.ConnectOptions();
-            options.Algorithms = SshAlgorithms.Modern with { HostKeys = [SshSignatureAlgorithm.Ed25519] };
-            options.HostKeyVerifier = Asking(
+            options.Algorithms = policy;
+            options.HostKeyVerifier = HostTrust.Asking(
                 _folder.Write($"@cert-authority {announced.Endpoint.Host} {authority}\n@revoked {host} {revoked[what]}\n"),
                 asked
             );
             return options;
         }
-    }
-
-    // Everybody who is asked says yes, for once.
-    private static KnownHostsVerifier Asking(KnownHostsFile file, ConcurrentQueue<HostKeyPrompt> asked) =>
-        new(
-            file,
-            (prompt, _) =>
-            {
-                asked.Enqueue(prompt);
-                return ValueTask.FromResult(HostKeyAnswer.AcceptOnce);
-            }
-        )
-        {
-            ReadOnlyFiles = [],
-        };
-
-    // The server's start script has made it. The host key is one of the announced ones here, so the answer is the host's own.
-    private static async Task<SshPublicKey> ReadAuthorityAsync(RemoteServer announced)
-    {
-        await using SshConnection own = await SshConnection.ConnectAsync(announced.ConnectOptions(), Token);
-        return SshPublicKey.Parse(await own.AskAsync("cat /opt/openssh/etc/host_ca.pub"));
     }
 }
