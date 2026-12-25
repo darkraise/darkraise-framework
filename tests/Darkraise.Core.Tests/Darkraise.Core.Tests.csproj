@@ -45,7 +45,9 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup Condition="'$(RemoteServerTestsOnly)' == 'true'">
-    <Compile Include="Remote/Behaviour/**/*.cs;ManualClock.cs;RepositoryFiles.cs" />
+    <Compile Include="Remote/Behaviour/**/*.cs;Remote/Ssh/ReconnectEvents.cs;Remote/Ssh/SessionLog.cs" />
+    <Compile Include="Remote/Ssh/Channels/ChannelServer.cs;Remote/Ssh/Configuration/ConfigurationFolder.cs;Remote/Ssh/Forwarding/ForwardFace.cs" />
+    <Compile Include="ManualClock.cs;RepositoryFiles.cs" />
     <EmbeddedResource Remove="@(EmbeddedResource)" />
   </ItemGroup>
   <!-- Coverage works under the JIT only, so nothing NativeAOT-published references it. PublishAot would otherwise write
