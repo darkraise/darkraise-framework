@@ -1,6 +1,7 @@
 """tools/remote-check.sh: when it builds the libraries first, and that no half of the check can fail unseen. A stand-in for dotnet writes
 down what it is asked and leaves the files a build would."""
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -9,7 +10,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LIBRARIES = {
-    "Darkraise": "src/Darkraise/bin/Release/net10.0/Darkraise.dll",
+    "Darkraise": "src/Darkraise/bin/without-remote/net10.0/Darkraise.dll",
     "Darkraise.Testing": "src/Darkraise.Testing/bin/Release/net10.0/Darkraise.Testing.dll",
     "Darkraise.Testing.Generators": "src/Darkraise.Testing.Generators/bin/Release/netstandard2.0/Darkraise.Testing.Generators.dll",
 }
@@ -24,8 +25,9 @@ case "$*" in
   *RemoteCheckPart=program*) [ "$FAIL" != program ] || { echo "b.cs(3,4): error CS0103: No such name [/x/y.csproj]"; exit 1; } ;;
   "build src/"*)
     [ "$FAIL" != libraries ] || { echo "c.cs(5,6): error CS1002: ; expected [/x/y.csproj]"; exit 1; }
-    p=${2#src/}; p=${p%%/*}; f=net10.0; [ "$p" != Darkraise.Testing.Generators ] || f=netstandard2.0
-    [ -n "$KEEP" ] || { mkdir -p "src/$p/bin/Release/$f"; echo new > "src/$p/bin/Release/$f/$p.dll"; } ;;
+    p=${2#src/}; p=${p%%/*}; f=Release/net10.0; [ "$p" != Darkraise.Testing.Generators ] || f=Release/netstandard2.0
+    case "$p $*" in "Darkraise "*-p:WithoutRemote=true*) f=without-remote/net10.0 ;; esac
+    [ -n "$KEEP" ] || { mkdir -p "src/$p/bin/$f"; echo new > "src/$p/bin/$f/$p.dll"; } ;;
   restore*) echo '{}' > tests/Darkraise.Remote.Dev/obj/project.assets.json ;;
   *darkraise-core-tests.dll*) [ "$FAIL" != tests ] || { echo "FAIL Some.Test 0.1 s"; exit 1; }; echo "result: 5 passed, 0 failed" ;;
 esac
@@ -127,6 +129,20 @@ class RemoteCheckTests(unittest.TestCase):
                 self.assertIn("FAILED", output)
                 self.assertNotIn("passed after", output)
                 self.assertEqual(any("darkraise-core-tests.dll" in call for call in calls), tests_ran)
+
+    def test_a_type_that_left_the_module_is_not_found_in_the_library(self):
+        # The library of the check holds no copy of the module, and the compiler would say so if it did (CS0436).
+        library = read(os.path.join(ROOT, "src", "Darkraise", "Darkraise.csproj"))
+        without = re.findall(r"(?s)<(PropertyGroup|ItemGroup) Condition=\"'\$\(WithoutRemote\)' == 'true'\">(.*?)</\1>", library)
+        self.assertEqual(["PropertyGroup", "ItemGroup"], [name for name, _ in without])
+        self.assertIn("<OutputPath>bin/without-remote/</OutputPath>", without[0][1])
+        self.assertIn("<IntermediateOutputPath>obj/without-remote/</IntermediateOutputPath>", without[0][1])
+        self.assertIn('<Compile Remove="Remote/**" />', without[1][1])
+        program = read(os.path.join(ROOT, "tests", "Darkraise.Remote.Dev", "Darkraise.Remote.Dev.csproj"))
+        self.assertEqual(["../../src/Darkraise/bin/without-remote/net10.0/Darkraise.dll"],
+                         re.findall(r"<HintPath>(.*/Darkraise\.dll)</HintPath>", program))
+        self.assertNotIn("CS0436", re.search(r"<NoWarn>(.*)</NoWarn>", program).group(1))
+        self.assertIn("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", program)
 
     def test_an_unknown_option_starts_nothing(self):
         for arguments in (["--filter", "Sftp"], [""], ["--list", "Sftp"]):

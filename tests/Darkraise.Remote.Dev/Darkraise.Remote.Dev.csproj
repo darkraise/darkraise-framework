@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The Remote module, its test support and its tests in one small program, built against a Darkraise.dll that is already there:
+  <!-- The Remote module, its test support and its tests in one small program, built against a Darkraise.dll without the module:
        the quick check of a change to the module (tools/remote-check.sh, which also sees to that DLL). It takes the place of nothing:
        the push run builds the real projects. It is not in the solution, because it needs that DLL before it builds. -->
   <PropertyGroup>
@@ -17,8 +17,9 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <IsAotCompatible>true</IsAotCompatible>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <!-- CS0436: the module's sources win over their older copy in Darkraise.dll. The others are those of the test projects. -->
-    <NoWarn>$(NoWarn);CS0436;CA1707;CA1861;DRREMOTE001</NoWarn>
+    <!-- Those of the test projects. CS0436 stays an error: it says that the module is in Darkraise.dll too, where a type that its
+         sources no longer declare would still be found. -->
+    <NoWarn>$(NoWarn);CA1707;CA1861;DRREMOTE001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Darkraise.Testing" />
@@ -30,7 +31,7 @@
   <!-- No ProjectReference: tools/remote-check.sh builds these when a source of theirs is newer, and never otherwise. -->
   <ItemGroup>
     <Reference Include="Darkraise">
-      <HintPath>../../src/Darkraise/bin/$(Configuration)/net10.0/Darkraise.dll</HintPath>
+      <HintPath>../../src/Darkraise/bin/without-remote/net10.0/Darkraise.dll</HintPath>
     </Reference>
     <Reference Include="Darkraise.Testing">
       <HintPath>../../src/Darkraise.Testing/bin/$(Configuration)/net10.0/Darkraise.Testing.dll</HintPath>
