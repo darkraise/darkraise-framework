@@ -6,13 +6,28 @@ using Darkraise.Remote.Testing;
 namespace Darkraise.Tests.Remote.Sftp;
 
 // The steps that SftpHabitsTests takes with the scripted server, taken with OpenSSH's own where one is installed. So the scripted
-// one cannot drift away from what a server does.
-public sealed class SftpServerProcessTests : IAsyncDisposable
+// one cannot drift away from what a server does. Its two tests are a class each, so that they run side by side: they are the
+// longest of the module.
+public sealed class SftpServerProcessTests : SftpServerProcessSteps
+{
+    [Fact(Timeout = 60_000)]
+    public Task Every_step_holds_with_an_installed_server() => TakeStepsAsync([]);
+}
+
+public sealed class SftpServerProcessWithoutExtensionsTests : SftpServerProcessSteps
 {
     // The short names of its extensions, as `sftp-server -Q requests` lists them.
     private const string Extensions =
         "posix-rename,statvfs,fstatvfs,hardlink,fsync,lsetstat,limits,expand-path,copy-data,home-directory,users-groups-by-id";
 
+    // A server that is denied its extensions does not announce them, which makes it one from before there were any.
+    [Fact(Timeout = 60_000)]
+    public Task Every_step_holds_with_an_installed_server_without_extensions() =>
+        TakeStepsAsync(["-P", Extensions], SftpExtensions.None);
+}
+
+public abstract class SftpServerProcessSteps : IAsyncDisposable
+{
     private static readonly SftpSessionSettings Settings = new(
         Endpoint: null,
         ServerIdentification: "SSH-2.0-OpenSSH",
@@ -43,17 +58,10 @@ public sealed class SftpServerProcessTests : IAsyncDisposable
         }
 
         _folder.Delete(recursive: true);
+        GC.SuppressFinalize(this);
     }
 
-    [Fact(Timeout = 60_000)]
-    public Task Every_step_holds_with_an_installed_server() => TakeStepsAsync([]);
-
-    // A server that is denied its extensions does not announce them, which makes it one from before there were any.
-    [Fact(Timeout = 60_000)]
-    public Task Every_step_holds_with_an_installed_server_without_extensions() =>
-        TakeStepsAsync(["-P", Extensions], SftpExtensions.None);
-
-    private async Task TakeStepsAsync(string[] arguments, SftpExtensions? announced = null)
+    private protected async Task TakeStepsAsync(string[] arguments, SftpExtensions? announced = null)
     {
         // The server starts in the test's folder, so what it sees as "remote" is there.
         _folder.CreateSubdirectory("remote");

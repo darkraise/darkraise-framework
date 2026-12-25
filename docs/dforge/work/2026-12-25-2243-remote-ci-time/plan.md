@@ -115,7 +115,7 @@ Delivers: asked 2, 4 · Needs: phase 2 · Changes: `tools/ci-wait.sh`, `test_ci_
 - Check: `timeout 60 python tools/tool-tests.py $(cd tools/tests && grep -lE "gates\.md|ci-wait" test_*.py | grep -v test_data_gates)`; `test_data_gates_acceptance.py` (65 s) runs in the
   background
 
-### Phase 4: The local check
+### Phase 4: The local check (done)
 Delivers: asked 3 · Needs: none · Changes: `tests/Darkraise.Remote.Dev`, `tools/remote-check.sh`, `tools/dq/`, `CLAUDE.md` · about 25 KB to read
 - D7 and D8; then the slowest tests of the module from its journal: shorten waits that prove nothing, drop no test
 - Write `evidence/after-local.md`: five runs, beside the times before
@@ -178,3 +178,8 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phases 3-5 · Session 4: 
 - 2026-12-25 · phase 3 · Pins changed because D4 adds gate 20: the lists and counts of gates in four files, and the two tests that add up the budgets of the branch gates (at most 1,800 s). Gate 20 runs on `feat/remote*` alone, so those two hold it to 1,800 s by itself and the sum of all other gates to 1,800 s as before
 - 2026-12-25 · phase 3 · Check: `test_ci_wait.py` 17 tests green here with Git's bash in place of WSL's; the 13 files that read the gates or the scripts have no new failure but what this PC cannot run (`test_start_gate_acceptance` needs `SIGKILL`; it was not in the baseline). The push run holds them
 - 2026-12-25 · phase 5, read ahead · Push run 51814140947 of b6680250d: 10.7 minutes, no queue, 7 of 8 jobs green. `tools` is red by one cause: `test_a8_test_workflows_asserts_both_workflows` copies only `tools` and `.github`, and `test_workflows.py` now also reads `tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj` (`test_start_gate_acceptance` a16 fails through it). `test-remote` ran 10.7 minutes, 17.1 at 1.6 times, over its 15: it has to get faster
+- Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 4 · Built: `tests/Darkraise.Remote.Dev`, `tools/remote-check.sh` with `tools/tests/test_remote_check.py`, `tools/dq/`. It compiles twice side by side, once for the program and once for the analyzers, because one build with both took 53 s. Five runs: 37 to 39 s (`evidence/after-local.md`)
+- 2026-12-26 · phase 4 · D7 and D8 as planned but for this: the program takes the test framework as built DLLs too, not only `Darkraise.dll`; the compiled `job.cs`, the lock and the log of `dq` lie in `~/bin/.dotnet-queue`; the project is not in the solution, because it needs a built DLL first
+- 2026-12-26 · phase 4 · What the local check does not see and the push run does: the architecture guards, the native build, what trimming says about the generated test registry, CA1822 in the tests' helpers. Planted faults showed the rest
+- 2026-12-26 · phase 4 · `SftpServerProcessTests` is two classes now, so that its two tests, the longest of the module, run side by side; neither changed. The second test's id has a new class name

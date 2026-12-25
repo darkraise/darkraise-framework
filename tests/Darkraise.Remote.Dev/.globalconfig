@@ -1,0 +1,5 @@
+is_global = true
+
+# Tests need no documentation. The module does: its own .editorconfig makes this an error and stands above this file, which a NoWarn
+# in the project would not let it.
+dotnet_diagnostic.CS1591.severity = none

@@ -1,5 +1,6 @@
 *.cs text eol=lf
 *.sh text eol=lf
+tools/dq/dq text eol=lf
 
 # Imaging test assets, adopted from darkfoto (spec D-IM8): binary fixtures are never EOL-normalized,
 # and the photographic corpus lives in Git LFS except the small malformed set and READMEs.
