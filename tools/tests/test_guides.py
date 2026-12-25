@@ -22,11 +22,12 @@ WHERE = (
 )
 MAP_LINE = re.compile(r"^- `([^`]+)` - \S")
 IMPORT = re.compile(r"(?:^|(?<=[\s(]))@[\w~./\\][^\s)]*", re.MULTILINE)
+NO_KIND = "a|an|and|as|by|for|from|if|in|no|of|on|or|run|runs|that|the|to|unless|until|when|which|while|with|without"
 COUNTS = (
     re.compile(r"--minimum-expected-tests[^\w\n]{0,6}\d[\d,.]*"),
     re.compile(r"\d[\d,.]*[^\w]{1,6}(?:tests\b(?!/)|xUnit results\b|on xUnit\b)"),
-    # One word between, from two digits on: "exit 8 when tests are missing" is no size.
-    re.compile(r"\d[\d,.]*\d[^\w/]{1,6}[A-Za-z][\w-]*\s+tests\b(?!/)"),
+    # One word between, from two digits on, that can describe tests: "exit 75 when tests wait" is no size.
+    re.compile(rf"\d[\d,.]*\d[^\w/]{{1,6}}(?!(?i:{NO_KIND})\b)[A-Za-z][\w-]*\s+tests\b(?!/)"),
 )
 # The input of a benchmark, not the size of a suite.
 NO_COUNT = "20,000 empty tests"
@@ -224,7 +225,8 @@ class RuleTests(Repository):
         self.write(
             "docs/guides/b.md",
             "[--minimum-expected-tests N], 20,000 empty tests, runs on xUnit, xUnit v3, `tests/A`, gate 15 runs the tests, "
-            "exit 8 when tests are missing, net10.0/core-tests.dll\n",
+            "exit 75 when tests wait, gates 15 and 16 run tests, exit 75: no tests ran, on .NET 10 the tests, "
+            "in .NET 10. The tests, net10.0/core-tests.dll\n",
         )
         self.assertEqual([], problems(self.root))
 

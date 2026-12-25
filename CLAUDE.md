@@ -129,7 +129,7 @@ In full, with the names to look at: `src/Darkraise/CLAUDE.md`. Read it before yo
 
 Modular .NET 10 framework. Zero third-party dependencies in core library, which is cross-platform (`net10.0`): CA1416 is an error there and `CorePortabilityTests` fails on any native import.
 
-What each project is for in full: `docs/guides/projects.md`, and the guides of the folders.
+More on most projects: `docs/guides/projects.md` and the guides of the folders; the others have only their line here.
 
 In `src/`:
 
@@ -158,7 +158,8 @@ In `tests/`:
 - `Darkraise.Win32UI.Scenes` - the fixed scenes with their budgets
 - `Darkraise.Benchmarks`, `Darkraise.Imaging.Benchmarks`, `Darkraise.Imaging.MemoryProbe` - measurements
 - `Darkraise.Fuzzing`, `Darkraise.Assets.Sweep` - fuzz targets; the asset readers over a corpus
-- `Darkraise.Testing.*`, `Darkraise.Tests.AskpassHost` - fixtures that tests start
+- `Darkraise.Testing.CodeFixes.Tests` - the code fixes of `Darkraise.Testing`, on xUnit
+- `Darkraise.Testing.Fixture`, `Darkraise.Testing.Platform.*`, `Darkraise.Tests.AskpassHost` - fixtures that tests start
 
 In `samples/`:
 
