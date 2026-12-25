@@ -93,20 +93,20 @@
 109	6		CLAUDE.md	
 111	6		CLAUDE.md	
 113	6		CLAUDE.md	
-114	5		tests/CLAUDE.md	
-115	5		tests/CLAUDE.md	
-116	5		tests/CLAUDE.md	
-117	5		tests/CLAUDE.md	
+114	5	moved	tests/CLAUDE.md	
+115	5	moved	tests/CLAUDE.md	
+116	5	moved	tests/CLAUDE.md	
+117	5	moved	tests/CLAUDE.md	
 118	6		CLAUDE.md	
-119	5		tests/CLAUDE.md	
-120	5		tests/CLAUDE.md	
-121	5		tests/CLAUDE.md	
+119	5	moved	tests/CLAUDE.md	
+120	5	moved	tests/CLAUDE.md	
+121	5	reworded	tests/CLAUDE.md	dropped: 100,000 | 69,533 | 11,584 | 12,680 | 16,981 | 4,636 | 2026-12-24 | 2026-12-17 | 698 | 640 | 315 | 979 -- Decision 2: the summary of each CI run holds the counts
 122	6		CLAUDE.md	
-123	5		tests/CLAUDE.md	
-124	5		tests/CLAUDE.md	
+123	5	moved	tests/CLAUDE.md	
+124	5	moved	tests/CLAUDE.md	
 125	2	moved	src/Darkraise/Remote/CLAUDE.md	
 126	2	moved	src/Darkraise/Remote/CLAUDE.md	
-127	5		tests/CLAUDE.md	
+127	5	moved	tests/CLAUDE.md	
 129	2	moved	src/Darkraise.Win32UI/CLAUDE.md	
 131	2	moved	src/Darkraise.Win32UI/CLAUDE.md	
 132	2	moved	src/Darkraise.Win32UI/CLAUDE.md	
@@ -248,12 +248,12 @@
 289	2	moved	src/Darkraise.Testing/CLAUDE.md	
 290	2	moved	src/Darkraise.Testing/CLAUDE.md	
 291	2	moved	src/Darkraise.Testing/CLAUDE.md	
-293	5		docs/guides/projects.md	
-295	5		docs/guides/projects.md	
-296	5		docs/guides/projects.md	
-297	5		docs/guides/projects.md	
-298	5		docs/guides/projects.md	
-299	5		docs/guides/projects.md	
+293	5	moved	docs/guides/projects.md	
+295	5	moved	docs/guides/projects.md	
+296	5	moved	docs/guides/projects.md	
+297	5	moved	docs/guides/projects.md	
+298	5	moved	docs/guides/projects.md	
+299	5	moved	docs/guides/projects.md	
 300	1	moved	src/Darkraise.WpfEx/CLAUDE.md	
 301	1	moved	src/Darkraise.WpfEx/CLAUDE.md	
 302	1	moved	src/Darkraise.WpfEx/CLAUDE.md	
@@ -265,29 +265,29 @@
 308	1	moved	src/Darkraise.WpfEx/CLAUDE.md	
 309	1	moved	src/Darkraise.WpfEx/CLAUDE.md	
 310	1	moved	src/Darkraise.WpfEx/CLAUDE.md	
-311	5		docs/guides/projects.md	
-313	5		docs/guides/projects.md	
-315	5		docs/guides/projects.md	
-316	5		docs/guides/projects.md	
-317	5		docs/guides/projects.md	
-318	5		docs/guides/projects.md	
-319	5		docs/guides/projects.md	
-320	5		docs/guides/projects.md	
-321	5		docs/guides/projects.md	
-322	5		docs/guides/projects.md	
-323	5		docs/guides/projects.md	
-324	5		docs/guides/projects.md	
-325	5		docs/guides/projects.md	
-326	5		docs/guides/projects.md	
-327	5		docs/guides/projects.md	
-328	5		docs/guides/projects.md	
-329	5		docs/guides/projects.md	
-330	5		docs/guides/projects.md	
-331	5		docs/guides/projects.md	
-332	5		docs/guides/projects.md	
-333	5		docs/guides/projects.md	
-334	5		docs/guides/projects.md	
-335	5		docs/guides/projects.md	
+311	5	moved	docs/guides/projects.md	
+313	5	moved	docs/guides/projects.md	
+315	5	moved	docs/guides/projects.md	
+316	5	moved	docs/guides/projects.md	
+317	5	reworded	docs/guides/projects.md	dropped: 12,680 -- Decision 2: the summary of each CI run holds the count
+318	5	moved	docs/guides/projects.md	
+319	5	moved	docs/guides/projects.md	
+320	5	moved	docs/guides/projects.md	
+321	5	moved	docs/guides/projects.md	
+322	5	moved	docs/guides/projects.md	
+323	5	moved	docs/guides/projects.md	
+324	5	moved	docs/guides/projects.md	
+325	5	moved	docs/guides/projects.md	
+326	5	moved	docs/guides/projects.md	
+327	5	moved	docs/guides/projects.md	
+328	5	moved	docs/guides/projects.md	
+329	5	moved	docs/guides/projects.md	
+330	5	moved	docs/guides/projects.md	
+331	5	moved	docs/guides/projects.md	
+332	5	moved	docs/guides/projects.md	
+333	5	moved	docs/guides/projects.md	
+334	5	moved	docs/guides/projects.md	
+335	5	moved	docs/guides/projects.md	
 337	3	moved	docs/guides/samples.md	
 339	3	moved	docs/guides/samples.md	
 341	3	moved	docs/guides/samples.md	

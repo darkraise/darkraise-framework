@@ -20,5 +20,5 @@
 | 13 | Corpus job's Conformance tests (every gate) now runs both assemblies over every gate; its fit in the 90-minute bound is unmeasured | - | - | open | - |
 | 14 | tools/tool-tests serial-lane test has a 6 s wall-clock bound that could flake on a busy runner | - | - | open | - |
 | 15 | The tool-tests serial-set guard recognises only the literal ["dotnet", "build", ...] list form | - | - | open | - |
-| 16 | CLAUDE.md suite-size line does not count Darkraise.Acceptance.Tests | - | - | open | - |
+| 16 | CLAUDE.md suite-size line does not count Darkraise.Acceptance.Tests | - | - | done | no guide states a suite's size any more, because every part had to correct it: the summary of each CI run holds the counts, Darkraise.Acceptance.Tests among them (owner 2026-12-25, docs/dforge/work/2026-12-25-2244-small-claude-md/plan.md, Decision 2) |
 | 17 | Foreign flakes seen on this branch's CI: PoolDriverTests.Idle_rule_order(notice), DataPostgresDriverAcceptance.a30 (1 s bound), JobsReliabilityAcceptanceTests.a38 | - | - | deferred | outside this branch; left to the data and jobs programmes (Task 12 deferred minors) |

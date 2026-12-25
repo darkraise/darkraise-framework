@@ -16,3 +16,5 @@ yourself before you work on its module from another folder.
 - `docs/guides/samples.md` - before you use DI, business actions, CQRS, REST, mail, HTML, Telegram, settings or proxies
 - `docs/guides/commands.md` - before you run a script of `tools/` or a published test program: every option, what it needs
 - `docs/guides/ci.md` - before you push, dispatch or read a run, change a workflow, or commit an improvement epic's spec
+- `docs/guides/projects.md` - before you add a project, or look for the one that holds a test, a sample or a provider
+- `tests/CLAUDE.md` - before you write, change or run a test: the HWND exceptions, the suites, their traits and servers

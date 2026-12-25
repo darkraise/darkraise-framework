@@ -128,7 +128,7 @@ Delivers: asked 1, 2, 3 · Needs: phase 1 · Changes: `docs/guides/commands.md`,
 - Move them with their verdicts; leave the floors out by Decision 2
 - Check: `check_map.py --base <base> --phase 4`
 
-### Phase 5: Projects and testing rules
+### Phase 5: Projects and testing rules (done)
 Delivers: asked 1, 2, 3 · Needs: phase 1 · Changes: `docs/guides/projects.md`, `tests/CLAUDE.md`, row 16 of the register · about 45 KB to read and write
 - Move them with their verdicts; leave the counts out by Decision 2, and close row 16 with that reason
 - Check: `check_map.py --base <base> --phase 5`
@@ -179,3 +179,4 @@ Session 1: phases 1-2 · Session 2: phases 3-5 · Session 3: phase 6 · Session 
 - 2026-12-26 · phase 2 · The classes run side by side in one place of `dq`, the long one in four parts whose last is "all the others leave": 44 s for what took about 70 s one after the other. Last run: 225 tests, 222 passed, 3 skipped as named (`evidence/gates/phase2/`)
 - 2026-12-26 · phase 4 · Only line 61 is written anew: its three floors are gone (Decision 2), and the line says that the workflow holds them. The introduction of `docs/guides/commands.md` says D10, because the page describes `tools/test.sh` whole
 - 2026-12-26 · phase 4 · Owner choice 1 (name the script and D10 together): what the guides and the root say about running tests, when their command is `tools/test.sh` and D10 forbids it on this PC — because without it every session here is sent to a forbidden command, and D10 is the owner's own rule; not the script alone; affects asked 2, phases 4 and 6, `docs/guides/commands.md`, `CLAUDE.md`
+- 2026-12-26 · phase 5 · Lines 121 and 317 are written anew without their counts (Decision 2); line 121 keeps what is no count: the hosts, what each leaves out, which servers' counts differ, how to run. Row 16 of the register is `done` with that reason, since its register knows no state for "not needed any more". Gate 11 does not apply: the roadmap does not name this register
