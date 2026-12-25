@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Authentication;
+using Darkraise.Remote.Ssh.Configuration;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh;
@@ -37,18 +39,25 @@ internal static class SshHostResolverLogin
             {
                 case "publickey" when keys is not ("no" or "false"):
                     SshHostResolverKeyFiles files = await SshHostResolverKeyFiles
-                        .ReadAsync(lines, resolver.Logger, cancellationToken)
+                        .ReadAsync(
+                            lines,
+                            (directive, reason) => lines.Report(directive, reason),
+                            resolver.Logger,
+                            cancellationToken
+                        )
                         .ConfigureAwait(false);
-                    AddAgent(methods, agent, files, takesNamedKeysOnly, resolver.SecurityKeyWait);
+                    Func<CancellationToken, Task<SshLoginFiles>> readAgain = token =>
+                        ReadAgainAsync(lines, resolver.Logger, token);
+                    AddAgent(methods, agent, files.PublicHalves, takesNamedKeysOnly, readAgain, resolver.SecurityKeyWait);
                     if (files.Paths.Count > 0)
                     {
                         methods.Add(
                             new SshPublicKeyAuthentication(files.Paths, asks ? resolver.AskPassphrase : null)
                             {
-                                // An empty list counts too: the login looks for no certificate itself then. Without one it
-                                // looks beside each file, and a certificate says there which key an old file holds, so that
-                                // nobody is asked for a passphrase to learn that.
-                                Certificates = files.AreCertificatesNamed ? files.Certificates : null,
+                                // With it the login looks for no certificate itself, even when the lines name none. Without it
+                                // the login looks beside each file, and a certificate says there which key an old file holds, so
+                                // that nobody is asked for a passphrase to learn that.
+                                ReadFiles = files.AreCertificatesNamed ? readAgain : null,
                             }
                         );
                     }
@@ -72,12 +81,35 @@ internal static class SshHostResolverLogin
         return methods;
     }
 
-    // Without a public half there is nothing to pick keys by, and an OnlyKeys of null would mean every key of the agent.
+    // What the files hold at a login. What is wrong with a line was reported as the host was resolved, or has come since, and then
+    // only the log hears of it: the login goes on without the file.
+    private static async Task<SshLoginFiles> ReadAgainAsync(
+        SshHostResolverLines lines,
+        ISimpleLogger? logger,
+        CancellationToken cancellationToken
+    )
+    {
+        SshHostResolverKeyFiles files = await SshHostResolverKeyFiles
+            .ReadAsync(lines, PassOver, logger, cancellationToken)
+            .ConfigureAwait(false);
+        return new SshLoginFiles(files.PublicHalves, files.Certificates);
+
+        void PassOver(SshDirective directive, string reason) =>
+            RemoteDiagnostics.Log(
+                logger,
+                LogLevel.Debug,
+                $"The {directive.Keyword} {ConfigurationText.Show(directive.Arguments[0])} is passed over. {reason}"
+            );
+    }
+
+    // Which methods there are is settled here, and what they use is read again at each login. Without a public half there is
+    // nothing to pick keys by, and an OnlyKeys of null would mean every key of the agent.
     private static void AddAgent(
         List<SshAuthenticationMethod> methods,
         SshAgentConnector? agent,
-        SshHostResolverKeyFiles files,
+        IReadOnlyList<SshPublicKey> publicHalves,
         bool takesNamedKeysOnly,
+        Func<CancellationToken, Task<SshLoginFiles>> readFiles,
         Action<SshSecurityKeyWait>? wait
     )
     {
@@ -86,9 +118,9 @@ internal static class SshHostResolverLogin
             return;
         }
 
-        if (files.PublicHalves.Count > 0)
+        if (publicHalves.Count > 0)
         {
-            methods.Add(MakeAgentMethod(files.PublicHalves));
+            methods.Add(MakeAgentMethod(publicHalves));
         }
 
         if (!takesNamedKeysOnly)
@@ -100,7 +132,7 @@ internal static class SshHostResolverLogin
             new(agent)
             {
                 OnlyKeys = onlyKeys,
-                Certificates = files.Certificates,
+                ReadFiles = readFiles,
                 SecurityKeyWait = wait,
             };
     }

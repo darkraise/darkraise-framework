@@ -106,8 +106,12 @@ public sealed class SshPublicKeyAuthentication : SshAuthenticationMethod
         init => field = value is null ? null : SshAuthenticatorOffer.Copy(value, nameof(Certificates));
     }
 
+    // Reads the certificates of the host once in a login, at the method's first turn, and they take the place of Certificates for
+    // key files. Null: that list is fixed. It throws for no file that is of no use.
+    internal Func<CancellationToken, Task<SshLoginFiles>>? ReadFiles { get; init; }
+
     internal override SshAuthenticatorMethod Begin(SshAuthenticatorWalk walk) =>
         _files.Length > 0
-            ? new SshAuthenticatorKeyFiles(walk, Name, _files, _passphrase, Certificates)
+            ? new SshAuthenticatorKeyFiles(walk, Name, _files, _passphrase, Certificates, ReadFiles)
             : new SshAuthenticatorKeyList(walk, Name, _keys, Certificates ?? []);
 }

@@ -90,7 +90,7 @@ public sealed class SshHostResolverCertificateTests : IDisposable
 
             SshResolvedHost host = await machine.ResolveAsync();
 
-            (string methods, string names) = Describe(host.Options.Authentication);
+            (string methods, string names) = await DescribeAsync(host.Options.Authentication);
             string found = string.Join('\n', ShowLines(host.NotApplied));
             if (methods != expected || names != certificates || found != reported)
             {
@@ -118,7 +118,7 @@ public sealed class SshHostResolverCertificateTests : IDisposable
 
             SshResolvedHost host = await machine.ResolveAsync();
 
-            string certificates = Describe(host.Options.Authentication).Certificates;
+            string certificates = (await DescribeAsync(host.Options.Authentication)).Certificates;
             string lines = string.Join('\n', ShowLines(host.NotApplied));
             string found = string.Join('\n', host.NotApplied.Select(static one => one.Reason));
             if (
@@ -156,8 +156,8 @@ public sealed class SshHostResolverCertificateTests : IDisposable
 
             SshResolvedHost host = await machine.ResolveAsync();
 
-            (string methods, string certificates) = Describe(host.Options.Authentication);
             string logged = string.Join('\n', LoggedOfCertificates(machine));
+            (string methods, string certificates) = await DescribeAsync(host.Options.Authentication);
             bool isRight = content is null
                 ? logged.Length == 0
                 : logged.StartsWith($"The certificate file {KeyFile}-cert.pub is passed over. ", StringComparison.Ordinal)
@@ -192,12 +192,12 @@ public sealed class SshHostResolverCertificateTests : IDisposable
 
             SshResolvedHost host = await machine.ResolveAsync();
 
-            string files = line.Length > 0 ? "files" : "own files";
-            Assert.Equal(($"agent with ed25519, agent, {files}", ""), Describe(host.Options.Authentication));
             string[] expected = line.Length > 0 ? [Words] : [];
             Assert.Equal(expected, host.NotApplied.Select(static one => one.Reason).ToArray());
             string[] logged = line.Length > 0 ? [] : [$"The certificate file {KeyFile}-cert.pub is passed over. {Words}"];
             Assert.Equal(logged, LoggedOfCertificates(machine));
+            string files = line.Length > 0 ? "files" : "own files";
+            Assert.Equal(($"agent with ed25519, agent, {files}", ""), await DescribeAsync(host.Options.Authentication));
         }
     }
 
@@ -230,7 +230,7 @@ public sealed class SshHostResolverCertificateTests : IDisposable
         SshResolvedHost host = await machine.ResolveAsync();
 
         const string Keys = $"rsa file-p256 {OpenSshKeyFileTests.SkP256} ed25519 {OpenSshKeyFileTests.SkEd25519}";
-        Assert.Equal(($"agent with {Keys}, agent, own files", ""), Describe(host.Options.Authentication));
+        Assert.Equal(($"agent with {Keys}, agent, own files", ""), await DescribeAsync(host.Options.Authentication));
     }
 
     // Such a file holds the name of a key that only an agent reaches. The login gets it too, and says what to do when no agent has
@@ -263,7 +263,7 @@ public sealed class SshHostResolverCertificateTests : IDisposable
 
             SshResolvedHost host = await machine.ResolveAsync();
 
-            (string methods, string names) = Describe(host.Options.Authentication);
+            (string methods, string names) = await DescribeAsync(host.Options.Authentication);
             if (methods != expected || names != certificates || host.NotApplied.Count > 0)
             {
                 wrong.Add($"{path}: <{methods}> and <{names}>, not applied {host.NotApplied.Count}");
@@ -484,7 +484,7 @@ public sealed class SshHostResolverCertificateTests : IDisposable
 
             SshResolvedHost host = await machine.ResolveAsync();
 
-            Assert.Equal((methods, certificates), Describe(host.Options.Authentication));
+            Assert.Equal((methods, certificates), await DescribeAsync(host.Options.Authentication));
             Assert.Empty(host.NotApplied);
         }
     }
@@ -597,8 +597,8 @@ public sealed class SshHostResolverCertificateTests : IDisposable
 
         await using SshConnection connection = await SshConnection.ConnectAsync(host.Options, Token);
 
-        Assert.Equal("for one", Describe(hop.Authentication).Certificates);
-        Assert.Equal("for web", Describe(host.Options.Authentication).Certificates);
+        Assert.Equal("for one", (await DescribeAsync(hop.Authentication)).Certificates);
+        Assert.Equal("for web", (await DescribeAsync(host.Options.Authentication)).Certificates);
         Assert.Equal(new RemoteEndpoint("one", 22), Assert.Single(waits).Endpoint);
         Assert.Equal("for web", connection.Info.AuthenticationAttempts[^1].CertificateId);
     }
@@ -760,36 +760,40 @@ public sealed class SshHostResolverCertificateTests : IDisposable
     private static string Certify(string name, SshPublicKey key, uint role = 1) =>
         new CertificateBuilder(key, Authority) { KeyId = name, Role = role }.Line("alice@desk") + "\n";
 
-    // The methods, and the names of the certificates that each of them has. Lists that differ are parted by a bar. Files without a
-    // list are "own files": the login looks for the certificates beside them itself, when their turn comes.
-    private static (string Methods, string Certificates) Describe(IReadOnlyList<SshAuthenticationMethod> methods)
+    // The methods, and the names of the certificates that each of them reads for a login of now. Lists that differ are parted by a
+    // bar. Files without a list are "own files": the login looks for the certificates beside them itself, when their turn comes.
+    private static async Task<(string Methods, string Certificates)> DescribeAsync(IReadOnlyList<SshAuthenticationMethod> methods)
     {
         List<string> shown = [];
         List<string> lists = [];
         foreach (SshAuthenticationMethod method in methods)
         {
-            IReadOnlyList<SshCertificate>? certificates = null;
+            Func<CancellationToken, Task<SshLoginFiles>>? readFiles = null;
             switch (method)
             {
                 case SshAgentAuthentication { OnlyKeys: { } keys } agent:
                     shown.Add($"agent with {string.Join(' ', keys.Select(static key => LoginKeys.NameOf(key.Blob.Span)))}");
-                    certificates = agent.Certificates;
+                    Assert.Empty(agent.Certificates);
+                    readFiles = agent.ReadFiles;
                     break;
                 case SshAgentAuthentication agent:
                     shown.Add("agent");
-                    certificates = agent.Certificates;
+                    Assert.Empty(agent.Certificates);
+                    readFiles = agent.ReadFiles;
                     break;
                 case SshPublicKeyAuthentication files:
-                    shown.Add(files.Certificates is null ? "own files" : "files");
-                    certificates = files.Certificates;
+                    shown.Add(files.ReadFiles is null ? "own files" : "files");
+                    Assert.Null(files.Certificates);
+                    readFiles = files.ReadFiles;
                     break;
                 default:
                     shown.Add(method.Name);
                     break;
             }
 
-            if (certificates is not null)
+            if (readFiles is not null)
             {
+                IReadOnlyList<SshCertificate> certificates = (await readFiles(Token)).Certificates;
                 lists.Add(string.Join(' ', certificates.Select(static one => one.KeyId)));
             }
         }

@@ -15,6 +15,7 @@ internal sealed class SshAuthenticatorAgent(
     SshAgentConnector? connector,
     IReadOnlyList<SshPublicKey>? onlyKeys,
     IReadOnlyList<SshCertificate> certificates,
+    Func<CancellationToken, Task<SshLoginFiles>>? readFiles,
     Action<SshSecurityKeyWait>? securityKeyWait
 ) : SshAuthenticatorKeys(walk, name)
 {
@@ -22,6 +23,9 @@ internal sealed class SshAuthenticatorAgent(
     // over it: an agent that always has a new one and a server that accepts each and wants more would keep the login going
     // for ever.
     private HashSet<SshPublicKey>? _listed;
+
+    // What the files of the host hold in this login, once they were read.
+    private SshLoginFiles? _files;
 
     public override async Task<SshAuthenticationOutcome> TakeTurnAsync()
     {
@@ -44,11 +48,20 @@ internal sealed class SshAuthenticatorAgent(
 
     private async Task<SshAuthenticationOutcome> OfferAllAsync(SshAgentClient client, IReadOnlyList<SshAgentIdentity> identities)
     {
+        if (readFiles is not null)
+        {
+            _files ??= await Authenticator
+                .RunAsync(token => new ValueTask<SshLoginFiles>(readFiles(token)))
+                .ConfigureAwait(false);
+        }
+
+        // Without a public half in the files no key may be used, where null would mean every key of the agent.
+        IReadOnlyList<SshPublicKey>? named = onlyKeys is null ? null : _files?.PublicHalves ?? onlyKeys;
         _listed ??= [.. identities.Select(identity => identity.Key)];
         SshAgentIdentity[] wanted =
         [
             .. identities.Where(identity =>
-                _listed.Contains(identity.Key) && (onlyKeys is null || onlyKeys.Contains(identity.Key)) && !IsPassedOver(identity)
+                _listed.Contains(identity.Key) && (named is null || named.Contains(identity.Key)) && !IsPassedOver(identity)
             ),
         ];
 
@@ -121,7 +134,7 @@ internal sealed class SshAuthenticatorAgent(
             }
         }
 
-        foreach (SshCertificate certificate in certificates)
+        foreach (SshCertificate certificate in _files?.Certificates ?? certificates)
         {
             if (
                 keys.Find(identity => identity.Key.Equals(certificate.Key)) is { } holder

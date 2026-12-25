@@ -10,8 +10,9 @@ namespace Darkraise.Remote.Ssh;
 
 // The files of a host to log in with. The login opens those that may hold a private key when their turn comes. The public halves
 // and the certificates are read here, because they pick the keys of the agent that are offered first, and a certificate goes
-// with a key of the agent before anybody is asked for a passphrase. AreCertificatesNamed says that the lines have a CertificateFile,
-// be it `none`, and that nobody looks for a certificate beside a key file then.
+// with a key of the agent before anybody is asked for a passphrase. That is done as the host is resolved, and again at each login.
+// AreCertificatesNamed says that the lines have a CertificateFile, be it `none`, and that nobody looks for a certificate beside a
+// key file then.
 [Experimental("DRREMOTE001")]
 internal sealed record SshHostResolverKeyFiles(
     IReadOnlyList<string> Paths,
@@ -24,15 +25,18 @@ internal sealed record SshHostResolverKeyFiles(
 
     private static readonly string[] DefaultNames = ["id_rsa", "id_ecdsa", "id_ecdsa_sk", "id_ed25519", "id_ed25519_sk"];
 
+    // `report` hears of each line whose file is of no use.
     public static async Task<SshHostResolverKeyFiles> ReadAsync(
         SshHostResolverLines lines,
+        Action<SshDirective, string> report,
         ISimpleLogger? logger,
         CancellationToken cancellationToken
     )
     {
         List<string> paths = [];
         List<SshPublicKey> publicHalves = [];
-        List<SshCertificate> certificates = await ReadNamedCertificatesAsync(lines, cancellationToken).ConfigureAwait(false);
+        List<SshCertificate> certificates = await ReadNamedCertificatesAsync(lines, report, cancellationToken)
+            .ConfigureAwait(false);
 
         // Whoever names a certificate does not mean the others.
         bool areNamed = lines.Find(CertificateOption) is not null || lines.IsMissing(CertificateOption);
@@ -62,7 +66,7 @@ internal sealed record SshHostResolverKeyFiles(
             }
             else if (!mayBePrivate && directive is not null)
             {
-                lines.Report(directive, "There is no such file.");
+                report(directive, "There is no such file.");
             }
         }
 
@@ -93,6 +97,7 @@ internal sealed record SshHostResolverKeyFiles(
     // The certificates that a CertificateFile names. Whether one is valid now is the server's to judge.
     private static async Task<List<SshCertificate>> ReadNamedCertificatesAsync(
         SshHostResolverLines lines,
+        Action<SshDirective, string> report,
         CancellationToken cancellationToken
     )
     {
@@ -114,7 +119,7 @@ internal sealed record SshHostResolverKeyFiles(
             }
             else
             {
-                lines.Report(directive, fault ?? "There is no such file.");
+                report(directive, fault ?? "There is no such file.");
             }
         }
 

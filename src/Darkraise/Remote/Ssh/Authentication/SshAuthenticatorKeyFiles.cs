@@ -16,7 +16,8 @@ internal sealed class SshAuthenticatorKeyFiles(
     string name,
     string[] files,
     Func<SshPassphraseRequest, CancellationToken, ValueTask<RemoteSecret?>>? passphrase,
-    IReadOnlyList<SshCertificate>? certificates
+    IReadOnlyList<SshCertificate>? certificates,
+    Func<CancellationToken, Task<SshLoginFiles>>? readFiles
 ) : SshAuthenticatorKeys(walk, name)
 {
     // What ssh-keygen puts behind the name of a key file for its public half and for a certificate over it.
@@ -27,8 +28,21 @@ internal sealed class SshAuthenticatorKeyFiles(
     // is asked for a passphrase again only to learn which key it was.
     private readonly Dictionary<string, ShownKey> _shown = [];
 
+    // The certificates of the method, or those that the files of the host hold in this login, once they were read.
+    private IReadOnlyList<SshCertificate>? _certificates = certificates;
+    private bool _hasRead = readFiles is null;
+
     public override async Task<SshAuthenticationOutcome> TakeTurnAsync()
     {
+        if (!_hasRead)
+        {
+            SshLoginFiles read = await Authenticator
+                .RunAsync(token => new ValueTask<SshLoginFiles>(readFiles!(token)))
+                .ConfigureAwait(false);
+            _certificates = read.Certificates;
+            _hasRead = true;
+        }
+
         SshAuthenticationOutcome outcome = SshAuthenticationOutcome.NotTried;
         foreach (string file in files)
         {
@@ -95,7 +109,7 @@ internal sealed class SshAuthenticatorKeyFiles(
             }
 
             _shown[path] = shown with { Key = offered };
-            IReadOnlyList<SshCertificate> given = certificates ?? [];
+            IReadOnlyList<SshCertificate> given = _certificates ?? [];
             SshAuthenticationOutcome outcome = SshAuthenticationOutcome.NotTried;
             foreach (SshAuthenticatorOffer offer in OffersOf(offered, [.. shown.Certificates, .. given]))
             {
@@ -207,7 +221,7 @@ internal sealed class SshAuthenticatorKeyFiles(
         }
 
         // The certificates of the method take the place of what may lie beside the file.
-        if (certificates is not null)
+        if (_certificates is not null)
         {
             return (new ShownKey(key, shown, IsKeyOfCertificate: false), null, null);
         }

@@ -93,6 +93,10 @@ public sealed class SshAgentAuthentication : SshAuthenticationMethod
     /// </remarks>
     public Action<SshSecurityKeyWait>? SecurityKeyWait { get; init; }
 
+    // Reads the files of the host once in a login, at the method's first turn. What it returns takes the place of Certificates
+    // and, where OnlyKeys is set, of that list too. Null: the lists are fixed. It throws for no file that is of no use.
+    internal Func<CancellationToken, Task<SshLoginFiles>>? ReadFiles { get; init; }
+
     internal override SshAuthenticatorMethod Begin(SshAuthenticatorWalk walk) =>
-        new SshAuthenticatorAgent(walk, Name, _connector, OnlyKeys, Certificates, SecurityKeyWait);
+        new SshAuthenticatorAgent(walk, Name, _connector, OnlyKeys, Certificates, ReadFiles, SecurityKeyWait);
 }
