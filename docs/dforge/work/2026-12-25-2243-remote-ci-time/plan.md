@@ -93,7 +93,7 @@
 
 ## Phases
 
-### Phase 1: Free the runners
+### Phase 1: Free the runners (done)
 Delivers: asked 1, 5 · Needs: none · Changes: `.github/workflows/nightly.yml`, `tools/tests/test_nightly_sweep.py` · about 10 KB to read
 - Commit this folder as it was approved, with `git add -f`
 - D1 with its test, as one commit
@@ -160,3 +160,9 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phases 3-5 · Session 4: 
 - Known: gate 14 is red from `master`'s own nightly (`fuzz (av1-frame)` failed on 2026-12-25); gates 4, 6, 10 and 13 belong to the landing of the Remote parts
 
 ## Log
+
+- 2026-12-25 · Built from aba2910e4
+- Owner's files: .superpowers/run/core-native.journal
+- 2026-12-25 · phase 1 · Open for the owner: `git -C D:/Repositories/Personal/darkraise-framework cherry-pick abadea6cdef7da388951ab2ec1c17c9e5e14affc`
+- 2026-12-25 · phase 1 · `queue: max` is in GitHub's reference (up to 100 waiting runs, not together with `cancel-in-progress: true`), so the group `nightly` uses it
+- 2026-12-25 · phase 1 · `test_nightly_sweep.py` green here; `test_sweep_green.py` cannot start on Windows (it runs `python3` and a `gh` stub with a shebang) and was so before; the push run holds it
