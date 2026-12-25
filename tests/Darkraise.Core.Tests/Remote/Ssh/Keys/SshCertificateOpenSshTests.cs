@@ -101,6 +101,18 @@ public sealed class SshCertificateOpenSshTests : IDisposable
             }
         }
 
+        // What an authority may leave out: whom it is for, what it is called and every option.
+        foreach (uint role in new uint[] { 1, 2 })
+        {
+            var empty = new CertificateBuilder(SshPublicKey.Parse(OpenSshKey.Ed25519.Line), PeerKeys.Ed25519Host)
+            {
+                Role = role,
+                KeyId = "",
+                Principals = [],
+            };
+            lines.Add(empty.Line());
+        }
+
         await AssertPrintsAsync(keygen, lines);
     }
 

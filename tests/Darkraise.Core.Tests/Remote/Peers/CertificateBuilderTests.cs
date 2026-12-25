@@ -1,4 +1,3 @@
-using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Testing;
@@ -228,92 +227,6 @@ public sealed class CertificateBuilderTests
         var longer = new CertificateBuilder(PeerKeys.Ed25519User.PublicKey, PeerKeys.OtherEd25519Host) { Behind = [0, 7] };
 
         Assert.Equal((byte[])[.. plain.Blob(), 0, 7], longer.Blob());
-    }
-
-    // It reads no certificate whose signature does not hold. One run prints all of them.
-    [Fact(Timeout = 120_000)]
-    public async Task Ssh_keygen_reads_them()
-    {
-        LimitedProgram keygen = LimitedProgram.Require("ssh-keygen");
-        SshPublicKey user = PeerKeys.Ed25519User.PublicKey;
-        SshPrivateKey ed25519 = SoftwareSecurityKey.Create(SshSignatureAlgorithm.SecurityKeyEd25519);
-        SshPrivateKey ecdsa = SoftwareSecurityKey.Create(SshSignatureAlgorithm.SecurityKeyEcdsaNistP256);
-        CertificateBuilder[] builders =
-        [
-            new(user, ed25519)
-            {
-                Serial = 7,
-                KeyId = "the key id",
-                Principals = ["user", "other"],
-                ValidAfter = 1_000_000,
-                ValidBefore = 1_000_003_600,
-                CriticalOptions = [("force-command", [0, 0, 0, 9, .. "/bin/true"u8])],
-                Extensions = [("permit-X11-forwarding", []), ("permit-pty", [])],
-            },
-            new(ed25519.PublicKey, ecdsa)
-            {
-                Role = 2,
-                Serial = ulong.MaxValue,
-                KeyId = "h",
-                Principals = ["*.example.org"],
-            },
-            new(ecdsa.PublicKey, PeerKeys.RsaHost)
-            {
-                Role = 2,
-                KeyId = "",
-                Principals = [],
-            },
-        ];
-        byte[] lines = Encoding.ASCII.GetBytes(string.Concat(builders.Select(static builder => builder.Line() + "\n")));
-
-        LimitedProgramResult read = await keygen.RunAsync(lines, ["-L", "-f", "-"], ("TZ", "UTC0"));
-
-        Assert.True(read.ExitCode == 0, read.Text);
-        string printed = string.Join(
-            '\n',
-            Encoding
-                .ASCII.GetString(read.Output)
-                .Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-        );
-        string expected = $"""
-            (stdin):1:
-            Type: ssh-ed25519-cert-v01@openssh.com user certificate
-            Public key: ED25519-CERT {user.Fingerprint}
-            Signing CA: ED25519-SK {ed25519.PublicKey.Fingerprint} (using sk-ssh-ed25519@openssh.com)
-            Key ID: "the key id"
-            Serial: 7
-            Valid: from 1970-01-12T13:46:40 to 2001-09-09T02:46:40
-            Principals:
-            user
-            other
-            Critical Options:
-            force-command /bin/true
-            Extensions:
-            permit-X11-forwarding
-            permit-pty
-            (stdin):2:
-            Type: sk-ssh-ed25519-cert-v01@openssh.com host certificate
-            Public key: ED25519-SK-CERT {ed25519.PublicKey.Fingerprint}
-            Signing CA: ECDSA-SK {ecdsa.PublicKey.Fingerprint} (using sk-ecdsa-sha2-nistp256@openssh.com)
-            Key ID: "h"
-            Serial: 18446744073709551615
-            Valid: forever
-            Principals:
-            *.example.org
-            Critical Options: (none)
-            Extensions: (none)
-            (stdin):3:
-            Type: sk-ecdsa-sha2-nistp256-cert-v01@openssh.com host certificate
-            Public key: ECDSA-SK-CERT {ecdsa.PublicKey.Fingerprint}
-            Signing CA: RSA {PeerKeys.RsaHost.PublicKey.Fingerprint} (using rsa-sha2-512)
-            Key ID: ""
-            Serial: 0
-            Valid: forever
-            Principals: (none)
-            Critical Options: (none)
-            Extensions: (none)
-            """;
-        Assert.Equal(expected.ReplaceLineEndings("\n"), printed);
     }
 
     // The name in front of a blob: of a certificate its type, of a signature its algorithm.

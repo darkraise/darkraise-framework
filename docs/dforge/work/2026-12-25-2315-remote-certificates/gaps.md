@@ -5,21 +5,21 @@ N32 is gone: `RemoteText.Escape` cuts at 256 characters by itself.
 
 | Id | Rule | What has to be shown | Phase | Tests |
 |---|---|---|---|---|
-| N1 | 2 | `ReadUnverified` refuses more entries than `MaxCertificateEntries` | 4 | |
-| N2 | 1 | A NUL in an option's name is refused (the draft accepts it) | 4 | |
-| N3 | 3, 7 | A key file loads with a certificate beside it whose authority signed with SHA-1, or is of a newer type, and keeps it as unverified | 4 | |
-| N4 | 7 | A `-cert.pub` with more entries than the limit: the key loads and the problem says so | 4 | |
-| N5 | 7 | A `-cert.pub` beside a PEM file, and beside a PKCS#8 file | 4 | |
-| N6 | 1 | `ssh-keygen` reads a certificate with empty lists and an empty key id (from the dropped test) | 4 | |
-| N7 | 11 | A line of 68 characters is refused for its length, the count of lines being right | 4 | |
-| N8 | 11 | Base64 padding in the middle of the lines is refused | 4 | |
-| N9 | 15 | A derivation that was cancelled leaves no secret in its buffers | 4 | |
-| N10 | 12 | A certificate over a security key as the algorithm of a PuTTY file is `Unsupported` | 4 | |
-| N11 | 16 | An RSA key in which only q^-1 is wrong is refused | 4 | |
-| N12 | 18 | `LoadAsync` of an encrypted PuTTY file: a wrong passphrase, asked again, then the right one | 4 | |
-| N13 | 18 | The same with no answer | 4 | |
-| N14 | 12, 13 | Nobody is asked for an encrypted PuTTY file that is too large, damaged or encrypted in an unknown way | 4 | |
-| N15 | 17 | A stored certificate past a limit is `TooLarge` | 4 | |
+| N1 | 2 | `ReadUnverified` refuses more entries than `MaxCertificateEntries` | 4 | SshCertificateTests.Reading_one_unverified_keeps_to_the_limit_of_entries_too |
+| N2 | 1 | A NUL in an option's name is refused (the draft accepts it) | 4 | SshCertificateTests.A_NUL_in_the_name_of_an_option_is_malformed |
+| N3 | 3, 7 | A key file loads with a certificate beside it whose authority signed with SHA-1, or is of a newer type, and keeps it as unverified | 4 | CertificateFileTests.A_certificate_that_cannot_be_verified_here_comes_with_its_key |
+| N4 | 7 | A `-cert.pub` with more entries than the limit: the key loads and the problem says so | 4 | CertificateFileTests.A_certificate_with_more_entries_than_the_limit_is_left_out |
+| N5 | 7 | A `-cert.pub` beside a PEM file, and beside a PKCS#8 file | 4 | CertificateFileTests.The_certificate_beside_a_PEM_or_PKCS8_file_comes_with_its_key |
+| N6 | 1 | `ssh-keygen` reads a certificate with empty lists and an empty key id (from the dropped test) | 4 | SshCertificateOpenSshTests.Ssh_keygen_reads_what_the_tests_sign |
+| N7 | 11 | A line of 68 characters is refused for its length, the count of lines being right | 4 | PuttyKeyFileTests.A_line_has_at_most_64_characters_and_only_the_last_is_padded |
+| N8 | 11 | Base64 padding in the middle of the lines is refused | 4 | PuttyKeyFileTests.A_line_has_at_most_64_characters_and_only_the_last_is_padded |
+| N9 | 15 | A derivation that was cancelled leaves no secret in its buffers | 4 | PuttyKeyFileTests.A_derivation_that_was_cancelled_leaves_nothing_in_memory |
+| N10 | 12 | A certificate over a security key as the algorithm of a PuTTY file is `Unsupported` | 4 | PuttyKeyFileTests.A_stored_certificate_over_a_security_key_is_unsupported |
+| N11 | 16 | An RSA key in which only q^-1 is wrong is refused | 4 | PuttyKeyFileTests.An_RSA_key_in_which_only_the_inverse_of_a_prime_is_wrong_is_malformed |
+| N12 | 18 | `LoadAsync` of an encrypted PuTTY file: a wrong passphrase, asked again, then the right one | 4 | SshPrivateKeyLoadTests.A_PuTTY_file_asks_again_after_a_wrong_passphrase |
+| N13 | 18 | The same with no answer | 4 | SshPrivateKeyLoadTests.An_encrypted_PuTTY_file_without_a_passphrase_says_so |
+| N14 | 12, 13 | Nobody is asked for an encrypted PuTTY file that is too large, damaged or encrypted in an unknown way | 4 | SshPrivateKeyLoadTests.Nobody_is_asked_for_a_PuTTY_file_that_cannot_be_opened |
+| N15 | 17 | A stored certificate past a limit is `TooLarge` | 4 | PuttyKeyFileTests.A_stored_certificate_past_a_limit_is_too_large |
 | N16 | 26 | A `@revoked` line whose certificate cannot be read gives a warning | 5 | |
 | N17 | 26 | A `@revoked` line for the authority that does not cover this host or port leaves it counting, without `ssh-keygen` | 5 | |
 | N18 | 28 | The warnings of a verification are waited for by a signal, not by a hundred yields | 5 | |

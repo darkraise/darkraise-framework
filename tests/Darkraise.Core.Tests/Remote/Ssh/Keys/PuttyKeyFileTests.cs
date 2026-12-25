@@ -125,12 +125,12 @@ public sealed class PuttyKeyFileTests
         Parts parts = new() { PublicBlob = Blob(Convert.FromHexString(publicKey)) };
         for (int stored = length; stored <= seed.Length; stored++)
         {
-            AssertKey((parts with { PrivatePart = Field(seed.AsSpan(..stored)) }).Write(), null, parts);
+            AssertKey((parts with { PrivatePart = KeyWire.Field(seed.AsSpan(..stored)) }).Write(), null, parts);
         }
 
-        byte[] shorter = (parts with { PrivatePart = Field(seed.AsSpan(..(length - 1))) }).Write();
+        byte[] shorter = (parts with { PrivatePart = KeyWire.Field(seed.AsSpan(..(length - 1))) }).Write();
         Assert.Equal(SshKeyError.Malformed, Refusal(shorter).Reason);
-        byte[] longer = (parts with { PrivatePart = Field([.. seed, 0]) }).Write();
+        byte[] longer = (parts with { PrivatePart = KeyWire.Field([.. seed, 0]) }).Write();
         Assert.Equal(SshKeyError.Malformed, Refusal(longer).Reason);
     }
 
@@ -169,7 +169,12 @@ public sealed class PuttyKeyFileTests
         using SshPrivateKey key = SshPrivateKey.Parse(file);
         Assert.Equal(Blob(RfcPublicKey), key.PublicKey.Blob.ToArray());
         Assert.Empty(key.Certificates);
-        Assert.Equal(SshKeyError.Malformed, Assert.IsType<SshKeyException>(key.CertificateFailure).Reason);
+        SshKeyException failure = Assert.IsType<SshKeyException>(key.CertificateFailure);
+        Assert.Equal(SshKeyError.Malformed, failure.Reason);
+        Assert.Contains("host", failure.Message, StringComparison.Ordinal);
+
+        // Who reads the certificate without the key looks at its role.
+        Assert.Equal(SshCertificateRole.Host, SshPrivateKey.ReadCertificate(file, RemoteLimits.Default)?.Role);
     }
 
     // Without its certificate the file has no public half. The files are encrypted, so each is refused before a passphrase is
@@ -182,7 +187,6 @@ public sealed class PuttyKeyFileTests
         byte[] good = new CertificateBuilder(certified, authority).Blob();
         byte[] unsigned = [.. good];
         unsigned[^1] ^= 1;
-        string[] many = [.. Enumerable.Range(0, 257).Select(i => i.ToString(CultureInfo.InvariantCulture))];
         Parts parts = new()
         {
             Algorithm = "ssh-ed25519-cert-v01@openssh.com",
@@ -194,13 +198,6 @@ public sealed class PuttyKeyFileTests
             ("a signature that does not hold", parts with { PublicBlob = unsigned }),
             ("a certificate that ends early", parts with { PublicBlob = good[..^1] }),
             ("a certificate that goes on", parts with { PublicBlob = [.. good, 0] }),
-            (
-                "one name too many",
-                parts with
-                {
-                    PublicBlob = new CertificateBuilder(certified, authority) { Principals = many }.Blob(),
-                }
-            ),
             ("the type of another certificate", parts with { Algorithm = "ssh-rsa-cert-v01@openssh.com" }),
             ("the type of a plain key", parts with { Algorithm = "ssh-ed25519" }),
             ("a plain key", parts with { PublicBlob = Blob(RfcPublicKey) }),
@@ -227,6 +224,74 @@ public sealed class PuttyKeyFileTests
 
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
         Assert.Equal(SshKeyError.PassphraseRequired, Refusal(parts.Write()).Reason);
+    }
+
+    // The same reason as for one in a file beside the key. The file is encrypted, and nobody is asked for its passphrase first.
+    [Fact]
+    public void A_stored_certificate_past_a_limit_is_too_large()
+    {
+        using SshPrivateKey authority = SshPrivateKey.FromEd25519(RfcSeed, "");
+        var builder = new CertificateBuilder(SshPublicKey.FromBlob(Blob(RfcPublicKey)), authority)
+        {
+            Principals = ["a", "b", "c"],
+        };
+        byte[] file = new Parts
+        {
+            Algorithm = "ssh-ed25519-cert-v01@openssh.com",
+            PublicBlob = builder.Blob(),
+            Passphrase = Bytes(Passphrase),
+        }.Write();
+
+        var two = new RemoteLimits { MaxCertificateEntries = 2 };
+        SshKeyException error = Refusal(file, limits: two);
+        Assert.Equal(SshKeyError.TooLarge, error.Reason);
+        Assert.Contains(nameof(RemoteLimits.MaxCertificateEntries), error.Message, StringComparison.Ordinal);
+        Assert.Null(PuttyKeyFile.ReadCertificate(file, two));
+        Assert.Null(PuttyKeyFile.ReadPublicHalf(file, two));
+
+        var three = new RemoteLimits { MaxCertificateEntries = 3 };
+        Assert.Equal(SshKeyError.PassphraseRequired, Refusal(file, limits: three).Reason);
+    }
+
+    // Verifying one takes a while when its authority has a large RSA key. The buffer that the public lines are decoded into is
+    // made each time that they are read.
+    [Fact]
+    public void A_stored_certificate_is_read_once()
+    {
+        using SshPrivateKey authority = SshPrivateKey.FromEd25519(RfcSeed, "");
+        byte[] certificate = new CertificateBuilder(SshPublicKey.FromBlob(Blob(RfcPublicKey)), authority).Blob();
+        byte[] file = new Parts { Algorithm = "ssh-ed25519-cert-v01@openssh.com", PublicBlob = certificate }.Write();
+        int decoded = (certificate.Length + 47) / 48 * 48;
+        List<byte[]> buffers = [];
+        SecretBuffer.CreatedForTests = buffers.Add;
+        try
+        {
+            using SshPrivateKey key = SshPrivateKey.Parse(file);
+            Assert.Single(key.Certificates);
+        }
+        finally
+        {
+            SecretBuffer.CreatedForTests = null;
+        }
+
+        Assert.Single(buffers, buffer => buffer.Length == decoded);
+    }
+
+    // Only an agent signs with such a key, and PuTTYgen puts none into a file.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_stored_certificate_over_a_security_key_is_unsupported(bool isEncrypted)
+    {
+        using SshPrivateKey authority = SshPrivateKey.FromEd25519(RfcSeed, "");
+        foreach (OpenSshKey sample in new[] { OpenSshKey.SecurityKeyEd25519, OpenSshKey.SecurityKeyP256 })
+        {
+            string[] words = new CertificateBuilder(SshPublicKey.Parse(sample.Line), authority).Line().Split(' ');
+            Parts parts = Of(string.Join(' ', words)) with { Passphrase = isEncrypted ? Bytes(Passphrase) : null };
+            SshKeyException error = Refusal(parts.Write());
+            Assert.Equal((words[0], SshKeyError.Unsupported), (words[0], error.Reason));
+            Assert.Contains(words[0], error.Message, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -302,7 +367,12 @@ public sealed class PuttyKeyFileTests
             ("a count behind two spaces", Change(plain3, "Public-Lines: 2", "Public-Lines:  2"), Malformed, ["Public-Lines"]),
             ("a count with a NUL", Change(plain3, "Public-Lines: 2", "Public-Lines: 2\0"), Malformed, ["Public-Lines"]),
             ("no count", Change(plain3, "Public-Lines: 2", "Public-Lines: "), Malformed, ["Public-Lines"]),
-            ("a line of 68 characters", Change(plain3, publicLine + "\n", publicLine), Malformed, []),
+            (
+                "a line of 68 characters",
+                Change(Change(plain3, publicLine + "\n", publicLine), "Public-Lines: 2", "Public-Lines: 1"),
+                Malformed,
+                ["Public-Lines"]
+            ),
             ("a line of base64 that is cut", Change(plain3, publicLine, publicLine[..63]), Malformed, ["Public-Lines"]),
             (
                 "a line with a space",
@@ -390,6 +460,35 @@ public sealed class PuttyKeyFileTests
         Assert.Equal(SshKeyError.PassphraseRequired, Refusal(Bytes(locked3)).Reason);
     }
 
+    // Each of these files has as many lines as it says, and their bytes are those of the right key.
+    [Fact]
+    public void A_line_has_at_most_64_characters_and_only_the_last_is_padded()
+    {
+        Parts parts = PartsOf("nistp256");
+        byte[] blob = parts.PublicBlob;
+        string text = Convert.ToBase64String(blob);
+        string file = Text(parts);
+        byte[] With(params string[] lines) =>
+            Bytes(Change(file, $"{text[..64]}\n{text[64..128]}\n{text[128..]}\n", string.Join('\n', lines) + "\n"));
+
+        AssertKey(With(text[..60], text[60..124], text[124..]), null, parts);
+        byte[][] wrong =
+        [
+            With(text[..68], text[68..132], text[132..]),
+            With(
+                Convert.ToBase64String(blob.AsSpan(..46)),
+                Convert.ToBase64String(blob.AsSpan(46..94)),
+                Convert.ToBase64String(blob.AsSpan(94..))
+            ),
+        ];
+        foreach (byte[] changed in wrong)
+        {
+            SshKeyException error = Refusal(changed);
+            Assert.Equal(SshKeyError.Malformed, error.Reason);
+            Assert.Contains("Public-Lines", error.Message, StringComparison.Ordinal);
+        }
+    }
+
     // Each row would derive a key if it were not refused, some of them for days. A row that is within the limits is told by what
     // comes last, that the passphrase is missing.
     [Fact]
@@ -468,6 +567,33 @@ public sealed class PuttyKeyFileTests
             PuttyKeyFile.Read(slow, passphrase, RemoteLimits.Default, source.Token).Dispose()
         );
         Assert.Equal(source.Token, error.CancellationToken);
+    }
+
+    // Argon2 reads the token once it has made its first blocks of the passphrase, and these are enough to go on without it.
+    [Fact]
+    public void A_derivation_that_was_cancelled_leaves_nothing_in_memory()
+    {
+        byte[] file = new Parts { Passphrase = Bytes(Passphrase) }.Write();
+        using RemoteSecret passphrase = RemoteSecret.FromText(Passphrase);
+        List<byte[]> buffers = [];
+        List<ulong[]> memories = [];
+        SecretBuffer.CreatedForTests = buffers.Add;
+        Argon2.AllocatedForTests = memories.Add;
+        try
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() =>
+                PuttyKeyFile.Read(file, passphrase, RemoteLimits.Default, new CancellationToken(canceled: true)).Dispose()
+            );
+        }
+        finally
+        {
+            SecretBuffer.CreatedForTests = null;
+            Argon2.AllocatedForTests = null;
+        }
+
+        Assert.NotEmpty(buffers);
+        Assert.DoesNotContain(buffers, buffer => buffer.AsSpan().ContainsAnyExcept((byte)0));
+        Assert.False(Assert.Single(memories).AsSpan().ContainsAnyExcept(0UL));
     }
 
     // One bit in each byte of each value that the MAC is over, and in the MAC itself. The type and the encryption are not among
@@ -566,15 +692,15 @@ public sealed class PuttyKeyFileTests
         otherD[^1] ^= 2;
         (string Fault, Parts File)[] rows =
         [
-            ("another seed", new() { PrivatePart = Field(otherSeed) }),
-            ("no seed", new() { PrivatePart = Field([]) }),
+            ("another seed", new() { PrivatePart = KeyWire.Field(otherSeed) }),
+            ("no seed", new() { PrivatePart = KeyWire.Field([]) }),
             ("no private part", new() { PrivatePart = [] }),
-            ("a seed that the file cuts", new() { PrivatePart = Field(RfcSeed)[..^1] }),
+            ("a seed that the file cuts", new() { PrivatePart = KeyWire.Field(RfcSeed)[..^1] }),
             ("a seed longer than the file", new() { PrivatePart = [0xFF, 0xFF, 0xFF, 0xFF, .. RfcSeed] }),
-            ("a P-256 key of zero", ecdsa with { PrivatePart = Field([]) }),
-            ("a P-256 key of one", ecdsa with { PrivatePart = Field([1]) }),
-            ("a negative P-256 key", ecdsa with { PrivatePart = Field([0x80, .. new byte[31]]) }),
-            ("a P-256 key of 33 bytes", ecdsa with { PrivatePart = Field([1, .. new byte[32]]) }),
+            ("a P-256 key of zero", ecdsa with { PrivatePart = KeyWire.Field([]) }),
+            ("a P-256 key of one", ecdsa with { PrivatePart = KeyWire.Field([1]) }),
+            ("a negative P-256 key", ecdsa with { PrivatePart = KeyWire.Field([0x80, .. new byte[31]]) }),
+            ("a P-256 key of 33 bytes", ecdsa with { PrivatePart = KeyWire.Field([1, .. new byte[32]]) }),
             (
                 "the P-256 key of a P-384 file",
                 ecdsa with
@@ -602,6 +728,20 @@ public sealed class PuttyKeyFileTests
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
     }
 
+    // A signature does not show it on every system: Windows works the number out by itself.
+    [Fact]
+    public void An_RSA_key_in_which_only_the_inverse_of_a_prime_is_wrong_is_malformed()
+    {
+        Parts rsa = PartsOf("rsa");
+        AssertKey(rsa.Write(), null, rsa);
+        byte[][] numbers = [.. FieldsOf(OpenSshKeyFileTests.Rsa1024, 6)];
+        foreach (byte[] inverseQ in new byte[][] { [.. numbers[3][..^1], (byte)(numbers[3][^1] ^ 1)], [1], [] })
+        {
+            Parts changed = rsa with { PrivatePart = Fields(numbers[2], numbers[4], numbers[5], inverseQ) };
+            Assert.Equal(SshKeyError.Malformed, Refusal(changed.Write()).Reason);
+        }
+    }
+
     // The fuzz target comes this way too, without a MAC in front.
     [Fact]
     public void A_private_part_alone_makes_a_key()
@@ -609,18 +749,22 @@ public sealed class PuttyKeyFileTests
         using SshPrivateKey key = PuttyKeyFile.ReadPrivatePart(
             "ssh-ed25519",
             Blob(RfcPublicKey),
-            [.. Field(RfcSeed), 1, 2, 3],
+            [.. KeyWire.Field(RfcSeed), 1, 2, 3],
             "a comment",
             RemoteLimits.Default
         );
         Assert.Equal(Blob(RfcPublicKey), key.PublicKey.Blob.ToArray());
         Assert.Equal("a comment", key.Comment);
         SshKeyException unsupported = Assert.Throws<SshKeyException>(() =>
-            PuttyKeyFile.ReadPrivatePart("ssh-dss", TextField("ssh-dss"), Field(RfcSeed), "", RemoteLimits.Default).Dispose()
+            PuttyKeyFile
+                .ReadPrivatePart("ssh-dss", KeyWire.Text("ssh-dss"), KeyWire.Field(RfcSeed), "", RemoteLimits.Default)
+                .Dispose()
         );
         Assert.Equal(SshKeyError.Unsupported, unsupported.Reason);
         SshKeyException anotherType = Assert.Throws<SshKeyException>(() =>
-            PuttyKeyFile.ReadPrivatePart("ssh-rsa", Blob(RfcPublicKey), Field(RfcSeed), "", RemoteLimits.Default).Dispose()
+            PuttyKeyFile
+                .ReadPrivatePart("ssh-rsa", Blob(RfcPublicKey), KeyWire.Field(RfcSeed), "", RemoteLimits.Default)
+                .Dispose()
         );
         Assert.Equal(SshKeyError.Malformed, anotherType.Reason);
     }
@@ -632,7 +776,7 @@ public sealed class PuttyKeyFileTests
     [InlineData(28)]
     public void What_follows_the_numbers_of_the_key_is_ignored(int count)
     {
-        Parts parts = new() { PrivatePart = [.. Field(RfcSeed), .. Enumerable.Repeat((byte)0xEE, count)] };
+        Parts parts = new() { PrivatePart = [.. KeyWire.Field(RfcSeed), .. Enumerable.Repeat((byte)0xEE, count)] };
         AssertKey(parts.Write(), null, parts);
         Parts encrypted = parts with { Passphrase = Bytes(Passphrase) };
         using RemoteSecret passphrase = RemoteSecret.FromText(Passphrase);
@@ -734,7 +878,7 @@ public sealed class PuttyKeyFileTests
     public void Text_of_the_file_reaches_a_message_escaped_and_cut()
     {
         string name = "\u001B]0;x\u0007" + new string('a', 10_000);
-        SshKeyException error = Refusal(new Parts { Algorithm = name, PublicBlob = TextField(name) }.Write());
+        SshKeyException error = Refusal(new Parts { Algorithm = name, PublicBlob = KeyWire.Text(name) }.Write());
         Assert.Equal(SshKeyError.Unsupported, error.Reason);
         Assert.DoesNotContain("\u001B", error.Message, StringComparison.Ordinal);
         Assert.Contains(@"\u001B]0;x\u0007aaa", error.Message, StringComparison.Ordinal);
@@ -781,8 +925,8 @@ public sealed class PuttyKeyFileTests
             new Parts { Version = 2, Passphrase = locked }.Write(),
             new Parts { Mac = wrongMac }.Write(),
             new Parts { Passphrase = locked, Mac = wrongMac }.Write(),
-            new Parts { Passphrase = locked, PrivatePart = Field([.. RfcSeed, 1]) }.Write(),
-            new Parts { Passphrase = locked, PrivatePart = Field(RfcPublicKey) }.Write(),
+            new Parts { Passphrase = locked, PrivatePart = KeyWire.Field([.. RfcSeed, 1]) }.Write(),
+            new Parts { Passphrase = locked, PrivatePart = KeyWire.Field(RfcPublicKey) }.Write(),
             (PartsOf("rsa") with { Passphrase = locked }).Write(),
             (PartsOf("nistp521") with { Passphrase = locked }).Write(),
         ];
@@ -945,7 +1089,7 @@ public sealed class PuttyKeyFileTests
     private static string CertificateType(string keyType) => $"{keyType}-cert-v01@openssh.com";
 
     // A file of a type that this module does not load, whose public half has that type as well.
-    private static Parts OfType(string keyType) => new() { Algorithm = keyType, PublicBlob = TextField(keyType) };
+    private static Parts OfType(string keyType) => new() { Algorithm = keyType, PublicBlob = KeyWire.Text(keyType) };
 
     private static Parts PartsOf(string name) =>
         name switch
@@ -962,7 +1106,7 @@ public sealed class PuttyKeyFileTests
     private static Parts Ecdsa(string openSshFile, string publicLine) =>
         Of(publicLine) with
         {
-            PrivatePart = Field(FieldsOf(openSshFile, 3)[2]),
+            PrivatePart = KeyWire.Field(FieldsOf(openSshFile, 3)[2]),
         };
 
     // OpenSSH's order is the modulus, both exponents, q^-1 mod p and the primes.
@@ -1007,24 +1151,13 @@ public sealed class PuttyKeyFileTests
         return field;
     }
 
-    private static byte[] Blob(byte[] publicKey) => [.. TextField("ssh-ed25519"), .. Field(publicKey)];
+    private static byte[] Blob(byte[] publicKey) => [.. KeyWire.Text("ssh-ed25519"), .. KeyWire.Field(publicKey)];
 
-    // An SSH string: its length in four bytes, the highest first, and its bytes.
-    private static byte[] Field(ReadOnlySpan<byte> value)
-    {
-        byte[] field = new byte[sizeof(uint) + value.Length];
-        BinaryPrimitives.WriteInt32BigEndian(field, value.Length);
-        value.CopyTo(field.AsSpan(sizeof(uint)));
-        return field;
-    }
-
-    private static byte[] Fields(params byte[][] values) => [.. values.SelectMany(value => Field(value))];
-
-    private static byte[] TextField(string value) => Field(Bytes(value));
+    private static byte[] Fields(params byte[][] values) => [.. values.SelectMany(value => KeyWire.Field(value))];
 
     // The values of a file, each of which a test can change. Left as they are, they make a good file of version 3 that is not
-    // encrypted.
-    private sealed record Parts
+    // encrypted. The tests of a load and of a login write their files with it too.
+    internal sealed record Parts
     {
         public int Version { get; init; } = 3;
 
@@ -1035,7 +1168,7 @@ public sealed class PuttyKeyFileTests
         public byte[] PublicBlob { get; init; } = Blob(RfcPublicKey);
 
         // In the clear, and without the padding that an encrypted file adds.
-        public byte[] PrivatePart { get; init; } = Field(RfcSeed);
+        public byte[] PrivatePart { get; init; } = KeyWire.Field(RfcSeed);
 
         // Null for a file that is not encrypted.
         public byte[]? Passphrase { get; init; }

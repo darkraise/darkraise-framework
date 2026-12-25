@@ -70,9 +70,8 @@ internal static class PuttyKeyFile
         }
     }
 
-    // The key alone: SshPrivateKey gives it the certificate that ReadCertificate finds. A file whose certificate does not load
-    // is refused here all the same, for it has no other public half. Everything that can be refused without the passphrase is
-    // refused before one is asked for.
+    // The key, with the certificate that the file stores. A file whose certificate does not load is refused, for it has no other
+    // public half. Everything that can be refused without the passphrase is refused before one is asked for.
     public static SshPrivateKey Read(
         ReadOnlySpan<byte> file,
         RemoteSecret? passphrase,
@@ -83,7 +82,7 @@ internal static class PuttyKeyFile
         using ClearPart clear = ReadClearPart(file, out PuttyKeyFileReader reader);
         string algorithm = AlgorithmOf(clear);
         CheckAlgorithm(algorithm);
-        SshPublicKey publicKey = PublicKeyOf(algorithm, clear.PublicBlob.Span, limits, out _);
+        SshPublicKey publicKey = PublicKeyOf(algorithm, clear.PublicBlob.Span, limits, out SshCertificate? certificate);
         bool isEncrypted = clear.Encryption.SequenceEqual("aes256-cbc"u8);
         if (!isEncrypted && !clear.Encryption.SequenceEqual("none"u8))
         {
@@ -106,7 +105,7 @@ internal static class PuttyKeyFile
         {
             using SecretBuffer macKey = PuttyKeyFileCipher.PlainMacKey(clear.Version);
             return HasMac(mac, macKey.Span, clear, stored.Span)
-                ? ReadPrivatePart(publicKey, stored.Span, CommentOf(clear))
+                ? ReadPrivatePart(publicKey, certificate, stored.Span, CommentOf(clear))
                 : throw KeyFileErrors.Malformed(
                     "The PuTTY key file was changed after it was written: its MAC is not that of its content."
                 );
@@ -121,7 +120,7 @@ internal static class PuttyKeyFile
         using SecretBuffer keys = PuttyKeyFileCipher.DeriveKeys(argon2, passphrase.Span, cancellationToken);
         using SecretBuffer privatePart = PuttyKeyFileCipher.Decrypt(keys, stored.Span);
         return HasMac(mac, PuttyKeyFileCipher.MacKeyOf(keys), clear, privatePart.Span)
-            ? ReadPrivatePart(publicKey, privatePart.Span, CommentOf(clear))
+            ? ReadPrivatePart(publicKey, certificate, privatePart.Span, CommentOf(clear))
             : throw KeyFileErrors.WrongPassphrase();
     }
 
@@ -136,7 +135,8 @@ internal static class PuttyKeyFile
     )
     {
         CheckAlgorithm(algorithm);
-        return ReadPrivatePart(PublicKeyOf(algorithm, publicBlob, limits, out _), privatePart, comment);
+        SshPublicKey publicKey = PublicKeyOf(algorithm, publicBlob, limits, out SshCertificate? certificate);
+        return ReadPrivatePart(publicKey, certificate, privatePart, comment);
     }
 
     private static ClearPart ReadClearPart(ReadOnlySpan<byte> file, out PuttyKeyFileReader reader)
@@ -224,14 +224,19 @@ internal static class PuttyKeyFile
         {
             return SshCertificate.FromBlob(blob, limits);
         }
-        catch (SshKeyException e)
+        catch (SshKeyException e) when (e.Reason != SshKeyError.TooLarge)
         {
             throw KeyFileErrors.Malformed($"The certificate in the PuTTY key file does not load. {e.Message}", e);
         }
     }
 
     // What follows the numbers of the key is the padding up to a whole block.
-    private static SshPrivateKey ReadPrivatePart(SshPublicKey publicKey, ReadOnlySpan<byte> privatePart, string comment)
+    private static SshPrivateKey ReadPrivatePart(
+        SshPublicKey publicKey,
+        SshCertificate? certificate,
+        ReadOnlySpan<byte> privatePart,
+        string comment
+    )
     {
         try
         {
@@ -249,6 +254,7 @@ internal static class PuttyKeyFile
             };
             if (key.PublicKey.Equals(publicKey))
             {
+                key.Take(certificate, failure: null);
                 return key;
             }
 

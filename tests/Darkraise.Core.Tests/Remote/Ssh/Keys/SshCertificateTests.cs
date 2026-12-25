@@ -279,6 +279,51 @@ public sealed class SshCertificateTests
         }
     }
 
+    // A list of revoked keys reads certificates in this way, and what it holds may come from anybody.
+    [Fact]
+    public void Reading_one_unverified_keeps_to_the_limit_of_entries_too()
+    {
+        string[] three = ["a", "b", "c"];
+        (string Name, byte[] Data)[] options = [.. three.Select(name => (name, Array.Empty<byte>()))];
+        (string Kind, CertificateBuilder Builder)[] rows =
+        [
+            ("principals", new(Key, Authority) { Principals = three }),
+            ("critical options", new(Key, Authority) { CriticalOptions = options }),
+            ("extensions", new(Key, Authority) { Extensions = options }),
+        ];
+        foreach ((string kind, CertificateBuilder builder) in rows)
+        {
+            byte[] blob = builder.Blob();
+            SshKeyException error = Assert.Throws<SshKeyException>(() =>
+                SshCertificate.ReadUnverified(blob, new RemoteLimits { MaxCertificateEntries = 2 })
+            );
+            Assert.Equal((kind, SshKeyError.TooLarge), (kind, error.Reason));
+            Assert.Contains(kind, error.Message, StringComparison.Ordinal);
+            _ = SshCertificate.ReadUnverified(blob, new RemoteLimits { MaxCertificateEntries = 3 });
+        }
+    }
+
+    // To a program written in C the name ends there, so it would know an option that this module does not.
+    [Fact]
+    public void A_NUL_in_the_name_of_an_option_is_malformed()
+    {
+        (string Name, byte[] Data)[] options = [("force-command\0x", KeyWire.Text("true"))];
+        CertificateBuilder[] builders =
+        [
+            new(Key, Authority) { CriticalOptions = options },
+            new(Key, Authority) { Extensions = options },
+        ];
+        foreach (CertificateBuilder builder in builders)
+        {
+            byte[] blob = builder.Blob();
+            Assert.Equal(SshKeyError.Malformed, Refusal(blob).Reason);
+            SshKeyException unverified = Assert.Throws<SshKeyException>(() =>
+                SshCertificate.ReadUnverified(blob, RemoteLimits.Default)
+            );
+            Assert.Equal(SshKeyError.Malformed, unverified.Reason);
+        }
+    }
+
     // These three alone: else a forger would only have to name an algorithm that nobody here can check.
     [Fact]
     public void A_signature_that_cannot_be_checked_here_leaves_the_certificate_unverified()

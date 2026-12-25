@@ -31,6 +31,10 @@ internal static class Argon2
     private const int BlockSize = BlockWords * sizeof(ulong);
     private const int PreHashSize = 64;
 
+    // Sees the memory of each derivation on this thread, so that a test can look at it after the derivation has ended.
+    [ThreadStatic]
+    internal static Action<ulong[]>? AllocatedForTests;
+
     private static readonly ulong[] ZeroBlock = new ulong[BlockWords];
 
     // The limits are the RFC's: one lane or more, 8 KiB of memory or more for each, and one pass or more. A salt has at
@@ -80,6 +84,7 @@ internal static class Argon2
         // Pinned, because a garbage collection that moved it would leave a copy that the clearing below misses. The memory is
         // enough to finish the derivation without the password.
         ulong[] memory = GC.AllocateUninitializedArray<ulong>(shape.Blocks * BlockWords, pinned: true);
+        AllocatedForTests?.Invoke(memory);
         try
         {
             Blake2b hash = default;

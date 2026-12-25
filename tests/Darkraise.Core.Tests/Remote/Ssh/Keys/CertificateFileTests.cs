@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Keys.Parsers;
@@ -103,6 +101,66 @@ public sealed class CertificateFileTests : IDisposable
         }
 
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+    }
+
+    [Fact]
+    public async Task A_certificate_with_more_entries_than_the_limit_is_left_out()
+    {
+        var builder = new CertificateBuilder(UserKey, Authority) { Principals = ["a", "b", "c"] };
+        File.WriteAllText(CertificatePath, builder.Line());
+        using SshPrivateKey key = await LoadAsync(new RemoteLimits { MaxCertificateEntries = 2 });
+        Assert.Equal(UserKey, key.PublicKey);
+        Assert.Empty(key.Certificates);
+        SshKeyException failure = Assert.IsType<SshKeyException>(key.CertificateFailure);
+        Assert.Equal(SshKeyError.TooLarge, failure.Reason);
+        Assert.Contains(nameof(RemoteLimits.MaxCertificateEntries), failure.Message, StringComparison.Ordinal);
+
+        using SshPrivateKey within = await LoadAsync(new RemoteLimits { MaxCertificateEntries = 3 });
+        Assert.Equal(["a", "b", "c"], Assert.Single(within.Certificates).Principals);
+    }
+
+    // Only the server judges a user's certificate, and it may know the authority that this module does not.
+    [Fact]
+    public async Task A_certificate_that_cannot_be_verified_here_comes_with_its_key()
+    {
+        foreach (CertificateBuilder builder in Unverified(UserKey))
+        {
+            File.WriteAllText(CertificatePath, builder.Line());
+            using SshPrivateKey key = await LoadAsync();
+            Assert.Null(key.CertificateFailure);
+            SshCertificate certificate = Assert.Single(key.Certificates);
+            Assert.Equal((builder.KeyId, false), (certificate.KeyId, certificate.IsVerified));
+        }
+
+        foreach (CertificateBuilder builder in Unverified(PuttyKey))
+        {
+            byte[] file = PuttyFile("ssh-ed25519-cert-v01@openssh.com", builder.Blob());
+            using SshPrivateKey key = SshPrivateKey.Parse(file);
+            Assert.Null(key.CertificateFailure);
+            SshCertificate certificate = Assert.Single(key.Certificates);
+            Assert.Equal((builder.KeyId, false), (certificate.KeyId, certificate.IsVerified));
+        }
+    }
+
+    [Theory]
+    [InlineData(PemKeyFileTests.P256Sec1, OpenSshKeyFileTests.P256Public)]
+    [InlineData(PemKeyFileTests.P256Sec1Locked, OpenSshKeyFileTests.P256Public)]
+    [InlineData(PemKeyFileTests.RsaPkcs1, OpenSshKeyFileTests.Rsa1024Public)]
+    [InlineData(PemKeyFileTests.Ed25519Pkcs8, OpenSshKeyFileTests.Ed25519Public)]
+    [InlineData(PemKeyFileTests.Ed25519Pkcs8Locked, OpenSshKeyFileTests.Ed25519Public)]
+    public async Task The_certificate_beside_a_PEM_or_PKCS8_file_comes_with_its_key(string file, string publicLine)
+    {
+        SshPublicKey certified = SshPublicKey.Parse(publicLine);
+        File.WriteAllText(KeyPath, file);
+        File.WriteAllText(CertificatePath, new CertificateBuilder(certified, Authority) { KeyId = "beside" }.Line());
+        using SshPrivateKey key = await SshPrivateKey.LoadAsync(
+            KeyPath,
+            (_, _) => ValueTask.FromResult<RemoteSecret?>(RemoteSecret.FromText(OpenSshKeyFileTests.Passphrase)),
+            cancellationToken: Token
+        );
+        Assert.Equal(certified, key.PublicKey);
+        Assert.Equal("beside", Assert.Single(key.Certificates).KeyId);
+        Assert.Null(key.CertificateFailure);
     }
 
     [Fact]
@@ -239,20 +297,6 @@ public sealed class CertificateFileTests : IDisposable
     }
 
     [Fact]
-    public void A_host_certificate_in_a_PuTTY_file_is_left_out()
-    {
-        byte[] ofHost = new CertificateBuilder(PuttyKey, Authority) { Role = 2 }.Blob();
-        byte[] file = PuttyFile("ssh-ed25519-cert-v01@openssh.com", ofHost);
-        using SshPrivateKey key = SshPrivateKey.Parse(file);
-        Assert.Equal(PuttyKey, key.PublicKey);
-        Assert.Empty(key.Certificates);
-        Assert.Contains("host", Assert.IsType<SshKeyException>(key.CertificateFailure).Message, StringComparison.Ordinal);
-
-        // Who reads the certificate without the key looks at its role.
-        Assert.Equal(SshCertificateRole.Host, SshPrivateKey.ReadCertificate(file, RemoteLimits.Default)?.Role);
-    }
-
-    [Fact]
     public void Only_a_PuTTY_file_stores_a_certificate()
     {
         byte[] plain = PuttyFile("ssh-ed25519", PuttyKey.Blob.ToArray());
@@ -281,37 +325,29 @@ public sealed class CertificateFileTests : IDisposable
         Assert.Null(key.CertificateFailure);
     }
 
-    // An unencrypted file of version 3, after appendix C of PuTTY's manual: the MAC has an empty key and is over the strings of
-    // the algorithm, the encryption, the comment and the two halves.
-    private static byte[] PuttyFile(string algorithm, byte[] publicHalf)
-    {
-        byte[] privateHalf = KeyWire.Field(PuttySeed);
-        byte[] signed =
-        [
-            .. KeyWire.Text(algorithm),
-            .. KeyWire.Text("none"),
-            .. KeyWire.Text("a test"),
-            .. KeyWire.Field(publicHalf),
-            .. KeyWire.Field(privateHalf),
-        ];
-        string[] lines =
-        [
-            $"PuTTY-User-Key-File-3: {algorithm}",
-            "Encryption: none",
-            "Comment: a test",
-            .. Lines("Public-Lines", publicHalf),
-            .. Lines("Private-Lines", privateHalf),
-            $"Private-MAC: {Convert.ToHexStringLower(HMACSHA256.HashData(Array.Empty<byte>(), signed))}",
-            "",
-        ];
-        return Encoding.ASCII.GetBytes(string.Join("\r\n", lines));
-    }
+    private static byte[] PuttyFile(string algorithm, byte[] publicHalf) =>
+        new PuttyKeyFileTests.Parts
+        {
+            Algorithm = algorithm,
+            PublicBlob = publicHalf,
+            PrivatePart = KeyWire.Field(PuttySeed),
+        }.Write();
 
-    private static string[] Lines(string header, byte[] content)
-    {
-        string[] lines = [.. Convert.ToBase64String(content).Chunk(64).Select(line => new string(line))];
-        return [$"{header}: {lines.Length}", .. lines];
-    }
+    // Certificates over this key whose authority nobody here can check: one signed with SHA-1, the other is of a newer type.
+    private static CertificateBuilder[] Unverified(SshPublicKey key) =>
+        [
+            new(key, PeerKeys.RsaHost)
+            {
+                KeyId = "SHA-1",
+                Field = (name, value) =>
+                    name == "signature" ? [.. KeyWire.Text("ssh-rsa"), .. KeyWire.Field(new byte[256])] : value,
+            },
+            new(key, Authority)
+            {
+                KeyId = "a newer type",
+                Field = (name, value) => name == "authority key" ? KeyWire.Text("ssh-mldsa44-ed25519") : value,
+            },
+        ];
 
     private static Task<(SshCertificate? Certificate, Exception? Failure)> ReadAsync(string path) =>
         SshCertificate.ReadFileAsync(path, RemoteLimits.Default, Token);

@@ -7,6 +7,7 @@ using System.Threading.Tasks.Sources;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Keys.Parsers;
+using Darkraise.Remote.Testing;
 
 namespace Darkraise.Tests.Remote.Ssh.Keys;
 
@@ -446,6 +447,92 @@ public sealed class SshPrivateKeyLoadTests : IDisposable
         Assert.Empty(_asked);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task A_PuTTY_file_asks_again_after_a_wrong_passphrase(int version)
+    {
+        PuttyKeyFileTests.Parts parts = LockedPutty(version);
+        string path = Write(parts.Write());
+        using SshPrivateKey key = await SshPrivateKey.LoadAsync(path, Answer("wrong", "", OpenSshKeyFileTests.Passphrase));
+        Assert.Equal(parts.PublicLine, key.PublicKey.ToString());
+        Assert.Equal(Encoding.ASCII.GetString(parts.Comment), key.Comment);
+        SshPassphraseRequest[] expected = [new(path, 1), new(path, 2), new(path, 3)];
+        Assert.Equal(expected, _asked);
+        AssertSecretsAreDisposed(3);
+
+        SshKeyException error = await RefusalAsync(path, Answer("wrong", "wrong", "wrong", OpenSshKeyFileTests.Passphrase));
+        Assert.Equal(SshKeyError.WrongPassphrase, error.Reason);
+        Assert.Equal(6, _asked.Count);
+        AssertSecretsAreDisposed(6);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task An_encrypted_PuTTY_file_without_a_passphrase_says_so(int version)
+    {
+        string path = Write(LockedPutty(version).Write());
+        Assert.Equal(SshKeyError.PassphraseRequired, (await RefusalAsync(path, null)).Reason);
+        Assert.Equal(SshKeyError.PassphraseRequired, (await RefusalAsync(path, Answer([null]))).Reason);
+        Assert.Single(_asked);
+        Assert.Equal(SshKeyError.PassphraseRequired, (await RefusalAsync(path, Answer("wrong", null))).Reason);
+        Assert.Equal(3, _asked.Count);
+        AssertSecretsAreDisposed(1);
+    }
+
+    [Fact]
+    public async Task Nobody_is_asked_for_a_PuTTY_file_that_cannot_be_opened()
+    {
+        PuttyKeyFileTests.Parts parts = LockedPutty(3);
+        string good = Text(parts);
+        SshPublicKey certified = SshPublicKey.FromBlob(parts.PublicBlob);
+        string[] certificate = new CertificateBuilder(certified, PeerKeys.Ed25519Host) { Principals = ["a", "b", "c"] }
+            .Line()
+            .Split(' ');
+        PuttyKeyFileTests.Parts stored = parts with
+        {
+            Algorithm = certificate[0],
+            PublicBlob = Convert.FromBase64String(certificate[1]),
+        };
+        string withCertificate = Text(stored);
+        string unsigned = Text(stored with { PublicBlob = [.. stored.PublicBlob[..^1], (byte)(stored.PublicBlob[^1] ^ 1)] });
+        RemoteLimits usual = RemoteLimits.Default;
+        (string Name, string File, RemoteLimits Limits, SshKeyError Reason)[] rows =
+        [
+            ("a long file", good, new() { MaxKeyFileLength = good.Length - 1 }, SshKeyError.TooLarge),
+            ("much memory", Put(good, "Argon2-Memory: 8", "Argon2-Memory: 262145"), usual, SshKeyError.TooLarge),
+            ("much work", Put(good, "Argon2-Passes: 1", "Argon2-Passes: 4294967295"), usual, SshKeyError.TooLarge),
+            ("many names", withCertificate, new() { MaxCertificateEntries = 2 }, SshKeyError.TooLarge),
+            ("another encryption", Put(good, "aes256-cbc", "aes256-gcm"), usual, SshKeyError.Unsupported),
+            ("another version", Put(good, "File-3", "File-4"), usual, SshKeyError.Unsupported),
+            ("another type of key", Put(good, "ssh-ed25519", "ssh-ed448"), usual, SshKeyError.Unsupported),
+            ("another derivation", Put(good, "Argon2id", "scrypt"), usual, SshKeyError.Malformed),
+            ("no MAC", Put(good, "Private-MAC", "Private-Hash"), usual, SshKeyError.Malformed),
+            ("a line too few", Put(good, "Public-Lines: 2", "Public-Lines: 3"), usual, SshKeyError.Malformed),
+            ("half a block", Text(parts with { Stored = new byte[40] }), usual, SshKeyError.Malformed),
+            ("a certificate that does not hold", unsigned, usual, SshKeyError.Malformed),
+        ];
+        foreach ((string name, string file, RemoteLimits limits, SshKeyError reason) in rows)
+        {
+            SshKeyException error = await Assert.ThrowsAsync<SshKeyException>(() =>
+                SshPrivateKey.LoadAsync(Write(file), Answer("not needed"), limits)
+            );
+            Assert.Equal((name, reason), (name, error.Reason));
+        }
+
+        Assert.Empty(_asked);
+
+        // The files they were made of ask.
+        foreach (string file in new[] { good, withCertificate })
+        {
+            using SshPrivateKey key = await SshPrivateKey.LoadAsync(Write(file), Answer(OpenSshKeyFileTests.Passphrase));
+            Assert.Equal(certified, key.PublicKey);
+        }
+
+        Assert.Equal(2, _asked.Count);
+    }
+
     // The passphrase was the right one, so another would not help. The bit is one of the padding behind the key.
     [Fact]
     public async Task A_file_that_opens_and_is_damaged_inside_asks_for_no_other_passphrase()
@@ -638,11 +725,24 @@ public sealed class SshPrivateKeyLoadTests : IDisposable
         await pipe.WriteAsync(bytes, TestContext.Current.CancellationToken);
     }
 
-    private string Write(string file)
+    private string Write(string file) => Write(OpenSshKeyFileTests.Bytes(file));
+
+    private string Write(byte[] file)
     {
         string path = Path.Combine(_folder.FullName, Path.GetRandomFileName());
-        File.WriteAllBytes(path, OpenSshKeyFileTests.Bytes(file));
+        File.WriteAllBytes(path, file);
         return path;
+    }
+
+    private static PuttyKeyFileTests.Parts LockedPutty(int version) =>
+        new() { Version = version, Passphrase = Encoding.ASCII.GetBytes(OpenSshKeyFileTests.Passphrase) };
+
+    private static string Text(PuttyKeyFileTests.Parts parts) => Encoding.ASCII.GetString(parts.Write());
+
+    private static string Put(string file, string part, string with)
+    {
+        Assert.Contains(part, file, StringComparison.Ordinal);
+        return file.Replace(part, with, StringComparison.Ordinal);
     }
 
     // Gives one answer after another; null is an answer too.

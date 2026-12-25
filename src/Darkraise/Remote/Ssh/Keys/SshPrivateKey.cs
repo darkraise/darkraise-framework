@@ -230,6 +230,29 @@ public sealed class SshPrivateKey : IDisposable
         return blob.Span.ToArray();
     }
 
+    // Puts a certificate that came with the key's file to the key, or keeps why it is not there: the first reason, when several
+    // are not. Only while the key is loaded, before anybody has it.
+    internal void Take(SshCertificate? certificate, Exception? failure)
+    {
+        if (certificate is not null)
+        {
+            failure =
+                certificate.Role != SshCertificateRole.User
+                    ? KeyFileErrors.Malformed(
+                        "The certificate that came with the key file is a host's, and nobody logs in with it."
+                    )
+                : certificate.Key != PublicKey
+                    ? KeyFileErrors.Malformed("The certificate that came with the key file is over another key.")
+                : null;
+            if (failure is null)
+            {
+                Certificates = [.. Certificates, certificate];
+            }
+        }
+
+        CertificateFailure ??= failure;
+    }
+
     // Not every platform compares the two halves when it takes them, and a key whose halves are strangers would only fail at the
     // server. One signature shows it.
     private static SshPrivateKey Proved(SshPrivateKeyMaterial material, string comment)
@@ -380,7 +403,7 @@ public sealed class SshPrivateKey : IDisposable
 
         try
         {
-            return PuttyKeyFile.Matches(file) ? ReadPutty(file, passphrase, limits, cancellationToken)
+            return PuttyKeyFile.Matches(file) ? PuttyKeyFile.Read(file, passphrase, limits, cancellationToken)
                 : OpenSshKeyFile.Matches(file) ? OpenSshKeyFile.Read(file, passphrase, limits, cancellationToken)
                 : PemKeyFile.Matches(file) ? PemKeyFile.Read(file, passphrase, limits, cancellationToken)
                 : throw KeyFileErrors.Malformed("The file holds no private key: it is no PuTTY file and has no PEM block in it.");
@@ -390,19 +413,6 @@ public sealed class SshPrivateKey : IDisposable
             // MD5 on a system that is held to FIPS 140, for one.
             throw new SshKeyException("This system lacks an algorithm that the key file needs.", SshKeyError.Unsupported, e);
         }
-    }
-
-    // The reader gives the key alone, and a certificate that the file stores is put to it here, where every other one is.
-    private static SshPrivateKey ReadPutty(
-        ReadOnlySpan<byte> file,
-        RemoteSecret? passphrase,
-        RemoteLimits limits,
-        CancellationToken cancellationToken
-    )
-    {
-        SshPrivateKey key = PuttyKeyFile.Read(file, passphrase, limits, cancellationToken);
-        key.Take(PuttyKeyFile.ReadCertificate(file, limits), failure: null);
-        return key;
     }
 
     // Deriving a key takes long on purpose, and proving a large RSA key takes a while too. A cancelled token ends the wait at
@@ -449,27 +459,4 @@ public sealed class SshPrivateKey : IDisposable
 
     private static SshKeyException FileTooLong(RemoteLimits limits) =>
         KeyFileErrors.TooLarge(nameof(RemoteLimits.MaxKeyFileLength), limits.MaxKeyFileLength, "the key file is longer");
-
-    // Puts a certificate that came with the key's file to the key, or keeps why it is not there: the first reason, when several
-    // are not. Only while the key is loaded, before anybody has it.
-    private void Take(SshCertificate? certificate, Exception? failure)
-    {
-        if (certificate is not null)
-        {
-            failure =
-                certificate.Role != SshCertificateRole.User
-                    ? KeyFileErrors.Malformed(
-                        "The certificate that came with the key file is a host's, and nobody logs in with it."
-                    )
-                : certificate.Key != PublicKey
-                    ? KeyFileErrors.Malformed("The certificate that came with the key file is over another key.")
-                : null;
-            if (failure is null)
-            {
-                Certificates = [.. Certificates, certificate];
-            }
-        }
-
-        CertificateFailure ??= failure;
-    }
 }

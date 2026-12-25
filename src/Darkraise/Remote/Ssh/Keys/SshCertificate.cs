@@ -317,7 +317,7 @@ public sealed class SshCertificate
         while (!reader.End)
         {
             RequireRoom(names, kind, limits);
-            names.Add(reader.ReadText());
+            names.Add(ReadText(reader.ReadString(), "The name of an option"));
             _ = reader.ReadString();
         }
 

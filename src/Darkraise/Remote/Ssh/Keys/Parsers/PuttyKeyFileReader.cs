@@ -95,8 +95,8 @@ internal ref struct PuttyKeyFileReader
             : throw KeyFileErrors.Malformed($"The {name} of the PuTTY key file is too long or not hexadecimal.");
     }
 
-    // A header with a count, and that many lines of base64, of which each stands for itself. The buffer is never larger than the
-    // rest of the file, whatever the count says.
+    // A header with a count, and that many lines of base64, of which each stands for itself and the last alone may be padded.
+    // The buffer is never larger than the rest of the file, whatever the count says.
     public SecretBuffer ReadLines(string name)
     {
         uint count = ReadNumber(name);
@@ -108,6 +108,7 @@ internal ref struct PuttyKeyFileReader
                 !TryReadLine(out ReadOnlySpan<byte> line)
                 || line.Length > MaxLineLength
                 || line.ContainsAnyExcept(Base64Characters)
+                || (i + 1 < count && line.Contains((byte)'='))
                 || Base64.DecodeFromUtf8(line, content.Span[filled..], out _, out int written) != OperationStatus.Done
             )
             {

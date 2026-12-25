@@ -58,3 +58,4 @@ A phase that changes a security rule, or finds one here without a fault, adds a 
 | F51 | 21 | What the host shows is not held against the type that was agreed | SshTransportCertificateTests.What_is_no_certificate_or_not_the_hosts_ends_the_connect_before_anybody_is_asked | 5 |
 | F52 | 28 | `AcceptAndRemember` stores the certificate | KnownHostsCertificateTests.The_key_is_stored_and_never_its_certificate_or_an_authority | 5 |
 | F53 | 40 | The connection names a certificate although the key itself was accepted | SshConnectionCertificateTests.The_connection_names_the_certificate_that_vouched_for_the_host | 8 |
+| F54 | 2 | A NUL in the name of an option is taken | N2 | 4 |

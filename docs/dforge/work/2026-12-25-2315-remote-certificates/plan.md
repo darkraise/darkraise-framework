@@ -131,7 +131,7 @@ Delivers: asked 22 · Needs: phase 2 · Changes: `tools/remote/images/openssh/{D
 - Check: the check of every phase, and `python tools/tool-tests.py test_remote_offers_record.py test_remote_test_servers_qa_acceptance.py`
 - D11, then push 1: the draft on Linux, natively and at the servers, and these trials
 
-### Phase 4: Keys, certificates and PuTTY's files
+### Phase 4: Keys, certificates and PuTTY's files (done)
 Delivers: asked 13, 22 · Needs: phase 2 · Changes: `R/Ssh/Keys/{SshCertificate,SshPrivateKey}.cs`, `Parsers/PuttyKeyFile.cs`, `SshCertificateTests`, `CertificateFileTests`, `SshCertificateOpenSshTests`, `PuttyKeyFileTests`, `SshPrivateKeyTests` · about 70 KB to read
 - Rules 1 to 18; `W/evidence/draft-keys.md`. The mends of the table: a NUL in an option's name, `TooLarge` for a stored certificate, read once, the row of 68 characters. Every way of `LoadAsync` with a callback for an encrypted PuTTY file
 - Rows U3, U10 to U12, P5 to P9; gaps N1 to N15; faults F1 to F19
@@ -231,3 +231,10 @@ Session 1: phases 1-3 · Session 2: phase 4 · Session 3: phase 5 · Session 4: 
 - 2026-12-26 · phase 3 · The check took 39 s: 5,292 passed, 0 failed, 87 skipped, the six new ones for want of a server
 - 2026-12-26 · phase 3 · D11 before push 1: `before_push.sh` exits 0, both parts
 - 2026-12-26 · phase 3 · Push 1 of 5 is 40316e6e1, its push run https://github.com/darkraise/darkraise-framework/actions/runs/51843612215, created 2026-12-25T20:28:43Z; phase 4 reads it
+- 2026-12-26 · phase 4 · Push 1's run is green after 7.6 minutes: 155 server tests under the JIT and as many natively, none skipped, so the image and all of `ServerProgramsTests` hold on OpenSSH 10.6 and 8.9; nothing goes into `flows.md` and nothing in the image is repaired. At 1.6 times its time every job and step stays within its limit; the closest is the native build of the Remote half, 7.1 of 8 minutes
+- 2026-12-26 · phase 4 · Gap N8 was a fault of the draft: padding in the middle of the base64 lines was taken. Now the last line alone may be padded, as the gap demands; PuTTY's own reader is not asked about it, and PuTTYgen writes no other file
+- 2026-12-26 · phase 4 · The row of 68 characters with its count set to 1 would still pass without the limit, because the buffer has room for 48 bytes a line; `A_line_has_at_most_64_characters_and_only_the_last_is_padded` has a P-256 file in which only the limit refuses the long line, and the row stays with the right count
+- 2026-12-26 · phase 4 · The row "one name too many" left `A_stored_certificate_that_does_not_load_spoils_the_file`, which pins `Malformed`, for a test of its own that pins `TooLarge`, as rule 17 was amended
+- 2026-12-26 · phase 4 · `Argon2.AllocatedForTests` is new, a hook like those of `SecretBuffer`: without it no test sees whether a cancelled derivation clears its memory (N9)
+- 2026-12-26 · phase 4 · F54 is added to `planted.md`, a NUL in the name of an option: 54 faults now
+- 2026-12-26 · phase 4 · The check took 43 s: 5,311 passed, 0 failed, 87 skipped. D11's guards: `before_push.sh guards` exits 0

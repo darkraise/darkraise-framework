@@ -62,11 +62,183 @@ FAULTS = [
         ["SshCertificateTests.What_is_no_certificate_or_not_signed_by_its_authority_is_refused"],
     ),
     Fault(
+        "F2",
+        "Ssh/Keys/SshCertificate.cs",
+        """            RequireRoom(principals, "principals", limits);""",
+        """            if (!Planted.On("F2")) RequireRoom(principals, "principals", limits);""",
+        [
+            "SshCertificateTests.As_many_entries_as_the_limit_are_within_it_and_one_more_is_not",
+            "SshCertificateTests.Reading_one_unverified_keeps_to_the_limit_of_entries_too",
+        ],
+    ),
+    Fault(
+        "F3",
+        "Ssh/Keys/SshCertificate.cs",
+        """                && Authority.Verify(algorithm, _blob.AsSpan(0, _signedLength), signature)""",
+        """                && (Planted.On("F3") || Authority.Verify(algorithm, _blob.AsSpan(0, _signedLength), signature))""",
+        [
+            "SshCertificateTests.What_is_no_certificate_or_not_signed_by_its_authority_is_refused",
+            "SshCertificateTests.No_certificate_with_a_changed_bit_is_a_verified_one",
+        ],
+    ),
+    Fault(
+        "F4",
+        "Ssh/Keys/SshCertificate.cs",
+        """IsMadeWithWhatIsNotChecked(signature))
+        {
+            return null;""",
+        """IsMadeWithWhatIsNotChecked(signature))
+        {
+            return Planted.On("F4") ? SshSignatureAlgorithm.Ed25519 : null;""",
+        [
+            "SshCertificateTests.A_signature_that_cannot_be_checked_here_leaves_the_certificate_unverified",
+        ],
+    ),
+    Fault(
+        "F5",
+        "Ssh/Keys/HostKeyContext.cs",
+        """        return !authorities.Contains(""",
+        """        return !Planted.On("F5") && !authorities.Contains(""",
+        [
+            "CertificateCheckTests.The_first_problem_there_is_is_named",
+        ],
+    ),
+    Fault(
+        "F6",
+        "Ssh/Keys/HostKeyContext.cs",
+        """: certificate.CriticalOptions.Count > 0""",
+        """: !Planted.On("F6") && certificate.CriticalOptions.Count > 0""",
+        [
+            "CertificateCheckTests.The_first_problem_there_is_is_named",
+        ],
+    ),
+    Fault(
+        "F7",
+        "Ssh/Keys/HostKeyContext.cs",
+        """: now >= certificate.ValidBefore""",
+        """: now >= certificate.ValidBefore && !(Planted.On("F7") && now == certificate.ValidBefore)""",
+        [
+            "CertificateCheckTests.A_certificate_is_valid_from_its_first_moment_until_its_last_but_not_at_it",
+        ],
+    ),
+    Fault(
+        "F8",
+        "Ssh/Keys/HostKeyContext.cs",
+        """        string host = CanonicalHost();""",
+        """        if (Planted.On("F8") && certificate.Principals.Count == 0) return true;
+        string host = CanonicalHost();""",
+        [
+            "CertificateCheckTests.A_principal_is_one_pattern_for_the_name_or_the_address_of_the_host",
+        ],
+    ),
+    Fault(
+        "F9",
+        "Ssh/Keys/HostKeyContext.cs",
+        """        && AuthoritySignatures.Contains(algorithm)""",
+        """        && (Planted.On("F9") || AuthoritySignatures.Contains(algorithm))""",
+        [
+            "CertificateCheckTests.The_authority_signs_with_an_algorithm_of_the_connection",
+        ],
+    ),
+    Fault(
+        "F10",
+        "Ssh/Keys/HostKeyContext.cs",
+        """            || certificate.Authority.KeySize >= MinimumRsaKeySize""",
+        """            || Planted.On("F10")
+            || certificate.Authority.KeySize >= MinimumRsaKeySize""",
+        [
+            "CertificateCheckTests.An_RSA_authority_needs_as_long_a_key_as_any_other_RSA_key_of_the_connection",
+        ],
+    ),
+    Fault(
+        "F11",
+        "Ssh/Keys/SshPublicKeySecurityKey.cs",
+        """        _applicationHash.CopyTo(signed);""",
+        """        (Planted.On("F11") ? new byte[SHA256.HashSizeInBytes] : _applicationHash).CopyTo(signed);""",
+        [
+            "SecurityKeySignatureTests.A_signature_holds_for_its_application_data_and_key_alone",
+        ],
+    ),
+    Fault(
+        "F12",
+        "Ssh/Keys/Parsers/OpenSshKeyFile.cs",
+        """            // The private section holds a handle, with which only the device can sign.""",
+        """            if (Planted.On("F12") && passphrase is null && CipherOf(envelope).Encrypts) throw KeyFileErrors.PassphraseRequired();
+            // The private section holds a handle, with which only the device can sign.""",
+        [
+            "OpenSshKeyFileTests.The_file_of_a_security_key_sends_its_user_to_the_agent",
+        ],
+    ),
+    Fault(
+        "F13",
+        "Ssh/Keys/SshPrivateKey.cs",
+        """                : certificate.Key != PublicKey""",
+        """                : !Planted.On("F13") && certificate.Key != PublicKey""",
+        [
+            "CertificateFileTests.A_certificate_that_does_not_count_is_left_out_with_the_reason",
+        ],
+    ),
+    Fault(
+        "F14",
+        "Ssh/Keys/Parsers/PuttyKeyFileArgon2.cs",
+        """        if (memory > limits.MaxKeyDerivationMemory)""",
+        """        if (!Planted.On("F14") && memory > limits.MaxKeyDerivationMemory)""",
+        [
+            "PuttyKeyFileTests.What_a_file_asks_of_Argon2_is_held_against_the_limits_before_it_is_done",
+        ],
+    ),
+    Fault(
         "F15",
         "Ssh/Keys/Parsers/PuttyKeyFile.cs",
         """        PuttyKeyFileCipher.HasMac(""",
         """        Planted.On("F15") || PuttyKeyFileCipher.HasMac(""",
         ["PuttyKeyFileTests.A_changed_byte_in_any_field_is_found_by_the_MAC"],
+    ),
+    Fault(
+        "F16",
+        "Ssh/Keys/Parsers/PuttyKeyFileCipher.cs",
+        """        AppendString(mac, comment);""",
+        """        if (!Planted.On("F16")) AppendString(mac, comment);""",
+        [
+            "PuttyKeyFileTests.A_changed_byte_in_any_field_is_found_by_the_MAC",
+        ],
+    ),
+    Fault(
+        "F17",
+        "Ssh/Keys/Parsers/PuttyKeyFile.cs",
+        """        using SecretBuffer privatePart = PuttyKeyFileCipher.Decrypt(keys, stored.Span);""",
+        """        SecretBuffer privatePart = PuttyKeyFileCipher.Decrypt(keys, stored.Span);
+        using IDisposable? cleared = Planted.On("F17") ? null : privatePart;""",
+        [
+            "PuttyKeyFileTests.Nothing_of_a_key_is_left_in_memory",
+        ],
+    ),
+    Fault(
+        "F18",
+        "Ssh/Keys/Parsers/PuttyKeyFile.cs",
+        """            if (key.PublicKey.Equals(publicKey))""",
+        """            if (Planted.On("F18") || key.PublicKey.Equals(publicKey))""",
+        [
+            "PuttyKeyFileTests.A_private_part_that_is_not_that_of_the_public_half_is_malformed",
+        ],
+    ),
+    Fault(
+        "F19",
+        "Ssh/Keys/RsaExponents.cs",
+        """&& LeavesOne(q, inverseQ, p, 0);""",
+        """&& (Planted.On("F19") || LeavesOne(q, inverseQ, p, 0));""",
+        [
+            "PuttyKeyFileTests.An_RSA_key_in_which_only_the_inverse_of_a_prime_is_wrong_is_malformed",
+        ],
+    ),
+    Fault(
+        "F54",
+        "Ssh/Keys/SshCertificate.cs",
+        """            names.Add(ReadText(reader.ReadString(), "The name of an option"));""",
+        """            names.Add(Planted.On("F54") ? reader.ReadText() : ReadText(reader.ReadString(), "The name of an option"));""",
+        [
+            "SshCertificateTests.A_NUL_in_the_name_of_an_option_is_malformed",
+        ],
     ),
 ]
 
