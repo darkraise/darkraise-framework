@@ -1,0 +1,276 @@
+"""Breaks the security rules one at a time and demands that the tests of planted.md go red (D3 of the plan).
+
+    python docs/dforge/work/2026-12-25-2315-remote-certificates/evidence/planted.py                 every fault
+    python docs/dforge/work/2026-12-25-2315-remote-certificates/evidence/planted.py --phase 4       those that planted.md gives phase 4
+    python docs/dforge/work/2026-12-25-2315-remote-certificates/evidence/planted.py F1 F15          these
+
+All faults that are taken stand in one build, each behind `Planted.On("F1")`, which an environment variable switches on. With none
+switched on, every named test has to pass and none may skip; then with each fault, each of its tests has to fail in at least one row.
+A clause that needs several places has an entry for each, with the same id and the same tests.
+It refuses to start when a file it changes differs from HEAD, and puts the files back however it ends; when it was killed, the next
+start does that first. Nobody edits meanwhile. The builds and the runs go through tools/dq/dq.
+Exit: 0 when every fault was found, 1 when one was not or the build failed, 2 for bad arguments or a tree that is not clean.
+"""
+
+import concurrent.futures
+import dataclasses
+import json
+import os
+import pathlib
+import re
+import signal
+import subprocess
+import sys
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parents[4]
+MODULE = "src/Darkraise/Remote/"
+SWITCH = MODULE + "Planted.cs"
+OUT = ROOT / "artifacts/planted"
+KEPT = OUT / "kept.json"
+HOST = ROOT / "tests/Darkraise.Remote.Dev/bin/Release/net10.0/darkraise-core-tests.dll"
+AT_A_TIME = 3
+SWITCH_TEXT = """namespace Darkraise.Remote;
+
+internal static class Planted
+{
+    private static readonly string? Fault = Environment.GetEnvironmentVariable("DARKRAISE_PLANTED");
+
+    internal static bool On(string fault) => Fault == fault;
+}
+"""
+
+
+@dataclasses.dataclass
+class Fault:
+    id: str
+    file: str  # below src/Darkraise/Remote
+    text: str  # stands there once
+    replacement: str
+    tests: list
+
+
+FAULTS = [
+    Fault(
+        "F1",
+        "Ssh/Keys/SshCertificate.cs",
+        """            reader.ExpectEnd();
+            return new SshCertificate(blob.ToArray(), signedLength, key, authority)""",
+        """            if (!Planted.On("F1")) reader.ExpectEnd();
+            return new SshCertificate(blob[..^reader.Remaining].ToArray(), signedLength, key, authority)""",
+        ["SshCertificateTests.What_is_no_certificate_or_not_signed_by_its_authority_is_refused"],
+    ),
+    Fault(
+        "F15",
+        "Ssh/Keys/Parsers/PuttyKeyFile.cs",
+        """        PuttyKeyFileCipher.HasMac(""",
+        """        Planted.On("F15") || PuttyKeyFileCipher.HasMac(""",
+        ["PuttyKeyFileTests.A_changed_byte_in_any_field_is_found_by_the_MAC"],
+    ),
+]
+
+
+def stop(message, code=2):
+    print(message, file=sys.stderr)
+    sys.exit(code)
+
+
+def read(path):
+    return (ROOT / path).read_bytes().decode("utf-8")
+
+
+def write(path, text):
+    (ROOT / path).write_bytes(text.encode("utf-8"))
+
+
+def put_back():
+    """Gives every file its own text again, unless somebody has changed the planted one since."""
+    if not KEPT.exists():
+        return
+    changed = []
+    for path, (own, planted) in json.loads(KEPT.read_text(encoding="utf-8")).items():
+        there = read(path) if (ROOT / path).exists() else None
+        if there == own:
+            continue
+        if there != planted:
+            changed.append(path)
+        elif own is None:
+            (ROOT / path).unlink()
+        else:
+            write(path, own)
+    if changed:
+        stop(f"changed while a fault was planted in them; mend them by hand, then delete {KEPT}: {', '.join(changed)}", 1)
+    KEPT.unlink()
+
+
+def plant(faults):
+    """The own and the planted text of each file, by its path."""
+    texts, bad = {}, []
+    places = {}
+    for fault in faults:
+        path = MODULE + fault.file
+        own = read(path)
+        crlf = "\r\n" in own
+        text, new = (one.replace("\n", "\r\n") if crlf else one for one in (fault.text, fault.replacement))
+        if own.count(text) != 1:
+            bad.append(f"{fault.id}: its text stands {own.count(text)} times in {path}")
+            continue
+        if f'Planted.On("{fault.id}")' not in new:
+            bad.append(f"{fault.id}: its replacement does not ask Planted.On(\"{fault.id}\")")
+        places.setdefault(path, []).append((own.index(text), text, new, fault.id))
+    for path, found in places.items():
+        own = planted = read(path)
+        end = len(own)
+        for start, text, new, fault in sorted(found, reverse=True):
+            if start + len(text) > end:
+                bad.append(f"{fault}: its text overlaps with that of another fault in {path}")
+            planted = planted[:start] + new + planted[start + len(text):]
+            end = start
+        texts[path] = (own, planted)
+    if bad:
+        stop("\n".join(bad), 1)
+    texts[SWITCH] = (None, SWITCH_TEXT)
+    return texts
+
+
+def run_host(name, tests, fault):
+    """Runs the tests, a fault switched on or none, and gives how each row of each ended."""
+    journal = OUT / f"{name}.journal"
+    journal.unlink(missing_ok=True)
+    arguments = [part for test in tests for part in ("--filter", f".{test}")]
+    environment = dict(os.environ, DARKRAISE_PLANTED=fault or "")
+    with open(OUT / f"{name}.log", "wb") as log:
+        command = ["dotnet", str(HOST), *arguments, "--journal", str(journal)]
+        try:
+            code = subprocess.run(command, cwd=ROOT, env=environment, stdout=log, stderr=log, timeout=150).returncode
+        except subprocess.TimeoutExpired:
+            code = "no end after 150 s"
+    ended = {test: [] for test in tests}
+    if journal.exists():
+        for line in journal.read_text(encoding="utf-8", errors="replace").split("\n"):
+            cells = line.split("\t")
+            if cells[0] == "end":
+                test = ".".join(cells[1].split("[")[0].split(".")[-2:])
+                if test in ended:
+                    ended[test].append(cells[2])
+    return code, ended
+
+
+def judge(wanted):
+    """Inside the queue: the runs. `wanted` is [[fault, [tests]], …]."""
+    bad = []
+    everything = sorted({test for _, tests in wanted for test in tests})
+    code, ended = run_host("none", everything, None)
+    for test in everything:
+        if not ended[test] or set(ended[test]) != {"Passed"}:
+            bad.append(f"no fault: {test} is not green: {sorted(set(ended[test])) or 'it did not run'}")
+    if code != 0 and not bad:
+        bad.append(f"no fault: the tests ended with {code} (artifacts/planted/none.log)")
+    if bad:
+        print("\n".join(bad))
+        return 1
+
+    def one(entry):
+        fault, tests = entry
+        started = time.monotonic()
+        code, ended = run_host(fault, tests, fault)
+        found = [f"{fault}: {test} stays green" for test in tests if "Failed" not in ended[test]]
+        if code != 1 and not found:
+            found.append(f"{fault}: the tests ended with {code} and not with 1 (artifacts/planted/{fault}.log)")
+        return fault, found, time.monotonic() - started
+
+    with concurrent.futures.ThreadPoolExecutor(AT_A_TIME) as pool:
+        for fault, found, seconds in pool.map(one, wanted):
+            print("\n".join(found) if found else f"{fault}: found, {seconds:.0f} s", flush=True)
+            bad += found
+    return 1 if bad else 0
+
+
+def pick(arguments):
+    known = {fault.id for fault in FAULTS}
+    if not arguments:
+        return known
+    if arguments[0] == "--phase":
+        if len(arguments) != 2 or not arguments[1].isdigit():
+            stop(__doc__)
+        rows = re.findall(r"^\| (F\d+) \|.*\| (\d+) \|\s*$", (HERE / "planted.md").read_text(encoding="utf-8"), re.M)
+        ids = {fault for fault, phase in rows if phase == arguments[1]}
+        if not ids:
+            stop(f"planted.md gives phase {arguments[1]} no fault")
+    else:
+        ids = set(arguments)
+    if ids - known:
+        stop(f"no entry for {', '.join(sorted(ids - known))}")
+    return ids
+
+
+def queued(name, command, environment=None):
+    """Runs a command that waits for its turn, again while the PC stays busy; its output goes to a log and is given back."""
+    for _ in range(4):
+        with open(OUT / f"{name}.log", "wb") as log:
+            code = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=environment).returncode
+        if code != 75:
+            break
+    return code, (OUT / f"{name}.log").read_text(encoding="utf-8", errors="replace")
+
+
+def shell():
+    """The bash that runs the repository's scripts. On Windows it is that of Git: another one on the path belongs to WSL."""
+    if os.name != "nt":
+        return "bash"
+    git = pathlib.Path(subprocess.run(["git", "--exec-path"], capture_output=True, text=True, check=True).stdout.strip())
+    return str(next(parent / "bin/bash.exe" for parent in git.parents if (parent / "bin/bash.exe").exists()))
+
+
+def main():
+    arguments = sys.argv[1:]
+    if arguments[:1] == ["--inside"]:
+        return judge(json.loads((OUT / "wanted.json").read_text(encoding="utf-8")))
+    ids = pick(arguments)
+    OUT.mkdir(parents=True, exist_ok=True)
+    if KEPT.exists():
+        print("the last run was killed: its files are put back first")
+        put_back()
+    faults = [fault for fault in FAULTS if fault.id in ids]
+    texts = plant(faults)
+    changed = subprocess.run(
+        ["git", "status", "--porcelain", "--", *texts], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout
+    if changed:
+        stop(f"commit these first, or put them back:\n{changed}")
+    wanted = {fault.id: fault.tests for fault in faults}
+    for fault in faults:
+        if fault.tests != wanted[fault.id] or not fault.tests:
+            stop(f"{fault.id}: its entries name no tests, or not the same", 1)
+    (OUT / "wanted.json").write_text(json.dumps(list(wanted.items())), encoding="utf-8")
+
+    bash, started = shell(), time.monotonic()
+    for sign in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sign, lambda *_: sys.exit(130))
+    KEPT.write_text(json.dumps(texts), encoding="utf-8")
+    try:
+        for path, (_, planted) in texts.items():
+            write(path, planted)
+        code, said = queued("build", [bash, "tools/remote-check.sh", "--list"])
+        if code != 0:
+            print(said[-6000:])
+            print("the planted module does not compile")
+            return 1
+        print(f"{len(wanted)} faults in one build after {time.monotonic() - started:.0f} s")
+        # The program is built, so its sources can go back before the runs.
+    finally:
+        put_back()
+    command = [bash, "tools/dq/dq", "--limit", "900", sys.executable, str(pathlib.Path(__file__).resolve()), "--inside"]
+    if os.name != "nt":
+        command = command[4:]
+    else:
+        command[1:2] = ["-c", 'exec tools/dq/dq "$@"', "dq"]
+    code, said = queued("runs", command)
+    print(said.strip())
+    print(f"{'every fault was found' if code == 0 else 'NOT every fault was found'} after {time.monotonic() - started:.0f} s")
+    return 0 if code == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

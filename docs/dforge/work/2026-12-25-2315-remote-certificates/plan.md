@@ -106,7 +106,7 @@ All six are answered, on 2026-12-26: as recommended.
 same phase; none is dropped. `W/` is this folder, `R/`, `T/`, `D/`, `Z/` as in `contract.md`. The rows of `flows.md`, the gaps and the faults of `planted.md` that carry a phase's number are that phase's; it writes their tests and entries. After its commit it runs
 `python W/evidence/planted.py --phase <n>` and edits nothing until that has ended; what it finds becomes a second commit. The KB are what a phase reads and writes: its rules and notes, the parts of the code they name, its tests.
 
-### Phase 1: The trial: compile the whole draft and run it once (building from 56a2390)
+### Phase 1: The trial: compile the whole draft and run it once (done)
 Delivers: asked 13, 23 · Needs: none · Changes: this folder, the programme's `design.md`; the trial branch · about 20 KB to read
 - Commit this folder as it was approved, with `git add -f`. In the programme's `design.md` write asks 22 and 23, this folder and the asks `13, 22, 23` into the row of part 8, `partly planned — 8 of 12 parts`, and under Decided that this
   part's auto run pushes its own branch, where they are not there yet
@@ -217,3 +217,8 @@ Session 1: phases 1-3 · Session 2: phase 4 · Session 3: phase 5 · Session 4: 
 
 - 2026-12-26 · Built from 56a2390e0
 - 2026-12-26 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 1 · The draft compiles in the local check without a change; 7 tests are red, 4 rows of them foretold by the plan and 3 by faults of the draft's own tests; all go to phase 2 (`evidence/trial.md`). The run: 125 s, with the two libraries built first
+- 2026-12-26 · phase 1 · The cherry-pick met one conflict, in `CLAUDE.md`, whose entry of the module has moved to `src/Darkraise/Remote/CLAUDE.md` since; the draft's text went there. So phase 12's "`CLAUDE.md` (the module's entry)" means that file
+- 2026-12-26 · phases 1, 3, 4, 10 to 12 · `tools/test.sh` of D11 is not run, because `CLAUDE.md` forbids it on this PC (owner rule 2026-12-25): `evidence/before_push.sh` builds the same projects and runs the same three programs with the same filter through `tools/dq/dq`, in Release, and both commands of D11 are in it. It leaves `Category=Timing` out, as the push run does: such a test measures the PC when it runs beside others, and in the Debug build of D11 the one that was red skips itself
+- 2026-12-26 · phase 1 · `evidence/planted.py` is written and compiles as Python, but has not run: phase 2 tries it. It puts the sources back as soon as the program with the faults is built, before the runs
+- 2026-12-26 · phase 1 · Drafts for phase 3 are in `evidence/phase3`, written while the trial ran
