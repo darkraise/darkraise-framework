@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Authentication;
@@ -26,6 +24,7 @@ public sealed class SshAuthenticatorCertificateFileTests : IDisposable
 
     private static readonly SshPublicKey HiddenKey = SshPublicKey.Parse(OpenSshKeyFileTests.P256Public);
     private static readonly SshPublicKey FileKey = SshPublicKey.Parse(OpenSshKeyFileTests.Ed25519Public);
+    private static readonly SshPublicKey PuttyKey = SshPublicKey.FromBlob(new PuttyKeyFileTests.Parts().PublicBlob);
 
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("darkraise-login-");
     private readonly LoginApplication _application = new();
@@ -351,25 +350,212 @@ public sealed class SshAuthenticatorCertificateFileTests : IDisposable
 
     // PuTTY stores a certificate in the place of the public half. The one beside the file has its turn behind it.
     [Fact(Timeout = Limit)]
-    public async Task The_certificate_in_a_PuTTY_file_is_offered_first()
+    public Task The_certificate_in_a_PuTTY_file_is_offered_first() => RequireOfferedAsync(null, "stored,beside,");
+
+    // The list of the method takes the place of the file beside the key and not that of the stored one, which may stand in the
+    // list too.
+    [Theory(Timeout = Limit)]
+    [InlineData("", "stored,")]
+    [InlineData("one,stored,two", "stored,one,two,")]
+    public Task The_certificate_in_a_PuTTY_file_stands_in_front_of_the_list_of_the_method(string given, string shown) =>
+        RequireOfferedAsync(given, shown);
+
+    // What is typed one after another, where `-` gives up. The third wrong one is the last.
+    [Theory(Timeout = Limit)]
+    [InlineData("right", 1, true)]
+    [InlineData("wrong,right", 2, true)]
+    [InlineData(",right", 2, true)]
+    [InlineData("-", 1, false)]
+    [InlineData("wrong,-", 2, false)]
+    [InlineData("wrong,wrong,wrong,right", 3, false)]
+    public async Task An_encrypted_PuTTY_file_logs_in_with_its_passphrase(string typed, int questions, bool opens)
     {
-        byte[] seed = [.. Enumerable.Range(1, 32).Select(static i => (byte)i)];
-        using SshPrivateKey key = SshPrivateKey.FromEd25519(seed, "");
-        byte[] stored = new CertificateBuilder(key.PublicKey, LoginKeys.Other) { KeyId = "stored" }.Blob();
-        string path = Write("id.ppk", PuttyFile(Ed25519Certificate, stored, Field(seed)));
-        Write("id.ppk-cert.pub", Line(key.PublicKey, "beside"));
+        string path = Write("id.ppk", PuttyFile("stored").Write());
+        string?[] answers =
+        [
+            .. typed
+                .Split(',')
+                .Select(text =>
+                    text switch
+                    {
+                        "-" => null,
+                        "right" => Passphrase,
+                        _ => text,
+                    }
+                ),
+        ];
+        await using var login = new ScriptedLogin();
+
+        Task<string> running = login.RunAsync([Files(_application.Passphrase(answers), path)], Take);
+
+        List<string> expected =
+        [
+            $"{Ed25519Certificate}?",
+            .. Enumerable.Range(1, questions).Select(question => $"passphrase of id.ppk {question}"),
+        ];
+        if (opens)
+        {
+            Assert.Equal("publickey", await running);
+            expected.Add($"{Ed25519Certificate}!");
+            LoginMessage request = login.Messages[^1];
+            byte[] signed = [.. Field(login.Link.SessionId.Span), .. request.SignedPart];
+            Assert.True(PuttyKey.Verify(SshSignatureAlgorithm.Ed25519, signed, request.Signature));
+        }
+        else
+        {
+            SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() => running);
+            SshAuthenticationAttempt attempt = Assert.Single(error.Attempts);
+            Assert.Equal(SshAuthenticationOutcome.NotTried, attempt.Outcome);
+            Assert.Contains(path, attempt.WhyNotTried, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(expected, _application.Asked);
+        Assert.Equal(0, _application.Undisposed);
+    }
+
+    // Such a file is never one of a security key, which always shows its public half. What lies beside it is another key's.
+    [Theory(Timeout = Limit)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task What_a_security_key_left_beside_a_file_does_not_hide_the_file(bool hasPublicFile, bool hasCertificate)
+    {
+        SshPublicKey other = LoginKeys.SkEd25519.PublicKey;
+        string path = Write("id", HiddenFile);
+        if (hasPublicFile)
+        {
+            Write("id.pub", $"{other}\n");
+        }
+
+        if (hasCertificate)
+        {
+            Write("id-cert.pub", Line(other, "of a security key"));
+        }
+
+        await using var login = new ScriptedLogin();
+
+        await login.RunAsync([Files(_application.Passphrase(Passphrase), path)], Take);
+
+        Assert.Equal(["passphrase of id 1", "ecdsa-sha2-nistp256?", "ecdsa-sha2-nistp256!"], _application.Asked);
+        Assert.Equal(["file-p256  Accepted"], Describe(login.Attempts!));
+    }
+
+    // 81 bytes stand around the certificate in the question. The second certificate is short enough for that and too long for the
+    // signed request, which shows once the file is open. It is not opened a second time for its key.
+    [Theory(Timeout = Limit)]
+    [InlineData(1, false)]
+    [InlineData(0, true)]
+    public async Task A_certificate_beside_a_file_that_is_too_long_leaves_the_key_its_turn(int over, bool isAsked)
+    {
+        const int longest = 32_768 - 81;
+        string path = Write("id", OpenSshKeyFileTests.Aes256Ctr);
+        int around = SshCertificate.Parse(Line(FileKey, "")).Blob.Length;
+        Write("id-cert.pub", Line(FileKey, new string('k', longest + over - around)));
+        await using var login = new ScriptedLogin();
+
+        await login.RunAsync([Files(_application.Passphrase(Passphrase), path)], Take);
+
+        string[] expected = isAsked
+            ? [$"{Ed25519Certificate}?", "passphrase of id 1", "ssh-ed25519?", "ssh-ed25519!"]
+            : ["ssh-ed25519?", "passphrase of id 1", "ssh-ed25519!"];
+        Assert.Equal(expected, _application.Asked);
+        Assert.Equal(
+            [SshAuthenticationOutcome.NotTried, SshAuthenticationOutcome.Accepted],
+            login.Attempts!.Select(attempt => attempt.Outcome)
+        );
+        Assert.Contains("32768 at most", login.Attempts![0].WhyNotTried, StringComparison.Ordinal);
+    }
+
+    // Who signed it can be nobody's guess here, and the server may know: one signed with SHA-1, and one of a newer type of key.
+    [Theory(Timeout = Limit)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task A_certificate_beside_a_file_that_cannot_be_verified_here_is_offered(int which)
+    {
+        CertificateBuilder builder = CertificateFileTests.Unverified(FileKey)[which];
+        Assert.False(builder.Certificate().IsVerified);
+        string path = Write("id", OpenSshKeyFileTests.Ed25519);
+        Write("id-cert.pub", builder.Line());
+        await using var login = new ScriptedLogin();
+
+        await login.RunAsync([Files(null, path)], Take);
+
+        Assert.Equal([$"{Ed25519Certificate}?", $"{Ed25519Certificate}!"], _application.Asked);
+        Assert.Equal([$"file {builder.KeyId} Accepted"], Describe(login.Attempts!));
+        Assert.Equal(builder.Blob(), login.Messages[^1].Blob);
+    }
+
+    // As with a loaded key: the server that takes it is told the host's key, and the signature covers it.
+    [Theory(Timeout = Limit)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task A_key_file_signs_for_the_host_that_the_request_names(bool isAnnounced, bool hasCertificate)
+    {
+        byte[] hostKey = PeerKeys.EcdsaP384Host.PublicKey.Blob.ToArray();
+        string path = Write("id", OpenSshKeyFileTests.Aes256Ctr);
+        if (hasCertificate)
+        {
+            Write("id-cert.pub", Line(FileKey, "beside"));
+        }
+
+        await using var login = new ScriptedLogin();
+        login.Link.Extensions = new SshServerExtensions { HostBoundPublicKey = isAnnounced };
+        login.Link.HostKeyBlob = hostKey;
+
+        Func<LoginMessage, byte[][]> server = message =>
+            message.Method == "none" ? [Failure("publickey")]
+            : message.IsFlagged ? [Success]
+            : [PublicKeyOk(message)];
+        await login.RunAsync([Files(_application.Passphrase(Passphrase), path)], server);
+
+        string shown = hasCertificate ? $"file-cert {Ed25519Certificate}" : "file ssh-ed25519";
+        string form = isAnnounced ? "host-bound sign" : "sign";
+        Assert.Equal(["none", $"query {shown}", $"{form} {shown}"], login.Heard);
+        LoginMessage request = login.Messages[^1];
+        Assert.Equal(isAnnounced ? hostKey : [], request.HostKey);
+        byte[] signed = [.. Field(login.Link.SessionId.Span), .. request.SignedPart];
+        Assert.True(FileKey.Verify(SshSignatureAlgorithm.Ed25519, signed, request.Signature));
+    }
+
+    // The server has the key already and wants another one. Neither the key nor a certificate over it is shown again by a file,
+    // and nobody is asked for the passphrase of a file that has nothing more to give.
+    [Theory(Timeout = Limit)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task A_file_with_a_key_that_was_accepted_already_is_left_alone(bool showsItsKey, bool byCertificate)
+    {
+        string file = showsItsKey ? OpenSshKeyFileTests.Aes256Ctr : HiddenFile;
+        using RemoteSecret passphrase = RemoteSecret.FromText(Passphrase);
+        using SshPrivateKey loaded = SshPrivateKey.Parse(Encoding.ASCII.GetBytes(file), passphrase);
+        string path = Write("id", file);
+        Write("id-cert.pub", Line(loaded.PublicKey, "beside"));
+        SshCertificate[] given = byCertificate ? [SshCertificate.Parse(Line(loaded.PublicKey, "given"))] : [];
         await using var login = new ScriptedLogin();
 
         await login.RunAsync(
-            [Files(null, path)],
-            message => message.Algorithm == Ed25519Certificate ? Refuse(message) : Take(message)
+            [
+                new SshPublicKeyAuthentication(loaded) { Certificates = given },
+                Files(_application.Passphrase(Passphrase), path),
+                new SshPublicKeyAuthentication(LoginKeys.Ed25519),
+            ],
+            message =>
+            {
+                byte[][] answer = Take(message);
+                bool isFirst =
+                    message.IsFlagged && LoginKeys.NameOf(message.Blob)?.StartsWith("file", StringComparison.Ordinal) == true;
+                return isFirst ? [Partial("publickey")] : answer;
+            }
         );
 
-        Assert.Equal([$"{Ed25519Certificate}?", $"{Ed25519Certificate}?", "ssh-ed25519?", "ssh-ed25519!"], _application.Asked);
-        string?[] shown = ["stored", "beside", null];
-        Assert.Equal(shown, login.Attempts!.Select(attempt => attempt.CertificateId));
-        Assert.Equal(stored, login.Messages[2].Blob);
-        Assert.All(login.Attempts!, attempt => Assert.Equal(key.PublicKey.Fingerprint, attempt.KeyFingerprint));
+        string name = LoginKeys.NameOf(loaded.PublicKey.Fingerprint)!;
+        Assert.Equal(
+            [$"{name} {(byCertificate ? "given" : "")} PartiallyAccepted", "ed25519  Accepted"],
+            Describe(login.Attempts!)
+        );
+        Assert.DoesNotContain(_application.Asked, asked => asked.StartsWith("passphrase", StringComparison.Ordinal));
     }
 
     // Whatever is wrong with it, the key logs in without it, and the log says why it was passed over. That is no attempt: the
@@ -471,31 +657,40 @@ public sealed class SshAuthenticatorCertificateFileTests : IDisposable
     private static string Line(SshPublicKey key, string keyId) =>
         new CertificateBuilder(key, LoginKeys.Other) { KeyId = keyId }.Line();
 
-    // A file of PuTTY's version 3 that is not encrypted, whose checksum has an empty key.
-    private static byte[] PuttyFile(string type, byte[] publicBlob, byte[] privatePart)
+    // All that a PuTTY file with a certificate has to show stands in the clear, so a server that refuses it causes no question.
+    // `shown` names the certificates by their ids, and the key by none.
+    private async Task RequireOfferedAsync(string? given, string shown)
     {
-        byte[] noKey = [];
-        byte[] covered = [.. Field(type), .. Field("none"), .. Field("a comment"), .. Field(publicBlob), .. Field(privatePart)];
-        var text = new StringBuilder();
-        text.Append(CultureInfo.InvariantCulture, $"PuTTY-User-Key-File-3: {type}\nEncryption: none\nComment: a comment\n");
-        AddLines("Public-Lines", publicBlob);
-        AddLines("Private-Lines", privatePart);
-        text.Append(
-            CultureInfo.InvariantCulture,
-            $"Private-MAC: {Convert.ToHexStringLower(HMACSHA256.HashData(noKey, covered))}\n"
-        );
-        return Encoding.ASCII.GetBytes(text.ToString());
+        string path = Write("id.ppk", PuttyFile("stored").Write());
+        Write("id.ppk-cert.pub", Line(PuttyKey, "beside"));
+        SshCertificate[]? certificates = given
+            ?.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(keyId => SshCertificate.Parse(Line(PuttyKey, keyId)))
+            .ToArray();
+        await using var login = new ScriptedLogin();
 
-        void AddLines(string name, byte[] data)
-        {
-            char[][] lines = [.. Convert.ToBase64String(data).Chunk(64)];
-            text.Append(CultureInfo.InvariantCulture, $"{name}: {lines.Length}\n");
-            foreach (char[] line in lines)
-            {
-                text.Append(line).Append('\n');
-            }
-        }
+        SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
+            login.RunAsync(
+                [new SshPublicKeyAuthentication([path], _application.Passphrase(Passphrase)) { Certificates = certificates }],
+                Refuse
+            )
+        );
+
+        Assert.Equal(shown.Split(','), error.Attempts.Select(attempt => attempt.CertificateId ?? ""));
+        Assert.All(error.Attempts, attempt => Assert.Equal(SshAuthenticationOutcome.Refused, attempt.Outcome));
+        Assert.All(error.Attempts, attempt => Assert.Equal(PuttyKey.Fingerprint, attempt.KeyFingerprint));
+        Assert.Equal(SshCertificate.Parse(Line(PuttyKey, "stored")).Blob.ToArray(), login.Messages[2].Blob);
+        Assert.DoesNotContain(_application.Asked, asked => asked.StartsWith("passphrase", StringComparison.Ordinal));
     }
+
+    // An encrypted file of the key PuttyKey that stores this certificate.
+    private static PuttyKeyFileTests.Parts PuttyFile(string keyId) =>
+        new()
+        {
+            Algorithm = Ed25519Certificate,
+            PublicBlob = SshCertificate.Parse(Line(PuttyKey, keyId)).Blob.ToArray(),
+            Passphrase = Encoding.UTF8.GetBytes(Passphrase),
+        };
 
     private static IEnumerable<string> Describe(IReadOnlyList<SshAuthenticationAttempt> attempts) =>
         attempts.Select(attempt => $"{LoginKeys.NameOf(attempt.KeyFingerprint)} {attempt.CertificateId} {attempt.Outcome}");

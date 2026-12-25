@@ -86,6 +86,34 @@ public sealed class SshAgentCertificateTests
         Assert.Equal(damaged, identities[0].Blob.ToArray());
     }
 
+    // DSA's went and others will come. Nothing here knows which key such a certificate is over.
+    [Theory]
+    [InlineData("ssh-dss-cert-v01@openssh.com")]
+    [InlineData("ssh-mldsa44-ed25519-cert-v01@openssh.com")]
+    public async Task A_certificate_of_a_type_that_is_not_known_here_is_listed_as_a_key_that_cannot_be_used(string type)
+    {
+        byte[] unknown = [.. Field(type), .. Field("whatever stands behind the type")];
+        byte[] list =
+        [
+            12,
+            .. Number(2),
+            .. Field(unknown),
+            .. Field("unknown"),
+            .. Field(KeyBlob(Certificate)),
+            .. Field("known"),
+        ];
+        await using SshAgentClient client = await ConnectAsync(new AgentStream(_ => list));
+
+        IReadOnlyList<SshAgentIdentity> identities = await client.GetIdentitiesAsync(Token);
+
+        Assert.Equal(["unknown", "known"], identities.Select(identity => identity.Comment));
+        Assert.Null(identities[0].Certificate);
+        Assert.False(identities[0].Key.IsSupported);
+        Assert.Equal(type, identities[0].Key.KeyType);
+        Assert.Equal(unknown, identities[0].Blob.ToArray());
+        Assert.NotNull(identities[1].Certificate);
+    }
+
     // The caps on a certificate hold for an agent's too.
     [Fact]
     public async Task A_certificate_over_a_limit_is_listed_as_a_key_that_cannot_be_used()
@@ -150,6 +178,34 @@ public sealed class SshAgentCertificateTests
             SshAgentException error = await Assert.ThrowsAsync<SshAgentException>(() => signing);
             Assert.Equal(SshAgentError.Malformed, error.Reason);
             Assert.Contains($"'{name}'", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    // It holds what the browser says of the page, so it is longer than any other. The limit is that of every signature.
+    [Theory]
+    [InlineData(4_096, true)]
+    [InlineData(4_097, false)]
+    public async Task A_browsers_signature_has_a_limit_too(int length, bool isTaken)
+    {
+        byte[] name = Field("webauthn-sk-ecdsa-sha2-nistp256@openssh.com");
+        byte[] signature = [.. name, .. new byte[length - name.Length]];
+        await using SshAgentClient client = await ConnectAsync(new AgentStream(_ => [14, .. Field(signature)]));
+        Task<byte[]> signing = client.SignAsync(
+            new SshAgentIdentity(LoginKey, ""),
+            SshSignatureAlgorithm.SecurityKeyEcdsaNistP256,
+            DataToSign,
+            Token
+        );
+
+        if (isTaken)
+        {
+            Assert.Equal(signature, await signing);
+        }
+        else
+        {
+            SshAgentException error = await Assert.ThrowsAsync<SshAgentException>(() => signing);
+            Assert.Equal(SshAgentError.Malformed, error.Reason);
+            Assert.Contains("too long", error.Message, StringComparison.Ordinal);
         }
     }
 

@@ -54,6 +54,9 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
     // Whether the server's latest list names the method. An empty list says nothing, and any method may go on.
     public bool Accepts(string method) => _acceptedMethods.Length == 0 || _acceptedMethods.Contains(method);
 
+    // Whether the server has taken the key in this login, by itself or in a certificate, whoever showed it.
+    public bool HasAccepted(SshPublicKey key) => _acceptedKeys.Contains(key);
+
     public bool HasJudged(SshAuthenticatorOffer offer) =>
         _acceptedKeys.Contains(offer.Key) || _refusedBlobs.Exists(blob => blob.Span.SequenceEqual(offer.Blob.Span));
 

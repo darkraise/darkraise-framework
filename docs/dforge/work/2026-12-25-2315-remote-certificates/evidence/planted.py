@@ -374,6 +374,87 @@ FAULTS = [
         ],
     ),
     Fault(
+        "F33",
+        "Ssh/Authentication/SshAuthenticatorKeys.cs",
+        """if (!offer.Blob.Span.SequenceEqual(blob))""",
+        """if (!Planted.On("F33") && !offer.Blob.Span.SequenceEqual(blob))""",
+        [
+            "SshAuthenticatorCertificateTests.An_ok_has_to_show_the_certificate_that_was_offered",
+        ],
+    ),
+    Fault(
+        "F34",
+        "Ssh/Authentication/SshAuthenticatorKeys.cs",
+        """offer.Key.KeySize < policy.MinimumRsaKeySize""",
+        """offer.Key.KeySize < policy.MinimumRsaKeySize && !(Planted.On("F34") && offer.Certificate is not null)""",
+        [
+            "SshAuthenticatorCertificateTests.A_certificate_over_a_small_RSA_key_is_not_offered",
+        ],
+    ),
+    Fault(
+        "F35",
+        "Ssh/Authentication/SshAuthenticatorWalk.cs",
+        """_acceptedKeys.Contains(offer.Key) || """,
+        """(_acceptedKeys.Contains(offer.Key)
+            && !(
+                Planted.On("F35")
+                && offer.Certificate is { } shown
+                && !_attempts.Exists(one =>
+                    one.CertificateId == shown.KeyId && one.Outcome == SshAuthenticationOutcome.PartiallyAccepted
+                )
+            )) || """,
+        [
+            "SshAuthenticatorCertificateTests.After_a_partial_success_neither_the_key_nor_a_certificate_over_it_is_offered_again",
+            "SshAuthenticatorCertificateFileTests.A_file_with_a_key_that_was_accepted_already_is_left_alone",
+        ],
+    ),
+    Fault(
+        "F36",
+        "Ssh/Authentication/SshAuthenticatorKeyFiles.cs",
+        """if (offered is null || IsSecurityKey(offered))""",
+        """if (Planted.On("F36") || offered is null || IsSecurityKey(offered))""",
+        [
+            "SshAuthenticatorCertificateFileTests.Nobody_is_asked_for_a_passphrase_when_the_server_refuses_the_certificate_and_the_key",
+        ],
+    ),
+    Fault(
+        "F37",
+        "Ssh/Authentication/SshAuthenticatorKeys.cs",
+        """if (request.Length > SshAuthenticator""",
+        """if (!Planted.On("F37") && request.Length > SshAuthenticator""",
+        [
+            "SshAuthenticatorCertificateTests.The_host_that_a_request_names_counts_for_its_length",
+            "SshAuthenticatorCertificateFileTests.A_certificate_beside_a_file_that_is_too_long_leaves_the_key_its_turn",
+        ],
+    ),
+    Fault(
+        "F38",
+        "Ssh/Agent/SshAgentMessages.cs",
+        """(algorithm == SshSignatureAlgorithm.SecurityKeyEcdsaNistP256 && """,
+        """((Planted.On("F38") || algorithm == SshSignatureAlgorithm.SecurityKeyEcdsaNistP256) && """,
+        [
+            "SshAgentCertificateTests.A_browsers_signature_is_taken_for_that_of_an_ECDSA_security_key_alone",
+        ],
+    ),
+    Fault(
+        "F39",
+        "Ssh/Agent/SshAgentBinding.cs",
+        """answer is [Success, ..] or""",
+        """Planted.On("F39") || answer is [Success, ..] or""",
+        [
+            "SshAgentBindingTests.Only_the_word_for_success_is_a_binding",
+        ],
+    ),
+    Fault(
+        "F40",
+        "Ssh/Transport/SshTransportReceiver.cs",
+        """_transport.HostKeyBlob = exchange.HostKeyBlob;""",
+        """_transport.HostKeyBlob = Planted.On("F40") ? key.Blob : exchange.HostKeyBlob;""",
+        [
+            "SshConnectionCertificateTests.The_login_names_the_host_that_was_proved",
+        ],
+    ),
+    Fault(
         "F51",
         "Ssh/Transport/SshTransportExchange.cs",
         """            if (shown.KeyType != agreedType)""",

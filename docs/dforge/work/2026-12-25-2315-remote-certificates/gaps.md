@@ -36,16 +36,16 @@ N32 is gone: `RemoteText.Escape` cuts at 256 characters by itself.
 | N29 | 23 | Expiry goes by the clock of the connection: a window in which the system's clock would judge otherwise | 5 | SshTransportCertificateTests.What_the_verifier_trusts_is_held_to_the_clock_and_the_policy_of_the_connection |
 | N30 | 24 | `Changed` from a certificate to one over another key, from a certificate to another bare key, and from a bare key to a certificate over another key | 5 | SshTransportCertificateTests.Another_key_at_new_keys_is_a_changed_one_with_a_certificate_or_without |
 | N31 | 24 | The same key without its certificate at a later exchange: the message says that the certificate is missing | 5 | SshTransportCertificateTests.Anything_else_than_what_was_accepted_ends_the_connection_at_new_keys |
-| N33 | 30 | A certificate type outside `KeyTypes` in an agent's list is an unsupported key and skipped | 6 | |
-| N34 | 31 | A `webauthn-sk-ecdsa` signature over 4,096 bytes is refused | 6 | |
-| N35 | 38 | An agent that never answers the binding uses up the time limit and is passed over | 6 | |
-| N36 | 32 | A loaded key's own certificates are offered, first, and once when the method has the same one | 6 | |
-| N37 | 34a | The length of the host-bound form, host key included, decides whether an offer is too long | 6 | |
-| N38 | 32 | A PuTTY file's stored certificate together with a method's list, and with an empty one | 6 | |
-| N39 | 32 | A security key's `.pub` or `-cert.pub` beside a file that shows no public half does not hide that file | 6 | |
-| N40 | 34a | A certificate too long for a packet beside a key file: the key is offered | 6 | |
-| N41 | 39 | A key file with a host-bound signature | 6 | |
-| N42 | 3 | An unverified certificate beside a key file is offered at a login | 6 | |
+| N33 | 30 | A certificate type outside `KeyTypes` in an agent's list is an unsupported key and skipped | 6 | SshAgentCertificateTests.A_certificate_of_a_type_that_is_not_known_here_is_listed_as_a_key_that_cannot_be_used; SshAuthenticatorAgentCertificateTests.A_certificate_of_a_type_that_is_not_known_here_is_not_offered |
+| N34 | 31 | A `webauthn-sk-ecdsa` signature over 4,096 bytes is refused | 6 | SshAgentCertificateTests.A_browsers_signature_has_a_limit_too |
+| N35 | 38 | An agent that never answers the binding uses up the time limit and is passed over | 6 | SshAuthenticatorAgentCertificateTests.An_agent_that_never_answers_the_binding_is_passed_over |
+| N36 | 32 | A loaded key's own certificates are offered, first, and once when the method has the same one | 6 | SshAuthenticatorCertificateTests.The_certificate_that_came_with_a_loaded_key_is_offered_first_and_once |
+| N37 | 34a | The length of the host-bound form, host key included, decides whether an offer is too long | 6 | SshAuthenticatorCertificateTests.The_host_that_a_request_names_counts_for_its_length |
+| N38 | 32 | A PuTTY file's stored certificate together with a method's list, and with an empty one | 6 | SshAuthenticatorCertificateFileTests.The_certificate_in_a_PuTTY_file_stands_in_front_of_the_list_of_the_method |
+| N39 | 32 | A security key's `.pub` or `-cert.pub` beside a file that shows no public half does not hide that file | 6 | SshAuthenticatorCertificateFileTests.What_a_security_key_left_beside_a_file_does_not_hide_the_file |
+| N40 | 34a | A certificate too long for a packet beside a key file: the key is offered | 6 | SshAuthenticatorCertificateFileTests.A_certificate_beside_a_file_that_is_too_long_leaves_the_key_its_turn |
+| N41 | 39 | A key file with a host-bound signature | 6 | SshAuthenticatorCertificateFileTests.A_key_file_signs_for_the_host_that_the_request_names |
+| N42 | 3 | An unverified certificate beside a key file is offered at a login | 6 | SshAuthenticatorCertificateFileTests.A_certificate_beside_a_file_that_cannot_be_verified_here_is_offered |
 | N43 | 32 | A key partly accepted from the agent is not offered again by a key file | 7 | |
 | N44 | 32 | The agent lists a certificate without its bare key, and the application has one over that key | 7 | |
 | N45 | 31 | A login in which the agent answers in the form of a browser: the blob reaches the server unchanged | 7 | |

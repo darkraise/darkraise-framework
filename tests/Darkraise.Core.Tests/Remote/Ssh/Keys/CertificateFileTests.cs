@@ -334,7 +334,7 @@ public sealed class CertificateFileTests : IDisposable
         }.Write();
 
     // Certificates over this key whose authority nobody here can check: one signed with SHA-1, the other is of a newer type.
-    private static CertificateBuilder[] Unverified(SshPublicKey key) =>
+    internal static CertificateBuilder[] Unverified(SshPublicKey key) =>
         [
             new(key, PeerKeys.RsaHost)
             {

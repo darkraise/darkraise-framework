@@ -4,6 +4,7 @@ using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
 using Darkraise.Tests.Remote.Connections;
+using Darkraise.Tests.Remote.Ssh.Keys;
 using static Darkraise.Tests.Remote.Ssh.Authentication.LoginWire;
 
 namespace Darkraise.Tests.Remote.Ssh.Authentication;
@@ -126,6 +127,32 @@ public sealed class SshAuthenticatorCertificateTests
             Describe(error.Attempts)
         );
         Assert.Equal(6, login.Heard.Count());
+    }
+
+    // A key that was loaded from a file has the certificate along that the file stored.
+    [Fact(Timeout = Limit)]
+    public async Task The_certificate_that_came_with_a_loaded_key_is_offered_first_and_once()
+    {
+        SshPublicKey certified = SshPublicKey.FromBlob(new PuttyKeyFileTests.Parts().PublicBlob);
+        SshCertificate own = new CertificateBuilder(certified, LoginKeys.Other) { KeyId = "own" }.Certificate();
+        SshCertificate given = new CertificateBuilder(certified, LoginKeys.Other) { KeyId = "given" }.Certificate();
+        byte[] file = new PuttyKeyFileTests.Parts { Algorithm = Ed25519Certificate, PublicBlob = own.Blob.ToArray() }.Write();
+        using SshPrivateKey key = SshPrivateKey.Parse(file);
+        Assert.Equal(own.Blob.ToArray(), Assert.Single(key.Certificates).Blob.ToArray());
+        await using var login = new ScriptedLogin();
+
+        SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
+            login.RunAsync(
+                [new SshPublicKeyAuthentication(key) { Certificates = [given, SshCertificate.FromBlob(own.Blob.Span)] }],
+                _ => [Failure("publickey")]
+            )
+        );
+
+        string?[] shown = ["own", "given", null];
+        Assert.Equal(shown, error.Attempts.Select(attempt => attempt.CertificateId));
+        Assert.All(error.Attempts, attempt => Assert.Equal(SshAuthenticationOutcome.Refused, attempt.Outcome));
+        Assert.Equal(own.Blob.ToArray(), login.Messages[2].Blob);
+        Assert.Equal(4, login.Heard.Count());
     }
 
     // The server counts each refusal, so what it has refused is not offered by the next method. That method has another
@@ -467,6 +494,39 @@ public sealed class SshAuthenticatorCertificateTests
         }
 
         Assert.Equal(expected, login.Heard);
+    }
+
+    // A request that names the host's key is longer by that key, its length and the longer name of the method. `over` is how far
+    // such a request is over the limit. One that does not name it has room to spare.
+    [Theory(Timeout = Limit)]
+    [InlineData(true, 0, true)]
+    [InlineData(true, 1, false)]
+    [InlineData(false, 1, true)]
+    public async Task The_host_that_a_request_names_counts_for_its_length(bool isHostBound, int over, bool isSigned)
+    {
+        byte[] hostKey = PeerKeys.EcdsaP384Host.PublicKey.Blob.ToArray();
+        int more = HostBound.Length - "publickey".Length + 4 + hostKey.Length;
+        int length = LongestMessage - 81 - 87 - more + over;
+        int around = Certify(LoginKeys.Ed25519, "").Blob.Length;
+        SshCertificate certificate = Certify(LoginKeys.Ed25519, new string('k', length - around));
+        await using var login = new ScriptedLogin();
+        login.Link.Extensions = new SshServerExtensions { HostBoundPublicKey = isHostBound };
+        login.Link.HostKeyBlob = hostKey;
+
+        await login.RunAsync([new SshPublicKeyAuthentication(LoginKeys.Ed25519) { Certificates = [certificate] }], Take);
+
+        string form = isHostBound ? "host-bound sign" : "sign";
+        string query = $"query ed25519-cert {Ed25519Certificate}";
+        if (isSigned)
+        {
+            Assert.Equal(["none", query, $"{form} ed25519-cert {Ed25519Certificate}"], login.Heard);
+            Assert.Equal(LongestMessage + over - (isHostBound ? 0 : more), login.Messages[^1].Payload.Length);
+            return;
+        }
+
+        Assert.Equal(["none", query, "query ed25519 ssh-ed25519", $"{form} ed25519 ssh-ed25519"], login.Heard);
+        Assert.Equal(SshAuthenticationOutcome.NotTried, login.Attempts![0].Outcome);
+        Assert.Contains($" {LongestMessage + over} bytes", login.Attempts[0].WhyNotTried, StringComparison.Ordinal);
     }
 
     // The request names the host's key under a method of its own, and the signature covers it. The question goes under the old

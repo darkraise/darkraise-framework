@@ -111,8 +111,9 @@ internal sealed class SshAuthenticatorKeyFiles(
             }
 
             // Only the certificate has said which key the file holds. It may be left over from an older key, and then it does not
-            // lock out a good one: a file that nobody had to open yet is opened to see.
-            if (loaded is null && !isOfNoUse && !IsAccepted(outcome) && Walk.Accepts(Name))
+            // lock out a good one: a file that nobody had to open yet is opened to see. Not when the server has that key already,
+            // from here or from elsewhere: then the certificate is right for all that is known, and a question would be for nothing.
+            if (loaded is null && !isOfNoUse && !Walk.HasAccepted(offered) && Walk.Accepts(Name))
             {
                 (loaded, string? fault) = await LoadAsync(path).ConfigureAwait(false);
                 if (loaded is null)

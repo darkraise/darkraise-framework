@@ -190,6 +190,24 @@ public sealed class SshAuthenticatorAgentCertificateTests
         Assert.Equal(["ed25519  Accepted"], Describe(login.Attempts!));
     }
 
+    // Nobody can say what it is over, so the server is not asked about it, and the next one has its turn.
+    [Fact(Timeout = Limit)]
+    public async Task A_certificate_of_a_type_that_is_not_known_here_is_not_offered()
+    {
+        byte[] unknown = [.. Field("ssh-mldsa44-ed25519-cert-v01@openssh.com"), .. Field("whatever stands there")];
+        byte[] list = SigningAgent.ListOf([unknown, LoginKeys.Ed25519.PublicKey.Blob.ToArray()]);
+        var agent = new ScriptedAgent(LoginKeys.Ed25519) { Answers = request => request.Span[0] == 11 ? list : null };
+        await using var login = new ScriptedLogin();
+
+        await login.RunAsync([new SshAgentAuthentication(agent)], Take);
+
+        Assert.Equal(["none", "query ed25519 ssh-ed25519", "sign ed25519 ssh-ed25519"], login.Heard);
+        Assert.Equal(
+            [SshAuthenticationOutcome.NotTried, SshAuthenticationOutcome.Accepted],
+            login.Attempts!.Select(attempt => attempt.Outcome)
+        );
+    }
+
     // The words with which agents answer the binding: yes, "I do not know this", "I could not do it", and yes as Windows'
     // agent says it from 8.9 on. Whatever it is, the agent then lists and signs over the same connection. One that hangs up
     // instead, as Windows' agent up to 8.6 does, is connected to once more and not asked again.
@@ -282,6 +300,38 @@ public sealed class SshAuthenticatorAgentCertificateTests
         Assert.Equal("The SSH agent did not answer in time.", attempt.WhyNotTried);
         await first.Closed.WaitAsync(login.Token);
         await second.Closed.WaitAsync(login.Token);
+    }
+
+    // An agent that takes the binding and says nothing has the time of one answer, as one that does not list its keys has. It is
+    // not connected to once more, because it did not hang up.
+    [Fact(Timeout = Limit)]
+    public async Task An_agent_that_never_answers_the_binding_is_passed_over()
+    {
+        var clock = new ManualClock();
+        var stream = new AgentStream();
+        int connections = 0;
+        var connector = new StubConnector(_ =>
+        {
+            connections++;
+            return Task.FromResult<Stream>(stream);
+        });
+        await using var login = new ScriptedLogin(time: clock) { RoundTripTimeout = TimeSpan.FromSeconds(10) };
+        login.Link.HostKeyBlob = HostKey;
+        Task<string> running = login.Start([
+            new SshAgentAuthentication(connector),
+            new SshPublicKeyAuthentication(LoginKeys.Ed25519),
+        ]);
+        await login.GreetAsync("publickey");
+        Assert.Equal(27, (int)(await stream.ReceiveAsync(login.Token))[0]);
+
+        clock.Advance(TimeSpan.FromSeconds(10));
+
+        Assert.Equal("query ed25519 ssh-ed25519", (await login.ReceiveAsync()).ToString());
+        login.Send(Success);
+        Assert.Equal("publickey", await login.EndAsync(running));
+        Assert.Equal("The SSH agent did not answer in time.", login.Attempts![0].WhyNotTried);
+        await stream.Closed.WaitAsync(login.Token);
+        Assert.Equal(1, connections);
     }
 
     // The user said no to the agent and still has the key in a file. The server has judged nothing, so the key has its turn

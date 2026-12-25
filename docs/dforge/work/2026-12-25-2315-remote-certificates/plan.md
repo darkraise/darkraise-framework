@@ -144,7 +144,7 @@ Delivers: asked 13, 22 · Needs: phase 4 · Changes: `KnownHostsFileFinding.cs`,
 - Rules 19 to 29; `W/evidence/draft-host.md`. The mends of the table: a warning for a revoked line that cannot be read, the text for a host that shows no certificate any more, warnings waited for by a signal
 - Rows H4, H7, H8, H10 to H12, K1, K12; gaps N16 to N31, first N19, the valid certificate of a host that is known by another key; faults F20 to F32, F51, F52
 
-### Phase 6: The login: loaded keys, key files, and what the agent lists
+### Phase 6: The login: loaded keys, key files, and what the agent lists (done)
 Delivers: asked 13, 22 · Needs: phase 4 · Changes: `SshAgentCertificateTests`, `SshAgentBindingTests`, `SshAgentOpenSshTests`, `SshAuthenticatorCertificateTests`, `SshAuthenticatorCertificateFileTests`; sources only where a test finds a fault · about 65 KB to read
 - Rules 30 to 34a, 38, 39; `W/evidence/draft-login.md`. On Linux OpenSSH's own agent gets a key added with `ssh-add -h`: it signs over the bound connection, and refuses over an unbound one and for another host
 - Rows U5, U10, U13, U16, P4, P5, A1 to A4; gaps N33 to N42; faults F33 to F40
@@ -249,3 +249,9 @@ Session 1: phases 1-3 · Session 2: phase 4 · Session 3: phase 5 · Session 4: 
 - 2026-12-26 · phase 5 · D11, both parts: `before_push.sh` exits 0 on 44658575b. Nothing was pushed
 - 2026-12-26 · Owner's files: .superpowers/run/core-native.journal
 - 2026-12-26 · phase 5 · Taken over from `effort/2` and `effort/3` before phase 6, tests alone: a host with an RSA certificate that proves itself with the algorithm that was not agreed on, by a right signature over the exchange; the key alone and an unsigned certificate at new keys; controls for the lines that revoke for other hosts; an authority on a security key that was not touched, or whose algorithm is not allowed. The sentence about unread lines stands in rule 26 too, so eleven rules are amended. The check: 38 s, 5,340 passed, 0 failed, 87 skipped
+- 2026-12-26 · phase 5 · `planted.py --phase 5` found all 18 faults in 23 s on daa8cbfc2, F27 with the test that was taken over
+- 2026-12-26 · phase 6 · A fault of the draft that no reader had found: a key file that shows its key by nothing but the certificate beside it was opened, passphrase and all, although the server had accepted that key already from elsewhere. Rule 32 opens the file only when neither the certificate nor its key was accepted, so it stays closed now. What that costs: when such a certificate is left over from an older key which logged in from elsewhere, and the server wants a second key, the newer key in the file is not found
+- 2026-12-26 · phase 6 · A certificate of a type that is not known here is one `NotTried` attempt of the agent, as each of its keys is that cannot be used; the server is not asked. A damaged certificate of a known type is no attempt (rule 32)
+- 2026-12-26 · phase 6 · Two of the new login tests stand in `SshAuthenticatorAgentCertificateTests`, beside those of the agent's time limit, which the plan names under phase 7 alone. The fixture's own writer of PuTTY files is gone, and that of `PuttyKeyFileTests` serves the login tests
+- 2026-12-26 · phase 6 · `SshAgentOpenSshTests.A_key_that_was_added_for_one_host_signs_for_that_host_alone` runs on Linux alone. It was tried here once against the `ssh-agent` 10.6 of Git Bash, over a connector for Cygwin's sockets that is not in the tree, and passed
+- 2026-12-26 · phase 6 · The check took 40 s: 5,372 passed, 0 failed, 88 skipped, the new one among them the test for Linux

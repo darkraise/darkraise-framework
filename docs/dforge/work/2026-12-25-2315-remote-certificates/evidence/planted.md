@@ -39,9 +39,9 @@ A phase that changes a security rule, or finds one here without a fault, adds a 
 | F32 | 24 | A later exchange compares the key and not the whole certificate | SshTransportCertificateTests.Anything_else_than_what_was_accepted_ends_the_connection_at_new_keys | 5 |
 | F33 | 33 | A PK_OK for another certificate is taken | SshAuthenticatorCertificateTests.An_ok_has_to_show_the_certificate_that_was_offered | 6 |
 | F34 | 33 | A certificate over a short RSA key is offered | SshAuthenticatorCertificateTests.A_certificate_over_a_small_RSA_key_is_not_offered | 6 |
-| F35 | 32 | A key that was accepted already is offered again in a certificate | SshAuthenticatorCertificateTests.After_a_partial_success_neither_the_key_nor_a_certificate_over_it_is_offered_again | 6 |
+| F35 | 32 | A key that was accepted already is offered again in a certificate | SshAuthenticatorCertificateTests.After_a_partial_success_neither_the_key_nor_a_certificate_over_it_is_offered_again; U16 | 6 |
 | F36 | 32 | A key file is opened before the server has judged | SshAuthenticatorCertificateFileTests.Nobody_is_asked_for_a_passphrase_when_the_server_refuses_the_certificate_and_the_key | 6 |
-| F37 | 34a | The length of a signed request is not measured | N37 | 6 |
+| F37 | 34a | The length of a signed request is not measured | N37; N40 | 6 |
 | F38 | 31 | A browser's signature is taken for any key | SshAgentCertificateTests.A_browsers_signature_is_taken_for_that_of_an_ECDSA_security_key_alone | 6 |
 | F39 | 38 | Any answer of the agent means bound | SshAgentBindingTests.Only_the_word_for_success_is_a_binding | 6 |
 | F40 | 38, 39 | The login names the bare key of a host that showed a certificate | SshConnectionCertificateTests.The_login_names_the_host_that_was_proved | 6 |
