@@ -1,0 +1,162 @@
+# Remote: a push run far below 30 minutes, and a local check below one
+
+**Panel:** requirements, design, feasibility, verification by judge-fable; judge judge-opus; 13 confirmed and fixed, 0 refuted; its second look: 4 more fixed; the owner's additions: 4 more fixed
+**Approved:** 2026-12-25, by the owner, with both steps under Approvals and the answers under "Decisions for the owner"; the pushes of this branch came with it (Approvals 3)
+**Branch:** feat/remote-ci-time
+**From:** feat/remote-forwarding at aba2910e4
+**Closed:** -
+**Lands by:** keep
+
+## Asked
+
+1. A full push run of a `feat/remote*` branch ends within 30 minutes, measured from the push to the last job, also when a runner is slow. (Added: 15 is
+   the aim, 30 the hard limit.)
+2. Nothing that a run proves today is lost: what moves to the nightly run or runs only when its files change is named with its reason.
+3. The checks a build phase runs on this PC take a minute at most and the module's own suite as little as possible, with the times before and after.
+4. Standing rule: nobody waits more than 30 minutes for CI. A run that takes longer is cancelled and what makes it slow is fixed first; development never
+   stands still for CI or for a long shell command.
+5. The first phase saves the most minutes. Part 6 was not pushed: the first fast run proves it too.
+6. (With the approval) Low 9 of part 6: the steps of `framework-aot` may take 17 minutes and the job 15, so a hang after a slow build loses the journal. Mended by shorter
+   steps, not by a longer job.
+
+## What reading the code found
+
+- **`Nightly` is the main cause.** One takes about 62 runner hours (one 61-minute campaign per fuzz target, `max-parallel: 20`), which is every runner of the
+  account for hours. It held 76 %, 70 % and 73 % of the runner time in this repository during the three runs of 142 to 214 minutes. Of 36 push runs since
+  2026-12-20, 11 would have missed 30 minutes even with 6 jobs of 12 minutes; `Nightly` held runners in 10 of those (`evidence/before-ci.txt`).
+- The second cause is `darkpanel`'s workflow `Harness`: 91 % of the runners while run 51454996746 waited. Six jobs of 12 minutes would have ended after 23.
+- Run 51454996746: 25 jobs, 11,959 s, 49 minutes. The 11 `data-*` jobs took 5,114 s, `serving-memory` 1,285 s (up to 2,051 s in other runs).
+- Outside its folders nothing in `src` uses the Remote module, and it uses only `Darkraise.Logging`. So a change to it cannot change data, imaging or web tests.
+- `portable-tests.yml` has an input `only` (`corpus`, `aot`) that picks jobs. Two more values do what is needed here.
+- `publish.yml` runs every portable job on each push to `master`, `serving-memory` and the data tests too. Gate 13 dispatches its own scenes run.
+- The tool tests: 34 of 109 files are about other areas and read no workflow; they hold 1,159 of 1,966 test seconds (`evidence/tool-tests-split.md`).
+- On this PC the build is the wait, 244 s in the median. One small project with the module and its tests built in 31 s; its tests take 14 s
+  (`evidence/before-local.md`).
+- Left from before: `data-selection`, `tools` and `framework-aot` ran close to their limits (reports of parts 2 to 4 and 7). The SFTP part split the framework
+  job, part 6 splits its native half.
+- Not tried: how long the two native halves and `test-remote` take on a runner; phase 2's push tries it. Which of the tool tests run on Windows; phase 2 tries it.
+
+## Design decisions
+
+- D1: `Nightly` runs 8 campaigns at a time, and one `Nightly` at a time; others wait (`queue: max`, so none cancels another). The same campaigns run, over about 10
+  hours, not 4 to 7. It is a commit of its own, because GitHub takes the schedule from `master`.
+- D2: A push to `feat/remote*` runs `only: remote`, 8 jobs: `tools` (75 files), `test-remote`, `framework-jit`, `framework-aot` twice, `framework-agree`, `aot-app`
+  and `remote`. Limits: `remote` 20 minutes as today, `framework-agree` 5, the others 15.
+- D3: `test-remote` is a new job: the xUnit namespaces `Remote`, `Aot`, `Portability`, `Benchmarks`, `Imaging.Tests.Fuzzing` and `Imaging.Tests.Architecture`, and the guards
+  in the root. A tool test fails when an xUnit file that names `Darkraise.Remote` is outside it.
+- D4: Everything else is `only: rest`, by a dispatch `rest=true`. New gate 20, "Rest of the suite", asks for it: command `tools/ci-dispatch.sh --expect-step "Data runs
+  agree" --expect-step "Webview tests (JIT)" rest=true`, green on exit 0, budget 1800 s, for a branch named `feat/remote*`, on the head that lands. Gates 15 and 16 say
+  which part the push run holds and that gate 20 holds the rest.
+- D5: Other branches keep today's push run. A job that chooses by changed files was refused: it needs a runner first, so every run would queue twice.
+- D6: `tools/ci-wait.sh --event push` cancels the run of a `feat/remote*` branch 30 minutes after the push and prints each job's wait and run time. `CLAUDE.md` gets the
+  rule: push, go on working, wait only in the background. Dispatches that are long by nature (fuzz, corpus) are started and read later.
+- D7: `tests/Darkraise.Remote.Dev` compiles the module, its test support and its tests into one program named `darkraise-core-tests`, against a built `Darkraise.dll`.
+  `tools/remote-check.sh` builds and runs it. When that DLL is missing or older than a source outside the module, it builds it first and says that this run is a long one.
+- D8: `dq`, `gate.ps1` and `job.cs` move from a temp folder into `tools/dq/`. Still one build at a time on the whole PC, with the lock beside the slots of `~/bin/dotnet`, on
+  eight processors below normal priority. Two looks one second apart replace the fixed 12 s. On Linux the memory cap stands in for it.
+- The guards need the big build, so they run in the push run (`test-remote`), not in a phase's check.
+- Out of scope: changes in `darkpanel`; two campaigns on one runner, and leaving out targets whose code has not changed (`deferred.md`).
+- The pushes: the owner's word of 2026-12-25 for this plan is "you may push that branch yourself with `ALLOW_PUSH=1 git push`, so they are no stops. This is my word for this branch
+  alone; `master`, tags and every other branch stay closed." For this one branch it stands above dforge's rule that an auto run never pushes.
+- D9: `framework-aot`: the publish step may take 8 minutes (today 11) and the test step 4 (today 6), which leaves 3 of the job's 15 for the setup and the upload of the journal.
+  A tool test holds that sum. The whole suite took 417 s and 102 s in one job, so the tests fit; a half of the
+  publish compiles the shared code too, so phase 5 reads that step by itself: 1.6 times its time must stay under 8 minutes, or the build is made faster or split again.
+- Rules: `CLAUDE.md`, `docs/dforge/gates.md`. Part 6 is committed, with its report.
+
+**What leaves the push run of a `feat/remote*` branch, and why nothing is lost** (`master`: `publish.yml` runs every portable job at each push there; so nothing has to move to the nightly run)
+
+| Today's job | Runs from now on | Reason |
+|---|---|---|
+| 11 `data-*` jobs | gate 20, `master` | the data module does not use Remote |
+| `test (1/4)` to `(4/4)` | the Remote part in `test-remote` at every push; whole in gate 20 and on `master` | the others test imaging, data and games |
+| `webview` | gate 20, `master` | the web renderer does not use Remote |
+| `framework-coverage` | gate 20, `master` | it proves that the coverage tool works; the same tests run in `framework-jit` |
+| 34 tool test files | gate 20, `master` | they test the tools of other areas |
+| `serving-memory` | `master` | it measures the memory of image serving; alone it takes up to 34 minutes |
+| `scenes` | gate 13's own dispatch before landing | it measures Win32UI frames |
+
+## Decisions for the owner
+
+1. How does the branch land after the report? — answered: `keep`.
+2. May D1's commit go to `master` before the rest? — answered: not yet. `master` is the owner's to push, and they will be asked about it apart. The exact cherry-pick command
+   goes into the report as open for the owner. Until then a `Nightly` may still take all 20 runners, and phase 5 reckons with it.
+3. `serving-memory` only on `master`, after a Remote branch lands? — answered: yes.
+4. What if the queue alone passes 10 minutes? — answered: change nothing in `darkpanel`. Measure how much of each run was queue and how much was work; the figures and a
+   recommendation go into the report.
+5. The 30-minute cancel for `feat/remote*` only? — answered: yes.
+
+## Approvals
+
+1. `gh workflow run ci.yml --ref feat/remote-ci-time -f rest=true`, twice: starts the rest of the suite on this branch; free, about 8,500 s of runner time each — approved
+2. `tools/ci-wait.sh --event push '@{u}'`, as often as needed: at 30 minutes it cancels this branch's own push run, nothing else — approved
+3. `ALLOW_PUSH=1 git push -u origin feat/remote-ci-time`, after phase 2, in phase 5 and after a repair in Verify, as often as needed: publishes this branch and starts its push run; never with force — approved
+
+## Phases
+
+### Phase 1: Free the runners
+Delivers: asked 1, 5 · Needs: none · Changes: `.github/workflows/nightly.yml`, `tools/tests/test_nightly_sweep.py` · about 10 KB to read
+- Commit this folder as it was approved, with `git add -f`
+- D1 with its test, as one commit
+- Check: `timeout 60 python tools/tool-tests.py test_nightly_sweep.py test_sweep_green.py`
+- No stop: write `git -C D:/Repositories/Personal/darkraise-framework cherry-pick <the commit's sha>` into the Log as `Open for the owner`, and go on. Verify puts it into the report
+
+### Phase 2: The short push run
+Delivers: asked 1, 2, 5, 6 · Needs: none · Changes: `portable-tests.yml` with its header, `ci.yml` (`only`, the input `rest`, its concurrency group), `tools/tool-tests.py`, a new
+`test_remote_ci_scope.py`, the tests that pin these lines · about 70 KB to read, in parts
+- D2, D3, D9 and the jobs of D4
+- Check: the tool tests that read `portable-tests.yml`, `ci.yml` or `nightly.yml` (found with `grep -l`, 20 or so), side by side in 60 s;
+  `test_ci_scenes_ratchet_acceptance.py` (78 s) runs in the background, and `FrameworkTestsStepsTests` only on CI, because it starts `dotnet` past the queue
+- Push (Approvals 3), write the run's link into the Log and go on with phases 3 and 4. Nobody waits for this run
+
+### Phase 3: The 30-minute rule and the gates
+Delivers: asked 2, 4 · Needs: phase 2 · Changes: `tools/ci-wait.sh`, `test_ci_wait.py`, `docs/dforge/gates.md` (5, 15, 16, 20), `CLAUDE.md` (its CI part),
+`test_data_gates_acceptance.py` (it counts 19 gates) and what else pins the gates · about 50 KB to read
+- D6, tested with a stand-in for `gh`: a run in time, one whose queue is too long, one whose job is too long; the gates of D4
+- Check: `timeout 60 python tools/tool-tests.py $(cd tools/tests && grep -lE "gates\.md|ci-wait" test_*.py | grep -v test_data_gates)`; `test_data_gates_acceptance.py` (65 s) runs in the
+  background
+
+### Phase 4: The local check
+Delivers: asked 3 · Needs: none · Changes: `tests/Darkraise.Remote.Dev`, `tools/remote-check.sh`, `tools/dq/`, `CLAUDE.md` · about 25 KB to read
+- D7 and D8; then the slowest tests of the module from its journal: shorten waits that prove nothing, drop no test
+- Write `evidence/after-local.md`: five runs, beside the times before
+- Check: `tools/remote-check.sh`
+
+### Phase 5: Read the first run, push the last
+Delivers: asked 1, 2, 5 · Needs: phases 2, 3, 4 · Changes: what the runs show to be slow or red · about 20 KB to read
+- Read the push run with `tools/ci-wait.sh --event push '@{u}'`, which cancels it when it is over 30 minutes old, then start the rest (Approvals 1) and read it while other work goes on
+- `evidence/job_times.py`, which holds the limits of D2, multiplies each measured time by 1.6, because the worst runner so far took 1.54 times the median. It fails when a job then passes its limit or the longest chain
+  passes 25 minutes. What fails is made faster here
+- A `Nightly` may still hold all 20 runners. `job_times.py` says how much of a run was queue and how much was work. A run that was late by its queue alone is not repaired:
+  its figures, and whether a `Nightly` or `darkpanel` held the runners, are written down, and the last push below is its second try
+- Write `evidence/after-ci.md`: wait and run time per job, queue and work per run, beside the times before, with a recommendation for the queue
+- Check: `python docs/dforge/work/2026-12-25-2243-remote-ci-time/evidence/job_times.py <the push run>`; when "the run took more than 30 minutes" is its only problem, the queue made it late: that counts as
+  passed here and goes into the report as the gap of A1
+- Push the last head (Approvals 3) and go on. After it only this folder's files are committed; a repair in Verify is pushed again. Verify starts the rest a second time only once that push run is green. Should a later repair
+  need a third start, its command goes into the report as open for the owner, because Approvals 1 says twice
+
+## Sessions
+
+Session 1: phase 1 · Session 2: phase 2 · Session 3: phases 3-5 · Session 4: Verify — each ends with a handoff note
+
+## Acceptance
+
+- A1 (asked 1, 5): the push runs, part 6 in them, are green and end within 30 minutes of the push, without their queue within 15 — `tools/ci-wait.sh --event push '@{u}'`. One that is late by its queue alone is a gap in the
+  report, with its figures and the recommendation (question 4)
+- A2 (asked 1): on a runner 1.6 times as slow no job passes its limit and the longest chain stays under 25 minutes — `job_times.py <the last push run>`
+- A3 (asked 2): every job and tool test file of today is in `remote` or `rest`, or is `serving-memory` or `scenes`, and the files of `rest` are those of
+  `evidence/tool-tests-split.md` — test `test_remote_ci_scope.py`
+- A4 (asked 2): the dispatch `rest=true` on the last pushed head is green, no job over 15 minutes — `job_times.py <that run> --measured`
+- A5 (asked 3): after a change to one file of the module, each of five runs of `tools/remote-check.sh` takes 60 s at most and their median 45 s at most (today 58 s with the wait),
+  and it lists as many module tests as the whole host — `evidence/after-local.md`
+- A6 (asked 4): a run that is too old is cancelled and its slow part named — test `test_ci_wait.py`
+- A7 (asked 6): in `framework-aot` the limits of the steps and 3 minutes for the rest fit into the job's 15 — test `test_remote_ci_scope.py`
+
+## Gates
+
+- Scripts 1, 2, 3 and 12: `bash -c 'git merge-base --is-ancestor master HEAD && git ls-files "src/*.csproj" | LC_ALL=C sort | diff - tools/gates/src-projects.txt && python tools/gates/conformance_pending.py && python tools/gates/ratchet_held.py'` — budget 10 s
+- Local check: `tools/remote-check.sh` — budget 60 s
+- Push run: `tools/ci-wait.sh --event push '@{u}'` — budget 1800 s
+- On CI: gates 5, 15 and 16 by that run, gate 20 by the dispatch of Approvals 1, both on the last pushed head
+- Known: gate 14 is red from `master`'s own nightly (`fuzz (av1-frame)` failed on 2026-12-25); gates 4, 6, 10 and 13 belong to the landing of the Remote parts
+
+## Log

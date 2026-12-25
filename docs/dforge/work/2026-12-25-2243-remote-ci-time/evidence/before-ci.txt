@@ -1,0 +1,110 @@
+# Push runs since 2026-12-20: when the 6th runner came, and who held the runners until then
+50636194278 feat/imaging-jxl-frame-total 6th runner 0 min, +12 = 12 {'framework': '100%'}
+50637354390 feat/imaging-jxl-frame-total 6th runner 0 min, +12 = 12 {'framework': '100%'}
+50645492179 feat/imaging-jxl-frame-total 6th runner 0 min, +12 = 12 {'framework': '100%'}
+50649000012 feat/webview-static 6th runner 46 min, +12 = 58 {'Nightly': '93%', 'framework': '7%'}
+50650503579 feat/data-sqlite-storage 6th runner 47 min, +12 = 59 {'Nightly': '76%', 'framework': '24%'}
+50713624855 feat/imaging-windows-test-fixes 6th runner 0 min, +12 = 12 {'framework': '100%'}
+50723168389 feat/win32ui-windows-test-fixes 6th runner 0 min, +12 = 12 {'framework': '100%'}
+50890143538 feat/win32ui-windows-test-fixes 6th runner 0 min, +12 = 12 {'framework': '100%'}
+50956558848 feat/data-sqlite-storage 6th runner 0 min, +12 = 12 {'framework': '100%'}
+50968870593 feat/remote-rm0 6th runner 0 min, +12 = 12 {'framework': '64%', 'darkpanel': '21%', 'doment': '16%'}
+50973246449 feat/data-sqlite-storage 6th runner 43 min, +12 = 55 {'framework': '57%', 'darkpanel': '42%', 'doment': '1%'}
+50985885149 feat/data-sqlite-storage 6th runner 0 min, +12 = 12 {'framework': '69%', 'darkpanel': '27%', 'Nightly': '3%'}
+50999514966 feat/data-sqlite-storage 6th runner 12 min, +12 = 24 {'Nightly': '77%', 'darkpanel': '14%', 'framework': '9%'}
+51051087928 feat/webview-scripting 6th runner 53 min, +12 = 65 {'Nightly': '56%', 'darkpanel': '34%', 'framework': '8%'}
+51130673929 feat/remote-kernels 6th runner 0 min, +12 = 12 {'framework': '100%'}
+51137258996 feat/webview-scripting 6th runner 0 min, +12 = 12 {'framework': '100%'}
+51164868018 feat/webview-scripting 6th runner 0 min, +12 = 12 {'framework': '100%'}
+51165204390 feat/webview-scripting 6th runner 11 min, +12 = 23 {'framework': '100%'}
+51217020682 feat/webview-scripting 6th runner 0 min, +12 = 12 {'framework': '100%'}
+51253416903 feat/webview-probe-7 6th runner 0 min, +12 = 12 {'framework': '100%'}
+51254998446 feat/webview-probe-8 6th runner 0 min, +12 = 12 {'framework': '100%'}
+51258967143 feat/imaging-tiff-codec 6th runner 0 min, +12 = 12 {'framework': '100%'}
+51267226291 feat/imaging-tiff-codec 6th runner 32 min, +12 = 44 {'Nightly': '89%', 'framework': '11%'}
+51300041349 feat/imaging-tiff-codec 6th runner 82 min, +12 = 94 {'Nightly': '55%', 'darkpanel': '38%', 'framework': '7%'}
+51318157353 feat/remote-ssh 6th runner 61 min, +12 = 73 {'Nightly': '51%', 'framework': '27%', 'darkpanel': '22%'}
+51326378238 feat/imaging-tiff-codec 6th runner 189 min, +12 = 201 {'Nightly': '63%', 'darkpanel': '23%', 'framework': '13%'}
+51388840639 feat/remote-telnet 6th runner 51 min, +12 = 63 {'Nightly': '50%', 'darkpanel': '26%', 'framework': '21%'}
+51403053979 feat/webview-scripting 6th runner 41 min, +12 = 53 {'Nightly': '59%', 'framework': '25%', 'darkpanel': '15%'}
+51411070770 feat/remote-sftp 6th runner 48 min, +12 = 60 {'Nightly': '49%', 'framework': '31%', 'darkpanel': '19%'}
+51433903623 feat/webview-scripting 6th runner 17 min, +12 = 29 {'Nightly': '43%', 'framework': '36%', 'darkpanel': '21%'}
+51444976753 feat/remote-sftp 6th runner 1 min, +12 = 13 {'darkpanel': '70%', 'framework': '25%', 'Nightly': '5%'}
+51454996746 feat/remote-sftp 6th runner 11 min, +12 = 23 {'darkpanel': '91%', 'framework': '9%'}
+51460231617 feat/data-performance 6th runner 9 min, +12 = 21 {'darkpanel': '67%', 'framework': '33%'}
+51473168770 feat/imaging-wave-b-int 6th runner 0 min, +12 = 12 {'framework': '49%', 'darkpanel': '36%', 'darkraise-ai-plugins': '15%'}
+51477674633 feat/imaging-wave-b-int 6th runner 5 min, +12 = 17 {'framework': '100%'}
+51477952976 feat/data-performance 6th runner 9 min, +12 = 21 {'framework': '100%'}
+over 30: 11 of which with Nightly holding runners 10 | no Nightly: 24 runs, worst 55.25
+
+# Job times, remote runs, steps of run 51454996746
+== pushes feat/remote*
+50968870593 12-22T04:05 feat/remote-rm0 success wall 21 min jobs 23 sum 11725 maxwait 9 max 1188 attempts 1
+51130673929 12-22T18:02 feat/remote-kernels success wall 50 min jobs 46 sum 23168 maxwait 5 max 1302 attempts 2
+51318157353 12-23T11:13 feat/remote-ssh success wall 214 min jobs 23 sum 12451 maxwait 197 max 1082 attempts 1
+51388840639 12-23T17:01 feat/remote-telnet success wall 188 min jobs 23 sum 13061 maxwait 167 max 1611 attempts 1
+51411070770 12-23T18:48 feat/remote-sftp failure wall 142 min jobs 25 sum 12873 maxwait 127 max 1140 attempts 1
+51444976753 12-23T21:42 feat/remote-sftp failure wall 42 min jobs 25 sum 13380 maxwait 18 max 1534 attempts 1
+51454996746 12-23T22:37 feat/remote-sftp success wall 49 min jobs 25 sum 11959 maxwait 28 max 1285 attempts 1
+== job duration over successful jobs of all push runs since 12-20
+portable / serving-memory                     n= 35 med= 1302 p90= 1534 max= 2051
+portable / aot-framework                      n= 31 med=  722 p90=  846 max= 1082
+portable / framework-aot                      n=  2 med=  716 p90=  552 max=  879
+portable / remote                             n=  7 med=  567 p90=  831 max=  874
+portable / data-selection                     n= 33 med=  648 p90=  731 max=  757
+portable / data-aot (sqlserver-2025)          n= 35 med=  614 p90=  713 max=  744
+portable / data-jit (sqlserver-2025)          n= 36 med=  630 p90=  664 max=  735
+portable / test (4/4)                         n= 26 med=  594 p90=  680 max=  725
+portable / test (4/6)                         n=  8 med=  511 p90=  563 max=  713
+portable / tools                              n= 31 med=  604 p90=  687 max=  713
+portable / test (1/4)                         n= 28 med=  593 p90=  680 max=  698
+portable / test (3/4)                         n= 28 med=  534 p90=  638 max=  694
+portable / data-aot (sqlserver-2022)          n= 37 med=  538 p90=  596 max=  655
+portable / aot-app                            n= 39 med=  511 p90=  575 max=  636
+portable / data-jit (sqlserver-2022)          n= 38 med=  516 p90=  590 max=  615
+portable / data-aot (mysql)                   n= 38 med=  484 p90=  537 max=  596
+portable / data-jit (mysql)                   n= 38 med=  478 p90=  549 max=  585
+portable / data-sample                        n= 37 med=  358 p90=  410 max=  575
+portable / test (6/6)                         n=  6 med=  518 p90=  548 max=  573
+portable / test (2/4)                         n= 28 med=  461 p90=  527 max=  542
+portable / test (1/6)                         n=  7 med=  509 p90=  535 max=  535
+portable / data-aot (postgres)                n= 38 med=  416 p90=  480 max=  517
+portable / test (3/6)                         n=  7 med=  459 p90=  492 max=  494
+portable / test (5/6)                         n=  7 med=  450 p90=  494 max=  494
+portable / data-jit (postgres)                n= 38 med=  405 p90=  447 max=  487
+portable / sqlite-reference                   n= 21 med=  374 p90=  430 max=  484
+portable / test (2/6)                         n=  6 med=  438 p90=  472 max=  473
+portable / framework-coverage                 n= 39 med=  375 p90=  459 max=  468
+portable / data-jit (sqlite)                  n= 22 med=  310 p90=  359 max=  403
+portable / framework-jit                      n=  3 med=  344 p90=  344 max=  371
+scenes                                        n= 39 med=  262 p90=  306 max=  323
+portable / data-aot (sqlite)                  n= 19 med=  237 p90=  273 max=  315
+portable / webview                            n= 33 med=  188 p90=  219 max=  247
+portable / data-agree                         n= 33 med=   17 p90=   20 max=   23
+portable / framework-agree                    n=  2 med=   18 p90=   18 max=   18
+== steps of 51454996746
+portable / aot-app | Run actions/checkout@v4=12, Remove the image's .NET=12, LFS objects=52, Publish the AOT test app=193, AOT tests (linux-x64)=28, Publish the AOT test app (=99, AOT tests (linux-x64, x86-=26, Test the assertion code fi=8, Exercise the generated tem=9
+portable / data-agree | Run actions/checkout@v4=9
+portable / data-aot (mysql) | Run actions/checkout@v4=13, Remove the image's .NET=15, LFS objects=66, Run ./.github/actions/setu=9, Publish the data test app=231, Start database servers=44, Data tests (NativeAOT)=134
+portable / data-aot (postgres) | Run actions/checkout@v4=9, Remove the image's .NET=17, LFS objects=55, Run ./.github/actions/setu=9, Publish the data test app=161, Start database servers=23, Data tests (NativeAOT)=71
+portable / data-aot (sqlserver-2022) | Run actions/checkout@v4=10, Remove the image's .NET=8, LFS objects=50, Publish the data test app=188, Start database servers=24, Data tests (NativeAOT)=161, Stop database servers=11
+portable / data-aot (sqlserver-2025) | Run actions/checkout@v4=13, Remove the image's .NET=37, LFS objects=108, Run ./.github/actions/setu=11, Publish the data test app=208, Start database servers=33, Data tests (NativeAOT)=279, Stop database servers=11
+portable / data-jit (mysql) | Run actions/checkout@v4=12, Remove the image's .NET=11, LFS objects=92, Run ./.github/actions/setu=10, Build=224, Start database servers=41, Data tests=142
+portable / data-jit (postgres) | Run actions/checkout@v4=12, Remove the image's .NET=12, LFS objects=51, Build=170, Start database servers=24, Data tests=78
+portable / data-jit (sqlserver-2022) | Run actions/checkout@v4=11, Remove the image's .NET=19, LFS objects=61, Run ./.github/actions/setu=8, Build=185, Start database servers=23, Data tests=187, Stop database servers=10
+portable / data-jit (sqlserver-2025) | Run actions/checkout@v4=12, Remove the image's .NET=16, LFS objects=53, Run ./.github/actions/setu=9, Build=232, Start database servers=23, Data tests=302, Stop database servers=11
+portable / data-sample | Run actions/checkout@v4=10, Remove the image's .NET=9, LFS objects=59, Publish the data sample=123, Start database servers=76, Data sample (linux-x64)=9, Stop database servers=10
+portable / data-selection | Run actions/checkout@v4=12, Remove the image's .NET=40, LFS objects=88, Run ./.github/actions/setu=11, Publish the data test app =228, Publish the data test app =101, Publish the data test app =93, Publish the data test app =96
+portable / framework-agree | Run actions/checkout@v4=11
+portable / framework-aot | Run actions/checkout@v4=9, Remove the image's .NET=9, Run ./.github/actions/setu=10, Publish the framework test=417, Framework tests (linux-x64=102
+portable / framework-coverage | Run actions/checkout@v4=11, Remove the image's .NET=19, LFS objects=103, Run ./.github/actions/setu=8, Build=144, Framework coverage=147
+portable / framework-jit | Run actions/checkout@v4=12, Remove the image's .NET=10, Run ./.github/actions/setu=10, Build the framework tests=172, Framework tests (JIT)=130
+portable / remote | Run actions/checkout@v4=12, Remove the image's .NET=15, Run ./.github/actions/setu=8, Build the Remote tests=179, Publish the Remote tests=43, Start remote servers=11, Remote tests (JIT)=38, Remote tests (linux-x64)=30
+portable / serving-memory | Run actions/checkout@v4=13, Remove the image's .NET=11, LFS objects=97, Run ./.github/actions/setu=8, Build=198, Serving memory tests=951
+portable / test (1/4) | Run actions/checkout@v4=11, Remove the image's .NET=14, LFS objects=54, Bench tools=15, Run ./.github/actions/setu=8, Build=254, Test (1/4)=323
+portable / test (2/4) | Run actions/checkout@v4=11, Remove the image's .NET=11, LFS objects=53, Bench tools=15, Run ./.github/actions/setu=9, Build=237, Test (2/4)=137
+portable / test (3/4) | Run actions/checkout@v4=14, Remove the image's .NET=11, LFS objects=110, Bench tools=28, Run ./.github/actions/setu=10, Build=184, Test (3/4)=211
+portable / test (4/4) | Run actions/checkout@v4=11, Remove the image's .NET=24, LFS objects=58, Bench tools=15, Run ./.github/actions/setu=8, Build=199, Test (4/4)=259
+portable / tools | Run actions/checkout@v4=11, Remove the image's .NET=18, LFS objects=51, Bench tools=15, Run ./.github/actions/setu=9, Tool tests=506
+portable / webview | Run actions/checkout@v4=11, Remove the image's .NET=9, Run ./.github/actions/setu=9, Build the Webview tests=155, Webview tests (JIT)=28
+scenes | Run actions/checkout@v4=27, Fixed scenes=221
