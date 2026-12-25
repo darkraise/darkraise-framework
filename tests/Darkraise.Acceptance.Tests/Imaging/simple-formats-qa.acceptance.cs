@@ -3115,8 +3115,11 @@ public sealed class SimpleFormatsQaAcceptanceTests
         Assert.NotEmpty(own);
         string[] projects =
         [
-            .. Sq.Git(["diff", "--name-status", "--diff-filter=A", start, end, "--", .. own])
+            // Filtered here, not by git: the paths of a long range are more than a Windows command line holds. Without rename
+            // detection a project that was moved in counts as added.
+            .. Sq.Git("diff", "--name-status", "--no-renames", "--diff-filter=A", start, end)
                 .Split('\n')
+                .Where(l => own.Contains(l[(l.IndexOf('\t') + 1)..], StringComparer.Ordinal))
                 .Where(l =>
                     l.EndsWith(".csproj", StringComparison.Ordinal)
                     || l.EndsWith(".slnx", StringComparison.Ordinal)
