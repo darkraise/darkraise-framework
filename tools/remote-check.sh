@@ -6,9 +6,9 @@
 #   tools/remote-check.sh SftpCopy KnownHosts   only tests whose id contains one of the texts
 #   tools/remote-check.sh --list                the ids of all its tests, Timing included; none runs
 #
-# It builds against the Darkraise.dll and the test framework of the last build. When one is missing, or a source outside the module is
-# newer, it builds them first and says so: that run takes minutes. What it does not see is what only the real projects show: the
-# architecture guards and the native build, which the push run holds.
+# It builds against a Darkraise.dll without the module (src/Darkraise/bin/without-remote) and the test framework. When one is missing, or
+# a source outside the module is newer, it builds them first and says so: that run takes minutes. What it does not see is what only the
+# real projects show: the architecture guards and the native build, which the push run holds.
 # On Windows it goes through tools/dq/dq (one heavy command at a time on the whole PC); on Linux it runs under the memory cap.
 # Logs and the journal are in artifacts/remote-check. Exit: 0 when all is well, 75 when the PC stayed busy and nothing was run
 # (run it again), 2 for bad arguments, 1 for anything else.
@@ -18,7 +18,7 @@ cd "$ROOT" || exit 1
 OUT=artifacts/remote-check
 DEV=tests/Darkraise.Remote.Dev
 HOST=$DEV/bin/Release/net10.0/darkraise-core-tests.dll
-LIBS=(src/Darkraise/bin/Release/net10.0/Darkraise.dll
+LIBS=(src/Darkraise/bin/without-remote/net10.0/Darkraise.dll
   src/Darkraise.Testing/bin/Release/net10.0/Darkraise.Testing.dll
   src/Darkraise.Testing.Generators/bin/Release/netstandard2.0/Darkraise.Testing.Generators.dll)
 
@@ -51,7 +51,7 @@ run_check() {
     project=$(project_of "$lib"); stamp=$OUT/${project#src/}.stamp
     echo "building $project first: this run is a long one"
     touch "$stamp.new"
-    if ! dotnet build "$project/${project#src/}.csproj" "${flags[@]}" -m:2 >"$OUT/libraries.log" 2>&1; then
+    if ! dotnet build "$project/${project#src/}.csproj" "${flags[@]}" -m:2 -p:WithoutRemote=true >"$OUT/libraries.log" 2>&1; then
       errors_of "$OUT/libraries.log"; echo "FAILED: $project does not build ($OUT/libraries.log)"; return 1
     fi
     mv "$stamp.new" "$stamp"

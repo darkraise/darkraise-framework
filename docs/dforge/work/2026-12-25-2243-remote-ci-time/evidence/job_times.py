@@ -1,7 +1,8 @@
 """Wait and run time of each job of a CI run, in minutes: python job_times.py RUN_ID [--measured]
-Each run time is also taken 1.6 times, because the slowest runner so far took 1.54 times the median. Exit 1 when the last job ended more than
+Each run time is also taken 1.6 times, because the slowest runner so far took 1.54 times the median. Exit 1 when a job that ran is not green or never
+ran to its end, when the last job ended more than
 30 minutes after the run was made, when a job at 1.6 passes its limit, when a step of STEPS at 1.6 passes its limit, or when the longest chain at 1.6 passes 25 minutes.
---measured, for a dispatch that nobody waits for: only the measured run times count, against the limits."""
+--measured, for a dispatch that nobody waits for: of the times only the measured run times count, against the limits."""
 import json, subprocess, sys
 from datetime import datetime
 
@@ -25,7 +26,7 @@ jobs = [(j["name"].removeprefix("portable / "), j["conclusion"], at(j["started_a
 if not jobs:
     sys.exit(f"no job got a runner, the whole run was queue: {', '.join(unfinished) or 'no jobs'}")
 slow = {name: (end - begin) / 60 * SLOW for name, _, begin, end in jobs}
-problems = []
+problems = [f"{j['name'].removeprefix('portable / ')} is not green: {j['conclusion'] or 'unfinished'}" for j in listed if j["conclusion"] != "success"]
 for name, conclusion, begin, end in sorted(jobs, key=lambda j: j[3]):
     limit = LIMITS.get(name, 15.0)
     print(f"{name:32} {conclusion:10} started {(begin - start) / 60:5.1f}  ran {(end - begin) / 60:5.1f}  at {SLOW} {slow[name]:5.1f} of {limit:.0f}")

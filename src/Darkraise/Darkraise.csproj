@@ -16,6 +16,16 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
 
+  <!-- For tools/remote-check.sh alone, which compiles the Remote module by itself against the rest of the library: a library without
+       the module, in folders of its own, so that nothing the module no longer declares is still found in an older copy of it. -->
+  <PropertyGroup Condition="'$(WithoutRemote)' == 'true'">
+    <OutputPath>bin/without-remote/</OutputPath>
+    <IntermediateOutputPath>obj/without-remote/</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WithoutRemote)' == 'true'">
+    <Compile Remove="Remote/**" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Tests" />
     <InternalsVisibleTo Include="Darkraise.Acceptance.Tests" />
