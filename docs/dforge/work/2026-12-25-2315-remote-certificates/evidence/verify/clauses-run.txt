@@ -1,0 +1,12 @@
+10 faults in one build after 20 s
+T1: found, 0 s
+T2: found, 0 s
+T3: found, 0 s
+T4: found, 0 s
+T5: found, 0 s
+T6: found, 0 s
+T7: found, 0 s
+T8: found, 0 s
+T9: found, 0 s
+T10: found, 1 s
+every fault was found after 22 s
