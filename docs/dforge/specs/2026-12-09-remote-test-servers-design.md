@@ -168,6 +168,11 @@ Rules every service follows, each checked by a test that reads the files (A1):
   `SSH-2.0-`, with a `start_period` of at least the startup timeout (120 s) and a short interval.
 - The daemon runs in the foreground as the container's main process and logs to standard error, so
   `docker compose logs` holds what a failed start needs.
+  The two OpenSSH servers write the same log to `/var/log/darkraise/sshd.log`, which the account can read, because
+  the log alone says why a login was refused.
+- The OpenSSH image has two things for the tests that run a program on the server, over a connection of their own:
+  Debian's `putty-tools`, and `sk-dummy.so`, the security key in software that OpenSSH's own tests use, built from the
+  same tarball. Neither changes what the server offers.
 
 Each container generates three host keys when it starts: Ed25519, ECDSA over nistp256 and RSA of 3,072 bits, so
 row 5 can test each host key algorithm against each server. The two OpenSSH containers also make an Ed25519

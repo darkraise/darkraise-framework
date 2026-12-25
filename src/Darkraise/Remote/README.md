@@ -185,7 +185,9 @@ programs would ask, by `SSH_AUTH_SOCK` or on Windows by its pipe. `keyFiles` are
 
 - **An agent never ends a login.** Where none runs, or where it does not sign, the login goes on with the next way.
   OpenSSH closes the connection after six refused keys by default, and an agent may hold more: `OnlyKeys` names those to
-  offer. A program that uses `SshAgentClient` itself limits the time with its token, because the client has no limit.
+  offer. An agent that takes the connection and never answers is passed over after `AuthenticationTimeout`: telling it
+  which host it signs for, and the list of its keys, share that time. A program that uses `SshAgentClient` itself limits
+  the time with its token, because the client has no limit.
 - **A key file is read when its turn comes,** and its passphrase is asked for only when the server would take the key. A
   file that is missing or does not open is passed over, and `SshAuthenticationException` says so. The module reads what
   `ssh-keygen` writes, encrypted or not: OpenSSH's own format, PKCS#8, and the older PEM forms of RSA and ECDSA keys.
@@ -766,8 +768,9 @@ stored. `Progress`, `Banner` and `Limits` are set on each host, those of `JumpHo
 - **A line stops the resolver** when leaving it out could send the connection elsewhere, offer an algorithm that the
   file excludes, or check the host's key less. The `SshConfigurationException` has all such lines in `Directives`.
   With `AllowUnapplied` each of them is a warning in the log, and the module's default takes its place: with a
-  `ProxyCommand` the connection goes straight to the host. `NotApplied` has every line that is not applied;
-  `IsSecurityRelevant` marks the ones that `AllowUnapplied` let pass.
+  `ProxyCommand` the connection goes straight to the host. A `RefuseConnection` alone stops the resolver all the same.
+  `NotApplied` has every line that is not applied and asks for something; `IsSecurityRelevant` marks the ones that
+  `AllowUnapplied` let pass.
 - **`StrictHostKeyChecking no` never accepts a changed key.** It is taken for `accept-new`: the key of a new host is
   stored without a question, and one that has changed is rejected.
 - **A `HostKeyAlias` stands for the host** where its key is looked up and stored. It is then the `Endpoint` of a
@@ -786,12 +789,12 @@ stored. `Progress`, `Banner` and `Limits` are set on each host, those of `JumpHo
 **Certificates and security keys.** Certificates come from the `CertificateFile` lines or, without one, from
 `<path>-cert.pub` beside each key file; `CertificateFile none` turns both off. The files of security keys
 (`id_ecdsa_sk`, `id_ed25519_sk`, or an `IdentityFile` that holds one) pick keys of the agent, and when no agent has the
-key, the login says to add it with `ssh-add`. `SecurityKeyWait` of the resolver is told when one is to sign. An authority may have signed a host's certificate with
-any algorithm that certificates have, whatever `HostKeyAlgorithms` says, unless a `CASignatureAlgorithms` line names
-fewer. With `StrictHostKeyChecking accept-new`, `no` or `off` the key of a new host that a `@cert-authority` line
-covers is not stored unasked, which is stricter than `ssh`: the application is asked, and without a callback or with
-`BatchMode yes` the key is rejected. That holds for a line of a revoked or an unknown authority too, and a line
-`@cert-authority *` covers every host.
+key, the login says to add it with `ssh-add`. `SecurityKeyWait` of the resolver is told when one is to sign. An
+authority may have signed a host's certificate with any algorithm that certificates have, whatever `HostKeyAlgorithms`
+says, unless a `CASignatureAlgorithms` line names fewer. With `StrictHostKeyChecking accept-new`, `no` or `off` the key
+of a new host that a `@cert-authority` line covers is not stored unasked, which is stricter than `ssh`: the application
+is asked, and without a callback or with `BatchMode yes` the key is rejected. That holds for a line of a revoked or an
+unknown authority too, and a line `@cert-authority *` covers every host.
 
 **A renewed certificate is found without resolving again.** The certificates and the public halves of the keys are read
 at every login, so an `SshReconnectingConnection` comes back with a certificate that was renewed, or with a key that was
@@ -806,7 +809,8 @@ for, because nothing says which key it holds. Without such a line the certificat
 
 These are the options of OpenSSH 10.6. A line of an option that is never applied is reported only when it asks for
 something: `no`, `none` and `false` do not. For `ProxyCommand`, `KnownHostsCommand` and `RevokedHostKeys` that is
-`none` alone, because `ssh` would run a command of the name `false`.
+`none` alone, because `ssh` would run a command of the name `false`. Two options say something with each of these words:
+`SessionType none` is reported, and `RefuseConnection no` refuses the connection with the text `no`.
 
 - **Applied:** `BatchMode`, `ClearAllForwardings`, `ConnectTimeout`, `DynamicForward`, `ForwardAgent`,
   `GatewayPorts`, `HashKnownHosts`, `Host`, `IdentitiesOnly`, `IdentityAgent`, `IdentityFile`, `CertificateFile`,
@@ -987,7 +991,8 @@ For hosts:
 - **A `@cert-authority` line** names a key whose certificates are trusted for the hosts it covers, on every port where
   it names none, unless a `@revoked` line holds that key. A host with such a certificate is accepted without a
   question, whatever its key is, and nothing is stored. The certificate has to be over this very key, a host's, valid
-  now and for this name, without a critical option, and signed with an algorithm that the connection allows.
+  now and for this name, without a critical option, and signed with an algorithm that the connection allows. One that
+  names no host at all is valid for none.
 - **A certificate that does not count** leaves the key to be judged by itself, as though it had come alone.
   `HostKeyPrompt.CertificateProblem` says why it does not count, and is `Missing` when the host showed none. It is
   null only for a host that no authority covers. A callback that accepts new hosts by itself accepts only those: a
@@ -1001,7 +1006,11 @@ For hosts:
   types of the keys it knows, for a host that one of its authorities covers: a host that has a key as well shows its
   certificate only then. In `VerifyAsync` it answers `AcceptCertificate` when `HostKeyContext.CheckCertificate` finds
   no problem, and `Accept` when it trusts the key itself. The connection checks the certificate once more, but not
-  whether the authority is trusted for the host or whether the certificate names it.
+  whether the authority is trusted for the host or whether the certificate names it: that look is the verifier's. One
+  that leaves it out takes any host of the authority for any other.
+- **Whoever listens learns that an authority covers the host,** because the client then names the certificates first
+  among the algorithms it offers, before anything is encrypted. The order can tell as much about a host whose key is
+  known.
 - **What was trusted** is in `Info.HostCertificate`: the certificate, or null when it was the key. A certificate that
   runs out while the connection is open does not end it.
 
@@ -1012,9 +1021,10 @@ For users:
   `Certificates` of `SshPublicKeyAuthentication` and `SshAgentAuthentication`. With a list of `Certificates`, an empty
   one too, `SshPublicKeyAuthentication` does not look beside the key files. `SshCertificate.Parse` reads the text of
   such a file. The attempt of a certificate has its name in `CertificateId`.
-- **Only the server knows whether it is valid** for this user, now and from this address. A certificate that is
-  damaged, a host's, or over another key is passed over, and a line of the log says why. For a key that
-  `SshPrivateKey.LoadAsync` has loaded, `CertificateFailure` says it.
+- **Only the server knows whether it is valid** for this user, now and from this address. One that names no user is good
+  for every user at OpenSSH 8.9 and for none at 10.6. A certificate that is damaged, a host's, or over another key is
+  passed over, and a line of the log says why. For a key that `SshPrivateKey.LoadAsync` has loaded, `CertificateFailure`
+  says it.
 - **An encrypted key file of an older format** does not show which key it holds. Without a `.pub` file beside it the
   certificate in `<file>-cert.pub` and the key in it are offered first, and the file is opened for its own key when
   the server takes neither. A certificate left over from an older key therefore costs up to two refused tries, and
@@ -1149,7 +1159,7 @@ takes a changed copy, as in `RemoteLimits.Default with { MaxChannels = 64 }`.
 | `MaxChannels` | 1,024 | the channels that are open at a time, each connection of a forward among them |
 | `InitialChannelWindow` | 2 MiB (OpenSSH's value) | what the server may send on a new channel before anybody has read from it |
 | `MaxChannelWindow` | 32 MiB | what the window of one channel grows to |
-| `MaxTotalWindow` | 256 MiB | the sum of all windows, which is the most that a connection buffers of what it receives |
+| `MaxTotalWindow` | 256 MiB | the sum of all windows, which is the most that a connection buffers of what its channels receive. Each connection to a forwarded agent holds one message beside it, of at most `MaxAgentMessageLength` |
 | `MaxChannelPacketLength` | 32 KiB (OpenSSH's value) | the data in one packet of a channel, as this side announces and sends it |
 | `MaxSftpMessageLength` | 256 KiB (OpenSSH's value), at least 34,000 | a message to or from an SFTP server |
 | `MaxSftpRequests` | 2,048 | the requests that an SFTP client has open at a time; one more waits |
@@ -1560,18 +1570,20 @@ Where each kind of test goes:
 - **The NativeAOT check app** (`tests/Darkraise.AotTests`) checks the root namespace's types and the kernels, each
   kernel on a known answer and the vector kernels at every width, and nothing else of this module.
 - **Behaviour tests** run the module's client against real servers: a login by key file, by password, by answering a
-  question, by a certificate over each type of key and by a security key in a scripted agent; a host that is trusted by
-  the authority of its certificate; every algorithm that a server shares with `Modern`; commands with their status and
-  both outputs, signals and the size of a terminal; many channels at once and one after another; a tunnel; forwards of
-  every kind, both ways; a login over one jump host and over two; a forwarded agent; a connection that is cut and made
-  again, with its forwards; a host that is known from an `ssh_config` file; large transfers both ways while the keys are
-  replaced; keep-alive questions; and over SFTP listings, links, renames and attributes, 64 MiB each way with the AEAD
-  ciphers, a transfer that is cut off and goes on over a new connection, and a tree with odd names. Each is an ordinary
-  theory of the same host, in `Darkraise.Tests.Remote.Behaviour`, with the trait `Category=RemoteServer`, the collection
-  `RemoteServers` and one row per announced server; with no server announced it has the one placeholder row `(none)`,
-  which skips. A theory about certificates has rows for the OpenSSH servers alone (`AnnouncedServers.OpenSshIds`),
-  because Dropbear knows none. `RemoteServer.ConnectOptions()` gives the options for one: a login with its key file, and
-  a verifier that takes the announced host keys and no other.
+  question, by a certificate over each type of key, by the files that PuTTYgen writes and by a security key, in a
+  scripted agent and in OpenSSH's own; what a server refuses of these, by the reason in its log; a host that is trusted
+  by the authority of its certificate, and one whose certificate does not count; every algorithm that a server shares
+  with `Modern`; commands with their status and both outputs, signals and the size of a terminal; many channels at once
+  and one after another; a tunnel; forwards of every kind, both ways; a login over one jump host and over two; a
+  forwarded agent; a connection that is cut and made again, with its forwards; a host that is known from an `ssh_config`
+  file; large transfers both ways while the keys are replaced; keep-alive questions; and over SFTP listings, links,
+  renames and attributes, 64 MiB each way with the AEAD ciphers, a transfer that is cut off and goes on over a new
+  connection, and a tree with odd names. Each is an ordinary theory of the same host, in
+  `Darkraise.Tests.Remote.Behaviour`, with the trait `Category=RemoteServer`, the collection `RemoteServers` and one row
+  per announced server; with no server announced it has the one placeholder row `(none)`, which skips. A theory about
+  certificates has rows for the OpenSSH servers alone (`AnnouncedServers.OpenSshIds`), because Dropbear knows none.
+  `RemoteServer.ConnectOptions()` gives the options for one: a login with its key file, and a verifier that takes the
+  announced host keys and no other.
 - **Guards** stay in `tests/Darkraise.Tests/Remote` (Guard rules above).
 - **The time to connect** is measured beside OpenSSH's own client by the rows `remote.connect-ed25519`, whose bar of
   1.25 is reported and not gated, and `remote.connect-mlkem` (`tests/Darkraise.Benchmarks/README.md`, Remote rows).
@@ -1583,11 +1595,13 @@ OpenSSH 8.9p1 (`openssh-8.9`, before the post-quantum default and strict key exc
 by key and by password, and writes the servers file. Both OpenSSH servers are built with PAM, so that they ask by
 keyboard-interactive, and `openssh-10.6` exempts every address from its connection penalties, which refused logins would
 earn the tests. Their start script also makes an authority of hosts and its certificate over each host key, for the
-address 127.0.0.1. Dropbear has no SFTP server of its own, so its image has that of Debian's OpenSSH. The servers run
-only in the Linux CI job, on a push of a branch whose name starts with `feat/remote`; Windows and macOS skip these
-tests. `tools/remote/offers.json` records what each server offers (key exchange, host key, cipher and MAC lists, strict
-key exchange), read by `ssh-audit` and checked on every such push. The same job points the module's own client at
-`ssh-audit` and at the Terrapin scanner, and compares what it offers with `tools/remote/modern.json`.
+address 127.0.0.1. Their image has the programs that tests run on the server over a connection of their own:
+`ssh-keygen`, `ssh-agent`, `puttygen`, and OpenSSH's security key in software. Dropbear has no SFTP server of its own,
+so its image has that of Debian's OpenSSH. The servers run only in the Linux CI job, on a push of a branch whose name
+starts with `feat/remote`; Windows and macOS skip these tests. `tools/remote/offers.json` records what each server
+offers (key exchange, host key, cipher and MAC lists, strict key exchange), read by `ssh-audit` and checked on every
+such push. The same job points the module's own client at `ssh-audit` and at the Terrapin scanner, and compares what it
+offers with `tools/remote/modern.json`.
 
 Two variables announce the servers to the tests. `DARKRAISE_REMOTE_SERVERS` names the servers file and
 `DARKRAISE_REMOTE_REQUIRE` the comma-separated ids that must be in it. With neither set the behaviour tests skip
