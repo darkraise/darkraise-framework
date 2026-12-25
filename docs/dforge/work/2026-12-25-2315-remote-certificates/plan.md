@@ -238,3 +238,4 @@ Session 1: phases 1-3 · Session 2: phase 4 · Session 3: phase 5 · Session 4: 
 - 2026-12-26 · phase 4 · `Argon2.AllocatedForTests` is new, a hook like those of `SecretBuffer`: without it no test sees whether a cancelled derivation clears its memory (N9)
 - 2026-12-26 · phase 4 · F54 is added to `planted.md`, a NUL in the name of an option: 54 faults now
 - 2026-12-26 · phase 4 · The check took 43 s: 5,311 passed, 0 failed, 87 skipped. D11's guards: `before_push.sh guards` exits 0
+- 2026-12-26 · phase 4 · `planted.py --phase 4` found all 20 faults in 23 s, on 1df8f3258. The new tests that no fault of `planted.md` stands for were each seen red once the same way, against ten more broken clauses
