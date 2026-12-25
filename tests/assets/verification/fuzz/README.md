@@ -256,6 +256,15 @@ JPEG it writes does not start with SOI. Its `seeds/` hold each `jbrd-*` case of 
 remarks of `JxlDecodeTarget.cs` and `JxlJbrdTarget.cs` record the peak inputs' measurements. `serving` serves a JPEG XL
 source under its own budgets (`seeds/jxl.jxl`).
 
+`jxl-encode` encodes. An input that starts with the byte 0xFF is a JPEG, recompressed at an effort its length chooses:
+it must come back byte for byte and the file must decode, or be refused with nothing written. Any other input is a
+picture behind six bytes: its size (1 to 255 by 1 to 512), pixel format, frame count (up to three), effort, lossless
+or a distance, and orientation; the rest are its pixels, repeated. A lossless file must decode to exactly the frames, a
+lossy one to as many frames of the same size and format with the same alpha. Its `seeds/` hold the JPEGs of
+`conformance/jpeg` and `conformance/jpeg-xl-encode` and fourteen small pictures, one at least of each of the encoder's
+ten formats, so its campaign fetches no LFS object;
+until the first campaign its `corpus/` holds the pictures and JPEGs of at most 4,096 bytes that cover each mode.
+
 ## The TIFF targets
 
 `tiff-decode` reads the whole input as the file. A run identifies it, decodes its first four pages through
