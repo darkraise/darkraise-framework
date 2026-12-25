@@ -209,11 +209,12 @@ public static class HeicEncodeTarget
             }
         }
 
-        ReadBack(choice, output.ToArray(), context.CancellationToken);
+        ReadBack(choice, frame, output.ToArray(), context.CancellationToken);
     }
 
-    // The file is one HeicCodec decodes whole, at the source's size, channels and orientation and at the coded depth.
-    private static void ReadBack(Choice choice, byte[] file, CancellationToken cancellationToken)
+    // The file is one HeicCodec decodes whole, at the source's size, channels and orientation and at the coded depth. The
+    // encoder leaves an entirely opaque alpha out, so such a source reads back without one.
+    private static void ReadBack(Choice choice, Pixels.PixelBuffer frame, byte[] file, CancellationToken cancellationToken)
     {
         var sink = new ContractSink(chooseBgra: false);
         ImageInfo info;
@@ -233,7 +234,7 @@ public static class HeicEncodeTarget
             choice.Width,
             choice.Height,
             choice.Format.ColorModel,
-            choice.Format.AlphaMode,
+            IsOpaque(frame, depth) ? AlphaMode.None : choice.Format.AlphaMode,
             depth,
             choice.Orientation
         );
@@ -249,6 +250,29 @@ public static class HeicEncodeTarget
             throw new InvalidOperationException(
                 $"Read back: {actual} with {info.Warnings.Count} warnings, not {expected} with none."
             );
+    }
+
+    // Whether every alpha sample is the maximum once rounded to the coded depth.
+    private static bool IsOpaque(Pixels.PixelBuffer frame, int depth)
+    {
+        if (frame.Format.AlphaMode == AlphaMode.None)
+            return true;
+        bool wide = frame.Format.SampleType == SampleType.UInt16;
+        int channels = frame.Format.ChannelCount;
+        int maximum = (1 << depth) - 1;
+        for (int y = 0; y < frame.Height; y++)
+        {
+            ReadOnlySpan<byte> row = frame.GetRow(0, y);
+            for (int x = 0; x < frame.Width; x++)
+            {
+                int at = (x * channels) + channels - 1;
+                double alpha = wide ? BitConverter.ToUInt16(row[(at * 2)..]) / 65535.0 : row[at] / 255.0;
+                if ((int)((alpha * maximum) + 0.5) < maximum)
+                    return false;
+            }
+        }
+
+        return true;
     }
 
     // Fills the frame row by row from the pixel bytes, repeating them from the start when they run out.

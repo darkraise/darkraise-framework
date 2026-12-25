@@ -152,6 +152,31 @@ public sealed class HeicEncodeTargetTests(ITestOutputHelper output)
     }
 
     // README "Adding a target" step 5: the peak input is noise of 256 a side in Rgba16 at quality 100.
+    // The encoder leaves out an alpha that is opaque at the coded depth: 65,408 of 65,535 is 255 of 255 but 1,021 of 1,023.
+    [Theory]
+    [InlineData(3, new byte[] { 10, 20, 30, 255 }, true)]
+    [InlineData(3, new byte[] { 10, 20, 30, 254 }, false)]
+    [InlineData(11, new byte[] { 1, 2, 3, 4, 5, 6, 0x80, 0xFF }, true)]
+    [InlineData(17, new byte[] { 1, 2, 3, 4, 5, 6, 0x80, 0xFF }, false)]
+    public void An_opaque_alpha_may_be_left_out_and_no_other(byte format, byte[] pixel, bool opaque)
+    {
+        byte[] input = [0, 0, format, 50, 50, 0, .. pixel];
+        Assert.Equal(FuzzKind.Pass, Evaluate(HeicEncodeTarget.Target, input).Kind);
+
+        FuzzVerdict without = Evaluate(
+            HeicEncodeTarget.TargetFor(
+                (_, stream, options, token) =>
+                {
+                    PixelFormat opaqueFormat = options.BitDepth == 10 ? PixelFormat.Rgb16 : PixelFormat.Rgb8;
+                    using var plain = Darkraise.Imaging.Pixels.PixelBuffer.Allocate(1, 1, opaqueFormat);
+                    new HeicCodec().Encode([new(plain)], stream, options, token);
+                }
+            ),
+            input
+        );
+        Assert.Equal(opaque ? FuzzKind.Pass : FuzzKind.Crash, without.Kind);
+    }
+
     [Fact]
     public void Peak_input_passes_within_budget()
     {
