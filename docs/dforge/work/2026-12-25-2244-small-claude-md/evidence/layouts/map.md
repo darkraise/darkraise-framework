@@ -7,7 +7,10 @@ yourself before you work on its module from another folder.
 - `src/Darkraise/Data/CLAUDE.md` - before you work on the data module, its tests or providers
 - `src/Darkraise/Remote/CLAUDE.md` - before you work on the Remote module or its tests
 - `src/Darkraise/Imaging/CLAUDE.md` - before you work on the image engine, a codec, metadata, resizing or colour
+- `src/Darkraise/Git/CLAUDE.md` - before you work on the Git engine or write a host of it
+- `src/Darkraise/Jobs/CLAUDE.md` - before you work on background jobs, a job store, or code that enqueues
 - `src/Darkraise/Text/CLAUDE.md` - before you work on INI, HTML, fonts, Unicode or shaping
 - `src/Darkraise.Win32UI/CLAUDE.md` - before you change a control, the theme, rendering or Automation: contracts, architecture
 - `src/Darkraise.WpfEx/CLAUDE.md` - before you change WPF code: conventions, architecture, samples
 - `src/Darkraise.Testing/CLAUDE.md` - before you change the test framework, its generator or its platform adapter
+- `docs/guides/samples.md` - before you use DI, business actions, CQRS, REST, mail, HTML, Telegram, settings or proxies

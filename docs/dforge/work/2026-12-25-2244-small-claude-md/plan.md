@@ -118,7 +118,7 @@ Delivers: asked 1, 2, 3 · Needs: phase 1 · Changes: the `CLAUDE.md` of core, D
   3. `tools/dq/dq --limit 120 tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.exe --no-ansi --timeout 100s --minimum-expected-tests 3 --filter "FullyQualifiedName~ReadmeResamplingColourTests"`
 - Check: `check_map.py --base <base> --phase 2`
 
-### Phase 3: Git, Jobs and the samples
+### Phase 3: Git, Jobs and the samples (done)
 Delivers: asked 1, 2 · Needs: phase 1 · Changes: the guides of Git and Jobs, `docs/guides/samples.md` · about 50 KB to read and write
 - Move them with their rows
 - Check: `check_map.py --base <base> --phase 3`

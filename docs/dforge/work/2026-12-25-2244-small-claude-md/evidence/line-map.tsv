@@ -186,9 +186,9 @@
 221	2	moved	src/Darkraise/CLAUDE.md	
 222	2	moved	src/Darkraise/CLAUDE.md	
 223	2	moved	src/Darkraise/CLAUDE.md	
-224	3		src/Darkraise/Git/CLAUDE.md	
+224	3	moved	src/Darkraise/Git/CLAUDE.md	
 225	2	moved	src/Darkraise/CLAUDE.md	
-226	3		src/Darkraise/Jobs/CLAUDE.md	
+226	3	moved	src/Darkraise/Jobs/CLAUDE.md	
 227	2	moved	src/Darkraise/CLAUDE.md	
 228	2	moved	src/Darkraise/CLAUDE.md	
 229	2	moved	src/Darkraise/CLAUDE.md	
@@ -288,17 +288,17 @@
 333	5		docs/guides/projects.md	
 334	5		docs/guides/projects.md	
 335	5		docs/guides/projects.md	
-337	3		docs/guides/samples.md	
-339	3		docs/guides/samples.md	
-341	3		docs/guides/samples.md	
-342	3		docs/guides/samples.md	
-343	3		docs/guides/samples.md	
-344	3		docs/guides/samples.md	
-345	3		docs/guides/samples.md	
-346	3		docs/guides/samples.md	
-347	3		docs/guides/samples.md	
-348	3		docs/guides/samples.md	
-349	3		docs/guides/samples.md	
+337	3	moved	docs/guides/samples.md	
+339	3	moved	docs/guides/samples.md	
+341	3	moved	docs/guides/samples.md	
+342	3	moved	docs/guides/samples.md	
+343	3	moved	docs/guides/samples.md	
+344	3	moved	docs/guides/samples.md	
+345	3	moved	docs/guides/samples.md	
+346	3	moved	docs/guides/samples.md	
+347	3	moved	docs/guides/samples.md	
+348	3	moved	docs/guides/samples.md	
+349	3	moved	docs/guides/samples.md	
 351	1	moved	src/Darkraise.WpfEx/CLAUDE.md	
 353	1	moved	src/Darkraise.WpfEx/CLAUDE.md	
 354	1	moved	src/Darkraise.WpfEx/CLAUDE.md	
@@ -330,303 +330,303 @@
 382	1	moved	src/Darkraise.WpfEx/CLAUDE.md	
 383	1	moved	src/Darkraise.WpfEx/CLAUDE.md	
 384	1	moved	src/Darkraise.WpfEx/CLAUDE.md	
-386	3		docs/guides/samples.md	
-388	3		docs/guides/samples.md	
-389	3		docs/guides/samples.md	
-390	3		docs/guides/samples.md	
-391	3		docs/guides/samples.md	
-392	3		docs/guides/samples.md	
-393	3		docs/guides/samples.md	
-394	3		docs/guides/samples.md	
-395	3		docs/guides/samples.md	
-396	3		docs/guides/samples.md	
-397	3		docs/guides/samples.md	
-398	3		docs/guides/samples.md	
-399	3		docs/guides/samples.md	
-400	3		docs/guides/samples.md	
-401	3		docs/guides/samples.md	
-403	3		docs/guides/samples.md	
-405	3		docs/guides/samples.md	
-406	3		docs/guides/samples.md	
-407	3		docs/guides/samples.md	
-408	3		docs/guides/samples.md	
-409	3		docs/guides/samples.md	
-410	3		docs/guides/samples.md	
-411	3		docs/guides/samples.md	
-412	3		docs/guides/samples.md	
-414	3		docs/guides/samples.md	
-416	3		docs/guides/samples.md	
-417	3		docs/guides/samples.md	
-418	3		docs/guides/samples.md	
-419	3		docs/guides/samples.md	
-420	3		docs/guides/samples.md	
-421	3		docs/guides/samples.md	
-422	3		docs/guides/samples.md	
-423	3		docs/guides/samples.md	
-425	3		docs/guides/samples.md	
-427	3		docs/guides/samples.md	
-428	3		docs/guides/samples.md	
-429	3		docs/guides/samples.md	
-430	3		docs/guides/samples.md	
-431	3		docs/guides/samples.md	
-432	3		docs/guides/samples.md	
-434	3		docs/guides/samples.md	
-435	3		docs/guides/samples.md	
-436	3		docs/guides/samples.md	
-437	3		docs/guides/samples.md	
-438	3		docs/guides/samples.md	
-439	3		docs/guides/samples.md	
-440	3		docs/guides/samples.md	
-441	3		docs/guides/samples.md	
-443	3		docs/guides/samples.md	
-445	3		docs/guides/samples.md	
-446	3		docs/guides/samples.md	
-447	3		docs/guides/samples.md	
-448	3		docs/guides/samples.md	
-449	3		docs/guides/samples.md	
-450	3		docs/guides/samples.md	
-451	3		docs/guides/samples.md	
-452	3		docs/guides/samples.md	
-453	3		docs/guides/samples.md	
-454	3		docs/guides/samples.md	
-456	3		src/Darkraise/Jobs/CLAUDE.md	
-458	3		src/Darkraise/Jobs/CLAUDE.md	
-459	3		src/Darkraise/Jobs/CLAUDE.md	
-460	3		src/Darkraise/Jobs/CLAUDE.md	
-461	3		src/Darkraise/Jobs/CLAUDE.md	
-462	3		src/Darkraise/Jobs/CLAUDE.md	
-463	3		src/Darkraise/Jobs/CLAUDE.md	
-464	3		src/Darkraise/Jobs/CLAUDE.md	
-466	3		src/Darkraise/Jobs/CLAUDE.md	
-467	3		src/Darkraise/Jobs/CLAUDE.md	
-468	3		src/Darkraise/Jobs/CLAUDE.md	
-469	3		src/Darkraise/Jobs/CLAUDE.md	
-470	3		src/Darkraise/Jobs/CLAUDE.md	
-471	3		src/Darkraise/Jobs/CLAUDE.md	
-472	3		src/Darkraise/Jobs/CLAUDE.md	
-473	3		src/Darkraise/Jobs/CLAUDE.md	
-474	3		src/Darkraise/Jobs/CLAUDE.md	
-475	3		src/Darkraise/Jobs/CLAUDE.md	
-476	3		src/Darkraise/Jobs/CLAUDE.md	
-477	3		src/Darkraise/Jobs/CLAUDE.md	
-479	3		src/Darkraise/Jobs/CLAUDE.md	
-480	3		src/Darkraise/Jobs/CLAUDE.md	
-481	3		src/Darkraise/Jobs/CLAUDE.md	
-482	3		src/Darkraise/Jobs/CLAUDE.md	
-483	3		src/Darkraise/Jobs/CLAUDE.md	
-485	3		src/Darkraise/Jobs/CLAUDE.md	
-486	3		src/Darkraise/Jobs/CLAUDE.md	
-487	3		src/Darkraise/Jobs/CLAUDE.md	
-488	3		src/Darkraise/Jobs/CLAUDE.md	
-489	3		src/Darkraise/Jobs/CLAUDE.md	
-490	3		src/Darkraise/Jobs/CLAUDE.md	
-491	3		src/Darkraise/Jobs/CLAUDE.md	
-492	3		src/Darkraise/Jobs/CLAUDE.md	
-493	3		src/Darkraise/Jobs/CLAUDE.md	
-494	3		src/Darkraise/Jobs/CLAUDE.md	
-495	3		src/Darkraise/Jobs/CLAUDE.md	
-496	3		src/Darkraise/Jobs/CLAUDE.md	
-497	3		src/Darkraise/Jobs/CLAUDE.md	
-498	3		src/Darkraise/Jobs/CLAUDE.md	
-499	3		src/Darkraise/Jobs/CLAUDE.md	
-500	3		src/Darkraise/Jobs/CLAUDE.md	
-501	3		src/Darkraise/Jobs/CLAUDE.md	
-502	3		src/Darkraise/Jobs/CLAUDE.md	
-503	3		src/Darkraise/Jobs/CLAUDE.md	
-504	3		src/Darkraise/Jobs/CLAUDE.md	
-505	3		src/Darkraise/Jobs/CLAUDE.md	
-506	3		src/Darkraise/Jobs/CLAUDE.md	
-507	3		src/Darkraise/Jobs/CLAUDE.md	
-508	3		src/Darkraise/Jobs/CLAUDE.md	
-509	3		src/Darkraise/Jobs/CLAUDE.md	
-510	3		src/Darkraise/Jobs/CLAUDE.md	
-511	3		src/Darkraise/Jobs/CLAUDE.md	
-512	3		src/Darkraise/Jobs/CLAUDE.md	
-513	3		src/Darkraise/Jobs/CLAUDE.md	
-514	3		src/Darkraise/Jobs/CLAUDE.md	
-515	3		src/Darkraise/Jobs/CLAUDE.md	
-517	3		src/Darkraise/Jobs/CLAUDE.md	
-519	3		src/Darkraise/Jobs/CLAUDE.md	
-520	3		src/Darkraise/Jobs/CLAUDE.md	
-521	3		src/Darkraise/Jobs/CLAUDE.md	
-522	3		src/Darkraise/Jobs/CLAUDE.md	
-523	3		src/Darkraise/Jobs/CLAUDE.md	
-524	3		src/Darkraise/Jobs/CLAUDE.md	
-525	3		src/Darkraise/Jobs/CLAUDE.md	
-526	3		src/Darkraise/Jobs/CLAUDE.md	
-527	3		src/Darkraise/Jobs/CLAUDE.md	
-528	3		src/Darkraise/Jobs/CLAUDE.md	
-529	3		src/Darkraise/Jobs/CLAUDE.md	
-530	3		src/Darkraise/Jobs/CLAUDE.md	
-531	3		src/Darkraise/Jobs/CLAUDE.md	
-532	3		src/Darkraise/Jobs/CLAUDE.md	
-533	3		src/Darkraise/Jobs/CLAUDE.md	
-534	3		src/Darkraise/Jobs/CLAUDE.md	
-536	3		src/Darkraise/Jobs/CLAUDE.md	
-538	3		src/Darkraise/Jobs/CLAUDE.md	
-539	3		src/Darkraise/Jobs/CLAUDE.md	
-540	3		src/Darkraise/Jobs/CLAUDE.md	
-541	3		src/Darkraise/Jobs/CLAUDE.md	
-542	3		src/Darkraise/Jobs/CLAUDE.md	
-543	3		src/Darkraise/Jobs/CLAUDE.md	
-544	3		src/Darkraise/Jobs/CLAUDE.md	
-545	3		src/Darkraise/Jobs/CLAUDE.md	
-546	3		src/Darkraise/Jobs/CLAUDE.md	
-547	3		src/Darkraise/Jobs/CLAUDE.md	
-548	3		src/Darkraise/Jobs/CLAUDE.md	
-549	3		src/Darkraise/Jobs/CLAUDE.md	
-550	3		src/Darkraise/Jobs/CLAUDE.md	
-551	3		src/Darkraise/Jobs/CLAUDE.md	
-553	3		docs/guides/samples.md	
-555	3		docs/guides/samples.md	
-556	3		docs/guides/samples.md	
-557	3		docs/guides/samples.md	
-558	3		docs/guides/samples.md	
-559	3		docs/guides/samples.md	
-560	3		docs/guides/samples.md	
-561	3		docs/guides/samples.md	
-562	3		docs/guides/samples.md	
-564	3		docs/guides/samples.md	
-566	3		docs/guides/samples.md	
-567	3		docs/guides/samples.md	
-568	3		docs/guides/samples.md	
-569	3		docs/guides/samples.md	
-570	3		docs/guides/samples.md	
-571	3		docs/guides/samples.md	
-573	3		docs/guides/samples.md	
-574	3		docs/guides/samples.md	
-575	3		docs/guides/samples.md	
-577	3		docs/guides/samples.md	
-579	3		docs/guides/samples.md	
-580	3		docs/guides/samples.md	
-581	3		docs/guides/samples.md	
-582	3		docs/guides/samples.md	
-583	3		docs/guides/samples.md	
-584	3		docs/guides/samples.md	
-585	3		docs/guides/samples.md	
-587	3		docs/guides/samples.md	
-588	3		docs/guides/samples.md	
-589	3		docs/guides/samples.md	
-590	3		docs/guides/samples.md	
-591	3		docs/guides/samples.md	
-592	3		docs/guides/samples.md	
-594	3		src/Darkraise/Git/CLAUDE.md	
-596	3		src/Darkraise/Git/CLAUDE.md	
-597	3		src/Darkraise/Git/CLAUDE.md	
-598	3		src/Darkraise/Git/CLAUDE.md	
-599	3		src/Darkraise/Git/CLAUDE.md	
-600	3		src/Darkraise/Git/CLAUDE.md	
-601	3		src/Darkraise/Git/CLAUDE.md	
-602	3		src/Darkraise/Git/CLAUDE.md	
-603	3		src/Darkraise/Git/CLAUDE.md	
-604	3		src/Darkraise/Git/CLAUDE.md	
-605	3		src/Darkraise/Git/CLAUDE.md	
-606	3		src/Darkraise/Git/CLAUDE.md	
-607	3		src/Darkraise/Git/CLAUDE.md	
-609	3		src/Darkraise/Git/CLAUDE.md	
-610	3		src/Darkraise/Git/CLAUDE.md	
-611	3		src/Darkraise/Git/CLAUDE.md	
-612	3		src/Darkraise/Git/CLAUDE.md	
-613	3		src/Darkraise/Git/CLAUDE.md	
-614	3		src/Darkraise/Git/CLAUDE.md	
-615	3		src/Darkraise/Git/CLAUDE.md	
-616	3		src/Darkraise/Git/CLAUDE.md	
-617	3		src/Darkraise/Git/CLAUDE.md	
-619	3		src/Darkraise/Git/CLAUDE.md	
-620	3		src/Darkraise/Git/CLAUDE.md	
-621	3		src/Darkraise/Git/CLAUDE.md	
-622	3		src/Darkraise/Git/CLAUDE.md	
-623	3		src/Darkraise/Git/CLAUDE.md	
-624	3		src/Darkraise/Git/CLAUDE.md	
-625	3		src/Darkraise/Git/CLAUDE.md	
-626	3		src/Darkraise/Git/CLAUDE.md	
-627	3		src/Darkraise/Git/CLAUDE.md	
-628	3		src/Darkraise/Git/CLAUDE.md	
-629	3		src/Darkraise/Git/CLAUDE.md	
-631	3		src/Darkraise/Git/CLAUDE.md	
-632	3		src/Darkraise/Git/CLAUDE.md	
-633	3		src/Darkraise/Git/CLAUDE.md	
-634	3		src/Darkraise/Git/CLAUDE.md	
-635	3		src/Darkraise/Git/CLAUDE.md	
-637	3		src/Darkraise/Git/CLAUDE.md	
-638	3		src/Darkraise/Git/CLAUDE.md	
-639	3		src/Darkraise/Git/CLAUDE.md	
-641	3		src/Darkraise/Git/CLAUDE.md	
-642	3		src/Darkraise/Git/CLAUDE.md	
-643	3		src/Darkraise/Git/CLAUDE.md	
-644	3		src/Darkraise/Git/CLAUDE.md	
-645	3		src/Darkraise/Git/CLAUDE.md	
-646	3		src/Darkraise/Git/CLAUDE.md	
-647	3		src/Darkraise/Git/CLAUDE.md	
-648	3		src/Darkraise/Git/CLAUDE.md	
-649	3		src/Darkraise/Git/CLAUDE.md	
-650	3		src/Darkraise/Git/CLAUDE.md	
-651	3		src/Darkraise/Git/CLAUDE.md	
-652	3		src/Darkraise/Git/CLAUDE.md	
-653	3		src/Darkraise/Git/CLAUDE.md	
-654	3		src/Darkraise/Git/CLAUDE.md	
-655	3		src/Darkraise/Git/CLAUDE.md	
-656	3		src/Darkraise/Git/CLAUDE.md	
-657	3		src/Darkraise/Git/CLAUDE.md	
-658	3		src/Darkraise/Git/CLAUDE.md	
-659	3		src/Darkraise/Git/CLAUDE.md	
-660	3		src/Darkraise/Git/CLAUDE.md	
-662	3		src/Darkraise/Git/CLAUDE.md	
-663	3		src/Darkraise/Git/CLAUDE.md	
-664	3		src/Darkraise/Git/CLAUDE.md	
-665	3		src/Darkraise/Git/CLAUDE.md	
-666	3		src/Darkraise/Git/CLAUDE.md	
-667	3		src/Darkraise/Git/CLAUDE.md	
-668	3		src/Darkraise/Git/CLAUDE.md	
-669	3		src/Darkraise/Git/CLAUDE.md	
-670	3		src/Darkraise/Git/CLAUDE.md	
-671	3		src/Darkraise/Git/CLAUDE.md	
-673	3		src/Darkraise/Git/CLAUDE.md	
-674	3		src/Darkraise/Git/CLAUDE.md	
-675	3		src/Darkraise/Git/CLAUDE.md	
-676	3		src/Darkraise/Git/CLAUDE.md	
-677	3		src/Darkraise/Git/CLAUDE.md	
-678	3		src/Darkraise/Git/CLAUDE.md	
-680	3		src/Darkraise/Git/CLAUDE.md	
-681	3		src/Darkraise/Git/CLAUDE.md	
-682	3		src/Darkraise/Git/CLAUDE.md	
-683	3		src/Darkraise/Git/CLAUDE.md	
-684	3		src/Darkraise/Git/CLAUDE.md	
-685	3		src/Darkraise/Git/CLAUDE.md	
-686	3		src/Darkraise/Git/CLAUDE.md	
-687	3		src/Darkraise/Git/CLAUDE.md	
-688	3		src/Darkraise/Git/CLAUDE.md	
-690	3		src/Darkraise/Git/CLAUDE.md	
-691	3		src/Darkraise/Git/CLAUDE.md	
-692	3		src/Darkraise/Git/CLAUDE.md	
-693	3		src/Darkraise/Git/CLAUDE.md	
-694	3		src/Darkraise/Git/CLAUDE.md	
-695	3		src/Darkraise/Git/CLAUDE.md	
-696	3		src/Darkraise/Git/CLAUDE.md	
-697	3		src/Darkraise/Git/CLAUDE.md	
-698	3		src/Darkraise/Git/CLAUDE.md	
-700	3		src/Darkraise/Git/CLAUDE.md	
-701	3		src/Darkraise/Git/CLAUDE.md	
-702	3		src/Darkraise/Git/CLAUDE.md	
-703	3		src/Darkraise/Git/CLAUDE.md	
-704	3		src/Darkraise/Git/CLAUDE.md	
-705	3		src/Darkraise/Git/CLAUDE.md	
-706	3		src/Darkraise/Git/CLAUDE.md	
-707	3		src/Darkraise/Git/CLAUDE.md	
-709	3		src/Darkraise/Git/CLAUDE.md	
-710	3		src/Darkraise/Git/CLAUDE.md	
-711	3		src/Darkraise/Git/CLAUDE.md	
-712	3		src/Darkraise/Git/CLAUDE.md	
-713	3		src/Darkraise/Git/CLAUDE.md	
-714	3		src/Darkraise/Git/CLAUDE.md	
-715	3		src/Darkraise/Git/CLAUDE.md	
-716	3		src/Darkraise/Git/CLAUDE.md	
-718	3		docs/guides/samples.md	
-720	3		docs/guides/samples.md	
-721	3		docs/guides/samples.md	
-722	3		docs/guides/samples.md	
-723	3		docs/guides/samples.md	
-724	3		docs/guides/samples.md	
+386	3	moved	docs/guides/samples.md	
+388	3	moved	docs/guides/samples.md	
+389	3	moved	docs/guides/samples.md	
+390	3	moved	docs/guides/samples.md	
+391	3	moved	docs/guides/samples.md	
+392	3	moved	docs/guides/samples.md	
+393	3	moved	docs/guides/samples.md	
+394	3	moved	docs/guides/samples.md	
+395	3	moved	docs/guides/samples.md	
+396	3	moved	docs/guides/samples.md	
+397	3	moved	docs/guides/samples.md	
+398	3	moved	docs/guides/samples.md	
+399	3	moved	docs/guides/samples.md	
+400	3	moved	docs/guides/samples.md	
+401	3	moved	docs/guides/samples.md	
+403	3	moved	docs/guides/samples.md	
+405	3	moved	docs/guides/samples.md	
+406	3	moved	docs/guides/samples.md	
+407	3	moved	docs/guides/samples.md	
+408	3	moved	docs/guides/samples.md	
+409	3	moved	docs/guides/samples.md	
+410	3	moved	docs/guides/samples.md	
+411	3	moved	docs/guides/samples.md	
+412	3	moved	docs/guides/samples.md	
+414	3	moved	docs/guides/samples.md	
+416	3	moved	docs/guides/samples.md	
+417	3	moved	docs/guides/samples.md	
+418	3	moved	docs/guides/samples.md	
+419	3	moved	docs/guides/samples.md	
+420	3	moved	docs/guides/samples.md	
+421	3	moved	docs/guides/samples.md	
+422	3	moved	docs/guides/samples.md	
+423	3	moved	docs/guides/samples.md	
+425	3	moved	docs/guides/samples.md	
+427	3	moved	docs/guides/samples.md	
+428	3	moved	docs/guides/samples.md	
+429	3	moved	docs/guides/samples.md	
+430	3	moved	docs/guides/samples.md	
+431	3	moved	docs/guides/samples.md	
+432	3	moved	docs/guides/samples.md	
+434	3	moved	docs/guides/samples.md	
+435	3	moved	docs/guides/samples.md	
+436	3	moved	docs/guides/samples.md	
+437	3	moved	docs/guides/samples.md	
+438	3	moved	docs/guides/samples.md	
+439	3	moved	docs/guides/samples.md	
+440	3	moved	docs/guides/samples.md	
+441	3	moved	docs/guides/samples.md	
+443	3	moved	docs/guides/samples.md	
+445	3	moved	docs/guides/samples.md	
+446	3	moved	docs/guides/samples.md	
+447	3	moved	docs/guides/samples.md	
+448	3	moved	docs/guides/samples.md	
+449	3	moved	docs/guides/samples.md	
+450	3	moved	docs/guides/samples.md	
+451	3	moved	docs/guides/samples.md	
+452	3	moved	docs/guides/samples.md	
+453	3	moved	docs/guides/samples.md	
+454	3	moved	docs/guides/samples.md	
+456	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+458	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+459	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+460	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+461	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+462	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+463	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+464	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+466	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+467	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+468	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+469	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+470	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+471	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+472	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+473	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+474	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+475	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+476	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+477	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+479	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+480	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+481	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+482	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+483	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+485	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+486	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+487	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+488	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+489	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+490	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+491	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+492	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+493	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+494	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+495	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+496	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+497	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+498	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+499	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+500	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+501	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+502	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+503	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+504	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+505	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+506	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+507	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+508	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+509	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+510	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+511	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+512	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+513	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+514	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+515	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+517	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+519	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+520	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+521	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+522	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+523	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+524	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+525	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+526	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+527	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+528	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+529	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+530	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+531	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+532	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+533	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+534	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+536	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+538	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+539	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+540	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+541	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+542	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+543	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+544	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+545	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+546	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+547	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+548	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+549	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+550	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+551	3	moved	src/Darkraise/Jobs/CLAUDE.md	
+553	3	moved	docs/guides/samples.md	
+555	3	moved	docs/guides/samples.md	
+556	3	moved	docs/guides/samples.md	
+557	3	moved	docs/guides/samples.md	
+558	3	moved	docs/guides/samples.md	
+559	3	moved	docs/guides/samples.md	
+560	3	moved	docs/guides/samples.md	
+561	3	moved	docs/guides/samples.md	
+562	3	moved	docs/guides/samples.md	
+564	3	moved	docs/guides/samples.md	
+566	3	moved	docs/guides/samples.md	
+567	3	moved	docs/guides/samples.md	
+568	3	moved	docs/guides/samples.md	
+569	3	moved	docs/guides/samples.md	
+570	3	moved	docs/guides/samples.md	
+571	3	moved	docs/guides/samples.md	
+573	3	moved	docs/guides/samples.md	
+574	3	moved	docs/guides/samples.md	
+575	3	moved	docs/guides/samples.md	
+577	3	moved	docs/guides/samples.md	
+579	3	moved	docs/guides/samples.md	
+580	3	moved	docs/guides/samples.md	
+581	3	moved	docs/guides/samples.md	
+582	3	moved	docs/guides/samples.md	
+583	3	moved	docs/guides/samples.md	
+584	3	moved	docs/guides/samples.md	
+585	3	moved	docs/guides/samples.md	
+587	3	moved	docs/guides/samples.md	
+588	3	moved	docs/guides/samples.md	
+589	3	moved	docs/guides/samples.md	
+590	3	moved	docs/guides/samples.md	
+591	3	moved	docs/guides/samples.md	
+592	3	moved	docs/guides/samples.md	
+594	3	moved	src/Darkraise/Git/CLAUDE.md	
+596	3	moved	src/Darkraise/Git/CLAUDE.md	
+597	3	moved	src/Darkraise/Git/CLAUDE.md	
+598	3	moved	src/Darkraise/Git/CLAUDE.md	
+599	3	moved	src/Darkraise/Git/CLAUDE.md	
+600	3	moved	src/Darkraise/Git/CLAUDE.md	
+601	3	moved	src/Darkraise/Git/CLAUDE.md	
+602	3	moved	src/Darkraise/Git/CLAUDE.md	
+603	3	moved	src/Darkraise/Git/CLAUDE.md	
+604	3	moved	src/Darkraise/Git/CLAUDE.md	
+605	3	moved	src/Darkraise/Git/CLAUDE.md	
+606	3	moved	src/Darkraise/Git/CLAUDE.md	
+607	3	moved	src/Darkraise/Git/CLAUDE.md	
+609	3	moved	src/Darkraise/Git/CLAUDE.md	
+610	3	moved	src/Darkraise/Git/CLAUDE.md	
+611	3	moved	src/Darkraise/Git/CLAUDE.md	
+612	3	moved	src/Darkraise/Git/CLAUDE.md	
+613	3	moved	src/Darkraise/Git/CLAUDE.md	
+614	3	moved	src/Darkraise/Git/CLAUDE.md	
+615	3	moved	src/Darkraise/Git/CLAUDE.md	
+616	3	moved	src/Darkraise/Git/CLAUDE.md	
+617	3	moved	src/Darkraise/Git/CLAUDE.md	
+619	3	moved	src/Darkraise/Git/CLAUDE.md	
+620	3	moved	src/Darkraise/Git/CLAUDE.md	
+621	3	moved	src/Darkraise/Git/CLAUDE.md	
+622	3	moved	src/Darkraise/Git/CLAUDE.md	
+623	3	moved	src/Darkraise/Git/CLAUDE.md	
+624	3	moved	src/Darkraise/Git/CLAUDE.md	
+625	3	moved	src/Darkraise/Git/CLAUDE.md	
+626	3	moved	src/Darkraise/Git/CLAUDE.md	
+627	3	moved	src/Darkraise/Git/CLAUDE.md	
+628	3	moved	src/Darkraise/Git/CLAUDE.md	
+629	3	moved	src/Darkraise/Git/CLAUDE.md	
+631	3	moved	src/Darkraise/Git/CLAUDE.md	
+632	3	moved	src/Darkraise/Git/CLAUDE.md	
+633	3	moved	src/Darkraise/Git/CLAUDE.md	
+634	3	moved	src/Darkraise/Git/CLAUDE.md	
+635	3	moved	src/Darkraise/Git/CLAUDE.md	
+637	3	moved	src/Darkraise/Git/CLAUDE.md	
+638	3	moved	src/Darkraise/Git/CLAUDE.md	
+639	3	moved	src/Darkraise/Git/CLAUDE.md	
+641	3	moved	src/Darkraise/Git/CLAUDE.md	
+642	3	moved	src/Darkraise/Git/CLAUDE.md	
+643	3	moved	src/Darkraise/Git/CLAUDE.md	
+644	3	moved	src/Darkraise/Git/CLAUDE.md	
+645	3	moved	src/Darkraise/Git/CLAUDE.md	
+646	3	moved	src/Darkraise/Git/CLAUDE.md	
+647	3	moved	src/Darkraise/Git/CLAUDE.md	
+648	3	moved	src/Darkraise/Git/CLAUDE.md	
+649	3	moved	src/Darkraise/Git/CLAUDE.md	
+650	3	moved	src/Darkraise/Git/CLAUDE.md	
+651	3	moved	src/Darkraise/Git/CLAUDE.md	
+652	3	moved	src/Darkraise/Git/CLAUDE.md	
+653	3	moved	src/Darkraise/Git/CLAUDE.md	
+654	3	moved	src/Darkraise/Git/CLAUDE.md	
+655	3	moved	src/Darkraise/Git/CLAUDE.md	
+656	3	moved	src/Darkraise/Git/CLAUDE.md	
+657	3	moved	src/Darkraise/Git/CLAUDE.md	
+658	3	moved	src/Darkraise/Git/CLAUDE.md	
+659	3	moved	src/Darkraise/Git/CLAUDE.md	
+660	3	moved	src/Darkraise/Git/CLAUDE.md	
+662	3	moved	src/Darkraise/Git/CLAUDE.md	
+663	3	moved	src/Darkraise/Git/CLAUDE.md	
+664	3	moved	src/Darkraise/Git/CLAUDE.md	
+665	3	moved	src/Darkraise/Git/CLAUDE.md	
+666	3	moved	src/Darkraise/Git/CLAUDE.md	
+667	3	moved	src/Darkraise/Git/CLAUDE.md	
+668	3	moved	src/Darkraise/Git/CLAUDE.md	
+669	3	moved	src/Darkraise/Git/CLAUDE.md	
+670	3	moved	src/Darkraise/Git/CLAUDE.md	
+671	3	moved	src/Darkraise/Git/CLAUDE.md	
+673	3	moved	src/Darkraise/Git/CLAUDE.md	
+674	3	moved	src/Darkraise/Git/CLAUDE.md	
+675	3	moved	src/Darkraise/Git/CLAUDE.md	
+676	3	moved	src/Darkraise/Git/CLAUDE.md	
+677	3	moved	src/Darkraise/Git/CLAUDE.md	
+678	3	moved	src/Darkraise/Git/CLAUDE.md	
+680	3	moved	src/Darkraise/Git/CLAUDE.md	
+681	3	moved	src/Darkraise/Git/CLAUDE.md	
+682	3	moved	src/Darkraise/Git/CLAUDE.md	
+683	3	moved	src/Darkraise/Git/CLAUDE.md	
+684	3	moved	src/Darkraise/Git/CLAUDE.md	
+685	3	moved	src/Darkraise/Git/CLAUDE.md	
+686	3	moved	src/Darkraise/Git/CLAUDE.md	
+687	3	moved	src/Darkraise/Git/CLAUDE.md	
+688	3	moved	src/Darkraise/Git/CLAUDE.md	
+690	3	moved	src/Darkraise/Git/CLAUDE.md	
+691	3	moved	src/Darkraise/Git/CLAUDE.md	
+692	3	moved	src/Darkraise/Git/CLAUDE.md	
+693	3	moved	src/Darkraise/Git/CLAUDE.md	
+694	3	moved	src/Darkraise/Git/CLAUDE.md	
+695	3	moved	src/Darkraise/Git/CLAUDE.md	
+696	3	moved	src/Darkraise/Git/CLAUDE.md	
+697	3	moved	src/Darkraise/Git/CLAUDE.md	
+698	3	moved	src/Darkraise/Git/CLAUDE.md	
+700	3	moved	src/Darkraise/Git/CLAUDE.md	
+701	3	moved	src/Darkraise/Git/CLAUDE.md	
+702	3	moved	src/Darkraise/Git/CLAUDE.md	
+703	3	moved	src/Darkraise/Git/CLAUDE.md	
+704	3	moved	src/Darkraise/Git/CLAUDE.md	
+705	3	moved	src/Darkraise/Git/CLAUDE.md	
+706	3	moved	src/Darkraise/Git/CLAUDE.md	
+707	3	moved	src/Darkraise/Git/CLAUDE.md	
+709	3	moved	src/Darkraise/Git/CLAUDE.md	
+710	3	moved	src/Darkraise/Git/CLAUDE.md	
+711	3	moved	src/Darkraise/Git/CLAUDE.md	
+712	3	moved	src/Darkraise/Git/CLAUDE.md	
+713	3	moved	src/Darkraise/Git/CLAUDE.md	
+714	3	moved	src/Darkraise/Git/CLAUDE.md	
+715	3	moved	src/Darkraise/Git/CLAUDE.md	
+716	3	moved	src/Darkraise/Git/CLAUDE.md	
+718	3	moved	docs/guides/samples.md	
+720	3	moved	docs/guides/samples.md	
+721	3	moved	docs/guides/samples.md	
+722	3	moved	docs/guides/samples.md	
+723	3	moved	docs/guides/samples.md	
+724	3	moved	docs/guides/samples.md	
 726	1	moved	src/Darkraise.WpfEx/CLAUDE.md	
 728	1	moved	src/Darkraise.WpfEx/CLAUDE.md	
 729	1	moved	src/Darkraise.WpfEx/CLAUDE.md	
