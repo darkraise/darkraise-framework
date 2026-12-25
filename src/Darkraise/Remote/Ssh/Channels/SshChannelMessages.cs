@@ -18,6 +18,10 @@ internal static class SshChannelMessages
     // Where the data stands in a CHANNEL_DATA: behind the number, the peer's id and the data's length.
     internal const int DataOffset = 1 + (2 * sizeof(uint));
 
+    // Whether a CHANNEL_REQUEST can carry so many bytes behind its flag. The type is US-ASCII.
+    public static bool FitsRequest(string type, long extraLength) =>
+        1 + (2 * sizeof(uint)) + type.Length + 1 + extraLength <= MaxLength;
+
     // A CHANNEL_OPEN, all but this side's id and window. SetOpener fills them in as soon as the channel has them.
     public static byte[] Open(string type, int maxPacket, ReadOnlySpan<byte> extra)
     {
@@ -65,16 +69,28 @@ internal static class SshChannelMessages
         return 1;
     }
 
-    // The refusal of a channel the peer wanted to open: reason 3, no text and no language.
-    public static int WriteOpenFailure(Span<byte> destination, uint peerId)
+    // Takes a channel that the peer wanted to open.
+    public static int WriteOpenConfirmation(Span<byte> destination, uint peerId, uint id, int window, int maxPacket)
     {
-        const int Length = 1 + (4 * sizeof(uint));
-        destination = destination[..Length];
-        destination.Clear();
+        destination[0] = SshMessage.ChannelOpenConfirmation;
+        BinaryPrimitives.WriteUInt32BigEndian(destination[1..], peerId);
+        BinaryPrimitives.WriteUInt32BigEndian(destination[5..], id);
+        BinaryPrimitives.WriteUInt32BigEndian(destination[9..], (uint)window);
+        BinaryPrimitives.WriteUInt32BigEndian(destination[13..], (uint)maxPacket);
+        return 1 + (4 * sizeof(uint));
+    }
+
+    // Refuses it. The text has no language.
+    public static int WriteOpenFailure(Span<byte> destination, uint peerId, SshChannelOpenFailure reason, ReadOnlySpan<byte> text)
+    {
+        const int TextOffset = 1 + (3 * sizeof(uint));
         destination[0] = SshMessage.ChannelOpenFailure;
         BinaryPrimitives.WriteUInt32BigEndian(destination[1..], peerId);
-        BinaryPrimitives.WriteUInt32BigEndian(destination[5..], (uint)SshChannelOpenFailure.UnknownChannelType);
-        return Length;
+        BinaryPrimitives.WriteUInt32BigEndian(destination[5..], (uint)reason);
+        BinaryPrimitives.WriteInt32BigEndian(destination[9..], text.Length);
+        text.CopyTo(destination[TextOffset..]);
+        BinaryPrimitives.WriteUInt32BigEndian(destination[(TextOffset + text.Length)..], 0);
+        return TextOffset + text.Length + sizeof(uint);
     }
 
     public static int WriteWindowAdjust(Span<byte> destination, uint peerId, uint bytes)

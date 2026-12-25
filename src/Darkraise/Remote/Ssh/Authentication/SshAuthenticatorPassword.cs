@@ -67,7 +67,7 @@ internal sealed class SshAuthenticatorPassword(
         WireBuffer request = Walk.NewRequest(Name);
         request.WriteBoolean(false);
         SshAuthenticatorMessages.WriteSecret(request, password);
-        SshAuthenticationOutcome? outcome = await Walk.SendAsync(mayReply60: true).ConfigureAwait(false);
+        SshAuthenticationOutcome? outcome = await Walk.SendAsync(mayReply60: true, carriesSecret: true).ConfigureAwait(false);
         while (outcome is null)
         {
             outcome = await ChangeAsync(password).ConfigureAwait(false);
@@ -113,6 +113,6 @@ internal sealed class SshAuthenticatorPassword(
             SshAuthenticatorMessages.WriteSecret(request, changed);
         }
 
-        return await Walk.SendAsync(mayReply60: true).ConfigureAwait(false);
+        return await Walk.SendAsync(mayReply60: true, carriesSecret: true).ConfigureAwait(false);
     }
 }

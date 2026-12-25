@@ -1587,6 +1587,28 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.remote-ssh-forwarding-requests",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/remote-ssh-forwarding-requests/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.remote-ssh-configuration-files",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/remote-ssh-configuration-files/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.remote-sftp-replies",
       "kind": "corpus",
       "requirementIds": [

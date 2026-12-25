@@ -348,6 +348,8 @@ internal sealed class SshTransportReceiver : IDisposable
         }
 
         _transport.SessionId = exchange.Hash;
+        _transport.HostKeyBlob = exchange.HostKeyBlob;
+        _transport.HostKeySignature = exchange.HostKeySignature;
         _transport.Enter(RemotePhase.HostKeyVerification);
         var info = new SshTransportInfo
         {

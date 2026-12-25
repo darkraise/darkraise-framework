@@ -1,0 +1,7 @@
+Match exec "test -f /x"
+Port 23
+Match weather=sunny host web
+Port 24
+Match exec true host db
+Match all
+Port 25

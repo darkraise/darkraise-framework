@@ -1,0 +1,8 @@
+ProxyCommand nc
+KnownHostsCommand none
+RefuseConnection "use the [2J new one" now
+CheckHostIP yes
+SessionType none
+UseKeychain yes
+Compression no
+NoSuchOption a "b

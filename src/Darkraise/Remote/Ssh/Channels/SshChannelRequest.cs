@@ -25,6 +25,10 @@ internal sealed class SshChannelRequest<TAnswer>
 
     public bool WantsAnswer { get; }
 
+    // Gets the peer's answer ahead of whoever waits for it, and also when nobody does any more because the token has fired. The
+    // receiving loop calls it.
+    public Action<TAnswer>? OnAnswer { get; init; }
+
     // Its place among the messages that have not left yet.
     public LinkedListNode<SshChannelRequest<TAnswer>> Node { get; }
 

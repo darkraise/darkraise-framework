@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Remote.Ssh.Agent;
 
 namespace Darkraise.Remote.Ssh;
 
@@ -27,6 +28,13 @@ public sealed class SshCommandOptions
     /// works with is <see cref="SshConnection.OpenShellAsync"/> with <see cref="SshShellOptions.Command"/>, which can be resized.
     /// </remarks>
     public SshTerminalOptions? Terminal { get; set; }
+
+    /// <summary>
+    /// The agent that the command may use, or null, the default: no agent is forwarded.
+    /// <see cref="SshShellOptions.ForwardAgent"/> says what it gives the host, and what follows for sessions that are open at the
+    /// same time.
+    /// </summary>
+    public SshAgentConnector? ForwardAgent { get; set; }
 
     /// <summary>
     /// How many bytes <see cref="SshConnection.RunCommandAsync"/> keeps of each of the two outputs. The default is 16 MiB. What

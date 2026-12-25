@@ -37,6 +37,26 @@ public sealed class SshTransportMessageTests
         await run.EndAsync();
     }
 
+    [Theory(Timeout = 30_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Agent_forwarding_is_known_from_the_servers_announcement(bool isAnnounced)
+    {
+        var server = new SshServerPeerOptions
+        {
+            Time = _clock,
+            SignatureAlgorithms = ["ssh-ed25519"],
+            AnnouncesAgentForward = isAnnounced,
+        };
+        await using var run = new TransportRun(_clock, server);
+
+        await run.LogInAsync();
+
+        Assert.Equal(isAnnounced, run.Transport.Extensions.AgentForward);
+        Assert.Equal(["ssh-ed25519"], run.Transport.Extensions.SignatureAlgorithms!.AsEnumerable());
+        await run.EndAsync();
+    }
+
     // IGNORE, DEBUG and PONG say nothing, and an UNIMPLEMENTED for a message that asked nothing is only logged. The layer above
     // gets none of them.
     [Fact(Timeout = 30_000)]

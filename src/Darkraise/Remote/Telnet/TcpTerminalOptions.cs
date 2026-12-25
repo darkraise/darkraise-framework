@@ -31,8 +31,9 @@ public sealed class TcpTerminalOptions
 
     /// <summary>
     /// The way to the host. The default is <see cref="ConnectionRoute.Direct"/>, a TCP connection to the host itself;
-    /// <see cref="Socks5Route"/> and <see cref="HttpConnectRoute"/> go through a proxy. A route of the application's own may lead
-    /// through an SSH connection, which then encrypts the session as far as the host at its other end.
+    /// <see cref="Socks5Route"/> and <see cref="HttpConnectRoute"/> go through a proxy. <c>SshJumpRoute</c> of
+    /// <c>Darkraise.Remote.Ssh</c> leads through an SSH server, which encrypts the session as far as that server and not behind
+    /// it.
     /// </summary>
     public ConnectionRoute Route { get; set; } = ConnectionRoute.Direct;
 

@@ -154,6 +154,124 @@ public sealed class SshChannelRequestTests
         Assert.Equal(0, nothing.Value.Length);
     }
 
+    // A server that has granted a port may open a channel for it right away. Whoever takes that channel has to know the port by
+    // then, however late the caller of the request goes on.
+    [Fact(Timeout = ChannelServer.Limit)]
+    public async Task What_a_reply_is_given_to_has_seen_it_before_the_servers_next_message()
+    {
+        await using var server = new ChannelServer();
+        SshChannel probe = await server.OpenAsync();
+        List<string> seen = [];
+        server.Client.HandleOffers(
+            "forwarded-tcpip",
+            (offer, _) =>
+            {
+                seen.Add("an offer");
+                offer.Refuse(SshChannelOpenFailure.ConnectFailed, "");
+            }
+        );
+
+        Task<ReadOnlyMemory<byte>?> port = server.Client.RequestAsync("a", NoData, Token, answer => Keep("a", answer));
+        Task<ReadOnlyMemory<byte>?> refused = server.Client.RequestAsync("b", NoData, Token, answer => Keep("b", answer));
+        Task<ReadOnlyMemory<byte>?> plain = server.Client.RequestAsync("c", NoData, Token, answer => Keep("c", answer));
+        await server.ExpectAsync("GLOBAL a True", "GLOBAL b True", "GLOBAL c True");
+        server.Link.Deliver([SshMessage.RequestSuccess, 0, 0, 0x9C, 0x40]);
+        server.Send(SshMessage.ChannelOpen, "forwarded-tcpip", 5, 100, 100);
+        server.Send(SshMessage.RequestFailure);
+        server.Send(SshMessage.ChannelOpen, "forwarded-tcpip", 6, 100, 100);
+        server.Send(SshMessage.RequestSuccess);
+        await server.SettleAsync(probe);
+
+        Assert.Equal(new[] { "a 00009C40", "an offer", "b refused", "an offer", "c " }, seen);
+        Assert.Equal(new byte[] { 0, 0, 0x9C, 0x40 }, (await port)!.Value.ToArray());
+        Assert.Null(await refused);
+        Assert.Equal(0, (await plain)!.Value.Length);
+
+        void Keep(string name, ReadOnlyMemory<byte>? answer) =>
+            seen.Add($"{name} {(answer is { } body ? Convert.ToHexString(body.Span) : "refused")}");
+    }
+
+    // The server listens by then, and only this side can tell it to stop.
+    [Fact(Timeout = ChannelServer.Limit)]
+    public async Task A_port_that_is_granted_after_its_request_was_cancelled_can_be_taken_back()
+    {
+        await using var server = new ChannelServer();
+        using var cancel = new CancellationTokenSource();
+
+        // tcpip-forward and its cancellation have the same two fields: the address, "localhost", and the port.
+        byte[] listen = [0, 0, 0, 9, .. "localhost"u8, 0, 0, 0, 0];
+        var back = new TaskCompletionSource<Task<ReadOnlyMemory<byte>?>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<ReadOnlyMemory<byte>?> port = server.Client.RequestAsync(
+            "tcpip-forward",
+            listen,
+            cancel.Token,
+            answer =>
+            {
+                if (cancel.IsCancellationRequested && answer is { } chosen)
+                {
+                    // Under no lock of the channels, or this would wait for ever.
+                    server.PassThroughLocks();
+                    byte[] stop = [.. listen[..^4], .. chosen.Span];
+                    back.SetResult(server.Client.RequestAsync("cancel-tcpip-forward", stop, Token));
+                }
+            }
+        );
+        await server.ExpectAsync("GLOBAL tcpip-forward True +000000096C6F63616C686F737400000000");
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => port);
+
+        server.Link.Deliver([SshMessage.RequestSuccess, 0, 0, 0x9C, 0x40]);
+
+        await server.ExpectAsync("GLOBAL cancel-tcpip-forward True +000000096C6F63616C686F737400009C40");
+        server.Send(SshMessage.RequestSuccess);
+        Assert.NotNull(await await back.Task.WaitAsync(Token));
+    }
+
+    [Fact(Timeout = ChannelServer.Limit)]
+    public async Task A_request_that_gets_no_reply_gives_none()
+    {
+        await using var server = new ChannelServer();
+        using var cancel = new CancellationTokenSource();
+        int replies = 0;
+        server.Link.HoldsSends = true;
+        Task<ReadOnlyMemory<byte>?> never = server.Client.RequestAsync("never", NoData, cancel.Token, Count);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => never);
+        server.Link.HoldsSends = false;
+        Task<ReadOnlyMemory<byte>?> sent = server.Client.RequestAsync("sent", NoData, Token, Count);
+        await server.ExpectAsync("GLOBAL sent True");
+        server.Link.HoldsSends = true;
+        Task<ReadOnlyMemory<byte>?> unsent = server.Client.RequestAsync("unsent", NoData, Token, Count);
+
+        server.Link.End(new RemoteConnectionException("The line is dead.", isTransient: true));
+        await Assert.ThrowsAsync<RemoteConnectionException>(() => sent);
+        await Assert.ThrowsAsync<RemoteConnectionException>(() => unsent);
+        await Assert.ThrowsAsync<RemoteConnectionException>(() => server.Client.RequestAsync("late", NoData, Token, Count));
+
+        await server.Link.DisposeAsync();
+        Assert.Equal(0, Volatile.Read(ref replies));
+
+        void Count(ReadOnlyMemory<byte>? answer) => Interlocked.Increment(ref replies);
+    }
+
+    // It is this side's own mistake, and it must show. The answer has come all the same, so nobody waits for it in vain.
+    [Fact(Timeout = ChannelServer.Limit)]
+    public async Task What_a_reply_is_given_to_may_fail_and_ends_the_connection()
+    {
+        await using var server = new ChannelServer();
+        var mistake = new InvalidOperationException("a mistake");
+        Task<ReadOnlyMemory<byte>?> request = server.Client.RequestAsync("a", NoData, Token, _ => throw mistake);
+        await server.ExpectAsync("GLOBAL a True");
+
+        server.Link.Deliver([SshMessage.RequestSuccess, 7]);
+
+        Assert.Equal(7, Assert.Single((await request)!.Value.ToArray()));
+        RemoteProtocolException end = await Assert.ThrowsAsync<RemoteProtocolException>(() =>
+            server.Link.Closed.WaitAsync(Token)
+        );
+        Assert.Same(mistake, end.InnerException);
+    }
+
     [Fact(Timeout = ChannelServer.Limit)]
     public async Task An_answer_that_nobody_waits_for_is_dropped()
     {

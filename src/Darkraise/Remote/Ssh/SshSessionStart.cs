@@ -1,5 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text;
+using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Channels;
 
 namespace Darkraise.Remote.Ssh;
@@ -11,7 +13,11 @@ namespace Darkraise.Remote.Ssh;
 [Experimental("DRREMOTE001")]
 internal sealed class SshSessionStart
 {
-    private const string Execute = "exec";
+    // The requests that carry the texts of an application.
+    public const string Execute = "exec";
+    public const string SetVariable = "env";
+    public const string AskForTerminal = "pty-req";
+
     private const string MustBeSet = "is null; it must be set";
 
     // Ends the list of terminal modes (RFC 4254 section 8).
@@ -40,6 +46,9 @@ internal sealed class SshSessionStart
 
     public SshErrorOutput ErrorOutput { get; private init; }
 
+    // The agent that the program may use, null when none is forwarded.
+    public SshAgentConnector? Agent { get; private init; }
+
     // What takes the output instead of a buffer, null for a buffer.
     public IRemoteByteSink? Sink { get; private init; }
 
@@ -58,6 +67,7 @@ internal sealed class SshSessionStart
         return new SshSessionStart(request, what, body)
         {
             ErrorOutput = SshErrorOutput.Merge,
+            Agent = options.ForwardAgent,
             Terminal = TerminalOf(options.Terminal ?? throw Invalid(nameof(options.Terminal), MustBeSet)),
             Variables = VariablesOf(options.Environment),
         };
@@ -77,6 +87,7 @@ internal sealed class SshSessionStart
         return new SshSessionStart(Execute, "to run the command", TextOf(command, "The command"))
         {
             ErrorOutput = SshErrorOutput.Separate,
+            Agent = options.ForwardAgent,
             Terminal = options.Terminal is { } terminal ? TerminalOf(terminal) : null,
             Variables = VariablesOf(options.Environment),
             MaxOutputLength = maxOutputLength,
@@ -89,6 +100,19 @@ internal sealed class SshSessionStart
             ErrorOutput = SshErrorOutput.Discard,
             Sink = sink,
         };
+
+    // Whether one message can carry a request of these texts, with so many bytes beside them. When none can, opening the session
+    // fails with an exception that names none of the texts.
+    public static bool Fits(string request, int beside, params ReadOnlySpan<string> texts)
+    {
+        long length = beside;
+        foreach (string text in texts)
+        {
+            length += sizeof(uint) + Encoding.UTF8.GetByteCount(text);
+        }
+
+        return SshChannelMessages.FitsRequest(request, length);
+    }
 
     // uint32 columns, rows, width and height in pixels: the size as a pty-req and a window-change have it.
     public static void WriteSize(WireBuffer output, TerminalSize size)

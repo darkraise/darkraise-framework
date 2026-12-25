@@ -50,6 +50,11 @@ internal sealed class SshTransportExchange : IDisposable
     // H, which is empty until the server has proved its key. The one of a connection's first exchange is its session id.
     public ReadOnlyMemory<byte> Hash => _hash;
 
+    // K_S and the signature over H, as the server sent them. Empty until the method is done.
+    public ReadOnlyMemory<byte> HostKeyBlob => _method.HostKey;
+
+    public ReadOnlyMemory<byte> HostKeySignature => _method.Signature;
+
     // Writes this side's first message.
     public void Start(WireBuffer output) => _method.Start(output);
 

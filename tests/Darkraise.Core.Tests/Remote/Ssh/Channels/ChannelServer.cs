@@ -89,6 +89,8 @@ internal sealed class ChannelServer : IAsyncDisposable
             SshMessage.RequestFailure => "GLOBAL FAILURE",
             SshMessage.ChannelOpen =>
                 $"OPEN {reader.ReadText()} {reader.ReadUInt32()} {reader.ReadUInt32()} {reader.ReadUInt32()}{Rest(ref reader)}",
+            SshMessage.ChannelOpenConfirmation =>
+                $"CONFIRM {reader.ReadUInt32()} {reader.ReadUInt32()} {reader.ReadUInt32()} {reader.ReadUInt32()}",
             SshMessage.ChannelOpenFailure =>
                 $"REFUSE {reader.ReadUInt32()} {reader.ReadUInt32()} '{reader.ReadText()}' '{reader.ReadText()}'",
             SshMessage.ChannelWindowAdjust => $"ADJUST {reader.ReadUInt32()} {reader.ReadUInt32()}",

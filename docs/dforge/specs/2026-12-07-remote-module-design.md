@@ -427,7 +427,8 @@ algorithm is named by a member, never by a string the module might not know.
   parser's plain data into connection options, maps algorithm names to members and reports a name it does not
   know. The module starts no process, so `ProxyCommand` and `Match exec` are never applied. The resolver fails
   when a directive of a security-relevant set was not applied (how the host is reached, which algorithms are
-  allowed, how its key is checked), unless the application says to go on; row 12 fixes the set.
+  allowed, how its key is checked), unless the application says to go on; the README of the module lists the set
+  under Reading ssh_config.
 
 ### 4.5 Cryptography
 

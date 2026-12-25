@@ -40,6 +40,8 @@ public sealed class SshTransportRekeyTests
         };
         await run.LogInAsync();
         byte[] session = run.Transport.SessionId.ToArray();
+        byte[] hostKey = run.Transport.HostKeyBlob.ToArray();
+        byte[] signature = run.Transport.HostKeySignature.ToArray();
         SshTransportInfo info = run.Transport.Info;
 
         run.Transport.RequestRekey();
@@ -61,6 +63,10 @@ public sealed class SshTransportRekeyTests
         }
 
         Assert.Equal(session, run.Transport.SessionId.ToArray());
+        Assert.NotEmpty(hostKey);
+        Assert.Equal(hostKey, run.Transport.HostKeyBlob.ToArray());
+        Assert.NotEmpty(signature);
+        Assert.Equal(signature, run.Transport.HostKeySignature.ToArray());
         Assert.Same(info, run.Transport.Info);
         Assert.Equal(isStrict, info.StrictKeyExchange);
         Assert.Single(verifier.Asked);

@@ -1,5 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text;
+using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Ssh.Channels;
@@ -12,8 +14,9 @@ namespace Darkraise.Remote.Ssh.Channels;
 //
 // There are two kinds of lock. No code holds two locks at once, so there is no order between them to keep.
 //
-// - The multiplexer's lock guards the table of the channels, the free ids, the ready queue, why the connection ended, and what
-//   belongs to no channel: this side's global requests, and the answers owed to the peer's requests and opens.
+// - The multiplexer's lock guards the table of the channels, the free ids, the ready queue, why the connection ended, who takes
+//   the channels that the peer opens, and what belongs to no channel: this side's global requests, and the answers owed to the
+//   peer's requests and opens.
 // - Each channel's lock guards that channel: its state, both of its windows, what it has received, its writes and requests, and
 //   the answers it owes.
 //
@@ -27,8 +30,9 @@ namespace Darkraise.Remote.Ssh.Channels;
 // Whoever takes a waiting read, write or request out of the state is the one who ends it, so each is ended once: the receiving
 // loop with data, an answer or the peer's end; the sending loop when the last byte is in a packet; the callback of a token;
 // whoever closes the channel. Its caller goes on on the thread pool and never inside the call that has ended its wait, because
-// every source here runs continuations asynchronously. So no caller ever runs on a loop. A sink and the logger do: neither may
-// block, and a sink may not throw. A breach of the protocol is an exception out of OnPacket, which ends the connection.
+// every source here runs continuations asynchronously. So no caller ever runs on a loop. A sink and the logger do, and so do the
+// handler of an offer and what a global request is given for its answer: none of them may block, and a sink may not throw. A
+// breach of the protocol is an exception out of OnPacket, which ends the connection.
 //
 // Sending is pulled. What makes a channel sendable marks it as ready under its lock; whoever has set the mark queues the
 // channel and then calls RequestSend, so it stands in the queue once and nothing waits there unasked for. Only the end of a
@@ -51,9 +55,12 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
     private readonly Queue<SshChannel> _ready = new();
     private readonly SshChannelRequests<ReadOnlyMemory<byte>?> _requests;
 
-    // Answers owed to the peer that belong to no channel: failures for its global requests, and refusals by the peer's id.
+    // Who takes the channels that the peer opens. There are a few types at most.
+    private readonly List<OfferSource> _offerSources = [];
+
+    // Answers owed to the peer that belong to no channel: failures for its global requests, and refusals of its opens.
     private int _owedRequestFailures;
-    private readonly Queue<uint> _refusedOpens = new();
+    private readonly Queue<RefusedOpen> _refusedOpens = new();
 
     // Why the connection ended, once it has.
     private SshChannelEnd? _end;
@@ -78,6 +85,15 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
 
     // The channels that count against RemoteLimits.MaxChannels.
     public int Count => Budget.Count;
+
+    // What the link has, for a layer that may not name the link.
+    public RemoteLimits Limits => Link.Limits;
+
+    public RemoteEndpoint Endpoint => Link.Endpoint;
+
+    public ISimpleLogger? Logger => Link.Logger;
+
+    public TimeProvider Time => Link.Time;
 
     internal ISshPacketLink Link { get; }
 
@@ -107,46 +123,75 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
         CancellationToken cancellationToken
     )
     {
-        ArgumentNullException.ThrowIfNull(type);
-        byte[] message = SshChannelMessages.Open(type, Link.Limits.MaxChannelPacketLength, extra.Span);
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return Task.FromCanceled<SshChannel>(cancellationToken);
-        }
+        byte[] message = OpenOf(type, extra);
+        return TryOpenAsync(type, what, message, errorOutput, sink, cancellationToken) ?? Task.FromException<SshChannel>(Full());
+    }
 
-        SshChannel channel;
+    // The same for somebody who can wait: with as many channels as RemoteLimits.MaxChannels it opens as soon as one has left.
+    public async Task<SshChannel> OpenInTurnAsync(
+        string type,
+        string? what,
+        ReadOnlyMemory<byte> extra,
+        SshErrorOutput errorOutput,
+        IRemoteByteSink? sink,
+        CancellationToken cancellationToken
+    )
+    {
+        byte[] message = OpenOf(type, extra);
+        Task? next = null;
+        while (true)
+        {
+            if (TryOpenAsync(type, what, message, errorOutput, sink, cancellationToken) is { } opening)
+            {
+                return await opening.ConfigureAwait(false);
+            }
+
+            if (next is null)
+            {
+                next = Budget.NextToLeaveAsync();
+                continue;
+            }
+
+            await next.WaitAsync(cancellationToken).ConfigureAwait(false);
+            next = null;
+        }
+    }
+
+    // Hands every channel of this type that the peer opens from here on to the handler. Without one it is refused. A type has one
+    // handler, for good.
+    public void HandleOffers(string channelType, SshChannelOfferHandler handler)
+    {
+        ArgumentNullException.ThrowIfNull(channelType);
+        ArgumentNullException.ThrowIfNull(handler);
+        byte[] name = Encoding.UTF8.GetBytes(channelType);
         lock (_gate)
         {
-            if (_end is not null)
+            if (FindSource(name) is not null)
             {
-                return _end.Opens;
+                throw new InvalidOperationException($"There is a handler for channels of the type {channelType} already.");
             }
 
-            if (!Budget.TryOpen(out int window))
-            {
-                return Task.FromException<SshChannel>(Full());
-            }
-
-            if (!_freeIds.TryPop(out uint id))
-            {
-                id = (uint)_channels.Count;
-                _channels.Add(null);
-            }
-
-            channel = new SshChannel(this, id, type, what, window, message, errorOutput, sink);
-            _channels[(int)id] = channel;
+            _offerSources.Add(new OfferSource(name, channelType, handler));
         }
-
-        return channel.OpenAsync(cancellationToken);
     }
 
     // Sends a global request and returns what the peer's success carries, or null when it refused. The message is queued before
-    // this returns, so requests leave in the order of the calls.
-    public Task<ReadOnlyMemory<byte>?> RequestAsync(string name, ReadOnlyMemory<byte> extra, CancellationToken cancellationToken)
+    // this returns, so requests leave in the order of the calls. `onReply` gets the same as soon as it has come: on the receiving
+    // loop, ahead of the peer's next message, under no lock, and also when the token has fired since the request left, for the
+    // peer has done by then what it was asked for. It is not called when no answer comes. What it throws ends the connection.
+    public Task<ReadOnlyMemory<byte>?> RequestAsync(
+        string name,
+        ReadOnlyMemory<byte> extra,
+        CancellationToken cancellationToken,
+        Action<ReadOnlyMemory<byte>?>? onReply = null
+    )
     {
         ArgumentNullException.ThrowIfNull(name);
         byte[] message = SshChannelMessages.GlobalRequest(name, extra.Span);
-        var request = new SshChannelRequest<ReadOnlyMemory<byte>?>(message, wantsAnswer: true, _requests.Withdraw);
+        var request = new SshChannelRequest<ReadOnlyMemory<byte>?>(message, wantsAnswer: true, _requests.Withdraw)
+        {
+            OnAnswer = onReply,
+        };
         request.CancelWith(cancellationToken);
         SshChannelEnd? end;
         lock (_gate)
@@ -274,6 +319,65 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
         {
             channel?.OnConnectionEnded(end);
         }
+
+        // Of those channels some may still hold data and leave later, or never.
+        Budget.EndWaits();
+    }
+
+    // Opens the channel of an offer.
+    internal SshChannel Accept(SshChannelOffer offer)
+    {
+        SshChannel channel;
+        SshChannelEnd? end;
+        lock (_gate)
+        {
+            channel = new SshChannel(this, TakeId(), offer);
+            _channels[(int)channel.Id] = channel;
+            end = _end;
+        }
+
+        if (end is null)
+        {
+            channel.Confirm();
+        }
+        else
+        {
+            channel.OnConnectionEnded(end);
+        }
+
+        return channel;
+    }
+
+    // Tells the peer that the channel of an offer is not opened. What the offer held is free ahead of that, so a peer that has
+    // the refusal finds room for another one.
+    internal void Refuse(SshChannelOffer offer, SshChannelOpenFailure reason, string message)
+    {
+        byte[] text = Encoding.UTF8.GetBytes(RemoteText.Escape(message));
+        Budget.Leave(offer.Window);
+        bool isOwed;
+        lock (_gate)
+        {
+            if (_end is not null)
+            {
+                return;
+            }
+
+            isOwed = TryOwe();
+            if (isOwed)
+            {
+                _refusedOpens.Enqueue(new RefusedOpen(offer.PeerId, reason, text));
+            }
+        }
+
+        if (isOwed)
+        {
+            Link.RequestSend();
+        }
+        else
+        {
+            // Whoever refuses has done nothing wrong, so it is the connection that hears of this and not he.
+            Link.Abort(OwesTooMuch());
+        }
     }
 
     // The channel has something to send. Called without a lock, by whoever has marked it ready or has ended it.
@@ -301,10 +405,9 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
     // lock.
     internal void Owe()
     {
-        int most = Link.Limits.MaxPendingReplies;
-        if (Interlocked.Increment(ref _owed) > most)
+        if (!TryOwe())
         {
-            throw RemoteProtocolException.Exceeds(nameof(RemoteLimits.MaxPendingReplies), most, Link.Endpoint);
+            throw OwesTooMuch();
         }
     }
 
@@ -324,6 +427,79 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
             Link.Endpoint
         );
 
+    private bool TryOwe() => Interlocked.Increment(ref _owed) <= Link.Limits.MaxPendingReplies;
+
+    private RemoteProtocolException OwesTooMuch() =>
+        RemoteProtocolException.Exceeds(nameof(RemoteLimits.MaxPendingReplies), Link.Limits.MaxPendingReplies, Link.Endpoint);
+
+    private byte[] OpenOf(string type, ReadOnlyMemory<byte> extra)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        return SshChannelMessages.Open(type, Link.Limits.MaxChannelPacketLength, extra.Span);
+    }
+
+    // Null when there are as many channels as RemoteLimits.MaxChannels.
+    private Task<SshChannel>? TryOpenAsync(
+        string type,
+        string? what,
+        byte[] message,
+        SshErrorOutput errorOutput,
+        IRemoteByteSink? sink,
+        CancellationToken cancellationToken
+    )
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled<SshChannel>(cancellationToken);
+        }
+
+        SshChannel channel;
+        lock (_gate)
+        {
+            if (_end is not null)
+            {
+                return _end.Opens;
+            }
+
+            if (!Budget.TryOpen(out int window))
+            {
+                return null;
+            }
+
+            uint id = TakeId();
+            channel = new SshChannel(this, id, type, what, window, message, errorOutput, sink);
+            _channels[(int)id] = channel;
+        }
+
+        return channel.OpenAsync(cancellationToken);
+    }
+
+    // Under the lock: a number that names no channel.
+    private uint TakeId()
+    {
+        if (!_freeIds.TryPop(out uint id))
+        {
+            id = (uint)_channels.Count;
+            _channels.Add(null);
+        }
+
+        return id;
+    }
+
+    // Under the lock: who takes the channels of this type. The bytes of a peer are compared as they came.
+    private OfferSource? FindSource(ReadOnlySpan<byte> type)
+    {
+        foreach (OfferSource source in _offerSources)
+        {
+            if (type.SequenceEqual(source.Name))
+            {
+                return source;
+            }
+        }
+
+        return null;
+    }
+
     // Under the lock: the next of the messages that belong to no channel.
     private int TakeOwn(Span<byte> destination)
     {
@@ -340,10 +516,10 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
             return SshChannelMessages.WriteRequestFailure(destination);
         }
 
-        if (_refusedOpens.TryDequeue(out uint peerId))
+        if (_refusedOpens.TryDequeue(out RefusedOpen refused))
         {
             Pay();
-            return SshChannelMessages.WriteOpenFailure(destination, peerId);
+            return SshChannelMessages.WriteOpenFailure(destination, refused.PeerId, refused.Reason, refused.Text);
         }
 
         return 0;
@@ -389,32 +565,64 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
         }
 
         RoundTrip.Measure(request.SentAt);
+        ReadOnlyMemory<byte>? answer = null;
         if (isSuccess)
         {
-            request.Complete(new ReadOnlyMemory<byte>(payload[1..].ToArray()));
+            answer = new ReadOnlyMemory<byte>(payload[1..].ToArray());
         }
-        else
+
+        try
         {
-            request.Complete(null);
+            request.OnAnswer?.Invoke(answer);
+        }
+        finally
+        {
+            // Nobody else ends it any more, so its caller must not wait for a connection that this ends.
+            request.Complete(answer);
         }
     }
 
-    // Every channel the peer wants to open is refused. Only its id is kept until the refusal leaves.
+    // A channel that nobody here takes, or one too many, is refused at once. Of such an open nothing but the peer's id is kept.
     private void OnOpen(ReadOnlySpan<byte> payload)
     {
         WireReader reader = Read(payload, "CHANNEL_OPEN");
         ReadOnlySpan<byte> type = reader.ReadString();
         uint peerId = reader.ReadUInt32();
-        _ = reader.ReadUInt32();
-        ExpectPacketLength(reader.ReadUInt32());
+        uint peerWindow = reader.ReadUInt32();
+        uint peerPacket = reader.ReadUInt32();
+        ExpectPacketLength(peerPacket);
+        OfferSource? source;
+        lock (_gate)
+        {
+            source = FindSource(type);
+        }
+
+        if (source is null)
+        {
+            RefuseOpen(peerId, SshChannelOpenFailure.UnknownChannelType);
+            SshChannelLog.Refused(Link, type);
+        }
+        else if (!Budget.TryOpen(out int window))
+        {
+            RefuseOpen(peerId, SshChannelOpenFailure.ResourceShortage);
+            SshChannelLog.RefusedAsOneTooMany(Link, source.Type);
+        }
+        else
+        {
+            var offer = new SshChannelOffer(this, source.Type, peerId, peerWindow, peerPacket, window);
+            source.Handler(offer, reader.ReadBytes(reader.Remaining));
+        }
+    }
+
+    private void RefuseOpen(uint peerId, SshChannelOpenFailure reason)
+    {
         lock (_gate)
         {
             Owe();
-            _refusedOpens.Enqueue(peerId);
+            _refusedOpens.Enqueue(new RefusedOpen(peerId, reason, []));
         }
 
         Link.RequestSend();
-        SshChannelLog.Refused(Link, type);
     }
 
     // What stands behind the maximum packet belongs to the type of the channel. No type that this side opens has any of it.
@@ -547,4 +755,10 @@ internal sealed class SshChannelMultiplexer : ISshPacketHandler
             SshChannelOpenFailure.ResourceShortage,
             Link.Endpoint
         );
+
+    // Who takes the channels of one type. The name is the type as it stands on the wire.
+    private sealed record OfferSource(byte[] Name, string Type, SshChannelOfferHandler Handler);
+
+    // A refusal that waits to leave. The text is UTF-8.
+    private readonly record struct RefusedOpen(uint PeerId, SshChannelOpenFailure Reason, byte[] Text);
 }

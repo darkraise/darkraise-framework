@@ -14,6 +14,7 @@ internal sealed class SshChannelEnd
         Opens = Failed<SshChannel>(cause);
         Reads = Failed<int>(cause);
         Sends = Failed<bool>(cause);
+        Completions = Failed<TerminalExit>(cause);
         GlobalRequests = Failed<ReadOnlyMemory<byte>?>(cause);
     }
 
@@ -25,6 +26,9 @@ internal sealed class SshChannelEnd
 
     // For the writes and for the requests of a channel.
     public Task<bool> Sends { get; }
+
+    // For a channel that was still open, and for one that is made of an offer after the end.
+    public Task<TerminalExit> Completions { get; }
 
     public Task<ReadOnlyMemory<byte>?> GlobalRequests { get; }
 

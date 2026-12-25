@@ -558,6 +558,28 @@ public sealed class ProxyRouteTests
         }
     }
 
+    // That is what a socket reports now and then when its call is cancelled in the moment in which it begins.
+    [Theory(Timeout = 30_000)]
+    [InlineData("socks5")]
+    [InlineData("http")]
+    public async Task A_call_that_was_aborted_by_the_token_is_no_lost_connection(string kind)
+    {
+        using var caller = new CancellationTokenSource();
+        var stream = new ScriptedStream(
+            (_, _) =>
+            {
+                caller.Cancel();
+                var aborted = new SocketException((int)SocketError.OperationAborted);
+                return ValueTask.FromException<int>(new IOException("The read failed.", aborted));
+            }
+        );
+
+        var cancelled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => OpenOverAsync(kind, stream, caller.Token));
+
+        Assert.Equal(caller.Token, cancelled.CancellationToken);
+        Assert.True(stream.IsDisposed);
+    }
+
     [Theory(Timeout = 30_000)]
     [InlineData("socks5")]
     [InlineData("http")]

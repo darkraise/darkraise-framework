@@ -36,6 +36,44 @@ public sealed class SshServerExtensionsTests
         }
     }
 
+    // RFC 9987 section 7: the value is the version, and there is no other than "0". What a later one would mean nobody knows, so
+    // it is as if the server had said nothing.
+    [Theory]
+    [InlineData("0", true)]
+    [InlineData("", false)]
+    [InlineData("1", false)]
+    [InlineData("00", false)]
+    [InlineData("0 ", false)]
+    public void Agent_forwarding_counts_in_the_one_version_there_is(string value, bool expected)
+    {
+        (string Name, string Value) forward = ("agent-forward", value);
+        (string Name, string Value) algorithms = ("server-sig-algs", Algorithms);
+        foreach (
+            byte[] message in new[]
+            {
+                Message(1, forward),
+                Message(3, forward, ("ping@openssh.com", "0"), algorithms),
+                Message(2, algorithms, forward),
+            }
+        )
+        {
+            Assert.Equal(expected, SshServerExtensions.Read(message, RemoteLimits.Default, Endpoint).AgentForward);
+        }
+
+        SshServerExtensions both = SshServerExtensions.Read(Message(2, algorithms, forward), RemoteLimits.Default, Endpoint);
+        Assert.Equal(Algorithms, string.Join(',', both.SignatureAlgorithms!));
+    }
+
+    [Fact]
+    public void A_server_that_does_not_name_agent_forwarding_has_not_announced_it()
+    {
+        Assert.False(SshServerExtensions.None.AgentForward);
+        foreach (string name in new[] { "ping@openssh.com", "agent-forward@openssh.com", "agent-forwar", "Agent-Forward" })
+        {
+            Assert.False(SshServerExtensions.Read(Message(1, (name, "0")), RemoteLimits.Default, Endpoint).AgentForward);
+        }
+    }
+
     // An empty list says that no key is taken; no list says nothing.
     [Fact]
     public void A_list_that_was_not_announced_is_not_an_empty_one()
@@ -55,7 +93,7 @@ public sealed class SshServerExtensionsTests
     [Fact]
     public void A_message_that_ends_early_or_goes_on_is_refused()
     {
-        byte[] message = Message(2, ("server-sig-algs", Algorithms), ("ping@openssh.com", "0"));
+        byte[] message = Message(3, ("server-sig-algs", Algorithms), ("agent-forward", "0"), ("ping@openssh.com", "0"));
         for (int length = 0; length < message.Length; length++)
         {
             RemoteProtocolException cut = Assert.Throws<RemoteProtocolException>(() =>

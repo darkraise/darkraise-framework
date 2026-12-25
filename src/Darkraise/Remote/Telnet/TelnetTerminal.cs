@@ -74,8 +74,9 @@ public sealed class TelnetTerminal : ITerminalChannel
     /// which a proxy cannot be given.
     /// </exception>
     /// <exception cref="RemoteConnectionException">The host or a proxy could not be reached.</exception>
+    /// <exception cref="RemoteHostKeyException">The key of a jump host on the way was not accepted.</exception>
     /// <exception cref="RemoteAuthenticationException">
-    /// A proxy did not take the login that the route has for it. <see cref="RemoteException.Endpoint"/> is the proxy.
+    /// A proxy or a jump host on the way did not take the login. <see cref="RemoteException.Endpoint"/> says which.
     /// </exception>
     /// <exception cref="RemoteTimeoutException">
     /// <see cref="TelnetTerminalOptions.ConnectTimeout"/> ran out. The exception names the phase.

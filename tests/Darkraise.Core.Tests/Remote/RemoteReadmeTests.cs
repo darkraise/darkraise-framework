@@ -21,6 +21,7 @@ namespace Darkraise.Tests.Remote;
 // The samples of the module's README. Each is the text between the two markers of a test here, which runs it against the
 // scripted server; the one that reads a terminal runs in TerminalChannelSample. A block of the README has a heading of its own,
 // by which its row finds it. Those of Telnet and raw TCP run in TelnetSampleTests.
+// Those from "Forwarding ports" to "Reading ssh_config" run in the test classes whose files their rows name.
 public sealed class RemoteReadmeTests
 {
     private const int Limit = 60_000;
@@ -28,6 +29,11 @@ public sealed class RemoteReadmeTests
     private const string Here = "tests/Darkraise.Core.Tests/Remote/RemoteReadmeTests.cs";
     private const string Terminal = "tests/Darkraise.Tests/Remote/TerminalChannelSample.cs";
     private const string TelnetSamples = "tests/Darkraise.Core.Tests/Remote/Telnet/TelnetSampleTests.cs";
+    private const string Forwards = "tests/Darkraise.Core.Tests/Remote/Ssh/Forwarding/SshForwardingSampleTests.cs";
+    private const string JumpHosts = "tests/Darkraise.Core.Tests/Remote/Ssh/SshJumpRouteTests.cs";
+    private const string ForwardedAgents = "tests/Darkraise.Core.Tests/Remote/Ssh/SshAgentForwardingTests.cs";
+    private const string Reconnects = "tests/Darkraise.Core.Tests/Remote/Ssh/SshReconnectSampleTests.cs";
+    private const string Configurations = "tests/Darkraise.Core.Tests/Remote/Ssh/SshHostResolverSampleTests.cs";
 
     // Heading, file and marker, in the order of the README.
     public static TheoryData<string, string, string> Samples { get; } =
@@ -44,6 +50,11 @@ public sealed class RemoteReadmeTests
             { "Browsing", Here, "sftp-browse" },
             { "Transfers", Here, "sftp-download" },
             { "Trees", Here, "sftp-tree" },
+            { "Forwarding ports", Forwards, "ssh-forwarding" },
+            { "Connecting through a jump host", JumpHosts, "ssh-jump-host" },
+            { "Forwarding the agent", ForwardedAgents, "ssh-forward-agent" },
+            { "Reconnecting", Reconnects, "ssh-reconnect" },
+            { "Reading ssh_config", Configurations, "ssh-config" },
             { "A Telnet session", TelnetSamples, "telnet-session" },
             { "A raw TCP session", TelnetSamples, "tcp-session" },
             { "What to tell the user", Here, "failures" },

@@ -1,0 +1,7 @@
+ConnectTimeout 1h30m
+RekeyLimit 512M 1w
+ServerAliveInterval none
+Ciphers ^aes256*,3des
+MACs -*-md5
+KexAlgorithms +a,b
+HostKeyAlgorithms a,b

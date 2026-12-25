@@ -10,9 +10,9 @@ namespace Darkraise.Remote;
 /// <remarks>
 /// <para>
 /// A server or a proxy that passes a cap ends its connection with a <see cref="RemoteProtocolException"/>. A key file, a
-/// <c>known_hosts</c> file or an SSH agent that passes one makes the call that reads it fail, with the exception that this
-/// call documents, and one channel too many fails its opening alone. The message names the member. More data than a window
-/// allows ends the connection too, and there the message names the channel.
+/// <c>known_hosts</c> file, an SSH agent or the configuration files of SSH that pass one make the call that reads them fail,
+/// with the exception that this call documents, and one channel too many fails its opening alone. The message names the
+/// member. More data than a window allows ends the connection too, and there the message names the channel.
 /// </para>
 /// <para>
 /// A value is from 1 to 1,073,741,824 (1 GiB), but for <see cref="MaxTotalWindow"/>, which goes up to 1 TiB,
@@ -195,7 +195,53 @@ public sealed record RemoteLimits
         init => field = Checked(value);
     } = 64 * 1024;
 
-    /// <summary>The most channels a connection holds at a time, whichever side opened them. Default 1,024.</summary>
+    /// <summary>
+    /// The most bytes of SSH configuration files, such as <c>~/.ssh/config</c>, that are read in one pass for one host, all of
+    /// them together. A file that is included twice counts twice. Default 4 MiB.
+    /// </summary>
+    public int MaxConfigurationLength
+    {
+        get;
+        init => field = Checked(value);
+    } = 4 * 1024 * 1024;
+
+    /// <summary>
+    /// The most SSH configuration files that are read in one pass for one host. A file that is included twice counts twice.
+    /// Default 1,024.
+    /// </summary>
+    public int MaxConfigurationFiles
+    {
+        get;
+        init => field = Checked(value);
+    } = 1_024;
+
+    /// <summary>The longest line of an SSH configuration file in bytes. Default 64 KiB.</summary>
+    public int MaxConfigurationLineLength
+    {
+        get;
+        init => field = Checked(value);
+    } = 64 * 1024;
+
+    /// <summary>
+    /// How deep the <c>Include</c>s of SSH configuration files may be nested. Default 16, which is OpenSSH's value.
+    /// </summary>
+    public int MaxConfigurationDepth
+    {
+        get;
+        init => field = Checked(value);
+    } = 16;
+
+    /// <summary>The most jump hosts that a connection goes through on its way to the server. Default 16.</summary>
+    public int MaxJumpHosts
+    {
+        get;
+        init => field = Checked(value);
+    } = 16;
+
+    /// <summary>
+    /// The most channels a connection holds at a time, whichever side opened them. A forwarded connection is one of them.
+    /// Default 1,024.
+    /// </summary>
     public int MaxChannels
     {
         get;

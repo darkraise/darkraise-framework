@@ -32,6 +32,10 @@ public sealed class RemoteFuzzTargetTests
         ("remote-ssh-authentication-messages", ListOfManyMethods),
         ("remote-ssh-channels-messages", OutputOnReopenedChannels),
         ("remote-ssh-channels-messages", ChannelsClosedAndOpened),
+        ("remote-ssh-forwarding-requests", LongestForwardedAddress),
+        ("remote-ssh-forwarding-requests", RequestsOfOneByte),
+        ("remote-ssh-configuration-files", OptionsThatNobodyKnows),
+        ("remote-ssh-configuration-files", PatternsThatTakeNothingAway),
         ("remote-sftp-replies", ListingOfShortNames),
         ("remote-telnet-stream", SizeAskedForAgainAndAgain),
         ("remote-telnet-stream", RequestsForEveryVariable),
@@ -262,6 +266,30 @@ public sealed class RemoteFuzzTargetTests
         byte[] path = [.. Enumerable.Repeat((byte)0xFF, RemoteSftpTarget.MaxInputBytes - listing.Length - 29)];
         byte[] real = [104, .. Number(4), .. Number(1), .. Text(path), .. Text([]), .. Number(0)];
         return [0, 1, .. Text(listing), .. Text(real)];
+    }
+
+    // The address of a forwarded connection in the longest text that the target takes, of bytes that are no text.
+    private static byte[] LongestForwardedAddress() => [2, .. Text(Ones(65_500)), .. Number(80), .. Text([]), .. Number(1)];
+
+    // Requests to a forwarded agent of a type that is not passed on.
+    private static byte[] RequestsOfOneByte() => Filled(1 + RemoteForwardingTarget.MaxInputBytes, [5], [0, 0, 0, 1, 1]);
+
+    // As many lines as a run reads, 16 KiB, each of which is reported. The first one makes it read them twice.
+    private static byte[] OptionsThatNobodyKnows() =>
+        [
+            .. "CanonicalizeHostname yes\n"u8,
+            .. Enumerable.Range(0, 4_000).SelectMany(number => Encoding.ASCII.GetBytes($"{number:x3}\n")),
+        ];
+
+    // Each of the patterns in the second half is compared with each of the names in the first one.
+    private static byte[] PatternsThatTakeNothingAway()
+    {
+        IEnumerable<string> words = Enumerable
+            .Range(0, 2_000)
+            .Select(number => $"{number:x3}")
+            .Concat(Enumerable.Repeat("-g*", 2_000));
+        IEnumerable<string> lines = words.Chunk(500).Select(line => $"SendEnv {string.Join(' ', line)}\n");
+        return Encoding.ASCII.GetBytes($"CanonicalizeHostname yes\n{string.Concat(lines)}");
     }
 
     private static FuzzTarget Find(string id) =>

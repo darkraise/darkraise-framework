@@ -9,7 +9,9 @@ using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Ssh;
 
-/// <summary>Where <see cref="SshConnection.ConnectAsync"/> connects to, as whom, and how.</summary>
+/// <summary>
+/// Where <see cref="SshConnection.ConnectAsync(SshConnectionOptions, CancellationToken)"/> connects to, as whom, and how.
+/// </summary>
 /// <remarks>
 /// <para>
 /// A connect copies the options and checks the copy before it does anything else. So one object serves any number of connects,
@@ -22,7 +24,8 @@ namespace Darkraise.Remote.Ssh;
 /// </para>
 /// <para>
 /// What the application puts into the options stays its own. The connect reads the keys, the secrets and the methods in it only
-/// while it runs: once <see cref="SshConnection.ConnectAsync"/> has returned or thrown they may be disposed.
+/// while it runs: once <see cref="SshConnection.ConnectAsync(SshConnectionOptions, CancellationToken)"/>
+/// has returned or thrown they may be disposed.
 /// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
@@ -82,7 +85,8 @@ public sealed class SshConnectionOptions
 
     /// <summary>
     /// The way to the host. The default is <see cref="ConnectionRoute.Direct"/>, a TCP connection to the host itself;
-    /// <see cref="Socks5Route"/> and <see cref="HttpConnectRoute"/> go through a proxy.
+    /// <see cref="Socks5Route"/> and <see cref="HttpConnectRoute"/> go through a proxy, and <see cref="SshJumpRoute"/> through
+    /// another SSH server.
     /// </summary>
     public ConnectionRoute Route { get; set; } = ConnectionRoute.Direct;
 
@@ -144,8 +148,8 @@ public sealed class SshConnectionOptions
 
     /// <summary>
     /// Told of each phase as the connect enters it, or null, the default, for nobody. It is told nothing any more once
-    /// <see cref="SshConnection.ConnectAsync"/> has returned or thrown. It is called from the threads that serve the connection,
-    /// so it must not block.
+    /// <see cref="SshConnection.ConnectAsync(SshConnectionOptions, CancellationToken)"/> has returned or thrown. It is
+    /// called from the threads that serve the connection, so it must not block.
     /// </summary>
     public IProgress<RemoteProgress>? Progress { get; set; }
 
@@ -181,9 +185,16 @@ public sealed class SshConnectionOptions
         return copy;
     }
 
-    // Checks what the properties let pass, null included, and makes the endpoint of the host and the port. A message starts with
-    // the property and its value. No value it shows can hold a secret.
+    // Checks what the properties let pass, null included, those of the jump hosts on the way too, and makes the endpoint of the
+    // host and the port. A message starts with the property and its value. No value it shows can hold a secret.
     internal RemoteEndpoint Validate()
+    {
+        RemoteEndpoint endpoint = ValidateOwn();
+        ValidateJumpHosts();
+        return endpoint;
+    }
+
+    private RemoteEndpoint ValidateOwn()
     {
         if (HostKeyVerifier is null)
         {
@@ -243,6 +254,67 @@ public sealed class SshConnectionOptions
 
         RequireChannelsToFit(Limits);
         return endpoint;
+    }
+
+    // Follows the way to the host backwards, over the proxies too, for as long as it is of the module's own making. A connection
+    // to a jump host that is there already ends it, and so does a route of the application's. Options can be changed after a
+    // route was made of them, so a way can lead back to itself: that one is too long for any limit.
+    private void ValidateJumpHosts()
+    {
+        ConnectionRoute route = Route;
+        int count = 0;
+        while (true)
+        {
+            switch (route)
+            {
+                case Socks5Route proxy:
+                    route = proxy.Via;
+                    break;
+                case HttpConnectRoute proxy:
+                    route = proxy.Via;
+                    break;
+                case SshJumpRoute { JumpHost: { } options }:
+                    if (++count > Limits.MaxJumpHosts)
+                    {
+                        throw Invalid(
+                            nameof(Route),
+                            string.Create(
+                                CultureInfo.InvariantCulture,
+                                $"a way through more than {Limits.MaxJumpHosts} jump hosts, or in a circle"
+                            ),
+                            $"one through at most {nameof(Limits)}.{nameof(RemoteLimits.MaxJumpHosts)} of them"
+                        );
+                    }
+
+                    // The connect to the jump host reads them again, and checks them then.
+                    SshConnectionOptions jumpHost = options.Copy();
+                    ValidateJumpHost(jumpHost);
+                    route = jumpHost.Route;
+                    break;
+                default:
+                    return;
+            }
+        }
+    }
+
+    // The exception is of the kind that the jump host's own connect throws, and says which host's options are meant.
+    private static void ValidateJumpHost(SshConnectionOptions options)
+    {
+        try
+        {
+            options.ValidateOwn();
+        }
+        catch (ArgumentException e)
+        {
+            throw new ArgumentException(MessageFor(options, e), e);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new InvalidOperationException(MessageFor(options, e), e);
+        }
+
+        static string MessageFor(SshConnectionOptions options, Exception e) =>
+            $"{nameof(Route)} leads through the jump host {Shown(options.Host)}, whose {e.Message}";
     }
 
     // A window opens at its first size and holds at least one packet, a packet holds the data of a channel with room to spare,

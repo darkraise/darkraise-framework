@@ -24,6 +24,7 @@ internal sealed class PeerChannel
     private readonly uint _clientNumber;
     private readonly int _maxSend;
     private readonly List<AsyncSignal> _writers = [];
+    private readonly TaskCompletionSource<bool> _over = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     // What the client still takes, what it may still send, and what was taken of that and not given back.
     private long _sendWindow;
@@ -57,6 +58,12 @@ internal sealed class PeerChannel
     public MemoryDuplexPipe Input { get; }
 
     public PeerSession Session { get; }
+
+    // The client has opened a session, and not another type. This server opens none.
+    public bool IsSession => Session.ChannelType == "session";
+
+    // Ends with true when the client has closed the channel, and with false when the connection ended before that.
+    public Task<bool> ClosedByClient => _over.Task;
 
     // The client has closed the channel, or the connection has ended.
     public bool HasGone
@@ -203,6 +210,7 @@ internal sealed class PeerChannel
         }
 
         Input.End();
+        _over.TrySetResult(true);
     }
 
     public void Answer(bool isAccepted)
@@ -226,6 +234,7 @@ internal sealed class PeerChannel
         }
 
         Input.End();
+        _over.TrySetResult(false);
     }
 
     private static void Require(bool isRight, string fault)

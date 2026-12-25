@@ -26,12 +26,24 @@ internal static class SshChannelLog
         }
     }
 
-    // The type is the server's text.
+    // Nobody here takes channels of this type. The type is the server's text.
     public static void Refused(ISshPacketLink link, ReadOnlySpan<byte> type)
     {
         if (IsEnabled(link))
         {
             Write(link, $"{link.Endpoint} asked for a channel of the type {RemoteText.Escape(type)} and was refused.");
+        }
+    }
+
+    // Somebody would, but there are too many already.
+    public static void RefusedAsOneTooMany(ISshPacketLink link, string type)
+    {
+        if (IsEnabled(link))
+        {
+            Write(
+                link,
+                $"{link.Endpoint} asked for a channel of the type {type} and was refused, because {nameof(RemoteLimits.MaxChannels)} is {link.Limits.MaxChannels} and there are as many."
+            );
         }
     }
 

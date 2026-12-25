@@ -26,6 +26,9 @@ internal sealed class SshChannelBudget
 
     private long _count;
 
+    // Completed when the next channel leaves. Null as long as nobody waits for that.
+    private TaskCompletionSource? _left;
+
     public SshChannelBudget(RemoteLimits limits)
     {
         _packet = limits.MaxChannelPacketLength;
@@ -62,6 +65,20 @@ internal sealed class SshChannelBudget
         }
     }
 
+    // The next channel that leaves. Whoever found no room asks for it, looks once more, and waits then: one that has left
+    // meanwhile would not be heard of.
+    public Task NextToLeaveAsync()
+    {
+        TaskCompletionSource? left = Volatile.Read(ref _left);
+        if (left is null)
+        {
+            var added = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            left = Interlocked.CompareExchange(ref _left, added, null) ?? added;
+        }
+
+        return left.Task;
+    }
+
     // Grants a larger window, or nothing.
     public bool TryGrow(int window, int larger)
     {
@@ -80,13 +97,17 @@ internal sealed class SshChannelBudget
         return false;
     }
 
-    // Gives back what a channel with this window held.
+    // Gives back what a channel with this window held. A channel calls it under its lock: those who wait go on elsewhere.
     public void Leave(int window)
     {
         Interlocked.Add(ref _grown, -Above(window));
         Interlocked.Add(ref _reserved, _packet - window);
         Interlocked.Decrement(ref _count);
+        EndWaits();
     }
+
+    // Those who wait for a channel to leave look again.
+    public void EndWaits() => Interlocked.Exchange(ref _left, null)?.SetResult();
 
     private long Above(int window) => Math.Max(0, window - _initialWindow);
 

@@ -4,7 +4,7 @@ using Darkraise.Remote.Ssh.Transport;
 namespace Darkraise.Remote.Testing;
 
 // The connection protocol from the server's side (RFC 4254): the channels, the requests on them and those of the connection,
-// and the programs. The receiving loop alone calls it, but for OpenSessions.
+// and the programs. The receiving loop alone calls it, but for OpenSessions and OpenAsync.
 // A channel that is not open has no messages: a client that names one has broken the protocol, because it says nothing of a
 // channel once it has sent its CLOSE.
 [Experimental("DRREMOTE001")]
@@ -14,15 +14,23 @@ internal sealed class SshServerPeerChannels(
     Action<Exception> programFailed
 )
 {
-    private const uint AdministrativelyProhibited = 1;
     private const uint ConnectFailed = 2;
     private const uint UnknownChannelType = 3;
     private const uint ResourceShortage = 4;
 
+    // What a tcpip-forward of port 0 gets.
+    private const uint ChosenPort = 40_000;
+
     private readonly Dictionary<uint, PeerChannel> _channels = [];
 
+    // The channels that this server wants to open and that the client has not answered, by their numbers. The lock guards them,
+    // and whether the connection has ended.
+    private readonly Lock _gate = new();
+    private readonly Dictionary<uint, PeerOpening> _openings = [];
+    private bool _hasEnded;
+
     // Far from the numbers that a client counts with, so that one which takes its own number for ours names no channel.
-    private uint _nextNumber = 1_000_000;
+    private uint _lastNumber = 999_999;
     private int _openSessions;
 
     // Sessions that the client and this server have not both closed.
@@ -40,16 +48,17 @@ internal sealed class SshServerPeerChannels(
             case SshMessage.ChannelOpen:
                 OnOpen(ref reader);
                 break;
+            case SshMessage.ChannelOpenConfirmation:
+                OnConfirmed(ref reader);
+                break;
+            case SshMessage.ChannelOpenFailure:
+                TakeOpening(reader.ReadUInt32())?.End(wasOpened: false);
+                break;
             case >= SshMessage.ChannelWindowAdjust and <= SshMessage.ChannelRequest:
                 OnChannelMessage(number, ref reader);
                 break;
-            case SshMessage.RequestSuccess
-            or SshMessage.RequestFailure
-            or SshMessage.ChannelOpenConfirmation
-            or SshMessage.ChannelOpenFailure
-            or SshMessage.ChannelSuccess
-            or SshMessage.ChannelFailure:
-                // This server asks nothing by itself. It is the answer to something that the test sent, who finds it in
+            case SshMessage.RequestSuccess or SshMessage.RequestFailure or SshMessage.ChannelSuccess or SshMessage.ChannelFailure:
+                // This server makes no request by itself. It is the answer to something that the test sent, who finds it in
                 // ReceivedAsync.
                 break;
             default:
@@ -59,9 +68,58 @@ internal sealed class SshServerPeerChannels(
         sender.Flush();
     }
 
-    // The connection has ended: the programs read 0 and cannot write any more.
+    // Opens a channel to the client, from any thread. `extra` is what stands behind the maximum packet. The token ends the wait,
+    // and not the channel.
+    public async Task<bool> OpenAsync(
+        string type,
+        ReadOnlyMemory<byte> extra,
+        Func<PeerSession, Task> program,
+        CancellationToken cancellationToken
+    )
+    {
+        var opening = new PeerOpening(type, program);
+        uint number = TakeNumber();
+        lock (_gate)
+        {
+            if (_hasEnded)
+            {
+                throw new IOException("The connection has ended.");
+            }
+
+            _openings.Add(number, opening);
+        }
+
+        using (var open = new WireBuffer())
+        {
+            open.WriteByte(SshMessage.ChannelOpen);
+            open.WriteText(type);
+            open.WriteUInt32(number);
+            open.WriteUInt32(PeerChannel.Window);
+            open.WriteUInt32(PeerChannel.MaxPacket);
+            open.WriteBytes(extra.Span);
+            sender.Enqueue(open.Span);
+        }
+
+        sender.Flush();
+        return await opening.Over.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    // The connection has ended: the programs read 0 and cannot write any more, and nothing is opened any more.
     public void End()
     {
+        PeerOpening[] openings;
+        lock (_gate)
+        {
+            _hasEnded = true;
+            openings = [.. _openings.Values];
+            _openings.Clear();
+        }
+
+        foreach (PeerOpening opening in openings)
+        {
+            opening.Fail();
+        }
+
         foreach (PeerChannel channel in _channels.Values)
         {
             channel.Lose();
@@ -73,13 +131,100 @@ internal sealed class SshServerPeerChannels(
 
     private static RemoteProtocolException Violation(string fault) => new($"The client broke the protocol: it sent {fault}.");
 
+    private uint TakeNumber() => Interlocked.Increment(ref _lastNumber);
+
+    // Null: the test has opened that channel itself, with SendAsync, and finds the answer in ReceivedAsync.
+    private PeerOpening? TakeOpening(uint number)
+    {
+        lock (_gate)
+        {
+            return _openings.Remove(number, out PeerOpening? opening) ? opening : null;
+        }
+    }
+
+    // The client takes a channel that this server has opened. Its program starts with it.
+    private void OnConfirmed(ref WireReader reader)
+    {
+        uint number = reader.ReadUInt32();
+        uint clientNumber = reader.ReadUInt32();
+        uint window = reader.ReadUInt32();
+        uint maxPacket = reader.ReadUInt32();
+        if (TakeOpening(number) is not { } opening)
+        {
+            return;
+        }
+
+        reader.ExpectEnd();
+        ExpectPacketLength(maxPacket);
+        var channel = new PeerChannel(sender, opening.Type, target: null, clientNumber, window, maxPacket);
+        _channels.Add(number, channel);
+        _ = Task.Run(() => FinishAsync(channel, opening));
+    }
+
+    private async Task FinishAsync(PeerChannel channel, PeerOpening opening)
+    {
+        await RunAsync(channel, opening.Program).ConfigureAwait(false);
+        if (await channel.ClosedByClient.ConfigureAwait(false))
+        {
+            opening.End(wasOpened: true);
+        }
+        else
+        {
+            opening.Fail();
+        }
+    }
+
+    private static void ExpectPacketLength(uint maxPacket)
+    {
+        if (maxPacket == 0)
+        {
+            throw Violation("an open of a channel that takes packets of 0 bytes");
+        }
+    }
+
     private void OnGlobalRequest(ref WireReader reader)
     {
         string name = reader.ReadText();
-        if (reader.ReadBoolean())
+        bool wantsReply = reader.ReadBoolean();
+        ReadOnlyMemory<byte> body = reader.ReadBytes(reader.Remaining).ToArray();
+        ReadOnlyMemory<byte>? granted = null;
+        if (!IsRefused(name))
         {
-            sender.Enqueue([IsRefused(name) ? SshMessage.RequestFailure : SshMessage.RequestSuccess]);
+            granted = options.GlobalRequest is { } answer ? answer(name, body) : Grant(name, body.Span);
         }
+
+        if (!wantsReply)
+        {
+            return;
+        }
+
+        using var reply = new WireBuffer();
+        reply.WriteByte(granted is null ? SshMessage.RequestFailure : SshMessage.RequestSuccess);
+        reply.WriteBytes(granted.GetValueOrDefault().Span);
+        sender.Enqueue(reply.Span);
+    }
+
+    // What the success of a request carries when no test says so: the port that this server has chosen, where it was asked for
+    // one (RFC 4254 section 7.1).
+    private static ReadOnlyMemory<byte> Grant(string name, ReadOnlySpan<byte> body)
+    {
+        if (name != "tcpip-forward")
+        {
+            return ReadOnlyMemory<byte>.Empty;
+        }
+
+        var reader = new WireReader(body, "The client's tcpip-forward");
+        _ = reader.ReadString();
+        uint port = reader.ReadUInt32();
+        reader.ExpectEnd();
+        if (port != 0)
+        {
+            return ReadOnlyMemory<byte>.Empty;
+        }
+
+        using var chosen = new WireBuffer();
+        chosen.WriteUInt32(ChosenPort);
+        return chosen.Span.ToArray();
     }
 
     private void OnOpen(ref WireReader reader)
@@ -88,11 +233,7 @@ internal sealed class SshServerPeerChannels(
         uint clientNumber = reader.ReadUInt32();
         uint window = reader.ReadUInt32();
         uint maxPacket = reader.ReadUInt32();
-        if (maxPacket == 0)
-        {
-            throw Violation("an open of a channel that takes packets of 0 bytes");
-        }
-
+        ExpectPacketLength(maxPacket);
         RemoteEndpoint? target = null;
         if (type == "session")
         {
@@ -109,18 +250,18 @@ internal sealed class SshServerPeerChannels(
             return;
         }
 
-        uint number = _nextNumber++;
+        uint number = TakeNumber();
         var channel = new PeerChannel(sender, type, target, clientNumber, window, maxPacket);
         _channels.Add(number, channel);
 
         // A flow that is sending takes an answer along at once, so whoever reads it finds the session counted.
-        if (target is null)
+        if (channel.IsSession)
         {
             Interlocked.Increment(ref _openSessions);
         }
 
         ConfirmOpen(clientNumber, number);
-        if (target is not null)
+        if (!channel.IsSession)
         {
             Run(channel);
         }
@@ -131,7 +272,7 @@ internal sealed class SshServerPeerChannels(
     {
         if (IsRefused(type))
         {
-            return AdministrativelyProhibited;
+            return options.RefusalReason;
         }
 
         return type switch
@@ -216,7 +357,7 @@ internal sealed class SshServerPeerChannels(
             case SshMessage.ChannelClose:
                 reader.ExpectEnd();
                 _channels.Remove(own);
-                if (channel.Session.Target is null)
+                if (channel.IsSession)
                 {
                     Interlocked.Decrement(ref _openSessions);
                 }
@@ -235,7 +376,7 @@ internal sealed class SshServerPeerChannels(
         string type = reader.ReadText();
         bool wantsReply = reader.ReadBoolean();
         bool startsProgram = false;
-        bool isAccepted = channel.Session.Target is null && Apply(channel.Session, type, ref reader, out startsProgram);
+        bool isAccepted = channel.IsSession && Apply(channel.Session, type, ref reader, out startsProgram);
         if (wantsReply)
         {
             channel.Answer(isAccepted);
@@ -247,7 +388,8 @@ internal sealed class SshServerPeerChannels(
         }
     }
 
-    // RFC 4254 section 6, and the break of RFC 4335. A session has one program, and no request that this server does not know.
+    // RFC 4254 section 6, the break of RFC 4335, and agent forwarding by both of its names (RFC 9987 section 7), after which a
+    // program may open channels to the agent. A session has one program, and no request that this server does not know.
     private bool Apply(PeerSession session, string type, ref WireReader reader, out bool startsProgram)
     {
         startsProgram = false;
@@ -276,6 +418,8 @@ internal sealed class SshServerPeerChannels(
             case "break":
                 _ = reader.ReadUInt32();
                 break;
+            case "auth-agent-req@openssh.com" or "agent-req":
+                break;
             case "shell" or "exec" or "subsystem":
                 string argument = type == "shell" ? "" : reader.ReadText();
                 if (session.Start is not null)
@@ -299,13 +443,13 @@ internal sealed class SshServerPeerChannels(
 
     private bool IsRefused(string name) => options.Refuses?.Invoke(name) ?? false;
 
-    private void Run(PeerChannel channel) => _ = Task.Run(() => RunAsync(channel));
+    private void Run(PeerChannel channel) => _ = Task.Run(() => RunAsync(channel, options.Program ?? EchoAsync));
 
-    private async Task RunAsync(PeerChannel channel)
+    // It does not throw.
+    private async Task RunAsync(PeerChannel channel, Func<PeerSession, Task> program)
     {
         try
         {
-            Func<PeerSession, Task> program = options.Program ?? EchoAsync;
             await program(channel.Session).ConfigureAwait(false);
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException && channel.HasGone)

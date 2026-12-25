@@ -57,7 +57,7 @@ internal sealed class SshAuthenticatorInteractive(
                 return (NotTried("The server's questions were not answered."), true);
             }
 
-            outcome = await Walk.SendAsync(mayReply60: true).ConfigureAwait(false);
+            outcome = await Walk.SendAsync(mayReply60: true, carriesSecret: true).ConfigureAwait(false);
         }
 
         return (Walk.Record(Name, null, outcome.Value), asked > 0);

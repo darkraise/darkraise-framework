@@ -27,6 +27,9 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
 
     private string[] _acceptedMethods = [];
 
+    // Whether a password or an answer of the user is on its way, and the server has said nothing to it yet.
+    private bool _isSecretOpen;
+
     public SshAuthenticator Authenticator { get; } = authenticator;
 
     public ISshPacketLink Link { get; } = link;
@@ -60,10 +63,14 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
     }
 
     // Sends the message that was written, and returns what the server makes of it. Null stands for the answer 60, which the
-    // method reads itself and which only a message sent with `mayReply60` can have.
-    public async Task<SshAuthenticationOutcome?> SendAsync(bool mayReply60)
+    // method reads itself and which only a message sent with `mayReply60` can have. `carriesSecret` is for one that the server
+    // may count as a wrong password.
+    public async Task<SshAuthenticationOutcome?> SendAsync(bool mayReply60, bool carriesSecret = false)
     {
-        switch (await Authenticator.ExchangeAsync(mayReply60).ConfigureAwait(false))
+        _isSecretOpen = carriesSecret;
+        byte answer = await Authenticator.ExchangeAsync(mayReply60).ConfigureAwait(false);
+        _isSecretOpen = false;
+        switch (answer)
         {
             case SshMessage.UserAuthSuccess:
                 return SshAuthenticationOutcome.Accepted;
@@ -98,10 +105,16 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
 
     // Whether the end of the link is the server's last word on this login. Servers hang up on a user whom they have refused too
     // often, and not all of them say so. A link that is lost before any refusal, while a person types the password, is no
-    // refused login. Neither is what a callback throws, which may have lost a connection of its own.
+    // refused login. Neither is what a callback throws, which may have lost a connection of its own. One that is lost where the
+    // answer to a password should be is: some servers hang up on a wrong one without a word, and whoever took it for a broken
+    // link would send the password again and again, until the account is locked.
     private bool IsRefusal(RemoteConnectionException error) =>
         ReferenceEquals(error, Authenticator.Cause)
-        && (!error.IsTransient || _attempts.Exists(static attempt => attempt.Outcome == SshAuthenticationOutcome.Refused));
+        && (
+            !error.IsTransient
+            || _isSecretOpen
+            || _attempts.Exists(static attempt => attempt.Outcome == SshAuthenticationOutcome.Refused)
+        );
 
     // Returns the name of the method that let the user in.
     private async Task<string> WalkAsync()

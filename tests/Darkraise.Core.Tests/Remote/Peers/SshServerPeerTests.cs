@@ -247,6 +247,41 @@ public sealed class SshServerPeerTests
         Assert.Equal(new byte[] { 81 }, await client.ReceiveAsync());
     }
 
+    // RFC 9987 section 7: the name of the extension, and the version "0".
+    [Theory(Timeout = 30_000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Agent_forwarding_is_announced_in_the_same_message(bool hasAlgorithms)
+    {
+        var options = new SshServerPeerOptions
+        {
+            SignatureAlgorithms = hasAlgorithms ? ["ssh-ed25519"] : null,
+            AnnouncesAgentForward = true,
+        };
+        await using var peer = new SshServerPeer(options);
+        await using PeerClient client = await ConnectAsync(peer);
+
+        await client.ExchangeAsync();
+
+        byte[] expected = Say(
+            7,
+            w =>
+            {
+                w.WriteUInt32(hasAlgorithms ? 2u : 1u);
+                if (hasAlgorithms)
+                {
+                    w.WriteText("server-sig-algs");
+                    w.WriteText("ssh-ed25519");
+                }
+
+                w.WriteText("agent-forward");
+                w.WriteText("0");
+            }
+        );
+        Assert.Equal(expected, await client.ReceiveAsync());
+        await client.LogInAsync();
+    }
+
     [Fact(Timeout = 30_000)]
     public async Task The_first_kexinit_waits_from_the_clients_identification_on()
     {
@@ -627,7 +662,7 @@ public sealed class SshServerPeerTests
         await client.SendAsync(Request(channel, "signal", wantsReply: false, w => w.WriteText("TERM")));
         await client.SendAsync(Request(channel, "break", wantsReply: true, w => w.WriteUInt32(500)));
         Assert.Equal(OnChannel(99, 3), await client.ReceiveAsync());
-        await client.SendAsync(Request(channel, "auth-agent-req@openssh.com", wantsReply: true));
+        await client.SendAsync(Request(channel, "x11-req", wantsReply: true));
         Assert.Equal(OnChannel(100, 3), await client.ReceiveAsync());
         await client.SendAsync(Request(channel, "shell", wantsReply: true));
         Assert.Equal(OnChannel(100, 3), await client.ReceiveAsync());
@@ -642,6 +677,35 @@ public sealed class SshServerPeerTests
         await client.SendAsync(OnChannel(97, channel));
         _ = await peer.ReceivedAsync(97, Token);
         Assert.Equal(0, peer.OpenSessions);
+    }
+
+    // The name of RFC 9987 section 7 and the older one, which OpenSSH uses. They are for a session alone.
+    [Fact(Timeout = 30_000)]
+    public async Task Agent_forwarding_is_granted_by_both_of_its_names()
+    {
+        var options = new SshServerPeerOptions
+        {
+            Program = static session => session.Input.ReadExactlyAsync(new byte[1]).AsTask(),
+        };
+        await using var peer = new SshServerPeer(options);
+        await using PeerClient client = await LogInAsync(peer);
+        uint session = await client.OpenAsync(3);
+        await client.SendAsync(Open(4, "direct-tcpip", fields: TargetOf("db.internal", 5432)));
+        uint tunnel = BinaryPrimitives.ReadUInt32BigEndian((await client.ReceiveAsync(91)).AsSpan(5));
+        foreach (string name in new[] { "auth-agent-req@openssh.com", "agent-req" })
+        {
+            await client.SendAsync(Request(session, name, wantsReply: true));
+            Assert.Equal(OnChannel(99, 3), await client.ReceiveAsync());
+            await client.SendAsync(Request(session, name, wantsReply: false));
+            await client.SendAsync(Request(tunnel, name, wantsReply: true));
+            Assert.Equal(OnChannel(100, 4), await client.ReceiveAsync());
+        }
+
+        await using var strict = new SshServerPeer(new SshServerPeerOptions { Refuses = static name => name == "agent-req" });
+        await using PeerClient other = await LogInAsync(strict);
+        session = await other.OpenAsync(3);
+        await other.SendAsync(Request(session, "agent-req", wantsReply: true));
+        Assert.Equal(OnChannel(100, 3), await other.ReceiveAsync());
     }
 
     [Fact(Timeout = 30_000)]
@@ -878,6 +942,207 @@ public sealed class SshServerPeerTests
         await client.SendAsync(OnChannel(97, channel));
         Assert.Equal(OnChannel(97, 3), await client.ReceiveAsync());
         _ = await client.OpenAsync(3);
+    }
+
+    [Theory(Timeout = 30_000)]
+    [InlineData(1u)]
+    [InlineData(2u)]
+    [InlineData(99u)]
+    public async Task A_type_that_is_refused_is_refused_for_the_reason_of_the_test(uint reason)
+    {
+        var options = new SshServerPeerOptions { Refuses = static name => name == "direct-tcpip", RefusalReason = reason };
+        await using var peer = new SshServerPeer(options);
+        await using PeerClient client = await LogInAsync(peer);
+
+        // An address that is none has a reason of its own, which does not count here.
+        foreach (string host in new[] { "db.internal", "no host" })
+        {
+            await client.SendAsync(Open(4, "direct-tcpip", fields: TargetOf(host, 5432)));
+            byte[] refusal = await client.ReceiveAsync(92);
+            Assert.Equal(4u, BinaryPrimitives.ReadUInt32BigEndian(refusal.AsSpan(1)));
+            Assert.Equal(reason, BinaryPrimitives.ReadUInt32BigEndian(refusal.AsSpan(5)));
+        }
+
+        _ = await client.OpenAsync(3);
+    }
+
+    // RFC 4254 section 7.1: only one who asked for port 0 is told a port. Nothing else is said about any other request.
+    [Fact(Timeout = 30_000)]
+    public async Task Requests_of_the_connection_are_granted_when_no_test_says_otherwise()
+    {
+        await using var peer = new SshServerPeer();
+        await using PeerClient client = await LogInAsync(peer);
+
+        await client.SendAsync([.. Global("tcpip-forward", wantsReply: true), .. Listening("", 0)]);
+        Assert.Equal(new byte[] { 81, 0, 0, 0x9C, 0x40 }, await client.ReceiveAsync());
+        await client.SendAsync([.. Global("tcpip-forward", wantsReply: false), .. Listening("", 0)]);
+        await client.SendAsync([.. Global("tcpip-forward", wantsReply: true), .. Listening("localhost", 8080)]);
+        Assert.Equal(new byte[] { 81 }, await client.ReceiveAsync());
+        await client.SendAsync([.. Global("cancel-tcpip-forward", wantsReply: true), .. Listening("", 0)]);
+        Assert.Equal(new byte[] { 81 }, await client.ReceiveAsync());
+        await client.SendAsync([.. Global("streamlocal-forward@openssh.com", wantsReply: true), .. Field("/run/app.sock"u8)]);
+        Assert.Equal(new byte[] { 81 }, await client.ReceiveAsync());
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task A_test_answers_the_requests_of_the_connection()
+    {
+        var seen = new List<string>();
+        var options = new SshServerPeerOptions
+        {
+            Refuses = static name => name == "forbidden@peer",
+            GlobalRequest = (name, body) =>
+            {
+                seen.Add($"{name} {Convert.ToHexString(body.Span)}");
+                return name switch
+                {
+                    "tcpip-forward" => new ReadOnlyMemory<byte>([0, 0, 0, 7]),
+                    "plain" => ReadOnlyMemory<byte>.Empty,
+
+                    // A plain null would be an empty memory here, which grants.
+                    _ => (ReadOnlyMemory<byte>?)null,
+                };
+            },
+        };
+        await using var peer = new SshServerPeer(options);
+        await using PeerClient client = await LogInAsync(peer);
+
+        await client.SendAsync([.. Global("tcpip-forward", wantsReply: true), .. Listening("a", 0)]);
+        Assert.Equal(new byte[] { 81, 0, 0, 0, 7 }, await client.ReceiveAsync());
+        await client.SendAsync(Global("plain", wantsReply: true));
+        Assert.Equal(new byte[] { 81 }, await client.ReceiveAsync());
+        await client.SendAsync(Global("quiet", wantsReply: false));
+        await client.SendAsync(Global("other", wantsReply: true));
+        Assert.Equal(new byte[] { 82 }, await client.ReceiveAsync());
+        await client.SendAsync(Global("forbidden@peer", wantsReply: true));
+        Assert.Equal(new byte[] { 82 }, await client.ReceiveAsync());
+        Assert.Equal(new[] { "tcpip-forward 000000016100000000", "plain ", "quiet ", "other " }, seen);
+    }
+
+    // RFC 4254 section 5.1 the other way round. The numbers are the client's 7 and the server's own, which the client learns
+    // from the open.
+    [Fact(Timeout = 30_000)]
+    public async Task The_server_opens_a_channel_with_a_program_on_it()
+    {
+        await using var peer = new SshServerPeer();
+        await using PeerClient client = await LogInAsync(peer);
+        byte[] extra = [.. Field("localhost"u8), 0, 0, 0x9C, 0x40];
+        Task<bool> opening = peer.OpenAsync("forwarded-tcpip", extra, ProgramAsync, Token);
+
+        byte[] open = await client.ReceiveAsync(90);
+        uint number = BinaryPrimitives.ReadUInt32BigEndian(open.AsSpan(20));
+        byte[] expected = [.. Open(number, "forwarded-tcpip"), .. extra];
+        Assert.Equal(expected, open);
+        await client.SendAsync(Confirmation(number, 7, window: 100));
+        Assert.Equal(DataOn(7, "forwarded-tcpip - -"u8), await client.ReceiveAsync());
+        await client.SendAsync(DataOn(number, "back"u8));
+        Assert.Equal(DataOn(7, "back"u8), await client.ReceiveAsync());
+
+        // It is no session: none is counted, and it takes no request of one.
+        Assert.Equal(0, peer.OpenSessions);
+        await client.SendAsync(Request(number, "shell", wantsReply: true));
+        Assert.Equal(OnChannel(100, 7), await client.ReceiveAsync());
+
+        // Both sides have to close it.
+        await client.SendAsync(OnChannel(96, number));
+        Assert.Equal(OnChannel(96, 7), await client.ReceiveAsync());
+        Assert.Equal(OnChannel(97, 7), await client.ReceiveAsync());
+        Assert.False(opening.IsCompleted);
+        await client.SendAsync(OnChannel(97, number));
+        Assert.True(await opening.WaitAsync(Token));
+        Assert.Equal(0, peer.OpenSessions);
+
+        static async Task ProgramAsync(PeerSession session)
+        {
+            string text = $"{session.ChannelType} {session.Target?.ToString() ?? "-"} {session.Start ?? "-"}";
+            await session.Output.WriteAsync(Encoding.UTF8.GetBytes(text));
+            byte[] back = new byte[4];
+            await session.Input.ReadExactlyAsync(back);
+            await session.Output.WriteAsync(back);
+            Assert.Equal(0, await session.Input.ReadAsync(back));
+        }
+    }
+
+    // Two at once have different numbers, and the answers may come in any order.
+    [Fact(Timeout = 30_000)]
+    public async Task A_channel_that_the_client_refuses_has_no_program()
+    {
+        int started = 0;
+        await using var peer = new SshServerPeer();
+        await using PeerClient client = await LogInAsync(peer);
+        Task<bool> first = peer.OpenAsync("a", ReadOnlyMemory<byte>.Empty, StartedAsync, Token);
+        uint firstNumber = BinaryPrimitives.ReadUInt32BigEndian((await client.ReceiveAsync(90)).AsSpan(6));
+        Task<bool> second = peer.OpenAsync("b", ReadOnlyMemory<byte>.Empty, StartedAsync, Token);
+        uint secondNumber = BinaryPrimitives.ReadUInt32BigEndian((await client.ReceiveAsync(90)).AsSpan(6));
+        Assert.NotEqual(firstNumber, secondNumber);
+
+        await client.SendAsync(Refusal(secondNumber));
+        Assert.False(await second.WaitAsync(Token));
+        Assert.False(first.IsCompleted);
+        await client.SendAsync(Refusal(firstNumber));
+        Assert.False(await first.WaitAsync(Token));
+        Assert.Equal(0, Volatile.Read(ref started));
+
+        // The connection goes on.
+        _ = await client.OpenAsync(3);
+
+        static byte[] Refusal(uint number) =>
+            Say(
+                92,
+                w =>
+                {
+                    w.WriteUInt32(number);
+                    w.WriteUInt32(1);
+                    w.WriteText("no");
+                    w.WriteText("");
+                }
+            );
+
+        Task StartedAsync(PeerSession session)
+        {
+            Interlocked.Increment(ref started);
+            return Task.CompletedTask;
+        }
+    }
+
+    // Nobody waits for a client that has gone, whether it had taken the channel or not.
+    [Theory(Timeout = 30_000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_open_of_the_server_ends_with_the_connection(bool isTaken)
+    {
+        await using var peer = new SshServerPeer();
+        await using PeerClient client = await LogInAsync(peer);
+        using var cancel = new CancellationTokenSource();
+        Task<bool> opening = peer.OpenAsync("a", ReadOnlyMemory<byte>.Empty, ReadAsync, Token);
+        uint number = BinaryPrimitives.ReadUInt32BigEndian((await client.ReceiveAsync(90)).AsSpan(6));
+
+        // The token ends the wait of the one who gave it, and nothing else.
+        Task<bool> abandoned = peer.OpenAsync("b", ReadOnlyMemory<byte>.Empty, ReadAsync, cancel.Token);
+        _ = await client.ReceiveAsync(90);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned);
+        if (isTaken)
+        {
+            await client.SendAsync(Confirmation(number, 7));
+            await client.SendAsync(DataOn(number, "x"u8));
+            Assert.Equal(DataOn(7, "x"u8), await client.ReceiveAsync());
+        }
+
+        Assert.False(opening.IsCompleted);
+        await client.DisposeAsync();
+
+        await Assert.ThrowsAsync<IOException>(() => opening.WaitAsync(Token));
+        await peer.Completion.WaitAsync(Token);
+        await Assert.ThrowsAsync<IOException>(() => peer.OpenAsync("c", ReadOnlyMemory<byte>.Empty, ReadAsync, Token));
+
+        static async Task ReadAsync(PeerSession session)
+        {
+            byte[] data = new byte[1];
+            await session.Input.ReadExactlyAsync(data);
+            await session.Output.WriteAsync(data);
+            _ = await session.Input.ReadAsync(data);
+        }
     }
 
     [Fact(Timeout = 30_000)]
@@ -1172,6 +1437,8 @@ public sealed class SshServerPeerTests
     [Theory(Timeout = 30_000)]
     [InlineData("program")]
     [InlineData("hook")]
+    [InlineData("answer")]
+    [InlineData("program of its own channel")]
     public async Task What_the_tests_own_code_throws_is_the_servers_error(string where)
     {
         var thrown = new FormatException("a mistake in the test");
@@ -1187,13 +1454,32 @@ public sealed class SshServerPeerTests
 
                 return [payload];
             },
+            GlobalRequest = (_, _) => throw thrown,
         };
         await using var peer = new SshServerPeer(options);
         await using PeerClient client = await LogInAsync(peer);
         uint channel = await client.OpenAsync(3);
-        await client.SendAsync(Request(channel, "shell", wantsReply: true));
+        Task<bool>? opening = null;
+        if (where == "answer")
+        {
+            await client.SendAsync(Global("a", wantsReply: false));
+        }
+        else if (where == "program of its own channel")
+        {
+            opening = peer.OpenAsync("a", ReadOnlyMemory<byte>.Empty, _ => throw thrown, Token);
+            uint number = BinaryPrimitives.ReadUInt32BigEndian((await client.ReceiveAsync(90)).AsSpan(6));
+            await client.SendAsync(Confirmation(number, 7));
+        }
+        else
+        {
+            await client.SendAsync(Request(channel, "shell", wantsReply: true));
+        }
 
         Assert.Same(thrown, await Record.ExceptionAsync(() => peer.Completion.WaitAsync(Token)));
+        if (opening is not null)
+        {
+            await Assert.ThrowsAsync<IOException>(() => opening.WaitAsync(Token));
+        }
     }
 
     // Each of these a correct client never does. The server ends the connection, says so to the client, and has the breach
@@ -1647,6 +1933,28 @@ internal sealed class PeerClient(Stream stream) : IAsyncDisposable
                 fields?.Invoke(w);
             }
         );
+
+    // The client takes the channel that the server calls `number`, and calls it `id`.
+    public static byte[] Confirmation(uint number, uint id, uint window = 2 * 1024 * 1024, uint maxPacket = 32 * 1024) =>
+        Say(
+            91,
+            w =>
+            {
+                w.WriteUInt32(number);
+                w.WriteUInt32(id);
+                w.WriteUInt32(window);
+                w.WriteUInt32(maxPacket);
+            }
+        );
+
+    // Where a tcpip-forward wants the server to listen.
+    public static byte[] Listening(string address, uint port)
+    {
+        using var fields = new WireBuffer();
+        fields.WriteText(address);
+        fields.WriteUInt32(port);
+        return fields.Span.ToArray();
+    }
 
     // What a direct-tcpip channel leads to, and where it comes from.
     public static Action<WireBuffer> TargetOf(string host, uint port) =>

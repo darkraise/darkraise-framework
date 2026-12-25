@@ -28,17 +28,16 @@ internal sealed class PeerSession
         Error = new PeerOutputStream(channel, type: 1);
     }
 
-    // "session" or "direct-tcpip".
+    // "session" or "direct-tcpip", or the type of a channel that the server has opened (SshServerPeer.OpenAsync).
     public string ChannelType { get; }
 
-    // What started the program of a session: shell, exec or subsystem. Null on a direct-tcpip channel, whose program starts
-    // with it.
+    // What started the program of a session: shell, exec or subsystem. Null on any other channel, whose program starts with it.
     public string? Start { get; private set; }
 
     // The command of exec, the name of a subsystem, else "".
     public string Argument { get; private set; } = "";
 
-    // Where a direct-tcpip channel leads.
+    // Where a direct-tcpip channel leads, else null.
     public RemoteEndpoint? Target { get; }
 
     // Of the last pty-req or window-change.

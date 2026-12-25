@@ -33,7 +33,9 @@ internal sealed class SshChannel : IAsyncDisposable
     private readonly SshChannelReceiveWindow _window;
     private readonly SshChannelSendQueue _sends;
     private readonly SshChannelRequests<bool> _requests;
-    private readonly SshChannelRequest<SshChannel> _open;
+
+    // This side's open, or null when the peer has opened the channel.
+    private readonly SshChannelRequest<SshChannel>? _open;
     private readonly TaskCompletionSource<TerminalExit> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private State _state;
@@ -41,7 +43,7 @@ internal sealed class SshChannel : IAsyncDisposable
     // The caller of OpenAsync left while the peer was asked, so the channel is closed as soon as it is open.
     private bool _isAbandoned;
 
-    // The peer's number for the channel, known once it is open.
+    // The peer's number for the channel, known once the peer has confirmed it or when it has opened it.
     private uint _peerId;
 
     // The channel is in the ready queue, or its turn is under way, or somebody is about to put it into the queue.
@@ -77,12 +79,34 @@ internal sealed class SshChannel : IAsyncDisposable
         SshErrorOutput errorOutput,
         IRemoteByteSink? sink
     )
+        : this(multiplexer, id, type, window, errorOutput, sink)
     {
         SshChannelMessages.SetOpener(open, id, window);
+        _what = what;
+        _open = new SshChannelRequest<SshChannel>(open, wantsAnswer: true, _ => WithdrawOpen());
+    }
+
+    // The channel of an offer. It is in use from here on, and Confirm tells the peer so.
+    public SshChannel(SshChannelMultiplexer multiplexer, uint id, SshChannelOffer offer)
+        : this(multiplexer, id, offer.ChannelType, offer.Window, SshErrorOutput.Discard, sink: null)
+    {
+        _state = State.Accepted;
+        _peerId = offer.PeerId;
+        _sends.Start(offer.PeerWindow, LongestPacket(offer.PeerPacket));
+    }
+
+    private SshChannel(
+        SshChannelMultiplexer multiplexer,
+        uint id,
+        string type,
+        int window,
+        SshErrorOutput errorOutput,
+        IRemoteByteSink? sink
+    )
+    {
         Id = id;
         _multiplexer = multiplexer;
         _type = type;
-        _what = what;
         _mergesErrors = errorOutput == SshErrorOutput.Merge;
         _sink = sink;
         _output = sink is null ? new SshChannelReceiveBuffer(_gate) : null;
@@ -95,7 +119,6 @@ internal sealed class SshChannel : IAsyncDisposable
         );
         _sends = new SshChannelSendQueue(this);
         _requests = new SshChannelRequests<bool>(_gate);
-        _open = new SshChannelRequest<SshChannel>(open, wantsAnswer: true, _ => WithdrawOpen());
     }
 
     private enum State
@@ -105,6 +128,10 @@ internal sealed class SshChannel : IAsyncDisposable
 
         // It has left, and the peer has not answered.
         Opening,
+
+        // The peer has opened the channel, and CHANNEL_OPEN_CONFIRMATION has not left yet. It can be used like an open one, for
+        // what it sends leaves behind that; but the peer does not know its id, so nothing can come for it.
+        Accepted,
         Open,
 
         // The id names this channel no longer: the open was withdrawn or refused, or both sides have closed. What it has
@@ -124,7 +151,7 @@ internal sealed class SshChannel : IAsyncDisposable
     // Puts CHANNEL_OPEN into the ready queue. The task brings the channel when the peer has confirmed it.
     public Task<SshChannel> OpenAsync(CancellationToken cancellationToken)
     {
-        _open.CancelWith(cancellationToken);
+        _open!.CancelWith(cancellationToken);
         bool isReady;
         lock (_gate)
         {
@@ -133,6 +160,20 @@ internal sealed class SshChannel : IAsyncDisposable
 
         EnqueueIf(isReady);
         return _open.Answer;
+    }
+
+    // Puts CHANNEL_OPEN_CONFIRMATION into the ready queue, for the channel of an offer. Called once.
+    public void Confirm()
+    {
+        bool isReady;
+        lock (_gate)
+        {
+            isReady = MarkReady();
+        }
+
+        // Ahead of the packet, so that no line about the channel comes before this one.
+        SshChannelLog.Opened(_multiplexer.Link, Id, _type);
+        EnqueueIf(isReady);
     }
 
     // The next of the peer's data, or 0 at its end. One read at a time. A read that was cancelled has taken nothing.
@@ -259,12 +300,12 @@ internal sealed class SshChannel : IAsyncDisposable
             ExpectState(State.Opening, "CHANNEL_OPEN_CONFIRMATION");
             _state = State.Open;
             _peerId = peerId;
-            _sends.Start(window, (int)Math.Min(packet, (uint)_multiplexer.Link.Limits.MaxChannelPacketLength));
+            _sends.Start(window, LongestPacket(packet));
             _window.Start();
             isAbandoned = _isAbandoned;
         }
 
-        _multiplexer.RoundTrip.Measure(_open.SentAt);
+        _multiplexer.RoundTrip.Measure(_open!.SentAt);
         SshChannelLog.Opened(_multiplexer.Link, Id, _type);
         if (isAbandoned)
         {
@@ -286,7 +327,7 @@ internal sealed class SshChannel : IAsyncDisposable
         }
 
         _multiplexer.Release(this);
-        _multiplexer.RoundTrip.Measure(_open.SentAt);
+        _multiplexer.RoundTrip.Measure(_open!.SentAt);
         SshChannelOpenFailure? reason = code is >= 1 and <= 4 ? (SshChannelOpenFailure)code : null;
         bool isSession = _type == "session";
         string why = reason switch
@@ -534,7 +575,7 @@ internal sealed class SshChannel : IAsyncDisposable
             }
 
             _end = end;
-            wasOpen = _state == State.Open;
+            wasOpen = _state is State.Open or State.Accepted;
             endsSink = wasOpen && IsSinkOpen;
             waiting = TakeWaiting(sends: true);
             if (!wasOpen)
@@ -545,7 +586,7 @@ internal sealed class SshChannel : IAsyncDisposable
 
         if (!wasOpen)
         {
-            _open.FailLike(end.Opens);
+            _open!.FailLike(end.Opens);
             return;
         }
 
@@ -556,7 +597,7 @@ internal sealed class SshChannel : IAsyncDisposable
             _sink!.OnEnd(cause);
         }
 
-        if (_completion.TrySetException(cause))
+        if (_completion.TrySetFromTask(end.Completions))
         {
             // Nobody may be awaiting it.
             _ = _completion.Task.Exception;
@@ -585,7 +626,19 @@ internal sealed class SshChannel : IAsyncDisposable
             if (_state == State.Unsent)
             {
                 _state = State.Opening;
-                length = _open.Write(destination, _multiplexer.RoundTrip.Now);
+                length = _open!.Write(destination, _multiplexer.RoundTrip.Now);
+            }
+            else if (_state == State.Accepted)
+            {
+                _state = State.Open;
+                length = SshChannelMessages.WriteOpenConfirmation(
+                    destination,
+                    _peerId,
+                    Id,
+                    _window.Size,
+                    _multiplexer.Limits.MaxChannelPacketLength
+                );
+                _window.Start();
             }
             else if (_window.HasAdjustment)
             {
@@ -830,6 +883,9 @@ internal sealed class SshChannel : IAsyncDisposable
         }
     }
 
+    // The most data that one packet to the peer may carry: what it takes, but no more than this side sends.
+    private int LongestPacket(uint peerPacket) => (int)Math.Min(peerPacket, (uint)_multiplexer.Limits.MaxChannelPacketLength);
+
     private SshChannelException ClosedByPeer() =>
         new("The channel is closed: the server has closed it.", reason: null, _multiplexer.Link.Endpoint);
 
@@ -841,7 +897,7 @@ internal sealed class SshChannel : IAsyncDisposable
         _end is null
         && _state switch
         {
-            State.Unsent => true,
+            State.Unsent or State.Accepted => true,
             State.Open => _window.HasAdjustment
                 || _owedFailures > 0
                 || _requests.HasUnsent

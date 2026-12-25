@@ -91,6 +91,31 @@ public sealed class RemoteLimitsTests
             v => new() { MaxAuthenticationRequests = v }
         ),
         new(nameof(RemoteLimits.MaxBannerLength), 64 * KiB, l => l.MaxBannerLength, v => new() { MaxBannerLength = v }),
+        new(
+            nameof(RemoteLimits.MaxConfigurationLength),
+            4 * MiB,
+            l => l.MaxConfigurationLength,
+            v => new() { MaxConfigurationLength = v }
+        ),
+        new(
+            nameof(RemoteLimits.MaxConfigurationFiles),
+            1_024,
+            l => l.MaxConfigurationFiles,
+            v => new() { MaxConfigurationFiles = v }
+        ),
+        new(
+            nameof(RemoteLimits.MaxConfigurationLineLength),
+            64 * KiB,
+            l => l.MaxConfigurationLineLength,
+            v => new() { MaxConfigurationLineLength = v }
+        ),
+        new(
+            nameof(RemoteLimits.MaxConfigurationDepth),
+            16,
+            l => l.MaxConfigurationDepth,
+            v => new() { MaxConfigurationDepth = v }
+        ),
+        new(nameof(RemoteLimits.MaxJumpHosts), 16, l => l.MaxJumpHosts, v => new() { MaxJumpHosts = v }),
         new(nameof(RemoteLimits.MaxChannels), 1_024, l => l.MaxChannels, v => new() { MaxChannels = v }),
         new(
             nameof(RemoteLimits.InitialChannelWindow),

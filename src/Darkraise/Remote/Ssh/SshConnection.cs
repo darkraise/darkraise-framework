@@ -3,14 +3,15 @@ using Darkraise.Logging;
 using Darkraise.Remote.Connections;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Channels;
+using Darkraise.Remote.Ssh.Forwarding;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Ssh;
 
 /// <summary>
-/// A connection to an SSH server, with the host's key checked and the user logged in. Shells, commands, subsystems and tunnels
-/// open on it, side by side.
+/// A connection to an SSH server, with the host's key checked and the user logged in. Shells, commands, subsystems, tunnels and
+/// forwards open on it, side by side.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -25,8 +26,8 @@ namespace Darkraise.Remote.Ssh;
 /// <para>
 /// The connection belongs to whoever made it, and what is opened on it to whoever opened it. Disposing the connection ends
 /// everything on it: what still waits, and what comes later, throws a <see cref="RemoteConnectionException"/> that says so. A
-/// connection that breaks does the same with its cause. Nobody connects again by themselves, and connections are not shared or
-/// kept behind the application's back.
+/// connection that breaks does the same with its cause. It does not connect again by itself, which is what
+/// <see cref="SshReconnectingConnection"/> is for, and connections are not shared or kept behind the application's back.
 /// </para>
 /// <para>
 /// Once the connection has ended, every call throws the exception that ended it. Its
@@ -39,13 +40,35 @@ public sealed class SshConnection : IAsyncDisposable
 {
     private readonly SshTransport _transport;
     private readonly SshChannelMultiplexer _channels;
+    private readonly SshAgentForwarder _agents;
+    private readonly ForwardSet _forwards;
+
+    // Behind the forwards, whose ports whoever has waited for the end may use.
+    private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile bool _isDisposed;
 
-    private SshConnection(SshTransport transport, SshChannelMultiplexer channels, SshConnectionInfo info)
+    // `forwards` is attached here and detached at the end. Null makes a set of the connection's own, which ends with it.
+    private SshConnection(
+        SshTransport transport,
+        SshChannelMultiplexer channels,
+        SshAgentForwarder agents,
+        ForwardSet? forwards,
+        SshConnectionInfo info
+    )
     {
         _transport = transport;
         _channels = channels;
+        _agents = agents;
+        _forwards = forwards ?? new ForwardSet(transport.Logger, transport.Time, retryDelay: null);
         Info = info;
+        _forwards.Attach(channels);
+
+        // This outlives the connect, so it does not carry the async locals of its caller along.
+        ThreadPool.UnsafeQueueUserWorkItem(
+            static started => _ = started.Connection.FollowAsync(started.OwnsForwards),
+            (Connection: this, OwnsForwards: forwards is null),
+            preferLocal: false
+        );
     }
 
     /// <summary>The host's key, the algorithms and how the user was logged in.</summary>
@@ -54,9 +77,21 @@ public sealed class SshConnection : IAsyncDisposable
     /// <summary>
     /// Completes when the connection was disposed. When it ended in any other way, the task faults with the
     /// <see cref="RemoteException"/> that is the cause, whose <see cref="RemoteException.IsTransient"/> says whether connecting
-    /// again may help. An application that does not wait for it need not look at it.
+    /// again may help. Its forwards listen no more by then. An application that does not wait for it need not look at it.
     /// </summary>
-    public Task Closed => _transport.Closed;
+    public Task Closed => _closed.Task;
+
+    /// <summary>
+    /// The forwards that were added and not disposed, in the order in which they were added, as of this moment.
+    /// </summary>
+    public IReadOnlyList<SshForward> Forwards => _forwards.Snapshot();
+
+    // True once it is decided that the connection ends, which is before its channels fail and before Closed completes.
+    internal bool HasEnded => _transport.HasEnded;
+
+    // Whether the application had disposed it by the time it closed, whatever its link had ended with by then. Set before Closed
+    // completes.
+    internal bool WasDisposed { get; private set; }
 
     // For Sftp, which may name neither the channels nor the transport.
     internal RemoteEndpoint Endpoint => _transport.Endpoint;
@@ -81,14 +116,15 @@ public sealed class SshConnection : IAsyncDisposable
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// A value in the options is not allowed, and the message starts with its name; or the user name, a password or an answer is
-    /// too long for a message, which holds 32,768 bytes.
+    /// too long for a message, which holds 32,768 bytes. The options of the jump hosts on the way count too, and the message then
+    /// starts with <c>Route</c>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// The options have no <see cref="SshConnectionOptions.HostKeyVerifier"/>.
+    /// The options, or those of a jump host, have no <see cref="SshConnectionOptions.HostKeyVerifier"/>.
     /// </exception>
     /// <exception cref="RemoteConnectionException">
-    /// The host or a proxy could not be reached, or the connection was lost, in the login too when the server had refused nothing
-    /// by then. <see cref="RemoteConnectionException.Phase"/> says when that was.
+    /// The host, a proxy or a jump host could not be reached, or the connection was lost, in the login too when the server had
+    /// refused nothing by then. <see cref="RemoteConnectionException.Phase"/> says when that was.
     /// </exception>
     /// <exception cref="RemoteTimeoutException">
     /// <see cref="SshConnectionOptions.ConnectTimeout"/> or <see cref="SshConnectionOptions.AuthenticationTimeout"/> ran out. The
@@ -105,9 +141,15 @@ public sealed class SshConnection : IAsyncDisposable
     /// A proxy did not take the login that the route has for it. <see cref="RemoteException.Endpoint"/> is the proxy.
     /// </exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
-    public static async Task<SshConnection> ConnectAsync(
+    public static Task<SshConnection> ConnectAsync(SshConnectionOptions options, CancellationToken cancellationToken = default) =>
+        ConnectAsync(options, forwards: null, cancellationToken);
+
+    // The same with the forwards of a connection that comes again after a loss. They are attached to this one once the user is
+    // logged in and detached at its end, and stay whoever made the set's.
+    internal static async Task<SshConnection> ConnectAsync(
         SshConnectionOptions options,
-        CancellationToken cancellationToken = default
+        ForwardSet? forwards,
+        CancellationToken cancellationToken
     )
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -118,6 +160,7 @@ public sealed class SshConnection : IAsyncDisposable
         try
         {
             var channels = new SshChannelMultiplexer(transport);
+            var agents = new SshAgentForwarder(transport, channels);
             var login = new SshAuthenticationOptions
             {
                 UserName = settings.UserName,
@@ -129,7 +172,7 @@ public sealed class SshConnection : IAsyncDisposable
             SshAuthenticationResult result = await SshAuthenticator
                 .AuthenticateAsync(transport, login, channels, cancellationToken)
                 .ConfigureAwait(false);
-            return new SshConnection(transport, channels, new SshConnectionInfo(transport.Info, result));
+            return new SshConnection(transport, channels, agents, forwards, new SshConnectionInfo(transport.Info, result));
         }
         catch
         {
@@ -143,6 +186,9 @@ public sealed class SshConnection : IAsyncDisposable
     /// <param name="cancellationToken">Cancels the call, which then closes what it had opened.</param>
     /// <returns>The shell. The caller disposes it.</returns>
     /// <exception cref="ArgumentException">A value in the options is not allowed. The message starts with its name.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// <see cref="SshShellOptions.ForwardAgent"/> is another one than that of a session which is open on this connection.
+    /// </exception>
     /// <exception cref="SshChannelException">
     /// The server refused the terminal, the program or the session, of which OpenSSH allows ten at a time on one connection. One
     /// counts until shortly after it has closed.
@@ -154,7 +200,7 @@ public sealed class SshConnection : IAsyncDisposable
     {
         ThrowIfDisposed();
         SshSessionStart start = SshSessionStart.Shell(options ?? new SshShellOptions());
-        return new SshShell(await SshSession.OpenAsync(_transport, _channels, start, cancellationToken).ConfigureAwait(false));
+        return new SshShell(await OpenSessionAsync(start, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -175,6 +221,9 @@ public sealed class SshConnection : IAsyncDisposable
     /// <paramref name="command"/> holds the character U+0000 or is longer than a message, or a value in the options is not
     /// allowed.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// <see cref="SshCommandOptions.ForwardAgent"/> is another one than that of a session which is open on this connection.
+    /// </exception>
     /// <exception cref="SshChannelException">
     /// The server refused the terminal, the command or the session, of which OpenSSH allows ten at a time on one connection. One
     /// counts until shortly after it has closed.
@@ -194,7 +243,7 @@ public sealed class SshConnection : IAsyncDisposable
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(command);
         SshSessionStart start = SshSessionStart.Command(command, options ?? new SshCommandOptions());
-        return new SshCommand(await SshSession.OpenAsync(_transport, _channels, start, cancellationToken).ConfigureAwait(false));
+        return new SshCommand(await OpenSessionAsync(start, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>Runs a command to its end, without input, and returns its status and what it wrote.</summary>
@@ -218,6 +267,9 @@ public sealed class SshConnection : IAsyncDisposable
     /// <paramref name="command"/> holds the character U+0000 or is longer than a message, or a value in the options is not
     /// allowed.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// <see cref="SshCommandOptions.ForwardAgent"/> is another one than that of a session which is open on this connection.
+    /// </exception>
     /// <exception cref="SshChannelException">
     /// The server refused the terminal, the command or the session, of which OpenSSH allows ten at a time on one connection. One
     /// counts until shortly after it has closed.
@@ -237,9 +289,7 @@ public sealed class SshConnection : IAsyncDisposable
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(command);
         SshSessionStart start = SshSessionStart.Command(command, options ?? new SshCommandOptions());
-        var running = new SshCommand(
-            await SshSession.OpenAsync(_transport, _channels, start, cancellationToken).ConfigureAwait(false)
-        );
+        var running = new SshCommand(await OpenSessionAsync(start, cancellationToken).ConfigureAwait(false));
         await using (running.ConfigureAwait(false))
         {
             return await running.FinishAsync(start.MaxOutputLength, cancellationToken).ConfigureAwait(false);
@@ -305,11 +355,29 @@ public sealed class SshConnection : IAsyncDisposable
     /// clear, and never throws. Every call waits for the same end. Later calls of the other methods throw
     /// <see cref="ObjectDisposedException"/>.
     /// </summary>
-    /// <returns>A task that completes when the connection has ended.</returns>
-    public ValueTask DisposeAsync()
+    /// <returns>A task that completes when the connection has ended and the ports of its forwards are free.</returns>
+    public async ValueTask DisposeAsync()
     {
         _isDisposed = true;
-        return _transport.DisposeAsync();
+        await _transport.DisposeAsync().ConfigureAwait(false);
+        await _closed.Task.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
+    /// <summary>
+    /// Adds a forward, which passes connections on between a port or a socket here and one on the server's side. It is stopped
+    /// until <see cref="SshForward.StartAsync"/> is called.
+    /// </summary>
+    /// <param name="request">What listens where, and where its connections lead.</param>
+    /// <returns>
+    /// The forward. Disposing it stops it and takes it off <see cref="Forwards"/>; disposing the connection stops it too.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="request"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">The connection is disposed.</exception>
+    public SshForward AddForward(SshForwardRequest request)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(request);
+        return _forwards.Add(request);
     }
 
     // The output goes to the sink, on the connection's receiving loop, and the subsystem's stream only writes.
@@ -380,9 +448,46 @@ public sealed class SshConnection : IAsyncDisposable
         ThrowIfDisposed();
         ArgumentException.ThrowIfNullOrEmpty(name);
         SshSessionStart start = SshSessionStart.Subsystem(name, sink);
-        return new SshSubsystem(
-            await SshSession.OpenAsync(_transport, _channels, start, cancellationToken).ConfigureAwait(false)
-        );
+        return new SshSubsystem(await OpenSessionAsync(start, cancellationToken).ConfigureAwait(false));
+    }
+
+    // The server may ask for a session's agent before the session is open, so the forwarder hears of it first.
+    private Task<SshChannel> OpenSessionAsync(SshSessionStart start, CancellationToken cancellationToken) =>
+        start.Agent is { } connector
+            ? _agents.OpenAsync(connector, () => SshSession.OpenAsync(_transport, _channels, start, cancellationToken))
+            : SshSession.OpenAsync(_transport, _channels, start, cancellationToken);
+
+    // Runs beside the connection to its end, and then ends Closed as the link has ended.
+    private async Task FollowAsync(bool ownsForwards)
+    {
+        await _transport.Closed.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        Exception? cause = _transport.Closed.Exception?.InnerException;
+        try
+        {
+            RemoteException end =
+                cause as RemoteException
+                ?? new RemoteConnectionException("This side has closed the connection.", isTransient: false, Endpoint);
+            _forwards.Detach(end);
+            if (ownsForwards)
+            {
+                _forwards.End(end);
+            }
+        }
+        finally
+        {
+            WasDisposed = _isDisposed;
+            if (cause is null)
+            {
+                _closed.SetResult();
+            }
+            else
+            {
+                _closed.SetException(cause);
+
+                // Perhaps nobody waits for it, and then it is no unobserved exception.
+                _ = _closed.Task.Exception;
+            }
+        }
     }
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_isDisposed, this);

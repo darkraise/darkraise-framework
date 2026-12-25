@@ -12,9 +12,9 @@ internal static class SshSession
     // The longest name RFC 4251 section 6 allows.
     private const int MaxSignalLength = 64;
 
-    // Opens the channel, then asks for the terminal, the variables and the program one behind the other and waits for the answers
-    // only afterwards, so that a session costs two round trips whatever it is given. A command alone waits for its terminal
-    // first.
+    // Opens the channel, then asks for the agent, the terminal, the variables and the program one behind the other and waits for
+    // the answers only afterwards, so that a session costs two round trips whatever it is given. A command alone waits for its
+    // terminal first.
     //
     // A session that does not come about has its channel closed: it would count against what the server allows, ten with OpenSSH,
     // for as long as the connection lasts.
@@ -28,22 +28,35 @@ internal static class SshSession
         SshChannel channel = await channels
             .OpenAsync("session", ReadOnlyMemory<byte>.Empty, start.ErrorOutput, start.Sink, cancellationToken)
             .ConfigureAwait(false);
-        var steps = new List<Task>(start.Variables.Count + 2);
+        var steps = new List<Task>(start.Variables.Count + 3);
         try
         {
+            if (start.Agent is not null)
+            {
+                // Ahead of everything else, so that the program finds the agent from its start.
+                string request = link.Extensions.AgentForward ? "agent-req" : "auth-agent-req@openssh.com";
+                steps.Add(OfferAgentAsync(channel.RequestAsync(request, ReadOnlyMemory<byte>.Empty, cancellationToken), link));
+            }
+
+            Task? terminalStep = null;
             if (start.Terminal is { } terminal)
             {
-                steps.Add(ExpectAsync(channel.RequestAsync("pty-req", terminal, cancellationToken), "to make a terminal", link));
+                terminalStep = ExpectAsync(
+                    channel.RequestAsync(SshSessionStart.AskForTerminal, terminal, cancellationToken),
+                    "to make a terminal",
+                    link
+                );
+                steps.Add(terminalStep);
             }
 
             foreach ((string name, byte[] body) in start.Variables)
             {
-                steps.Add(OfferAsync(channel.RequestAsync("env", body, cancellationToken), name, link));
+                steps.Add(OfferAsync(channel.RequestAsync(SshSessionStart.SetVariable, body, cancellationToken), name, link));
             }
 
-            if (start.RunsCommand && start.Terminal is not null)
+            if (start.RunsCommand && terminalStep is not null)
             {
-                await steps[0].ConfigureAwait(false);
+                await terminalStep.ConfigureAwait(false);
             }
 
             steps.Add(ExpectAsync(channel.RequestAsync(start.Request, start.Body, cancellationToken), start.What, link));
@@ -102,6 +115,16 @@ internal static class SshSession
                 LogLevel.Debug,
                 $"The server {link.Endpoint} refused the variable {RemoteText.Escape(variable)}."
             );
+        }
+    }
+
+    // OpenSSH's server grants the first request of a connection and refuses the later ones, whose sessions reach the agent all
+    // the same: it gives them the socket of the first.
+    private static async Task OfferAgentAsync(Task<bool> answer, ISshPacketLink link)
+    {
+        if (!await answer.ConfigureAwait(false))
+        {
+            SshAgentForwarderLog.SessionRefused(link);
         }
     }
 

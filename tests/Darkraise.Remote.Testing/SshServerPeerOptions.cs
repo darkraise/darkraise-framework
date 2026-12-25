@@ -35,8 +35,13 @@ internal sealed class SshServerPeerOptions
 
     public IReadOnlyList<string> LaterMarkers { get; init; } = [];
 
-    // server-sig-algs, in an EXT_INFO right behind the first NEWKEYS, for a client that takes one. Null: no EXT_INFO.
+    // server-sig-algs, in the EXT_INFO right behind the first NEWKEYS, for a client that takes one. Null: it is not in it. A
+    // server that has nothing to announce sends no EXT_INFO.
     public IReadOnlyList<string>? SignatureAlgorithms { get; init; }
+
+    // agent-forward with the value "0", in the same EXT_INFO: the client may ask for agent forwarding by the names without
+    // "@openssh.com". Without it the server takes both names all the same.
+    public bool AnnouncesAgentForward { get; init; }
 
     // From the client's identification to the first KEXINIT, on Time.
     public TimeSpan KexInitDelay { get; init; }
@@ -66,8 +71,17 @@ internal sealed class SshServerPeerOptions
     // What runs on a channel. Null: a program that sends its input back and ends with status 0 behind it.
     public Func<PeerSession, Task>? Program { get; init; }
 
-    // True refuses a channel type, with reason 1, or a type of request, of a channel or of the connection.
+    // True refuses a channel type, or a type of request, of a channel or of the connection.
     public Func<string, bool>? Refuses { get; init; }
+
+    // The reason code for a channel type that Refuses refuses.
+    public uint RefusalReason { get; init; } = 1;
+
+    // Gets the name of every request of the connection that Refuses lets pass, and what stands behind its want-reply byte. What
+    // it returns is what the success carries, and null refuses. It runs on the receiving loop, and what it throws ends the
+    // connection as the server's own error. Null: every request is granted, a tcpip-forward of port 0 with the port 40,000 and
+    // the others with nothing.
+    public Func<string, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>?>? GlobalRequest { get; init; }
 
     // How many sessions may be open at once. Those beyond are refused with reason 4.
     public int MaxSessions { get; init; } = 1_024;

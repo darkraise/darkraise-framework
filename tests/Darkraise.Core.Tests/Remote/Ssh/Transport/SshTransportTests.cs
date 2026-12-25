@@ -33,6 +33,14 @@ public sealed class SshTransportTests
         Assert.Equal(SshCipherAlgorithm.Aes256Gcm, transport.Info.Agreement.CipherToClient);
         Assert.Null(transport.Info.Agreement.MacToServer);
         Assert.Equal(32, transport.SessionId.Length);
+        Assert.Equal(PeerKeys.Ed25519Host.PublicKey.Blob.ToArray(), transport.HostKeyBlob.ToArray());
+        Assert.True(
+            PeerKeys.Ed25519Host.PublicKey.Verify(
+                SshSignatureAlgorithm.Ed25519,
+                transport.SessionId.Span,
+                transport.HostKeySignature.Span
+            )
+        );
         Assert.Equal(TransportRun.Endpoint, transport.Endpoint);
         Assert.Equal(32_777, transport.MaxPayloadLength);
         Assert.Same(SshServerExtensions.None, transport.Extensions);
@@ -112,6 +120,8 @@ public sealed class SshTransportTests
             ),
         ];
 
+        // An agent is shown the first exchange (session-bind@openssh.com), which has to hold with each of them and after the
+        // second one too.
         List<string> failures = [];
         foreach ((SshPrivateKey key, SshAlgorithms algorithms) in rows)
         {
@@ -128,6 +138,12 @@ public sealed class SshTransportTests
                 await run.EndAsync();
                 Assert.Equal(algorithms.KeyExchanges[0], run.Transport.Info.Agreement.KeyExchange);
                 Assert.Equal(algorithms.HostKeys[0], run.Transport.Info.Agreement.HostKey);
+                SshPublicKey shown = SshPublicKey.FromBlob(run.Transport.HostKeyBlob.Span);
+                Assert.Equal(key.PublicKey, shown);
+                Assert.True(
+                    shown.Verify(algorithms.HostKeys[0], run.Transport.SessionId.Span, run.Transport.HostKeySignature.Span),
+                    "The signature does not hold over the session id."
+                );
             });
             if (error is not null)
             {

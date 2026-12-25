@@ -1,0 +1,133 @@
+using Darkraise.Remote.Ssh;
+using Darkraise.Remote.Ssh.Keys;
+using Darkraise.Remote.Ssh.Transport;
+using Darkraise.Tests.Remote.Ssh.Configuration;
+using static Darkraise.Tests.Remote.Ssh.ResolverFace;
+
+namespace Darkraise.Tests.Remote.Ssh;
+
+// The lists of algorithms of ssh_config(5), worked on the module's own.
+public sealed class SshHostResolverAlgorithmsTests
+{
+    private const string Kex =
+        "mlkem768x25519-sha256 curve25519-sha256 curve25519-sha256@libssh.org "
+        + "ecdh-sha2-nistp256 ecdh-sha2-nistp384 ecdh-sha2-nistp521";
+
+    private const string Ecdsa = "ecdsa-sha2-nistp256 ecdsa-sha2-nistp384 ecdsa-sha2-nistp521";
+    private const string Keys = $"ssh-ed25519 {Ecdsa} rsa-sha2-512 rsa-sha2-256";
+    private const string Macs = "hmac-sha2-512-etm@openssh.com hmac-sha2-256-etm@openssh.com";
+
+    // The value, what is left of the list, and what is reported: "" for nothing.
+    private static readonly (string Line, string Expected, string Reported)[] Rows =
+    [
+        // A plain list replaces, in its own order.
+        ("KexAlgorithms curve25519-sha256,mlkem768x25519-sha256", "curve25519-sha256 mlkem768x25519-sha256", ""),
+        ("Ciphers aes128-ctr", "aes128-ctr", ""),
+        ("MACs hmac-sha2-256-etm@openssh.com", "hmac-sha2-256-etm@openssh.com", ""),
+        ("HostKeyAlgorithms rsa-sha2-256,ssh-ed25519", "rsa-sha2-256 ssh-ed25519", ""),
+        ("PubkeyAcceptedAlgorithms rsa-sha2-256", "rsa-sha2-256", ""),
+        ("PubkeyAcceptedKeyTypes ssh-ed25519", "ssh-ed25519", ""),
+        // `+` appends what is not there, `-` takes away by pattern, `^` puts in front.
+        ("KexAlgorithms +curve25519-sha256", Kex, ""),
+        ("KexAlgorithms -mlkem*,curve*", "ecdh-sha2-nistp256 ecdh-sha2-nistp384 ecdh-sha2-nistp521", ""),
+        ("MACs ^hmac-sha2-256-etm@openssh.com", "hmac-sha2-256-etm@openssh.com hmac-sha2-512-etm@openssh.com", ""),
+        ("MACs -hmac-md5", Macs, ""),
+        ("HostKeyAlgorithms -ecdsa*", "ssh-ed25519 rsa-sha2-512 rsa-sha2-256", ""),
+        ("HostKeyAlgorithms ^rsa-*", $"rsa-sha2-512 rsa-sha2-256 ssh-ed25519 {Ecdsa}", ""),
+        // A wildcard stands for the names of the module's table, in its order.
+        ("HostKeyAlgorithms ecdsa-*,ssh-ed25519", $"{Ecdsa} ssh-ed25519", ""),
+        ("PubkeyAcceptedAlgorithms *", Keys, ""),
+        ("PubkeyAcceptedAlgorithms rsa-sha2-?56", "rsa-sha2-256", ""),
+        // What the module does not have only makes the list shorter.
+        ("KexAlgorithms diffie-hellman-group14-sha1,curve25519-sha256", "curve25519-sha256", "web KexAlgorithms"),
+        ("KexAlgorithms +diffie-hellman-group14-sha1", Kex, "web KexAlgorithms"),
+        ("MACs +hmac-sha1,hmac-md5", Macs, "web MACs"),
+        ("HostKeyAlgorithms +ssh-dss", Keys, "web HostKeyAlgorithms"),
+        ("PubkeyAcceptedAlgorithms ssh-ed25519-cert-v01@openssh.com,ssh-ed25519", "ssh-ed25519", "web PubkeyAcceptedAlgorithms"),
+        // Names are written in one case, and these three lists take no wildcard.
+        ("Ciphers AES128-CTR,aes256-ctr", "aes256-ctr", "web Ciphers"),
+        ("Ciphers aes256-*,aes256-ctr", "aes256-ctr", "web Ciphers"),
+        // One without anything in it would offer what the file excludes.
+        ("KexAlgorithms diffie-hellman-group14-sha1", Kex, "!web KexAlgorithms"),
+        ("KexAlgorithms -*", Kex, "!web KexAlgorithms"),
+        ("MACs hmac-sha2-256", Macs, "!web MACs"),
+        ("HostKeyAlgorithms sk-*", Keys, "!web HostKeyAlgorithms"),
+        ("PubkeyAcceptedAlgorithms -*", Keys, "!web PubkeyAcceptedAlgorithms"),
+    ];
+
+    [Fact]
+    public async Task Each_list_works_on_the_one_of_the_module()
+    {
+        List<string> wrong = [];
+        foreach ((string line, string expected, string reported) in Rows)
+        {
+            SshResolvedHost host = await new FakeMachine(line)
+                .MakeResolver(allowsUnapplied: true)
+                .ResolveAsync("web", TestContext.Current.CancellationToken);
+
+            string value = string.Join(' ', NamesOf(line.Split(' ')[0], host.Options.Algorithms));
+            string found = string.Join(
+                ' ',
+                ShowLines(host.NotApplied).Select(static one => string.Join(' ', one.Split(' ')[..2]))
+            );
+            if (value != expected || found != reported)
+            {
+                wrong.Add($"{line}\n  is <{value}>\n  and reports <{found}>");
+            }
+        }
+
+        Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+    }
+
+    [Fact]
+    public async Task A_list_with_nothing_left_stops_the_resolver_and_a_shorter_one_does_not()
+    {
+        var machine = new FakeMachine("Host web\n Ciphers 3des-cbc,blowfish-cbc\nHost db\n Ciphers 3des-cbc,aes128-ctr\n");
+
+        Assert.Equal(["!web Ciphers 3des-cbc,blowfish-cbc"], ShowLines((await machine.StopAsync()).Directives));
+
+        SshResolvedHost db = await machine.ResolveAsync("db");
+        Assert.Contains("3des-cbc", Assert.Single(db.NotApplied).Reason, StringComparison.Ordinal);
+    }
+
+    // The order of the module's own ciphers depends on the processor.
+    [Fact]
+    public async Task The_ciphers_of_the_module_are_worked_on_as_this_machine_has_them()
+    {
+        IReadOnlyList<SshCipherAlgorithm> own = SshAlgorithms.Modern.Ciphers;
+
+        SshResolvedHost front = await new FakeMachine("Ciphers ^aes128-ctr").ResolveAsync();
+        SshResolvedHost without = await new FakeMachine("Ciphers -chacha20*,*@openssh.org").ResolveAsync();
+
+        SshCipherAlgorithm[] inFront = [SshCipherAlgorithm.Aes128Ctr, .. own.Where(one => one != SshCipherAlgorithm.Aes128Ctr)];
+        Assert.Equal(inFront, front.Options.Algorithms.Ciphers.ToArray());
+        SshCipherAlgorithm[] left = [.. own.Where(one => one != SshCipherAlgorithm.ChaCha20Poly1305)];
+        Assert.Equal(left, without.Options.Algorithms.Ciphers.ToArray());
+    }
+
+    [Theory]
+    [InlineData("1024", 2_048, true)]
+    [InlineData("0", 2_048, true)]
+    [InlineData("2048", 2_048, false)]
+    [InlineData("3072", 3_072, false)]
+    [InlineData("16384", 16_384, false)]
+    [InlineData("99999", 16_384, false)]
+    public async Task The_least_RSA_key_is_never_smaller_than_the_module_takes(string size, int expected, bool isReported)
+    {
+        SshResolvedHost host = await new FakeMachine($"RequiredRSASize {size}").ResolveAsync();
+
+        Assert.Equal(expected, host.Options.Algorithms.MinimumRsaKeySize);
+        Assert.Equal(isReported ? 1 : 0, host.NotApplied.Count);
+        Assert.DoesNotContain(host.NotApplied, static one => one.IsSecurityRelevant);
+    }
+
+    private static IEnumerable<string> NamesOf(string option, SshAlgorithms algorithms) =>
+        option switch
+        {
+            "KexAlgorithms" => algorithms.KeyExchanges.Select(SshAlgorithmNames.NameOf),
+            "Ciphers" => algorithms.Ciphers.Select(SshAlgorithmNames.NameOf),
+            "MACs" => algorithms.Macs.Select(SshAlgorithmNames.NameOf),
+            "HostKeyAlgorithms" => algorithms.HostKeys.Select(SshSignatureAlgorithms.NameOf),
+            _ => algorithms.UserKeys.Select(SshSignatureAlgorithms.NameOf),
+        };
+}

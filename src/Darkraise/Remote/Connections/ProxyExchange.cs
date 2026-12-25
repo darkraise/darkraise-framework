@@ -85,6 +85,8 @@ internal sealed class ProxyExchange
         }
         catch (Exception e) when (IsLoss(e))
         {
+            // A socket whose call is cancelled while it begins says that the call was aborted, and not that it was cancelled.
+            _cancellationToken.ThrowIfCancellationRequested();
             throw Lost(e);
         }
     }
@@ -142,6 +144,8 @@ internal sealed class ProxyExchange
         }
         catch (Exception e) when (IsLoss(e))
         {
+            // A socket whose call is cancelled while it begins says that the call was aborted, and not that it was cancelled.
+            _cancellationToken.ThrowIfCancellationRequested();
             throw Lost(e);
         }
     }

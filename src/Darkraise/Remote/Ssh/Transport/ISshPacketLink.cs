@@ -26,6 +26,13 @@ internal interface ISshPacketLink
     // The exchange hash of the first key exchange, for good. Its length depends on the method.
     ReadOnlyMemory<byte> SessionId { get; }
 
+    // The server's host key and its signature over SessionId, both as the first key exchange brought them: `string K_S` and the
+    // signature behind it, without their lengths. They prove to others which server this is, an SSH agent for one. Empty on a
+    // link that had no key exchange.
+    ReadOnlyMemory<byte> HostKeyBlob => default;
+
+    ReadOnlyMemory<byte> HostKeySignature => default;
+
     RemoteEndpoint Endpoint { get; }
 
     RemoteLimits Limits { get; }

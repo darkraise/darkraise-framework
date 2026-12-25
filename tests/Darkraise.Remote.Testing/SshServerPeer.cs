@@ -97,6 +97,22 @@ internal sealed class SshServerPeer : IAsyncDisposable
     public Task<byte[]> ReceivedAsync(byte number, CancellationToken cancellationToken) =>
         _journal.NextAsync(number, cancellationToken);
 
+    // Opens a channel to the client, which has to be logged in, and runs the program on it. `extra` is what stands behind the
+    // maximum packet of CHANNEL_OPEN. False when the client has refused it, and true when the program has returned and both sides
+    // have closed the channel. When the connection ends before that, it throws an IOException. The token ends the wait and leaves
+    // the channel and its program as they are.
+    public Task<bool> OpenAsync(
+        string type,
+        ReadOnlyMemory<byte> extra,
+        Func<PeerSession, Task> program,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(program);
+        return _channels.OpenAsync(type, extra, program, cancellationToken);
+    }
+
     // Sends a payload of any kind at once, in a key exchange too, and past Outgoing. An empty one makes a packet without a
     // payload. Done when it was written.
     public Task SendAsync(ReadOnlyMemory<byte> payload)

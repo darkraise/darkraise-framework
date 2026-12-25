@@ -41,6 +41,46 @@ public sealed class SshChannelLogTests
         Assert.Equal(4, lines.Length);
     }
 
+    // A channel of the server is one like any other once it is accepted. Whoever refuses one knows why and says so himself, but for
+    // the limit, of which only the multiplexer knows.
+    [Fact(Timeout = ChannelServer.Limit)]
+    public async Task A_channel_that_the_server_opens_is_logged_when_it_is_accepted_and_when_it_is_one_too_many()
+    {
+        var logger = new KeepingLogger();
+        await using var server = new ChannelServer(new RemoteLimits { MaxChannels = 2 }, logger: logger);
+        SshChannel probe = await server.OpenAsync();
+        logger.Take();
+        logger.Meanwhile = server.PassThroughLocks;
+        var offers = new List<SshChannelOffer>();
+        server.Client.HandleOffers("forwarded-tcpip", (offer, _) => offers.Add(offer));
+
+        server.Send(SshMessage.ChannelOpen, "forwarded-tcpip", 5, 10, 10);
+        await server.SettleAsync(probe);
+        offers[0].Refuse(SshChannelOpenFailure.ConnectFailed, "no answer");
+        await server.ExpectAsync("REFUSE 5 2 'no answer' ''");
+        Assert.Empty(logger.Take());
+
+        server.Send(SshMessage.ChannelOpen, "forwarded-tcpip", 6, 10, 10);
+        await server.SettleAsync(probe);
+        SshChannel channel = offers[1].Accept();
+        await server.ExpectAsync("CONFIRM 6 1 2097152 32768");
+        server.Send(SshMessage.ChannelOpen, "forwarded-tcpip", 7, 10, 10);
+        await server.ExpectAsync("REFUSE 7 4 '' ''");
+        server.Send(SshMessage.ChannelClose, channel.Id);
+        await server.SettleAsync(probe);
+
+        Assert.Equal(
+            new[]
+            {
+                "Debug: Channel 1 to peer.test:22 is open. Its type is forwarded-tcpip.",
+                "Debug: peer.test:22 asked for a channel of the type forwarded-tcpip and was refused, because MaxChannels is 2 and"
+                    + " there are as many.",
+                "Debug: Channel 1 to peer.test:22 is closed. Its type was forwarded-tcpip.",
+            },
+            logger.Take()
+        );
+    }
+
     // It has taken the last byte of the window like all others, so the channel waits for nobody, whether it goes on or not.
     [Theory(Timeout = ChannelServer.Limit)]
     [InlineData(false, "ADJUST 1000 ")]

@@ -300,6 +300,16 @@ counts the module's buffers against them.
   for a request with and without a reply, 5 and 6 to stop reading the data and the error output, 7 for a global request, and
   for a new channel where that one is closed. The bits of the selector: 1 a server that confirms each channel by itself, 2 a
   client that reads now and then, 4 a clock that moves, 8 a link that takes packets now and then.
+- `remote-ssh-forwarding-requests`: a selector byte, then what others send to a forward. `selector % 6` is 0 for a
+  program that asks for a connection in SOCKS5, 1 for the same a byte at a time, 2 for the fields of a forwarded TCP
+  connection, 3 for those of a forwarded socket, 4 for the reply to a request for port 0, and 5 for the requests to a
+  forwarded agent, each behind its length in four bytes.
+- `remote-ssh-configuration-files`: files in the format of `ssh_config` with a NUL between them, and what they hold for
+  the host `web`. The first is the user's and the second the system's; then come `a`, `b`, `d/web` and `d/.c` in the
+  user's `.ssh` and `a` beside the system's, which an `Include` can find. What stands behind these seven is the name
+  that DNS gives to every host that does not start with an `x`. Parts at the end may be left out. One pass reads up to
+  16 KiB in lines of up to 2 KiB, 32 files, and `Include`s four deep. The environment (`PATHS`, `HOSTS`, `EMPTY`) and
+  the addresses of the machine are tables of the target. The files are read twice and have to say the same both times.
 - `remote-sftp-replies`: two selector bytes, then what an SFTP server sends, message behind message with their lengths.
   The first byte is the most bytes that arrive at a time, 0 for no limit. When the second is even, the client opens its
   session: the server's `VERSION` comes first, and behind it the answer about its limits, which has the id 1. When it is

@@ -292,17 +292,39 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
         sender.EnqueueInExchange([SshMessage.NewKeys], toClient, IsStrict);
 
         // RFC 8308 section 2.4: right behind the first NEWKEYS, to a client that said it takes one.
-        if (IsFirst && options.SignatureAlgorithms is { } names && client.Lists.KeyExchanges.Contains(KexLists.ExtInfoClient))
+        if (IsFirst && client.Lists.KeyExchanges.Contains(KexLists.ExtInfoClient))
         {
-            using var extensions = new WireBuffer();
-            extensions.WriteByte(SshMessage.ExtInfo);
-            extensions.WriteUInt32(1);
-            extensions.WriteText("server-sig-algs");
-            extensions.WriteNameList(names);
-            sender.EnqueueInExchange(extensions.Span);
+            Announce();
         }
 
         sender.Flush();
+    }
+
+    // EXT_INFO, if there is something to say.
+    private void Announce()
+    {
+        uint count = (options.SignatureAlgorithms is null ? 0u : 1u) + (options.AnnouncesAgentForward ? 1u : 0u);
+        if (count == 0)
+        {
+            return;
+        }
+
+        using var extensions = new WireBuffer();
+        extensions.WriteByte(SshMessage.ExtInfo);
+        extensions.WriteUInt32(count);
+        if (options.SignatureAlgorithms is { } names)
+        {
+            extensions.WriteText("server-sig-algs");
+            extensions.WriteNameList(names);
+        }
+
+        if (options.AnnouncesAgentForward)
+        {
+            extensions.WriteText("agent-forward");
+            extensions.WriteText("0");
+        }
+
+        sender.EnqueueInExchange(extensions.Span);
     }
 
     // A key that signs as agreed. A test that offers an algorithm which none of its keys can make gets its first key all the

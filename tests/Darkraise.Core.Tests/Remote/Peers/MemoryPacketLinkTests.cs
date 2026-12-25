@@ -35,6 +35,15 @@ public sealed class MemoryPacketLinkTests
         link.Extensions = extensions;
         Assert.Same(extensions, link.Extensions);
         Assert.False(link.Closed.IsCompleted);
+
+        // No key exchange has made these.
+        Assert.True(link.HostKeyBlob.IsEmpty);
+        Assert.True(link.HostKeySignature.IsEmpty);
+        link.HostKeyBlob = new byte[] { 1, 2 };
+        link.HostKeySignature = new byte[] { 3 };
+        ISshPacketLink seam = link;
+        Assert.Equal(new byte[] { 1, 2 }, seam.HostKeyBlob.ToArray());
+        Assert.Equal(new byte[] { 3 }, seam.HostKeySignature.ToArray());
     }
 
     [Fact(Timeout = 30_000)]

@@ -66,6 +66,11 @@ internal sealed class MemoryPacketLink : ISshPacketLink, IAsyncDisposable
 
     public ReadOnlyMemory<byte> SessionId => FixedSessionId;
 
+    // Empty until a test sets them, because no key exchange has made them. Set them before the handler looks.
+    public ReadOnlyMemory<byte> HostKeyBlob { get; set; }
+
+    public ReadOnlyMemory<byte> HostKeySignature { get; set; }
+
     public RemoteEndpoint Endpoint { get; } = new("peer.test", 22);
 
     public RemoteLimits Limits { get; }
