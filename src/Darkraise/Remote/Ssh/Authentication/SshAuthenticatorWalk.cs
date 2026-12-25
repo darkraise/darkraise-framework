@@ -25,7 +25,11 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
 
     // What was refused since the walk last started, as it was shown. The server counts each refusal, so no other method offers it
     // once more. A refused certificate says nothing of the key in it or of another certificate over that key.
-    private readonly List<ReadOnlyMemory<byte>> _refusedBlobs = [];
+    private readonly List<SshAuthenticatorOffer> _refused = [];
+
+    // The keys that an agent did not sign with since the walk last started, by themselves or in a certificate. Their user has
+    // said no, so no agent is asked again. A file that holds such a key may still offer it.
+    private readonly HashSet<SshPublicKey> _declinedKeys = [];
 
     private string[] _acceptedMethods = [];
 
@@ -58,7 +62,15 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
     public bool HasAccepted(SshPublicKey key) => _acceptedKeys.Contains(key);
 
     public bool HasJudged(SshAuthenticatorOffer offer) =>
-        _acceptedKeys.Contains(offer.Key) || _refusedBlobs.Exists(blob => blob.Span.SequenceEqual(offer.Blob.Span));
+        _acceptedKeys.Contains(offer.Key) || _refused.Exists(refused => refused.Blob.Span.SequenceEqual(offer.Blob.Span));
+
+    // Whether an agent was asked in this walk to sign with the key, and did not.
+    public bool HasDeclined(SshPublicKey key) => _declinedKeys.Contains(key);
+
+    // Whether the key has had its turn, by itself or in a certificate: the server has judged it, or its user has said no. Only
+    // an agent offers a security key, so for such a key it says that an agent has it.
+    public bool HasOffered(SshPublicKey key) =>
+        HasAccepted(key) || HasDeclined(key) || _refused.Exists(refused => refused.Key.Equals(key));
 
     // Starts a request of the method. Its own fields follow, and then SendAsync.
     public WireBuffer NewRequest(string method)
@@ -90,7 +102,8 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
         }
     }
 
-    // Notes an attempt, and what the server made of the key or the certificate that was offered, and returns the outcome.
+    // Notes an attempt, and what the server or the key's user made of the key or the certificate that was offered, and returns
+    // the outcome.
     public SshAuthenticationOutcome Record(
         string method,
         SshAuthenticatorOffer? offer,
@@ -114,7 +127,10 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
                     _acceptedKeys.Add(offer.Key);
                     break;
                 case SshAuthenticationOutcome.Refused:
-                    _refusedBlobs.Add(offer.Blob);
+                    _refused.Add(offer);
+                    break;
+                case SshAuthenticationOutcome.NotSigned:
+                    _declinedKeys.Add(offer.Key);
                     break;
                 default:
                     // The server has judged nothing.
@@ -174,8 +190,10 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
 
             if (outcome == SshAuthenticationOutcome.PartiallyAccepted)
             {
-                // What the server has refused by itself it may take as the next step.
-                _refusedBlobs.Clear();
+                // What the server has refused by itself it may take as the next step, and what the user has declined may be
+                // the one key that is left.
+                _refused.Clear();
+                _declinedKeys.Clear();
                 next = 0;
             }
         }

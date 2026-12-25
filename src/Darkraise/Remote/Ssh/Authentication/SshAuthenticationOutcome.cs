@@ -24,7 +24,8 @@ public enum SshAuthenticationOutcome
 
     /// <summary>
     /// The server would take the key, and the agent did not sign with it: its user declined, a security key was not touched in
-    /// time, or the agent is locked. The server has not judged it, so the same key is tried again where a later method has it.
+    /// time, or the agent is locked. The server has not judged it, so a later method that has the key in a file still tries it.
+    /// No agent is asked for that key again, unless the server accepts something else first and wants more.
     /// <see cref="SshAuthenticationAttempt.WhyNotTried"/> has a sentence for it too.
     /// </summary>
     NotSigned,

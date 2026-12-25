@@ -46,16 +46,16 @@ N32 is gone: `RemoteText.Escape` cuts at 256 characters by itself.
 | N40 | 34a | A certificate too long for a packet beside a key file: the key is offered | 6 | SshAuthenticatorCertificateFileTests.A_certificate_beside_a_file_that_is_too_long_leaves_the_key_its_turn |
 | N41 | 39 | A key file with a host-bound signature | 6 | SshAuthenticatorCertificateFileTests.A_key_file_signs_for_the_host_that_the_request_names |
 | N42 | 3 | An unverified certificate beside a key file is offered at a login | 6 | SshAuthenticatorCertificateFileTests.A_certificate_beside_a_file_that_cannot_be_verified_here_is_offered |
-| N43 | 32 | A key partly accepted from the agent is not offered again by a key file | 7 | |
-| N44 | 32 | The agent lists a certificate without its bare key, and the application has one over that key | 7 | |
-| N45 | 31 | A login in which the agent answers in the form of a browser: the blob reaches the server unchanged | 7 | |
-| N46 | 35 | Two waits in one login, each with its own `Completion` | 7 | |
-| N47 | 35 | The link ends, or the caller cancels, while the callback runs | 7 | |
-| N48 | 42 | The log says that a wait is over on the ways that fail | 7 | |
-| N49 | 36 | A silent agent at a login | 7 | |
-| N50 | 37 | Another algorithm, nonsense and too much for a message are `NotTried`: the attempts are asserted | 7 | |
-| N51 | 37 | A key that was declined is asked for again in the walk after a partial success | 7 | |
-| N52 | 37 | Two methods over one agent: a declined key is asked for once, its certificate and itself counted together | 7 | |
+| N43 | 32 | A key partly accepted from the agent is not offered again by a key file | 7 | SshAuthenticatorAgentCertificateTests.A_key_that_was_accepted_from_the_agent_is_not_offered_from_its_file |
+| N44 | 32 | The agent lists a certificate without its bare key, and the application has one over that key | 7 | SshAuthenticatorAgentCertificateTests.A_certificate_over_a_key_that_the_agent_lists_in_another_one_alone_is_passed_over |
+| N45 | 31 | A login in which the agent answers in the form of a browser: the blob reaches the server unchanged | 7 | SshAuthenticatorSecurityKeyTests.The_signature_of_a_browser_reaches_the_server_unchanged |
+| N46 | 35 | Two waits in one login, each with its own `Completion` | 7 | SshAuthenticatorSecurityKeyTests.Two_waits_in_one_login_end_each_by_itself |
+| N47 | 35 | The link ends, or the caller cancels, while the callback runs | 7 | SshAuthenticatorSecurityKeyTests.The_wait_is_over_when_the_login_ends_while_the_callback_runs |
+| N48 | 42 | The log says that a wait is over on the ways that fail | 7 | SshAuthenticatorSecurityKeyTests.The_wait_is_over_in_whatever_way_it_ends; SshAuthenticatorSecurityKeyTests.What_the_callback_throws_ends_the_login_before_the_agent_is_asked |
+| N49 | 36 | A silent agent at a login | 7 | SshAuthenticatorAgentTests.An_agent_that_does_not_answer_in_time_is_passed_over |
+| N50 | 37 | Another algorithm, nonsense and too much for a message are `NotTried`: the attempts are asserted | 7 | SshAuthenticatorAgentTests.A_key_that_the_agent_does_not_sign_with_is_passed_over |
+| N51 | 37 | A key that was declined is asked for again in the walk after a partial success | 7 | SshAuthenticatorAgentCertificateTests.A_key_that_was_declined_is_asked_for_again_behind_a_partial_success |
+| N52 | 37 | Two methods over one agent: a declined key is asked for once, its certificate and itself counted together | 7 | SshAuthenticatorAgentCertificateTests.A_key_that_was_declined_is_asked_for_once_in_a_walk |
 | N53 | 27 | `HostKeys = []` with the real `KnownHostsVerifier`: a valid certificate connects, an expired one is refused without a question | 8 | |
 | N54 | 40 | A host certificate behind an `SshJumpRoute` | 8 | |
 | N55 | 40 | `Info` of a connection that came back | 8 | |
@@ -67,4 +67,4 @@ N32 is gone: `RemoteText.Escape` cuts at 256 characters by itself.
 | N61 | 41 | Certificates and `SecurityKeyWait` on the options of jump hosts | 8 | |
 | N62 | 41 | A PuTTY file with a stored certificate as `IdentityFile` | 8 | |
 | N63 | 41 | A certificate file that cannot be read at a later login is passed over, and the login goes on | 9 | |
-| N64 | 10, 41 | The file of a security key whose key an agent has already offered or declined in this walk adds no attempt | 7 | |
+| N64 | 10, 41 | The file of a security key whose key an agent has already offered or declined in this walk adds no attempt | 7 | SshAuthenticatorSecurityKeyTests.The_file_of_a_security_key_that_an_agent_has_offered_is_no_attempt |

@@ -466,9 +466,12 @@ public sealed class OpenSshKeyFileTests
 
     // A file as ssh-keygen writes it for one of OpenSshKey's security keys. The section of an encrypted one is no ciphertext, and
     // it asks for more rounds than the limit allows: the file has to be refused before anybody looks at either.
-    internal static byte[] SecurityKeyFile(string type, bool isEncrypted)
+    internal static byte[] SecurityKeyFile(string type, bool isEncrypted) =>
+        SecurityKeyFile(type == SkEd25519 ? OpenSshKey.SecurityKeyEd25519.Blob : OpenSshKey.SecurityKeyP256.Blob, isEncrypted);
+
+    // The same for any security key.
+    internal static byte[] SecurityKeyFile(byte[] blob, bool isEncrypted)
     {
-        byte[] blob = type == SkEd25519 ? OpenSshKey.SecurityKeyEd25519.Blob : OpenSshKey.SecurityKeyP256.Blob;
         byte[] handle = [.. Enumerable.Repeat((byte)0x48, 64)];
         byte[] section =
         [

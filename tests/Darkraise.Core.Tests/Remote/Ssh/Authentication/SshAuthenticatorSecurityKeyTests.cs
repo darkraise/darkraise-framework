@@ -3,6 +3,7 @@ using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Testing;
 using Darkraise.Tests.Remote.Connections;
+using Darkraise.Tests.Remote.Ssh.Keys;
 using static Darkraise.Tests.Remote.Ssh.Authentication.LoginWire;
 
 namespace Darkraise.Tests.Remote.Ssh.Authentication;
@@ -155,7 +156,8 @@ public sealed class SshAuthenticatorSecurityKeyTests
                     _ => null,
                 },
         };
-        await using var login = new ScriptedLogin();
+        var logger = new RecordingLogger();
+        await using var login = new ScriptedLogin(logger: logger);
         Task<string> running = login.Start(
             [new SshAgentAuthentication(agent) { SecurityKeyWait = told.SetResult }],
             cancel.Token
@@ -196,10 +198,207 @@ public sealed class SshAuthenticatorSecurityKeyTests
             }
 
             await wait.Completion.WaitAsync(login.Token);
+            AssertLogsBeginAndEnd(logger);
         }
         finally
         {
             touched.TrySetResult();
+        }
+    }
+
+    // Each key has a wait of its own: the message for the first is gone before the one for the second comes.
+    [Theory(Timeout = Limit)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Two_waits_in_one_login_end_each_by_itself(bool isDeclined)
+    {
+        int asked = 0;
+        var agent = new ScriptedAgent(LoginKeys.SkEd25519)
+        {
+            OtherKeys = [LoginKeys.SkP256],
+            Answers = request => isDeclined && request.Span[0] == 13 && Interlocked.Increment(ref asked) == 1 ? [5] : null,
+        };
+        List<SshSecurityKeyWait> waits = [];
+        List<bool[]> states = [];
+        await using var login = new ScriptedLogin();
+
+        await login.RunAsync(
+            [
+                new SshAgentAuthentication(agent)
+                {
+                    SecurityKeyWait = wait =>
+                    {
+                        waits.Add(wait);
+                        states.Add([.. waits.Select(one => one.Completion.IsCompleted)]);
+                    },
+                },
+            ],
+            message =>
+                message is { IsFlagged: true, Algorithm: OpenSshKeyFileTests.SkEd25519 } ? [Partial("publickey")] : Take(message)
+        );
+
+        Assert.Equal([LoginKeys.SkEd25519.PublicKey, LoginKeys.SkP256.PublicKey], waits.Select(wait => wait.Key));
+        Assert.Equal(
+            [
+                [false],
+                [true, false],
+            ],
+            states
+        );
+        Assert.All(waits, wait => Assert.True(wait.Completion.IsCompletedSuccessfully));
+    }
+
+    // A callback that does not return at once holds up neither the end nor the word that the wait is over, and nobody asks the
+    // agent for a login that is gone.
+    [Theory(Timeout = Limit)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_wait_is_over_when_the_login_ends_while_the_callback_runs(bool isCancelled)
+    {
+        using var cancel = new CancellationTokenSource();
+        using var returns = new ManualResetEventSlim();
+        CancellationToken limit = TestContext.Current.CancellationToken;
+        var told = new TaskCompletionSource<SshSecurityKeyWait>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var returned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var agent = new ScriptedAgent(LoginKeys.SkEd25519);
+        var logger = new RecordingLogger();
+        await using var login = new ScriptedLogin(logger: logger);
+        Task<string> running = login.Start(
+            [
+                new SshAgentAuthentication(agent)
+                {
+                    SecurityKeyWait = wait =>
+                    {
+                        told.SetResult(wait);
+                        returns.Wait(limit);
+                        returned.SetResult();
+                    },
+                },
+            ],
+            cancel.Token
+        );
+        try
+        {
+            await login.GreetAsync("publickey");
+            login.Send(PublicKeyOk(await login.ReceiveAsync()));
+            SshSecurityKeyWait wait = await told.Task.WaitAsync(login.Token);
+            Assert.False(wait.Completion.IsCompleted);
+
+            if (isCancelled)
+            {
+                await cancel.CancelAsync();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => login.EndAsync(running));
+            }
+            else
+            {
+                login.Link.End(new RemoteConnectionException("The server is gone.", isTransient: true));
+                await Assert.ThrowsAsync<RemoteConnectionException>(() => login.EndAsync(running));
+            }
+
+            await wait.Completion.WaitAsync(login.Token);
+            AssertLogsBeginAndEnd(logger);
+        }
+        finally
+        {
+            returns.Set();
+        }
+
+        await returned.Task.WaitAsync(login.Token);
+        Assert.Equal((byte[])[11], agent.Requests.Select(request => request[0]));
+    }
+
+    // An agent that reaches the key through a browser's interface signs under another name, and puts behind the counter what
+    // the browser says of the page. The server judges all of it, so not one byte is changed.
+    [Theory(Timeout = Limit)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_signature_of_a_browser_reaches_the_server_unchanged(bool isCertificate)
+    {
+        byte[] signature =
+        [
+            .. Field("webauthn-sk-ecdsa-sha2-nistp256@openssh.com"),
+            .. Field("the two numbers"),
+            5,
+            .. Number(9),
+            .. Field("https://peer.test"),
+            .. Field("{\"type\":\"webauthn.get\"}"),
+            .. Field([]),
+        ];
+        var agent = new ScriptedAgent(LoginKeys.SkP256)
+        {
+            Certificates = isCertificate
+                ? [new CertificateBuilder(LoginKeys.SkP256.PublicKey, LoginKeys.Other).Certificate()]
+                : [],
+            Answers = request => request.Span[0] == 13 ? [14, .. Field(signature)] : null,
+        };
+        await using var login = new ScriptedLogin();
+
+        await login.RunAsync([new SshAgentAuthentication(agent)], Take);
+
+        LoginMessage request = login.Messages[^1];
+        Assert.True(request.IsFlagged);
+        Assert.Equal(
+            isCertificate ? "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com" : OpenSshKeyFileTests.SkP256,
+            request.Algorithm
+        );
+        Assert.Equal(signature, request.Signature);
+    }
+
+    // The advice to give the key to an agent is for whoever has not done so. When an agent had the key and the server or its
+    // user said no, or the server has it already, the file has nothing to add, and the failure does not send anybody the wrong
+    // way.
+    [Theory(Timeout = Limit)]
+    [InlineData("the agent has another key", true)]
+    [InlineData("its user declined", false)]
+    [InlineData("the server refused it", false)]
+    [InlineData("the server refused its certificate", false)]
+    [InlineData("the server wants another one", false)]
+    public async Task The_file_of_a_security_key_that_an_agent_has_offered_is_no_attempt(string what, bool isAttempt)
+    {
+        SshPrivateKey held = what == "the agent has another key" ? LoginKeys.SkP256 : LoginKeys.SkEd25519;
+        SshCertificate certificate = new CertificateBuilder(held.PublicKey, LoginKeys.Other).Certificate();
+        byte[] certificateAlone = SigningAgent.ListOf([certificate.Blob.ToArray()]);
+        var agent = new ScriptedAgent(held)
+        {
+            Answers = request =>
+                (request.Span[0], what) switch
+                {
+                    (11, "the server refused its certificate") => certificateAlone,
+                    (13, "its user declined") => [5],
+                    _ => null,
+                },
+        };
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("darkraise-login-");
+        try
+        {
+            string path = Path.Combine(folder.FullName, "id_sk");
+            byte[] file = OpenSshKeyFileTests.SecurityKeyFile(LoginKeys.SkEd25519.PublicKey.Blob.ToArray(), isEncrypted: true);
+            await File.WriteAllBytesAsync(path, file, TestContext.Current.CancellationToken);
+            await using var login = new ScriptedLogin();
+
+            SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
+                login.RunAsync(
+                    [
+                        new SshAgentAuthentication(agent),
+                        new SshPublicKeyAuthentication([path], _application.Passphrase("never asked for")),
+                    ],
+                    message =>
+                        message.IsFlagged ? [Partial("publickey")]
+                        : what is "its user declined" or "the server wants another one" ? Take(message)
+                        : [Failure("publickey")]
+                )
+            );
+
+            int advice = error.Attempts.Count(attempt =>
+                attempt.WhyNotTried?.Contains("ssh-add", StringComparison.Ordinal) == true
+            );
+            Assert.Equal(isAttempt ? 1 : 0, advice);
+            Assert.Equal(held.PublicKey.Fingerprint, error.Attempts[0].KeyFingerprint);
+            Assert.DoesNotContain(_application.Asked, asked => asked.StartsWith("passphrase", StringComparison.Ordinal));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
         }
     }
 
@@ -211,7 +410,8 @@ public sealed class SshAuthenticatorSecurityKeyTests
         var thrown = new InvalidOperationException("no window to show it in");
         SshSecurityKeyWait? told = null;
         var agent = new ScriptedAgent(LoginKeys.SkEd25519);
-        await using var login = new ScriptedLogin();
+        var logger = new RecordingLogger();
+        await using var login = new ScriptedLogin(logger: logger);
 
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             login.RunAsync(
@@ -234,7 +434,8 @@ public sealed class SshAuthenticatorSecurityKeyTests
         Assert.Equal(["none", "query sk-ed25519 sk-ssh-ed25519@openssh.com"], login.Heard);
         Assert.Equal((byte[])[11], agent.Requests.Select(request => request[0]));
         Assert.NotNull(told);
-        await told.Completion.WaitAsync(login.Token);
+        Assert.True(told.Completion.IsCompletedSuccessfully);
+        AssertLogsBeginAndEnd(logger);
     }
 
     // What waits for the end runs on a thread of its own, even when it asks to run at once: a window that is slow to close
@@ -266,6 +467,19 @@ public sealed class SshAuthenticatorSecurityKeyTests
         isLoggedIn.Set();
         Assert.NotNull(closing);
         await closing.WaitAsync(login.Token);
+    }
+
+    // The line about the end is written on the login's own way out, so it stands there when the login has ended.
+    private static void AssertLogsBeginAndEnd(RecordingLogger logger)
+    {
+        string fingerprint = LoginKeys.SkEd25519.PublicKey.Fingerprint;
+        Assert.Equal(
+            [
+                $"Login to peer.test:22: waiting for the security key {fingerprint} to sign.",
+                $"Login to peer.test:22: the wait for the security key {fingerprint} is over.",
+            ],
+            logger.Lines.Where(line => line.Contains("security key", StringComparison.Ordinal))
+        );
     }
 
     // It notes what the server is asked beside what the application is told.

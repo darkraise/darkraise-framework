@@ -72,6 +72,12 @@ internal sealed class SshAuthenticatorKeyFiles(
         bool isOfNoUse = false;
         try
         {
+            // An agent has shown this security key already, so nobody needs the advice to give it to one.
+            if (offered is not null && IsSecurityKey(offered) && Walk.HasOffered(offered))
+            {
+                return SshAuthenticationOutcome.NotTried;
+            }
+
             // The file of a security key has nothing to sign with. Opening it says so, and what to do instead, before anybody is
             // asked for a passphrase, and the server is not asked at all.
             if (offered is null || IsSecurityKey(offered))

@@ -129,6 +129,12 @@ public sealed class SshAuthenticatorAgentTests
         Assert.Equal("query ed25519 ssh-ed25519", query.ToString());
         login.Send(Success);
         Assert.Equal("publickey", await login.EndAsync(running));
+        Assert.Equal(["publickey  NotTried", "publickey ed25519 Accepted"], Describe(login.Attempts!));
+        Assert.Equal("The SSH agent did not answer in time.", login.Attempts![0].WhyNotTried);
+        if (isReached)
+        {
+            await stream.Closed.WaitAsync(login.Token);
+        }
 
         static async Task<Stream> Never(CancellationToken token)
         {
@@ -171,14 +177,19 @@ public sealed class SshAuthenticatorAgentTests
     }
 
     // The agent says no, or signs with SHA-256 where SHA-512 was asked for, or sends something else, and the walk goes on with
-    // its next key. When it hangs up, its other keys are of no use either.
+    // its next key. When it hangs up, its other keys are of no use either. Only a no is its user's, and the attempt says so.
     [Theory(Timeout = Limit)]
-    [InlineData("no", true)]
-    [InlineData("another algorithm", true)]
-    [InlineData("nonsense", true)]
-    [InlineData("too much for a message", true)]
-    [InlineData("hangs up", false)]
-    public async Task A_key_that_the_agent_does_not_sign_with_is_passed_over(string answer, bool goesOn)
+    [InlineData("no", true, SshAuthenticationOutcome.NotSigned, "The SSH agent refused the request.")]
+    [InlineData("another algorithm", true, SshAuthenticationOutcome.NotTried, "The SSH agent signed with 'rsa-sha2-256'")]
+    [InlineData("nonsense", true, SshAuthenticationOutcome.NotTried, "The SSH agent's answer is malformed: ")]
+    [InlineData("too much for a message", true, SshAuthenticationOutcome.NotTried, "The SSH agent's signature is too long.")]
+    [InlineData("hangs up", false, SshAuthenticationOutcome.NotTried, "The connection to the SSH agent broke: ")]
+    public async Task A_key_that_the_agent_does_not_sign_with_is_passed_over(
+        string answer,
+        bool goesOn,
+        SshAuthenticationOutcome outcome,
+        string why
+    )
     {
         var agent = new SigningAgent(LoginKeys.SmallRsa, LoginKeys.P256)
         {
@@ -215,6 +226,9 @@ public sealed class SshAuthenticatorAgentTests
         expected.AddRange(["query rsa1024 rsa-sha2-512", "sign rsa1024 rsa-sha2-512"]);
         Assert.Equal(expected, login.Heard);
         Assert.Equal(1, agent.Connections);
+        string[] next = goesOn ? ["publickey p256 Refused"] : [];
+        Assert.Equal([$"publickey rsa1024 {outcome}", .. next, "publickey rsa1024 Accepted"], Describe(login.Attempts!));
+        Assert.StartsWith(why, login.Attempts![0].WhyNotTried, StringComparison.Ordinal);
     }
 
     // The user said no to the agent. The server would have taken the key and has judged nothing, and the failure tells that from
@@ -374,6 +388,8 @@ public sealed class SshAuthenticatorAgentTests
         : message.IsFlagged ? [Success]
         : [PublicKeyOk(message)];
 
-    private static IEnumerable<string> Describe(SshAuthenticationException error) =>
-        error.Attempts.Select(attempt => $"{attempt.Method} {LoginKeys.NameOf(attempt.KeyFingerprint)} {attempt.Outcome}");
+    private static IEnumerable<string> Describe(SshAuthenticationException error) => Describe(error.Attempts);
+
+    private static IEnumerable<string> Describe(IReadOnlyList<SshAuthenticationAttempt> attempts) =>
+        attempts.Select(attempt => $"{attempt.Method} {LoginKeys.NameOf(attempt.KeyFingerprint)} {attempt.Outcome}");
 }

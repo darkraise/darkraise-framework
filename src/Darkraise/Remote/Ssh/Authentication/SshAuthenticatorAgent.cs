@@ -72,6 +72,11 @@ internal sealed class SshAuthenticatorAgent(
                 break;
             }
 
+            if (Walk.HasDeclined(offer.Shown.Key))
+            {
+                continue;
+            }
+
             outcome = await OfferAsync(
                     offer.Shown,
                     async (algorithm, data) =>

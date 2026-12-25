@@ -1045,9 +1045,11 @@ async Task ShowAsync(SshSecurityKeyWait wait)
   the whole login with OpenSSH.
 - **Security keys come last** among the keys of an agent, so that nobody has to touch one while another key would do.
 - **An agent that does not sign,** because its user declined or nobody touched the key in time, does not end the
-  login. The attempt is `NotSigned`, and the next way has its turn.
+  login. The attempt is `NotSigned`, and the next way has its turn. No agent is asked for that key again, by itself or
+  by a certificate, unless the server accepts something else first and wants more. A key file that holds it still
+  offers it.
 - **The file of a security key** (`id_ed25519_sk` say) holds nothing to sign with. As a key file it is refused with
-  the advice to add it to the agent with `ssh-add`.
+  the advice to add it to the agent with `ssh-add`. When an agent has offered that key already, the file is passed over.
 
 ## PuTTY key files
 

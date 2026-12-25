@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Testing;
@@ -370,8 +371,8 @@ public sealed class SshAuthenticatorAgentCertificateTests
         }
     }
 
-    // A no is an answer: the agent is there, and what stands behind the certificate in its list has its turn. The failure
-    // tells it apart from what the server has refused.
+    // A no is an answer: the agent is there, and the next key in its list has its turn. The key itself has none behind its
+    // certificate, because its user has said no to it. The failure tells it apart from what the server has refused.
     [Fact(Timeout = Limit)]
     public async Task An_agent_that_says_no_is_asked_for_the_next()
     {
@@ -390,10 +391,128 @@ public sealed class SshAuthenticatorAgentCertificateTests
             )
         );
 
-        Assert.Equal(["ed25519 test NotSigned", "ed25519  NotSigned", "p256  Refused"], Describe(error.Attempts));
-        Assert.Contains("refused 1 of 3 attempts", error.Message, StringComparison.Ordinal);
+        Assert.Equal(["ed25519 test NotSigned", "p256  Refused"], Describe(error.Attempts));
+        Assert.Contains("refused 1 of 2 attempts", error.Message, StringComparison.Ordinal);
         Assert.Contains("The SSH agent refused the request.", error.Message, StringComparison.Ordinal);
         Assert.Equal(1, agent.Connections);
+    }
+
+    // The resolver has two methods over one agent, the first for the named keys, and the agent has the key and a certificate
+    // over it. An application may have a second agent with the same key. Whoever has declined it is asked no second time, and
+    // the keys that nobody declined keep their turn.
+    [Fact(Timeout = Limit)]
+    public async Task A_key_that_was_declined_is_asked_for_once_in_a_walk()
+    {
+        var agent = new ScriptedAgent(LoginKeys.SkEd25519)
+        {
+            Certificates = [Certify(LoginKeys.SkEd25519)],
+            OtherKeys = [LoginKeys.SkP256],
+            Answers = request => request.Span[0] == 13 ? [5] : null,
+        };
+        var second = new ScriptedAgent(LoginKeys.SkEd25519) { Certificates = [Certify(LoginKeys.SkEd25519, "second")] };
+        var told = new ConcurrentQueue<string?>();
+        await using var login = new ScriptedLogin();
+
+        SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
+            login.RunAsync(
+                [
+                    new SshAgentAuthentication(agent) { OnlyKeys = [LoginKeys.SkEd25519.PublicKey], SecurityKeyWait = Note },
+                    new SshAgentAuthentication(agent) { SecurityKeyWait = Note },
+                    new SshAgentAuthentication(second) { SecurityKeyWait = Note },
+                ],
+                Take
+            )
+        );
+
+        Assert.Equal(["sk-ed25519 test NotSigned", "sk-p256  NotSigned"], Describe(error.Attempts));
+        Assert.Equal(["sk-ed25519", "sk-p256"], told);
+        Assert.Equal(2, agent.Requests.Count(request => request[0] == 13));
+        Assert.Equal((byte[])[11], second.Requests.Select(request => request[0]));
+
+        void Note(SshSecurityKeyWait wait) => told.Enqueue(LoginKeys.NameOf(wait.Key.Fingerprint));
+    }
+
+    // Behind a partial success the login is a new one for its user: the key that they did not touch in time may be the only
+    // one that the server wants now.
+    [Fact(Timeout = Limit)]
+    public async Task A_key_that_was_declined_is_asked_for_again_behind_a_partial_success()
+    {
+        int asked = 0;
+        var agent = new ScriptedAgent(LoginKeys.Ed25519)
+        {
+            OtherKeys = [LoginKeys.P256],
+            Answers = request => request.Span[0] == 13 && Interlocked.Increment(ref asked) == 1 ? [5] : null,
+        };
+        await using var login = new ScriptedLogin();
+
+        await login.RunAsync(
+            [new SshAgentAuthentication(agent)],
+            message => message is { Algorithm: "ecdsa-sha2-nistp256", IsFlagged: true } ? [Partial("publickey")] : Take(message)
+        );
+
+        Assert.Equal(["ed25519  NotSigned", "p256  PartiallyAccepted", "ed25519  Accepted"], Describe(login.Attempts!));
+    }
+
+    // The agent has the key only inside its own certificate. It would not know what to sign with for another one.
+    [Fact(Timeout = Limit)]
+    public async Task A_certificate_over_a_key_that_the_agent_lists_in_another_one_alone_is_passed_over()
+    {
+        SshCertificate own = Certify(LoginKeys.Ed25519, "own");
+        byte[] list = SigningAgent.ListOf([own.Blob.ToArray()]);
+        var agent = new ScriptedAgent(LoginKeys.Ed25519)
+        {
+            Certificates = [own],
+            Answers = request => request.Span[0] == 11 ? list : null,
+        };
+        await using var login = new ScriptedLogin();
+
+        SshAuthenticationException error = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
+            login.RunAsync(
+                [new SshAgentAuthentication(agent) { Certificates = [Certify(LoginKeys.Ed25519, "given")] }],
+                _ => [Failure("publickey")]
+            )
+        );
+
+        Assert.Equal(["ed25519 own Refused"], Describe(error.Attempts));
+    }
+
+    // The server has the key from the agent and wants another one. The same key in a file is not that one, with a certificate
+    // or without.
+    [Theory(Timeout = Limit)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_key_that_was_accepted_from_the_agent_is_not_offered_from_its_file(bool byCertificate)
+    {
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("darkraise-login-");
+        try
+        {
+            string path = Path.Combine(folder.FullName, "id");
+            using SshPrivateKey key = LoginKeys.NewEd25519();
+            string beside = new CertificateBuilder(key.PublicKey, LoginKeys.Other) { KeyId = "beside" }.Line();
+            await File.WriteAllTextAsync(path, OpenSshKeyFileTests.Ed25519, TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(path + "-cert.pub", beside, TestContext.Current.CancellationToken);
+            var agent = new ScriptedAgent(key) { Certificates = byCertificate ? [Certify(key, "agent")] : [] };
+            await using var login = new ScriptedLogin();
+
+            await login.RunAsync(
+                [
+                    new SshAgentAuthentication(agent),
+                    new SshPublicKeyAuthentication([path]),
+                    new SshPublicKeyAuthentication(LoginKeys.P256),
+                ],
+                message =>
+                    message.IsFlagged && message.Algorithm != "ecdsa-sha2-nistp256" ? [Partial("publickey")] : Take(message)
+            );
+
+            Assert.Equal(
+                [$"file {(byCertificate ? "agent" : "")} PartiallyAccepted", "p256  Accepted"],
+                Describe(login.Attempts!)
+            );
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     private static SshCertificate Certify(SshPrivateKey key, string keyId = "test") =>

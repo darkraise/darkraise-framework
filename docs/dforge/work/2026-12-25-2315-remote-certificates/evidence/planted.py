@@ -406,6 +406,7 @@ FAULTS = [
         [
             "SshAuthenticatorCertificateTests.After_a_partial_success_neither_the_key_nor_a_certificate_over_it_is_offered_again",
             "SshAuthenticatorCertificateFileTests.A_file_with_a_key_that_was_accepted_already_is_left_alone",
+            "SshAuthenticatorAgentCertificateTests.A_key_that_was_accepted_from_the_agent_is_not_offered_from_its_file",
         ],
     ),
     Fault(
@@ -452,6 +453,51 @@ FAULTS = [
         """_transport.HostKeyBlob = Planted.On("F40") ? key.Blob : exchange.HostKeyBlob;""",
         [
             "SshConnectionCertificateTests.The_login_names_the_host_that_was_proved",
+        ],
+    ),
+    Fault(
+        "F41",
+        "Ssh/Authentication/SshAuthenticatorKeys.cs",
+        """SshAuthenticationOutcome? outcome = await QueryAsync(offer).ConfigureAwait(false);""",
+        """SshAuthenticationOutcome? outcome = Planted.On("F41") ? null : await QueryAsync(offer).ConfigureAwait(false);""",
+        [
+            "SshAuthenticatorSecurityKeyTests.The_application_is_told_when_the_server_would_take_the_key",
+        ],
+    ),
+    Fault(
+        "F42",
+        "Ssh/Authentication/SshAuthenticatorAgent.cs",
+        """            completion.SetResult();""",
+        """            if (!Planted.On("F42")) completion.SetResult();""",
+        [
+            "SshAuthenticatorSecurityKeyTests.What_the_callback_throws_ends_the_login_before_the_agent_is_asked",
+        ],
+    ),
+    Fault(
+        "F43",
+        "Ssh/Authentication/SshAuthenticatorAgent.cs",
+        """static late => Close(late.Client), limit)""",
+        """static late => Close(late.Client), Planted.On("F43") ? null : limit)""",
+        [
+            "SshAuthenticatorAgentCertificateTests.All_that_comes_before_the_list_has_one_limit",
+        ],
+    ),
+    Fault(
+        "F44",
+        "Ssh/Authentication/SshAuthenticatorAgent.cs",
+        """            if (Walk.HasDeclined(offer.Shown.Key))""",
+        """            if (!Planted.On("F44") && Walk.HasDeclined(offer.Shown.Key))""",
+        [
+            "SshAuthenticatorAgentCertificateTests.A_key_that_was_declined_is_asked_for_once_in_a_walk",
+        ],
+    ),
+    Fault(
+        "F45",
+        "Ssh/Authentication/SshAuthenticatorAgent.cs",
+        """IsDeclined: reason == SshAgentError.Refused,""",
+        """IsDeclined: Planted.On("F45") || reason == SshAgentError.Refused,""",
+        [
+            "SshAuthenticatorAgentTests.A_key_that_the_agent_does_not_sign_with_is_passed_over",
         ],
     ),
     Fault(

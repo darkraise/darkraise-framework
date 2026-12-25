@@ -149,7 +149,7 @@ Delivers: asked 13, 22 · Needs: phase 4 · Changes: `SshAgentCertificateTests`,
 - Rules 30 to 34a, 38, 39; `W/evidence/draft-login.md`. On Linux OpenSSH's own agent gets a key added with `ssh-add -h`: it signs over the bound connection, and refuses over an unbound one and for another host
 - Rows U5, U10, U13, U16, P4, P5, A1 to A4; gaps N33 to N42; faults F33 to F40
 
-### Phase 7: The login with an agent, and the touch
+### Phase 7: The login with an agent, and the touch (building from 61d89ab)
 Delivers: asked 13, 22 · Needs: phase 6 · Changes: `SshAuthenticatorWalk`, `SshAuthenticatorAgent`, `OfferFileAsync` of `SshAuthenticatorKeyFiles`, `SshAuthenticatorAgentTests`, `SshAuthenticatorAgentCertificateTests`, `SshAuthenticatorSecurityKeyTests` · about 65 KB to read
 - Rules 10, 32, 35 to 37 as amended, 41 for the file of a key that an agent has offered, 42 for the wait. The mends of the table: a declined key is asked for once in a walk; the attempts are asserted, not only what the server heard
 - Rows U16, K5, K6, K9; gaps N43 to N52, N64; faults F41 to F45
