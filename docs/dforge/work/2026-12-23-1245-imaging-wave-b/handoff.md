@@ -44,3 +44,12 @@ Scratch folder: `/var/tmp/claude/claude-0/s/342469330342/scratchpad`. `bin/dn.sh
 - Not started: the five new fuzz campaigns (jbig2-decode, raw-dng, raw-lossless-jpeg, heic-encode, jpeg2000-decode) and the voided ones; they start from the commit that holds every fix above.
 - To do for the join: commit `wt/wb`, merge `wt/refs`, `wt/nightly` and `wt/jxl`, `bin/joinbuild.sh`, `bin/strictall.sh`, push, campaigns, `corpus=true`, a nightly on the branch, gates, local `master`.
 - The scripts and worktrees stay in `/var/tmp/claude/claude-0/s/342469330342/scratchpad`.
+
+## State on 2026-12-26
+
+- The owner answered on 2026-12-25: LibRaw's CDDL-1.0 files may be in the package; `origin/master` is merged (local `master` is `bdabba999`, CI green on Linux and Windows, waiting for the owner's push); the framework moves to .NET 11.
+- The join on `feat/imaging-wave-b-int` is complete: JPEG XL encode merged (AOT checks 277, simple bench rows 81), being built and tested. Green on CI before it: push, windows, macos, aot win-x64 and linux-arm64, all nine bench rows, `references=` of jbig2, jpeg2000, jpeg2000-encode, heic-encode and raw-dng. The osx-arm64 leg was never given a machine (GitHub's capacity). Campaigns taken: jbig2-decode, raw-lossless-jpeg, jpeg2000-decode, ccitt-fax, heic-encode.
+- Metadata fixes in `wt/nightly` (branch `feat/imaging-int-nightly`): the rule is now that an edit of a damaged TIFF is refused, never mended (`wf_15272654-6fc`).
+- Vendor raw: all ten parts are built in the home checkout, in review and fixes (`wf_956723d6-a4b`, `wf_03c2ed4b-5cb`); then its integration part 12.
+- .NET 11: branch `feat/net11` in `wt/net11`, uncommitted, in review (`wf_fe0c80ff-336`). Before it is merged into `master` the owner installs SDK 11 on this host, and doment and the modder must follow. It is not merged without the owner's word.
+- Antivirus: two exploit shapes are kept out of the corpora (MS04-028, CVE-2017-11226); after every take run the ClamAV scan the fuzz README names, before the push.
