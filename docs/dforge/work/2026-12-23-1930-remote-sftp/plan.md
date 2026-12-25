@@ -89,6 +89,6 @@ run.
   replacement that stopped half way could be lost. The log has it too now.
 - 2026-12-24: `darkraise-core-tests` has 12,000 tests, 10,915 without Timing, Webview and RemoteServer. Its floor in CI stays 8,150; that of the Remote
   suites is 94.
-- Not proved yet: nothing has run on Linux or macOS. The changed image of the Dropbear server was never built, the 54 rows of the behaviour tests of SFTP
-  have met no server, and the 27 rows that want Unix have never run. The three framework jobs run for the first time in the push run. Gate 4 waits for its
-  dispatch.
+- 2026-12-24: the third push run is green (51454996746 at 27f8b4b91), with all 94 rows against the three servers under the JIT and natively. The two before it
+  failed on a test of the SSH part that held every thread of a small machine and on the time limit of a native build; `verify.md` has both.
+- Not proved yet: nothing has run on macOS or arm64. Gate 4 waits for its dispatch.
