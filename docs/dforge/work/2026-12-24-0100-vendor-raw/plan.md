@@ -65,7 +65,7 @@ LibRaw's CRX decoder takes 244 to 303 ms for the 25 MP C-RAW file of an EOS 250D
 
 ## Decisions for the owner
 
-1. **Open: programme decision 16**, whether the package may hold CDDL-1.0 files. Built so that a "no" removes one folder (D3). Without it: no CR3, no compressed RAF, no Panasonic since 2017, no 14-bit OM System files. Recommendation: yes.
+1. **Answered 2026-12-25: yes.** Programme decision 16, whether the package may hold CDDL-1.0 files. Built so that a "no" removes one folder (D3). Without it: no CR3, no compressed RAF, no Panasonic since 2017, no 14-bit OM System files. Recommendation: yes.
 2. Owner choice, taken: the formats and refusals of programme decision 17.
 3. Owner choice, taken: both sources' matrices, which are Adobe's numbers, are used as facts, as dcraw and LibRaw do.
 4. Owner choice, taken: Sony's lossless-compressed files are read with our own decoder, and the small YCbCr sizes refused, since the only open code for them descends from LGPL code.
