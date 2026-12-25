@@ -72,6 +72,13 @@ class NightlySweepTests(unittest.TestCase):
         self.assertEqual(1, len(crons), on)
         self.assertNotEqual("0", crons[0].split()[0])
 
+    def test_one_nightly_at_a_time(self):
+        # One of one group runs, and queue: max lets every other wait: without it a third run cancels the second.
+        block = [line.strip() for line in top_level_block(read("nightly.yml"), "concurrency")]
+        self.assertIn("group: nightly", block)
+        self.assertIn("queue: max", block)
+        self.assertNotIn("cancel-in-progress: true", block)
+
     def test_nightly_calls_the_sweeps(self):
         nightly = jobs(read("nightly.yml"))
         calls = {job: call_with(body) for job, body in nightly.items() if job_field(body, "uses") == "./.github/workflows/ci.yml"}
@@ -81,7 +88,8 @@ class NightlySweepTests(unittest.TestCase):
         self.assertEqual(1, len(fuzz), calls)
         self.assertEqual("61", calls[fuzz[0]].get("fuzz_minutes"))
         body = "\n".join(nightly[fuzz[0]])
-        self.assertLessEqual(int(re.search(r"max-parallel: (\d+)", body).group(1)), 20)
+        # The account has 20 runners: the campaigns leave most of them to the push runs.
+        self.assertLessEqual(int(re.search(r"max-parallel: (\d+)", body).group(1)), 8)
         targets = "\n".join(nightly["targets"])
         self.assertIn("tests/assets/verification/register.json", targets)
         script = re.search(r"python3 -c '([^']+)'", targets).group(1)
