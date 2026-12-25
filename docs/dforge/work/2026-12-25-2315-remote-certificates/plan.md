@@ -230,3 +230,4 @@ Session 1: phases 1-3 · Session 2: phase 4 · Session 3: phase 5 · Session 4: 
 - 2026-12-26 · phase 3 · What the drafts left open was read in the sources before the push: `puttygen` 0.78 takes `--certificate` for an SSH-2 private key from a file, and `--new-passphrase` without `-P`; both `sshd` versions give `Certificate invalid: expired` and `… name is not a listed principal`. The pipe of `entrypoint.sh` was tried with a program in the place of `sshd`; the image itself is first built on CI, as Docker does not run on this PC
 - 2026-12-26 · phase 3 · The check took 39 s: 5,292 passed, 0 failed, 87 skipped, the six new ones for want of a server
 - 2026-12-26 · phase 3 · D11 before push 1: `before_push.sh` exits 0, both parts
+- 2026-12-26 · phase 3 · Push 1 of 5 is 40316e6e1, its push run https://github.com/darkraise/darkraise-framework/actions/runs/51843612215, created 2026-12-25T20:28:43Z; phase 4 reads it
