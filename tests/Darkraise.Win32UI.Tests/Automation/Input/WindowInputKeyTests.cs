@@ -44,6 +44,22 @@ public sealed class WindowInputKeyTests : IDisposable
     }
 
     [Fact]
+    public void HoldsFocus_OnlyWhenTheWindowItselfHasIt()
+    {
+        _sink.Focus = Top;
+        Assert.True(WindowInput.HoldsFocus(_window));
+
+        foreach (var focus in new nint[] { Edit, Elsewhere, 0 })
+        {
+            _sink.Focus = focus;
+            Assert.False(WindowInput.HoldsFocus(_window));
+        }
+
+        // No focus window and no window are both 0, which must not read as "it has the focus".
+        Assert.False(WindowInput.HoldsFocus(default));
+    }
+
+    [Fact]
     public void SendText_LineBreaksAreOneReturn()
     {
         WindowInput.SendText(_window, "a\r\nb\nc\rd");
@@ -164,7 +180,7 @@ public sealed class WindowInputKeyTests : IDisposable
     [Fact]
     public void KeyUpThatFails_Throws()
     {
-        _sink.PostResults[1] = NativeMethods.ERROR_INVALID_WINDOW_HANDLE;
+        _sink.OnWait = () => _sink.Destroyed.UnionWith([Top, Edit]);
 
         var error = Assert.Throws<WindowInputException>(() => WindowInput.SendKeys(_window, "Enter"));
 
@@ -177,8 +193,8 @@ public sealed class WindowInputKeyTests : IDisposable
     {
         WindowInput.SendText(_window, "ab");
 
-        Assert.Equal(["Post", "RoundTrip", "Wait", "Post", "RoundTrip", "Wait"], _sink.Calls.Select(c => c.Member));
-        Assert.All(_sink.Calls.Where(c => c.Member == "RoundTrip"), c => Assert.Equal(Edit, c.Hwnd));
+        Assert.Equal(["Post", "RoundTripSlice", "Wait", "Post", "RoundTripSlice", "Wait"], _sink.Calls.Select(c => c.Member));
+        Assert.All(_sink.Calls.Where(c => c.Member == "RoundTripSlice"), c => Assert.Equal(Edit, c.Hwnd));
         Assert.All(_sink.Calls.Where(c => c.Member == "Wait"), c => Assert.True(c.Ms >= 10, $"{c.Ms} ms"));
     }
 
@@ -190,6 +206,21 @@ public sealed class WindowInputKeyTests : IDisposable
         var error = Assert.Throws<WindowInputException>(() => WindowInput.SendText(_window, "ab"));
 
         Assert.Equal(WindowInputFailure.NotResponding, error.Reason);
+        Assert.Single(_sink.Posts);
+    }
+
+    [Fact]
+    public void SendText_CharacterThatClosesTheWindow_ThrowsDestroyed()
+    {
+        _sink.RoundTripSliceAnswers = _ =>
+        {
+            _sink.Destroyed.UnionWith([Top, Edit]);
+            return RoundTripAnswer.Failed;
+        };
+
+        var error = Assert.Throws<WindowInputException>(() => WindowInput.SendText(_window, "ab"));
+
+        Assert.Equal(WindowInputFailure.Destroyed, error.Reason);
         Assert.Single(_sink.Posts);
     }
 

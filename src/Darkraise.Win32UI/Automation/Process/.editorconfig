@@ -1,0 +1,2 @@
+[ConsoleProgram.cs]
+dotnet_diagnostic.CS1591.severity = error

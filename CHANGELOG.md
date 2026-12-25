@@ -14,6 +14,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   libtiff's pixels on `conformance/tiff`. It encodes one page in None, PackBits, LZW or Deflate from 8- and 16-bit gray
   and RGB, with or without alpha, carrying ICC, XMP, IPTC and EXIF. `TiffCompression.PackBits` is new. Fuzz targets
   `tiff-decode` and `ccitt-fax`.
+- `WindowHandle`: `Activate`, `Minimize`, `MinimizeNoActivate`, `Maximize`, `Restore`, `RestoreNoActivate` and
+  `MoveResize` have overloads that take a `CancellationToken`. They post the request instead of waiting on the
+  window's thread, so a window that hangs cannot hold the caller, and return a `WindowActionResult`: `Done`,
+  `NotReached` (the window answers but stays otherwise, such as one that keeps its own size, or Windows keeps another
+  one in the foreground), `NotResponding` or `Refused` (the window is gone, or elevated where this process is not). The
+  existing members keep waiting as before.
+- `ConsoleProgram.RunAsync` (`Darkraise.Win32UI.Automation.Process`): runs a console program without a window and
+  outside the caller's job, and returns a `ConsoleOutput` with its exit code and what it wrote to both outputs, as
+  bytes. The program inherits no handle but its standard ones. A time limit or a cancellation ends that program and
+  nothing it started, and a program left running with the output open delays the result by half a second at most.
+  An overload takes `ConsoleLimits` instead of the time limit: `Timeout`, `MaxOutputBytes`, which ends a program that
+  writes more to both outputs together with an `IOException`, and `EndStarted`, which ends what the program started
+  with it on each of these ways out and when the calling process dies; what a program that ends by itself has started
+  runs on.
+- `Clipboard.TryGetText(out text)`: reads the clipboard text and says whether it could be read. Null is a clipboard
+  without text; false is one that another process kept locked, or text its owner did not deliver, which
+  `Clipboard.Text` answers with the same empty string. `Clipboard.SequenceNumber`: Windows' count of clipboard
+  changes, which tells whether another program wrote since.
+- `ProcessOutput.StartError`: why `ProcessLauncher.RunCapture` could not start the process, as the `Win32Exception` with
+  Windows' error code, and null for a process that ran, so a failed start no longer looks like the exit code -1. A start
+  that failed before Windows was asked, as with an empty file name, has the code 87 (invalid parameter).
+- `WindowInput.HoldsFocus(window)`: whether the window itself has its thread's keyboard focus, and not a control inside
+  it. `SendText` and `SendKeys` return the window when no control inside it has the focus, which can mean that nothing
+  takes the keys. In a Chromium, Electron or Qt app, which draws its own controls, it is the normal case after a click;
+  a program that would treat that answer as a miss asks `HoldsFocus` first: true means the keys reach the app.
 - `Button.ShowsChevron`: draws a small ▾ in the icon's colour, right of the icon when it sits above the label or the
   button is icon-only, otherwise after the label, for a button that opens a menu. It has no hit area of its own and
   widens the measured button by its width, so an icon-only button with it is no longer square. Default false.
@@ -32,6 +57,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - The width also keeps the right pane within its own `minPixels` floor and `maxPixels` ceiling, as a drag does.
 - `Resizable.LeftPreferredMaxFraction` (0..1, default 1): the largest share of the extent after the handle that
   `LeftPreferredWidth` may take.
+- `Resizable.LeftRequestedFraction` (read-only, 0..1): the first pane's share as declared, set or moved by the user,
+  without what the panes' pixel bounds or a collapse make of it. It is the one to store: `LeftFraction` reads the live
+  split, which a narrow window's `minPixels` raises, so a host that stored it opened with a wider pane. A drag or key that
+  a bound keeps from moving the pane leaves it. In a split of more than two panes moving another handle can change it
+  too. While `LeftPreferredWidth` applies, it is the share that width gives.
+- `Control.TakesTextInput` (virtual, default `CapturesNativeInput`): whether the user types into the control. A press on
+  one that returns true activates a window styled `WS_EX_NOACTIVATE`, which a press on any other control leaves inactive.
+  A read-only `TextBox` or `CodeDisplay` still returns true, for copying; a read-only `ComboBox` does not.
+  A control of your own that keeps the characters `OnChar` brings should return true.
+- `LogView`: PageUp and PageDown move the selection by the rows in view, as in `TreeView` and `DataGrid`.
 - `TreeView.ShowsTrimmedTooltips` (default false): the pointer resting on a node whose label is trimmed shows one shared
   tooltip with the node's `Tooltip`, or else its `Text`; it hides when the pointer leaves the node or the tree scrolls.
 - `TreeNode.Tooltip`: the tip `ShowsTrimmedTooltips` shows for the node; null shows its `Text`.
@@ -210,6 +245,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   columns, clamped to the text; it drops secondary carets and scrolls the caret into view.
 - `KeyboardHookData.IsInjected`: whether the keyboard hook reported the event as injected (`LLKHF_INJECTED`), such as
   the keys an expansion sends itself.
+- `KeyboardHookData.IsExtended`: whether the keyboard hook reported an extended key (`LLKHF_EXTENDED`), which tells the
+  numeric keypad's Enter from the other one. With `IsInjected`, code that takes the record apart into variables needs
+  two more.
+- `TriggerManager.AddAutotext(AutotextTrigger)`: adds an autotext whose `Scope` or `Postfix` is set before it is live.
 - `TreeNode.Description`: muted text painted after the label, such as a file's folder. The label keeps its natural
   width and the description takes what is left, ending in an ellipsis; a label too wide on its own trims and no
   description shows.
@@ -222,28 +261,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `KeyCombination` (`Darkraise.Win32UI.Automation.Input`): `TryParse` reads `Ctrl+Alt+S` into `ModifierKeys` and a
   `KeyCode` (each modifier at most once, exactly one key that is not itself a modifier), and `ToString` writes the
   modifiers in the order Ctrl, Shift, Alt, Win, then the key (`Ctrl+Alt+S`, `Win+F13`, `Shift+NumPad1`, `Ctrl+7`).
+- `AutomationSettings.ThrowOnBlockedInput` (default false, process-wide): a call of `Mouse`, `Keyboard`,
+  `Clipboard.Copy` or `Clipboard.Paste` whose input Windows does not take, as on a locked desktop, throws the new
+  `InputBlockedException` instead of losing it silently. `EventCount` and `EventsTaken` say how many events Windows took,
+  `NativeErrorCode` its error. The keys and buttons the call pressed are still released, and `Copy` and `Paste` still put
+  the clipboard back. Autotext triggers do not throw: what they lose goes to `AutomationFaults`.
 - `DataGrid.VerticalOffset`: the vertical scroll offset in pixels. Setting it jumps there without animation, clamped
   to the scroll range, so a host can keep a grid's place across a reload; set before the grid has a layout, it applies
   on the first paint that has one.
 - `Darkraise.Win32UI` automation capture pickers (`Darkraise.Win32UI.Automation.Capture`): `WindowPicker`,
   `ElementPicker`, `RegionPicker` and `PointPicker` show a full-screen, per-monitor-v2 overlay that paints a snapshot
   of the virtual screen, and return a `PickedWindow`, a `PickedElement` (with a path `UIElementFinder.WithPath`
-  resolves), a `PickedRegion` (the pixels cropped from the snapshot; `RegionPickerOptions.MatchMinScore` shows a live
-  match count) or a `PickedPoint`, or null when the user cancels (Esc, a right-click) or the token is cancelled. A
-  pick completes on the button's release, so no click reaches the window beneath. Elements are read on abandonable
-  worker threads; a pick whose element cannot be read within 2 s faults with `TimeoutException`.
+  resolves), a `PickedRegion` (the pixels cropped from the snapshot, and in `Window` the top-level window under the
+  region's middle, or a null handle over the bare desktop; `RegionPickerOptions.MatchMinScore` shows a live match
+  count) or a `PickedPoint`, or null when the user cancels (Esc, a right-click) or the token is cancelled. A pick
+  completes on the button's release, so no click reaches the window beneath. Elements are read on abandonable worker
+  threads; a pick whose element cannot be read within 2 s faults with `TimeoutException`.
 - `Darkraise.Win32UI` automation, for NativeAOT element and image automation: `ElementRoleNames` maps every
   `ElementRole` to and from its canonical English MSAA role name (`push button`, `editable text`, …) whatever the
   display language. `UIElement.Path` names an element from its window's client root (`window "Save"/push button
   "Save"`); `UIElementFinder` sets it on every element it returns, starts at one with `WithPath`, and skips invisible
   and offscreen subtrees unless `VisibleOnly(false)`. `ImageMatch.Score` (0 to 1) rates a match by colour difference
-  over the template's opaque pixels; `ImageFinder.Match` and `MatchAll` search an image by `minScore` with a
-  half-size pre-pass and early abandon, and `Find`, `FindAll`, `Wait` and `WaitDisappear` gain `minScore` overloads.
+  over the template's opaque pixels; `ImageFinder.Match` and `MatchAll` search an image by `minScore`, and
+  `Find`, `FindAll`, `Wait` and `WaitDisappear` gain `minScore` overloads.
   `TemplateCache` keeps up to 64 decoded templates by the file a path names (short names expanded, links followed)
   and its last-write time. `ScreenCapture.CaptureVirtualScreen` and `ScreenCapture.VirtualScreenRect` cover every
   monitor, and `CaptureVirtualScreen` throws
   `InvalidOperationException` when the copy fails instead of returning an empty image; `ImageData.SaveAsPng` writes an
   image as PNG.
+- `CaptureOptions.GraphicsCapture`: `ScreenCapture.CaptureWindow`, and so the window overloads of `ImageFinder` and
+  `OcrFinder`, read the window as the desktop draws it, through Windows Graphics Capture (Windows 10 version 1903 and
+  later), for windows whose own print is black, as a game's can be, also while they are covered. The first picture of a
+  window starts a capture that later pictures use, at 2 to 15 ms each for 1280x720 to 3840x2160; it closes with the
+  window, when that is minimized or hidden, gets another style or other borders, as when it is maximized or restored, or
+  grows by more than 256 pixels, after 60 s without a picture, and when a fifth window is captured. A minimized, hidden
+  or closed window, a hidden child window, a window Windows does not capture, and one that shows nothing within two
+  seconds give an empty image, and a window Windows scales throws, as `PrintWindow` does. A top-level window that is
+  being resized is given in the size it had in the desktop's last picture of it, a child window in its present size. The
+  mouse pointer is left out, and the yellow border too on Windows 11.
 - `NodeGraph.BeginSelectionBatch` and `EndSelectionBatch` are public: a host that selects many nodes or edges in one go
   holds `SelectionChanged` until the outermost batch ends, then raises it once. Batches nest.
 - `Window.AppActivationChanged`: raised from `WM_ACTIVATEAPP` with true when the application gains the foreground and
@@ -438,6 +493,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   showcase with `--showcase`, in dark and light on `windows-latest` and uploads artifact `captures`;
   `tools/ci-capture.sh` dispatches it on the pushed branch, downloads the PNGs and prints their local paths.
   `tools/capture.sh` now refuses off Windows and names `tools/ci-capture.sh`.
+- Text recognition (`Darkraise.Win32UI.Automation.Ocr`), with no package and nothing bundled:
+  - `WindowsOcrEngine` reads with the recognition that is part of Windows, in the language given by its tag or the
+    user's own; `InstalledLanguages` lists what Windows can read. It works under NativeAOT. Small pictures get a margin,
+    large ones are read in overlapping tiles.
+  - `TesseractOcrEngine` reads with an installed Tesseract 5.2 or later, found in the folder given, through the registry
+    or in its usual folder; `GetInstalledLanguages` lists the languages it has data for.
+  - Either throws an `AutomationException` that says why when it cannot read, where an empty answer means no text.
+  - `OcrText` gains `Mode` (`Contains`, `WholeWords`, `Regex` with a limit of one second) and `Exact`.
+  - `OcrFinder.Find` and `FindAll` also take a picture (`ImageData`) and its place on the screen.
 
 ### Changed
 
@@ -446,6 +510,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Exported TIFF bytes differ from WIC's, ICC profiles are exported, BigTIFF and later pages open, and a file that only
   WIC read (old-style JPEG, 64-bit samples) is refused by the default registry. `WicTiffCodec` refuses
   `TiffCompression.PackBits` with `ArgumentException`.
+- **Breaking:** `IOcrEngine.Recognize` takes an `ImageData` and a `CancellationToken` in place of PNG bytes, and scale 0
+  leaves the scale to the engine, which names the ones worth trying in `AutomaticScales` (one, unless it says otherwise).
+  An engine of your own reads `ImageData.Pixels` (0xAARRGGBB) and gives the words' places in pixels of that picture,
+  whatever the scale; one that needs a PNG file writes it with `ImageData.SaveAsPng`. It throws an `AutomationException`
+  when it cannot read, and returns no words only where there is no text.
+- **Breaking:** `OcrFinder` compares letter by letter with spaces ignored: letters are equal ignoring case, and `I l 1 |`
+  and `O o 0` count as equal, because recognition mixes them up ("OK" is read as "0K"). A text without a space is put
+  together only from whole words: "View" is found in "Vi ew", but "OK" is not found in "Go Kart". In Chinese and
+  Japanese, which have no spaces, it is found anywhere in a line.
+  `new OcrText(text) { Exact = true }` compares as before. A text that is empty throws an `ArgumentException`.
+- `OcrFinder.Recognize` takes a `CancellationToken`, and its scale is 0 by default (was 2). `Wait` does not read a picture
+  again that did not change.
+- `AutomationDialog.ShowInput` throws a `Win32Exception` with Windows' reason when the dialog, or a control in it, could
+  not be created. It used to return null, which reads as Cancel, or to show a dialog without its text box. A dialog that
+  cannot be made cancellable throws the same exception instead of an `InvalidOperationException`. Catch it where the
+  program is to go on without an answer.
+- `DetachedProcess.Start` and `StartTracked`: the message of a failed start ends with Windows' reason, such as
+  `Access is denied.`, so a missing program, a missing working directory and a program that needs elevation read
+  differently.
 - **Breaking:** `ResampleFilter` moved from `Darkraise.Imaging.Transforms` to `Darkraise.Imaging.Resampling` and
   gained `Box` and `Mitchell`; the existing members keep their values. Replace the `using` of
   `Darkraise.Imaging.Transforms` with `Darkraise.Imaging.Resampling` where only the filter is used.
@@ -798,6 +881,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Win32UI` automation: `TemplateCache.Get` decodes a template outside the cache's lock, so a call for one
   file no longer waits while another file decodes; callers asking for the same version of one file still share one
   decode. An image whose decode was under way when `TemplateCache.Clear` ran is returned to its callers but not cached.
+- `Darkraise.Win32UI` automation: the `minScore` searches of `ImageFinder` find exactly what scoring every position
+  finds, so thin masked icons and templates with an odd side are no longer missed, and they are much faster: for a 979x116
+  template in 1980x1153 pixels of a screen, `Match` and `Find` take about 0.05 s where it is found, and where it is absent
+  about 0.05 s at a `minScore` of 0.95 and 0.3 to 0.5 s at 0.9; they took over 6 s. `MatchAll` and `FindAll`, which cannot
+  stop at a perfect match, take about 0.4 to 0.7 s at 0.9, found or absent. Averages of pixel blocks, from 16x16 down to
+  2x2, rule out the positions that cannot reach the score; the score and the order of the matches are unchanged.
+- `Darkraise.Win32UI` automation: every search of `ImageFinder` looks at its token before each comparison of the whole
+  template and not only once per row, which with a large plain template went on for seconds after a cancellation.
 - `TriggerManager`: `Add*` and `Remove*` work while the loop runs, applied on its message thread before they return
   (5 s, then `TimeoutException`), and hooks are installed when the first trigger needing them arrives and removed
   when the last one leaves. A hook that fails to install makes `Add*`, `Run` and `RunAsync` throw
@@ -901,11 +992,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `KeyCode.Decimal` is `NumPadDecimal` (the key name `"Decimal"` still parses); `OsVersion.MinWin10_1607`,
     `MinWin10_1809`, `MinWin10_1903`, `MinWin11_22H2`, `MinWin11_23H2` and `MinWin11_24H2` are `MinWin10V1607`,
     `MinWin10V1809`, `MinWin10V1903`, `MinWin11V22H2`, `MinWin11V23H2` and `MinWin11V24H2`.
-  - `Darkraise.Win32UI.AutomationApp`: `IImagesCollection`, `IResolutionBasedCollection<T>` and
-    `ResolutionBasedCollection<T>` are `IImageMap`, `IResolutionMap<T>` and `ResolutionMap<T>`; `IScript.Exit`,
-    `Resume` and `Stop` are `ExitScript`, `ResumeScript` and `StopScript`; the `ResolutionKeys` constants start
-    with `R` instead of an underscore (`R1920x1080`); the protected fields `ApplicationScriptBase.Initialized`,
-    `ScriptBase.Options`, `ScriptBase.IsFirstRun` and `AutomationApplicationBase.DefaultEngine` are properties.
   - `PaintEventArgs`, `TreeDragEventArgs`, `TreeNodeRenameEventArgs`, `TabClosingEventArgs`,
     `WindowClosingEventArgs`, `DialogClosingEventArgs` and `TriggerEventArgs` derive from `System.EventArgs`.
   - Override parameters take the names their base declares (a caller passing them by name changes): `area` is
@@ -926,35 +1012,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     (the overload with a colour), `Control.ResolveColor`, `Control.ResolveColorSet` and
     `Control.ResolveFontSize`.
 - **Breaking:** Windows automation and crash dumps moved from `Darkraise` to `Darkraise.Win32UI`, with new
-  namespaces: `Darkraise.Automation[.*]` → `Darkraise.Win32UI.Automation[.*]`, `Darkraise.AutomationApp[.*]` →
-  `Darkraise.Win32UI.AutomationApp[.*]`, `Darkraise.Diagnostics` → `Darkraise.Win32UI.Diagnostics`. A consumer of
-  these types now references `Darkraise.Win32UI`. `Darkraise.Win32UI` targets `net10.0-windows`, so a project
-  that used Automation from a plain `net10.0` project must retarget to `net10.0-windows` (or stay on the 1.x
-  packages). `Darkraise` is portable: it builds and its tests pass on Windows, Linux and macOS. Every package
-  moves to 2.0.0.
+  namespaces: `Darkraise.Automation[.*]` → `Darkraise.Win32UI.Automation[.*]`, `Darkraise.Diagnostics` →
+  `Darkraise.Win32UI.Diagnostics`. A consumer of these types now references `Darkraise.Win32UI`.
+  `Darkraise.Win32UI` targets `net10.0-windows`, so a project that used Automation from a plain `net10.0` project
+  must retarget to `net10.0-windows` (or stay on the 1.x packages). `Darkraise` is portable: it builds and its
+  tests pass on Windows, Linux and macOS. Every package moves to 2.0.0.
 - **Breaking:** `EpubFile.AbsolutePath`, `Href`, `MimeType` and `Content` are `required`: an `EpubTextFile` or
   `EpubByteFile` built outside the library sets all four in its initializer.
 - `DibV5.Encode` and `DibV5.EncodeLegacyDib` throw `ArgumentOutOfRangeException` for an empty size and
   `ArgumentException` for a buffer shorter than the image, instead of `FileFormatException`; the engine's PNG encoder
   does the same.
 - The DirectWrite text layouts throw `ObjectDisposedException` when used after `Dispose`.
-- `ScriptBase.ExitScript` and `Dispose` share one teardown: after `Dispose`, `ExitScript` only raises `OnExited`;
-  a body that ignores cancellation is waited for five seconds, a script disposed from its own body does not wait on
-  itself, and the logger is released.
 - A PNG's `iCCP` profile or `iTXt` XMP packet whose zlib stream is cut short, lacks its checksum or has bytes after its end is
   dropped instead of kept in part.
 - `Darkraise` (core) builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, the engine
   included. Five rules that would force a public rename or move are off for core
   (`src/Darkraise/.editorconfig`), and `CA1822` checks only non-public members.
 - `Darkraise.Win32UI` builds with `TreatWarningsAsErrors` and `AnalysisLevel=latest-recommended`, with no rule
-  turned off and one suppression (`CA5350` on Cloudinary's SHA-1 request signature).
+  turned off.
 - `AlertDialog.ConfirmText` and `CancelText` override `ModalDialog`'s properties instead of hiding them, so a
   text set through a `ModalDialog` reference reaches the buttons. Their declared type is `string?`; they never
   return null, and a null assigned to them becomes the default text.
-- `DarkraiseApplication`, `ScriptBase` and `ContextMenu` implement `IDisposable` (`Dispose()` and a protected
-  virtual `Dispose(bool)`), releasing the cancellation source, triggers and popup they own; disposing a
-  running `ScriptBase` first stops the script and waits up to five seconds for it to end.
-- `ArrayBuilder` (internal) throws `ArgumentOutOfRangeException` instead of `IndexOutOfRangeException`.
+- `DarkraiseApplication` and `ContextMenu` implement `IDisposable` (`Dispose()` and a protected virtual
+  `Dispose(bool)`), releasing the cancellation source and popup they own.
 - `ScreenCapture` returns an empty image, and `ImageLoader.LoadFromFile` throws, when the native call that reads
   the pixels or the size fails, instead of returning an all-zero image.
 - `OpfReader` (reached through the EPUB readers) throws `EpubParseException` instead of `System.Exception` for
@@ -1115,8 +1195,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** the string-based git wrapper: `GitCommand`, `GitCommandExtensions`, `GitArguments`, `GitRepository`,
   `GitResult`, `GitProgressReporter`, `GitHelper` and `GitWorkingDirectory` (use the `Darkraise.Git` engine above).
   `GitConfigFile` stays.
-- `Darkraise` no longer contains `Darkraise.Automation` or `Darkraise.AutomationApp`; both continue in
-  `Darkraise.Win32UI` under `Darkraise.Win32UI.*` (see Changed).
+- `Darkraise` no longer contains `Darkraise.Automation`; it continues in `Darkraise.Win32UI` as
+  `Darkraise.Win32UI.Automation` (see Changed).
+- **Breaking:** `Darkraise.Win32UI.AutomationApp` (1.x `Darkraise.AutomationApp`), the class-based script runtime:
+  `ScriptBase`, `AutomationApplicationBase`, `ScriptScanner`, the resolution-based collections, the image and text search
+  helpers, the script loggers and notifiers, the Azure and Google OCR engines, and the registrations `AddAutomation`,
+  `AddEmailNotifier`, `AddTelegramNotifier` and the empty `AddAutomationCore`. Nothing replaces the runtime: a program
+  runs its own loop over `Darkraise.Win32UI.Automation`, which keeps input, windows, image search and triggers. For text,
+  use its `WindowsOcrEngine` or `TesseractOcrEngine` with `OcrFinder`, or put a cloud service behind an `IOcrEngine` of
+  your own; `Darkraise.Telegram` and `Darkraise.Mailing` send messages.
+- **Breaking:** `OcrText.ToCaseInsensitive` and the prefix `**i ` of a text to find: leave both out. The
+  comparison ignores case by default, and a text is now taken as it is written.
 - `Darkraise.Win32UI.Automation.Os.TrayIcon` (1.x `Darkraise.Automation.Os.TrayIcon`): use
   `Darkraise.Win32UI.Controls.TrayIcon`, created on a thread that runs a message loop.
 - **Breaking:** the old image codec seam: `IImageCodecPlugin`, `IImageCodecBackend`, `IRasterSink`,
@@ -1129,6 +1218,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `ApplicationConfiguration.SingleInstance`: a second launch while the first copy runs as administrator exits as any
+  second launch does. It ended with an unhandled `UnauthorizedAccessException`.
+- `ApplicationConfiguration.ForwardArguments`: a second launch as administrator reaches a running copy that was started
+  normally. It exited without a word, and the running copy stayed where it was.
+- `Window.Activate`: a window that was hidden and shown again while no other one became active gets the keyboard focus
+  back. Every key it was sent did nothing until it was clicked.
+- `WindowHandle.SetAlwaysOnTop(true)` also takes effect on a window that was never placed before: Windows reported
+  success and left it below the others.
+- `AutomationDialog.ShowInput`: the dialog works by keyboard and follows the display scale. It opens with its text
+  focused and selected, Tab and Shift+Tab go through the text box, OK and Cancel, Enter accepts, or cancels on Cancel, and
+  Escape cancels. Its sizes and Windows' message font are those of the monitor's scale, whatever the DPI awareness of
+  the process, also after a move to a monitor with another one, and it opens centred in the work area.
+- `OcrFinder.Find`, `FindAll` and `Wait` return the place of the text they found; they returned the rectangle of
+  everything that was read, so `OcrResult.MouseClick` clicked its middle. `skip` finds the later places, counted in
+  reading order, and `FindAll` returns one result for each. A result's `Text` and `Words` hold only the words found; for
+  everything that was read, call `OcrFinder.Recognize`.
+- `Resizable`: in a split of three or more panes a drag or an arrow key moves the two panes beside its handle and no
+  other, also off a pixel bound, and the split stays as it was left until the window's size changes. A reset of the only
+  handle moved brings back the declared split at every size.
+- `Resizable`: `minPixels` and `maxPixels` hold at every layout, also when the room one pane gives or takes brings
+  another to its own bound. What a `maxPixels` leaves over goes to a pane without any share too, not to an empty band.
+- `LogView`: once a key or a scrollbar drag has scrolled the log under a resting pointer, the line now under it is hovered
+  and clicked instead of the one that was there. A key pressed between a resize and its paint scrolls by the new height.
+- `Window`: a press on a control no longer activates a window styled `WS_EX_NOACTIVATE`, so with
+  `WindowShowMode.Inactive` it leaves the keyboard with the window in front. A control that is typed into
+  (`Control.TakesTextInput`) still activates it, also when it is clicked again after the user went back to that window.
+  A list, dialog or menu that closes and gives such a control its focus back does not, nor does a control that went away
+  and passes its focus on (`KeepsFocusPlace`, a tab change, the editor of a `WebView` field).
+- `Window`: one shown `WindowShowMode.Inactive` reports `IsActive` false, and draws its caption inactive, until it is
+  activated. It used to count as active from the start. Giving it a `TitleBar` later no longer activates it.
+- `Clipboard`, and pasting into `CodeDisplay` and `TagsInput`: the clipboard is opened with a hidden window, so no other
+  program, such as a clipboard manager looking at the last change, can take it away in the middle of a read or a write, nor
+  lose it to one. Such a read answered as if the clipboard were empty, and such a write left it empty or half written;
+  Windows also kept a USER object for each block it then refused until the user signed out, and enough of those keep every
+  program from opening a window.
+- `Clipboard.GetFiles`, `Clipboard.GetHtml`, `ImageSource.FromClipboard`, and pasting into `CodeDisplay`, `TagsInput` and
+  the file browser of `FileDialogs`: they wait, for up to half a second, for a program that is in the middle of writing to
+  the clipboard. They answered as if there were nothing on it.
+- Copying from `CodeDisplay` no longer leaves its window as the clipboard's owner. When that window closed while another
+  thread of the program was reading the clipboard, Windows freed the data under it, which could end the program. The copy
+  also waits for up to half a second for a clipboard that another program has open; it gave up after about 50 ms.
 - `Textarea` paints its text selection with `TextSelectionFill`, as `TextBox` does, not with the row token
   `SelectionFill`.
 - Win32UI: a window shown `Hidden` keeps its requested size on a desktop smaller than it instead of being clamped to
@@ -1157,10 +1287,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `TriggerManager` autotext: keys the user presses while an expansion erases and types are held and replayed after it,
   so they no longer land between its Backspaces and the replacement. The hold ends when the expansion does, at the
   first key pressed after one second, or when the trigger manager stops.
+- `TriggerManager` autotext: a key held during an expansion is replayed with the scan code and extended-key flag it was
+  pressed with. Both were made up again from the virtual key, so the numeric keypad's Enter came back as the other Enter,
+  and its Home, End, arrow and Page keys without Num Lock as the ones beside it.
+- `TriggerManager` autotext: an expansion that still runs when a key is pressed after the hold's one second is reported to
+  `AutomationFaults` as a `TimeoutException` that names it, and the keys held for it go out in the order they were
+  pressed. That key overtook them, so a Shift released just then came up before its held press and stayed down. The late
+  end of such an expansion no longer ends the hold of a later one. Held keys that do not go out within a further second,
+  because Windows does not take one or the expansion has not even started, no longer hold every later key back for good;
+  the release of a key still waits for its press when that is held.
+- `TriggerManager` autotext: `AutotextTrigger.Scope` is read. A trigger with one expanded in every window; it now expands
+  only while a window in its scope is in the foreground.
+- `TriggerManager` autotext: text typed in one window no longer expands after a change to another, where the expansion
+  erased as many characters of that window's own text. Neither does text typed before the manager was stopped, paused or
+  left without an autotext, once keys have gone by that it did not read.
+- `AutomationFaults.Report` no longer throws when a trace listener does, such as one that writes to a full disk. The
+  exception ended the process, or the replay of the keys an autotext expansion had held.
 - `TriggerManager`: pausing triggers (`Disabled = true`) ends every edge visit in progress, so a pause and resume
   before the dwell ends no longer fires for a cursor that left the edge in between, and a cursor back at the edge
   starts a fresh visit. An autotext ending key that was swallowed (the default, without `DontErase`) has its key-up
   swallowed too, so no application sees a key-up without its key-down.
+- `WindowHandle.ClientRectInScreen` of a window laid out right to left (`WS_EX_LAYOUTRTL`) lay its own width too far
+  right, so `ScreenCapture.CaptureWindow` copied the screen beside the window, and `ImageFinder` and `OcrFinder` gave
+  places there.
 - `ScreenCapture.CaptureScreen` and window captures that fall back to the window's device context returned a black
   image of the asked size when `BitBlt` failed (a locked desktop or a secure prompt); they now return
   `ImageData.Empty`, as they already did when any other step of the capture failed.
@@ -1184,6 +1333,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reports the disk-full error, as one that runs out of space already did, instead of a generic IO failure.
 - `Darkraise.Win32UI.Automation`: `Coord.ToString` writes its fraction and reverse forms in the invariant culture,
   so `0.50f` reads the same under every locale.
+- `WindowInput.SendKeys`: a combination stopped while its key is held waits, for up to
+  `WindowInput.StopWaitMilliseconds`, until the window has taken the key, not only until it answers once. A busy window
+  could still read the key without its modifier.
+- `WindowInput.SendKeys` and `SendText`: keys or text that close their window throw `WindowInputFailure.Destroyed`
+  instead of `KeysNotTaken` or `NotResponding`, and a window whose thread has ended no longer counts as one whose
+  modifier keys could not be put back.
+- `WindowInput`: keys, text or a click that close only the control they went to, as Ctrl+W closes a tab, count as taken
+  while the window lives on. They were reported as not taken in time, or the window as gone. Input that is still to go to
+  that control throws the new `WindowInputFailure.ControlGone`.
+- `Clipboard.Copy` and `Clipboard.Paste` leave the clipboard alone while `AutomationSettings.RefuseRealInput` is in
+  force. They cleared or replaced it before their keys were refused, and never put the old text back.
+- `Clipboard.Copy` waits up to a second for the copied text, as it was meant to. Its own clearing of the clipboard ended
+  the wait at once, so text that arrived a moment later was missed. A copy of nothing, or of something without text, now
+  takes that second and returns an empty string, also when another program kept `Copy` from clearing the old text.
+- `Clipboard.Copy` and `Clipboard.Paste` call off the restore that an earlier one left pending. It came 200 ms later,
+  over the text of the next paste, and passed for the text of the next copy. After several in a row, the text from before
+  the first comes back, even when `RestoreClipboard` is off by the later call; anything else `Clipboard` writes meanwhile
+  stays, and an old text that could not be read is no longer replaced with an empty one.
 - `Darkraise.Imaging`: a file whose embedded profile is CMYK or Gray (a CMYK JPEG, for one) opens as an sRGB
   document instead of one tagged with a profile no document may have.
 - `Darkraise.Win32UI`: the DirectWrite text backend places centred and right-aligned point text about its anchor,
@@ -1200,6 +1367,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   enumerating its children, which threw "Collection was modified" when a `ColorPicker` was built during the first
   measure; the close button now stays last as children are added.
 - `Collapsible`: a title wider than its header now ends in an ellipsis instead of being hard-clipped.
+- `ComboBox`: setting `IsReadOnly` on a focused box changes its border at once, both ways, where the old one stayed
+  until the pointer or the focus moved; setting it to true closes an open dropdown, which could still change the value.
+- `TextBox` and `Textarea`: setting `IsReadOnly` on a field that is already on screen takes effect. Its native EDIT was
+  made read-only only at creation, so the field went on taking what was typed; the clear button now follows at once.
+  Setting it to true drops the undo history, since Alt+Backspace could still undo in a locked `TextBox`.
+- `CodeDisplay`: setting `ReadOnly` to true closes the completion list, the quick-fix menu, the rename box and a snippet
+  session; they stayed open, and choosing a quick fix still ran its command. Set back to false, the editor offers the
+  quick fixes at the caret at once, not only after the caret moves.
+- `DataGridColumn.IsReadOnly`: locking a column closes an editor or dropdown that is open on it, as locking the grid
+  does; the edit could still be committed. Locking or unlocking it repaints the grid, so a Combo cell changes its look
+  at once.
+- `RatingGroup`: setting `IsReadOnly` while the pointer rests on it drops the hover preview, which went on showing a
+  rating the control does not have.
 - `TriggerManager`: autotext with `AutotextPostfix.Character` or `Key` (the default) never fired, because Space, Tab
   and Enter resolved to characters before the ending check. It now fires on those keys; without
   `AutotextOptions.DontErase` the ending key is swallowed and the typed text erased first.
@@ -1228,7 +1408,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Win32UI` file dialogs: renaming an entry to a different capitalisation of its own name is one
   move instead of two through a temporary name, so a failure can no longer leave the entry under that name.
 - Win32UI reads machine-facing text culture-invariant: registry values through `RegistryHelper.GetValue<T>`,
-  numbers bound from `.draml` markup, script log file names and OCR pattern prefixes.
+  and numbers bound from `.draml` markup.
 - `RegistryHelper.GetValue<T>` no longer calls itself without end (a stack overflow on every call).
 - A window title, an input dialog's text and a dropped or copied file path are read at the length the system
   reports for the second read, instead of a string padded with NUL characters when that read fails or the text
@@ -1281,8 +1461,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reopened from a `.dfp` exported the source's rotation over pixels that were already turned upright. The
   `eXIf` block of a PNG source is stored on the document, but WIC does not accept its TIFF-header form, so a
   JPEG export does not carry it.
-- A script's logger is not recreated after the script's teardown, so a body that outlives the teardown wait no longer
-  holds a log file open until the process exits.
 - `Image` and `Avatar` draw their picture in offscreen captures (`Window.CaptureClient`, `ControlRasterizer`),
   which refuse retained bitmaps; the picture was missing there.
 - `TriggerManager` installs its keyboard and mouse hooks afresh when the system resumes from sleep (`WM_POWERBROADCAST`

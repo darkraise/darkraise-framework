@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Automation.Capture;
 
 namespace Darkraise.Win32UI.Tests.Automation.Elements;
 
@@ -158,6 +159,8 @@ internal sealed unsafe class MsaaTestWindow : IDisposable
 
     void Run()
     {
+        // Windows scales the window of an unaware thread itself, and MSAA then rounds an odd height the other way.
+        CaptureNative.UsePerMonitorV2();
         PeekMessageW(out _, 0, 0, 0, PM_NOREMOVE);
         _threadId = GetCurrentThreadId();
         var instance = GetModuleHandleW(null);

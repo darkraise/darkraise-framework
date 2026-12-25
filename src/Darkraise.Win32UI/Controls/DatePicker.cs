@@ -359,7 +359,7 @@ public class DatePicker : Panel
         }
         else
         {
-            router.SetFocus(_field, focusVisible: true);
+            router.RestoreFocus(_field, focusVisible: true);
         }
     }
 

@@ -8,7 +8,7 @@ using Darkraise.Win32UI.Theming;
 /// <summary>
 /// A resizable split of two or more panels separated by draggable handles — mirrors the web
 /// template's <c>&lt;ResizablePanelGroup&gt;</c>. Panel sizes are percentages of the available space
-/// that always sum to 100 across the panels not collapsed; dragging a handle redistributes size between
+/// that sum to 100 across the panels not collapsed; dragging a handle redistributes size between
 /// its two adjacent panels only, honouring each panel's <see cref="AddPanel"/> min/max. Use
 /// <see cref="Left"/>/<see cref="Right"/> (and <see cref="LeftFraction"/>) for the common two-pane
 /// case, or <see cref="AddPanel"/> for more. <see cref="SetPanelCollapsed"/> hides a pane without
@@ -26,15 +26,15 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         public float Max = 100f;
         public int MinPixels; // 0 = unset
         public int MaxPixels; // 0 = unset
-        public float? Initial; // first-normalized percent — the Enter/double-click reset target
+        public (float Requested, bool Auto)? Initial; // as declared, taken before the first resize; a reset brings it back
         public bool Collapsed; // hidden with a zero share; Requested keeps the share to restore
     }
 
     private readonly List<PanelInfo> _panels = [];
     private readonly List<ResizableHandle> _handles = [];
 
-    // Reused by the pixel-floor pass, which runs on every layout — including every frame of a window
-    // drag — so it allocates nothing per pass.
+    // Reused by the pixel passes, which run at every new extent — every frame of a window drag — so
+    // they allocate nothing.
     private readonly List<PanelInfo> _floorOrder = [];
     private readonly List<PanelInfo> _freePanels = [];
 
@@ -42,6 +42,13 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     private float _leftFraction = 0.5f;
     private bool _leftFractionSet;
     private bool _suspendLayout;
+
+    // The extent the pixel bounds were last resolved for, 0 when they have to be again. The live split stays as a
+    // drag leaves it until the extent changes.
+    private int _resolvedExtent;
+
+    // The handle moved since the panels last showed their declared split, -1 once a second one was.
+    private int? _movedHandle;
 
     public Resizable()
     {
@@ -120,6 +127,16 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         }
     }
 
+    /// <summary>The first panel's share of the split as declared, set or moved by the user, 0..1. Unlike
+    /// <see cref="LeftFraction"/>, which reads the live split, it leaves out the panels' bounds and a
+    /// collapse, so it is the one to store: a narrow window's pixel floor raises the live share, and
+    /// restoring that would widen the panel. A resize that a bound keeps from moving the panel leaves it,
+    /// and a reset brings back the declared share. In a split of more than two panels a move of another
+    /// handle can change it as well, since they all then ask for what they show. While
+    /// <see cref="LeftPreferredWidth"/> applies, it is the share that width gives, bounds included; store
+    /// the width then.</summary>
+    public float LeftRequestedFraction => _panels.Count == 0 ? _leftFraction : Share(_panels[0], withCollapsed: true);
+
     /// <summary>Raised once a handle drag ends, carrying the current <see cref="LeftFraction"/> (0..1).
     /// Every handle re-raises this, not just the one adjacent to the left panel: with three or more
     /// panels a middle/right handle's drag leaves <see cref="LeftFraction"/> unchanged (only the
@@ -178,8 +195,9 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     /// hard extent its percentage share cannot express — a minimum editor width, say. It holds at every
     /// layout as well as on drags, and it outranks <paramref name="maxSize"/> where the two disagree.
     /// <paramref name="maxPixels"/> (0 = unset) is the matching ceiling: it holds at every layout as
-    /// well as on drags, and the share above it goes to the panels it does not cap, so a side pane
-    /// declared as a percentage stops growing with the window.</summary>
+    /// well as on drags, outranks <paramref name="minSize"/>, and the share above it goes to the panels
+    /// it does not cap, so a side pane declared as a percentage stops growing with the window. Where
+    /// every panel is at its ceiling, the rest of the extent stays empty.</summary>
     public void AddPanel(
         Control content,
         float size = 0f,
@@ -344,6 +362,8 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     {
         if (_panels.Count == 0)
             return;
+        _resolvedExtent = 0;
+        _resetSizes.Clear();
 
         if (_leftFractionSet && _panels.Count == 2)
         {
@@ -356,46 +376,10 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
 
         // Fixed panels restart from their requested ratio so a prior single-panel renormalize
         // (which inflates a lone panel to 100%) does not compound on later structural changes.
+        var (auto, sum) = DeclaredShares(withCollapsed: false);
+        float factor = sum > 0.01f && System.Math.Abs(sum - 100f) > 0.01f ? 100f / sum : 1f;
         foreach (var p in _panels)
-            if (!p.Auto)
-                p.Size = p.Requested;
-
-        float fixedSum = 0f;
-        int autos = 0;
-        int shown = 0;
-        foreach (var p in _panels)
-        {
-            if (p.Collapsed)
-                continue;
-            shown++;
-            if (p.Auto)
-                autos++;
-            else
-                fixedSum += p.Size;
-        }
-        if (autos > 0)
-        {
-            // When the fixed panels already fill (or over-fill) the group, give each auto an even
-            // share rather than 0 so a late-added pane is visible; the renormalize below scales back.
-            float remaining = 100f - fixedSum;
-            float each = remaining > 0f ? remaining / autos : 100f / shown;
-            foreach (var p in _panels)
-                if (p.Auto && !p.Collapsed)
-                    p.Size = each;
-        }
-        foreach (var p in _panels)
-            if (p.Collapsed)
-                p.Size = 0f;
-
-        float sum = 0f;
-        foreach (var p in _panels)
-            sum += p.Size;
-        if (sum > 0.01f && System.Math.Abs(sum - 100f) > 0.01f)
-        {
-            float factor = 100f / sum;
-            foreach (var p in _panels)
-                p.Size *= factor;
-        }
+            p.Size = p.Collapsed ? 0f : (p.Auto ? auto : p.Requested) * factor;
 
         if (LonePaneAfterCollapse() is { } lone)
         {
@@ -403,6 +387,47 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
             return;
         }
         ClampToConstraints();
+    }
+
+    // The declared split before any bound: the share of each auto panel, and the sum of all the shares,
+    // which is 100 unless the fixed ones ask for more or, without an auto panel, for less. With initial, as it
+    // was before the first resize.
+    private (float Auto, float Sum) DeclaredShares(bool withCollapsed, bool initial = false)
+    {
+        float fixedSum = 0f;
+        int autos = 0;
+        int counted = 0;
+        foreach (var p in _panels)
+        {
+            if (p.Collapsed && !withCollapsed)
+                continue;
+            counted++;
+            var (requested, isAuto) = Declared(p, initial);
+            if (isAuto)
+                autos++;
+            else
+                fixedSum += requested;
+        }
+        if (autos == 0)
+            return (0f, fixedSum);
+
+        // When the fixed panels already fill (or over-fill) the group, give each auto an even
+        // share rather than 0 so a late-added pane is visible; the caller scales the sum back to 100.
+        // Shares a resize left add up to 100 only up to rounding.
+        float remaining = 100f - fixedSum;
+        float each = remaining > 0.01f ? remaining / autos : 100f / counted;
+        return (each, fixedSum + autos * each);
+    }
+
+    private static (float Requested, bool Auto) Declared(PanelInfo panel, bool initial) =>
+        initial && panel.Initial is { } first ? first : (panel.Requested, panel.Auto);
+
+    // One panel's part of the declared split, 0..1.
+    private float Share(PanelInfo panel, bool withCollapsed, bool initial = false)
+    {
+        var (auto, sum) = DeclaredShares(withCollapsed, initial);
+        var (requested, isAuto) = Declared(panel, initial);
+        return sum > 0.01f ? (isAuto ? auto : requested) / sum : 0f;
     }
 
     // Pull every panel into its [Min, Max] then redistribute the residual across panels that still
@@ -447,24 +472,41 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     {
         float min = panel.Min;
         float max = panel.Max;
-        if (usableExtent <= 0 || (panel.MinPixels == 0 && panel.MaxPixels == 0))
+        if (usableExtent <= 0)
             return (min, max);
 
-        if (panel.MinPixels > 0)
-            min = System.Math.Max(min, panel.MinPixels * 100f / usableExtent);
-        if (panel.MaxPixels > 0)
-            max = System.Math.Min(max, panel.MaxPixels * 100f / usableExtent);
-        // A pixel floor above a percentage ceiling is a contradiction the caller can express; keeping
-        // the range from inverting stops the arrange arithmetic going negative. The pair is in percent
-        // but is not confined to 0..100 — a floor wider than the whole extent converts to more than 100
+        // Bounds the caller declared can contradict each other. As in a layout, a pixel floor outranks the percentages and a
+        // pixel ceiling all of them, so the range never inverts, which would make the arrange arithmetic go negative. The
+        // pair is in percent but is not confined to 0..100 — a floor wider than the whole extent converts to more than 100
         // (560px of 400 is 140%) — so a caller must treat it as a comparison range, not as a share.
-        return (min, System.Math.Max(min, max));
+        if (panel.MinPixels > 0)
+        {
+            min = System.Math.Max(min, panel.MinPixels * 100f / usableExtent);
+            max = System.Math.Max(min, max);
+        }
+        if (panel.MaxPixels > 0)
+        {
+            max = System.Math.Min(max, panel.MaxPixels * 100f / usableExtent);
+            min = System.Math.Min(min, max);
+        }
+        return (min, max);
     }
 
     private int UsableExtent()
     {
         int total = Orientation == Orientation.Horizontal ? Width : Height;
         return total - ShownHandleCount() * HandleSize;
+    }
+
+    // Builds the live split from what the panels ask for, within their pixel bounds, once per extent.
+    private void ResolvePixelBounds()
+    {
+        int usableExtent = UsableExtent();
+        if (_resolvedExtent == usableExtent)
+            return;
+        ApplyPixelFloors(usableExtent);
+        ApplyPixelCeilings(usableExtent);
+        _resolvedExtent = usableExtent;
     }
 
     /// <summary>
@@ -503,7 +545,8 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
 
         if (demanded <= usableExtent)
         {
-            RaiseToFloors(usableExtent);
+            // A panel that made room for a floor can come short of its own.
+            while (RaiseToFloors(usableExtent)) { }
             return;
         }
 
@@ -548,9 +591,9 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     }
 
     /// <summary>
-    /// Caps every panel above its pixel ceiling and hands the surplus share to the panels the ceiling
-    /// does not bind, in proportion to their shares. Runs after the floors, from the same rebuilt
-    /// split, so widening a window past a cap and narrowing it again restores the declared split.
+    /// Caps every panel above its pixel ceiling and hands the surplus share to the panels below theirs, in
+    /// proportion to their shares, or evenly where those have none. Runs after the floors, from the same
+    /// rebuilt split, so widening a window past a cap and narrowing it again restores the declared split.
     /// </summary>
     private void ApplyPixelCeilings(int usableExtent)
     {
@@ -573,52 +616,53 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         if (demanded == 0)
             Normalize();
 
-        float surplus = 0f;
-        float freeSum = 0f;
-        foreach (var p in _panels)
+        // A panel can reach its own ceiling with the surplus it takes.
+        float surplus;
+        do
         {
-            if (p.Collapsed)
-                continue;
-            if (p.MaxPixels > 0)
+            surplus = 0f;
+            float freeSum = 0f;
+            _freePanels.Clear();
+            foreach (var p in _panels)
             {
+                if (p.Collapsed)
+                    continue;
                 float cap = p.MaxPixels * 100f / usableExtent;
-                if (p.Size > cap)
+                if (p.MaxPixels > 0 && p.Size >= cap)
                 {
                     surplus += p.Size - cap;
                     p.Size = cap;
-                    continue;
+                }
+                else
+                {
+                    _freePanels.Add(p);
+                    freeSum += p.Size;
                 }
             }
-            freeSum += p.Size;
-        }
-
-        if (surplus <= 0f || freeSum <= 0f)
-            return;
-
-        foreach (var p in _panels)
-        {
-            bool capped = p.MaxPixels > 0 && p.Size >= p.MaxPixels * 100f / usableExtent - 0.0001f;
-            if (!capped && !p.Collapsed)
-                p.Size += surplus * (p.Size / freeSum);
-        }
+            foreach (var p in _freePanels)
+                p.Size += surplus * (freeSum > 0f ? p.Size / freeSum : 1f / _freePanels.Count);
+        } while (surplus > 0f);
     }
 
-    // Raises every panel short of its pixel floor, then takes the difference back out of the panels the
-    // floor did not move. It comes out of each of those panels' headroom above its declared Min first,
+    // Raises every panel short of its pixel floor, then takes the difference back out of the panels
+    // above theirs. It comes out of each of those panels' headroom above its declared Min first,
     // so a percentage minimum survives a neighbour's pixel floor wherever both can hold at once; only
     // when every one of them already sits on its Min does the remainder come out of the Mins.
-    private void RaiseToFloors(int usableExtent)
+    // False once there is nothing to raise.
+    private bool RaiseToFloors(int usableExtent)
     {
         _freePanels.Clear();
+        bool anyShort = false;
         float raised = 0f;
         float freeSum = 0f;
         foreach (var p in _panels)
         {
             if (p.Collapsed)
                 continue;
-            float floor = p.MinPixels > 0 ? p.MinPixels * 100f / usableExtent : 0f;
-            if (floor > p.Size)
+            float floor = p.MinPixels * 100f / usableExtent;
+            if (floor >= p.Size)
             {
+                anyShort |= floor > p.Size;
                 p.Size = floor;
                 raised += floor;
             }
@@ -628,13 +672,10 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
                 freeSum += p.Size;
             }
         }
-        if (raised <= 0f || freeSum <= 0f)
-            return;
-
         float leftover = System.Math.Max(0f, 100f - raised);
         float reduction = freeSum - leftover;
-        if (reduction <= 0f)
-            return;
+        if (!anyShort || reduction <= 0f)
+            return false;
 
         float headroom = 0f;
         foreach (var p in _freePanels)
@@ -644,7 +685,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         {
             foreach (var p in _freePanels)
                 p.Size -= reduction * (System.Math.Max(0f, p.Size - p.Min) / headroom);
-            return;
+            return true;
         }
 
         // The declared minimums cannot all hold beside the floors; scale what is left of them so the
@@ -654,6 +695,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
             basis += System.Math.Min(p.Size, p.Min);
         foreach (var p in _freePanels)
             p.Size = basis > 0f ? System.Math.Min(p.Size, p.Min) * (leftover / basis) : 0f;
+        return true;
     }
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
@@ -725,8 +767,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         if (available <= 0f)
             return;
 
-        ApplyPixelFloors((int)available);
-        ApplyPixelCeilings((int)available);
+        ResolvePixelBounds();
         ApplyPreferredWidth(available);
 
         float accPercent = 0f;
@@ -774,8 +815,8 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     {
         panel.Size = share;
         panel.Requested = share;
-        panel.Initial = share;
         panel.Auto = false;
+        panel.Initial = (share, false);
     }
 
     private static void ArrangeAt(Control? c, int start, int size, int cross, bool horizontal)
@@ -840,14 +881,14 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         Invalidate();
     }
 
-    // Enter/double-click reset (containers.md): animate the pair back to its initial split over the
-    // 150ms state tempo, ease-in-out; reduced motion (MotionStateMs == 0) and headless (no
-    // FrameScheduler) snap instantly.
+    // Enter/double-click reset (containers.md): the live split eases back over the 150ms state tempo,
+    // ease-in-out; reduced motion (MotionStateMs == 0) and headless (no FrameScheduler) snap instantly.
     private int _resetHandle = -1;
     private float _resetElapsed;
-    private float _resetFrom;
-    private float _resetTo;
     private bool _resetReportsCommit; // see ResetHandle(reportCommit:)
+
+    // Each panel's size where the ease starts and ends; empty once the live split was built anew meanwhile.
+    private readonly List<(float From, float To)> _resetSizes = [];
 
     /// <param name="handleIndex">The index of the handle to reset.</param>
     /// <param name="reportCommit">True to fire <see cref="LeftFractionCommitted"/> with the settled
@@ -860,35 +901,39 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     {
         if (handleIndex < 0 || handleIndex >= _panels.Count - 1 || !HandleShown(handleIndex))
             return;
-        var a = _panels[handleIndex];
-        var b = _panels[handleIndex + 1];
-        if (a.Initial is not { } initialA)
+        if (_panels[handleIndex].Initial is null)
             return;
 
-        // The pair total is invariant under this handle, but other handles may have moved it since
-        // declaration — reset to the INITIAL PROPORTION of today's pair total, not the raw percent.
-        float pairTotal = a.Size + b.Size;
-        float initialPair = initialA + (b.Initial ?? b.Size);
-        float target = initialPair > 0f ? initialA / initialPair * pairTotal : a.Size;
-
+        CancelReset();
+        var from = _panels.ConvertAll(p => p.Size);
+        ResetPair(handleIndex);
         var scheduler = (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler;
         if (ThemeTokens.MotionStateMs <= 0f || scheduler is null)
         {
-            ApplyResize(handleIndex, target);
             PerformLayout();
             Invalidate();
-            if (reportCommit)
-                OnHandleDragCompleted();
+            SettleReset(handleIndex, reportCommit);
             return;
         }
 
+        for (int i = 0; i < _panels.Count; i++)
+        {
+            _resetSizes.Add((from[i], _panels[i].Size));
+            _panels[i].Size = from[i];
+        }
         _resetHandle = handleIndex;
         _resetElapsed = 0f;
-        _resetFrom = a.Size;
-        _resetTo = target;
         _resetReportsCommit = reportCommit;
         TickScheduler = scheduler;
         scheduler.RegisterContinuous(this);
+    }
+
+    private void SettleReset(int handleIndex, bool reportCommit)
+    {
+        if (_movedHandle == handleIndex)
+            _movedHandle = null;
+        if (reportCommit)
+            OnHandleDragCompleted();
     }
 
     private void CancelReset()
@@ -896,6 +941,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         if (_resetHandle < 0)
             return;
         _resetHandle = -1;
+        _resetSizes.Clear();
         _resetReportsCommit = false; // an interrupted reset never settled, so it never commits
         TickScheduler?.UnregisterContinuous(this);
         TickScheduler = null;
@@ -911,15 +957,16 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         _resetElapsed += deltaMs;
         float duration = ThemeTokens.MotionStateMs;
         float progress = duration <= 0f ? 1f : System.Math.Clamp(_resetElapsed / duration, 0f, 1f);
-        ApplyResize(_resetHandle, _resetFrom + (_resetTo - _resetFrom) * Graphics.Easing.Movement(progress));
+        float eased = progress < 1f ? Graphics.Easing.Movement(progress) : 1f;
+        for (int i = 0; i < _resetSizes.Count; i++)
+            _panels[i].Size = _resetSizes[i].From + (_resetSizes[i].To - _resetSizes[i].From) * eased;
         PerformLayout();
         Invalidate();
-        if (progress >= 1f)
+        if (progress >= 1f && _resetHandle >= 0)
         {
-            bool reportCommit = _resetReportsCommit; // read before CancelReset clears it
+            var (handle, reportCommit) = (_resetHandle, _resetReportsCommit); // read before CancelReset clears them
             CancelReset();
-            if (reportCommit)
-                OnHandleDragCompleted();
+            SettleReset(handle, reportCommit);
         }
     }
 
@@ -929,31 +976,116 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     {
         var a = _panels[i];
         var b = _panels[i + 1];
-        // "Initial split" = the pair's sizes before the FIRST user resize touched it (structural
-        // renormalizes before that keep updating the live Size, so a capture at Normalize time
-        // would freeze a transient single-panel state). The reset paths re-enter here with
-        // Initial already set, so the capture is one-shot.
-        a.Initial ??= a.Size;
-        b.Initial ??= b.Size;
-        float pairTotal = a.Size + b.Size;
-        int usableExtent = UsableExtent();
-        var (aMin, aMax) = EffectiveBounds(a, usableExtent);
-        var (bMin, bMax) = EffectiveBounds(b, usableExtent);
-        float lo = System.Math.Max(aMin, pairTotal - bMax);
-        float hi = System.Math.Min(aMax, pairTotal - bMin);
+        var (lo, hi) = PairRange(i);
         if (lo > hi)
             return;
         float newLeft = System.Math.Clamp(desiredLeft, lo, hi);
+        // Nothing moved, as at a pixel floor: the requested shares must not take the floor's over.
+        if (System.Math.Abs(newLeft - a.Size) < 0.01f)
+            return;
+        int usableExtent = UsableExtent();
         // A resize that moves the pane by a pixel ends the preferred width; one that lands where the
         // pane already was (a reset to the same split, a snap at the limit) leaves it.
         if (System.MathF.Round(newLeft * usableExtent / 100f) != System.MathF.Round(a.Size * usableExtent / 100f))
             _leftPreferredWidth = null;
+        float pairTotal = a.Size + b.Size;
         a.Size = newLeft;
-        a.Requested = newLeft;
-        a.Auto = false;
         b.Size = pairTotal - newLeft;
-        b.Requested = b.Size;
-        b.Auto = false;
+        _movedHandle = _movedHandle is null || _movedHandle == i ? i : -1;
+        RequestShares(i, a.Size, b.Size);
+    }
+
+    // Puts a pair back. If no other handle was moved, that is the declared split itself. Otherwise the pair takes its declared
+    // proportion of the room it has now, and asks for it also where a bound holds a panel off it, so that a wider window
+    // shows it: the panel no bound holds asks for what it shows, the other for its part beside that.
+    private void ResetPair(int i)
+    {
+        if (_movedHandle is null || _movedHandle == i)
+        {
+            foreach (var p in _panels)
+                (p.Requested, p.Auto) = Declared(p, initial: true);
+            Normalize();
+            ResolvePixelBounds();
+            return;
+        }
+
+        var a = _panels[i];
+        var b = _panels[i + 1];
+        float left = Share(a, withCollapsed: false, initial: true);
+        float right = Share(b, withCollapsed: false, initial: true);
+        float scale = (a.Size + b.Size) / (left + right);
+        left *= scale;
+        right *= scale;
+        ApplyResize(i, left);
+        if (left > 0f && !IsHeld(a))
+            RequestShares(i, a.Size, right * a.Size / left);
+        else if (right > 0f && !IsHeld(b))
+            RequestShares(i, left * b.Size / right, b.Size);
+        else
+            RequestShares(i, left, right, othersKeep: true);
+    }
+
+    // The range the first panel of a pair can take while the pair keeps its total; inverted when the
+    // two panels' bounds cannot both hold.
+    private (float Lo, float Hi) PairRange(int i)
+    {
+        var a = _panels[i];
+        var b = _panels[i + 1];
+        float pairTotal = a.Size + b.Size;
+        int usableExtent = UsableExtent();
+        var (aMin, aMax) = EffectiveBounds(a, usableExtent);
+        var (bMin, bMax) = EffectiveBounds(b, usableExtent);
+        return (System.Math.Max(aMin, pairTotal - bMax), System.Math.Min(aMax, pairTotal - bMin));
+    }
+
+    // Whether a bound, and not what the panel asks for, gives it its size.
+    private bool IsHeld(PanelInfo panel)
+    {
+        var (min, max) = EffectiveBounds(panel, UsableExtent());
+        return panel.Size <= min + 0.01f || panel.Size >= max - 0.01f;
+    }
+
+    // From a resize on the panels ask for what it left, so that the next extent goes on from there: the two of the pair for
+    // these sizes, the others for their live ones. A panel that a bound holds beside the pair keeps its share, and with
+    // othersKeep they all do.
+    private void RequestShares(int i, float left, float right, bool othersKeep = false)
+    {
+        if (left + right <= 0f)
+            return;
+        foreach (var p in _panels)
+            p.Initial ??= (p.Requested, p.Auto);
+
+        var a = _panels[i];
+        var b = _panels[i + 1];
+        var shown = _panels.FindAll(p => !p.Collapsed);
+        float auto = DeclaredShares(withCollapsed: true).Auto;
+        float together = shown.Sum(p => p.Auto ? auto : p.Requested);
+
+        // In percent of the panels shown.
+        var held = shown.FindAll(p => p != a && p != b && (othersKeep || IsHeld(p)));
+        var kept = held.ConvertAll(p => 100f * Share(p, withCollapsed: false));
+        for (int k = 0; k < held.Count; k++)
+            held[k].Requested = kept[k];
+        var free = shown.FindAll(p => !held.Contains(p));
+        float Shows(PanelInfo p) =>
+            p == a ? left
+            : p == b ? right
+            : p.Size;
+        float scale = (100f - kept.Sum()) / free.Sum(Shows);
+        foreach (var p in free)
+            p.Requested = Shows(p) * scale;
+
+        // Auto panels beside a pair of fixed ones stay auto while they ask for the same, so they still take what a collapse
+        // frees. Otherwise every panel shown gets a share of its own; together they ask for what they did, so that a
+        // collapsed panel gets its part back.
+        var autos = shown.FindAll(p => p.Auto);
+        if (autos.Count > 0 && !a.Auto && !b.Auto && autos.Max(p => p.Requested) - autos.Min(p => p.Requested) < 0.01f)
+            return;
+        foreach (var p in shown)
+        {
+            p.Requested *= together / 100f;
+            p.Auto = false;
+        }
     }
 
     private void OnHandleDragCompleted() => LeftFractionCommitted?.Invoke(LeftFraction);

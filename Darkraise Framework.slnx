@@ -39,6 +39,7 @@
     <Project Path="tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj" />
     <Project Path="tests/Darkraise.Tests/Darkraise.Tests.csproj" />
     <Project Path="tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj" />
+    <Project Path="tests/Darkraise.Win32UI.Tests.ConsoleHost/Darkraise.Win32UI.Tests.ConsoleHost.csproj" />
     <Project Path="tests/Darkraise.Win32UI.Scenes/Darkraise.Win32UI.Scenes.csproj" />
     <Project Path="tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj" />
     <Project Path="tests/Darkraise.AotTests/Darkraise.AotTests.csproj" />

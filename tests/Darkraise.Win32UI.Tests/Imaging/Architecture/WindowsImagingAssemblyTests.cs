@@ -15,6 +15,7 @@ public sealed class WindowsImagingAssemblyTests
     private static readonly string[] AllowedNativeLibraries =
     [
         "advapi32",
+        "combase", // the Windows Runtime functions; in System32 since Windows 8
         "comdlg32",
         "d2d1",
         "d3d11", // Direct3DRenderer

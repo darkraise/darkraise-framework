@@ -192,6 +192,8 @@ jobs:
       - name: Win32UI tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
+        env:
+          DARKRAISE_REAL_INPUT: "1" # nobody works at a hosted runner
         run: tools/test.sh --project win32ui --no-build -c Release --exclude-trait Category=Timing --exclude-trait Category=SystemFontDependent --trx "$GITHUB_WORKSPACE/test-results/win32ui"
 
       - name: Imaging editor tests

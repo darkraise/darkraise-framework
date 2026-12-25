@@ -1,5 +1,6 @@
 using System.Globalization;
 using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Automation.Windows;
 
 namespace Darkraise.Win32UI.Automation.Capture;
 
@@ -131,7 +132,13 @@ internal sealed class RegionGesture : CaptureGesture<PickedRegion>
         if (_selection is not { } selection)
             return;
         var pixels = CaptureGeometry.ToClient(selection, Context.Screen);
-        Complete(new PickedRegion(selection, Context.Snapshot.SubImage(pixels.Left, pixels.Top, pixels.Width, pixels.Height)));
+        Complete(
+            new PickedRegion(
+                selection,
+                Context.Snapshot.SubImage(pixels.Left, pixels.Top, pixels.Width, pixels.Height),
+                new WindowHandle(Context.WindowBelow(selection.Center)?.Handle ?? 0)
+            )
+        );
     }
 
     void Show(AutoRect? selection)

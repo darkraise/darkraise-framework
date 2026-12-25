@@ -144,7 +144,7 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         }
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task TheWindowPicker_PicksTheWindowUnderTheRelease_AndNoButtonMessageReachesIt()
     {
         var pick = Track(WindowPicker.PickAsync(Picking));
@@ -160,7 +160,7 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         AssertNoButtonMessage();
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task TheElementPicker_PicksTheSecondSaveButtonWithItsPath_AndNoButtonMessageReachesIt()
     {
         var pick = Track(ElementPicker.PickAsync(Picking));
@@ -177,7 +177,7 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         AssertNoButtonMessage();
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task ThePointPicker_ReadsThePixelFromTheSnapshot_AndNamesTheWindowBelow()
     {
         var point = Background();
@@ -195,7 +195,7 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         AssertNoButtonMessage();
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task TheRegionPicker_SelectsBothCornerPixelsOfADrag_AndEnterConfirms()
     {
         var from = Background(20, 30);
@@ -216,7 +216,7 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         AssertNoButtonMessage();
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task TheRegionPicker_ADoubleClickInsideTheSelection_Confirms()
     {
         var from = Background(20, 30);
@@ -237,7 +237,7 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         AssertNoButtonMessage();
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task Esc_CancelsWithNull()
     {
         var pick = Track(PointPicker.PickAsync(Picking));
@@ -247,7 +247,7 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         Assert.Null(await pick.WaitAsync(Ten, Token));
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task ARightClick_CancelsWithNull_AndNoButtonMessageReachesTheWindowBelow()
     {
         var pick = Track(WindowPicker.PickAsync(Picking));
@@ -265,7 +265,7 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         AssertNoButtonMessage();
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task CancellingTheTokenWhileTheOverlayIsShown_ReturnsNull()
     {
         var pick = Track(ElementPicker.PickAsync(Picking));
@@ -274,7 +274,7 @@ public sealed class PickerDesktopTests : IAsyncDisposable
         Assert.Null(await pick.WaitAsync(Ten, Token));
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task AnElementLookupBlockedPastTwoSeconds_FaultsWithATimeoutNamingTheWindow()
     {
         var pick = Track(

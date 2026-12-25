@@ -826,10 +826,10 @@ public partial class CodeDisplay
             return false;
         if (chord.Ctrl && chord.Alt && TypedCharResolver.AltGrTypes(chord.KeyCode, chord.Shift, KeyboardLayout()))
             return false;
-        // The shipped rows carry their ReadOnly guard inside the match, so they are asked with the guard lifted;
-        // ReadOnly is a plain flag and nothing observes it while the predicates run.
-        var readOnly = ReadOnly;
-        ReadOnly = false;
+        // The shipped rows carry their ReadOnly guard inside the match, so they are asked with the guard lifted:
+        // by its field, which nothing observes, and not by the property, whose change closes popups and repaints.
+        var readOnly = _readOnly;
+        _readOnly = false;
         try
         {
             foreach (var binding in LegacyBindings)
@@ -843,7 +843,7 @@ public partial class CodeDisplay
         }
         finally
         {
-            ReadOnly = readOnly;
+            _readOnly = readOnly;
         }
     }
 

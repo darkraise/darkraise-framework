@@ -100,9 +100,12 @@ deleted) and idles detached at `master` until the next epic.
 ## Testing & Build Gotchas
 
 - **Tests never create a real popup or window HWND.** Use the `*ForTest` seams (`MarkOpenForTest`, `HwndFreeOpenForTest`, `AttachSubmenuForTest`, drive handlers directly). A live HWND on an xUnit worker thread has no message pump: it leaks a ghost window per test and has crashed the machine.
-- **Exception (owner-approved 2026-10-05): Automation window tests.** `tests/Darkraise.Win32UI.Tests/Automation/Windows/PumpedTestWindow.cs` creates hidden, never-activated raw `CreateWindowExW` windows that its own message-pumping thread creates, destroys and joins in `Dispose`. Only test classes in the non-parallel collection `"AutomationWindows"` may use it; no other test creates an HWND.
-- **Exception (owner-approved 2026-10-21): `TextareaImeTests`.** It creates a message-only parent window and an `EDIT` child inside each test method and destroys both in `finally` (asserting `DestroyWindow` succeeded), in a non-parallel collection; no other test creates an HWND.
+- **Exception (owner-approved 2026-10-05): Automation window tests.** `tests/Darkraise.Win32UI.Tests/Automation/Windows/PumpedTestWindow.cs` creates hidden, never-activated raw `CreateWindowExW` windows that its own message-pumping thread creates, destroys and joins in `Dispose`. Only test classes in the non-parallel collections `"AutomationWindows"` and `"InputSink"` may use it (`"InputSink"`: owner-approved 2026-12-23). A test whose calls would show the window creates it on a `PrivateDesktop`. No test creates an HWND outside the exceptions listed here.
+- **Exception (owner-approved 2026-10-21): `TextareaImeTests`.** It creates a message-only parent window and an `EDIT` child inside each test method and destroys both in `finally` (asserting `DestroyWindow` succeeded), in a non-parallel collection.
 - **Exception (owner-approved 2026-12-02): `ClipboardTests`' contention theory.** Its contender thread creates a message-only `Static` window, opens the clipboard with it (`OpenClipboard(NULL)` excludes no other thread of the same process), and destroys it in `finally`, inside the non-parallel `RealClipboard` collection.
+- **Exception (owner-approved 2026-12-23): `Clipboard` calls.** Each call of the Automation `Clipboard` opens the clipboard with a message-only `STATIC` window of its own and destroys it before it returns. Only test classes in the non-parallel collections `"RealClipboard"`, `"InputSink"` and `"AutomationWindows"` may call the real clipboard.
+- **Exception (owner-approved 2026-12-23): input dialogs on a `PrivateDesktop`.** `InputDialogTests` and `AutomationDialogTests` open the real input dialog on `tests/Darkraise.Win32UI.Tests/Automation/Support/PrivateDesktop.cs`, a desktop of the test's own that is never switched to, on a thread that ends with the dialog. Only test classes in the non-parallel collection `"AutomationWindows"` may do so.
+- **Real input needs `DARKRAISE_REAL_INPUT=1`.** A test that moves the real pointer, presses real keys or covers the screen is a `[RealInputFact]` (`tests/Darkraise.Win32UI.Tests/Automation/Support/RealInput.cs`), skipped without the variable; in such a run any other test that reaches the real `InputSink` fails. The hosted runners set it; on a desktop someone works at, ask first.
 - Theme tests need `[Collection("ThemeManager")]`; `ThemeManager.Initialize` does not fire `TokensChanged`.
 - **Trust the test run, not the build summary.** The printed error list can omit CS1061-class errors, and MSBuild double-emits every diagnostic (raw counts are 2x). `tools/build.sh` deduplicates and never filters.
 - Kill a running demo before rebuilding it: it locks the output DLL, the copy fails silently and the stale binary keeps running.
@@ -253,18 +256,19 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
 - **Audio/** - MP3 through Media Foundation's source reader (`MediaFoundationAudioDecoder`; imports in `NativeMethods.Mfplat.cs`/`.Mfreadwrite.cs`), `WithWindowsAudio()` on an `AudioDecoderRegistry`, DI `AddWindowsAudio()`, namespace `Darkraise.Win32UI.Audio`.
 - **Automation/** - Low-level Windows automation primitives (zero deps):
   - `Elements/` - `UIElement`, `UIElementFinder`, `ElementRole`, `ElementState`
-  - `Windows/` - `WindowHandle` (Find, properties, actions), `WindowFinder`, `ChildWindowFinder`, `WildcardMatcher`
-  - `Input/` - `Clipboard`, `Keyboard`, `Mouse`, `InputBlocker`, `KeyCode`, `RegisteredHotkey`
-  - `Screen/` - `ScreenCapture`, `ScreenInfo`, `ImageFinder`, `ImageData`, `PixelColor`, `ColorFinder`
-  - `Ocr/` - `IOcrEngine`, `OcrFinder`, `OcrResult`, `OcrText`, `OcrWord`
-  - `Triggers/` - `TriggerManager`, `HotkeyTrigger`, `AutotextTrigger`, `MouseTrigger`, `WindowTrigger`, `WinEventHook`
+  - `Windows/` - `WindowHandle` (Find, properties, actions; an action that takes a token posts its request and returns a `WindowActionResult`, so a hung window cannot hold the caller), `WindowFinder`, `ChildWindowFinder`, `WildcardMatcher`
+  - `Input/` - `Clipboard` (each call opens it with a message-only window of its own), `Keyboard`, `Mouse`, `InputBlocker`, `KeyCode`, `RegisteredHotkey`, `InputBlockedException` (thrown for input Windows does not take when `AutomationSettings.ThrowOnBlockedInput` is set)
+  - `Screen/` - `ScreenCapture`, `ScreenInfo`, `ImageFinder` (`TemplateMatcher`: averages of pixel blocks rule positions out, and the rest are scored exactly, so it finds what scoring every position finds), `ImageData`, `PixelColor`, `ColorFinder`
+  - `Screen/`, graphics capture - `CaptureOptions.GraphicsCapture` reads a window through Windows Graphics Capture by vtable slots (`GraphicsCaptureInterop`), also while it is covered; `WindowCaptures` keeps at most four captures open, one per window
+  - `Capture/` - `WindowPicker`, `ElementPicker`, `RegionPicker` (`PickedRegion.Window`: the window under the region's middle), `PointPicker` over a full-screen snapshot
+  - `Ocr/` - `OcrFinder`, `OcrText`, `OcrResult`, `OcrWord`; `IOcrEngine` with `WindowsOcrEngine` (Windows.Media.Ocr by vtable slots, `WindowsOcrInterop`; `OcrTiles` for large pictures) and `TesseractOcrEngine` (an installed one, by function pointers)
+  - `Triggers/` - `TriggerManager`, `HotkeyTrigger`, `AutotextTrigger` (its `Scope` is followed; `AddAutotext` takes one that has it set), `MouseTrigger`, `WindowTrigger`, `WinEventHook`
   - `Dialog/` - `AutomationDialog` (MessageBox, input, file dialogs, color picker, font chooser)
   - `FileSystem/` - `FileSystemHelper`, `ShortcutFile`, `SpecialFolders`, `PathName`, `FileWatcher`
   - `Os/` - `RegistryHelper`, `Sound`, `Computer`, `OsVersion`, `UacInfo`, `Osd`, `PopupMenu`
-  - `Process/` - `ProcessHelper`, `ProcessLauncher`, `ProcessMemory`
+  - `Process/` - `ProcessHelper`, `ProcessLauncher` (`ProcessOutput.StartError`), `ConsoleProgram` (runs a console program without a window, within `ConsoleLimits`, and returns its output as bytes), `ProcessMemory`
   - `Types/` - `AutoPoint`, `AutoRect`, `Coord`
   - `AutomationSettings`, `AutomationWait`, `Timer`, `PerfTimer`
-- **AutomationApp/** - Higher-level automation framework: `AutomationApplicationBase`, `ScriptBase`, `ScriptScanner`, `AutomationSetup`. OCR engines, notifications, resolution-based collections.
 
 ### Testing Framework (`Darkraise.Testing`, `Darkraise.Testing.Generators`, `Darkraise.Testing.Platform`)
 
@@ -792,4 +796,4 @@ Namespaces follow folder structure. Root: `Darkraise`. Key sub-namespaces:
 
 WpfEx root namespace: `Darkraise.WpfEx`. Key sub-namespaces: `Theming`, `Mvvm`, `Dialogs` (`.ViewModels`, `.Views`) (types exported to root namespace via file-scoped `namespace Darkraise.WpfEx`).
 
-Win32UI root namespace: `Darkraise.Win32UI`. Key sub-namespaces: `Application`, `Controls`, `Builder`, `Layout`, `Graphics` (`.Direct2D`), `Theming`, `Mvvm`, `Binding`, `Dialogs`, `Core`, `Input`, `Registration`, `Audio`, `Imaging`, `Rendering`, `Automation` (+sub), `AutomationApp` (+sub), `Diagnostics`.
+Win32UI root namespace: `Darkraise.Win32UI`. Key sub-namespaces: `Application`, `Controls`, `Builder`, `Layout`, `Graphics` (`.Direct2D`), `Theming`, `Mvvm`, `Binding`, `Dialogs`, `Core`, `Input`, `Registration`, `Audio`, `Imaging`, `Rendering`, `Automation` (+sub), `Diagnostics`.

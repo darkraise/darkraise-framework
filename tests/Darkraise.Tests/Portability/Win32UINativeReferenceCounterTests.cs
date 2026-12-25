@@ -116,7 +116,6 @@ public class Win32UINativeReferenceCounterTests
     {
         NativeReferenceCount count = CountWith(
             ("Automation/Finder.cs", Consumer("Finder", ButtonBody)),
-            ("AutomationApp/Script.cs", Consumer("Script", ButtonBody)),
             ("Imaging/Codec.cs", Consumer("Codec", ButtonBody)),
             ("Platform/Windows/Host.cs", Consumer("Host", ButtonBody)),
             ("Graphics/Direct2D/Other.cs", Consumer("Other", ButtonBody))
