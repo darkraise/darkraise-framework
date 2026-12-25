@@ -4,7 +4,10 @@ namespace Darkraise.Imaging.Formats.Raw.Compression;
 /// <remarks>The reader has checked that every value is one the enclosing comment allows, and nothing about the data.</remarks>
 internal sealed record RawSegmentLayout
 {
-    /// <summary>TIFF tag 259: 1, 7, 8, 32946, 34892 or 52546. Any other fails with <see cref="UnsupportedFormatException"/>.</summary>
+    /// <summary>
+    /// TIFF tag 259: 1, 7, 8, 9, 32946, 34892 or 52546. Any other fails with <see cref="UnsupportedFormatException"/>.
+    /// 9 is GoPro's VC-5: integers in one segment that is the whole picture.
+    /// </summary>
     public required int Compression { get; init; }
 
     /// <summary>TIFF tag 317: 1, 2, 3, 34892, 34893, 34894 or 34895; 1 when the compression has none.</summary>

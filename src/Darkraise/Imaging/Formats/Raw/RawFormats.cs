@@ -51,6 +51,9 @@ internal static class RawFormats
             RawFileKind.HasselbladFff => "a Hasselblad 3FR or FFF",
             RawFileKind.MinoltaMrw => "a Minolta MRW",
             RawFileKind.SigmaX3f => "a Sigma X3F",
+            RawFileKind.KodakRaw => "a Kodak KDC or DCR",
+            RawFileKind.LeafMos => "a Leaf MOS",
+            RawFileKind.EpsonErf => "an Epson ERF",
             _ => "a camera's own TIFF",
         };
 }

@@ -1,5 +1,6 @@
 using System.Runtime.ExceptionServices;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Formats.Raw.GoPro;
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Raw.Compression;
@@ -10,6 +11,8 @@ internal static class RawSegments
     // What a codec may need beside its pixels for each of them, coefficients and planes of floats. Only a guess at how many
     // workers the memory feeds: a codec that needs more gets it from fewer of them.
     private const int CodecBytesPerSample = 64;
+
+    private const int Vc5 = 9;
 
     /// <summary>
     /// Writes every sample of <paramref name="frame"/> in the file's own depth, so that <see cref="RawLevels"/> applies to it:
@@ -36,6 +39,12 @@ internal static class RawSegments
         if (layout.IntegersAsFloats && !frame.IsFloat)
             throw new UnsupportedFormatException($"Integers of {layout.BitsPerSample} bits need a frame of floats.");
         Check(source, layout, frame.Width, frame.Height, frame.IsFloat && !layout.IntegersAsFloats, context.Limits);
+        if (layout.Compression == Vc5)
+        {
+            Vc5Decoder.Decode(source, layout.Offsets[0], layout.ByteCounts[0], MosaicOf(frame), frame, context);
+            return;
+        }
+
         int segments = (int)SegmentCount(layout, frame.Width, frame.Height);
         long held = RawSegmentDecoder.HeldBytes(layout, frame);
         long free = FreeBytes(frame, held, context.Limits);
@@ -98,6 +107,13 @@ internal static class RawSegments
     )
     {
         CheckForm(layout, isFloat);
+        if (layout.Compression == Vc5 && !IsWholePicture(layout, width, height))
+        {
+            throw new UnsupportedFormatException(
+                $"Raw samples of TIFF compression {Vc5} are read from one segment that is the whole picture, not from segments of {layout.SegmentWidth}x{layout.SegmentHeight}."
+            );
+        }
+
         CheckSegments(source, layout, width, height, limits);
     }
 
@@ -114,7 +130,7 @@ internal static class RawSegments
         {
             1 => true,
             52546 => isFloat || bits <= 16,
-            7 or 34892 => !isFloat && bits <= 16,
+            7 or Vc5 or 34892 => !isFloat && bits <= 16,
             8 or 32946 => layout.Predictor switch
             {
                 1 => true,
@@ -143,6 +159,25 @@ internal static class RawSegments
                 $"Segments of {layout.SegmentWidth}x{layout.SegmentHeight} are not whole blocks of {layout.BlockColumns}x{layout.BlockRows}."
             );
         }
+    }
+
+    private static bool IsWholePicture(RawSegmentLayout layout, int width, int height) =>
+        layout.SegmentWidth >= width
+        && layout.SegmentHeight >= height
+        && layout is { RowInterleave: 1, ColumnInterleave: 1, BlockRows: 1, BlockColumns: 1 };
+
+    // The pattern from the frame's corner; the facts count it from the active area's.
+    private static RawMosaic MosaicOf(RawFrame frame)
+    {
+        if (frame is not { Channels: 1, Facts: { Mosaic: { } mosaic, ActiveArea: var active } })
+            throw new UnsupportedFormatException(
+                $"Raw samples of TIFF compression {Vc5} are read for a colour filter array only."
+            );
+
+        byte[] colors = new byte[mosaic.Colors.Length];
+        for (int i = 0; i < colors.Length; i++)
+            colors[i] = (byte)mosaic.ColorAt(i % mosaic.Columns - active.X, i / mosaic.Columns - active.Y);
+        return mosaic with { Colors = colors };
     }
 
     private static byte[] JpegTables(RawSegmentLayout layout) =>

@@ -620,6 +620,13 @@ public class RawSegmentsTests
         Assert.Throws<MalformedFileException>(() => Decode(new byte[64], layout with { BlockRows = 3 }, 4, 4));
     }
 
+    // GoPro's VC-5 is a compression of mosaics.
+    [Fact]
+    public void Compression_9_of_a_picture_without_a_mosaic_is_refused() =>
+        Assert.Throws<UnsupportedFormatException>(() =>
+            Decode(new byte[64], Uncompressed(4, 4, 16, 64) with { Compression = 9 }, 4, 4)
+        );
+
     // A frame of this size would take 512 MB.
     [Fact]
     public void The_checks_before_a_frame_is_rented_refuse_what_the_decode_would()
@@ -630,7 +637,11 @@ public class RawSegmentsTests
         long requested = Requested(() =>
         {
             Check(good);
+            Check(good with { Compression = 9 });
             Assert.Throws<UnsupportedFormatException>(() => Check(good with { Compression = 5 }));
+            Assert.Throws<UnsupportedFormatException>(() => Check(good with { Compression = 9 }, isFloat: true));
+            Assert.Throws<UnsupportedFormatException>(() => Check(good with { Compression = 9, SegmentHeight = Side / 2 }));
+            Assert.Throws<UnsupportedFormatException>(() => Check(good with { Compression = 9, RowInterleave = 2 }));
             Assert.Throws<UnsupportedFormatException>(() => Check(good with { Compression = 8, Predictor = 3 }));
             Assert.Throws<UnsupportedFormatException>(() => Check(good with { Compression = 34892 }, isFloat: true));
             Assert.Throws<MalformedFileException>(() => Check(good with { BlockColumns = 3 }));

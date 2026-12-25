@@ -20,7 +20,10 @@ internal enum RawFileKind
     HasselbladFff,
     MinoltaMrw,
     SigmaX3f,
+    KodakRaw,
+    LeafMos,
+    EpsonErf,
 
-    /// <summary>A TIFF with a camera's name, a raw file's extension and no format of its own above (KDC, DCR, ERF, MOS).</summary>
+    /// <summary>A TIFF with a camera's name, a raw file's extension and no format of its own above.</summary>
     OtherTiff,
 }

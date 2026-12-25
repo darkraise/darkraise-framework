@@ -13,7 +13,9 @@ internal sealed record RawFrameFacts
 
     /// <summary>
     /// The part a viewer shows, counted from the active area's top-left and inside the active area. After a correction trims
-    /// the picture it counts from the trimmed picture's top-left and is cut to it.
+    /// the picture it counts from the trimmed picture's top-left and is cut to it. A correction may also make the picture larger
+    /// than the active area, as one that turns a sensor by 45 degrees does: the part then counts from that picture's top-left
+    /// and lies inside it.
     /// </summary>
     public required RectI Crop { get; init; }
 

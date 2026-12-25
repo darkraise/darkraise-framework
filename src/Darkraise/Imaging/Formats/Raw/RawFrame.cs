@@ -33,7 +33,11 @@ internal sealed class RawFrame : IDisposable
     /// <summary>Whether the samples are 32-bit floats rather than 16-bit unsigned integers.</summary>
     public bool IsFloat { get; }
 
-    public RawFrameFacts Facts { get; }
+    /// <summary>
+    /// What the reader knows of the picture. Black may be measured on the decoded samples, so a reader may set the facts again
+    /// until it hands the frame over; nobody does afterwards.
+    /// </summary>
+    public RawFrameFacts Facts { get; set; }
 
     /// <summary>
     /// Checks the size against <paramref name="limits"/>, then rents the samples. They hold whatever the buffer held

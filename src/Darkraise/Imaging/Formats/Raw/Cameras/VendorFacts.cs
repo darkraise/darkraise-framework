@@ -56,7 +56,15 @@ internal static class VendorFacts
         string model,
         ReadOnlySpan<double> asShotGains,
         ReadOnlySpan<double> fileMatrix = default
-    ) => throw new NotImplementedException();
+    )
+    {
+        ReadOnlySpan<double> gains = AreGains(asShotGains) ? asShotGains[..3] : [];
+        ReadOnlySpan<double> matrix =
+            CameraTable.TryFind(make, model, out CameraEntry camera) && camera.HasMatrix ? camera.Matrix : fileMatrix;
+        return matrix.IsEmpty
+            ? CameraColorBuilder.WithoutMatrix(gains, make, model)
+            : CameraColorBuilder.Create(matrix, gains, make, model);
+    }
 
     /// <summary>
     /// The levels. White: <see cref="FileLevels.DecodedWhite"/>, else the table's, else <see cref="FileLevels.White"/>, else the
@@ -67,5 +75,40 @@ internal static class VendorFacts
     /// <param name="make">As in <see cref="Color"/>.</param>
     /// <param name="model">As in <see cref="Color"/>.</param>
     /// <param name="file">What the file and its decoder say.</param>
-    public static RawLevels Levels(string make, string model, FileLevels file) => throw new NotImplementedException();
+    /// <exception cref="MalformedFileException">The white level is not above the black one.</exception>
+    public static RawLevels Levels(string make, string model, FileLevels file)
+    {
+        int places = file.BlackRows * file.BlackColumns * file.Channels;
+        if (file.Black.Length != 0 && file.Black.Length != places)
+            throw new ArgumentException($"{file.Black.Length} black levels for {places} places.", nameof(file));
+
+        CameraTable.TryFind(make, model, out CameraEntry camera);
+        bool isDecoded = file.DecodedWhite != 0;
+        int white =
+            isDecoded ? file.DecodedWhite
+            : camera.White != 0 ? camera.White
+            : file.White != 0 ? file.White
+            : (1 << file.Bits) - 1;
+        int tableBlack = isDecoded ? 0 : camera.Black;
+        bool isPattern = file.Black.AsSpan().ContainsAnyExcept(0) && (tableBlack == 0 || camera.BlackIsFallback);
+        double[] black = isPattern
+            ? Array.ConvertAll(file.Black, level => (double)level)
+            : [.. Enumerable.Repeat((double)tableBlack, file.Channels)];
+        if (!(black.Max() < white))
+            throw new MalformedFileException(
+                $"The raw file's white level of {white} is not above its black level of {black.Max()}."
+            );
+
+        return new RawLevels
+        {
+            Table = file.Table,
+            BlackColumns = isPattern ? file.BlackColumns : 1,
+            BlackRows = isPattern ? file.BlackRows : 1,
+            Black = black,
+            White = [.. Enumerable.Repeat((double)white, file.Channels)],
+        };
+    }
+
+    private static bool AreGains(ReadOnlySpan<double> gains) =>
+        gains.Length >= 3 && gains[..3].IndexOfAnyExceptInRange(double.Epsilon, double.MaxValue) < 0;
 }

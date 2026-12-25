@@ -45,7 +45,16 @@ public class RawSnifferTests
     [InlineData("OLYMPUS OPTICAL CO.,LTD", ".orf", nameof(RawFileKind.OlympusOrf))]
     [InlineData("Hasselblad", ".3fr", nameof(RawFileKind.HasselbladFff))]
     [InlineData("Phase One A/S", ".iiq", nameof(RawFileKind.PhaseOneIiq))]
-    [InlineData("SEIKO EPSON CORP.", ".erf", nameof(RawFileKind.OtherTiff))]
+    [InlineData("SEIKO EPSON CORP.", ".erf", nameof(RawFileKind.EpsonErf))]
+    [InlineData("EASTMAN KODAK COMPANY", ".kdc", nameof(RawFileKind.KodakRaw))]
+    [InlineData("Kodak", ".dcr", nameof(RawFileKind.KodakRaw))]
+    [InlineData("Leaf", ".mos", nameof(RawFileKind.LeafMos))]
+    [InlineData("Panasonic", ".raw", nameof(RawFileKind.PanasonicRw2))]
+    [InlineData("LEICA CAMERA AG", ".rwl", nameof(RawFileKind.PanasonicRw2))]
+    [InlineData("OM Digital Solutions", ".ori", nameof(RawFileKind.OlympusOrf))]
+    [InlineData("NIKON", ".NRW", nameof(RawFileKind.NikonNef))]
+    [InlineData("SONY", ".sr2", nameof(RawFileKind.SonyArw))]
+    [InlineData("Mamiya-OP Co.,Ltd.", ".mef", nameof(RawFileKind.OtherTiff))]
     [InlineData("", ".kdc", nameof(RawFileKind.OtherTiff))]
     public void A_camera_and_a_raw_name_make_a_TIFF_a_raw(string make, string extension, string kind)
     {
@@ -56,6 +65,28 @@ public class RawSnifferTests
         Assert.Equal(RawFileKind.None, Identify(file, ".tif"));
         Assert.Equal(RawFileKind.None, Identify(file, null));
     }
+
+    // The files of Leaf's backs name no maker; those of the EOS-1D and of Phase One's backs are called .TIF.
+    [Fact]
+    public void A_makers_own_form_is_known_without_its_name()
+    {
+        byte[] leaf = Tiff(first => first.Bytes(34310, 2, new byte[100]));
+        byte[] canon = [.. "MM\0*\0\0\0\u0010"u8, 0xBA, 0xB0, 0xAC, 0xBB, 0, 2, 0xAD, 0, .. s_rest];
+        byte[] phaseOne = [.. "II*\0"u8, 0x80, 0xEA, 0xD6, 2, .. "IIIICwaR"u8, .. s_rest];
+
+        Assert.Equal(RawFileKind.LeafMos, Identify(leaf, ".mos"));
+        Assert.Equal(RawFileKind.LeafMos, IdentifyRaw(leaf));
+        Assert.Equal(RawFileKind.None, Identify(leaf, ".tif"));
+        Assert.Equal(RawFileKind.CanonCr2, Identify(canon, ".TIF"));
+        Assert.Equal(RawFileKind.PhaseOneIiq, Identify(phaseOne, ".TIF"));
+    }
+
+    [Theory]
+    [InlineData("Canon")]
+    [InlineData("Phase One")]
+    [InlineData("Leaf")]
+    public void A_TIFF_developed_from_a_raw_is_none(string make) =>
+        Assert.Equal(RawFileKind.None, Identify(Tiff(first => first.Ascii(271, make).Ascii(272, "EOS-1D")), ".TIF"));
 
     [Theory]
     [InlineData(true, false)]

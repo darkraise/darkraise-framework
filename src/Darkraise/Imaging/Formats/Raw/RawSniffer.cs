@@ -10,6 +10,8 @@ internal static class RawSniffer
     private const int HeaderLength = 32;
     private const ushort TagMake = 0x010F;
     private const ushort TagDngVersion = 0xC612;
+    private const ushort TagLeafParts = 0x85FF;
+    private const ushort TagLeafData = 0x8606;
 
     // One directory and a camera's name are read; a hostile file gets nothing larger.
     private static readonly ContainerLimits s_limits = new(1, 1, 1 << 22, 1 << 22);
@@ -27,23 +29,28 @@ internal static class RawSniffer
         ".dng",
         ".erf",
         ".fff",
+        ".gpr",
         ".iiq",
         ".kdc",
         ".mef",
         ".mos",
+        ".mrw",
         ".nef",
         ".nrw",
         ".orf",
+        ".ori",
         ".pef",
         ".raf",
         ".raw",
         ".rw2",
+        ".rwl",
         ".sr2",
         ".srf",
         ".srw",
         ".x3f"
     );
 
+    // A name is looked for anywhere in the file's: "SEIKO EPSON CORP.", "EASTMAN KODAK COMPANY".
     private static readonly (string Make, RawFileKind Kind)[] s_makers =
     [
         ("NIKON", RawFileKind.NikonNef),
@@ -52,8 +59,14 @@ internal static class RawSniffer
         ("RICOH", RawFileKind.PentaxPef),
         ("SAMSUNG", RawFileKind.SamsungSrw),
         ("OLYMPUS", RawFileKind.OlympusOrf),
+        ("OM Digital", RawFileKind.OlympusOrf),
+        ("Panasonic", RawFileKind.PanasonicRw2),
+        ("LEICA", RawFileKind.PanasonicRw2),
         ("Hasselblad", RawFileKind.HasselbladFff),
         ("Phase One", RawFileKind.PhaseOneIiq),
+        ("KODAK", RawFileKind.KodakRaw),
+        ("Leaf", RawFileKind.LeafMos),
+        ("EPSON", RawFileKind.EpsonErf),
     ];
 
     /// <summary>
@@ -95,6 +108,10 @@ internal static class RawSniffer
             return RawFileKind.CanonCrw;
         if (header.StartsWith("II*\0"u8) && HasAt(header, 8, "CR\x2"u8))
             return RawFileKind.CanonCr2;
+
+        // The EOS-1D and 1Ds call their files .TIF; four bytes and the place of the sensor's directory follow the header.
+        if (header.StartsWith("MM\0*"u8) && HasAt(header, 8, [0xBA, 0xB0, 0xAC, 0xBB]))
+            return RawFileKind.CanonCr2;
         return IsPhaseOne(header) ? RawFileKind.PhaseOneIiq : RawFileKind.None;
     }
 
@@ -124,7 +141,13 @@ internal static class RawSniffer
             TiffIfd first = reader.ReadIfd(reader.FirstIfdOffset);
             if (first.Find(TagDngVersion) is not null)
                 return RawFileKind.Dng;
-            return isRawTiff && first.Find(TagMake) is { } make ? FromMaker(reader, make) : RawFileKind.None;
+            if (!isRawTiff)
+                return RawFileKind.None;
+
+            // Leaf's files may name no maker.
+            if (first.Find(TagLeafData) is not null || first.Find(TagLeafParts) is not null)
+                return RawFileKind.LeafMos;
+            return first.Find(TagMake) is { } make ? FromMaker(reader, make) : RawFileKind.None;
         }
         catch (FileFormatException)
         {
@@ -141,7 +164,7 @@ internal static class RawSniffer
         string make = reader.ReadAscii(entry);
         foreach ((string start, RawFileKind kind) in s_makers)
         {
-            if (make.StartsWith(start, StringComparison.OrdinalIgnoreCase))
+            if (make.Contains(start, StringComparison.OrdinalIgnoreCase))
                 return kind;
         }
 
