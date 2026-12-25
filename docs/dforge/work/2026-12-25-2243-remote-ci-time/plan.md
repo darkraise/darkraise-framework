@@ -121,7 +121,7 @@ Delivers: asked 3 · Needs: none · Changes: `tests/Darkraise.Remote.Dev`, `tool
 - Write `evidence/after-local.md`: five runs, beside the times before
 - Check: `tools/remote-check.sh`
 
-### Phase 5: Read the first run, push the last (building from bf2d1c0f7)
+### Phase 5: Read the first run, push the last (done)
 Delivers: asked 1, 2, 5 · Needs: phases 2, 3, 4 · Changes: what the runs show to be slow or red · about 20 KB to read
 - Read the push run with `tools/ci-wait.sh --event push '@{u}'`, which cancels it when it is over 30 minutes old, then start the rest (Approvals 1) and read it while other work goes on
 - `evidence/job_times.py`, which holds the limits of D2, multiplies each measured time by 1.6, because the worst runner so far took 1.54 times the median. It fails when a job then passes its limit or the longest chain
@@ -197,3 +197,5 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phases 3-5 · Session 4: 
 - 2026-12-26 · phase 5 · The repair, timed on four processors here: `Darkraise.dll` compiles in 140 s as before, 94 s with `DOTNET_TieredPGO=0`, 55 s without analyzers, 47 s with both (one run each). The three native publishes take both, the builds of `test-remote`, `framework-jit` and `remote` the first alone. No check is lost: `framework-jit` and the job that builds the xUnit suites analyze the same sources in the same run, and a test holds that; ILC's own trim and AOT warnings still fail the publish. Only a dispatch with `aot=true` alone runs no analyzer now
 - 2026-12-26 · phase 5 · The askpass helper's publish passed `PublishAot` to `Darkraise`, which compiled whole a second time (32 and 50 s on the runners): 36 s became 9 s here. The image's .NET is moved, not deleted (8 to 46 s). Tried and dropped: a native build without debug symbols saves nothing (290 s against 277 s)
 - 2026-12-26 · phase 5 · Pin changed: `test_a10_the_default_publish_and_test_steps_are_unchanged` accepts exactly these two settings in the default AOT publish; they change how long it takes, not what it builds. Checked: the ten tool test files that read these jobs have no failure that the Windows baseline lacks
+- 2026-12-26 · phase 5 · Push run 51832989613 of 3d658a7f8: https://github.com/darkraise/darkraise-framework/actions/runs/51832989613, green after 19.3 minutes, 7.0 work and 12.4 queue; `ci-wait.sh` exit 0, `job_times.py` ok (`evidence/after-ci.md`). The queue of 51821351703 was six imaging runs that held 17 to 19 of 20 runners; no `Nightly`, no `darkpanel`
+- 2026-12-26 · phase 5 · Left of Verify: all of it. `rest=true` was green on 93ab49f9c, not on 3d658a7f8, so A4 needs the second and last use of Approvals 1, once no more repairs are expected
