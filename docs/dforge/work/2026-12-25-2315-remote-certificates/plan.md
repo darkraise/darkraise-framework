@@ -122,7 +122,7 @@ Delivers: asked 13, 22 · Needs: phase 1 · Changes: all of the draft's files, b
 - One commit, with all that was red mended in it. A red test that belongs to a later phase is mended here when that takes a few lines, else that phase's mend is brought forward whole; no test is skipped or weakened
 - Then `planted.py` as D3 says, as a commit of its own, tried with F1 and F15, and with a fault that breaks nothing, on which it has to fail
 
-### Phase 3: What the real servers need, tried before anything rests on it; push
+### Phase 3: What the real servers need, tried before anything rests on it; push (done)
 Delivers: asked 22 · Needs: phase 2 · Changes: `tools/remote/images/openssh/{Dockerfile,entrypoint.sh}`, `tools/remote/offers.json`, `T/Behaviour/ServerProgramsTests.cs` (new), the count in `T/remote-test-servers.acceptance.cs`, tool tests · about 45 KB to read
 - The image gets `putty-tools`, and `sk-dummy.so` under a folder that `ssh-agent` allows (`-P` names it). The server's log goes to a file as well, which the tests' user can read, and stays on the container's output
 - `ServerProgramsTests` tries, one test each, over a plain connection and `RunCommandAsync`, with the container's own `ssh` as the client where a login is needed: `puttygen` writes a file, and one with a certificate; `ssh-keygen -s` signs;
@@ -226,3 +226,7 @@ Session 1: phases 1-3 · Session 2: phase 4 · Session 3: phase 5 · Session 4: 
 - 2026-12-26 · phase 2 · The two seeds of `remote-ssh-keys-private` are PuTTY files made by the format, by a script that first opened a seed of the other target; `RemoteFuzzTargetTests.The_target_for_private_keys_does_little_work_for_a_PuTTY_file` pins that one opens and the other is refused, and was red without the limits
 - 2026-12-26 · phase 2 · The check took 38 s: 5,292 passed, 0 failed, 81 skipped. The server tests build with the files of their native build
 - 2026-12-26 · phase 2 · `evidence/planted.py` was tried and needed no change: 3 faults in one build after 22 s; F1 and F15 are found, and with a fault that breaks nothing it ends with 1 and names the test that stayed green
+- 2026-12-26 · phase 3 · The drafts hold six theories, not seven, so `BehaviourTests` is 55. `offers.json` and the tool tests need no change: the image offers what it did
+- 2026-12-26 · phase 3 · What the drafts left open was read in the sources before the push: `puttygen` 0.78 takes `--certificate` for an SSH-2 private key from a file, and `--new-passphrase` without `-P`; both `sshd` versions give `Certificate invalid: expired` and `… name is not a listed principal`. The pipe of `entrypoint.sh` was tried with a program in the place of `sshd`; the image itself is first built on CI, as Docker does not run on this PC
+- 2026-12-26 · phase 3 · The check took 39 s: 5,292 passed, 0 failed, 87 skipped, the six new ones for want of a server
+- 2026-12-26 · phase 3 · D11 before push 1: `before_push.sh` exits 0, both parts

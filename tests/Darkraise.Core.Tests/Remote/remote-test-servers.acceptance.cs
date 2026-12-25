@@ -15,8 +15,8 @@ public class RemoteTestServersAcceptanceTests
     private const string Path = "/qa/remote-servers.json";
     private const string KeyFile = "/qa/remote-servers.json.keys/client_ed25519";
 
-    // The announcement test, and the one row that each of the forty-eight theories has when no server is announced.
-    private const int BehaviourTests = 49;
+    // The announcement test, and the one row that each of the fifty-four theories has when no server is announced.
+    private const int BehaviourTests = 55;
 
     // ---- A14 ----
 

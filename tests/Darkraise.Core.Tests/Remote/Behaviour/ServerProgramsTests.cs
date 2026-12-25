@@ -113,7 +113,10 @@ public sealed class ServerProgramsTests
             """
         );
         string[] keys = [.. lines.Split('\n').Select(static line => line.TrimEnd())];
-        Assert.Equal(["sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com"], keys.Select(static key => key.Split(' ')[0]));
+        Assert.Equal(
+            ["sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com"],
+            keys.Select(static key => key.Split(' ')[0])
+        );
         await using AuthorizedLines authorized = await AuthorizedLines.AddAsync(connection, keys);
 
         string answers = await folder.RunAsync(
@@ -207,7 +210,10 @@ public sealed class ServerProgramsTests
             cat authority.pub
             """
         );
-        await using AuthorizedLines authorized = await AuthorizedLines.AddAsync(connection, $"cert-authority {authority.TrimEnd()}");
+        await using AuthorizedLines authorized = await AuthorizedLines.AddAsync(
+            connection,
+            $"cert-authority {authority.TrimEnd()}"
+        );
 
         string reasons = await folder.RunAsync(
             Here
@@ -229,11 +235,7 @@ public sealed class ServerProgramsTests
         );
 
         Assert.Equal(
-            [
-                "in with good",
-                "Certificate invalid: expired",
-                "Certificate invalid: name is not a listed principal",
-            ],
+            ["in with good", "Certificate invalid: expired", "Certificate invalid: name is not a listed principal"],
             reasons.Split('\n').Select(static line => line.TrimEnd('\r'))
         );
     }
