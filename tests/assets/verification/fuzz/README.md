@@ -398,13 +398,21 @@ finding to `repros/<kind>-<sha256 first 12>`. It replaces `corpus/` with the art
 that is at most 8 MiB, and otherwise says so and leaves the store's corpus unchanged. Commit the result. A repro
 belongs in the same commit as the decoder fix it proves.
 
-## Inputs removed from a corpus
+## Inputs an antivirus deletes
 
-- `jpeg-decode`, `b6d2554ba060a9beebac12e585b1e5b3666879b4` (removed 2026-12-14): 99 bytes, a JFIF header followed
-  by an APP13 segment of declared length 0. That is the shape of the MS04-028 GDI+ exploit, so ESET reports the file
-  as `Win32/Exploit.MS04-028 trojan` and deletes it from the working tree each time git restores it. It holds no
-  code. If a later campaign's merge brings back an input an antivirus removes, delete it from `corpus/` before
-  committing the take and add its line here.
+A JPEG whose marker segments, read from the start and over up to 16 stray bytes before a marker, reach a comment, APP1,
+APP2 or APP13 of declared length 0 or 1 has the shape of the MS04-028 GDI+ exploit. ESET reports such a file as `Win32/Exploit.MS04-028 trojan` and deletes it from the
+working tree each time Git restores it. The files hold no code: libFuzzer made them by changing bytes of real pictures.
+
+- No asset may have that shape. `run.py take` leaves such units and repros out and names them, and
+  `tools/tests/test_fuzz_run.py` fails when one is committed. A test that needs the bytes builds them in code, as
+  `JpegMarkerReaderTests.A_segment_length_below_2_skips_nothing` does.
+- Removed from `jpeg-decode`: `b6d2554ba060a9beebac12e585b1e5b3666879b4` on 2026-12-14; on 2026-12-25
+  `b357b90351aa6607ee689a72e3aab7d3f54b6bea` and `ded426676cded9dc72e29d2c0d549455aa2d2017`, which ESET deletes too, and
+  18 more inputs with the shape that it had not reported; ClamAV 1.5 names five of them
+  `Heuristics.Exploit.W32.MS04-028` with `--alert-broken-media=yes`, and no other file of `tests/assets`.
+- When an antivirus reports a file of another shape, delete the file, add its shape to `antivirus_flags` in
+  `tools/fuzz/run.py`, and name it here.
 
 ## Triaging an `unconfirmed` finding
 
