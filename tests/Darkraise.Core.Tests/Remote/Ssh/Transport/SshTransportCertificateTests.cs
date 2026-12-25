@@ -584,11 +584,54 @@ public sealed class SshTransportCertificateTests
         Assert.Empty(verifier.Asked);
     }
 
-    // One RSA key makes both kinds of signature, and the name that was agreed on says which one the host owes. This host makes
-    // rsa-sha2-256 whatever was agreed on, and says so: a right signature, and the wrong one in two of the rows.
+    // Both signatures are right ones of the host's key over the exchange. The one that was not agreed on is refused all the same:
+    // else whoever sits between the two sides could choose the weaker one.
     [Theory(Timeout = 30_000)]
-    [InlineData(RsaSha256Certificate, true)]
-    [InlineData(RsaSha512Certificate, false)]
+    [InlineData(RsaSha512Certificate, SshSignatureAlgorithm.RsaSha512, true)]
+    [InlineData(RsaSha512Certificate, SshSignatureAlgorithm.RsaSha256, false)]
+    [InlineData(RsaSha256Certificate, SshSignatureAlgorithm.RsaSha256, true)]
+    [InlineData(RsaSha256Certificate, SshSignatureAlgorithm.RsaSha512, false)]
+    public async Task The_host_proves_itself_with_the_algorithm_that_was_agreed_on(
+        string agreed,
+        SshSignatureAlgorithm signsWith,
+        bool goesOn
+    )
+    {
+        SshServerPeer? peer = null;
+        var row = new Row
+        {
+            Says = "signature over the key exchange does not hold",
+            Signature = _ => PeerKeys.RsaHost.Sign(signsWith, peer!.SessionId.Span),
+        };
+        var verifier = new TransportVerifier();
+        var server = new SshServerPeerOptions
+        {
+            Time = _clock,
+            HostKeys = [PeerKeys.RsaHost],
+            HostCertificates = [Certify(PeerKeys.RsaHost)],
+            HostKeyAlgorithms = [agreed],
+            Outgoing = payload => payload.Span[0] == SshMessage.KexReply ? [Replaced(payload.ToArray(), row)] : [payload],
+        };
+        await using var run = new TransportRun(_clock, server) { Verifier = verifier };
+        peer = run.Peer;
+
+        if (goesOn)
+        {
+            await run.LogInAsync();
+            Assert.True(run.Transport.Info.Agreement.IsHostCertificate);
+            await run.EndAsync();
+            return;
+        }
+
+        RemoteProtocolException breach = await Assert.ThrowsAsync<RemoteProtocolException>(() => run.ConnectAsync());
+
+        Assert.Contains(row.Says, breach.Message, StringComparison.Ordinal);
+        Assert.Equal(3u, run.GoodbyeInTheClear());
+        Assert.Empty(verifier.Asked);
+    }
+
+    // The same for a host without a certificate, which makes rsa-sha2-256 whatever was agreed on, and says so.
+    [Theory(Timeout = 30_000)]
     [InlineData("rsa-sha2-256", true)]
     [InlineData("rsa-sha2-512", false)]
     public async Task A_proof_by_another_algorithm_than_was_agreed_on_is_none(string agreed, bool isRight)
@@ -600,7 +643,6 @@ public sealed class SshTransportCertificateTests
         {
             Time = _clock,
             HostKeys = [key],
-            HostCertificates = [Certify(PeerKeys.RsaHost)],
             HostKeyAlgorithms = [agreed],
             Outgoing = payload => payload.Span[0] == SshMessage.KexReply ? [Replaced(payload.ToArray(), row)] : [payload],
         };
@@ -734,12 +776,15 @@ public sealed class SshTransportCertificateTests
     }
 
     // The first exchange was right. What comes in place of the certificate at the second one is a breach of the protocol, as it
-    // is at the first, and no question of trust: there is no key to name.
+    // is at the first, and no question of trust: there is no key to name. That it is the host's own key, or a certificate that the
+    // authority did sign, is no excuse.
     [Theory(Timeout = 30_000)]
     [InlineData("a signature that does not hold", SshKeyError.Malformed)]
     [InlineData("half a certificate", SshKeyError.Malformed)]
     [InlineData("more principals than the limit", SshKeyError.TooLarge)]
-    public async Task A_damaged_certificate_at_new_keys_ends_the_connection(string shows, SshKeyError reason)
+    [InlineData("the key alone", null)]
+    [InlineData("another certificate over the same key than it signed", null)]
+    public async Task A_damaged_certificate_at_new_keys_ends_the_connection(string shows, SshKeyError? reason)
     {
         Row row = Refused[shows]();
         TransportVerifier verifier = TrustsAuthority();
@@ -767,7 +812,7 @@ public sealed class SshTransportCertificateTests
 
         RemoteProtocolException breach = await Assert.ThrowsAsync<RemoteProtocolException>(() => run.Transport.Closed);
         Assert.Contains(row.Says, breach.Message, StringComparison.Ordinal);
-        Assert.Equal(reason, Assert.IsType<SshKeyException>(breach.InnerException).Reason);
+        Assert.Equal(reason, (breach.InnerException as SshKeyException)?.Reason);
         Assert.Equal(TransportRun.Endpoint, breach.Endpoint);
         Assert.Single(verifier.Asked);
         await RequireOldKeysAsync(run, 3);

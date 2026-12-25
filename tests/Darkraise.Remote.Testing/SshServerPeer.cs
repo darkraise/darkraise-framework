@@ -84,6 +84,9 @@ internal sealed class SshServerPeer : IAsyncDisposable
         set => _exchange.HostCertificates = value;
     }
 
+    // The hash of the first key exchange, which is what the host proves itself with there. It is set before the KEXREPLY leaves.
+    public ReadOnlyMemory<byte> SessionId => _exchange.SessionId;
+
     // In place of Route: serves the client on this stream, which it disposes of, and returns as Completion does. A token that
     // is cancelled cuts the connection.
     public async Task ServeAsync(Stream stream, CancellationToken cancellationToken)

@@ -7,7 +7,7 @@ only what it gains. "PuTTY" is 0.85. (run) marks what was tried on this host wit
 **Where this comes from.** The contract of the draft (branch `feat/remote-drafts`, 2026-12-23), amended on 2026-12-25 after the draft was read
 (`evidence/draft-*.md`). A builder reads the head, the table and the rules that the phase names, not the whole file. `R/` is `src/Darkraise/Remote/`, `T/` is
 `tests/Darkraise.Core.Tests/Remote/`, `D/` is `tests/Darkraise.Remote.Testing/`, `Z/` is `tests/Darkraise.Imaging.Testing/Fuzzing/`. Amended rules carry **(amended)**: 10, 17, 20, 23, 24,
-27, 32, 37, 38 and 41; the draft does what 10, 17, 32, 37 and 41 said before.
+26, 27, 32, 37, 38 and 41; the draft does what 10, 17, 32, 37 and 41 said before.
 
 | `SshSignatureAlgorithm` | key type, and name in a signature | certificate type (first string of the blob) | certificate algorithm (negotiated, requested) |
 |---|---|---|---|
@@ -155,7 +155,7 @@ public sealed class KnownHostsVerifier { internal TimeProvider Time {init} = Tim
     application whose callback accepts new hosts by itself to look at it first.
 26. A `@cert-authority` line is matched as K1 matches a `@revoked` one, against the bare host too, so one without a port covers the host on every port. Its key is an authority when it is a plain key of a type the module has and no covering
     `@revoked` line holds it; else the authority does not count, but its line still covers the host for rule 25: `CertificateProblem` is then `Missing` or `UntrustedAuthority`, never null, so no resolver stores the key of such a host
-    unasked. A line that cannot be read covers nothing. `LookupAsync` and `GetKeysAsync` go on as K1 says: a host covered only by an authority is unknown.
+    unasked. A line that cannot be read covers nothing. **(amended)** A `@revoked` line that covers the host and whose key or certificate cannot be read revokes nothing, and the verifier warns of it. `LookupAsync` and `GetKeysAsync` go on as K1 says: a host covered only by an authority is unknown.
 27. A verification judges by one reading of the files, `ReadOnlyFiles` included, and answers in this order. (a) A covering `@revoked` line holds the host's key or the authority's key: K3's `SshHostKeyException` with the status `Revoked`, file and line, and
     which of the two keys it was; nobody is asked. A revoked line that holds a certificate revokes the key in it, as in OpenSSH, also when its signature does not verify (`ReadUnverified`). (b) `CheckCertificate` with the authorities of rule 26
     gives `None`: `AcceptCertificate`, nobody is asked, nothing is stored; **(amended)** also when the files know the host by another key. (c) The host's key on its own, by K2: known is `Accept`; unknown or changed is the prompt, which now also says what was wrong with the certificate. `Missing` counts too: a host that

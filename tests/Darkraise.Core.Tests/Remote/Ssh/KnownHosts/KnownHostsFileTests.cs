@@ -257,7 +257,6 @@ public sealed class KnownHostsFileTests : IDisposable
         Assert.False(keys[2].IsSupported);
     }
 
-    // Behind the line that decides, in a comment and at the end of the file: a file is read whole, or it is not read.
     // Its application is a part of the key, and so is that it is a security key: the plain key with the same numbers is another.
     [Fact]
     public async Task A_host_is_known_by_a_security_key_as_by_any_other()
@@ -315,6 +314,7 @@ public sealed class KnownHostsFileTests : IDisposable
         }
     }
 
+    // Behind the line that decides, in a comment and at the end of the file: a file is read whole, or it is not read.
     [Fact]
     public async Task A_line_past_the_limit_fails_whatever_the_line_holds()
     {

@@ -30,7 +30,7 @@ N32 is gone: `RemoteText.Escape` cuts at 256 characters by itself.
 | N23 | 39 | The scripted server announces all three extensions together | 5 | SshServerPeerCertificateTests.What_the_server_announces_is_one_message; SshTransportCertificateTests.A_server_announces_that_it_takes_logins_bound_to_its_host_key |
 | N24 | 23 | `AllowsBareKey` goes by the type of the key: `HostKeys = [RsaSha256]`, `HostCertificates = [RsaSha512]`, answer `Accept` goes on | 5 | SshTransportCertificateTests.Whether_a_key_is_taken_alone_goes_by_its_type |
 | N25 | 21, 24 | A malformed certificate at a later exchange | 5 | SshTransportCertificateTests.A_damaged_certificate_at_new_keys_ends_the_connection |
-| N26 | 22 | `rsa-sha2-512-cert-v01@openssh.com` agreed and the proof signed with `rsa-sha2-256` | 5 | SshTransportCertificateTests.A_proof_by_another_algorithm_than_was_agreed_on_is_none |
+| N26 | 22 | `rsa-sha2-512-cert-v01@openssh.com` agreed and the proof signed with `rsa-sha2-256` | 5 | SshTransportCertificateTests.The_host_proves_itself_with_the_algorithm_that_was_agreed_on |
 | N27 | 23 | A certificate not yet valid, and a verifier that always answers `AcceptCertificate` | 5 | SshTransportCertificateTests.What_the_verifier_trusts_is_held_to_the_clock_and_the_policy_of_the_connection |
 | N28 | 23 | The same with an authority's signature that `AuthoritySignatures` leaves out | 5 | SshTransportCertificateTests.What_the_verifier_trusts_is_held_to_the_clock_and_the_policy_of_the_connection |
 | N29 | 23 | Expiry goes by the clock of the connection: a window in which the system's clock would judge otherwise | 5 | SshTransportCertificateTests.What_the_verifier_trusts_is_held_to_the_clock_and_the_policy_of_the_connection |

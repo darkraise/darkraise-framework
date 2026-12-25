@@ -321,6 +321,7 @@ FAULTS = [
                 ? key.SignatureAlgorithms.FirstOrDefault(one => key.Verify(one, _hash, _method.Signature.Span), Agreement.HostKey)
                 : Agreement.HostKey, _hash, _method.Signature.Span)""",
         [
+            "SshTransportCertificateTests.The_host_proves_itself_with_the_algorithm_that_was_agreed_on",
             "SshTransportCertificateTests.A_proof_by_another_algorithm_than_was_agreed_on_is_none",
         ],
     ),

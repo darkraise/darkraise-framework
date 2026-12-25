@@ -240,7 +240,22 @@ public sealed class KnownHostsCertificateTests : IDisposable
             List<HostKeyPrompt> prompts = [];
             KnownHostsVerifier asks = Verifier(line, Answer(HostKeyAnswer.Reject, prompts));
             await RefusedAsync(asks, Context(Certify(authority: other)));
-            Assert.Equal(HostCertificateProblem.UntrustedAuthority, Assert.Single(prompts).CertificateProblem);
+            HostKeyContext strict = Context(Certify(authority: authority)) with
+            {
+                AuthoritySignatures = [SshSignatureAlgorithm.Ed25519],
+            };
+            await RefusedAsync(asks, strict);
+            Assert.Equal(
+                [HostCertificateProblem.UntrustedAuthority, HostCertificateProblem.AlgorithmNotAllowed],
+                prompts.Select(prompt => prompt.CertificateProblem).ToArray()
+            );
+
+            // Nobody asks an authority whether its key was touched.
+            SshPrivateKey untouched = SoftwareSecurityKey.Create(algorithm, flags: 0);
+            Assert.Equal(
+                HostKeyDecision.AcceptCertificate,
+                await verifier.VerifyAsync(Context(Certify(authority: untouched)), Token)
+            );
 
             // One that is lost is revoked like any other.
             KnownHostsVerifier revokes = Verifier($"{line}@revoked * {authority.PublicKey}\n", NeverAsked);
@@ -345,24 +360,28 @@ public sealed class KnownHostsCertificateTests : IDisposable
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
     }
 
-    // Who has lost trust elsewhere is trusted here as before: the authority, the host's key, and a key in a certificate.
+    // Who has lost trust elsewhere is trusted here as before: the authority, the host's key, and a key in a certificate. The rows
+    // that cover the host are the same lines where they do count.
     [Fact]
     public async Task A_line_that_revokes_for_other_hosts_changes_nothing_for_this_one()
     {
         string certificate = new CertificateBuilder(Key(New), Stranger) { Role = 2 }.Line();
         string overAuthority = new CertificateBuilder(Authority.PublicKey, Stranger).Line();
-        (string Hosts, int Port)[] elsewhere =
+        (string Hosts, int Port, bool Covers)[] rows =
         [
-            ("other.example.org", 22),
-            ($"*.example.org,!{Host}", 22),
-            ($"[{Host}]:2222", 22),
-            (HashedHostOn2222, 22),
-            ("other.example.org", 2222),
-            ($"[{Host}]:2223", 2222),
-            ("[*.example.org]:22", 2222),
+            ("other.example.org", 22, false),
+            ($"*.example.org,!{Host}", 22, false),
+            ($"[{Host}]:2222", 22, false),
+            (HashedHostOn2222, 22, false),
+            ("other.example.org", 2222, false),
+            ($"[{Host}]:2223", 2222, false),
+            ("[*.example.org]:22", 2222, false),
+            ("*.example.org", 22, true),
+            ($"[{Host}]:2222", 2222, true),
+            (HashedHostOn2222, 2222, true),
         ];
         List<string> wrong = [];
-        foreach ((string hosts, int port) in elsewhere)
+        foreach ((string hosts, int port, bool covers) in rows)
         {
             var endpoint = new RemoteEndpoint(Host, port);
             foreach (string revoked in new[] { $"{Authority.PublicKey}", New, certificate, overAuthority })
@@ -383,9 +402,12 @@ public sealed class KnownHostsCertificateTests : IDisposable
                     );
 
                     IReadOnlyList<string> types = await verifier.GetKnownKeyTypesAsync(endpoint, Token);
-                    if (decision != HostKeyDecision.AcceptCertificate || !types.SequenceEqual(SshCertificate.KeyTypes))
+                    bool isRight = covers
+                        ? (thrown as SshHostKeyException)?.Status == HostKeyStatus.Revoked
+                        : decision == HostKeyDecision.AcceptCertificate && types.SequenceEqual(SshCertificate.KeyTypes);
+                    if (!isRight)
                     {
-                        wrong.Add($"{line.TrimEnd()} on port {port}: {thrown?.Message}, {types.Count} types");
+                        wrong.Add($"{line.TrimEnd()} on port {port}: {decision}, {thrown?.Message}, {types.Count} types");
                     }
                 }
             }

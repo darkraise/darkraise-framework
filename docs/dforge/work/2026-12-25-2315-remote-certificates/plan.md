@@ -247,3 +247,5 @@ Session 1: phases 1-3 · Session 2: phase 4 · Session 3: phase 5 · Session 4: 
 - 2026-12-26 · phase 5 · The check took 39 s: 5,336 passed, 0 failed, 87 skipped
 - 2026-12-26 · phase 5 · `planted.py --phase 5` found all 18 faults in 22 s, on 44658575b. The new tests that no fault of `planted.md` stands for were seen red once the same way, against ten more broken clauses, and the row of N31 against the source before its mend
 - 2026-12-26 · phase 5 · D11, both parts: `before_push.sh` exits 0 on 44658575b. Nothing was pushed
+- 2026-12-26 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 5 · Taken over from `effort/2` and `effort/3` before phase 6, tests alone: a host with an RSA certificate that proves itself with the algorithm that was not agreed on, by a right signature over the exchange; the key alone and an unsigned certificate at new keys; controls for the lines that revoke for other hosts; an authority on a security key that was not touched, or whose algorithm is not allowed. The sentence about unread lines stands in rule 26 too, so eleven rules are amended. The check: 38 s, 5,340 passed, 0 failed, 87 skipped
