@@ -11,7 +11,10 @@ public sealed record GraphicsLimits
     /// <summary>The limits a drawing uses when given none.</summary>
     public static GraphicsLimits Default { get; } = new();
 
-    /// <summary>The most points a path may have once its curves are lines and its dashes are cut.</summary>
+    /// <summary>
+    /// The most points a path may have once its curves are lines and its dashes are cut. The work of combining two paths is
+    /// bounded in proportion to it.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is less than 1 or more than 2^27.</exception>
     public int MaxPathPoints
     {

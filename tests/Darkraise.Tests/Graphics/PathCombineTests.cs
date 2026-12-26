@@ -100,6 +100,24 @@ public sealed class PathCombineTests
         int At() => seed % 2 == 0 ? random.Next(2, 62) : random.Next(1, 8) * 8;
     }
 
+    // The limit allows 131,072 steps. Told apart by boxes alone, these two would take millions.
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1e-5)]
+    public void Slanted_curves_side_by_side_are_soon_told_apart(double gap)
+    {
+        GraphicsPath first = new PathBuilder().MoveTo(0, 0).QuadraticTo(400, 600, 1000, 1000).LineTo(1000, 0).ToPath(),
+            second = new PathBuilder().MoveTo(0, gap).QuadraticTo(400, 600 + gap, 1000, 1000 + gap).LineTo(0, 2000).ToPath();
+
+        GraphicsPath shared = first.Combine(
+            second,
+            PathOperation.Intersection,
+            limits: new GraphicsLimits { MaxPathPoints = 2_048 }
+        );
+
+        Assert.True(shared.IsEmpty);
+    }
+
     [Fact]
     public void Curves_stay_curves()
     {

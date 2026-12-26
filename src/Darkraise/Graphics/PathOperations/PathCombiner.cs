@@ -8,8 +8,8 @@ namespace Darkraise.Graphics;
 // along; the pieces with the result on exactly one side are its outline.
 internal sealed class PathCombiner
 {
-    // Comparing and cutting pieces past this many steps is refused.
-    private const long MaxSteps = 1L << 28;
+    // How many steps of comparing and cutting pieces a point of the limit stands for.
+    private const long StepsPerPoint = 64;
 
     private readonly int _maxPoints;
     private readonly CancellationToken _cancellationToken;
@@ -123,7 +123,7 @@ internal sealed class PathCombiner
     {
         long before = _steps;
         _steps += count;
-        if (_steps > MaxSteps)
+        if (_steps > _maxPoints * StepsPerPoint)
             throw new ImageLimitExceededException("The combined paths cross each other too often.");
         if (before >> 16 != _steps >> 16)
             _cancellationToken.ThrowIfCancellationRequested();
@@ -326,7 +326,11 @@ internal sealed class PathCombiner
     )
     {
         Step();
-        if (!BoxOf(a, a0, a1).Touches(BoxOf(b, b0, b1), _near))
+        if (
+            !BoxOf(a, a0, a1).Touches(BoxOf(b, b0, b1), _near)
+            || AreApart(a, a0, a1, b, b0, b1)
+            || AreApart(b, b0, b1, a, a0, a1)
+        )
             return;
         bool flatA = IsFlat(a, a0, a1, _near / 8),
             flatB = IsFlat(b, b0, b1, _near / 8);
@@ -351,6 +355,22 @@ internal sealed class PathCombiner
             Meet(a, a0, a1, cutsA, b, b0, middle, cutsB, depth + 1);
             Meet(a, a0, a1, cutsA, b, middle, b1, cutsB, depth + 1);
         }
+    }
+
+    // Whether a line along the chord of one part lies between both. Curves that run side by side are told apart by it as soon
+    // as they bend less than the gap, where their boxes overlap until the parts are as short as the gap.
+    private bool AreApart(in Piece a, double a0, double a1, in Piece b, double b0, double b1)
+    {
+        PointD from = PointOf(a, a0),
+            to = PointOf(a, a1);
+        double length = Distance(from, to);
+        if (!(length > 0))
+            return false;
+        double x = (to.X - from.X) / length,
+            y = (to.Y - from.Y) / length;
+        (double low, double high) = _segments[a.Segment].Across(a0, a1, from, x, y);
+        (double lowB, double highB) = _segments[b.Segment].Across(b0, b1, from, x, y);
+        return lowB > high + _near || highB < low - _near;
     }
 
     // Parts that are nearly lines and cross at a clear angle do so once at most: Newton's method goes straight there. False

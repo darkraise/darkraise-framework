@@ -96,6 +96,33 @@ internal readonly struct Segment(PointD p0, PointD p1, PointD p2, PointD p3, int
         path.CubicTo(first.X, first.Y, second.X, second.Y, end.X, end.Y);
     }
 
+    // How far to the side of a line through a point the control points of a part lie, and so all of the part.
+    internal (double Low, double High) Across(double from, double to, PointD origin, double x, double y)
+    {
+        double low = Side(At(from)),
+            high = low;
+        Add(At(to));
+        if (count == 3)
+        {
+            Add(Between(Between(p0, p1, from), Between(p1, p2, from), to));
+        }
+        else if (count == 4)
+        {
+            Add(Blossom(from, from, to));
+            Add(Blossom(from, to, to));
+        }
+
+        return (low, high);
+
+        double Side(PointD point) => (x * (point.Y - origin.Y)) - (y * (point.X - origin.X));
+
+        void Add(PointD point)
+        {
+            double side = Side(point);
+            (low, high) = (Math.Min(low, side), Math.Max(high, side));
+        }
+    }
+
     private PointD Blossom(double r, double s, double t)
     {
         PointD a = Between(p0, p1, r),

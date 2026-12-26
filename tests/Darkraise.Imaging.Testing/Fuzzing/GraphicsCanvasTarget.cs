@@ -95,6 +95,7 @@ public static class GraphicsCanvasTarget
         // The states saved since each open group began; those saved inside one end with it.
         private readonly Stack<int> _groups = [];
         private int _saves;
+        private int _combined;
 
         internal bool Draw()
         {
@@ -204,7 +205,7 @@ public static class GraphicsCanvasTarget
                 case 22:
                     _paint = Picture();
                     break;
-                case 23:
+                case 23 when _combined++ < 20:
                     GraphicsPath other = _builder.ToPath();
                     _path = _path.Combine(
                         other,
