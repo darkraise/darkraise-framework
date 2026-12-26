@@ -233,7 +233,7 @@ public sealed class RedirectHandlerTests
     [Theory]
     [InlineData("http://two.test/b", "http://one.test/home")]
     [InlineData("http://one.test:81/b", "http://one.test/home")]
-    [InlineData("https://one.test/b", "https://two.test/home")]
+    [InlineData("https://one.test:8443/b", "https://two.test/home")]
     public async Task At_another_origin_the_credentials_go_and_do_not_come_back(string other, string last)
     {
         var sent = new SentRequests();
@@ -260,6 +260,48 @@ public sealed class RedirectHandlerTests
             Assert.Equal("text/plain", step.Headers["Content-Type"]);
             Assert.Equal("body", step.Body);
         }
+    }
+
+    [Theory]
+    [InlineData("http://one.test/b")]
+    [InlineData("https://one.test/b")]
+    [InlineData("http://two.test/b")]
+    public async Task The_credentials_for_a_proxy_go_at_every_step(string target)
+    {
+        var sent = new SentRequests();
+        var handler = new ScriptedHandler(sent.Answer(HttpStatusCode.TemporaryRedirect, target), sent.Answer(HttpStatusCode.OK));
+        using var invoker = Invoker(handler);
+        using var request = Request("GET", Start);
+        request.Headers.TryAddWithoutValidation("Proxy-Authorization", "Basic S3CRET");
+
+        using var response = await invoker.SendAsync(request, CancellationToken.None);
+
+        Assert.Equal([true, false], sent.All.Select(step => step.Headers.ContainsKey("Proxy-Authorization")));
+    }
+
+    // A server that upgrades every call would otherwise take the key off each of them.
+    [Theory]
+    [InlineData("http://one.test/a", "https://one.test/b", true)]
+    [InlineData("http://one.test:80/a", "https://ONE.test:443/b", true)]
+    [InlineData("http://one.test/a", "https://one.test:8443/b", false)]
+    [InlineData("http://one.test:8080/a", "https://one.test/b", false)]
+    [InlineData("http://one.test:8080/a", "https://one.test:8080/b", false)]
+    [InlineData("http://one.test/a", "https://www.one.test/b", false)]
+    [InlineData("https://one.test/a", "https://one.test:8443/b", false)]
+    public async Task An_upgrade_to_https_on_the_default_ports_keeps_the_credentials(string from, string to, bool areKept)
+    {
+        var sent = new SentRequests();
+        var handler = new ScriptedHandler(sent.Answer(HttpStatusCode.PermanentRedirect, to), sent.Answer(HttpStatusCode.OK));
+        using var invoker = Invoker(handler);
+        using var request = RequestWithCredentials(from);
+
+        using var response = await invoker.SendAsync(request, CancellationToken.None);
+
+        Assert.Equal(2, sent.All.Count);
+        var step = sent.All[1];
+        foreach (var name in new[] { "Cookie", "Host", "X-Key", "X-Body-Signature" })
+            Assert.Equal(areKept, step.Headers.ContainsKey(name));
+        Assert.False(step.Headers.ContainsKey("Authorization"));
     }
 
     // The handler of .NET writes the trace headers of a step into the message, unless it finds some there.
@@ -298,9 +340,9 @@ public sealed class RedirectHandlerTests
 
     private static HttpRequestMessage Request(string method, string url) => new(HttpMethod.Parse(method), url);
 
-    private static HttpRequestMessage RequestWithCredentials()
+    private static HttpRequestMessage RequestWithCredentials(string url = Start)
     {
-        var request = Request("POST", Start);
+        var request = Request("POST", url);
         request.Content = new ByteArrayContent("body"u8.ToArray());
         request.Content.Headers.TryAddWithoutValidation("Content-Type", "text/plain");
         request.Content.Headers.TryAddWithoutValidation("X-Body-Signature", "s");

@@ -12,9 +12,9 @@ public sealed class RestRequest
     /// A header that belongs to a body, such as <c>Content-Type</c> or <c>Content-Language</c>, goes to the body and replaces what
     /// the body has of that name; without a body it is left out. <c>Content-Length</c> is always left out, since the body gives
     /// it. A name that is no header name, and a name or value with a line break or a NUL character, makes the call throw
-    /// <see cref="ArgumentException"/>. When a redirect leads to another origin, only <c>Authorization</c>, <c>Cookie</c> and
-    /// <c>Host</c> are dropped, and every other header set here travels on: a credential in one belongs into an
-    /// <see cref="Authenticator"/>, whose headers are dropped too.
+    /// <see cref="ArgumentException"/>. When a redirect leads to another origin, only <c>Authorization</c>,
+    /// <c>Proxy-Authorization</c>, <c>Cookie</c> and <c>Host</c> are dropped, and every other header set
+    /// here travels on: a credential in one belongs into an <see cref="Authenticator"/>, whose headers are dropped too.
     /// </remarks>
     public Dictionary<string, string> Headers { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> QueryParameters { get; init; } = [];
@@ -25,7 +25,7 @@ public sealed class RestRequest
 
     /// <summary>
     /// The credentials of this request, in place of <see cref="RestClientOptions.Authenticator"/>. They are used whatever host the
-    /// request goes to.
+    /// request goes to, but do not follow a redirect to another origin.
     /// </summary>
     public IAuthenticator? Authenticator { get; init; }
 

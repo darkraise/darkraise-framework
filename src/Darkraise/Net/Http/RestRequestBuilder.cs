@@ -29,7 +29,8 @@ public sealed class RestRequestBuilder
     /// <summary>
     /// Sets a header, in place of one of the same name in any case. One that belongs to a body, such as <c>Content-Type</c>,
     /// replaces what the body has of that name and is left out when there is no body; <c>Content-Length</c> is always left out.
-    /// It travels on when a redirect leads to another origin; see <see cref="RestRequest.Headers"/>.
+    /// A key given here follows a redirect to another host, one of <see cref="WithAuthenticator"/> does not; see
+    /// <see cref="RestRequest.Headers"/>.
     /// </summary>
     public RestRequestBuilder AddHeader(string name, string value)
     {

@@ -53,8 +53,131 @@ class Fault:
 
 # One entry for each row of planted.md, written by the phase that the row names:
 # Fault("F1", "Http/RestClient.cs", """<text that stands there once>""", """<its replacement, with Planted.On("F1")>""", ["Class.Method"]),
+CLIENT = "Http/RestClient.cs"
+REDIRECT = "Http/Internal/RedirectHandler.cs"
+ORIGIN = "Http/Internal/UriOrigin.cs"
 LOG = "Http/Middleware/LoggingMiddleware.cs"
 FAULTS = [
+    Fault(
+        "F1",
+        REDIRECT,
+        """if (request.Options.TryGetValue(CredentialHeaders, out var credentials))""",
+        """if (!Planted.On("F1") && request.Options.TryGetValue(CredentialHeaders, out var credentials))""",
+        [
+            "RestClientRedirectTests.An_api_key_in_a_header_stays_with_its_origin",
+            "RedirectHandlerTests.At_another_origin_the_credentials_go_and_do_not_come_back",
+        ],
+    ),
+    Fault(
+        "F2",
+        REDIRECT,
+        """Remove(request, OriginHeaders);""",
+        """Remove(request, Planted.On("F2") ? ["Host"] : OriginHeaders);""",
+        [
+            "RestClientRedirectTests.Credentials_among_the_default_headers_stay_with_their_origin",
+            "RedirectHandlerTests.At_another_origin_the_credentials_go_and_do_not_come_back",
+        ],
+    ),
+    Fault(
+        "F3",
+        REDIRECT,
+        """        request.Headers.Authorization = null;""",
+        """        if (!Planted.On("F3"))
+            request.Headers.Authorization = null;""",
+        [
+            "RedirectHandlerTests.Within_one_origin_only_the_authorization_goes",
+        ],
+    ),
+    Fault(
+        "F4",
+        REDIRECT,
+        """        request.Headers.ProxyAuthorization = null;""",
+        """        if (!Planted.On("F4"))
+            request.Headers.ProxyAuthorization = null;""",
+        [
+            "RedirectHandlerTests.The_credentials_for_a_proxy_go_at_every_step",
+        ],
+    ),
+    Fault(
+        "F5",
+        REDIRECT,
+        """|| current.Scheme == Uri.UriSchemeHttps)""",
+        """|| (!Planted.On("F5") && current.Scheme == Uri.UriSchemeHttps))""",
+        [
+            "RedirectHandlerTests.No_step_leads_from_https_to_http",
+        ],
+    ),
+    Fault(
+        "F6",
+        CLIENT,
+        """        httpRequest.Options.Set(RedirectHandler.CredentialHeaders, credentials);""",
+        """        if (!Planted.On("F6"))
+            httpRequest.Options.Set(RedirectHandler.CredentialHeaders, credentials);""",
+        [
+            "RestClientRedirectTests.The_client_tells_the_handler_which_headers_the_authenticator_added_or_changed",
+        ],
+    ),
+    Fault(
+        "F7",
+        ORIGIN,
+        """        IsSame(from, to)
+""",
+        """        (Planted.On("F7") && IsSameHost(from, to))
+        || IsSame(from, to)
+""",
+        [
+            "RedirectHandlerTests.An_upgrade_to_https_on_the_default_ports_keeps_the_credentials",
+            "RestClientUrlTests.A_link_to_https_gets_the_clients_credentials_on_the_default_ports",
+        ],
+    ),
+    Fault(
+        "F8",
+        CLIENT,
+        """(Options.BaseUrl is not { } baseUrl ||""",
+        """(Planted.On("F8") || Options.BaseUrl is not { } baseUrl ||""",
+        [
+            "RestClientUrlTests.The_clients_credentials_go_to_the_origin_of_its_base_url_alone",
+            "RestClientUrlTests.An_api_key_in_the_query_is_added_at_the_origin_of_the_base_url_alone",
+        ],
+    ),
+    Fault(
+        "F9",
+        ORIGIN,
+        """left.Port == right.Port""",
+        """(Planted.On("F9") || left.Port == right.Port)""",
+        [
+            "RestClientUrlTests.The_clients_credentials_go_to_the_origin_of_its_base_url_alone",
+        ],
+    ),
+    Fault(
+        "F10",
+        CLIENT,
+        """        if (
+            Options.BaseUrl is not null
+            && !resource.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            && !resource.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+        )""",
+        """        if (
+            Options.BaseUrl is not null
+            && (
+                Planted.On("F10") && !Uri.IsWellFormedUriString(resource, UriKind.Absolute)
+                || !resource.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                    && !resource.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            )
+        )""",
+        [
+            "RestClientUrlTests.Only_a_resource_with_an_http_scheme_is_a_url_of_its_own",
+        ],
+    ),
+    Fault(
+        "F11",
+        CLIENT,
+        """UseCookies = options.UseCookies,""",
+        """UseCookies = Planted.On("F11") || options.UseCookies,""",
+        [
+            "RestClientCookieTests.A_cookie_goes_with_the_next_call_only_when_the_client_keeps_cookies",
+        ],
+    ),
     Fault(
         "F23",
         LOG,

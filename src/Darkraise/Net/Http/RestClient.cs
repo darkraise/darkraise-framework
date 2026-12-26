@@ -453,7 +453,10 @@ public sealed class RestClient : IRestClient
     )
     {
         var authenticator = request.Authenticator;
-        if (authenticator is null && (Options.BaseUrl is not { } baseUrl || UriOrigin.IsSame(baseUrl, httpRequest.RequestUri!)))
+        if (
+            authenticator is null
+            && (Options.BaseUrl is not { } baseUrl || UriOrigin.MayCarryCredentials(baseUrl, httpRequest.RequestUri!))
+        )
             authenticator = Options.Authenticator;
         if (authenticator is null)
             return;

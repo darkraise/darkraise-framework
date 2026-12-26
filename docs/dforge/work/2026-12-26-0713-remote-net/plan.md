@@ -158,7 +158,7 @@ Delivers: asked 44, 45 · Needs: phase 2 · Changes: `T/HttpSite.cs` (new), `T/L
 - Check: the check of every phase, and `python tools/tool-tests.py test_testing_framework_qa_acceptance.py test_remote_ci_scope.py`. `test_workflows.py` needs a `bash` that Python can start and runs in the push run
 - `W/evidence/before_push.sh`, then push 1: the draft on Linux and natively, and the split
 
-### Phase 4: HTTP: where a request goes, and which secrets go along
+### Phase 4: HTTP: where a request goes, and which secrets go along (done)
 Delivers: asked 21, 44, 46 · Needs: phase 3 · Changes: `N/Http/{RestClient,RestClientOptions,RestRequestBuilder}.cs`, `N/Http/Internal/{RedirectHandler,UriOrigin}.cs`, the tests on redirects, URLs and cookies · about 74 KB
 - Rules H2 to H5, H20; of `W/evidence/draft-http.md` 1 the lines of these rules, and 2 and 3. Of `RestClient.cs`: the constructors, `CreateTransport`, `CreateHandler`, `SendAsync`, `AuthenticateAsync`, `HeaderTexts`, `BuildHttpRequest`, `BuildUri`. The draft's faults here: `Proxy-Authorization` is sent on; an upgrade to `https` loses the key, in the redirect and in
   H3; no documentation says that other keys are sent on
@@ -282,3 +282,7 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phase 3 · Session 4: pha
 - 2026-12-27 · phase 3 · D3: the relative `Location`, both steps of Q7 and Q19 were each seen red against a broken clause, in one build; 25 runs of the 8 new tests were green. `HttpSite.cs` and `LoopbackServer.cs` say at their head what a test may call
 - 2026-12-27 · phase 3 · The check: 740 tests, 12 s with nothing to compile; a run after an edit of the tests compiled in 8 s. `test_remote_ci_scope.py` is green; of `test_testing_framework_qa_acceptance.py` one test, `test_a41_bash_syntax_of_test_sh_is_valid`, fails here because Python finds the `bash` of WSL, and all 15 are green with Git's own given to it
 - 2026-12-27 · phase 3 · `before_push.sh` whole on 3ed3b8918, all is well: the three native parts compile under the JIT, 37,229, 127 (3 skipped) and 849 tests, none failed, and the analyzers have no finding. The commit of this line is push 1; its run is unread, and phase 4 or a later one reads it (D10)
+- 2026-12-27 · phase 4 · Built from ba0780b. Owner's files: .superpowers/run/core-native.journal
+- 2026-12-27 · phase 4 · Two tests of the draft changed because H2 and H3 are amended: an upgrade from `http` to `https` on the default ports is no other origin. In `The_clients_credentials_go_to_the_origin_of_its_base_url_alone` the row `https://api.test/other` gets the credentials now, and one on port 8443 does not; in `At_another_origin_the_credentials_go_and_do_not_come_back` the row with `https://one.test/b` stands on port 8443
+- 2026-12-27 · phase 4 · Seen red first, for the draft's faults: N1, Q18, both tests of Q6 and the changed row of H3, 8 rows
+- 2026-12-27 · phase 4 · The check: 793 tests, 20 s with the compile

@@ -92,7 +92,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - REST client: `RestRequest.SafeToRetry` and `RestRequestBuilder.WithSafeToRetry` mark a request a retry policy may
   replay whatever its method; `RestClientOptions.MaxResponseBytes` (default 64 MiB) caps the body `ExecuteAsync`
   buffers; `RestClientOptions.PooledConnectionLifetime` (default two minutes) bounds how long a pooled connection
-  is reused.
+  is reused; `RestClientOptions.UseCookies` (default true) set to false keeps no cookie, for a client whose calls are
+  made for several users.
 - Text and documents: `TextEncryptor.DecryptUnauthenticated` and `TextEncryptor.MigrateUnauthenticated` (both
   obsolete) read and re-encrypt a value in the old AES-CBC format; `HtmlNodeType.Attribute`; the `options` parameter
   of the three `EpubReader.Read` overloads; `ZipArchiveExt.CreateEntry(archive, file, data, level)`.
@@ -491,6 +492,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** `ExecuteAsync` refuses a response body over 64 MiB after decompression: the response keeps its status
   and headers, has no content, and carries an `HttpRequestException` with
   `HttpRequestError.ConfigurationLimitExceeded`. Raise `MaxResponseBytes` or read the body with `OpenResponseAsync`.
+- **Breaking:** `RestClient` follows redirects itself, and a redirect to another origin no longer takes along the
+  authenticator's headers, `Cookie` and `Host`. An origin is scheme, host and port; an upgrade from `http` to `https` on
+  the same host and the default ports keeps them. A key given with `DefaultHeaders`, `AddHeader` or a middleware still
+  goes along. Where the second host needs the key, call it with a request of its own.
+- **Breaking:** In the REST client, a resource that begins with `http://` or `https://` is a URL of its own, and
+  every other one goes behind `BaseUrl`, `documents:commit` too; a space in such a URL is escaped. In v1.0.1 `BaseUrl`
+  stood before every resource. `RestClientOptions.Authenticator` is used for the origin of `BaseUrl` alone, with the same upgrade to
+  `https`: a call of another host brings its own with `WithAuthenticator`. Without a `BaseUrl` it is used everywhere.
 - A `RestClient` closes a pooled connection two minutes after it was opened, when the request on it ends.
 - The `LoggingMiddleware` of the REST client masks more names of credentials: a parameter whose name contains `token`,
   `secret`, `password`, `signature`, `credential` or `apikey`, or is `auth`, `key`, `sig` or `pwd`, whatever its case,

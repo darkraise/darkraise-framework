@@ -16,8 +16,8 @@ namespace Darkraise.Net.Http;
 public sealed class RestClientOptions
 {
     /// <summary>
-    /// What every resource is appended to, unless it begins with <c>http://</c> or <c>https://</c> itself. Its scheme, host and
-    /// port are also where <see cref="Authenticator"/> is used.
+    /// What every resource is appended to, unless it begins with <c>http://</c> or <c>https://</c> itself. It also says where
+    /// <see cref="Authenticator"/> is used.
     /// </summary>
     public Uri? BaseUrl { get; set; }
 
@@ -39,9 +39,10 @@ public sealed class RestClientOptions
     /// </summary>
     /// <remarks>
     /// They go to every host the client is sent to, by an absolute resource or by a redirect; only <c>Authorization</c>,
-    /// <c>Cookie</c> and <c>Host</c> are dropped when a redirect leads to another origin. A credential in a header of another
-    /// name belongs into <see cref="Authenticator"/>. A name or value with a line break or a NUL character makes the client's
-    /// constructor throw <see cref="ArgumentException"/>.
+    /// <c>Proxy-Authorization</c>, <c>Cookie</c> and <c>Host</c> are dropped on the way, as <see cref="FollowRedirects"/> says. So
+    /// a key in a header of another name follows a redirect to another host, and belongs into
+    /// <see cref="Authenticator"/>. A name or value with a line break or a NUL character makes the client's constructor throw
+    /// <see cref="ArgumentException"/>.
     /// </remarks>
     public Dictionary<string, string> DefaultHeaders { get; set; } = [];
 
@@ -50,8 +51,10 @@ public sealed class RestClientOptions
 
     /// <summary>
     /// The credentials of every request that brings no <see cref="RestRequest.Authenticator"/> of its own. With a
-    /// <see cref="BaseUrl"/> they go to its scheme, host and port alone: a request for another origin is sent without them. What
-    /// the authenticator adds to a request's headers is also dropped when a redirect leads to another origin.
+    /// <see cref="BaseUrl"/> they go to its scheme, host and port alone, and from <c>http</c> to <c>https</c> on the same host when
+    /// both have their default port: a request for another origin is sent without them. A request that needs them elsewhere names
+    /// them in <see cref="RestRequest.Authenticator"/>. What the authenticator adds to a request's headers is also dropped when a
+    /// redirect leads to another origin, as <see cref="FollowRedirects"/> says.
     /// </summary>
     public IAuthenticator? Authenticator { get; set; }
 
@@ -68,8 +71,10 @@ public sealed class RestClientOptions
 
     /// <summary>
     /// Whether the client goes where a 300, 301, 302, 303, 307 or 308 response sends it, and never from <c>https</c> to
-    /// <c>http</c>; true by default. <c>Authorization</c> is dropped at every step, and at a step to another scheme, host or port
-    /// also <c>Cookie</c>, <c>Host</c> and the headers that an authenticator added. All other headers travel on.
+    /// <c>http</c>; true by default. <c>Authorization</c> and <c>Proxy-Authorization</c> are dropped at every step, and at a step to
+    /// another scheme, host or port also <c>Cookie</c>, <c>Host</c> and the headers that an authenticator added or changed. A step
+    /// from <c>http</c> to <c>https</c> on the same host, with the default port on both sides, keeps these. All other headers travel
+    /// on.
     /// </summary>
     public bool FollowRedirects { get; set; } = true;
 

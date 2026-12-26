@@ -5,7 +5,8 @@ namespace Darkraise.Net.Http.Internal;
 
 /// <summary>
 /// Follows redirects as .NET's own handler does, and takes from the request what belongs to one origin when a step goes to
-/// another. The .NET handler drops <c>Authorization</c> alone, and lets nobody look in between two steps.
+/// another. The .NET handler drops <c>Authorization</c> and <c>Proxy-Authorization</c> alone, and lets nobody look in
+/// between two steps.
 /// </summary>
 /// <remarks>
 /// One message makes the whole way, so what is taken from it stays away, also when a later step comes back to the first
@@ -78,7 +79,8 @@ internal sealed class RedirectHandler(HttpMessageHandler inner, int maxRedirects
     private static void MoveTo(HttpRequestMessage request, Uri target, HttpStatusCode status)
     {
         request.Headers.Authorization = null;
-        if (!UriOrigin.IsSame(request.RequestUri!, target))
+        request.Headers.ProxyAuthorization = null;
+        if (!UriOrigin.MayCarryCredentials(request.RequestUri!, target))
         {
             Remove(request, OriginHeaders);
             if (request.Options.TryGetValue(CredentialHeaders, out var credentials))

@@ -4,10 +4,10 @@ The draft and today's suite leave them open, and the rows of `flows.md` do not a
 
 | Gap | Rule | What nothing would notice | Phase | Tests |
 |---|---|---|---|---|
-| N1 | H2 | `Proxy-Authorization` is sent on to the next step, as the draft does | 4 | |
-| N2 | H2 | A header that the authenticator changed, and did not add, counts as its own | 4 | |
-| N3 | H3 | An API key in the query is added to the URL of another origin | 4 | |
-| N4 | H2 | The documentation's promise: a key in `DefaultHeaders`, `AddHeader` or a middleware does follow a redirect | 4 | |
+| N1 | H2 | `Proxy-Authorization` is sent on to the next step, as the draft does | 4 | RedirectHandlerTests.The_credentials_for_a_proxy_go_at_every_step |
+| N2 | H2 | A header that the authenticator changed, and did not add, counts as its own | 4 | RestClientRedirectSiteTests.A_header_that_the_authenticator_changed_stays_with_its_origin |
+| N3 | H3 | An API key in the query is added to the URL of another origin | 4 | RestClientUrlTests.An_api_key_in_the_query_is_added_at_the_origin_of_the_base_url_alone |
+| N4 | H2 | The documentation's promise: a key in `DefaultHeaders`, `AddHeader` or a middleware does follow a redirect | 4 | RestClientRedirectSiteTests.A_key_that_no_authenticator_gave_follows_a_redirect |
 | N5 | H9 | An authenticator that throws gives what it gives today, for `ExecuteAsync` and `OpenResponseAsync` | 5 | |
 | N6 | H24 | After a redirect a GET, and a POST marked as idempotent, are still sent again | 5 | |
 | N7 | H23 | The wait before a retry counts against no attempt's timeout | 5 | |
