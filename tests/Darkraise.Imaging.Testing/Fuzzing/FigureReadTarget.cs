@@ -4,12 +4,14 @@ using Darkraise.Models;
 using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
 using Darkraise.Models.Gltf;
+using Darkraise.Models.Painting;
+using Darkraise.Models.Rigging;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
 
 /// <summary>
 /// The <c>figure-read</c> target: the input is a parts file, read once as a set of reference pictures and once as a figure,
-/// which is then built, written as GLB and compared with its pictures. After a zero byte, which JSON does not hold, come
+/// which is then built, painted, given its bones and its walk, written as GLB and compared with its pictures. After a zero byte, which JSON does not hold, come
 /// the rectangles its pictures are painted with.
 /// </summary>
 /// <remarks>
@@ -25,7 +27,7 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// </para>
 /// <para>
 /// A step may refuse with a <see cref="FileFormatException"/>, which ends that step only. Any other exception is a finding,
-/// and so is a set whose own text reads back as another set.
+/// and so is a set whose own text is refused or reads back as another set.
 /// </para>
 /// </remarks>
 public static class FigureReadTarget
@@ -41,6 +43,9 @@ public static class FigureReadTarget
 
     private const int MostRectangles = 1_024;
 
+    /// <summary>The largest text of a set read back: numbers may take more room there than in the input.</summary>
+    private const int MostText = 1_048_576;
+
     /// <summary>The farthest column or row a viewer may look at for the comparison to be drawn.</summary>
     private const int FarthestLook = 256;
 
@@ -55,6 +60,7 @@ public static class FigureReadTarget
             MaxPartPoints = 2_500,
             MaxPoints = 4_000,
             MaxMeltCells = 32_768,
+            MaxSheet = 512,
             References = new ReferenceLimits
             {
                 MaxFileBytes = MaxFileBytes,
@@ -70,19 +76,26 @@ public static class FigureReadTarget
     public static FuzzTarget Target { get; } =
         new(
             "figure-read",
-            ["Darkraise.Models.Building", "Darkraise.Models.Comparing"],
+            ["Darkraise.Models.Building", "Darkraise.Models.Comparing", "Darkraise.Models.Painting", "Darkraise.Models.Rigging"],
             [
                 "src/Darkraise/Models/Building",
                 "src/Darkraise/Models/Comparing",
+                "src/Darkraise/Models/Painting",
+                "src/Darkraise/Models/Rigging",
                 "src/Darkraise/Models/Editing/Decimator.cs",
                 "src/Darkraise/Models/Editing/EditTools.cs",
+                "src/Darkraise/Models/Editing/EvenRays.cs",
                 "src/Darkraise/Models/Editing/MeshSurfaceIndex.cs",
+                "src/Darkraise/Models/Editing/ModelGeometry.cs",
                 "src/Darkraise/Models/Gltf/GlbWriter.cs",
                 "src/Darkraise/Models/Rendering",
                 "src/Darkraise/Models/Model.cs",
+                "src/Darkraise/Models/ModelAnimation.cs",
                 "src/Darkraise/Models/ModelNode.cs",
                 "src/Darkraise/Models/ModelMesh.cs",
                 "src/Darkraise/Models/ModelMaterial.cs",
+                "src/Darkraise/Models/ModelPose.cs",
+                "src/Darkraise/Models/ModelScene.cs",
                 "src/Darkraise/Models/ModelExceptions.cs",
                 "src/Darkraise/IO/ByteSource.cs",
                 "src/Darkraise/IO/IByteSource.cs",
@@ -114,24 +127,66 @@ public static class FigureReadTarget
         {
             ReferenceSet references = ReferenceSet.Read(file, Open, limits.References, token);
             _ = PictureMeasures.Of(references, token);
-            string text = references.ToJson();
-            string hash = ReferenceSet.Read(System.Text.Encoding.UTF8.GetBytes(text), Open, limits.References, token).Hash;
-            if (hash != references.Hash)
-                throw new InvalidOperationException($"the set {references.Hash} reads back as {hash}: {text}");
+            HoldOwnText(references.ToJson(), references.Hash, Open, limits.References, token);
         });
         Step(() =>
         {
             FigureFile figure = FigureFile.Read(file, Open, limits, token);
             BuiltFigure built = FigureBuilder.Build(figure, null, token);
+            if (figure.IsPainted)
+                built = FigurePainter.Paint(figure, built, token);
+            if (figure.IsRigged)
+                built = FigureRig.Bind(figure, built, token);
+            if (figure.IsWalking)
+                built = WalkClip.Make(figure, built, token);
             using var glb = new MemoryStream();
             GlbWriter.Write(built.Model, glb, null, token);
             _ = MeshFaults.Find(built.Model, token);
-            if (figure.References is { } references && IsNear(references))
-                _ = OutlineComparison.Compare(built.Model, references, token);
+            if (figure.IsWalking)
+                _ = MotionFaults.Find(built.Model, built.Model.Animations[0], figure.MetresPerDot, token);
+            if (figure.References is not { } references || !IsNear(references))
+                return;
+            _ = OutlineComparison.Compare(built.Model, references, token);
+            if (figure.IsPainted)
+                CompareColours(built.Model, references, figure.Face, token);
         });
 
         IByteSource Open(string name) =>
             ByteSource.FromMemory(name.EndsWith(".json", StringComparison.Ordinal) ? Views.ToArray() : picture);
+    }
+
+    /// <summary>Reads a set's own text back, which has to be allowed and to be the same set.</summary>
+    internal static void HoldOwnText(
+        string text,
+        string hash,
+        Func<string, IByteSource> open,
+        ReferenceLimits limits,
+        CancellationToken token
+    )
+    {
+        string back;
+        try
+        {
+            byte[] file = System.Text.Encoding.UTF8.GetBytes(text);
+            back = ReferenceSet.Read(file, open, limits with { MaxFileBytes = MostText }, token).Hash;
+        }
+        catch (FileFormatException error)
+        {
+            throw new InvalidOperationException($"the own text of the set {hash} is refused, {error.Message}: {text}", error);
+        }
+
+        if (back != hash)
+            throw new InvalidOperationException($"the set {hash} reads back as {back}: {text}");
+    }
+
+    private static void CompareColours(Model model, ReferenceSet references, FaceBox? face, CancellationToken token)
+    {
+        try
+        {
+            _ = FigureColours.Compare(model, references, face, token);
+        }
+        // A box beside the picture's figure, which only the pictures tell: dlender refuses it by this exception too.
+        catch (ArgumentException error) when (face is not null && error.ParamName == "face") { }
     }
 
     private static ReadOnlySpan<byte> Views =>

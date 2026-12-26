@@ -52,6 +52,27 @@ public sealed class BuildLimitsTests
     }
 
     [Fact]
+    public void ASheetPastTheLimit_IsRefused_AlsoTheUsualOne()
+    {
+        const string Part = """{ "name": "a", "shape": "tube", "path": [[0, 0, 1, 1], [0, 0, 5, 1]] }""";
+        var limits = new BuildLimits { MaxSheet = 1024 };
+
+        Assert.True(Figures.Read(File("{ \"sheet\": 1024 }"), limits).IsPainted);
+        Refused("{ \"sheet\": 1028 }", "paint: the sheet has 1028 texels a side, allowed are 1024");
+        Refused("{}", "paint: the sheet has 2048 texels a side, allowed are 1024");
+
+        void Refused(string paint, string says) =>
+            Assert.StartsWith(
+                says,
+                Assert.Throws<ModelLimitExceededException>(() => Figures.Read(File(paint), limits)).Message,
+                StringComparison.Ordinal
+            );
+
+        static string File(string paint) =>
+            $$"""{ "dlender": 1, {{Figures.Views}}, "paint": {{paint}}, "parts": [ {{Part}} ] }""";
+    }
+
+    [Fact]
     public void AMirroredPartCountsTwice()
     {
         string file = Figures.File(

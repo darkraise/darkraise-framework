@@ -1,10 +1,16 @@
 using System.Text;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
+using Darkraise.IO;
 using Darkraise.Models;
 using Darkraise.Models.Building;
+using Darkraise.Models.Painting;
+using Darkraise.Models.Rigging;
 using Xunit;
+using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
 namespace Darkraise.Tests.Models;
 
@@ -18,11 +24,11 @@ public sealed class FigureReadTargetTests
     [Fact]
     public void The_target_is_registered_with_its_sources_and_dictionary()
     {
-        Assert.Equal(["Darkraise.Models.Building", "Darkraise.Models.Comparing"], Target.InstrumentPrefixes);
+        string[] modules = ["Building", "Comparing", "Painting", "Rigging"];
+        Assert.Equal(modules.Select(module => $"Darkraise.Models.{module}"), Target.InstrumentPrefixes);
         Assert.Equal("figure-read.dict", Target.Dictionary);
         Assert.False(Target.SelfTest);
-        Assert.Contains("src/Darkraise/Models/Building", Target.SourcePaths);
-        Assert.Contains("src/Darkraise/Models/Comparing", Target.SourcePaths);
+        Assert.All(modules, module => Assert.Contains($"src/Darkraise/Models/{module}", Target.SourcePaths));
         Assert.Contains("tests/Darkraise.Imaging.Testing/Fuzzing/FigureReadTarget.cs", Target.SourcePaths);
     }
 
@@ -34,8 +40,8 @@ public sealed class FigureReadTargetTests
                 .Order(StringComparer.Ordinal),
         ];
 
-    // The peak-* seeds are the costliest inputs found within the target's limits: hundreds of sheets laid on a skin and
-    // hundreds of pieces in one melt.
+    // The peak-* seeds are the costliest inputs found within the target's limits: hundreds of sheets laid on a skin,
+    // hundreds of pieces in one melt, hundreds of pictures laid on a figure, and a walk of rings of bones.
     [Theory]
     [MemberData(nameof(Seeds))]
     public void Every_seed_passes_within_the_budgets(string name)
@@ -53,10 +59,8 @@ public sealed class FigureReadTargetTests
         byte[] file = File.ReadAllBytes(VerificationAssets.Path($"fuzz/figure-read/seeds/{name}"));
         int end = Array.IndexOf(file, (byte)0);
         ReadOnlyMemory<byte> json = end < 0 ? file : file.AsMemory(0, end);
-        // A picture of nobody's: what matters is that it is asked for, after the parts were read.
-        Exception? error = Record.Exception(() =>
-            FigureBuilder.Build(FigureFile.Read(json, path => throw new FileNotFoundException(path), FigureReadTarget.Limits))
-        );
+        byte[] picture = SeenPicture();
+        Exception? error = Record.Exception(() => Make(json, picture));
 
         switch (name)
         {
@@ -66,13 +70,71 @@ public sealed class FigureReadTargetTests
             case "misspelt.json" or "views-alone.json":
                 Assert.IsType<MalformedFileException>(error);
                 break;
-            case "painted.bin" or "views.json" or "views-file.json":
+            case "views-file.json":
                 Assert.IsType<FileNotFoundException>(Assert.IsType<MalformedFileException>(error).InnerException);
                 break;
             default:
                 Assert.Null(error);
                 break;
         }
+    }
+
+    private static void Make(ReadOnlyMemory<byte> json, byte[] picture)
+    {
+        FigureFile file = FigureFile.Read(json, Open, FigureReadTarget.Limits);
+        BuiltFigure figure = FigureBuilder.Build(file);
+        if (file.IsPainted)
+            figure = FigurePainter.Paint(file, figure);
+        if (file.IsRigged)
+            figure = FigureRig.Bind(file, figure);
+        if (file.IsWalking)
+            _ = WalkClip.Make(file, figure);
+
+        IByteSource Open(string path) =>
+            path.EndsWith(".json", StringComparison.Ordinal)
+                ? throw new FileNotFoundException(path)
+                : ByteSource.FromMemory(picture);
+    }
+
+    [Theory]
+    [InlineData("""{ "groundRow": 60, "front": { "picture": "p", "centre": 24 } }""", "is refused")]
+    [InlineData("""{ "metresPerDot": 0.02, "groundRow": 60, "front": { "picture": "p", "centre": 24 } }""", "reads back as")]
+    public void A_set_whose_own_text_is_refused_or_another_set_is_a_finding(string text, string says)
+    {
+        byte[] picture = SeenPicture();
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            FigureReadTarget.HoldOwnText(
+                text,
+                "0123",
+                _ => ByteSource.FromMemory(picture),
+                FigureReadTarget.Limits.References,
+                CancellationToken.None
+            )
+        );
+
+        Assert.Contains(says, error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A picture of 48 by 64 pixels, clear but for a box.</summary>
+    private static byte[] SeenPicture()
+    {
+        using PixelBuffer picture = PixelBuffer.Allocate(
+            FigureReadTarget.PictureWidth,
+            FigureReadTarget.PictureHeight,
+            PixelFormat.Rgba8
+        );
+        for (int y = 0; y < picture.Height; y++)
+        {
+            Span<byte> row = picture.GetRow(0, y);
+            row.Clear();
+            if (y is >= 8 and < 60)
+                row[(14 * 4)..(34 * 4)].Fill(255);
+        }
+
+        using var output = new MemoryStream();
+        CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(picture)], output, new EncoderOptions());
+        return output.ToArray();
     }
 
     [Fact]

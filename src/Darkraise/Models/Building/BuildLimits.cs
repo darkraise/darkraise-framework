@@ -31,6 +31,9 @@ public sealed record BuildLimits
     /// <summary>The most cells of the space a <c>melt</c> joins its pieces in; each takes four bytes, and up to eight more while a piece is added.</summary>
     public long MaxMeltCells { get; init; } = 64_000_000;
 
+    /// <summary>The largest side of the sheet a figure is painted on, in texels; its memory grows with the square of it.</summary>
+    public int MaxSheet { get; init; } = 4096;
+
     /// <summary>The limits of the reference pictures.</summary>
     public ReferenceLimits References { get; init; } = ReferenceLimits.Default;
 }

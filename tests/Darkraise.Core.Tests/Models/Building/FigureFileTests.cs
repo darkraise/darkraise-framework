@@ -1,3 +1,4 @@
+using System.Text;
 using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Models.Building;
@@ -80,6 +81,30 @@ public sealed class FigureFileTests
         var error = Assert.Throws<MalformedFileException>(() => Figures.Read(json));
 
         Assert.Contains(says, error.Message, StringComparison.Ordinal);
+    }
+
+    // Found by figure-read on 2026-12-27: the numbers of a part's bones were counted before their keys were read, and a key
+    // of broken bytes ended the count in an InvalidOperationException.
+    [Theory]
+    [InlineData("""{ "?": 1, "to": "b" }""")]
+    [InlineData("""{ "to": "b", "rows": { "?": 1 } }""")]
+    public void AKeyOfBrokenBytesInABlend_IsRefusedAtItsPlace(string blend)
+    {
+        const string Part = """ "name": "a", "shape": "tube", "path": [[0, 0, 1, 1], [0, 0, 9, 1]] """;
+        byte[] file = Encoding.ASCII.GetBytes(
+            $$"""
+            { "dlender": 1, {{Figures.Views}}, "rig": { "b": { "from": [0, 0, 1], "to": [0, 0, 9] } },
+              "parts": [ { {{Part}}, "bones": ["b", {{blend}}] } ] }
+            """
+        );
+        file[Array.IndexOf(file, (byte)'?')] = 0xE9;
+
+        var error = Assert.Throws<MalformedFileException>(() =>
+            FigureFile.Read(file, path => throw new FileNotFoundException(path))
+        );
+
+        Assert.StartsWith("parts[0].bones[1]", error.Message, StringComparison.Ordinal);
+        Assert.Contains("not valid Unicode", error.Message, StringComparison.Ordinal);
     }
 
     [Theory]

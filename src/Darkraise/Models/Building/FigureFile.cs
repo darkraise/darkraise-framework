@@ -131,6 +131,10 @@ public sealed class FigureFile
 
         FileNode? paint = FigureFormat.Paint.Find(root);
         PaintSpec painting = paint is null ? PaintSpec.Usual : PaintSpec.Read(paint.Value, word => ReadTyped(word, colours));
+        if (paint is not null && painting.Sheet > limits.MaxSheet)
+            throw new ModelLimitExceededException(
+                $"{paint.Value.Place}: the sheet has {painting.Sheet} texels a side, allowed are {limits.MaxSheet}: give it a smaller 'sheet'"
+            );
 
         FileNode? rig = FigureFormat.Rig.Find(root);
         RigSpec? bones = rig is null ? null : RigSpec.Read(rig.Value);

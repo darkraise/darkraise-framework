@@ -264,8 +264,8 @@ string[] disagreements = [.. measures.Disagreements];
 File.WriteAllText(Path.Combine(folder, "views.json"), references.ToJson());
 ```
 
-The namespaces `Darkraise.Models.Comparing` and `Darkraise.Models.Building` measure a figure's reference pictures, hold a
-model against them and build a figure out of a file of plain numbers. Their public types are marked
+The namespaces `Darkraise.Models.Comparing`, `.Building`, `.Painting` and `.Rigging` measure a figure's reference pictures,
+hold a model against them, and build, paint and rig a figure out of a file of plain numbers. Their public types are marked
 `[Experimental("DRMODEL001")]` and may still change; a project that uses them sets `NoWarn` for that id. The program
 `dlender` (`src/Darkraise.Dlender`, made by `tools/dlender.sh publish` as one file) does the same from a command line.
 
@@ -327,9 +327,9 @@ double? mean = file.References is { } references ? OutlineComparison.Compare(fig
 
 A parts file is JSON that describes a figure as parts, each a shape with a few numbers and changes made to it:
 `FigureFormat.Overview` explains it, `FigureFormat.Page(name)` each shape (`loft`, `tube`, `outlines`, `hair`, `melt`,
-`grid`) and modifier (`bump`, `crease`, `folds`, `pleats`, `gathers`, `lay`, `thickness`, `mirror`), and
-`FigureFormat.Doll` is a whole small file. These texts are written from the tables the reader checks a file with, so they
-name every key there is. Its `views` may name the reference pictures, in the file or in one of their own, and then
+`grid`), modifier (`bump`, `crease`, `folds`, `pleats`, `gathers`, `lay`, `thickness`, `mirror`) and layer of paint, the
+bones and the walk, and `FigureFormat.Doll` is a whole small file. These texts are written from the tables the reader checks
+a file with, so they name every key there is. Its `views` may name the reference pictures, in the file or in one of their own, and then
 `FigureFile.References` holds them; without pictures it needs `metresPerDot` and `groundRow` alone.
 
 `FigureBuilder.Build` makes one node a part under a root, in metres, and the same file gives the same bytes. A point's
@@ -338,6 +338,80 @@ and the typed numbers of each part and the share of raw input (`RawShare`): a gr
 were typed, and what lies on a guide of that kind. Its `Guides` are the parts that others lie on and that are not in the
 model. `RoundLog` keeps each round of building in a folder and says whether it is better or worse than the best one
 before; programs that build into one folder at the same time wait for each other there.
+
+## Painting a figure
+
+```csharp
+FigureFile file = FigureFile.Read(path);
+BuiltFigure figure = FigurePainter.Paint(file, FigureBuilder.Build(file));
+double copied = figure.Sheet!.CopiedShare;
+
+FigureColours colours = FigureColours.Compare(figure.Model, file.References!, file.Face);
+bool looksRight = colours.Mean <= FigureBars.Default.Colours && !(colours.Face?.Difference > FigureBars.Default.Face);
+string[] wrong = [.. colours.Parts.Take(3).Select(part => part.ToString())];
+```
+
+`FigurePainter.Paint` paints a figure whose file has the key `paint` (`FigureFile.IsPainted`). All parts get their colours
+from one picture, the sheet, which the GLB brings along: `TextureLayout.Of` takes the surface of any model apart into pieces,
+lays them flat and gives every triangle a place of its own. The colours are layers, one over the other on a part's own
+colour, each with a page in `FigureFormat`: `ramp`, `spot`, `strands`, `picture`, `creases` and `table`; `paint.shade` darkens
+the corners where parts meet. `PaintedSheet` tells how full the sheet is and which share of the surface was copied out of a
+picture or a table instead of being said (`CopiedShare`). In a painted figure the model's texture coordinates are its places
+on the sheet; a point's place in its shape is in `BuiltFigure.Places`.
+
+`FigureColours.Compare` holds the colours of any model against the pictures, for each part in each view the mean colour of
+both under the same dots, as distances in CIELAB; `Parts` begins with the part that is most in the way. With a `FaceBox` the
+face is compared by itself: every small field of the picture's face is looked for in the model, so a missing eye is told.
+`FigureBars.Default` holds the numbers above which `dlender` says no.
+
+## Rigging a figure
+
+```csharp
+FigureFile file = FigureFile.Read(path);
+BuiltFigure figure = FigureBuilder.Build(file);
+if (file.IsPainted)
+    figure = FigurePainter.Paint(file, figure);
+if (file.IsRigged)
+    figure = FigureRig.Bind(file, figure);
+if (file.IsWalking)
+    figure = WalkClip.Make(file, figure);
+
+using (FileStream output = File.Create(target))
+    GlbWriter.Write(figure.Model, output);
+string[] bones = [.. figure.Bones.Select(bone => bone.Name)];
+```
+
+`FigureRig.Bind` gives a figure whose file has the key `rig` its bones and one skin, with at most four bones a point; the
+figure stands as it did. `WalkClip.Make` adds the clip `walk`, 32 frames on the spot at 30 a second whose last key is the
+first again, and sets the body on its lowest point in every frame. The pages `rig`, `bones` and `walk` of `FigureFormat`
+explain the keys. Do it in the order of the sample: paint, bones, walk. A part built alone
+(`FigureBuilder.Build(file, "arm.L")`) can be rigged, and has no walk.
+
+## Checking a walk
+
+```csharp
+Model model = ModelPieces.TakeApart(ModelReaderRegistry.CreateDefault().ReadFile(path));
+ModelAnimation clip = model.Animations[0];
+MotionFaults faults = MotionFaults.Find(model, clip, metresPerDot: 0.001);
+
+FigureBars bars = FigureBars.Default;
+bool walksWell =
+    faults.TornEdges == 0 && faults.GroundGap * 1000 <= bars.GroundGap && faults.PokingShare * 100 <= bars.PokingPercent;
+string[] through =
+[
+    .. faults.Poking.Select(meeting => $"{meeting.Part} through {meeting.Other} at {meeting.Time:0.00} s"),
+];
+using PixelBuffer moments = MotionSheet.Draw(model, clip);
+```
+
+`MotionFaults.Find` looks at a clip of any model that stands at the origin in metres, up +Y, in 32 moments, and at the ground
+in 64. It names torn edges (more than three times as long as at rest), the lowest and the highest height of the lowest point,
+and the parts that poke through: skin that another part hides at rest and that stands outside of it in the clip, with
+both parts, the depth, the place and the moment. `Sinking` is told beside them and is no fault by itself: a part that is seen
+at rest and lies inside another in the clip, such as a lock in a shoulder. A part is a node, so a model of one mesh is
+taken apart into its connected pieces with `ModelPieces.TakeApart` first. `metresPerDot` says what near and far mean; without
+pictures take a thousandth of the figure's height. `MotionSheet.Draw` shows eight moments from the front and from its left:
+look at them too, because a stiff or odd walk is no fault that can be measured.
 
 ## Untrusted input
 
@@ -353,8 +427,10 @@ the resolver is called. A read checks its `CancellationToken` in every loop. Rea
 several threads at once.
 
 A parts file and the pictures it names are held the same way by `BuildLimits`, whose `References` are the
-`ReferenceLimits` of the pictures: bytes, nesting, parts, points of a part and of all, cells of a melt, views, the
-pixels and the sides of a picture and polygon points, each checked before memory is taken for it. What is wrong ends in a `FileFormatException` whose message names the
+`ReferenceLimits` of the pictures: bytes, nesting, parts, points of a part and of all, cells of a melt, the side of the
+painted sheet, views, the pixels and the sides of a picture and polygon points, each checked before memory is taken for it.
+The pictures that layers of paint name share the pixels of the views. A part has at most 64 layers and 32 blends of bones,
+a figure 256 bones. What is wrong ends in a `FileFormatException` whose message names the
 place in the file (such as `parts[2].rows`) and, for an unknown key, the nearest known one; building, comparing and drawing take
 a `CancellationToken` as well. The files a parts file names are opened by the caller's function, or by the path overload
 beside the file, which does not keep a path inside that folder: give untrusted files to the overload with the function.

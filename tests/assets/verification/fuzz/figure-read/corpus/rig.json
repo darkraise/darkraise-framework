@@ -1,0 +1,15 @@
+{ "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 60 }, 
+  "rig": {
+    "root": { "from": [0, 0, 34], "to": [0, 0, 8] },
+    "skirt": { "from": [6, 0, 32], "to": [12, 0, 50], "parent": "root", "ring": 5 },
+    "lock.L": { "from": [5, 4, 10], "to": [6, 5, 30], "parent": "root", "hang": 0.75 }
+  },
+  "parts": [
+    { "name": "skirt", "shape": "loft", "columns": 16, "steps": 4, "lids": false,
+      "rows": { "30": [-7, 7, -6, 6], "50": [-13, 13, -11, 11] }, "modifiers": [{ "kind": "thickness", "by": 1 }],
+      "bones": ["root", { "to": "skirt", "rows": { "32": 0, "40": 1 } }] },
+    { "name": "lock.L", "shape": "tube", "columns": 8, "steps": 6, "path": [[5, 4, 10, 2], [6, 5, 30, 1]],
+      "bones": ["root", { "to": "lock.L", "along": { "0": 0, "1": 1 }, "across": { "0": 1, "0.5": 0.5 } },
+                { "to": "lock.R", "between": [[8, 0, 0], [-8, 0, 0]] }, { "to": "root", "table": { "0": [1, 0], "1": [0, 0.5] } }],
+      "modifiers": [{ "kind": "mirror" }] }
+  ] }

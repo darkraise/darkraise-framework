@@ -8,6 +8,8 @@ using Darkraise.Models;
 using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
 using Darkraise.Models.Gltf;
+using Darkraise.Models.Painting;
+using Darkraise.Models.Rigging;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -34,6 +36,42 @@ internal static class FigureChecks
         }
         """;
 
+    // A body, an arm and a leg on the bones a walk needs, with one layer of each kind that needs no picture.
+    private const string Walker = """
+        {
+          "dlender": 1, "name": "walker",
+          "views": { "metresPerDot": 0.01, "groundRow": 200 },
+          "colours": { "skin": "#E8C09A", "cloth": "#5A78B8" },
+          "paint": { "sheet": 512, "shade": { "wide": ["#806050", 1] } },
+          "rig": {
+            "hips": { "from": [0, 0, 100], "to": [0, 0, 80] },
+            "chest": { "from": [0, 0, 80], "to": [0, 0, 60], "parent": "hips" },
+            "head": { "from": [0, 0, 50], "to": [0, 0, 20], "parent": "chest" },
+            "upper.L": { "from": [26, 0, 66], "to": [30, 0, 92], "parent": "chest" },
+            "lower.L": { "from": [30, 0, 92], "to": [32, 0, 120], "parent": "upper.L" },
+            "thigh.L": { "from": [8, 0, 104], "to": [8, 0, 150], "parent": "hips" },
+            "shin.L": { "from": [8, 0, 150], "to": [8, 2, 190], "parent": "thigh.L" },
+            "foot.L": { "from": [8, 2, 190], "to": [8, -10, 196], "parent": "shin.L" }
+          },
+          "walk": { "step": 0.5 },
+          "parts": [
+            { "name": "body", "shape": "loft", "colour": "cloth", "steps": 12,
+              "rows": { "20": [-8, 8, -8, 8], "60": [-16, 16, -10, 10], "106": [-15, 15, -10, 10] },
+              "paint": [{ "kind": "ramp", "colour": "#203060", "rows": { "80": 0, "100": 1 } },
+                        { "kind": "spot", "colour": "#E08070", "at": [0, -9, 40], "size": [5, 6, 5] }],
+              "bones": ["hips", { "to": "chest" }, { "to": "head" }] },
+            { "name": "arm.L", "shape": "tube", "colour": "skin", "columns": 10, "steps": 16,
+              "path": [[26, 0, 64, 4], [30, 0, 92, 4], [32, 0, 122, 3]], "bones": ["upper.L", { "to": "lower.L" }],
+              "paint": [{ "kind": "strands", "dark": "#A08060", "count": 4 }], "modifiers": [{ "kind": "mirror" }] },
+            { "name": "leg.L", "shape": "tube", "colour": "skin", "columns": 12, "steps": 24,
+              "path": [[8, 0, 102, 5], [8, 0, 150, 5], [8, 2, 194, 4]],
+              "bones": ["hips", { "to": "thigh.L" }, { "to": "shin.L" }, { "to": "foot.L" }],
+              "paint": [{ "kind": "table", "colours": { "0.8": [null], "0.81": ["#F0F0F0"] } }],
+              "modifiers": [{ "kind": "mirror" }] }
+          ]
+        }
+        """;
+
     // A box of 80 by 170 dots, 40 deep: its outline fills columns 60 to 140 of the front picture, 80 to 120 of the left.
     private const string Views = """
         { "metresPerDot": 0.01, "groundRow": 180,
@@ -44,6 +82,8 @@ internal static class FigureChecks
     {
         checks.Add(new("Models/Building", "FigureBuilder makes closed parts from a parts file, the same bytes twice", Build));
         checks.Add(new("Models/Building", "RoundLog keeps a round and reads it back", Rounds));
+        checks.Add(new("Models/Painting", "FigurePainter paints a figure on one sheet, the same bytes twice", Paint));
+        checks.Add(new("Models/Rigging", "A figure gets its bones and walks, and its walk is checked and drawn", Walk));
         checks.Add(new("Models/Comparing", "A box is measured, compared with and drawn beside its pictures", Compare));
     }
 
@@ -95,6 +135,61 @@ internal static class FigureChecks
         );
         string verdict = log.Add(round with { Mean = 95.5 }, "{}"u8).Verdict;
         context.Require(verdict.StartsWith("better than round 1", StringComparison.Ordinal), $"the verdict is '{verdict}'");
+    }
+
+    private static void Paint(CheckContext context)
+    {
+        FigureFile file = ReadFigure(Walker);
+        BuiltFigure figure = FigurePainter.Paint(file, FigureBuilder.Build(file));
+        PaintedSheet sheet = figure.Sheet!;
+        context.Require(
+            sheet is { Size: 512, Pieces: > 4, Used: > 0.2, CopiedShare: > 0.01 and < 0.2, CreasedShare: 0 },
+            $"the sheet is {sheet}"
+        );
+
+        using IByteSource source = ByteSource.FromMemory(figure.Model.Images[0].Data);
+        using PixelBuffer colours = CodecRegistry
+            .CreateDefault()
+            .DecodeToBuffer(source, 0, DecodeLimits.Default, PixelFormat.Rgb8);
+        context.Require(IsThere(colours, 0xF0, 0xF0, 0xF0), "the white of the table is not on the sheet");
+        context.Require(IsThere(colours, 0x20, 0x30, 0x60), "the dark end of the ramp is not on the sheet");
+        context.Require(
+            Glb(figure.Model).AsSpan().SequenceEqual(Glb(FigurePainter.Paint(file, FigureBuilder.Build(file)).Model)),
+            "two paintings differ"
+        );
+    }
+
+    private static void Walk(CheckContext context)
+    {
+        FigureFile file = ReadFigure(Walker);
+        BuiltFigure figure = WalkClip.Make(file, FigureRig.Bind(file, FigureBuilder.Build(file)));
+        using IByteSource glb = ByteSource.FromMemory(Glb(figure.Model));
+        Model model = new GltfReader().Read(glb, ModelReadOptions.Default);
+        context.Require(figure.Bones.Count == 13, $"the figure has {figure.Bones.Count} bones");
+        context.Require(
+            model is { Skins: [{ Joints.Count: 13 }], Animations: [{ Name: "walk" }] },
+            $"the GLB has {model.Skins.Count} skins and {model.Animations.Count} clips"
+        );
+
+        MotionFaults faults = MotionFaults.Find(model, model.Animations[0], file.MetresPerDot);
+        context.Require(faults.TornEdges == 0, $"{faults.TornEdges} edges tear");
+        context.Require(faults.LongestStretch > 1.01, "nothing moves");
+        context.Require(faults.GroundGap < 0.002, $"the lowest point leaves the ground by {faults.GroundGap} m");
+        using PixelBuffer moments = MotionSheet.Draw(model, model.Animations[0], 64);
+        context.Require(moments.Height >= 2 * 64, $"the moments are {moments.Width}x{moments.Height}");
+    }
+
+    private static bool IsThere(PixelBuffer picture, byte red, byte green, byte blue)
+    {
+        for (int y = 0; y < picture.Height; y++)
+        {
+            ReadOnlySpan<byte> row = picture.GetRow(0, y)[..(picture.Width * 3)];
+            for (int at = 0; at < row.Length; at += 3)
+                if (row[at] == red && row[at + 1] == green && row[at + 2] == blue)
+                    return true;
+        }
+
+        return false;
     }
 
     private static void Compare(CheckContext context)

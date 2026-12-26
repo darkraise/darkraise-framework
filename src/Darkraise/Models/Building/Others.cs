@@ -204,20 +204,34 @@ internal sealed class Ground
             places[i] = on + (facing[i] * above);
         }
 
+        Face[] faces = [.. sheet.Faces];
+        double[] needed = new double[faces.Length];
+        double[] lift = new double[places.Length];
+        Array.Fill(lift, 1);
+        var parallel = new ParallelOptions { CancellationToken = cancellationToken };
         for (int round = 0; round < 6; round++)
         {
             Surface laid = sheet.With(places);
-            double[] lift = new double[places.Length];
-            foreach (Face face in laid.Faces)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                double most = 0;
-                foreach (Spot place in PlacesOf(laid, face))
-                    if (Nearest(place) is (Spot on, Spot up))
-                        most = Math.Max(most, above - Spot.Dot(place - on, up));
-                foreach (int corner in face.Corners())
-                    lift[corner] = Math.Max(lift[corner], most);
-            }
+            double[] before = lift;
+            // Each face writes its own number, so the threads change nothing; one no corner of which was lifted has none.
+            Parallel.For(
+                0,
+                faces.Length,
+                parallel,
+                f =>
+                {
+                    needed[f] = 0;
+                    if (!faces[f].Corners().Any(corner => before[corner] > 0))
+                        return;
+                    foreach (Spot place in PlacesOf(laid, faces[f]))
+                        if (Nearest(place) is (Spot on, Spot up))
+                            needed[f] = Math.Max(needed[f], above - Spot.Dot(place - on, up));
+                }
+            );
+            lift = new double[places.Length];
+            for (int f = 0; f < faces.Length; f++)
+                foreach (int corner in faces[f].Corners())
+                    lift[corner] = Math.Max(lift[corner], needed[f]);
 
             if (lift.Max() < 0.01)
                 break;

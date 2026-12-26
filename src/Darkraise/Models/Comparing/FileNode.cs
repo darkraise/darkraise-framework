@@ -181,8 +181,21 @@ internal readonly struct FileNode
                 count += Count(item);
         if (element.ValueKind == JsonValueKind.Object)
             foreach (JsonProperty member in element.EnumerateObject())
-                count += Count(member.Value) + (ParseKey(member.Name) is null ? 0 : 1);
+                count += Count(member.Value) + (IsNumber(member) ? 1 : 0);
         return count;
+    }
+
+    /// <summary>Whether a key is a number. One that is no Unicode is none; whoever reads its member refuses it at its place.</summary>
+    private static bool IsNumber(JsonProperty member)
+    {
+        try
+        {
+            return ParseKey(member.Name) is not null;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     private static double? ParseKey(string key) =>
