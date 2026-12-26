@@ -12,7 +12,7 @@ but the attribute and its using went, a script says so. One judge (`dforge:judge
 - **Low, listed and not mended:** F104, F106, F201 (the reviewer had Medium), F202 to F207, F306 to F313, F407 to F413, F501 (had Medium),
   F503 to F507, F602 to F606.
 - **The mends**, b102c3f77, were read by a fresh judge (`dforge:judge-opus`): 15 of the 16 are gone, F304 was still there in part, and seven new
-  findings, N1 to N7. Mended after that: F304 with N3, N1 and N2. Low, listed and not mended: N4 to N7. The judge's words on them are at the end.
+  findings, N1 to N7. Mended after that: F304 with N3, N1 and N2. Low, listed and not mended: N4, N6 and N7. N5, F201, F202, F309 and F311 were mended after the report, on the owner's word. The judge's words on them are at the end.
 - F701, by the judge: the mend repairs the work and does not have the check ask less.
 
 What follows are the reviewers' own words, with the paths made short.
@@ -547,3 +547,13 @@ N6 [Low] tools/tests/test_bench_report.py:269: the test's name says "that the re
 README; the check of the count compares a constant.
 
 N7 [Low] .github/workflows/portable-tests.yml:626: the comment over the job still has the old split of the test parts (the SFTP tests are in `ssh` now).
+
+# The judge on the mends of five Lows, a2a454d80
+
+F201, F202, F309, F311 and N5 are gone, and nothing is broken by them. Found beside them:
+
+P1 [Medium] samples/Darkraise.Remote.WindowsSample/RememberedPassword.cs, `KeepAsync`: it stores the right password in place of a refused one and leaves
+the flags of the refused one set, so a cancel or a loss in the shell removes the right one. Mended in 08caab6e5; the judge: gone.
+
+P2 [Low] the same method: when the store cannot write the new password and the shell then ends well, the refused one stays and goes out once more at the
+next connect. The person is told that the new one could not be remembered. Not mended; a `DropAsync` in that `catch` would close it.

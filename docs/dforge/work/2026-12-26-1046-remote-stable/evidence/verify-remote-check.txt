@@ -1,7 +1,6 @@
-compiled after 34 s
-result: 6244 passed, 0 failed, 125 skipped
-the Windows half:
-result: 424 passed, 0 failed, 43 skipped
-not run, because DARKRAISE_CREDENTIAL_TESTS is not 1:
-  Darkraise.Win32UI.Tests.Remote.RunnerCredentialTests.What_the_store_keeps_outlives_the_logon_and_stays_on_this_computer
-passed after 54 s
+on the tree of 08caab6e5; the lines that name what passed or failed
+compiled after 2 s
+result: 6250 passed, 0 failed, 125 skipped
+result: 428 passed, 0 failed, 43 skipped
+passed after 45 s
+rc 0
