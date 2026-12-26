@@ -95,6 +95,9 @@ public sealed class FuzzHarnessAcceptanceTests
         "raw-legacy",
         "raw-x3f",
         "jpeg2000-decode",
+        "psd-read",
+        "dfp-read",
+        "dcp-read",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -199,6 +202,15 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "gltf-read" or "obj-read" or "fbx-read")
             {
                 Assert.Equal(new[] { "Darkraise.Models" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The document format targets instrument the readers, and dcp-read the containers too; FormatReadTargetTests pins
+            // the rest.
+            if (id is "psd-read" or "dfp-read" or "dcp-read")
+            {
+                Assert.Equal(["Darkraise.Imaging.Formats", .. id == "dcp-read" ? new[] { "Darkraise.IO" } : []], prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

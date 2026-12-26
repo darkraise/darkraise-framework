@@ -351,6 +351,17 @@ have the samples of its size. Its seeds are the `conformance/jpeg2000` cases; it
 most 1 KiB by id. The remarks of `Jpeg2000DecodeTarget.cs` record the peak input's measurement, and `serving`'s seeds
 hold `jpeg2000.jp2`, the `jp2-rgb` case.
 
+## The document format targets
+
+`psd-read`, `dfp-read` and `dcp-read` read the whole input as a PSD, a `.dfp` container or a camera profile; an input
+past 1 MiB returns at once. The first two run under one megapixel of canvas, 64 layers and 64 MiB decoded
+(`FormatReadLimits`). `psd-read` decodes the composite to tiles and to rows, which must agree on whether the file has
+one, and imports the layers; `dfp-read` opens the document in an engine of its own, on the CPU, and closes it. Either
+fails an input when a tile stays in the store. `dcp-read` runs under the reader's own caps. Each `seeds/` is written by
+`FormatReadTargetTests` (`DARKRAISE_WRITE_FUZZ_SEEDS=1`); a file named `bad-` is one the reader refuses, and until the
+first campaign `corpus/` holds a copy of `seeds/`. The same tests hold the slowest inputs the limits admit to the replay
+deadline.
+
 ## Running a campaign
 
 ```bash

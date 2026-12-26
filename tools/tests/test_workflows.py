@@ -1062,6 +1062,9 @@ class FuzzJobTests(unittest.TestCase):
             'if [ "$FUZZ" = fbx-read ]; then seeds=(--seeds tests/assets/verification/fuzz/fbx-read/seeds); fi',
             'if [ "$FUZZ" = svg-read ]; then seeds=(--seeds tests/assets/verification/fuzz/svg-read/seeds); fi',
             'if [ "$FUZZ" = unity-meta ]; then seeds=(--seeds tests/assets/verification/fuzz/unity-meta/seeds); fi',
+            'if [ "$FUZZ" = psd-read ]; then seeds=(--seeds tests/assets/verification/fuzz/psd-read/seeds); fi',
+            'if [ "$FUZZ" = dfp-read ]; then seeds=(--seeds tests/assets/verification/fuzz/dfp-read/seeds); fi',
+            'if [ "$FUZZ" = dcp-read ]; then seeds=(--seeds tests/assets/verification/fuzz/dcp-read/seeds); fi',
             'if [ "$FUZZ" = vorbis-decode ]; then seeds=(--seeds tests/assets/verification/conformance/vorbis/cases --seeds tests/assets/verification/fuzz/vorbis-decode/seeds); fi',
             'if [ "$FUZZ" = webp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/webp/cases --seeds tests/assets/verification/fuzz/webp-decode/seeds); fi',
         ] + [

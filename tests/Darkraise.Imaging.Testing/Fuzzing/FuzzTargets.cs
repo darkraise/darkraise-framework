@@ -73,6 +73,9 @@ public static class FuzzTargets
         RawLosslessJpegTarget.Target,
         .. RawVendorTargets.All,
         Jpeg2000DecodeTarget.Target,
+        PsdReadTarget.Target,
+        DfpReadTarget.Target,
+        DcpReadTarget.Target,
         .. SelfTestTargets.All,
     ];
 

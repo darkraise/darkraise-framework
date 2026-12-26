@@ -1801,6 +1801,42 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.psd-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/psd-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.dfp-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/dfp-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.dcp-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/dcp-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.ccitt-fax",
       "kind": "corpus",
       "requirementIds": [

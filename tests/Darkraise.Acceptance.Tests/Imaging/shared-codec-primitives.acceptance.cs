@@ -3050,6 +3050,9 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
             "serving",
             "ccitt-fax",
             "raw-lossless-jpeg",
+            "psd-read",
+            "dfp-read",
+            "dcp-read",
         ];
         Assert.All(
             seeded,
