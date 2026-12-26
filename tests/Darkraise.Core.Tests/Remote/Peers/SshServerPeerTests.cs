@@ -974,6 +974,36 @@ public sealed class SshServerPeerTests
         }
     }
 
+    // As any stream does. A server behind a tunnel has one for its connection, closes it at the end, and may be sending then:
+    // it takes this for the end of the connection, and everything else for a fault.
+    [Fact(Timeout = 30_000)]
+    public async Task An_output_that_was_closed_says_so_to_a_late_write()
+    {
+        var late = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var options = new SshServerPeerOptions
+        {
+            Program = async session =>
+            {
+                session.Output.Dispose();
+                try
+                {
+                    await session.Output.WriteAsync("late"u8.ToArray());
+                    late.SetResult(null);
+                }
+                catch (Exception e)
+                {
+                    late.SetResult(e);
+                }
+            },
+        };
+        await using var peer = new SshServerPeer(options);
+        await using PeerClient client = await LogInAsync(peer);
+        uint channel = await client.OpenAsync(3);
+        await client.SendAsync(Request(channel, "shell", wantsReply: false));
+
+        Assert.IsType<ObjectDisposedException>(await late.Task.WaitAsync(Token));
+    }
+
     [Fact(Timeout = 30_000)]
     public async Task A_program_may_end_its_output_and_go_on_reading()
     {

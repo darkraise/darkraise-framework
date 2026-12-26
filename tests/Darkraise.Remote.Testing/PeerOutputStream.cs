@@ -10,6 +10,8 @@ internal sealed class PeerOutputStream(PeerChannel channel, uint? type) : PeerSt
     // Wakes the write that waits for a window.
     private readonly AsyncSignal _changed = channel.WatchWindow();
 
+    private volatile bool _isDisposed;
+
     public override bool CanWrite => true;
 
     public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
@@ -19,7 +21,7 @@ internal sealed class PeerOutputStream(PeerChannel channel, uint? type) : PeerSt
             return ValueTask.FromCanceled(cancellationToken);
         }
 
-        ReadOnlyMemory<byte> rest = buffer[channel.Send(buffer.Span, type)..];
+        ReadOnlyMemory<byte> rest = buffer[Send(buffer.Span)..];
         return rest.IsEmpty ? ValueTask.CompletedTask : new ValueTask(WriteRestAsync(rest, cancellationToken));
     }
 
@@ -27,10 +29,25 @@ internal sealed class PeerOutputStream(PeerChannel channel, uint? type) : PeerSt
     {
         if (disposing && type is null)
         {
+            _isDisposed = true;
             channel.SendEof();
         }
 
         base.Dispose(disposing);
+    }
+
+    // The channel knows only that the output has ended. Whoever still writes while another closes the stream is to hear of that,
+    // and the flag is set before the channel can say anything.
+    private int Send(ReadOnlySpan<byte> data)
+    {
+        try
+        {
+            return channel.Send(data, type);
+        }
+        catch (InvalidOperationException) when (_isDisposed)
+        {
+            throw new ObjectDisposedException(nameof(PeerOutputStream));
+        }
     }
 
     private async Task WriteRestAsync(ReadOnlyMemory<byte> rest, CancellationToken cancellationToken)
@@ -43,7 +60,7 @@ internal sealed class PeerOutputStream(PeerChannel channel, uint? type) : PeerSt
         {
             await _changed.WaitAsync().ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            rest = rest[channel.Send(rest.Span, type)..];
+            rest = rest[Send(rest.Span)..];
         }
     }
 }
