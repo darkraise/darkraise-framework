@@ -22,9 +22,9 @@ The draft and today's suite leave them open, and the rows of `flows.md` do not a
 | N16 | J7 | A message nested too deep and one with a member twice are answered, and reading goes on | 8 | JsonRpcConnectionTests.RunAsync_AnswersAMessageNestedTooDeepAndOneWithAMemberTwice |
 | N17 | S1 | The exception for another content type names the type and nothing of the body | 9 | RestStreamResponseSseExtensionsTests.ReadServerSentEventsAsync_NamesAnotherContentTypeAndNothingOfTheBody |
 | N18 | J3 | Two programs with `Content-Length` framing, where a notification's handler asks back | 9 | McpServerProcessTests.With_Content_Length_a_program_asks_back_while_it_handles_a_notification |
-| N19 | X1 | A provider of one proxy for each request is asked on after a dead one | 11 | |
+| N19 | X1 | A provider of one proxy for each request is asked on after a dead one | 11 | ProxyRotationTests.A_provider_of_one_proxy_for_each_request_is_asked_on_after_a_dead_one |
 | N20 | C2 | `PollResultsAsync` of both classes reports on the caller's context | 10 | LibraryAwaitTests.PollResultsAsync_reports_on_the_callers_context |
 | N21 | W1 | Tracer and watcher send through `ProbePayload` | 10 | RouteTracerRunTests.The_probes_go_without_a_payload_once_the_system_has_refused_it; PingWatcherTests.The_pings_go_without_a_payload_once_the_system_has_refused_it |
-| N22 | X6 | A provider that threw once is asked again by the next call | 11 | |
+| N22 | X6 | A provider that threw once is asked again by the next call | 11 | ProxyRotationTests.A_provider_that_throws_is_passed_over_and_asked_again_by_the_next_call |
 | N23 | H24 | A POST that a 307 or 308 sent on is still sent again after a 429 and after a failed connection | 5 | RestClientReplayTests.A_post_that_was_only_sent_on_is_sent_again_after_a_429; RestClientReplayTests.A_post_that_was_only_sent_on_is_sent_again_after_a_failed_connection |
 | N24 | J3 | A request that a notification's handler sent: its answer comes at once, its partial results after the handler has ended | 7 | JsonRpcConnectionOrderTests.An_answer_to_a_notifications_handler_comes_before_the_partial_results_it_stands_behind |

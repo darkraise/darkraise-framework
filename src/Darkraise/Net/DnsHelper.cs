@@ -12,11 +12,22 @@ public static class DnsHelper
     /// </summary>
     /// <param name="hostOrIp">A hostname or IP address string.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A tuple containing the hostname (if resolvable) and IP address.</returns>
-    /// <exception cref="ArgumentException">Thrown if the host cannot be resolved.</exception>
-    public static async Task<(string? Hostname, IPAddress Address)> ResolveAsync(
+    /// <returns>
+    /// A tuple containing the hostname (if resolvable) and IP address. When the lookup of an address's name fails or is
+    /// cancelled, the hostname is null.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The host name cannot be resolved, or its lookup was cancelled: the inner exception says which.
+    /// </exception>
+    public static Task<(string? Hostname, IPAddress Address)> ResolveAsync(
         string hostOrIp,
         CancellationToken cancellationToken = default
+    ) => ResolveAsync(hostOrIp, DnsLookup.System, cancellationToken);
+
+    internal static async Task<(string? Hostname, IPAddress Address)> ResolveAsync(
+        string hostOrIp,
+        DnsLookup lookup,
+        CancellationToken cancellationToken
     )
     {
         if (IPAddress.TryParse(hostOrIp, out var address))
@@ -24,10 +35,7 @@ public static class DnsHelper
             // Input is an IP address - try to resolve hostname.
             try
             {
-                // Fix #10: Forward the cancellationToken so callers can cancel a slow
-                // reverse-DNS lookup instead of being forced to wait for the OS timeout.
-                var entry = await Dns.GetHostEntryAsync(address.ToString(), cancellationToken);
-                return (entry.HostName, address);
+                return (await NameOfAsync(address, lookup, cancellationToken).ConfigureAwait(false), address);
             }
             catch
             {
@@ -39,7 +47,7 @@ public static class DnsHelper
             // Input is a hostname - resolve to IP.
             try
             {
-                var addresses = await Dns.GetHostAddressesAsync(hostOrIp, cancellationToken);
+                var addresses = await lookup.Addresses(hostOrIp, cancellationToken).ConfigureAwait(false);
                 var resolved = addresses.FirstOrDefault();
                 return resolved is not null
                     ? (hostOrIp, resolved)
@@ -57,15 +65,21 @@ public static class DnsHelper
     /// </summary>
     /// <param name="hostOrIp">A hostname or IP address string.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The resolution result, or null if resolution fails.</returns>
-    public static async Task<(string? Hostname, IPAddress Address)?> TryResolveAsync(
+    /// <returns>The resolution result, or null if resolution fails or is cancelled.</returns>
+    public static Task<(string? Hostname, IPAddress Address)?> TryResolveAsync(
         string hostOrIp,
         CancellationToken cancellationToken = default
+    ) => TryResolveAsync(hostOrIp, DnsLookup.System, cancellationToken);
+
+    internal static async Task<(string? Hostname, IPAddress Address)?> TryResolveAsync(
+        string hostOrIp,
+        DnsLookup lookup,
+        CancellationToken cancellationToken
     )
     {
         try
         {
-            return await ResolveAsync(hostOrIp, cancellationToken);
+            return await ResolveAsync(hostOrIp, lookup, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -79,13 +93,22 @@ public static class DnsHelper
     /// <param name="hostname">The hostname to resolve.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The resolved IP address.</returns>
-    /// <exception cref="ArgumentException">Thrown if resolution fails.</exception>
-    public static async Task<IPAddress> ResolveHostnameAsync(string hostname, CancellationToken cancellationToken = default)
+    /// <exception cref="ArgumentException">The hostname has no address, or is no name that can be looked up.</exception>
+    /// <exception cref="System.Net.Sockets.SocketException">The lookup failed, for example because the host is unknown.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Task<IPAddress> ResolveHostnameAsync(string hostname, CancellationToken cancellationToken = default) =>
+        ResolveHostnameAsync(hostname, DnsLookup.System, cancellationToken);
+
+    internal static async Task<IPAddress> ResolveHostnameAsync(
+        string hostname,
+        DnsLookup lookup,
+        CancellationToken cancellationToken
+    )
     {
         if (IPAddress.TryParse(hostname, out var address))
             return address;
 
-        var addresses = await Dns.GetHostAddressesAsync(hostname, cancellationToken);
+        var addresses = await lookup.Addresses(hostname, cancellationToken).ConfigureAwait(false);
         return addresses.FirstOrDefault() ?? throw new ArgumentException($"Cannot resolve hostname: {hostname}");
     }
 
@@ -94,20 +117,29 @@ public static class DnsHelper
     /// </summary>
     /// <param name="address">The IP address to resolve.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The resolved hostname, or the IP address as string if resolution fails.</returns>
-    public static async Task<string> ResolveAddressAsync(IPAddress address, CancellationToken cancellationToken = default)
+    /// <returns>The resolved hostname, or the IP address as string if resolution fails or is cancelled.</returns>
+    public static Task<string> ResolveAddressAsync(IPAddress address, CancellationToken cancellationToken = default) =>
+        ResolveAddressAsync(address, DnsLookup.System, cancellationToken);
+
+    internal static async Task<string> ResolveAddressAsync(
+        IPAddress address,
+        DnsLookup lookup,
+        CancellationToken cancellationToken
+    )
     {
         try
         {
-            // Fix #10: Forward the cancellationToken.
-            var entry = await Dns.GetHostEntryAsync(address.ToString(), cancellationToken);
-            return entry.HostName;
+            return await NameOfAsync(address, lookup, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
             return address.ToString();
         }
     }
+
+    // The system looks at the token only before a reverse lookup begins, so the wait for it is what ends.
+    private static Task<string> NameOfAsync(IPAddress address, DnsLookup lookup, CancellationToken cancellationToken) =>
+        lookup.Name(address, cancellationToken).WaitAsync(cancellationToken);
 }
 
 /// <summary>

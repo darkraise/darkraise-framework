@@ -20,7 +20,7 @@ public sealed class FreeProxyListProvider : HttpProxyProviderBase
     {
         try
         {
-            var content = await FetchStringAsync(Url, cancellationToken);
+            var content = await FetchStringAsync(Url, cancellationToken).ConfigureAwait(false);
             if (string.IsNullOrEmpty(content))
                 return GetProxiesResult.Failed("Empty response from website");
 

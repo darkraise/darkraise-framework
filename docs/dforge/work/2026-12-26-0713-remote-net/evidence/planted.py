@@ -55,6 +55,9 @@ class Fault:
 # Fault("F1", "Http/RestClient.cs", """<text that stands there once>""", """<its replacement, with Planted.On("F1")>""", ["Class.Method"]),
 CLIENT = "Http/RestClient.cs"
 TRACER = "Routing/RouteTracer.cs"
+LOCK = "ClosableLock.cs"
+PROXIES = "ProxyService.cs"
+PROXY = "Models/ProxyModel.cs"
 REDIRECT = "Http/Internal/RedirectHandler.cs"
 ORIGIN = "Http/Internal/UriOrigin.cs"
 RETRY = "Http/Retry/RetryPolicy.cs"
@@ -588,6 +591,102 @@ FAULTS = [
             "RouteTracerTests.A_trace_that_is_not_continuous_ends_when_the_destination_has_answered",
             "RouteTracerTests.A_trace_that_is_not_continuous_waits_for_every_hop_before_the_destination",
             "RouteTracerTests.Without_an_answer_of_the_destination_each_hop_is_probed_at_every_interval_until_the_stop",
+        ],
+    ),
+    Fault(
+        "F47",
+        LOCK,
+        """        _ = _closing.CancelAsync();""",
+        """        if (Planted.On("F47"))
+            _turn.Dispose();
+        else
+            _ = _closing.CancelAsync();""",
+        [
+            "PingerTests.A_call_that_waits_when_the_pinger_is_disposed_ends",
+            "ProxyRotationTests.Calls_that_wait_when_the_service_is_disposed_end",
+        ],
+    ),
+    Fault(
+        "F48",
+        PROXIES,
+        """call.Requests.GetValueOrDefault(name) < MostRequestsOfACall""",
+        """(Planted.On("F48") || call.Requests.GetValueOrDefault(name) < MostRequestsOfACall)""",
+        [
+            "ProxyRotationTests.A_call_that_finds_no_proxy_pings_each_one_once_and_fails",
+            "ProxyRotationTests.A_provider_that_never_gives_the_same_proxy_twice_is_asked_ten_times",
+            "ProxyRotationTests.What_one_call_has_tried_the_next_one_tries_again",
+        ],
+    ),
+    Fault(
+        "F48",
+        PROXIES,
+        """                {
+                    call.Finished.Add(providerName);
+                    continue;""",
+        """                {
+                    if (!Planted.On("F48"))
+                        call.Finished.Add(providerName);
+                    continue;""",
+        [
+            "ProxyRotationTests.A_call_that_finds_no_proxy_pings_each_one_once_and_fails",
+            "ProxyRotationTests.A_provider_that_never_gives_the_same_proxy_twice_is_asked_ten_times",
+            "ProxyRotationTests.What_one_call_has_tried_the_next_one_tries_again",
+        ],
+    ),
+    Fault(
+        "F49",
+        PROXY,
+        """name.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)""",
+        """(!Planted.On("F49") && name.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase))""",
+        [
+            "ProxyModelTests.A_parsed_proxy_becomes_a_web_proxy_and_its_text_reads_back",
+            "ProxyModelTests.Names_of_this_machine_and_an_address_with_a_dot_behind_are_private",
+            "ProxyRotationTests.A_proxy_with_an_IPv6_host_is_handed_out",
+            "ProxyRotationTests.A_proxy_with_an_impossible_port_is_dropped",
+            "ProxyRotationTests.ProxyScrape_is_asked_for_http_proxies_alone",
+        ],
+    ),
+    Fault(
+        "F49",
+        PROXY,
+        """Host.Contains(':') && !Host.StartsWith('[')""",
+        """!Planted.On("F49") && Host.Contains(':') && !Host.StartsWith('[')""",
+        [
+            "ProxyModelTests.A_parsed_proxy_becomes_a_web_proxy_and_its_text_reads_back",
+            "ProxyModelTests.Names_of_this_machine_and_an_address_with_a_dot_behind_are_private",
+            "ProxyRotationTests.A_proxy_with_an_IPv6_host_is_handed_out",
+            "ProxyRotationTests.A_proxy_with_an_impossible_port_is_dropped",
+            "ProxyRotationTests.ProxyScrape_is_asked_for_http_proxies_alone",
+        ],
+    ),
+    Fault(
+        "F49",
+        PROXIES,
+        """p.Port is >= 1 and <= 65535""",
+        """(Planted.On("F49") || p.Port is >= 1 and <= 65535)""",
+        [
+            "ProxyModelTests.A_parsed_proxy_becomes_a_web_proxy_and_its_text_reads_back",
+            "ProxyModelTests.Names_of_this_machine_and_an_address_with_a_dot_behind_are_private",
+            "ProxyRotationTests.A_proxy_with_an_IPv6_host_is_handed_out",
+            "ProxyRotationTests.A_proxy_with_an_impossible_port_is_dropped",
+            "ProxyRotationTests.ProxyScrape_is_asked_for_http_proxies_alone",
+        ],
+    ),
+    Fault(
+        "F49",
+        "ProxyProviders/ProxyScrapeProvider.cs",
+        """    internal const string ApiUrl =
+        "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&""",
+        """    internal static readonly string ApiUrl =
+        "https://api.proxyscrape.com/v2/?request=displayproxies&protocol="
+        + (Planted.On("F49") ? "all" : "http")
+        + "&""",
+        [
+            "ProxyModelTests.A_parsed_proxy_becomes_a_web_proxy_and_its_text_reads_back",
+            "ProxyModelTests.Names_of_this_machine_and_an_address_with_a_dot_behind_are_private",
+            "ProxyRotationTests.A_proxy_with_an_IPv6_host_is_handed_out",
+            "ProxyRotationTests.A_proxy_with_an_impossible_port_is_dropped",
+            "ProxyRotationTests.ProxyScrape_is_asked_for_http_proxies_alone",
         ],
     ),
 ]

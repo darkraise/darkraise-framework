@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using Darkraise.Net;
 using Darkraise.Net.Http.Retry;
+using Darkraise.Net.Models;
 using Darkraise.Net.Routing;
 using Darkraise.Net.Watching;
 using Darkraise.Tests.Net.Http;
@@ -10,7 +11,7 @@ using Darkraise.Tests.Net.Routing;
 
 namespace Darkraise.Tests.Net;
 
-// No await of Net/Http resumes on the caller's context: a caller that blocks on a call from its own thread, as a window
+// No await of the folder resumes on the caller's context: a caller that blocks on a call from its own thread, as a window
 // does, would otherwise wait for itself. The compiler sees every await; the calls below show that its rule means that.
 public sealed class LibraryAwaitTests
 {
@@ -20,7 +21,7 @@ public sealed class LibraryAwaitTests
     [Fact]
     public void The_build_fails_on_an_await_that_names_no_context()
     {
-        var lines = File.ReadAllLines(RepositoryFiles.Path("src/Darkraise/Net/Http/.editorconfig"));
+        var lines = File.ReadAllLines(RepositoryFiles.Path("src/Darkraise/Net/.editorconfig"));
 
         Assert.Equal(["[*.cs]", "dotnet_diagnostic.CA2007.severity = error"], lines);
     }
@@ -130,6 +131,75 @@ public sealed class LibraryAwaitTests
         Assert.Equal(0, context.Posts);
     }
 
+    // One call fetches the list, and the other one waits for its turn.
+    [Fact]
+    public async Task ProxyService_posts_nothing_to_the_callers_context()
+    {
+        var released = Gate();
+        var answered = Gate();
+        using var pinger = SlowPinger(answered.Task);
+        using var service = new ProxyService(pinger, null, [new SlowProvider(released.Task)]);
+
+        var posts = await PostsOfAsync(
+            () => Task.WhenAll(service.GetNewProxyAsync(), service.GetNewProxyAsync()),
+            () =>
+            {
+                released.SetResult();
+                answered.SetResult();
+            }
+        );
+
+        Assert.Equal(0, posts);
+    }
+
+    [Fact]
+    public async Task DnsHelper_posts_nothing_to_the_callers_context()
+    {
+        var released = Gate();
+        var address = new IPAddress(new byte[] { 192, 0, 2, 1 });
+        var lookup = new DnsLookup(
+            async (_, _) =>
+            {
+                await released.Task.ConfigureAwait(false);
+                return [address];
+            },
+            async (_, _) =>
+            {
+                await released.Task.ConfigureAwait(false);
+                return "host.test";
+            }
+        );
+
+        var posts = await PostsOfAsync(
+            () =>
+                Task.WhenAll(
+                    DnsHelper.ResolveAsync("host.test", lookup, CancellationToken.None),
+                    DnsHelper.ResolveAsync("192.0.2.1", lookup, CancellationToken.None),
+                    DnsHelper.TryResolveAsync("host.test", lookup, CancellationToken.None),
+                    DnsHelper.ResolveHostnameAsync("host.test", lookup, CancellationToken.None),
+                    DnsHelper.ResolveAddressAsync(address, lookup, CancellationToken.None)
+                ),
+            released.SetResult
+        );
+
+        Assert.Equal(0, posts);
+    }
+
+    // The second call waits for the first one's turn to end.
+    [Fact]
+    public async Task Pinger_posts_nothing_to_the_callers_context()
+    {
+        var released = Gate();
+        using var pinger = SlowPinger(released.Task);
+
+        var posts = await PostsOfAsync(
+            () => Task.WhenAll(pinger.PingAsync("host.test"), pinger.PingAsync("host.test")),
+            released.SetResult
+        );
+
+        Assert.Equal(0, posts);
+    }
+
     // A poll is the one call that comes back: who reports into a window has no other way to get there.
     [Fact]
     public async Task PollResultsAsync_reports_on_the_callers_context()
@@ -208,6 +278,30 @@ public sealed class LibraryAwaitTests
     }
 
     private static TaskCompletionSource Gate() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private static Pinger SlowPinger(Task released) =>
+        new(
+            (_, _) => throw new NotSupportedException(),
+            async (_, _, _) =>
+            {
+                await released.ConfigureAwait(false);
+                return Answered;
+            }
+        );
+
+    private sealed class SlowProvider(Task released) : IProxyProvider
+    {
+        public string Name => "slow";
+
+        public async Task<GetProxiesResult> GetProxiesAsync(CancellationToken cancellationToken = default)
+        {
+            await released.ConfigureAwait(false);
+            return GetProxiesResult.Success([
+                new ProxyModel { Host = "192.0.2.1", Port = 8080 },
+                new ProxyModel { Host = "192.0.2.1", Port = 8081 },
+            ]);
+        }
+    }
 
     private sealed class Reports<T>(InlinePostContext context) : IProgress<T>
     {

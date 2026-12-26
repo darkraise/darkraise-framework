@@ -8,7 +8,7 @@ namespace Darkraise.Net.Models;
 public sealed class ProxyModel
 {
     /// <summary>
-    /// Gets or sets the proxy host address.
+    /// Gets or sets the proxy host address. An IPv6 address stands here without brackets.
     /// </summary>
     public required string Host { get; init; }
 
@@ -22,13 +22,15 @@ public sealed class ProxyModel
     /// </summary>
     public int? Ping { get; set; }
 
+    private string UriHost => Host.Contains(':') && !Host.StartsWith('[') ? $"[{Host}]" : Host;
+
     /// <summary>
     /// Converts this proxy model to a WebProxy instance.
     /// </summary>
-    public WebProxy ToWebProxy() => new(Host, Port);
+    public WebProxy ToWebProxy() => new(UriHost, Port);
 
     /// <summary>
-    /// Tries to parse a proxy string in "host:port" format.
+    /// Tries to parse a proxy string in "host:port" format, an IPv6 address in brackets.
     /// Rejects private/reserved IP addresses to prevent SSRF attacks.
     /// </summary>
     /// <param name="value">The string to parse.</param>
@@ -82,15 +84,23 @@ public sealed class ProxyModel
     }
 
     /// <summary>
-    /// Checks if the given host is a private, loopback, or reserved address.
+    /// Checks if the given host is a private, loopback, or reserved address, or <c>localhost</c> or a name below it. A dot
+    /// behind the host changes nothing.
     /// Use this to validate proxy addresses and prevent SSRF attacks.
     /// </summary>
     public static bool IsPrivateOrReservedAddress(string host)
     {
-        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrEmpty(host))
+            return false;
+
+        var name = host.EndsWith('.') ? host[..^1] : host;
+        if (
+            name.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+        )
             return true;
 
-        if (!IPAddress.TryParse(host, out var ip))
+        if (!IPAddress.TryParse(name, out var ip))
             return false;
 
         // IPv6 loopback
@@ -145,6 +155,8 @@ public sealed class ProxyModel
         return (bytes[0] & 0xFE) == 0xFC;
     }
 
-    /// <inheritdoc />
-    public override string ToString() => $"{Host}:{Port}";
+    /// <summary>
+    /// Returns the proxy as "host:port", an IPv6 address in brackets, which <see cref="TryParse"/> reads back.
+    /// </summary>
+    public override string ToString() => $"{UriHost}:{Port}";
 }

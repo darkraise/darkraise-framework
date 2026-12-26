@@ -588,6 +588,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - In `RouteTracer`, a tracer that starts again forgets the run before; a second start is refused also while the first
   one resolves the destination, and a tracer that is disposed meanwhile starts nothing.
 - In `RouteTracer`, `IPStatus.TimeExceeded` is a router's answer, like `TtlExpired`.
+- In the ping and proxy services, a call that waits when `Pinger` or `ProxyService` is disposed ends, with
+  `ObjectDisposedException`; it waited for ever.
+- In `DnsHelper`, the token ends a reverse lookup, which then gives the address without a name; it waited for the system.
+- **Breaking:** `ProxyService.GetNewProxyAsync` ends when no provider has a proxy it has not tried, with the documented
+  `InvalidOperationException`; where pings are blocked it never ended. One call pings a proxy once, asks a provider no
+  more once its answer held nothing new, and asks each one ten times at most.
+- **Breaking:** In `ProxyService`, a proxy provider that throws no longer keeps the others from being asked: it is passed
+  over for that call and asked again by the next one. Its exception comes out only when no provider gave a list.
+- In `ProxyService`, a proxy with an impossible port is dropped; it threw out of the call.
+- In `ProxyModel`, a proxy with an IPv6 host can be used: `ToWebProxy` threw for it, and `ToString` writes it in brackets.
+- In `ProxyModel`, names below `localhost` are private addresses, and so are `localhost.` and an address like `10.0.0.1.`,
+  so `TryParse` refuses them.
+- `ProxyScrapeProvider` asks for HTTP proxies alone; SOCKS proxies came back as HTTP ones.
+- In `Pinger`, `DnsHelper`, `ProxyService` and its providers no await resumes on the caller's context: a blocking `Ping`
+  beside a `PingAsync` no longer hangs on a window's thread, and neither does a `Reset` during a fetch. The two
+  `PollResultsAsync` still report where they were called.
 - **Breaking:** Swagger and its UI are mapped only in Development unless `WithSwagger()` is called; `EnableSwagger` is
   `bool?`.
 - **Breaking:** `RateLimiter.UseAsync` throws `ArgumentOutOfRangeException` for a negative count and "Rate limit
