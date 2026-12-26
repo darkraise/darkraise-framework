@@ -302,7 +302,7 @@ public static class GraphicsCanvasTarget
 
         private PointD Point() => new(Finite(), Finite());
 
-        private Paint Mesh()
+        private MeshPaint Mesh()
         {
             byte kind = Byte();
             if ((kind & 1) != 0)

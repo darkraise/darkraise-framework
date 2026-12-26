@@ -44,6 +44,7 @@ internal static class CheckRegistry
         SvgChecks.Register(checks);
         CssChecks.Register(checks);
         LayoutChecks.Register(checks);
+        GraphicsChecks.Register(checks);
         WebChecks.Register(checks);
         return checks;
     }

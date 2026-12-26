@@ -147,6 +147,7 @@ internal static partial class SimdChecks
                 "JpegResample.ColumnSums256",
                 "JpegResample.H2V2Pair",
             ],
+            ["simd TargetSurface.Composite"] = ["TargetSurface.FromPixel", "TargetSurface.ToPixel"],
             ["simd MatrixTable8.Transform"] = ["CurveLevels8.At", "CurveTables.Held"],
             ["simd NoiseReduction.Apply"] =
             [

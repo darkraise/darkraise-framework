@@ -1,0 +1,163 @@
+using System.Numerics;
+using Darkraise.Graphics;
+using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
+
+namespace Darkraise.AotTests.Modules;
+
+internal static class GraphicsChecks
+{
+    private static readonly Paint Red = new SolidPaint(new ColorRgba(255, 0, 0, 255));
+
+    internal static void Register(List<Check> checks)
+    {
+        checks.Add(new("Graphics", "Gradients, meshes and pictures give their colours", Paints));
+        checks.Add(new("Graphics/Rasterization", "A shape's edge covers the share of its area", Coverage));
+        checks.Add(new("Graphics/Stroking", "A dashed line covers its dashes", Strokes));
+        checks.Add(new("Graphics/Compositing", "Groups, clips, masks and blends mix by their formulas", Groups));
+        checks.Add(new("Graphics/Compositing", "simd TargetSurface.Composite", CompositeBytes));
+        checks.Add(new("Graphics/PathOperations", "Two squares combine into the outline of each operation", Combine));
+    }
+
+    private static void Paints(CheckContext context)
+    {
+        GradientStop[] stops = [new(0, new Vector4(0, 0, 0, 1)), new(1, Vector4.One)];
+        var pixels = new Vector4[10];
+        new LinearGradientPaint(new(0, 0), new(10, 0), stops).Fill(Matrix3x2D.Identity, 0, 0, pixels);
+        Near(context, pixels[2], new Vector4(0.25f, 0.25f, 0.25f, 1), "linear");
+        new RadialGradientPaint(new(0, 0.5), 10, stops).Fill(Matrix3x2D.Identity, 0, 0, pixels);
+        Near(context, pixels[4], new Vector4(0.45f, 0.45f, 0.45f, 1), "radial");
+        new ConicGradientPaint(new(5, 5), stops).Fill(Matrix3x2D.Identity, 5, 5, pixels.AsSpan(0, 1));
+        Near(context, pixels[0], new Vector4(0.125f, 0.125f, 0.125f, 1), "conic");
+
+        MeshVertex[] corners =
+        [
+            new(new(0, 0), new Vector4(0, 0, 0, 1)),
+            new(new(10, 0), new Vector4(1, 0, 0, 1)),
+            new(new(0, 10), new Vector4(0, 0, 0, 1)),
+            new(new(10, 10), new Vector4(1, 0, 0, 1)),
+        ];
+        MeshPaint.FromLattice(corners, 2).Fill(Matrix3x2D.Identity, 0, 3, pixels);
+        Near(context, pixels[6], new Vector4(0.65f, 0, 0, 1), "mesh");
+
+        using PixelBuffer picture = PixelBuffer.Allocate(2, 1, PixelFormat.Gray8);
+        picture.GetRow(0, 0)[1] = 255;
+        new ImagePaint(picture, TileMode.Repeat, TileMode.Repeat).Fill(Matrix3x2D.Scale(0.5, 0.5), 0, 0, pixels);
+        Near(context, pixels[5], new Vector4(0.25f, 0.25f, 0.25f, 1), "picture");
+    }
+
+    private static void Coverage(CheckContext context)
+    {
+        byte[] row = Draw(canvas => canvas.Fill(GraphicsPath.Rectangle(new RectD(1.25, 0, 3, 1)), Red));
+        context.Require(
+            row[3] == 0 && row[7] is 191 or 192 && row[11] == 255 && row[19] is 63 or 64,
+            $"alphas {row[3]}, {row[7]}, {row[11]}, {row[19]}"
+        );
+    }
+
+    private static void Strokes(CheckContext context)
+    {
+        GraphicsPath line = new PathBuilder().MoveTo(0, 0.5).LineTo(8, 0.5).ToPath();
+        byte[] row = Draw(canvas => canvas.Stroke(line, new Stroke(1) { Dashes = [2, 1] }, Red));
+        byte[] alphas = [.. Enumerable.Range(0, 8).Select(x => row[(x * 4) + 3])];
+        context.Require(alphas.SequenceEqual(new byte[] { 255, 255, 0, 255, 255, 0, 255, 255 }), string.Join(' ', alphas));
+    }
+
+    private static void Groups(CheckContext context)
+    {
+        GraphicsPath all = GraphicsPath.Rectangle(new RectD(0, 0, 8, 1));
+        byte[] row = Draw(canvas =>
+        {
+            canvas.Fill(all, new SolidPaint(new ColorRgba(255, 255, 0, 255)));
+            canvas.Clip(GraphicsPath.Rectangle(new RectD(0, 0, 4, 1)));
+            canvas.BeginGroup();
+            canvas.Fill(all, new SolidPaint(new ColorRgba(255, 255, 255, 128)));
+            canvas.Mask = canvas.EndMask(MaskKind.Alpha);
+            canvas.Blend = PaintBlend.Multiply;
+            canvas.BeginGroup(isolated: false, knockout: true);
+            canvas.Fill(all, Red);
+            canvas.Fill(all, new SolidPaint(new ColorRgba(0, 255, 255, 255)));
+            canvas.EndGroup();
+        });
+        // Cyan times yellow is green, and half of it shows through the mask.
+        context.Require(
+            Math.Abs(row[0] - 127) <= 1 && row[1] == 255 && row[2] == 0 && row[16] == 255 && row[17] == 255,
+            string.Join(' ', row)
+        );
+    }
+
+    private static void CompositeBytes(CheckContext context)
+    {
+        var random = new Random(2701);
+        foreach (PixelFormat format in (PixelFormat[])[PixelFormat.Rgba8, PixelFormat.Bgra8])
+        {
+            using PixelBuffer target = PixelBuffer.Allocate(256, 1, format);
+            for (int trial = 0; trial < 64; trial++)
+            {
+                byte[] before = new byte[1024];
+                random.NextBytes(before);
+                before.CopyTo(target.GetRow(0, 0));
+                var colors = new Vector4[256];
+                for (int i = 0; i < colors.Length; i++)
+                {
+                    float alpha = random.Next(4) is var kind && kind < 2 ? kind : random.NextSingle();
+                    colors[i] = new Vector4(random.NextSingle(), random.NextSingle(), random.NextSingle(), 1) * alpha;
+                    before[(i * 4) + 3] = random.Next(4) == 0 ? (byte)255 : before[(i * 4) + 3];
+                }
+
+                before.CopyTo(target.GetRow(0, 0));
+                new TargetSurface(target, new PointI(0, 0)).Composite(0, 0, colors, default, PaintBlend.Normal);
+                ReadOnlySpan<byte> after = target.GetRow(0, 0);
+                for (int i = 0; i < after.Length; i++)
+                {
+                    byte expected = Over(before.AsSpan(i & ~3, 4), colors[i / 4], i % 4, format == PixelFormat.Bgra8);
+                    context.Require(after[i] == expected, $"{format} byte {i}: expected {expected}, found {after[i]}");
+                }
+            }
+        }
+    }
+
+    // One part of a straight 8-bit pixel under a multiplied colour, in plain arithmetic.
+    private static byte Over(ReadOnlySpan<byte> pixel, Vector4 upper, int part, bool isBgr)
+    {
+        if (upper == Vector4.Zero)
+            return pixel[part];
+        float lowerAlpha = pixel[3] * (1 / 255f),
+            alpha = upper.W + (lowerAlpha * (1 - upper.W));
+        float value = alpha;
+        if (part < 3)
+        {
+            float lower = pixel[part] * (1 / 255f);
+            if (lowerAlpha != 1)
+                lower *= lowerAlpha;
+            value = upper[isBgr ? 2 - part : part] + (lower * (1 - upper.W));
+            if (alpha is > 0 and < 1)
+                value /= alpha;
+        }
+
+        return (byte)((Math.Clamp(value, 0, 1) * 255f) + 0.5f);
+    }
+
+    private static void Combine(CheckContext context)
+    {
+        GraphicsPath first = GraphicsPath.Rectangle(new RectD(0, 0, 4, 4)),
+            second = GraphicsPath.Rectangle(new RectD(2, 2, 4, 4));
+        int[] corners =
+        [
+            .. Enum.GetValues<PathOperation>().Select(operation => first.Combine(second, operation).Verbs.Count(PathVerb.Line)),
+        ];
+        RectD shared = first.Combine(second, PathOperation.Intersection).GetControlBounds();
+        context.Require(shared == new RectD(2, 2, 2, 2), $"the shared square is {shared}");
+        context.Require(corners.All(count => count >= 3), string.Join(' ', corners));
+    }
+
+    private static byte[] Draw(Action<Canvas> draw)
+    {
+        using PixelBuffer target = PixelBuffer.Allocate(8, 1, PixelFormat.Rgba8);
+        draw(new Canvas(target));
+        return target.GetRow(0, 0).ToArray();
+    }
+
+    private static void Near(CheckContext context, Vector4 actual, Vector4 expected, string name) =>
+        context.Require((actual - expected).Length() < 0.01f, $"{name}: expected {expected}, found {actual}");
+}
