@@ -48,10 +48,7 @@ internal static class BuildCommand
         BuiltFigure figure = FigureBuilder.Build(file, only, cancellationToken);
         steps.Done("shapes");
         if (file.IsPainted)
-        {
-            figure = FigurePainter.Paint(file, figure, cancellationToken);
-            steps.Done("paint");
-        }
+            figure = FigurePainter.Paint(file, figure, steps.Done, cancellationToken);
 
         using var files = new OutputFiles(folder);
         string suffix = only is null ? "" : "." + OutputFiles.NameOf(only);

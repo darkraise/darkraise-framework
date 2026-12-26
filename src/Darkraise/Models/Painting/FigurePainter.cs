@@ -22,8 +22,34 @@ public static class FigurePainter
     /// <returns>The figure with its sheet: its model's one texture, and the model's one texture coordinate set.</returns>
     /// <exception cref="ArgumentException">The figure is painted already.</exception>
     /// <exception cref="ModelLimitExceededException">The surface falls into too many pieces for the sheet.</exception>
-    public static BuiltFigure Paint(FigureFile file, BuiltFigure figure, CancellationToken cancellationToken = default)
+    public static BuiltFigure Paint(FigureFile file, BuiltFigure figure, CancellationToken cancellationToken = default) =>
+        Paint(file, figure, null, new ParallelOptions { CancellationToken = cancellationToken });
+
+    /// <summary>Paints a figure and tells when each step of it is done.</summary>
+    /// <param name="file">The file the figure was built from.</param>
+    /// <param name="figure">The figure, not painted yet.</param>
+    /// <param name="stepDone">
+    /// Called after each step with its name: "layout" (the places on the sheet), "shade" (the corner shade), "paint" (the
+    /// colours of the layers) and "sheet" (the picture).
+    /// </param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>The figure with its sheet: its model's one texture, and the model's one texture coordinate set.</returns>
+    /// <exception cref="ArgumentException">The figure is painted already.</exception>
+    /// <exception cref="ModelLimitExceededException">The surface falls into too many pieces for the sheet.</exception>
+    public static BuiltFigure Paint(
+        FigureFile file,
+        BuiltFigure figure,
+        Action<string> stepDone,
+        CancellationToken cancellationToken = default
+    )
     {
+        ArgumentNullException.ThrowIfNull(stepDone);
+        return Paint(file, figure, stepDone, new ParallelOptions { CancellationToken = cancellationToken });
+    }
+
+    internal static BuiltFigure Paint(FigureFile file, BuiltFigure figure, Action<string>? stepDone, ParallelOptions parallel)
+    {
+        CancellationToken cancellationToken = parallel.CancellationToken;
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(figure);
         if (figure.Sheet is not null)
@@ -34,9 +60,14 @@ public static class FigurePainter
         foreach (BuiltPart built in figure.Parts)
             details[model.Nodes[built.Node].Mesh!.Value] = file.Parts.First(part => part.Names.Contains(built.Name)).Paint.Detail;
         TextureLayout layout = TextureLayout.Of(model, size, details, cancellationToken);
-        var painted = new SheetColours(file, figure, layout);
-        byte[] colours = painted.Paint(cancellationToken);
+        stepDone?.Invoke("layout");
+        var painted = new SheetColours(file, figure, layout, parallel);
+        stepDone?.Invoke("shade");
+        byte[] colours = painted.Paint(parallel);
         SheetEdges.Run(colours, layout.Owners, size, cancellationToken);
+        stepDone?.Invoke("paint");
+        byte[] picture = Encode(colours, size, cancellationToken);
+        stepDone?.Invoke("sheet");
 
         // A colour is on the sheet now, so materials that differed by it alone are one.
         var materials = new List<ModelMaterial>();
@@ -95,7 +126,7 @@ public static class FigurePainter
                     {
                         Name = "sheet",
                         MimeType = "image/png",
-                        Data = Encode(colours, size, cancellationToken),
+                        Data = picture,
                     },
                 ],
             }.Build(),

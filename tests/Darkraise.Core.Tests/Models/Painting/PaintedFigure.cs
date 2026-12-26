@@ -33,13 +33,21 @@ internal sealed class PaintedFigure
     public BuiltFigure Figure { get; }
 
     /// <summary>A file whose parts are painted on a small sheet.</summary>
-    public static string Text(params ReadOnlySpan<string> parts) =>
+    public static string Text(params ReadOnlySpan<string> parts) => TextWith("", parts);
+
+    /// <summary>The same with more keys in the file's own paint.</summary>
+    public static string TextWith(string paint, params ReadOnlySpan<string> parts) =>
         $$"""
-            { "dlender": 1, {{Figures.Views}}, "paint": { "sheet": 512 }, "colours": { "red": "#FF0000" },
+            { "dlender": 1, {{Figures.Views}}, "paint": { "sheet": 512 {{(
+                paint.Length > 0 ? ", " + paint : ""
+            )}} }, "colours": { "red": "#FF0000" },
               "parts": [ {{string.Join(", ", parts)}} ] }
             """;
 
-    public static PaintedFigure Of(params ReadOnlySpan<string> parts) => new(Figures.Read(Text(parts)));
+    public static PaintedFigure Of(params ReadOnlySpan<string> parts) => With("", parts);
+
+    public static PaintedFigure With(string paint, params ReadOnlySpan<string> parts) =>
+        new(Figures.Read(TextWith(paint, parts)));
 
     public ModelMaterial MaterialOf(string part) => Figure.Model.Materials[Figure.Mesh(part).Material!.Value];
 

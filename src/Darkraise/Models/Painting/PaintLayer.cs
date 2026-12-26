@@ -40,14 +40,16 @@ internal readonly record struct PaintPoint(Spot Place, double Along, double Acro
 internal sealed record LayerKind(FormatPage Page, Func<FileNode, PaintedPart, PaintLayer> Read);
 
 /// <summary>What a layer has to know of its part to be read.</summary>
+/// <param name="Name">The part's name.</param>
 /// <param name="ColourOf">Reads a colour, a name or its number: red, green and blue from 0 to 1.</param>
 /// <param name="HasPlaces">Whether along and across mean something on it: on a melt they begin anew at each of its pieces.</param>
 [Experimental("DRMODEL001")]
-internal sealed record PaintedPart(Func<FileNode, Vector3> ColourOf, bool HasPlaces);
+internal sealed record PaintedPart(string Name, Func<FileNode, Vector3> ColourOf, bool HasPlaces);
 
 /// <summary>What a part says of its paint, besides its colour.</summary>
 /// <param name="Layers">The layers, one over the other.</param>
 /// <param name="Detail">How many times its usual length it gets on the sheet.</param>
+/// <param name="Shade">Its corner shade, or null when it has that of the figure.</param>
 /// <param name="Numbers">The numbers typed for it.</param>
 [Experimental("DRMODEL001")]
-internal sealed record PartPaint(IReadOnlyList<PaintLayer> Layers, double Detail, int Numbers);
+internal sealed record PartPaint(IReadOnlyList<PaintLayer> Layers, double Detail, ShadeSpec? Shade, int Numbers);

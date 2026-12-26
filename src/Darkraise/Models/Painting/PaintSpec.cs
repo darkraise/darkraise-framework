@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
 
@@ -7,8 +8,9 @@ namespace Darkraise.Models.Painting;
 /// <summary>What a parts file says about the painting of the whole figure.</summary>
 /// <param name="Sheet">The side of the sheet in texels.</param>
 /// <param name="Face">Where the face is in one of the pictures, or null.</param>
+/// <param name="Shade">The corner shade of all parts that have none of their own.</param>
 [Experimental("DRMODEL001")]
-internal sealed record PaintSpec(int Sheet, FaceBox? Face)
+internal sealed record PaintSpec(int Sheet, FaceBox? Face, ShadeSpec Shade)
 {
     private static readonly CountKey SheetKey = new(
         "sheet",
@@ -26,18 +28,22 @@ internal sealed record PaintSpec(int Sheet, FaceBox? Face)
     private static readonly FormatKey From = new("from", "", "");
     private static readonly FormatKey To = new("to", "", "");
 
-    public static readonly FormatKey[] Keys = [SheetKey, FaceKey];
+    public static readonly FormatKey[] Keys = [SheetKey, ShadeSpec.Key, FaceKey];
 
     /// <summary>What holds when a file says nothing.</summary>
-    public static PaintSpec Usual { get; } = new(TextureLayout.UsualSize, null);
+    public static PaintSpec Usual { get; } = new(TextureLayout.UsualSize, null, default);
 
-    public static PaintSpec Read(FileNode node)
+    public static PaintSpec Read(FileNode node, Func<FileNode, Vector3> colourOf)
     {
         node.Allow([.. Keys.Select(key => key.Name)]);
         int sheet = SheetKey.Read(node) ?? Usual.Sheet;
         if (sheet % TextureLayout.Cell != 0)
             throw SheetKey.Need(node).Refuse($"a multiple of {TextureLayout.Cell} is expected here");
-        return new PaintSpec(sheet, FaceKey.Find(node) is FileNode face ? ReadFace(face) : null);
+        return new PaintSpec(
+            sheet,
+            FaceKey.Find(node) is FileNode face ? ReadFace(face) : null,
+            ShadeSpec.Key.Find(node) is FileNode shade ? ShadeSpec.Read(shade, colourOf, default) : default
+        );
     }
 
     private static FaceBox ReadFace(FileNode node)

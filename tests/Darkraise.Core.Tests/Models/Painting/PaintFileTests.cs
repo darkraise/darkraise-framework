@@ -24,6 +24,9 @@ public sealed class PaintFileTests
     [InlineData(Tube, """{ "kind": "table", "colours": { "0": [] } }""", ".colours.0", "1 to")]
     [InlineData(Tube, """{ "kind": "table", "colours": { "2": ["red"] } }""", ".colours.2", "0 to 1")]
     [InlineData(Tube, """{ "kind": "table", "colours": { "0": ["red"], "0.0": ["red"] } }""", ".colours.0.0", "twice")]
+    [InlineData(Tube, """{ "kind": "strands" }""", "", "'light' or 'dark'")]
+    [InlineData(Tube, """{ "kind": "strands", "dark": "red", "count": 1 }""", ".count", "2 to")]
+    [InlineData(Melt, """{ "kind": "strands", "dark": "red" }""", ".kind", "'between'")]
     [InlineData(Melt, """{ "kind": "ramp", "colour": "red" }""", "", "'between'")]
     [InlineData(Melt, """{ "kind": "ramp", "colour": "red", "along": { "0": 1 } }""", ".along", "'between'")]
     [InlineData(Melt, """{ "kind": "ramp", "colour": "red", "across": { "0": 1 } }""", ".across", "'between'")]
@@ -43,6 +46,11 @@ public sealed class PaintFileTests
     [InlineData("\"rough\": 2", "parts[0].rough: ")]
     [InlineData("\"opacity\": 0", "parts[0].opacity: ")]
     [InlineData("\"paint\": {}", "parts[0].paint: ")]
+    [InlineData("\"shade\": { \"wide\": [\"red\"] }", "parts[0].shade.wide: ")]
+    [InlineData("\"shade\": { \"wide\": [\"red\", 2] }", "parts[0].shade.wide[1]: ")]
+    [InlineData("\"shade\": { \"tight\": [\"rad\", 1] }", "parts[0].shade.tight[0]: ")]
+    [InlineData("\"shade\": { \"tight\": [\"red\", 1, 0] }", "parts[0].shade.tight[2]: ")]
+    [InlineData("\"shade\": { \"near\": [\"red\", 1] }", "parts[0].shade.near: ")]
     public void AWrongKeyOfAPart_IsNamedWithItsPlace(string key, string place)
     {
         var error = Assert.Throws<MalformedFileException>(() => Figures.Read(PaintedFigure.Text($$"""{ {{Tube}}, {{key}} }""")));
@@ -64,6 +72,7 @@ public sealed class PaintFileTests
 
     [Theory]
     [InlineData("\"detail\": 2", "detail")]
+    [InlineData("\"shade\": {}", "shade")]
     [InlineData(
         """
             "paint": [{ "kind": "ramp", "colour": "#FF0000" }]

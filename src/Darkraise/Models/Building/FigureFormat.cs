@@ -65,7 +65,7 @@ public static class FigureFormat
     internal static readonly FormatKey PartPaintKey = new(
         "paint",
         """[{ "kind": "spot", "colour": "#E08070", … }, …]""",
-        "Layers of paint over its colour, one after the other, at most 64, each with its kind and that kind's keys. Colours are mixed as they are typed. It needs the file's own paint, and so does detail."
+        "Layers of paint over its colour, one after the other, at most 64, each with its kind and that kind's keys. Colours are mixed as they are typed. It needs the file's own paint, and so do detail and shade."
     );
     internal static readonly NumberKey PartDetail = new(
         "detail",
@@ -101,6 +101,7 @@ public static class FigureFormat
         PartGuide,
         PartPaintKey,
         PartDetail,
+        ShadeSpec.PartKey,
         PartRough,
         PartOpacity,
     ];
@@ -128,7 +129,7 @@ public static class FigureFormat
         ThicknessModifier.Kind,
         MirrorModifier.Kind,
     ];
-    internal static readonly LayerKind[] Layers = [RampLayer.Kind, SpotLayer.Kind, TableLayer.Kind];
+    internal static readonly LayerKind[] Layers = [RampLayer.Kind, SpotLayer.Kind, StrandsLayer.Kind, TableLayer.Kind];
 
     /// <summary>A whole parts file: a doll of a head, a body, two arms and a skirt, 180 dots tall and without pictures.</summary>
     public const string Doll = """

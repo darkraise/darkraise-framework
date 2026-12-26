@@ -8,7 +8,7 @@ namespace Darkraise.Models.Painting;
 
 /// <summary>
 /// Works out the colour of every texel of a sheet: from the texel's middle its place on the figure and in its shape, and
-/// there the part's colour and its layers over it.
+/// there the part's colour, its layers over it, and the corner shade over all.
 /// </summary>
 [Experimental("DRMODEL001")]
 internal sealed class SheetColours
@@ -26,10 +26,14 @@ internal sealed class SheetColours
     /// <summary>For every texel the share of its colour that was copied, up to 255; null when nothing can be.</summary>
     private readonly byte[]? _copied;
 
+    /// <summary>How open each place is; null when no part has a shade.</summary>
+    private readonly CornerShade? _shade;
+
     /// <param name="file">The file of the figure.</param>
     /// <param name="figure">The figure, not painted yet.</param>
     /// <param name="layout">Its layout.</param>
-    public SheetColours(FigureFile file, BuiltFigure figure, TextureLayout layout)
+    /// <param name="parallel">Stops the work, and on how many threads it is done.</param>
+    public SheetColours(FigureFile file, BuiltFigure figure, TextureLayout layout, ParallelOptions parallel)
     {
         _layout = layout;
         (_metresPerDot, _groundRow) = (file.MetresPerDot, file.GroundRow);
@@ -43,12 +47,14 @@ internal sealed class SheetColours
             Vector4 linear = part.Material.BaseColorFactor;
             _meshes[m] = new PaintedMesh(
                 mesh.Positions,
+                mesh.Normals,
                 mesh.TexCoords[0],
                 mesh.TexCoords[1],
                 mesh.Indices,
                 layout.FirstTriangles[m][0],
                 new Vector3(SrgbEncoding.Encode(linear.X), SrgbEncoding.Encode(linear.Y), SrgbEncoding.Encode(linear.Z)),
                 [.. part.Paint.Layers],
+                (part.Paint.Shade ?? file.Paint.Shade).In(file.MetresPerDot),
                 IsMirrored: part.Names[0] != built.Name
             );
             _meshOf.AsSpan(layout.FirstTriangles[m][0], mesh.Indices.Length / 3).Fill(m);
@@ -56,17 +62,19 @@ internal sealed class SheetColours
 
         if (_meshes.Any(mesh => mesh.Layers.Any(layer => layer.IsCopied)))
             _copied = new byte[layout.Owners.Length];
+        if (_meshes.Any(mesh => !mesh.Shade.IsNone))
+            _shade = new CornerShade(layout, _meshes, _meshOf, file.MetresPerDot, parallel);
     }
 
     /// <summary>The colours: red, green and blue of every texel that belongs to a triangle, row by row.</summary>
-    public byte[] Paint(CancellationToken cancellationToken)
+    public byte[] Paint(ParallelOptions parallel)
     {
         int size = _layout.Size;
         var colours = new byte[size * size * 3];
         Parallel.For(
             0,
             size,
-            new ParallelOptions { CancellationToken = cancellationToken },
+            parallel,
             y =>
             {
                 for (int x = 0; x < size; x++)
@@ -75,6 +83,8 @@ internal sealed class SheetColours
                     if (_layout.Owners[at] is not (>= 0 and int triangle))
                         continue;
                     (Vector3 colour, double copied) = ColourAt(x, y, triangle);
+                    if (_shade is not null)
+                        colour = _shade.Over(colour, x, y, _meshes[_meshOf[triangle]].Shade);
                     for (int c = 0; c < 3; c++)
                         colours[(at * 3) + c] = (byte)(Math.Clamp(colour[c], 0, 255) + 0.5f);
                     if (_copied is not null)
@@ -138,16 +148,8 @@ internal sealed class SheetColours
     /// <summary>The place under the middle of a texel.</summary>
     private PaintPoint PointAt(in PaintedMesh mesh, int x, int y, int triangle)
     {
-        ReadOnlySpan<uint> corners = mesh.Indices.Span.Slice((triangle - mesh.First) * 3, 3);
-        (int a, int b, int c) = ((int)corners[0], (int)corners[1], (int)corners[2]);
-        ReadOnlySpan<Vector2> laid = mesh.Laid.Span;
-        Vector2 middle = new Vector2(x + 0.5f, y + 0.5f) / _layout.Size;
-        (Vector2 ab, Vector2 ac, Vector2 to) = (laid[b] - laid[a], laid[c] - laid[a], middle - laid[a]);
-        double area = Cross(ab, ac);
-        double second = area == 0 ? 0 : Math.Clamp(Cross(to, ac) / area, 0, 1);
-        double third = area == 0 ? 0 : Math.Clamp(Cross(ab, to) / area, 0, 1 - second);
-        double first = 1 - second - third;
-
+        (int a, int b, int c) = mesh.PointsOf(triangle);
+        (double first, double second, double third) = mesh.WeightsAt(x, y, triangle, _layout.Size);
         ReadOnlySpan<Vector3> positions = mesh.Positions.Span;
         FigurePlace place = FigurePlace.Of(
             (positions[a] * (float)first) + (positions[b] * (float)second) + (positions[c] * (float)third),
@@ -164,35 +166,5 @@ internal sealed class SheetColours
                 ? ((atA.X * first) + (atB.X * second)) / (first + second)
                 : (atA.X * first) + (atB.X * second) + (atC.X * third);
         return new PaintPoint(new Spot(mesh.IsMirrored ? -place.X : place.X, place.Y, place.Row), along, across);
-    }
-
-    private static double Cross(Vector2 a, Vector2 b) => ((double)a.X * b.Y) - ((double)a.Y * b.X);
-
-    /// <summary>A part's mesh with what it is painted with.</summary>
-    /// <param name="Positions">Its points.</param>
-    /// <param name="Laid">Their places on the sheet.</param>
-    /// <param name="Places">Their places in their shape.</param>
-    /// <param name="Indices">The corners of its triangles.</param>
-    /// <param name="First">The number of its first triangle.</param>
-    /// <param name="Colour">The part's colour, from 0 to 255.</param>
-    /// <param name="Layers">The layers over it.</param>
-    /// <param name="IsMirrored">Whether a mirror made it: its layers were typed for the other side.</param>
-    private readonly record struct PaintedMesh(
-        ReadOnlyMemory<Vector3> Positions,
-        ReadOnlyMemory<Vector2> Laid,
-        ReadOnlyMemory<Vector2> Places,
-        ReadOnlyMemory<uint> Indices,
-        int First,
-        Vector3 Colour,
-        PaintLayer[] Layers,
-        bool IsMirrored
-    )
-    {
-        public (Vector3 A, Vector3 B, Vector3 C) CornersOf(int triangle)
-        {
-            ReadOnlySpan<uint> corners = Indices.Span.Slice((triangle - First) * 3, 3);
-            ReadOnlySpan<Vector3> points = Positions.Span;
-            return (points[(int)corners[0]], points[(int)corners[1]], points[(int)corners[2]]);
-        }
     }
 }

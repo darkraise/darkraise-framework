@@ -347,6 +347,66 @@ public sealed class MeshSurfaceIndex
         );
     }
 
+    /// <summary>
+    /// Whether a ray meets the surface within one reach or only within a farther one, from either side: what
+    /// <see cref="Raycast"/> would tell, found sooner, because the place of the hit is not looked for.
+    /// </summary>
+    /// <param name="origin">Where the ray starts, finite.</param>
+    /// <param name="direction">Where it goes, a unit vector.</param>
+    /// <param name="near">The nearer reach.</param>
+    /// <param name="far">The farther reach, at least <paramref name="near"/>.</param>
+    /// <returns>2 for a hit within <paramref name="near"/>, 1 for one within <paramref name="far"/> alone, 0 for none.</returns>
+    internal int Meets(Vector3 origin, Vector3 direction, float near, float far)
+    {
+        if (_a.Length == 0)
+            return 0;
+        // A ray along an axis gets a hair's breadth of slant, so that no share is 0 times infinity.
+        Vector3 inverse = new(1 / Slanted(direction.X), 1 / Slanted(direction.Y), 1 / Slanted(direction.Z));
+        int met = 0;
+        float reach = far;
+        Span<int> stack = stackalloc int[64];
+        int depth = 0;
+        stack[depth++] = 0;
+        while (depth > 0)
+        {
+            int node = stack[--depth];
+            Vector3 low = (_min[node] - origin) * inverse;
+            Vector3 high = (_max[node] - origin) * inverse;
+            Vector3 enters = Vector3.MinNative(low, high);
+            Vector3 leaves = Vector3.MaxNative(low, high);
+            float enter = Math.Max(0, Math.Max(enters.X, Math.Max(enters.Y, enters.Z)));
+            float leave = Math.Min(reach, Math.Min(leaves.X, Math.Min(leaves.Y, leaves.Z)));
+            // A little more room than the numbers say, because a flat box is entered and left at once.
+            if (enter > leave * 1.000001f)
+                continue;
+            int count = _count[node];
+            if (count == 0)
+            {
+                if (depth + 2 > stack.Length)
+                    continue;
+                stack[depth++] = _first[node];
+                stack[depth++] = _first[node] + 1;
+                continue;
+            }
+
+            int start = _first[node];
+            for (int i = start; i < start + count; i++)
+            {
+                if (!RayMeetsTriangle(origin, direction, _a[i], _b[i], _c[i], out float distance, out _) || distance > reach)
+                    continue;
+                if (distance <= near)
+                    return 2;
+                // Something is within the far reach: from now on only the near one is of interest.
+                met = 1;
+                reach = near;
+            }
+        }
+
+        return met;
+
+        static float Slanted(float way) => way == 0 ? 1e-30f : way;
+    }
+
     private static void Push(Span<int> stack, Span<float> distances, ref int depth, int node, float distance, float best)
     {
         if (distance >= best || depth >= stack.Length)

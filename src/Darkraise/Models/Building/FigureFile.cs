@@ -47,7 +47,7 @@ public sealed class FigureFile
     /// <summary>Its parts, those of a mirror and those that are guides included, in their order.</summary>
     public IReadOnlyList<string> PartNames => [.. Parts.SelectMany(part => part.Names)];
 
-    /// <summary>Whether the file says how the figure is painted, for <see cref="FigurePainter.Paint"/>.</summary>
+    /// <summary>Whether the file says how the figure is painted, for <see cref="FigurePainter"/>.</summary>
     public required bool IsPainted { get; init; }
 
     /// <summary>Where the face is in one of the pictures, or null when the file does not say.</summary>
@@ -108,13 +108,13 @@ public sealed class FigureFile
         Dictionary<string, ModelMaterial> colours = ReadColours(root);
 
         FileNode? paint = FigureFormat.Paint.Find(root);
-        PaintSpec painting = paint is null ? PaintSpec.Usual : PaintSpec.Read(paint.Value);
+        PaintSpec painting = paint is null ? PaintSpec.Usual : PaintSpec.Read(paint.Value, word => ReadTyped(word, colours));
 
         FileNode views = FigureFormat.Views.Need(root);
         (double MetresPerDot, double GroundRow)? scale = ReferenceSet.ReadScaleAlone(views);
 
         // The parts are checked before the pictures are read, which takes the time.
-        List<PartSpec> parts = ReadParts(root, colours, isPainted: paint is not null, limits, cancellationToken);
+        List<PartSpec> parts = ReadParts(root, colours, paint is null ? null : painting, limits, cancellationToken);
         ReferenceSet? references = scale is null ? ReferenceSet.Read(views, open, limits.References, cancellationToken) : null;
         if (painting.Face is FaceBox face && references?.Views.Any(view => view.Name == face.View) == false)
             throw paint!
@@ -141,7 +141,7 @@ public sealed class FigureFile
     private static List<PartSpec> ReadParts(
         FileNode root,
         Dictionary<string, ModelMaterial> colours,
-        bool isPainted,
+        PaintSpec? painting,
         BuildLimits limits,
         CancellationToken cancellationToken
     )
@@ -156,7 +156,7 @@ public sealed class FigureFile
         foreach (FileNode node in nodes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            PartSpec part = ReadPart(node, colours, isPainted);
+            PartSpec part = ReadPart(node, colours, painting);
             foreach (PartRef other in part.Skin.Needs)
                 CheckNeed(other, parts, nodes);
             foreach (string name in part.Names)
@@ -203,7 +203,7 @@ public sealed class FigureFile
         );
     }
 
-    private static PartSpec ReadPart(FileNode node, Dictionary<string, ModelMaterial> colours, bool isPainted)
+    private static PartSpec ReadPart(FileNode node, Dictionary<string, ModelMaterial> colours, PaintSpec? painting)
     {
         string name = ReadName(FigureFormat.PartName.Need(node));
         SkinSpec skin = ReadSkin(node, FigureFormat.PartKeys);
@@ -211,7 +211,11 @@ public sealed class FigureFile
             ? ReadColour(given, colours)
             : MaterialOf(UsualColour)!;
         float opacity = (float)FigureFormat.PartOpacity.Read(node);
-        PartPaint paint = ReadPaint(node, new PaintedPart(Typed, skin.Shape is not MeltShape), isPainted);
+        PartPaint paint = ReadPaint(
+            node,
+            new PaintedPart(name, word => ReadTyped(word, colours), skin.Shape is not MeltShape),
+            painting
+        );
         return new PartSpec(
             skin.Mirror is null ? [name] : [name, skin.Mirror.NameFor(name)],
             colour with
@@ -226,20 +230,14 @@ public sealed class FigureFile
             FigureFormat.PartGuide.Read(node),
             node.Place
         );
-
-        // Layers are mixed in the colours as they are typed, not in linear light.
-        Vector3 Typed(FileNode word)
-        {
-            Vector4 linear = ReadColour(word, colours).BaseColorFactor;
-            return new Vector3(SrgbEncoding.Encode(linear.X), SrgbEncoding.Encode(linear.Y), SrgbEncoding.Encode(linear.Z)) / 255;
-        }
     }
 
-    private static PartPaint ReadPaint(FileNode node, PaintedPart part, bool isPainted)
+    private static PartPaint ReadPaint(FileNode node, PaintedPart part, PaintSpec? painting)
     {
         FileNode? list = FigureFormat.PartPaintKey.Find(node);
         FileNode? detail = FigureFormat.PartDetail.Find(node);
-        if (!isPainted && (list ?? detail) is FileNode alone)
+        FileNode? shade = ShadeSpec.PartKey.Find(node);
+        if (painting is null && (list ?? detail ?? shade) is FileNode alone)
             throw alone.Refuse("the figure is not painted: give the file itself \"paint\": {} too");
         var layers = new List<PaintLayer>();
         foreach (FileNode item in list?.Items(MostLayers) ?? [])
@@ -249,10 +247,13 @@ public sealed class FigureFile
             layers.Add(layer.Read(item, part));
         }
 
-        int numbers = new[] { list, detail, FigureFormat.PartRough.Find(node), FigureFormat.PartOpacity.Find(node) }.Sum(typed =>
-            typed?.CountNumbers() ?? 0
+        FileNode?[] typed = [list, detail, shade, FigureFormat.PartRough.Find(node), FigureFormat.PartOpacity.Find(node)];
+        return new PartPaint(
+            layers,
+            FigureFormat.PartDetail.Read(node),
+            shade is null ? null : ShadeSpec.Read(shade.Value, part.ColourOf, painting!.Shade),
+            typed.Sum(given => given?.CountNumbers() ?? 0)
         );
-        return new PartPaint(layers, FigureFormat.PartDetail.Read(node), numbers);
     }
 
     /// <summary>Reads a shape with its modifiers: what a part has beside its name, and all a piece of a melt has.</summary>
@@ -367,6 +368,13 @@ public sealed class FigureFile
                 ? "a colour is expected here, as \"#RRGGBB\" or a name out of 'colours'"
                 : $"'colours' does not hold this name; the nearest is '{FileNode.Nearest(word, [.. colours.Keys])}'"
         );
+    }
+
+    /// <summary>A colour as it is typed, red, green and blue from 0 to 1: paint is mixed in these, not in linear light.</summary>
+    private static Vector3 ReadTyped(FileNode node, Dictionary<string, ModelMaterial> colours)
+    {
+        Vector4 linear = ReadColour(node, colours).BaseColorFactor;
+        return new Vector3(SrgbEncoding.Encode(linear.X), SrgbEncoding.Encode(linear.Y), SrgbEncoding.Encode(linear.Z)) / 255;
     }
 
     /// <summary>The dull material of a colour given as <c>#RRGGBB</c>, or null.</summary>
