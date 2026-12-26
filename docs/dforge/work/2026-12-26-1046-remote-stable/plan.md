@@ -242,7 +242,7 @@ Delivers: asked 18, 20, 40 · Needs: phases 5 to 16 · Changes: README, `R/INTER
 - Rules 14 and 31 to 33; part 8's F11; *Inside the module* is moved by a script and not read
 - Phase 16's runs, before the commit: rule 29's judgement on each mend, rule 30's line and *Performance*. When a mend is reverted from the middle of the chain, one last run goes out, which Verify reads and enters
 
-### Phase 18: The mark goes; push 4 (building from 873ff44ab)
+### Phase 18: The mark goes; push 4 (done)
 Delivers: asked 20, 42, 43 · Needs: phases 1 to 17 · Changes: every marked file, by a script; gate 19's text and its pins · about 30 KB to read
 - The difference of each working paper against the table: every row is in it but those that A8 names, and nothing that is in no row
 - Rule 35, a commit of its own, by `W/evidence/unmark.py`, which prints what it changed and is run once
@@ -454,3 +454,8 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-27 · phase 18 · Changed tests, none asks less but where the rule is the opposite now: `RemoteSurfaceRuleTests` with its fixtures, the pin in `AllowLists_StartEmpty`, and `RemoteMarkingTests`, which looks at members and the assembly too. The acceptance tests of A5 keep their assertions: their fixtures have an id of their own, `FIXTURE001`, because the scanner still holds the data module to one. Gate 19 no longer asks for the mark, in its three places
 - 2026-12-27 · phase 18 · For the report: the unmarking changes the sources of every Remote fuzz target, so it voids their lines in the fuzz ledger. The programme's last branch runs them anew (rule 35)
 - 2026-12-27 · phase 18 · `Without_a_password_two_scenarios_are_skipped_and_the_rest_runs` was red once in 23 s, while `csharpier` read 451 files that had just been written. **The cause is not known**: it said only that the exit code was 1. That fits phase 13's virus scanner, which holds a file for 10 s, but nothing shows it. Six rounds of the class under the same load were green. The five tests that ask for the code now show the lines of the scenarios when it is not 0, so the next time names the scenario
+- 2026-12-27 · phase 18 · Check: 77 s for `tools/remote-check.sh`, 40 of them the build of the changed sources beside another session's; 6,231 and 421 tests, `work_check.py --phase 18`, and both papers without a change by the unmarking. The tool tests of the gates, the test servers, the CI scope and the guides are green; of the workflow classes only tests of the Windows baseline are red. `planted.md` gives this phase no fault
+- 2026-12-27 · phase 18 · D11 all well on 15a48c2b4, the lists too: 36,790, 102 and 6,374 tests, none failed; one and 125 of the last two skipped. `Darkraise.Win32UI.Tests`, both samples, `Darkraise.AotTests` and `Darkraise.Benchmarks` build without a warning, and the seven tests of the Windows half's marks and surface are green there
+- 2026-12-27 · phase 18 · `Write_the_core_suite_census` was started once, as phase 12 asked: it compiles the suite now and is green, 97 s
+- 2026-12-27 · phase 18 · `csharpier check` with 150 paths or more on its line does not end on this PC; given folders it checks 1,010 files in 10 s
+- 2026-12-27 · phase 18 · Push 4 is the commit of this line (approval 1, use 4 of 5), and the Windows suite is dispatched on it (approval 9, use 1 of 2). Both are unread: Verify reads them, `connect-mode-end` at Dropbear 2013.60 first, and starts approval 8 itself
