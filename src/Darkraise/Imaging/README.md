@@ -72,7 +72,9 @@ The engine decodes, places and exports through `EngineOptions.Codecs` (null: `Cr
 format wins: a WIC codec is skipped when a codec of its format already does everything it does, so JPEG, GIF and TIFF
 decode and encode portably on Windows too. A host that wants WIC for one of them adds `WicJpegCodec`, `WicGifCodec` or
 `WicTiffCodec` itself above `CodecPriority.Default`; WIC then reads every file of that format it can, not only those the
-portable codec refuses. Layered formats (`.dfp`, layered PSD) are not codecs: they stay with the document model,
+portable codec refuses. Text layers need `EngineOptions.Text`: `UsePortableText()` sets text on any system with the
+framework's own shaper and canvas and the fonts of a `FontCollection`, and `UseWindowsImaging()` uses DirectWrite.
+Layered formats (`.dfp`, layered PSD) are not codecs: they stay with the document model,
 listed by `DocumentFormats.All`. A new codec implements `IImageCodec`; [Adding a format](../../../docs/assets/adding-a-format.md)
 lists what it needs to be catalogued, previewed and verified.
 
