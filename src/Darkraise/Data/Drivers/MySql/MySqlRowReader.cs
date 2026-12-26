@@ -572,7 +572,9 @@ internal sealed class MySqlRowReader : RowReader
                 && (later.ErrorNumber == ErrorCodes.PacketTooLarge || ServerErrors.EndsSession(later.ErrorNumber))
             )
             {
+                // The server is gone, so nothing can settle any more whether the first failure had committed.
                 _connection.Break();
+                committed = _wrap is { } wrap && (wrap.MayHaveCommitted || wrap.Unsettled);
                 throw _connection.ServerError(error, index, committed);
             }
         }

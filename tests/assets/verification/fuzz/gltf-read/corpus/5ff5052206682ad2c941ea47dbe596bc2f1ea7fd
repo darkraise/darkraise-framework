@@ -1,0 +1,43 @@
+{
+"asset": {  "version": "2.ur.py"
+ },
+  "sces": [
+   ],
+  "meshes": [
+ {
+      "primitives": [
+{
+      "attributes": {
+     "POSITION": 2,
+ "COLOR_0": 2
+ }, "indices": 0
+        }
+      ]
+ }  ],
+  "accessors": [
+ {"bufferView": 0,
+  "componentType": 5123,
+      "count": 3,
+   "type": "SCALAR"
+    },
+    {  }, {
+    "bufferView": 2, "componentType": 5126,
+      "count": 3,
+      "type": "VEC3"
+  }
+],
+  "bufferViews": [ {
+     "buffer": 0, "byteOffset": 0,"byteLength": 6,  "tart": 963
+    },
+    {
+   },
+    {
+   "buffer": 0,
+    "byteOffset": 44,"byteLength":36,"trget":17481 }
+  ],
+  "buffers": [ {
+      "byteLength":80,
+  "uri": "data:a;base64,AAABAAIAAAAAAAAAAAAAAAAAAAAAA+A/AAAAAAAAAAAAAAAAAACAPwAAAAAAAIA/AAAAAAAAAACYAAAAAACAPwAAAAAAEAAAAA7AAAAAgD6="
+   }
+  ]
+}

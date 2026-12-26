@@ -149,7 +149,7 @@ internal sealed class RetryingExecutionStrategy(
             return;
         try
         {
-            await transaction.DisposeAsync().ConfigureAwait(false);
+            await transaction.DisposeOrThrowAsync().ConfigureAwait(false);
         }
         catch (Exception exception)
         {

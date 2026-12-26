@@ -15,6 +15,7 @@ internal sealed class PacketWriter : IDisposable
 {
     internal const int InitialBufferSize = 8192;
     private const int HeaderSize = 4;
+    private const int MaxIntegerSize = 9;
 
     private byte[] _buffer = DatabaseBuffers.Rent(InitialBufferSize);
     private int _length;
@@ -31,6 +32,14 @@ internal sealed class PacketWriter : IDisposable
     {
         _length = 0;
         _packetStart = -1;
+    }
+
+    // Makes room for the rest of the packet being written, the headers EndPacket may insert included, so writing a secret
+    // never leaves a copy in an outgrown buffer.
+    public void Reserve(long payload)
+    {
+        long total = _length + payload;
+        Ensure(payload + MaxIntegerSize + HeaderSize * (total / PacketReader.MaxPayload));
     }
 
     // Clear, zeroing what was written first.
@@ -125,7 +134,7 @@ internal sealed class PacketWriter : IDisposable
 
     public void WriteLengthEncodedInteger(ulong value)
     {
-        Ensure(9);
+        Ensure(MaxIntegerSize);
         Span<byte> target = _buffer.AsSpan(_length);
         switch (value)
         {

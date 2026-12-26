@@ -21,7 +21,7 @@ public sealed class ProviderSchemaTests
     public async Task Statements()
     {
         await using var source = new PostgresSource(Connection);
-        DatabaseSchema schema = new PostgresProvider(source).Schema;
+        var schema = Assert.IsAssignableFrom<TransactionalSchema>(new PostgresProvider(source).Schema);
 
         Assert.Equal("SELECT pg_advisory_xact_lock($1)", schema.LockStatement);
         Assert.Equal("SELECT n FROM unnest($1::text[]) AS n WHERE to_regclass(n) IS NOT NULL", schema.ExistingTablesStatement);
@@ -106,7 +106,7 @@ public sealed class ProviderSchemaTests
         provider.ScriptedSchema.Database = "app";
         provider.ScriptedSchema.Maintenance = maintenance;
 
-        DatabaseSchema schema = provider.Schema;
+        var schema = Assert.IsAssignableFrom<TransactionalSchema>(provider.Schema);
         Assert.Same(maintenance, schema.CreateMaintenanceSource("postgres"));
         Assert.Equal(["postgres"], provider.ScriptedSchema.MaintenanceNames);
         schema.ClearIdle();

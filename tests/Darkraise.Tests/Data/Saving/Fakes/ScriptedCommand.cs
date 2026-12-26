@@ -17,6 +17,8 @@ public sealed class ScriptedCommand : DatabaseCommand
 
     public override ParameterWriter Parameters => statement.Parameters;
 
+    internal override void MayCommitUnseen() => connection.Source.RecordUnseen(statement.Sql);
+
     public override ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default) =>
         connection.ExecuteAsync([statement], cancellationToken);
 

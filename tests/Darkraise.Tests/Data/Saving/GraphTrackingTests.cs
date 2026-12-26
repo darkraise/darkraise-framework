@@ -208,6 +208,32 @@ public sealed class GraphTrackingTests
         Assert.Same(article, Assert.Single(label.Articles));
     }
 
+    [Fact]
+    public async Task Update_adds_the_join_rows_it_reaches()
+    {
+        var source = new ScriptedSource(
+            ScriptStep.Rows(new StatementResult(1), new StatementResult(1), new StatementResult(1)),
+            ScriptStep.Ok()
+        );
+        await using var blog = new Rel.BlogContext(Scripted.Options<Rel.BlogContext>(source));
+        var tag = new Rel.Tag { Id = 2 };
+        var post = new Rel.Post { Id = 1, Tags = [tag] };
+
+        blog.Update(post);
+
+        Assert.Equal(EntityState.Added, Assert.Single(RowsOf(blog, "PostTag")).State);
+        Assert.Equal(EntityState.Modified, blog.Entry(tag).State);
+        Assert.Equal(3, await blog.SaveChangesAsync());
+        Assert.Single(source.Sent[0], sql => sql.StartsWith("INSERT INTO \"PostTag\"", StringComparison.Ordinal));
+
+        // A pair the context already tracks keeps its row.
+        await using var known = new Rel.BlogContext(Scripted.Options<Rel.BlogContext>(new ScriptedSource()));
+        var tracked = new Rel.Post { Id = 1, Tags = [new Rel.Tag { Id = 2 }] };
+        known.Attach(tracked);
+        known.Update(tracked);
+        Assert.Equal(EntityState.Unchanged, Assert.Single(RowsOf(known, "PostTag")).State);
+    }
+
     private static InternalEntry[] RowsOf(DbContext context, string name) =>
         [.. context.StateManager.Entries.Where(entry => entry.EntityType.DisplayName == name)];
 

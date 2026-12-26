@@ -180,8 +180,16 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
             return new LoggingTransaction(log, this, transaction);
         }
 
-        internal override ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken) =>
-            log.RunAsync(this, () => log.Statement(sql, null), () => inner.ExecuteScriptAsync(sql, cancellationToken));
+        internal override ValueTask<long> ExecuteScriptAsync(
+            string sql,
+            bool mayCommitUnseen,
+            CancellationToken cancellationToken
+        ) =>
+            log.RunAsync(
+                this,
+                () => log.Statement(sql, null),
+                () => inner.ExecuteScriptAsync(sql, mayCommitUnseen, cancellationToken)
+            );
 
         public override ValueTask DisposeAsync() => inner.DisposeAsync();
     }
@@ -195,6 +203,8 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
     ) : DatabaseCommand
     {
         public override ParameterWriter Parameters => parameters;
+
+        internal override void MayCommitUnseen() => inner.MayCommitUnseen();
 
         public override ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default) =>
             log.RunAsync(connection, Text, () => inner.ExecuteAsync(cancellationToken));
@@ -215,6 +225,8 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
             statements.Add((sql, parameters));
             return parameters;
         }
+
+        internal override void MakeAtomic() => inner.MakeAtomic();
 
         public override ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default) =>
             log.RunAsync(connection, Text, () => inner.ExecuteAsync(cancellationToken));

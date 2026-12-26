@@ -1,0 +1,36 @@
+{
+  "asset": {
+    "version": "2.py"
+  },   "scenes": [
+  {
+      "nodes": [
+      0
+     ]
+    }
+  ],  "nodes": [{
+     }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+      { "attributes": {
+           "POSITION": 2,    "COLOR_0": 2
+          },
+     "indices": 0
+ }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+     "componentType": 5123,  "count": 1,
+      "type": "SCALAR"
+    },
+    {
+      "buffe,ew": [
+  ]
+ },
+   {     "componentType": 5126,
+      "count": 2,
+      "type": "VEC3"   }]
+}

@@ -33,8 +33,9 @@ env:
   DATA_CALL: ${{ inputs.only || 'all' }}${{ inputs.corpus && '-corpus' || '' }}${{ inputs.macos && '-macos' || '' }}
 
 jobs:
-  # The push run is these parallel Linux jobs, each bounded at 12 minutes; the corpus job runs only from a corpus
-  # dispatch. Tool tests run with .NET installed: several of them skip without it.
+  # The push run is these parallel Linux jobs, each bounded at 12 minutes except aot-framework (15) and
+  # serving-memory (60); the corpus job runs only from a corpus dispatch. Tool tests run with .NET installed: several
+  # of them skip without it.
   tools:
     runs-on: ubuntu-24.04
     if: ${{ inputs.only == '' }}
@@ -174,14 +175,14 @@ jobs:
           rc=0
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
             --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
-            --filter-not-trait "Category=ServingMemory" \
+            --filter-not-trait "Category=ServingMemory" --filter-not-trait "Category=Webview" \
             ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }} "${filters[@]}" \
             --minimum-expected-tests ${{ matrix.core-minimum }} --timeout 600s --report-trx --report-trx-filename core-${{ matrix.shard }}.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
           if [ "${{ matrix.acceptance-minimum }}" != 0 ]; then
             dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
               --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
-              --filter-not-trait "Category=ServingMemory" \
+              --filter-not-trait "Category=ServingMemory" --filter-not-trait "Category=Webview" \
               ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }} "${filters[@]}" \
               --minimum-expected-tests ${{ matrix.acceptance-minimum }} --timeout 600s --report-trx --report-trx-filename core-acceptance-${{ matrix.shard }}.trx \
               --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
@@ -336,7 +337,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 174
+          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 226
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
       # Not gated on the default publish, so one red leg does not hide the other.
@@ -352,7 +353,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 174
+          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 226
           --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
 
       - name: Test the assertion code fix
@@ -402,7 +403,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -444,7 +445,7 @@ jobs:
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         run: |
           dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --list-tests json > "$RUNNER_TEMP/core-tests.list.json"
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --minimum-expected-tests 5821 \
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --minimum-expected-tests 5821 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests" --report-trx --report-trx-filename core-tests.trx \
             --journal "$RUNNER_TEMP/core-tests.journal"
 
@@ -461,7 +462,7 @@ jobs:
         timeout-minutes: 10
         run: |
           "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --list-tests json > "$RUNNER_TEMP/core-tests-aot.list.json"
-          "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --not-trait Category=Timing --minimum-expected-tests 5821 \
+          "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" --not-trait Category=Timing --not-trait Category=Webview --minimum-expected-tests 5821 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot" --report-trx --report-trx-filename core-tests-aot.trx \
             --journal "$RUNNER_TEMP/core-tests-aot.journal"
 
@@ -475,16 +476,6 @@ jobs:
       - name: Framework outcomes agree by test ID
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' && steps.core-tests-aot.outcome == 'success' }}
         run: python3 tools/ci-journal-outcomes.py "$RUNNER_TEMP/core-tests.journal" "$RUNNER_TEMP/core-tests-aot.journal"
-
-      # Coverage instruments the JIT host only, in a run of its own so the compared runs stay uninstrumented.
-      - name: Framework coverage
-        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
-        timeout-minutes: 10
-        run: |
-          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --minimum-expected-tests 5821 \
-            --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-coverage" \
-            --coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml
-          grep -q 'src/Darkraise/' "$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml"
 
       # A host that crashed leaves a journal and no report, or under the platform a report with no result; the rebuilt
       # report shows how far it got. A failed rebuild never fails the job, so the red step stays the run's own.
@@ -516,14 +507,146 @@ jobs:
         run: dotnet build-server shutdown || true
 
 
-  # The behaviour suite under the JIT and as the NativeAOT app run in two jobs against servers of their own; data-agree
-  # compares their counts.
+  # Coverage instruments the JIT host only, in a job of its own: the compared runs of aot-framework stay uninstrumented,
+  # and beside the NativeAOT publish a third run of the suite does not fit that job's bound.
+  framework-coverage:
+    runs-on: ubuntu-24.04
+    if: ${{ inputs.only == '' }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
+      # fetch everything.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --gate commit)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Build
+        id: core-tests
+        run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2
+
+      - name: Framework coverage
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --not-trait Category=Timing --not-trait Category=Webview --minimum-expected-tests 5821 \
+            --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-coverage" \
+            --coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml
+          grep -q 'src/Darkraise/' "$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
+  # The renderer's tests (Category=Webview: the Css, Layout, Scripting and Web namespaces of the framework tests) run
+  # here alone, under the JIT only; aot-framework and the shards leave them out, and the AOT check app proves the
+  # renderer under NativeAOT. Their assets are committed to git, so the job fetches no LFS object.
+  webview:
+    runs-on: ubuntu-24.04
+    if: ${{ inputs.only == '' }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Build the Webview tests
+        id: webview
+        run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2
+
+      - name: Webview tests (JIT)
+        if: ${{ !cancelled() && steps.webview.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build --trait Category=Webview --not-trait Category=Timing --minimum-expected-tests 960 \
+            --results-directory "$GITHUB_WORKSPACE/test-results/webview" --report-trx --report-trx-filename webview.trx \
+            --journal "$RUNNER_TEMP/webview.journal"
+
+      # As in aot-framework: a crashed host leaves a journal and no result, and the rebuilt report shows how far it got.
+      - name: Rebuild the Webview report from its journal
+        if: ${{ !cancelled() && steps.webview.outcome == 'success' }}
+        run: |
+          journal="$RUNNER_TEMP/webview.journal" report="test-results/webview/webview.trx"
+          if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
+            dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
+          fi
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          suites=()
+          if [ "${{ steps.webview.outcome }}" = success ]; then suites+=(--suite webview=test-results/webview); fi
+          python3 tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
+  # The behaviour suite runs in legs, one per provider, and two for SQL Server, whose rows on both versions do not fit the
+  # bound: under the JIT in the build that holds every provider, and as the NativeAOT app built with the leg's provider
+  # alone, each against the leg's own servers; data-agree compares the two runs of each leg. A leg's servers are written out here on purpose: a server missing from the
+  # file servers.py wrote fails the run. Each minimum is the exact number of results, none of which can skip.
   data-jit:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read
     if: ${{ inputs.database && inputs.only == '' }}
+    name: data-jit (${{ matrix.leg }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { leg: postgres, provider: postgres, servers: 'postgres-14,postgres-18', minimum: 698 }
+          - { leg: mysql, provider: mysql, servers: 'mysql-8.4,mysql-9.7', minimum: 640 }
+          - { leg: sqlserver-2022, provider: sqlserver, servers: 'sqlserver-2022', minimum: 315 }
+          - { leg: sqlserver-2025, provider: sqlserver, servers: 'sqlserver-2025', minimum: 315 }
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -566,20 +689,21 @@ jobs:
       - name: Start database servers
         id: data-servers
         if: ${{ !cancelled() }}
+        env:
+          SERVERS: ${{ matrix.servers }}
         run: |
           tools/ci-tool-check.sh openssl
-          python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json"
+          python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json" ${SERVERS//,/ }
 
-      # The ids are written out here on purpose: a server missing from the file the script wrote fails the run.
       - name: Data tests
         if: ${{ !cancelled() && steps.data-servers.outcome == 'success' }}
         timeout-minutes: 11
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022,sqlserver-2025
+          DARKRAISE_DATA_REQUIRE: ${{ matrix.servers }}
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
-          --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 1394
+          --no-ansi --filter-trait "Category=Database" --minimum-expected-tests ${{ matrix.minimum }}
           --timeout 600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
 
       - name: Stop database servers
@@ -600,7 +724,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: data-results-${{ env.DATA_CALL }}
+          name: data-results-${{ matrix.leg }}-${{ env.DATA_CALL }}
           path: test-results/data
           if-no-files-found: ignore
           retention-days: 7
@@ -615,6 +739,15 @@ jobs:
       contents: read
       actions: read
     if: ${{ inputs.database && inputs.only == '' }}
+    name: data-aot (${{ matrix.leg }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { leg: postgres, provider: postgres, servers: 'postgres-14,postgres-18', minimum: 698 }
+          - { leg: mysql, provider: mysql, servers: 'mysql-8.4,mysql-9.7', minimum: 640 }
+          - { leg: sqlserver-2022, provider: sqlserver, servers: 'sqlserver-2022', minimum: 315 }
+          - { leg: sqlserver-2025, provider: sqlserver, servers: 'sqlserver-2025', minimum: 315 }
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -654,27 +787,28 @@ jobs:
         id: data-aot
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
-          dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/data-aot" -m:2
+          dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -p:DataDrivers=${{ matrix.provider }} -o "$RUNNER_TEMP/data-aot" -m:2
 
       # The script names a Compose project per run and job, and the runner is discarded with the job, so a killed job
       # leaves no server behind.
       - name: Start database servers
         id: data-servers
         if: ${{ !cancelled() }}
+        env:
+          SERVERS: ${{ matrix.servers }}
         run: |
           tools/ci-tool-check.sh openssl
-          python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json"
+          python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json" ${SERVERS//,/ }
 
-      # The same servers file and the same required ids as the Data tests step, on purpose.
       - name: Data tests (NativeAOT)
         if: ${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-aot.outcome == 'success' }}
         timeout-minutes: 11
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022,sqlserver-2025
+          DARKRAISE_DATA_REQUIRE: ${{ matrix.servers }}
         run: >-
           "$RUNNER_TEMP/data-aot/darkraise-data-tests"
-          --results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx" --minimum-expected-tests 1394
+          --results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx" --minimum-expected-tests ${{ matrix.minimum }}
 
       - name: Stop database servers
         if: always()
@@ -694,7 +828,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: data-aot-results-${{ env.DATA_CALL }}
+          name: data-aot-results-${{ matrix.leg }}-${{ env.DATA_CALL }}
           path: test-results/data-aot
           if-no-files-found: ignore
           retention-days: 7
@@ -719,7 +853,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: data-results-${{ env.DATA_CALL }}
+          pattern: data-results-*-${{ env.DATA_CALL }}
           path: test-results/data
 
       - name: Download data-aot-results
@@ -727,13 +861,23 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: data-aot-results-${{ env.DATA_CALL }}
+          pattern: data-aot-results-*-${{ env.DATA_CALL }}
           path: test-results/data-aot
 
-      # Both hosts of the suite ran the same number of tests and skipped the same number.
+      # For each leg the two hosts ran the same number of tests and skipped the same number, so the build with that
+      # provider alone lost no row. A pattern download puts each artifact into a directory of its name; one that is missing
+      # reads as no results, which is a difference.
       - name: Data runs agree
         if: ${{ steps.jit-results.outcome == 'success' && steps.aot-results.outcome == 'success' }}
-        run: python3 tools/ci-summary.py --same-counts data=test-results/data data-aot=test-results/data-aot
+        run: |
+          status=0
+          for leg in postgres mysql sqlserver-2022 sqlserver-2025; do
+            echo "== $leg"
+            python3 tools/ci-summary.py --same-counts \
+              "data=test-results/data/data-results-$leg-$DATA_CALL" \
+              "data-aot=test-results/data-aot/data-aot-results-$leg-$DATA_CALL" || status=1
+          done
+          exit "$status"
 
       # The downloads may fail when a data job failed; when both passed, a failed download means nothing was compared.
       - name: Data results compared
@@ -815,7 +959,7 @@ jobs:
 
       # The trimmer drops a whole provider, driver included, when no behaviour test references it: each single-driver
       # build holds nothing of the other two drivers or their providers, and the default build holds all three drivers
-      # and both providers.
+      # and providers.
       - name: Data driver selection
         if: ${{ !cancelled() && steps.data-aot-sqlserver.outcome == 'success' }}
         run: >-
@@ -825,11 +969,56 @@ jobs:
           --mysql "$RUNNER_TEMP/data-aot-mysql.map.xml" --mysql-binary "$RUNNER_TEMP/data-aot-mysql/darkraise-data-tests"
           --sqlserver "$RUNNER_TEMP/data-aot-sqlserver.map.xml" --sqlserver-binary "$RUNNER_TEMP/data-aot-sqlserver/darkraise-data-tests"
 
-      # Before the servers start too, so the native compiler never holds memory beside them.
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+  data-sample:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    if: ${{ inputs.database && inputs.only == '' }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
+      # fetch everything.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --gate commit)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
+      # Before the servers start, so the native compiler never holds memory beside them.
       - name: Publish the data sample
         id: data-sample
-        if: ${{ !cancelled() }}
-        run: dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/data-sample" -m:2
+        run: |
+          tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
+          dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/data-sample" -m:2
 
       # The script names a Compose project per run and job, and the runner is discarded with the job, so a killed job
       # leaves no server behind.
@@ -842,7 +1031,7 @@ jobs:
 
       # The connection string reaches the sample through the environment, never its command line: it holds a password.
       # Each run must end with every scenario passed and leave no darkraise_sample database behind. The runner has no
-      # mysql client, so servers.py asks the MySQL server's own container.
+      # client for MySQL or SQL Server, so servers.py asks in the server's own container.
       - name: Data sample (linux-x64)
         if: ${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-sample.outcome == 'success' }}
         timeout-minutes: 11
@@ -881,12 +1070,14 @@ jobs:
               status=1
             fi
           done
-          for id in postgres-14 postgres-18 mysql-8.4 mysql-9.7; do
+          for id in postgres-14 postgres-18 mysql-8.4 mysql-9.7 sqlserver-2022 sqlserver-2025; do
             provider="${id%%-*}"
+            # The SQL Server entry's own login may not create a database; its admin login may.
+            login=(); if [ "$provider" = sqlserver ]; then login=(--role admin); fi
             output="$RUNNER_TEMP/data-sample-$id.txt"
             code=0
             DARKRAISE_SAMPLE_PROVIDER="$provider" \
-            DARKRAISE_SAMPLE_CONNECTION="$(python3 tools/data/servers.py connection --out "$servers" --database darkraise_sample "$id")" \
+            DARKRAISE_SAMPLE_CONNECTION="$(python3 tools/data/servers.py connection --out "$servers" "${login[@]}" --database darkraise_sample "$id")" \
               timeout 300 "$RUNNER_TEMP/data-sample/darkraise-data-sample" > "$output" 2>&1 || code=$?
             cat "$output"
             { echo "### Data sample ($id)"; echo; echo '```'; grep -E '^(ok|FAIL) ' "$output" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -895,7 +1086,7 @@ jobs:
               status=1
               continue
             fi
-            if [ "$provider" = mysql ]; then
+            if [ "$provider" != postgres ]; then
               if ! python3 tools/data/servers.py database-absent --out "$servers" --database darkraise_sample "$id"; then
                 echo "::error::the data sample left the darkraise_sample database on $id, or it could not be checked"
                 status=1

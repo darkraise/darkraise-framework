@@ -246,6 +246,23 @@ public sealed class ScriptTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_script_that_may_commit_unseen_is_not_transient(bool unseen)
+    {
+        (PostgresConnection connection, _) = Connect(Backend.Join(Error("40P01", "deadlock detected"), Ready('I')));
+        await using (connection)
+        {
+            DatabaseServerException error = await Assert.ThrowsAsync<DatabaseServerException>(() =>
+                connection.ExecuteScriptAsync("CALL p()", unseen, CancellationToken.None).AsTask()
+            );
+
+            Assert.Equal(("40P01", unseen, !unseen), (error.SqlState, error.OutcomeUnknown, error.IsTransient));
+            Assert.False(connection.IsBroken);
+        }
+    }
+
     [Fact]
     public async Task Fatal_error_breaks()
     {

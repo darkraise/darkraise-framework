@@ -1,5 +1,7 @@
 # Data context, change tracking and saving — requirements
 
+**Frozen 2026-12-17:** the data programme is tracked in docs/dforge/plans/2026-12-17-data-programme.md (dforge 6); this file is history and is not updated.
+
 **Source:** data programme spec (docs/dforge/specs/2026-11-28-data-module-design.md), epic 12, R20 to R23; architecture spec (docs/dforge/specs/2026-11-29-data-architecture-design.md) §3.7, §3.14 and §3.15 row 12 with its note of 2026-11-30; programme register row 12 note; entity model spec (docs/dforge/specs/2026-12-02-data-entity-model-design.md) §3.2, §3.3, §3.5 and its register row 12; CI services spec (docs/dforge/specs/2026-11-29-data-ci-services-design.md) §3.4; register 2026-11-29-data-aot-test-app row 8
 **Covers:** docs/dforge/specs/2026-12-02-data-context-saving-design.md
 

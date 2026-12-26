@@ -330,8 +330,7 @@ internal static class SaveCommandBuilder
     /// <exception cref="InvalidOperationException">The save holds a cycle of required foreign keys.</exception>
     public static List<SaveCommand> Build(DbContext context, IReadOnlyList<InternalEntry> pending)
     {
-        SqlDialect dialect =
-            context.Options.Provider?.Dialect
+        SqlDialect dialect = context.Options.Provider?.Dialect
             ?? throw new InvalidOperationException(
                 "The context's options name no database provider; build them with a provider's Use method."
             );
@@ -349,21 +348,18 @@ internal static class SaveCommandBuilder
 
         var links = new Links(manager, commands);
         links.Link();
-        List<SaveCommand> ordered = SaveGraph.Order(
-            commands,
-            (dependent, foreignKey) =>
-            {
-                // The update of the foreign key a broken cycle runs through, keyed by the dependent's row: it sets the key
-                // an insert sent as NULL, or sets it NULL before the principal's delete.
-                InternalEntry entry = dependent.Entry;
-                ulong[] only = new ulong[entry.ToWrite.Length];
-                foreach (RuntimeProperty property in foreignKey.Properties)
-                    only[property.Index >> 6] |= 1UL << (property.Index & 63);
-                SaveCommand fix = Build(manager, cache, dialect, entry, SaveKind.Update, only)!;
-                links.Refer(fix, -1);
-                return fix;
-            }
-        );
+        List<SaveCommand> ordered = SaveGraph.Order(commands, (dependent, foreignKey) =>
+        {
+            // The update of the foreign key a broken cycle runs through, keyed by the dependent's row: it sets the key
+            // an insert sent as NULL, or sets it NULL before the principal's delete.
+            InternalEntry entry = dependent.Entry;
+            ulong[] only = new ulong[entry.ToWrite.Length];
+            foreach (RuntimeProperty property in foreignKey.Properties)
+                only[property.Index >> 6] |= 1UL << (property.Index & 63);
+            SaveCommand fix = Build(manager, cache, dialect, entry, SaveKind.Update, only)!;
+            links.Refer(fix, -1);
+            return fix;
+        });
         AssignTokenSources(ordered);
         return ordered;
     }
@@ -596,11 +592,8 @@ internal static class SaveCommandBuilder
         ulong[] read = new ulong[entry.ToWrite.Length];
         foreach (int property in returning)
             read[property >> 6] |= 1UL << (property & 63);
-        string select = cache.GetOrAdd(
-            type,
-            StatementForm.ReadBack,
-            read,
-            () => ReadBackText(dialect, type, returning, insertedKey)
+        string select = cache.GetOrAdd(type, StatementForm.ReadBack, read, () =>
+            ReadBackText(dialect, type, returning, insertedKey)
         );
         return new SaveCommand(
             entry,
@@ -624,7 +617,7 @@ internal static class SaveCommandBuilder
 
     private static string ReadBackText(SqlDialect dialect, RuntimeEntityType type, List<int> returning, bool insertedKey)
     {
-        SqlColumn Column(RuntimeProperty property) => new(property.Column, property.StoreType, property.Kind);
+        static SqlColumn Column(RuntimeProperty property) => ColumnOf(property);
         return dialect.Generate(
             new ReadBackStatement(
                 new SqlTable(type.Schema, type.Table),
@@ -650,6 +643,9 @@ internal static class SaveCommandBuilder
         );
     }
 
+    private static SqlColumn ColumnOf(RuntimeProperty property) =>
+        new(property.Column, property.StoreType, property.Kind) { Collation = property.Collation };
+
     private static void Mark(List<int> written, ulong[] columns, int property)
     {
         written.Add(property);
@@ -666,22 +662,24 @@ internal static class SaveCommandBuilder
     )
     {
         var table = new SqlTable(type.Schema, type.Table);
-        SqlColumn[] Columns(IEnumerable<int> indexes) =>
-            [.. indexes.Select(i => type.Properties[i]).Select(p => new SqlColumn(p.Column, p.StoreType, p.Kind))];
+        SqlColumn[] Columns(IEnumerable<int> indexes) => [.. indexes.Select(i => ColumnOf(type.Properties[i]))];
         SqlColumn[] key = Columns(Enumerable.Range(0, type.RequiredKey.Properties.Count));
-        SqlTokenColumn[] checks =
-        [
-            .. tokens.Select(token => new SqlTokenColumn(
-                new SqlColumn(token.Column, token.StoreType, token.Kind),
-                token.IsNullable
-            )),
-        ];
+        SqlTokenColumn[] checks = [.. tokens.Select(token => new SqlTokenColumn(ColumnOf(token), token.IsNullable))];
         // Without RETURNING the statement reads nothing back; the executor reads those values by other means.
         SqlColumn[] readBack = dialect.SupportsReturning ? Columns(returning) : [];
         return kind switch
         {
-            SaveKind.Insert => dialect.Generate(new InsertStatement(table, Columns(written), readBack)),
-            SaveKind.Update => dialect.Generate(new UpdateStatement(table, Columns(written), key, readBack) { Tokens = checks }),
+            SaveKind.Insert => dialect.Generate(
+                new InsertStatement(table, Columns(written), readBack)
+                {
+                    Key = key,
+                    HasTriggers = type.HasTriggers,
+                    WrittenIdentity = written.Select(i => type.Properties[i]).FirstOrDefault(p => p.IsIdentity)?.Column,
+                }
+            ),
+            SaveKind.Update => dialect.Generate(
+                new UpdateStatement(table, Columns(written), key, readBack) { Tokens = checks, HasTriggers = type.HasTriggers }
+            ),
             _ => dialect.Generate(new DeleteStatement(table, key) { Tokens = checks }),
         };
     }

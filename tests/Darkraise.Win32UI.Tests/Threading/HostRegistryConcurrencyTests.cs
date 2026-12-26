@@ -577,26 +577,23 @@ public sealed class HostRegistryConcurrencyTests
     private static void RunWritersAndReaders(int readers, Action<int> writer, Action reader)
     {
         int writersLeft = Threads;
-        RunOnThreads(
-            Threads + readers,
-            t =>
+        RunOnThreads(Threads + readers, t =>
+        {
+            if (t >= Threads)
             {
-                if (t >= Threads)
-                {
-                    do reader();
-                    while (Volatile.Read(ref writersLeft) > 0);
-                    return;
-                }
-                try
-                {
-                    writer(t);
-                }
-                finally
-                {
-                    Interlocked.Decrement(ref writersLeft);
-                }
+                do reader();
+                while (Volatile.Read(ref writersLeft) > 0);
+                return;
             }
-        );
+            try
+            {
+                writer(t);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref writersLeft);
+            }
+        });
     }
 
     // Every thread waits on one barrier, so the bodies overlap; the first failure is rethrown on the test thread.

@@ -3,12 +3,16 @@ using Darkraise.Imaging;
 
 namespace Darkraise.IO.Containers;
 
+// MaxItemBytes caps one HEIF item's data and each property payload HeifMeta keeps; MaxInputBytes caps the item data
+// one HeifMeta reads in all, an extent counted each time it is read.
 internal readonly record struct ContainerLimits(
     int MaxNestingDepth,
     int MaxChainLength,
     long MaxValueBytes,
     long MaxTotalBytes,
-    int MaxEntries = 65_535
+    int MaxEntries = 65_535,
+    long MaxItemBytes = long.MaxValue,
+    long MaxInputBytes = long.MaxValue
 );
 
 // One reader's running allocation total. A request is refused before anything is reported or allocated, so a

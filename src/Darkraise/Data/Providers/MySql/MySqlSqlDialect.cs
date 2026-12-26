@@ -19,6 +19,10 @@ internal sealed class MySqlSqlDialect : SqlDialect
     public static MySqlSqlDialect Instance { get; } = new();
 
     /// <inheritdoc/>
+    // A statement is atomic; only a procedure runs several, or commits by itself.
+    public override bool RawTextMayCommitInParts(string sql) => ProcedureCall.Leads(sql, mySql: true);
+
+    /// <inheritdoc/>
     public override string ProductName => "MySQL";
 
     /// <inheritdoc/>
@@ -278,7 +282,8 @@ internal sealed class MySqlSqlDialect : SqlDialect
 
     /// <inheritdoc/>
     // A datetime(6) value is UTC already (owner decision 6), so utc changes nothing.
-    protected override string DateTruncate(string operand, bool utc) => "CAST(DATE(" + operand + ") AS DATETIME(6))";
+    protected override string DateTruncate(string operand, bool utc, string storeType) =>
+        "CAST(DATE(" + operand + ") AS DATETIME(6))";
 
     /// <inheritdoc/>
     protected override string AtUtc(string operand) => operand;
@@ -300,8 +305,14 @@ internal sealed class MySqlSqlDialect : SqlDialect
     protected override bool KeyedSourceBeforeSet => true;
 
     /// <inheritdoc/>
-    protected override string KeyedUpdate(string target, string set, string source, string alias, string keys) =>
-        "UPDATE " + target + " INNER JOIN (" + source + ") AS " + alias + " ON " + keys + " SET " + set;
+    protected override string KeyedUpdate(
+        string target,
+        string targetAlias,
+        string set,
+        string source,
+        string alias,
+        string keys
+    ) => "UPDATE " + target + " INNER JOIN (" + source + ") AS " + alias + " ON " + keys + " SET " + set;
 
     /// <inheritdoc/>
     // A multi-table DELETE names the table it deletes from by its alias.

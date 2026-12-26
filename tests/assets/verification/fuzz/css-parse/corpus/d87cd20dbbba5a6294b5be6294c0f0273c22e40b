@@ -1,0 +1,3 @@
+\freoe { c+ b {}
+main:has(>:is(* *) *~.a),  .b {}
+main:has(>:is(* *) *~.a) { c:is(ld(-

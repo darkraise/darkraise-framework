@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Data.Drivers;
@@ -179,7 +179,7 @@ public static class Model
                 : property.EnumAsString ? (row == 0 ? "Red" : "Green")
                 : (Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType) is { IsEnum: true } enumType
                     ? EnumValue(Enum.GetUnderlyingType(enumType), property.Kind, row)
-                : row == 0 ? Edge(property.Kind)
+                : row == 0 ? Edge(property.Kind, property.StoreType)
                 : Ordinary(property.Kind)
             ),
         ];
@@ -206,7 +206,7 @@ public static class Model
             };
 
     // The edges Values.Every_kind_and_null_round_trip already sends.
-    private static object Edge(ScalarKind kind) =>
+    private static object Edge(ScalarKind kind, string storeType) =>
         kind switch
         {
             ScalarKind.Boolean => true,
@@ -215,6 +215,8 @@ public static class Model
             ScalarKind.Int64 => long.MinValue,
             ScalarKind.Single => float.MaxValue,
             ScalarKind.Double => -1e300,
+            // 29 digits; SQL Server's decimal(38,18) holds 20 of them before the point.
+            ScalarKind.Decimal when storeType == "decimal(38,18)" => decimal.MaxValue / 1_000_000_000m,
             ScalarKind.Decimal => decimal.MaxValue,
             ScalarKind.String => "é😀",
             ScalarKind.Bytes => new byte[] { 0, 1, 255 },
@@ -223,6 +225,8 @@ public static class Model
             ScalarKind.TimeOnly => new TimeOnly(23, 59, 59, 999, 999),
             ScalarKind.DateTime => new DateTime(2026, 11, 30, 1, 2, 3, 456, 789, DateTimeKind.Utc),
             ScalarKind.DateTimeOffset => new DateTimeOffset(2026, 11, 30, 1, 2, 3, 456, 789, TimeSpan.Zero),
+            // SQL Server's time(7) holds less than one day.
+            ScalarKind.TimeSpan when storeType == "time(7)" => TimeSpan.FromDays(1) - TimeSpan.FromTicks(1),
             ScalarKind.TimeSpan => TimeSpan.FromDays(-3) + new TimeSpan(0, 1, 2, 3, 4, 5),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
@@ -341,17 +345,25 @@ public static class Model
     // The hand-written SQL's provider forms: quoting, placeholders and the temporary table keyword.
     private sealed class Sql(ServerScope scope)
     {
-        private readonly char quote = scope.Provider == "mysql" ? '`' : '"';
+        public string Temporary { get; } = scope.Ddl("TEMP", "TEMPORARY", "");
 
-        public string Temporary { get; } = scope.Ddl("TEMP", "TEMPORARY");
-
-        public string Table(RuntimeEntityType entityType) => Quote(entityType.Table);
+        // A SQL Server temporary table is one whose name starts with #.
+        public string Table(RuntimeEntityType entityType) =>
+            Quote(scope.Ddl(entityType.Table, entityType.Table, "#" + entityType.Table));
 
         public string Quote(string identifier) =>
-            $"{quote}{identifier.Replace($"{quote}", $"{quote}{quote}", StringComparison.Ordinal)}{quote}";
+            scope.Ddl(
+                $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"",
+                $"`{identifier.Replace("`", "``", StringComparison.Ordinal)}`",
+                $"[{identifier.Replace("]", "]]", StringComparison.Ordinal)}]"
+            );
 
         public string Placeholder(int ordinal) =>
-            scope.Provider == "mysql" ? "?" : string.Create(CultureInfo.InvariantCulture, $"${ordinal}");
+            scope.Ddl(
+                string.Create(CultureInfo.InvariantCulture, $"${ordinal}"),
+                "?",
+                string.Create(CultureInfo.InvariantCulture, $"@p{ordinal - 1}")
+            );
     }
 
     private static RuntimeEntityType<TEntity> EntityType<

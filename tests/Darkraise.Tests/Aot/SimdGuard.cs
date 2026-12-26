@@ -55,7 +55,7 @@ internal static class SimdGuard
                 }
 
                 bool above = referenced.Any(IsAbove128);
-                bool has128 = referenced.Contains(typeof(Vector128<>));
+                bool has128 = referenced.Contains(typeof(Vector128<>)) || referenced.Any(Narrow128Lanes.Contains);
                 if (!above && !has128 && !x86 && !arm && !referenced.Contains(typeof(Vector64<>)))
                     continue;
                 var use = new SimdUse(owner, name, above, has128, x86, arm);
@@ -225,8 +225,25 @@ internal static class SimdGuard
         }
     }
 
+    // Lanes that wrap one vector: a generic kernel instantiated with one names only the lane, so the method that picks
+    // the lane is the kernel the guard sees, at the lane's width.
+    private static readonly Type[] Narrow128Lanes =
+    [
+        typeof(Darkraise.Imaging.Codecs.JpegXl.Simd.JxlLane128),
+        typeof(Darkraise.Imaging.Codecs.Avif.Av1.Simd.Vector128Lane),
+    ];
+
+    private static readonly Type[] Wide256Lanes =
+    [
+        typeof(Darkraise.Imaging.Codecs.JpegXl.Simd.JxlLane256),
+        typeof(Darkraise.Imaging.Codecs.Avif.Av1.Simd.Vector256Lane),
+    ];
+
     private static bool IsAbove128(Type type) =>
-        type == typeof(Vector256<>) || type == typeof(Vector512<>) || type == typeof(System.Numerics.Vector<>);
+        type == typeof(Vector256<>)
+        || type == typeof(Vector512<>)
+        || type == typeof(System.Numerics.Vector<>)
+        || Wide256Lanes.Contains(type);
 
     // The declared method a method belongs to: lambdas, local functions and state machines are named after it.
     // A compiler-generated member named after no method (a closure's constructor) belongs to none.

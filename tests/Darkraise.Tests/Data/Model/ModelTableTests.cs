@@ -10,7 +10,7 @@ public sealed class ModelTableTests
     private const string ConnectionString = "Host=localhost;Username=none;Database=none";
     private const int Threads = 16;
     private const int Callers = 8;
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
 
     public sealed class Customer
     {
@@ -295,8 +295,8 @@ public sealed class ModelTableTests
             foreach (Thread thread in threads[1..])
                 thread.Start();
             Assert.True(ready.Wait(Limit));
-            // The callers have passed their last step before GetModel; this lets each reach the build and wait on it.
-            Thread.Sleep(200);
+            // The callers have passed their last step before GetModel; each must reach the build and wait on it.
+            Assert.True(SpinWait.SpinUntil(() => threads[1..].All(t => t.ThreadState.HasFlag(ThreadState.WaitSleepJoin)), Limit));
         }
         finally
         {
@@ -308,7 +308,7 @@ public sealed class ModelTableTests
     }
 
     // A blocking call on a thread of its own: under a full run the thread pool can be slow to grow past the threads other
-    // tests block, and a pool task could miss its 5 s limit before it starts.
+    // tests block, and a pool task could miss its limit before it starts.
     private static Task<T> OwnThread<T>(Func<T> call) =>
         Task.Factory.StartNew(call, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 

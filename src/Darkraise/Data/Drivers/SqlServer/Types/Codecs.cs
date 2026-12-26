@@ -138,8 +138,9 @@ internal static class Codecs
     }
 
     // A decimal or numeric value: a sign byte (1 positive), then a little-endian magnitude of 4, 8, 12 or 16 bytes.
-    // Trailing zeros are dropped only while the value does not fit System.Decimal; it is never rounded.
-    public static DecimalRead TryReadDecimal(ReadOnlySpan<byte> data, byte scale, out decimal value)
+    // Trailing zeros are dropped only while the value does not fit System.Decimal; with round, so are other digits after
+    // the point, half to even as C#'s decimal arithmetic rounds.
+    public static DecimalRead TryReadDecimal(ReadOnlySpan<byte> data, byte scale, out decimal value, bool round = false)
     {
         value = 0;
         if (data.Length is not (5 or 9 or 13 or 17) || data[0] > 1 || scale > 38)
@@ -163,12 +164,40 @@ internal static class Codecs
 
         if (digitsAfterPoint > 28 || magnitude > MaxDecimalMagnitude)
         {
-            return DecimalRead.OutOfRange;
+            if (!round || !TryRound(ref magnitude, ref digitsAfterPoint))
+            {
+                return DecimalRead.OutOfRange;
+            }
         }
 
         ulong low = (ulong)magnitude;
         value = new decimal((int)low, (int)(low >> 32), (int)(ulong)(magnitude >> 64), data[0] == 0, (byte)digitsAfterPoint);
         return DecimalRead.Ok;
+    }
+
+    // Each attempt rounds the exact value once, so a digit dropped earlier never rounds a later one a second time.
+    private static bool TryRound(ref UInt128 magnitude, ref int digitsAfterPoint)
+    {
+        UInt128 power = 1;
+        for (int dropped = 1; dropped <= digitsAfterPoint; dropped++)
+        {
+            power *= 10;
+            (UInt128 quotient, UInt128 remainder) = UInt128.DivRem(magnitude, power);
+            UInt128 half = power / 2;
+            if (remainder > half || (remainder == half && UInt128.IsOddInteger(quotient)))
+            {
+                quotient++;
+            }
+
+            if (digitsAfterPoint - dropped <= 28 && quotient <= MaxDecimalMagnitude)
+            {
+                magnitude = quotient;
+                digitsAfterPoint -= dropped;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // money: the high then the low 32 bits of a count of ten-thousandths; smallmoney: a 32-bit count.

@@ -1,0 +1,33 @@
+{
+  "page": "blind/turntable-strip.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,112.78]},
+    {"path":"/html[1]/body[1]","box":[0,0,1280,112.78]},
+    {"path":"/html[1]/body[1]/header[1]","box":[0,0,1280,76.78]},
+    {"path":"/html[1]/body[1]/header[1]/h1[1]","box":[24,20,1232,25.19],"lines":1},
+    {"path":"/html[1]/body[1]/header[1]/p[1]","box":[24,49.19,1232,19.59],"lines":1},
+    {"path":"/html[1]/body[1]/header[1]/p[1]/kbd[1]","box":[598,50.19,24.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/header[1]/p[1]/kbd[2]","box":[636.02,50.19,24.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/header[1]/p[1]/kbd[3]","box":[758.03,50.19,48.02,16],"lines":1},
+    {"path":"/html[1]/body[1]/ul[1]","box":[0,76.78,1280,36]},
+    {"path":"/html[1]/body[1]/div[1]","box":null},
+    {"path":"/html[1]/body[1]/div[1]/button[1]","box":null},
+    {"path":"/html[1]/body[1]/div[1]/div[1]","box":null},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/img[1]","box":null},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/div[1]","box":null},
+    {"path":"/html[1]/body[1]/div[1]/div[2]","box":null},
+    {"path":"/html[1]/body[1]/div[1]/div[2]/button[1]","box":null},
+    {"path":"/html[1]/body[1]/div[1]/div[2]/span[1]","box":null},
+    {"path":"/html[1]/body[1]/div[1]/div[2]/span[2]","box":null},
+    {"path":"/html[1]/body[1]/div[1]/div[2]/button[2]","box":null},
+    {"path":"/html[1]/body[1]/div[1]/div[3]","box":null},
+    {"path":"/html[1]/body[1]/script[1]","box":null}
+  ],
+  "probes": []
+}

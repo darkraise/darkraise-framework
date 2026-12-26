@@ -1,0 +1,29 @@
+namespace Darkraise.Layout.Text;
+
+/// <summary>
+/// Measures text for layout: resolves a font query to a font, gives its line metrics, and gives the caret offsets of a
+/// run of text set in it. Layout calls it once per run of text in one style, then breaks lines on the offsets.
+/// </summary>
+public interface ITextMeasurer
+{
+    /// <summary>Resolves a font query to the font the measurer sets text in.</summary>
+    /// <param name="query">The families, size, weight and slant asked for.</param>
+    /// <returns>A handle that stays valid as long as the measurer.</returns>
+    FontHandle ResolveFont(FontQuery query);
+
+    /// <summary>Gets a font's line metrics, in CSS pixels.</summary>
+    /// <param name="font">A handle this measurer returned.</param>
+    /// <returns>The metrics.</returns>
+    FontLineMetrics GetMetrics(FontHandle font);
+
+    /// <summary>Measures a run of text set in one font, left to right, with no letter or word spacing.</summary>
+    /// <param name="font">A handle this measurer returned.</param>
+    /// <param name="text">The text, after white-space processing.</param>
+    /// <param name="caretOffsets">
+    /// Receives <c>text.Length + 1</c> offsets in CSS pixels: the caret position before each UTF-16 unit and, last, the
+    /// run's advance. A unit inside a cluster gets the offset of the cluster's start.
+    /// </param>
+    /// <param name="metrics">The line metrics of the fonts the run used.</param>
+    /// <exception cref="ArgumentException"><paramref name="caretOffsets"/> is shorter than <c>text.Length + 1</c>.</exception>
+    void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics);
+}

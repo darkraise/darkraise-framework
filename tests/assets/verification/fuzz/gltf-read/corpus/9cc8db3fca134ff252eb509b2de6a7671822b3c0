@@ -1,0 +1,45 @@
+{"asset": {
+    "version": "2.0/fixt"
+  },
+  "e": 0,"meshes": [
+    {
+      "primitives":
+  [    {
+     "attributes": {
+   "POSITION": 1,
+ "0":"VEC3"   },
+          "indices": 0
+        }
+     ]
+    }
+  ],
+  "accessors": [
+    {
+"bw": 6, "componentType": 5123,
+      "count": 6,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 1,
+     "componentType": 5120,
+     "count": 2,
+      "type": "VEC3",
+    
+     "mape": "VEC3"
+    }
+ ],
+  "bufferViews": [
+   {
+         },
+    {
+    "buffer": 0,
+  "byteLength": 62},
+  {
+   }
+  ], "buffers": [
+    {
+      "byteLength": 80,
+     "uri": "data:appm;base64,AAABAAIAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAwAAACPAAAAAAIA6AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8="
+    }
+  ]
+}

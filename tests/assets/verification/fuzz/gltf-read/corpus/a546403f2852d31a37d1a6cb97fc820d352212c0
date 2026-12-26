@@ -1,0 +1,10 @@
+{
+  "asset": {"version": "2.py" },"sÿÿÿÿes": [],
+ "meshes": [
+ {
+  "primitives": [{ "attributes": {  "POSITION":2, "COLOR_0": 2 },
+   "mode": 5
+}
+   ]}
+  ],  "accessors": [   {}, {  },{      "count":24, "type": "VEC3"}]
+}

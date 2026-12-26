@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Automation;
 using Darkraise.Win32UI.Automation.Elements;
 using Darkraise.Win32UI.Automation.Windows;
+using Darkraise.Win32UI.Tests.Automation.Support;
 
 namespace Darkraise.Win32UI.Tests.Automation.Elements;
 
@@ -60,6 +61,25 @@ public sealed class UIElementDesktopTests : IDisposable
             foreach (var child in children)
                 child.Dispose();
         }
+    }
+
+    [Fact]
+    public void Rect_InPhysicalPixels_IsTheWindowsOwn()
+    {
+        nint[] controls = [_window.Label, _window.SaveButton, _window.SecondSaveButton, _window.QuotedButton];
+        var (windows, elements) = PerMonitorV2.Run(() =>
+            (
+                controls.Select(control => new WindowHandle(control).Rect).ToArray(),
+                controls
+                    .Select(control =>
+                    {
+                        using var element = Client(control);
+                        return element.Rect;
+                    })
+                    .ToArray()
+            )
+        );
+        Assert.Equal(windows, elements);
     }
 
     [Fact]

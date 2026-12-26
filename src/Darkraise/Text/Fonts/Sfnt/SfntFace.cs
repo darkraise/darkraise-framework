@@ -86,20 +86,29 @@ internal sealed class SfntFace : FaceData
         var description = SfntDescription.Read(directory, context, warnings);
         context.CancellationToken.ThrowIfCancellationRequested();
         int glyphs = MaxpTable.ParseGlyphCount(directory.Data(directory.Require(SfntTag.Maxp)).Span);
-        var header = MetricsHeader.Parse(directory.Data(directory.Require(SfntTag.Hhea)).Span, "hhea");
-        ReadOnlyMemory<byte> hmtx = directory.Data(directory.Require(SfntTag.Hmtx));
-        var horizontal = MetricsTable.Parse(hmtx, header.MetricCount, glyphs, "hmtx");
-        if (!horizontal.IsComplete)
+        MetricsHeader header;
+        MetricsTable horizontal;
+        if (directory.TryGet(SfntTag.Hhea, out TableRecord hheaRecord) && directory.TryGet(SfntTag.Hmtx, out TableRecord hmtx))
         {
-            warnings.Add(new FontWarning("hmtx", "The hmtx table ends inside its side bearings; the missing ones are 0."));
+            header = MetricsHeader.Parse(directory.Data(hheaRecord).Span, "hhea");
+            horizontal = MetricsTable.Parse(directory.Data(hmtx), header.MetricCount, glyphs, "hmtx");
+            if (!horizontal.IsComplete)
+            {
+                warnings.Add(new FontWarning("hmtx", "The hmtx table ends inside its side bearings; the missing ones are 0."));
+            }
+        }
+        else
+        {
+            // HarfBuzz shapes such a font with a default advance, so it loads, with none of its own.
+            string missing = directory.Has(SfntTag.Hhea) ? "hmtx" : "hhea";
+            warnings.Add(new FontWarning(missing, $"The font has no {missing} table; its glyphs have no horizontal metrics."));
+            header = new MetricsHeader(0, 0, 0, 0);
+            horizontal = MetricsTable.None;
         }
 
         context.CancellationToken.ThrowIfCancellationRequested();
-        MetricsTable? vertical = SfntDescription.Optional(
-            directory,
-            SfntTag.Vmtx,
-            warnings,
-            record => Vertical(directory, record, glyphs)
+        MetricsTable? vertical = SfntDescription.Optional(directory, SfntTag.Vmtx, warnings, record =>
+            Vertical(directory, record, glyphs)
         );
         SfntVariations? variations = description.Variations is { } axes
             ? SfntVariations.Load(directory, axes, context, warnings)
@@ -109,19 +118,15 @@ internal sealed class SfntFace : FaceData
             description.Format == FontFormat.TrueType
                 ? TrueTypeGlyphs.Load(directory, description.Head, glyphs, horizontal, vertical, variations?.Outlines, context)
                 : null;
-        CffFont? cff = trueType is null ? LoadCff(directory, description.Format, glyphs, context) : null;
-        VorgTable? origins = SfntDescription.Optional(
-            directory,
-            SfntTag.Vorg,
-            warnings,
-            record => VorgTable.Parse(directory.Data(record))
+        CffFont? cff = description.Format is FontFormat.Cff or FontFormat.Cff2
+            ? LoadCff(directory, description.Format, glyphs, context)
+            : null;
+        VorgTable? origins = SfntDescription.Optional(directory, SfntTag.Vorg, warnings, record =>
+            VorgTable.Parse(directory.Data(record))
         );
         context.CancellationToken.ThrowIfCancellationRequested();
-        CmapTable? maps = SfntDescription.Optional(
-            directory,
-            SfntTag.Cmap,
-            warnings,
-            record => context.Share(record, () => CmapTable.Parse(directory.Data(record), glyphs, context), glyphs)
+        CmapTable? maps = SfntDescription.Optional(directory, SfntTag.Cmap, warnings, record =>
+            context.Share(record, () => CmapTable.Parse(directory.Data(record), glyphs, context), glyphs)
         );
         if (maps?.Damage is { } damage)
         {
@@ -131,11 +136,8 @@ internal sealed class SfntFace : FaceData
         // A post table whose header is damaged was left out, and warned of, with the description.
         GlyphNames? names = description.Post is null
             ? null
-            : SfntDescription.Optional(
-                directory,
-                SfntTag.Post,
-                warnings,
-                record => context.Share(record, () => GlyphNames.Parse(directory.Data(record), context))
+            : SfntDescription.Optional(directory, SfntTag.Post, warnings, record =>
+                context.Share(record, () => GlyphNames.Parse(directory.Data(record), context))
             );
         return new SfntFace(
             directory,
@@ -203,7 +205,57 @@ internal sealed class SfntFace : FaceData
         return top + _vertical.GetSideBearing(glyphId);
     }
 
-    public float? GetDeclaredVerticalOrigin(int glyphId) => glyphId < GlyphCount ? _origins?.GetOriginY(glyphId) : null;
+    public override float? GetDeclaredVerticalOrigin(int glyphId) => glyphId < GlyphCount ? _origins?.GetOriginY(glyphId) : null;
+
+    public bool HasVerticalMetrics => _vertical is not null;
+
+    public bool HasHorizontalMetrics => _horizontal != MetricsTable.None;
+
+    public override float? GetPhantomTop(int glyphId, MetricWork work)
+    {
+        if (_vertical is null || TrueType is null)
+        {
+            return null;
+        }
+
+        return glyphId < GlyphCount ? TrueType.GetTop(glyphId) + _vertical.GetSideBearing(glyphId) : 0;
+    }
+
+    public override bool TryGetExtentBox(int glyphId, MetricWork work, out FontBounds box)
+    {
+        box = default;
+        if (glyphId >= GlyphCount)
+        {
+            return false;
+        }
+
+        if (TrueType is { } glyphs)
+        {
+            // HarfBuzz's undocumented rasterizer behaviour: the glyph shifts left by its declared left edge less its side
+            // bearing, so the box starts at the side bearing.
+            if (glyphs.GetDeclaredBounds(glyphId) is { } declared)
+            {
+                float left = Math.Min(declared.XMin, declared.XMax);
+                float bearing = _horizontal.FindSideBearing(glyphId) ?? left;
+                box = new FontBounds(
+                    bearing,
+                    Math.Min(declared.YMin, declared.YMax),
+                    bearing + Math.Max(declared.XMin, declared.XMax) - left,
+                    Math.Max(declared.YMin, declared.YMax)
+                );
+            }
+
+            return true;
+        }
+
+        if (Cff is { } cff)
+        {
+            box = ExtentBox.FromControlPoints(cff.GetBounds(glyphId, default, work));
+            return true;
+        }
+
+        return false;
+    }
 
     public override FontBounds? SendOutline(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken)
     {
@@ -223,12 +275,10 @@ internal sealed class SfntFace : FaceData
     private static CffFont LoadCff(SfntDirectory directory, FontFormat format, int glyphs, LoadContext context)
     {
         TableRecord record = directory.Require(format == FontFormat.Cff2 ? SfntTag.Cff2 : SfntTag.Cff);
-        CffFont cff = context.Share(
-            record,
-            () =>
-                format == FontFormat.Cff2
-                    ? CffFont.ParseVersion2(directory.Data(record), context)
-                    : CffFont.Parse(directory.Data(record), standsAlone: false, context)
+        CffFont cff = context.Share(record, () =>
+            format == FontFormat.Cff2
+                ? CffFont.ParseVersion2(directory.Data(record), context)
+                : CffFont.Parse(directory.Data(record), standsAlone: false, context)
         );
         return cff.GlyphCount >= glyphs
             ? cff

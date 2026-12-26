@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Block heights</title>
+<style>
+  html { height: 100%; }
+  body { margin: 0; height: 100%; font-size: 16px; }
+  .page { height: 50%; background: #eef; padding: 10px; }
+  .half { height: 50%; background: #fee; }
+  .fixed { height: 100px; background: #efe; padding: 5px; border: 2px solid #000; }
+  .border-box { box-sizing: border-box; height: 100px; padding: 10px; border: 5px solid #000; }
+  .min { min-height: 80px; background: #ffe; }
+  .max { max-height: 30px; background: #eff; }
+  .auto-percent { height: 40%; background: #fef; }
+  .ratio { width: 200px; aspect-ratio: 16 / 9; background: #ddd; }
+  .ratio-border { width: 200px; aspect-ratio: 2; box-sizing: border-box; padding: 10px; background: #ccc; }
+  .ratio-content { width: 100px; aspect-ratio: 1; background: #bbb; }
+  .em-height { height: 3em; font-size: 20px; background: #aaa; }
+  .vh { height: 10vh; background: #999; }
+  .calc { height: calc(50px + 2em); background: #888; }
+  .minmax { height: 300px; max-height: 120px; min-height: 140px; background: #777; }
+</style>
+</head>
+<body>
+  <div class="page">
+    <div class="half">Half of a definite height</div>
+  </div>
+  <div class="fixed">Fixed height</div>
+  <div class="border-box">Border box height</div>
+  <div class="min">Minimum height</div>
+  <div class="max">Maximum height smaller than its content, which overflows below the box</div>
+  <div class="auto-percent"><div class="half">A percentage of an auto height is auto</div></div>
+  <div class="ratio">Ratio</div>
+  <div class="ratio-border">Ratio, border box</div>
+  <div class="ratio-content">A square whose text is longer than its width allows grows</div>
+  <div class="em-height">Em height</div>
+  <div class="vh">Viewport height</div>
+  <div class="calc">Calculated</div>
+  <div class="minmax">Minimum beats maximum</div>
+</body>
+</html>

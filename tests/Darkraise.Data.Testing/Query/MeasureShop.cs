@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using Darkraise.Data.Testing.Behaviour.Orm;
 
 namespace Darkraise.Data.Testing.Query;
@@ -54,7 +54,8 @@ public sealed class MeasureShop(DbContextOptions<MeasureShop> options) : DbConte
             .ExecuteAsync(
                 scope.Ddl(
                     "CREATE TABLE \"Measures\" (\"Id\" integer PRIMARY KEY, \"Count\" integer NOT NULL, \"Amount\" numeric NOT NULL, \"Text\" text NOT NULL)",
-                    "CREATE TABLE `Measures` (`Id` int PRIMARY KEY, `Count` int NOT NULL, `Amount` decimal(65,28) NOT NULL, `Text` longtext NOT NULL)"
+                    "CREATE TABLE `Measures` (`Id` int PRIMARY KEY, `Count` int NOT NULL, `Amount` decimal(65,28) NOT NULL, `Text` longtext NOT NULL)",
+                    "CREATE TABLE [Measures] ([Id] int PRIMARY KEY, [Count] int NOT NULL, [Amount] decimal(38,18) NOT NULL, [Text] nvarchar(max) NOT NULL)"
                 ),
                 cancellationToken
             )

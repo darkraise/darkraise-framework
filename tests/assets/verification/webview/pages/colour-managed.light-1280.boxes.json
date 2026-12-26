@@ -1,0 +1,40 @@
+{
+  "page": "pages/colour-managed.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,1110]},
+    {"path":"/html[1]/body[1]","box":[0,0,1280,1110]},
+    {"path":"/html[1]/body[1]/h1[1]","box":[24,24,1232,24],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]","box":[24,64,1232,1022]},
+    {"path":"/html[1]/body[1]/div[1]/figure[1]","box":[24,64,400,370]},
+    {"path":"/html[1]/body[1]/div[1]/figure[1]/div[1]","box":[24,64,400,300]},
+    {"path":"/html[1]/body[1]/div[1]/figure[1]/div[1]/img[1]","box":[24,64,400,300]},
+    {"path":"/html[1]/body[1]/div[1]/figure[1]/div[1]/i[1]","box":[123,138,2,2]},
+    {"path":"/html[1]/body[1]/div[1]/figure[1]/div[1]/i[2]","box":[323,138,2,2]},
+    {"path":"/html[1]/body[1]/div[1]/figure[1]/div[1]/i[3]","box":[123,288,2,2]},
+    {"path":"/html[1]/body[1]/div[1]/figure[1]/div[1]/i[4]","box":[323,288,2,2]},
+    {"path":"/html[1]/body[1]/div[1]/figure[1]/figcaption[1]","box":[24,370,400,64],"lines":4},
+    {"path":"/html[1]/body[1]/div[1]/figure[2]","box":[448,64,400,660]},
+    {"path":"/html[1]/body[1]/div[1]/figure[2]/img[1]","box":[448,64,400,600]},
+    {"path":"/html[1]/body[1]/div[1]/figure[2]/figcaption[1]","box":[448,676,400,48],"lines":3},
+    {"path":"/html[1]/body[1]/div[1]/figure[3]","box":[24,748,400,152]},
+    {"path":"/html[1]/body[1]/div[1]/figure[3]/div[1]","box":[24,748,400,98]},
+    {"path":"/html[1]/body[1]/div[1]/figure[3]/div[1]/img[1]","box":[24,748,98,98]},
+    {"path":"/html[1]/body[1]/div[1]/figure[3]/div[1]/img[2]","box":[134,748,98,98]},
+    {"path":"/html[1]/body[1]/div[1]/figure[3]/figcaption[1]","box":[24,852,400,48],"lines":3},
+    {"path":"/html[1]/body[1]/div[1]/figure[4]","box":[448,748,400,338]},
+    {"path":"/html[1]/body[1]/div[1]/figure[4]/img[1]","box":[448,748,400,300]},
+    {"path":"/html[1]/body[1]/div[1]/figure[4]/figcaption[1]","box":[448,1054,400,32],"lines":2}
+  ],
+  "probes": [
+    {"path":"/html[1]/body[1]/div[1]/figure[1]/div[1]/i[1]","rgb":[255,0,0]},
+    {"path":"/html[1]/body[1]/div[1]/figure[1]/div[1]/i[2]","rgb":[213,115,44]},
+    {"path":"/html[1]/body[1]/div[1]/figure[1]/div[1]/i[3]","rgb":[56,142,205]},
+    {"path":"/html[1]/body[1]/div[1]/figure[1]/div[1]/i[4]","rgb":[90,204,71]}
+  ]
+}

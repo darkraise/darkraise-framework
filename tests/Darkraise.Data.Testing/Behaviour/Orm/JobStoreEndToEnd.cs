@@ -1,5 +1,6 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Collections.Concurrent;
+using System.Data;
 using System.Diagnostics;
 using Darkraise.Data.Drivers;
 using Darkraise.DependencyInjection;
@@ -275,7 +276,7 @@ public static class JobStoreEndToEnd
         // A sequence keeps its value when the statement that advanced it rolls back, so each trigger refuses once; on
         // MySQL a MyISAM table does, which no transaction covers.
         string home = JobStoreScope.HomeOf(schema);
-        if (schema.Provider == "mysql")
+        if (schema.By(postgres: false, mysql: true, sqlserver: false))
         {
             await schema
                 .ExecuteAsync("CREATE TABLE drt_replays (n bigint NOT NULL) ENGINE = MyISAM", cancellation)
@@ -283,7 +284,17 @@ public static class JobStoreEndToEnd
             await schema.ExecuteAsync("INSERT INTO drt_replays VALUES (0)", cancellation).ConfigureAwait(false);
         }
         else
-            await schema.ExecuteAsync($"CREATE SEQUENCE {home}.drt_replays", cancellation).ConfigureAwait(false);
+            await schema
+                .ExecuteAsync(
+                    schema.Ddl(
+                        $"CREATE SEQUENCE {home}.drt_replays",
+                        "",
+                        "CREATE SEQUENCE drt_replays START WITH 1; CREATE TABLE drt_held (n bigint NOT NULL); INSERT INTO drt_held VALUES (0)"
+                    ),
+                    cancellation
+                )
+                .ConfigureAwait(false);
+        await using HeldRow? held = await HeldRow.OpenAsync(schema, cancellation).ConfigureAwait(false);
         await schema
             .ExecuteAsync(
                 schema.Ddl(
@@ -291,12 +302,13 @@ public static class JobStoreEndToEnd
                         + $"'BEGIN IF nextval(''{home}.drt_replays'') = 1 THEN "
                         + "RAISE EXCEPTION ''refused'' USING ERRCODE = ''40001''; END IF; "
                         + "IF TG_OP = ''DELETE'' THEN RETURN OLD; END IF; RETURN NEW; END'",
-                    "CREATE TRIGGER drt_refuse_update BEFORE UPDATE ON `Jobs` FOR EACH ROW " + RefuseFirst("drt_replays")
+                    "CREATE TRIGGER drt_refuse_update BEFORE UPDATE ON `Jobs` FOR EACH ROW " + RefuseFirst("drt_replays"),
+                    "CREATE TRIGGER drt_refuse_update ON [Jobs] AFTER UPDATE AS " + RefuseFirstOnSqlServer("drt_replays")
                 ),
                 cancellation
             )
             .ConfigureAwait(false);
-        if (schema.Provider != "mysql")
+        if (schema.By(postgres: true, mysql: false, sqlserver: false))
         {
             await schema
                 .ExecuteAsync(
@@ -327,19 +339,31 @@ public static class JobStoreEndToEnd
 
         await schema
             .ExecuteAsync(
-                schema.Ddl($"DROP TRIGGER drt_refuse_update ON {home}.\"Jobs\"", "DROP TRIGGER drt_refuse_update"),
+                schema.Ddl(
+                    $"DROP TRIGGER drt_refuse_update ON {home}.\"Jobs\"",
+                    "DROP TRIGGER drt_refuse_update",
+                    "DROP TRIGGER drt_refuse_update"
+                ),
                 cancellation
             )
             .ConfigureAwait(false);
         await schema
-            .ExecuteAsync(schema.Ddl($"ALTER SEQUENCE {home}.drt_replays RESTART", "UPDATE drt_replays SET n = 0"), cancellation)
+            .ExecuteAsync(
+                schema.Ddl(
+                    $"ALTER SEQUENCE {home}.drt_replays RESTART",
+                    "UPDATE drt_replays SET n = 0",
+                    "ALTER SEQUENCE drt_replays RESTART"
+                ),
+                cancellation
+            )
             .ConfigureAwait(false);
         await schema
             .ExecuteAsync(
                 schema.Ddl(
                     $"CREATE TRIGGER drt_refuse_delete BEFORE DELETE ON {home}.\"JobHistory\" "
                         + $"FOR EACH ROW EXECUTE FUNCTION {home}.drt_refuse_first()",
-                    "CREATE TRIGGER drt_refuse_delete BEFORE DELETE ON `JobHistory` FOR EACH ROW " + RefuseFirst("drt_replays")
+                    "CREATE TRIGGER drt_refuse_delete BEFORE DELETE ON `JobHistory` FOR EACH ROW " + RefuseFirst("drt_replays"),
+                    "CREATE TRIGGER drt_refuse_delete ON [JobHistory] AFTER DELETE AS " + RefuseFirstOnSqlServer("drt_replays")
                 ),
                 cancellation
             )
@@ -354,10 +378,11 @@ public static class JobStoreEndToEnd
         );
         Check.Equal(1L, await RowCountAsync(schema, "Jobs", cancellation).ConfigureAwait(false), "the jobs left after the purge");
         Check.Equal(0L, await RowCountAsync(schema, "JobHistory", cancellation).ConfigureAwait(false), "the history left");
+        // SQL Server's trigger runs once per statement, not once per row.
         Check.Equal(
-            1L + finished.Length,
+            schema.By(postgres: 1L + finished.Length, mysql: 1L + finished.Length, sqlserver: 2L),
             await CounterAsync(schema, "drt_replays", cancellation).ConfigureAwait(false),
-            "the history rows the server was asked to delete over both attempts"
+            "the trigger's runs over both attempts"
         );
     }
 
@@ -398,7 +423,7 @@ public static class JobStoreEndToEnd
         // A sequence keeps its value when the statement that advanced it rolls back, so the trigger refuses once; on
         // MySQL a MyISAM table does, which no transaction covers.
         string home = JobStoreScope.HomeOf(schema);
-        if (schema.Provider == "mysql")
+        if (schema.By(postgres: false, mysql: true, sqlserver: false))
         {
             await schema
                 .ExecuteAsync("CREATE TABLE drt_attempts (n bigint NOT NULL) ENGINE = MyISAM", cancellation)
@@ -406,19 +431,30 @@ public static class JobStoreEndToEnd
             await schema.ExecuteAsync("INSERT INTO drt_attempts VALUES (0)", cancellation).ConfigureAwait(false);
         }
         else
-            await schema.ExecuteAsync($"CREATE SEQUENCE {home}.drt_attempts", cancellation).ConfigureAwait(false);
+            await schema
+                .ExecuteAsync(
+                    schema.Ddl(
+                        $"CREATE SEQUENCE {home}.drt_attempts",
+                        "",
+                        "CREATE SEQUENCE drt_attempts START WITH 1; CREATE TABLE drt_held (n bigint NOT NULL); INSERT INTO drt_held VALUES (0)"
+                    ),
+                    cancellation
+                )
+                .ConfigureAwait(false);
+        await using HeldRow? held = await HeldRow.OpenAsync(schema, cancellation).ConfigureAwait(false);
         await schema
             .ExecuteAsync(
                 schema.Ddl(
                     $"CREATE FUNCTION {home}.drt_refuse_once() RETURNS trigger LANGUAGE plpgsql AS "
                         + $"'BEGIN IF nextval(''{home}.drt_attempts'') = 1 THEN "
                         + "RAISE EXCEPTION ''refused'' USING ERRCODE = ''40001''; END IF; RETURN NEW; END'",
-                    "CREATE TRIGGER drt_refuse BEFORE UPDATE ON `Jobs` FOR EACH ROW " + RefuseFirst("drt_attempts")
+                    "CREATE TRIGGER drt_refuse BEFORE UPDATE ON `Jobs` FOR EACH ROW " + RefuseFirst("drt_attempts"),
+                    "CREATE TRIGGER drt_refuse ON [Jobs] AFTER UPDATE AS " + RefuseFirstOnSqlServer("drt_attempts")
                 ),
                 cancellation
             )
             .ConfigureAwait(false);
-        if (schema.Provider != "mysql")
+        if (schema.By(postgres: true, mysql: false, sqlserver: false))
         {
             await schema
                 .ExecuteAsync(
@@ -447,7 +483,8 @@ public static class JobStoreEndToEnd
                     $"{what}: the outcome write"
                 )
                 .ConfigureAwait(false);
-            Check.Equal("40001", refused.SqlState, $"{what}: the failure thrown");
+            Check.Equal(schema.By("40001", "40001", "HY000"), refused.SqlState, $"{what}: the failure thrown");
+            Check.True(refused.IsTransient, $"{what}: the failure is transient");
         }
 
         JobRecord? stored = await store.GetJobAsync("job-1", cancellation).ConfigureAwait(false);
@@ -486,7 +523,9 @@ public static class JobStoreEndToEnd
     private static Task<long> TableCountAsync(ServerScope schema, CancellationToken cancellation) =>
         CountAsync(
             schema,
-            $"SELECT count(*) FROM information_schema.tables WHERE table_schema = '{JobStoreScope.HomeOf(schema)}'",
+            schema.InformationSchema(
+                $"SELECT count(*) FROM information_schema.tables WHERE table_schema = '{JobStoreScope.HomeOf(schema)}'"
+            ),
             cancellation
         );
 
@@ -508,15 +547,49 @@ public static class JobStoreEndToEnd
     private static Task<long> CounterAsync(ServerScope schema, string name, CancellationToken cancellation) =>
         CountAsync(
             schema,
-            schema.Ddl($"SELECT last_value FROM {JobStoreScope.HomeOf(schema)}.{name}", $"SELECT n FROM {name}"),
+            schema.Ddl(
+                $"SELECT last_value FROM {JobStoreScope.HomeOf(schema)}.{name}",
+                $"SELECT n FROM {name}",
+                $"SELECT CAST(current_value AS bigint) FROM sys.sequences WHERE object_id = OBJECT_ID(N'{name}')"
+            ),
             cancellation
         );
+
+    // A SQL Server trigger body that counts its runs in the sequence and refuses the first with a lock timeout (error
+    // 1222) on the row a HeldRow keeps locked: THROW takes no number below 50000, so a transient failure has to be real.
+    // Without SET NOCOUNT ON the driver sees a count before the error, cannot tell whether work stands, and the store
+    // rightly sends nothing again.
+    private static string RefuseFirstOnSqlServer(string counter) =>
+        $"BEGIN SET NOCOUNT ON; DECLARE @run bigint = NEXT VALUE FOR {counter}; "
+        + "IF @run = 1 BEGIN SET LOCK_TIMEOUT 0; SET @run = (SELECT n FROM drt_held WITH (READCOMMITTEDLOCK)); END; END";
 
     // A MySQL trigger body that counts its runs in the counter and refuses the first with a deadlock, MySQL's transient
     // failure (SQLSTATE 40001, error 1213).
     private static string RefuseFirst(string counter) =>
         $"BEGIN UPDATE {counter} SET n = n + 1; IF (SELECT n FROM {counter}) = 1 THEN "
         + "SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213, MESSAGE_TEXT = 'refused'; END IF; END";
+
+    // On SQL Server, the row of drt_held, locked by a session of its own until it is disposed.
+    private sealed class HeldRow(DatabaseConnection holder, DatabaseTransaction holding) : IAsyncDisposable
+    {
+        public static async Task<HeldRow?> OpenAsync(ServerScope schema, CancellationToken cancellation)
+        {
+            if (schema.By(postgres: true, mysql: true, sqlserver: false))
+                return null;
+            DatabaseConnection holder = await schema.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
+            DatabaseTransaction holding = await holder
+                .BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellation)
+                .ConfigureAwait(false);
+            await holder.CreateCommand("UPDATE drt_held SET n = 1").ExecuteAsync(cancellation).ConfigureAwait(false);
+            return new HeldRow(holder, holding);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await holding.DisposeAsync().ConfigureAwait(false);
+            await holder.DisposeAsync().ConfigureAwait(false);
+        }
+    }
 
     private sealed class CountingJob(ConcurrentBag<string> ran) : IJob
     {

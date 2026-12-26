@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Columns that no cell starts in</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  table { margin-bottom: 8px; border-spacing: 2px; background: #eee; }
+  td { padding: 1px; background: #ccd; }
+  .wide { width: 500px; }
+  .collapse { border-collapse: collapse; }
+  .collapse td { border: 1px solid #333; }
+</style>
+</head>
+<body>
+<table><tr><td>a</td><td>b</td></tr><tr><td colspan="100">No results</td></tr></table>
+<table class="wide"><tr><td>a</td><td>b</td></tr><tr><td colspan="100">No results</td></tr></table>
+<table class="wide"><tr><td colspan="3">left</td><td>right</td></tr><tr><td colspan="3">l</td><td>r</td></tr></table>
+<table><tr><td colspan="3">three columns</td><td>x</td></tr><tr><td>one</td></tr></table>
+<table><tr><td>a</td><td colspan="4">four columns</td></tr><tr><td>a</td><td colspan="2">two</td><td colspan="2">two</td></tr></table>
+<table class="wide"><tr><td colspan="2" style="width: 30%">p</td><td colspan="2">q</td></tr></table>
+<table class="collapse"><tr><td>a</td><td>b</td></tr><tr><td colspan="100">No results</td></tr></table>
+<table class="collapse wide"><tr><td colspan="3">left</td><td>right</td></tr><tr><td>l</td></tr></table>
+</body>
+</html>

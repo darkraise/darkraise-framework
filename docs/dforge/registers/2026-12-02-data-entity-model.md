@@ -1,5 +1,7 @@
 # Data entity model and typed accessors — requirements
 
+**Frozen 2026-12-17:** the data programme is tracked in docs/dforge/plans/2026-12-17-data-programme.md (dforge 6); this file is history and is not updated.
+
 **Source:** data programme spec (docs/dforge/specs/2026-11-28-data-module-design.md), epic 11, R17 to R19; architecture spec (docs/dforge/specs/2026-11-29-data-architecture-design.md) §3.4, §3.5, §3.14 and §3.15 row 11; register 2026-11-29-data-aot-test-app row 6; register 2026-11-30-data-postgres-driver row 87
 **Covers:** docs/dforge/specs/2026-12-02-data-entity-model-design.md
 

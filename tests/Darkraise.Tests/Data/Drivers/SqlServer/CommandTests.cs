@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Text;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.SqlServer;
@@ -68,6 +69,46 @@ public sealed class CommandTests
         ReadOnlySpan<byte> batch = messages[1].Payload.Span;
         int text = AllHeaders(batch);
         Assert.Equal("SELECT 1", Encoding.Unicode.GetString(batch[text..]));
+    }
+
+    // The fewest of 9, 19 and 29 digits that hold the value and its scale.
+    [Theory]
+    [InlineData("0", "decimal(9,0)", 5)]
+    [InlineData("1.005", "decimal(9,3)", 5)]
+    [InlineData("-999999999", "decimal(9,0)", 5)]
+    [InlineData("1000000000", "decimal(19,0)", 9)]
+    [InlineData("0.0000000001", "decimal(19,10)", 9)]
+    [InlineData("9999999999999999999", "decimal(19,0)", 9)]
+    [InlineData("10000000000000000000", "decimal(29,0)", 17)]
+    [InlineData("0.00000000000000000001", "decimal(29,20)", 17)]
+    [InlineData("79228162514264337593543950335", "decimal(29,0)", 17)]
+    public void Decimal_declarations(string text, string declaration, byte length)
+    {
+        decimal value = decimal.Parse(text, CultureInfo.InvariantCulture);
+        var parameters = new SqlServerParameterWriter();
+        parameters.Add(value);
+        var writes = new MemoryStream();
+        using var writer = new TdsPacketWriter(8000);
+        RequestWriter.WriteRpc(writer, 0, new Collation(0x00D00409, 0x34), "SELECT @p0", parameters);
+
+        ReadOnlySpan<byte> rpc = writer.Complete().Span;
+
+        int named = rpc.IndexOf(Encoding.Unicode.GetBytes("@p0 " + declaration));
+        Assert.True(named > 0, declaration);
+        // The value ends the request: a length byte, a sign byte and the magnitude, little-endian.
+        ReadOnlySpan<byte> data = rpc[^(length + 1)..];
+        Assert.Equal(length, data[0]);
+        Assert.Equal(value < 0 ? 0 : 1, data[1]);
+        Span<byte> magnitude = stackalloc byte[16];
+        data[2..].CopyTo(magnitude);
+        var digits = new UInt128(
+            BinaryPrimitives.ReadUInt64LittleEndian(magnitude[8..]),
+            BinaryPrimitives.ReadUInt64LittleEndian(magnitude)
+        );
+        Assert.Equal(
+            text.Replace(".", "", StringComparison.Ordinal).TrimStart('-').TrimStart('0'),
+            digits == 0 ? "" : digits.ToString(CultureInfo.InvariantCulture)
+        );
     }
 
     [Fact]

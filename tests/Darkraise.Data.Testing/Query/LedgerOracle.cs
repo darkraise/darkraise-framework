@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using Darkraise.Data.Testing.Behaviour.Orm;
 using Darkraise.Logging;
 using Led = Darkraise.Data.Testing.Model.Grouping;
@@ -62,8 +62,12 @@ public sealed class LedgerOracle : IAsyncDisposable
             (4, null, 60m, Utc(2026, 3, 10, 12, 0), Led.OrderStatus.Paid, "late"),
             (4, 1, 45m, Utc(2026, 3, 11, 23, 59).AddTicks(599_999_990), Led.OrderStatus.Void, null),
         ];
-        // A MySQL datetime(6) column holds UTC (decision 6): the wall clock goes in as the same value of Kind Utc.
-        DateTimeKind wallClockKind = scope.Provider == "mysql" ? DateTimeKind.Utc : DateTimeKind.Unspecified;
+        // MySQL's datetime(6) and SQL Server's datetime2 columns hold UTC: the wall clock goes in as the same value of Kind Utc.
+        DateTimeKind wallClockKind = scope.By(
+            postgres: DateTimeKind.Unspecified,
+            mysql: DateTimeKind.Utc,
+            sqlserver: DateTimeKind.Utc
+        );
         Orders =
         [
             .. orders.Select(
@@ -191,7 +195,8 @@ public sealed class LedgerOracle : IAsyncDisposable
             .ExecuteAsync(
                 Scope.Ddl(
                     "CREATE VIEW \"OrderView\" AS SELECT \"Id\", \"Total\" FROM \"Order\"",
-                    "CREATE VIEW `OrderView` AS SELECT `Id`, `Total` FROM `Order`"
+                    "CREATE VIEW `OrderView` AS SELECT `Id`, `Total` FROM `Order`",
+                    "CREATE VIEW [OrderView] AS SELECT [Id], [Total] FROM [Order]"
                 ),
                 cancellation
             )

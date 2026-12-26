@@ -340,7 +340,7 @@ public sealed class HtmlWriter
 
         var rawElement = node is HtmlElement element && HtmlConstants.IsRawTextElement(element.LocalName) ? element : null;
         using var writer = new StringWriter();
-        for (var child = node.FirstChild; child is not null; child = child.NextSibling)
+        for (var child = FirstChildToWrite(node); child is not null; child = child.NextSibling)
         {
             WriteNodeTo(
                 child,
@@ -454,8 +454,12 @@ public sealed class HtmlWriter
     // Core document serialization
     // -------------------------------------------------------------------------
 
+    /// <summary>The first child written for <paramref name="node"/>: a <c>template</c> element writes its content.</summary>
+    private static HtmlNode? FirstChildToWrite(HtmlNode node) =>
+        node is HtmlElement { CreatedTemplateContent: { } content } ? content.FirstChild : node.FirstChild;
+
     private static void WriteDocumentTo(
-        HtmlDocument doc,
+        HtmlNode doc,
         TextWriter writer,
         HtmlWriterOptions options,
         RepresentabilityProbe? probe,
@@ -541,7 +545,7 @@ public sealed class HtmlWriter
                         writer = new StringWriter();
                     }
 
-                    frame.NextChild = element.FirstChild;
+                    frame.NextChild = FirstChildToWrite(element);
                     frame.Phase = ElementPhase.ChildrenInProgress;
                     frames.Push(frame);
                     break;
@@ -602,7 +606,8 @@ public sealed class HtmlWriter
         switch (node.NodeType)
         {
             case HtmlNodeType.Document:
-                WriteDocumentTo((HtmlDocument)node, writer, options, probe, escapeRefused);
+            case HtmlNodeType.DocumentFragment:
+                WriteDocumentTo(node, writer, options, probe, escapeRefused);
                 break;
 
             case HtmlNodeType.DocumentType:
@@ -1092,7 +1097,7 @@ public sealed class HtmlWriter
     /// </summary>
     private static bool HasBlockChildren(HtmlElement element)
     {
-        var child = element.FirstChild;
+        var child = FirstChildToWrite(element);
         while (child is not null)
         {
             if (child is HtmlElement childElement)

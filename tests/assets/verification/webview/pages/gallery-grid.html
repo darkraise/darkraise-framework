@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Render review: harbour district, round 3</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --text: #1d2330;
+    --muted: #667085;
+    --border: #d9dde5;
+    --accent: #3a6df0;
+    --ok: #1f9d55;
+    --warn: #c9821b;
+    --new: #7a4fd6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--text);
+    background: var(--bg);
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px 32px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--card);
+  }
+  header h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  header .summary { display: flex; gap: 12px; color: var(--muted); }
+  header .summary strong { color: var(--text); }
+  main { padding: 24px 32px 48px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 16px;
+  }
+  .card {
+    margin: 0;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .card:hover {
+    border-color: var(--accent);
+    box-shadow: 0 4px 14px rgba(29, 35, 48, 0.18);
+    transform: translateY(-2px);
+  }
+  .card img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    background: #e6e8ee;
+  }
+  .card figcaption { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .name { font-weight: 600; overflow-wrap: anywhere; }
+  .note { color: var(--muted); font-size: 13px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; }
+  .badge {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: #fff;
+    background: var(--muted);
+  }
+  .badge.ok { background: var(--ok); }
+  .badge.warn { background: var(--warn); }
+  .badge.new { background: var(--new); }
+  .badge.outline { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+  footer { padding: 0 32px 32px; color: var(--muted); font-size: 12px; }
+  @media (max-width: 900px) {
+    header { flex-direction: column; align-items: flex-start; padding: 16px 20px 10px; }
+    main { padding: 16px 20px 32px; }
+    footer { padding: 0 20px 24px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Harbour district &mdash; render review, round 3</h1>
+  <div class="summary">
+    <span><strong>24</strong> images</span>
+    <span><strong>8</strong> approved</span>
+    <span><strong>6</strong> need changes</span>
+    <span><strong>1</strong> missing</span>
+  </div>
+</header>
+<main>
+  <div class="grid">
+    <figure class="card" id="card-1">
+      <img src="../assets/renders/render-01.png" alt="Render 01">
+      <figcaption>
+        <span class="name">render-01.png</span>
+        <span class="note">Pier at noon, key light from the east.</span>
+        <span class="badges"><span class="badge ok">Approved</span><span class="badge outline">1024 &times; 768</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-2">
+      <img src="../assets/renders/render-02.png" alt="Render 02">
+      <figcaption>
+        <span class="name">render-02.png</span>
+        <span class="note">Wide establishing render of the harbour district at dusk, used to judge fog density, lamp glow falloff and the silhouettes of the crane row.</span>
+        <span class="badges"><span class="badge warn">Changes</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-3">
+      <img src="../assets/renders/render-03.png" alt="Render 03">
+      <figcaption>
+        <span class="name">render-03.png</span>
+        <span class="note">Warehouse row, overcast.</span>
+        <span class="badges"><span class="badge ok">Approved</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-4">
+      <img src="../assets/renders/render-04.png" alt="Render 04">
+      <figcaption>
+        <span class="name">environment_props_turntable_final_export_v12_approved_by_art_director_202612.png</span>
+        <span class="note">File name kept as exported.</span>
+        <span class="badges"><span class="badge new">New</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-5">
+      <img src="../assets/renders/render-05.png" alt="Render 05">
+      <figcaption>
+        <span class="name">render-05.png</span>
+        <span class="note">Lighthouse, beam on.</span>
+        <span class="badges"><span class="badge ok">Approved</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-6">
+      <img src="../assets/renders/render-06.png" alt="Render 06">
+      <figcaption>
+        <span class="name">render-06.png</span>
+        <span class="note">Fish market stalls.</span>
+        <span class="badges"><span class="badge warn">Changes</span><span class="badge outline">Lighting</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-7">
+      <img src="../assets/renders/render-07.png" alt="Render 07">
+      <figcaption>
+        <span class="name">render-07.png</span>
+        <span class="note">Crane row, low angle.</span>
+        <span class="badges"><span class="badge ok">Approved</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-8">
+      <img src="../assets/renders/render-08.png" alt="Render 08">
+      <figcaption>
+        <span class="name">render-08.png</span>
+        <span class="note">Harbour master's office.</span>
+        <span class="badges"><span class="badge">Pending</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-9">
+      <img src="../assets/renders/render-09.png" alt="Render 09">
+      <figcaption>
+        <span class="name">render-09.png</span>
+        <span class="note">Dry dock, rain pass.</span>
+        <span class="badges"><span class="badge warn">Changes</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-10">
+      <img src="../assets/renders/render-10.png" alt="Render 10">
+      <figcaption>
+        <span class="name">render-10.png</span>
+        <span class="note">Rope bridge.</span>
+        <span class="badges"><span class="badge ok">Approved</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-11">
+      <img src="../assets/renders/render-11.png" alt="Render 11">
+      <figcaption>
+        <span class="name">render-11.png</span>
+        <span class="note">Tavern interior through the window.</span>
+        <span class="badges"><span class="badge new">New</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-12">
+      <img src="../assets/renders/render-12.png" alt="Render 12">
+      <figcaption>
+        <span class="name">render-12.png</span>
+        <span class="note">Night pass, all lamps.</span>
+        <span class="badges"><span class="badge ok">Approved</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-13">
+      <img src="../assets/shots/shot-01.jpg" alt="Shot 01">
+      <figcaption>
+        <span class="name">shot-01.jpg</span>
+        <span class="note">Prop set A.</span>
+        <span class="badges"><span class="badge">Pending</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-14">
+      <img src="../assets/shots/shot-02.jpg" alt="Shot 02">
+      <figcaption>
+        <span class="name">shot-02.jpg</span>
+        <span class="note">Prop set B.</span>
+        <span class="badges"><span class="badge warn">Changes</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-15">
+      <img src="../assets/shots/shot-03.jpg" alt="Shot 03">
+      <figcaption>
+        <span class="name">shot-03.jpg</span>
+        <span class="note">Barrels and crates.</span>
+        <span class="badges"><span class="badge ok">Approved</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-16">
+      <img src="../assets/shots/shot-04.jpg" alt="Shot 04">
+      <figcaption>
+        <span class="name">shot-04.jpg</span>
+        <span class="note">Market awnings.</span>
+        <span class="badges"><span class="badge">Pending</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-17">
+      <img src="../assets/renders/render-99.png" alt="render-99.png (missing)">
+      <figcaption>
+        <span class="name">render-99.png</span>
+        <span class="note">Not exported yet.</span>
+        <span class="badges"><span class="badge warn">Missing</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-18">
+      <img src="../assets/shots/shot-05.jpg" alt="Shot 05">
+      <figcaption>
+        <span class="name">shot-05.jpg</span>
+        <span class="note">Nets drying.</span>
+        <span class="badges"><span class="badge new">New</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-19">
+      <img src="../assets/shots/shot-06.jpg" alt="Shot 06">
+      <figcaption>
+        <span class="name">shot-06.jpg</span>
+        <span class="note">Anchor and chains.</span>
+        <span class="badges"><span class="badge ok">Approved</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-20">
+      <img src="../assets/shots/shot-07.jpg" alt="Shot 07">
+      <figcaption>
+        <span class="name">shot-07.jpg</span>
+        <span class="note">Boat hull, close.</span>
+        <span class="badges"><span class="badge warn">Changes</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-21">
+      <img src="../assets/shots/shot-08.jpg" alt="Shot 08">
+      <figcaption>
+        <span class="name">shot-08.jpg</span>
+        <span class="note">Signboards.</span>
+        <span class="badges"><span class="badge">Pending</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-22">
+      <img src="../assets/shots/shot-09.jpg" alt="Shot 09">
+      <figcaption>
+        <span class="name">shot-09.jpg</span>
+        <span class="note">Lantern posts.</span>
+        <span class="badges"><span class="badge">Pending</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-23">
+      <img src="../assets/shots/shot-10.jpg" alt="Shot 10">
+      <figcaption>
+        <span class="name">shot-10.jpg</span>
+        <span class="note">Crate stack, variant 2.</span>
+        <span class="badges"><span class="badge warn">Changes</span></span>
+      </figcaption>
+    </figure>
+    <figure class="card" id="card-24">
+      <img src="../assets/shots/shot-11.jpg" alt="Shot 11">
+      <figcaption>
+        <span class="name">shot-11.jpg</span>
+        <span class="note">Gulls on the railing.</span>
+        <span class="badges"><span class="badge">Pending</span></span>
+      </figcaption>
+    </figure>
+  </div>
+</main>
+<footer>Exported 2026-12-17 from the harbour scene, camera set B. Links: <a href="#card-1">first image</a>, <a href="side-by-side.html">side by side</a>.</footer>
+</body>
+</html>

@@ -132,7 +132,7 @@ public sealed class HeifMetaTests
                 $"2|grid|Grid|||False|{gridExtents}|dimg>1/1|1=ispe 64x48",
                 $"3|Exif|Exif|||True|{exifExtents}|cdsc>1|4=prof 010203",
                 "4|mime|XMP|application/rdf+xml||False||0|0||5=rICC 0405",
-                $"5|uri |Uri||urn:example:x|False||0|0|auxl>1|9!=auxC {AuxType},10!=other av1C 12",
+                $"5|uri |Uri||urn:example:x|False||0|0|auxl>1|9!=auxC {AuxType}/,10!=other av1C 12 81000000",
             },
             heif.Items.Select(Describe)
         );
@@ -243,6 +243,161 @@ public sealed class HeifMetaTests
         );
     }
 
+    [Fact]
+    public void Keeps_configuration_and_auxiliary_payloads_under_MaxItemBytes()
+    {
+        byte[] iinf = FullBox("iinf", 0, 0, U16(1), FullBox("infe", 2, 0, U16(1), U16(0), Ascii("av01"), Str("")));
+        byte[] ipco = Box(
+            "ipco",
+            Box("av1C", [0x81, 0x20, 0x0C, 0x00]),
+            Box("hvcC", Bytes(23)),
+            FullBox("auxC", 0, 0, Str(AuxType), [7, 8, 9]),
+            FullBox("auxC", 0, 0, Str("urn:x")),
+            Box("abcd", Bytes(40)),
+            Box("a1op", [2])
+        );
+        byte[] meta = Meta(
+            iinf,
+            Box("iprp", ipco, Ipma(0, 0, (1, [(1, true), (2, false), (3, false), (4, false), (5, false), (6, false)])))
+        );
+
+        IReadOnlyList<HeifPropertyAssociation> properties = Read(meta).Items[0].Properties;
+        Assert.Equal(new byte[] { 0x81, 0x20, 0x0C, 0x00 }, ((HeifOtherProperty)properties[0].Property).Payload);
+        Assert.Equal(Bytes(23), ((HeifOtherProperty)properties[1].Property).Payload);
+        var auxiliary = (HeifAuxC)properties[2].Property;
+        Assert.Equal(AuxType, auxiliary.AuxType);
+        Assert.Equal(new byte[] { 7, 8, 9 }, auxiliary.Subtype);
+        Assert.Empty(((HeifAuxC)properties[3].Property).Subtype);
+        Assert.Null(((HeifOtherProperty)properties[4].Property).Payload);
+        Assert.Equal(new byte[] { 2 }, ((HeifOtherProperty)properties[5].Property).Payload);
+
+        // Only a kept payload is weighed: the 40-byte box no codec needs passes the cap of the largest kept one, 34 bytes.
+        Assert.Equal(6, Read(meta, Limits with { MaxItemBytes = 34 }).Items[0].Properties.Count);
+        var kept = Assert.Throws<ImageLimitExceededException>(() => Read(meta, Limits with { MaxItemBytes = 33 }));
+        Assert.Contains("box 'auxC'", kept.Message, StringComparison.Ordinal);
+        Assert.Contains("declares 34 payload bytes, over the MaxItemBytes cap of 33", kept.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Item_data_is_capped_per_item_and_per_reader()
+    {
+        byte[] iinf = FullBox("iinf", 0, 0, U16(1), FullBox("infe", 2, 0, U16(1), U16(0), Ascii("av01"), Str("")));
+        byte[] file = [.. Box("mdat", Bytes(32)), .. Meta(iinf, IlocV1(1, (8, 10), (12, 10)))];
+
+        var item = Assert.Throws<ImageLimitExceededException>(() =>
+        {
+            HeifMeta heif = Read(file, Limits with { MaxItemBytes = 19 });
+            heif.ReadItemData(heif.Items[0]);
+        });
+        Assert.Contains("item 1 at 8 declares 20 bytes, over the MaxItemBytes cap of 19", item.Message, StringComparison.Ordinal);
+
+        // Overlapping extents and a second read of the same item count each time.
+        HeifMeta capped = Read(file, Limits with { MaxInputBytes = 50 });
+        Assert.Equal([.. file[8..18], .. file[12..22]], capped.ReadItemData(capped.Items[0]));
+        Assert.Equal(20, capped.ReadItemData(capped.Items[0]).Length);
+        var total = Assert.Throws<ImageLimitExceededException>(() => capped.ReadItemData(capped.Items[0]));
+        Assert.Contains(
+            "declares 20 bytes with 40 item bytes already read, over the MaxInputBytes cap of 50",
+            total.Message,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void The_iloc_ipma_and_extent_loops_check_cancellation()
+    {
+        const int Count = 3 * ContainerCheckpoints.Stride;
+        ContainerLimits limits = Limits with { MaxChainLength = Count, MaxValueBytes = 1 << 22, MaxTotalBytes = 1 << 24 };
+        List<byte> locations = [];
+        List<byte> associations = [];
+        for (int i = 0; i < Count; i++)
+        {
+            locations.AddRange([.. U16(i + 1), .. U16(0), .. U16(0), .. U16(0)]);
+            associations.AddRange([.. U16(i + 1), 0]);
+        }
+
+        byte[] iloc = Meta(FullBox("iloc", 1, 0, [0x00, 0x00], U16(Count), [.. locations]));
+        byte[] ipma = Meta(Box("iprp", Box("ipco"), FullBox("ipma", 0, 0, U32(Count), [.. associations])));
+        long[] strides = [0, ContainerCheckpoints.Stride, 2 * ContainerCheckpoints.Stride];
+        foreach (
+            (string id, byte[] file) in new[] { (ContainerCheckpoints.HeifIloc, iloc), (ContainerCheckpoints.HeifIpma, ipma) }
+        )
+        {
+            Assert.Equal(strides, Firings(id, token => Read(file, limits, token)));
+            Assert.Equal(strides[..2], FiringsUntilCancelled(id, token => Read(file, limits, token)));
+        }
+
+        byte[] iinf = FullBox("iinf", 0, 0, U16(1), FullBox("infe", 2, 0, U16(1), U16(0), Ascii("av01"), Str("")));
+        byte[] items = [.. Box("mdat", Bytes(32)), .. Meta(iinf, IlocV1(1, (8, 4), (12, 4), (16, 4)))];
+        void ReadItem(CancellationToken token)
+        {
+            HeifMeta heif = Read(items, limits, token);
+            heif.ReadItemData(heif.Items[0]);
+        }
+
+        Assert.Equal([0L, 1L, 2L], Firings(ContainerCheckpoints.HeifItemExtent, ReadItem));
+        Assert.Equal([0L, 1L], FiringsUntilCancelled(ContainerCheckpoints.HeifItemExtent, ReadItem));
+    }
+
+    internal static List<long> Firings(string id, Action<CancellationToken> read)
+    {
+        var seen = new List<long>();
+        ContainerCheckpoints.Hook = (name, position) =>
+        {
+            if (name == id)
+                seen.Add(position);
+        };
+        try
+        {
+            read(CancellationToken.None);
+        }
+        finally
+        {
+            ContainerCheckpoints.Hook = null;
+        }
+
+        return seen;
+    }
+
+    // The token is cancelled at the second firing of the loop, which must stop the read there.
+    internal static List<long> FiringsUntilCancelled(string id, Action<CancellationToken> read)
+    {
+        var seen = new List<long>();
+        using var source = new CancellationTokenSource();
+        ContainerCheckpoints.Hook = (name, position) =>
+        {
+            if (name != id)
+                return;
+            seen.Add(position);
+            if (seen.Count == 2)
+                source.Cancel();
+        };
+        try
+        {
+            Assert.Throws<OperationCanceledException>(() => read(source.Token));
+        }
+        finally
+        {
+            ContainerCheckpoints.Hook = null;
+        }
+
+        return seen;
+    }
+
+    private static byte[] IlocV1(uint id, params (long Offset, long Length)[] extents)
+    {
+        List<byte> body = [0x44, 0x00, .. U16(1), .. U16((int)id), .. U16(0), .. U16(0), .. U16(extents.Length)];
+        foreach ((long offset, long length) in extents)
+            body.AddRange([.. U32(offset), .. U32(length)]);
+        return FullBox("iloc", 1, 0, [.. body]);
+    }
+
+    private static HeifMeta Read(byte[] file, ContainerLimits limits, CancellationToken cancellationToken)
+    {
+        IsoBmffReader reader = IsoBmffReader.Open(ByteSource.FromMemory(file), limits, cancellationToken);
+        return HeifMeta.Read(reader, reader.TopLevel()[^1]);
+    }
+
     private static HeifMeta Read(byte[] file, ContainerLimits? limits = null)
     {
         IsoBmffReader reader = IsoBmffReader.Open(ByteSource.FromMemory(file), limits ?? Limits);
@@ -268,8 +423,9 @@ public sealed class HeifMetaTests
             HeifImir m => $"imir {m.Axis}",
             HeifClap c =>
                 $"clap {c.WidthN}/{c.WidthD} {c.HeightN}/{c.HeightD} {c.HorizOffN}/{c.HorizOffD} {c.VertOffN}/{c.VertOffD}",
-            HeifAuxC a => $"auxC {a.AuxType}",
-            HeifOtherProperty o => $"other {o.Box.TypeName} {o.Box.Size}",
+            HeifAuxC a => $"auxC {a.AuxType}/{Convert.ToHexString(a.Subtype)}",
+            HeifOtherProperty o =>
+                $"other {o.Box.TypeName} {o.Box.Size}{(o.Payload is { } payload ? " " + Convert.ToHexString(payload) : "")}",
             _ => property.GetType().Name,
         };
 

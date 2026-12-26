@@ -158,7 +158,9 @@ public sealed class MySqlSourceOptions
         Append(text, MySqlKeyword.SslCa, SslCa);
         AppendChanged(text, MySqlKeyword.TrustServerCertificate, TrustServerCertificate, defaults.TrustServerCertificate);
         AppendChanged(text, MySqlKeyword.ConnectTimeout, ConnectTimeout, defaults.ConnectTimeout);
-        AppendChanged(text, MySqlKeyword.DefaultCommandTimeout, DefaultCommandTimeout, defaults.DefaultCommandTimeout);
+        // Parse reads whole seconds as an int; a longer timeout already means none, which 0 writes.
+        TimeSpan commandTimeout = DefaultCommandTimeout.TotalSeconds > int.MaxValue ? TimeSpan.Zero : DefaultCommandTimeout;
+        AppendChanged(text, MySqlKeyword.DefaultCommandTimeout, commandTimeout, defaults.DefaultCommandTimeout);
         AppendChanged(text, MySqlKeyword.CancellationTimeout, CancellationTimeout, defaults.CancellationTimeout);
         Append(text, MySqlKeyword.ApplicationName, ApplicationName);
         AppendChanged(text, MySqlKeyword.Pooling, Pooling, defaults.Pooling);

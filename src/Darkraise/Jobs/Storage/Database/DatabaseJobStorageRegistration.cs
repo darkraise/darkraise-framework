@@ -37,7 +37,9 @@ public static class DatabaseJobStorageRegistration
     /// default no job is claimed twice, but a lost race is the server's serialization failure instead of a row count of
     /// zero: with retries on the statement is sent again and changes no row, and with retries off the failure is
     /// thrown from the storage call. On MySQL the default, REPEATABLE READ, is accepted: each conditional write reads
-    /// the row's newest version, so a lost race is a row count of zero there too.
+    /// the row's newest version, so a lost race is a row count of zero there too. On SQL Server the database should have
+    /// <c>READ_COMMITTED_SNAPSHOT</c> on: without it concurrent workers deadlock on their claims, each deadlock costs a
+    /// retry's wait, and with retries off it is thrown from the storage call.
     /// </para>
     /// </remarks>
     /// <param name="builder">The jobs builder.</param>

@@ -444,10 +444,14 @@ internal sealed class PostgresConnection : DatabaseConnection
         }
     }
 
+    // The running command went out outside a transaction and may commit a part by itself.
+    internal bool CommitsUnseen { get; private set; }
+
     internal async ValueTask<PostgresRowReader> ExecuteAsync(
         string sql,
         PostgresParameterWriter parameters,
         TimeSpan? timeout,
+        bool mayCommitUnseen,
         CancellationToken cancellationToken
     )
     {
@@ -455,7 +459,7 @@ internal sealed class PostgresConnection : DatabaseConnection
         CheckTransactionOpen();
         TimeSpan bound = CommandTimeout(timeout);
         DriverLog.Executing(_options, sql, parameters);
-        return await RunAsync(sql, parameters, statements: null, bound, cancellationToken).ConfigureAwait(false);
+        return await RunAsync(sql, parameters, statements: null, bound, mayCommitUnseen, cancellationToken).ConfigureAwait(false);
     }
 
     // Parse, Bind, Describe and Execute per statement and one Sync, in one pipeline: PostgreSQL runs the statements in
@@ -479,7 +483,7 @@ internal sealed class PostgresConnection : DatabaseConnection
             DriverLog.Executing(_options, statements[i].Sql, statements[i].Parameters);
         }
 
-        return await RunAsync(null, null, statements, bound, cancellationToken).ConfigureAwait(false);
+        return await RunAsync(null, null, statements, bound, mayCommitUnseen: false, cancellationToken).ConfigureAwait(false);
     }
 
     // A pending state reset and a pending BEGIN each go first as a Query of their own, read to ReadyForQuery before the
@@ -488,7 +492,11 @@ internal sealed class PostgresConnection : DatabaseConnection
     // cancellation that leaves the connection unbroken sent nothing (any failure of a send breaks it), so the step stays
     // pending for the next command. So does a cancel or timeout the server answered: running the step again is safe,
     // since every statement of the reset can run twice and an answered BEGIN left no transaction open.
-    internal override async ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken)
+    internal override async ValueTask<long> ExecuteScriptAsync(
+        string sql,
+        bool mayCommitUnseen,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(sql);
         CheckReady();
@@ -500,7 +508,7 @@ internal sealed class PostgresConnection : DatabaseConnection
             _resetPending = false;
             try
             {
-                await RunScriptAsync(ResetSql, timeout, cancellationToken).ConfigureAwait(false);
+                await RunScriptAsync(ResetSql, timeout, mayCommitUnseen: false, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception e) when (e is OperationCanceledException or DatabaseTimeoutException && !_broken)
             {
@@ -517,6 +525,8 @@ internal sealed class PostgresConnection : DatabaseConnection
                     e
                 );
             }
+
+            CheckStepKept("state reset", cancellationToken);
         }
 
         if (_begin is { } begin)
@@ -524,7 +534,7 @@ internal sealed class PostgresConnection : DatabaseConnection
             _begin = null;
             try
             {
-                await RunScriptAsync(begin, timeout, cancellationToken).ConfigureAwait(false);
+                await RunScriptAsync(begin, timeout, mayCommitUnseen: false, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception e)
                 when (e is OperationCanceledException or DatabaseTimeoutException && !_broken && TransactionStatus == (byte)'I')
@@ -532,9 +542,28 @@ internal sealed class PostgresConnection : DatabaseConnection
                 _begin = begin;
                 throw;
             }
+
+            CheckStepKept("BEGIN", cancellationToken);
         }
 
-        return await RunScriptAsync(sql, timeout, cancellationToken).ConfigureAwait(false);
+        return await RunScriptAsync(sql, timeout, mayCommitUnseen, cancellationToken).ConfigureAwait(false);
+    }
+
+    // A step that completed although its timeout or cancellation had fired closed the connection, since the cancel
+    // request may still land: the script behind it cannot be sent.
+    private void CheckStepKept(string step, CancellationToken cancellationToken)
+    {
+        if (!_broken)
+        {
+            return;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        throw new DatabaseTimeoutException(
+            $"The {step} sent ahead of the script did not finish within the command timeout, so the connection is closed; the script was not sent.",
+            isTransient: true,
+            outcomeUnknown: false
+        );
     }
 
     // Ends a COPY FROM STDIN the server started: it ignores the pipeline's Sync while it waits for data, so CopyFail
@@ -744,15 +773,17 @@ internal sealed class PostgresConnection : DatabaseConnection
 
     // Sends the command (sql and parameters) or the batch (statements) and reads up to its first result. A statement
     // the server no longer runs as prepared fails before anything reached the caller; outside an explicit transaction
-    // the pipeline is then sent once more, unprepared.
+    // the pipeline is then sent once more, unprepared, unless it may commit unseen: a procedure can raise that error too.
     private async ValueTask<PostgresRowReader> RunAsync(
         string? sql,
         PostgresParameterWriter? parameters,
         IReadOnlyList<(string Sql, PostgresParameterWriter Parameters)>? statements,
         TimeSpan timeout,
+        bool mayCommitUnseen,
         CancellationToken cancellationToken
     )
     {
+        CommitsUnseen = mayCommitUnseen && _transaction is null;
         for (bool prepare = true; ; prepare = false)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -771,7 +802,7 @@ internal sealed class PostgresConnection : DatabaseConnection
                 await reader.StartAsync(cancellationToken).ConfigureAwait(false);
                 return reader;
             }
-            catch (DatabaseServerException) when (prepare && reader.StaleStatement && !_broken)
+            catch (DatabaseServerException) when (prepare && reader.StaleStatement && !_broken && !CommitsUnseen)
             {
                 _activeReader = null;
             }
@@ -937,7 +968,12 @@ internal sealed class PostgresConnection : DatabaseConnection
     // of the Query and sends ReadyForQuery. A COPY FROM STDIN is ended with CopyFail and no Sync: inside a simple Query
     // the server answers it with an error and the Query's own ReadyForQuery, and a Sync would add another. Once the token
     // is cancelled every read arms it, so the cancel is sent even to a server that streams faster than rows are discarded.
-    private async ValueTask<long> RunScriptAsync(string sql, TimeSpan timeout, CancellationToken cancellationToken)
+    private async ValueTask<long> RunScriptAsync(
+        string sql,
+        TimeSpan timeout,
+        bool mayCommitUnseen,
+        CancellationToken cancellationToken
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
         _cancellation.Begin(timeout);
@@ -969,7 +1005,12 @@ internal sealed class PostgresConnection : DatabaseConnection
                     );
                 case (byte)'E' when failure is null:
                     ErrorFields fields = ReadErrorFields(message);
-                    failure = ServerErrors.ToException(fields, _options, statementIndex: null);
+                    failure = ServerErrors.ToException(
+                        fields,
+                        _options,
+                        statementIndex: null,
+                        committedBefore: mayCommitUnseen && _transaction is null
+                    );
                     if (ServerErrors.IsFatal(fields))
                     {
                         Break();

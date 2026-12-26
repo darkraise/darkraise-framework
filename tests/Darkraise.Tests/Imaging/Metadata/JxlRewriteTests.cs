@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
+using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
 using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Metadata.Jxl;
 using Darkraise.IO;
@@ -73,8 +74,8 @@ public sealed class JxlRewriteTests
 
         byte[] before = Codestream(source);
         byte[] after = Codestream(output);
-        var old = JxlHeader.Read(before, MetadataLimits.Default);
-        var now = JxlHeader.Read(after, MetadataLimits.Default);
+        var old = JxlHeader.Read(before, MetadataLimits.Default.ToJxl());
+        var now = JxlHeader.Read(after, MetadataLimits.Default.ToJxl());
         Assert.True(now.WantIcc);
         Assert.Equal(profile, now.Icc);
         Assert.Equal(old.Orientation, now.Orientation);
@@ -186,7 +187,7 @@ public sealed class JxlRewriteTests
     public void Remove_icc_without_a_stored_profile_is_not_refused()
     {
         byte[] source = Wrap(EnumColourCodestream());
-        Assert.False(JxlHeader.Read(Codestream(source), MetadataLimits.Default).WantIcc);
+        Assert.False(JxlHeader.Read(Codestream(source), MetadataLimits.Default.ToJxl()).WantIcc);
 
         byte[] output = Rewrite(source, new MetadataEdit().Remove(MetadataKinds.Exif | MetadataKinds.Xmp | MetadataKinds.Icc));
 

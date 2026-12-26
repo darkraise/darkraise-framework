@@ -9,6 +9,7 @@ public sealed class ProductNameGuardTests
     [
         Path.Combine("Providers", "Postgres"),
         Path.Combine("Providers", "MySql"),
+        Path.Combine("Providers", "SqlServer"),
         Path.Combine("Drivers", "Postgres"),
         Path.Combine("Drivers", "MySql"),
         Path.Combine("Drivers", "SqlServer"),
@@ -21,6 +22,8 @@ public sealed class ProductNameGuardTests
         "PostgresContextOptionsBuilder.cs",
         "MySqlDbContextOptionsExtensions.cs",
         "MySqlContextOptionsBuilder.cs",
+        "SqlServerDbContextOptionsExtensions.cs",
+        "SqlServerContextOptionsBuilder.cs",
     ];
 
     [Fact]

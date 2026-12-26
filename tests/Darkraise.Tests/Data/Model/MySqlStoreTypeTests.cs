@@ -171,6 +171,8 @@ public sealed class MySqlStoreTypeTests
         string guid = Failure(b => b.Entity<GuidIdentity>().Property(g => g.Ref).ValueGeneratedOnAdd());
         Assert.Contains("GuidIdentity.Ref", guid, StringComparison.Ordinal);
         Assert.Contains("AUTO_INCREMENT", guid, StringComparison.Ordinal);
+        Assert.Contains("HasDefaultValueSql", guid, StringComparison.Ordinal);
+        Assert.DoesNotContain("integer key", guid, StringComparison.Ordinal);
 
         string composite = Failure(b =>
             b.Entity<Pair>(pair =>

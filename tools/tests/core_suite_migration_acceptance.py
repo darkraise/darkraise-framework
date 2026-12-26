@@ -317,7 +317,8 @@ class A9_CiFrameworkSteps(unittest.TestCase):
         self.assertGreaterEqual(len(steps), 5, [s[1] for s in steps])  # JIT, native, coverage, macOS JIT, aot legs
         for name, title, command in steps:
             self.assertIn("--not-trait Category=Timing", command, f"{name}: {title}")
-        minimums = {m for _, _, c in steps for m in re.findall(r"--minimum-expected-tests (\d+)", c)}
+        # A run that selects a trait (the webview job's Category=Webview) is a subset with a minimum of its own.
+        minimums = {m for _, _, c in steps if "--trait " not in c for m in re.findall(r"--minimum-expected-tests (\d+)", c)}
         self.assertEqual(1, len(minimums), minimums)
         self.assertNotIn("959", minimums)
 

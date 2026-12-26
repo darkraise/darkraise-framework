@@ -851,9 +851,8 @@ public sealed class M2MergeReviewAcceptanceJobExecutorTests : IDisposable
         await run.WaitAsync(M2MergeReviewSupport.Bound);
 
         Assert.Single(_logger.Warnings, warning => warning.StartsWith($"Job {job.Id} lost its claim", StringComparison.Ordinal));
-        Assert.DoesNotContain(
-            _logger.Entries,
-            entry => entry.Level == LogLevel.Error && entry.Message.StartsWith($"Job {job.Id} failed", StringComparison.Ordinal)
+        Assert.DoesNotContain(_logger.Entries, entry =>
+            entry.Level == LogLevel.Error && entry.Message.StartsWith($"Job {job.Id} failed", StringComparison.Ordinal)
         );
     }
 }
@@ -1426,12 +1425,12 @@ public sealed class M2MergeReviewAcceptanceHtmlTests
         ),
         new(
             Source: "<div><section><h1>Title</h1><p>one</p><p>two<span>s</span></p></section><table><tr><td>1</td><td>2</td></tr></table><textarea>  raw\n text </textarea><xmp><b>x</b> </xmpx</xmp></div>",
-            Default: "<html><head></head><body><div><section><h1>Title</h1><p>one</p><p>two<span>s</span></p></section><table><tr><td>1</td><td>2</td></tr></table><textarea>  raw\n text </textarea><xmp><b>x</b> </xmpx</xmp></div></body></html>",
-            Indented: "<html>\n    <head></head>\n    <body>\n        <div>\n            <section>\n                <h1>Title</h1>\n                <p>one</p>\n                <p>\ntwo\n                    <span>s</span>\n                </p>\n            </section>\n            <table>\n                <tr>\n                    <td>1</td>\n                    <td>2</td>\n                </tr>\n            </table>\n            <textarea>  raw\n text </textarea>\n            <xmp><b>x</b> </xmpx</xmp>\n        </div>\n    </body>\n</html>",
-            Tabs: "<html>\r\n\t\t<head></head>\r\n\t\t<body>\r\n\t\t\t\t<div>\r\n\t\t\t\t\t\t<section>\r\n\t\t\t\t\t\t\t\t<h1>Title</h1>\r\n\t\t\t\t\t\t\t\t<p>one</p>\r\n\t\t\t\t\t\t\t\t<p>\r\ntwo\r\n\t\t\t\t\t\t\t\t\t\t<span>s</span>\r\n\t\t\t\t\t\t\t\t</p>\r\n\t\t\t\t\t\t</section>\r\n\t\t\t\t\t\t<table>\r\n\t\t\t\t\t\t\t\t<tr>\r\n\t\t\t\t\t\t\t\t\t\t<td>1</td>\r\n\t\t\t\t\t\t\t\t\t\t<td>2</td>\r\n\t\t\t\t\t\t\t\t</tr>\r\n\t\t\t\t\t\t</table>\r\n\t\t\t\t\t\t<textarea>  raw\n text </textarea>\r\n\t\t\t\t\t\t<xmp><b>x</b> </xmpx</xmp>\r\n\t\t\t\t</div>\r\n\t\t</body>\r\n</html>",
-            BodyOuter: "<body><div><section><h1>Title</h1><p>one</p><p>two<span>s</span></p></section><table><tr><td>1</td><td>2</td></tr></table><textarea>  raw\n text </textarea><xmp><b>x</b> </xmpx</xmp></div></body>",
-            BodyInner: "<div><section><h1>Title</h1><p>one</p><p>two<span>s</span></p></section><table><tr><td>1</td><td>2</td></tr></table><textarea>  raw\n text </textarea><xmp><b>x</b> </xmpx</xmp></div>",
-            BodyIndented: "<body>\n    <div>\n        <section>\n            <h1>Title</h1>\n            <p>one</p>\n            <p>\ntwo\n                <span>s</span>\n            </p>\n        </section>\n        <table>\n            <tr>\n                <td>1</td>\n                <td>2</td>\n            </tr>\n        </table>\n        <textarea>  raw\n text </textarea>\n        <xmp><b>x</b> </xmpx</xmp>\n    </div>\n</body>"
+            Default: "<html><head></head><body><div><section><h1>Title</h1><p>one</p><p>two<span>s</span></p></section><table><tbody><tr><td>1</td><td>2</td></tr></tbody></table><textarea>  raw\n text </textarea><xmp><b>x</b> </xmpx</xmp></div></body></html>",
+            Indented: "<html>\n    <head></head>\n    <body>\n        <div>\n            <section>\n                <h1>Title</h1>\n                <p>one</p>\n                <p>\ntwo\n                    <span>s</span>\n                </p>\n            </section>\n            <table>\n                <tbody>\n                    <tr>\n                        <td>1</td>\n                        <td>2</td>\n                    </tr>\n                </tbody>\n            </table>\n            <textarea>  raw\n text </textarea>\n            <xmp><b>x</b> </xmpx</xmp>\n        </div>\n    </body>\n</html>",
+            Tabs: "<html>\r\n\t\t<head></head>\r\n\t\t<body>\r\n\t\t\t\t<div>\r\n\t\t\t\t\t\t<section>\r\n\t\t\t\t\t\t\t\t<h1>Title</h1>\r\n\t\t\t\t\t\t\t\t<p>one</p>\r\n\t\t\t\t\t\t\t\t<p>\r\ntwo\r\n\t\t\t\t\t\t\t\t\t\t<span>s</span>\r\n\t\t\t\t\t\t\t\t</p>\r\n\t\t\t\t\t\t</section>\r\n\t\t\t\t\t\t<table>\r\n\t\t\t\t\t\t\t\t<tbody>\r\n\t\t\t\t\t\t\t\t\t\t<tr>\r\n\t\t\t\t\t\t\t\t\t\t\t\t<td>1</td>\r\n\t\t\t\t\t\t\t\t\t\t\t\t<td>2</td>\r\n\t\t\t\t\t\t\t\t\t\t</tr>\r\n\t\t\t\t\t\t\t\t</tbody>\r\n\t\t\t\t\t\t</table>\r\n\t\t\t\t\t\t<textarea>  raw\n text </textarea>\r\n\t\t\t\t\t\t<xmp><b>x</b> </xmpx</xmp>\r\n\t\t\t\t</div>\r\n\t\t</body>\r\n</html>",
+            BodyOuter: "<body><div><section><h1>Title</h1><p>one</p><p>two<span>s</span></p></section><table><tbody><tr><td>1</td><td>2</td></tr></tbody></table><textarea>  raw\n text </textarea><xmp><b>x</b> </xmpx</xmp></div></body>",
+            BodyInner: "<div><section><h1>Title</h1><p>one</p><p>two<span>s</span></p></section><table><tbody><tr><td>1</td><td>2</td></tr></tbody></table><textarea>  raw\n text </textarea><xmp><b>x</b> </xmpx</xmp></div>",
+            BodyIndented: "<body>\n    <div>\n        <section>\n            <h1>Title</h1>\n            <p>one</p>\n            <p>\ntwo\n                <span>s</span>\n            </p>\n        </section>\n        <table>\n            <tbody>\n                <tr>\n                    <td>1</td>\n                    <td>2</td>\n                </tr>\n            </tbody>\n        </table>\n        <textarea>  raw\n text </textarea>\n        <xmp><b>x</b> </xmpx</xmp>\n    </div>\n</body>"
         ),
         new(
             Source: "<p>Text only</p>",
@@ -1626,17 +1625,13 @@ public sealed class M2MergeReviewAcceptanceDependencyInjectionTests
         Tracked? built = null;
         using var entered = new ManualResetEventSlim();
         using var gate = new ManualResetEventSlim();
-        Register(
-            container,
-            lifetime,
-            _ =>
-            {
-                built = new Tracked();
-                entered.Set();
-                gate.Wait(TimeSpan.FromSeconds(10));
-                return built;
-            }
-        );
+        Register(container, lifetime, _ =>
+        {
+            built = new Tracked();
+            entered.Set();
+            gate.Wait(TimeSpan.FromSeconds(10));
+            return built;
+        });
         var scope = lifetime == "singleton" ? null : (ServiceScope)container.CreateScope();
         IServiceResolver resolver = scope is null ? container : scope;
         Exception? failure = null;
@@ -1844,11 +1839,9 @@ public sealed class M2MergeReviewAcceptanceNetTests
 
             await Assert.ThrowsAsync<InvalidOperationException>(() => service.GetNewProxyAsync());
 
-            Assert.Contains(
-                logger.Messages,
-                message =>
-                    message.Contains(name, StringComparison.Ordinal)
-                    && message.Contains("only 0.0.0.0 hosts", StringComparison.Ordinal)
+            Assert.Contains(logger.Messages, message =>
+                message.Contains(name, StringComparison.Ordinal)
+                && message.Contains("only 0.0.0.0 hosts", StringComparison.Ordinal)
             );
         }
         finally

@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Testing.Query;
@@ -504,6 +504,22 @@ public static class RelationshipQueries
                 .ConfigureAwait(false);
             Check.Equal(1, log.Count, "AsSingleQuery overrides the option");
             Check.Equal(expected, JoinOracle.Graph(customers.OrderBy(c => c.Id)), "the single graph");
+        }
+
+        await using (Rel.ShopContext shop = oracle.Shop())
+        {
+            // The raw text lists two columns of one type the other way round: the split root still reads them by name.
+            List<Rel.Order> raw = await shop.Set<Rel.Order>()
+                .FromSqlRaw(oracle.Scope.Quoted("SELECT \"CustomerId\", \"Id\", \"Total\", \"PlacedOn\" FROM \"Order\""))
+                .Include(o => o.Lines)
+                .AsSplitQuery()
+                .ToListAsync(cancellation)
+                .ConfigureAwait(false);
+            JoinOracle.SameRows(
+                oracle.Orders.Select(o => $"{o.Id}:{o.CustomerId}:{string.Join(',', o.Lines.Select(l => l.LineNo).Order())}"),
+                raw.Select(o => $"{o.Id}:{o.CustomerId}:{string.Join(',', o.Lines.Select(l => l.LineNo).Order())}"),
+                "a raw root split from its collection"
+            );
         }
 
         await using (Rel.ShopContext shop = oracle.Shop())

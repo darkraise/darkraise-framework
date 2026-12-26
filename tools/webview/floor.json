@@ -1,0 +1,155 @@
+{
+  "comment": "The supported floor of docs/dforge/plans/2026-12-17-webview.md: D3 (CSS), D4 (ignored), D9 (JavaScript) and the UI contract's DOM surface, with the additions phase 1 logged from the blind pages' tally. feature_tally.py reports what pages use beyond it.",
+  "css": {
+    "properties": [
+      "display", "color", "content", "opacity", "visibility", "cursor", "z-index", "box-sizing", "aspect-ratio",
+      "width", "height", "min-width", "min-height", "max-width", "max-height",
+      "inline-size", "block-size", "min-inline-size", "min-block-size", "max-inline-size", "max-block-size",
+      "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
+      "margin-block", "margin-block-start", "margin-block-end", "margin-inline", "margin-inline-start", "margin-inline-end",
+      "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
+      "padding-block", "padding-block-start", "padding-block-end", "padding-inline", "padding-inline-start", "padding-inline-end",
+      "border", "border-width", "border-style", "border-color",
+      "border-top", "border-right", "border-bottom", "border-left",
+      "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
+      "border-top-style", "border-right-style", "border-bottom-style", "border-left-style",
+      "border-top-color", "border-right-color", "border-bottom-color", "border-left-color",
+      "border-block", "border-block-start", "border-block-end", "border-inline", "border-inline-start", "border-inline-end",
+      "border-block-width", "border-block-style", "border-block-color", "border-inline-width", "border-inline-style", "border-inline-color",
+      "border-block-start-width", "border-block-start-style", "border-block-start-color",
+      "border-block-end-width", "border-block-end-style", "border-block-end-color",
+      "border-inline-start-width", "border-inline-start-style", "border-inline-start-color",
+      "border-inline-end-width", "border-inline-end-style", "border-inline-end-color",
+      "border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius",
+      "border-start-start-radius", "border-start-end-radius", "border-end-start-radius", "border-end-end-radius",
+      "position", "inset", "top", "right", "bottom", "left",
+      "inset-block", "inset-block-start", "inset-block-end", "inset-inline", "inset-inline-start", "inset-inline-end",
+      "overflow", "overflow-x", "overflow-y",
+      "flex", "flex-direction", "flex-wrap", "flex-flow", "flex-grow", "flex-shrink", "flex-basis", "order",
+      "justify-content", "justify-items", "justify-self", "align-content", "align-items", "align-self",
+      "place-content", "place-items", "place-self", "gap", "row-gap", "column-gap", "grid-gap", "grid-row-gap", "grid-column-gap",
+      "grid", "grid-template", "grid-template-columns", "grid-template-rows", "grid-template-areas", "grid-area",
+      "grid-row", "grid-column", "grid-row-start", "grid-row-end", "grid-column-start", "grid-column-end",
+      "grid-auto-flow", "grid-auto-rows", "grid-auto-columns",
+      "border-collapse", "border-spacing", "caption-side", "vertical-align",
+      "list-style", "list-style-type",
+      "background", "background-color", "background-image", "background-size", "background-position",
+      "background-position-x", "background-position-y", "background-repeat", "background-clip", "background-origin",
+      "box-shadow", "text-shadow", "outline", "outline-width", "outline-style", "outline-color", "outline-offset",
+      "transform", "transform-origin", "translate", "scale", "rotate", "clip-path",
+      "font", "font-family", "font-size", "font-weight", "font-style", "font-variant", "font-variant-numeric",
+      "font-feature-settings", "font-stretch", "line-height", "letter-spacing", "word-spacing",
+      "text-align", "text-indent", "text-transform", "text-decoration", "text-decoration-line", "text-decoration-style",
+      "text-decoration-color", "text-underline-offset", "white-space", "tab-size", "text-overflow",
+      "-webkit-line-clamp", "-webkit-box-orient", "overflow-wrap", "word-wrap", "word-break", "hyphens",
+      "object-fit", "object-position", "image-rendering", "image-orientation", "user-select", "pointer-events",
+      "accent-color", "appearance", "scroll-behavior", "scroll-margin-top",
+      "animation", "animation-name", "animation-duration", "animation-timing-function", "animation-delay",
+      "animation-iteration-count", "animation-direction", "animation-fill-mode", "animation-play-state",
+      "src", "font-display", "unicode-range", "color-scheme", "resize", "clip"
+    ],
+    "ignoredProperties": [
+      "transition", "transition-property", "transition-duration", "transition-timing-function", "transition-delay",
+      "transition-behavior", "will-change", "contain", "-webkit-font-smoothing", "-moz-osx-font-smoothing",
+      "-ms-interpolation-mode", "-webkit-user-drag", "touch-action"
+    ],
+    "functions": [
+      "var", "calc", "min", "max", "clamp", "rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch",
+      "color-mix", "url", "linear-gradient", "radial-gradient", "conic-gradient", "repeating-linear-gradient",
+      "repeating-radial-gradient", "repeating-conic-gradient", "repeat", "minmax", "translate", "translateX",
+      "translateY", "scale", "scaleX", "scaleY", "rotate", "skew", "skewX", "skewY", "matrix", "inset",
+      "cubic-bezier", "steps", "format", "local", "rect"
+    ],
+    "atRules": ["media", "supports", "font-face", "keyframes", "import"],
+    "ignoredAtRules": ["page", "charset"],
+    "pseudoClasses": [
+      "hover", "focus", "focus-visible", "focus-within", "active", "checked", "disabled", "enabled", "link", "visited",
+      "target", "root", "empty", "first-child", "last-child", "only-child", "nth-child", "nth-last-child",
+      "first-of-type", "last-of-type", "nth-of-type", "not", "is", "where", "has"
+    ],
+    "pseudoElements": ["before", "after", "marker", "placeholder", "selection", "backdrop"],
+    "keywords": {
+      "display": [
+        "block", "inline", "inline-block", "flex", "inline-flex", "grid", "inline-grid", "flow-root", "table",
+        "inline-table", "table-row", "table-cell", "table-caption", "table-row-group", "table-header-group",
+        "table-footer-group", "table-column", "table-column-group", "list-item", "none", "contents", "-webkit-box"
+      ],
+      "position": ["static", "relative", "absolute", "fixed", "sticky"],
+      "overflow": ["visible", "hidden", "clip", "auto", "scroll"],
+      "overflow-x": ["visible", "hidden", "clip", "auto", "scroll"],
+      "overflow-y": ["visible", "hidden", "clip", "auto", "scroll"],
+      "object-fit": ["fill", "contain", "cover", "none", "scale-down"],
+      "image-rendering": ["auto", "pixelated", "crisp-edges"],
+      "white-space": ["normal", "nowrap", "pre", "pre-wrap", "pre-line", "break-spaces"],
+      "list-style-type": [
+        "disc", "circle", "square", "decimal", "decimal-leading-zero", "lower-alpha", "upper-alpha", "lower-roman",
+        "upper-roman", "none"
+      ]
+    },
+    "globalKeywords": ["inherit", "initial", "unset", "revert", "revert-layer"]
+  },
+  "html": {
+    "unsupportedElements": ["iframe", "video", "audio", "canvas", "object", "embed", "frame", "frameset", "portal", "math"]
+  },
+  "js": {
+    "excludedSyntax": [
+      "generator", "async generator", "module", "with", "tagged template", "new Function", "import.meta",
+      "logical assignment", "numeric separator", "class field", "private name", "static block", "top-level await",
+      "regexp flag d", "regexp flag v", "hashbang", "bigint", "operator ??=", "operator ||=", "operator &&="
+    ],
+    "builtinObjects": [
+      "Object", "Function", "Array", "String", "Number", "Boolean", "Math", "JSON", "Map", "Set", "WeakMap",
+      "Symbol", "Promise", "Date", "RegExp", "Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError",
+      "EvalError", "URIError", "Intl", "Intl.NumberFormat"
+    ],
+    "globals": [
+      "Object", "Function", "Array", "String", "Number", "Boolean", "Math", "JSON", "Map", "Set", "WeakMap",
+      "Symbol", "Promise", "Date", "RegExp", "Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError",
+      "EvalError", "URIError", "Intl", "parseInt", "parseFloat", "isNaN", "isFinite", "encodeURI",
+      "encodeURIComponent", "decodeURI", "decodeURIComponent", "globalThis", "console", "structuredClone",
+      "undefined", "NaN", "Infinity", "arguments",
+      "window", "document", "innerWidth", "innerHeight", "devicePixelRatio", "scrollX", "scrollY", "scrollTo",
+      "scrollBy", "setTimeout", "setInterval", "clearTimeout", "clearInterval", "requestAnimationFrame",
+      "cancelAnimationFrame", "queueMicrotask", "getComputedStyle", "matchMedia", "localStorage", "sessionStorage",
+      "navigator", "alert", "performance", "location", "Image", "addEventListener", "onload", "onresize",
+      "onkeydown", "onkeyup", "isSecureContext", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement",
+      "HTMLSelectElement", "HTMLButtonElement", "HTMLImageElement", "HTMLAnchorElement", "HTMLDialogElement"
+    ],
+    "domMembers": [
+      "document", "innerWidth", "innerHeight", "devicePixelRatio", "scrollX", "scrollY", "scrollTo", "scrollBy",
+      "setTimeout", "setInterval", "clearTimeout", "clearInterval", "requestAnimationFrame", "cancelAnimationFrame",
+      "queueMicrotask", "getComputedStyle", "matchMedia", "matches", "localStorage", "sessionStorage", "getItem",
+      "setItem", "removeItem", "clear", "navigator", "clipboard", "writeText", "alert", "console", "log", "warn",
+      "error", "info", "debug", "performance", "now", "location", "href", "hash", "pathname",
+      "getElementById", "querySelector", "querySelectorAll", "getElementsByClassName", "getElementsByTagName",
+      "createElement", "createTextNode", "createDocumentFragment", "body", "head", "documentElement", "title",
+      "activeElement", "readyState",
+      "id", "className", "classList", "add", "remove", "toggle", "contains", "replace", "dataset", "style",
+      "setProperty", "removeProperty", "getPropertyValue", "cssText", "getAttribute", "setAttribute",
+      "removeAttribute", "hasAttribute", "toggleAttribute", "textContent", "innerHTML", "innerText", "outerHTML",
+      "children", "childNodes", "firstElementChild", "lastElementChild", "firstChild", "lastChild", "parentElement",
+      "parentNode", "nextElementSibling", "previousElementSibling", "append", "prepend", "appendChild",
+      "insertBefore", "insertAdjacentHTML", "removeChild", "replaceChildren", "replaceWith", "before", "after",
+      "cloneNode", "closest", "querySelector", "getBoundingClientRect", "offsetWidth", "offsetHeight",
+      "offsetLeft", "offsetTop", "clientWidth", "clientHeight", "scrollWidth", "scrollHeight", "scrollTop",
+      "scrollLeft", "scrollIntoView", "focus", "blur", "click", "addEventListener", "removeEventListener",
+      "hidden", "tagName", "nodeType",
+      "value", "checked", "disabled", "min", "max", "step", "valueAsNumber", "selectedIndex", "options", "form",
+      "src", "alt", "naturalWidth", "naturalHeight", "complete", "content", "open", "showModal", "show", "close",
+      "returnValue",
+      "x", "y", "width", "height", "top", "right", "bottom", "left",
+      "target", "currentTarget", "type", "key", "code", "clientX", "clientY", "offsetX", "offsetY", "pageX",
+      "pageY", "button", "buttons", "deltaX", "deltaY", "altKey", "ctrlKey", "shiftKey", "metaKey", "isTrusted",
+      "preventDefault", "stopPropagation", "setPointerCapture", "releasePointerCapture",
+      "select", "execCommand", "rows", "maxLength", "placeholder", "htmlFor", "loading", "decoding", "reset",
+      "visibilityState", "isSecureContext", "pointerId"
+    ],
+    "events": [
+      "click", "dblclick", "contextmenu", "mousedown", "mouseup", "mousemove", "mouseover", "mouseout",
+      "mouseenter", "mouseleave", "pointerdown", "pointermove", "pointerup", "pointerenter", "pointerleave",
+      "wheel", "keydown", "keyup", "input", "change", "focus", "blur", "focusin", "focusout", "scroll", "resize",
+      "load", "error", "toggle", "close", "cancel", "DOMContentLoaded"
+    ],
+    "acceptedEvents": ["pagehide", "visibilitychange", "pointercancel"]
+  }
+}

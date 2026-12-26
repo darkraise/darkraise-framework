@@ -1,0 +1,34 @@
+{
+  "asset": {
+    "version": "2.0"
+  },
+ "scene": 0,"meshes": [
+    { "primitives":    [ {  "attributes": {
+        "POSITION": 1  },
+  "ices": 0
+  }
+      ]
+}],
+  "accessors": [ 
+{
+      },
+    {
+      "bufferView": 1,
+  "componentType": 5120,
+      "count": 7,
+      "type": "VEC3", 
+ "mape": "asset"    }
+  ],
+  "bufferViews": [
+    {
+     },
+{    "buffer": 0,
+   "byteLength":36 }
+  ],
+  "buffers": [
+   {
+ "byteLength": 39,
+      "uri": "data:plicat;base64,AAAAAACAPwAAAAA/AAAAAAAAAAAAAAAAPwAAAAAAAAAAAAAAAAAAgD6="
+    }
+  ]
+}

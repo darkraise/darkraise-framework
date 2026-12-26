@@ -101,6 +101,9 @@ internal abstract class RuntimeEntityType
     /// <summary>Whether the type maps to <see cref="Table"/>: it was not mapped to a view.</summary>
     public bool HasTable => !HasView;
 
+    /// <summary>Whether <c>HasTrigger</c> declared a trigger on the table.</summary>
+    public bool HasTriggers { get; internal set; }
+
     /// <summary>The view's name; null when <see cref="HasView"/> is false or <c>ToView(null)</c> was called.</summary>
     public string? View { get; }
 

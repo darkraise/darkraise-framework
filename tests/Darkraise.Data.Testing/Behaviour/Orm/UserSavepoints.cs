@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Testing.Query;
@@ -15,8 +15,8 @@ public static class UserSavepoints
     public static async Task Rollback_and_release(DatabaseServer server, CancellationToken cancellation)
     {
         await using BankOracle oracle = await BankOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
-        // MySQL's SAVEPOINT deletes an older savepoint of its name; PostgreSQL's shadows it until the newer is released.
-        bool replaces = oracle.Scope.Provider == "mysql";
+        // MySQL's SAVEPOINT deletes an older savepoint of its name; the others shadow it until the newer is released.
+        bool replaces = oracle.Scope.By(postgres: false, mysql: true, sqlserver: false);
 
         await using (Bank.BankContext bank = oracle.Bank())
         {
@@ -239,9 +239,11 @@ public static class UserSavepoints
                 1,
                 await bank
                     .Database.ExecuteSqlAsync(
-                        oracle.Scope.Provider == "mysql"
-                            ? (FormattableString)$"UPDATE `Accounts` SET `Note` = {note} WHERE `Id` = {2}"
-                            : (FormattableString)$"UPDATE \"Accounts\" SET \"Note\" = {note} WHERE \"Id\" = {2}",
+                        oracle.Scope.By<FormattableString>(
+                            $"UPDATE \"Accounts\" SET \"Note\" = {note} WHERE \"Id\" = {2}",
+                            $"UPDATE `Accounts` SET `Note` = {note} WHERE `Id` = {2}",
+                            $"UPDATE [Accounts] SET [Note] = {note} WHERE [Id] = {2}"
+                        ),
                         cancellation
                     )
                     .ConfigureAwait(false),
@@ -254,9 +256,11 @@ public static class UserSavepoints
                 1,
                 await bank
                     .Database.ExecuteSqlAsync(
-                        oracle.Scope.Provider == "mysql"
-                            ? (FormattableString)$"UPDATE `Accounts` SET `Note` = {note} WHERE `Id` = {4}"
-                            : (FormattableString)$"UPDATE \"Accounts\" SET \"Note\" = {note} WHERE \"Id\" = {4}",
+                        oracle.Scope.By<FormattableString>(
+                            $"UPDATE \"Accounts\" SET \"Note\" = {note} WHERE \"Id\" = {4}",
+                            $"UPDATE `Accounts` SET `Note` = {note} WHERE `Id` = {4}",
+                            $"UPDATE [Accounts] SET [Note] = {note} WHERE [Id] = {4}"
+                        ),
                         cancellation
                     )
                     .ConfigureAwait(false),

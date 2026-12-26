@@ -19,7 +19,7 @@ public static class DetachedProcess
     /// <param name="arguments">The arguments, each quoted as needed.</param>
     /// <param name="workingDirectory">The program's working directory; null for this process's.</param>
     /// <returns>The new process id.</returns>
-    /// <exception cref="Win32Exception">The program could not be started.</exception>
+    /// <exception cref="Win32Exception">The program could not be started; the message ends with Windows' reason.</exception>
     public static int Start(string fileName, IReadOnlyList<string> arguments, string? workingDirectory = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(fileName);
@@ -42,7 +42,7 @@ public static class DetachedProcess
     /// True gives a console program a console window of its own; false starts it with none. A program with its own
     /// windows shows them either way.
     /// </param>
-    /// <exception cref="Win32Exception">The program could not be started.</exception>
+    /// <exception cref="Win32Exception">The program could not be started; the message ends with Windows' reason.</exception>
     public static StartedProcess StartTracked(
         string fileName,
         IReadOnlyList<string> arguments,
@@ -65,7 +65,7 @@ public static class DetachedProcess
     /// How the program is asked to show its first window. The program reads the request when it first shows a window,
     /// and a program may ignore it.
     /// </param>
-    /// <exception cref="Win32Exception">The program could not be started.</exception>
+    /// <exception cref="Win32Exception">The program could not be started; the message ends with Windows' reason.</exception>
     public static StartedProcess StartTracked(
         string fileName,
         IReadOnlyList<string> arguments,
@@ -147,6 +147,19 @@ public static class DetachedProcess
         string? workingDirectory,
         uint flags,
         ProcessShow show
+    ) => Create(fileName, arguments, workingDirectory, flags, new STARTUPINFOEXW { StartupInfo = StartupInfo(show) });
+
+    /// <summary>
+    /// Starts a program outside the caller's job, or inside it when the job does not let it leave. The program inherits
+    /// the handles its startup's attribute list names, and none without a list.
+    /// </summary>
+    /// <exception cref="Win32Exception">The program could not be started; the message ends with Windows' reason.</exception>
+    internal static PROCESS_INFORMATION Create(
+        string fileName,
+        IReadOnlyList<string> arguments,
+        string? workingDirectory,
+        uint flags,
+        STARTUPINFOEXW startup
     )
     {
         var commandLine = CommandLine(fileName, arguments);
@@ -156,7 +169,7 @@ public static class DetachedProcess
                 commandLine,
                 workingDirectory,
                 flags | NativeMethods.CREATE_BREAKAWAY_FROM_JOB,
-                show,
+                startup,
                 out var info,
                 out var error
             )
@@ -165,10 +178,10 @@ public static class DetachedProcess
         // A job without breakaway permission refuses the flag; the child then stays in the caller's job.
         if (
             error == NativeMethods.ERROR_ACCESS_DENIED
-            && TryCreate(fileName, commandLine, workingDirectory, flags, show, out info, out error)
+            && TryCreate(fileName, commandLine, workingDirectory, flags, startup, out info, out error)
         )
             return info;
-        throw new Win32Exception(error, $"Could not start '{fileName}'.");
+        throw new Win32Exception(error, $"Could not start '{fileName}'. {new Win32Exception(error).Message}");
     }
 
     static bool TryCreate(
@@ -176,15 +189,17 @@ public static class DetachedProcess
         string commandLine,
         string? workingDirectory,
         uint flags,
-        ProcessShow show,
+        STARTUPINFOEXW startup,
         out PROCESS_INFORMATION info,
         out int error
     )
     {
-        var startup = StartupInfo(show);
+        var inherits = startup.AttributeList != 0;
+        if (inherits)
+            flags |= NativeMethods.EXTENDED_STARTUPINFO_PRESENT;
         // CreateProcessW may write into the command-line buffer, so it must be a fresh, terminated array.
         var buffer = (commandLine + '\0').ToCharArray();
-        if (NativeMethods.CreateProcessW(fileName, buffer, 0, 0, false, flags, 0, workingDirectory, ref startup, out info))
+        if (NativeMethods.CreateProcessW(fileName, buffer, 0, 0, inherits, flags, 0, workingDirectory, ref startup, out info))
         {
             error = 0;
             return true;
@@ -260,6 +275,9 @@ public sealed class StartedProcess : IDisposable
             TaskScheduler.Default
         );
     }
+
+    /// <summary>Ends this program and none it started; does nothing when it has already ended.</summary>
+    internal void Kill() => _ = NativeMethods.TerminateProcess(_handle.DangerousGetHandle(), 1);
 
     /// <summary>Closes the process handle. The program keeps running.</summary>
     public void Dispose() => _handle.Dispose();

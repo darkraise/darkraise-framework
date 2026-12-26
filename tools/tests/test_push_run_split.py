@@ -152,13 +152,13 @@ class PushRunSplitTests(unittest.TestCase):
         for job, body in linux_jobs().items():
             text = "\n".join(body)
             bound = re.search(r"(?m)^    timeout-minutes: (\d+)$", text)
-            if bound is None or int(bound.group(1)) != 12:
-                continue
             with self.subTest(job=job):
+                self.assertIsNotNone(bound, text)
+                limit = int(bound.group(1))
                 for minutes in re.findall(r"(?m)^        timeout-minutes: (\d+)$", text):
-                    self.assertLess(int(minutes), 12)
+                    self.assertLess(int(minutes), limit)
                 for seconds in re.findall(r"--timeout (\d+)s\b", text):
-                    self.assertLess(int(seconds), 12 * 60)
+                    self.assertLess(int(seconds), limit * 60)
 
     def test_ci_runs_on_auto_branches(self):
         push = top_level_block(read("ci.yml"), "on")

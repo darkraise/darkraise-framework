@@ -51,6 +51,18 @@ internal sealed class RuntimeProperty(
 
     public string? DefaultValueSql { get; } = defaultValueSql;
 
+    /// <summary>Whether the column is the database's identity: an integer generated on add from no configured default.</summary>
+    public bool IsIdentity
+    {
+        get
+        {
+            Type type = Nullable.GetUnderlyingType(ClrType) ?? ClrType;
+            return Generated == ValueGeneration.OnAdd
+                && DefaultValueSql is null
+                && (type == typeof(short) || type == typeof(int) || type == typeof(long));
+        }
+    }
+
     /// <summary>The collation written after the column's type; null for the database's default.</summary>
     /// <remarks>The property's own while the model is built; the model build then sets the resolved one.</remarks>
     public string? Collation { get; internal set; }
@@ -65,10 +77,13 @@ internal sealed class RuntimeProperty(
     public bool IsRowVersion { get; internal set; }
 
     /// <summary>
-    /// Whether the row version is a counter the save writes (MySQL), rather than a system column the server changes:
-    /// an insert writes its value, an update writes the next one, and the column is created with the table.
+    /// Whether the row version is a counter the save writes (MySQL), rather than a column the server changes: an insert
+    /// writes its value and an update writes the next one.
     /// </summary>
     public bool IsClientBumped { get; internal set; }
+
+    /// <summary>Whether the column is one every table of the server has, so it is never created.</summary>
+    public bool IsSystemColumn { get; internal set; }
 
     /// <summary>The position of a shadow property's value in its entity's shadow values; -1 for a CLR property.</summary>
     public int ShadowIndex { get; internal set; } = -1;

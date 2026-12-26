@@ -1,0 +1,15 @@
+fa
+TextureImporter:
+ 13
+  spriteMode: 2
+  {x
+  textureType: 8
+  spriteSheet: 2
+    sprites:
+    - 
+      name: h_
+      rect:
+        x: 0
+        y: 16
+        width: 16
+        height: 1

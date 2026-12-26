@@ -23,6 +23,13 @@
  *                   samples row by row (RGBA, or gray for mono)}, "out" {"y", "u", "v" (absent for mono), "a" (absent
  *                   for mono)}: each plane row by row at its own size; identity is coded 4:4:4 and 4:0:0 only, as
  *                   libavif refuses it subsampled
+ *   yuv-to-rgb      libavif's avifImageYUVToRGB (built-in path, avifRGBImageSetDefaults' options: bilinear upsampling)
+ *                   on seeded 17x9 and 16x10 images, the RGB 8-bit for 8-bit images and 16-bit above, gray for mono:
+ *                   "in" {"matrix", "primaries", "range", "luma_depth", "chroma_depth", "layout", "alpha"
+ *                   "none"|"full"|"limited", "premultiplied" 0|1, "width", "height", "y", "u", "v" (absent for mono), "a"
+ *                   (when alpha)}, each plane row by row at its own size and depth; chroma of another depth is brought
+ *                   to the luma depth by C4's shift and limited alpha widened by avifLimitedToFullY before libavif
+ *                   converts; "out" {"rgb_depth", "channels", "pixels" row by row} or {"refused" the result string}
  *   rd-math         the RD arithmetic the all-intra speed-6 and speed-9 paths reach, one "site" per case (av1_vectors.py
  *                   holds the site table, every libaom transcendental call with why it is or is not reached):
  *                   "rd-mult" av1_compute_rd_mult for a key frame at tune=psnr ("in" qindex, depth and dc_q, the
@@ -133,6 +140,18 @@
  *                   avifEncoderWrite at each quality 0-100 (speed 6, one thread, tune=psnr, palette and intra block
  *                   copy off, as avif_reference drives it) and the file's mdat decoded by libaom: "in" {"quality"},
  *                   "out" {"base_qindex"} (AOMD_GET_LAST_QUANTIZER)
+ *   film-grain      av1_add_film_grain on seeded pictures of every layout (4:0:0 as libaom decodes it, an I420 image
+ *                   flagged monochrome) at depths 8 (8-bit images) and 10 and 12 (16-bit), odd and even sizes of 1 to 4
+ *                   32-row bands, with seeded parameters within the ranges film_grain_params() codes (scaling points,
+ *                   chroma from luma, AR lag 0-3, shifts, multipliers, overlap, clipping, the identity matrix): "in"
+ *                   {"layout", "depth", "width", "height", "identity", "pattern", "picture" (the picture's seed), "grain"
+ *                   {"seed", "y", "cb", "cr" ([[value, scaling]...]), "csfl", "scaling_shift", "lag", "ar_y", "ar_cb",
+ *                   "ar_cr" (the coded coefficients minus 128), "ar_shift", "grain_scale_shift", "cb_mult",
+ *                   "cb_luma_mult", "cb_offset", "cr_mult", "cr_luma_mult", "cr_offset", "overlap", "clip"}}, "out"
+ *                   {"y", "u", "v"}: FNV-1a 64 of each plane at its own size, 2 little-endian bytes per sample (u and v
+ *                   null for 4:0:0); the picture's samples come from seed(picture) and next(), plane by plane, row by
+ *                   row: pattern 0 next(max + 1), 1 0 or max by next(2), 2 a level next(max + 1) drawn once per plane
+ *                   plus next(17) - 8, clamped
  *
  * Every encoder is all-intra, one thread, end usage Q, tune=psnr, palette and intra block copy off, as
  * avif_reference drives libaom through libavif, with deltaq-mode=0 and enable-cdef=1 (CDEF stays off where a kernel
@@ -172,6 +191,7 @@
 #include "av1/common/cfl.h"
 #include "av1/common/cdef.h"
 #include "av1/encoder/pickcdef.h"
+#include "av1/decoder/grain_synthesis.h"
 
 /* reconintra.c again under renamed exports, for its file-static intra_edge_filter_strength. */
 #define av1_dr_prediction_z1_c vectors_av1_dr_prediction_z1_c
@@ -807,6 +827,242 @@ static void rgb2yuv(void)
             }
         }
     }
+}
+
+/* ---- yuv-to-rgb ---- */
+
+int avifLimitedToFullY(uint32_t depth, int v);
+
+struct yuv2rgb_case {
+    int matrix, primaries, full_range, luma_depth, chroma_depth, layout;
+    int alpha; /* 0 none, 1 full range, 2 limited range */
+    int premultiplied;
+};
+
+static void print_plane_ints(const char * name, const int * values, size_t count)
+{
+    printf("\"%s\": [", name);
+    for (size_t i = 0; i < count; ++i) printf(i ? ", %d" : "%d", values[i]);
+    printf("]");
+}
+
+static int seeded_sample(int max)
+{
+    uint32_t pick = next(8);
+    return pick == 0 ? 0 : pick == 1 ? max : (int)next((uint32_t)max + 1);
+}
+
+/* C4: chroma brought to the luma depth before libavif converts at equal depths. The rounded shift of a maximum
+   sample passes the luma maximum; libavif clamps such samples of a 16-bit plane, so an 8-bit one is clamped alike
+   rather than wrapped. */
+static int chroma_to_luma_depth(int value, int chroma_depth, int luma_depth)
+{
+    int d = chroma_depth - luma_depth;
+    int converted = d == 0 ? value : d < 0 ? value << -d : (value + (1 << (d - 1))) >> d;
+    return converted > (1 << luma_depth) - 1 ? (1 << luma_depth) - 1 : converted;
+}
+
+static int yuv2rgb_case(int index, struct yuv2rgb_case c)
+{
+    static const avifPixelFormat formats[] = { AVIF_PIXEL_FORMAT_YUV400, AVIF_PIXEL_FORMAT_YUV420,
+                                               AVIF_PIXEL_FORMAT_YUV422, AVIF_PIXEL_FORMAT_YUV444 };
+    const uint32_t width = 17 - (uint32_t)(index % 2), height = 9 + (uint32_t)(index % 2);
+    const int luma_max = (1 << c.luma_depth) - 1, chroma_max = (1 << c.chroma_depth) - 1;
+    const uint32_t cw = c.layout == MONO ? 0 : c.layout == Y444 ? width : (width + 1) / 2;
+    const uint32_t ch = c.layout == MONO ? 0 : c.layout == Y420 ? (height + 1) / 2 : height;
+    avifImage * image = avifImageCreate(width, height, (uint32_t)c.luma_depth, formats[c.layout]);
+    if (!image || avifImageAllocatePlanes(image, c.alpha ? AVIF_PLANES_ALL : AVIF_PLANES_YUV) != AVIF_RESULT_OK) {
+        fprintf(stderr, "av1_vectors: avifImage allocation failed in yuv-to-rgb case %d\n", index);
+        exit(1);
+    }
+    image->matrixCoefficients = (avifMatrixCoefficients)c.matrix;
+    image->colorPrimaries = (avifColorPrimaries)c.primaries;
+    image->yuvRange = c.full_range ? AVIF_RANGE_FULL : AVIF_RANGE_LIMITED;
+    image->alphaPremultiplied = c.premultiplied ? AVIF_TRUE : AVIF_FALSE;
+    const int wide = c.luma_depth > 8;
+    int * y = malloc(sizeof(int) * width * height);
+    int * u = malloc(sizeof(int) * (cw * ch + 1));
+    int * v = malloc(sizeof(int) * (cw * ch + 1));
+    int * a = malloc(sizeof(int) * width * height);
+    seed(9000 + (uint64_t)index);
+    for (uint32_t j = 0; j < height; ++j) {
+        for (uint32_t i = 0; i < width; ++i) {
+            int value = seeded_sample(luma_max);
+            y[j * width + i] = value;
+            uint8_t * row = image->yuvPlanes[AVIF_CHAN_Y] + (size_t)j * image->yuvRowBytes[AVIF_CHAN_Y];
+            if (wide) ((uint16_t *)row)[i] = (uint16_t)value; else row[i] = (uint8_t)value;
+        }
+    }
+    for (int p = 1; p <= 2; ++p) {
+        int * stored = p == 1 ? u : v;
+        for (uint32_t j = 0; j < ch; ++j) {
+            for (uint32_t i = 0; i < cw; ++i) {
+                int value = seeded_sample(chroma_max);
+                stored[j * cw + i] = value;
+                int converted = chroma_to_luma_depth(value, c.chroma_depth, c.luma_depth);
+                uint8_t * row = image->yuvPlanes[p] + (size_t)j * image->yuvRowBytes[p];
+                if (wide) ((uint16_t *)row)[i] = (uint16_t)converted; else row[i] = (uint8_t)converted;
+            }
+        }
+    }
+    if (c.alpha) {
+        for (uint32_t j = 0; j < height; ++j) {
+            for (uint32_t i = 0; i < width; ++i) {
+                uint32_t pick = next(4);
+                int value = pick == 0 ? 0 : pick == 1 ? luma_max : (int)next((uint32_t)luma_max + 1);
+                a[j * width + i] = value;
+                /* avifImageLimitedToFullAlpha, which libavif applies when it decodes limited-range alpha. */
+                int full = c.alpha == 2 ? avifLimitedToFullY((uint32_t)c.luma_depth, value) : value;
+                uint8_t * row = image->alphaPlane + (size_t)j * image->alphaRowBytes;
+                if (wide) ((uint16_t *)row)[i] = (uint16_t)full; else row[i] = (uint8_t)full;
+            }
+        }
+    }
+    static const char * alpha_names[] = { "none", "full", "limited" };
+    printf(index ? ",\n{\"in\": {" : "\n{\"in\": {");
+    printf("\"matrix\": %d, \"primaries\": %d, \"range\": \"%s\", \"luma_depth\": %d, \"chroma_depth\": %d, "
+           "\"layout\": \"%s\", \"alpha\": \"%s\", \"premultiplied\": %d, \"width\": %u, \"height\": %u, ",
+           c.matrix, c.primaries, c.full_range ? "full" : "limited", c.luma_depth, c.chroma_depth,
+           layout_names[c.layout], alpha_names[c.alpha], c.premultiplied, width, height);
+    print_plane_ints("y", y, (size_t)width * height);
+    if (c.layout != MONO) {
+        printf(", ");
+        print_plane_ints("u", u, (size_t)cw * ch);
+        printf(", ");
+        print_plane_ints("v", v, (size_t)cw * ch);
+    }
+    if (c.alpha) {
+        printf(", ");
+        print_plane_ints("a", a, (size_t)width * height);
+    }
+    printf("}, \"out\": {");
+
+    avifRGBImage rgb;
+    avifRGBImageSetDefaults(&rgb, image);
+    rgb.depth = wide ? 16 : 8;
+    rgb.format = c.layout == MONO ? (c.alpha ? AVIF_RGB_FORMAT_GRAYA : AVIF_RGB_FORMAT_GRAY)
+                                  : (c.alpha ? AVIF_RGB_FORMAT_RGBA : AVIF_RGB_FORMAT_RGB);
+    rgb.avoidLibYUV = AVIF_TRUE;
+    if (avifRGBImageAllocatePixels(&rgb) != AVIF_RESULT_OK) {
+        fprintf(stderr, "av1_vectors: avifRGBImageAllocatePixels failed in yuv-to-rgb case %d\n", index);
+        exit(1);
+    }
+    avifResult result = avifImageYUVToRGB(image, &rgb);
+    if (result != AVIF_RESULT_OK) {
+        printf("\"refused\": \"%s\"}}", avifResultToString(result));
+    } else {
+        const uint32_t channels = avifRGBImagePixelSize(&rgb) / (wide ? 2 : 1);
+        printf("\"rgb_depth\": %u, \"channels\": %u, \"pixels\": [", rgb.depth, channels);
+        for (uint32_t j = 0; j < height; ++j) {
+            const uint8_t * row = rgb.pixels + (size_t)j * rgb.rowBytes;
+            for (uint32_t i = 0; i < width * channels; ++i) {
+                int value = wide ? ((const uint16_t *)row)[i] : row[i];
+                printf(i == 0 && j == 0 ? "%d" : ", %d", value);
+            }
+        }
+        printf("]}}");
+    }
+    free(y);
+    free(u);
+    free(v);
+    free(a);
+    avifRGBImageFreePixels(&rgb);
+    avifImageDestroy(image);
+    return index + 1;
+}
+
+static void yuv_to_rgb(void)
+{
+    static const int layouts[] = { Y420, Y422, Y444, MONO };
+    int index = 0;
+    struct yuv2rgb_case c;
+    /* Every matrix libavif computes from Kr and Kb, at each range, depth and layout. */
+    static const int coefficients[] = { 1, 6, 9 };
+    for (int m = 0; m < 3; ++m)
+        for (int range = 1; range >= 0; --range)
+            for (int depth = 8; depth <= 12; depth += 2)
+                for (int l = 0; l < 4; ++l) {
+                    c = (struct yuv2rgb_case){ coefficients[m], 1, range, depth, depth, layouts[l], 0, 0 };
+                    index = yuv2rgb_case(index, c);
+                }
+    /* Identity (4:4:4 and monochrome only) and YCgCo (full range only). */
+    for (int range = 1; range >= 0; --range)
+        for (int depth = 8; depth <= 12; depth += 2)
+            for (int l = 2; l < 4; ++l) {
+                c = (struct yuv2rgb_case){ 0, 1, range, depth, depth, layouts[l], 0, 0 };
+                index = yuv2rgb_case(index, c);
+            }
+    for (int depth = 8; depth <= 12; depth += 2)
+        for (int l = 0; l < 4; ++l) {
+            c = (struct yuv2rgb_case){ 8, 1, 1, depth, depth, layouts[l], 0, 0 };
+            index = yuv2rgb_case(index, c);
+        }
+    /* Chromaticity-derived coefficients from four primaries (2 is unspecified: BT.709's values). */
+    static const int derived_primaries[] = { 9, 12, 1, 2 };
+    int p = 0;
+    for (int range = 1; range >= 0; --range)
+        for (int depth = 8; depth <= 12; depth += 2)
+            for (int l = 0; l < 3; l += 2) {
+                c = (struct yuv2rgb_case){ 12, derived_primaries[p++ % 4], range, depth, depth, layouts[l], 0, 0 };
+                index = yuv2rgb_case(index, c);
+            }
+    /* The other table entries, and matrices without one (BT.601's values). */
+    static const int others[] = { 4, 5, 7, 2, 15 };
+    for (int m = 0; m < 5; ++m) {
+        c = (struct yuv2rgb_case){ others[m], 1, 1, 8, 8, Y420, 0, 0 };
+        index = yuv2rgb_case(index, c);
+        c = (struct yuv2rgb_case){ others[m], 1, 0, 10, 10, Y444, 0, 0 };
+        index = yuv2rgb_case(index, c);
+    }
+    /* Alpha: full and limited range, straight and premultiplied, at each depth and layout. */
+    for (int alpha = 1; alpha <= 2; ++alpha)
+        for (int premultiplied = 0; premultiplied <= 1; ++premultiplied)
+            for (int depth = 8; depth <= 12; depth += 2)
+                for (int l = 0; l < 4; ++l) {
+                    c = (struct yuv2rgb_case){ 6, 1, 0, depth, depth, layouts[l], alpha, premultiplied };
+                    index = yuv2rgb_case(index, c);
+                }
+    /* Premultiplied alpha through the identity copy, identity's slow routine and YCgCo. */
+    for (int alpha = 1; alpha <= 2; ++alpha)
+        for (int premultiplied = 0; premultiplied <= 1; ++premultiplied) {
+            c = (struct yuv2rgb_case){ 0, 1, 1, 8, 8, Y444, alpha, premultiplied };
+            index = yuv2rgb_case(index, c);
+        }
+    c = (struct yuv2rgb_case){ 0, 1, 1, 10, 10, Y444, 1, 1 };
+    index = yuv2rgb_case(index, c);
+    c = (struct yuv2rgb_case){ 0, 1, 0, 12, 12, Y444, 2, 1 };
+    index = yuv2rgb_case(index, c);
+    c = (struct yuv2rgb_case){ 8, 1, 1, 8, 8, Y420, 1, 1 };
+    index = yuv2rgb_case(index, c);
+    c = (struct yuv2rgb_case){ 8, 1, 1, 10, 10, Y444, 2, 1 };
+    index = yuv2rgb_case(index, c);
+    /* Chroma deeper or shallower than luma (C4). */
+    static const int pairs[][2] = { { 8, 10 }, { 8, 12 }, { 10, 8 }, { 10, 12 }, { 12, 8 }, { 12, 10 } };
+    for (int pair = 0; pair < 6; ++pair)
+        for (int range = 1; range >= 0; --range)
+            for (int l = 0; l < 3; l += 2) {
+                c = (struct yuv2rgb_case){ 1, 1, range, pairs[pair][0], pairs[pair][1], layouts[l], 0, 0 };
+                index = yuv2rgb_case(index, c);
+            }
+    /* Refusals: matrices libavif cannot convert, YCgCo in limited range, identity subsampled, YCgCo-R at these
+       output depths. */
+    static const int refused[] = { 3, 10, 11, 13, 14, 16, 17, 18 };
+    for (int m = 0; m < 8; ++m) {
+        c = (struct yuv2rgb_case){ refused[m], 1, 1, 8, 8, Y420, 0, 0 };
+        index = yuv2rgb_case(index, c);
+    }
+    c = (struct yuv2rgb_case){ 8, 1, 0, 8, 8, Y420, 0, 0 };
+    index = yuv2rgb_case(index, c);
+    c = (struct yuv2rgb_case){ 8, 1, 0, 10, 10, MONO, 0, 0 };
+    index = yuv2rgb_case(index, c);
+    c = (struct yuv2rgb_case){ 0, 1, 1, 8, 8, Y420, 0, 0 };
+    index = yuv2rgb_case(index, c);
+    c = (struct yuv2rgb_case){ 0, 1, 1, 8, 8, Y422, 0, 0 };
+    index = yuv2rgb_case(index, c);
+    c = (struct yuv2rgb_case){ 16, 1, 1, 10, 10, Y444, 0, 0 };
+    index = yuv2rgb_case(index, c);
+    c = (struct yuv2rgb_case){ 17, 1, 1, 12, 12, Y444, 0, 0 };
+    index = yuv2rgb_case(index, c);
 }
 
 /* ---- rd-math ---- */
@@ -2635,13 +2891,172 @@ static void quality_map(void)
     }
 }
 
+/* ---- film-grain ---- */
+
+static int grain_points(int (*points)[2], int max)
+{
+    int count = (int)next((uint32_t)max + 1);
+    int values[256] = { 0 };
+    for (int i = 0; i < count; ++i) values[next(256)] = 1;
+    int n = 0;
+    for (int v = 0; v < 256; ++v) {
+        if (values[v]) {
+            points[n][0] = v;
+            points[n][1] = (int)next(256);
+            ++n;
+        }
+    }
+    return n;
+}
+
+static void print_grain_points(const char * name, const int (*points)[2], int count)
+{
+    printf(", \"%s\": [", name);
+    for (int i = 0; i < count; ++i) printf("%s[%d, %d]", i ? ", " : "", points[i][0], points[i][1]);
+    printf("]");
+}
+
+static void print_ar_coefficients(const char * name, const int * values, int count)
+{
+    printf(", \"%s\": [", name);
+    for (int i = 0; i < count; ++i) printf("%s%d", i ? ", " : "", values[i]);
+    printf("]");
+}
+
+static int grain_coefficient(void)
+{
+    return next(4) == 0 ? (int)next(256) - 128 : (int)next(33) - 16;
+}
+
+static void film_grain_kernel(void)
+{
+    /* layout: 0 mono, 1 420, 2 422, 3 444 */
+    static const int widths[] = { 1, 2, 3, 17, 32, 33, 63, 64, 65, 97, 130, 149 };
+    static const int heights[] = { 1, 2, 5, 31, 32, 34, 64, 66, 97, 128 };
+    for (int index = 0; index < 240; ++index) {
+        seed(190000 + (uint64_t)index);
+        const int layout = index % 4, depth = 8 + 2 * ((index / 4) % 3), maximum = (1 << depth) - 1;
+        const int ssx = layout == 1 || layout == 2, ssy = layout == 1, mono = layout == 0;
+        const int width = widths[next(sizeof(widths) / sizeof(widths[0]))];
+        const int height = heights[next(sizeof(heights) / sizeof(heights[0]))];
+        const int identity = layout == 3 && next(2), pattern = (int)next(3), picture = (int)next(1u << 30);
+        aom_film_grain_t g;
+        memset(&g, 0, sizeof(g));
+        g.apply_grain = 1;
+        g.update_parameters = 1;
+        g.bit_depth = (unsigned)depth;
+        g.random_seed = (uint16_t)next(65536);
+        g.num_y_points = next(4) == 0 ? 0 : grain_points(g.scaling_points_y, 14);
+        g.chroma_scaling_from_luma = !mono && next(4) == 0;
+        if (!(mono || g.chroma_scaling_from_luma || (ssx && ssy && g.num_y_points == 0))) {
+            g.num_cb_points = grain_points(g.scaling_points_cb, 10);
+            g.num_cr_points = grain_points(g.scaling_points_cr, 10);
+            if (ssx && ssy && (g.num_cb_points == 0) != (g.num_cr_points == 0)) {
+                g.num_cb_points = g.num_cr_points = 0;
+            }
+        }
+        g.scaling_shift = 8 + (int)next(4);
+        g.ar_coeff_lag = (int)next(4);
+        const int positions_luma = 2 * g.ar_coeff_lag * (g.ar_coeff_lag + 1);
+        const int positions_chroma = positions_luma + (g.num_y_points > 0);
+        for (int i = 0; i < positions_luma; ++i) g.ar_coeffs_y[i] = grain_coefficient();
+        for (int i = 0; i < positions_chroma; ++i) g.ar_coeffs_cb[i] = grain_coefficient();
+        for (int i = 0; i < positions_chroma; ++i) g.ar_coeffs_cr[i] = grain_coefficient();
+        g.ar_coeff_shift = 6 + (int)next(4);
+        g.grain_scale_shift = (int)next(4);
+        g.cb_mult = (int)next(256);
+        g.cb_luma_mult = (int)next(256);
+        g.cb_offset = (int)next(512);
+        g.cr_mult = (int)next(256);
+        g.cr_luma_mult = (int)next(256);
+        g.cr_offset = (int)next(512);
+        g.overlap_flag = (int)next(2);
+        g.clip_to_restricted_range = (int)next(2);
+
+        const int hbd = depth > 8;
+        aom_img_fmt_t fmt = layout == 3 ? AOM_IMG_FMT_I444 : layout == 2 ? AOM_IMG_FMT_I422 : AOM_IMG_FMT_I420;
+        if (hbd) fmt |= AOM_IMG_FMT_HIGHBITDEPTH;
+        aom_image_t * src = aom_img_alloc(NULL, fmt, (unsigned)width, (unsigned)height, 16);
+        aom_image_t * dst = aom_img_alloc(NULL, fmt, (unsigned)(width + (width & 1)), (unsigned)(height + (height & 1)), 16);
+        if (!src || !dst) {
+            fprintf(stderr, "av1_vectors: film-grain could not allocate its images\n");
+            exit(1);
+        }
+        src->bit_depth = (unsigned)depth;
+        src->monochrome = mono;
+        src->mc = identity ? AOM_CICP_MC_IDENTITY : AOM_CICP_MC_BT_709;
+        seed((uint64_t)picture);
+        for (int plane = 0; plane < (mono ? 1 : 3); ++plane) {
+            const int pw = plane ? (width + ssx) >> ssx : width, ph = plane ? (height + ssy) >> ssy : height;
+            const int level = (int)next((uint32_t)maximum + 1);
+            for (int y = 0; y < ph; ++y) {
+                for (int x = 0; x < pw; ++x) {
+                    int v;
+                    switch (pattern) {
+                    case 0: v = (int)next((uint32_t)maximum + 1); break;
+                    case 1: v = next(2) ? maximum : 0; break;
+                    default: v = level + (int)next(17) - 8; break;
+                    }
+                    v = v < 0 ? 0 : v > maximum ? maximum : v;
+                    if (hbd) {
+                        ((uint16_t *)(src->planes[plane] + y * src->stride[plane]))[x] = (uint16_t)v;
+                    } else {
+                        src->planes[plane][y * src->stride[plane] + x] = (uint8_t)v;
+                    }
+                }
+            }
+        }
+        if (av1_add_film_grain(&g, src, dst) != 0) {
+            fprintf(stderr, "av1_vectors: av1_add_film_grain failed on case %d\n", index);
+            exit(1);
+        }
+
+        printf("%s\n{\"in\": {\"layout\": \"%s\", \"depth\": %d, \"width\": %d, \"height\": %d, \"identity\": %d, "
+               "\"pattern\": %d, \"picture\": %d, \"grain\": {\"seed\": %d",
+               index ? "," : "", layout_names[layout], depth, width, height, identity, pattern, picture,
+               g.random_seed);
+        print_grain_points("y", (const int (*)[2])g.scaling_points_y, g.num_y_points);
+        print_grain_points("cb", (const int (*)[2])g.scaling_points_cb, g.num_cb_points);
+        print_grain_points("cr", (const int (*)[2])g.scaling_points_cr, g.num_cr_points);
+        printf(", \"csfl\": %d, \"scaling_shift\": %d, \"lag\": %d", g.chroma_scaling_from_luma, g.scaling_shift,
+               g.ar_coeff_lag);
+        print_ar_coefficients("ar_y", g.ar_coeffs_y, g.num_y_points ? positions_luma : 0);
+        print_ar_coefficients("ar_cb", g.ar_coeffs_cb, g.num_cb_points || g.chroma_scaling_from_luma ? positions_chroma : 0);
+        print_ar_coefficients("ar_cr", g.ar_coeffs_cr, g.num_cr_points || g.chroma_scaling_from_luma ? positions_chroma : 0);
+        printf(", \"ar_shift\": %d, \"grain_scale_shift\": %d, \"cb_mult\": %d, \"cb_luma_mult\": %d, \"cb_offset\": %d, "
+               "\"cr_mult\": %d, \"cr_luma_mult\": %d, \"cr_offset\": %d, \"overlap\": %d, \"clip\": %d}}, \"out\": {",
+               g.ar_coeff_shift, g.grain_scale_shift, g.cb_mult, g.cb_luma_mult, g.cb_offset, g.cr_mult,
+               g.cr_luma_mult, g.cr_offset, g.overlap_flag, g.clip_to_restricted_range);
+        static const char * names[] = { "y", "u", "v" };
+        for (int plane = 0; plane < 3; ++plane) {
+            if (mono && plane) {
+                printf(", \"%s\": null", names[plane]);
+                continue;
+            }
+            const int pw = plane ? (width + ssx) >> ssx : width, ph = plane ? (height + ssy) >> ssy : height;
+            uint64_t hash = 0xcbf29ce484222325ull;
+            for (int y = 0; y < ph; ++y) {
+                for (int x = 0; x < pw; ++x) {
+                    const uint32_t v = hbd ? ((const uint16_t *)(dst->planes[plane] + y * dst->stride[plane]))[x]
+                                           : dst->planes[plane][y * dst->stride[plane] + x];
+                    hash = fnv_bytes(hash, v, 2);
+                }
+            }
+            printf("%s\"%s\": \"%016" PRIx64 "\"", plane ? ", " : "", names[plane], hash);
+        }
+        printf("}}");
+        aom_img_free(src);
+        aom_img_free(dst);
+    }
+}
+
 int main(int argc, char ** argv)
 {
     static const struct {
         const char * name;
         void (*run)(void);
     } kernels[] = { { "entenc", entenc }, { "obu-header", obu_header }, { "speed-features", speed_features },
-                    { "txb", txb }, { "rgb2yuv", rgb2yuv }, { "rd-math", rd_math },
+                    { "txb", txb }, { "rgb2yuv", rgb2yuv }, { "yuv-to-rgb", yuv_to_rgb }, { "rd-math", rd_math },
                     { "scan", scan_kernel }, { "fwd-txfm", fwd_txfm }, { "inv-txfm", inv_txfm },
                     { "quant", quant }, { "optimize-b", optimize_b },
                     { "intra-pred", intra_pred }, { "intra-edge", intra_edge }, { "cfl", cfl_kernel },
@@ -2649,7 +3064,7 @@ int main(int argc, char ** argv)
                     { "intra-search", intra_search }, { "partition", partition },
                     { "loopfilter", loopfilter }, { "lpf-search", lpf_search },
                     { "cdef", cdef_kernel }, { "cdef-search", cdef_search_kernel },
-                    { "quality-map", quality_map } };
+                    { "quality-map", quality_map }, { "film-grain", film_grain_kernel } };
     for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
         if (strcmp(argv[1], kernels[i].name) == 0) {
             int version = aom_codec_version();
@@ -2660,6 +3075,6 @@ int main(int argc, char ** argv)
             return 0;
         }
     }
-    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl|costs|dist|intra-search|partition|loopfilter|lpf-search|cdef|cdef-search|quality-map\n");
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|yuv-to-rgb|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl|costs|dist|intra-search|partition|loopfilter|lpf-search|cdef|cdef-search|quality-map|film-grain\n");
     return 2;
 }

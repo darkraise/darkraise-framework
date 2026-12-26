@@ -60,6 +60,39 @@ internal static partial class PortingRules
         "`Trim()`.",
     ];
 
+    // The differences the ### SQL Server part names, likewise.
+    public static readonly string[] SqlServerDifferences =
+    [
+        "Collations named in the model.",
+        "String equality.",
+        "`varchar` code pages.",
+        "`DateTime` is UTC.",
+        "`DateTimeOffset` keeps its offset.",
+        "`TimeSpan` is a time of day.",
+        "`decimal(38,18)`.",
+        "`Guid` order.",
+        "Column types without a reader.",
+        "Row versions.",
+        "Explicit identity values.",
+        "Identity keys in bulk updates.",
+        "Triggers.",
+        "Triggers and `NOCOUNT`.",
+        "Lost transactions.",
+        "Two cascade paths.",
+        "Unique indexes and NULL.",
+        "Keys of 450 characters.",
+        "Long lists.",
+        "Lists in raw SQL.",
+        "NULL in raw SQL.",
+        "Composing on raw SQL.",
+        "Several statements in one text.",
+        "`CREATE DATABASE` in a raw script.",
+        "`ManageDatabase` and `READ_COMMITTED_SNAPSHOT`.",
+        "Dropping a database in use.",
+        "`Snapshot` isolation.",
+        "`DayOfWeek`.",
+    ];
+
     // Rules 1 to 4; requireEveryDarkraiseMember false skips rule 4, for fixtures that do not name every member.
     public static IReadOnlyList<string> Check(
         PortingGuide guide,

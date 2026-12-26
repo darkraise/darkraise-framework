@@ -76,14 +76,14 @@ public sealed class DataMysqlDriverAcceptance
         return reader.GetString(0);
     }
 
-    private static async Task<long> Threads(DatabaseConnection connection)
-    {
-        await using RowReader reader = await connection
-            .CreateCommand("SHOW GLOBAL STATUS LIKE 'Threads_connected'")
-            .ExecuteReaderAsync(Ct);
-        Assert.True(await reader.ReadAsync(Ct));
-        return long.Parse(reader.GetString(1), CultureInfo.InvariantCulture);
-    }
+    // The sessions of one application name. The table shows an account its own sessions and needs no grant, so the
+    // connection logs in as the same user.
+    private static Task<long> Sessions(DatabaseConnection connection, string applicationName) =>
+        Scalar(
+            connection,
+            "SELECT COUNT(*) FROM performance_schema.session_account_connect_attrs "
+                + $"WHERE ATTR_NAME = 'program_name' AND ATTR_VALUE = '{applicationName}'"
+        );
 
     private static async Task<DatabaseConnection> Admin(DatabaseServer server) =>
         await Open(Options(server, "admin", MySqlSslMode.None));
@@ -1069,11 +1069,17 @@ public sealed class DataMysqlDriverAcceptance
             MySqlSourceOptions options = Options(server);
             options.Pooling = true;
             options.MaximumPoolSize = 4;
+            options.ApplicationName = "qa-a17-" + Guid.NewGuid().ToString("N")[..8];
+            await using var source = new MySqlSource(options);
             var values = new Dictionary<string, long>();
             using var listener = new System.Diagnostics.Metrics.MeterListener();
             listener.InstrumentPublished = (instrument, l) =>
             {
-                if (instrument.Name.StartsWith("db.client.connection.", StringComparison.Ordinal))
+                // Every pool of the process has instruments of these names.
+                if (
+                    ReferenceEquals(instrument.Meter, source.Pool!.Meter)
+                    && instrument.Name.StartsWith("db.client.connection.", StringComparison.Ordinal)
+                )
                     l.EnableMeasurementEvents(instrument);
             };
             listener.SetMeasurementEventCallback<long>(
@@ -1100,9 +1106,7 @@ public sealed class DataMysqlDriverAcceptance
             );
             listener.Start();
 
-            await using DatabaseConnection admin = await Admin(server);
-            long baseline = await Threads(admin);
-            await using var source = new MySqlSource(options);
+            await using DatabaseConnection observer = await Open(Options(server));
             int held = 0;
             int peak = 0;
             int wrong = 0;
@@ -1145,15 +1149,14 @@ public sealed class DataMysqlDriverAcceptance
             Assert.InRange(peak, 1, 4);
             Assert.Equal(0, held);
 
-            long open = await Threads(admin) - baseline;
-            Assert.True(open <= 4, $"{open} sessions beyond the baseline");
+            Assert.InRange(await Sessions(observer, options.ApplicationName), 1, 4);
 
             listener.RecordObservableInstruments();
             lock (values)
             {
-                Assert.Equal(0L, values.GetValueOrDefault("db.client.connection.count/used"));
-                Assert.Equal(0L, values.GetValueOrDefault("db.client.connection.pending_requests/"));
-                Assert.InRange(values.GetValueOrDefault("db.client.connection.count/idle"), 0L, 4L);
+                Assert.Equal(0L, values["db.client.connection.count/used"]);
+                Assert.Equal(0L, values["db.client.connection.pending_requests/"]);
+                Assert.InRange(values["db.client.connection.count/idle"], 0L, 4L);
             }
         }
     }
@@ -1181,21 +1184,24 @@ public sealed class DataMysqlDriverAcceptance
             idle.Pooling = true;
             idle.MaximumPoolSize = 4;
             idle.MinimumPoolSize = 1;
-            idle.ConnectionIdleTimeout = TimeSpan.FromSeconds(2);
+            idle.ConnectionIdleTimeout = TimeSpan.FromSeconds(5);
             idle.ConnectionPruningInterval = TimeSpan.FromSeconds(1);
             idle.ApplicationName = "qa-a18-" + Guid.NewGuid().ToString("N")[..8];
             await using var pooled = new MySqlSource(idle);
-            await using DatabaseConnection admin = await Admin(server);
-            long baseline = await Threads(admin);
+            await using DatabaseConnection observer = await Open(Options(server));
             DatabaseConnection[] connections = new DatabaseConnection[3];
             for (int i = 0; i < connections.Length; i++)
                 connections[i] = await pooled.OpenConnectionAsync(Ct);
             foreach (DatabaseConnection c in connections)
                 await c.DisposeAsync();
 
-            Assert.Equal(baseline + 3, await Threads(admin));
-            await Task.Delay(TimeSpan.FromSeconds(6), Ct);
-            Assert.Equal(baseline + 1, await Threads(admin));
+            Assert.Equal(3, await Sessions(observer, idle.ApplicationName));
+            var waited = Stopwatch.StartNew();
+            while (await Sessions(observer, idle.ApplicationName) > 1 && waited.Elapsed < TimeSpan.FromSeconds(30))
+                await Task.Delay(100, Ct);
+            // Two more pruning passes leave the minimum.
+            await Task.Delay(TimeSpan.FromSeconds(2), Ct);
+            Assert.Equal(1, await Sessions(observer, idle.ApplicationName));
         }
     }
 

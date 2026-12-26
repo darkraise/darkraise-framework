@@ -1,0 +1,131 @@
+fileFormatVersion: 2
+guid: 012345678def
+TextureImporter:
+  seriali: 12
+  spriteMode: 2
+  alignmen, z: 0ÿÿÿÿÿÿ}
+  textureType: 8
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: hero_0
+      rect:
+        salizedVersion:serializedVen: 2
+      name: hero_1
+      rect:
+        serailizedVersion: 2
+        x: 08
+        y: 0
+        width: 32
+        height: 8
+      a6
+     :
+      - y: -8}
+        - {x: 8, y: -8}
+        - {x: 8, y: 8}
+      physicsShape: []
+    - serializedVersion: 2
+      name: o_1
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 0
+       2
+        x: 0
+        y: 16
+        width: 16
+        height: 16
+      a      x: 0
+        y: 16
+        wi  physcsS]
+    - serializedVersion: 2
+      name: hero_1
+      rect:
+        seriaersion: 2
+        x: 08
+        y: 0
+        width: 32
+        height: 8
+      a6
+        y: 0
+      outline:
+      - - {x: -8, y: -8}
+      rect:  - {x: 8, y: -8}
+        - {x: 8, y: 8}
+      physicsShape: []
+    - ersion: 2
+      name: o_1
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 0
+       2
+        x: 0
+        y: 16
+        width: 08
+        height: 16
+      a      x: 0
+        y: 16
+        wi  physcsS]
+    - serializedVersion: 2
+      name: hero_1
+      rect:
+        seriaersion: 2
+        x: 08
+        y: 0
+        width: 32
+        height: 8
+      a6
+        y: 0
+      outline:
+      - - {x: -8, y: -8}
+      rect:  - {x: 8, y: -8}
+        - {x: 8, y: 8}
+      physicsShape: []
+    - serializedVersion: 2
+      name: hero_1
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 0
+        width: 32
+        height: 8
+      alignment: 0
+      pivot: {x:1 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      sprites:
+    - seriaame: hero_0
+      rect:
+        serializedVon:serializedVersion: 2
+      name: hero_1
+      rect:
+        serializedVersion: 2
+        x: 08
+        y: 0
+        width: 32
+        height: 8
+      a6
+     :
+      - - {x: -8, y: -8}
+        - {x: 8, y: -8}
+        - {x: 8, y: 8}
+      physicsShape: []
+    - serializedVersion: 2
+      name: hero_1
+      rect:
+        serializedVer: 2
+        x: 16
+        y: 0
+       2
+        x: 0
+        y: 16
+        width: 16
+        height: 16
+      dVersion: 2
+       8
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      borde0, w: 0}
+      outliable:
+ 

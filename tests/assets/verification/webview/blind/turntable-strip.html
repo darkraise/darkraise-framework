@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turntable frames</title>
+<style>
+  :root {
+    --bg: #1b1c1e;
+    --panel: #242528;
+    --line: #3a3b3f;
+    --text: #e4e4e6;
+    --muted: #9a9ba1;
+    --accent: #5aa9ff;
+    --thumb: 128px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 20px 24px 8px; }
+  h1 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+  header p { margin: 0; color: var(--muted); }
+  kbd { font: 12px ui-monospace, Consolas, monospace; padding: 1px 5px; border: 1px solid var(--line);
+    border-radius: 3px; background: var(--panel); }
+
+  .strip { display: flex; gap: 8px; overflow-x: auto; padding: 16px 24px 20px; list-style: none; margin: 0; }
+  .strip li { flex: 0 0 auto; }
+  .frame { display: block; width: var(--thumb); padding: 0; border: 2px solid transparent; border-radius: 4px;
+    background: var(--panel); color: inherit; cursor: pointer; font: inherit; text-align: left; }
+  .frame:hover { border-color: var(--line); }
+  .frame:focus-visible { outline: none; border-color: var(--accent); }
+  .frame.current { border-color: var(--accent); }
+  .frame .img { position: relative; width: 100%; aspect-ratio: 1 / 1; height: calc(var(--thumb) - 4px);
+    background: #2c2d31; overflow: hidden; border-radius: 2px 2px 0 0; }
+  .frame img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .frame .label { display: flex; justify-content: space-between; padding: 4px 6px; font-variant-numeric: tabular-nums; }
+  .frame .label .idx { color: var(--muted); }
+  .missing { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 12px; text-align: center; padding: 6px; }
+
+  .lightbox { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center;
+    justify-content: center; background: rgba(10, 10, 11, 0.94); z-index: 10; }
+  .lightbox.open { display: flex; }
+  .stage { position: relative; width: min(1024px, 92vw, calc(100vh - 120px));
+    height: min(1024px, 92vw, calc(100vh - 120px)); background: #2c2d31; }
+  .stage img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .bar { display: flex; align-items: center; gap: 16px; margin-top: 12px; font-variant-numeric: tabular-nums; }
+  .bar .angle { font-size: 20px; font-weight: 600; min-width: 4.5em; text-align: center; }
+  .bar .idx { color: var(--muted); }
+  .nav { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 50%; background: var(--panel);
+    color: var(--text); font-size: 18px; cursor: pointer; }
+  .nav:hover { border-color: var(--accent); }
+  .close { position: absolute; top: 14px; right: 18px; width: 36px; height: 36px; border: 1px solid var(--line);
+    border-radius: 50%; background: var(--panel); color: var(--text); font-size: 18px; cursor: pointer; }
+  .hint { margin-top: 8px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Turntable — 24 frames, 15° apart</h1>
+  <p>Click a frame to open it. In the viewer: <kbd>←</kbd> <kbd>→</kbd> step, <kbd>Esc</kbd> closes.</p>
+</header>
+
+<ul class="strip" id="strip"></ul>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Frame viewer">
+  <button class="close" id="close" type="button" aria-label="Close">×</button>
+  <div class="stage" id="stage">
+    <img id="large" alt="">
+    <div class="missing" id="largeMissing" hidden></div>
+  </div>
+  <div class="bar">
+    <button class="nav" id="prev" type="button" aria-label="Previous frame">‹</button>
+    <span class="angle" id="angle"></span>
+    <span class="idx" id="index"></span>
+    <button class="nav" id="next" type="button" aria-label="Next frame">›</button>
+  </div>
+  <div class="hint">← → step (wraps around) · Esc closes</div>
+</div>
+
+<script>
+(function () {
+  var COUNT = 24;
+  var STEP = 15;
+  var frames = [];
+  for (var i = 0; i < COUNT; i++) {
+    var n = (i < 10 ? "0" : "") + i;
+    frames.push({ src: "../assets/turntable/frame-" + n + ".png", name: "frame-" + n + ".png", angle: i * STEP });
+  }
+
+  var strip = document.getElementById("strip");
+  var lightbox = document.getElementById("lightbox");
+  var large = document.getElementById("large");
+  var largeMissing = document.getElementById("largeMissing");
+  var angleEl = document.getElementById("angle");
+  var indexEl = document.getElementById("index");
+  var buttons = [];
+  var current = -1;
+  var returnFocus = null;
+
+  frames.forEach(function (f, i) {
+    var li = document.createElement("li");
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "frame";
+    btn.setAttribute("aria-label", "Frame " + i + ", " + f.angle + " degrees");
+
+    var box = document.createElement("div");
+    box.className = "img";
+    var img = document.createElement("img");
+    img.alt = "";
+    img.loading = "lazy";
+    img.src = f.src;
+    img.onerror = function () {
+      img.style.display = "none";
+      var m = document.createElement("div");
+      m.className = "missing";
+      m.textContent = f.name + " not found";
+      box.appendChild(m);
+    };
+    box.appendChild(img);
+
+    var label = document.createElement("div");
+    label.className = "label";
+    label.innerHTML = '<span class="deg">' + f.angle + '°</span><span class="idx">#' + i + "</span>";
+
+    btn.appendChild(box);
+    btn.appendChild(label);
+    btn.addEventListener("click", function () { open(i); });
+    li.appendChild(btn);
+    strip.appendChild(li);
+    buttons.push(btn);
+  });
+
+  function show(i) {
+    i = ((i % COUNT) + COUNT) % COUNT;
+    if (current >= 0) buttons[current].classList.remove("current");
+    current = i;
+    buttons[i].classList.add("current");
+    buttons[i].scrollIntoView({ block: "nearest", inline: "nearest" });
+
+    var f = frames[i];
+    largeMissing.hidden = true;
+    large.style.display = "";
+    large.alt = f.name + " at " + f.angle + " degrees";
+    large.src = f.src;
+    angleEl.textContent = f.angle + "°";
+    indexEl.textContent = "frame " + (i + 1) + " / " + COUNT;
+
+    // Preload neighbours so stepping swaps instantly and a shading pop is not masked by a loading flash.
+    [i - 1, i + 1].forEach(function (k) {
+      new Image().src = frames[((k % COUNT) + COUNT) % COUNT].src;
+    });
+  }
+
+  large.onerror = function () {
+    large.style.display = "none";
+    largeMissing.textContent = frames[current].name + " not found";
+    largeMissing.hidden = false;
+  };
+
+  function open(i) {
+    returnFocus = document.activeElement;
+    lightbox.classList.add("open");
+    show(i);
+    document.getElementById("close").focus();
+  }
+
+  function close() {
+    lightbox.classList.remove("open");
+    if (current >= 0) buttons[current].classList.remove("current");
+    if (returnFocus && returnFocus.focus) returnFocus.focus();
+  }
+
+  document.getElementById("prev").addEventListener("click", function () { show(current - 1); });
+  document.getElementById("next").addEventListener("click", function () { show(current + 1); });
+  document.getElementById("close").addEventListener("click", close);
+  lightbox.addEventListener("click", function (e) { if (e.target === lightbox) close(); });
+
+  document.addEventListener("keydown", function (e) {
+    if (!lightbox.classList.contains("open")) return;
+    if (e.key === "ArrowLeft") { e.preventDefault(); show(current - 1); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); show(current + 1); }
+    else if (e.key === "Escape") { e.preventDefault(); close(); }
+  });
+})();
+</script>
+</body>
+</html>

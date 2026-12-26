@@ -63,7 +63,18 @@ public sealed class HtmlParser
             return new HtmlDocument();
         }
 
-        return ParseCore(html, options ?? DefaultOptions);
+        return ParseCore(html, options ?? DefaultOptions, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Parses <paramref name="html"/> as <see cref="Parse(string, HtmlParserOptions)"/> does, checking
+    /// <paramref name="cancellationToken"/> in the tokenizer's and the tree builder's loops.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">When <paramref name="cancellationToken"/> is cancelled.</exception>
+    internal static HtmlDocument Parse(string html, HtmlParserOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(html);
+        return ParseCore(html, options ?? DefaultOptions, cancellationToken);
     }
 
     // -------------------------------------------------------------------------
@@ -89,7 +100,7 @@ public sealed class HtmlParser
 
         var effectiveOptions = options ?? DefaultOptions;
         var html = ReadStream(stream, encoding, effectiveOptions);
-        return ParseCore(html, effectiveOptions);
+        return ParseCore(html, effectiveOptions, CancellationToken.None);
     }
 
     // -------------------------------------------------------------------------
@@ -149,19 +160,61 @@ public sealed class HtmlParser
             return new HtmlDocument();
         }
 
-        var effectiveOptions = options ?? DefaultOptions;
+        return ParseFragmentCore(html, context, options ?? DefaultOptions, CancellationToken.None);
+    }
 
+    /// <summary>
+    /// Parses <paramref name="html"/> as the new children of <paramref name="context"/> (an <c>innerHTML</c>
+    /// assignment, or a <c>template</c>'s content), into a fragment owned by the context's document.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">When <paramref name="cancellationToken"/> is cancelled.</exception>
+    internal static HtmlDocumentFragment ParseFragmentInto(
+        string html,
+        HtmlElement context,
+        HtmlParserOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(html);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var parsed = ParseFragmentCore(html, context, options ?? DefaultOptions, cancellationToken);
+        var fragment = new HtmlDocumentFragment(context.OwnerDocument);
+        if (parsed.Body?.FirstElementChild is { } contextCopy)
+        {
+            var source = contextCopy.TemplateContent ?? (HtmlNode)contextCopy;
+            while (source.FirstChild is { } child)
+            {
+                fragment.AppendChild(child);
+            }
+        }
+
+        return fragment;
+    }
+
+    private static HtmlDocument ParseFragmentCore(
+        string html,
+        HtmlElement? context,
+        HtmlParserOptions options,
+        CancellationToken cancellationToken
+    )
+    {
         try
         {
-            var tokenizer = new HtmlTokenizer(html, effectiveOptions);
-            var builder = new HtmlTreeBuilder(effectiveOptions);
-            return builder.BuildFragment(tokenizer.Tokenize(), context);
+            var tokenizer = new HtmlTokenizer(html, options, cancellationToken);
+            var builder = new HtmlTreeBuilder(options, cancellationToken);
+            var document = builder.BuildFragment(tokenizer.Tokenize(), context);
+            document.LimitsHit = tokenizer.LimitsHit | builder.LimitsHit;
+            return document;
         }
-        catch
+        catch (Exception exception) when (Recoverable(exception, options))
         {
             return new HtmlDocument();
         }
     }
+
+    private static bool Recoverable(Exception exception, HtmlParserOptions options) =>
+        exception is not OperationCanceledException && !options.RethrowInternalErrors;
 
     // -------------------------------------------------------------------------
     // Asynchronous stream parsing
@@ -193,7 +246,7 @@ public sealed class HtmlParser
 
         var effectiveOptions = options ?? DefaultOptions;
         var html = await ReadStreamAsync(stream, encoding, effectiveOptions, cancellationToken).ConfigureAwait(false);
-        return ParseCore(html, effectiveOptions);
+        return ParseCore(html, effectiveOptions, cancellationToken);
     }
 
     // -------------------------------------------------------------------------
@@ -241,13 +294,14 @@ public sealed class HtmlParser
     // Core pipeline
     // -------------------------------------------------------------------------
 
-    private static HtmlDocument ParseCore(string html, HtmlParserOptions options)
+    private static HtmlDocument ParseCore(string html, HtmlParserOptions options, CancellationToken cancellationToken)
     {
         try
         {
-            var tokenizer = new HtmlTokenizer(html, options);
-            var builder = new HtmlTreeBuilder(options);
+            var tokenizer = new HtmlTokenizer(html, options, cancellationToken);
+            var builder = new HtmlTreeBuilder(options, cancellationToken);
             var document = builder.Build(tokenizer.Tokenize());
+            document.LimitsHit = tokenizer.LimitsHit | builder.LimitsHit;
 
             // Propagate the declared or defaulted encoding onto the document
             var declared = options.DefaultEncoding;
@@ -258,7 +312,7 @@ public sealed class HtmlParser
 
             return document;
         }
-        catch
+        catch (Exception exception) when (Recoverable(exception, options))
         {
             // Last-resort recovery: return an empty document rather than propagating.
             return new HtmlDocument();

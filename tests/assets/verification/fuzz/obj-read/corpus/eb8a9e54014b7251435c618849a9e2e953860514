@@ -1,0 +1,14 @@
+#
+v -1 -1 1
+v 1 -15 1
+f -1 1 1
+usemtl 1
+f -1 1 1
+usemtl +
+v 1 1 -1
+v 5 1 1
+f -1 1 1
+usemtl 
+f 4/ 1 1
+usemtl Ö
+f 4 1 1

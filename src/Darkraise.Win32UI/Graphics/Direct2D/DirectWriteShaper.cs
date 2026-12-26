@@ -61,13 +61,22 @@ internal static class DirectWriteShaper
             float advance = 0;
             foreach (var cluster in clusters)
                 advance += cluster.Advance;
+            Func<ShapedText>? regular = null;
+            if (weight > 400 && capture.Runs.Exists(run => run.IsStroked))
+            {
+                TextCluster[] copy = clusters.ToArray();
+                regular = () => Shape(text, fontFamily, emSize, (400 << 16) | (fontStyle & 2), copy);
+            }
             var result = new ShapedText(
                 capture.Runs.ToArray(),
                 placements,
                 metrics.Baseline,
                 metrics.Height - metrics.Baseline,
                 advance
-            );
+            )
+            {
+                ShapeRegular = regular,
+            };
             capture.Runs.Clear();
             return result;
         }
@@ -123,6 +132,10 @@ internal sealed class GlyphRunData : IDisposable
 {
     internal IntPtr FontFace;
     internal bool HasColorGlyphs;
+    internal bool IsEmboldened;
+
+    // A colour glyph has no outline to stroke: it is drawn as DirectWrite gives it.
+    internal bool IsStroked => IsEmboldened && !HasColorGlyphs;
     internal required float EmSize,
         X,
         Y;
@@ -133,11 +146,14 @@ internal sealed class GlyphRunData : IDisposable
     internal required float[] Advances;
     internal required DWRITE_GLYPH_OFFSET[] Offsets;
 
+    internal GlyphOutlines Outlines { get; } = new();
+
     public void Dispose()
     {
         var face = Interlocked.Exchange(ref FontFace, IntPtr.Zero);
         if (face != IntPtr.Zero)
             Marshal.Release(face);
+        Outlines.Dispose();
     }
 }
 
@@ -213,6 +229,7 @@ internal sealed partial class GlyphCapture(int textLength) : IDWriteTextRenderer
             var data = new GlyphRunData
             {
                 HasColorGlyphs = HasColorImages(run.FontFace),
+                IsEmboldened = HasBoldSimulation(run.FontFace),
                 EmSize = run.FontEmSize,
                 X = x,
                 Y = y,
@@ -244,6 +261,13 @@ internal sealed partial class GlyphCapture(int textLength) : IDWriteTextRenderer
         foreach (var run in Runs)
             run.Dispose();
         Runs.Clear();
+    }
+
+    private static unsafe bool HasBoldSimulation(IntPtr fontFace)
+    {
+        // IDWriteFontFace::GetSimulations is slot 6; DWRITE_FONT_SIMULATIONS_BOLD is 1.
+        var table = *(void***)fontFace;
+        return (((delegate* unmanaged[Stdcall]<IntPtr, int>)table[6])(fontFace) & 1) != 0;
     }
 
     private static unsafe bool HasColorImages(IntPtr fontFace)

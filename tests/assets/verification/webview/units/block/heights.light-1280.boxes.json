@@ -1,0 +1,29 @@
+{
+  "page": "units/block/heights.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,800]},
+    {"path":"/html[1]/body[1]","box":[0,0,1280,800]},
+    {"path":"/html[1]/body[1]/div[1]","box":[0,0,1280,420]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]","box":[10,10,1260,200],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[0,420,1280,114],"lines":1},
+    {"path":"/html[1]/body[1]/div[3]","box":[0,534,1280,100],"lines":1},
+    {"path":"/html[1]/body[1]/div[4]","box":[0,634,1280,80],"lines":1},
+    {"path":"/html[1]/body[1]/div[5]","box":[0,714,1280,16],"lines":1},
+    {"path":"/html[1]/body[1]/div[6]","box":[0,730,1280,320]},
+    {"path":"/html[1]/body[1]/div[6]/div[1]","box":[0,730,1280,160],"lines":1},
+    {"path":"/html[1]/body[1]/div[7]","box":[0,1050,200,112.5],"lines":1},
+    {"path":"/html[1]/body[1]/div[8]","box":[0,1162.5,200,100],"lines":2},
+    {"path":"/html[1]/body[1]/div[9]","box":[0,1262.5,100,176],"lines":11},
+    {"path":"/html[1]/body[1]/div[10]","box":[0,1438.5,1280,60],"lines":1},
+    {"path":"/html[1]/body[1]/div[11]","box":[0,1498.5,1280,80],"lines":1},
+    {"path":"/html[1]/body[1]/div[12]","box":[0,1578.5,1280,82],"lines":1},
+    {"path":"/html[1]/body[1]/div[13]","box":[0,1660.5,1280,140],"lines":1}
+  ],
+  "probes": []
+}

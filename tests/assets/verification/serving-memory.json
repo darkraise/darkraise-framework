@@ -318,6 +318,56 @@
         ]
       },
       "stopsAtNullFrame": false
+    },
+    "avif": {
+      "fixedBytes": 0,
+      "rowMultiple": 0,
+      "divisor": 1,
+      "measured": {
+        "avif": [
+          {
+            "width": 256,
+            "required": 1671168,
+            "peak": 602568
+          },
+          {
+            "width": 512,
+            "required": 6684672,
+            "peak": 2235800
+          },
+          {
+            "width": 768,
+            "required": 15040512,
+            "peak": 4863440
+          }
+        ]
+      },
+      "stopsAtNullFrame": false
+    },
+    "heic": {
+      "fixedBytes": 0,
+      "rowMultiple": 5,
+      "divisor": 1,
+      "measured": {
+        "heic": [
+          {
+            "width": 1008,
+            "required": 4784128,
+            "peak": 4689816
+          },
+          {
+            "width": 2016,
+            "required": 11644928,
+            "peak": 11585640
+          },
+          {
+            "width": 3024,
+            "required": 23072768,
+            "peak": 23101792
+          }
+        ]
+      },
+      "stopsAtNullFrame": false
     }
   },
   "largestAnimated": {

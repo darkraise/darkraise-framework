@@ -1,0 +1,8 @@
+e01
+ModelImporter:
+  externalObjects:
+  - t:
+     type: UnityEngine:Material
+  - first:
+   type: UnityEngine:Material
+  - type: UnityEngine:Material

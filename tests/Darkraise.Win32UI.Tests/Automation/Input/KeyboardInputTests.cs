@@ -46,6 +46,9 @@ internal sealed class RecordingInputSink : InputSink, IDisposable
 
     public List<string> Events { get; } = [];
 
+    /// <summary>The keyboard events as they were sent, for what <see cref="Events"/> leaves out: scan code and flags.</summary>
+    public List<KEYBDINPUT> Keys { get; } = [];
+
     /// <summary>The cursor position the recorder reports; starts at (0, 0).</summary>
     public AutoPoint Cursor { get; private set; }
 
@@ -55,18 +58,29 @@ internal sealed class RecordingInputSink : InputSink, IDisposable
     /// <summary>The keys and mouse buttons the recorder reports as held, by virtual-key code.</summary>
     public HashSet<KeyCode> Down { get; } = [];
 
+    /// <summary>What Windows answers each call, by its index among all calls; null, the default, takes every event.</summary>
+    public Func<int, InputAnswer?> Answers { get; set; } = _ => null;
+
+    int _calls;
+
     public override bool IsKeyDown(int virtualKey) => Down.Contains((KeyCode)virtualKey);
 
-    public override void SendInput(INPUT[] inputs)
+    protected override InputAnswer SendInputCore(INPUT[] inputs)
     {
         foreach (var input in inputs)
+        {
+            if (input.Type == NativeConstants.INPUT_KEYBOARD)
+                Keys.Add(input.Union.Keyboard);
             Record(Describe(input));
+        }
+        return Answers(_calls++) ?? new InputAnswer(inputs.Length, 0);
     }
 
-    public override void SetCursorPos(int x, int y)
+    protected override InputAnswer SetCursorPosCore(int x, int y)
     {
         Cursor = new AutoPoint(x, y);
         Record($"cursor {x},{y}");
+        return Answers(_calls++) ?? new InputAnswer(1, 0);
     }
 
     public override AutoPoint GetCursorPos() => Cursor;

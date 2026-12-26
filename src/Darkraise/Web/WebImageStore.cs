@@ -1,0 +1,1042 @@
+using System.Globalization;
+using Darkraise.Css;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
+using Darkraise.Imaging.Svg;
+using Darkraise.IO;
+using Darkraise.Layout;
+using Darkraise.Layout.Painting;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Web;
+
+/// <summary>Where an image of a display list stands.</summary>
+public enum WebImageState
+{
+    /// <summary>Its size or pixels are still being read: it is drawn empty, as Chrome draws an image not yet decoded.</summary>
+    Loading,
+
+    /// <summary>Its pixels are ready: <see cref="WebImageStore.FrameOf"/> gives them.</summary>
+    Shown,
+
+    /// <summary>It is missing, refused, blocked or cannot be decoded: a browser draws its broken-image box.</summary>
+    Broken,
+
+    /// <summary>A limit keeps it from being drawn (pixels, memory, no SVG rasterizer): it is drawn empty and reported.</summary>
+    NotShown,
+}
+
+/// <summary>
+/// One frame of an image, ready to draw: 8-bit BGRA with premultiplied alpha in sRGB, upright, at the size the page
+/// draws it or its natural size, whichever is smaller.
+/// </summary>
+/// <param name="Width">The width in pixels.</param>
+/// <param name="Height">The height in pixels.</param>
+/// <param name="Stride">The bytes from one row to the next.</param>
+/// <param name="Pixels">The rows. They belong to the page: read them on the owner thread, before its next post runs.</param>
+/// <param name="Version">An id no other frame of the page has, for a painter's cache of uploaded bitmaps.</param>
+public sealed record WebImageFrame(int Width, int Height, int Stride, ReadOnlyMemory<byte> Pixels, long Version);
+
+/// <summary>
+/// A page's images (D13). Natural sizes come from a header read while the page loads; pixels are decoded as host
+/// background work once a display list draws an image, at most two at a time, converted to sRGB and turned upright,
+/// downsized to the drawn size when that is at most half the natural size, and kept under
+/// <see cref="WebLimits.ImageMemoryBudget"/> with images the latest display list did not draw evicted first. Animated
+/// images play on the host's clock. SVG reaches the host's <see cref="WebPageOptions.SvgRasterizer"/> after its external
+/// references are removed. Used on the page's owner thread.
+/// </summary>
+public sealed class WebImageStore
+{
+    // Chrome shows a GIF or WebP frame of 10 ms or less for 100 ms.
+    private static readonly TimeSpan ShortestDelay = TimeSpan.FromMilliseconds(11);
+    private static readonly TimeSpan ClampedDelay = TimeSpan.FromMilliseconds(100);
+
+    private static readonly CodecRegistry Codecs = CodecRegistry.CreateDefault();
+
+    private static readonly ColorConversionOptions ToFrame = new() { TargetFormat = SvgDocument.PixelFormat };
+
+    private static long _versions;
+
+    private readonly WebPageOptions _options;
+    private readonly IWebHost _host;
+    private readonly string _baseDirectory;
+    private readonly StyleEngine _styles;
+    private readonly CancellationToken _token;
+    private readonly Func<bool> _alive;
+    private readonly Action<bool> _changed;
+    private readonly Dictionary<string, Entry> _byLocation = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Entry> _bySource = new(StringComparer.Ordinal);
+    private readonly Dictionary<HtmlElement, Entry> _inline = new(ReferenceEqualityComparer.Instance);
+    private readonly List<Entry> _entries = [];
+    private readonly Queue<Entry> _waiting = new();
+    private readonly List<Entry> _animated = [];
+    private int _headersPending;
+    private Action? _headersDone;
+    private long _paints;
+    private long _held;
+    private long _reserved;
+    private double _scale = 1;
+    private bool _closed;
+
+    internal WebImageStore(
+        WebPageOptions options,
+        IWebHost host,
+        string baseDirectory,
+        StyleEngine styles,
+        Func<bool> alive,
+        Action<bool> changed,
+        CancellationToken token
+    )
+    {
+        _options = options;
+        _host = host;
+        _baseDirectory = baseDirectory;
+        _styles = styles;
+        _token = token;
+        _alive = alive;
+        _changed = changed;
+    }
+
+    /// <summary>Gets when an animated image drawn in the latest display list next shows another frame, or null.</summary>
+    public TimeSpan? NextFrameAt
+    {
+        get
+        {
+            TimeSpan? next = null;
+            foreach (Entry entry in _animated)
+                if (entry.LastUsed == _paints && NextChange(entry) is { } at && (next is null || at < next))
+                    next = at;
+            return next;
+        }
+    }
+
+    /// <summary>Gets whether a decode or rasterization is running or waiting for its turn: the images drawn are not final yet.</summary>
+    public bool IsDecoding => DecodesInFlight > 0 || _waiting.Count > 0;
+
+    // Decodes and rasterizations started and not yet back.
+    internal int DecodesInFlight { get; private set; }
+
+    // Bytes of pixels held (decodes in flight are reserved apart).
+    internal long HeldBytes => _held;
+
+    /// <summary>Gets where an image of a display list stands.</summary>
+    /// <param name="item">An image of this page's latest display list.</param>
+    /// <returns>Its state.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="item"/> is null.</exception>
+    public WebImageState StateOf(ImageItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (Find(item) is not { } entry)
+            return WebImageState.Broken;
+        return entry.Status switch
+        {
+            Status.Reading => WebImageState.Loading,
+            Status.Broken => WebImageState.Broken,
+            Status.Refused => WebImageState.NotShown,
+            _ when entry.Frames is not null => WebImageState.Shown,
+            _ when entry.OverBudget => WebImageState.NotShown,
+            _ => WebImageState.Loading,
+        };
+    }
+
+    /// <summary>Gets the frame an image shows now, or null while it has none.</summary>
+    /// <param name="item">An image of this page's latest display list.</param>
+    /// <returns>The frame; an animated image's changes as the host's clock moves and the page updates.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="item"/> is null.</exception>
+    public WebImageFrame? FrameOf(ImageItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return Find(item) is { Frames: { } frames } entry ? frames[entry.ShownFrame].Frame : null;
+    }
+
+    // Starts the header read of every image the document names; done runs once all have come back.
+    internal void ReadHeaders(HtmlDocument document, Action done)
+    {
+        _headersDone = done;
+        if (document.DocumentElement is { } root)
+            foreach (HtmlElement element in root.DescendantElements().Prepend(root))
+                if (IsImage(element) && element.GetAttributeValue("src") is { Length: > 0 } source)
+                    Lookup(source, element);
+        if (_headersPending == 0)
+            Finish();
+    }
+
+    // The natural size layout gives an img or input type=image element, upright, in CSS pixels.
+    internal ImageSize? SizeOf(HtmlElement element) =>
+        element.GetAttributeValue("src") is { Length: > 0 } source && _bySource.TryGetValue(source, out Entry? entry)
+            ? entry.Size
+            : null;
+
+    // The images a display list draws: they are marked as used, and those without pixels at the drawn size are queued.
+    // Scale is device pixels per CSS pixel: the zoom times the display's scale.
+    internal void Paint(IEnumerable<ImageItem> items, double scale = 1)
+    {
+        if (_closed)
+            return;
+        _scale = scale;
+        long paint = ++_paints;
+        var drawn = new List<Entry>();
+        foreach (ImageItem item in items)
+        {
+            if (EntryFor(item) is not { } entry || entry.Status != Status.Ready)
+                continue;
+            if (entry.LastUsed != paint)
+            {
+                entry.LastUsed = paint;
+                entry.Wanted = default;
+                drawn.Add(entry);
+            }
+            SizeI size = DeviceSize(item, _scale);
+            entry.Wanted = new SizeI(Math.Max(entry.Wanted.Width, size.Width), Math.Max(entry.Wanted.Height, size.Height));
+        }
+        foreach (Entry entry in drawn)
+        {
+            if (!entry.Queued && !entry.Decoding && NeedsDecode(entry) && (!entry.OverBudget || CouldFit(entry)))
+            {
+                entry.Queued = true;
+                entry.OverBudget = false;
+                _waiting.Enqueue(entry);
+            }
+            if (entry.Frames is { Length: > 1 })
+                entry.ShownFrame = FrameAt(entry, _host.Now);
+        }
+        Pump();
+    }
+
+    // Moves animations drawn in the latest list to the frame the clock gives; true when one changed.
+    internal bool Advance()
+    {
+        bool changed = false;
+        foreach (Entry entry in _animated)
+        {
+            if (entry.LastUsed != _paints || entry.Frames is not { } frames)
+                continue;
+            int frame = FrameAt(entry, _host.Now);
+            if (frame != entry.ShownFrame && frame < frames.Length)
+            {
+                entry.ShownFrame = frame;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    // The report's rows, each at the element it was first found on.
+    internal IEnumerable<(HtmlSourcePosition At, PageIssueKind Kind, string Message)> Issues()
+    {
+        foreach (Entry entry in _entries)
+        {
+            HtmlSourcePosition at = entry.Element.SourcePosition;
+            foreach ((PageIssueKind kind, string message) in entry.Rows)
+                yield return (at, kind, message);
+            if (entry.OverBudget)
+                yield return (
+                    at,
+                    PageIssueKind.Limit,
+                    $"Image {entry.Shown} is not shown: the page's images need more than the {_options.Limits.ImageMemoryBudget.ToString("N0", CultureInfo.InvariantCulture)}-byte budget."
+                );
+        }
+    }
+
+    // Releases every frame; posts that arrive later are dropped.
+    internal void Close()
+    {
+        _closed = true;
+        foreach (Entry entry in _entries)
+            Drop(entry);
+        _waiting.Clear();
+    }
+
+    private static bool IsImage(HtmlElement element) =>
+        element.LocalName == "img"
+        || (
+            element.LocalName == "input"
+            && string.Equals(element.GetAttributeValue("type"), "image", StringComparison.OrdinalIgnoreCase)
+        );
+
+    private Entry? Find(ImageItem item)
+    {
+        if (item.Source.Length == 0)
+            return item.Element is { } element ? _inline.GetValueOrDefault(element) : null;
+        return _bySource.GetValueOrDefault(item.Source);
+    }
+
+    private Entry? EntryFor(ImageItem item)
+    {
+        if (item.Element is not { } element)
+            return null;
+        if (item.Source.Length == 0)
+            return Inline(element, item.Clip);
+        return Lookup(item.Source, element);
+    }
+
+    // The entry of a source; a source first met here (a later DOM change) has its header read, then a new layout.
+    private Entry Lookup(string source, HtmlElement element)
+    {
+        if (_bySource.TryGetValue(source, out Entry? known))
+            return known;
+        WebReference resolved = WebReference.Resolve(source, _baseDirectory);
+        if (resolved.IsLoadable && _byLocation.TryGetValue(resolved.Location, out Entry? shared))
+            return _bySource[source] = shared;
+        var entry = new Entry(source, element, resolved.Location);
+        _entries.Add(entry);
+        _bySource[source] = entry;
+        if (!resolved.IsLoadable)
+        {
+            entry.Fail(ReportClassification.Unloaded("image", source, resolved, null));
+            return entry;
+        }
+        _byLocation[resolved.Location] = entry;
+        _headersPending++;
+        ReadHeader(entry);
+        return entry;
+    }
+
+    private void ReadHeader(Entry entry)
+    {
+        IResourceLoader loader = _options.ResourceLoader;
+        int maxBytes = _options.Limits.MaxResourceBytes;
+        CancellationToken token = _token;
+        string location = entry.Location;
+        _host.RunBackground(() =>
+        {
+            Header header;
+            try
+            {
+                header = ReadHeader(loader, location, maxBytes, token);
+            }
+            // An exception that leaves background work ends the process. After a cancellation nobody reads the header.
+            catch (Exception e)
+            {
+                header = new Header(null, null, null, 1, Sentence(e.Message), null, null);
+            }
+            _host.Post(() =>
+            {
+                if (!Alive())
+                    return;
+                Accept(entry, header);
+                if (--_headersPending == 0)
+                    Finish();
+                else
+                    _changed(true);
+            });
+        });
+    }
+
+    private void Finish()
+    {
+        Action? done = _headersDone;
+        _headersDone = null;
+        if (done is not null)
+            done();
+        else
+            _changed(true);
+    }
+
+    private bool Alive() => !_closed && _alive();
+
+    private static Header ReadHeader(IResourceLoader loader, string location, int maxBytes, CancellationToken token)
+    {
+        ResourceLoadResult? read = Read(loader, location, maxBytes, token);
+        if (read is null)
+            return new Header(null, null, null, 1, null, null, "The file could not be read.");
+        if (!read.IsLoaded)
+            return new Header(null, null, null, 1, null, null, read.Reason ?? "The file could not be read.");
+        if (IsSvg(location, read.MediaType))
+        {
+            SvgSanitized sanitized = SvgSanitizer.Sanitize(read.Content.Span);
+            if (sanitized.Document is null)
+                return new Header(null, null, null, 1, null, sanitized, null);
+            try
+            {
+                SvgDocumentInfo info = SvgDocument.Read(sanitized.Document, token);
+                return new Header(new ImageSize((float)info.Width, (float)info.Height), null, info, 1, null, sanitized, null);
+            }
+            catch (FileFormatException e)
+            {
+                return new Header(null, null, null, 1, null, sanitized with { Error = e.Message }, null);
+            }
+        }
+        try
+        {
+            ImageInfo info = Codecs.Identify(
+                ByteSource.FromMemory(read.Content),
+                extensionHint: Extension(location),
+                cancellationToken: token
+            );
+            ImageSize size = info.Orientation >= 5 ? new(info.Height, info.Width) : new(info.Width, info.Height);
+            return new Header(size, info, null, info.Orientation, null, null, null);
+        }
+        catch (FileFormatException e)
+        {
+            return new Header(null, null, null, 1, Undecodable(e), null, null);
+        }
+    }
+
+    private void Accept(Entry entry, Header header)
+    {
+        if (header.ReadFailure is { } reason)
+        {
+            entry.Fail(
+                ReportClassification.Unloaded(
+                    "image",
+                    entry.Source,
+                    new WebReference(WebReferenceKind.Local, entry.Location, null),
+                    reason
+                )
+            );
+            return;
+        }
+        if (header.Svg is { } sanitized)
+        {
+            entry.IsSvg = true;
+            AddRemovals(entry, sanitized.Removed, $"SVG image {entry.Shown}");
+            if (sanitized.Document is null || header.SvgInfo is not { } svgInfo)
+            {
+                entry.Fail((PageIssueKind.File, $"Image {entry.Shown} could not be decoded: {Sentence(sanitized.Error)}"));
+                return;
+            }
+            entry.Size = header.Size;
+            entry.SvgDocument = sanitized.Document;
+            entry.SvgInfo = svgInfo;
+            AcceptSvg(entry, svgInfo);
+            return;
+        }
+        if (header.Info is not { } info)
+        {
+            entry.Fail((PageIssueKind.File, $"Image {entry.Shown} could not be decoded: {header.DecodeFailure}"));
+            return;
+        }
+        entry.Size = header.Size;
+        entry.Orientation = info.Orientation;
+        entry.Animated = info.FrameCount > 1 || info.Animation is not null;
+        entry.LoopCount = info.Animation?.LoopCount ?? 0;
+        long pixels = (long)info.Width * info.Height;
+        if (pixels > _options.Limits.MaxImagePixels)
+        {
+            entry.Refuse(
+                (
+                    PageIssueKind.Limit,
+                    $"Image {entry.Shown} is not shown: it has {pixels.ToString("N0", CultureInfo.InvariantCulture)} pixels, past the limit of {_options.Limits.MaxImagePixels.ToString("N0", CultureInfo.InvariantCulture)}."
+                )
+            );
+            return;
+        }
+        entry.Status = Status.Ready;
+    }
+
+    private void AcceptSvg(Entry entry, SvgDocumentInfo info)
+    {
+        if (info.ElementNames.Contains("text"))
+            entry.Rows.Add((PageIssueKind.Html, "SVG text is not shown."));
+        if (_options.SvgRasterizer is null)
+        {
+            entry.Refuse((PageIssueKind.Html, "SVG is not shown: the host draws no SVG."));
+            return;
+        }
+        entry.Status = Status.Ready;
+    }
+
+    // An inline svg element's entry, serialized again at every paint: a changed serialization needs new pixels.
+    private Entry Inline(HtmlElement element, DisplayRect content)
+    {
+        if (!_inline.TryGetValue(element, out Entry? entry))
+        {
+            entry = new Entry("", element, "") { IsSvg = true, IsInline = true };
+            _inline[element] = entry;
+            _entries.Add(entry);
+        }
+        if (_options.SvgRasterizer is null)
+        {
+            if (entry.Status != Status.Refused)
+                entry.Refuse((PageIssueKind.Html, "SVG is not shown: the host draws no SVG."));
+            return entry;
+        }
+        string text = InlineSvg.Serialize(element, _styles, content.Width, content.Height, out bool hasText);
+        if (text == entry.SvgText)
+            return entry;
+        entry.SvgText = text;
+        entry.Rows.Clear();
+        if (hasText)
+            entry.Rows.Add((PageIssueKind.Html, "SVG text is not shown."));
+        SvgSanitized sanitized = SvgSanitizer.Sanitize(System.Text.Encoding.UTF8.GetBytes(text));
+        AddRemovals(entry, sanitized.Removed, "Inline SVG");
+        SvgDocumentInfo? info = null;
+        try
+        {
+            info = sanitized.Document is { } document ? SvgDocument.Read(document) : null;
+        }
+        catch (FileFormatException) { }
+        if (sanitized.Document is null || info is null)
+        {
+            entry.Fail((PageIssueKind.Html, "Inline SVG is not shown: it is not well-formed."));
+            return entry;
+        }
+        entry.SvgDocument = sanitized.Document;
+        entry.SvgInfo = info;
+        entry.RasterSize = default;
+        AcceptSvg(entry, info);
+        return entry;
+    }
+
+    private static void AddRemovals(Entry entry, IReadOnlyList<SvgRemoval> removals, string what)
+    {
+        foreach (SvgRemoval removal in removals)
+            entry.Rows.Add((removal.Network ? PageIssueKind.Network : PageIssueKind.File, $"{what}: {removal.What} removed."));
+    }
+
+    // Device pixels an item covers at the scale of the latest paint.
+    internal (int Width, int Height) DrawnSize(ImageItem item)
+    {
+        SizeI size = DeviceSize(item, _scale);
+        return (size.Width, size.Height);
+    }
+
+    private static SizeI DeviceSize(ImageItem item, double scale) =>
+        new(
+            (int)Math.Clamp(Math.Ceiling(item.Destination.Width * scale - 1e-6), 1, SvgRasterRequest.MaxSide),
+            (int)Math.Clamp(Math.Ceiling(item.Destination.Height * scale - 1e-6), 1, SvgRasterRequest.MaxSide)
+        );
+
+    private static bool NeedsDecode(Entry entry)
+    {
+        if (entry.IsSvg)
+            return entry.Frames is null || entry.RasterSize != entry.Wanted;
+        if (entry.Frames is null)
+            return true;
+        if (entry.Animated)
+            return false;
+        SizeI target = Target(entry);
+        return target.Width > entry.DecodedSize.Width || target.Height > entry.DecodedSize.Height;
+    }
+
+    // The size a still image is held at: its drawn size when that is at most half its natural size, else natural.
+    private static SizeI Target(Entry entry)
+    {
+        var natural = new SizeI((int)entry.Size!.Value.Width, (int)entry.Size.Value.Height);
+        if (entry.Animated || entry.Wanted.Width * 2 > natural.Width || entry.Wanted.Height * 2 > natural.Height)
+            return natural;
+        return entry.Wanted;
+    }
+
+    // An animation reserves two frames at least: the frames it holds and the one being decoded.
+    private static long Reservation(Entry entry)
+    {
+        SizeI size = entry.IsSvg ? entry.Wanted : new SizeI((int)entry.Size!.Value.Width, (int)entry.Size.Value.Height);
+        long frame = 4L * size.Width * size.Height;
+        return Animates(entry) ? 2 * frame : frame;
+    }
+
+    private static bool Animates(Entry entry) => entry.Animated && !entry.IsSvg;
+
+    private void Pump()
+    {
+        while (DecodesInFlight < 2 && _waiting.TryDequeue(out Entry? entry))
+        {
+            entry.Queued = false;
+            if (entry.Status != Status.Ready || entry.LastUsed != _paints)
+                continue;
+            long need = Reservation(entry);
+            if (!Fits(need))
+            {
+                entry.OverBudget = true;
+                continue;
+            }
+            // An animation's frames take up to MaxAnimationBytes more, as far as the budget has room: the decode keeps
+            // the first frame alone past what it was granted, so the frames held never exceed the reservation.
+            long frames = need / 2;
+            long grant = Animates(entry)
+                ? need
+                    + Math.Max(
+                        0,
+                        Math.Min(
+                            _options.Limits.MaxAnimationBytes - frames,
+                            _options.Limits.ImageMemoryBudget - _held - _reserved - need
+                        )
+                    )
+                : need;
+            _reserved += grant;
+            entry.Decoding = true;
+            DecodesInFlight++;
+            Start(entry, grant, Animates(entry) ? grant - frames : 0);
+        }
+    }
+
+    // Whether an image refused for the budget might fit now: room was freed, or an image the latest list did not draw
+    // can give way.
+    private bool CouldFit(Entry entry) =>
+        _held + _reserved + Reservation(entry) <= _options.Limits.ImageMemoryBudget
+        || _entries.Any(other => other.Frames is not null && other.LastUsed < _paints && !other.Decoding);
+
+    // Whether a reservation fits, after evicting images the latest list did not draw, least recently drawn first.
+    private bool Fits(long need)
+    {
+        long budget = _options.Limits.ImageMemoryBudget;
+        if (_held + _reserved + need <= budget)
+            return true;
+        foreach (
+            Entry old in _entries
+                .Where(e => e.Frames is not null && e.LastUsed < _paints && !e.Decoding)
+                .OrderBy(e => e.LastUsed)
+                .ToList()
+        )
+        {
+            Drop(old);
+            if (_held + _reserved + need <= budget)
+                return true;
+        }
+        return false;
+    }
+
+    private void Drop(Entry entry)
+    {
+        if (entry.Frames is not { } frames)
+            return;
+        foreach (Held frame in frames)
+            frame.Buffer.Dispose();
+        _held -= entry.HeldBytes;
+        entry.HeldBytes = 0;
+        entry.Frames = null;
+        entry.ShownFrame = 0;
+        _animated.Remove(entry);
+    }
+
+    private void Start(Entry entry, long reserved, long maxFrameBytes)
+    {
+        Job job = entry.IsSvg
+            ? new Job(entry.Location, entry.Orientation, false, entry.Wanted, entry.SvgDocument, entry.SvgInfo, 0)
+            : new Job(entry.Location, entry.Orientation, entry.Animated, Target(entry), null, null, maxFrameBytes);
+        IResourceLoader loader = _options.ResourceLoader;
+        ISvgRasterizer? rasterizer = _options.SvgRasterizer;
+        WebLimits limits = _options.Limits;
+        CancellationToken token = _token;
+        _host.RunBackground(() =>
+        {
+            Decoded result = Decode(job, loader, rasterizer, limits, token);
+            _host.Post(() => Finished(entry, job, result, reserved));
+        });
+    }
+
+    private void Finished(Entry entry, Job job, Decoded result, long reserved)
+    {
+        if (!Alive())
+        {
+            result.Dispose();
+            return;
+        }
+        _reserved -= reserved;
+        DecodesInFlight--;
+        entry.Decoding = false;
+        // An inline SVG may have changed since the job began: its drawing is shown until the new one replaces it.
+        bool stale = job.SvgDocument is not null && !ReferenceEquals(job.SvgDocument, entry.SvgDocument);
+        if (result.Failure is { } failure)
+        {
+            if (!stale)
+                entry.Fail(failure);
+            result.Dispose();
+        }
+        else if (result.Frames is { } frames)
+        {
+            Drop(entry);
+            entry.Frames = [.. frames.Select(frame => new Held(frame.Buffer, Frame(frame.Buffer), frame.Delay))];
+            entry.HeldBytes = frames.Sum(frame => (long)frame.Buffer.GetStride(0) * frame.Buffer.Height);
+            _held += entry.HeldBytes;
+            entry.DecodedSize = new SizeI(frames[0].Buffer.Width, frames[0].Buffer.Height);
+            entry.RasterSize = stale ? default : job.Target;
+            if (result.FirstFrameOnly)
+                entry.Rows.Add(
+                    (
+                        PageIssueKind.Limit,
+                        job.MaxFrameBytes < _options.Limits.MaxAnimationBytes
+                            ? $"Animation {entry.Shown} shows its first frame: its frames need more than the page's image budget has room for."
+                            : $"Animation {entry.Shown} shows its first frame: its frames need more than {_options.Limits.MaxAnimationBytes.ToString("N0", CultureInfo.InvariantCulture)} bytes."
+                    )
+                );
+            if (frames.Length > 1)
+            {
+                entry.Started = _host.Now;
+                entry.ShownFrame = 0;
+                _animated.Add(entry);
+            }
+        }
+        _changed(false);
+        Pump();
+    }
+
+    private static WebImageFrame Frame(PixelBuffer buffer) =>
+        new(buffer.Width, buffer.Height, buffer.GetStride(0), buffer.GetPlane(0), Interlocked.Increment(ref _versions));
+
+    private static Decoded Decode(
+        Job job,
+        IResourceLoader loader,
+        ISvgRasterizer? rasterizer,
+        WebLimits limits,
+        CancellationToken token
+    )
+    {
+        try
+        {
+            if (job.SvgDocument is { } svg)
+            {
+                PixelBuffer raster = rasterizer!.Rasterize(
+                    svg,
+                    job.SvgInfo!,
+                    new SvgRasterRequest(
+                        new RectD(0, 0, job.SvgInfo!.Width, job.SvgInfo.Height),
+                        job.Target.Width,
+                        job.Target.Height
+                    ),
+                    token
+                );
+                return new Decoded([(raster, TimeSpan.Zero)], null, false);
+            }
+            ResourceLoadResult? read = Read(loader, job.Location, limits.MaxResourceBytes, token);
+            if (read is not { IsLoaded: true })
+                return new Decoded(
+                    null,
+                    (
+                        PageIssueKind.File,
+                        $"Image {Shown(job.Location)} could not be read again: {read?.Reason ?? "the read was cancelled."}"
+                    ),
+                    false
+                );
+            IByteSource source = ByteSource.FromMemory(read.Content);
+            var decodeLimits = new DecodeLimits { MaxPixels = limits.MaxImagePixels };
+            if (job.Animated)
+                return DecodeAnimation(job, source, decodeLimits, job.MaxFrameBytes, token);
+            SizeI stored = job.Orientation >= 5 ? new SizeI(job.Target.Height, job.Target.Width) : job.Target;
+            var request = new DecodeRequest { TargetSize = stored, Limits = decodeLimits };
+            PixelBuffer decoded = Codecs.DecodeToProfile(
+                source,
+                ColorProfile.SRgb,
+                request,
+                ToFrame,
+                Extension(job.Location),
+                token
+            );
+            PixelBuffer upright = Upright(decoded);
+            if (upright.Width == job.Target.Width && upright.Height == job.Target.Height)
+                return new Decoded([(upright, TimeSpan.Zero)], null, false);
+            using (upright)
+                return new Decoded(
+                    [(Resampler.Resize(upright, job.Target, cancellationToken: token), TimeSpan.Zero)],
+                    null,
+                    false
+                );
+        }
+        catch (OperationCanceledException)
+        {
+            return new Decoded(null, null, false);
+        }
+        catch (FileFormatException e)
+        {
+            return new Decoded(null, (PageIssueKind.File, $"{Name(job)} could not be decoded: {Undecodable(e)}"), false);
+        }
+        // Whatever else a codec or the host's rasterizer throws: background work that throws ends the process.
+        catch (Exception e)
+        {
+            return new Decoded(null, (PageIssueKind.File, $"{Name(job)} could not be decoded: {Sentence(e.Message)}"), false);
+        }
+    }
+
+    private static Decoded DecodeAnimation(
+        Job job,
+        IByteSource source,
+        DecodeLimits limits,
+        long maxBytes,
+        CancellationToken token
+    )
+    {
+        var sink = new FrameCollector(maxBytes, token);
+        try
+        {
+            Codecs.DecodeFrames(source, new DecodeRequest { Limits = limits }, sink, Extension(job.Location), token);
+            sink.Collect();
+            sink.Trim();
+            return new Decoded([.. sink.Frames.Select(frame => (Upright(frame.Buffer), frame.Delay))], null, sink.Truncated);
+        }
+        catch
+        {
+            sink.Dispose();
+            throw;
+        }
+    }
+
+    // A buffer turned upright by its EXIF orientation; the buffer given is disposed when a new one is made.
+    private static PixelBuffer Upright(PixelBuffer buffer)
+    {
+        int orientation = buffer.Orientation;
+        if (orientation <= 1 || orientation > 8)
+            return buffer;
+        using (buffer)
+        {
+            bool transpose = orientation >= 5;
+            PixelBuffer upright = PixelBuffer.Allocate(
+                transpose ? buffer.Height : buffer.Width,
+                transpose ? buffer.Width : buffer.Height,
+                buffer.Format
+            );
+            var sink = new OrientingSink(upright, orientation);
+            var size = new SizeI(buffer.Width, buffer.Height);
+            sink.Begin(new ImageHeader(size, buffer.Format, orientation, null, new RectI(0, 0, size.Width, size.Height)));
+            sink.WriteRows(0, 0, buffer.Height, buffer.GetPlane(0).Span, buffer.GetStride(0));
+            return upright;
+        }
+    }
+
+    private static ResourceLoadResult? Read(IResourceLoader loader, string location, int maxBytes, CancellationToken token)
+    {
+        if (token.IsCancellationRequested)
+            return null;
+        try
+        {
+            return loader.Load(location, maxBytes, token);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return ResourceLoadResult.Failed(ResourceFailure.Unreadable, e.Message);
+        }
+    }
+
+    private static bool IsSvg(string location, string? mediaType) =>
+        mediaType is not null
+            ? mediaType.Split(';')[0].Trim().Equals("image/svg+xml", StringComparison.OrdinalIgnoreCase)
+            : SvgDocument.IsSvgPath(location);
+
+    private static string? Extension(string location) =>
+        location.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? null : Path.GetExtension(location);
+
+    private static string Undecodable(FileFormatException e) =>
+        e is UnsupportedFormatException or CodecUnavailableException ? "no codec recognises its content." : Sentence(e.Message);
+
+    private static string Sentence(string? message)
+    {
+        if (string.IsNullOrEmpty(message))
+            return "its content is not valid.";
+        string text = char.ToLowerInvariant(message[0]) + message[1..];
+        return text.EndsWith('.') ? text : text + ".";
+    }
+
+    private static string Name(Job job) => job.Location.Length == 0 ? "Inline SVG" : $"Image {Shown(job.Location)}";
+
+    private static string Shown(string location) => WebReference.Shown(Path.GetFileName(location));
+
+    private static int FrameAt(Entry entry, TimeSpan now)
+    {
+        Held[] frames = entry.Frames!;
+        TimeSpan cycle = TimeSpan.Zero;
+        foreach (Held frame in frames)
+            cycle += Delay(frame.Delay);
+        TimeSpan elapsed = now - entry.Started;
+        if (cycle <= TimeSpan.Zero || elapsed < TimeSpan.Zero)
+            return 0;
+        int loops = entry.LoopCount;
+        // Not cycle * loops, which overflows for the counts and delays an APNG may hold.
+        if (loops > 0 && elapsed.Ticks / cycle.Ticks >= loops)
+            return frames.Length - 1;
+        TimeSpan into = TimeSpan.FromTicks(elapsed.Ticks % cycle.Ticks);
+        for (int i = 0; i < frames.Length; i++)
+        {
+            into -= Delay(frames[i].Delay);
+            if (into < TimeSpan.Zero)
+                return i;
+        }
+        return frames.Length - 1;
+    }
+
+    private TimeSpan? NextChange(Entry entry)
+    {
+        if (entry.Frames is not { Length: > 1 } frames)
+            return null;
+        TimeSpan cycle = TimeSpan.Zero;
+        foreach (Held frame in frames)
+            cycle += Delay(frame.Delay);
+        TimeSpan elapsed = _host.Now - entry.Started;
+        if (cycle <= TimeSpan.Zero || (entry.LoopCount > 0 && elapsed.Ticks / cycle.Ticks >= entry.LoopCount))
+            return null;
+        long whole = elapsed.Ticks / cycle.Ticks;
+        TimeSpan end = entry.Started + TimeSpan.FromTicks(whole * cycle.Ticks);
+        foreach (Held frame in frames)
+        {
+            end += Delay(frame.Delay);
+            if (end > _host.Now)
+                return end;
+        }
+        return end;
+    }
+
+    private static TimeSpan Delay(TimeSpan delay) => delay < ShortestDelay ? ClampedDelay : delay;
+
+    private enum Status : byte
+    {
+        Reading,
+        Ready,
+        Broken,
+        Refused,
+    }
+
+    private sealed record Header(
+        ImageSize? Size,
+        ImageInfo? Info,
+        SvgDocumentInfo? SvgInfo,
+        int Orientation,
+        string? DecodeFailure,
+        SvgSanitized? Svg,
+        string? ReadFailure
+    );
+
+    private sealed record Job(
+        string Location,
+        int Orientation,
+        bool Animated,
+        SizeI Target,
+        byte[]? SvgDocument,
+        SvgDocumentInfo? SvgInfo,
+        long MaxFrameBytes
+    );
+
+    private sealed record Held(PixelBuffer Buffer, WebImageFrame Frame, TimeSpan Delay);
+
+    private sealed record Decoded(
+        (PixelBuffer Buffer, TimeSpan Delay)[]? Frames,
+        (PageIssueKind, string)? Failure,
+        bool FirstFrameOnly
+    )
+    {
+        internal void Dispose()
+        {
+            if (Frames is not null)
+                foreach ((PixelBuffer buffer, _) in Frames)
+                    buffer.Dispose();
+        }
+    }
+
+    // Each frame of an animation converted to sRGB BGRA, until the frames reach the animation cap.
+    private sealed class FrameCollector(long maxBytes, CancellationToken token) : IFrameSink, IDisposable
+    {
+        private BufferSink? _current;
+        private TimeSpan _delay;
+        private long _bytes;
+
+        internal List<(PixelBuffer Buffer, TimeSpan Delay)> Frames { get; } = [];
+
+        internal bool Truncated { get; private set; }
+
+        public IPixelSink? BeginFrame(int index, TimeSpan delay)
+        {
+            Collect();
+            if (Trim())
+                return null;
+            _current = new BufferSink();
+            _delay = delay;
+            return new ColorConvertingSink(_current, ColorProfile.SRgb, ToFrame, token);
+        }
+
+        // Called after the decode too: the last frame begun is complete once DecodeFrames returns.
+        internal void Collect()
+        {
+            if (_current is null)
+                return;
+            PixelBuffer buffer = _current.TakeBuffer();
+            _current.Dispose();
+            _current = null;
+            _bytes += (long)buffer.GetStride(0) * buffer.Height;
+            Frames.Add((buffer, _delay));
+        }
+
+        // Past the cap, only the first frame stays.
+        internal bool Trim()
+        {
+            if (Frames.Count < 2 || _bytes <= maxBytes)
+                return false;
+            Truncated = true;
+            foreach ((PixelBuffer buffer, _) in Frames.Skip(1))
+                buffer.Dispose();
+            Frames.RemoveRange(1, Frames.Count - 1);
+            return true;
+        }
+
+        public void Dispose()
+        {
+            _current?.Dispose();
+            foreach ((PixelBuffer buffer, _) in Frames)
+                buffer.Dispose();
+            Frames.Clear();
+        }
+    }
+
+    private sealed class Entry(string source, HtmlElement element, string location)
+    {
+        internal string Source { get; } = source;
+
+        internal HtmlElement Element { get; } = element;
+
+        internal string Location { get; } = location;
+
+        internal string Shown => WebReference.Shown(Source);
+
+        internal Status Status { get; set; }
+
+        internal List<(PageIssueKind Kind, string Message)> Rows { get; } = [];
+
+        internal ImageSize? Size { get; set; }
+
+        internal int Orientation { get; set; } = 1;
+
+        internal bool Animated { get; set; }
+
+        internal int LoopCount { get; set; }
+
+        internal bool IsSvg { get; set; }
+
+        internal bool IsInline { get; init; }
+
+        internal string? SvgText { get; set; }
+
+        internal byte[]? SvgDocument { get; set; }
+
+        internal SvgDocumentInfo? SvgInfo { get; set; }
+
+        internal Held[]? Frames { get; set; }
+
+        internal long HeldBytes { get; set; }
+
+        internal SizeI DecodedSize { get; set; }
+
+        internal SizeI RasterSize { get; set; }
+
+        internal SizeI Wanted { get; set; }
+
+        internal int ShownFrame { get; set; }
+
+        internal TimeSpan Started { get; set; }
+
+        internal long LastUsed { get; set; }
+
+        internal bool Queued { get; set; }
+
+        internal bool Decoding { get; set; }
+
+        internal bool OverBudget { get; set; }
+
+        internal void Fail((PageIssueKind Kind, string Message) row)
+        {
+            Status = Status.Broken;
+            Rows.Add(row);
+        }
+
+        internal void Refuse((PageIssueKind Kind, string Message) row)
+        {
+            Status = Status.Refused;
+            Rows.Add(row);
+        }
+    }
+}

@@ -1,0 +1,255 @@
+using System.Numerics;
+using Darkraise.Css;
+using Darkraise.Css.Values;
+
+namespace Darkraise.Layout.Painting;
+
+/// <summary>The properties painting reads, and their used values.</summary>
+internal static class PaintStyles
+{
+    internal static readonly CssProperty ZIndex = P("z-index");
+    internal static readonly CssProperty Opacity = P("opacity");
+    internal static readonly CssProperty Visibility = P("visibility");
+    internal static readonly CssProperty PointerEvents = P("pointer-events");
+    internal static readonly CssProperty Transform = P("transform");
+    internal static readonly CssProperty TransformOrigin = P("transform-origin");
+    internal static readonly CssProperty Translate = P("translate");
+    internal static readonly CssProperty Rotate = P("rotate");
+    internal static readonly CssProperty Scale = P("scale");
+    internal static readonly CssProperty ClipPath = P("clip-path");
+    internal static readonly CssProperty BoxShadow = P("box-shadow");
+    internal static readonly CssProperty TextShadow = P("text-shadow");
+    internal static readonly CssProperty BackgroundColor = P("background-color");
+    internal static readonly CssProperty BackgroundImage = P("background-image");
+    internal static readonly CssProperty BackgroundPositionX = P("background-position-x");
+    internal static readonly CssProperty BackgroundPositionY = P("background-position-y");
+    internal static readonly CssProperty BackgroundSize = P("background-size");
+    internal static readonly CssProperty BackgroundRepeat = P("background-repeat");
+    internal static readonly CssProperty BackgroundOrigin = P("background-origin");
+    internal static readonly CssProperty BackgroundClip = P("background-clip");
+    internal static readonly CssProperty OutlineStyle = P("outline-style");
+    internal static readonly CssProperty OutlineWidth = P("outline-width");
+    internal static readonly CssProperty OutlineColor = P("outline-color");
+    internal static readonly CssProperty OutlineOffset = P("outline-offset");
+    internal static readonly CssProperty TextDecorationStyle = P("text-decoration-style");
+    internal static readonly CssProperty TextDecorationColor = P("text-decoration-color");
+    internal static readonly CssProperty TextDecorationThickness = P("text-decoration-thickness");
+    internal static readonly CssProperty TextUnderlineOffset = P("text-underline-offset");
+    internal static readonly CssProperty ObjectFit = P("object-fit");
+    internal static readonly CssProperty ObjectPosition = P("object-position");
+    internal static readonly CssProperty ImageRendering = P("image-rendering");
+    internal static readonly CssProperty AccentColor = P("accent-color");
+
+    private static readonly string[] SideNames = ["top", "right", "bottom", "left"];
+    private static readonly CssProperty[] BorderStyles = [.. SideNames.Select(s => P($"border-{s}-style"))];
+    private static readonly CssProperty[] BorderColors = [.. SideNames.Select(s => P($"border-{s}-color"))];
+    private static readonly CssProperty[] Radii =
+    [
+        P("border-top-left-radius"),
+        P("border-top-right-radius"),
+        P("border-bottom-right-radius"),
+        P("border-bottom-left-radius"),
+    ];
+
+    private static CssProperty P(string name) => CssProperties.Find(name) ?? throw new InvalidOperationException(name);
+
+    internal static bool IsVisible(this ComputedStyle style) => style.Keyword(Visibility) == "visible";
+
+    internal static bool TakesPointer(this ComputedStyle style) => style.IsVisible() && style.Keyword(PointerEvents) != "none";
+
+    internal static float OpacityOf(this ComputedStyle style) =>
+        style.Get(Opacity) is CssNumeric value ? (float)Math.Clamp(value.Resolve(style.Lengths, 1), 0, 1) : 1;
+
+    // z-index as an integer; null for auto.
+    internal static int? ZIndexOf(this ComputedStyle style) =>
+        style.Get(ZIndex) is CssNumericLiteral { Value: var z } ? (int)Math.Clamp(z, int.MinValue, int.MaxValue) : null;
+
+    internal static bool HasTransform(this ComputedStyle style) =>
+        style.Get(Transform) is not CssKeyword
+        || style.Get(Translate) is not CssKeyword
+        || style.Get(Rotate) is not CssKeyword
+        || style.Get(Scale) is not CssKeyword;
+
+    internal static bool HasClipPath(this ComputedStyle style) => style.Get(ClipPath) is CssFunctionValue or CssValueList;
+
+    internal static bool HasBackground(this ComputedStyle style) =>
+        !style.Color(BackgroundColor).IsTransparent || style.Layers(BackgroundImage).Any(image => image is not CssKeyword);
+
+    internal static bool ClipsBackgroundToText(this ComputedStyle style) =>
+        style.Get(BackgroundClip) is var clip && (IsTextClip(clip) || (clip is CssValueList list && list.Items.Any(IsTextClip)));
+
+    internal static bool IsTextClip(CssValue clip) => clip is CssKeyword { Name: "text" };
+
+    internal static DisplayColor Color(this ComputedStyle style, CssProperty property) =>
+        DisplayColor.Of(style.ResolveColor(style.Get(property)));
+
+    // The values of a comma-separated list property, one per layer.
+    internal static IReadOnlyList<CssValue> Layers(this ComputedStyle style, CssProperty property) =>
+        style.Get(property) is CssValueList { Separator: CssSeparator.Comma } list ? list.Items : [style.Get(property)];
+
+    internal static BorderLineStyle LineStyle(string keyword) =>
+        keyword switch
+        {
+            "solid" => BorderLineStyle.Solid,
+            "dashed" => BorderLineStyle.Dashed,
+            "dotted" => BorderLineStyle.Dotted,
+            "double" => BorderLineStyle.Double,
+            "groove" => BorderLineStyle.Groove,
+            "ridge" => BorderLineStyle.Ridge,
+            "inset" => BorderLineStyle.Inset,
+            "outset" => BorderLineStyle.Outset,
+            // outline-style: auto draws Chrome's focus ring, a solid line.
+            "auto" => BorderLineStyle.Solid,
+            _ => BorderLineStyle.None,
+        };
+
+    internal static BorderSide Side(this ComputedStyle style, int side, float width)
+    {
+        BorderLineStyle line = LineStyle(style.Keyword(BorderStyles[side]));
+        return line == BorderLineStyle.None || width <= 0
+            ? new BorderSide(0, BorderLineStyle.None, default)
+            : new BorderSide(width, line, style.Color(BorderColors[side]));
+    }
+
+    // The border box's corner radii (CSS Backgrounds 3 §5.3), scaled down together where adjacent ones would overlap
+    // (§5.5).
+    internal static BoxRadii RadiiOf(this ComputedStyle style, float width, float height)
+    {
+        Span<float> r = stackalloc float[8];
+        for (int i = 0; i < 4; i++)
+        {
+            if (style.Get(Radii[i]) is CssValueList { Items: [CssNumeric x, CssNumeric y] })
+            {
+                r[i * 2] = Math.Max(0, (float)x.Resolve(style.Lengths, width));
+                r[i * 2 + 1] = Math.Max(0, (float)y.Resolve(style.Lengths, height));
+            }
+        }
+        if (r[0] == 0 && r[2] == 0 && r[4] == 0 && r[6] == 0)
+            return default;
+        float f = 1;
+        f = Fit(f, width, r[0] + r[2]);
+        f = Fit(f, width, r[4] + r[6]);
+        f = Fit(f, height, r[1] + r[7]);
+        f = Fit(f, height, r[3] + r[5]);
+        return new BoxRadii(new(r[0] * f, r[1] * f), new(r[2] * f, r[3] * f), new(r[4] * f, r[5] * f), new(r[6] * f, r[7] * f));
+    }
+
+    private static float Fit(float f, float side, float sum) => sum > side && sum > 0 ? Math.Min(f, Math.Max(0, side) / sum) : f;
+
+    internal static IReadOnlyList<TextShadow> TextShadows(this ComputedStyle style)
+    {
+        if (style.Get(TextShadow) is not CssValueList list)
+            return [];
+        var shadows = new TextShadow[list.Items.Count];
+        for (int i = 0; i < shadows.Length; i++)
+        {
+            var shadow = (CssShadow)list.Items[i];
+            shadows[i] = new TextShadow(
+                (float)shadow.OffsetX.Resolve(style.Lengths, 0),
+                (float)shadow.OffsetY.Resolve(style.Lengths, 0),
+                (float)shadow.Blur.Resolve(style.Lengths, 0),
+                DisplayColor.Of(shadow.Color.Resolve(style.Color, style.UsesDarkScheme))
+            );
+        }
+        return shadows;
+    }
+
+    internal static ImageInterpolation Interpolation(this ComputedStyle style) =>
+        style.Keyword(ImageRendering) is "pixelated" or "crisp-edges"
+            ? ImageInterpolation.NearestNeighbor
+            : ImageInterpolation.Smooth;
+
+    // transform, translate, rotate and scale as one matrix about the transform origin, for a border box at (x, y)
+    // (CSS Transforms 2 §6): translate, rotate, scale, then the transform list, each later one applied first.
+    internal static Matrix3x2 TransformOf(this ComputedStyle style, float x, float y, float width, float height)
+    {
+        float ox = x;
+        float oy = y;
+        if (style.Get(TransformOrigin) is CssValueList { Items: [CssNumeric originX, CssNumeric originY, ..] })
+        {
+            ox += (float)originX.Resolve(style.Lengths, width);
+            oy += (float)originY.Resolve(style.Lengths, height);
+        }
+        Matrix3x2 m = Matrix3x2.CreateTranslation(-ox, -oy);
+        if (style.Get(Transform) is CssValueList functions)
+            for (int i = functions.Items.Count - 1; i >= 0; i--)
+                m *= Function((CssFunctionValue)functions.Items[i], style, width, height);
+        if (style.Get(Scale) is CssValueList { Items: [CssNumeric sx, CssNumeric sy, ..] })
+            m *= Matrix3x2.CreateScale(Factor(sx, style), Factor(sy, style));
+        if (style.Get(Rotate) is CssNumeric angle)
+            m *= Matrix3x2.CreateRotation(Radians(angle, style));
+        if (style.Get(Translate) is CssValueList { Items: [CssNumeric tx, CssNumeric ty, ..] })
+            m *= Matrix3x2.CreateTranslation((float)tx.Resolve(style.Lengths, width), (float)ty.Resolve(style.Lengths, height));
+        return m * Matrix3x2.CreateTranslation(ox, oy);
+    }
+
+    private static Matrix3x2 Function(CssFunctionValue function, ComputedStyle style, float width, float height)
+    {
+        IReadOnlyList<CssValue> a = function.Arguments;
+        float Length(int i, float basis) => (float)((CssNumeric)a[i]).Resolve(style.Lengths, basis);
+        float Number(int i) => Factor((CssNumeric)a[i], style);
+        float Angle(int i) => Radians((CssNumeric)a[i], style);
+        return function.Name switch
+        {
+            "matrix" => new Matrix3x2(Number(0), Number(1), Number(2), Number(3), Number(4), Number(5)),
+            "translate" => Matrix3x2.CreateTranslation(Length(0, width), a.Count > 1 ? Length(1, height) : 0),
+            "translatex" => Matrix3x2.CreateTranslation(Length(0, width), 0),
+            "translatey" => Matrix3x2.CreateTranslation(0, Length(0, height)),
+            "translate3d" => Matrix3x2.CreateTranslation(Length(0, width), Length(1, height)),
+            "scale" => Matrix3x2.CreateScale(Number(0), a.Count > 1 ? Number(1) : Number(0)),
+            "scalex" => Matrix3x2.CreateScale(Number(0), 1),
+            "scaley" => Matrix3x2.CreateScale(1, Number(0)),
+            "scale3d" => Matrix3x2.CreateScale(Number(0), Number(1)),
+            "rotate" or "rotatez" => Matrix3x2.CreateRotation(Angle(0)),
+            "skew" => Matrix3x2.CreateSkew(Angle(0), a.Count > 1 ? Angle(1) : 0),
+            "skewx" => Matrix3x2.CreateSkew(Angle(0), 0),
+            "skewy" => Matrix3x2.CreateSkew(0, Angle(0)),
+            // translatez and scalez have no 2D effect.
+            _ => Matrix3x2.Identity,
+        };
+    }
+
+    // A number, or a percentage as a factor (150% is 1.5).
+    private static float Factor(CssNumeric value, ComputedStyle style) =>
+        value.IsLiteral(out double v, out CssUnit unit) && unit == CssUnit.Percent
+            ? (float)(v / 100)
+            : (float)value.Resolve(style.Lengths, 1);
+
+    private static float Radians(CssNumeric angle, ComputedStyle style) =>
+        (float)(angle.Resolve(style.Lengths, 0) * Math.PI / 180);
+
+    // clip-path: inset() against the border box at (x, y); null for none or a box keyword alone (which clips nothing
+    // a border box shows).
+    internal static (DisplayRect Bounds, BoxRadii Radii)? ClipPathOf(this ComputedStyle style, DisplayRect box)
+    {
+        CssValue value = style.Get(ClipPath);
+        if (value is CssValueList { Items: [CssFunctionValue first, ..] })
+            value = first;
+        if (value is not CssFunctionValue { Name: "inset", Arguments: [CssValueList offsets, ..] } inset)
+            return null;
+        float Edge(int i, float basis) => (float)((CssNumeric)offsets.Items[i]).Resolve(style.Lengths, basis);
+        float top = Edge(0, box.Height);
+        float right = Edge(1, box.Width);
+        float bottom = Edge(2, box.Height);
+        float left = Edge(3, box.Width);
+        var bounds = new DisplayRect(
+            box.X + left,
+            box.Y + top,
+            Math.Max(0, box.Width - left - right),
+            Math.Max(0, box.Height - top - bottom)
+        );
+        BoxRadii radii = default;
+        if (inset.Arguments is [_, CssValueList { Items.Count: 4 } round])
+            radii = InsetRadii(round, style, bounds.Width, bounds.Height);
+        return (bounds, radii);
+    }
+
+    private static BoxRadii InsetRadii(CssValueList corners, ComputedStyle style, float width, float height)
+    {
+        var r = new CornerRadius[4];
+        for (int i = 0; i < 4; i++)
+            if (corners.Items[i] is CssValueList { Items: [CssNumeric x, CssNumeric y] })
+                r[i] = new((float)x.Resolve(style.Lengths, width), (float)y.Resolve(style.Lengths, height));
+        return new BoxRadii(r[0], r[1], r[2], r[3]);
+    }
+}

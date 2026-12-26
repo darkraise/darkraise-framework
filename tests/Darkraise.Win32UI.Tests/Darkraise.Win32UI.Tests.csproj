@@ -28,6 +28,8 @@
   <ItemGroup>
     <Compile Include="..\Darkraise.Core.Tests\Git\ReferenceLaneLayout.cs" Link="Git\ReferenceLaneLayout.cs" />
     <Compile Include="..\Darkraise.Core.Tests\Git\LaneFixtures.cs" Link="Git\LaneFixtures.cs" />
+    <Compile Include="..\..\samples\Shared\WebViewer\WebViewerArguments.cs" Link="WebViewer\WebViewerArguments.cs" />
+    <Compile Include="..\..\samples\Shared\WebViewer\WebViewerView.cs" Link="WebViewer\WebViewerView.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -38,6 +40,7 @@
     <ProjectReference Include="..\..\samples\Darkraise.Win32UIShowcase\Darkraise.Win32UIShowcase.csproj" />
     <ProjectReference Include="..\..\samples\Darkraise.Win32UIDramlShowcase\Darkraise.Win32UIDramlShowcase.csproj" />
     <ProjectReference Include="..\Darkraise.Win32UI.Scenes\Darkraise.Win32UI.Scenes.csproj" />
+    <ProjectReference Include="..\Darkraise.Win32UI.Tests.ConsoleHost\Darkraise.Win32UI.Tests.ConsoleHost.csproj" />
     <ProjectReference
       Include="..\..\src\Darkraise.Win32UI.Generators\Darkraise.Win32UI.Generators.csproj"
       OutputItemType="Analyzer"

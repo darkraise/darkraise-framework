@@ -53,7 +53,7 @@ internal sealed class EntityMaterializer<
             }
             catch (IndexOutOfRangeException exception)
             {
-                throw Fault(properties[i], "the result has no column of that name.", exception);
+                throw Fault(entityType, properties[i], "the result has no column of that name.", exception);
             }
         }
         return new EntityMaterializer<TEntity>(entityType, ordinals);
@@ -207,12 +207,18 @@ internal sealed class EntityMaterializer<
     private void CheckNull(RowReader reader, int index, int ordinal)
     {
         if (required[index] && reader.IsNull(ordinal))
-            throw Fault(entityType.Properties[index], "the column holds NULL, and the property is not nullable.", null);
+            throw Fault(
+                entityType,
+                entityType.Properties[index],
+                "the column holds NULL, and the property is not nullable.",
+                null
+            );
     }
 
     // A binder reads and sets in one call, so on the materializing path the exception may be the setter's own.
     private InvalidOperationException ReaderFault(int index, Exception exception, bool setterRan) =>
         Fault(
+            entityType,
             entityType.Properties[index],
             (
                 exception is InvalidCastException
@@ -223,6 +229,10 @@ internal sealed class EntityMaterializer<
         );
 
     // Names the entity, the property, the column and its store type, never a value.
-    private static InvalidOperationException Fault(RuntimeProperty property, string fault, Exception? inner) =>
-        new($"{typeof(TEntity).Name}.{property.Name} (column {property.Column}, {property.StoreType}): {fault}", inner);
+    private static InvalidOperationException Fault(
+        RuntimeEntityType<TEntity> entityType,
+        RuntimeProperty property,
+        string fault,
+        Exception? inner
+    ) => new($"{entityType.DisplayName}.{property.Name} (column {property.Column}, {property.StoreType}): {fault}", inner);
 }

@@ -70,9 +70,10 @@ internal static class RsaPublicKey
 
             byte[] bytes = new byte[(int)file.Length];
             file.ReadExactly(bytes);
-            return bytes;
+            return bytes.AsSpan().StartsWith("\uFEFF"u8) ? bytes[3..] : bytes;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        // FileStream throws the last two for a path the system cannot name and for a file without a length (a pipe).
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             throw new DatabaseConnectionException(
                 $"The Server RSA Public Key File '{path}' could not be read.",

@@ -1,3 +1,5 @@
+using Darkraise.Imaging.Codecs.JpegXl.Bitstream;
+
 namespace Darkraise.Imaging.Metadata.Jxl;
 
 // The writing side of JxlBitReader: bits are written least significant first.

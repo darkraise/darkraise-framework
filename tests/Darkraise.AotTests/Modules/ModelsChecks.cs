@@ -3,6 +3,7 @@ using System.Text;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 using Darkraise.Models;
+using Darkraise.Models.Editing;
 using Darkraise.Models.Fbx;
 using Darkraise.Models.Gltf;
 using Darkraise.Models.Rendering;
@@ -158,6 +159,7 @@ internal static class ModelsChecks
     {
         checks.Add(new("Models/Fbx", "FbxReader reads a 64-bit, compressed file and composes its node worlds", Fbx));
         checks.Add(new("Models/Fbx", "FbxReader samples a layered stack of cubic keys into a clip", FbxAnimation));
+        checks.Add(new("Models/Editing", "AnimationOps.Trim keeps a clip's pose from its new start", Trim));
         checks.Add(new("Models/Gltf", "GlbWriter writes an animated FBX as GLB that GltfReader reads back equal", GlbRoundTrip));
         checks.Add(new("Models/Wavefront", "ObjReader triangulates a quad and takes its material from the MTL it names", Obj));
         checks.Add(
@@ -241,6 +243,19 @@ internal static class ModelsChecks
         var local = new Matrix4x4[back.Nodes.Count];
         ModelPose.Sample(back, back.Animations[0], 0.5f, local);
         // expected.json: the Slider's translation at 0.5 s, as FbxAnimation checks it before the round trip.
+        Vector3 slider = local[0].Translation;
+        context.Require(Vector3.Distance(slider, new Vector3(1.0625f, 0.125f, 1.5f)) < 1e-3f, $"the Slider is at {slider}");
+    }
+
+    private static void Trim(CheckContext context)
+    {
+        using IByteSource source = ByteSource.FromMemory(Convert.FromBase64String(AnimationFbx));
+        Model model = new FbxReader().Read(source, ModelReadOptions.Default);
+        ModelAnimation trimmed = AnimationOps.Trim(model.Animations[0], 0.25f, 0.75f);
+        context.Require(Math.Abs(trimmed.Duration - 0.5f) < 1e-5f, $"the trimmed clip lasts {trimmed.Duration} s");
+        var local = new Matrix4x4[model.Nodes.Count];
+        ModelPose.Sample(model, trimmed, 0.25f, local);
+        // The Slider's translation at 0.5 s of the original clip, as GlbRoundTrip checks it.
         Vector3 slider = local[0].Translation;
         context.Require(Vector3.Distance(slider, new Vector3(1.0625f, 0.125f, 1.5f)) < 1e-3f, $"the Slider is at {slider}");
     }

@@ -1,0 +1,10 @@
+{
+  "variants": [
+    { "name": "light-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false },
+    { "name": "scripted-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": true },
+    {
+      "name": "picked", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": true,
+      "steps": [{ "click": "input[name=sword][value=b]" }, { "click": "input[name=potion][value=c]" }]
+    }
+  ]
+}

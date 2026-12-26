@@ -39,6 +39,10 @@ public abstract class DatabaseBatch
     /// <exception cref="ArgumentNullException"><paramref name="sql"/> is null.</exception>
     public abstract ParameterWriter Add(string sql);
 
+    // Asks for the driver's own transaction around a lone statement too, where its text may hold several statements that
+    // would each commit alone (SQL Server). A driver whose statement is atomic does nothing.
+    internal virtual void MakeAtomic() { }
+
     /// <summary>Runs every statement and discards any rows.</summary>
     /// <param name="cancellationToken">Cancels the batch on the server.</param>
     /// <returns>The sum of the rows every statement affected.</returns>

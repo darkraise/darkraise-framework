@@ -1,5 +1,7 @@
 # Data MySQL dialect and provider — requirements
 
+**Frozen 2026-12-17:** the data programme is tracked in docs/dforge/plans/2026-12-17-data-programme.md (dforge 6); this file is history and is not updated.
+
 **Source:** data programme spec (docs/dforge/specs/2026-11-28-data-module-design.md), epic 21, R34; programme register row 21's note (job storage and the MySQL driver's hand-over, driver spec §3.11); rows handed on by earlier data epics
 **Covers:** docs/dforge/specs/2026-12-10-data-mysql-provider-design.md
 

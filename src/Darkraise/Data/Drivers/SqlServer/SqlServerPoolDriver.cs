@@ -59,10 +59,10 @@ internal sealed class SqlServerLease(SqlServerConnection connection, ConnectionP
         return connection.BeginTransactionAsync(isolationLevel, cancellationToken);
     }
 
-    internal override ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken)
+    internal override ValueTask<long> ExecuteScriptAsync(string sql, bool mayCommitUnseen, CancellationToken cancellationToken)
     {
         CheckOpen();
-        return connection.ExecuteScriptAsync(sql, cancellationToken);
+        return connection.ExecuteScriptAsync(sql, mayCommitUnseen, cancellationToken);
     }
 
     public override ValueTask DisposeAsync()

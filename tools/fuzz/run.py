@@ -33,8 +33,9 @@ MAX_LEN = 1_048_576
 TIMEOUT_SECONDS = 10
 SELECTORS = (3, 4, 5)
 # The targets whose first input byte is a selector (PngDecodeTarget, GifDecodeTarget, DdsDecodeTarget, WebPDecodeTarget,
-# IcoDecodeTarget); every other target reads the whole input as the file, so its seeds are written unchanged.
-SELECTOR_TARGETS = ("png-decode", "gif-decode", "dds-decode", "webp-decode", "ico-decode")
+# IcoDecodeTarget, AvifDecodeTarget; Av1FrameTarget's and HevcStreamTarget's seeds carry their own); every other target
+# reads the whole input as the file, so its seeds are written unchanged.
+SELECTOR_TARGETS = ("png-decode", "gif-decode", "dds-decode", "webp-decode", "ico-decode", "avif-decode")
 SHARPFUZZ_VERSION = "2.3.0"
 REPLAY_TIMEOUT = 30
 MERGE_TIMEOUT = 30 * 60

@@ -74,7 +74,7 @@ public sealed class Visit
     public int PatronId { get; set; }
 }
 
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 /// <summary>The query tests' context.</summary>
 public sealed class QueryShop(DbContextOptions options) : DbContext(options)
 {
@@ -91,17 +91,13 @@ public sealed class QueryShop(DbContextOptions options) : DbContext(options)
     public static QueryShop Offline() => new(new DbContextOptionsBuilder<QueryShop>().UsePostgres(OfflineConnection).Options);
 #endif
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-        ConfigureTables(modelBuilder, Options.Provider?.ProductName == "MySQL");
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => ConfigureTables(modelBuilder, Options);
 
     /// <summary>The mapping of <see cref="Patron"/>, shared by every context over the query tests' tables.</summary>
-    public static void ConfigureTables(ModelBuilder modelBuilder, bool mySql = false)
-    {
-        if (mySql)
-        {
-            ConfigureMySqlTables(modelBuilder);
-            return;
-        }
+    public static void ConfigureTables(ModelBuilder modelBuilder, DbContextOptions options) =>
+        options.By<Action<ModelBuilder>>(ConfigurePostgresTables, ConfigureMySqlTables, ConfigureSqlServerTables)(modelBuilder);
+
+    private static void ConfigurePostgresTables(ModelBuilder modelBuilder) =>
         modelBuilder.Entity<Patron>(patron =>
         {
             patron.ToTable("Patrons");
@@ -117,7 +113,6 @@ public sealed class QueryShop(DbContextOptions options) : DbContext(options)
             patron.Property(p => p.Doc).HasColumnType("jsonb");
             patron.Property(p => p.Email).HasColumnType("citext");
         });
-    }
 
     // QueryOracle's MySQL table: the same columns in MySQL's types.
     private static void ConfigureMySqlTables(ModelBuilder modelBuilder) =>
@@ -131,6 +126,19 @@ public sealed class QueryShop(DbContextOptions options) : DbContext(options)
             patron.Property(p => p.Mood).HasConversion<string>().HasColumnType("enum('Calm','Busy')");
             patron.Property(p => p.Doc).HasColumnType("longtext");
             patron.Property(p => p.Email).HasColumnType("varchar(255)").UseCollation("utf8mb4_0900_as_ci");
+        });
+
+    // QueryOracle's SQL Server table: the same columns in SQL Server's types.
+    private static void ConfigureSqlServerTables(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<Patron>(patron =>
+        {
+            patron.ToTable("Patrons");
+            patron.Property(p => p.Balance).HasColumnType("decimal(12,2)");
+            patron.Property(p => p.Discount).HasColumnType("decimal(12,2)");
+            patron.Property(p => p.Tier).HasConversion<string>().HasColumnType("varchar(20)");
+            patron.Property(p => p.Rank);
+            patron.Property(p => p.Mood).HasConversion<string>().HasColumnType("varchar(20)");
+            patron.Property(p => p.Email).HasColumnType("nvarchar(255)").UseCollation("Latin1_General_100_CI_AS");
         });
 }
 #endif

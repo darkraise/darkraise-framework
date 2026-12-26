@@ -2,7 +2,12 @@ namespace Darkraise.Win32UI.Graphics.Direct2D;
 
 internal readonly record struct GlyphDrawBatch(int PlacementIndex, int GlyphCount, float[]? Advances)
 {
-    internal static GlyphDrawBatch[] Build(IReadOnlyList<GlyphRunData> runs, ReadOnlySpan<GlyphPlacement> placements)
+    // strokes, when given, tells by text index which characters the caller strokes: a batch never mixes the two.
+    internal static GlyphDrawBatch[] Build(
+        IReadOnlyList<GlyphRunData> runs,
+        ReadOnlySpan<GlyphPlacement> placements,
+        Func<int, bool>? strokes = null
+    )
     {
         var batches = new List<GlyphDrawBatch>(placements.Length);
         for (int first = 0; first < placements.Length; )
@@ -12,7 +17,12 @@ internal readonly record struct GlyphDrawBatch(int PlacementIndex, int GlyphCoun
             int end = first + 1;
             if (!run.HasColorGlyphs && (run.BidiLevel & 1) == 0 && start.Advance > 0 && start.ScaleX > 0)
             {
-                while (end < placements.Length && CanJoin(run, placements[end - 1], placements[end]))
+                bool stroked = strokes?.Invoke(start.TextStart) ?? false;
+                while (
+                    end < placements.Length
+                    && CanJoin(run, placements[end - 1], placements[end])
+                    && (strokes is null || strokes(placements[end].TextStart) == stroked)
+                )
                     end++;
             }
             if (end == first + 1)

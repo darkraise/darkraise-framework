@@ -221,12 +221,14 @@ public static class Pooling
 
             // 6. The timeout's kill held until the command's result was read: the command returns its row, its connection
             // is closed, and the late kill can reach no later command.
+            MySqlConnection? slow = null;
             Volatile.Write(ref hold.Value, true);
             try
             {
                 connection = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
                 await using (connection.ConfigureAwait(false))
                 {
+                    slow = MySqlServers.Session(connection);
                     DatabaseCommand sleep = connection.CreateCommand($"SELECT 7 FROM {one} WHERE SLEEP(1.5) = 0");
                     sleep.Timeout = TimeSpan.FromSeconds(1);
                     Check.Equal(
@@ -240,6 +242,15 @@ public static class Pooling
             {
                 done.TrySetResult();
                 Volatile.Write(ref hold.Value, false);
+            }
+
+            connection = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            await using (connection.ConfigureAwait(false))
+            {
+                Check.True(
+                    !ReferenceEquals(slow, MySqlServers.Session(connection)),
+                    "the connection a late kill could reach left the pool"
+                );
             }
 
             for (int i = 0; i < 3; i++)

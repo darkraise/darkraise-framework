@@ -140,6 +140,7 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                 "serve.jpeg.tiers",
                 "avif.encode.s6",
                 "avif.encode.s9",
+                "avif.decode",
                 "data.postgres.driver.bykey",
                 "data.postgres.driver.list",
                 "data.postgres.driver.insert",
@@ -163,6 +164,13 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
                 "data.mysql.orm.page",
                 "data.mysql.orm.projection",
                 "data.mysql.orm.insert",
+                "data.sqlserver.orm.coldstart",
+                "data.sqlserver.orm.bykey",
+                "data.sqlserver.orm.list",
+                "data.sqlserver.orm.list-tracked",
+                "data.sqlserver.orm.page",
+                "data.sqlserver.orm.projection",
+                "data.sqlserver.orm.insert",
             ],
             stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r'))
         );
@@ -369,28 +377,25 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
             Assert.True(country.Count(r => r.IsActive) >= 15 * 50);
         }
 
-        Assert.All(
-            rows,
-            r =>
+        Assert.All(rows, r =>
+        {
+            Assert.False(string.IsNullOrEmpty(r.Name));
+            Assert.False(string.IsNullOrEmpty(r.Email));
+            Assert.False(string.IsNullOrEmpty(r.Country));
+            Assert.True(r.Notes is null || r.Notes.Length > 0);
+            foreach (string? text in new[] { r.Name, r.Email, r.Notes })
             {
-                Assert.False(string.IsNullOrEmpty(r.Name));
-                Assert.False(string.IsNullOrEmpty(r.Email));
-                Assert.False(string.IsNullOrEmpty(r.Country));
-                Assert.True(r.Notes is null || r.Notes.Length > 0);
-                foreach (string? text in new[] { r.Name, r.Email, r.Notes })
-                {
-                    if (text is null)
-                        continue;
-                    Assert.Equal(text.Trim(), text);
-                    Assert.All(text, ch => Assert.False(char.IsSurrogate(ch)));
-                }
-
-                Assert.True(double.IsFinite(r.Score));
-                Assert.False(double.IsNegative(r.Score) && r.Score == 0.0);
-                Assert.Equal(DateTimeKind.Utc, r.Created.Kind);
-                Assert.Equal(0, r.Created.Ticks % TimeSpan.TicksPerMillisecond);
+                if (text is null)
+                    continue;
+                Assert.Equal(text.Trim(), text);
+                Assert.All(text, ch => Assert.False(char.IsSurrogate(ch)));
             }
-        );
+
+            Assert.True(double.IsFinite(r.Score));
+            Assert.False(double.IsNegative(r.Score) && r.Score == 0.0);
+            Assert.Equal(DateTimeKind.Utc, r.Created.Kind);
+            Assert.Equal(0, r.Created.Ticks % TimeSpan.TicksPerMillisecond);
+        });
         int[] nulls = [.. Enumerable.Range(0, 10_000).Where(i => rows[i].Notes is null)];
         Assert.Equal(3_333, nulls.Length);
         Assert.All(nulls.Zip(nulls.Skip(1)), pair => Assert.Equal(3, pair.Second - pair.First));

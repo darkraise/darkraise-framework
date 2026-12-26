@@ -23,8 +23,7 @@ internal static partial class QueryTranslator
             if (Carries(element))
                 throw Refused(call.Arguments[0], CarriedOperand);
 
-            Translation right =
-                Sequence(call.Arguments[1], null, operand: true)
+            Translation right = Sequence(call.Arguments[1], null, operand: true)
                 ?? throw Refused(call.Arguments[1], $"the second operand of {name} must be a query of this context.");
             aliases = right.aliases;
             pagingWarning ??= right.pagingWarning;
@@ -55,7 +54,13 @@ internal static partial class QueryTranslator
                 string column = "c" + i;
                 leftItems[i] = new SqlProjection(left, column);
                 rightItems[i] = new SqlProjection(other, column);
-                columns[i] = new SqlColumnRef(alias, column, left.Kind, left.StoreType, left.MayBeNull || other.MayBeNull);
+                columns[i] = new SqlColumnRef(alias, column, left.Kind, left.StoreType, left.MayBeNull || other.MayBeNull)
+                {
+                    Collation =
+                        left is SqlColumnRef first && other is SqlColumnRef second && first.Collation == second.Collation
+                            ? first.Collation
+                            : null,
+                };
             }
 
             SqlSetKind kind = name switch
@@ -113,8 +118,7 @@ internal static partial class QueryTranslator
                         Pair(call, first.Arguments[i], second.Arguments[i], lefts, rights);
                     foreach ((PropertyInfo property, Element value) in first.Bindings)
                     {
-                        Element matched =
-                            Bound(second, property)
+                        Element matched = Bound(second, property)
                             ?? throw Refused(
                                 call,
                                 $"the operands of {call.Method.Name} differ: {first.Source} sets {property.Name}, {second.Source} does not."

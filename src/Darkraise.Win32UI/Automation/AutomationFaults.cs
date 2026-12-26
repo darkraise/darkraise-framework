@@ -16,27 +16,34 @@ public static class AutomationFaults
     public static Action<string, Exception>? Handler { get; set; }
 
     /// <summary>
-    /// Reports a user callback fault.
+    /// Reports a user callback fault. Never throws, whatever the handler or a trace listener does.
     /// </summary>
     /// <param name="source">A description of the call site that invoked the callback.</param>
     /// <param name="exception">The exception the callback threw.</param>
     public static void Report(string source, Exception exception)
     {
-        var handler = Handler;
-        if (handler is null)
-        {
-            // Trace rather than Debug: these faults must stay visible in release builds.
-            Trace.WriteLine($"{source} failed: {exception}");
-            return;
-        }
-
         try
         {
-            handler(source, exception);
+            var handler = Handler;
+            if (handler is null)
+            {
+                // Trace rather than Debug: these faults must stay visible in release builds.
+                Trace.WriteLine($"{source} failed: {exception}");
+                return;
+            }
+
+            try
+            {
+                handler(source, exception);
+            }
+            catch (Exception handlerException)
+            {
+                Trace.WriteLine($"{nameof(AutomationFaults)}.{nameof(Handler)} threw: {handlerException}");
+            }
         }
-        catch (Exception handlerException)
+        catch (Exception)
         {
-            Trace.WriteLine($"{nameof(AutomationFaults)}.{nameof(Handler)} threw: {handlerException}");
+            // A trace listener failed, such as one that writes to a full disk. The fault is lost; the caller goes on.
         }
     }
 }

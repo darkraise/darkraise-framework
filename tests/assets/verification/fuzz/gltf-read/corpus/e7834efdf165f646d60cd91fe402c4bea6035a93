@@ -1,0 +1,43 @@
+{
+  "asset": {
+    "version": "2.xrpy"
+ },
+  "scene": 0, "sgenes": [
+   ],
+  "meshes": [
+    {
+      "primitives": [     {
+    "attributes": {
+   "POSITION": 1,
+       "COR_0":"VEC3"  },
+          "indices": 0
+      }
+      ] }
+  ],
+  "accessors": [
+    {
+    "componentType": 5123,     "count": 3,
+    "type": "SCALAR"
+    },
+    {
+    "bufferView": 1,  "componentType": 5121,
+      "count": 1,
+      "type": "VEC3"  }
+  ],
+  "bufferViews": [
+  {
+ },
+    {
+      "buffer": 0,
+ 
+ "byteLength": 72,
+   "brget": 34962
+    }
+  ],
+  "buffers": [
+    {
+   "byteLength": 80,
+      "uri": "data:aeam;base64,AIAAAAABAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8="
+    }
+  ]
+}

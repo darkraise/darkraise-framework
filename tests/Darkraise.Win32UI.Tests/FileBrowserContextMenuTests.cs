@@ -115,6 +115,7 @@ public class FileBrowserContextMenuTests : IDisposable
     public void EmptyAreaMenu_ListsNewFolderRefreshAndPaste()
     {
         var view = OpenViewWithOneFile();
+        view.PasteSourcesOverrideForTest = () => [];
 
         var labels = view.BuildEmptyAreaContextMenuForTest()!.Items.Where(i => !i.IsSeparator).Select(i => i.Text).ToList();
 

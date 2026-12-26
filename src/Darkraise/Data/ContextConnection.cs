@@ -44,8 +44,7 @@ internal sealed class ContextConnection(DbContext context)
         }
         if (rented is not null)
             throw new InvalidOperationException("The context's connection is already rented by another operation.");
-        DatabaseProvider provider =
-            context.Options.Provider
+        DatabaseProvider provider = context.Options.Provider
             ?? throw new InvalidOperationException(
                 "The context's options name no database provider; build them with a provider's Use method."
             );
@@ -136,12 +135,20 @@ internal sealed class ContextConnection(DbContext context)
 
         // A pending release leads the script in the same simple Query, so a failed release skips the script as it skips
         // a batch's statements.
-        internal override ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken)
+        internal override ValueTask<long> ExecuteScriptAsync(
+            string sql,
+            bool mayCommitUnseen,
+            CancellationToken cancellationToken
+        )
         {
             if (transaction.PendingRelease is not { } release)
-                return transaction.Connection.ExecuteScriptAsync(sql, cancellationToken);
+                return transaction.Connection.ExecuteScriptAsync(sql, mayCommitUnseen, cancellationToken);
             transaction.PendingRelease = null;
-            return transaction.Connection.ExecuteScriptAsync($"{dialect.ReleaseSavepoint(release)};\n{sql}", cancellationToken);
+            return transaction.Connection.ExecuteScriptAsync(
+                $"{dialect.ReleaseSavepoint(release)};\n{sql}",
+                mayCommitUnseen,
+                cancellationToken
+            );
         }
 
         // The transaction returns its connection when it ends.
@@ -151,6 +158,9 @@ internal sealed class ContextConnection(DbContext context)
     private sealed class ReleasingCommand(ReleasingBatch batch, ParameterWriter parameters) : DatabaseCommand
     {
         public override ParameterWriter Parameters => parameters;
+
+        // It runs inside the user's transaction, where the flag says nothing.
+        internal override void MayCommitUnseen() { }
 
         public override ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default) =>
             batch.ExecuteAsync(cancellationToken);

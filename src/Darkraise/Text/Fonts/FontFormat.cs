@@ -14,4 +14,9 @@ public enum FontFormat
 
     /// <summary>PostScript Type 1 outlines, in a font that stands alone.</summary>
     Type1,
+
+    /// <summary>
+    /// No outline table: a bitmap-only or metrics-only face, whose glyphs have their metrics but no outline.
+    /// </summary>
+    NoOutlines,
 }

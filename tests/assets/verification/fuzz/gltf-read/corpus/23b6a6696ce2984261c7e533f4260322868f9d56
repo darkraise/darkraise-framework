@@ -1,0 +1,27 @@
+{
+  "asset": {
+    "version": "2.0py"
+  },
+  "scenes": [
+ {
+  }
+],   
+  "meshes": [
+    {
+      "primitives": [
+        {
+ "attributes": 
+  {"POSITION": 0,
+       "COLOR_0":"V"    },
+     "ins": 0
+        }
+    ]
+    }
+  ],
+  "accessors": [
+    {
+         "count": 51512253,
+  "type": "="
+    }
+  ]
+}

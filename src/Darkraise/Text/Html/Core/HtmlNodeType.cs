@@ -35,4 +35,7 @@ public enum HtmlNodeType
     /// reached through its element or the XPath attribute axis.
     /// </summary>
     Attribute = 6,
+
+    /// <summary>A document fragment: a parentless container whose children move into a node it is inserted into.</summary>
+    DocumentFragment = 11,
 }

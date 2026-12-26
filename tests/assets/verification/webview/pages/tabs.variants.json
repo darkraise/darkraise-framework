@@ -1,0 +1,13 @@
+{
+  "variants": [
+    { "name": "light-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false },
+    {
+      "name": "tab-fbx", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": true,
+      "steps": [{ "click": "#tab-fbx" }]
+    },
+    {
+      "name": "tab-hover", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": true,
+      "steps": [{ "hover": "#tab-obj" }]
+    }
+  ]
+}

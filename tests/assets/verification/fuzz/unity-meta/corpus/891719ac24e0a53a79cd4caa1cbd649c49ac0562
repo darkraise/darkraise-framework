@@ -1,0 +1,39 @@
+formatV89abcdef
+TextureImporter:
+  serialize1
+  spriteMode: 2
+  alignment:ivot
+  textureType: 8
+  spriteSheet:
+    seon: 2
+    sprites:
+    - seriaizedVer? 2
+      name: hero_0
+      rect:
+        x: 0
+        y: 16
+        width: 16
+        height: 16
+         si  pe: []
+    - ser: 2
+      name: hero_1
+      rect:
+        s: : 2
+        x: 0
+        y: 16
+        width: 16
+        height: 08
+       ycsShape: []
+    - sen: 2
+      name: hero_1
+      rect:
+        s: : 2
+        x: 0
+        y: 16
+        width: 16
+        height: 16
+ 
+    - ssion: 2
+      name: hero_
+      rect:
+        sealizedV

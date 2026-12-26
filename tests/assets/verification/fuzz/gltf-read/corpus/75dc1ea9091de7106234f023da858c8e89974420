@@ -1,0 +1,41 @@
+{
+  "asset": {
+    "version": "2.0" },"meshes": [
+    {
+      "primitives": [
+        {
+       "attributes": {
+   "POSITION": 1,
+           "COLOR_0": 2     },
+ "indices": 0
+  }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 1,
+      "componentType": 5125,
+    "count": 8,    "type": "SCALAR"
+    },
+    {
+ "count": 3,
+"type": "VEC3"
+    }
+  ],
+  "bufferViews": [
+ {
+ "byteOffsett": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 8,     "byteLength": 36,
+ 
+      "st": 3496 }
+  ], 
+ "buffers": [
+    {
+     "byteLength": 80,  "uri": "data:applicream;base64,AAABAAIAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD6="
+    }
+  ]
+}

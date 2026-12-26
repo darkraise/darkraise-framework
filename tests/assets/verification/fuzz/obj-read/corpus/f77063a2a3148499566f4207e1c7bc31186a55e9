@@ -1,0 +1,132 @@
+-2 -1 -0
+v 1 -1 -1
+v 1 1 -1
+v -1 1 -1
+v -0 -0 1
+vt 1 1
+vt 0 1
+offv0 0 0 -1
+vn 1 0 0
+p
+v 1 -0 1
+v 1 1 1
+v -1 1 1
+usemtl rd
+f 3/1/1 6/2/1 7
+
+#
+o
+f -3 1 -1
+
+sl
+o 
+f -1 2 1
+is32t
+o 1v1 1
+f -1 1 1
+vt 0
+oasl
+o 2 vn1
+f -1 1 1
+i3tsl
+o
+f -1 1 1
+-1#
+o
+f -1 1 1
+-1EEEEE
+
+sl
+oÿÿ#
+o
+f -1 1 1
+o 
+f -1 1 1
+is3tltu
+o
+f -1 1 1
+-Ï
+
+sl
+o 2 vn1
+f -1 1 1
+il
+o
+f -1 1 1
+-1#
+o
+f 1 1 1
+-1EE
+
+sl
+o 
+f -1 1 1
+itu
+o
+f -1 1 1
+-aa#
+o
+f -1 1 1
+-
+sl
+o v -11v 5 1 1
+f -1 1 1
+t 0
+o #ra1
+f -1 1 1
+la#
+1
+i3tsl
+o
+f -1 1 1
+-1#
+o
+f -1 1 1
+-1EEEEE
+
+sl
+oÿÿ#
+o
+f -1 1 1
+o 
+f -1 1 1
+is3fltu
+o
+f -1 1 1
+-Ï
+
+sl
+o 2 nan
+f -1 1 1
+i3tsl
+o
+f -1 1 1
+-1#
+oa#
+o
+f -1 1 1
+
+
+o 
+vc0f 
+f -1 1 1
+itu
+o
+f -1 1 1
+-aa#
+o
+f -1 1 1
+l
+g
+g
+go 
+f -1 1 1
+is
+o ala#
+o
+f -1 1 1
+
+
+o 
+vc05 v ÿ1 -1
+f -1 1 7# 

@@ -1,0 +1,48 @@
+{
+  "asset": {
+    "version": "2.0",
+    "egnerator": "py"
+  },
+  "ne": 0,
+  "scenes": [
+   ],
+  "meshes": [
+   {
+      "primitives": [
+      {  
+     "attributes": {
+     "POSITION": 1,
+          "COLOR_0":2
+          }
+    }     ]
+    }
+  ],
+  "accessors": [ {
+      "buffeT": "SAR"
+    },
+{
+    "componentType": 5125,
+      "count": 3,
+ "type": "VEC3",
+ "min": [ ]},
+    {
+      "bufferView": 0,   "byteOffset": 6,
+          "componentType": 5126,
+"count": 3,
+      "type": "VEC4"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+   "byteLength": 6,
+        "target": 34962
+    }
+  ],
+  "buffers": [
+    {
+    "byteLength": 40,
+      "uri": "data:applc;base64,AAABAAIAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAAACA"
+ }
+  ]
+}

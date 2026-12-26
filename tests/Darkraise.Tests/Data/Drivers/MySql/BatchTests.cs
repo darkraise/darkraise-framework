@@ -244,6 +244,33 @@ public sealed class BatchTests
         Assert.Equal(["DO 0", "ROLLBACK", "SET autocommit=1"], Queries(writes[^1]));
     }
 
+    // The ALTER may have committed the INSERT before it failed, and the server leaves before any answer settles it.
+    [Fact]
+    public async Task Failure_the_server_leaves_unsettled_is_outcome_unknown()
+    {
+        byte[] script = Join(
+            PrepareAnswer(1, parameters: 1),
+            PrepareAnswer(2),
+            PrepareAnswer(3),
+            PrefixAnswers(),
+            OkAnswer(1, InTransaction),
+            Err(1205),
+            Err(1053)
+        );
+        await using MySqlConnection connection = Connection(script, []);
+        DatabaseBatch batch = connection.CreateBatch();
+        batch.Add("INSERT INTO orders VALUES (?)").Add(1);
+        batch.Add("ALTER TABLE t ADD c INT");
+        batch.Add("DO 1");
+
+        DatabaseServerException error = await Assert.ThrowsAsync<DatabaseServerException>(() => batch.ExecuteAsync().AsTask());
+
+        Assert.Equal(1205, error.ErrorNumber);
+        Assert.True(error.OutcomeUnknown);
+        Assert.False(error.IsTransient);
+        Assert.True(connection.IsBroken);
+    }
+
     [Fact]
     public async Task Early_disposed_reader_closes_the_wrap()
     {

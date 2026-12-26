@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Margins of blocks inside inlines</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  section { width: 300px; margin-bottom: 10px; background: #eee; }
+  section { background: none; }
+  .bar { padding-top: 1px; background: #eee; }
+  .m { margin: 20px 0; background: #ccd; }
+  .n { margin: 30px 0 10px; background: #cdc; }
+</style>
+</head>
+<body>
+  <section class="bar"><a href="#"><div><h3 style="margin: 16px 0">Title</h3><p style="margin: 24px 0">text</p></div></a>after</section>
+  <section class="bar">a <span><div class="m">one</div><div class="n">two</div></span> b</section>
+  <section class="bar">a <span><div class="m">one</div></span> <span><div class="n">two</div></span></section>
+  <section><div><span><div class="m">the first margin leaves the container</div></span></div><div>b</div></section>
+  <section><div>a<span><div class="m">the last one too</div></span></div><div style="margin-top: 25px">b</div></section>
+  <section style="display: flow-root"><span><div class="m">kept inside</div></span></section>
+  <section class="bar"><span><div class="m">one</div></span><div class="n">a block beside it</div></section>
+  <section class="bar">a<span><div style="margin: -5px 0 10px">x</div><div style="margin: -4px 0">y</div></span>b</section>
+</body>
+</html>

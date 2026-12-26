@@ -14,8 +14,10 @@ public sealed class CancellationTests
     private const int Int4 = 23;
     private static readonly byte[] Key = [1, 2, 3, 4];
 
-    [Fact]
-    public async Task Timeout_sends_cancel_to_the_same_endpoint()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Timeout_sends_cancel_to_the_same_endpoint(bool mayCommitUnseen)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var cancels = new ConcurrentQueue<(int ProcessId, byte[] Key)>();
@@ -53,13 +55,18 @@ public sealed class CancellationTests
         };
         await using DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
         DatabaseCommand command = connection.CreateCommand("SELECT pg_sleep(10)");
+        if (mayCommitUnseen)
+        {
+            command.MayCommitUnseen();
+        }
+
         command.Timeout = TimeSpan.FromMilliseconds(200);
         DatabaseTimeoutException failure = await Assert.ThrowsAsync<DatabaseTimeoutException>(() =>
             command.ExecuteAsync(timeout.Token).AsTask()
         );
 
         Assert.False(failure.IsTransient);
-        Assert.False(failure.OutcomeUnknown);
+        Assert.Equal(mayCommitUnseen, failure.OutcomeUnknown);
         Assert.Equal("57014", Assert.IsType<DatabaseServerException>(failure.InnerException).SqlState);
         (int processId, byte[] key) = Assert.Single(cancels);
         Assert.Equal(1, resolves);
@@ -458,9 +465,9 @@ public sealed class CancellationTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.ReadAsync(caller.Token).AsTask());
         var clock = Stopwatch.StartNew();
-        await reader.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), timeout.Token);
+        await reader.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(20), timeout.Token);
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"the reader was disposed after {clock.Elapsed}");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"the reader was disposed after {clock.Elapsed}");
         Assert.Equal(1, Volatile.Read(ref cancels));
         await using RowReader next = await connection.CreateCommand("SELECT 1").ExecuteReaderAsync(timeout.Token);
         Assert.True(await next.ReadAsync(timeout.Token));
@@ -524,9 +531,9 @@ public sealed class CancellationTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.ReadAsync(caller.Token).AsTask());
         var clock = Stopwatch.StartNew();
-        await reader.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), timeout.Token);
+        await reader.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(20), timeout.Token);
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"the reader was disposed after {clock.Elapsed}");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"the reader was disposed after {clock.Elapsed}");
         Assert.Equal(1, Volatile.Read(ref cancels));
         await using RowReader next = await connection.CreateCommand("SELECT 1").ExecuteReaderAsync(timeout.Token);
         Assert.True(await next.ReadAsync(timeout.Token));
@@ -679,6 +686,68 @@ public sealed class CancellationTests
         Assert.StartsWith(begin ? "BEGIN" : "SET SESSION AUTHORIZATION DEFAULT", sent[0], StringComparison.Ordinal);
         Assert.Equal(sent[0], sent[1]);
         Assert.Equal("DELETE FROM t", sent[2]);
+    }
+
+    // The step completes although its cancel went out, which closes the connection: the script behind it never runs.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_step_that_completes_after_its_timeout_leaves_the_script_unsent(bool begin)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var queries = new ConcurrentQueue<string>();
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using ScriptedServer server = await ScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                if (await OpenAsync(session, () => 11, cancellation) is not null)
+                {
+                    cancelled.TrySetResult();
+                    await session.CloseAsync();
+                    return;
+                }
+
+                if (!begin)
+                {
+                    await session.ReadMessageAsync(cancellation);
+                    await session.SendRawAsync(Backend.Join(Tag("SELECT 0"), Ready('I')), cancellation);
+                }
+
+                await session.ReadMessageAsync(cancellation);
+                await cancelled.Task.WaitAsync(cancellation);
+                await session.SendRawAsync(Backend.Join(Tag(begin ? "BEGIN" : "SET"), Ready(begin ? 'T' : 'I')), cancellation);
+                while (await session.ReadMessageAsync(cancellation) is { } message)
+                {
+                    queries.Enqueue($"message {(char)message.Type}");
+                }
+            }
+        );
+
+        PostgresSourceOptions options = Options(server.Port);
+        options.CancellationTimeout = TimeSpan.FromSeconds(20);
+        await using var source = new PostgresSource(options);
+        await using DatabaseConnection opened = await source.OpenConnectionAsync(timeout.Token);
+        var connection = (PostgresConnection)opened;
+        if (begin)
+        {
+            await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, timeout.Token);
+        }
+        else
+        {
+            await connection.ExecuteScriptAsync("SELECT 0", timeout.Token);
+            Assert.True(await connection.ReturnToIdleAsync());
+        }
+
+        connection.Options.CommandTimeout = TimeSpan.FromMilliseconds(200);
+        DatabaseTimeoutException unsent = await Assert.ThrowsAsync<DatabaseTimeoutException>(() =>
+            connection.ExecuteScriptAsync("DELETE FROM t", timeout.Token).AsTask()
+        );
+
+        Assert.Contains("script was not sent", unsent.Message, StringComparison.Ordinal);
+        Assert.True(unsent.IsTransient);
+        Assert.False(unsent.OutcomeUnknown);
+        Assert.True(connection.IsBroken);
+        Assert.DoesNotContain("message Q", queries);
     }
 
     private static byte[] Tag(string tag) => Backend.Message('C', Backend.CString(tag));

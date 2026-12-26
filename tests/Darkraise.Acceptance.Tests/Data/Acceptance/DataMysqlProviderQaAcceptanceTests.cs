@@ -563,11 +563,9 @@ public sealed class QaStoreTypeDdlTests
                 max.Database.EnsureCreatedAsync(ct)
             );
             Assert.Equal(1118, tooBig.ErrorNumber);
-            Assert.Contains(
-                log.Entries,
-                e =>
-                    e.Message.Contains("CREATE TABLE", StringComparison.Ordinal)
-                    && e.Message.Contains("varchar(16383)", StringComparison.Ordinal)
+            Assert.Contains(log.Entries, e =>
+                e.Message.Contains("CREATE TABLE", StringComparison.Ordinal)
+                && e.Message.Contains("varchar(16383)", StringComparison.Ordinal)
             );
             Assert.Equal("longtext", (await scope.ColumnsAsync("qa_longstring"))["S16384"].Type);
             var bytesLog = new QaLog();
@@ -576,11 +574,9 @@ public sealed class QaStoreTypeDdlTests
                 bytes.Database.EnsureCreatedAsync(ct)
             );
             Assert.Equal(1118, bytesTooBig.ErrorNumber);
-            Assert.Contains(
-                bytesLog.Entries,
-                e =>
-                    e.Message.Contains("CREATE TABLE", StringComparison.Ordinal)
-                    && e.Message.Contains("varbinary(65535)", StringComparison.Ordinal)
+            Assert.Contains(bytesLog.Entries, e =>
+                e.Message.Contains("CREATE TABLE", StringComparison.Ordinal)
+                && e.Message.Contains("varbinary(65535)", StringComparison.Ordinal)
             );
             Assert.Equal("longblob", (await scope.ColumnsAsync("qa_bytes65536"))["B"].Type);
         }
@@ -1547,12 +1543,10 @@ public sealed class QaRowVersionTests
         int end = mysql.IndexOf("\n## ", StringComparison.Ordinal);
         mysql = end > 0 ? mysql[..end] : mysql;
         string[] paragraphs = mysql.Split("\n\n");
-        Assert.Contains(
-            paragraphs,
-            p =>
-                p.Contains("row version", StringComparison.OrdinalIgnoreCase)
-                && p.Contains("raw SQL", StringComparison.Ordinal)
-                && p.Contains("not detected", StringComparison.OrdinalIgnoreCase)
+        Assert.Contains(paragraphs, p =>
+            p.Contains("row version", StringComparison.OrdinalIgnoreCase)
+            && p.Contains("raw SQL", StringComparison.Ordinal)
+            && p.Contains("not detected", StringComparison.OrdinalIgnoreCase)
         );
     }
 
@@ -2952,9 +2946,8 @@ public sealed class QaSchemaTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         foreach (DatabaseServer server in Qa.RequireMySql())
         {
-            await using QaScope scope = await QaScope.OpenAsync(
-                server,
-                tune: o => o.DefaultCommandTimeout = TimeSpan.FromSeconds(3)
+            await using QaScope scope = await QaScope.OpenAsync(server, tune: o =>
+                o.DefaultCommandTimeout = TimeSpan.FromSeconds(3)
             );
             var learn = new QaLog();
             await using (var first = scope.Open<QaSchemaDb>(learn))
@@ -2999,13 +2992,11 @@ public sealed class QaSchemaTests
         CancellationToken ct = TestContext.Current.CancellationToken;
         foreach (DatabaseServer server in Qa.RequireMySql())
         {
-            await using QaScope one = await QaScope.OpenAsync(
-                server,
-                tune: o => o.DefaultCommandTimeout = TimeSpan.FromSeconds(4)
+            await using QaScope one = await QaScope.OpenAsync(server, tune: o =>
+                o.DefaultCommandTimeout = TimeSpan.FromSeconds(4)
             );
-            await using QaScope two = await QaScope.OpenAsync(
-                server,
-                tune: o => o.DefaultCommandTimeout = TimeSpan.FromSeconds(4)
+            await using QaScope two = await QaScope.OpenAsync(server, tune: o =>
+                o.DefaultCommandTimeout = TimeSpan.FromSeconds(4)
             );
             var learnOne = new QaLog();
             var learnTwo = new QaLog();
@@ -3052,11 +3043,8 @@ public sealed class QaSchemaTests
             await Assert.ThrowsAsync<DatabaseServerException>(() => db.Database.EnsureCreatedAsync(ct));
 
             Assert.Contains(log.Statements(), s => s.Contains("CREATE TABLE `qa_cr_1`", StringComparison.Ordinal));
-            Assert.Contains(
-                log.Statements(),
-                s =>
-                    s.Contains("DROP TABLE IF EXISTS", StringComparison.Ordinal)
-                    && s.Contains("qa_cr_1", StringComparison.Ordinal)
+            Assert.Contains(log.Statements(), s =>
+                s.Contains("DROP TABLE IF EXISTS", StringComparison.Ordinal) && s.Contains("qa_cr_1", StringComparison.Ordinal)
             );
             Assert.Equal(
                 ["qa_other"],
@@ -3091,9 +3079,8 @@ public sealed class QaSchemaTests
                 Assert.Equal(1067, original.ErrorNumber); // the bad default, not the denied DROP
             }
 
-            Assert.Contains(
-                log.Entries,
-                e => e.Level == LogLevel.Warning && e.Message.Contains("qa_cr_1", StringComparison.Ordinal)
+            Assert.Contains(log.Entries, e =>
+                e.Level == LogLevel.Warning && e.Message.Contains("qa_cr_1", StringComparison.Ordinal)
             );
             Assert.Equal(
                 "1",
@@ -3745,9 +3732,8 @@ public sealed class QaSessionTests
             if (folding != 0)
             {
                 Assert.False(await db.Database.EnsureCreatedAsync(ct));
-                Assert.DoesNotContain(
-                    log.Statements().Skip(mark),
-                    s => s.Contains("CREATE ", StringComparison.Ordinal) || s.Contains("DROP ", StringComparison.Ordinal)
+                Assert.DoesNotContain(log.Statements().Skip(mark), s =>
+                    s.Contains("CREATE ", StringComparison.Ordinal) || s.Contains("DROP ", StringComparison.Ordinal)
                 );
             }
         }
@@ -3963,6 +3949,7 @@ public sealed class QaGuardTests
         [
             Path.Combine(data, "Providers", "Postgres"),
             Path.Combine(data, "Providers", "MySql"),
+            Path.Combine(data, "Providers", "SqlServer"),
             Path.Combine(data, "Drivers", "Postgres"),
             Path.Combine(data, "Drivers", "MySql"),
             Path.Combine(data, "Drivers", "SqlServer"),
@@ -3973,6 +3960,8 @@ public sealed class QaGuardTests
             "PostgresContextOptionsBuilder.cs",
             "MySqlDbContextOptionsExtensions.cs",
             "MySqlContextOptionsBuilder.cs",
+            "SqlServerDbContextOptionsExtensions.cs",
+            "SqlServerContextOptionsBuilder.cs",
         ];
         List<string> faults = [];
         int scanned = 0;
@@ -4036,7 +4025,7 @@ public sealed class QaGuardTests
 
         // The repository's rows: the only files that run such statements are the documented exceptions.
         string behaviour = Path.Combine(Root(), "tests", "Darkraise.Data.Testing", "Behaviour");
-        string[] allowed = ["MySqlServerScope.cs", "Connecting.cs", "ResetProbe.cs", "Resetting.cs"];
+        string[] allowed = ["MySqlServerScope.cs", "SqlServerServerScope.cs", "Connecting.cs", "ResetProbe.cs", "Resetting.cs"];
         System.Text.RegularExpressions.Regex serverWide = new(
             @"\b(SET\s+(GLOBAL|PERSIST)|CREATE\s+USER)\b",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase

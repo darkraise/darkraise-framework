@@ -1,0 +1,2056 @@
+{
+ "pages": [
+  "contact-sheet.html",
+  "export-metrics.html",
+  "render-grid.html",
+  "sprite-compare.html",
+  "turntable-strip.html",
+  "variant-picker.html"
+ ],
+ "used": {
+  "css.atRules": {
+   "media": [
+    "contact-sheet.html",
+    "export-metrics.html"
+   ]
+  },
+  "css.attributeOperators": {
+   "=": [
+    "sprite-compare.html"
+   ],
+   "presence": [
+    "contact-sheet.html"
+   ]
+  },
+  "css.combinators": {
+   "+": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   ">": [
+    "export-metrics.html",
+    "sprite-compare.html"
+   ],
+   "descendant": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "~": [
+    "contact-sheet.html"
+   ]
+  },
+  "css.functions": {
+   "brightness": [
+    "variant-picker.html"
+   ],
+   "calc": [
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "inset": [
+    "sprite-compare.html"
+   ],
+   "linear-gradient": [
+    "sprite-compare.html"
+   ],
+   "min": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "minmax": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html"
+   ],
+   "rect": [
+    "contact-sheet.html"
+   ],
+   "repeat": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html"
+   ],
+   "repeating-conic-gradient": [
+    "variant-picker.html"
+   ],
+   "repeating-linear-gradient": [
+    "contact-sheet.html"
+   ],
+   "rgba": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "translatey": [
+    "contact-sheet.html"
+   ],
+   "var": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ]
+  },
+  "css.keywords": {
+   "-ms-interpolation-mode: nearest-neighbor": [
+    "sprite-compare.html"
+   ],
+   "-webkit-user-drag: none": [
+    "sprite-compare.html"
+   ],
+   "-webkit-user-select: none": [
+    "contact-sheet.html"
+   ],
+   "align-items: baseline": [
+    "contact-sheet.html"
+   ],
+   "align-items: center": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "background: none": [
+    "contact-sheet.html"
+   ],
+   "border-bottom: none": [
+    "export-metrics.html"
+   ],
+   "border-collapse: collapse": [
+    "export-metrics.html"
+   ],
+   "box-sizing: border-box": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "caption-side: bottom": [
+    "export-metrics.html"
+   ],
+   "color-scheme: dark": [
+    "contact-sheet.html",
+    "export-metrics.html"
+   ],
+   "color-scheme: light": [
+    "export-metrics.html"
+   ],
+   "color: inherit": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "cursor: ew-resize": [
+    "sprite-compare.html"
+   ],
+   "cursor: pointer": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "cursor: zoom-in": [
+    "contact-sheet.html"
+   ],
+   "display: block": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "display: flex": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "display: grid": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "variant-picker.html"
+   ],
+   "display: inline-block": [
+    "export-metrics.html"
+   ],
+   "display: inline-flex": [
+    "contact-sheet.html"
+   ],
+   "display: none": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "flex-direction: column": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "flex-wrap: wrap": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "variant-picker.html"
+   ],
+   "font-variant-numeric: tabular-nums": [
+    "export-metrics.html",
+    "render-grid.html",
+    "turntable-strip.html"
+   ],
+   "font: inherit": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "height: auto": [
+    "export-metrics.html",
+    "render-grid.html"
+   ],
+   "image-rendering: crisp-edges": [
+    "sprite-compare.html"
+   ],
+   "image-rendering: pixelated": [
+    "sprite-compare.html"
+   ],
+   "justify-content: center": [
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "justify-content: space-between": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "list-style: none": [
+    "contact-sheet.html",
+    "render-grid.html",
+    "turntable-strip.html"
+   ],
+   "object-fit: contain": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "turntable-strip.html"
+   ],
+   "outline: none": [
+    "turntable-strip.html"
+   ],
+   "overflow-x: auto": [
+    "export-metrics.html",
+    "turntable-strip.html"
+   ],
+   "overflow: hidden": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "place-items: center": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "pointer-events: none": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "variant-picker.html"
+   ],
+   "position: absolute": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "position: fixed": [
+    "turntable-strip.html"
+   ],
+   "position: relative": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "position: sticky": [
+    "contact-sheet.html"
+   ],
+   "resize: vertical": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "text-align: center": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "text-align: left": [
+    "export-metrics.html",
+    "turntable-strip.html"
+   ],
+   "text-align: right": [
+    "sprite-compare.html"
+   ],
+   "text-decoration: underline": [
+    "contact-sheet.html"
+   ],
+   "text-transform: capitalize": [
+    "variant-picker.html"
+   ],
+   "text-transform: none": [
+    "variant-picker.html"
+   ],
+   "text-transform: uppercase": [
+    "export-metrics.html",
+    "sprite-compare.html"
+   ],
+   "touch-action: none": [
+    "sprite-compare.html"
+   ],
+   "user-select: none": [
+    "contact-sheet.html",
+    "sprite-compare.html"
+   ],
+   "vertical-align: middle": [
+    "export-metrics.html"
+   ],
+   "visibility: hidden": [
+    "contact-sheet.html"
+   ],
+   "white-space: nowrap": [
+    "contact-sheet.html",
+    "export-metrics.html"
+   ],
+   "word-break: break-all": [
+    "variant-picker.html"
+   ]
+  },
+  "css.properties": {
+   "--*": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "-ms-interpolation-mode": [
+    "sprite-compare.html"
+   ],
+   "-webkit-user-drag": [
+    "sprite-compare.html"
+   ],
+   "-webkit-user-select": [
+    "contact-sheet.html"
+   ],
+   "accent-color": [
+    "sprite-compare.html"
+   ],
+   "align-items": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "aspect-ratio": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "turntable-strip.html"
+   ],
+   "background": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "background-color": [
+    "sprite-compare.html"
+   ],
+   "background-image": [
+    "sprite-compare.html"
+   ],
+   "background-position": [
+    "sprite-compare.html"
+   ],
+   "background-size": [
+    "sprite-compare.html"
+   ],
+   "border": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "border-bottom": [
+    "contact-sheet.html",
+    "export-metrics.html"
+   ],
+   "border-collapse": [
+    "export-metrics.html"
+   ],
+   "border-color": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "border-radius": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "border-top": [
+    "export-metrics.html"
+   ],
+   "bottom": [
+    "sprite-compare.html"
+   ],
+   "box-shadow": [
+    "export-metrics.html",
+    "sprite-compare.html"
+   ],
+   "box-sizing": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "caption-side": [
+    "export-metrics.html"
+   ],
+   "clip": [
+    "contact-sheet.html"
+   ],
+   "clip-path": [
+    "sprite-compare.html"
+   ],
+   "color": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "color-scheme": [
+    "contact-sheet.html",
+    "export-metrics.html"
+   ],
+   "cursor": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "display": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "filter": [
+    "variant-picker.html"
+   ],
+   "flex": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "flex-direction": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "flex-wrap": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "variant-picker.html"
+   ],
+   "font": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "font-family": [
+    "render-grid.html"
+   ],
+   "font-size": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "font-variant-numeric": [
+    "export-metrics.html",
+    "render-grid.html",
+    "turntable-strip.html"
+   ],
+   "font-weight": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "gap": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "grid-template-columns": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html"
+   ],
+   "height": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "image-rendering": [
+    "sprite-compare.html"
+   ],
+   "inset": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "justify-content": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "left": [
+    "contact-sheet.html",
+    "sprite-compare.html"
+   ],
+   "letter-spacing": [
+    "export-metrics.html",
+    "sprite-compare.html"
+   ],
+   "line-height": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html"
+   ],
+   "list-style": [
+    "contact-sheet.html",
+    "render-grid.html",
+    "turntable-strip.html"
+   ],
+   "margin": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "margin-left": [
+    "export-metrics.html",
+    "sprite-compare.html",
+    "variant-picker.html"
+   ],
+   "margin-right": [
+    "render-grid.html",
+    "sprite-compare.html"
+   ],
+   "margin-top": [
+    "export-metrics.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "max-height": [
+    "contact-sheet.html"
+   ],
+   "max-width": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "sprite-compare.html",
+    "variant-picker.html"
+   ],
+   "min-height": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "variant-picker.html"
+   ],
+   "min-width": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "object-fit": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "turntable-strip.html"
+   ],
+   "opacity": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "outline": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "outline-offset": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "overflow": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "overflow-x": [
+    "export-metrics.html",
+    "turntable-strip.html"
+   ],
+   "padding": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "padding-top": [
+    "export-metrics.html"
+   ],
+   "place-items": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "pointer-events": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "variant-picker.html"
+   ],
+   "position": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "resize": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "right": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "text-align": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "text-decoration": [
+    "contact-sheet.html"
+   ],
+   "text-transform": [
+    "export-metrics.html",
+    "sprite-compare.html",
+    "variant-picker.html"
+   ],
+   "top": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "touch-action": [
+    "sprite-compare.html"
+   ],
+   "transform": [
+    "contact-sheet.html"
+   ],
+   "transition": [
+    "variant-picker.html"
+   ],
+   "user-select": [
+    "contact-sheet.html",
+    "sprite-compare.html"
+   ],
+   "vertical-align": [
+    "export-metrics.html"
+   ],
+   "visibility": [
+    "contact-sheet.html"
+   ],
+   "white-space": [
+    "contact-sheet.html",
+    "export-metrics.html"
+   ],
+   "width": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "word-break": [
+    "variant-picker.html"
+   ],
+   "z-index": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ]
+  },
+  "css.pseudoClasses": {
+   "checked": [
+    "variant-picker.html"
+   ],
+   "focus-visible": [
+    "contact-sheet.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "hover": [
+    "contact-sheet.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "last-child": [
+    "export-metrics.html"
+   ],
+   "root": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ]
+  },
+  "css.pseudoElements": {
+   "backdrop": [
+    "contact-sheet.html"
+   ],
+   "placeholder": [
+    "contact-sheet.html"
+   ]
+  },
+  "html.elements": {
+   "a": [
+    "render-grid.html"
+   ],
+   "body": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "button": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "caption": [
+    "export-metrics.html"
+   ],
+   "dialog": [
+    "contact-sheet.html"
+   ],
+   "div": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "figcaption": [
+    "export-metrics.html",
+    "render-grid.html"
+   ],
+   "figure": [
+    "export-metrics.html",
+    "render-grid.html"
+   ],
+   "form": [
+    "variant-picker.html"
+   ],
+   "h1": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "h2": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "variant-picker.html"
+   ],
+   "h3": [
+    "export-metrics.html"
+   ],
+   "head": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "header": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "html": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "img": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "input:checkbox": [
+    "sprite-compare.html"
+   ],
+   "input:range": [
+    "sprite-compare.html"
+   ],
+   "kbd": [
+    "turntable-strip.html"
+   ],
+   "label": [
+    "contact-sheet.html",
+    "sprite-compare.html"
+   ],
+   "li": [
+    "render-grid.html"
+   ],
+   "main": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "variant-picker.html"
+   ],
+   "meta": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "p": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "script": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "section": [
+    "export-metrics.html",
+    "variant-picker.html"
+   ],
+   "span": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "strong": [
+    "export-metrics.html"
+   ],
+   "style": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "table": [
+    "export-metrics.html"
+   ],
+   "tbody": [
+    "export-metrics.html"
+   ],
+   "td": [
+    "export-metrics.html"
+   ],
+   "textarea": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "th": [
+    "export-metrics.html"
+   ],
+   "thead": [
+    "export-metrics.html"
+   ],
+   "title": [
+    "contact-sheet.html",
+    "export-metrics.html",
+    "render-grid.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "tr": [
+    "export-metrics.html"
+   ],
+   "ul": [
+    "contact-sheet.html",
+    "render-grid.html",
+    "turntable-strip.html"
+   ]
+  },
+  "js.definedMembers": {
+   "angle": [
+    "turntable-strip.html"
+   ],
+   "average": [
+    "contact-sheet.html"
+   ],
+   "block": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "clear": [
+    "contact-sheet.html"
+   ],
+   "dist": [
+    "contact-sheet.html"
+   ],
+   "el": [
+    "contact-sheet.html"
+   ],
+   "file": [
+    "contact-sheet.html"
+   ],
+   "id": [
+    "contact-sheet.html"
+   ],
+   "index": [
+    "contact-sheet.html"
+   ],
+   "inline": [
+    "turntable-strip.html"
+   ],
+   "label": [
+    "contact-sheet.html"
+   ],
+   "length": [
+    "contact-sheet.html"
+   ],
+   "n": [
+    "contact-sheet.html"
+   ],
+   "name": [
+    "turntable-strip.html"
+   ],
+   "note": [
+    "contact-sheet.html"
+   ],
+   "rated": [
+    "contact-sheet.html"
+   ],
+   "rating": [
+    "contact-sheet.html"
+   ],
+   "savedAt": [
+    "contact-sheet.html"
+   ],
+   "set": [
+    "contact-sheet.html"
+   ],
+   "shots": [
+    "contact-sheet.html"
+   ],
+   "src": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "stars": [
+    "contact-sheet.html"
+   ],
+   "thumb": [
+    "contact-sheet.html"
+   ],
+   "type": [
+    "contact-sheet.html"
+   ],
+   "v": [
+    "contact-sheet.html"
+   ],
+   "value": [
+    "contact-sheet.html"
+   ],
+   "version": [
+    "contact-sheet.html"
+   ]
+  },
+  "js.events": {
+   "change": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "variant-picker.html"
+   ],
+   "click": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "close": [
+    "contact-sheet.html"
+   ],
+   "error": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "variant-picker.html"
+   ],
+   "input": [
+    "contact-sheet.html",
+    "sprite-compare.html"
+   ],
+   "keydown": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "load": [
+    "contact-sheet.html"
+   ],
+   "pagehide": [
+    "contact-sheet.html"
+   ],
+   "pointercancel": [
+    "sprite-compare.html"
+   ],
+   "pointerdown": [
+    "sprite-compare.html"
+   ],
+   "pointermove": [
+    "sprite-compare.html"
+   ],
+   "pointerup": [
+    "sprite-compare.html"
+   ],
+   "visibilitychange": [
+    "contact-sheet.html"
+   ]
+  },
+  "js.globals": {
+   "Array": [
+    "contact-sheet.html"
+   ],
+   "Blob": [
+    "contact-sheet.html"
+   ],
+   "Date": [
+    "contact-sheet.html"
+   ],
+   "HTMLInputElement": [
+    "contact-sheet.html"
+   ],
+   "HTMLTextAreaElement": [
+    "contact-sheet.html"
+   ],
+   "Image": [
+    "turntable-strip.html"
+   ],
+   "JSON": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "Map": [
+    "contact-sheet.html"
+   ],
+   "Math": [
+    "sprite-compare.html"
+   ],
+   "Number": [
+    "contact-sheet.html",
+    "sprite-compare.html"
+   ],
+   "String": [
+    "contact-sheet.html",
+    "sprite-compare.html"
+   ],
+   "URL": [
+    "contact-sheet.html"
+   ],
+   "clearTimeout": [
+    "contact-sheet.html"
+   ],
+   "document": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "localStorage": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "navigator": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "parseFloat": [
+    "sprite-compare.html"
+   ],
+   "setTimeout": [
+    "contact-sheet.html"
+   ],
+   "window": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "variant-picker.html"
+   ]
+  },
+  "js.members": {
+   "activeElement": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "add": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "addEventListener": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "alt": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "altKey": [
+    "contact-sheet.html"
+   ],
+   "angle": [
+    "turntable-strip.html"
+   ],
+   "append": [
+    "contact-sheet.html"
+   ],
+   "appendChild": [
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "average": [
+    "contact-sheet.html"
+   ],
+   "bg": [
+    "sprite-compare.html"
+   ],
+   "body": [
+    "contact-sheet.html"
+   ],
+   "checked": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "variant-picker.html"
+   ],
+   "classList": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "className": [
+    "contact-sheet.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "clear": [
+    "contact-sheet.html"
+   ],
+   "click": [
+    "contact-sheet.html"
+   ],
+   "clientX": [
+    "sprite-compare.html"
+   ],
+   "clipboard": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "close": [
+    "contact-sheet.html"
+   ],
+   "closest": [
+    "contact-sheet.html"
+   ],
+   "complete": [
+    "sprite-compare.html"
+   ],
+   "contains": [
+    "turntable-strip.html"
+   ],
+   "createElement": [
+    "contact-sheet.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "createObjectURL": [
+    "contact-sheet.html"
+   ],
+   "ctrlKey": [
+    "contact-sheet.html"
+   ],
+   "currentTarget": [
+    "contact-sheet.html"
+   ],
+   "dataset": [
+    "sprite-compare.html"
+   ],
+   "decoding": [
+    "contact-sheet.html"
+   ],
+   "display": [
+    "turntable-strip.html"
+   ],
+   "dist": [
+    "contact-sheet.html"
+   ],
+   "documentElement": [
+    "sprite-compare.html"
+   ],
+   "download": [
+    "contact-sheet.html"
+   ],
+   "el": [
+    "contact-sheet.html"
+   ],
+   "execCommand": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "file": [
+    "contact-sheet.html"
+   ],
+   "filter": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "focus": [
+    "contact-sheet.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "forEach": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "from": [
+    "contact-sheet.html"
+   ],
+   "get": [
+    "contact-sheet.html"
+   ],
+   "getAttribute": [
+    "contact-sheet.html",
+    "sprite-compare.html"
+   ],
+   "getBoundingClientRect": [
+    "sprite-compare.html"
+   ],
+   "getDate": [
+    "contact-sheet.html"
+   ],
+   "getElementById": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "getFullYear": [
+    "contact-sheet.html"
+   ],
+   "getHours": [
+    "contact-sheet.html"
+   ],
+   "getItem": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "getMinutes": [
+    "contact-sheet.html"
+   ],
+   "getMonth": [
+    "contact-sheet.html"
+   ],
+   "height": [
+    "contact-sheet.html"
+   ],
+   "hidden": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "href": [
+    "contact-sheet.html"
+   ],
+   "htmlFor": [
+    "contact-sheet.html"
+   ],
+   "id": [
+    "contact-sheet.html"
+   ],
+   "index": [
+    "contact-sheet.html"
+   ],
+   "innerHTML": [
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "innerHeight": [
+    "sprite-compare.html"
+   ],
+   "innerWidth": [
+    "sprite-compare.html"
+   ],
+   "isInteger": [
+    "contact-sheet.html"
+   ],
+   "isSecureContext": [
+    "variant-picker.html"
+   ],
+   "join": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "key": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "label": [
+    "contact-sheet.html"
+   ],
+   "left": [
+    "sprite-compare.html"
+   ],
+   "length": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "loading": [
+    "turntable-strip.html"
+   ],
+   "map": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "max": [
+    "sprite-compare.html"
+   ],
+   "maxLength": [
+    "contact-sheet.html"
+   ],
+   "metaKey": [
+    "contact-sheet.html"
+   ],
+   "min": [
+    "sprite-compare.html"
+   ],
+   "n": [
+    "contact-sheet.html"
+   ],
+   "name": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "naturalWidth": [
+    "sprite-compare.html"
+   ],
+   "note": [
+    "contact-sheet.html"
+   ],
+   "onerror": [
+    "turntable-strip.html"
+   ],
+   "open": [
+    "contact-sheet.html"
+   ],
+   "padStart": [
+    "contact-sheet.html"
+   ],
+   "parse": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "placeholder": [
+    "contact-sheet.html"
+   ],
+   "pointerId": [
+    "sprite-compare.html"
+   ],
+   "prepend": [
+    "contact-sheet.html"
+   ],
+   "preventDefault": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "push": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "querySelector": [
+    "variant-picker.html"
+   ],
+   "querySelectorAll": [
+    "contact-sheet.html",
+    "sprite-compare.html"
+   ],
+   "rated": [
+    "contact-sheet.html"
+   ],
+   "rating": [
+    "contact-sheet.html"
+   ],
+   "reduce": [
+    "contact-sheet.html"
+   ],
+   "remove": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "removeItem": [
+    "contact-sheet.html"
+   ],
+   "repeat": [
+    "contact-sheet.html"
+   ],
+   "replace": [
+    "contact-sheet.html"
+   ],
+   "replaceWith": [
+    "variant-picker.html"
+   ],
+   "reset": [
+    "variant-picker.html"
+   ],
+   "revokeObjectURL": [
+    "contact-sheet.html"
+   ],
+   "rows": [
+    "contact-sheet.html"
+   ],
+   "scale": [
+    "sprite-compare.html"
+   ],
+   "scrollIntoView": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "select": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "set": [
+    "contact-sheet.html"
+   ],
+   "setAttribute": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "setItem": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "setPointerCapture": [
+    "sprite-compare.html"
+   ],
+   "setProperty": [
+    "sprite-compare.html"
+   ],
+   "shots": [
+    "contact-sheet.html"
+   ],
+   "showModal": [
+    "contact-sheet.html"
+   ],
+   "slice": [
+    "contact-sheet.html"
+   ],
+   "sort": [
+    "contact-sheet.html"
+   ],
+   "src": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "stars": [
+    "contact-sheet.html"
+   ],
+   "stringify": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "style": [
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "target": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "test": [
+    "contact-sheet.html"
+   ],
+   "textContent": [
+    "contact-sheet.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "thumb": [
+    "contact-sheet.html"
+   ],
+   "title": [
+    "contact-sheet.html"
+   ],
+   "toFixed": [
+    "contact-sheet.html"
+   ],
+   "toISOString": [
+    "contact-sheet.html"
+   ],
+   "toUpperCase": [
+    "variant-picker.html"
+   ],
+   "toggle": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "variant-picker.html"
+   ],
+   "trim": [
+    "contact-sheet.html"
+   ],
+   "type": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "v": [
+    "contact-sheet.html"
+   ],
+   "value": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "variant-picker.html"
+   ],
+   "visibilityState": [
+    "contact-sheet.html"
+   ],
+   "width": [
+    "contact-sheet.html",
+    "sprite-compare.html"
+   ],
+   "writeText": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ]
+  },
+  "js.syntax": {
+   "ArrayExpression": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "ArrowFunctionExpression": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "AssignmentExpression": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "AwaitExpression": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "BinaryExpression": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "BlockStatement": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "CallExpression": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "CatchClause": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "ConditionalExpression": [
+    "contact-sheet.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "ContinueStatement": [
+    "contact-sheet.html"
+   ],
+   "ExpressionStatement": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "ForOfStatement": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "ForStatement": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "FunctionDeclaration": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "FunctionExpression": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "Identifier": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "IfStatement": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "Literal": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "LogicalExpression": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "MemberExpression": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "NewExpression": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "ObjectExpression": [
+    "contact-sheet.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "Program": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "Property": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "ReturnStatement": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "TemplateElement": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "TemplateLiteral": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "TryStatement": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "UnaryExpression": [
+    "contact-sheet.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "UpdateExpression": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "VariableDeclaration": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "async function": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "const": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "destructuring": [
+    "contact-sheet.html"
+   ],
+   "let": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "method shorthand": [
+    "contact-sheet.html"
+   ],
+   "operator !": [
+    "contact-sheet.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "operator !==": [
+    "contact-sheet.html"
+   ],
+   "operator %": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "operator &&": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "operator *": [
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "operator +": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "operator ++": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "operator -": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ],
+   "operator /": [
+    "contact-sheet.html",
+    "sprite-compare.html"
+   ],
+   "operator <": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "operator <=": [
+    "contact-sheet.html",
+    "sprite-compare.html"
+   ],
+   "operator =": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "operator ===": [
+    "contact-sheet.html",
+    "sprite-compare.html",
+    "turntable-strip.html",
+    "variant-picker.html"
+   ],
+   "operator >": [
+    "contact-sheet.html"
+   ],
+   "operator >=": [
+    "contact-sheet.html",
+    "turntable-strip.html"
+   ],
+   "operator instanceof": [
+    "contact-sheet.html"
+   ],
+   "operator typeof": [
+    "contact-sheet.html"
+   ],
+   "operator void": [
+    "contact-sheet.html"
+   ],
+   "operator ||": [
+    "contact-sheet.html",
+    "variant-picker.html"
+   ],
+   "regexp flag g": [
+    "contact-sheet.html"
+   ],
+   "regexp literal": [
+    "contact-sheet.html"
+   ],
+   "shorthand property": [
+    "contact-sheet.html"
+   ],
+   "var": [
+    "sprite-compare.html",
+    "turntable-strip.html"
+   ]
+  }
+ },
+ "beyondFloor": {
+  "css.functions": {
+   "brightness": [
+    "variant-picker.html"
+   ]
+  },
+  "css.properties": {
+   "filter": [
+    "variant-picker.html"
+   ]
+  },
+  "js.globals": {
+   "Blob": [
+    "contact-sheet.html"
+   ],
+   "URL": [
+    "contact-sheet.html"
+   ]
+  },
+  "js.members": {
+   "bg": [
+    "sprite-compare.html"
+   ],
+   "createObjectURL": [
+    "contact-sheet.html"
+   ],
+   "download": [
+    "contact-sheet.html"
+   ],
+   "revokeObjectURL": [
+    "contact-sheet.html"
+   ]
+  }
+ },
+ "memberClasses": {
+  "builtin": [
+   "filter",
+   "forEach",
+   "from",
+   "get",
+   "getDate",
+   "getFullYear",
+   "getHours",
+   "getMinutes",
+   "getMonth",
+   "isInteger",
+   "join",
+   "length",
+   "map",
+   "name",
+   "padStart",
+   "parse",
+   "push",
+   "reduce",
+   "repeat",
+   "set",
+   "slice",
+   "sort",
+   "stringify",
+   "test",
+   "toFixed",
+   "toISOString",
+   "toUpperCase",
+   "trim"
+  ],
+  "dom": [
+   "activeElement",
+   "add",
+   "addEventListener",
+   "alt",
+   "altKey",
+   "append",
+   "appendChild",
+   "body",
+   "checked",
+   "classList",
+   "className",
+   "clear",
+   "click",
+   "clientX",
+   "clipboard",
+   "close",
+   "closest",
+   "complete",
+   "contains",
+   "createElement",
+   "ctrlKey",
+   "currentTarget",
+   "dataset",
+   "decoding",
+   "documentElement",
+   "execCommand",
+   "focus",
+   "getAttribute",
+   "getBoundingClientRect",
+   "getElementById",
+   "getItem",
+   "height",
+   "hidden",
+   "href",
+   "htmlFor",
+   "id",
+   "innerHTML",
+   "innerHeight",
+   "innerWidth",
+   "isSecureContext",
+   "key",
+   "left",
+   "loading",
+   "max",
+   "maxLength",
+   "metaKey",
+   "min",
+   "naturalWidth",
+   "onerror",
+   "open",
+   "placeholder",
+   "pointerId",
+   "prepend",
+   "preventDefault",
+   "querySelector",
+   "querySelectorAll",
+   "remove",
+   "removeItem",
+   "replace",
+   "replaceWith",
+   "reset",
+   "rows",
+   "scrollIntoView",
+   "select",
+   "setAttribute",
+   "setItem",
+   "setPointerCapture",
+   "setProperty",
+   "showModal",
+   "src",
+   "style",
+   "target",
+   "textContent",
+   "title",
+   "toggle",
+   "type",
+   "value",
+   "visibilityState",
+   "width",
+   "writeText"
+  ],
+  "other": [
+   "bg",
+   "createObjectURL",
+   "download",
+   "revokeObjectURL"
+  ],
+  "page-defined": [
+   "angle",
+   "average",
+   "dist",
+   "el",
+   "file",
+   "index",
+   "label",
+   "n",
+   "note",
+   "rated",
+   "rating",
+   "shots",
+   "stars",
+   "thumb",
+   "v"
+  ],
+  "style": [
+   "display",
+   "scale"
+  ]
+ }
+}

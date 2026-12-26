@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Globalization;
 using Darkraise.Data.ChangeTracking;
 
@@ -84,7 +84,9 @@ public static class ReadmeQueries
                     "CREATE TABLE \"Books\" (\"Id\" serial PRIMARY KEY, \"Title\" text NOT NULL, "
                         + "\"Year\" integer NOT NULL, \"Price\" numeric(12,2))",
                     "CREATE TABLE `Books` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Title` longtext NOT NULL, "
-                        + "`Year` int NOT NULL, `Price` decimal(12,2))"
+                        + "`Year` int NOT NULL, `Price` decimal(12,2))",
+                    "CREATE TABLE [Books] ([Id] int IDENTITY PRIMARY KEY, [Title] nvarchar(max) NOT NULL, "
+                        + "[Year] int NOT NULL, [Price] decimal(12,2))"
                 ),
                 cancellation
             )

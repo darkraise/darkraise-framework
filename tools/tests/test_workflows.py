@@ -17,12 +17,12 @@ LINUX_RUNNER = "ubuntu-24.04"
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
     "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}"
-    "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+    "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.webview }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
 )
 REFERENCES_IF = "github.event_name != 'push' && inputs.references != ''"
 PORTABLE_SKIP = (
     "github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes"
-    " && (inputs.captures == '' || inputs.windows || inputs.macos || inputs.aot))"
+    " && (inputs.captures == '' && !inputs.webview || inputs.windows || inputs.macos || inputs.aot))"
 )
 BENCH_IF = "github.event_name != 'push' && inputs.bench"
 BENCH_REFUSAL_IF = (
@@ -41,10 +41,24 @@ FONT_SEEDS = {
     "font-woff2": ["small", "malformed", "w3c/woff2"],
     "font-charstrings": ["small", "synthetic", "malformed"],
 }
-# The Category=Database total of the Linux job's six servers (postgres-14, postgres-18, mysql-8.4, mysql-9.7,
-# sqlserver-2022, sqlserver-2025), measured locally in two halves.
-LINUX_DATA_TESTS = 1394
-LINUX_DATA_REQUIRE = "postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022,sqlserver-2025"
+# text-shaping starts from the commit-gate shaping fonts, text-paragraph from its own store only.
+SHAPING_CASES = "tests/assets/verification/conformance/shaping/cases/"
+SHAPING_FOLDERS = ["aots", "in-house", "text-rendering-tests"]
+TEXT_SEEDS = [
+    'if [ "$FUZZ" = text-shaping ]; then seeds=('
+    + " ".join(f"--seeds {SHAPING_CASES}{folder}" for folder in SHAPING_FOLDERS)
+    + " --seeds tests/assets/verification/fuzz/text-shaping/seeds); fi",
+    'if [ "$FUZZ" = text-paragraph ]; then seeds=(--seeds tests/assets/verification/fuzz/text-paragraph/seeds); fi',
+]
+# The legs of data-jit and data-aot: each leg's provider, its servers and the Category=Database total of the full build
+# on them, which the build with that provider alone must reach too.
+LINUX_DATA_LEGS = {
+    "postgres": ("postgres", "postgres-14,postgres-18", "698"),
+    "mysql": ("mysql", "mysql-8.4,mysql-9.7", "640"),
+    "sqlserver-2022": ("sqlserver", "sqlserver-2022", "315"),
+    "sqlserver-2025": ("sqlserver", "sqlserver-2025", "315"),
+}
+LEG = re.compile(r"^          - \{ leg: ([\w-]+), provider: (\w+), servers: '([^']+)', minimum: (\d+) \}$")
 FUZZ_IF = "github.event_name != 'push' && inputs.fuzz != ''"
 REFERENCES_PATTERN = "^[a-z0-9-]+(:verify)?$"
 POOL_GATES = "${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}"
@@ -405,6 +419,12 @@ class WorkflowTests(unittest.TestCase):
                 texts = ["\n".join(step) for step in job_steps]
                 checkout = next(text for text in texts if "actions/checkout" in text)
                 self.assertNotRegex(checkout, r"lfs:\s*true")
+                if job == "webview":
+                    # The renderer's tests read only assets committed to git.
+                    text = "\n".join(texts)
+                    for absent in ("git lfs", "lfs-include"):
+                        self.assertNotIn(absent, text)
+                    continue
                 if job == "data-agree":
                     # It only compares the two data jobs' downloaded result folders: no LFS, no .NET, no build.
                     text = "\n".join(texts)
@@ -736,8 +756,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("dotnet-version: 10.0.x", dotnet)
         tools = [t for t in texts if "tools/ci-tool-check.sh" in t]
         self.assertEqual(len(tools), 1)
-        self.assertIn("tools/ci-tool-check.sh clang", tools[0])
+        self.assertIn("tools/ci-tool-check.sh clang git-lfs", tools[0])
         self.assertIn("if: matrix.rid == 'linux-arm64'", tools[0])
+        lfs = next(i for i, t in enumerate(texts) if "git lfs pull" in t)
+        self.assertNotIn("\n        if:", texts[lfs])
+        self.assertIn("git lfs install --local --skip-smudge", texts[lfs])
+        self.assertIn("tools/lfs-include.py --asset conformance.vorbis | tr -d '\\r'", texts[lfs])
+        self.assertLess(lfs, next(i for i, t in enumerate(texts) if "name: Framework tests (${{ matrix.rid }})" in t))
 
         publish = next(t for t in texts if "id: publish\n" in t + "\n")
         self.assertIn("timeout-minutes: 15", publish)
@@ -943,6 +968,14 @@ class FuzzJobTests(unittest.TestCase):
 
         fetch = texts[positions[2]]
         self.assertIn(
+            'if [ "$FUZZ" = avif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.avif-decode)"; fi',
+            fetch,
+        )
+        self.assertIn(
+            'if [ "$FUZZ" = heic-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.heic)"; fi',
+            fetch,
+        )
+        self.assertIn(
             'if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi', fetch
         )
         self.assertIn(
@@ -969,8 +1002,14 @@ class FuzzJobTests(unittest.TestCase):
         self.assertNotIn('\n          include="$(python3 tools/lfs-include.py', fetch)
         campaign = texts[positions[5]]
         seeds = [
+            'if [ "$FUZZ" = avif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/avif-decode/cases --seeds tests/assets/verification/fuzz/avif-decode/seeds); fi',
+            'if [ "$FUZZ" = av1-frame ]; then seeds=(--seeds tests/assets/verification/fuzz/av1-frame/seeds); fi',
+            'if [ "$FUZZ" = heic-decode ]; then seeds=(--seeds tests/assets/verification/conformance/heic/cases --seeds tests/assets/verification/fuzz/heic-decode/seeds); fi',
+            'if [ "$FUZZ" = hevc-stream ]; then seeds=(--seeds tests/assets/verification/fuzz/hevc-stream/seeds); fi',
             'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi',
             'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',
+            'if [ "$FUZZ" = jxl-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-decode/seeds); fi',
+            'if [ "$FUZZ" = jxl-jbrd ]; then seeds=(--seeds tests/assets/verification/fuzz/jxl-jbrd/seeds); fi',
             'if [ "$FUZZ" = gif-decode ]; then seeds=(--seeds tests/assets/verification/conformance/gif/cases --seeds tests/assets/verification/fuzz/gif-decode/seeds); fi',
             'if [ "$FUZZ" = dds-decode ]; then seeds=(--seeds tests/assets/verification/conformance/dds/cases --seeds tests/assets/verification/fuzz/dds-decode/seeds); fi',
             'if [ "$FUZZ" = gltf-read ]; then seeds=(--seeds tests/assets/verification/fuzz/gltf-read/seeds); fi',
@@ -987,11 +1026,13 @@ class FuzzJobTests(unittest.TestCase):
         ] + [ICC_SEEDS] + [
             f'if [ "$FUZZ" = {target} ]; then seeds=({" ".join(f"--seeds {FONT_CASES}{folder}" for folder in folders)} --seeds tests/assets/verification/fuzz/{target}/seeds); fi'
             for target, folders in FONT_SEEDS.items()
+        ] + TEXT_SEEDS + [
+            'if [[ "$FUZZ" == data-* && -d "tests/assets/verification/fuzz/$FUZZ/seeds" ]]; then seeds=(--seeds "tests/assets/verification/fuzz/$FUZZ/seeds"); fi',
         ]
         for line in seeds:
             self.assertIn(line, campaign)
         self.assertIn('"${seeds[@]}"', campaign)
-        # No other target's campaign is seeded.
+        # Every other target's campaign runs without seeds.
         self.assertEqual(seeds, [line.strip() for line in campaign.splitlines() if "--seeds" in line])
         self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', campaign)
         upload = [line.strip() for line in job_steps[positions[6]]]
@@ -1028,6 +1069,14 @@ class FuzzJobTests(unittest.TestCase):
             include = ",".join(f"{FONT_CASES}{folder}/**" for folder in folders)
             self.assertIn(f'if [ "$FUZZ" = {target} ]; then include="{include}"; fi', fetch)
 
+    def test_text_shaping_seeds_and_their_lfs_objects(self):
+        """text-shaping's job fetches exactly the shaping corpus folders it starts from; text-paragraph fetches none."""
+        texts = ["\n".join(step) for step in steps(jobs(read("ci.yml"))["fuzz"])]
+        fetch = next(text for text in texts if "git lfs pull --include" in text)
+        include = ",".join(f"{SHAPING_CASES}{folder}/**" for folder in SHAPING_FOLDERS)
+        self.assertIn(f'if [ "$FUZZ" = text-shaping ]; then include="{include}"; fi', fetch)
+        self.assertNotIn('"$FUZZ" = text-paragraph ]; then include=', fetch)
+
 
 class DataFilterTests(unittest.TestCase):
     def test_no_workflow_sets_the_test_filter(self):
@@ -1062,7 +1111,7 @@ class DatabaseServersTests(unittest.TestCase):
         self.assertIn("      database: true", jobs(read("publish.yml"))["portable"])
 
         starting = {job: body for job, body in jobs(portable).items() if "      - name: Start database servers" in body}
-        self.assertEqual(sorted(starting), ["data-aot", "data-jit", "data-selection"])
+        self.assertEqual(sorted(starting), ["data-aot", "data-jit", "data-sample"])
         for job, body in starting.items():
             with self.subTest(job=job):
                 self.assertEqual(job_value(body, "if"), self.JOB_IF)
@@ -1071,10 +1120,14 @@ class DatabaseServersTests(unittest.TestCase):
                 start_at, start = linux["Start database servers"]
                 self.assertIn("        id: data-servers", start)
                 self.assertIn(f"        if: {self.START_IF}", start)
+                # A data job's leg starts its provider's servers alone; the sample job runs the sample on every server.
+                selected = "" if job == "data-sample" else " ${SERVERS//,/ }"
                 self.assertEqual(
                     [line for line in step_script(start).splitlines() if line],
-                    ["tools/ci-tool-check.sh openssl", f"python3 tools/data/servers.py up {self.SERVERS_FILE}"],
+                    ["tools/ci-tool-check.sh openssl", f"python3 tools/data/servers.py up {self.SERVERS_FILE}{selected}"],
                 )
+                if selected:
+                    self.assertIn("          SERVERS: ${{ matrix.servers }}", start)
                 builds = [at for name, (at, _) in linux.items() if name == "Build" or name.startswith("Publish ")]
                 self.assertTrue(builds, sorted(linux))
                 self.assertGreater(start_at, max(builds))
@@ -1108,15 +1161,11 @@ class DatabaseServersTests(unittest.TestCase):
         self.assertGreater(data_at, linux["Start database servers"][0])
         self.assertLess(data_at, linux["Stop database servers"][0])
         self.assertIn('--filter-trait "Category=Database"', data)
-        self.assertRegex(data, rf"--minimum-expected-tests {LINUX_DATA_TESTS}\s")
+        self.assertIn("--minimum-expected-tests ${{ matrix.minimum }}", data)
         self.assertIn("--timeout 600s", data)
         self.assertIn('--results-directory "$GITHUB_WORKSPACE/test-results/data"', data)
         self.assertIn("          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json", data_lines)
-        required = [m.group(1) for line in data_lines if (m := re.match(r"^          DARKRAISE_DATA_REQUIRE: (\S+)$", line))]
-        self.assertEqual(len(required), 1)
-        with open(os.path.join(ROOT, "tools", "data", "compose.yml"), encoding="utf-8") as f:
-            services = json.load(f)["services"]
-        self.assertEqual(sorted(required[0].split(",")), sorted(services))
+        self.assertIn("          DARKRAISE_DATA_REQUIRE: ${{ matrix.servers }}", data_lines)
 
         native = self.named_steps(job_with_step("Data tests (NativeAOT)"))["Data tests (NativeAOT)"][1]
         holders = (data_lines, native, *windows_server_steps())
@@ -1136,7 +1185,8 @@ class LinuxDataTests(unittest.TestCase):
         selection = DatabaseServersTests.named_steps(job_with_step("Publish the data test app with SQL Server only"))
         publish_at, publish = selection["Publish the data test app with SQL Server only"]
         self.assertIn("-p:DataDrivers=sqlserver", step_script(publish))
-        self.assertLess(publish_at, selection["Start database servers"][0])
+        self.assertNotIn("Start database servers", selection)
+        self.assertLess(publish_at, selection["Data driver selection"][0])
 
         check_step = selection["Data driver selection"][1]
         check = " ".join(" ".join(check_step[check_step.index("        run: >-") + 1 :]).split())
@@ -1144,15 +1194,20 @@ class LinuxDataTests(unittest.TestCase):
             self.assertIn(f'--{build} "$RUNNER_TEMP/', check)
             self.assertIn(f"--{build}-binary ", check)
 
-        # servers.py up starts every Compose service, so sqlserver-2025 starts with the others.
+        # Between them the legs start every Compose service, each of its own provider.
         with open(os.path.join(ROOT, "tools", "data", "compose.yml"), encoding="utf-8") as f:
-            self.assertIn("sqlserver-2025", json.load(f)["services"])
-        for name in ("Data tests", "Data tests (NativeAOT)"):
-            data = DatabaseServersTests.named_steps(job_with_step(name))
-            up = step_script(data["Start database servers"][1])
-            self.assertIn('python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json"', up.splitlines(), name)
-            self.assertIn(f"          DARKRAISE_DATA_REQUIRE: {LINUX_DATA_REQUIRE}", data[name][1], name)
-            self.assertRegex("\n".join(data[name][1]), rf"--minimum-expected-tests {LINUX_DATA_TESTS}(\s|$)", name)
+            services = json.load(f)["services"]
+        started = [service for _, servers, _ in LINUX_DATA_LEGS.values() for service in servers.split(",")]
+        self.assertEqual(sorted(services), sorted(started))
+        for provider, servers, _ in LINUX_DATA_LEGS.values():
+            for service in servers.split(","):
+                self.assertEqual(provider, services[service]["labels"]["darkraise.provider"])
+        for job in ("data-jit", "data-aot"):
+            body = jobs(read("portable-tests.yml"))[job]
+            legs = {m.group(1): m.groups()[1:] for line in body if (m := LEG.match(line))}
+            self.assertEqual(LINUX_DATA_LEGS, legs, job)
+            self.assertIn("      fail-fast: false", body)
+            self.assertEqual(job_value(body, "name"), f"{job} (${{{{ matrix.leg }}}})")
 
         # publish.yml runs this job itself, so its data steps are these.
         publish_jobs = jobs(read("publish.yml"))
@@ -1161,15 +1216,16 @@ class LinuxDataTests(unittest.TestCase):
 
 
 class DataSampleStepTests(unittest.TestCase):
-    def test_the_sample_runs_on_mysql_after_postgresql_and_leaves_no_database(self):
+    def test_the_sample_runs_on_every_server_and_leaves_no_database(self):
         linux = DatabaseServersTests.named_steps(job_with_step("Data sample (linux-x64)"))
         script = step_script(linux["Data sample (linux-x64)"][1])
 
         loops = re.findall(r"(?m)^for id in (.+); do$", script)
-        self.assertEqual(loops, ["postgres-14 postgres-18 mysql-8.4 mysql-9.7"])
+        self.assertEqual(loops, ["postgres-14 postgres-18 mysql-8.4 mysql-9.7 sqlserver-2022 sqlserver-2025"])
         self.assertIn('provider="${id%%-*}"', script)
         self.assertIn('DARKRAISE_SAMPLE_PROVIDER="$provider"', script)
-        self.assertIn('servers.py connection --out "$servers" --database darkraise_sample "$id"', script)
+        self.assertIn('servers.py connection --out "$servers" "${login[@]}" --database darkraise_sample "$id"', script)
+        self.assertIn('login=(); if [ "$provider" = sqlserver ]; then login=(--role admin); fi', script)
         self.assertIn('"11 scenarios passed"', script)
         servers = script[script.index("for id in ") :]
         self.assertNotIn("--connection", servers)
@@ -1183,9 +1239,9 @@ class DataSampleStepTests(unittest.TestCase):
         self.assertIn('[ "$code" -ne 1 ]', checks)
         self.assertIn("^FAIL schema:", checks)
 
-        mysql = script[script.index('if [ "$provider" = mysql ]; then') :]
-        self.assertIn('python3 tools/data/servers.py database-absent --out "$servers" --database darkraise_sample "$id"', mysql)
-        self.assertLess(mysql.index("database-absent"), mysql.index("pg_database"))
+        others = script[script.index('if [ "$provider" != postgres ]; then') :]
+        self.assertIn('python3 tools/data/servers.py database-absent --out "$servers" --database darkraise_sample "$id"', others)
+        self.assertLess(others.index("database-absent"), others.index("pg_database"))
 
 
 class DataAotStepsTests(unittest.TestCase):
@@ -1194,6 +1250,7 @@ class DataAotStepsTests(unittest.TestCase):
         "dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj"
         ' -c Release -r linux-x64 -o "$RUNNER_TEMP/data-aot" -m:2'
     )
+    PUBLISH_LEG = PUBLISH.replace(" -o ", " -p:DataDrivers=${{ matrix.provider }} -o ")
     PUBLISH_ONE = (
         "dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj"
         ' -c Release -r linux-x64 -p:DataDrivers={0} -o "$RUNNER_TEMP/data-aot-{0}" -m:2'
@@ -1218,9 +1275,9 @@ class DataAotStepsTests(unittest.TestCase):
         return [line for line in step if "DARKRAISE_DATA_" in line]
 
     def test_linux_publishes_before_the_servers_start(self):
-        for name, after in (
-            ("Publish the data test app", "./.github/actions/setup-dotnet"),
-            ("Publish the data test app for the map", None),
+        for name, after, command in (
+            ("Publish the data test app", "./.github/actions/setup-dotnet", self.PUBLISH_LEG),
+            ("Publish the data test app for the map", None, self.PUBLISH),
         ):
             with self.subTest(step=name):
                 linux = self.linux(name)
@@ -1230,13 +1287,15 @@ class DataAotStepsTests(unittest.TestCase):
                 if after is not None:
                     order = [re.sub(r"^\s*- (name|uses): ", "", other[0]).strip() for other in steps(job_with_step(name))]
                     self.assertEqual(order[order.index(name) - 1], after)
-                self.assertLess(at, linux["Start database servers"][0])
+                # The selection job starts no server at all.
+                if "Start database servers" in linux:
+                    self.assertLess(at, linux["Start database servers"][0])
                 self.assertEqual(
                     step_script(step).splitlines()[:2],
-                    ["tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", self.PUBLISH],
+                    ["tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", command],
                 )
 
-    def test_linux_publishes_each_provider_alone_and_checks_the_maps_before_the_servers_start(self):
+    def test_linux_publishes_each_provider_alone_and_checks_the_maps(self):
         linux = self.linux("Data driver selection")
         self.assertNotIn("Publish the data test app without a driver", linux)
         for name in self.NAMES[1:5]:
@@ -1276,7 +1335,7 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertEqual(
             [default_at + 1, default_at + 2, default_at + 3, default_at + 4], [postgres_at, mysql_at, sqlserver_at, check_at]
         )
-        self.assertLess(check_at, linux["Start database servers"][0])
+        self.assertNotIn("Start database servers", linux)
         for body in jobs(read("portable-tests.yml")).values():
             self.assertNotIn("DataDrivers=none", "\n".join("\n".join(step) for step in steps(body)))
 
@@ -1302,20 +1361,14 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertIn(f"        if: {self.AOT_IF}", step)
         self.assertIn("        timeout-minutes: 11", step)
         self.assertLess(11, int(job_value(job_with_step("Data tests (NativeAOT)"), "timeout-minutes")))
-        self.assertRegex(text, rf"--minimum-expected-tests {LINUX_DATA_TESTS}(\s|$)")
+        self.assertIn("--minimum-expected-tests ${{ matrix.minimum }}", text)
         self.assertIn('--results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx"', text)
-        for body in jobs(read("portable-tests.yml")).values():
-            for other in steps(body):
-                if other != step:
-                    self.assertNotRegex("\n".join(other), r"test-results/data-aot/[\w.]")
+        for other in steps(job_with_step("Data tests (NativeAOT)")):
+            if other != step:
+                self.assertNotRegex("\n".join(other), r"test-results/data-aot/[\w.]")
 
         data = self.linux("Data tests")["Data tests"][1]
         self.assertEqual(self.data_variable_lines(data), self.data_variable_lines(step))
-        required = [m.group(1) for line in step if (m := re.match(r"^          DARKRAISE_DATA_REQUIRE: (\S+)$", line))]
-        with open(os.path.join(ROOT, "tools", "data", "compose.yml"), encoding="utf-8") as f:
-            services = json.load(f)["services"]
-        self.assertEqual(len(required), 1)
-        self.assertEqual(sorted(required[0].split(",")), sorted(services))
 
         for name in ("portable-tests.yml", "ci.yml", "publish.yml"):
             for body in jobs(read(name)).values():
@@ -1336,10 +1389,10 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertIn(
             "        if: ${{ steps.jit-results.outcome == 'success' && steps.aot-results.outcome == 'success' }}", step
         )
-        self.assertIn(
-            "        run: python3 tools/ci-summary.py --same-counts data=test-results/data data-aot=test-results/data-aot",
-            step,
-        )
+        script = step_script(step)
+        self.assertIn(f"for leg in {' '.join(LINUX_DATA_LEGS)}; do", script)
+        self.assertIn('"data=test-results/data/data-results-$leg-$DATA_CALL"', script)
+        self.assertIn('"data-aot=test-results/data-aot/data-aot-results-$leg-$DATA_CALL"', script)
         # Both data jobs passed but a download failed: the job fails instead of going green uncompared.
         self.assertEqual(len(steps(agree_body)) - 1, agree["Data results compared"][0])
         compared = "\n".join(agree["Data results compared"][1])
@@ -1354,12 +1407,12 @@ class DataAotStepsTests(unittest.TestCase):
                 upload = DatabaseServersTests.named_steps(portable[producer])[f"Upload {suite}-results"][1]
                 self.assertIn("        if: always()", upload)
                 self.assertIn("        uses: actions/upload-artifact@v4", upload)
-                self.assertIn(f"          name: {suite}-results-${{{{ env.DATA_CALL }}}}", upload)
+                self.assertIn(f"          name: {suite}-results-${{{{ matrix.leg }}}}-${{{{ env.DATA_CALL }}}}", upload)
                 self.assertIn(f"          path: test-results/{suite}", upload)
                 download = agree[f"Download {suite}-results"][1]
                 self.assertIn(f"        id: {step_id}", download)
                 self.assertIn("        uses: actions/download-artifact@v4", download)
-                self.assertIn(f"          name: {suite}-results-${{{{ env.DATA_CALL }}}}", download)
+                self.assertIn(f"          pattern: {suite}-results-*-${{{{ env.DATA_CALL }}}}", download)
                 self.assertIn(f"          path: test-results/{suite}", download)
         # Artifact names are per run: each input a caller sets is part of the name, so two calls never collide.
         call = re.search(r"(?m)^  DATA_CALL: (.+)$", "\n".join(top_level_block(read("portable-tests.yml"), "env")))
@@ -1375,6 +1428,34 @@ class DataAotStepsTests(unittest.TestCase):
         macos = DatabaseServersTests.named_steps(jobs(read("portable-tests.yml"))["macos"])
         for name in self.NAMES:
             self.assertNotIn(name, macos)
+
+    def test_the_comparison_fails_on_any_leg_whose_runs_differ_or_are_missing(self):
+        script = step_script(DatabaseServersTests.named_steps(job_with_step("Data runs agree"))["Data runs agree"][1])
+        fixture = os.path.join(ROOT, "tools", "tests", "fixtures", "trx", "data-aot.trx")
+        other = os.path.join(ROOT, "tools", "tests", "fixtures", "trx", "outcomes.trx")
+        with open(fixture, encoding="utf-8") as a, open(other, encoding="utf-8") as b:
+            self.assertNotEqual(a.read(), b.read())
+        for broken, expected in ((None, 0), ("missing", 1), ("shorter", 1)):
+            with self.subTest(broken=broken), tempfile.TemporaryDirectory() as work:
+                os.symlink(os.path.join(ROOT, "tools"), os.path.join(work, "tools"))
+                for leg in LINUX_DATA_LEGS:
+                    for suite in ("data", "data-aot"):
+                        directory = os.path.join(work, "test-results", suite, f"{suite}-results-{leg}-all")
+                        os.makedirs(directory)
+                        if leg == "mysql" and suite == "data-aot" and broken == "missing":
+                            continue
+                        with open(fixture, encoding="utf-8") as f:
+                            text = f.read()
+                        if leg == "mysql" and suite == "data-aot" and broken == "shorter":
+                            text = re.sub(r"<UnitTestResult .*?(/>|</UnitTestResult>)", "", text, count=1, flags=re.S)
+                        with open(os.path.join(directory, "results.trx"), "w", encoding="utf-8") as f:
+                            f.write(text)
+                result = subprocess.run(
+                    ["bash", "-e", "-c", script], cwd=work, env=dict(os.environ, DATA_CALL="all"),
+                    capture_output=True, text=True, timeout=60,
+                )
+                self.assertEqual(expected, result.returncode, result.stdout + result.stderr)
+                self.assertEqual(len(LINUX_DATA_LEGS), result.stdout.count("== "), result.stdout)
 
     def test_windows_publishes_and_starts_the_app_with_no_server(self):
         body = jobs(read("ci.yml"))["windows"]
@@ -1403,11 +1484,26 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertIn("--suite data-aot-no-server=", "\n".join(windows["Summary"][1]))
 
 
+    def test_windows_gives_both_data_runs_the_same_time(self):
+        windows = DatabaseServersTests.named_steps(jobs(read("ci.yml"))["windows"])
+        jit = "\n".join(windows["Data tests"][1])
+        native = "\n".join(windows["Data tests (NativeAOT)"][1])
+        minutes = [re.search(r"(?m)^        timeout-minutes: (\d+)$", text).group(1) for text in (jit, native)]
+        self.assertEqual(minutes[0], minutes[1])
+        session = int(re.search(r"--timeout (\d+)s", jit).group(1))
+        self.assertGreater(int(minutes[0]) * 60, session)
+        self.assertGreaterEqual(session, int(minutes[0]) * 60 * 0.9)
+        counts = [re.search(r"--minimum-expected-tests (\d+)", text).group(1) for text in (jit, native)]
+        self.assertEqual(counts[0], counts[1])
+
+
 class FrameworkTestsStepsTests(unittest.TestCase):
     DLL = "tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll"
     MINIMUM = re.compile(r"--minimum-expected-tests (\d+)")
     # Skipped tests do not count toward the minimum, so it leaves out every test that can skip.
     FILTER = "--not-trait Category=Timing --minimum-expected-tests 5821"
+    # The push run's pool leaves the renderer's tests to the webview job; macOS and the aot legs run them.
+    POOL_FILTER = "--not-trait Category=Timing --not-trait Category=Webview --minimum-expected-tests 5821"
     JIT = "dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build"
 
     @staticmethod
@@ -1460,7 +1556,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         jit = self.text(linux, "Framework tests (JIT)")
         self.assertIn("if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}", jit)
         command = self.jit_line(jit, "core-tests")
-        self.assertIn(self.FILTER, command)
+        self.assertIn(self.POOL_FILTER, command)
         self.assertIn("--report-trx --report-trx-filename core-tests.trx", command)
         self.assertIn('--journal "$RUNNER_TEMP/core-tests.journal"', command)
         self.assertIn(f'dotnet {self.DLL} --list-tests json > "$RUNNER_TEMP/core-tests.list.json"', jit)
@@ -1481,7 +1577,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn('"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests"', native)
         native_command = self.flat(native)
         self.assertIn(
-            f'"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" {self.FILTER}'
+            f'"$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" {self.POOL_FILTER}'
             ' --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot"'
             ' --report-trx --report-trx-filename core-tests-aot.trx --journal "$RUNNER_TEMP/core-tests-aot.journal"',
             native_command,
@@ -1508,18 +1604,18 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertNotIn("cmp ", agree)
 
     def test_the_pool_measures_coverage_outside_the_compared_runs(self):
-        linux = self.named("aot-framework")
-        self.assertIn("Framework coverage", linux)
-        at = linux["Framework coverage"][0]
-        self.assertGreater(at, linux["Framework runs agree"][0])
-        self.assertLess(at, linux["Rebuild reports from journals"][0])
-        coverage = self.text(linux, "Framework coverage")
+        self.assertNotIn("Framework coverage", self.named("aot-framework"))
+        pool = self.named("framework-coverage")
+        self.assertLess(pool["Build"][0], pool["Framework coverage"][0])
+        self.assertIn("        id: core-tests", self.text(pool, "Build"))
+        self.assertIn("dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2", self.text(pool, "Build"))
+        coverage = self.text(pool, "Framework coverage")
         self.assertIn("if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}", coverage)
         command = self.jit_line(coverage, "core-tests-coverage")
         self.assertIn("--coverage --coverage-output-format cobertura --coverage-output core-tests.cobertura.xml", command)
         self.assertNotIn("--report-trx", command)
-        self.assertIn(self.FILTER, command)
-        self.assertEqual(self.minimum(coverage), self.minimum(self.text(linux, "Framework tests (JIT)")))
+        self.assertIn(self.POOL_FILTER, command)
+        self.assertEqual(self.minimum(coverage), self.minimum(self.text(self.named("aot-framework"), "Framework tests (JIT)")))
         self.assertIn(
             "grep -q 'src/Darkraise/' \"$GITHUB_WORKSPACE/test-results/core-tests-coverage/core-tests.cobertura.xml\"",
             coverage,
@@ -1527,7 +1623,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         for name in ("portable-tests.yml", "ci.yml"):
             for job, body in jobs(read(name)).items():
                 for step_name, (_, step) in DatabaseServersTests.named_steps(body).items():
-                    if (name, job, step_name) != ("portable-tests.yml", "aot-framework", "Framework coverage"):
+                    if (name, job, step_name) != ("portable-tests.yml", "framework-coverage", "Framework coverage"):
                         self.assertNotIn("--coverage", "\n".join(step), f"{name} {job} {step_name}")
 
     EMPTY_TRX = "<TestRun><Results /></TestRun>"
@@ -1721,7 +1817,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
 
         run = self.text(named, "Framework tests (${{ matrix.rid }})")
         self.assertIn("if: ${{ !cancelled() && steps.core-tests-publish.outcome == 'success' }}", run)
-        self.assertIn("        timeout-minutes: 10", run)
+        self.assertIn("        timeout-minutes: 15", run)
         self.assertIn('"$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}"', run)
         self.assertIn(
             f'"$RUNNER_TEMP/core-tests-${{{{ matrix.rid }}}}/${{{{ matrix.tests_exe }}}}" {self.FILTER}'
@@ -1783,6 +1879,7 @@ class WindowsMySqlTests(unittest.TestCase):
             self.assertIn(text, download)
         # MySQL's download servers answer PowerShell's default User-Agent with 403 (hosted runner, 2026-12-11).
         self.assertIn("curl.exe --fail", download)
+        self.assertEqual(download.count("curl.exe"), download.count("--retry-all-errors"))
         self.assertNotIn("Invoke-WebRequest -Uri", download)
         start = self.text(windows, "Start MySQL server")
         self.assertIn("        id: data-mysql", start)
@@ -1839,7 +1936,7 @@ class WindowsDispatchTests(unittest.TestCase):
         self.assertIn("path: ${{ runner.temp }}/sqlserver-media", cache)
         download = self.text(windows, "Download the SQL Server Express media")
         self.assertIn("steps.sqlserver-media.outputs.cache-hit != 'true'", download)
-        for text in ("tools/data/sqlserver/windows-2022-express.json", "$pin.url", self.INSTALLER, "curl.exe --fail"):
+        for text in ("tools/data/sqlserver/windows-2022-express.json", "$pin.url", self.INSTALLER, "curl.exe --fail", "--retry-all-errors"):
             self.assertIn(text, download)
         start = self.text(windows, "Start SQL Server Express")
         self.assertIn("        id: data-sqlserver", start)

@@ -118,6 +118,12 @@ public class HtmlDocument : HtmlNode
     /// </summary>
     public Encoding Encoding { get; set; } = Encoding.UTF8;
 
+    /// <summary>Told of every change to this document's nodes; null for none.</summary>
+    internal IHtmlMutationObserver? MutationObserver { get; set; }
+
+    /// <summary>The caps of <see cref="HtmlParserOptions"/> the parse that made this document reached.</summary>
+    internal HtmlParseLimits LimitsHit { get; set; }
+
     // -------------------------------------------------------------------------
     // Content
     // -------------------------------------------------------------------------

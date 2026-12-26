@@ -1,0 +1,12 @@
+{
+  "asset":{
+ "version": "2.py"
+  },
+  "scene": 0,
+  "scenes": [
+    {"nodes": [
+     0
+    ]
+     }],
+ "accessors": [   ]
+}

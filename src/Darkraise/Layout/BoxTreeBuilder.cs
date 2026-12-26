@@ -1,0 +1,463 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using Darkraise.Css;
+using Darkraise.Css.Selectors;
+using Darkraise.Css.Values;
+using Darkraise.Layout.Painting;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Layout;
+
+/// <summary>Builds the box tree of a styled document (CSS Display 3 §2, CSS 2.1 §9.2).</summary>
+internal sealed class BoxTreeBuilder(StyleEngine styles, bool scripting = false)
+{
+    private readonly bool _hasBefore = styles.Rules.PseudoRules(CssPseudoElement.Before).Count > 0;
+    private readonly bool _hasAfter = styles.Rules.PseudoRules(CssPseudoElement.After).Count > 0;
+    private readonly List<LayoutIssue> _issues = [];
+
+    // The list-item counters in scope, innermost last; the first is the document's own.
+    private readonly List<ListCounter> _counters = [new ListCounter(1, 1)];
+
+    // The slots the spanning cells of the document's tables cover so far.
+    private long _spanArea;
+
+    internal IReadOnlyList<LayoutIssue> Issues => _issues;
+
+    internal LayoutBox? Build(HtmlDocument document)
+    {
+        styles.Update();
+        if (document.DocumentElement is not { } root || styles.StyleOf(root) is not { } style)
+            return null;
+        if (style.Keyword(BoxStyles.Display) == "none")
+            return null;
+        var box = new LayoutBox(BoxKind.Block, style, root);
+        AddChildren(root, style, box, Propagate([], style, box.Kind), depth: 1);
+        Fix(box);
+        return box;
+    }
+
+    private void Report(LayoutIssueKind kind, string subject)
+    {
+        foreach (LayoutIssue issue in _issues)
+        {
+            if (issue.Kind == kind && issue.Subject == subject)
+            {
+                issue.Count++;
+                return;
+            }
+        }
+        _issues.Add(new LayoutIssue(kind, subject));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReportBackgrounds(ComputedStyle style)
+    {
+        foreach (CssValue layer in style.Layers(PaintStyles.BackgroundImage))
+            if (layer is CssUrl url)
+                Report(LayoutIssueKind.BackgroundImage, url.Address);
+            else if (layer is CssGradient { Stops.Count: > LayoutLimits.MaxGradientStops })
+                Report(LayoutIssueKind.GradientStops, "background-image");
+        if (style.ClipsBackgroundToText() && style.HasBackground())
+            Report(LayoutIssueKind.BackgroundClipText, "background-clip: text");
+    }
+
+    // The decorating boxes a box's descendants see: an atomic inline starts afresh (CSS Text Decoration 3 §2.1).
+    private static IReadOnlyList<ComputedStyle> Propagate(IReadOnlyList<ComputedStyle> outer, ComputedStyle style, BoxKind kind)
+    {
+        IReadOnlyList<ComputedStyle> start = kind == BoxKind.Atomic ? [] : outer;
+        return style.HasTextDecoration() ? [.. start, style] : start;
+    }
+
+    // Depth: the element's own, the root element's being 1.
+    private void AddChildren(
+        HtmlElement element,
+        ComputedStyle style,
+        LayoutBox into,
+        IReadOnlyList<ComputedStyle> decorations,
+        int depth
+    )
+    {
+        if (_hasBefore)
+            AddGenerated(element, "::before", into, decorations);
+        for (HtmlNode? node = element.FirstChild; node is not null; node = node.NextSibling)
+        {
+            switch (node)
+            {
+                case HtmlTextNode text when text.Text.Length > 0:
+                    into.Children.Add(
+                        new LayoutBox(BoxKind.Text, style, null)
+                        {
+                            Node = text,
+                            Text = text.Text,
+                            Decorations = decorations,
+                        }
+                    );
+                    break;
+                case HtmlElement child when depth >= LayoutLimits.MaxTreeDepth:
+                    Report(LayoutIssueKind.TreeDepth, child.LocalName);
+                    break;
+                case HtmlElement child:
+                    AddElement(child, into, decorations, depth + 1);
+                    break;
+            }
+        }
+        if (_hasAfter)
+            AddGenerated(element, "::after", into, decorations);
+    }
+
+    private void AddElement(HtmlElement element, LayoutBox into, IReadOnlyList<ComputedStyle> decorations, int depth)
+    {
+        if (styles.StyleOf(element) is not { } style)
+            return;
+        string display = style.Keyword(BoxStyles.Display);
+        string name = element.LocalName;
+        // Chrome's user agent sheet hides an audio element without controls, !important.
+        if (display == "none" || (name == "audio" && !element.HasAttribute("controls")))
+            return;
+        bool list = name is "ol" or "ul" or "menu" or "dir";
+        if (list)
+            _counters.Add(ListCounter.For(element));
+        if (display == "contents")
+            AddChildren(element, style, into, decorations, depth);
+        else
+            AddBox(element, style, display, into, decorations, depth);
+        if (list)
+            _counters.RemoveAt(_counters.Count - 1);
+    }
+
+    private void AddBox(
+        HtmlElement element,
+        ComputedStyle style,
+        string display,
+        LayoutBox into,
+        IReadOnlyList<ComputedStyle> decorations,
+        int depth
+    )
+    {
+        ReportBackgrounds(style);
+        string name = element.LocalName;
+        if (name == "br")
+        {
+            into.Children.Add(new LayoutBox(BoxKind.LineBreak, style, element));
+            return;
+        }
+        // A word break opportunity has no box of its own (getClientRects() is empty in Chrome).
+        if (name == "wbr")
+        {
+            into.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = "\u200B" });
+            return;
+        }
+        // Columns and column groups only carry widths and backgrounds, which this layout leaves out.
+        if (display is "table-column" or "table-column-group")
+            return;
+        ReplacedKind replaced = ReplacedLayout.KindOf(element, scripting);
+        BoxKind kind = KindOf(display, replaced != ReplacedKind.None);
+        var box = new LayoutBox(kind, style, element)
+        {
+            Part = replaced == ReplacedKind.None ? PartOf(display) : TablePart.None,
+            Replaced = replaced,
+            IsOutOfFlow = IsOutOfFlow(style),
+            IsScrollContainer = replaced == ReplacedKind.None && style.IsScrollContainer() && !GivesOverflowToViewport(element),
+        };
+        into.Children.Add(box);
+        if (display == "list-item")
+            AddMarker(element, style, box);
+        if (replaced != ReplacedKind.None)
+            return;
+        if (ReplacedLayout.ButtonLabel(element) is { } label)
+        {
+            // Its label is its content, so a table display gives it no grid: it lays out as a block.
+            box.Part = TablePart.None;
+            if (label.Length > 0)
+                box.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = label });
+            box.ChildrenInline = box.Children.Count > 0;
+            return;
+        }
+        AddChildren(element, style, box, Propagate(decorations, style, kind), depth);
+        if (kind != BoxKind.Inline)
+            Fix(box);
+        if (name == "fieldset" && !box.ChildrenInline && !style.IsFlexContainer() && !style.IsGridContainer())
+            box.Legend = box.Children.Find(child =>
+                child.Element is { LocalName: "legend" } && child.Kind == BoxKind.Block && !child.IsOutOfFlow
+            );
+        else if (name == "details" && !element.HasAttribute("open"))
+            HideContent(element, box);
+    }
+
+    // A closed details element shows its first summary child; the rest goes after it into the box of no height that
+    // painting skips (Chrome's content slot, which comes after the summary whatever the order of the children).
+    private static void HideContent(HtmlElement details, LayoutBox box)
+    {
+        HtmlElement? summary = null;
+        for (
+            HtmlElement? child = details.FirstElementChild;
+            child is not null && summary is null;
+            child = child.NextElementSibling
+        )
+            if (child.LocalName == "summary")
+                summary = child;
+        LayoutBox? shown = summary is null ? null : box.Children.Find(child => ReferenceEquals(child.Element, summary));
+        var content = new LayoutBox(BoxKind.Block, box.Style, null)
+        {
+            IsAnonymous = true,
+            HidesContent = true,
+            ChildrenInline = box.ChildrenInline,
+        };
+        foreach (LayoutBox child in box.Children)
+            if (!ReferenceEquals(child, shown))
+                content.Children.Add(child);
+        box.Children.Clear();
+        if (shown is not null)
+            box.Children.Add(shown);
+        box.Children.Add(content);
+        box.ChildrenInline = false;
+    }
+
+    private void Fix(LayoutBox box)
+    {
+        switch (box.Part)
+        {
+            case TablePart.Table:
+                FixTable(box);
+                return;
+            case TablePart.RowGroup:
+                FixParts(box, TablePart.Row);
+                return;
+            case TablePart.Row:
+                FixParts(box, TablePart.Cell);
+                return;
+        }
+        if (box.Style.IsFlexContainer() || box.Style.IsGridContainer())
+            FixItems(box);
+        else
+            FixChildren(box);
+    }
+
+    private static TablePart PartOf(string display) =>
+        display switch
+        {
+            "table" or "inline-table" => TablePart.Table,
+            "table-caption" => TablePart.Caption,
+            "table-row-group" or "table-header-group" or "table-footer-group" => TablePart.RowGroup,
+            "table-row" => TablePart.Row,
+            "table-cell" => TablePart.Cell,
+            _ => TablePart.None,
+        };
+
+    // A table holds captions and row groups (CSS 2.1 §17.2.1): every other run of children goes into an anonymous row
+    // group, and its grid is built.
+    private void FixTable(LayoutBox table)
+    {
+        FixParts(table, TablePart.RowGroup);
+        table.Table = TableLayout.Build(table, Report, ref _spanArea);
+    }
+
+    // A table, row group or row holds parts of one kind (and captions, in a table): each run of other in-flow
+    // children goes into an anonymous part of that kind, unless it is white space alone.
+    private static void FixParts(LayoutBox box, TablePart part)
+    {
+        var children = new List<LayoutBox>(box.Children);
+        box.Children.Clear();
+        var run = new List<LayoutBox>();
+        foreach (LayoutBox child in children)
+        {
+            if (child.Part == part || child.IsOutOfFlow || (part == TablePart.RowGroup && child.Part == TablePart.Caption))
+            {
+                Wrap(box, part, run);
+                box.Children.Add(child);
+            }
+            else
+                run.Add(child);
+        }
+        Wrap(box, part, run);
+    }
+
+    private static void Wrap(LayoutBox parent, TablePart part, List<LayoutBox> run)
+    {
+        if (run.Count == 0)
+            return;
+        if (!run.TrueForAll(IsWhiteSpace))
+        {
+            var wrapper = new LayoutBox(BoxKind.Block, parent.Style, null) { IsAnonymous = true, Part = part };
+            wrapper.Children.AddRange(run);
+            if (part == TablePart.Cell)
+                FixChildren(wrapper);
+            else
+                FixParts(wrapper, part == TablePart.RowGroup ? TablePart.Row : TablePart.Cell);
+            parent.Children.Add(wrapper);
+        }
+        run.Clear();
+    }
+
+    // The body's overflow goes to the viewport when the root's is visible (the root's always does; Build makes its box).
+    private bool GivesOverflowToViewport(HtmlElement element) =>
+        element.LocalName == "body"
+        && element.OwnerDocument is { DocumentElement: { } root } document
+        && ReferenceEquals(element.ParentNode, root)
+        && ReferenceEquals(document.Body, element)
+        && styles.StyleOf(root) is { } rootStyle
+        && rootStyle.Keyword(BoxStyles.OverflowX) == "visible"
+        && rootStyle.Keyword(BoxStyles.OverflowY) == "visible";
+
+    private static bool IsOutOfFlow(ComputedStyle style) => style.PositionScheme() is "absolute" or "fixed";
+
+    // A list item's marker (CSS Lists 3 §3): inside, the first of its inline content; outside, beside its first line.
+    private void AddMarker(HtmlElement element, ComputedStyle style, LayoutBox item)
+    {
+        int ordinal = _counters[^1].Next(element);
+        ComputedStyle markerStyle = styles.GetComputedStyle(element, "::marker");
+        if (
+            ListMarkers.Content(style, markerStyle, ordinal, name => Report(LayoutIssueKind.ListStyle, name))
+            is not var (text, symbol)
+        )
+            return;
+        bool inside = style.Keyword(BoxStyles.ListStylePosition) == "inside";
+        LayoutBox marker;
+        if (symbol)
+            marker = new LayoutBox(BoxKind.Atomic, markerStyle, null)
+            {
+                IsMarker = true,
+                Replaced = ReplacedKind.MarkerSymbol,
+                Text = text,
+            };
+        else
+        {
+            marker = new LayoutBox(inside ? BoxKind.Inline : BoxKind.Atomic, markerStyle, null) { IsMarker = true };
+            if (text.Length > 0)
+                marker.Children.Add(new LayoutBox(BoxKind.Text, markerStyle, null) { Text = text });
+            marker.ChildrenInline = !inside && text.Length > 0;
+        }
+        if (inside)
+            item.Children.Add(marker);
+        else
+            item.Marker = marker;
+    }
+
+    private static BoxKind KindOf(string display, bool replaced) =>
+        display switch
+        {
+            "inline" => replaced ? BoxKind.Atomic : BoxKind.Inline,
+            "inline-block" or "inline-flex" or "inline-grid" or "inline-table" or "-webkit-inline-box" => BoxKind.Atomic,
+            _ => BoxKind.Block,
+        };
+
+    private void AddGenerated(HtmlElement element, string pseudo, LayoutBox into, IReadOnlyList<ComputedStyle> decorations)
+    {
+        ComputedStyle style = styles.GetComputedStyle(element, pseudo);
+        string display = style.Keyword(BoxStyles.Display);
+        if (display is "none" || ContentText(style) is not { } text)
+            return;
+        BoxKind kind = KindOf(display == "contents" ? "inline" : display, replaced: false);
+        var box = new LayoutBox(kind, style, null) { Part = PartOf(display), IsOutOfFlow = IsOutOfFlow(style) };
+        IReadOnlyList<ComputedStyle> inner = Propagate(decorations, style, kind);
+        if (text.Length > 0)
+            box.Children.Add(new LayoutBox(BoxKind.Text, style, null) { Text = text, Decorations = inner });
+        if (kind != BoxKind.Inline)
+            Fix(box);
+        into.Children.Add(box);
+    }
+
+    // The text a ::before or ::after shows; null when it generates no box.
+    private static string? ContentText(ComputedStyle style)
+    {
+        if (style.Get(BoxStyles.Content) is not CssValueList list)
+            return null;
+        if (list.Separator == CssSeparator.Slash)
+            list = (CssValueList)list.Items[0];
+        var text = new StringBuilder();
+        foreach (CssValue item in list.Items)
+        {
+            text.Append(
+                item switch
+                {
+                    CssString s => s.Text,
+                    CssKeyword { Name: "open-quote" } => "\u201C",
+                    CssKeyword { Name: "close-quote" } => "\u201D",
+                    _ => "",
+                }
+            );
+        }
+        return text.ToString();
+    }
+
+    // A block container holds either block-level boxes alone or inline-level boxes alone: runs of inline-level boxes
+    // among block-level ones go into anonymous blocks, and runs of collapsible white space among them go away.
+    // Out-of-flow boxes count as neither.
+    private static void FixChildren(LayoutBox box)
+    {
+        bool anyBlock = false;
+        bool anyInline = false;
+        foreach (LayoutBox child in box.Children)
+        {
+            anyBlock |= child.IsBlockLevel;
+            anyInline |= child.IsInlineLevel;
+        }
+        if (!anyBlock)
+        {
+            box.ChildrenInline = anyInline;
+            return;
+        }
+        if (!anyInline)
+            return;
+        var children = new List<LayoutBox>(box.Children);
+        box.Children.Clear();
+        LayoutBox? run = null;
+        foreach (LayoutBox child in children)
+        {
+            // An out-of-flow box keeps its place: in the inline run it follows, else among the blocks.
+            if (child.IsBlockLevel || (child.IsOutOfFlow && run is null))
+            {
+                Close(box, ref run, IsCollapsibleWhiteSpace);
+                box.Children.Add(child);
+                continue;
+            }
+            run ??= new LayoutBox(BoxKind.Block, box.Style, null) { IsAnonymous = true, ChildrenInline = true };
+            run.Children.Add(child);
+        }
+        Close(box, ref run, IsCollapsibleWhiteSpace);
+    }
+
+    // A flex or grid container's children are its items (CSS Flexbox 1 §4, CSS Grid 2 §6): each run of inline-level
+    // children becomes an anonymous item, unless it is white space alone, whatever white-space is, and the items are in
+    // order-modified document order.
+    private static void FixItems(LayoutBox box)
+    {
+        var children = new List<LayoutBox>(box.Children);
+        box.Children.Clear();
+        LayoutBox? run = null;
+        foreach (LayoutBox child in children)
+        {
+            if (!child.IsInlineLevel)
+            {
+                Close(box, ref run, IsWhiteSpace);
+                box.Children.Add(child);
+                continue;
+            }
+            run ??= new LayoutBox(BoxKind.Block, box.Style, null) { IsAnonymous = true, ChildrenInline = true };
+            run.Children.Add(child);
+        }
+        Close(box, ref run, IsWhiteSpace);
+        // OrderBy is stable, as order-modified document order needs (List.Sort is not).
+        if (box.Children.Exists(child => OrderOf(child) != 0))
+        {
+            LayoutBox[] sorted = [.. box.Children.OrderBy(OrderOf)];
+            box.Children.Clear();
+            box.Children.AddRange(sorted);
+        }
+    }
+
+    private static int OrderOf(LayoutBox box) => box.IsAnonymous ? 0 : (int)box.Style.Number(BoxStyles.Order);
+
+    private static void Close(LayoutBox parent, ref LayoutBox? run, Predicate<LayoutBox> dropped)
+    {
+        if (run is not null && !run.Children.TrueForAll(dropped))
+            parent.Children.Add(run);
+        run = null;
+    }
+
+    private static bool IsCollapsibleWhiteSpace(LayoutBox box) =>
+        IsWhiteSpace(box) && box.Style.Keyword(BoxStyles.WhiteSpace) is "normal" or "nowrap";
+
+    private static bool IsWhiteSpace(LayoutBox box) =>
+        box.Kind == BoxKind.Text && box.Text.AsSpan().IndexOfAnyExcept(" \t\n\r\f") < 0;
+}

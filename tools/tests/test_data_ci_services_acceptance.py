@@ -790,7 +790,7 @@ class WorkflowTests(unittest.TestCase):
 
         self.assertEqual("${{ !cancelled() && steps.%s.outcome == 'success' }}" % start_id, step_if(data))
         self.assertIn('--filter-trait "Category=Database"', data)
-        self.assertRegex(data, r"--minimum-expected-tests 1394\s")
+        self.assertIn("--minimum-expected-tests ${{ matrix.minimum }}", data)
         self.assertRegex(data, r"--timeout \d+s")
         self.assertRegex(data, r'--results-directory "\$GITHUB_WORKSPACE/test-results/[a-z]+"')
         data_directory = re.search(r"--results-directory \"\$GITHUB_WORKSPACE/(test-results/[a-z]+)\"", data).group(1)
@@ -805,12 +805,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(2, len(re.findall(r"^\s+DARKRAISE_DATA_SERVERS:", text, re.M)))
 
     def test_A10_the_required_ids_are_exactly_the_services_of_the_compose_file(self):
-        data = step_named("Data tests")
-
-        required = re.search(r"^\s+DARKRAISE_DATA_REQUIRE: (.+)$", data, re.M).group(1).strip()
-
-        self.assertEqual(set(load_compose()["services"]), set(required.split(",")))
-        self.assertEqual(len(SERVICES), len(required.split(",")))
+        # Every leg starts its own servers; together their servers are the Compose file's.
+        for job, step in (("data-jit", "Data tests"), ("data-aot", "Data tests (NativeAOT)")):
+            with self.subTest(job=job):
+                self.assertIn("DARKRAISE_DATA_REQUIRE: ${{ matrix.servers }}", step_named(step, job))
+                legs = re.findall(r"servers: '([^']+)'", "\n".join(job_lines(job)))
+                required = [server for leg in legs for server in leg.split(",")]
+                self.assertEqual(set(load_compose()["services"]), set(required))
+                self.assertEqual(len(SERVICES), len(required))
 
     def test_A10_the_stop_step_always_runs_for_the_database_input_and_the_summary_adds_data(self):
         for job in ("data-jit", "data-aot"):

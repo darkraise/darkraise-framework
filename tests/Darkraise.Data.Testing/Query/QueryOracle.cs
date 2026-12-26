@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using Darkraise.Data.Testing.Behaviour.Orm;
 #if DATA_DRIVER_POSTGRES
 using Darkraise.Data.Testing.Behaviour.Postgres;
@@ -36,6 +36,19 @@ public sealed class QueryOracle : IAsyncDisposable
         + "`Day` datetime(6) NOT NULL, `Units` int NOT NULL, `Doc` longtext NOT NULL, "
         + "`Email` varchar(255) COLLATE utf8mb4_0900_as_ci NOT NULL, `ExternalId` char(36) NOT NULL, `Photo` longblob)";
 
+    // SQL Server has no enum type or citext: a varchar and a case-insensitive, accent-sensitive collation stand in for
+    // them; every DateTime column is datetime2, which holds UTC as on MySQL, and Doc is compared as text.
+    private const string SqlServerPatronsTable =
+        "[Patrons] ([Id] int PRIMARY KEY, [Name] nvarchar(max) NOT NULL, [Nickname] nvarchar(max), [Alias] nvarchar(max), "
+        + "[Age] int NOT NULL, [Qty] smallint NOT NULL, [Points] bigint NOT NULL, "
+        + "[Balance] decimal(12,2) NOT NULL, [Discount] decimal(12,2), [Score] float NOT NULL, "
+        + "[Ratio] real NOT NULL, [IsActive] bit NOT NULL, [Level] int NOT NULL, "
+        + "[Tier] varchar(20) NOT NULL, [Rank] int, [Mood] varchar(20), "
+        + "[Created] datetime2(7) NOT NULL, [Stamp] datetime2(7) NOT NULL, "
+        + "[Day] datetime2(7) NOT NULL, [Units] int NOT NULL, [Doc] nvarchar(max) NOT NULL, "
+        + "[Email] nvarchar(255) COLLATE Latin1_General_100_CI_AS NOT NULL, [ExternalId] uniqueidentifier NOT NULL, "
+        + "[Photo] varbinary(max))";
+
     private QueryOracle(ServerScope scope) => Scope = scope;
 
     /// <summary>The scope the table is in.</summary>
@@ -52,17 +65,13 @@ public sealed class QueryOracle : IAsyncDisposable
         var oracle = new QueryOracle(await ServerScope.OpenAsync(server, cancellationToken).ConfigureAwait(false));
         try
         {
-            if (oracle.Scope.Provider == "mysql")
-                await oracle.Scope.ExecuteAsync($"CREATE TABLE {MySqlPatronsTable}", cancellationToken).ConfigureAwait(false);
-            else
-            {
-                await oracle
-                    .Scope.ExecuteAsync("CREATE TYPE mood AS ENUM ('Calm', 'Busy')", cancellationToken)
-                    .ConfigureAwait(false);
-                await oracle.Scope.ExecuteAsync($"CREATE TABLE {PatronsTable}", cancellationToken).ConfigureAwait(false);
-            }
+            ServerScope scope = oracle.Scope;
+            if (scope.By(postgres: true, mysql: false, sqlserver: false))
+                await scope.ExecuteAsync("CREATE TYPE mood AS ENUM ('Calm', 'Busy')", cancellationToken).ConfigureAwait(false);
+            string table = scope.Ddl(PatronsTable, MySqlPatronsTable, SqlServerPatronsTable);
+            await scope.ExecuteAsync($"CREATE TABLE {table}", cancellationToken).ConfigureAwait(false);
             await using QueryShop seeding = oracle.Context();
-            // A MySQL datetime(6) column holds UTC (decision 6): the unspecified seed values go in as the same wall clock.
+            // MySQL's datetime(6) and SQL Server's datetime2 columns hold UTC: the unspecified seed values go in as the same wall clock.
             seeding.Patrons.AddRange(QuerySeed.Rows.Select(oracle.Stored));
             int saved = await seeding.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             Check.Equal(QuerySeed.Rows.Count, saved, "seeded rows");
@@ -77,9 +86,10 @@ public sealed class QueryOracle : IAsyncDisposable
 
     /// <summary>
     /// The Kind a DateTime read from <c>Stamp</c> or <c>Day</c> has: Unspecified from PostgreSQL's <c>timestamp</c> and
-    /// <c>date</c>, Utc from MySQL's <c>datetime(6)</c>.
+    /// <c>date</c>, Utc from MySQL's <c>datetime(6)</c> and SQL Server's <c>datetime2</c>.
     /// </summary>
-    public DateTimeKind WallClockKind => Scope.Provider == "mysql" ? DateTimeKind.Utc : DateTimeKind.Unspecified;
+    public DateTimeKind WallClockKind =>
+        Scope.By(postgres: DateTimeKind.Unspecified, mysql: DateTimeKind.Utc, sqlserver: DateTimeKind.Utc);
 
     /// <summary>A copy of a seeded row as the server stores and reads it back: <see cref="WallClockKind"/> on its wall clocks.</summary>
     public Patron Stored(Patron row)

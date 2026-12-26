@@ -14,7 +14,7 @@ REGISTER = os.path.join(ROOT, "tests", "assets", "verification", "register.json"
 DEFAULTS = {
     "windows": False, "macos": False, "references": "", "corpus": False, "bench": False, "bench_rows": "",
     "fuzz": "", "fuzz_minutes": 60, "aot": False, "scenes": False, "scenes_args": "", "captures": "", "captures_args": "",
-    "sweep": False,
+    "webview": False, "sweep": False,
 }
 
 
@@ -121,7 +121,7 @@ class NightlySweepTests(unittest.TestCase):
             self.assertEqual(["corpus"], inner(event, {"corpus": True, "sweep": True}), event)
             self.assertEqual(["aot-app"], inner(event, {"aot": True, "sweep": True}), event)
         push = inner("push", {})
-        self.assertTrue({"tools", "test", "aot-app", "aot-framework", "data-jit", "data-aot", "data-agree", "data-selection"} <= set(push))
+        self.assertTrue({"tools", "test", "aot-app", "aot-framework", "data-jit", "data-aot", "data-agree", "data-selection", "data-sample"} <= set(push))
         self.assertNotIn("corpus", push)
         self.assertEqual(sorted(push + ["corpus"]), inner("workflow_dispatch", {"corpus": True}))
         self.assertEqual(push, inner("workflow_dispatch", {"aot": True}))

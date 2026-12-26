@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Review notes: harbour renders</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --text: #1b2130;
+    --muted: #677084;
+    --line: #d8dce4;
+    --accent: #2f62e0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121419; --card: #1b1f27; --text: #e4e7ed; --muted: #9aa3b5; --line: #2d3340; --accent: #7aa2ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 28px 48px; font: 14px/1.45 system-ui, sans-serif; color: var(--text); background: var(--bg); accent-color: var(--accent); }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  .who { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0 20px; }
+  .who label { color: var(--muted); }
+  input[type=text], textarea, select {
+    font: inherit;
+    color: inherit;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 5px 8px;
+  }
+  input[type=text]:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .note { display: grid; grid-template-columns: 200px 1fr; gap: 12px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+  .note img { width: 200px; height: 150px; object-fit: cover; border-radius: 4px; }
+  .note h2 { margin: 0 0 6px; font-size: 14px; }
+  .note textarea { width: 100%; resize: vertical; }
+  .note .line { display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
+  fieldset { margin: 20px 0 0; padding: 10px 14px 12px; border: 1px solid var(--line); border-radius: 8px; }
+  legend { padding: 0 4px; color: var(--muted); }
+  .choices { display: flex; flex-wrap: wrap; gap: 18px; }
+  .range { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .range input { width: 240px; }
+  details { margin-top: 20px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details ul { margin: 8px 0 0; padding-left: 20px; }
+  .actions { display: flex; gap: 10px; margin-top: 20px; }
+  button {
+    font: inherit;
+    padding: 6px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: inherit;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: 0.5; }
+  #copied { align-self: center; color: var(--muted); }
+</style>
+</head>
+<body>
+  <h1>Review notes &mdash; harbour renders</h1>
+  <div class="who">
+    <label for="reviewer">Reviewer</label>
+    <input type="text" id="reviewer" value="Mara Ilves" maxlength="60">
+    <label for="ticket">Ticket</label>
+    <input type="text" id="ticket" placeholder="e.g. ART-1042">
+  </div>
+
+  <div class="notes">
+    <section class="note">
+      <img src="../assets/renders/render-01.png" alt="render-01">
+      <div>
+        <h2>render-01.png</h2>
+        <textarea id="note-1" rows="3" placeholder="Notes for render-01">Key light reads well.
+Rope on the left pier clips through the post.
+Keep the fog as is.</textarea>
+        <div class="line">
+          <label for="rating-1">Rating</label>
+          <select id="rating-1">
+            <option value="1">1 &ndash; reject</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4" selected>4 &ndash; good</option>
+            <option value="5">5 &ndash; final</option>
+          </select>
+          <label><input type="checkbox" id="approve-1" checked> Approve</label>
+          <label><input type="checkbox" id="retake-1"> Retake</label>
+        </div>
+      </div>
+    </section>
+    <section class="note">
+      <img src="../assets/renders/render-02.png" alt="render-02">
+      <div>
+        <h2>render-02.png</h2>
+        <textarea id="note-2" rows="3" placeholder="Notes for render-02"></textarea>
+        <div class="line">
+          <label for="rating-2">Rating</label>
+          <select id="rating-2">
+            <option value="">Not rated</option>
+            <option value="1">1 &ndash; reject</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4 &ndash; good</option>
+            <option value="5">5 &ndash; final</option>
+          </select>
+          <label><input type="checkbox" id="approve-2"> Approve</label>
+          <label><input type="checkbox" id="retake-2" disabled> Retake</label>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <fieldset>
+    <legend>Overall verdict</legend>
+    <div class="choices">
+      <label><input type="radio" name="verdict" value="ship"> Ship as is</label>
+      <label><input type="radio" name="verdict" value="fix" checked> Ship after fixes</label>
+      <label><input type="radio" name="verdict" value="redo"> Another round</label>
+    </div>
+    <div class="range">
+      <label for="confidence">Confidence</label>
+      <input type="range" id="confidence" min="0" max="100" step="10" value="30">
+      <output for="confidence" id="confidence-value">30 %</output>
+    </div>
+  </fieldset>
+
+  <details id="guidelines">
+    <summary>Review guidelines</summary>
+    <ul>
+      <li>Judge at 100 % first, then at the size the shot is used.</li>
+      <li>Note the frame number for any artefact.</li>
+      <li>Ratings of 2 or less need a note.</li>
+    </ul>
+  </details>
+
+  <div class="actions">
+    <button class="primary" id="copy">Copy decisions</button>
+    <button id="reset" type="button">Reset</button>
+    <button id="submit" disabled>Send to the tracker</button>
+    <span id="copied"></span>
+  </div>
+<script>
+  const range = document.getElementById('confidence');
+  range.addEventListener('input', () => {
+    document.getElementById('confidence-value').textContent = `${range.value} %`;
+  });
+
+  function decisions() {
+    const verdict = document.querySelector('input[name=verdict]:checked');
+    const lines = [`Reviewer: ${document.getElementById('reviewer').value}`];
+    for (const n of [1, 2]) {
+      const rating = document.getElementById(`rating-${n}`).value || 'not rated';
+      const approved = document.getElementById(`approve-${n}`).checked ? 'approved' : 'open';
+      const note = document.getElementById(`note-${n}`).value.trim().replace(/\n+/g, ' / ');
+      lines.push(`render-0${n}.png\t${rating}\t${approved}\t${note}`);
+    }
+    lines.push(`Verdict: ${verdict ? verdict.value : 'none'} (confidence ${range.value} %)`);
+    return lines.join('\n');
+  }
+
+  document.getElementById('copy').addEventListener('click', async () => {
+    const status = document.getElementById('copied');
+    try {
+      await navigator.clipboard.writeText(decisions());
+      status.textContent = 'Copied';
+    } catch (error) {
+      status.textContent = `Copy failed: ${error.message}`;
+    }
+  });
+  const initialNotes = Array.from(document.querySelectorAll('textarea'), (area) => area.value);
+  document.getElementById('reset').addEventListener('click', () => {
+    document.querySelectorAll('textarea').forEach((area, i) => { area.value = initialNotes[i]; });
+    range.value = 30;
+    document.getElementById('confidence-value').textContent = '30 %';
+  });
+</script>
+</body>
+</html>

@@ -188,7 +188,9 @@ public sealed class SqlServerSourceOptions
         Append(text, SqlServerKeyword.RootCertificate, RootCertificate);
         Append(text, SqlServerKeyword.ServerSpn, ServerSpn);
         AppendChanged(text, SqlServerKeyword.ConnectTimeout, ConnectTimeout, defaults.ConnectTimeout);
-        AppendChanged(text, SqlServerKeyword.CommandTimeout, CommandTimeout, defaults.CommandTimeout);
+        // Parse reads whole seconds as an int; a longer timeout already means none, which 0 writes.
+        TimeSpan commandTimeout = CommandTimeout.TotalSeconds > int.MaxValue ? TimeSpan.Zero : CommandTimeout;
+        AppendChanged(text, SqlServerKeyword.CommandTimeout, commandTimeout, defaults.CommandTimeout);
         if (ApplicationName != defaults.ApplicationName)
         {
             Append(text, SqlServerKeyword.ApplicationName, ApplicationName);

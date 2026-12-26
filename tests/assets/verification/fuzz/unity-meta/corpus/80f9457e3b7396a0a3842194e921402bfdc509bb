@@ -1,0 +1,8 @@
+f0000
+ModelImporter:
+  externalObjects:
+  -
+   type: UnityEngine:Material
+     name: ce
+   second: {fileID:, guid: aa1}
+  8+

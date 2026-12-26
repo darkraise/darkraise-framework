@@ -1,5 +1,7 @@
 # Data raw SQL and schema creation — requirements
 
+**Frozen 2026-12-17:** the data programme is tracked in docs/dforge/plans/2026-12-17-data-programme.md (dforge 6); this file is history and is not updated.
+
 **Source:** data programme spec (docs/dforge/specs/2026-11-28-data-module-design.md), epic 14, R27; register 2026-11-29-data-gates row 9 (raw SQL half); entity model spec (docs/dforge/specs/2026-12-02-data-entity-model-design.md) critic Nit on index names past 63 bytes
 **Covers:** docs/dforge/specs/2026-12-05-data-raw-sql-schema-design.md
 

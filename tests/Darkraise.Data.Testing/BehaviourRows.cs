@@ -34,8 +34,9 @@ public static class BehaviourRows
     ) => For(announcement, tests, local, Environment.GetEnvironmentVariable(FilterVariable));
 
     /// <summary>
-    /// One row per server-less check the filter keeps, first and whatever the announcement says, then the rows of the
-    /// server tests.
+    /// One row per server-less check the filter keeps, first, then the rows of the server tests. A check that names a
+    /// provider is left out where servers are announced and none is that provider's: a build with the other drivers alone
+    /// does not hold it, and runs against the same servers must list the same rows.
     /// </summary>
     public static IReadOnlyList<BehaviourRow> For(
         DatabaseAnnouncement announcement,
@@ -53,14 +54,17 @@ public static class BehaviourRows
 
         BehaviourRow[] localRows =
         [
-            .. from check in local where Kept(check) select new BehaviourRow(LocalServer, check.Name, null, null),
+            .. from check in local
+            where Kept(check)
+            where announcement.Servers.Count == 0 || announcement.Servers.Any(check.AppliesTo)
+            select new BehaviourRow(LocalServer, check.Name, null, null),
         ];
         if (!announcement.Announced)
             return [.. localRows, new BehaviourRow("-", "-", DatabaseServers.NotAnnounced, null)];
         if (announcement.Servers.Count == 0)
             return [.. localRows, new BehaviourRow("-", "-", null, "no usable database server: see Announcement_is_usable")];
         // A misspelt filter would otherwise run nothing and pass.
-        if (names.Length > 0 && localRows.Length == 0 && !tests.Any(Kept))
+        if (names.Length > 0 && !local.Any(Kept) && !tests.Any(Kept))
             return [new BehaviourRow("-", "-", null, $"{FilterVariable} matches no behaviour test")];
         BehaviourRow[] rows =
         [

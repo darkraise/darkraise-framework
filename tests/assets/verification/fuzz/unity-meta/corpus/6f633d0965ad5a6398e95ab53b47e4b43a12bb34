@@ -1,0 +1,9 @@
+ t:
+TextureImporter:
+
+  spriteMode: 2
+  textureType: 8
+  spriteSheet:
+    sprites:
+    - sn: 12
+      name: "he\0à "

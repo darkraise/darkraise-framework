@@ -644,10 +644,10 @@ public sealed class TextDocumentDefectsAcceptanceHtmlTests
         ),
         (
             "<table><tr><td>1</td><td>2</td></tr></table>",
-            "<html><head></head><body><table><tr><td>1</td><td>2</td></tr></table></body></html>",
-            "<html><head></head><body><table><tr><td>1</td><td>2</td></tr></table></body></html>",
-            "<table><tr><td>1</td><td>2</td></tr></table>",
-            "<body><table><tr><td>1</td><td>2</td></tr></table></body>"
+            "<html><head></head><body><table><tbody><tr><td>1</td><td>2</td></tr></tbody></table></body></html>",
+            "<html><head></head><body><table><tbody><tr><td>1</td><td>2</td></tr></tbody></table></body></html>",
+            "<table><tbody><tr><td>1</td><td>2</td></tr></tbody></table>",
+            "<body><table><tbody><tr><td>1</td><td>2</td></tr></tbody></table></body>"
         ),
         (
             "<p title=\"a'b\">caf\u00e9 \u4e2d a\u00a0b</p>",

@@ -2,6 +2,7 @@ using Darkraise.Git.Graph;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Charting;
 using Darkraise.Win32UI.Controls.Tabs;
+using Darkraise.Win32UI.Controls.Web;
 using Darkraise.Win32UI.Dialogs;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -258,6 +259,7 @@ public class FocusRingSweepTests
         [typeof(ToolBar)] = One(PopulatedToolBar),
         [typeof(TreeView)] = Items(PopulatedTree, () => new TreeView()),
         [typeof(WaveformView)] = One(() => new WaveformView()),
+        [typeof(WebView)] = One(() => new WebView()),
     };
 
     private const string NoTabStop = "no Tab stop";

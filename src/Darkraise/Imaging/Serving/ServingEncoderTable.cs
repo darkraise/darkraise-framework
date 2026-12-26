@@ -25,7 +25,7 @@ internal static class ServingEncoderTable
     // Every row is measured: each entry is the largest of its photograph, noise, widest-format noise and animation
     // measures over two Release runs on linux-x64, sampling at 1/1024 of the warm-up encode's allocated bytes, times
     // 1.05 for the in-process meter's jitter, rounded up to 0.25 (2026-12-12; the 16-bit, float and BMP to PNM rows
-    // 2026-12-13). Serving keeps a 16-bit or float source's
+    // 2026-12-13; PNG 2026-12-19, once the meter counted CodecBuffers' large store). Serving keeps a 16-bit or float source's
     // sample type, so PNG and AVIF rows cover 16-bit pixels and PNM covers PFM. WebP and GIF working bytes grow with the
     // target's pixels and with its detail: noise needs several times what a photograph does. BMP, ICO, CUR, TGA, QOI
     // and PNM build the whole file before writing it, so their working bytes include it.
@@ -71,7 +71,7 @@ internal static class ServingEncoderTable
         {
             "webp" => WebP(options as WebPEncoderOptions ?? new WebPEncoderOptions()),
             "jpeg" => Jpeg(options as JpegEncoderOptions ?? new JpegEncoderOptions()),
-            "png" => new(40.5, 8.5),
+            "png" => new(21.25, 8.5),
             "gif" => new(112.5, 1),
             "avif" => Avif(options as AvifEncoderOptions ?? new AvifEncoderOptions()),
             "bmp" => new(4.25, 4.2),

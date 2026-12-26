@@ -428,7 +428,7 @@ public static class Values
         }
     }
 
-    // decimal(29, s) holds every System.Decimal: the largest, the smallest and the finest echo unchanged.
+    // A declaration of up to 29 digits holds every System.Decimal: the largest, the smallest and the finest echo unchanged.
     private static async Task ReadDecimalLimitsAsync(DatabaseConnection connection, CancellationToken cancellationToken)
     {
         decimal fine = 0.0000000000000000000000000001m;

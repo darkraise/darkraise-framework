@@ -188,6 +188,37 @@ public sealed class TlsTests
         Assert.Contains("TDS 8.0", refused.Message, StringComparison.Ordinal);
     }
 
+    // A server without TDS 8.0 closes the socket during the handshake, as a broken network does: under Strict it is not
+    // retried, under the 7.4 framing it is.
+    [Theory]
+    [InlineData(SqlServerEncrypt.Strict, false)]
+    [InlineData(SqlServerEncrypt.Mandatory, true)]
+    public async Task A_connection_closed_during_the_handshake(SqlServerEncrypt mode, bool transient)
+    {
+        await using SqlServerScriptedServer server = await SqlServerScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                if (mode == SqlServerEncrypt.Strict)
+                {
+                    await session.ReadTlsRecordAsync(cancellation);
+                }
+                else
+                {
+                    await session.ReadMessageAsync(cancellation);
+                    await session.SendPreLoginAnswerAsync(EncryptionOption.On, cancellationToken: cancellation);
+                }
+
+                await session.CloseAsync();
+            }
+        );
+
+        DatabaseConnectionException closed = await OpenFailsAsync(Options(server.Port, mode));
+
+        Assert.Contains("broke during the TLS handshake", closed.Message, StringComparison.Ordinal);
+        Assert.Equal(transient, closed.IsTransient);
+        Assert.Equal(!transient, closed.Message.Contains("Encrypt=Strict", StringComparison.Ordinal));
+    }
+
     // The constructor refuses the options, so nothing is ever opened.
     [Fact]
     public void Trust_combinations_throw()

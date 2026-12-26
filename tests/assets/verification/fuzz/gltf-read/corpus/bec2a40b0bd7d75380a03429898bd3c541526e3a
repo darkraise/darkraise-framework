@@ -1,0 +1,32 @@
+{
+  "asset": {
+    "version": "2..py"
+  },
+   "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+        "POSITION": 2,
+      "COLOR_0": 2
+          }}
+      ]
+    }
+  ],
+  "accessors": [{
+      "type": "SCALAR"},
+    {
+  },
+    {
+  "componentType": 5126,
+      "count": 52391,"type": "VEC3"
+ ,
+      "target":512162
+    },
+    {
+  }
+  ],
+  "buffers": [
+    {
+       }
+  ]}

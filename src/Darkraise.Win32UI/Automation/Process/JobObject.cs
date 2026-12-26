@@ -15,6 +15,7 @@ public sealed class JobObject : IDisposable
 {
     // Held across each native call so Dispose cannot close the handle, and Windows reuse its value, mid-call.
     readonly Lock _lock = new();
+    readonly uint _breakaway;
     nint _handle;
 
     /// <summary>Creates an anonymous job that kills its processes when it closes.</summary>
@@ -34,10 +35,24 @@ public sealed class JobObject : IDisposable
         if (handle == 0)
             throw new Win32Exception(Marshal.GetLastPInvokeError(), "CreateJobObject failed.");
 
+        _breakaway = allowBreakaway ? NativeMethods.JOB_OBJECT_LIMIT_BREAKAWAY_OK : 0u;
+        try
+        {
+            SetLimits(handle, NativeMethods.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | _breakaway);
+        }
+        catch
+        {
+            NativeMethods.CloseHandle(handle);
+            throw;
+        }
+
+        _handle = handle;
+    }
+
+    static void SetLimits(nint handle, uint flags)
+    {
         var info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-        info.BasicLimitInformation.LimitFlags =
-            NativeMethods.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-            | (allowBreakaway ? NativeMethods.JOB_OBJECT_LIMIT_BREAKAWAY_OK : 0u);
+        info.BasicLimitInformation.LimitFlags = flags;
         if (
             !NativeMethods.SetInformationJobObject(
                 handle,
@@ -46,13 +61,7 @@ public sealed class JobObject : IDisposable
                 (uint)Marshal.SizeOf<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>()
             )
         )
-        {
-            var error = Marshal.GetLastPInvokeError();
-            NativeMethods.CloseHandle(handle);
-            throw new Win32Exception(error, "SetInformationJobObject failed.");
-        }
-
-        _handle = handle;
+            throw new Win32Exception(Marshal.GetLastPInvokeError(), "SetInformationJobObject failed.");
     }
 
     /// <summary>Adds a running process to the job.</summary>
@@ -96,6 +105,16 @@ public sealed class JobObject : IDisposable
         }
     }
 
+    /// <summary>Lets the processes in the job, and what they start, run on after it closes.</summary>
+    /// <exception cref="Win32Exception">Windows refused.</exception>
+    internal void LetRunOn()
+    {
+        lock (_lock)
+        {
+            SetLimits(Handle, _breakaway);
+        }
+    }
+
     /// <summary>The job's limit flags as Windows reports them.</summary>
     internal uint QueryLimitFlagsForTest()
     {
@@ -128,5 +147,6 @@ public sealed class JobObject : IDisposable
         }
     }
 
-    nint Handle => _handle != 0 ? _handle : throw new ObjectDisposedException(nameof(JobObject));
+    /// <summary>For starting a process in the job; the caller keeps the job open meanwhile.</summary>
+    internal nint Handle => _handle != 0 ? _handle : throw new ObjectDisposedException(nameof(JobObject));
 }

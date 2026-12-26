@@ -294,6 +294,70 @@ public sealed class SaveOrderTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_cycle_of_three_types_names_its_path(bool deleted)
+    {
+        var source = new ScriptedSource();
+        await using var context = new TriangleContext(Scripted.Options<TriangleContext>(source));
+        var a = new CornerA { Id = 1 };
+        var b = new CornerB { Id = 2 };
+        var c = new CornerC { Id = 3, A = a };
+        (a.B, b.C) = (b, c);
+        if (deleted)
+        {
+            (a.BId, b.CId, c.AId) = (2, 3, 1);
+            context.Attach(a);
+            context.Remove(a);
+            context.Remove(b);
+            context.Remove(c);
+        }
+        else
+        {
+            context.Add(a);
+        }
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+
+        Assert.Equal(
+            "The save holds a cycle of required foreign keys: CornerA.B -> CornerB.C -> CornerC.A; make one of them optional.",
+            error.Message
+        );
+        Assert.Empty(source.Sent);
+    }
+
+    [Fact]
+    public async Task A_replaced_unique_row_hands_its_child_over()
+    {
+        // The old row's delete waits for its child to let go, the new row's insert for the code the delete frees, and the
+        // child's move for that insert: the child is set NULL first and moved last.
+        await using var context = new NodeContext(Scripted.Options<NodeContext>(new ScriptedSource()));
+        var old = new Node { Id = 1, Code = "k" };
+        var child = new Node
+        {
+            Id = 2,
+            Code = "c",
+            ParentId = 1,
+        };
+        context.Attach(old);
+        context.Attach(child);
+        context.Remove(old);
+        var fresh = new Node { Id = 3, Code = "k" };
+        context.Add(fresh);
+        child.Parent = fresh;
+
+        List<SaveCommand> commands = Commands(context);
+
+        Assert.Equal(
+            [(SaveKind.Update, child), (SaveKind.Delete, old), (SaveKind.Insert, fresh), (SaveKind.Update, (object)child)],
+            Steps(commands)
+        );
+        Assert.True(commands[0].IsNulled(Parameter(commands[0], "ParentId")));
+        Assert.False(commands[3].IsNulled(Parameter(commands[3], "ParentId")));
+        Assert.Equal(3, child.ParentId);
+    }
+
     [Fact]
     public async Task Walk_fix_up_is_taken_back_with_the_walk()
     {
@@ -424,6 +488,44 @@ public sealed class SaveOrderTests
         {
             modelBuilder.Entity<Node>().HasIndex(node => node.Code).IsUnique();
             modelBuilder.Entity<Node>().HasOne(node => node.Parent).WithMany().HasForeignKey(node => node.ParentId);
+        }
+    }
+
+    public sealed class CornerA
+    {
+        public int Id { get; set; }
+
+        public int BId { get; set; }
+
+        public CornerB B { get; set; } = null!;
+    }
+
+    public sealed class CornerB
+    {
+        public int Id { get; set; }
+
+        public int CId { get; set; }
+
+        public CornerC C { get; set; } = null!;
+    }
+
+    public sealed class CornerC
+    {
+        public int Id { get; set; }
+
+        public int AId { get; set; }
+
+        public CornerA A { get; set; } = null!;
+    }
+
+    /// <summary>Three types, each requiring the next.</summary>
+    public sealed class TriangleContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<CornerA>().HasOne(a => a.B).WithMany().HasForeignKey(a => a.BId);
+            modelBuilder.Entity<CornerB>().HasOne(b => b.C).WithMany().HasForeignKey(b => b.CId);
+            modelBuilder.Entity<CornerC>().HasOne(c => c.A).WithMany().HasForeignKey(c => c.AId);
         }
     }
 

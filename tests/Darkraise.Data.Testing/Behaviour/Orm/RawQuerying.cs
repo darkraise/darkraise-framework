@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Darkraise.Data.Drivers;
@@ -85,7 +85,11 @@ public static class RawQuerying
         // prepares the statement, so its text casts the difference back to an integer.
         List<int> difference = await db
             .Database.SqlQueryRaw<int>(
-                scope.Ddl("SELECT {1} - {0} AS \"Value\"", "SELECT CAST({1} - {0} AS SIGNED) AS `Value`"),
+                scope.Ddl(
+                    "SELECT {1} - {0} AS \"Value\"",
+                    "SELECT CAST({1} - {0} AS SIGNED) AS `Value`",
+                    "SELECT {1} - {0} AS [Value]"
+                ),
                 10,
                 3
             )
@@ -94,13 +98,19 @@ public static class RawQuerying
         QueryOracle.SameOrder([-7], difference, "SqlQueryRaw sends each argument in placeholder order");
 
         List<string> literal = await db
-            .Database.SqlQueryRaw<string>(scope.Ddl("SELECT '{{x}}'::text AS \"Value\"", "SELECT '{{x}}' AS `Value`"))
+            .Database.SqlQueryRaw<string>(
+                scope.Ddl("SELECT '{{x}}'::text AS \"Value\"", "SELECT '{{x}}' AS `Value`", "SELECT '{{x}}' AS [Value]")
+            )
             .ToListAsync(cancellation)
             .ConfigureAwait(false);
         QueryOracle.SameOrder(["{x}"], literal, "{{ and }} reach the server as single braces");
         List<string> around = await db
             .Database.SqlQueryRaw<string>(
-                scope.Ddl("SELECT '{{' || {0} || '}}' AS \"Value\"", "SELECT CONCAT('{{', {0}, '}}') AS `Value`"),
+                scope.Ddl(
+                    "SELECT '{{' || {0} || '}}' AS \"Value\"",
+                    "SELECT CONCAT('{{', {0}, '}}') AS `Value`",
+                    "SELECT CONCAT('{{', {0}, '}}') AS [Value]"
+                ),
                 "y"
             )
             .ToListAsync(cancellation)
@@ -125,10 +135,7 @@ public static class RawQuerying
             "Where"
         );
         string text = LastCommand(log);
-        bool second =
-            scope.Provider == "mysql"
-                ? text.Contains("`t0`.`Points` > ?", StringComparison.Ordinal)
-                : text.Contains("$2", StringComparison.Ordinal);
+        bool second = text.Contains(scope.Ddl("$2", "`t0`.`Points` > ?", "@p1"), StringComparison.Ordinal);
         Check.True(
             text.Contains(
                 T(scope, $"FROM (SELECT * FROM \"Patrons\" WHERE \"Age\" > {P(scope, 1)}) AS \"t0\""),
@@ -205,7 +212,8 @@ public static class RawQuerying
                     scope,
                     scope.Ddl(
                         "SELECT 0 AS \"Extra\", *, 'x' AS \"Other\" FROM patron_rows",
-                        "SELECT 0 AS `Extra`, patron_rows.*, 'x' AS `Other` FROM patron_rows"
+                        "SELECT 0 AS `Extra`, patron_rows.*, 'x' AS `Other` FROM patron_rows",
+                        "SELECT 0 AS [Extra], *, 'x' AS [Other] FROM patron_rows"
                     )
                 )
             )
@@ -225,16 +233,16 @@ public static class RawQuerying
             .ConfigureAwait(false);
         Check.Equal(NoColumn(scope, "Year"), missing.Message, "the missing column's message");
 
-        if (scope.Provider == "mysql")
+        if (scope.By(postgres: false, mysql: true, sqlserver: true))
         {
-            // MySQL keeps an unquoted alias's case, so AS Value is read by name, uncomposed and composed.
+            // Only PostgreSQL folds an unquoted alias, so AS Value is read by name, uncomposed and composed.
             List<int> ages = await db
-                .Database.SqlQuery<int>($"SELECT `Age` AS Value FROM `Patrons`")
+                .Database.SqlQuery<int>(F(scope, "SELECT \"Age\" AS Value FROM \"Patrons\""))
                 .ToListAsync(cancellation)
                 .ConfigureAwait(false);
             QueryOracle.SameRows(Rows.Select(p => p.Age), ages, "an unquoted alias, uncomposed");
             List<int> older = await db
-                .Database.SqlQuery<int>($"SELECT `Age` AS Value FROM `Patrons`")
+                .Database.SqlQuery<int>(F(scope, "SELECT \"Age\" AS Value FROM \"Patrons\""))
                 .Where(v => v > 30)
                 .ToListAsync(cancellation)
                 .ConfigureAwait(false);
@@ -437,25 +445,16 @@ public static class RawQuerying
             }.Select(value => Convert.ToString(value, CultureInfo.InvariantCulture))
         );
 
-    // PostgreSQL's text with its double quotes turned to MySQL's backticks.
-    private static string T(ServerScope scope, string postgres) =>
-        scope.Provider == "mysql" ? postgres.Replace('"', '`') : postgres;
+    private static string T(ServerScope scope, string postgres) => scope.Quoted(postgres);
 
     private static FormattableString F(ServerScope scope, string postgres, params object?[] arguments) =>
         FormattableStringFactory.Create(T(scope, postgres), arguments);
 
     // The n-th placeholder as the command text shows it.
-    private static string P(ServerScope scope, int n) => scope.Provider == "mysql" ? "?" : "$" + n;
+    private static string P(ServerScope scope, int n) => scope.Ddl("$" + n, "?", "@p" + (n - 1));
 
     // The built model, and so its query cache, is shared by every run of the row: the tag makes the text this run's.
-    private static string Tag(QueryOracle oracle)
-    {
-#if DATA_DRIVER_POSTGRES
-        if (oracle.Scope.Provider == "postgres")
-            return oracle.PostgresScope.Schema;
-#endif
-        return oracle.Scope.DatabaseName;
-    }
+    private static string Tag(QueryOracle oracle) => oracle.Scope.Home;
 
     private static Task<List<int>> AgeAsync<TId>(
         RawBookContext db,
@@ -478,17 +477,12 @@ public static class RawQuerying
         CancellationToken cancellation
     )
     {
-        if (scope.Provider == "mysql")
-        {
-            return db
-                .Database.SqlQuery<int>($"SELECT count(*) AS `Value` FROM `Patrons` WHERE `Nickname` <=> {nickname}")
-                .ToListAsync(cancellation);
-        }
-        return db
-            .Database.SqlQuery<int>(
-                $"SELECT count(*)::integer AS \"Value\" FROM \"Patrons\" WHERE \"Nickname\" IS NOT DISTINCT FROM {nickname}"
-            )
-            .ToListAsync(cancellation);
+        FormattableString counted = scope.By<FormattableString>(
+            $"SELECT count(*)::integer AS \"Value\" FROM \"Patrons\" WHERE \"Nickname\" IS NOT DISTINCT FROM {nickname}",
+            $"SELECT count(*) AS `Value` FROM `Patrons` WHERE `Nickname` <=> {nickname}",
+            $"SELECT count(*) AS [Value] FROM [Patrons] WHERE [Nickname] IS NOT DISTINCT FROM {nickname}"
+        );
+        return db.Database.SqlQuery<int>(counted).ToListAsync(cancellation);
     }
 
     private static string LastCommand(QsLog log) =>
@@ -496,9 +490,11 @@ public static class RawQuerying
         ?? throw new BehaviourFailedException("no command was logged");
 
     private static string NoColumn(ServerScope scope, string name) =>
-        scope.Provider == "mysql"
-            ? $"The result has no column named {name}; select it with AS `{name}`, in the same case."
-            : $"The result has no column named {name}; PostgreSQL folds an unquoted alias to lower case, so write AS \"{name}\".";
+        scope.Ddl(
+            $"The result has no column named {name}; PostgreSQL folds an unquoted alias to lower case, so write AS \"{name}\".",
+            $"The result has no column named {name}; select it with AS `{name}`, in the same case.",
+            $"The result has no column named {name}; select it with AS [{name}], in the same case."
+        );
 
     private static DatabaseServerException ServerError(Exception error)
     {

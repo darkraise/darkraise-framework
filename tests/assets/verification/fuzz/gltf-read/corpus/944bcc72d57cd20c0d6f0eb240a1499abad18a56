@@ -1,0 +1,22 @@
+{
+"asset": {
+  "version": "2.ar.py"
+  },
+  
+  "meshes": [
+    {
+      "primitives": [
+        {
+     "attributes": {
+  "POSITION": 0,
+  "": 2
+       },      "indices": 0
+        }
+   ]   }
+ ],
+  "accessors": [
+    {  "componentType": 5123, "count": 2,
+  "type": "SCALAR"
+  }
+  ]
+}

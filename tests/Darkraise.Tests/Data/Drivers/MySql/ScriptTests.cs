@@ -85,6 +85,28 @@ public sealed class ScriptTests
         );
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_script_that_may_commit_unseen_is_not_transient(bool unseen)
+    {
+        byte[] script = Join(
+            PrefixAnswers(),
+            SetOptionAnswer(),
+            Packet(1, [0xFF], UInt16(1213), "#40001"u8.ToArray(), "Deadlock found"u8.ToArray()),
+            SetOptionAnswer(InTransaction),
+            OkAnswer(InTransaction),
+            RollbackAnswers()
+        );
+        await using MySqlConnection connection = Connection(script, []);
+
+        DatabaseServerException error = await Assert.ThrowsAsync<DatabaseServerException>(() =>
+            connection.ExecuteScriptAsync("CALL p()", unseen, CancellationToken.None).AsTask()
+        );
+
+        Assert.Equal((1213, unseen, !unseen), (error.ErrorNumber, error.OutcomeUnknown, error.IsTransient));
+    }
+
     [Fact]
     public async Task Call_results_and_out_parameters()
     {

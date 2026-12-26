@@ -1,0 +1,25 @@
+{
+  "page": "pages/before-after-slider.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,763.19]},
+    {"path":"/html[1]/body[1]","box":[0,0,1280,763.19]},
+    {"path":"/html[1]/body[1]/h1[1]","box":[24,24,1232,25.19],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]","box":[24,65.19,960,640]},
+    {"path":"/html[1]/body[1]/div[1]/img[1]","box":[24,65.19,960,640]},
+    {"path":"/html[1]/body[1]/div[1]/img[2]","box":[24,65.19,960,640]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]","box":[503,65.19,2,640]},
+    {"path":"/html[1]/body[1]/div[1]/span[1]","box":[36,77.19,90.89,20.8],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/span[2]","box":[893.59,77.19,78.41,20.8],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[24,719.19,960,20]},
+    {"path":"/html[1]/body[1]/div[2]/label[1]","box":[24,719.39,112,19.59],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]/input[1]","box":[150,721.19,764.02,16]},
+    {"path":"/html[1]/body[1]/div[2]/output[1]","box":[928.02,719.39,55.98,19.59],"lines":1}
+  ],
+  "probes": []
+}

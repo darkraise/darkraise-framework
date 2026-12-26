@@ -81,12 +81,12 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
             finally
             {
                 foreach (var mine in made.Where(m => m is not null))
-                    foreach (var label in mine)
-                        label?.Dispose();
+                foreach (var label in mine)
+                    label?.Dispose();
             }
             foreach (var mine in made)
-                foreach (var label in mine)
-                    Assert.Equal(0, BindingExtensions.TrackedBindingCountForTest(label));
+            foreach (var label in mine)
+                Assert.Equal(0, BindingExtensions.TrackedBindingCountForTest(label));
             Assert.Equal(baseline, BindingExtensions.TrackedControlCountForTest);
         }
     }
@@ -126,18 +126,38 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
     }
 
     private sealed class K0;
+
     private sealed class K1;
+
     private sealed class K2;
+
     private sealed class K3;
+
     private sealed class K4;
+
     private sealed class K5;
+
     private sealed class K6;
+
     private sealed class K7;
 
-    private static readonly Type[] Keys = [typeof(K0), typeof(K1), typeof(K2), typeof(K3), typeof(K4), typeof(K5), typeof(K6), typeof(K7)];
+    private static readonly Type[] Keys =
+    [
+        typeof(K0),
+        typeof(K1),
+        typeof(K2),
+        typeof(K3),
+        typeof(K4),
+        typeof(K5),
+        typeof(K6),
+        typeof(K7),
+    ];
 
     private static (Type Vm, Type View) Pair(int n) =>
-        (typeof(QVm<,>).MakeGenericType(Keys[n / 8 % 8], Keys[n % 8]), typeof(QView<,>).MakeGenericType(Keys[n / 8 % 8], Keys[n % 8]));
+        (
+            typeof(QVm<,>).MakeGenericType(Keys[n / 8 % 8], Keys[n % 8]),
+            typeof(QView<,>).MakeGenericType(Keys[n / 8 % 8], Keys[n % 8])
+        );
 
     [Fact]
     public void a3_DataTemplateBinder_maps_survive_registration_on_eight_threads_beside_readers()
@@ -157,18 +177,17 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
                         var found = DataTemplateBinder.GetViewType(vm);
                         Assert.True(found is null || found == view);
                     }
-                }
-                while (Volatile.Read(ref writersLeft) > 0);
+                } while (Volatile.Read(ref writersLeft) > 0);
                 return;
             }
             try
             {
                 for (int round = 0; round < 3; round++)
-                    for (int n = 0; n < 64; n++)
-                    {
-                        var (vm, view) = Pair(n);
-                        register.MakeGenericMethod(vm, view).Invoke(null, null);
-                    }
+                for (int n = 0; n < 64; n++)
+                {
+                    var (vm, view) = Pair(n);
+                    register.MakeGenericMethod(vm, view).Invoke(null, null);
+                }
             }
             finally
             {
@@ -200,11 +219,11 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
                 }
             });
             for (int t = 0; t < Threads; t++)
-                for (int i = 0; i < 60; i++)
-                {
-                    Assert.NotNull(DramlRegistry.Find($"AccProbe{t}_{i}"));
-                    Assert.NotNull(DramlRegistry.FindExtension($"AccProbe{t}_{i}"));
-                }
+            for (int i = 0; i < 60; i++)
+            {
+                Assert.NotNull(DramlRegistry.Find($"AccProbe{t}_{i}"));
+                Assert.NotNull(DramlRegistry.FindExtension($"AccProbe{t}_{i}"));
+            }
         }
         finally
         {
@@ -218,8 +237,8 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
             });
         }
         for (int t = 0; t < Threads; t++)
-            for (int i = 0; i < 60; i++)
-                Assert.Null(DramlRegistry.Find($"AccProbe{t}_{i}"));
+        for (int i = 0; i < 60; i++)
+            Assert.Null(DramlRegistry.Find($"AccProbe{t}_{i}"));
     }
 
     [Fact]
@@ -325,7 +344,8 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
                 arbiter.Unregister(t * 1_000 + i + 1);
         });
 
-        var expected = Enumerable.Range(0, Threads)
+        var expected = Enumerable
+            .Range(0, Threads)
             .SelectMany(t => Enumerable.Range(0, 300).Where(i => i % 2 == 1).Select(i => (IntPtr)(t * 1_000 + i + 1)))
             .Order()
             .ToArray();
@@ -406,11 +426,30 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
     [Fact]
     public void a19_the_scan_names_a_type_under_every_combination_of_modifiers()
     {
-        var field = typeof(WholeWindowInvalidationTests).GetField("TypeDeclaration", BindingFlags.NonPublic | BindingFlags.Static);
+        var field = typeof(WholeWindowInvalidationTests).GetField(
+            "TypeDeclaration",
+            BindingFlags.NonPublic | BindingFlags.Static
+        );
         Assert.NotNull(field);
         var pattern = (System.Text.RegularExpressions.Regex)field!.GetValue(null)!;
 
-        string[] modifiers = ["public", "internal", "private", "protected", "file", "sealed", "static", "abstract", "partial", "readonly", "unsafe", "new", "required", "ref"];
+        string[] modifiers =
+        [
+            "public",
+            "internal",
+            "private",
+            "protected",
+            "file",
+            "sealed",
+            "static",
+            "abstract",
+            "partial",
+            "readonly",
+            "unsafe",
+            "new",
+            "required",
+            "ref",
+        ];
         var rng = new Random(12345);
         int checks = 0;
         // every single modifier, every ordered pair, and many random longer orderings
@@ -425,7 +464,17 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
             sequences.Add(modifiers.OrderBy(_ => rng.Next()).Take(rng.Next(3, 8)).ToArray());
         foreach (var sequence in sequences)
         {
-            foreach (var (keyword, name) in new[] { ("class", "Alpha"), ("struct", "Beta"), ("interface", "Gamma"), ("record", "Delta"), ("record struct", "Epsilon"), ("record class", "Zeta") })
+            foreach (
+                var (keyword, name) in new[]
+                {
+                    ("class", "Alpha"),
+                    ("struct", "Beta"),
+                    ("interface", "Gamma"),
+                    ("record", "Delta"),
+                    ("record struct", "Epsilon"),
+                    ("record class", "Zeta"),
+                }
+            )
             {
                 string line = $"    {string.Join(' ', sequence)} {keyword} {name}(int X) : Control";
                 var match = pattern.Match(line);
@@ -435,7 +484,9 @@ public sealed class M1GatesSuiteTimeAcceptanceTests
             }
         }
         Assert.True(checks > 2_000);
-        foreach (var (line, name) in new[] { ("record struct Plain(int X);", "Plain"), ("record class Plain2(int X);", "Plain2") })
+        foreach (
+            var (line, name) in new[] { ("record struct Plain(int X);", "Plain"), ("record class Plain2(int X);", "Plain2") }
+        )
             Assert.Equal(name, pattern.Match(line).Groups[2].Value);
     }
 

@@ -1,5 +1,7 @@
 # Data relationships, Include and joins — requirements
 
+**Frozen 2026-12-17:** the data programme is tracked in docs/dforge/plans/2026-12-17-data-programme.md (dforge 6); this file is history and is not updated.
+
 **Source:** data programme spec (docs/dforge/specs/2026-11-28-data-module-design.md), epic 16, R29; owner answers of 2026-12-06 (spec Decisions 2 to 5); architecture spec (docs/dforge/specs/2026-11-29-data-architecture-design.md) §12, its first "not yet shown" case
 **Covers:** docs/dforge/specs/2026-12-06-data-relationships-design.md
 

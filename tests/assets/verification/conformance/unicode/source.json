@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "unicodeVersion": "16.0.0",
+  "licence": "Unicode License v3",
+  "licenceText": {
+    "file": "cases/licences/unicode-license-v3.txt",
+    "url": "https://www.unicode.org/license.txt",
+    "sha256": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
+  },
+  "files": [
+    {
+      "file": "cases/BidiTest.txt",
+      "url": "https://www.unicode.org/Public/16.0.0/ucd/BidiTest.txt",
+      "sha256": "93e5eb9d88ca89dcf895f5576486a3363762ad2aa8f2db2fa56fe60cb82b9520"
+    },
+    {
+      "file": "cases/BidiCharacterTest.txt",
+      "url": "https://www.unicode.org/Public/16.0.0/ucd/BidiCharacterTest.txt",
+      "sha256": "d04a51a90052dcd71c4e91ee5b3a9d973ee35c12406b5a99875ac8163c8f2804"
+    },
+    {
+      "file": "cases/LineBreakTest.txt",
+      "url": "https://www.unicode.org/Public/16.0.0/ucd/auxiliary/LineBreakTest.txt",
+      "sha256": "910759a611a479f37df4f535d2e64d7589be3c5ac5f7491cf1fb4fa4cdb211e9"
+    },
+    {
+      "file": "cases/GraphemeBreakTest.txt",
+      "url": "https://www.unicode.org/Public/16.0.0/ucd/auxiliary/GraphemeBreakTest.txt",
+      "sha256": "ee2b9354d270ac061b29f09662cafea06341d77e704b8cc6bd72aaeeda363cb5"
+    }
+  ],
+  "generator": "tools/conformance/shaping_generate.py --unicode"
+}

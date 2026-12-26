@@ -1,10 +1,12 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Text;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.SqlServer;
+using Darkraise.Data.Drivers.SqlServer.Authentication;
 using Darkraise.Data.Drivers.SqlServer.Protocol;
 using Xunit;
 
@@ -232,6 +234,107 @@ public sealed class LoginTests
         Assert.DoesNotContain(TdsWrites.Messages(writes), m => m.Type == PacketType.Login7);
     }
 
+    // Both messages take several packets. The session check that follows a login writes over the buffer's start.
+    [Theory]
+    [InlineData(PacketType.Login7, false)]
+    [InlineData(PacketType.Login7, true)]
+    [InlineData(PacketType.Sspi, false)]
+    [InlineData(PacketType.Sspi, true)]
+    public async Task A_sent_credential_is_erased(byte type, bool sendFails)
+    {
+        bool integrated = type == PacketType.Sspi;
+        var sent = new List<ReadOnlyMemory<byte>>();
+        var answer = new LongAnswers();
+        int overwritten = 0;
+        var options = new SqlServerSourceOptions
+        {
+            DataSource = "h",
+            UserId = integrated ? null : "user",
+            Password = integrated ? null : Password,
+            IntegratedSecurity = integrated,
+            ApplicationName = new string('a', 5_000),
+            WriteObserver = bytes =>
+            {
+                overwritten = bytes.Length;
+                if (bytes.Span[0] != type)
+                {
+                    return;
+                }
+
+                DatabaseBuffers.RequestedForTests = null;
+                sent.Add(bytes);
+                if (sendFails)
+                {
+                    overwritten = 0;
+                    throw new IOException("reset");
+                }
+            },
+        };
+        byte[] server = SqlServerScriptedStream.Join(
+            integrated ? new TdsTokenBuilder().Sspi([1, 2, 3]).ToPackets() : [],
+            SqlServerScriptedSession.LoginAnswer().ToPackets(),
+            new TdsTokenBuilder()
+                .ColMetadata(new ColumnSpec("", TdsTokenBuilder.Types.IntN, 4))
+                .Row(SqlServerScriptedSession.DefaultOptions)
+                .Done(0x0010, 1)
+                .ToPackets()
+        );
+        await using SqlServerConnection connection = SqlServerConnection.ForStream(new SqlServerScriptedStream(server), options);
+
+        Task login = connection.LoginForTestAsync(integrated ? answer : null, TestContext.Current.CancellationToken).AsTask();
+        if (sendFails)
+        {
+            await Assert.ThrowsAsync<DatabaseConnectionException>(() => login);
+        }
+        else
+        {
+            await login;
+        }
+
+        byte[] left = [.. sent.SelectMany(packet => packet.ToArray()).Skip(overwritten)];
+        Assert.NotEmpty(left);
+        Assert.Equal(new byte[left.Length], left);
+        if (integrated)
+        {
+            // The answer outgrows the buffer LOGIN7 left, which takes the whole of it at once.
+            Assert.Single(answer.Requests);
+        }
+    }
+
+    // LOGIN7 takes its whole size before the first secret byte, so no copy stays in an outgrown buffer.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_credential_message_takes_its_buffer_once(bool integrated)
+    {
+        var requests = new List<long>();
+        using var writer = new TdsPacketWriter(4_096);
+        writer.Begin(PacketType.Login7);
+        DatabaseBuffers.RequestedForTests = requests.Add;
+        try
+        {
+            var request = new Login7Request(
+                Login7.TdsVersion74,
+                8_000,
+                "host",
+                "user",
+                Password,
+                new string('a', 10_000),
+                "server",
+                "",
+                "",
+                integrated
+            );
+            Login7.Write(writer, request, integrated ? new byte[30_000] : []);
+        }
+        finally
+        {
+            DatabaseBuffers.RequestedForTests = null;
+        }
+
+        Assert.True(writer.Complete().Length <= Assert.Single(requests));
+    }
+
     private static SqlServerSourceOptions Options(int port) =>
         new()
         {
@@ -319,5 +422,25 @@ public sealed class LoginTests
         }
 
         return null;
+    }
+
+    // A short first token, then an answer of several packets; keeps the buffer requests made after the answer.
+    private sealed class LongAnswers : IIntegratedAuthenticator
+    {
+        private bool _started;
+
+        public List<long> Requests { get; } = [];
+
+        public ReadOnlyMemory<byte> Next(ReadOnlySpan<byte> serverToken, out NegotiateAuthenticationStatusCode status)
+        {
+            status = _started ? NegotiateAuthenticationStatusCode.Completed : NegotiateAuthenticationStatusCode.ContinueNeeded;
+            byte[] token = new byte[_started ? 60_000 : 4];
+            Array.Fill(token, (byte)0x5A);
+            DatabaseBuffers.RequestedForTests = _started ? Requests.Add : null;
+            _started = true;
+            return token;
+        }
+
+        public void Dispose() { }
     }
 }

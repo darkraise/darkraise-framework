@@ -3,8 +3,10 @@ using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Dds;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Heic;
 using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.Qoi;
@@ -75,11 +77,11 @@ public sealed class CodecRegistryResolutionTests
         Assert.Equal("bmp", registry.Detect(ByteSource.FromMemory(BmpFixture.Build(40, 1, 1, 24, 0, new byte[4])))?.Id);
         Assert.Equal("gif", registry.Detect(ByteSource.FromMemory("GIF89a\x01\x00\x01\x00"u8.ToArray()), ".png")?.Id);
 
-        // The icon sniff (the directory header and its first entry) is the longest decoder sniff, so one 22-byte read
-        // serves them all.
+        // The AVIF and HEIC sniffs (the ftyp box with its compatible brands) are the longest decoder sniffs, so one
+        // 32-byte read serves them all.
         using var counting = new CountingSource(Png());
         registry.Detect(counting);
-        Assert.Equal<int>([22], counting.Reads);
+        Assert.Equal<int>([32], counting.Reads);
     }
 
     [Fact]
@@ -97,6 +99,7 @@ public sealed class CodecRegistryResolutionTests
             codec => Assert.IsType<BmpCodec>(codec),
             codec => Assert.IsType<GifCodec>(codec),
             codec => Assert.IsType<JpegCodec>(codec),
+            codec => Assert.IsType<JpegXlCodec>(codec),
             codec => Assert.IsType<WebPCodec>(codec),
             codec => Assert.IsType<IcoCodec>(codec),
             codec => Assert.IsType<CurCodec>(codec),
@@ -104,7 +107,8 @@ public sealed class CodecRegistryResolutionTests
             codec => Assert.IsType<PnmCodec>(codec),
             codec => Assert.IsType<QoiCodec>(codec),
             codec => Assert.IsType<DdsCodec>(codec),
-            codec => Assert.IsType<AvifCodec>(codec)
+            codec => Assert.IsType<AvifCodec>(codec),
+            codec => Assert.IsType<HeicCodec>(codec)
         );
         Assert.Equal(registry.Codecs, registry.ToBuilder().Build().Codecs);
     }

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Colour, orientation and animation check</title>
+<style>
+  body { margin: 0; padding: 24px; font: 14px/20px system-ui, sans-serif; color: #1f2937; background: #ffffff; }
+  h1 { margin: 0 0 16px; font-size: 18px; line-height: 24px; }
+  .row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
+  figure { margin: 0; }
+  figcaption { margin-top: 6px; font-size: 12px; line-height: 16px; color: #6b7280; max-width: 400px; }
+  .swatches { position: relative; width: 400px; height: 300px; }
+  .swatches img { display: block; }
+  .swatches i { position: absolute; width: 2px; height: 2px; }
+  .anim { display: flex; gap: 12px; }
+  .anim img { display: block; border: 1px solid #e5e7eb; }
+  .large { width: 400px; height: auto; display: block; }
+</style>
+</head>
+<body>
+  <h1>Display P3, EXIF orientation, animation and a large JPEG</h1>
+  <div class="row">
+    <figure>
+      <div class="swatches">
+        <img src="../assets/colour/p3-swatches.jpg" alt="Display P3 swatches" width="400" height="300">
+        <i data-probe style="left: 99px; top: 74px"></i>
+        <i data-probe style="left: 299px; top: 74px"></i>
+        <i data-probe style="left: 99px; top: 224px"></i>
+        <i data-probe style="left: 299px; top: 224px"></i>
+      </div>
+      <figcaption>p3-swatches.jpg: four flat swatches encoded in Display P3 with the profile embedded. The red one is outside sRGB.</figcaption>
+    </figure>
+    <figure>
+      <img src="../assets/colour/exif-rotated.jpg" alt="EXIF orientation 6">
+      <figcaption>exif-rotated.jpg: stored 600 &times; 400, orientation 6; the red band belongs on top.</figcaption>
+    </figure>
+    <figure>
+      <div class="anim">
+        <img src="../assets/colour/spinner.gif" alt="Animated GIF">
+        <img src="../assets/colour/spinner.webp" alt="Animated WebP">
+      </div>
+      <figcaption>spinner.gif and spinner.webp: four frames, 100, 200, 300 and 400 ms.</figcaption>
+    </figure>
+    <figure>
+      <img class="large" src="../assets/colour/large-4000x3000.jpg" alt="4000 by 3000 JPEG">
+      <figcaption>large-4000x3000.jpg shown 400 px wide.</figcaption>
+    </figure>
+  </div>
+</body>
+</html>

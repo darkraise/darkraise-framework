@@ -96,7 +96,7 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         public override CaptureScene Scene => scene;
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task TheOverlay_CoversTheVirtualScreen_AsATopmostToolWindow_AndACancelledTokenClosesIt()
     {
         var pick = Run<PickedPoint>(context => new PointGesture(context));
@@ -118,7 +118,7 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         Assert.False(NativeMethods.IsWindow(window));
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task TheOverlay_PaintsItsSnapshot_TheHighlightInsideItsBounds_AndTheSelectionOutside()
     {
         var primary = PerMonitorV2.Run(() => ScreenInfo.Primary.Rect);
@@ -146,7 +146,7 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
     }
 
     // Keep the mouse still while this runs: a real move re-centres the magnifier.
-    [Fact]
+    [RealInputFact]
     public async Task TheMagnifier_ShowsTheSnapshotAroundTheCursor()
     {
         var (screen, cursor, magnifier) = PerMonitorV2.Run(() =>
@@ -196,7 +196,7 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         }
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task APressAndReleasePostedToTheOverlay_PickThePointUnderThem()
     {
         CaptureOverlay.ShownForTest = (window, _) =>
@@ -214,7 +214,7 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         Assert.False(NativeMethods.IsWindow(await _shown.Task));
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task ACancelWhileAButtonIsHeld_ClosesOnlyAfterItsRelease()
     {
         CaptureOverlay.ShownForTest = (window, _) =>
@@ -233,7 +233,7 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         Assert.False(NativeMethods.IsWindow(window));
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task APickWhileTheOtherButtonIsHeld_ClosesOnlyAfterItsRelease_AndKeepsThePick()
     {
         CaptureOverlay.ShownForTest = (window, _) =>
@@ -253,7 +253,7 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         Assert.False(NativeMethods.IsWindow(window));
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task AnExceptionInTheGesture_FaultsTheTask_AndClosesTheOverlay()
     {
         CaptureOverlay.ShownForTest = (window, _) =>
@@ -267,7 +267,7 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         Assert.False(NativeMethods.IsWindow(await _shown.Task));
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task AnExceptionWhileAButtonIsHeld_ClosesOnlyAfterItsRelease()
     {
         CaptureOverlay.ShownForTest = (window, _) =>
@@ -286,7 +286,7 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         Assert.False(NativeMethods.IsWindow(window));
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task AnExceptionInTheRelease_StillClosesTheOverlay()
     {
         CaptureOverlay.ShownForTest = (window, _) =>
@@ -301,7 +301,7 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         Assert.False(NativeMethods.IsWindow(await _shown.Task));
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task TheOverlay_PaintsWithThePaletteItWasGiven()
     {
         var primary = PerMonitorV2.Run(() => ScreenInfo.Primary.Rect);
@@ -321,7 +321,7 @@ public sealed class CaptureOverlayDesktopTests : IAsyncDisposable
         Assert.Equal(0xFF0000u, edge & 0xFFFFFF);
     }
 
-    [Fact]
+    [RealInputFact]
     public async Task AnExceptionDisposingTheGesture_FaultsTheTask()
     {
         var pick = Run<PickedPoint>(context => new DisposeThrowingGesture(context));

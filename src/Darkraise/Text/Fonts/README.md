@@ -27,7 +27,10 @@ if (face.CharacterMap is { } map && map.TryGetGlyph('A', out ushort glyph))
 ## What it reads
 
 - TrueType and OpenType fonts (`glyf`, `CFF ` and `CFF2` outlines) and their collections (`.ttc`, `.otc`). A font
-  without one of those outline tables, such as a bitmap-only one, is refused with `UnsupportedFormatException`.
+  without one of those outline tables, such as a bitmap-only one, loads as `FontFormat.NoOutlines`: its glyphs have
+  their metrics, and `GetOutline` returns null for each. A font without `hhea` or `hmtx` loads too, with a warning
+  naming the missing table: its advances and left side bearings are 0 (shaping gives such a font HarfBuzz's default
+  advance of half an em).
 - `cmap`, `head`, `maxp`, `hhea`, `hmtx`, `loca`, `glyf`, `OS/2`, `post`, `name`, `vhea`, `vmtx` and `VORG`, and of a
   variable font `fvar`, `avar`, `gvar`, `HVAR`, `VVAR` and `MVAR`. Every other table is handed out as bytes by
   `FontFace.TryGetTable`.
@@ -130,8 +133,8 @@ FontInstance named = face.CreateInstance([.. face.NamedInstances[0].Variations])
 - A WOFF or WOFF2 font is refused as a whole when its tables do not unpack to the length they declare, or when its blocks
   leave gaps, overlap or disagree with its header, which the formats ask of every reader. So is a WOFF2 font with one
   transformed glyph that cannot be rebuilt.
-- A font whose structure is damaged (its directory, `head`, `maxp`, `hhea`, `hmtx`, a TrueType font's `loca`, the
-  dictionaries and lists of a CFF, CFF2 or Type1 font) fails with `MalformedFileException`. A damaged table the font can
+- A font whose structure is damaged (its directory, `head`, `maxp`, a present `hhea` or `hmtx`, a TrueType font's
+  `loca`, the dictionaries and lists of a CFF, CFF2 or Type1 font) fails with `MalformedFileException`. A damaged table the font can
   do without (`cmap`, `name`, `OS/2`, `post`, `vmtx`, `VORG`, the variation tables) is left out, and `FontFace.Warnings`
   names it. Of a `cmap` with a damaged subtable the others stay, and of a `post` with damaged glyph names the rest stays.
 - `FontLoadOptions.Limits` caps the file size, the unpacked bytes, the tables per face and the faces per collection; a

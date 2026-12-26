@@ -1,0 +1,19 @@
+namespace Darkraise.Text.Html.Core;
+
+/// <summary>
+/// Told of every change to the nodes of the document it is set on (<see cref="HtmlDocument.MutationObserver"/>), after
+/// the change is made: a node's document is its <see cref="HtmlNode.OwnerDocument"/>, so detached nodes the document
+/// created and the content of its <c>template</c> elements report too.
+/// </summary>
+internal interface IHtmlMutationObserver
+{
+    void ChildInserted(HtmlNode parent, HtmlNode child);
+
+    void ChildRemoved(HtmlNode parent, HtmlNode child);
+
+    /// <summary>An attribute was set, changed or removed; <paramref name="oldValue"/> is null when it was added.</summary>
+    void AttributeChanged(HtmlElement element, string name, string? oldValue);
+
+    /// <summary>The characters of a text node, the data of a comment or a field of a doctype changed.</summary>
+    void CharacterDataChanged(HtmlNode node);
+}

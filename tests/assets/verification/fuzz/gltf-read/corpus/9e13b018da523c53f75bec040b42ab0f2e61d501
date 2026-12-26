@@ -1,0 +1,29 @@
+{"asset": {
+   "version": "2.0y"
+},
+  "sene": 0, "meshes": [
+  {   "primitives": [
+     {
+     "attributes": {
+  "POSITION": 1       },
+   "diec": 30    }]
+ }
+ ],
+"accessors":[  {   },
+    {
+    "bufferView": 1,
+ "componentType": 5126,"count": 2,  "type": "VEC3",
+     "": [
+2]}
+],
+  "bufferViews": [
+{
+  },  {
+ "buffer": 0  },
+{ } ], "buffers":[
+    {
+  "byteLength": 80,
+  "uri": "daAA"
+  }
+ ]
+}

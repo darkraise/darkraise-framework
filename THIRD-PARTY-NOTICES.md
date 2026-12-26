@@ -340,6 +340,73 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## libjxl
+
+The JPEG XL readers under `src/Darkraise/Imaging/Codecs/JpegXl/` that open with an origin header are ported to C# from
+[libjxl](https://github.com/libjxl/libjxl) 0.11.2, the JPEG XL reference implementation: `Bitstream/JxlEntropyDecoder.cs`
+(`lib/jxl/dec_ans.cc`, `ans_common.cc`, `dec_huffman.cc`, `dec_context_map.cc`), `Bitstream/JxlHeader.cs`
+(`lib/jxl/headers.cc`, `image_metadata.cc`, `color_encoding_internal.cc`, `fields.cc`, `icc_codec.cc`, `decode.cc`) and
+`Bitstream/JxlIccPredictor.cs` (`lib/jxl/icc_codec.cc`, `enc_icc_codec.cc`, `icc_codec_common.cc`). libjxl is distributed
+under this licence (its `LICENSE` file):
+
+Copyright (c) the JPEG XL Project Authors.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+and with this patent grant (its `PATENTS` file):
+
+Additional IP Rights Grant (Patents)
+
+"This implementation" means the copyrightable works distributed by
+Google as part of the JPEG XL project.
+
+Google hereby grants to You a perpetual, worldwide, non-exclusive,
+no-charge, royalty-free, irrevocable (except as stated in this section)
+patent license to make, have made, use, offer to sell, sell, import,
+transfer and otherwise run, modify and propagate the contents of this
+implementation of JPEG XL, where such license applies only to those patent
+claims, both currently owned or controlled by Google and acquired in
+the future, licensable by Google that are necessarily infringed by this
+implementation of JPEG XL.  This grant does not include claims that would be
+infringed only as a consequence of further modification of this
+implementation.  If you or your agent or exclusive licensee institute or
+order or agree to the institution of patent litigation against any
+entity (including a cross-claim or counterclaim in a lawsuit) alleging
+that this implementation of JPEG XL or any code incorporated within this
+implementation of JPEG XL constitutes direct or contributory patent
+infringement, or inducement of patent infringement, then any patent
+rights granted to you under this License for this implementation of JPEG XL
+shall terminate as of the date such litigation is filed.
+
+The nightly JPEG XL conformance corpus `tests/assets/verification/conformance/jpeg-xl-full` takes the cases of the
+[JPEG XL conformance suite](https://github.com/libjxl/conformance) at commit `b1d0f990b03e57bf6d137c365cd5dc8b470b9191`
+unchanged, under its BSD 3-Clause licence; a case whose image carries a licence of its own names it in its `cases.json`
+row. The cases are fetched in CI from the pinned objects (`source.json`) and are not committed.
+
 ## RFC 6386 reference code
 
 `src/Darkraise/IO/Compression/BoolDecoder.cs` and `BoolEncoder.cs` are ported to C# from the boolean entropy coder
@@ -448,7 +515,7 @@ litigation is filed.
 
 ## libaom
 
-The AV1 encoder's files under `src/Darkraise/Imaging/Codecs/Avif/` that open with an origin header are ported to C#
+The AV1 encoder's and decoder's files under `src/Darkraise/Imaging/Codecs/Avif/` that open with an origin header are ported to C#
 from [libaom](https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1) 3.14.1, the Alliance for Open Media's AV1
 library. libaom is distributed under this licence (its `LICENSE` file):
 
@@ -594,7 +661,13 @@ Alliance for Open Media Patent License 1.0
 The AVIF container writer under `src/Darkraise/Imaging/Codecs/Avif/Container/` is ported to C# from
 [libavif](https://github.com/AOMediaCodec/libavif) 1.4.2 (`src/write.c`, and `src/stream.c` for `AvifBoxWriter.cs`), as are
 `src/Darkraise/Imaging/Codecs/Avif/AvifColourInput.cs` (`src/reformat.c`, `src/alpha.c`, `src/colr.c`) and
-`src/Darkraise/Imaging/Codecs/Avif/AvifQuality.cs` (`src/codec_aom.c`). Those files of libavif are distributed
+`src/Darkraise/Imaging/Codecs/Avif/AvifQuality.cs` (`src/codec_aom.c`), and the HEIF layer's colour conversion
+`src/Darkraise/Imaging/Codecs/Heif/YuvToRgb.cs` and `YuvToRgb.Vector.cs` (`src/reformat.c`, `src/alpha.c`, `src/colr.c`,
+`src/read.c`), and the HEIF layer's `HeifImageReader.cs` and `HeifImageComposer.cs` (`src/read.c`) and
+`HeifTransformReader.cs` (`src/avif.c`, `src/utils.c`, `src/exif.c`), and the AVIF decoder's container readers
+`src/Darkraise/Imaging/Codecs/Avif/Container/AvifReader.cs` and `AvifTrackReader.cs` and its
+`src/Darkraise/Imaging/Codecs/Avif/AvifImage.cs` (`src/read.c`) and
+`src/Darkraise/Imaging/Codecs/Avif/Av1/Decoding/Av1ItemDecoder.cs` (`src/codec_aom.c`). Those files of libavif are distributed
 under this licence (the first section of its `LICENSE` file):
 
 Copyright 2019 Joe Drago. All rights reserved.
@@ -1024,6 +1097,189 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## Unicode and shaping conformance corpora
+
+The corpora `tests/assets/verification/conformance/unicode`, `shaping` and `shaping-nightly` (written by
+`tools/conformance/shaping_generate.py`) hold the files below; each corpus's `source.json` pins every source by URL and
+SHA-256, and the licence texts ship in each `cases/licences/`. `shaping-nightly` commits no font: its fonts are copied
+from the HarfBuzz archive on the machine that runs the nightly tests.
+
+The stores of the text fuzz targets start from copies of these files: `tests/assets/verification/fuzz/text-shaping/corpus`
+holds sixteen of the `shaping` corpus's fonts (renamed `<suite>--<name>`), and `fuzz/text-paragraph/corpus` sixteen lines
+of `BidiCharacterTest.txt` re-encoded as UTF-16; a campaign adds inputs it derives from these by damaging them. The
+notices below cover those too. Their `seeds` are written by the tests (`ShapingPeakInputs`) and copy nothing.
+
+### Unicode test files
+
+`BidiTest.txt`, `BidiCharacterTest.txt`, `auxiliary/LineBreakTest.txt` and `auxiliary/GraphemeBreakTest.txt` of the
+Unicode Character Database 16.0.0 (https://www.unicode.org/Public/16.0.0/ucd/), unchanged. Copyright © 1991-2024
+Unicode, Inc. Licensed under the Unicode License v3 (`unicode/cases/licences/unicode-license-v3.txt`).
+
+### HarfBuzz shaping tests
+
+The expectations, options and texts of `cases.json` come from the `.tests` files of HarfBuzz 11.4.5
+(https://github.com/harfbuzz/harfbuzz, release archive `harfbuzz-11.4.5.tar.xz`, commit
+`22f77d48abc35c1e053d02f1ada0d8f1ce1b8423`), `test/shape/data/{in-house,aots,text-rendering-tests}`, with glyph names
+turned into glyph ids. HarfBuzz's licence (`shaping/cases/licences/harfbuzz-copying.txt`):
+
+```
+HarfBuzz is licensed under the so-called "Old MIT" license.  Details follow.
+For parts of HarfBuzz that are licensed under different licenses see individual
+files names COPYING in subdirectories where applicable.
+
+Copyright © 2010-2022  Google, Inc.
+Copyright © 2015-2020  Ebrahim Byagowi
+Copyright © 2019,2020  Facebook, Inc.
+Copyright © 2012,2015  Mozilla Foundation
+Copyright © 2011  Codethink Limited
+Copyright © 2008,2010  Nokia Corporation and/or its subsidiary(-ies)
+Copyright © 2009  Keith Stribley
+Copyright © 2011  Martin Hosken and SIL International
+Copyright © 2007  Chris Wilson
+Copyright © 2005,2006,2020,2021,2022,2023  Behdad Esfahbod
+Copyright © 2004,2007,2008,2009,2010,2013,2021,2022,2023  Red Hat, Inc.
+Copyright © 1998-2005  David Turner and Werner Lemberg
+Copyright © 2016  Igalia S.L.
+Copyright © 2022  Matthias Clasen
+Copyright © 2018,2021  Khaled Hosny
+Copyright © 2018,2019,2020  Adobe, Inc
+Copyright © 2013-2015  Alexei Podtelezhnikov
+
+For full copyright notices consult the individual files in the package.
+
+
+Permission is hereby granted, without written agreement and without
+license or royalty fees, to use, copy, modify, and distribute this
+software and its documentation for any purpose, provided that the
+above copyright notice and the following two paragraphs appear in
+all copies of this software.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE TO ANY PARTY FOR
+DIRECT, INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES
+ARISING OUT OF THE USE OF THIS SOFTWARE AND ITS DOCUMENTATION, EVEN
+IF THE COPYRIGHT HOLDER HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH
+DAMAGE.
+
+THE COPYRIGHT HOLDER SPECIFICALLY DISCLAIMS ANY WARRANTIES, INCLUDING,
+BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED HEREUNDER IS
+ON AN "AS IS" BASIS, AND THE COPYRIGHT HOLDER HAS NO OBLIGATION TO
+PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
+```
+
+- `cases/aots/`: the fonts of the Annotated OpenType Specification test suite, copied unchanged. Copyright 2000-2016
+  Adobe Systems Incorporated. Licensed under the Apache License, Version 2.0 (`aots-copying.txt`, `apache-2.0.txt`).
+- `cases/text-rendering-tests/`: the fonts of the Unicode text-rendering-tests suite, copied unchanged. Copyright 2016
+  Unicode Inc. Licensed under the Apache License, Version 2.0 (`text-rendering-tests-copying.txt`, `apache-2.0.txt`).
+- `cases/in-house/`: the thirteen in-house test fonts whose name records 13 and 14 grant a licence, copied unchanged;
+  `cases.json` names each font's licence, and each font's copyright is in its own name record 0. Eight are licensed
+  under the SIL Open Font License, Version 1.1 (`ofl-1.1.txt`), four are dedicated to the public domain under CC0 1.0
+  (`cc0-1.0.txt`), and `TTC.ttc` is under fontTools' MIT licence (`fonttools-mit.txt`).
+
+## Unicode character data
+
+The tables of `src/Darkraise/Text/Unicode` (`UnicodeScript.g.cs` and `Data/*.g.cs`, written by
+`tools/unicode/generate.py`) are derived from the files under `tools/unicode`, which `tools/unicode/inputs.json` pins
+by URL and SHA-256.
+
+### Unicode Character Database
+
+Seventeen files of the Unicode Character Database 16.0.0 (https://www.unicode.org/Public/16.0.0/ucd/), committed
+unchanged under `tools/unicode/ucd/`. Copyright © 1991-2024 Unicode, Inc. Licensed under the Unicode License v3
+(`tools/unicode/ucd/license.txt`):
+
+```
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+```
+
+### Microsoft's Universal Shaping Engine data
+
+`IndicSyllabicCategory-Additional.txt`, `IndicPositionalCategory-Additional.txt` and `IndicShapingInvalidCluster.txt`,
+as HarfBuzz 11.4.5 carries them in `src/ms-use/` (https://github.com/harfbuzz/harfbuzz at commit
+`22f77d48abc35c1e053d02f1ada0d8f1ce1b8423`), committed unchanged under `tools/unicode/ms-use/` with their licence
+(`COPYING`):
+
+```
+MIT License
+
+Copyright (c) Microsoft Corporation.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE
+```
+
+### HarfBuzz table generators
+
+The USE category, Indic category, vowel constraint and Arabic tables (`UseCategoryTable.g.cs`,
+`IndicCategoryTable.g.cs`, `IndicCategories.g.cs`, `VowelConstraintTable.g.cs`, `ArabicJoiningTable.g.cs`,
+`ArabicShapingData.g.cs`) are derived as HarfBuzz 11.4.5's `src/gen-use-table.py`, `src/gen-indic-table.py`,
+`src/gen-vowel-constraints.py` and `src/gen-arabic-table.py` derive them (https://github.com/harfbuzz/harfbuzz, tag
+`11.4.5`); those parts of `tools/unicode/generate.py` are ported from them. HarfBuzz is licensed under the "Old MIT"
+license, whose text is given under "HarfBuzz shaping tests" above.
+
+### HarfBuzz shaping engine
+
+The text shaping module (`src/Darkraise/Text/Shaping`) is ported from HarfBuzz 11.4.5's C++ sources
+(https://github.com/harfbuzz/harfbuzz, tag `11.4.5`): the buffer, the shaping pipeline, the normalizer, the feature
+map, the script and language tag tables, the cmap selection, the layout tables and the shapers. Its tables
+`OpenTypeLanguageTags.g.cs` and `ArabicPuaMap.g.cs` are written by `tools/shaping/port_harfbuzz_tables.py` from
+HarfBuzz's generated `hb-ot-tag-table.hh` and `hb-ot-shaper-arabic-pua.hh`. Each ported file names its HarfBuzz
+source in its header. HarfBuzz is licensed under the "Old MIT" license, whose text is given under "HarfBuzz shaping
+tests" above.
+
 ## Fonts conformance corpus
 
 The fonts corpus `tests/assets/verification/conformance/fonts` (written by `tools/conformance/fonts_generate.py`)
@@ -1134,3 +1390,118 @@ SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PRO
 SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
 WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+## AVIF conformance corpus
+
+The AVIF decode corpora `tests/assets/verification/conformance/avif-decode` and `av1-streams` (written by
+`tools/conformance/avif_decode_generate.py`) hold the files below. The AVIF files are unchanged; `av1-streams/cases/items/`
+holds the AV1 data of each one's items and samples, extracted without change, under the same terms as its file.
+`source.json` pins each source and gives each committed file one of the licence ids named in this section. The nightly
+sets `avif-decode-full` and `av1-streams-full` commit no file: their cases are fetched from the pinned sources when the
+nightly runs.
+
+### Generated files (`generated`)
+
+Files the generator writes. They encode fixed patterns and libjpeg-turbo's `testimages/testorig.ppm` photograph (as
+`conformance/webp-encode/sources/photo.pam`), which is under the libjpeg-turbo licences above.
+
+### libavif test data (`BSD-2-Clause`, `Kodak-unrestricted`, `CC-BY-3.0`, `Signature-Edits`)
+
+Files of `tests/data` in the libavif 1.4.2 release archive
+`https://github.com/AOMediaCodec/libavif/archive/refs/tags/v1.4.2.tar.gz` (SHA-256
+`2b645287340ba5a631d268b551dc2d72bd73ac33335962dd36dcdb6d8366921d`), each under the licence `tests/data/README.md`
+gives it:
+
+- `BSD-2-Clause`: the files marked "same as libavif", under libavif's licence (the libavif section above).
+- `Kodak-unrestricted`: `kodim03_yuv420_8bpc.avif` and `kodim23_yuv420_8bpc.avif`, from the Kodak Lossless True
+  Color Image Suite, released by the Eastman Kodak Company for unrestricted usage.
+- `CC-BY-3.0`: `cosmos1650_yuv444_10bpc_p3pq.avif`, a frame of "Cosmos Laundromat", (CC) Blender Foundation |
+  gooseberry.blender.org, under the Creative Commons Attribution 3.0 licence
+  (https://creativecommons.org/licenses/by/3.0/legalcode).
+- `Signature-Edits`: `weld_sato_12B_8B_q0.avif`, from a raw photograph of Signature Edits
+  (https://www.signatureedits.com/free-raw-photos/), under its "irrevocable, nonexclusive, worldwide copyright license
+  to download, copy, modify, distribute, perform, and use raw files from Signature Edits for free, including for
+  commercial purposes, without permission from or attributing the photographer or Signature Edits."
+
+### AOMediaCodec av1-avif test files (`CC-BY-SA-4.0`, `CC-BY-SA-3.0`, `CC-BY-3.0`)
+
+Files of `testFiles/` in https://github.com/AOMediaCodec/av1-avif at commit
+`bf4c18d1f3971069b75e87d6ee469790589f4f09`, each checked against the commit's git blob hash:
+
+- `CC-BY-SA-4.0`: the `Apple/` files, Copyright © 2021 Apple Inc., and the `Link-U/` files, by Kaede Fujisaki
+  (https://github.com/ledyba), each under the Creative Commons Attribution-ShareAlike 4.0 International licence
+  (https://creativecommons.org/licenses/by-sa/4.0/legalcode).
+- `CC-BY-SA-3.0`: `Xiph/tiger_3layer_1res.avif` and `Xiph/tiger_3layer_3res.avif`, from "08-2011. Panthera tigris
+  tigris - Texas Park - Lanzarote -TP04.jpg" by Luis Miguel Bugallo Sánchez (Lmbuga); `Xiph/quebec_3layer_op2.avif`,
+  from "125 - Québec - Pont de Québec de nuit - Septembre 2009.jpg" by Martin St-Amant (S23678); and
+  `Xiph/abandoned_filmgrain.avif`, from "Abandoned Packard Automobile Factory Detroit 200.jpg" by Albert duce; each
+  photograph on Wikimedia Commons under the Creative Commons Attribution-ShareAlike 3.0 Unported licence
+  (https://creativecommons.org/licenses/by-sa/3.0/legalcode), encoded by Xiph.Org as AV1 layers.
+- `CC-BY-3.0`: `Xiph/fruits_2layer_thumbsize.avif`, from "Fruits oranges, jardin japonais 2.JPG" by Léna, on
+  Wikimedia Commons under the Creative Commons Attribution 3.0 Unported licence
+  (https://creativecommons.org/licenses/by/3.0/legalcode), encoded by Xiph.Org as AV1 layers.
+
+## HM
+
+`tools/conformance/hevc_hm_patches/` holds four patches to [HM](https://vcgit.hhi.fraunhofer.de/jvet/HM/-/tree/HM-18.0)
+HM-18.0, the reference software of ITU-T H.265 | ISO/IEC 23008-2 (HEVC); the patches carry HM's lines as context and
+change some of them. `tools/conformance/hevc_vectors.cpp` copies unchanged the lines of HM's
+`source/Lib/TLibCommon/TComLoopFilter.cpp` that compute the deblocking decisions, and its `DEFAULT_INTRA_TC_OFFSET`
+definition. `HevcInverseTransform.cs`, `HevcDequantizer.cs` and `HevcScalingFactors.cs` of
+`src/Darkraise/Imaging/Codecs/Heic/Hevc/Transform/` are ported to C# from HM's `source/Lib/TLibCommon/TComTrQuant.cpp`
+and `TComRom.cpp`, `HevcIntraReferences.cs` and `HevcIntraPredictor.cs` of
+`src/Darkraise/Imaging/Codecs/Heic/Hevc/Intra/` from its `TComPattern.cpp` and `TComPrediction.cpp`, and
+`HevcCabacDecoder.cs`, `HevcContexts.cs` and `HevcBinarization.cs` of `src/Darkraise/Imaging/Codecs/Heic/Hevc/Entropy/`
+from its `source/Lib/TLibDecoder/TDecBinCoderCABAC.cpp` and `TDecSbac.cpp` and its `source/Lib/TLibCommon/`
+`TComCABACTables.cpp`, `ContextModel.cpp`, `ContextTables.h`, `TComRom.cpp` and `TComChromaFormat.h`; `HevcPictureDecoder.cs`,
+`HevcResidualCoding.cs` and `HevcSao.cs` of `src/Darkraise/Imaging/Codecs/Heic/Hevc/Syntax/` from its
+`source/Lib/TLibDecoder/TDecCu.cpp`, `TDecEntropy.cpp`, `TDecSbac.cpp` and `TDecSlice.cpp` and its `source/Lib/TLibCommon/`
+`TComDataCU.cpp`, `TComTrQuant.cpp` and `TComChromaFormat.cpp`; and `HevcDeblocking.cs` and `HevcSaoFilter.cs` of
+`src/Darkraise/Imaging/Codecs/Heic/Hevc/Filters/` from its `source/Lib/TLibCommon/TComLoopFilter.cpp` and
+`TComSampleAdaptiveOffset.cpp`. HM is distributed under this licence (its `COPYING` file):
+
+The copyright in this software is being made available under the BSD
+License, included below. This software may be subject to other third party
+and contributor rights, including patent rights, and no such rights are
+granted under this license.
+
+Copyright (c) 2010-2022, ITU/ISO/IEC
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+ * Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+ * Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+ * Neither the name of the ITU/ISO/IEC nor the names of its contributors may
+   be used to endorse or promote products derived from this software without
+   specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+
+## HEVC conformance corpora
+
+The HEVC stream corpus `tests/assets/verification/conformance/hevc` (written by `tools/conformance/hevc_generate.py`)
+holds streams HM-18.0 encodes; `source.json` gives each one of two licence ids:
+
+- `Kodak-unrestricted`: streams encoded from crops of the Kodak Lossless True Color Image Suite files of
+  `tests/assets/verification/benchmark/png/images/`, under the terms of the Kodak section above.
+- `generated`: streams encoded from the generator's own seeded patterns.
+
+The nightly set `hevc-jctvc` commits no stream. Its cases are the HEVC_v1 conformance bitstreams of Recommendation
+ITU-T H.265.1, an electronic attachment of the Recommendation published under ITU's notice "All rights reserved. No
+part of this publication may be reproduced, by any means whatsoever, without the prior written permission of ITU".
+`cases.json` pins each zip by URL and SHA-256, and the nightly run fetches it from ITU and cuts it again.

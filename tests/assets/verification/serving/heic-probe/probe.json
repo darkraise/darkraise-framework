@@ -1,0 +1,11 @@
+{
+ "generator": "tools/conformance/heic_generate.py --probe-out",
+ "source": "kodim23.png at 128,0, one 512x512 HM-18.0 intra stream at QP 37 repeated in every tile",
+ "licence": "the Kodak Lossless True Color Image Suite, released by the Eastman Kodak Company for unrestricted usage",
+ "files": [
+  {"file": "heic-1008x756.heic", "width": 1008, "height": 756, "rows": 2, "columns": 2, "tile": 512, "sha256": "e22a51ac776139fc6197b944fde3f6e580d508aae7054a144327778344d2df73", "bytes": 16784},
+  {"file": "heic-2016x1512.heic", "width": 2016, "height": 1512, "rows": 3, "columns": 4, "tile": 512, "sha256": "9a860935dfaaf64937e604cbbb096869a0e0e1fa98029eb433836ad65508743c", "bytes": 49608},
+  {"file": "heic-3024x2268.heic", "width": 3024, "height": 2268, "rows": 5, "columns": 6, "tile": 512, "sha256": "cb7ff21f8e0df38cd592d8bbc4e56339a0f0c261cc2d2aeb2595a177a0192916", "bytes": 123462},
+  {"file": "heic-4032x3024.heic", "width": 4032, "height": 3024, "rows": 6, "columns": 8, "tile": 512, "sha256": "e330f30ddfbc2c6c014b7be7eada29e7e6a4e7d678ec29a6952a14077b63e568", "bytes": 197316}
+ ]
+}

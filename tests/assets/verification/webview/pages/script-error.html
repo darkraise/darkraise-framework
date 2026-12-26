@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Asset owners</title>
+<style>body { margin: 0; padding: 24px; font: 14px/1.5 system-ui, sans-serif; } li b { font-weight: 600; }</style>
+</head>
+<body>
+<h1>Asset owners</h1>
+<ul id="list"></ul>
+<script>
+const assets = [{ file: 'oak.gltf', owner: { name: 'Mara' } }, { file: 'rock.fbx' }];
+for (const a of assets) {
+  const by = a.owner.name;
+  document.getElementById('list').insertAdjacentHTML('beforeend', `<li><b>${a.file}</b>: ${by}</li>`);
+}
+document.getElementById('list').insertAdjacentHTML('afterend', '<p>All owners listed.</p>');
+</script>
+</body>
+</html>

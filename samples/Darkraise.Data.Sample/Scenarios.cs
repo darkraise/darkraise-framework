@@ -200,19 +200,21 @@ internal sealed class Scenarios(Contexts contexts, Provider provider)
         Equal(false, await context.Books.AnyAsync(book => book.Isbn == DeletedIsbn), "AnyAsync after Remove");
     }
 
-    // Raw SQL is the provider's own text: PostgreSQL quotes identifiers with double quotes, MySQL with backticks.
+    // Raw SQL is the provider's own text: PostgreSQL quotes identifiers with double quotes, MySQL with backticks and SQL
+    // Server with brackets, where a boolean column is a bit.
     private async Task RawSqlAsync(CatalogueContext context)
     {
         Book[] remaining = [.. SeedBooks.Where(book => book.Isbn != DeletedIsbn)];
-        bool mysql = provider == Provider.MySql;
 
         var since = new DateOnly(2018, 1, 1);
+        FormattableString sinceSql = provider switch
+        {
+            Provider.MySql => $"SELECT * FROM books WHERE `Published` >= {since}",
+            Provider.SqlServer => $"SELECT * FROM books WHERE [Published] >= {since}",
+            _ => $"SELECT * FROM books WHERE \"Published\" >= {since}",
+        };
         List<Book> recent = await context
-            .Books.FromSql(
-                mysql
-                    ? (FormattableString)$"SELECT * FROM books WHERE `Published` >= {since}"
-                    : $"SELECT * FROM books WHERE \"Published\" >= {since}"
-            )
+            .Books.FromSql(sinceSql)
             .Where(book => book.InStock)
             .OrderBy(book => book.Published)
             .ToListAsync();
@@ -222,13 +224,13 @@ internal sealed class Scenarios(Contexts contexts, Provider provider)
             "FromSql composed with Where and OrderBy"
         );
 
-        List<GenreCount> counts = await context
-            .Database.SqlQuery<GenreCount>(
-                mysql
-                    ? (FormattableString)$"SELECT `Genre`, count(*) AS `Count` FROM books GROUP BY `Genre`"
-                    : $"SELECT \"Genre\", count(*) AS \"Count\" FROM books GROUP BY \"Genre\""
-            )
-            .ToListAsync();
+        FormattableString countSql = provider switch
+        {
+            Provider.MySql => $"SELECT `Genre`, count(*) AS `Count` FROM books GROUP BY `Genre`",
+            Provider.SqlServer => $"SELECT [Genre], count_big(*) AS [Count] FROM books GROUP BY [Genre]",
+            _ => $"SELECT \"Genre\", count(*) AS \"Count\" FROM books GROUP BY \"Genre\"",
+        };
+        List<GenreCount> counts = await context.Database.SqlQuery<GenreCount>(countSql).ToListAsync();
         Equal(
             CountsText(remaining.GroupBy(book => book.Genre.ToString()).Select(group => (group.Key, (long)group.Count()))),
             CountsText(counts.Select(row => (row.Genre, row.Count))),
@@ -236,11 +238,13 @@ internal sealed class Scenarios(Contexts contexts, Provider provider)
         );
 
         string genre = nameof(Genre.History);
-        int changed = await context.Database.ExecuteSqlAsync(
-            mysql
-                ? (FormattableString)$"UPDATE books SET `InStock` = false WHERE `Genre` = {genre}"
-                : $"UPDATE books SET \"InStock\" = false WHERE \"Genre\" = {genre}"
-        );
+        FormattableString updateSql = provider switch
+        {
+            Provider.MySql => $"UPDATE books SET `InStock` = false WHERE `Genre` = {genre}",
+            Provider.SqlServer => $"UPDATE books SET [InStock] = 0 WHERE [Genre] = {genre}",
+            _ => $"UPDATE books SET \"InStock\" = false WHERE \"Genre\" = {genre}",
+        };
+        int changed = await context.Database.ExecuteSqlAsync(updateSql);
         Equal(remaining.Count(book => book.Genre == Genre.History), changed, "rows ExecuteSqlAsync changed");
     }
 
@@ -298,9 +302,14 @@ internal sealed class Scenarios(Contexts contexts, Provider provider)
 
     private async Task ConstraintAsync(CatalogueContext context)
     {
-        // PostgreSQL names the unique violation itself; MySQL reports every integrity violation as 23000, and a duplicate
-        // key as error 1062.
-        (string state, int? number) = provider == Provider.MySql ? ("23000", 1062) : ("23505", (int?)null);
+        // PostgreSQL names the unique violation itself; MySQL and SQL Server report every integrity violation as 23000, and
+        // a duplicate in a unique index as error 1062 or 2601.
+        (string state, int? number) = provider switch
+        {
+            Provider.MySql => ("23000", 1062),
+            Provider.SqlServer => ("23000", 2601),
+            _ => ("23505", (int?)null),
+        };
         string expected =
             $"a unique violation (SQLSTATE {state}{(number is null ? "" : $", error {number}")}) for a duplicate ISBN";
         Book duplicate = Copy(SeedBooks[1]);

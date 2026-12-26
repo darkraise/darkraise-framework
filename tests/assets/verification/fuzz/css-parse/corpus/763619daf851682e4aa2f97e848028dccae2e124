@@ -1,0 +1,28 @@
+ul > li:nth-child(2n+1 of .a), *|p ~ [lang|=en i], :isth-Child(2n+1 of .a), *|p ~ [lang|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-within:hover::before { :nth-child(2n+1 of .a), *|p ~ [lang|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-withinng|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-within*|p ~ [lang|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-withinng|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-within:hover::before { :nth-child(2n+1 of .a), *|p ~ [lang|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-within:hover::before { :nth-child(2n+1 of .a), *|p ~ [lang|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-within:hover::before { co *|p ~ [lang|=en i], :is(h2, :bogus) + .b {}
+main:has(> ul li.a, + p):(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-within:hover::bwithinng|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-within:hover::before { :nth-child(2n+1 of .a), *|p ~ [lang|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-within:hover::before { :nth-child(2n+1 of .a), *|p ~ [lang|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-within:hul li.a, + p):not(:where(#m) div) .c:focus-within:hover::bwithinng|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-within:hover::before { :nth-child(2n+1 of .a), *|p ~ [lang|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-within:hover::before { :nth-child(2n+1 of .a), *|p ~ [lang|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-within:hover::before { co *|p ~ [lang|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-within:hover::before { :nth-child(2n+1 of .a), *|p ~ [lang|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul lefore { :nth-child(2n+1 of .a), *|p ~ [lang|=en i], :is(h1, :bogus) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div) .c:focus-within:hover::before { color: red }
+.a, #m { & > li { &:checked + & {f; 'g:h{i};1 j:k} target:scope {}
+::-webkit-scrollbar, p:colokit-scrollbar, p:first-l'ne, li::marker, input::placeho*|er {}
+#

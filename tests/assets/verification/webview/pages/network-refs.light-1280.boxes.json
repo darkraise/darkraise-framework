@@ -1,0 +1,29 @@
+{
+  "page": "pages/network-refs.html",
+  "variant": "light-1280",
+  "chrome": "150.0.7871.124",
+  "viewport": [1280,800],
+  "colorScheme": "light",
+  "scripts": false,
+  "scroll": [0,0],
+  "elements": [
+    {"path":"/html[1]","box":[0,0,1280,843.5]},
+    {"path":"/html[1]/body[1]","box":[0,0,1280,843.5]},
+    {"path":"/html[1]/body[1]/h1[1]","box":[32,24,1216,33],"lines":1},
+    {"path":"/html[1]/body[1]/p[1]","box":[32,72,1216,22.5],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]","box":[32,110.5,1216,88.5]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]","box":[32,110.5,394.66,88.5]},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/b[1]","box":[49,125.5,360.66,36],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/div[1]/span[1]","box":[49,164.5,225.02,15],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/div[2]","box":[442.66,110.5,394.67,88.5]},
+    {"path":"/html[1]/body[1]/div[1]/div[2]/b[1]","box":[459.66,125.5,360.67,36],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/div[2]/span[1]","box":[459.66,164.5,135.02,15],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/div[3]","box":[853.33,110.5,394.67,88.5]},
+    {"path":"/html[1]/body[1]/div[1]/div[3]/b[1]","box":[870.33,125.5,360.67,36],"lines":1},
+    {"path":"/html[1]/body[1]/div[1]/div[3]/span[1]","box":[870.33,164.5,165.02,15],"lines":1},
+    {"path":"/html[1]/body[1]/div[2]","box":[32,223,1216,222],"lines":1},
+    {"path":"/html[1]/body[1]/img[1]","box":[32,469,400,300]},
+    {"path":"/html[1]/body[1]/a[1]","box":[32,785,373.02,34.5],"lines":1}
+  ],
+  "probes": []
+}

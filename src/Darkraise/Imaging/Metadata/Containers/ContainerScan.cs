@@ -54,6 +54,8 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
 
     public bool HasContainerWarning { get; private set; }
 
+    public CancellationToken CancellationToken => cancellationToken;
+
     public void Locate(MetadataKinds kind, long offset, long length) => _locations.Add((kind, offset, length));
 
     // Whether a block of this size may be loaded: false (with a warning) over MaxBlockBytes in a lenient read; an

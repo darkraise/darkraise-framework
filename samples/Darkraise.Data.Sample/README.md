@@ -1,13 +1,13 @@
 # Darkraise data sample
 
 `darkraise-data-sample` is a console app that uses the data module (`Darkraise.Data`) the way an EF Core app uses
-EF Core, against PostgreSQL or MySQL, and checks every result it reads. It references `src/Darkraise` only and
+EF Core, against PostgreSQL, MySQL or SQL Server, and checks every result it reads. It references `src/Darkraise` only and
 publishes with NativeAOT with no trim or AOT warning.
 
 ## What it shows
 
-- A context, `CatalogueContext`, registered with `AddDbContext` and `UsePostgres(connection, p => p.ManageDatabase())`
-  or `UseMySql(connection, m => m.ManageDatabase())`, with a new scope and a new context for each scenario, as a
+- A context, `CatalogueContext`, registered with `AddDbContext` and `UsePostgres(connection, p => p.ManageDatabase())`,
+  `UseMySql(connection, m => m.ManageDatabase())` or `UseSqlServer(connection, s => s.ManageDatabase())`, with a new scope and a new context for each scenario, as a
   request-scoped application does.
 - Two entity types configured with data annotations (`[Key]`, `[Required]`) and the fluent API in `OnModelCreating`
   (table names, unique indexes, lengths, a column type, an enum stored as text, a key assigned by the client).
@@ -23,9 +23,9 @@ publishes with NativeAOT with no trim or AOT warning.
 | `projection` | `Select` into a record's constructor, the projection form with no trim warning |
 | `update` | a tracked change, then `Update` of a detached member, read back by a new context |
 | `delete` | `Remove` and `SaveChangesAsync` |
-| `raw-sql` | `FromSql` composed with `Where` and `OrderBy`, `SqlQuery<GenreCount>`, `ExecuteSqlAsync`, each in the provider's own text (identifiers in double quotes on PostgreSQL, backticks on MySQL) |
+| `raw-sql` | `FromSql` composed with `Where` and `OrderBy`, `SqlQuery<GenreCount>`, `ExecuteSqlAsync`, each in the provider's own text (identifiers in double quotes on PostgreSQL, backticks on MySQL, brackets on SQL Server) |
 | `transaction` | a rolled back save, then a committed one inside `CreateExecutionStrategy().ExecuteAsync` |
-| `constraint` | a duplicate ISBN throws `DbUpdateException` over the server's unique violation (SQLSTATE 23505 on PostgreSQL, 23000 on MySQL); the context saves again once the entry is detached |
+| `constraint` | a duplicate ISBN throws `DbUpdateException` over the server's unique violation (SQLSTATE 23505 on PostgreSQL, 23000 with error 1062 on MySQL and 2601 on SQL Server); the context saves again once the entry is detached |
 | `cleanup` | drops the database |
 
 ## Running it
@@ -43,6 +43,12 @@ python3 tools/data/servers.py down --out "$SERVERS"
 For MySQL, start `mysql-8.4` or `mysql-9.7` instead and set `DARKRAISE_SAMPLE_PROVIDER=mysql` (or pass
 `--provider mysql`); `servers.py connection` prints the MySQL connection string for a MySQL server, and
 `servers.py database-absent --out "$SERVERS" --database darkraise_sample mysql-8.4` checks that the run left no database.
+
+For SQL Server, start `sqlserver-2022` or `sqlserver-2025` and set `DARKRAISE_SAMPLE_PROVIDER=sqlserver` (or pass
+`--provider sqlserver`). Its login must be allowed to create a database, so ask for the admin login with
+`servers.py connection --out "$SERVERS" --role admin --database darkraise_sample sqlserver-2022`; `database-absent` takes
+a SQL Server id too.
+
 The provider is `postgres` when neither names one.
 
 The connection string can also be passed as `--connection <string>`; the variable keeps its password off the command
@@ -62,7 +68,7 @@ out/sample/darkraise-data-sample
 |---|---|
 | 0 | every scenario passed; the last line is `11 scenarios passed` |
 | 1 | a scenario failed; the rest were skipped and `cleanup` ran |
-| 2 | no connection string, a provider other than `postgres` or `mysql`, or an unknown argument; usage is on standard error |
+| 2 | no connection string, a provider other than `postgres`, `mysql` or `sqlserver`, or an unknown argument; usage is on standard error |
 
 ## Moving an EF Core app
 

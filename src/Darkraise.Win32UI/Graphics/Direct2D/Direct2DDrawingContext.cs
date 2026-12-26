@@ -120,14 +120,11 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     // Dashed stroke styles (FX-05) live in a separate bounded LRU, keyed by dash pattern + offset +
     // cap/join, so an animated marching-ants offset can never grow this cache unboundedly the way a
     // plain Dictionary would (a distinct offset every frame = a distinct native style every frame).
-    private readonly StrokeStyleLru<ID2D1StrokeStyle> _dashStrokeStyleCache = new(
-        capacity: 32,
-        release: static style =>
-        {
-            var s = style;
-            ComHelper.Release(ref s);
-        }
-    );
+    private readonly StrokeStyleLru<ID2D1StrokeStyle> _dashStrokeStyleCache = new(capacity: 32, release: static style =>
+    {
+        var s = style;
+        ComHelper.Release(ref s);
+    });
 
     /// <summary>Number of native dashed stroke styles currently cached. Test hook for the LRU bound.</summary>
     internal int NativeStrokeStyleCount => _dashStrokeStyleCache.Count;
@@ -2180,6 +2177,21 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     public void ResetTransform()
     {
         _currentTransform = D2D1_MATRIX_3X2_F.Identity;
+        _rt.SetTransform(in _currentTransform);
+    }
+
+    public void MultiplyTransform(System.Numerics.Matrix3x2 transform)
+    {
+        var local = new D2D1_MATRIX_3X2_F
+        {
+            M11 = transform.M11,
+            M12 = transform.M12,
+            M21 = transform.M21,
+            M22 = transform.M22,
+            M31 = transform.M31,
+            M32 = transform.M32,
+        };
+        _currentTransform = D2D1_MATRIX_3X2_F.Multiply(local, _currentTransform);
         _rt.SetTransform(in _currentTransform);
     }
 

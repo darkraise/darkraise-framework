@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Tests;
 
+using System.Security.AccessControl;
 using Darkraise.Win32UI.Application;
 
 public class SingleInstanceGuardTests
@@ -27,5 +28,17 @@ public class SingleInstanceGuardTests
 
         Assert.NotNull(a);
         Assert.NotNull(b);
+    }
+
+    // What a second launch meets while the first copy runs as administrator.
+    [Fact]
+    public void AnInstanceThatWindowsDeniesAccessTo_CountsAsRunning()
+    {
+        var name = $"darkraise-test-{Guid.NewGuid():N}";
+        var nobody = new SemaphoreSecurity();
+        nobody.SetSecurityDescriptorSddlForm("D:P");
+        using var held = SemaphoreAcl.Create(1, 1, @"Local\" + name, out _, nobody);
+
+        Assert.Null(SingleInstanceGuard.TryAcquire(name));
     }
 }

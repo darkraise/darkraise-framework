@@ -1,0 +1,22 @@
+{
+"asset":{
+ "version":"2.5"},"meshes": [
+ {    "primitives": [ {
+  "attributes": {     "POSITION": 1,
+  "R_0":"25" },     "": 0 }
+ ]
+   }
+],
+  "accessors": [
+ {
+ },
+  {
+ "bufferView": 1,"componentType": 5121,
+ "count": 2,   "type": "VEC3"}  ],
+  "bufferViews": [
+ {},
+{
+  "buffer": 0, "byteLength":6   }],
+  "buffers": [{ "byteLength": 16,
+ "uri":"data:e;base64,AAABAAIAAAAAAAAAAAAAgDq="}
+  ]}

@@ -102,6 +102,36 @@ public sealed class SaveLevelTests
     }
 
     [Fact]
+    public async Task Failure_in_a_later_level_rolls_back_to_the_savepoint()
+    {
+        var source = new ScriptedSource(
+            ScriptStep.Rows(new StatementResult(0), Key(5)),
+            ScriptStep.Fail(Errors.Server("23503", 1), completedStatements: 1),
+            ScriptStep.Ok(),
+            ScriptStep.Rows(new StatementResult(0), new StatementResult(0), Key(6)),
+            ScriptStep.Rows(Key(10), Key(11)),
+            ScriptStep.Rows(Written(4)),
+            ScriptStep.Ok()
+        );
+        await using var context = new Rel.ShopContext(Scripted.Options<Rel.ShopContext>(source, chainedSaves: false));
+        IDbContextTransaction transaction = await context.Database.BeginTransactionAsync();
+        (Rel.Customer customer, Rel.Order first, Rel.Order second) = Graph(context);
+
+        DbUpdateException error = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+
+        Assert.Same(second, Assert.Single(error.Entries).Entity);
+        Assert.Equal(["ROLLBACK TO SAVEPOINT darkraise_save_1"], source.Sent[2]);
+        Assert.Equal((0, 0, 0), (customer.Id, first.Id, second.Id));
+        Assert.Equal(7, context.StateManager.Entries.Count);
+        Assert.All(context.StateManager.Entries, entry => Assert.Equal(EntityState.Added, entry.State));
+
+        Assert.Equal(7, await context.SaveChangesAsync());
+        await transaction.CommitAsync();
+        Assert.Equal((6, 6, 10), (customer.Id, first.CustomerId, first.Lines[0].OrderId));
+        Assert.Equal(0, source.Remaining);
+    }
+
+    [Fact]
     public async Task Cycle_fix_ups_across_levels()
     {
         // A new hen and egg requiring each other through the egg's optional key: the egg goes first with the key NULL,

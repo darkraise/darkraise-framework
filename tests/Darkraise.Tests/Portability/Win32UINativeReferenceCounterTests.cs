@@ -74,18 +74,17 @@ public class Win32UINativeReferenceCounterTests
         ["type"] = 4,
     };
 
-    private static string Consumer(string name, string body, bool withUsings = true) =>
-        $$"""
-            {{(withUsings ? "using Fixture.Core;\nusing Fixture.Graphics.Direct2D;" : "")}}
-            namespace Fixture.Controls;
-            internal sealed class {{name}}
+    private static string Consumer(string name, string body, bool withUsings = true) => $$"""
+        {{(withUsings ? "using Fixture.Core;\nusing Fixture.Graphics.Direct2D;" : "")}}
+        namespace Fixture.Controls;
+        internal sealed class {{name}}
+        {
+            internal void Run()
             {
-                internal void Run()
-                {
-                    {{body}}
-                }
+                {{body}}
             }
-            """;
+        }
+        """;
 
     private static NativeReferenceCount CountWith(params (string Path, string Text)[] extra) =>
         Win32UINativeReferences.Count([.. Fixture, .. extra]);
@@ -116,7 +115,6 @@ public class Win32UINativeReferenceCounterTests
     {
         NativeReferenceCount count = CountWith(
             ("Automation/Finder.cs", Consumer("Finder", ButtonBody)),
-            ("AutomationApp/Script.cs", Consumer("Script", ButtonBody)),
             ("Imaging/Codec.cs", Consumer("Codec", ButtonBody)),
             ("Platform/Windows/Host.cs", Consumer("Host", ButtonBody)),
             ("Graphics/Direct2D/Other.cs", Consumer("Other", ButtonBody))

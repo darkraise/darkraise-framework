@@ -60,20 +60,39 @@ internal sealed class TrueTypeGlyphs
         int glyphId,
         ReadOnlyMemory<float> location,
         IGlyphOutlineSink? sink,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        MetricWork? metric = null
     )
     {
-        TrueTypeOutline outline = Build(glyphId, location, cancellationToken);
+        TrueTypeOutline outline = Build(glyphId, location, cancellationToken, metric);
         var bounded = new BoundingSink(sink);
         outline.Send(bounded);
         return bounded.Bounds;
     }
 
-    public TrueTypeOutline Build(int glyphId, ReadOnlyMemory<float> location, CancellationToken cancellationToken)
+    public TrueTypeOutline Build(
+        int glyphId,
+        ReadOnlyMemory<float> location,
+        CancellationToken cancellationToken,
+        MetricWork? metric = null
+    )
     {
         try
         {
-            return TrueTypeOutline.Build(this, glyphId, location, new GlyphWork(_limits, cancellationToken));
+            return TrueTypeOutline.Build(this, glyphId, location, new GlyphWork(_limits, cancellationToken, metric));
+        }
+        catch (MalformedFileException e)
+        {
+            throw GlyphWork.Damaged(glyphId, e);
+        }
+    }
+
+    // The box the glyph declares; null for a glyph without an outline.
+    public FontBounds? GetDeclaredBounds(int glyphId)
+    {
+        try
+        {
+            return TrueTypeGlyph.ParseBounds(Data(glyphId).Span);
         }
         catch (MalformedFileException e)
         {
@@ -100,11 +119,11 @@ internal sealed class TrueTypeGlyphs
             : throw new MalformedFileException($"A component names glyph {glyphId} of {_glyphCount}.");
 
     // The glyph's own phantom points, whatever its components say.
-    public PhantomPoints GetPhantoms(int glyphId, ReadOnlyMemory<float> location)
+    public PhantomPoints GetPhantoms(int glyphId, ReadOnlyMemory<float> location, MetricWork? metric = null)
     {
         try
         {
-            var work = new GlyphWork(_limits, CancellationToken.None);
+            var work = new GlyphWork(_limits, metric?.CancellationToken ?? CancellationToken.None, metric);
             TrueTypeGlyph glyph = Read(glyphId, work);
             return GetPhantoms(glyphId, glyph.Bounds, GetDeltas(glyphId, glyph, location.Span, work));
         }

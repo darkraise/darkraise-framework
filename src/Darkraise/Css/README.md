@@ -1,0 +1,151 @@
+# Darkraise.Css
+
+CSS for the webview renderer (`docs/dforge/plans/2026-12-17-webview.md`): syntax, values, selectors, the cascade and
+computed style. It references only the BCL and `Darkraise.Text.Html`.
+
+## Parsing a style sheet
+
+`StyleSheet.Parse` reads a sheet by CSS Syntax Level 3 with CSS Nesting, as Chrome does: malformed CSS never throws,
+the parse drops what it cannot read and goes on. Selectors and values stay component values (`CssToken`,
+`CssFunction`, `CssSimpleBlock`) for the later stages.
+
+```csharp
+StyleSheet sheet = StyleSheet.Parse(".card { color: red; &:hover { color: blue !important; } }");
+var card = (CssStyleRule)sheet.Rules[0];
+CssDeclaration color = card.Declarations[0];
+var hover = (CssStyleRule)card.Rules[0];
+bool important = hover.Declarations[0].Important;
+```
+
+- A block's declarations before its first nested rule are the rule's `Declarations`; a run of declarations after a
+  nested rule is a `CssNestedDeclarations` among its `Rules`, in place.
+- Property and at-rule names are ASCII-lowercased; custom property names (`--name`) keep their case, and their values
+  may hold any tokens, braces included.
+- At-rules are kept whatever their name, with their prelude and block: `@media`, `@supports`, `@font-face`,
+  `@keyframes` and `@import` are read by the later stages.
+
+## Limits
+
+`CssParseOptions.Limits` caps untrusted input, and no cap throws: `StyleSheet.LimitHits` names the caps reached.
+
+| Cap | Default | Past it |
+|---|---|---|
+| `MaxSheetLength` | 8,388,608 characters | the rest of the sheet is ignored |
+| `MaxRules` | 100,000 rules, nested ones included | the parse stops; the rules before it are kept |
+| `MaxNesting` | 64 blocks and functions inside each other | a rule is left out; a simple block or function keeps no contents |
+
+The parse checks its `CancellationToken` in every tokenizer and parser loop and throws `OperationCanceledException`.
+
+## Values
+
+`Css/Values` (internal, namespace `Darkraise.Css.Values`) reads a declaration's component values by its property's
+grammar, as the cascade will: `CssDeclarationParser.Parse` gives one specified value per longhand, a shorthand
+expanded and a part left out set to the longhand's initial value.
+
+```csharp
+CssParsedDeclaration margin = CssDeclarationParser.Parse("margin", CssDeclarationParser.Components("4px auto"));
+CssValue right = margin.Values[1].Value;
+CssValue width = CssDeclarationParser.Parse("width", CssDeclarationParser.Components("calc(100% - 2em)")).Values[0].Value;
+double pixels = ((CssNumeric)width).Resolve(new CssLengthContext(16, 16, 8, 8, 1280, 800), percentBasis: 600);
+```
+
+- The properties are D3's and the blind pages' additions (`CssProperties`; each longhand with its id, inheritance and
+  initial value). Logical properties are aliases of the physical ones, since pages are horizontal and left to right.
+  `transition*`, `will-change`, `contain` and the other D4 `Ignored` properties take any value and have no effect; a
+  value holding `var()` waits for the cascade (`NeedsSubstitution`). The `-webkit-` names Chrome aliases
+  (`-webkit-user-select`, `-webkit-background-clip`, `-webkit-margin-start`, …) are the unprefixed properties; every
+  other prefixed name is unknown.
+- Units: px, pt, pc, in, cm, mm, Q, em, rem, ex, ch, %, vw, vh, vmin, vmax (the dynamic, small and large viewport
+  units as these), fr, deg, rad, grad, turn, s, ms. `calc()`, `min()`, `max()` and `clamp()` fold what they can (a
+  sum of absolute lengths is one length); a product needs a number on one side, as in Chrome.
+- Colours: hex, the 148 named colours, `transparent`, `currentColor`, the system colours (light and dark, as headless
+  Chrome 150 gives them), `rgb()`/`hsl()` in both syntaxes, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, and
+  `color-mix()` in `srgb`, `srgb-linear`, `lab`, `oklab`, `xyz`, `xyz-d50` or `xyz-d65` (oklab when none is named).
+  The legacy syntaxes round to 8 bits, alpha included, as Chrome stores them; `none` is zero; a colour outside sRGB
+  is clipped when drawn.
+- Chrome 150 accepts every value the tests list exactly where this grammar does
+  (`tests/Darkraise.Core.Tests/Css/Values/CssChromeVerdicts.cs`), but for values outside D3: 3D transforms,
+  `clip-path` shapes other than `inset()`, `subgrid`, `attr()` and `counter()` in `content`, gradient interpolation
+  spaces, polar `color-mix()` spaces and the system fonts of `font`.
+- `@font-face` descriptors are `CssDescriptors.Parse`; `unicode-range` is accepted and covers every character.
+
+## Selectors
+
+`CssSelector.Parse` reads a selector list of Selectors Level 4 and `HtmlSelectorExtensions` gives the DOM's queries
+over `Darkraise.Text.Html` nodes; the parser and matcher are internal in `Css/Selectors`
+(`Darkraise.Css.Selectors`), where the cascade also reads specificity and nested rules.
+
+```csharp
+HtmlDocument document = HtmlDocument.Parse("<ul><li>a</li><li class=done>b</li><li>c</li></ul>");
+HtmlElement done = document.QuerySelector("ul > li.done")!;
+IReadOnlyList<HtmlElement> odd = document.QuerySelectorAll("li:nth-child(odd)");
+bool matches = done.Matches(":is(.done, .todo):nth-child(2)");
+HtmlElement? list = done.Closest("ul:has(> li.done)");
+CssSelector open = CssSelector.Parse("li:not(.done)");
+```
+
+- Selectors: type, universal (with `*|` and `|`), class, id, attribute (every operator, the `i` flag), the four
+  combinators, `&`, `:is() :where() :not() :has()`, `:nth-child() :nth-last-child()` (with `of`),
+  `:nth-of-type() :nth-last-of-type()`, the child and type positions, `:root :scope :empty :defined`, `:link
+  :any-link :visited` (never matches), `:target`, `:hover :active :focus :focus-visible :focus-within`, `:checked
+  :disabled :enabled`; pseudo-elements `::before ::after ::marker ::placeholder ::selection ::backdrop`, the legacy
+  `:before` and `:after`. `::first-line`, `::first-letter` and `::-webkit-` names keep a rule valid and never match,
+  as in Chrome; any other unknown name makes the selector invalid.
+- Chrome 150 gives the same verdict and the same matches for every case of
+  `tests/Darkraise.Core.Tests/Css/Selectors/CssSelectorChromeCases.cs`. Class and id compare with case, as in a
+  document in no-quirks mode (the HTML parser keeps no quirks mode); the values of the HTML standard's listed
+  attributes (`type`, `lang`, `rel`, …) compare without ASCII case.
+- Outside a page no element is hovered, active, focused or targeted, and `:checked` reads the markup (`checked`,
+  and an option's selectedness); the page runtime supplies them through the internal `SelectorContext`.
+- `:scope` is the queried element, or the document's root element for a document, a style sheet and
+  `CssSelector.Matches`; `&` outside a nested rule is `:scope`.
+- Untrusted input is bounded: `:is()`, `:where()`, `:not()`, `:has()` and `of` lists nest 32 deep, and one complex
+  selector holds at most 512 simple selectors, counted through its lists and `&`; past either it is invalid (a
+  forgiving list drops the item). Descendant and sibling walks stop as soon as no candidate further up can match, and
+  `:nth-*()` positions are counted once per parent for a whole query or restyle.
+
+## Cascade
+
+`StyleEngine` computes the style of a document's elements: the user agent sheet (the HTML standard's rendering section
+trimmed to the supported elements, with Chrome 150's form-control values), the document's `style` elements and `style`
+attributes, cascaded by origin, importance, specificity and order. `ComputedStyle.GetPropertyValue` writes a value as
+Chrome's `getComputedStyle()` does for a value that does not depend on layout; the cascade internals are in
+`Css/Cascade` (`Darkraise.Css.Cascade`).
+
+```csharp
+string html = "<style>p { color: var(--c); font-size: 1.5em } :root { --c: teal }</style><p>Hi</p>";
+HtmlDocument document = HtmlDocument.Parse(html);
+using var engine = new StyleEngine(document, new CssMedia { ViewportWidth = 800, ViewportHeight = 600 });
+ComputedStyle style = engine.GetComputedStyle(document.QuerySelector("p")!);
+string color = style.GetPropertyValue("color");
+string size = style.GetPropertyValue("font-size");
+```
+
+- Order: user agent normal, author normal (width and height attributes of images, tables and cells first, the
+  `style` attribute last), the end state of animations, author `!important`, user agent `!important`. `inherit`,
+  `initial`, `unset` and `revert` (to the user agent's value) work on every property.
+- `var()` with fallbacks: properties in a cycle are invalid, and so is a substitution past 64 KiB of text, built
+  through more than 32 nested references, or nested over 64 blocks and functions (the parser's own cap). Once an
+  element's substitutions have built 1 MiB of text, or one restyle's 64 MiB (each rebuilt block counted as up to 12
+  characters more, for its memory), the next ones are invalid too; a custom
+  property that is one `var()` shares the value it names and adds nothing. An invalid value falls back to the
+  property's inherited or initial value, as in Chrome.
+- `@media` reads `CssMedia` (width, height, aspect ratio, orientation, `prefers-color-scheme`,
+  `prefers-reduced-motion`, `hover`, `pointer`; plain, `min-`/`max-` and range forms); `@supports` answers from what
+  the value grammar reads, and `selector()` from the selector parser. `link` elements and `@import` are loaded only by
+  the page runtime; here they are reported. A restyle follows at most 256 `@import` rules, 16 deep, and the rest are
+  reported, as is an import into a `layer`. A restyle keeps at most 1,000,000 rules, one per selector of a block's
+  rule; the rest are left out and reported.
+- `@keyframes`: a finite animation that fills forwards shows its last keyframe (by direction and iteration count); any
+  other shows the base style (D3). `!important` in a keyframe is ignored.
+- Computed values: font sizes with Chrome's keyword tables (13 px medium for `font-family: monospace` alone), weights
+  with `bolder` and `lighter`, relative lengths in px, colours resolved (a value with `currentColor` keeps it, so an
+  inherited shadow takes the child's colour), border widths snapped to whole pixels, flex and grid items and positioned
+  boxes blockified. `ex` and `ch` are half an em until layout supplies the font's measures. Chrome 150 gives the same
+  values for the 116 elements of `tests/Darkraise.Core.Tests/Css/Cascade/CssCascadeChromeCases.cs`.
+- Elements under one parent style that match the same rules share one `ComputedStyle`. The engine follows the
+  document's changes and restyles only the subtree a change reaches (its parent's, when a sibling combinator is in
+  use; the whole document when a `:has()` is); an attribute no selector reads restyles nothing.
+- What the subset leaves out is recorded for the page report (D4): unknown properties and at-rules, unsupported
+  values and selectors, sheets not loaded and invalid variables (`NotShown`), and D4's ignored properties,
+  vendor-prefixed duplicates of a supported property in the same block, `@media print` and `@page` (`Ignored`).

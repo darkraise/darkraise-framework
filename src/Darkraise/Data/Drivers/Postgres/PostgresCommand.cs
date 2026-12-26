@@ -9,14 +9,17 @@ internal sealed class PostgresCommand(PostgresConnection connection, string sql)
 {
     private readonly PostgresParameterWriter _parameters = new(connection.Options.Limits);
     private readonly int _lease = connection.Lease;
+    private bool _commitsUnseen;
 
     public override ParameterWriter Parameters => _parameters;
+
+    internal override void MayCommitUnseen() => _commitsUnseen = true;
 
     public override async ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default)
     {
         connection.CheckLease(_lease);
         PostgresRowReader reader = await connection
-            .ExecuteAsync(sql, _parameters, Timeout, cancellationToken)
+            .ExecuteAsync(sql, _parameters, Timeout, _commitsUnseen, cancellationToken)
             .ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
@@ -32,6 +35,6 @@ internal sealed class PostgresCommand(PostgresConnection connection, string sql)
     public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default)
     {
         connection.CheckLease(_lease);
-        return await connection.ExecuteAsync(sql, _parameters, Timeout, cancellationToken).ConfigureAwait(false);
+        return await connection.ExecuteAsync(sql, _parameters, Timeout, _commitsUnseen, cancellationToken).ConfigureAwait(false);
     }
 }

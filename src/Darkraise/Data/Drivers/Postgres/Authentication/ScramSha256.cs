@@ -14,7 +14,8 @@ namespace Darkraise.Data.Drivers.Postgres.Authentication;
 // The client side of SCRAM-SHA-256 (RFC 5802, RFC 7677) without channel binding. Unlike Npgsql, the server's messages
 // are parsed strictly and in order, the auth message uses the server-first message as received, the iteration count
 // is checked against MaxScramIterations before the derivation (which nothing can cancel), and the server signature is
-// compared in fixed time. One instance serves one exchange: the password's bytes are wiped once they are derived.
+// compared in fixed time. One instance serves one exchange: the password's bytes are wiped once they are derived, and by
+// Erase when the exchange ends before that.
 [Experimental("DRDATA001")]
 internal sealed class ScramSha256
 {
@@ -80,6 +81,8 @@ internal sealed class ScramSha256
         return Convert.ToBase64String(bytes);
     }
 
+    public void Erase() => CryptographicOperations.ZeroMemory(_password);
+
     // "n,," says the client does not support channel binding.
     public byte[] ClientFirstMessage() => [.. "n,,"u8, .. _clientFirstBare];
 
@@ -91,7 +94,7 @@ internal sealed class ScramSha256
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(_password);
+            Erase();
         }
     }
 

@@ -1,0 +1,104 @@
+using Darkraise.Text.Fonts;
+
+namespace Darkraise.Layout.Text;
+
+/// <summary>
+/// Measures text from one font face's advances, with no shaping, kerning or fallback: every family resolves to the face,
+/// and a weight or slant it does not have keeps its advances (synthetic bold and oblique). Exact for fonts whose
+/// glyphs do not interact, such as the box font the webview tests use. Not thread-safe.
+/// </summary>
+public sealed class FontFileTextMeasurer : ITextMeasurer
+{
+    private readonly FontInstance _instance;
+    private readonly CharacterMap? _characters;
+    private readonly float _unitsPerEm;
+    private readonly List<float> _sizes = [];
+    private readonly Dictionary<float, int> _handles = [];
+    private readonly Dictionary<int, float> _advances = [];
+
+    /// <summary>Creates a measurer over a face at its default instance.</summary>
+    /// <param name="face">The face.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="face"/> is null.</exception>
+    public FontFileTextMeasurer(FontFace face)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        _instance = face.DefaultInstance;
+        _characters = face.CharacterMap;
+        _unitsPerEm = face.UnitsPerEm;
+    }
+
+    /// <inheritdoc/>
+    public FontHandle ResolveFont(FontQuery query)
+    {
+        float size = float.IsFinite(query.Size) ? Math.Max(0, query.Size) : 0;
+        if (!_handles.TryGetValue(size, out int handle))
+        {
+            handle = _sizes.Count;
+            _sizes.Add(size);
+            _handles[size] = handle;
+        }
+        return new FontHandle(handle);
+    }
+
+    /// <inheritdoc/>
+    public FontLineMetrics GetMetrics(FontHandle font)
+    {
+        float scale = Size(font) / _unitsPerEm;
+        FontMetrics metrics = _instance.Metrics;
+        float ascent = metrics.Ascender * scale;
+        return new FontLineMetrics
+        {
+            Ascent = ascent,
+            Descent = -metrics.Descender * scale,
+            LineGap = metrics.LineGap * scale,
+            XHeight = metrics.XHeight is { } x and > 0 ? x * scale : ascent / 2,
+            ZeroAdvance = AdvanceOf('0') * scale,
+            UnderlineOffset = -(metrics.UnderlinePosition ?? -_unitsPerEm / 10) * scale,
+            UnderlineThickness = (metrics.UnderlineThickness ?? _unitsPerEm / 20) * scale,
+            StrikeoutOffset = (metrics.StrikeoutPosition ?? (metrics.XHeight ?? metrics.Ascender / 2) / 2) * scale,
+            StrikeoutThickness = (metrics.StrikeoutThickness ?? _unitsPerEm / 20) * scale,
+        };
+    }
+
+    /// <inheritdoc/>
+    public void MeasureRun(FontHandle font, ReadOnlySpan<char> text, Span<float> caretOffsets, out FontLineMetrics metrics)
+    {
+        if (caretOffsets.Length < text.Length + 1)
+            throw new ArgumentException("The span is shorter than the text plus one.", nameof(caretOffsets));
+        float scale = Size(font) / _unitsPerEm;
+        float x = 0;
+        int i = 0;
+        while (i < text.Length)
+        {
+            caretOffsets[i] = x;
+            int codePoint = text[i];
+            int units = 1;
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                codePoint = char.ConvertToUtf32(text[i], text[i + 1]);
+                caretOffsets[i + 1] = x;
+                units = 2;
+            }
+            x += AdvanceOf(codePoint) * scale;
+            i += units;
+        }
+        caretOffsets[text.Length] = x;
+        metrics = GetMetrics(font);
+    }
+
+    private float Size(FontHandle font) =>
+        font.Value >= 0 && font.Value < _sizes.Count
+            ? _sizes[font.Value]
+            : throw new ArgumentException("The handle is not one this measurer returned.", nameof(font));
+
+    // In font units; a character the face lacks takes the advance of its missing glyph.
+    private float AdvanceOf(int codePoint)
+    {
+        if (!_advances.TryGetValue(codePoint, out float advance))
+        {
+            ushort glyph = _characters is not null && _characters.TryGetGlyph(codePoint, out ushort found) ? found : (ushort)0;
+            _advances[codePoint] = advance = _instance.GetAdvanceWidth(glyph);
+        }
+        return advance;
+    }
+}

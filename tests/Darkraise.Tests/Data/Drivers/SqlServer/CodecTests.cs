@@ -50,6 +50,67 @@ public sealed class CodecTests
         );
     }
 
+    // Rounded half to even, once, from the exact value; a value too large for decimal still refuses.
+    [Fact]
+    public async Task Decimal_reads_rounded()
+    {
+        UInt128 tie = 2 * Pow10(29) + 50; // 0.2000…050 at scale 30: exactly half of the last digit kept
+        await ReadRowAsync(
+            [
+                new ColumnSpec("fine", TdsTokenBuilder.Types.DecimalN, 17, 38, 30),
+                new ColumnSpec("tie_to_even", TdsTokenBuilder.Types.DecimalN, 17, 38, 30),
+                new ColumnSpec("above_the_tie", TdsTokenBuilder.Types.DecimalN, 17, 38, 30),
+                new ColumnSpec("long", TdsTokenBuilder.Types.DecimalN, 17, 38, 18),
+                new ColumnSpec("negative", TdsTokenBuilder.Types.DecimalN, 17, 38, 37),
+                new ColumnSpec("too_big", TdsTokenBuilder.Types.DecimalN, 17, 38, 0),
+            ],
+            [
+                DecimalData(15 * Pow10(29) + 49, positive: true),
+                DecimalData(tie, positive: true),
+                DecimalData(tie + 1, positive: true),
+                DecimalData(12345 * Pow10(33) + 987654321, positive: true),
+                DecimalData(2 * Pow10(37) / 3, positive: false),
+                DecimalData(Pow10(29), positive: true),
+            ],
+            reader =>
+            {
+                Assert.Equal(1.5m, reader.GetDecimal(0));
+                Assert.Equal(0.2m, reader.GetDecimal(1));
+                Assert.Equal(0.2000000000000000000000000001m, reader.GetDecimal(2));
+                Assert.Equal(12345000000000000000.000000001m, reader.GetDecimal(3));
+                Assert.Equal(-0.6666666666666666666666666667m, reader.GetDecimal(4));
+                Assert.Contains("too_big", Assert.Throws<InvalidCastException>(() => reader.GetDecimal(5)).Message);
+            },
+            connection => connection.RoundsDecimals = true
+        );
+    }
+
+    [Fact]
+    public async Task Datetime2_reads_as_the_connections_kind()
+    {
+        // datetime2(0): three bytes of seconds since midnight, then three of days since 0001-01-01.
+        byte[] datetime2 = [1, 0, 0, 1, 0, 0];
+        byte[] datetime = [1, 0, 0, 0, 0, 0, 0, 0];
+        foreach (DateTimeKind kind in (DateTimeKind[])[DateTimeKind.Unspecified, DateTimeKind.Utc])
+        {
+            await ReadRowAsync(
+                [
+                    new ColumnSpec("d2", TdsTokenBuilder.Types.DateTime2N, Scale: 0),
+                    new ColumnSpec("d", TdsTokenBuilder.Types.DateTimN, 8),
+                ],
+                [datetime2, datetime],
+                reader =>
+                {
+                    Assert.Equal(new DateTime(1, 1, 2, 0, 0, 1), reader.GetDateTime(0));
+                    Assert.Equal(kind, reader.GetDateTime(0).Kind);
+                    Assert.Equal(new DateTime(1900, 1, 2), reader.GetDateTime(1));
+                    Assert.Equal(DateTimeKind.Unspecified, reader.GetDateTime(1).Kind);
+                },
+                connection => connection.DateTimeReadKind = kind
+            );
+        }
+    }
+
     [Fact]
     public async Task Collation_code_pages()
     {
@@ -162,7 +223,12 @@ public sealed class CodecTests
     }
 
     // Reads one scripted row of the columns and hands the reader, on that row, to the check.
-    private static async Task ReadRowAsync(ColumnSpec[] columns, object?[] values, Action<RowReader> check)
+    private static async Task ReadRowAsync(
+        ColumnSpec[] columns,
+        object?[] values,
+        Action<RowReader> check,
+        Action<SqlServerConnection>? prepare = null
+    )
     {
         await using SqlServerScriptedServer server = await SqlServerScriptedServer.StartAsync(
             async (session, cancellation) =>
@@ -177,6 +243,7 @@ public sealed class CodecTests
         );
         await using (DatabaseConnection connection = await OpenAsync(Options(server.Port)))
         {
+            prepare?.Invoke(SqlServerConnection.Of(connection)!);
             await using RowReader reader = await connection
                 .CreateCommand("SELECT 1")
                 .ExecuteReaderAsync(TestContext.Current.CancellationToken);

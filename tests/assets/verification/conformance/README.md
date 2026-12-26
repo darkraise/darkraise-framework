@@ -675,6 +675,81 @@ Conventions the readings follow:
 To regenerate, run `python3 tools/conformance/generate.py fonts --out <new dir>` (or dispatch `references=fonts`)
 and replace the directory's files with the result; `references=fonts:verify` compares byte for byte.
 
+## Unicode and shaping corpora
+
+The text shaping plan (`docs/dforge/plans/2026-12-16-text-shaping.md`, D14) checks its Unicode algorithms and its
+shaper against three values corpora in `generate.py`'s `FORMATS`, all written by `tools/conformance/shaping_generate.py`.
+
+```
+conformance/unicode/            (gate commit)
+  source.json                   Unicode 16.0.0, each file's URL and SHA-256 (git)
+  cases/*.txt                   BidiTest, BidiCharacterTest, LineBreakTest and GraphemeBreakTest, unchanged (LFS)
+  cases/licences/               the Unicode License v3 (LFS)
+conformance/shaping/            (gate commit)
+  source.json                   the HarfBuzz 11.4.5 release archive's URL, SHA-256 and commit, fontTools, the UCD files
+                                the generator reads, the licence texts, HarfBuzz's disabled test files, the running
+                                cases per group, the byte count and its 25 MB budget (git)
+  cases.json                    the fonts and the cases (git)
+  exclusions.json               the cases a portable API cannot run, each with its reason (git)
+  cases/<set>/<font>            the fonts with a confirmed licence (LFS)
+  cases/licences/               OFL 1.1, CC0 1.0, Apache 2.0 and fontTools' MIT texts, HarfBuzz's COPYING and the
+                                aots and text-rendering-tests licence files (LFS)
+conformance/shaping-nightly/    (gate nightly, storage generated)
+  source.json, cases.json       as above (git)
+  cases/<set>/<font>            copied from the pinned archive by --materialize, never committed
+```
+
+The generator reads `test/shape/data/{in-house,aots,text-rendering-tests}` from HarfBuzz's release archive and writes
+one case per `.tests` line (`@` lines are directives, `#` lines comments). A case goes into `shaping` when its font's
+licence is confirmed (`aots` and `text-rendering-tests` by their licence files, an in-house font by OFL, CC0, Apache or
+fontTools' MIT in name records 13 and 14) or when it names a system font; every other case goes into
+`shaping-nightly` (decision 1). Both are written from one pass over the archive, so their split agrees.
+
+`cases.json` holds `tolerances`, `groups`, `fonts` (each font's SHA-256, licence, archive member and, per face index,
+its table tags as fontTools lists them) and `cases`, one compact line each:
+
+- `id` is `<set>/<file stem>/<line>`, so the set, the `.tests` file and its line are the id's parts; the font is
+  `cases/<set>/<file name of fontPath>`, `fontPath` being the line's own path (absolute for a system font).
+- `options` is the line's hb-shape options as written; `args` holds those a shaper takes, parsed: `direction`,
+  `script`, `language`, `features` (`{tag, value, start, end}`, code-point indices, `end` exclusive, null for
+  unbounded), `variations` (`{tag, value}`, user coordinates), `fontSize`, `fontPtem`, `clusterLevel`, `bot`, `eot`,
+  `removeDefaultIgnorables`, `preserveDefaultIgnorables`. What the expectation shows follows from `options`:
+  `--no-glyph-names` (ids), `--ned` (neither clusters nor advances), `--no-clusters`, `--no-positions`,
+  `--no-advances`, `--show-flags`.
+- `text`, `before` and `after` are code points (`--unicodes`, `--unicodes-before`, `--unicodes-after`).
+- `expected` is HarfBuzz's expectation, `*` when it asserts only that shaping completes. `glyphs`, where it differs,
+  is the same text with each glyph name that a single glyph of the face bears turned into its id (`post` 1 or 2, else
+  a non-CID CFF charset, as HarfBuzz names glyphs; `gidN` is glyph N); a name two glyphs share stays a name.
+  Clusters are hb-shape's code-point indices. Offsets HarfBuzz leaves out are 0, and so is a missing y advance.
+- `script` (ISO 15924, guessed from the text as `hb_buffer_guess_segment_properties` does), `direction`, `shaper`
+  (a port of `hb_ot_shaper_categorize` over the GSUB script `hb_ot_layout_table_select_script` picks: `default`,
+  `arabic`, `hebrew`, `indic`, `khmer`, `myanmar`, `myanmar-zawgyi`, `use`, `thai`, `hangul`), `gsubScript`,
+  `lookups` (the `GSUB-<type>` and `GPOS-<type>` the enabled features reach, nested and extension lookups included,
+  so a superset of those applied), `uses` (`kern` and `kern-<version>-<format>`, `fallback-positioning`,
+  `fallback-spaces` and `kern` only where positions are asserted, `vertical`, `variations`, `feature-variations`,
+  `variation-index`, `arabic-fallback`, `vowel-constraints`) and `group`: the latest shaping phase whose work the case
+  needs, in the order `basic`, `gsub`, `gpos`, `extended`, `arabic`, `indic`, `use`. A case with no readable face
+  has no shaper or group.
+
+`tolerances`: glyphs, clusters and flags exactly; `positions` 0 font units for a static font at its units per em,
+`scaledPositions` 1 at another `--font-size` or under variations (HarfBuzz rounds each value at its scale).
+
+`exclusions.json` lists each case a portable API cannot run with one reason, tried in this order:
+`disabled-upstream` (a file of HarfBuzz's `meson.build` disabled list, or a file whose `@shapers` directive leaves out
+the `ot` shaper: `directwrite.tests` and `kbts.tests` hold other shapers' output), `system-font` (an absolute font
+path), `dfont`, `option-not-offered` (`--shaper=fallback`, `--not-found-variation-selector-glyph`), `hinted-funcs`
+(`--font-funcs=ft`), `extents` (`--show-extents`) and `aat` (HarfBuzz 11.4.5 applies `morx` or `mort` there, horizontal
+or with no `GSUB`, `kerx` unless the face has both `GSUB` and `GPOS`, or `trak` with `STAT`). `deviation` marks a case
+that runs and differs, each with a Log line in the plan: at most 20, two in one file, none in `emoji-clusters.tests`.
+`ShapingExclusionTests` derives every reason again from the case and its face's recorded tables, and checks those
+tables against the font files present; `ShapingCorpusFloorTests` requires each shaper, lookup type, `kern` format and
+fallback the plan names to have a running case over both sets and pins each group's running cases.
+
+To regenerate, run `python3 tools/conformance/generate.py <unicode|shaping|shaping-nightly> --out <new dir>` and
+replace the directory's files; the shaping sets need the pinned fontTools environment `fonts_generate.py` builds.
+`python3 tools/conformance/generate.py shaping-nightly --materialize tests/assets/verification/conformance/shaping-nightly`
+copies the nightly fonts.
+
 ## Serving corpus
 
 `serving` checks `ImageServer.Serve` (spec `docs/dforge/specs/2026-12-11-serving-pipeline-design.md` §8, acceptance
@@ -760,6 +835,58 @@ To regenerate, run `python3 tools/conformance/generate.py avif-encode <new dir>`
 fetched from Git LFS) and replace the corpus's files with the result. `references=avif-encode:verify` compares the
 regeneration with the committed corpus byte for byte.
 
+## AVIF decode corpora
+
+Four values corpora check the AVIF decoder (plan `docs/dforge/plans/2026-12-16-avif-decode.md`, D12 and D13), all
+written by `tools/conformance/avif_decode_generate.py` in one pass over the same inputs:
+
+| Directory | Gate | Storage | Holds |
+|---|---|---|---|
+| `avif-decode` | `commit` | LFS | generated AVIF files and the committable libavif and av1-avif files |
+| `av1-streams` | `commit` | LFS | all-intra sequences, composed streams and every `avif-decode` item and sample as OBUs |
+| `avif-decode-full` | `nightly` | generated | the libavif and av1-avif files the commit set leaves out |
+| `av1-streams-full` | `nightly` | generated | libaom 3.14.1's IVF test vectors, each cut at its first inter frame |
+
+```
+conformance/<directory>/
+  source.json            the pins, the licence allowlist and what was placed elsewhere or excluded, and why (git)
+  cases.json             {schemaVersion, cases}: one row per file with its references (git)
+  cases/**               the files: <id>.avif, <id>.ivf, items/<avif id>--item-<n>.obu (LFS; ignored in -full)
+```
+
+A row is `{id, file, sha256, bytes, origin, licence, classes, expected, ruling}` and its references.
+`expected` is `{outcome: "decode", frames, warnings}` or `{outcome: "exception", exception}` with
+`MalformedFileException`, `UnsupportedFormatException` or `ImageLimitExceededException`; `ruling` says which decision
+gives it. An `avif-decode` row adds libavif's container `facts` (and `lenient` ones when the strict reading fails),
+`grids`, `primary` and `payloads`: each AV1 payload's role, `frames` and `uses`. A stream row adds `frames` and
+`uses`; a composed row its `recipe`, a generated AVIF row its encode `recipe`, a fetched row its `fetch` pin
+(`url`, `sha256`, and `member` in libavif's archive or `units` kept of an IVF). Each frame holds the plane MD5s with
+grain on (`grain`) and off (`noGrain`) as dav1d decodes them, the whole-frame MD5 and, for 4:0:0, libaom's
+(`frameAomMd5`). `uses` counts frames by feature from the headers (`av1_headers.py`: depth, layout, profile, hidden,
+superres, film grain, quantizer matrices, segment features, deltas, tiles) and blocks by tool from libaom-inspect
+(palette, intra block copy, chroma from luma, filter intra, delta q and loop filter, restoration types, each transform
+type). Where libavif reads a file otherwise than the ruling, the row has `difference` and `source.json` lists it.
+
+The generator builds `avif_tools.json`'s references (`avif_build.py`), encodes the cases of `generated_cases()` from
+`webp-encode`'s photograph and fixed patterns with `avif_decode_encode` (each D3 tool forced by the options its row
+names), rewrites containers where a case needs it, and decodes every payload with dav1d and with libaom's decoder;
+any difference between the two stops it for a generated case, and an external file they decode differently is listed
+in `source.json`'s `excluded` with both results. A generated case whose ruling is not the outcome it was written for
+also stops it. External files are placed by licence: a file is committed only under a licence of `source.json`'s
+`licences` (redistribution and commercial use allowed) and at 1 MiB or less; the others go to `avif-decode-full`
+with their reason in `placedElsewhere`. libaom's test vectors state no licence, so they run in `av1-streams-full` only.
+
+`AvifCorpusFloorTests` holds the lists: each case class of D12 has a case, each D3 tool has a commit-gate case whose
+use count is above zero, and the commit set stays under 25 MB. `AvifCorpusLicenceTests` fails on a committed file
+without a row, on a licence outside the allowlist and on a licence `THIRD-PARTY-NOTICES.md`'s "AVIF conformance
+corpus" section does not name.
+
+To regenerate, run `python3 tools/conformance/generate.py <directory> <new dir>` (about 6 minutes after the
+references are built; `webp-encode`'s photograph must be fetched from Git LFS) and replace the directory's files with
+the result; `references=<directory>:verify` compares the regeneration with the committed directory byte for byte.
+`generate.py avif-decode-full --materialize <dir>` (and `av1-streams-full`) fetches each row's file by its pin and
+checks its SHA-256; the nightly corpus job does that for both.
+
 ## AV1 vectors
 
 `av1-vectors/<kernel>.json` (asset `verification.av1-vectors`, plain git, gate `commit`) holds the results of
@@ -767,7 +894,11 @@ libaom 3.14.1's own functions on seeded inputs, for the AVIF encoder's ported ke
 `Av1Vectors.Load(kernel)`. `tools/conformance/av1_vectors.c` computes them, built by `avif_build.py` against the pins
 of `avif_tools.json` (its header lists each kernel's input and output fields), and
 `python3 tools/conformance/av1_vectors.py <kernel>...` writes them, one case per line, refusing a file above 2 MiB.
-`entenc` drives the range encoder through `aom_writer`; its `cdfs` are the CDFs after the last operation.
+`entenc` drives the range encoder through `aom_writer`; its `cdfs` are the CDFs after the last operation, and
+`RangeDecoderTests` decodes each case's bytes back to its operations. `av1-headers` runs no libaom: it is
+`av1_headers.py`'s record of every `av1-streams` case (with the case's SHA-256, or the tool's refusal as `error`),
+which `Av1HeaderTests` holds the decoder's OBU, sequence header and frame header readers to;
+`python3 tools/conformance/av1_vectors.py av1-headers` rewrites it after the corpus changes.
 `obu-header` is the sequence header OBU libaom writes after one all-intra frame, over depths, layouts, ranges, CICP
 values (sRGB identity included), still and sequence headers, speeds 6 and 9 and sizes up to level 6.0.
 Every kernel that encodes runs libaom with deltaq-mode=0 and enable-cdef=1, as the encoder codes, unless it turns
@@ -780,3 +911,192 @@ decoder, so it holds libavif's quality-to-quantizer step and libaom's quantizer-
 The encoder's default CDFs (`Codecs/Avif/Av1/Entropy/DefaultCdfs.cs`) are generated from the same build by
 `python3 tools/conformance/av1_cdf_tables.py`, which prints the digest `RangeEncoderTests` holds; `--digest` prints it
 alone.
+
+## HEVC vectors
+
+`hevc-vectors/<kernel>.json` (asset `verification.hevc-vectors`, Git LFS, gate `commit`) holds the results of HM-18.0's
+own functions on seeded inputs, for the HEIC decoder's HEVC kernels. `tools/conformance/hevc_vectors.cpp` computes
+them, built by `hevc_build.py` against HM with the four patches `conformance/hevc/source.json` pins (its header gives
+the array encoding), and `python3 tools/conformance/hevc_vectors.py <kernel>...` (or `--all`) writes them, one case
+per line, refusing a file above 2 MiB. The kernels: `transform` (inverse DCT per size and the 4x4 DST), `dequant`
+(flat and explicit scaling lists), `intra` (the 35 modes per size), `deblock-luma` and `deblock-chroma` (HM's edge
+decisions and filters), `sao`, `cabac-init`, `cabac` (seeded bin strings with seeded context states and bypass runs)
+and `binarization` (unary-max, exp-Golomb, `coeff_abs_level_remaining`, last position); the CABAC and binarization
+kernels fail in the harness unless HM's decoder reads back what its encoder wrote.
+
+`syntax-trace` runs no harness: it is the patched `TAppDecoder`'s trace (`DARKRAISE_HM_TRACE`, one
+`@ <name> <x> <y> <values>` line per CTU-layer syntax element) of the first N CTUs of each `conformance/hevc` case
+whose `cases.json` row carries `"trace": N`, with the case's SHA-256, which `HevcSyntaxTraceTests` compares element by
+element; `python3 tools/conformance/hevc_vectors.py syntax-trace` rewrites it after the corpus changes.
+
+## HEVC corpus
+
+`conformance/hevc` (asset `conformance.hevc`, gate `commit`, `cases/` in Git LFS) checks the HEIC decoder's HEVC layer
+(plan `docs/dforge/plans/2026-12-16-heic-decode.md`, D2, D11 and D13). `tools/conformance/hevc_generate.py` writes it,
+about 250 KB of streams in 10 seconds once `hevc_build.py` has built the references:
+
+```
+conformance/hevc/
+  source.json            the HM pin and patches (read by hevc_build.py), the oracle, licences, byte cap and groups
+  cases.json             {schemaVersion, cases}: one row per stream
+  cases/<id>.hevc        Annex B streams, one picture each (LFS)
+```
+
+Each decode case is encoded by `TAppEncoder` from a crop of a Kodak image (or a seeded noise or glyph pattern) with
+the options its `recipe` lists, and is kept only when the patched `TAppDecoder` checks the picture against the
+stream's MD5 hash SEI and `dec265`'s output equals HM's. Its row holds the group (`unfiltered`: deblocking and SAO off;
+`filtered`; `structure`: slices, dependent segments, tiles, wavefront, partial CTBs, conformance windows and two
+header forms HM never writes), `pictures` (size, layout, the depth of luma and chroma, the hash SEI and the MD5s of
+the cropped output planes as 16-bit little-endian samples), `parameterSets` and `sliceHeaders` (every element HM's
+trace reads, a repeated name as a list, under HM's names) and `uses`: patch 2's decision counts (PCM, bypass and
+NxN CUs, transform-skip blocks, hidden signs, non-zero QP deltas, SAO band and edge CTB components, deblocked and
+strong-filtered edges, strong intra smoothing, independent slices when more than one, dependent segments, entry
+points) with what the headers switch on (depths, layout, CTB size, scaling lists, tiles, wavefront, the deblocking
+controls, chroma QP offsets, the conformance window). A row with `"trace": N` is one whose first N CTUs hold its
+chosen tool; `hevc-vectors/syntax-trace.json` keeps them.
+
+A `malformed` or `unsupported` row expects `{outcome: "exception", exception, stage}`, the stage naming the NAL unit at
+fault (`nal`, `vps`, `sps`, `pps`, `sei`, `slice-header`, `slice-data`). Most rewrite one header element of a decode
+case (`base`): the element's bits are located from the trace, replaced (`fault` gives the old value and the new one,
+or the inserted bits), and the RBSP is rebuilt with its trailing bits and escaped again; the generator first checks
+that rewriting with the old values gives the base stream back. Others cut a NAL unit short or set a forbidden NAL
+header value, carry one of patch 3's slice data faults, or are range-extension formats HM writes (4:2:2, 4:4:4, 12-bit,
+implicit RDPCM). D11's SAO offset and band position ranges and `num_extra_slice_header_bits` have no malformed case:
+their codes cannot leave the range.
+
+`HevcCorpusFloorTests` reads only `cases.json` and `source.json`: each D2 tool has a commit-gate case whose use count
+is above zero, each group and each fault stage has a case, and the corpus stays under its byte cap. To regenerate, run
+`python3 tools/conformance/generate.py hevc <new dir>`, replace the directory's files with the result, and rewrite the
+syntax trace (`hevc_vectors.py syntax-trace`); `generate.py hevc --verify <new dir> <committed dir>` compares a
+regeneration byte for byte.
+
+### JCT-VC streams (`hevc-jctvc`)
+
+`conformance/hevc-jctvc` (asset `conformance.hevc-jctvc`, gate `nightly`, storage `generated`) holds the HEVC_v1
+conformance bitstreams of ITU-T H.265.1, each cut to its intra pictures. ITU publishes them under "All rights
+reserved", so only `source.json` and `cases.json` are committed; `tools/conformance/hevc_jctvc_generate.py` writes
+them, and `tools/conformance/hevc_jctvc.json` pins all 147 zips of ITU's listing by SHA-256 (`--pin` rewrites it).
+
+```
+conformance/hevc-jctvc/
+  source.json            the oracle, the licence, the totals and each excluded zip with its reason (git)
+  cases.json             {schemaVersion, cases}: one row per zip (git)
+  cases/<id>.hevc        the cut streams, written by --materialize (ignored)
+```
+
+The cut keeps every VPS, SPS, PPS, end of sequence and end of bitstream NAL unit, and every access unit whose slice
+segments are all I slices, with its other non-VCL NAL units; it drops reserved VCL types. A zip becomes a row only when
+HM's decode of the whole stream equals the zip's own MD5 of the decoded YUV, HM checks each kept picture's hash SEI in
+the cut, and each kept picture's samples equal the whole decode's. A row holds the zip's `fetch` pin (`url`,
+`sha256`, the bitstream's `member`), the cut stream's `sha256` and `bytes`, `classes` (`main` or `main10`) and
+`pictures` in decoding order: NAL unit type, POC, size, layout, depths, the hash SEI (MD5, CRC or checksum, or null)
+and the `output` plane MD5s as 16-bit little-endian samples (null for `pic_output_flag` 0). Zips the checks refuse are
+in `source.json`'s `excluded`; seven are excluded now, among them cuts that keep an intra picture whose reference
+picture set names a picture the cut removed, for which HM inserts a lost picture or asserts.
+
+`generate.py hevc-jctvc --materialize <dir>` fetches each row's zip (eight at a time), cuts it again in Python and
+checks the cut's SHA-256; the nightly corpus job does that. To regenerate, run `python3 tools/conformance/generate.py
+hevc-jctvc <new dir>` (about 12 minutes once `hevc_build.py` has built the references and the zips are cached) and
+replace the two files with the result.
+
+## HEIC corpus
+
+`conformance/heic` (asset `conformance.heic`, gate `commit`, `cases/` and `references/` in Git LFS) checks the HEIC
+codec over the shared HEIF layer (plan `docs/dforge/plans/2026-12-16-heic-decode.md`, D5-D8 and D13, and the layer's
+rulings). `tools/conformance/heic_generate.py` writes it, about 2 MB in four minutes once `hevc_build.py` has built the
+references:
+
+```
+conformance/heic/
+  source.json            the references' versions, the inputs, licences, total bytes and every difference from libheif
+  cases.json             {schemaVersion, cases}: one row per file
+  cases/<id>.heic        the files (LFS)
+  references/<id>/       raw planes of at most 256x256 samples, 16-bit little-endian (LFS)
+```
+
+Most files are built by the generator's own box writer around HM intra streams of Kodak crops: one per class the plan
+names (single images at 8 and 10 bits, VUI and `colr` nclx colour, neither, ICC, Exif, XMP, grids with a partial last
+row and column and with `dimg` reversed, `iden`, alpha coded 4:0:0 and 4:2:0, limited-range, premultiplied and as a
+grid, both alpha URNs, depth with and without its depth representation SEI in `auxC`, Apple's gain-map URN, `clap`,
+`irot` and `imir` on the image or on a depth map), and the files the rulings refuse with their exception. Three are
+written by libheif: `heif-enc` from a Y4M picture and `heic_reference encode` with alpha, plain and premultiplied.
+
+A row holds the file's `sha256`, `classes`, `primary` item, `expected` outcome (`decode`, or `exception` with its type)
+and `ruling`; `items`, each coded item's size, layout, depths and plane MD5s as `dec265` decodes its `hvcC` and data
+(cropped to the conformance window; HM's decode must be equal), with `raw` plane files for small items; `assembled`,
+the MD5s of each grid and `iden` item's planes as libheif assembles them, before alpha rescaling; `colour`, what ruling
+5 and D5 resolve (`colr`, else the VUI, else BT.601 with the stream's range and warning `heif.colour-unspecified`);
+`auxiliary`, each auxiliary image with its kind, URN, stored size, depth, raw transforms and depth representation; and
+`libheif`, libheif's own facts. Where libheif reads a file otherwise than the rulings (its default matrix is 2, not
+BT.601, and it decodes seven files the rulings refuse), the row's `difference` says how and the expected value is the
+ruling's. `HeicCorpusFloorTests` reads only `cases.json`: every class has a case. To regenerate, run `python3
+tools/conformance/generate.py heic <new dir>` and replace the directory with the result; two runs write the same bytes.
+
+The serving probe's HEIC inputs live beside it in `serving/heic-probe/` (asset `serving.heic-probe`, gate `commit`,
+Git LFS): `python3 tools/conformance/heic_generate.py --probe-out <dir>` writes a grid of one 512x512 HM tile, repeated,
+at 1008x756, 2016x1512, 3024x2268 and 4032x3024 with `probe.json`, under 400 KB. The probe cannot encode HEIC, so
+`MemoryProbeTests` decodes these files for the `heic` row of `serving-memory.json`.
+
+## JPEG XL corpora
+
+Two `values` corpora check the JPEG XL decoder (plan `docs/dforge/plans/2026-12-16-jpeg-xl-decode.md`, D15 and D16).
+`tools/conformance/jxl_generate.py` writes both with libjxl 0.11.2's released `cjxl`, `djxl` and `jxlinfo`
+(`metadata_tools.json`'s `libjxl` pin, never built); `JxlCorpus` and `NpyReader` in `tests/Darkraise.Imaging.Testing`
+read them.
+
+```
+conformance/jpeg-xl/          asset conformance.jpeg-xl, gate commit, about 10 MB
+  source.json                 tools, limits per mode, total bytes and the 25 MB cap (git)
+  cases.json                  {schemaVersion, cases}: one row per case (git)
+  cases/<id>/                 input.jxl, reference_image.npy, reference.icc, and for jbrd-* reconstructed.jpg (LFS)
+conformance/jpeg-xl-full/     asset conformance.jpeg-xl-full, gate nightly, storage generated, about 620 MB
+  source.json, cases.json     the suite's pin and the 27 rows (git)
+  cases/<id>/                 the suite's files, unchanged, written by --materialize (ignored)
+```
+
+`jpeg-xl-full` is the libjxl conformance suite (`github.com/libjxl/conformance`, BSD-3-Clause) at
+`b1d0f990b03e`: the 27 level-10 cases of `testcases/main_level10.txt`, each with `input.jxl`, `test.json` and the
+references `test.json` pins (`reference_image.npy`, `reference.icc`, and `original.icc`, `reconstructed.jpg` where
+it names them), fetched from GitHub at that commit and from the suite's object bucket by SHA-256. The 18 level-5 cases
+repeat the same images at codestream level 5 and are excluded (`source.json`). No case at that commit has a preview.
+The suite decodes with `--norender_spotcolors`, so `spot`'s reference holds its two spot colours as channels 5 and 6,
+unrendered; `cmyk_layers`' holds five channels: three colour, Black, Alpha. Images beyond the suite's own licence
+(`imageLicence`): `bike` and `cafe` are ITU-T T.24 test images, `progressive` is from Microsoft's reference photo
+library, and five are CC0, CC BY 3.0 or CC BY-SA 3.0; nothing is committed.
+
+The pinned `djxl` 0.11.2 passes all 27 cases under the suite's own `scripts/conformance.py` (run 2026-12-18), so the
+references agree with the version the decoder ports and no ported file moves to a later tag (D14). Its largest
+differences from the suite's references are on VarDCT cases: peak 2.5e-4 on `bike`, 2.3e-4 on `grayscale`, 4.1e-5 on
+`upsampling`; lossless cases are exact.
+
+`jpeg-xl` holds generated cases only. `synth-*` are images the script draws in integer arithmetic, encoded by `cjxl`
+with the options its `origin` names: modular lossless without transforms (`-C 0`, no palettes) and with the defaults,
+float32 from a PFM, float16 (a 16-bit integer image of half-float bit patterns whose BitDepth the script rewrites to
+float, checked against `djxl`'s samples), depth and thermal channels from a PAM, the eight orientations from a PNG's
+EXIF, a codestream split into three `jxlp` boxes, `brob` EXIF and XMP, each colour encoding of D5 lossless and XYB
+lossy, PQ and HLG at 10, 12 and 16 bits, VarDCT with Gaborish and EPF off, each filter alone, LF frames
+(`--progressive_dc`), each upsampling factor (`--resampling`), and an APNG whose full first frame is disposed to the
+background, so its two crop frames lie over a reference slot nothing saved. `jbrd-*` are `conformance/jpeg`'s JPEGs
+recompressed with `--lossless_jpeg=1`, each rebuilt byte for byte by `djxl` before it is kept; two are derived from
+the baseline JPEG, one with a COM segment and 64 bytes after EOI, one with `icc/gamma-1.8.icc` in APP2 (the JPEG
+corpus's own ICC case holds a header-only profile libjxl refuses). References are `djxl <input> reference_image.npy
+--icc_out=reference.icc --norender_spotcolors`, as `conformance.py` runs a decoder, made on an x86-64 host with AVX2.
+
+A row is `{id, set, area, features, mode, origin, licence, files, frames, metadata}`: `set` is `suite`, `synthetic` or
+`jbrd`; `area` is the last decoder phase whose code the case needs (`modular-core`, `modular`, `vardct`, `filters`,
+`colour`, `features`, `animation`, `jbrd`), and a row that rebuilds a JPEG adds `pixelArea`, the phase its pixels
+decode in; `mode` is `lossless`, `vardct`, `jpeg`, or for a suite case the mode the suite's README names (`modular`, or
+null where it names none); `files` holds each file's `name`, `sha256` and `bytes`, and in `jpeg-xl-full` its `fetch`
+URL; `frames` holds each displayed frame's `name`, `rms_error` and `peak_error`; `metadata` holds `test.json`'s keys
+(`intensity_target`, `min_nits`, `relative_to_max_display`, `linear_below`, `extra_channel_type`, `bits_per_sample`,
+`exp_bits_per_sample`), for generated cases from `djxl --metadata_out` and the bit depths `jxlinfo -v` prints.
+`reconstructedJpeg`, `originalIcc` and `preview` follow `test.json`. The suite's limits are its own; a synthetic
+lossless case's are 0 and a lossy one's the tightest the suite states for its mode (`source.json`'s `limits`: VarDCT
+from `alpha_premultiplied`, 3.815e-6 for both; JPEG from `bench_oriented_brg`, 1e-5 and 0.004), loosened only by the
+owner. `JxlCorpusFloorTests` reads `cases.json`, `source.json` and the commit set's files: every D15 feature has a
+case, all 27 suite cases are present, rows are complete and the commit set stays under its cap.
+
+To regenerate, run `python3 tools/conformance/generate.py jpeg-xl <new dir>` (about ten seconds once the tools are
+cached) or `jpeg-xl-full <new dir>` and replace the directory's files with the result; two runs write the same bytes.
+`generate.py jpeg-xl-full --materialize tests/assets/verification/conformance/jpeg-xl-full` fetches the suite's files;
+the nightly corpus job does that for every `generated` asset.

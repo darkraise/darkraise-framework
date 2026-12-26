@@ -29,6 +29,7 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
         private bool renting;
         private bool holding;
         private bool ended;
+        private bool uncomposedRaw;
         private QueryShaper<T>? shaper;
 
         // The results of the reader of the current attempt.
@@ -113,6 +114,7 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
                 return Buffered();
             }
             (shaper, shaping) = executor.ShaperOf<T>(text);
+            uncomposedRaw = text.UncomposedRaw;
             return context.OperationRetries is { } retrying
                 ? await retrying
                     .RetryOperationAsync(token => OpenAttemptAsync(text, slots, token), cancellationToken)
@@ -134,9 +136,7 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
                 {
                     context.Hold.Take(Operation);
                     holding = true;
-                    DatabaseCommand command = connection.CreateCommand(text.Sql);
-                    foreach (ParameterPlan plan in text.Parameters)
-                        plan.Write(command.Parameters, slots, context.Options.SensitiveDataLogging);
+                    DatabaseCommand command = executor.CommandOf(connection, text, slots);
                     reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
                     elements = null;
                     if (text.Binder is { } binder)
@@ -184,7 +184,11 @@ internal sealed class QueryStream<T>(DbContext context, Expression tree) : IAsyn
         {
             elements ??= new ElementReader<T>(rows, shaper!, shaping);
             if (!await elements.MoveNextAsync(token).ConfigureAwait(false))
+            {
+                if (uncomposedRaw)
+                    await QueryExecutor.ReadLaterResultsAsync(rows, token).ConfigureAwait(false);
                 return false;
+            }
             Current = elements.Current;
             return true;
         }

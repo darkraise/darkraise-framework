@@ -51,8 +51,8 @@ public sealed class ModelBuilder : IModelConfiguration
     /// <summary>
     /// Sets the collation of every string column that has none of its own
     /// (<see cref="PropertyBuilder{TProperty}.UseCollation(string)"/>), written after the column's type when the schema
-    /// is created. Without it the columns take the database's default collation. On MySQL the name has only letters,
-    /// digits and underscores.
+    /// is created. Without it the columns take the database's default collation. On MySQL and SQL
+    /// Server the name has only letters, digits and underscores.
     /// </summary>
     /// <param name="collation">The collation's name, such as <c>utf8mb4_0900_bin</c>.</param>
     /// <returns>This builder.</returns>

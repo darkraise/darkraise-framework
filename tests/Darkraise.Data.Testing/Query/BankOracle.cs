@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Testing.Behaviour.Orm;
 #if DATA_DRIVER_POSTGRES
@@ -137,6 +137,7 @@ public sealed class BankOracle : IAsyncDisposable
     /// <summary>The PostgreSQL schema behind the scope, for rows that stay PostgreSQL's alone.</summary>
     public SchemaScope PostgresScope => ((PostgresServerScope)Scope).Schema;
 #endif
+
     /// <summary>The seeded branches, with their accounts.</summary>
     public IReadOnlyList<Concurrency.Branch> Branches { get; }
 
@@ -173,20 +174,9 @@ public sealed class BankOracle : IAsyncDisposable
 
     /// <summary>
     /// A new bank context over the scope; on PostgreSQL <paramref name="chained"/> false sends a round trip per save
-    /// level, and MySQL, which never chains, ignores it.
+    /// level, and the other providers, which never chain, ignore it.
     /// </summary>
-    public Concurrency.BankContext Bank(bool chained = true)
-    {
-#if DATA_DRIVER_POSTGRES
-        if (Scope is PostgresServerScope postgres)
-            return new(
-                new DbContextOptionsBuilder<Concurrency.BankContext>()
-                    .UsePostgres(postgres.Schema.Source, options => options.UseChainedSaves(chained))
-                    .Options
-            );
-#endif
-        return new(Scope.Options<Concurrency.BankContext>());
-    }
+    public Concurrency.BankContext Bank(bool chained = true) => new(Scope.Options<Concurrency.BankContext>(chained: chained));
 
     /// <summary>A second driver connection on the scope, for a row that needs two sessions.</summary>
     public ValueTask<DatabaseConnection> Connection(CancellationToken cancellationToken) =>
@@ -249,7 +239,8 @@ public sealed class BankOracle : IAsyncDisposable
             .ExecuteAsync(
                 Scope.Ddl(
                     "INSERT INTO \"AuditLines\" (\"Text\", \"Level\") VALUES ('open', 1), ('move', 2), ('close', 3)",
-                    "INSERT INTO `AuditLines` (`Text`, `Level`) VALUES ('open', 1), ('move', 2), ('close', 3)"
+                    "INSERT INTO `AuditLines` (`Text`, `Level`) VALUES ('open', 1), ('move', 2), ('close', 3)",
+                    "INSERT INTO [AuditLines] ([Text], [Level]) VALUES ('open', 1), ('move', 2), ('close', 3)"
                 ),
                 cancellation
             )
@@ -258,7 +249,8 @@ public sealed class BankOracle : IAsyncDisposable
             .ExecuteAsync(
                 Scope.Ddl(
                     "CREATE VIEW \"AccountView\" AS SELECT \"Id\", \"Balance\" FROM \"Accounts\"",
-                    "CREATE VIEW `AccountView` AS SELECT `Id`, `Balance` FROM `Accounts`"
+                    "CREATE VIEW `AccountView` AS SELECT `Id`, `Balance` FROM `Accounts`",
+                    "CREATE VIEW [AccountView] AS SELECT [Id], [Balance] FROM [Accounts]"
                 ),
                 cancellation
             )

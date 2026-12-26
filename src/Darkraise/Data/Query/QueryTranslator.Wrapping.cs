@@ -24,7 +24,10 @@ internal static partial class QueryTranslator
             {
                 string name = "c" + projection.Count;
                 projection.Add(new SqlProjection(expression, name));
-                var column = new SqlColumnRef(alias, name, expression.Kind, expression.StoreType, expression.MayBeNull);
+                var column = new SqlColumnRef(alias, name, expression.Kind, expression.StoreType, expression.MayBeNull)
+                {
+                    Collation = (expression as SqlColumnRef)?.Collation,
+                };
                 columns.TryAdd(expression, column);
                 return column;
             }
@@ -75,6 +78,27 @@ internal static partial class QueryTranslator
             SqlColumnRef[] columns = Wrap(keepOrderings: false, extra: Expressions(key));
             int next = 0;
             return Remap(key, columns, ref next);
+        }
+
+        // Whether the database takes the key as a GROUP BY expression: it may need one that reads a column of the select's
+        // own sources, and no subquery.
+        private bool Groups(SqlExpression key) =>
+            dialect.PlaceholderMode == SqlPlaceholderMode.PerOccurrence ? !HoldsParameter(key)
+            : dialect.GroupsPlainColumnsOnly
+                ? !SqlNodes.HoldsSubquery(key)
+                    && SqlNodes.Holds(key, part => part is SqlColumnRef column && source.Declares(column.Table))
+            : true;
+
+        // An aggregate's argument holding a subquery, where the database refuses one: the argument is computed for each row
+        // by a joined derived table, and the aggregate reads its column.
+        private SqlExpression? Argument(SqlExpression? argument)
+        {
+            if (argument is null || !dialect.GroupsPlainColumnsOnly || !SqlNodes.HoldsSubquery(argument))
+                return argument;
+            string alias = "t" + ++aliases;
+            var computed = new SelectExpression(null, null, [], null, null, false, [new SqlProjection(argument, "c0")]);
+            source = new SqlJoinSource(source, new SqlDerivedSource(computed, alias), SqlJoinKind.CrossApply, null);
+            return new SqlColumnRef(alias, "c0", argument.Kind, argument.StoreType, argument.MayBeNull);
         }
 
         private static bool HoldsParameter(SqlExpression expression) =>
@@ -262,7 +286,7 @@ internal static partial class QueryTranslator
             string name = terminal.ToString();
             if (terminal is TerminalOperator.Min or TerminalOperator.Max && scalar.Value.EnumType is not null)
                 throw Refused(node, name + " of an enum is not supported.");
-            SqlExpression operand = scalar.Value.Sql;
+            SqlExpression operand = Argument(scalar.Value.Sql)!;
             result = scalar.ClrType;
             switch (terminal)
             {

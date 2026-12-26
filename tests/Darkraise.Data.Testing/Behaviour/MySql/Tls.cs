@@ -26,7 +26,7 @@ public static class Tls
         Names(rejected, "Trust Server Certificate", "the default SslMode");
         Names(rejected, "MySqlConnector", "the default SslMode");
         Check.True(!rejected.IsTransient, "a failed certificate validation is not transient");
-        Check.True(!rejected.Message.Contains(server.Password, StringComparison.Ordinal), "the message omits the password");
+        Check.True(!rejected.ToString().Contains(server.Password, StringComparison.Ordinal), "the failure omits the password");
     }
 
     public static async Task Mysql_tls_modes(DatabaseServer server, CancellationToken cancellationToken)

@@ -14,13 +14,22 @@ public sealed class SingleInstanceGuard : IDisposable
 
     /// <summary>
     /// Attempts to claim the instance slot for <paramref name="name"/>.
-    /// Returns null when another instance already holds it.
+    /// Returns null when another instance already holds it, one that runs as administrator included.
     /// </summary>
     public static SingleInstanceGuard? TryAcquire(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
 
-        var semaphore = new Semaphore(1, 1, @"Local\" + name, out _);
+        Semaphore semaphore;
+        try
+        {
+            semaphore = new Semaphore(1, 1, @"Local\" + name, out _);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // It exists, and its creator has more rights than this process.
+            return null;
+        }
         if (semaphore.WaitOne(TimeSpan.Zero))
             return new SingleInstanceGuard(semaphore);
 

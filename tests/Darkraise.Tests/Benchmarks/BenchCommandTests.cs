@@ -139,6 +139,7 @@ public sealed class BenchCommandTests : IDisposable
             "serve.jpeg.tiers",
             "avif.encode.s6",
             "avif.encode.s9",
+            "avif.decode",
             "data.postgres.driver.bykey",
             "data.postgres.driver.list",
             "data.postgres.driver.insert",
@@ -162,6 +163,13 @@ public sealed class BenchCommandTests : IDisposable
             "data.mysql.orm.page",
             "data.mysql.orm.projection",
             "data.mysql.orm.insert",
+            "data.sqlserver.orm.coldstart",
+            "data.sqlserver.orm.bykey",
+            "data.sqlserver.orm.list",
+            "data.sqlserver.orm.list-tracked",
+            "data.sqlserver.orm.page",
+            "data.sqlserver.orm.projection",
+            "data.sqlserver.orm.insert",
         ];
         Assert.Equal(string.Concat(ids.Select(id => id + Environment.NewLine)), output);
     }
@@ -517,25 +525,11 @@ public sealed class BenchCommandTests : IDisposable
     public void A_registered_third_row_runs_its_own_runner()
     {
         var calls = new List<string>();
-        var (exit, output, error) = RunWith(
-            ThreeRows(
-                calls,
-                (inputs, options, warmup, passes) =>
-                {
-                    calls.Add($"third {inputs.Count} {options} {warmup} {passes}");
-                    return new RowResult([1.0], "0000000000000000", null);
-                }
-            ),
-            "run",
-            "test.third",
-            "--warmup",
-            "0",
-            "--passes",
-            "1",
-            "--options",
-            "{}",
-            _file
-        );
+        var (exit, output, error) = RunWith(ThreeRows(calls, (inputs, options, warmup, passes) =>
+            {
+                calls.Add($"third {inputs.Count} {options} {warmup} {passes}");
+                return new RowResult([1.0], "0000000000000000", null);
+            }), "run", "test.third", "--warmup", "0", "--passes", "1", "--options", "{}", _file);
 
         Assert.Equal(0, exit);
         Assert.Equal("", error);

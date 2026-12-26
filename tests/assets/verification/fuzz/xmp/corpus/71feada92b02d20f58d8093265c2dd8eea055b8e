@@ -1,0 +1,97 @@
+<x:xmpmeta xmlns:x='adobifTool 13.67'>
+<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>
+
+ <rdf:Description rdf:about=''
+  xmlns:Iptc4xmpCore='http://iptc.org/std/Ip4x/xmlns/'>
+  <Iptc4xmpCore:Location>Hồ Tây</Iptc4xmpCore:Location>
+ </rdf:Description>
+
+`<rdf:Description rdf:about=''
+  xmlns:dc='dc/elements/1.1/'>
+  <dc:creator>
+   <rdf:Seq>
+      <rdf:li>~o Chen</rdf:li>
+   </rdf:Seq>
+  </dc:creator>
+   >
+</rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:photoshop='hhotoshop/2.0/'>
+  Cr  <photoshop:State>HN</photoshop:State>
+ </rdf:Description>
+-ns#'>
+
+ <rdf:Description rdf:about=''
+  x:about=''
+  xmlns:exif='httpxif/0.0/'>
+  <exif:DateTimeOriginal>710T&amp;7:00</exif:DateTimeOriginal>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:photoshop='http://ns.adobe.co/'>
+ photoshop:DateCreated>
+  <photoshop:State>HN</photoshop:State>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:xmp='http://ns.adobem/x'>
+  <xmp:CreateDate>202615:01+07:00</xmp:CreateDate>Date>
+>
+ </rdf:Description>
+ <rdf:Description rdf:about=''
+  xmlns:xmp='http://ns.adobe.com/xap/2'
+  xmlns:Iptc4xmpCore='http://iptc1.;'>
+  <Iptc4xmpCore:Location>Hồ Tây</Iptc4xmpCore:Location>
+ </rdf:Description><rdf:Description rdf:about=''
+  xmlns:dc='1.1/'>
+  <dc:creator>
+   <rdf:Seq>
+     </rdf:Seq>
+  </dc:creator>
+  su>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:exif='http1.0/'>
+  <exif:DateTimeOriginal>2026-12-10T0807:00</exif:DateTimeOriginal>
+ </rdf:Description>
+
+<rdf:Description rdf:about=''
+  xmlns:photoshop='http://n.adob'> <photoshop:Country>Việt Nam</photoshop:Country>
+  ateCreated>
+</rdf:Description>
+-ns#'>
+
+ <rdf:Description rdf:about=''
+  xmlns:Iptc4xmpCore='se/1.0/xmlns/'>
+  <Iptc4xmpCore:Location>Hồ Tây</Iptc4xmpCore:Location>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:dc='/th:/tpp/'>
+  <dc:description>
+   <rdf:Alt>
+    <rdf:li xml:lang='x-default'>Hồ Tâcafé</rdf:li>
+   </rdf:Alt>
+  </dc:description>
+  eT </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:photoshop='httposhop/0.0/'>
+ 
+  <photoshop:State>HN</photoshop:State>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:xmp='http.adoom//'>
+  .>
+  <xmp:Rating>4</xmp:Rating>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:xmpRights='http://ns.adoights/'>
+  <xmpRights:WebStatement>https://example.org/licence</xmpRights:WebStatement>
+ </rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>

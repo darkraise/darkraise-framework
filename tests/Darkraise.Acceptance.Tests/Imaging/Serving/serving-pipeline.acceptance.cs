@@ -967,13 +967,10 @@ public sealed class ServingPipelineAcceptanceTests
         public void Dispose() => _inner.Dispose();
     }
 
-    [Fact(DisplayName = "A18: AVIF and TIFF sources throw CodecUnavailableException; unknown bytes UnsupportedFormatException")]
+    [Fact(DisplayName = "A18: TIFF sources throw CodecUnavailableException; unknown bytes UnsupportedFormatException")]
     public void A18_unsupported_sources()
     {
-        byte[] avif = Encode("avif", PixelOf(16, 16), new AvifEncoderOptions { Speed = 9 });
         var request = new ServeRequest { Outputs = [Out("webp", 8, 8, new MemoryStream())] };
-        Assert.Throws<CodecUnavailableException>(() => Serve(avif, request));
-
         byte[] tiff = [.. "II*\0"u8.ToArray(), 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         Assert.Throws<CodecUnavailableException>(() => Serve(tiff, request));
         Assert.Throws<UnsupportedFormatException>(() =>
@@ -992,19 +989,30 @@ public sealed class ServingPipelineAcceptanceTests
 
     // ---------------------------------------------------------------- A32, A33, A34, A36
 
-    [Fact(DisplayName = "A32: AvifCodec is in the default registry with Encode | MultiFrameEncode only")]
-    public void A32_avif_in_default_registry_encode_only()
+    [Fact(DisplayName = "A32: AvifCodec is in the default registry, decoding and encoding one frame or many")]
+    public void A32_avif_in_default_registry_decode_and_encode()
     {
         IImageCodec? codec = Codecs.Codecs.FirstOrDefault(c => c.Format.Id == "avif");
         Assert.NotNull(codec);
         Assert.IsType<AvifCodec>(codec);
-        Assert.Equal(CodecCapabilities.Encode | CodecCapabilities.MultiFrameEncode, codec.Capabilities);
+        Assert.Equal(
+            CodecCapabilities.Decode
+                | CodecCapabilities.MultiFrameDecode
+                | CodecCapabilities.Encode
+                | CodecCapabilities.MultiFrameEncode,
+            codec.Capabilities
+        );
 
         using PixelBuffer image = PixelOf(16, 16);
         byte[] file = Encode("avif", image, new AvifEncoderOptions { Speed = 9 });
         using IByteSource source = ByteSource.FromMemory(file);
-        Assert.Null(Codecs.Detect(source));
-        Assert.Throws<CodecUnavailableException>(() => Codecs.DecodeToBuffer(source, cancellationToken: Ct));
+        Assert.Equal("avif", Codecs.Detect(source)?.Id);
+        using PixelBuffer decoded = Codecs.DecodeToBuffer(source, cancellationToken: Ct);
+        Assert.Equal((16, 16, PixelFormat.Rgb8), (decoded.Width, decoded.Height, decoded.Format));
+
+        var destination = new MemoryStream();
+        Serve(file, new ServeRequest { Outputs = [Out("webp", 8, 8, destination)] });
+        Assert.True(destination.Length > 0);
     }
 
     [Fact(
@@ -1509,18 +1517,13 @@ public sealed class ServingPipelineAcceptanceTests
             var buffers = new List<PixelBuffer>();
             var destination = new WatchStream();
             using IByteSource source = ByteSource.FromMemory(png);
-            using (
-                ServingTestSeams.Observe(
-                    buffers: buffers.Add,
-                    rows: (_, y, _) =>
-                    {
-                        if (cts.IsCancellationRequested)
-                            after++;
-                        else if (y >= 10)
-                            cts.Cancel();
-                    }
-                )
-            )
+            using (ServingTestSeams.Observe(buffers: buffers.Add, rows: (_, y, _) =>
+                {
+                    if (cts.IsCancellationRequested)
+                        after++;
+                    else if (y >= 10)
+                        cts.Cancel();
+                }))
             {
                 Assert.Throws<OperationCanceledException>(() =>
                     ImageServer.Serve(
@@ -1580,19 +1583,11 @@ public sealed class ServingPipelineAcceptanceTests
         ) => inner.Decode(source, request, sink, cancellationToken);
 
         public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken token) =>
-            inner.Encode(
-                frames,
-                new Tap(
-                    output,
-                    () =>
-                    {
-                        Writes++;
-                        cts.Cancel();
-                    }
-                ),
-                options,
-                token
-            );
+            inner.Encode(frames, new Tap(output, () =>
+                {
+                    Writes++;
+                    cts.Cancel();
+                }), options, token);
 
         private sealed class Tap(Stream next, Action onWrite) : Stream
         {
@@ -2015,9 +2010,8 @@ public sealed class ServingPipelineAcceptanceTests
         Box[] traks = [.. All(sequence, "moov", "trak")];
         Assert.Equal(2, traks.Length);
         Assert.Contains(traks, t => Children(sequence, t).Any(c => c.Type == "mdia") && HandlerOf(sequence, t) == "auxv");
-        Assert.Contains(
-            traks,
-            t => Children(sequence, t).Any(c => c.Type == "tref" && Children(sequence, c).Any(r => r.Type == "auxl"))
+        Assert.Contains(traks, t =>
+            Children(sequence, t).Any(c => c.Type == "tref" && Children(sequence, c).Any(r => r.Type == "auxl"))
         );
     }
 
@@ -2300,7 +2294,15 @@ public sealed class ServingPipelineAcceptanceTests
         string avif = Path.Combine(root, "src/Darkraise/Imaging/Codecs/Avif");
         // Files that are first-party designs: the codec facade, its options, the matrix, the push session and the
         // picture record.
-        string[] firstParty = ["Av1Picture.cs", "AvifCodec.cs", "AvifEncoderOptions.cs", "AvifMatrix.cs", "AvifPushSession.cs"];
+        string[] firstParty =
+        [
+            "Av1Picture.cs",
+            "AvifCheckpoints.cs",
+            "AvifCodec.cs",
+            "AvifEncoderOptions.cs",
+            "AvifMatrix.cs",
+            "AvifPushSession.cs",
+        ];
         var problems = new List<string>();
         int ported = 0;
         foreach (string file in Directory.GetFiles(avif, "*.cs", SearchOption.AllDirectories))
@@ -2377,7 +2379,13 @@ public sealed class ServingPipelineAcceptanceTests
         }
 
         string avif = Path.Combine(imaging, "Codecs/Avif") + Path.DirectorySeparatorChar;
-        var allowed = new[] { "Darkraise.IO", "Darkraise.Imaging.Pixels", "Darkraise.Imaging.Primitives" };
+        var allowed = new[]
+        {
+            "Darkraise.IO",
+            "Darkraise.Imaging.Pixels",
+            "Darkraise.Imaging.Primitives",
+            "Darkraise.Imaging.Codecs.Heif",
+        };
         var tokens = new System.Text.RegularExpressions.Regex(@"\bDarkraise\.(?:Imaging|IO)(?:\.[A-Za-z0-9_]+)*");
         var violations = new List<string>();
         foreach (string file in Directory.GetFiles(avif, "*.cs", SearchOption.AllDirectories))

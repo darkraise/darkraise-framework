@@ -296,7 +296,7 @@ public sealed class TokenOrderTests
                 }
             }
             for (int i = start; i < end; i++)
-                readBack[i] = [.. commands[i].Returning.Select(_ => ScalarValue.From(99))];
+                readBack[i] = [.. commands[i].Returning.Select(_ => ScalarValue.From(99 + i))];
             start = end;
         }
 
@@ -309,7 +309,8 @@ public sealed class TokenOrderTests
             second.Sent(second.Parameters.Count - 1, readBack),
         ];
         Assert.Single(conditions, value => value.IsNull);
-        Assert.Single(conditions, value => !value.IsNull && value.AsInt32() == 99);
+        ReadBackReference set = Assert.Single(commands.First(command => command.Kind == SaveKind.Update).References).Source;
+        Assert.Single(conditions, value => !value.IsNull && value.AsInt32() == 99 + set.Command);
     }
 
     // Two tracked documents replacing each other, both removed: the graph breaks the cycle with a fix-up of the second.

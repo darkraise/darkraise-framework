@@ -39,6 +39,7 @@
     <Project Path="tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj" />
     <Project Path="tests/Darkraise.Tests/Darkraise.Tests.csproj" />
     <Project Path="tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj" />
+    <Project Path="tests/Darkraise.Win32UI.Tests.ConsoleHost/Darkraise.Win32UI.Tests.ConsoleHost.csproj" />
     <Project Path="tests/Darkraise.Win32UI.Scenes/Darkraise.Win32UI.Scenes.csproj" />
     <Project Path="tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj" />
     <Project Path="tests/Darkraise.AotTests/Darkraise.AotTests.csproj" />
@@ -58,6 +59,7 @@
     <Project Path="samples/Darkraise.AutomationHelper/Darkraise.AutomationHelper.csproj" />
     <Project Path="samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj" />
     <Project Path="samples/Darkraise.ThemeDemo/Darkraise.ThemeDemo.csproj" />
+    <Project Path="samples/Darkraise.WebViewer/Darkraise.WebViewer.csproj" />
     <Project Path="samples/Darkraise.Win32UIDemo/Darkraise.Win32UIDemo.csproj" />
     <Project Path="samples/Darkraise.Win32UIDramlDemo/Darkraise.Win32UIDramlDemo.csproj" />
     <Project Path="samples/Darkraise.Win32UIDramlShowcase/Darkraise.Win32UIDramlShowcase.csproj" />

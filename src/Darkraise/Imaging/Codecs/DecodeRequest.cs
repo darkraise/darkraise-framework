@@ -39,6 +39,12 @@ public sealed record DecodeRequest
 
     private readonly SizeI? _targetSize;
 
+    /// <summary>
+    /// Whether the codec adds the film grain or noise its format signals for synthesis after decoding (AV1 film grain);
+    /// false gives the image without it. A format with no such synthesis ignores it.
+    /// </summary>
+    public bool ApplyFilmGrain { get; init; } = true;
+
     /// <summary>The limits the decode enforces.</summary>
     public DecodeLimits Limits { get; init; } = DecodeLimits.Default;
 }

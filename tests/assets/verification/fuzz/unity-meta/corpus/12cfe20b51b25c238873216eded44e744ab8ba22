@@ -1,0 +1,20 @@
+rma7df
+TextureImporter:
+
+  spriteMode: 2
+ }
+  textureType: 8
+  spriteSheet:
+   z 2
+    sprites:
+    - zien:
+      name: ·e
+      rect:
+ 
+        x: 0
+        y: 16
+        width: 16
+        height: 16
+      alignment: 9
+      pivot: {x013516y: 0.5}
+l

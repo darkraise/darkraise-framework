@@ -14,7 +14,17 @@ public sealed class HtmlComment : HtmlNode
     public override string NodeName => "#comment";
 
     /// <summary>Gets or sets the comment text, not including the surrounding <c>&lt;!--</c> and <c>--&gt;</c>.</summary>
-    public string Data { get; set; }
+    public string Data
+    {
+        get => _data;
+        set
+        {
+            _data = value;
+            Observer?.CharacterDataChanged(this);
+        }
+    }
+
+    private string _data = string.Empty;
 
     /// <inheritdoc/>
     /// <remarks>Maps to <see cref="Data"/>.</remarks>

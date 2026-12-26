@@ -18,6 +18,17 @@ public readonly partial struct WindowHandle
         return NativeMethods.SetForegroundWindow(_handle);
     }
 
+    /// <summary>
+    /// As <see cref="Activate()"/>, but a window that hangs cannot hold it: returns once the window is in the foreground,
+    /// or says why it is not.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    public WindowActionResult Activate(CancellationToken cancellationToken)
+    {
+        InputSink.ThrowIfRefused();
+        return WindowRequest.Current.Activate(_handle, cancellationToken);
+    }
+
     /// <summary>Posts WM_CLOSE to the window.</summary>
     /// <returns>
     /// True if the message was posted, which does not mean the window has closed. False for a null handle, a destroyed
@@ -41,17 +52,57 @@ public readonly partial struct WindowHandle
     /// <summary>Minimizes the window.</summary>
     public void Minimize() => NativeMethods.ShowWindow(_handle, NativeConstants.SW_MINIMIZE);
 
+    /// <summary>
+    /// As <see cref="Minimize()"/>, but a window that hangs cannot hold it: returns once the window is minimized, or says
+    /// why it is not.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    public WindowActionResult Minimize(CancellationToken cancellationToken) =>
+        WindowRequest.Current.Show(_handle, NativeConstants.SW_MINIMIZE, cancellationToken);
+
     /// <summary>Maximizes the window.</summary>
     public void Maximize() => NativeMethods.ShowWindow(_handle, NativeConstants.SW_SHOWMAXIMIZED);
+
+    /// <summary>
+    /// As <see cref="Maximize()"/>, but a window that hangs cannot hold it: returns once the window is maximized, or says
+    /// why it is not.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    public WindowActionResult Maximize(CancellationToken cancellationToken) =>
+        WindowRequest.Current.Show(_handle, NativeConstants.SW_SHOWMAXIMIZED, cancellationToken);
 
     /// <summary>Restores a minimized/maximized window.</summary>
     public void Restore() => NativeMethods.ShowWindow(_handle, NativeConstants.SW_RESTORE);
 
+    /// <summary>
+    /// As <see cref="Restore()"/>, but a window that hangs cannot hold it: returns once the window is restored, or says why
+    /// it is not.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    public WindowActionResult Restore(CancellationToken cancellationToken) =>
+        WindowRequest.Current.Show(_handle, NativeConstants.SW_RESTORE, cancellationToken);
+
     /// <summary>Minimizes the window without activating any window, so the foreground and focus stay where they are.</summary>
     public void MinimizeNoActivate() => NativeMethods.ShowWindow(_handle, NativeConstants.SW_SHOWMINNOACTIVE);
 
+    /// <summary>
+    /// As <see cref="MinimizeNoActivate()"/>, but a window that hangs cannot hold it: returns once the window is minimized,
+    /// or says why it is not.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    public WindowActionResult MinimizeNoActivate(CancellationToken cancellationToken) =>
+        WindowRequest.Current.Show(_handle, NativeConstants.SW_SHOWMINNOACTIVE, cancellationToken);
+
     /// <summary>Shows the window at its last size and position without activating it.</summary>
     public void RestoreNoActivate() => NativeMethods.ShowWindow(_handle, NativeConstants.SW_SHOWNOACTIVATE);
+
+    /// <summary>
+    /// As <see cref="RestoreNoActivate()"/>, but a window that hangs cannot hold it: returns once the window is restored,
+    /// or says why it is not.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    public WindowActionResult RestoreNoActivate(CancellationToken cancellationToken) =>
+        WindowRequest.Current.Show(_handle, NativeConstants.SW_SHOWNOACTIVATE, cancellationToken);
 
     /// <summary>Moves the window to the specified position.</summary>
     /// <returns>False for a null handle or when Windows refuses the move, for example for a destroyed window or one of an elevated process.</returns>
@@ -99,14 +150,30 @@ public readonly partial struct WindowHandle
     /// <returns>False for a null handle or when Windows refuses the change.</returns>
     public bool MoveResize(AutoRect rect) => MoveResize(rect.Left, rect.Top, rect.Width, rect.Height);
 
+    /// <summary>
+    /// As <see cref="MoveResize(int, int, int, int)"/>, but a window that hangs cannot hold it: returns once the window has
+    /// taken the place, or says why it has not.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    public WindowActionResult MoveResize(int x, int y, int width, int height, CancellationToken cancellationToken) =>
+        WindowRequest.MoveResize(_handle, AutoRect.FromXYWH(x, y, width, height), cancellationToken);
+
     /// <summary>Enables or disables the window.</summary>
     public void SetEnabled(bool enabled) => NativeMethods.EnableWindow(_handle, enabled);
 
     /// <summary>Sets or clears the always-on-top (topmost) style.</summary>
-    public void SetAlwaysOnTop(bool topmost) =>
+    public void SetAlwaysOnTop(bool topmost)
+    {
+        // Windows can report success and leave a window that no SetWindowPos has placed yet as it was; placing it first helps.
+        if (topmost && !IsTopMost)
+            PlaceAfter(NativeConstants.HWND_NOTOPMOST);
+        PlaceAfter(topmost ? NativeConstants.HWND_TOPMOST : NativeConstants.HWND_NOTOPMOST);
+    }
+
+    void PlaceAfter(nint window) =>
         NativeMethods.SetWindowPos(
             _handle,
-            topmost ? NativeConstants.HWND_TOPMOST : NativeConstants.HWND_NOTOPMOST,
+            window,
             0,
             0,
             0,

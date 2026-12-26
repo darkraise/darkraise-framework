@@ -20,6 +20,8 @@ internal sealed class ItemVariationStore
     // What one list takes in memory.
     private const int ListCost = 24;
 
+    private const int RegionsPerTokenCheck = 4_096;
+
     private readonly ReadOnlyMemory<byte> _data;
     private readonly int _regionsStart;
     private readonly int _axisCount;
@@ -73,13 +75,19 @@ internal sealed class ItemVariationStore
         return new ItemVariationStore(data, (int)regionsOffset + regions.Position, axisCount, regionCount, lists);
     }
 
-    // How far each region applies at a location. Asking once per instance bounds the work of a delta by its own row.
-    public float[] GetScales(ReadOnlySpan<float> location)
+    // How far each region applies at a location. Asking once per instance bounds the work of a delta by its own row. The
+    // pass is linear in the store's region bytes; the token is checked every RegionsPerTokenCheck regions.
+    public float[] GetScales(ReadOnlySpan<float> location, CancellationToken cancellationToken = default)
     {
         float[] scales = AllocationHook.Allocate<float>(_regionCount);
         int regionBytes = _axisCount * RegionAxisBytes;
         for (int i = 0; i < scales.Length; i++)
         {
+            if (i % RegionsPerTokenCheck == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             var reader = new FontReader(_data.Span.Slice(_regionsStart + (i * regionBytes), regionBytes), Structure);
             float scale = 1;
             for (int axis = 0; axis < _axisCount && scale != 0; axis++)

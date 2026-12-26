@@ -282,15 +282,28 @@ public sealed class SfntTests
     [Theory]
     [InlineData("hhea")]
     [InlineData("hmtx")]
-    public void A_required_table_may_not_be_missing(string tag)
+    public void A_font_without_horizontal_metrics_loads_with_zero_advances(string tag)
     {
-        Assert.Throws<MalformedFileException>(() => Load(new SfntBuilder().Remove(tag)));
+        FontFace face = Load(new SfntBuilder().Remove(tag));
+        FontInstance instance = face.DefaultInstance;
+
+        Assert.Equal(tag, Assert.Single(face.Warnings).Table);
+        Assert.False(face.HasHorizontalMetrics);
+        Assert.Equal([0f, 0f], [instance.GetAdvanceWidth(0), instance.GetAdvanceWidth(1)]);
+        Assert.Equal([0f, 0f], [instance.GetLeftSideBearing(0), instance.GetLeftSideBearing(1)]);
+        Assert.True(Load(new SfntBuilder()).HasHorizontalMetrics);
     }
 
     [Fact]
-    public void A_font_without_outlines_is_unsupported()
+    public void A_font_without_outlines_loads_with_metrics_and_no_outline()
     {
-        Assert.Throws<UnsupportedFormatException>(() => Load(new SfntBuilder().Remove("glyf")));
+        FontFace face = Load(new SfntBuilder().Remove("glyf"));
+        FontInstance instance = face.DefaultInstance;
+
+        Assert.Equal(FontFormat.NoOutlines, face.Format);
+        Assert.Equal([500f, 500f], [instance.GetAdvanceWidth(0), instance.GetAdvanceWidth(1)]);
+        Assert.Null(instance.GetOutline(0, new OutlineRecorder()));
+        Assert.Null(instance.GetOutline(1, new OutlineRecorder()));
     }
 
     [Fact]

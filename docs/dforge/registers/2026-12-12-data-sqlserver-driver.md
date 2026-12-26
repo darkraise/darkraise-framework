@@ -1,5 +1,7 @@
 # Data SQL Server driver — requirements
 
+**Frozen 2026-12-17:** the data programme is tracked in docs/dforge/plans/2026-12-17-data-programme.md (dforge 6); this file is history and is not updated.
+
 **Source:** data programme spec (docs/dforge/specs/2026-11-28-data-module-design.md), epic 22, R35; the owner's answers of 2026-12-12 to this epic's brainstorm; rows handed on by earlier data epics
 **Covers:** docs/dforge/specs/2026-12-12-data-sqlserver-driver-design.md
 

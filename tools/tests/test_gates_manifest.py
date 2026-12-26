@@ -37,9 +37,7 @@ AOT_COMMAND = (
 )
 SCENE_PATHS = [
     "src/Darkraise.Win32UI/",
-    "src/Darkraise.Win32UI/Imaging/",
     "src/Darkraise/",
-    "src/Darkraise/Imaging/",
     "src/Darkraise/Data/",
     "src/Darkraise.Win32UI.Generators/",
     "tests/Darkraise.Win32UI.Scenes/",

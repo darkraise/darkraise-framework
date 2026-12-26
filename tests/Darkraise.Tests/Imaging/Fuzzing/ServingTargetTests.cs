@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
 using Darkraise.IO;
@@ -52,7 +53,7 @@ public sealed class ServingTargetTests(ITestOutputHelper output)
     {
         string[] seeds = [.. Directory.EnumerateFiles(StorePath("seeds")).Order(StringComparer.Ordinal)];
         string[] formats = [.. seeds.Select(seed => Path.GetFileNameWithoutExtension(seed))];
-        Assert.Equal(["bmp", "gif", "ico", "jpeg", "png", "pnm", "qoi", "tga", "webp"], formats);
+        Assert.Equal(["bmp", "gif", "ico", "jpeg", "jxl-peak", "jxl", "png", "pnm", "qoi", "tga", "webp"], formats);
         foreach (string seed in seeds)
         {
             byte[] file = File.ReadAllBytes(seed);
@@ -98,6 +99,29 @@ public sealed class ServingTargetTests(ITestOutputHelper output)
         FuzzVerdict refused = Evaluate(ServingTarget.Target, AnimatedGif(512, 64, flat: true));
         Assert.Equal(FuzzKind.Pass, refused.Kind);
         Assert.Equal(typeof(ImageLimitExceededException).FullName, refused.ExceptionType);
+    }
+
+    // D17: the costliest JPEG XL source the serve admits, three 408x408 VarDCT frames with EPF, Gaborish and photon
+    // noise; a larger frame exceeds the decoder's share of the budget, and a fourth frame exceeds the limits.
+    [Fact]
+    public void Jpeg_xl_peak_input_passes_within_budget()
+    {
+        byte[] peak = File.ReadAllBytes(StorePath("seeds", "jxl-peak.jxl"));
+        DecodeLimits limits = ServingTarget.Limits(peak);
+        Assert.Equal((4096, 4096, 3), (limits.MaxWidth, limits.MaxHeight, limits.MaxFrames));
+        using (IByteSource source = ByteSource.FromMemory(peak))
+        {
+            ImageInfo info = new JpegXlCodec().Identify(source, limits, CancellationToken.None);
+            Assert.Equal((408, 408, 3), (info.Width, info.Height, info.FrameCount));
+        }
+
+        FuzzVerdict served = Evaluate(ServingTarget.Target, peak);
+        output.WriteLine(
+            $"jxl peak: {peak.Length} bytes {served.Kind} max {served.MaxRequestBytes} buffer {served.BufferBytes} "
+                + $"heap {served.HeapBytes} in {served.Elapsed.TotalMilliseconds:F0} ms"
+        );
+        Assert.True(served.Kind == FuzzKind.Pass && served.ExceptionType is null, $"{served.Kind} {served.Message}");
+        Assert.True(served.Elapsed < TimeSpan.FromSeconds(20), $"{served.Elapsed.TotalMilliseconds:F0} ms");
     }
 
     // Frames of a gradient that moves each frame, or of one colour each (flat), so no two frames are equal; flat frames

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Icon set review: 30 candidates</title>
+<style>
+  :root { --bg: #f6f7f9; --card: #fff; --text: #172033; --muted: #6a7385; --line: #dfe3ea; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: var(--text); background: var(--bg); }
+  header { padding: 18px 28px; background: var(--card); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 2px 0 0; color: var(--muted); }
+  .toolbar { display: flex; gap: 16px; padding: 12px 28px; color: var(--muted); }
+  .toolbar b { color: var(--text); }
+  #cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 14px;
+    padding: 0 28px 32px;
+  }
+  #cards:empty::before { content: "Loading the candidate list\2026"; color: var(--muted); }
+  .card {
+    display: grid;
+    grid-template-columns: 64px 1fr;
+    grid-template-rows: auto auto 1fr;
+    column-gap: 12px;
+    padding: 12px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  .card img { grid-row: 1 / span 3; width: 64px; height: 64px; background: #eef1f5; border-radius: 6px; }
+  .card h2 { margin: 0; font-size: 15px; }
+  .card .meta { color: var(--muted); font-size: 12px; }
+  .card .tags { display: flex; flex-wrap: wrap; gap: 4px; align-self: end; margin-top: 6px; }
+  .tag { padding: 0 6px; border-radius: 4px; background: #e8edf6; font-size: 11px; }
+  .card.rejected { opacity: 0.55; }
+  .score { font-weight: 600; }
+  .score.high { color: #15803d; }
+  .score.low { color: #b45309; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Icon set review</h1>
+  <p>Thirty candidates from the inventory set, scored by two reviewers.</p>
+</header>
+<div class="toolbar"><span>Shown: <b id="count">0</b></span><span>Average score: <b id="average">&ndash;</b></span></div>
+<div id="cards"></div>
+<script>
+  const icons = ['sword', 'shield', 'potion', 'scroll'];
+  const variants = ['a', 'b', 'c'];
+  const adjectives = ['Rusty', 'Gilded', 'Plain', 'Runed', 'Cracked', 'Polished'];
+  const items = [];
+  for (let i = 0; i < 30; i++) {
+    const icon = icons[i % icons.length];
+    const variant = variants[Math.floor(i / icons.length) % variants.length];
+    items.push({
+      id: i + 1,
+      name: `${adjectives[i % adjectives.length]} ${icon}`,
+      file: `${icon}-${variant}.png`,
+      score: ((i * 37) % 50) / 10,
+      tags: i % 3 === 0 ? ['inventory', 'tier 1'] : i % 3 === 1 ? ['inventory'] : ['shop', 'tier 2', 'animated'],
+      rejected: i % 7 === 6,
+    });
+  }
+
+  const scoreClass = (score) => (score >= 4 ? 'high' : score < 2 ? 'low' : '');
+  const cards = items.map((item) => `
+    <article class="card${item.rejected ? ' rejected' : ''}" id="item-${item.id}">
+      <img src="../assets/icons/${item.file}" alt="${item.name}">
+      <h2>${item.name}</h2>
+      <div class="meta">#${String(item.id).padStart(2, '0')} &middot; ${item.file} &middot;
+        <span class="score ${scoreClass(item.score)}">${item.score.toFixed(1)}</span> / 5</div>
+      <div class="tags">${item.tags.map((tag) => `<span class="tag">${tag}</span>`).join('')}</div>
+    </article>`);
+  document.getElementById('cards').innerHTML = cards.join('');
+  document.getElementById('count').textContent = items.length;
+  const average = items.reduce((sum, item) => sum + item.score, 0) / items.length;
+  document.getElementById('average').textContent = average.toFixed(2);
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using System.Data;
 using System.Diagnostics;
 using System.Globalization;
@@ -40,10 +40,17 @@ public static class BulkExecution
             Check.Equal(1, changed, "a bulk update sees the row the transaction saved");
             List<Bank.Account> inside = await bank.Accounts.AsNoTracking().ToListAsync(cancellation).ConfigureAwait(false);
             Check.Equal(30m, inside.Single(a => a.Owner == Owner).Balance, "the transaction reads the bulk update's value");
-            Check.True(
-                (await oracle.ReadAccountsAsync(cancellation).ConfigureAwait(false)).All(a => a.Owner != Owner),
-                "another session sees nothing of the open transaction"
-            );
+            await oracle
+                .Scope.UnseenElsewhereAsync(
+                    "Accounts",
+                    async () =>
+                        Check.True(
+                            (await oracle.ReadAccountsAsync(cancellation).ConfigureAwait(false)).All(a => a.Owner != Owner),
+                            "another session sees nothing of the open transaction"
+                        ),
+                    cancellation
+                )
+                .ConfigureAwait(false);
             int removed = await bank
                 .Accounts.Where(a => a.Owner == Owner || a.Id == 1)
                 .ExecuteDeleteAsync(cancellation)
@@ -114,7 +121,9 @@ public static class BulkExecution
                 // Owner is longtext on MySQL, whose index takes a prefix length.
                 oracle.Scope.Ddl(
                     "CREATE UNIQUE INDEX \"IX_Accounts_Owner\" ON \"Accounts\" (\"Owner\")",
-                    "CREATE UNIQUE INDEX `IX_Accounts_Owner` ON `Accounts` (`Owner`(255))"
+                    "CREATE UNIQUE INDEX `IX_Accounts_Owner` ON `Accounts` (`Owner`(255))",
+                    "ALTER TABLE [Accounts] ALTER COLUMN [Owner] nvarchar(255) NOT NULL; "
+                        + "CREATE UNIQUE INDEX [IX_Accounts_Owner] ON [Accounts] ([Owner])"
                 ),
                 cancellation
             )
@@ -316,28 +325,28 @@ public static class BulkExecution
         BankOracle.SameRows(["Fay"], holders.Select(h => h.Name), "the commit kept the save");
     }
 
-    // The three refusals of the server, each a DatabaseServerException with its SQLSTATE (MySQL: its error number, since
-    // its SQLSTATE 23000 covers every integrity violation) and never a DbUpdateException.
+    // The three refusals of the server, each a DatabaseServerException with its SQLSTATE (elsewhere its error number, since
+    // there SQLSTATE 23000 covers every integrity violation) and never a DbUpdateException.
     private static async Task RefusalsAsync(ServerScope scope, Bank.BankContext bank, CancellationToken cancellation)
     {
         string owner = "same";
         await RefusedAsync(
                 scope,
-                ("23505", 1062),
+                ("23505", 1062, 2601),
                 () => bank.Accounts.ExecuteUpdateAsync(set => set.SetProperty(a => a.Owner, owner), cancellation),
                 "two accounts set to one unique Owner"
             )
             .ConfigureAwait(false);
         await RefusedAsync(
                 scope,
-                ("23502", 1048),
+                ("23502", 1048, 515),
                 () => bank.Accounts.ExecuteUpdateAsync(set => set.SetProperty(a => a.Owner, a => a.Note!), cancellation),
                 "a NULL into Owner"
             )
             .ConfigureAwait(false);
         await RefusedAsync(
                 scope,
-                ("23503", 1451),
+                ("23503", 1451, 547),
                 () => bank.Branches.ExecuteDeleteAsync(cancellation),
                 "a delete of branches accounts reference"
             )
@@ -346,7 +355,7 @@ public static class BulkExecution
 
     private static async Task RefusedAsync(
         ServerScope scope,
-        (string SqlState, int MySqlError) expected,
+        (string SqlState, int MySqlError, int SqlServerError) expected,
         Func<Task<int>> statement,
         string what
     )
@@ -363,10 +372,7 @@ public static class BulkExecution
         Check.True(thrown is not null, $"{what} throws");
         Check.Equal(typeof(DatabaseServerException), thrown!.GetType(), $"{what}: the exception is the driver's own");
         var refusal = (DatabaseServerException)thrown;
-        if (scope.Provider == "mysql")
-            Check.Equal(expected.MySqlError, refusal.ErrorNumber, $"{what}: the error number");
-        else
-            Check.Equal(expected.SqlState, refusal.SqlState, $"{what}: the SQLSTATE");
+        SavingFailures.CheckError(scope, refusal, expected.SqlState, expected.MySqlError, expected.SqlServerError, what);
     }
 
     // The accounts, entries and branches another session reads are the seed's.
@@ -461,11 +467,7 @@ public static class BulkExecution
                 oracle,
                 id,
                 bank =>
-                    (
-                        oracle.Scope.Provider == "mysql"
-                            ? bank.Accounts.FromSql($"SELECT * FROM `Accounts`")
-                            : bank.Accounts.FromSql($"SELECT * FROM \"Accounts\"")
-                    )
+                    (bank.Accounts.FromSqlRaw(oracle.Scope.Quoted("SELECT * FROM \"Accounts\"")))
                         .Where(a => a.Id == id)
                         .ExecuteUpdateAsync(set => set.SetProperty(a => a.Balance, a => a.Balance * rate), cancellation),
                 "the keyed statement over a FromSql root",
@@ -474,8 +476,9 @@ public static class BulkExecution
             .ConfigureAwait(false);
         Check.Equal(1, changed, "the count of the keyed statement over a FromSql root");
         rows = await oracle.ReadAccountsAsync(cancellation).ConfigureAwait(false);
-        // InnoDB reads the derived table of a multi-table UPDATE with a locking read, after the lock is released.
-        if (oracle.Scope.Provider == "mysql")
+        // InnoDB reads the derived table of a multi-table UPDATE with a locking read, after the lock is released, and so does
+        // SQL Server, which keeps no snapshot under READ COMMITTED here.
+        if (oracle.Scope.By(postgres: false, mysql: true, sqlserver: true))
             Check.Equal(
                 (old + Held) * rate,
                 rows.Single(a => a.Id == id).Balance,
@@ -509,17 +512,19 @@ public static class BulkExecution
         await using IDbContextTransaction transaction = await bank
             .Database.BeginTransactionAsync(cancellation)
             .ConfigureAwait(false);
-        bool mysql = oracle.Scope.Provider == "mysql";
-        long pid = mysql
+        ServerScope scope = oracle.Scope;
+        long pid = scope.By(postgres: true, mysql: false, sqlserver: false)
             ? (
                 await bank
-                    .Database.SqlQuery<long>($"SELECT CAST(CONNECTION_ID() AS SIGNED) AS Value")
+                    .Database.SqlQuery<int>($"SELECT pg_backend_pid() AS \"Value\"")
                     .ToListAsync(cancellation)
                     .ConfigureAwait(false)
             ).Single()
             : (
                 await bank
-                    .Database.SqlQuery<int>($"SELECT pg_backend_pid() AS \"Value\"")
+                    .Database.SqlQueryRaw<long>(
+                        scope.Ddl("", "SELECT CAST(CONNECTION_ID() AS SIGNED) AS Value", "SELECT CAST(@@SPID AS bigint) AS Value")
+                    )
                     .ToListAsync(cancellation)
                     .ConfigureAwait(false)
             ).Single();
@@ -540,29 +545,23 @@ public static class BulkExecution
                     {
                         await holder
                             .CreateCommand(
-                                mysql
-                                    ? string.Create(
-                                        CultureInfo.InvariantCulture,
-                                        $"UPDATE `Accounts` SET `Balance` = `Balance` + {Held} WHERE `Id` = {id}"
-                                    )
-                                    : string.Create(
+                                scope.Quoted(
+                                    string.Create(
                                         CultureInfo.InvariantCulture,
                                         $"UPDATE \"Accounts\" SET \"Balance\" = \"Balance\" + {Held} WHERE \"Id\" = {id}"
                                     )
+                                )
                             )
                             .ExecuteAsync(cancellation)
                             .ConfigureAwait(false);
                         running = statement(bank);
 
-                        string waiting = mysql
-                            ? string.Create(
-                                CultureInfo.InvariantCulture,
-                                $"SELECT count(*) FROM information_schema.PROCESSLIST WHERE ID = {pid} AND COMMAND <> 'Sleep'"
-                            )
-                            : string.Create(
-                                CultureInfo.InvariantCulture,
-                                $"SELECT count(*) FROM pg_stat_activity WHERE pid = {pid} AND wait_event_type = 'Lock'"
-                            );
+                        string session = pid.ToString(CultureInfo.InvariantCulture);
+                        string waiting = scope.Ddl(
+                            $"SELECT count(*) FROM pg_stat_activity WHERE pid = {session} AND wait_event_type = 'Lock'",
+                            $"SELECT count(*) FROM information_schema.PROCESSLIST WHERE ID = {session} AND COMMAND <> 'Sleep'",
+                            $"SELECT count(*) FROM sys.dm_exec_requests WHERE session_id = {session} AND blocking_session_id <> 0"
+                        );
                         var waited = Stopwatch.StartNew();
                         bool blocked = false;
                         while (!blocked && !running.IsCompleted && waited.Elapsed < TimeSpan.FromSeconds(30))

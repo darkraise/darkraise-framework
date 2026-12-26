@@ -666,7 +666,8 @@ internal sealed class PostgresRowReader : RowReader
         DatabaseServerException exception = ServerErrors.ToException(
             fields,
             _connection.Options,
-            _batch && !_beginPending ? _completed : null
+            _batch && !_beginPending ? _completed : null,
+            _connection.CommitsUnseen
         );
         PreparedStatement? stale = _beginPending ? null : StaleEntry(fields);
         if (stale is not null)

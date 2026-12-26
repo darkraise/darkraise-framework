@@ -15,6 +15,9 @@ internal abstract class InternalEntry(
 {
     public EntityState State { get; set; }
 
+    /// <summary>Whether the entry is leaving the tracker: what leaves with it does not change its navigations.</summary>
+    public bool IsLeaving { get; set; }
+
     public RuntimeEntityType EntityType { get; } = entityType;
 
     public object Entity { get; } = entity;

@@ -58,8 +58,15 @@ public static class SqlServerValuesTarget
         {
             while (await reader.ReadAsync(context.CancellationToken))
             {
-                for (int i = 0; i < reader.FieldCount; i++)
-                    Read(reader, i, kind);
+                // As the module's provider reads, then as a plain driver connection does. The provider's way comes first:
+                // it rounds the decimals the other one refuses, and a refusal ends the run.
+                foreach (bool provider in (ReadOnlySpan<bool>)[true, false])
+                {
+                    connection.RoundsDecimals = provider;
+                    connection.DateTimeReadKind = provider ? DateTimeKind.Utc : DateTimeKind.Unspecified;
+                    for (int i = 0; i < reader.FieldCount; i++)
+                        Read(reader, i, kind);
+                }
             }
         } while (await reader.NextResultAsync(context.CancellationToken));
     }

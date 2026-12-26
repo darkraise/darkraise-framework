@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Testing.Jobs;
 using Darkraise.Jobs;
@@ -61,9 +61,15 @@ public static class JobStoreSchema
         }
 
         await using ServerScope other = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope home = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
+        // A SQL Server scope's login may touch nothing outside its own schema.
+        if (home.By(postgres: false, mysql: false, sqlserver: true))
+            await other
+                .ExecuteAsync($"GRANT ALTER, SELECT ON SCHEMA::[{other.Home}] TO [{home.Home}]", cancellation)
+                .ConfigureAwait(false);
         await using JobStoreScope named = await JobStoreScope
             .CreateAsync(
-                server,
+                home,
                 cancellation,
                 o =>
                 {
@@ -103,7 +109,7 @@ public static class JobStoreSchema
             )
             .ConfigureAwait(false);
         Check.Equal(
-            scope.Provider == "mysql" ? "42S02" : "42P01",
+            scope.Server.Ddl("42P01", "42S02", "42S02"),
             ServerError(failure).SqlState,
             "the missing table is the server's error"
         );
@@ -129,7 +135,9 @@ public static class JobStoreSchema
                     $"CREATE TABLE {schema}.\"Jobs\" (\"Id\" character varying(32) PRIMARY KEY, "
                         + "\"JobTypeName\" text NOT NULL, \"State\" integer NOT NULL, \"CompletedAt\" timestamp with time zone)",
                     "CREATE TABLE `Jobs` (`Id` varchar(32) PRIMARY KEY, `JobTypeName` longtext NOT NULL, `State` int NOT NULL, "
-                        + "`CompletedAt` datetime(6))"
+                        + "`CompletedAt` datetime(6))",
+                    "CREATE TABLE [Jobs] ([Id] nvarchar(32) PRIMARY KEY, [JobTypeName] nvarchar(max) NOT NULL, [State] int NOT NULL, "
+                        + "[CompletedAt] datetime2(7))"
                 ),
                 cancellation
             )
@@ -144,7 +152,11 @@ public static class JobStoreSchema
                     "CREATE TABLE `RecurringJobs` (`Id` varchar(200) PRIMARY KEY, `ArgsTypeName` longtext, "
                         + "`CreatedAt` datetime(6) NOT NULL, `CronExpression` longtext NOT NULL, `JobTypeName` longtext NOT NULL, "
                         + "`LastExecutedAt` datetime(6), `LastJobId` varchar(32), `LastJobState` int, "
-                        + "`NextExecutionAt` datetime(6), `SerializedArgs` longtext)"
+                        + "`NextExecutionAt` datetime(6), `SerializedArgs` longtext)",
+                    "CREATE TABLE [RecurringJobs] ([Id] nvarchar(200) PRIMARY KEY, [ArgsTypeName] nvarchar(max), "
+                        + "[CreatedAt] datetime2(7) NOT NULL, [CronExpression] nvarchar(max) NOT NULL, [JobTypeName] nvarchar(max) NOT NULL, "
+                        + "[LastExecutedAt] datetime2(7), [LastJobId] nvarchar(32), [LastJobState] int, "
+                        + "[NextExecutionAt] datetime2(7), [SerializedArgs] nvarchar(max))"
                 ),
                 cancellation
             )
@@ -152,7 +164,8 @@ public static class JobStoreSchema
         await home.ExecuteAsync(
                 home.Ddl(
                     $"CREATE TABLE {schema}.\"JobHistory\" (\"Id\" bigint PRIMARY KEY, \"JobId\" character varying(32) NOT NULL)",
-                    "CREATE TABLE `JobHistory` (`Id` bigint PRIMARY KEY, `JobId` varchar(32) NOT NULL)"
+                    "CREATE TABLE `JobHistory` (`Id` bigint PRIMARY KEY, `JobId` varchar(32) NOT NULL)",
+                    "CREATE TABLE [JobHistory] ([Id] bigint PRIMARY KEY, [JobId] nvarchar(32) NOT NULL)"
                 ),
                 cancellation
             )
@@ -160,7 +173,8 @@ public static class JobStoreSchema
         await home.ExecuteAsync(
                 home.Ddl(
                     "INSERT INTO \"Jobs\" VALUES ('kept', 'Other', 3, '2001-01-01T00:00:00Z')",
-                    "INSERT INTO `Jobs` VALUES ('kept', 'Other', 3, '2001-01-01 00:00:00')"
+                    "INSERT INTO `Jobs` VALUES ('kept', 'Other', 3, '2001-01-01 00:00:00')",
+                    "INSERT INTO [Jobs] VALUES ('kept', 'Other', 3, '2001-01-01T00:00:00')"
                 ),
                 cancellation
             )
@@ -172,7 +186,9 @@ public static class JobStoreSchema
                         + "\"NextExecutionAt\") VALUES ('nightly', '2001-01-01T00:00:00Z', '0 0 * * *', 'Other', "
                         + "'2031-02-03T04:05:06Z')",
                     "INSERT INTO `RecurringJobs` (`Id`, `CreatedAt`, `CronExpression`, `JobTypeName`, `NextExecutionAt`) "
-                        + "VALUES ('nightly', '2001-01-01 00:00:00', '0 0 * * *', 'Other', '2031-02-03 04:05:06')"
+                        + "VALUES ('nightly', '2001-01-01 00:00:00', '0 0 * * *', 'Other', '2031-02-03 04:05:06')",
+                    "INSERT INTO [RecurringJobs] ([Id], [CreatedAt], [CronExpression], [JobTypeName], [NextExecutionAt]) "
+                        + "VALUES ('nightly', '2001-01-01T00:00:00', '0 0 * * *', 'Other', '2031-02-03T04:05:06')"
                 ),
                 cancellation
             )
@@ -214,7 +230,8 @@ public static class JobStoreSchema
                         home.Ddl(
                             "SELECT \"Id\" || '|' || to_char(\"NextExecutionAt\" AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') "
                                 + "FROM \"RecurringJobs\"",
-                            "SELECT CONCAT(`Id`, '|', DATE_FORMAT(`NextExecutionAt`, '%Y-%m-%d %H:%i:%s')) FROM `RecurringJobs`"
+                            "SELECT CONCAT(`Id`, '|', DATE_FORMAT(`NextExecutionAt`, '%Y-%m-%d %H:%i:%s')) FROM `RecurringJobs`",
+                            "SELECT CONCAT([Id], '|', CONVERT(nvarchar(19), [NextExecutionAt], 120)) FROM [RecurringJobs]"
                         ),
                         cancellation
                     )
@@ -228,7 +245,11 @@ public static class JobStoreSchema
                 ", ",
                 await ReadAsync(
                         scope,
-                        home.Ddl("SELECT \"JobId\"::text FROM \"JobHistory\"", "SELECT `JobId` FROM `JobHistory`"),
+                        home.Ddl(
+                            "SELECT \"JobId\"::text FROM \"JobHistory\"",
+                            "SELECT `JobId` FROM `JobHistory`",
+                            "SELECT [JobId] FROM [JobHistory]"
+                        ),
                         cancellation
                     )
                     .ConfigureAwait(false)
@@ -264,7 +285,8 @@ public static class JobStoreSchema
                 scope,
                 home.Ddl(
                     "SELECT \"Id\" || '|' || \"JobTypeName\" || '|' || \"State\"::text FROM \"Jobs\"",
-                    "SELECT CONCAT(`Id`, '|', `JobTypeName`, '|', `State`) FROM `Jobs`"
+                    "SELECT CONCAT(`Id`, '|', `JobTypeName`, '|', `State`) FROM `Jobs`",
+                    "SELECT CONCAT([Id], '|', [JobTypeName], '|', [State]) FROM [Jobs]"
                 ),
                 cancellation
             )
@@ -411,7 +433,7 @@ public static class JobStoreSchema
         // PostgreSQL's DDL is transactional, so the cancel lands on the first CREATE. MySQL commits each CREATE, and one
         // cancelled as it completes can leave its table (Mysql_job_store_cancelled_creation_leaves_a_drop_text), so there
         // the cancel lands on the read of the existing tables, before any DDL.
-        string cancelOn = scope.Provider == "mysql" ? "SELECT TABLE_SCHEMA" : "CREATE";
+        string cancelOn = scope.Server.Ddl("CREATE", "SELECT TABLE_SCHEMA", "CREATE");
         scope.OnCommandText = text =>
         {
             if (text.StartsWith(cancelOn, StringComparison.Ordinal) && Interlocked.Exchange(ref cancelled[0], 1) == 0)
@@ -453,9 +475,11 @@ public static class JobStoreSchema
     {
         List<string> tables = await ReadAsync(
                 scope,
-                scope.Provider == "mysql"
-                    ? $"SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = '{schema}'"
-                    : $"SELECT table_name::text FROM information_schema.tables WHERE table_schema = '{schema}'",
+                scope.Server.Ddl(
+                    $"SELECT table_name::text FROM information_schema.tables WHERE table_schema = '{schema}'",
+                    $"SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = '{schema}'",
+                    $"SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = '{schema}'"
+                ),
                 cancellation
             )
             .ConfigureAwait(false);

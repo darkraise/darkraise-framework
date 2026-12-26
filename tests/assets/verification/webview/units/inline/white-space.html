@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>White space</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  div { width: 320px; margin-bottom: 8px; background: #eee; }
+  .nowrap { white-space: nowrap; }
+  .pre { white-space: pre; }
+  .pre-wrap { white-space: pre-wrap; }
+  .pre-line { white-space: pre-line; }
+  .break-spaces { white-space: break-spaces; }
+  .tab4 { tab-size: 4; }
+  .tab-px { tab-size: 40px; }
+  .upper { text-transform: uppercase; }
+  .lower { text-transform: lowercase; }
+  .capitalize { text-transform: capitalize; }
+  .letters { letter-spacing: 3px; }
+  .letters-neg { letter-spacing: -1px; }
+  .words { word-spacing: 10px; }
+  .words-em { word-spacing: 0.5em; }
+  .hyphens { hyphens: manual; width: 140px; }
+  code { font-size: 14px; }
+</style>
+</head>
+<body>
+  <div>Spaces    between   words   collapse,	tabs too,
+and newlines become spaces.</div>
+  <div>Across <span> elements </span> spaces <span>collapse</span> once.</div>
+  <div class="nowrap">No wrapping keeps this long line on one line even when it is far too wide.</div>
+  <div class="pre">Preformatted    text
+  keeps   its   spaces
+	and tabs and newlines, and does not wrap even when a line is much too wide for its box.</div>
+  <div class="pre-wrap">Pre-wrap    keeps   spaces
+and newlines but wraps long lines when they reach the edge of the box.   </div>
+  <div class="pre-line">Pre-line    collapses   spaces
+   but keeps the newlines
+and wraps long lines when they reach the edge.</div>
+  <div class="break-spaces">Break spaces    keeps   spaces and wraps          inside long runs of them.</div>
+  <div class="pre tab4">a	b	c
+xx	yy	zz</div>
+  <div class="pre tab-px">a	b	tab size in pixels</div>
+  <div class="pre">Ends with a newline
+</div>
+  <div class="upper">Uppercase transforms the text.</div>
+  <div class="lower">LOWERCASE Transforms The Text.</div>
+  <div class="capitalize">capitalize the first letter of each word here.</div>
+  <div class="letters">Letter spacing widens every letter of the line.</div>
+  <div class="letters-neg">Negative letter spacing narrows the text.</div>
+  <div class="words">Word spacing widens the gaps between words.</div>
+  <div class="words-em">Word spacing in em widens gaps.</div>
+  <div class="hyphens">Super&shy;cali&shy;fragi&shy;listic&shy;expi&shy;ali&shy;docious words</div>
+  <div>Word<wbr>break<wbr>opportunities<wbr>let<wbr>this<wbr>long<wbr>word<wbr>wrap<wbr>here.</div>
+  <div>Inline <code>code   with   spaces</code> collapses.</div>
+  <div class="nowrap">No wrap <span style="white-space: normal">except inside this span, which wraps when it reaches the edge of the box</span> then no wrap again.</div>
+</body>
+</html>

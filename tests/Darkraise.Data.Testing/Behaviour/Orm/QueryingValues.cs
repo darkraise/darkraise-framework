@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using Darkraise.Data.Testing.Query;
 
 // The query lambdas call the overloads the module translates (ToLower(), ToUpper(), Equals(string), string.Equals(a, b));
@@ -571,7 +571,7 @@ public static class QueryingValues
 
     private static void Decimals(ServerScope scope, IEnumerable<decimal> expected, IEnumerable<decimal> actual, string what)
     {
-        if (scope.Provider == "mysql")
+        if (scope.By(postgres: false, mysql: true, sqlserver: false))
         {
             QueryOracle.SameOrder(expected, actual, what);
             return;

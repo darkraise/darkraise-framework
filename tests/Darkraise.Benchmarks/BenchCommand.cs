@@ -82,6 +82,12 @@ internal static class BenchCommand
         new(ServeRows.TiersId, ServeRows.Run, TakesOptions: true),
         Avif(AvifRows.Speed6Id, speed: 6),
         Avif(AvifRows.Speed9Id, speed: 9),
+        new(
+            AvifRows.DecodeId,
+            (inputs, options, warmup, passes) =>
+                AvifRows.RunDecode(CodecRegistry.CreateDefault(), inputs, options, warmup, passes),
+            TakesOptions: true
+        ),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
@@ -105,6 +111,13 @@ internal static class BenchCommand
         new(MySqlOrmRows.PageId, MySqlOrmRows.PageAsync, TakesOptions: true),
         new(MySqlOrmRows.ProjectionId, MySqlOrmRows.ProjectionAsync, TakesOptions: true),
         new(MySqlOrmRows.InsertId, MySqlOrmRows.InsertAsync, TakesOptions: true),
+        new(SqlServerOrmRows.ColdStartId, SqlServerOrmRows.ColdStartAsync, TakesOptions: true),
+        new(SqlServerOrmRows.ByKeyId, SqlServerOrmRows.ByKeyAsync, TakesOptions: true),
+        new(SqlServerOrmRows.ListId, SqlServerOrmRows.ListAsync, TakesOptions: true),
+        new(SqlServerOrmRows.ListTrackedId, SqlServerOrmRows.ListTrackedAsync, TakesOptions: true),
+        new(SqlServerOrmRows.PageId, SqlServerOrmRows.PageAsync, TakesOptions: true),
+        new(SqlServerOrmRows.ProjectionId, SqlServerOrmRows.ProjectionAsync, TakesOptions: true),
+        new(SqlServerOrmRows.InsertId, SqlServerOrmRows.InsertAsync, TakesOptions: true),
     ];
 
     private static BenchRow WebPDecode(string id, WebPInputKind kind) =>

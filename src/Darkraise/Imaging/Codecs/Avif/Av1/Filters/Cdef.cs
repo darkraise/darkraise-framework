@@ -253,7 +253,7 @@ internal static class Cdef
         int unit = 0;
         for (int fbr = 0; fbr * UnitMi < miRows; fbr++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            AvifCheckpoints.Check(AvifCheckpoint.Cdef, fbr * UnitMi, cancellationToken);
             for (int fbc = 0; fbc * UnitMi < miCols; fbc++, unit++)
             {
                 int index = cdef.Units[unit];

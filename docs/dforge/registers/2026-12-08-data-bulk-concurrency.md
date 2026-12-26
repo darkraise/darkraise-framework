@@ -1,5 +1,7 @@
 # Data bulk statements, concurrency tokens and savepoints — requirements
 
+**Frozen 2026-12-17:** the data programme is tracked in docs/dforge/plans/2026-12-17-data-programme.md (dforge 6); this file is history and is not updated.
+
 **Source:** data programme spec (docs/dforge/specs/2026-11-28-data-module-design.md), epic 18, R31; the owner's answers of 2026-12-08 to the scope questions of this epic's brainstorm
 **Covers:** docs/dforge/specs/2026-12-08-data-bulk-concurrency-design.md
 

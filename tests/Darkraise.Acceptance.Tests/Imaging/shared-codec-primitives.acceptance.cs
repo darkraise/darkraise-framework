@@ -3007,8 +3007,21 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         Assert.NotEmpty(seeded);
         // Each decode target is seeded from its own format's conformance cases, icc-profile from the colour corpus and the
         // font targets from the fonts corpus.
-        string[] formats = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tga", "pnm", "qoi", "dds", "vorbis"];
-        string[] seededFromStore = ["gltf-read", "obj-read", "wav-decode", "fbx-read", "svg-read", "unity-meta"];
+        string[] formats = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tga", "pnm", "qoi", "dds", "vorbis", "heic"];
+        string[] seededFromStore =
+        [
+            "gltf-read",
+            "obj-read",
+            "wav-decode",
+            "fbx-read",
+            "svg-read",
+            "unity-meta",
+            "av1-frame",
+            "hevc-stream",
+            "jxl-decode",
+            "jxl-jbrd",
+            "text-paragraph",
+        ];
         Assert.All(seeded, l =>
             Assert.True(
                 formats.Any(format =>
@@ -3027,9 +3040,24 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
                             StringComparison.Ordinal
                         )
                     )
+                    // AVIF's decode cases sit in their own corpus beside the encode corpus, and shaping's in the
+                    // shaping corpus.
+                    || (
+                        l.Contains("= avif-decode ]", StringComparison.Ordinal)
+                        && l.Contains("conformance/avif-decode/cases", StringComparison.Ordinal)
+                    )
+                    || (
+                        l.Contains("= text-shaping ]", StringComparison.Ordinal)
+                        && l.Contains("conformance/shaping/cases", StringComparison.Ordinal)
+                    )
                     || (
                         l.Contains("= font-", StringComparison.Ordinal)
                         && l.Contains("conformance/fonts/cases", StringComparison.Ordinal)
+                    )
+                    // The data drivers' targets are seeded from their own stores, where they have one.
+                    || (
+                        l.Contains("\"$FUZZ\" == data-*", StringComparison.Ordinal)
+                        && l.Contains("seeds=(--seeds \"tests/assets/verification/fuzz/$FUZZ/seeds\")", StringComparison.Ordinal)
                     ),
                 l
             )

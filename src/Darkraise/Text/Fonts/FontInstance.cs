@@ -85,6 +85,38 @@ public sealed class FontInstance
     /// </exception>
     public float? GetVerticalOrigin(ushort glyphId) => _data.GetVerticalOrigin(glyphId);
 
+    // Shaping's metric reads (shaping plan D11): each charges `work` a unit and the outline work it needs, and throws
+    // ImageLimitExceededException, MalformedFileException naming the glyph, or OperationCanceledException.
+    internal float GetAdvanceWidth(ushort glyphId, MetricWork work)
+    {
+        work.Charge(1);
+        return _data.GetAdvanceWidth(glyphId, work);
+    }
+
+    internal float? GetAdvanceHeight(ushort glyphId, MetricWork work)
+    {
+        work.Charge(1);
+        return _data.GetAdvanceHeight(glyphId, work);
+    }
+
+    internal float? GetDeclaredVerticalOrigin(ushort glyphId, MetricWork work)
+    {
+        work.Charge(1);
+        return _data.GetDeclaredVerticalOrigin(glyphId);
+    }
+
+    internal float? GetPhantomTop(ushort glyphId, MetricWork work)
+    {
+        work.Charge(1);
+        return _data.GetPhantomTop(glyphId, work);
+    }
+
+    internal bool TryGetExtentBox(ushort glyphId, MetricWork work, out FontBounds box)
+    {
+        work.Charge(1);
+        return _data.TryGetExtentBox(glyphId, work, out box);
+    }
+
     /// <summary>
     /// Sends a glyph's outline to <paramref name="sink"/>. TrueType outlines are lines and quadratic curves, PostScript
     /// ones lines and cubic curves; nothing is sent for a glyph that is damaged.

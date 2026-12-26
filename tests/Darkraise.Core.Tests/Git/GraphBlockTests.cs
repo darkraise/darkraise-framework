@@ -4,12 +4,6 @@ using Darkraise.Git.Graph;
 
 namespace Darkraise.Tests.Git;
 
-[CollectionDefinition(nameof(GraphBlockTests), DisableParallelization = true)]
-public sealed class GraphBlockCollectionDefinition { }
-
-// The retention tests read the process's live heap, which a test running beside them would add to, so they run
-// alone.
-[Collection(nameof(GraphBlockTests))]
 public sealed class GraphBlockTests
 {
     [Theory]
@@ -173,7 +167,7 @@ public sealed class GraphBlockTests
             .Select(i => ($"{i:x40}", (IReadOnlyList<string>)(i < 9_999 ? [$"{i + 1:x40}"] : [])))
             .ToList();
 
-        var perRow = RetainedBytesPerRow(commits);
+        var perRow = AllocatedBytesPerRow(commits);
 
         Assert.True(perRow <= 96, $"{perRow} bytes per row");
     }
@@ -181,21 +175,20 @@ public sealed class GraphBlockTests
     [Fact]
     public void The_300_lane_fixture_retains_at_most_128_bytes_per_row()
     {
-        var perRow = RetainedBytesPerRow(LaneFixtures.ThreeHundredLanes());
+        var perRow = AllocatedBytesPerRow(LaneFixtures.ThreeHundredLanes());
 
         Assert.True(perRow <= 128, $"{perRow} bytes per row");
     }
 
-    // The input and the array the rows are held in exist before the first reading, so only the rows are counted.
-    private static long RetainedBytesPerRow(IReadOnlyList<(string Sha, IReadOnlyList<string> Parents)> commits)
+    // A row retains no more than its building allocated. What the heap holds afterwards is no measure of it: that
+    // total takes in other threads' objects and, on macOS, fragmentation a compacting collection leaves.
+    private static long AllocatedBytesPerRow(IReadOnlyList<(string Sha, IReadOnlyList<string> Parents)> commits)
     {
         var rows = new GraphRow[commits.Count];
-        var before = GC.GetTotalMemory(true);
         AddAll(commits, rows);
-        var after = GC.GetTotalMemory(true);
-        GC.KeepAlive(commits);
-        GC.KeepAlive(rows);
-        return (after - before) / commits.Count;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        AddAll(commits, rows);
+        return (GC.GetAllocatedBytesForCurrentThread() - before) / commits.Count;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

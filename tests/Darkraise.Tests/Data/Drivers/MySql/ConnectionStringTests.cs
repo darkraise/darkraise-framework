@@ -204,6 +204,19 @@ public sealed class ConnectionStringTests
         }
     }
 
+    [Fact]
+    public void ToString_prints_a_command_timeout_past_the_grammar_as_none()
+    {
+        var options = new MySqlSourceOptions
+        {
+            Server = "h",
+            UserId = "u",
+            DefaultCommandTimeout = TimeSpan.MaxValue,
+        };
+
+        Assert.Equal(TimeSpan.Zero, MySqlSourceOptions.Parse(options.ToString()).DefaultCommandTimeout);
+    }
+
     // A quote inside a quoted value is doubled; a quoted value may hold the separator.
     [Theory]
     [InlineData("Password=\"a\"\"b\"", "a\"b")]

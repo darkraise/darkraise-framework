@@ -1,0 +1,19 @@
+ron:
+TextureImporter:
+ e 26
+  spriteMode: 2
+ !ip: 0}
+  textureType: 8
+  spriteSheet:    se
+    sprites:
+    - s
+      pivot: {x: _0
+      rect:
+       seri2
+        x: 0
+        y: 16
+        width: 16
+        height: 16
+      alignment: 9
+      pivot: 3
+      name: hed=Vei

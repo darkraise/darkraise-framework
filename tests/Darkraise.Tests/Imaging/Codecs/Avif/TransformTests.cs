@@ -134,14 +134,41 @@ public sealed class TransformTests
     [InlineData("FlipAdstAdst")]
     [InlineData("VFlipAdst")]
     [InlineData("HFlipAdst")]
-    public void Flipped_types_are_refused(string name)
+    public void Flipped_types_are_refused_by_the_encoder(string name)
     {
         TxType type = Enum.Parse<TxType>(name);
         Assert.False(TxSizes.Allows(TxSizes.IntraSet(TxSize.Tx8x8), type));
         Assert.Throws<NotSupportedException>(() => ForwardTransform.Apply(new short[64], 8, new int[64], TxSize.Tx8x8, type, 8));
-        Assert.Throws<NotSupportedException>(() =>
-            InverseTransform.AddTo(new int[64], new ushort[64], 8, TxSize.Tx8x8, type, 8, 1)
-        );
+    }
+
+    // get_flip_cfg: an inverse flipped ADST is the unflipped type's output mirrored down the columns, along the rows,
+    // or both.
+    [Theory]
+    [InlineData("FlipAdstDct", "AdstDct", true, false)]
+    [InlineData("DctFlipAdst", "DctAdst", false, true)]
+    [InlineData("FlipAdstFlipAdst", "AdstAdst", true, true)]
+    [InlineData("AdstFlipAdst", "AdstAdst", false, true)]
+    [InlineData("FlipAdstAdst", "AdstAdst", true, false)]
+    [InlineData("VFlipAdst", "VAdst", true, false)]
+    [InlineData("HFlipAdst", "HAdst", false, true)]
+    public void Inverse_flipped_types_mirror_the_unflipped_output(string flipped, string plain, bool upDown, bool leftRight)
+    {
+        const int Side = 8;
+        int[] coefficients = [.. Enumerable.Range(0, Side * Side).Select(i => (i * 37 % 23) - 11)];
+        var flippedOut = new ushort[Side * Side];
+        var plainOut = new ushort[Side * Side];
+        Array.Fill(flippedOut, (ushort)512);
+        Array.Fill(plainOut, (ushort)512);
+        InverseTransform.AddTo(coefficients, flippedOut, Side, TxSize.Tx8x8, Enum.Parse<TxType>(flipped), 10, Side * Side);
+        InverseTransform.AddTo(coefficients, plainOut, Side, TxSize.Tx8x8, Enum.Parse<TxType>(plain), 10, Side * Side);
+        for (int r = 0; r < Side; r++)
+        {
+            for (int c = 0; c < Side; c++)
+            {
+                int mirrored = (upDown ? Side - 1 - r : r) * Side + (leftRight ? Side - 1 - c : c);
+                Assert.Equal(plainOut[mirrored], flippedOut[r * Side + c]);
+            }
+        }
     }
 
     // residual_block: patterns 0 to 3 are extremes (all +max, all -max, a checkerboard, random signs), 4 to 7 uniform.

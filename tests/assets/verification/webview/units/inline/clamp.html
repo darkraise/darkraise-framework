@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ellipsis, line clamp and decorations</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .box { width: 260px; margin-bottom: 10px; background: #eee; }
+  .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .clamp3 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; line-height: 1.4; }
+  .under { text-decoration: underline; }
+  .through { text-decoration: line-through wavy red; }
+  .over { text-decoration: overline dotted; text-underline-offset: 4px; }
+  .thick { text-decoration: underline 3px; text-underline-offset: 2px; }
+</style>
+</head>
+<body>
+  <div class="box ellipsis">A file name that is far too long to fit render_final_v3_export.png</div>
+  <div class="box ellipsis">Short</div>
+  <div class="box ellipsis"><span>A span inside a truncated line keeps its whole width</span></div>
+  <div class="box clamp2">A caption clamped to two lines shows an ellipsis at the end of the second line and hides the rest of its text.</div>
+  <div class="box clamp2">One short line.</div>
+  <div class="box clamp3">A longer caption clamped to three lines at a line height of one and four tenths, which hides everything after the third line of the caption.</div>
+  <div class="box"><span class="under">Underlined</span> <span class="through">struck through</span> <span class="over">overlined</span> <span class="thick">thick</span> decorations do not move the text.</div>
+  <div class="box under">An underlined block <span>propagates to its spans</span> and wraps across lines.</div>
+</body>
+</html>

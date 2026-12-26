@@ -1,0 +1,14 @@
+file 
+ModelImporter:
+ Obf
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+       name: lObjects
+  - first:
+   type: UnityEngine:Material
+    name: crat
+  - fkst::
+      type: UnityEngine:Material
+   n.e
+      name: 0

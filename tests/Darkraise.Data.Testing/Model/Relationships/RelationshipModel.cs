@@ -188,10 +188,10 @@ public sealed class ArticleLabel
 /// <summary>The shop: one-to-many, identifying, one-to-one (key as foreign key, and own key), shadow and Guid keys.</summary>
 public sealed class ShopContext(DbContextOptions options) : DbContext(options)
 {
-    protected override void OnModelCreating(ModelBuilder modelBuilder) => Configure(modelBuilder);
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => Configure(modelBuilder, Options);
 
     /// <summary>The shop's types and keys, for a context that changes one of its relationships.</summary>
-    public static void Configure(ModelBuilder modelBuilder)
+    public static void Configure(ModelBuilder modelBuilder, DbContextOptions options)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.Entity<Customer>();
@@ -200,7 +200,11 @@ public sealed class ShopContext(DbContextOptions options) : DbContext(options)
         modelBuilder.Entity<Profile>().HasKey(p => p.CustomerId);
         modelBuilder.Entity<Passport>();
         modelBuilder.Entity<Note>();
-        modelBuilder.Entity<Item>().Property(i => i.Stamp).ValueGeneratedOnAdd().HasDefaultValueSql("now()");
+        modelBuilder
+            .Entity<Item>()
+            .Property(i => i.Stamp)
+            .ValueGeneratedOnAdd()
+            .HasDefaultValueSql(options.By("now()", "now()", "SYSUTCDATETIME()"));
         modelBuilder.Entity<Badge>();
         modelBuilder.Entity<Shipment>();
         modelBuilder.Entity<Parcel>().HasKey(nameof(Parcel.ShipmentId), nameof(Parcel.ParcelNo));

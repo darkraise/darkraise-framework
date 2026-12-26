@@ -57,8 +57,8 @@ internal sealed class QueryExecutor(DbContext context)
 
     /// <summary>
     /// The text of <paramref name="tree"/>, found or translated, with its slot values: every value is checked and the
-    /// paging Warning logged once per text, by the first context with a logger that runs it, before any connection is
-    /// rented. The text is shared by every context of the model, so what differs between contexts (sensitive data
+    /// paging Warning logged once per text, by the first context that runs it with a logger that takes Warnings, before any
+    /// connection is rented. The text is shared by every context of the model, so what differs between contexts (sensitive data
     /// logging, the logger) is read from this one, never from the text. The tree's captured queries are spliced first, and
     /// the text is the final tree's (spec §3.7).
     /// </summary>
@@ -101,20 +101,16 @@ internal sealed class QueryExecutor(DbContext context)
         }
         // An entity value of another type fails before its text is cached (spec §3.10).
         object?[] values = slots;
-        QueryText text = cache.GetOrAdd(
-            match,
-            final,
-            (key, pattern) =>
+        QueryText text = cache.GetOrAdd(match, final, (key, pattern) =>
+        {
+            QueryText translated = translate(key, pattern);
+            foreach (ParameterPlan plan in translated.Parameters)
             {
-                QueryText translated = translate(key, pattern);
-                foreach (ParameterPlan plan in translated.Parameters)
-                {
-                    if (plan.Entity is not null)
-                        plan.Check(values, context.Options.SensitiveDataLogging);
-                }
-                return translated;
+                if (plan.Entity is not null)
+                    plan.Check(values, context.Options.SensitiveDataLogging);
             }
-        );
+            return translated;
+        });
         foreach (ParameterPlan plan in text.Parameters)
             plan.Check(slots, context.Options.SensitiveDataLogging);
         foreach ((_, IReadOnlyList<ParameterPlan> parameters) in text.Split?.Statements ?? [])
@@ -122,7 +118,7 @@ internal sealed class QueryExecutor(DbContext context)
             foreach (ParameterPlan plan in parameters)
                 plan.Check(slots, context.Options.SensitiveDataLogging);
         }
-        if (context.Options.Logger is { } logger)
+        if (context.Options.Logger is { } logger && logger.IsEnabled(LogLevel.Warning))
         {
             if (text.ClaimPagingWarning())
                 logger.Warning(text.PagingWarning!);
@@ -172,6 +168,26 @@ internal sealed class QueryExecutor(DbContext context)
         : inUserTransaction ? SavePhase.UserTransaction
         : SavePhase.LoneStatementWritten;
 
+    /// <summary>The command that runs <paramref name="text"/> with the values of <paramref name="slots"/>.</summary>
+    internal DatabaseCommand CommandOf(DatabaseConnection connection, QueryText text, object?[] slots)
+    {
+        DatabaseCommand command = connection.CreateCommand(text.Sql);
+        if (text.UncomposedRaw && context.Options.Provider!.Dialect.RawTextMayCommitInParts(text.Sql))
+            command.MayCommitUnseen();
+        foreach (ParameterPlan plan in text.Parameters)
+            plan.Write(command.Parameters, slots, context.Options.SensitiveDataLogging);
+        return command;
+    }
+
+    /// <summary>
+    /// Reads the results after the first of an uncomposed raw text and drops their rows, so that the error of a statement
+    /// behind the first result set is thrown: the reader's disposal drops it.
+    /// </summary>
+    internal static async Task ReadLaterResultsAsync(RowReader reader, CancellationToken cancellationToken)
+    {
+        while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
+    }
+
     // One attempt: it builds its own result, so a retried attempt never returns rows of a failed one twice.
     private async Task<TResult> RunAsync<TElement, TResult>(
         QueryText text,
@@ -200,14 +216,12 @@ internal sealed class QueryExecutor(DbContext context)
                         .ConfigureAwait(false);
                     return Reduce<TElement, TResult>(roots, terminal);
                 }
-                DatabaseCommand command = connection.CreateCommand(text.Sql);
-                foreach (ParameterPlan plan in text.Parameters)
-                    plan.Write(command.Parameters, slots, context.Options.SensitiveDataLogging);
+                DatabaseCommand command = CommandOf(connection, text, slots);
                 RowReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 await using (reader.ConfigureAwait(false))
                 {
                     var shaping = (CachedShaper)text.Shaper;
-                    return await ReadAsync<TElement, TResult>(
+                    TResult result = await ReadAsync<TElement, TResult>(
                             reader,
                             terminal,
                             text.Binder?.ShaperFor(reader) ?? shaping.Shaper,
@@ -215,6 +229,9 @@ internal sealed class QueryExecutor(DbContext context)
                             cancellationToken
                         )
                         .ConfigureAwait(false);
+                    if (text.UncomposedRaw)
+                        await ReadLaterResultsAsync(reader, cancellationToken).ConfigureAwait(false);
+                    return result;
                 }
             }
             finally

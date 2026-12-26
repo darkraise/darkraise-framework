@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sticky positioning</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  header { position: sticky; top: 0; height: 40px; background: #333; color: #fff; }
+  section { height: 500px; margin: 20px 0; padding: 10px; border: 2px solid #999; background: #f4f4f4; }
+  section h2 { position: sticky; top: 50px; margin: 10px 0; height: 30px; font-size: 20px; background: #ccd; }
+  .sc { width: 300px; height: 200px; overflow: auto; padding: 8px; border: 2px solid #333; margin: 12px 0; background: #eee; }
+  .item { height: 40px; margin: 6px 0; background: #ddd; }
+  .stick-top { position: sticky; top: 0; height: 24px; background: #c99; }
+  .stick-bottom { position: sticky; bottom: 4px; height: 24px; background: #9c9; }
+  .stick-pct { position: sticky; top: 10%; height: 20px; background: #99c; }
+  .both { position: sticky; top: 10px; bottom: 10px; height: 30px; background: #cc9; }
+  .group { height: 120px; padding: 4px; margin: 8px 0; border: 1px solid #aaa; }
+  .group .stick-top { margin-bottom: 4px; }
+  .hsc { width: 300px; overflow-x: auto; white-space: nowrap; border: 2px solid #333; padding: 4px; background: #eee; }
+  .cell { display: inline-block; width: 80px; height: 30px; margin-right: 4px; background: #ddd; }
+  .stick-left { position: sticky; left: 0; background: #c9c; }
+  .stick-right { position: sticky; right: 6px; background: #9cc; }
+  .text-sc { width: 300px; overflow-x: auto; white-space: nowrap; border: 2px solid #333; padding: 4px; margin-top: 12px; }
+  .stick-span { position: sticky; left: 10px; background: #fc9; }
+  .tail { height: 1200px; background: #fafafa; }
+</style>
+</head>
+<body>
+  <header>Sticky header</header>
+  <section id="s1"><h2>First section</h2><p>Section text.</p></section>
+  <div id="sc" class="sc">
+    <div class="stick-top">Top</div>
+    <div class="stick-pct">Ten percent</div>
+    <div class="item"></div><div class="item"></div>
+    <div class="group"><div class="stick-top">Group</div><div class="item"></div></div>
+    <div class="item"></div><div class="item"></div><div class="item"></div>
+    <div class="both">Both</div>
+    <div class="item"></div><div class="item"></div><div class="item"></div><div class="item"></div>
+    <div class="stick-bottom">Bottom</div>
+  </div>
+  <div id="hsc" class="hsc"><span class="cell stick-left">L</span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell stick-right">R</span><span class="cell"></span><span class="cell"></span></div>
+  <div id="text-sc" class="text-sc">Some words <span class="stick-span">sticky words</span> then a long run of words that goes past the right edge</div>
+  <section id="s2"><h2>Second section</h2></section>
+  <div class="tail"></div>
+</body>
+</html>

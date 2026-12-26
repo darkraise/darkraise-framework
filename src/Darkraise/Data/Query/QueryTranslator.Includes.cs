@@ -171,6 +171,8 @@ internal static partial class QueryTranslator
                 Restore(common);
                 statements.Add(SplitStatement(wrapped, owner, path));
             }
+            // The split run reads its rows by position, so a raw text must be a derived table whose columns are named here.
+            composed |= entities.Source is SqlRawSource;
             return Done(first, plan) with { Split = new SplitTranslation(tree, statements) };
         }
 
@@ -253,8 +255,8 @@ internal static partial class QueryTranslator
             out EntityElement? row
         )
         {
-            IReadOnlyList<RuntimeProperty> ownerKey =
-                skip?.ForeignKey.PrincipalKey.Properties ?? navigation!.ForeignKey!.PrincipalKey.Properties;
+            IReadOnlyList<RuntimeProperty> ownerKey = skip?.ForeignKey.PrincipalKey.Properties
+                ?? navigation!.ForeignKey!.PrincipalKey.Properties;
             return NavigationNumbered(
                 [.. ownerKey.Select(property => owner.Columns[property.Index])],
                 navigation,
@@ -354,7 +356,10 @@ internal static partial class QueryTranslator
             {
                 name ??= "c" + projection.Count;
                 projection.Add(new SqlProjection(expression, name));
-                var column = new SqlColumnRef(alias, name, expression.Kind, expression.StoreType, expression.MayBeNull);
+                var column = new SqlColumnRef(alias, name, expression.Kind, expression.StoreType, expression.MayBeNull)
+                {
+                    Collation = (expression as SqlColumnRef)?.Collation,
+                };
                 columns.TryAdd(expression, column);
                 return column;
             }

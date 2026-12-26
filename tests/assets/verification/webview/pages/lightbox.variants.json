@@ -1,0 +1,13 @@
+{
+  "variants": [
+    { "name": "light-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false },
+    {
+      "name": "open-3", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": true,
+      "steps": [{ "click": "#thumb-3" }]
+    },
+    {
+      "name": "open-3-escape", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": true,
+      "steps": [{ "click": "#thumb-3" }, { "key": "Escape" }]
+    }
+  ]
+}

@@ -118,4 +118,9 @@ internal enum InsertionMode
     /// After the end tag for the <c>&lt;html&gt;</c> element following <see cref="AfterFrameset"/>.
     /// </summary>
     AfterAfterFrameset,
+
+    /// <summary>
+    /// Inside a <c>&lt;template&gt;</c> element, before its content shows which mode it needs.
+    /// </summary>
+    InTemplate,
 }

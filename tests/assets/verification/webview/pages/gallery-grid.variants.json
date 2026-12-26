@@ -1,0 +1,10 @@
+{
+  "variants": [
+    { "name": "light-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false },
+    { "name": "light-800", "viewport": { "width": 800, "height": 600 }, "colorScheme": "light", "scripts": false },
+    {
+      "name": "hover-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false,
+      "steps": [{ "hover": "#card-3" }]
+    }
+  ]
+}

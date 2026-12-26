@@ -358,7 +358,7 @@ public class DbContext : IDisposable, IAsyncDisposable
             return;
         try
         {
-            await transaction.DisposeAsync().ConfigureAwait(false);
+            await transaction.DisposeOrThrowAsync().ConfigureAwait(false);
         }
         catch (Exception error)
         {
@@ -424,8 +424,7 @@ public class DbContext : IDisposable, IAsyncDisposable
         foreach (object entity in entities)
         {
             ArgumentNullException.ThrowIfNull(entity, nameof(entities));
-            RuntimeEntityType type =
-                model.FindEntityType(entity.GetType())
+            RuntimeEntityType type = model.FindEntityType(entity.GetType())
                 ?? throw new InvalidOperationException(
                     $"{entity.GetType().FullName} is not an entity type of the model of {GetType().Name}, so no entity of "
                         + "the range was tracked. Track only instances of the model's entity types."

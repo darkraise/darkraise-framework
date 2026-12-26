@@ -16,6 +16,15 @@ public abstract class HtmlNode
     // Child count kept in sync by the mutation helpers below.
     private int _childCount;
 
+    /// <summary>The web runtime's own data for this node (its style, box or script wrapper); the DOM never reads it.</summary>
+    internal object? RuntimeData;
+
+    /// <summary>Where the parser read this node from; unknown for a node created in code.</summary>
+    internal HtmlSourcePosition SourcePosition;
+
+    /// <summary>The observer of this node's document, or null.</summary>
+    internal IHtmlMutationObserver? Observer => (this as HtmlDocument ?? OwnerDocument)?.MutationObserver;
+
     // -------------------------------------------------------------------------
     // Identity
     // -------------------------------------------------------------------------
@@ -153,6 +162,12 @@ public abstract class HtmlNode
         ArgumentNullException.ThrowIfNull(newChild);
 
         ValidateInsertion(newChild);
+        if (newChild is HtmlDocumentFragment fragment)
+        {
+            MoveChildrenOf(fragment, before: null);
+            return newChild;
+        }
+
         newChild._parentNode?.RemoveChild(newChild);
         AdoptNode(newChild);
 
@@ -173,6 +188,7 @@ public abstract class HtmlNode
 
         newChild._parentNode = this;
         _childCount++;
+        Observer?.ChildInserted(this, newChild);
         return newChild;
     }
 
@@ -198,6 +214,12 @@ public abstract class HtmlNode
         }
 
         ValidateInsertion(newChild);
+        if (newChild is HtmlDocumentFragment fragment)
+        {
+            MoveChildrenOf(fragment, referenceChild);
+            return newChild;
+        }
+
         newChild._parentNode?.RemoveChild(newChild);
         AdoptNode(newChild);
 
@@ -217,6 +239,7 @@ public abstract class HtmlNode
 
         newChild._parentNode = this;
         _childCount++;
+        Observer?.ChildInserted(this, newChild);
         return newChild;
     }
 
@@ -260,6 +283,7 @@ public abstract class HtmlNode
         child._previousSibling = null;
         child._nextSibling = null;
         _childCount--;
+        Observer?.ChildRemoved(this, child);
         return child;
     }
 
@@ -422,11 +446,31 @@ public abstract class HtmlNode
         {
             var current = stack.Pop();
             current._ownerDocument = document;
+            if (current is HtmlElement { CreatedTemplateContent: { } content })
+            {
+                stack.Push(content);
+            }
+
             var child = current._firstChild;
             while (child is not null)
             {
                 stack.Push(child);
                 child = child._nextSibling;
+            }
+        }
+    }
+
+    private void MoveChildrenOf(HtmlDocumentFragment fragment, HtmlNode? before)
+    {
+        while (fragment._firstChild is { } child)
+        {
+            if (before is null)
+            {
+                AppendChild(child);
+            }
+            else
+            {
+                InsertBefore(child, before);
             }
         }
     }

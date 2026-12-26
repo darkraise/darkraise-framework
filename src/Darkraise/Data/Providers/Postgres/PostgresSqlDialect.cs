@@ -15,6 +15,10 @@ internal sealed class PostgresSqlDialect : SqlDialect
     public static PostgresSqlDialect Instance { get; } = new();
 
     /// <inheritdoc/>
+    // A statement is atomic; only a procedure runs several, or commits by itself.
+    public override bool RawTextMayCommitInParts(string sql) => ProcedureCall.Leads(sql, mySql: false);
+
+    /// <inheritdoc/>
     public override string ProductName => "PostgreSQL";
 
     /// <inheritdoc/>
@@ -320,7 +324,8 @@ internal sealed class PostgresSqlDialect : SqlDialect
         };
 
     /// <inheritdoc/>
-    protected override string DateTruncate(string operand, bool utc) => "date_trunc('day', " + operand + (utc ? ", 'UTC')" : ")");
+    protected override string DateTruncate(string operand, bool utc, string storeType) =>
+        "date_trunc('day', " + operand + (utc ? ", 'UTC')" : ")");
 
     /// <inheritdoc/>
     protected override string AtUtc(string operand) => operand + " AT TIME ZONE 'UTC'";
@@ -339,8 +344,14 @@ internal sealed class PostgresSqlDialect : SqlDialect
     protected override string SetOperand(string select) => "(" + select + ")";
 
     /// <inheritdoc/>
-    protected override string KeyedUpdate(string target, string set, string source, string alias, string keys) =>
-        "UPDATE " + target + " SET " + set + " FROM (" + source + ") AS " + alias + " WHERE " + keys;
+    protected override string KeyedUpdate(
+        string target,
+        string targetAlias,
+        string set,
+        string source,
+        string alias,
+        string keys
+    ) => "UPDATE " + target + " SET " + set + " FROM (" + source + ") AS " + alias + " WHERE " + keys;
 
     /// <inheritdoc/>
     protected override string KeyedDelete(string target, string targetAlias, string source, string alias, string keys) =>

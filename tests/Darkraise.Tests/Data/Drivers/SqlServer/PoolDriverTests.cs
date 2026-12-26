@@ -72,7 +72,17 @@ public sealed class PoolDriverTests
         );
 
         // The reset rides on the request itself: one SQL batch per command, and no other message after the login.
-        Assert.Equal(4, Messages(writes).Count(m => m.Type == PacketType.SqlBatch));
+        Assert.Equal(
+            [
+                PacketType.PreLogin,
+                PacketType.Login7,
+                PacketType.SqlBatch,
+                PacketType.SqlBatch,
+                PacketType.SqlBatch,
+                PacketType.SqlBatch,
+            ],
+            Messages(writes).Select(m => m.Type)
+        );
     }
 
     // The acknowledgement can be read before the ATTENTION write's own completion runs: the next request on the
@@ -141,6 +151,53 @@ public sealed class PoolDriverTests
                 };
             }
         );
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Command_of_an_earlier_rent_is_refused(bool batch)
+    {
+        var writes = new List<ReadOnlyMemory<byte>>();
+        await RunPooledAsync(
+            async (session, index, cancellation) =>
+            {
+                Assert.Equal(0, index);
+                await AnswerUntilClosedAsync(session, cancellation);
+            },
+            async source =>
+            {
+                Func<Task>[] stale;
+                await using (DatabaseConnection first = await source.OpenConnectionAsync(Token))
+                {
+                    stale = Executions(first, batch);
+                }
+
+                await using DatabaseConnection second = await source.OpenConnectionAsync(Token);
+                int sent = writes.Count;
+                foreach (Func<Task> execute in stale)
+                {
+                    await Assert.ThrowsAsync<ObjectDisposedException>(execute);
+                }
+
+                Assert.Equal(sent, writes.Count);
+                await AssertOnlyOneAsync(second);
+            },
+            writes
+        );
+    }
+
+    private static Func<Task>[] Executions(DatabaseConnection connection, bool batch)
+    {
+        if (batch)
+        {
+            DatabaseBatch statements = connection.CreateBatch();
+            statements.Add("SELECT 1");
+            return [() => statements.ExecuteAsync(Token).AsTask(), () => statements.ExecuteReaderAsync(Token).AsTask()];
+        }
+
+        DatabaseCommand command = connection.CreateCommand("SELECT 1");
+        return [() => command.ExecuteAsync(Token).AsTask(), () => command.ExecuteReaderAsync(Token).AsTask()];
     }
 
     public static TheoryData<string, bool> IdleCases()
@@ -518,6 +575,29 @@ public sealed class PoolDriverTests
             Assert.Equal(1, reader.GetInt32(0));
             Assert.False(await reader.ReadAsync(Token));
             Assert.False(await reader.NextResultAsync(Token));
+        }
+    }
+
+    // Answers every request with SelectOne, after the reset's acknowledgement where the request asked for the reset.
+    private static async Task AnswerUntilClosedAsync(SqlServerScriptedSession session, CancellationToken cancellation)
+    {
+        try
+        {
+            while (true)
+            {
+                ScriptedMessage request = await session.ReadMessageAsync(cancellation);
+                var answer = new TdsTokenBuilder();
+                if ((request.Status & PacketStatus.ResetConnection) != 0)
+                {
+                    answer.EnvChange(EnvChangeType.ResetAck, [], []);
+                }
+
+                await session.SendAsync(answer.Raw(SelectOne().ToArray()), cancellation);
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellation.IsCancellationRequested)
+        {
+            // The client closed the connection.
         }
     }
 

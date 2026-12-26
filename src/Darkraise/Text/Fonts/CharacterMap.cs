@@ -43,6 +43,14 @@ public sealed class CharacterMap
     /// <returns>False when the map has no glyph of this font for the code; a format 14 map never has one.</returns>
     public bool TryGetGlyph(int code, out ushort glyphId) => Found(Lookup(_subtable, code), out glyphId);
 
+    // The glyph a code maps to without the glyph count check, for the shaper: HarfBuzz's cmap answers any nonzero id
+    // the subtable holds, and its tests expect ids past the font's glyphs.
+    internal bool TryGetUncheckedGlyph(int code, out int glyphId)
+    {
+        glyphId = Lookup(_subtable, code);
+        return glyphId != 0;
+    }
+
     /// <summary>
     /// Finds the glyph of a Unicode variation sequence, a character followed by a variation selector. A sequence that
     /// asks for the character's usual glyph answers with the one <see cref="FontFace.CharacterMap"/> gives.

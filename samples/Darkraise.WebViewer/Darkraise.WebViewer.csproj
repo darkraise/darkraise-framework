@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- A console executable so a wrong command line prints its usage (UX-16); an interactive run frees the console
+         Windows made for it. -->
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>darkraise-webview</AssemblyName>
+    <RootNamespace>Darkraise.Samples.WebViewer</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Darkraise\Darkraise.csproj" />
+    <ProjectReference Include="..\..\src\Darkraise.Win32UI\Darkraise.Win32UI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\CapturePng.cs" Link="CapturePng.cs" />
+    <Compile Include="..\Shared\WebViewer\*.cs" LinkBase="WebViewer" />
+  </ItemGroup>
+</Project>

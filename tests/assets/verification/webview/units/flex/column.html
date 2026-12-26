@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flex columns: sizing, alignment, gaps, reverse</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .c { display: flex; flex-direction: column; width: 300px; margin-bottom: 10px; background: #eee; border: 2px solid #333; padding: 4px; }
+  .c > * { background: #ccd; }
+  .h200 { height: 200px; }
+  .g1 { flex: 1; }
+  .g2 { flex: 2; }
+  .gap { gap: 8px; }
+  .ac { align-items: center; }
+  .ae { align-items: flex-end; }
+  .as { align-items: flex-start; }
+  .jc { justify-content: center; }
+  .je { justify-content: flex-end; }
+  .jb { justify-content: space-between; }
+  .rev { flex-direction: column-reverse; }
+  .w100 { width: 100px; }
+  .h40 { height: 40px; }
+  .mt-auto { margin-top: auto; }
+  .m8 { margin: 8px; }
+  .shrinky { height: 120px; }
+  .p { padding: 6px; border: 1px solid #000; }
+</style>
+</head>
+<body>
+  <div class="c"><div>One</div><div>Two words here</div><div>Three</div></div>
+  <div class="c gap"><div>Gap one</div><div>Gap two</div></div>
+  <div class="c h200"><div class="g1">Grow one</div><div class="g2">Grow two</div><div class="h40">Fixed</div></div>
+  <div class="c h200 jc"><div>Centred</div><div>Column</div></div>
+  <div class="c h200 je"><div>At the end</div></div>
+  <div class="c h200 jb"><div>Top</div><div>Middle</div><div>Bottom</div></div>
+  <div class="c ac"><div>Centre</div><div class="w100">Fixed width</div><div>Longer centred content</div></div>
+  <div class="c ae"><div>End</div><div>Also at the end</div></div>
+  <div class="c as"><div>Start</div><div class="p">Padded</div></div>
+  <div class="c rev"><div>First</div><div>Second</div><div>Third</div></div>
+  <div class="c h200"><div>Header</div><div class="mt-auto">Footer</div></div>
+  <div class="c"><div class="m8">Margins do not collapse</div><div class="m8">Second</div></div>
+  <div class="c h200"><div class="shrinky">Shrinks</div><div class="shrinky">Shrinks too</div></div>
+  <div class="c" style="height: 60px"><div class="shrinky" style="min-height: 0">Allowed to shrink</div><div class="shrinky">Content minimum</div></div>
+  <div class="c"><p>Paragraph margins</p><p>Stay inside</p></div>
+  <div class="c">Loose text in a column</div>
+</body>
+</html>

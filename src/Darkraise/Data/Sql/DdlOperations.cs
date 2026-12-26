@@ -35,11 +35,25 @@ internal sealed record CreateTableOperation(SqlTable Table, IReadOnlyList<DdlCol
 /// <summary>Creates an index named <see cref="Name"/> on <see cref="Table"/>'s <see cref="Columns"/>.</summary>
 [Experimental("DRDATA001")]
 internal sealed record CreateIndexOperation(string Name, SqlTable Table, IReadOnlyList<string> Columns, bool Unique)
-    : DdlOperation;
+    : DdlOperation
+{
+    /// <summary>Those of <see cref="Columns"/> that can be NULL.</summary>
+    public IReadOnlyList<string> NullableColumns { get; init; } = [];
+}
 
-/// <summary>Drops every table of <see cref="Tables"/> that exists, in one statement.</summary>
+/// <summary>Drops every table of <see cref="Tables"/> that exists, in one command.</summary>
 [Experimental("DRDATA001")]
-internal sealed record DropTableOperation(IReadOnlyList<SqlTable> Tables) : DdlOperation;
+internal sealed record DropTableOperation(IReadOnlyList<SqlTable> Tables) : DdlOperation
+{
+    /// <summary>
+    /// The foreign keys of <see cref="Tables"/>, for a server that drops no table another one still references.
+    /// </summary>
+    public IReadOnlyList<SqlForeignKey> ForeignKeys { get; init; } = [];
+}
+
+/// <summary>A foreign key constraint of <see cref="Dependent"/>.</summary>
+[Experimental("DRDATA001")]
+internal readonly record struct SqlForeignKey(SqlTable Dependent, string Name);
 
 /// <summary>Creates the database <see cref="Name"/>.</summary>
 [Experimental("DRDATA001")]

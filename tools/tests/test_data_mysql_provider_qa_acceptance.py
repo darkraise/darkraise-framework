@@ -36,7 +36,10 @@ MY = (
     node("Darkraise_Data_Providers_MySql_MySqlProvider___ctor"),
 )
 COMMON = (node("Darkraise_Data_Drivers_DatabaseLimits___ctor"),)
-SS = (node("Darkraise_Data_Drivers_SqlServer_SqlServerSource___ctor"),)
+SS = (
+    node("Darkraise_Data_Drivers_SqlServer_SqlServerSource___ctor"),
+    node("Darkraise_Data_Providers_SqlServer_SqlServerProvider___ctor"),
+)
 
 
 class MapCheck(unittest.TestCase):
@@ -45,7 +48,7 @@ class MapCheck(unittest.TestCase):
     def run_check(self, default, postgres, mysql, sizes=(300, 100, 100)):
         with tempfile.TemporaryDirectory() as folder:
             args = [sys.executable, MAP_CHECK]
-            # map_check.py checks a SQL Server build too: every case gets a clean one, and the SQL Server control in the
+            # map_check.py checks a SQL Server build too: every case gets a clean one, and the SQL Server controls in the
             # default map, so it still tests only PostgreSQL and MySQL.
             builds = (
                 ("default", default + SS, sizes[0]),

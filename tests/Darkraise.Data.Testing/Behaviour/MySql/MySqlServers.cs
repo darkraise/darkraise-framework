@@ -1,6 +1,8 @@
 #if DATA_DRIVER_MYSQL
+using System.Globalization;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.MySql;
+using Darkraise.Data.Testing.Behaviour.Orm;
 
 namespace Darkraise.Data.Testing.Behaviour.MySql;
 
@@ -49,6 +51,33 @@ public static class MySqlServers
         options.Pooling = false;
         await using var source = new MySqlSource(options);
         return await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Ends once a save's UPDATE waits on another session's lock; fails when the save ends first.</summary>
+    /// <param name="scope">The save's scope, where no other UPDATE runs.</param>
+    /// <param name="save">The save under way.</param>
+    /// <param name="what">What the failure says was expected.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    internal static async Task WhenUpdateWaitsAsync(
+        ServerScope scope,
+        Task save,
+        string what,
+        CancellationToken cancellationToken
+    )
+    {
+        // An UPDATE that has run for a second is waiting: an unblocked one ends at once. A user without PROCESS sees its
+        // own sessions in PROCESSLIST.
+        string blocked =
+            $"SELECT count(*) FROM information_schema.PROCESSLIST WHERE DB = '{scope.DatabaseName}' "
+            + "AND COMMAND <> 'Sleep' AND ID <> CONNECTION_ID() AND INFO LIKE 'UPDATE %' AND TIME >= 1";
+        for (int poll = 0; ; poll++)
+        {
+            IReadOnlyList<object?[]> waiting = await scope.ReadAsync(blocked, cancellationToken).ConfigureAwait(false);
+            if (Convert.ToInt64(waiting[0][0], CultureInfo.InvariantCulture) > 0)
+                return;
+            Check.True(poll < 600 && !save.IsCompleted, what);
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+        }
     }
 }
 #endif

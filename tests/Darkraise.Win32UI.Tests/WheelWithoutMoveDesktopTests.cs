@@ -27,7 +27,7 @@ public sealed class WheelWithoutMoveDesktopTests
         }
     }
 
-    [Fact]
+    [RealInputFact]
     public void A_wheel_with_no_move_since_the_window_appeared_scrolls_the_list_under_the_pointer()
     {
         var (routed, scrolled, control) = PerMonitorV2.Run(() =>

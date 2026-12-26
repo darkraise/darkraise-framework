@@ -4,7 +4,8 @@ namespace Darkraise.Data;
 
 /// <summary>
 /// A transaction begun with <see cref="DatabaseFacade.BeginTransactionAsync(CancellationToken)"/>: every save and find of
-/// its context runs in it until it is committed, rolled back or disposed. Disposing it without a commit rolls it back.
+/// its context runs in it until it is committed, rolled back or disposed. Disposing it without a commit rolls it back;
+/// a rollback that fails there is logged as a Warning, not thrown.
 /// </summary>
 [Experimental("DRDATA001")]
 public interface IDbContextTransaction : IAsyncDisposable

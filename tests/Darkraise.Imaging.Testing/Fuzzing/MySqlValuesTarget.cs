@@ -129,7 +129,16 @@ public static class MySqlValuesTarget
         await using RowReader reader = await connection.CreateCommand("SELECT v").ExecuteReaderAsync(context.CancellationToken);
         context.MarkIdentifyDone();
         while (await reader.ReadAsync(context.CancellationToken))
-            Read(reader, kind);
+        {
+            // As the module's provider reads, then as a plain driver connection does. The provider's way comes first:
+            // it rounds the decimals the other one refuses, and a refusal ends the run.
+            foreach (bool provider in (ReadOnlySpan<bool>)[true, false])
+            {
+                connection.RoundsDecimals = provider;
+                connection.DateTimeReadKind = provider ? DateTimeKind.Utc : DateTimeKind.Unspecified;
+                Read(reader, kind);
+            }
+        }
     }
 
     private static async Task RunScriptAsync(ReadOnlyMemory<byte> server, FuzzContext context)

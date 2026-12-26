@@ -143,7 +143,9 @@ public sealed class PostgresSourceOptions
         AppendChanged(text, Keyword.TrustServerCertificate, TrustServerCertificate, defaults.TrustServerCertificate);
         Append(text, Keyword.RootCertificate, RootCertificate);
         AppendChanged(text, Keyword.Timeout, Timeout, defaults.Timeout);
-        AppendChanged(text, Keyword.CommandTimeout, CommandTimeout, defaults.CommandTimeout);
+        // Parse reads whole seconds as an int; a longer timeout already means none, which 0 writes.
+        TimeSpan commandTimeout = CommandTimeout.TotalSeconds > int.MaxValue ? TimeSpan.Zero : CommandTimeout;
+        AppendChanged(text, Keyword.CommandTimeout, commandTimeout, defaults.CommandTimeout);
         AppendChanged(text, Keyword.CancellationTimeout, CancellationTimeout, defaults.CancellationTimeout);
         Append(text, Keyword.ApplicationName, ApplicationName);
         Append(text, Keyword.SearchPath, SearchPath);

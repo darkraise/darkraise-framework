@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
 
 namespace Darkraise.Data.Metadata.Builders;
 
@@ -40,12 +41,45 @@ public sealed class EntityTypeBuilder<
     /// <param name="name">The table's name.</param>
     /// <param name="schema">The table's schema; null for the default schema.</param>
     /// <returns>This builder.</returns>
+    // ToTable(name, null) names the default schema, not a missing table configuration.
+    [OverloadResolutionPriority(1)]
     public EntityTypeBuilder<TEntity> ToTable(string name, string? schema)
     {
         ToTable(name);
         configuration.Schema = schema;
         configuration.SchemaSet = true;
         return this;
+    }
+
+    /// <summary>Configures the entity type's table, keeping its name and schema.</summary>
+    /// <param name="buildAction">Configures the table.</param>
+    /// <returns>This builder.</returns>
+    public EntityTypeBuilder<TEntity> ToTable(Action<TableBuilder<TEntity>> buildAction)
+    {
+        ArgumentNullException.ThrowIfNull(buildAction);
+        buildAction(new TableBuilder<TEntity>(configuration));
+        return this;
+    }
+
+    /// <summary>Maps the entity type to a table, keeping the schema of a <c>[Table]</c> annotation, and configures it.</summary>
+    /// <param name="name">The table's name.</param>
+    /// <param name="buildAction">Configures the table.</param>
+    /// <returns>This builder.</returns>
+    public EntityTypeBuilder<TEntity> ToTable(string name, Action<TableBuilder<TEntity>> buildAction)
+    {
+        ArgumentNullException.ThrowIfNull(buildAction);
+        return ToTable(name).ToTable(buildAction);
+    }
+
+    /// <summary>Maps the entity type to a table in a schema and configures it.</summary>
+    /// <param name="name">The table's name.</param>
+    /// <param name="schema">The table's schema; null for the default schema.</param>
+    /// <param name="buildAction">Configures the table.</param>
+    /// <returns>This builder.</returns>
+    public EntityTypeBuilder<TEntity> ToTable(string name, string? schema, Action<TableBuilder<TEntity>> buildAction)
+    {
+        ArgumentNullException.ThrowIfNull(buildAction);
+        return ToTable(name, schema).ToTable(buildAction);
     }
 
     /// <summary>

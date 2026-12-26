@@ -11,7 +11,8 @@ namespace Darkraise.Data.Testing;
 
 /// <summary>
 /// The server-less checks: they run in both hosts as rows of server <c>local</c>, whether or not a database server is
-/// announced. A check that builds a model is listed only under <c>DATA_DRIVER_POSTGRES</c>.
+/// announced. A check that builds a model needs the PostgreSQL provider: it is listed only under
+/// <c>DATA_DRIVER_POSTGRES</c>, and left out of a run whose announced servers are all other providers'.
 /// </summary>
 public static class LocalChecks
 {
@@ -22,12 +23,12 @@ public static class LocalChecks
         BehaviourSuite.Test(BinderChecks.Enum_text_is_exact),
         BehaviourSuite.Test(ScannerChecks.Member_reads_match_the_jit),
 #if DATA_DRIVER_POSTGRES
-        BehaviourSuite.Test(ModelChecks.Every_kind_model),
-        BehaviourSuite.Test(ModelChecks.Startup_failures_under_aot),
-        BehaviourSuite.Test(ModelChecks.Anonymous_key),
-        BehaviourSuite.Test(ReadmeModel.Model_sample),
-        BehaviourSuite.Test(QueryProbes.Contains_trees_evaluate),
-        BehaviourSuite.Test(QueryProbes.Enum_reads_and_entity_materializer_by_visitor),
+        BehaviourSuite.Test(ModelChecks.Every_kind_model, "postgres"),
+        BehaviourSuite.Test(ModelChecks.Startup_failures_under_aot, "postgres"),
+        BehaviourSuite.Test(ModelChecks.Anonymous_key, "postgres"),
+        BehaviourSuite.Test(ReadmeModel.Model_sample, "postgres"),
+        BehaviourSuite.Test(QueryProbes.Contains_trees_evaluate, "postgres"),
+        BehaviourSuite.Test(QueryProbes.Enum_reads_and_entity_materializer_by_visitor, "postgres"),
 #endif
         BehaviourSuite.Test(ModelChecks.Scalar_values),
         BehaviourSuite.Test(Navigation_accessors),

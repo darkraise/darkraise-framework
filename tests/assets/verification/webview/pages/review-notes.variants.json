@@ -1,0 +1,18 @@
+{
+  "variants": [
+    { "name": "light-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": false },
+    { "name": "dark-1280", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "dark", "scripts": false },
+    {
+      "name": "details-open", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": true,
+      "steps": [{ "click": "#guidelines > summary" }]
+    },
+    {
+      "name": "typed-note", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": true,
+      "steps": [{ "click": "#note-2" }, { "type": { "selector": "#note-2", "text": "Fog too dense on the left." } }]
+    },
+    {
+      "name": "range-70", "viewport": { "width": 1280, "height": 800 }, "colorScheme": "light", "scripts": true,
+      "steps": [{ "range": { "selector": "#confidence", "value": 70 } }]
+    }
+  ]
+}

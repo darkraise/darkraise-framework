@@ -229,7 +229,7 @@ public sealed class TableNameMatchTests
     private static List<string> Statements(ScriptedSource source) => [.. source.Sent.SelectMany(trip => trip)];
 
     private static MySqlSchema Schema(MySqlServerSettings? settings) =>
-        new(new MySqlSource("Server=offline.invalid;Database=offline;User ID=u"), () => settings);
+        new(new MySqlSource("Server=offline.invalid;Database=offline;User ID=u;Pooling=false"), () => settings);
 
     private SchemaContext Context(ScriptedSource source, MySqlServerSettings? settings = null, bool retrying = false)
     {

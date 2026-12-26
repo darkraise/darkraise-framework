@@ -45,7 +45,8 @@ internal sealed class BulkExecutor(DbContext context)
                         foreach (ParameterPlan plan in text.Parameters)
                             plan.Write(writer, slots, context.Options.SensitiveDataLogging);
                     },
-                    cancellationToken
+                    cancellationToken,
+                    ownCount: context.Options.Provider!.Dialect.RowCountStatement is not null
                 )
                 .ConfigureAwait(false);
         }

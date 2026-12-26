@@ -1,0 +1,111 @@
+using System.Runtime.InteropServices;
+using Darkraise.Text.Html.Core;
+
+namespace Darkraise.Css.Selectors;
+
+/// <summary>
+/// The positions <c>:nth-*()</c> reads, counted once per parent while the document and the element states stay as they
+/// are, where walking the siblings of every element would cost the square of a long list.
+/// </summary>
+internal sealed class SiblingIndexes
+{
+    // Past this many places kept for `of` lists they are dropped and counted again.
+    private const int MaxCursors = 65_536;
+
+    private readonly Dictionary<HtmlNode, Family> _families = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<(HtmlNode Parent, ComplexSelector[] Of), Cursor> _cursors = [];
+
+    internal void Clear()
+    {
+        _families.Clear();
+        _cursors.Clear();
+    }
+
+    /// <summary>The element's 1-based index among the siblings the kind counts, from the end for the last kinds.</summary>
+    internal int IndexOf(HtmlElement element, NthKind kind)
+    {
+        if (element.ParentNode is not { } parent)
+            return 1;
+        Family family = FamilyOf(parent);
+        (int child, int ofType) = family.Places[element];
+        return kind switch
+        {
+            NthKind.Child => child,
+            NthKind.LastChild => family.Places.Count - child + 1,
+            NthKind.OfType => ofType,
+            _ => family.Types[element.LocalName] - ofType + 1,
+        };
+    }
+
+    /// <summary>The same among the siblings that match <paramref name="of"/>, which the element does.</summary>
+    internal int IndexOf(HtmlElement element, bool fromEnd, ComplexSelector[] of, SelectorContext context, HtmlElement? anchor)
+    {
+        if (element.ParentNode is not { } parent)
+            return 1;
+        Family family = FamilyOf(parent);
+        int Counts(HtmlElement sibling) => SelectorMatcher.MatchesAny(of, sibling, context, anchor) ? 1 : 0;
+
+        if (!_cursors.TryGetValue((parent, of), out Cursor? cursor))
+        {
+            if (_cursors.Count >= MaxCursors)
+                _cursors.Clear();
+            _cursors[(parent, of)] = cursor = new Cursor(family.First, Counts(family.First));
+        }
+        // Elements are asked for in document order, or going back from one: a step from the last one asked for.
+        int from = family.Places[cursor.At].Child;
+        int to = family.Places[element].Child;
+        for (; from < to; from++)
+            cursor.Index += Counts(cursor.At = cursor.At.NextElementSibling!);
+        for (; from > to; from--)
+        {
+            cursor.Index -= Counts(cursor.At);
+            cursor.At = cursor.At.PreviousElementSibling!;
+        }
+        if (!fromEnd)
+            return cursor.Index;
+        if (cursor.Total < 0)
+        {
+            cursor.Total = cursor.Index;
+            for (HtmlElement? next = element.NextElementSibling; next is not null; next = next.NextElementSibling)
+                cursor.Total += Counts(next);
+        }
+        return cursor.Total - cursor.Index + 1;
+    }
+
+    private Family FamilyOf(HtmlNode parent)
+    {
+        if (!_families.TryGetValue(parent, out Family? family))
+            _families[parent] = family = new Family(parent);
+        return family;
+    }
+
+    private sealed class Family
+    {
+        internal Family(HtmlNode parent)
+        {
+            for (HtmlNode? node = parent.FirstChild; node is not null; node = node.NextSibling)
+            {
+                if (node is not HtmlElement child)
+                    continue;
+                First ??= child;
+                int ofType = ++CollectionsMarshal.GetValueRefOrAddDefault(Types, child.LocalName, out _);
+                Places.Add(child, (Places.Count + 1, ofType));
+            }
+        }
+
+        internal HtmlElement First { get; } = null!;
+
+        internal Dictionary<HtmlElement, (int Child, int OfType)> Places { get; } = new(ReferenceEqualityComparer.Instance);
+
+        internal Dictionary<string, int> Types { get; } = new(StringComparer.Ordinal);
+    }
+
+    private sealed class Cursor(HtmlElement at, int index)
+    {
+        internal HtmlElement At { get; set; } = at;
+
+        internal int Index { get; set; } = index;
+
+        internal int Total { get; set; } = -1;
+    }
+}

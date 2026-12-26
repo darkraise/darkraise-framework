@@ -1,0 +1,22 @@
+{
+ "set": "nightly",
+ "generator": "tools/conformance/hevc_jctvc_generate.py",
+ "build": "tools/conformance/hevc_build.py",
+ "oracle": "HM-18.0 TAppDecoder with conformance/hevc's patches; each zip's own MD5 of the decoded YUV",
+ "zips": "tools/conformance/hevc_jctvc.json",
+ "listing": "https://www.itu.int/wftp3/av-arch/jctvc-site/bitstream_exchange/draft_conformance/HEVC_v1/",
+ "licences": {"ITU-T-H.265.1": "an electronic attachment of Recommendation ITU-T H.265.1, (c) ITU, all rights reserved: no reproduction without ITU's prior written permission, so fetched by its pin and never committed"},
+ "fetched": true,
+ "note": "only source.json and cases.json are committed; generate.py hevc-jctvc --materialize fetches each row's zip by its pin, cuts its bitstream again and checks the result's sha256",
+ "bytes": 15812942,
+ "pictures": 413,
+ "excluded": [
+  {"zip": "BUMPING_A_ericsson_1.zip", "reason": "HM's output is shorter than its pictures"},
+  {"zip": "HRD_A_Fujitsu_3.zip", "reason": "HM wrote 1198080 bytes beyond its pictures' planes"},
+  {"zip": "NoOutPrior_A_Qualcomm_1.zip", "reason": "HM decoded 1 pictures, the stream holds 2 it would decode"},
+  {"zip": "NUT_A_ericsson_5.zip", "reason": "TAppDecoder exited -6: TAppDecoder: HM/source/Lib/TLibCommon/TComSlice.cpp:912: Void TComSlice::checkLeadingPictureRestrictions(TComList<TComPic*>&): Assertion `rpcPic->getPOC() < this->getPOC()' failed."},
+  {"zip": "RAP_B_Bossen_2.zip", "reason": "HM decoded 3 pictures, the stream holds 4 it would decode"},
+  {"zip": "RPS_D_ericsson_6.zip", "reason": "HM wrote 149760 bytes beyond its pictures' planes"},
+  {"zip": "RPS_E_qualcomm_5.zip", "reason": "TAppDecoder exited -6: TAppDecoder: HM/source/Lib/TLibCommon/TComSlice.cpp:542: Void TComSlice::checkCRA(const TComReferencePictureSet*, Int&, NalUnitType&, TComList<TComPic*>&): Assertion `xGetLongTermRefPic(rcListPic, pReferencePictureSet->getPOC(i), false)->getPOC() >= pocCRA' failed."}
+ ]
+}

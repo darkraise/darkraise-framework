@@ -1,4 +1,6 @@
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Avif;
+using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Serving;
@@ -9,7 +11,9 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <summary>
 /// The <c>serving</c> target: the whole input is a source file of any format, served as three outputs (a WebP of 64
 /// Fit keeping every metadata block, a JPEG of 32 Cover and an animated GIF of 48 Fit) under a 16 MiB memory budget and header caps of 4,096 pixels
-/// a side and 64 frames.
+/// a side and 64 frames; an AVIF source under <c>avif-decode</c>'s limits (<see cref="AvifDecodeTarget.Limits"/>) and
+/// the same side caps; a JPEG XL source under <c>jxl-decode</c>'s limits (<see cref="JxlDecodeTarget.Limits"/>), the
+/// same side caps and 3 frames.
 /// </summary>
 /// <remarks>
 /// The oracle (spec section 7) fails a run that throws outside section 3's list (<see cref="Expected"/>), that runs
@@ -22,7 +26,10 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// the end of that phase.</item>
 /// <item><c>BufferBudget</c>, 64 MiB: every request of the run summed. The peak input of
 /// <c>ServingTargetTests</c> (64 frames of 256 a side, the most the budget admits) requests under 5 MiB, and the seeds
-/// under 1 MiB.</item>
+/// under 1 MiB. A JPEG XL frame requests and gives back its planes band by band, about 110 bytes a pixel, and the
+/// serve's budget, its histograms charged, admits frames up to about 408 a side, so a JPEG XL source is held to 3
+/// frames: its peak input (<c>seeds/jxl-peak.jxl</c>, three such frames) requests 55 MB; four frames of 384 a side
+/// requested 64.8 MB.</item>
 /// <item><c>HeapCeiling</c>, 512 MiB: the requests, plus what the decoders, resamplers and encoders allocate on the heap
 /// across the frames; the measured runs peak near 66 MiB.</item>
 /// </list>
@@ -70,6 +77,8 @@ public static class ServingTarget
                 "src/Darkraise/Imaging/FileFormatException.cs",
                 "src/Darkraise/Imaging/ImagingException.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/ServingTarget.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/AvifDecodeTarget.cs",
+                "tests/Darkraise.Imaging.Testing/Fuzzing/JxlDecodeTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
                 "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs",
@@ -80,6 +89,13 @@ public static class ServingTarget
             (input, context) => Run(input, context, serve),
             Expected
         );
+
+    // An AVIF source is served under avif-decode's limits, so its decode stays inside the deadline as there; a JPEG XL
+    // source under jxl-decode's, with 3 frames so the run's summed requests stay inside BufferBudget.
+    internal static DecodeLimits Limits(ReadOnlySpan<byte> input) =>
+        new AvifCodec().Sniff(input) ? AvifDecodeTarget.Limits() with { MaxWidth = 4096, MaxHeight = 4096 }
+        : new JpegXlCodec().Sniff(input) ? JxlDecodeTarget.Limits() with { MaxWidth = 4096, MaxHeight = 4096, MaxFrames = 3 }
+        : DecodeLimits.Default with { MaxWidth = 4096, MaxHeight = 4096, MaxFrames = 64 };
 
     // Spec section 3: what Serve lets out, less CodecFaultException. Section 3 lists it, but Serving raises it only
     // around an exception of no expected type from a codec it drives (a NullReferenceException or an
@@ -137,7 +153,7 @@ public static class ServingTarget
                 },
             ],
             MemoryBudget = MemoryBudget,
-            Limits = DecodeLimits.Default with { MaxWidth = 4096, MaxHeight = 4096, MaxFrames = 64 },
+            Limits = Limits(input.Span),
             // TGA has no signature; the registry tries the hint only after every codec's sniff declined.
             ExtensionHint = ".tga",
         };

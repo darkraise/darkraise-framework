@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Export comparison: oak tree</title>
+<style>
+  body { margin: 0; padding: 24px 32px; font: 14px/1.4 system-ui, sans-serif; color: #1e293b; background: #fff; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  p.meta { margin: 0 0 16px; color: #64748b; }
+  .table-wrap { max-height: 440px; overflow: auto; border: 1px solid #cbd5e1; border-radius: 6px; width: 760px; }
+  table { border-collapse: collapse; width: 100%; }
+  caption { caption-side: bottom; padding: 8px 12px; text-align: left; color: #64748b; font-size: 12px; }
+  th, td { padding: 6px 12px; border-bottom: 1px solid #e2e8f0; }
+  thead th {
+    position: sticky;
+    top: 0;
+    background: #f1f5f9;
+    text-align: left;
+    font-weight: 600;
+    border-bottom: 2px solid #cbd5e1;
+  }
+  thead tr:first-child th { text-align: center; }
+  thead tr + tr th { top: 33px; }
+  tbody tr:nth-child(even) { background: #f8fafc; }
+  tbody th { text-align: left; font-weight: 500; }
+  th.group { vertical-align: top; background: #fff; color: #475569; border-right: 1px solid #e2e8f0; }
+  td { text-align: right; white-space: nowrap; }
+  tr.worst td:last-child { color: #b91c1c; font-weight: 600; }
+  .legend { margin-top: 12px; font-size: 12px; color: #64748b; }
+</style>
+</head>
+<body>
+  <h1>oak &mdash; export comparison</h1>
+  <p class="meta">Source: oak.blend, exported 2026-12-17. Lower is better for sizes, times and errors.</p>
+  <div class="table-wrap" id="table-wrap">
+    <table>
+      <caption>Colour errors are in 8-bit levels against the Blender render.</caption>
+      <thead>
+        <tr><th rowspan="2" colspan="2">Metric</th><th colspan="3">Export</th></tr>
+        <tr><th>glTF 2.0</th><th>FBX 7.4</th><th>OBJ + MTL</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="rowgroup" rowspan="4" class="group">Geometry</th><th scope="row">Triangles</th><td>48,212</td><td>48,212</td><td>48,604</td></tr>
+        <tr><th scope="row">Vertices</th><td>26,931</td><td>29,410</td><td>31,077</td></tr>
+        <tr><th scope="row">Draw calls</th><td>6</td><td>9</td><td>6</td></tr>
+        <tr><th scope="row">Bounds (m)</th><td>4.12 &times; 6.80 &times; 4.05</td><td>4.12 &times; 6.80 &times; 4.05</td><td>4.13 &times; 6.81 &times; 4.05</td></tr>
+        <tr><th scope="rowgroup" rowspan="4" class="group">Materials</th><th scope="row">Materials</th><td>3</td><td>5</td><td>3</td></tr>
+        <tr><th scope="row">Textures</th><td>6</td><td>6</td><td>3</td></tr>
+        <tr><th scope="row">Texture memory</th><td>21.3 MB</td><td>21.3 MB</td><td>10.7 MB</td></tr>
+        <tr><th scope="row">Normal maps</th><td>yes</td><td>yes</td><td>no</td></tr>
+        <tr><th scope="rowgroup" rowspan="3" class="group">Animation</th><th scope="row">Clips</th><td>2</td><td>2</td><td>&mdash;</td></tr>
+        <tr><th scope="row">Keyframes</th><td>1,440</td><td>1,512</td><td>&mdash;</td></tr>
+        <tr><th scope="row">Skinned joints</th><td>18</td><td>18</td><td>&mdash;</td></tr>
+        <tr><th scope="rowgroup" rowspan="4" class="group">Files</th><th scope="row">Size on disk</th><td>3.9 MB</td><td>5.6 MB</td><td>7.2 MB</td></tr>
+        <tr><th scope="row">Load time</th><td>41 ms</td><td>118 ms</td><td>96 ms</td></tr>
+        <tr><th scope="row">Warnings</th><td>0</td><td>2</td><td>1</td></tr>
+        <tr><th scope="row">Validator</th><td>pass</td><td>n/a</td><td>n/a</td></tr>
+        <tr><th scope="rowgroup" rowspan="3" class="group">Visual</th><th scope="row">Silhouette match</th><td>100.0 %</td><td>99.6 %</td><td>98.1 %</td></tr>
+        <tr><th scope="row">Mean colour error</th><td>0.4</td><td>1.9</td><td>3.2</td></tr>
+        <tr class="worst"><th scope="row">Max colour error</th><td>6</td><td>21</td><td>44</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="legend">Red marks the largest error in the table.</p>
+</body>
+</html>

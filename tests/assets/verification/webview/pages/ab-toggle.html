@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A/B toggle: sprite recolour</title>
+<style>
+  body { margin: 0; padding: 32px; font: 15px/1.5 system-ui, sans-serif; color: #1f2937; background: #fafafa; }
+  h1 { margin: 0 0 6px; font-size: 20px; }
+  p { margin: 0 0 18px; color: #4b5563; max-width: 60ch; }
+  .toggle { display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; margin-bottom: 16px; }
+  .toggle button {
+    font: inherit;
+    padding: 6px 18px;
+    border: 0;
+    background: #fff;
+    color: #334155;
+    cursor: pointer;
+  }
+  .toggle button + button { border-left: 1px solid #cbd5e1; }
+  .toggle button[aria-pressed="true"] { background: #2563eb; color: #fff; }
+  .toggle button:focus-visible { outline: 2px solid #93c5fd; outline-offset: -2px; }
+  .stage {
+    width: 512px;
+    height: 512px;
+    display: grid;
+    place-items: center;
+    background: #e5e7eb;
+    border-radius: 8px;
+  }
+  .stage img { width: 384px; height: 384px; image-rendering: pixelated; }
+  .stage img[hidden] { display: none; }
+  .caption { margin-top: 10px; font-size: 13px; color: #6b7280; }
+  kbd { font: 12px ui-monospace, monospace; padding: 1px 5px; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; }
+</style>
+</head>
+<body>
+  <h1>Knight sprite: palette A or B?</h1>
+  <p>Variant A is the current palette. Variant B moves the shield to blue and the visor to gold. Press <kbd>A</kbd> or <kbd>B</kbd>, or use the buttons.</p>
+  <div class="toggle" role="group" aria-label="Variant">
+    <button id="show-a" aria-pressed="true" onclick="show('a')">A &middot; current</button>
+    <button id="show-b" aria-pressed="false" onclick="show('b')">B &middot; proposed</button>
+  </div>
+  <div class="stage">
+    <img id="img-a" src="../assets/sprites/knight-before.png" alt="Variant A">
+    <img id="img-b" src="../assets/sprites/knight-after.png" alt="Variant B" hidden>
+  </div>
+  <div class="caption" id="caption">Showing A (knight-before.png)</div>
+<script>
+  function show(which) {
+    var isA = which === 'a';
+    document.getElementById('img-a').hidden = !isA;
+    document.getElementById('img-b').hidden = isA;
+    document.getElementById('show-a').setAttribute('aria-pressed', String(isA));
+    document.getElementById('show-b').setAttribute('aria-pressed', String(!isA));
+    document.getElementById('caption').textContent = isA ? 'Showing A (knight-before.png)' : 'Showing B (knight-after.png)';
+  }
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'a' || event.key === 'A') show('a');
+    if (event.key === 'b' || event.key === 'B') show('b');
+  });
+</script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
 
 namespace Darkraise.Data.Drivers.SqlServer.Protocol;
 
@@ -48,6 +49,10 @@ internal sealed class TdsPacketWriter : IDisposable
         _end = HeaderSize;
     }
 
+    // Makes room for the begun message's whole payload, so writing a secret never leaves a copy in an outgrown buffer.
+    public void Reserve(int payload) =>
+        EnsureCapacity(checked(_end + payload + HeaderSize * (payload / (_packetSize - HeaderSize))));
+
     public void WriteByte(byte value) => Write([value]);
 
     public void Write(ReadOnlySpan<byte> bytes)
@@ -86,12 +91,20 @@ internal sealed class TdsPacketWriter : IDisposable
         _buffer[packetOffset + 1] = (byte)(PacketStatus.EndOfMessage | PacketStatus.Ignore | reset);
     }
 
+    // Zeroes the framed message, which carried a credential; its bytes are no longer valid.
+    public void Erase()
+    {
+        CryptographicOperations.ZeroMemory(_buffer.AsSpan(0, _end));
+        _end = 0;
+    }
+
     public void Dispose()
     {
         if (_buffer.Length != 0)
         {
             DatabaseBuffers.Return(_buffer);
             _buffer = [];
+            _end = 0;
         }
     }
 

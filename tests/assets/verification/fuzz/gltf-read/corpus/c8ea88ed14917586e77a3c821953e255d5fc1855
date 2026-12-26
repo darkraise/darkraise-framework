@@ -1,0 +1,15 @@
+{
+ "asset": {
+  "version":"2.0"
+},
+
+"meshes": [ { "primitives": [ {
+ "attributes": { "POSITION": 1
+} }
+    ] }],
+ "accessors": [
+ {},
+{"componentType":276,
+"count": 3,
+   "type": "VEC3",  "meL": 58 }]
+}

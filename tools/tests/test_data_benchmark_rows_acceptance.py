@@ -38,6 +38,7 @@ MANAGED_ROWS = (
     "data.mysql.driver.list",
     "data.mysql.driver.insert",
     *(f"data.mysql.orm.{op}" for op in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")),
+    *(f"data.sqlserver.orm.{op}" for op in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")),
     "data.sqlserver.driver.bykey",
     "data.sqlserver.driver.list",
     "data.sqlserver.driver.insert",
@@ -49,7 +50,7 @@ SIMPLE_ROWS = ("bmp.decode", "bmp.encode", "tga.decode", "tga.encode", "pnm.deco
                "qoi.encode")
 RESAMPLE_COLOUR_ROWS = ("resample.lanczos3.down", "resample.bicubic.down.linear", "resample.mitchell.up",
                         "colour.rgb.matrix", "colour.cmyk.table", "colour.rgb.table16")
-SERVE_AVIF_ROWS = ("serve.jpeg.tiers", "avif.encode.s6", "avif.encode.s9")
+SERVE_AVIF_ROWS = ("serve.jpeg.tiers", "avif.encode.s6", "avif.encode.s9", "avif.decode")
 SERVER_PROVIDERS = ("postgres", "mysql", "sqlserver")
 SERVICES = {"postgres": "postgres-18", "mysql": "mysql-8.4", "sqlserver": "sqlserver-2022"}
 OPERATIONS = [

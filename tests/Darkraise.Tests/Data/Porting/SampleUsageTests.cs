@@ -121,6 +121,21 @@ public sealed class SampleUsageTests
             StringComparison.Ordinal
         );
 
+        // Application Intent is a SQL Server keyword only: the other providers refuse the string.
+        const string SqlServerClosed =
+            "Data Source=127.0.0.1,1;Initial Catalog=d;User ID=u;Password=secret-x;Application Intent=ReadWrite";
+        Assert.StartsWith(
+            "FAIL schema: DatabaseConnectionException: ",
+            SchemaFailure(RunSample(["--provider", "sqlserver", "--connection", SqlServerClosed], clean)),
+            StringComparison.Ordinal
+        );
+        foreach (string other in (string[])["postgres", "mysql"])
+            Assert.StartsWith(
+                PostgresFailure,
+                SchemaFailure(RunSample(["--provider", other, "--connection", SqlServerClosed], clean)),
+                StringComparison.Ordinal
+            );
+
         foreach (string provider in (string[])["sqlite", "MySQL", ""])
         {
             FixtureResult byOption = RunSample(["--provider", provider, "--connection", Closed], clean);
@@ -135,7 +150,7 @@ public sealed class SampleUsageTests
         }
         Assert.Equal(2, RunSample(["--provider", "mysql", "--provider", "mysql", "--connection", Closed], clean).ExitCode);
 
-        // Each raw SQL text is compiled once with PostgreSQL's double quotes and once with MySQL's backticks.
+        // Each raw SQL text is compiled once per provider: with double quotes, with backticks and with brackets.
         IReadOnlyList<string> sql =
         [
             .. UserStrings(SampleAssembly).Where(text => text.Contains(" books", StringComparison.Ordinal)),
@@ -147,6 +162,7 @@ public sealed class SampleUsageTests
             postgres.Select(text => text.Replace('"', '`')).Order(StringComparer.Ordinal),
             mysql.Order(StringComparer.Ordinal)
         );
+        Assert.Equal(3, sql.Count(text => text.Contains('[', StringComparison.Ordinal)));
     }
 
     private static FixtureResult RunSample(string[] args, IReadOnlyDictionary<string, string?> environment) =>
@@ -155,9 +171,8 @@ public sealed class SampleUsageTests
     private static string SchemaFailure(FixtureResult result)
     {
         Assert.Equal(1, result.ExitCode);
-        string line = Assert.Single(
-            result.Output.Split('\n'),
-            line => line.StartsWith("FAIL schema: ", StringComparison.Ordinal)
+        string line = Assert.Single(result.Output.Split('\n'), line =>
+            line.StartsWith("FAIL schema: ", StringComparison.Ordinal)
         );
         Assert.DoesNotContain("secret-x", result.Output + result.Error, StringComparison.Ordinal);
         return line;

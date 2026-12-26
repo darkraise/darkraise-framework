@@ -1,0 +1,179 @@
+diff --git a/source/Lib/TLibCommon/TComLoopFilter.cpp b/source/Lib/TLibCommon/TComLoopFilter.cpp
+index d4d44c7..d7e2f9b 100644
+--- a/source/Lib/TLibCommon/TComLoopFilter.cpp
++++ b/source/Lib/TLibCommon/TComLoopFilter.cpp
+@@ -829,7 +829,7 @@ Void TComLoopFilter::xEdgeFilterChroma( TComDataCU* const pcCU, const UInt uiAbs
+  \param bFilterSecondQ  decision weak filter/no filter for partQ
+  \param bitDepthLuma    luma bit depth
+ */
+-__inline Void TComLoopFilter::xPelFilterLuma( Pel* piSrc, Int iOffset, Int tc, Bool sw, Bool bPartPNoFilter, Bool bPartQNoFilter, Int iThrCut, Bool bFilterSecondP, Bool bFilterSecondQ, const Int bitDepthLuma)
++Void TComLoopFilter::xPelFilterLuma( Pel* piSrc, Int iOffset, Int tc, Bool sw, Bool bPartPNoFilter, Bool bPartQNoFilter, Int iThrCut, Bool bFilterSecondP, Bool bFilterSecondQ, const Int bitDepthLuma)
+ {
+   Int delta;
+ 
+@@ -900,7 +900,7 @@ __inline Void TComLoopFilter::xPelFilterLuma( Pel* piSrc, Int iOffset, Int tc, B
+  \param bPartQNoFilter  indicator to disable filtering on partQ
+  \param bitDepthChroma  chroma bit depth
+  */
+-__inline Void TComLoopFilter::xPelFilterChroma( Pel* piSrc, Int iOffset, Int tc, Bool bPartPNoFilter, Bool bPartQNoFilter, const Int bitDepthChroma)
++Void TComLoopFilter::xPelFilterChroma( Pel* piSrc, Int iOffset, Int tc, Bool bPartPNoFilter, Bool bPartQNoFilter, const Int bitDepthChroma)
+ {
+   Int delta;
+ 
+@@ -932,7 +932,7 @@ __inline Void TComLoopFilter::xPelFilterChroma( Pel* piSrc, Int iOffset, Int tc,
+  \param tc              tc value
+  \param piSrc           pointer to picture data
+  */
+-__inline Bool TComLoopFilter::xUseStrongFiltering( Int offset, Int d, Int beta, Int tc, Pel* piSrc)
++Bool TComLoopFilter::xUseStrongFiltering( Int offset, Int d, Int beta, Int tc, Pel* piSrc)
+ {
+   Pel m4  = piSrc[0];
+   Pel m3  = piSrc[-offset];
+@@ -944,12 +944,12 @@ __inline Bool TComLoopFilter::xUseStrongFiltering( Int offset, Int d, Int beta,
+   return ( (d_strong < (beta>>3)) && (d<(beta>>2)) && ( abs(m3-m4) < ((tc*5+1)>>1)) );
+ }
+ 
+-__inline Int TComLoopFilter::xCalcDP( Pel* piSrc, Int iOffset)
++Int TComLoopFilter::xCalcDP( Pel* piSrc, Int iOffset)
+ {
+   return abs( piSrc[-iOffset*3] - 2*piSrc[-iOffset*2] + piSrc[-iOffset] ) ;
+ }
+ 
+-__inline Int TComLoopFilter::xCalcDQ( Pel* piSrc, Int iOffset)
++Int TComLoopFilter::xCalcDQ( Pel* piSrc, Int iOffset)
+ {
+   return abs( piSrc[0] - 2*piSrc[iOffset] + piSrc[iOffset*2] );
+ }
+diff --git a/source/Lib/TLibCommon/TComLoopFilter.h b/source/Lib/TLibCommon/TComLoopFilter.h
+index 70bfc48..6f1d980 100644
+--- a/source/Lib/TLibCommon/TComLoopFilter.h
++++ b/source/Lib/TLibCommon/TComLoopFilter.h
+@@ -53,6 +53,7 @@
+ /// deblocking filter class
+ class TComLoopFilter
+ {
++  friend struct DrVectors; // darkraise: tools/conformance/hevc_vectors.cpp reads these members
+ private:
+ 
+   UInt      m_uiNumPartitions;
+@@ -107,13 +108,13 @@ protected:
+   Void xEdgeFilterLuma            ( TComDataCU* const pcCU, const UInt uiAbsZorderIdx, const UInt uiDepth, const DeblockEdgeDir edgeDir, const Int iEdge );
+   Void xEdgeFilterChroma          ( TComDataCU* const pcCU, const UInt uiAbsZorderIdx, const UInt uiDepth, const DeblockEdgeDir edgeDir, const Int iEdge );
+ 
+-  __inline Void xPelFilterLuma( Pel* piSrc, Int iOffset, Int tc, Bool sw, Bool bPartPNoFilter, Bool bPartQNoFilter, Int iThrCut, Bool bFilterSecondP, Bool bFilterSecondQ, const Int bitDepthLuma);
+-  __inline Void xPelFilterChroma( Pel* piSrc, Int iOffset, Int tc, Bool bPartPNoFilter, Bool bPartQNoFilter, const Int bitDepthChroma);
++  Void xPelFilterLuma( Pel* piSrc, Int iOffset, Int tc, Bool sw, Bool bPartPNoFilter, Bool bPartQNoFilter, Int iThrCut, Bool bFilterSecondP, Bool bFilterSecondQ, const Int bitDepthLuma);
++  Void xPelFilterChroma( Pel* piSrc, Int iOffset, Int tc, Bool bPartPNoFilter, Bool bPartQNoFilter, const Int bitDepthChroma);
+ 
+ 
+-  __inline Bool xUseStrongFiltering( Int offset, Int d, Int beta, Int tc, Pel* piSrc);
+-  __inline Int xCalcDP( Pel* piSrc, Int iOffset);
+-  __inline Int xCalcDQ( Pel* piSrc, Int iOffset);
++  Bool xUseStrongFiltering( Int offset, Int d, Int beta, Int tc, Pel* piSrc);
++  Int xCalcDP( Pel* piSrc, Int iOffset);
++  Int xCalcDQ( Pel* piSrc, Int iOffset);
+ 
+   static const UChar sm_tcTable[54];
+   static const UChar sm_betaTable[52];
+diff --git a/source/Lib/TLibCommon/TComPrediction.h b/source/Lib/TLibCommon/TComPrediction.h
+index a145800..fc2f786 100644
+--- a/source/Lib/TLibCommon/TComPrediction.h
++++ b/source/Lib/TLibCommon/TComPrediction.h
+@@ -67,6 +67,7 @@ static const UInt MAX_INTRA_FILTER_DEPTHS=5;
+ 
+ class TComPrediction : public TComWeightPrediction
+ {
++  friend struct DrVectors; // darkraise: tools/conformance/hevc_vectors.cpp reads these members
+ private:
+   static const UChar m_aucIntraFilter[MAX_NUM_CHANNEL_TYPE][MAX_INTRA_FILTER_DEPTHS];
+ 
+diff --git a/source/Lib/TLibCommon/TComSampleAdaptiveOffset.h b/source/Lib/TLibCommon/TComSampleAdaptiveOffset.h
+index 3661ebf..65c5dd9 100644
+--- a/source/Lib/TLibCommon/TComSampleAdaptiveOffset.h
++++ b/source/Lib/TLibCommon/TComSampleAdaptiveOffset.h
+@@ -62,6 +62,7 @@ template <typename T> Int sgn(T val)
+ 
+ class TComSampleAdaptiveOffset
+ {
++  friend struct DrVectors; // darkraise: tools/conformance/hevc_vectors.cpp reads these members
+ public:
+   TComSampleAdaptiveOffset();
+   virtual ~TComSampleAdaptiveOffset();
+diff --git a/source/Lib/TLibCommon/TComTrQuant.cpp b/source/Lib/TLibCommon/TComTrQuant.cpp
+index e469ffe..07a6687 100644
+--- a/source/Lib/TLibCommon/TComTrQuant.cpp
++++ b/source/Lib/TLibCommon/TComTrQuant.cpp
+@@ -1323,8 +1323,6 @@ Void TComTrQuant::xDeQuant(       TComTU        &rTu,
+   const UInt                 uiLog2TrSize       = rTu.GetEquivalentLog2TrSize(compID);
+   const UInt                 numSamplesInBlock  = uiWidth*uiHeight;
+   const Int                  maxLog2TrDynamicRange  = pcCU->getSlice()->getSPS()->getMaxLog2TrDynamicRange(toChannelType(compID));
+-  const TCoeff               transformMinimum   = -(1 << maxLog2TrDynamicRange);
+-  const TCoeff               transformMaximum   =  (1 << maxLog2TrDynamicRange) - 1;
+   const Bool                 enableScalingLists = getUseScalingList(uiWidth, uiHeight, (pcCU->getTransformSkip(uiAbsPartIdx, compID) != 0));
+   const Int                  scalingListType    = getScalingListType(pcCU->getPredictionMode(uiAbsPartIdx), compID);
+ #if O0043_BEST_EFFORT_DECODING
+@@ -1338,6 +1336,17 @@ Void TComTrQuant::xDeQuant(       TComTU        &rTu,
+ 
+   // Represents scaling through forward transform
+   const Bool bClipTransformShiftTo0 = (pcCU->getTransformSkip(uiAbsPartIdx, compID) != 0) && pcCU->getSlice()->getSPS()->getSpsRangeExtension().getExtendedPrecisionProcessingFlag();
++  xDeQuantBlock(piQCoef, piCoef, numSamplesInBlock, uiLog2TrSize, channelBitDepth, maxLog2TrDynamicRange, enableScalingLists,
++                scalingListType, bClipTransformShiftTo0, cQP);
++}
++
++// darkraise: the block loop of xDeQuant, moved unchanged into a member that takes its inputs as arguments
++Void TComTrQuant::xDeQuantBlock( const TCoeff* piQCoef, TCoeff* piCoef, const UInt numSamplesInBlock, const UInt uiLog2TrSize,
++                                 const Int channelBitDepth, const Int maxLog2TrDynamicRange, const Bool enableScalingLists,
++                                 const Int scalingListType, const Bool bClipTransformShiftTo0, const QpParam &cQP )
++{
++  const TCoeff               transformMinimum   = -(1 << maxLog2TrDynamicRange);
++  const TCoeff               transformMaximum   =  (1 << maxLog2TrDynamicRange) - 1;
+   const Int  originalTransformShift = getTransformShift(channelBitDepth, uiLog2TrSize, maxLog2TrDynamicRange);
+   const Int  iTransformShift        = bClipTransformShiftTo0 ? std::max<Int>(0, originalTransformShift) : originalTransformShift;
+ 
+diff --git a/source/Lib/TLibCommon/TComTrQuant.h b/source/Lib/TLibCommon/TComTrQuant.h
+index 020eb9d..5d7000d 100644
+--- a/source/Lib/TLibCommon/TComTrQuant.h
++++ b/source/Lib/TLibCommon/TComTrQuant.h
+@@ -97,6 +97,7 @@ struct QpParam
+ /// transform and quantization class
+ class TComTrQuant
+ {
++  friend struct DrVectors; // darkraise: tools/conformance/hevc_vectors.cpp reads these members
+ public:
+   TComTrQuant();
+   ~TComTrQuant();
+@@ -310,6 +311,10 @@ __inline UInt              xGetCodedLevel  ( Double&          rd64CodedCost,
+                  const QpParam      &cQP );
+ 
+   // inverse transform
++  Void xDeQuantBlock( const TCoeff* piQCoef, TCoeff* piCoef, const UInt numSamplesInBlock, const UInt uiLog2TrSize,
++                      const Int channelBitDepth, const Int maxLog2TrDynamicRange, const Bool enableScalingLists,
++                      const Int scalingListType, const Bool bClipTransformShiftTo0, const QpParam &cQP );
++
+   Void xIT    ( const Int channelBitDepth, Bool useDST, TCoeff* plCoef, Pel* pResidual, UInt uiStride, Int iWidth, Int iHeight, const Int maxLog2TrDynamicRange );
+ 
+   // inverse skipping transform
+diff --git a/source/Lib/TLibDecoder/TDecSbac.h b/source/Lib/TLibDecoder/TDecSbac.h
+index 67dc85d..a2d9baa 100644
+--- a/source/Lib/TLibDecoder/TDecSbac.h
++++ b/source/Lib/TLibDecoder/TDecSbac.h
+@@ -62,6 +62,7 @@ class SEImessages;
+ /// SBAC decoder class
+ class TDecSbac : public TDecEntropyIf
+ {
++  friend struct DrVectors; // darkraise: tools/conformance/hevc_vectors.cpp reads these members
+ public:
+   TDecSbac();
+   virtual ~TDecSbac();
+diff --git a/source/Lib/TLibEncoder/TEncSbac.h b/source/Lib/TLibEncoder/TEncSbac.h
+index d1fee9d..a4a90d7 100644
+--- a/source/Lib/TLibEncoder/TEncSbac.h
++++ b/source/Lib/TLibEncoder/TEncSbac.h
+@@ -65,6 +65,7 @@ class TEncTop;
+ /// SBAC encoder class
+ class TEncSbac : public TEncEntropyIf
+ {
++  friend struct DrVectors; // darkraise: tools/conformance/hevc_vectors.cpp reads these members
+ public:
+   TEncSbac();
+   virtual ~TEncSbac();

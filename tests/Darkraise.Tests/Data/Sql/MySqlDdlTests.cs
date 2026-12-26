@@ -137,8 +137,7 @@ public sealed class MySqlDdlTests
     public void Lock_names()
     {
         using var context = new GoldenContext(MySqlOffline.Options<GoldenContext>());
-        DatabaseSchema schema = context.Options.Provider!.Schema;
-        Assert.False(schema.TransactionalDdl);
+        var schema = Assert.IsAssignableFrom<SessionLockedSchema>(context.Options.Provider!.Schema);
         SqlTable[] tables = [new("s2", "B"), new(null, "A"), new("s1", "C"), new("s2", "D")];
 
         IReadOnlyList<long> keys = SchemaManager.LockKeys(tables);
@@ -190,7 +189,7 @@ public sealed class MySqlDdlTests
     public async Task Unreleased_locks_break_the_connection()
     {
         using var context = new GoldenContext(MySqlOffline.Options<GoldenContext>());
-        DatabaseSchema schema = context.Options.Provider!.Schema;
+        var schema = (SessionLockedSchema)context.Options.Provider!.Schema;
         await using var connection = MySqlConnection.ForStream(
             new MySqlScriptedStream([]),
             new MySqlSourceOptions
@@ -212,7 +211,7 @@ public sealed class MySqlDdlTests
     public async Task Unreleased_locks_break_a_logged_connection()
     {
         using var context = new GoldenContext(MySqlOffline.Options<GoldenContext>());
-        DatabaseSchema schema = context.Options.Provider!.Schema;
+        var schema = (SessionLockedSchema)context.Options.Provider!.Schema;
         await using var connection = MySqlConnection.ForStream(
             new MySqlScriptedStream([]),
             new MySqlSourceOptions
@@ -235,7 +234,7 @@ public sealed class MySqlDdlTests
     public void Session_lock_names_hold_the_database_only_for_unqualified_tables()
     {
         using var context = new GoldenContext(MySqlOffline.Options<GoldenContext>());
-        DatabaseSchema schema = context.Options.Provider!.Schema;
+        var schema = (SessionLockedSchema)context.Options.Provider!.Schema;
         SqlTable[] mixed = [new("s1", "B"), new(null, "A")];
         SqlTable[] qualified = [new("s1", "B"), new("s2", "A")];
 
@@ -259,5 +258,5 @@ public sealed class MySqlDdlTests
     [InlineData(1.0, 1)]
     [InlineData(0.0, -1)]
     public void Lock_wait(double commandTimeoutSeconds, int expected) =>
-        Assert.Equal(expected, DatabaseSchema.LockWait(TimeSpan.FromSeconds(commandTimeoutSeconds)));
+        Assert.Equal(expected, SessionLockedSchema.LockWait(TimeSpan.FromSeconds(commandTimeoutSeconds)));
 }

@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Data.Drivers.MySql.Authentication;
 using Darkraise.Data.Drivers.MySql.Protocol;
@@ -26,9 +27,12 @@ internal sealed class MySqlConnection : DatabaseConnection
     private const ushort MultiStatementsOn = 0;
     private const ushort MultiStatementsOff = 1;
 
-    // ER_UNKNOWN_STMT_HANDLER, ER_NEED_REPREPARE, ER_MAX_PREPARED_STMT_COUNT_REACHED, ER_UNSUPPORTED_PS.
+    // ER_MAX_PREPARED_STMT_COUNT_REACHED, ER_UNSUPPORTED_PS.
     private const int PreparedStatementCap = 1461;
     private const int UnsupportedPreparedStatement = 1295;
+
+    // The driver's own statements return one row; a server that sends more than this would only fill memory.
+    private const int MaxKeptRows = 16;
 
     private readonly MySqlSourceOptions _options;
     private Stream _stream;
@@ -39,6 +43,9 @@ internal sealed class MySqlConnection : DatabaseConnection
     private MySqlRowReader? _openReader;
     private int _disposed;
     private bool _broken;
+
+    // The caller's statement was sent outside a transaction and may have committed a part by itself.
+    private bool _commitsUnseen;
     private string? _brokenReason;
     private MySqlTransaction? _transaction;
     private readonly CommandCancellation _cancellation;
@@ -147,6 +154,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     // Starts a command under its timeout (DatabaseCommand.Timeout, else Default Command Timeout; zero means none).
     internal void BeginCommand(TimeSpan? timeout = null)
     {
+        _commitsUnseen = false;
         _commandTimeout = Bounded(timeout ?? _options.DefaultCommandTimeout);
         if (!_killConnection)
         {
@@ -429,7 +437,11 @@ internal sealed class MySqlConnection : DatabaseConnection
     // in the same write, so no other command ever runs more than one statement. Outside an explicit transaction the
     // batch's wrap surrounds it, which makes its DML all-or-nothing and costs a second round trip for the closing write.
     // MySQL stops a script at its first error; its rows are read and dropped, and the affected counts summed.
-    internal override async ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken)
+    internal override async ValueTask<long> ExecuteScriptAsync(
+        string sql,
+        bool mayCommitUnseen,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(sql);
         CheckIdle();
@@ -455,6 +467,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             _writer.EndPacket();
             byte scriptAnswer = _writer.SequenceId;
             WriteSetOption(MultiStatementsOff);
+            _commitsUnseen = mayCommitUnseen && !InTransaction;
             int answers = 3 + (wrap is null ? 0 : BatchWrap.PrefixAnswers);
             await SendWrittenAsync(answers, prepares: 0, several: true, cancellationToken).ConfigureAwait(false);
             if (wrap is not null)
@@ -551,14 +564,17 @@ internal sealed class MySqlConnection : DatabaseConnection
     // once and cached (spec §3.4), executed with its parameters in binary; a statement the server refuses to prepare
     // runs through COM_QUERY. Outside an explicit transaction a statement the server lost (1243) or wants re-prepared
     // (1615) is prepared and run once more, since its answer began with the error and nothing reached the caller.
+    // A statement that may commit unseen is never run again: a procedure can raise either error itself.
     // Under ForceTextProtocolForTest a statement without parameters goes through COM_QUERY instead.
     internal async ValueTask<MySqlRowReader> ExecuteAsync(
         string sql,
         MySqlParameterWriter parameters,
         TimeSpan? timeout,
+        bool mayCommitUnseen,
         CancellationToken cancellationToken
     )
     {
+        mayCommitUnseen &= !InTransaction;
         CheckIdle();
         BeginCommand(timeout);
         CheckPacketSize(1 + Encoding.UTF8.GetByteCount(sql), statementIndex: null);
@@ -571,6 +587,7 @@ internal sealed class MySqlConnection : DatabaseConnection
                 throw new NotSupportedException("The text protocol carries no parameters; this statement has some.");
             }
 
+            _commitsUnseen = mayCommitUnseen;
             return await QueryReaderAsync(sql, cancellationToken).ConfigureAwait(false);
         }
 
@@ -578,6 +595,8 @@ internal sealed class MySqlConnection : DatabaseConnection
         {
             PreparedStatements.Entry statement = await PrepareAsync(sql, parameters.Count, cancellationToken)
                 .ConfigureAwait(false);
+            // A refused COM_STMT_PREPARE ran nothing, so its error keeps its own outcome.
+            _commitsUnseen = mayCommitUnseen;
             if (statement.IsRefused)
             {
                 return await QueryReaderAsync(sql, cancellationToken).ConfigureAwait(false);
@@ -630,7 +649,7 @@ internal sealed class MySqlConnection : DatabaseConnection
                     close: e.ErrorNumber == ErrorCodes.NeedReprepare && statement.IsCached,
                     _pendingCloses
                 );
-                if (rerun || InTransaction)
+                if (rerun || InTransaction || mayCommitUnseen)
                 {
                     throw;
                 }
@@ -680,7 +699,9 @@ internal sealed class MySqlConnection : DatabaseConnection
             _broken = true;
         }
 
-        return _cancellation.Answered(ServerErrors.ToException(error, _options, statementIndex, committedBefore));
+        return _cancellation.Answered(
+            ServerErrors.ToException(error, _options, statementIndex, committedBefore || _commitsUnseen)
+        );
     }
 
     // An OK packet: of the caller's statement at the given index, which the wrap and the transaction watch, or (null)
@@ -1109,7 +1130,11 @@ internal sealed class MySqlConnection : DatabaseConnection
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (_broken)
         {
-            throw new DatabaseConnectionException("The connection is broken.", isTransient: false, outcomeUnknown: false);
+            throw new DatabaseConnectionException(
+                _brokenReason is null ? "The connection is broken." : $"The connection is broken: {_brokenReason}.",
+                isTransient: false,
+                outcomeUnknown: false
+            );
         }
 
         if (_openReader is not null)
@@ -1572,6 +1597,14 @@ internal sealed class MySqlConnection : DatabaseConnection
                 continue;
             }
 
+            if (rows.Count == MaxKeptRows)
+            {
+                throw PacketReader.Malformed(
+                    PacketKind.Row,
+                    $"the answer to a statement of the driver has more than {MaxKeptRows} rows"
+                );
+            }
+
             string?[] values = new string?[columns];
             int position = 0;
             for (int i = 0; i < columns; i++)
@@ -1593,7 +1626,7 @@ internal sealed class MySqlConnection : DatabaseConnection
         }
     }
 
-    private async Task StartAsync(CancellationToken cancellationToken)
+    internal async Task StartAsync(CancellationToken cancellationToken)
     {
         ReadOnlyMemory<byte> first = await _reader.ReadAsync(PacketKind.Handshake, cancellationToken).ConfigureAwait(false);
         if (!first.IsEmpty && first.Span[0] == PacketHeaders.Err)
@@ -1622,10 +1655,18 @@ internal sealed class MySqlConnection : DatabaseConnection
 
         var flow = new AuthenticationFlow(_options, isSecure: overTls, SendAsync);
         byte[] authData = flow.Begin(handshake.Plugin, handshake.PluginData);
-        handshake.WriteResponse(_writer, _options, ClientFlags, authData);
-        await SendAsync(_writer.Written, cancellationToken).ConfigureAwait(false);
-        _reader.SequenceId = _writer.SequenceId;
-        _writer.Clear();
+        try
+        {
+            handshake.WriteResponse(_writer, _options, ClientFlags, authData);
+            await SendAsync(_writer.Written, cancellationToken).ConfigureAwait(false);
+            _reader.SequenceId = _writer.SequenceId;
+        }
+        finally
+        {
+            // The scramble can be attacked offline, and the buffer goes back to a shared pool.
+            _writer.Erase();
+            CryptographicOperations.ZeroMemory(authData);
+        }
 
         if (await flow.CompleteAsync(_reader, _writer, long.MaxValue, cancellationToken).ConfigureAwait(false) is { } refused)
         {

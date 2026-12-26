@@ -23,10 +23,12 @@ SQLSERVER = '<MethodWithGCInfo Name="Darkraise_Data_Drivers_SqlServer_SqlServerS
 SQLSERVER_PROTOCOL = (
     '<MethodWithGCInfo Name="Darkraise_Data_Drivers_SqlServer_Protocol_TokenReader__NextTokenAsync" Length="40" />'
 )
+SQLSERVER_PROVIDER = '<MethodWithGCInfo Name="Darkraise_Data_Providers_SqlServer_SqlServerProvider___ctor" Length="48" />'
+SQLSERVER_DIALECT = '<MethodWithGCInfo Name="Darkraise_Data_Providers_SqlServer_SqlServerSqlDialect__Quote" Length="56" />'
 POSTGRES_BUILD = (SUITE, CONTRACT, DRIVER, PROTOCOL, PROVIDER, MAPPING)
 MYSQL_BUILD = (SUITE, CONTRACT, MYSQL, MYSQL_PROTOCOL, MYSQL_PROVIDER, MYSQL_DIALECT)
-SQLSERVER_BUILD = (SUITE, CONTRACT, SQLSERVER, SQLSERVER_PROTOCOL)
-DEFAULT_BUILD = POSTGRES_BUILD + (MYSQL, MYSQL_PROTOCOL, MYSQL_PROVIDER, MYSQL_DIALECT, SQLSERVER, SQLSERVER_PROTOCOL)
+SQLSERVER_BUILD = (SUITE, CONTRACT, SQLSERVER, SQLSERVER_PROTOCOL, SQLSERVER_PROVIDER, SQLSERVER_DIALECT)
+DEFAULT_BUILD = POSTGRES_BUILD + MYSQL_BUILD[2:] + SQLSERVER_BUILD[2:]
 
 
 def map_text(*nodes):
@@ -66,7 +68,7 @@ class MapCheckTests(unittest.TestCase):
         self.assertIn("driver selection: each build holds only its own driver", output)
         self.assertIn(
             "default: 2 PostgreSQL driver symbols, 2 PostgreSQL provider symbols, 2 MySQL driver symbols,"
-            " 2 MySQL provider symbols, 2 SQL Server driver symbols",
+            " 2 MySQL provider symbols, 2 SQL Server driver symbols, 2 SQL Server provider symbols",
             output,
         )
 
@@ -91,8 +93,9 @@ class MapCheckTests(unittest.TestCase):
 
     def test_fails_when_the_default_build_holds_only_one_provider(self):
         for default, missing in (
-            (POSTGRES_BUILD + (MYSQL, MYSQL_PROTOCOL, SQLSERVER), "MySqlProvider"),
-            ((SUITE, CONTRACT, DRIVER, PROTOCOL, SQLSERVER) + MYSQL_BUILD, "PostgresProvider"),
+            (POSTGRES_BUILD + (MYSQL, MYSQL_PROTOCOL) + SQLSERVER_BUILD, "MySqlProvider"),
+            ((DRIVER, PROTOCOL) + MYSQL_BUILD + SQLSERVER_BUILD, "PostgresProvider"),
+            (POSTGRES_BUILD + MYSQL_BUILD + (SQLSERVER, SQLSERVER_PROTOCOL), "SqlServerProvider"),
         ):
             with self.subTest(missing=missing):
                 code, output = self.check(default=default)
@@ -163,13 +166,15 @@ class MapCheckTests(unittest.TestCase):
                 self.assertIn(f"::error::driver selection: the sqlserver build holds 1 {prefix} symbol: {symbol}", output)
 
         for build in ("postgres", "mysql"):
-            with self.subTest(build=build):
-                own = POSTGRES_BUILD if build == "postgres" else MYSQL_BUILD
-                code, output = self.check(**{build: own + (SQLSERVER_PROTOCOL,)})
-                self.assertEqual(1, code, output)
-                self.assertIn(
-                    f"::error::driver selection: the {build} build holds 1 Darkraise_Data_Drivers_SqlServer symbol", output
-                )
+            own = POSTGRES_BUILD if build == "postgres" else MYSQL_BUILD
+            for node, prefix in (
+                (SQLSERVER_PROTOCOL, "Darkraise_Data_Drivers_SqlServer"),
+                (SQLSERVER_DIALECT, "Darkraise_Data_Providers_SqlServer"),
+            ):
+                with self.subTest(build=build, prefix=prefix):
+                    code, output = self.check(**{build: own + (node,)})
+                    self.assertEqual(1, code, output)
+                    self.assertIn(f"::error::driver selection: the {build} build holds 1 {prefix} symbol", output)
 
         code, output = self.check(sizes=(1500, 1000, 1000, 1500))
         self.assertEqual(1, code, output)

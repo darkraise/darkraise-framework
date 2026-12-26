@@ -1,0 +1,1 @@
+.card { color: red; --Accent: {x} y; &:hover { color: blue !important; } b:hover { x: y } padding: 4px; @media (min-width: 600px) { margin: 0; } }

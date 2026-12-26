@@ -27,8 +27,7 @@ internal static class Win32UINativeReferences
         Direct2DFolder,
     ];
 
-    internal static IReadOnlyList<string> PlatformFolders { get; } =
-    ["Platform/Windows/", "Automation/", "AutomationApp/", "Imaging/"];
+    internal static IReadOnlyList<string> PlatformFolders { get; } = ["Platform/Windows/", "Automation/", "Imaging/"];
 
     internal static bool IsCounted(string relativePath) =>
         relativePath.EndsWith(".cs", StringComparison.Ordinal)

@@ -1,0 +1,9 @@
+{ "asset":{  "version": "2.d"
+  },  "meshes": [
+{   "primitives":[{"attributes": {"POSITION": 2,  "OLOR_0": 2 },
+   "mode": 6
+}   ]}
+  ],  "accessors": [   {}, { } ,{ "componentType":5125, "count": 51216,"type": "VEC3"
+ }
+]
+}

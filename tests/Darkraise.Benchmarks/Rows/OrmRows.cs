@@ -7,8 +7,8 @@ using Darkraise.Data.Metadata.Builders;
 namespace Darkraise.Benchmarks;
 
 // The Darkraise side of the orm rows: the reference's units of work and queries (tools/benchmarks/efcore/OrmRows.cs),
-// a new context per unit, each read row hashed in result order. PostgresOrmRows and MySqlOrmRows name the rows and
-// supply the provider.
+// a new context per unit, each read row hashed in result order. PostgresOrmRows, MySqlOrmRows and SqlServerOrmRows name
+// the rows and supply the provider.
 internal static class OrmRows
 {
     public const string CustomerTable = "bench_customer";
@@ -44,6 +44,20 @@ internal static class OrmRows
             "datetime(6)",
             "char(36)",
             "varchar(256)",
+        ],
+        ["sqlserver"] =
+        [
+            "bigint",
+            "nvarchar(64)",
+            "nvarchar(128)",
+            "nchar(2)",
+            "bit",
+            "int",
+            "decimal(18,2)",
+            "float",
+            "datetime2",
+            "uniqueidentifier",
+            "nvarchar(256)",
         ],
     };
 
@@ -112,15 +126,8 @@ internal static class OrmRows
     )
     {
         int rows = DriverRows.Option(options, "rows");
-        return RunAsync(
-            inputs,
-            options,
-            warmup,
-            passes,
-            provider,
-            "orm.list",
-            "queries",
-            (create, state, units) => ListEachAsync(create, state, units, rows, tracked: false)
+        return RunAsync(inputs, options, warmup, passes, provider, "orm.list", "queries", (create, state, units) =>
+            ListEachAsync(create, state, units, rows, tracked: false)
         );
     }
 
@@ -134,15 +141,8 @@ internal static class OrmRows
     )
     {
         int rows = DriverRows.Option(options, "rows");
-        return RunAsync(
-            inputs,
-            options,
-            warmup,
-            passes,
-            provider,
-            "orm.list-tracked",
-            "queries",
-            (create, state, units) => ListEachAsync(create, state, units, rows, tracked: true)
+        return RunAsync(inputs, options, warmup, passes, provider, "orm.list-tracked", "queries", (create, state, units) =>
+            ListEachAsync(create, state, units, rows, tracked: true)
         );
     }
 
@@ -156,15 +156,8 @@ internal static class OrmRows
     )
     {
         int pageSize = DriverRows.Option(options, "pageSize");
-        return RunAsync(
-            inputs,
-            options,
-            warmup,
-            passes,
-            provider,
-            "orm.page",
-            "pages",
-            (create, state, units) => PageEachAsync(create, state, units, pageSize)
+        return RunAsync(inputs, options, warmup, passes, provider, "orm.page", "pages", (create, state, units) =>
+            PageEachAsync(create, state, units, pageSize)
         );
     }
 
@@ -178,15 +171,8 @@ internal static class OrmRows
     )
     {
         int rows = DriverRows.Option(options, "rows");
-        return RunAsync(
-            inputs,
-            options,
-            warmup,
-            passes,
-            provider,
-            "orm.projection",
-            "queries",
-            (create, state, units) => ProjectionEachAsync(create, state, units, rows)
+        return RunAsync(inputs, options, warmup, passes, provider, "orm.projection", "queries", (create, state, units) =>
+            ProjectionEachAsync(create, state, units, rows)
         );
     }
 

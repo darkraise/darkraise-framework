@@ -1,9 +1,0 @@
-%i00
-Material: 
-  m_SavedProperties:
-    m_TexEnvs:
- 
-    - Bp:
-     m_Texture: {filedI:} 
-     m_Texture: { 3: 4}
-  c

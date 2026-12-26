@@ -45,23 +45,14 @@ internal sealed record SfntDescription(
         FontFormat format = FormatOf(directory);
         var head = HeadTable.Parse(directory.Start(directory.Require(SfntTag.Head), HeadTable.Bytes).Span);
         Os2Table? os2 = Optional(directory, SfntTag.Os2, warnings, record => Os2Table.Parse(directory.Data(record).Span));
-        PostTable? post = Optional(
-            directory,
-            SfntTag.Post,
-            warnings,
-            record => PostTable.Parse(directory.Start(record, PostTable.HeaderBytes).Span)
+        PostTable? post = Optional(directory, SfntTag.Post, warnings, record =>
+            PostTable.Parse(directory.Start(record, PostTable.HeaderBytes).Span)
         );
-        FontNames? names = Optional(
-            directory,
-            SfntTag.Name,
-            warnings,
-            record => context.Share(record, () => new FontNames(NameTable.Parse(directory.Data(record)), context))
+        FontNames? names = Optional(directory, SfntTag.Name, warnings, record =>
+            context.Share(record, () => new FontNames(NameTable.Parse(directory.Data(record)), context))
         );
-        FvarTable? variations = Optional(
-            directory,
-            SfntTag.Fvar,
-            warnings,
-            record => context.Share(record, () => FvarTable.Parse(directory.Data(record), context))
+        FvarTable? variations = Optional(directory, SfntTag.Fvar, warnings, record =>
+            context.Share(record, () => FvarTable.Parse(directory.Data(record), context))
         );
         return new SfntDescription(format, head, os2, post, names ?? FontNames.None, variations);
     }
@@ -90,5 +81,5 @@ internal sealed record SfntDescription(
         directory.Has(SfntTag.Cff2) ? FontFormat.Cff2
         : directory.Has(SfntTag.Cff) ? FontFormat.Cff
         : directory.Has(SfntTag.Glyf) ? FontFormat.TrueType
-        : throw new UnsupportedFormatException("The font has no glyf, CFF or CFF2 outline table.");
+        : FontFormat.NoOutlines;
 }

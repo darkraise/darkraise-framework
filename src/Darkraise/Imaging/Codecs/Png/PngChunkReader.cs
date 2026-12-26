@@ -567,6 +567,9 @@ internal static partial class PngChunkReader
         int scratchBytes = (int)Math.Min(InflateScratchBytes, allowance + 1);
         byte[] scratch = CodecBuffers.Rent(scratchBytes);
         byte[]? output = null;
+        // What was asked for, not the rented array's length, which depends on what the pool holds: grown from that,
+        // the requests and so the fuzz figures would differ between a cold and a warm pool.
+        int capacity = 0;
         try
         {
             using var input = new MemoryStream(array, offset, count, writable: false);
@@ -580,10 +583,11 @@ internal static partial class PngChunkReader
                     break;
                 if (length + (long)read > allowance)
                     throw walk.Over(walk.Charged - stored + length + read, chunk);
-                if (output is null || length + read > output.Length)
+                if (output is null || length + read > capacity)
                 {
-                    long size = output is null ? scratchBytes : Math.Max(length + read, (long)output.Length * 2);
-                    byte[] grown = CodecBuffers.Rent((int)Math.Min(size, allowance));
+                    long size = output is null ? scratchBytes : Math.Max(length + read, (long)capacity * 2);
+                    capacity = (int)Math.Min(size, allowance);
+                    byte[] grown = CodecBuffers.Rent(capacity);
                     if (output is not null)
                     {
                         output.AsSpan(0, length).CopyTo(grown);

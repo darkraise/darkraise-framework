@@ -93,7 +93,9 @@ public sealed class AvifContainerTests
         Assert.Equal([false, false, true, false], alpha.Properties.Select(p => p.Essential));
         Assert.Equal([8], ((HeifPixi)alpha.Properties[1].Property).BitsPerChannel);
         Assert.Equal(AlphaConfig, reader.ReadPayload(((HeifOtherProperty)alpha.Properties[2].Property).Box));
-        Assert.Equal(new HeifAuxC("urn:mpeg:mpegB:cicp:systems:auxiliary:alpha"), alpha.Properties[3].Property);
+        var auxiliary = (HeifAuxC)alpha.Properties[3].Property;
+        Assert.Equal("urn:mpeg:mpegB:cicp:systems:auxiliary:alpha", auxiliary.AuxType);
+        Assert.Empty(auxiliary.Subtype);
         Assert.Empty(heif.Find(3)!.Properties);
         Assert.Empty(heif.Find(4)!.Properties);
 

@@ -974,13 +974,11 @@ public sealed partial class GateCheckTests
             Update("direct-column", b => b.Accounts, set => set.SetProperty(a => a.Note, a => a.Owner));
             Delete("include-none", b => b.Accounts.Where(a => a.Balance < floor));
             Delete("include-collection", b => b.Accounts.Include(a => a.Entries).Where(a => a.Balance < floor));
-            Delete(
-                "include-filtered",
-                b => b.Accounts.Include(a => a.Entries.Where(e => e.Amount > floor)).Where(a => a.Balance < floor)
+            Delete("include-filtered", b =>
+                b.Accounts.Include(a => a.Entries.Where(e => e.Amount > floor)).Where(a => a.Balance < floor)
             );
-            Delete(
-                "include-chain",
-                b => b.Accounts.Include(a => a.Branch).ThenInclude(branch => branch!.Accounts).Where(a => a.Balance < floor)
+            Delete("include-chain", b =>
+                b.Accounts.Include(a => a.Branch).ThenInclude(branch => branch!.Accounts).Where(a => a.Balance < floor)
             );
             Update("keyless-update", b => b.AuditLines.Where(l => l.Level > level), set => set.SetProperty(l => l.Text, "kept"));
             Delete("keyless-delete", b => b.AuditLines.Where(l => l.Level > level));
@@ -988,10 +986,8 @@ public sealed partial class GateCheckTests
             Update("keyed-target", Northern, set => set.SetProperty(a => a.Balance, a => a.Balance * rate));
             Update("keyed-target-column", Northern, set => set.SetProperty(a => a.Note, a => a.Owner));
             Update("keyed-target-shadow", Northern, set => set.SetProperty(a => EF.Property<string?>(a, "Region"), region));
-            Update(
-                "keyed-target-case",
-                Northern,
-                set => set.SetProperty(a => a.Note, a => a.Note == null ? a.Owner : a.Note + EF.Property<string?>(a, "Region"))
+            Update("keyed-target-case", Northern, set =>
+                set.SetProperty(a => a.Note, a => a.Note == null ? a.Owner : a.Note + EF.Property<string?>(a, "Region"))
             );
             Update("keyed-joined", b => b.Accounts, set => set.SetProperty(a => a.Note, a => a.Branch!.Name));
             Update("keyed-joined-required", b => b.Entries, set => set.SetProperty(e => e.Amount, e => e.Account.Balance));
@@ -1009,16 +1005,24 @@ public sealed partial class GateCheckTests
                 set => set.SetProperty(d => d.Title, d => d.Replaces!.Title).SetProperty(d => d.Tag, d => d.Title)
             );
             Update("keyed-collection", Northern, set => set.SetProperty(a => a.Balance, a => a.Entries.Sum(e => e.Amount)));
+            Update("keyed-collection-navigation", Northern, set =>
+                set.SetProperty(
+                    a => a.Balance,
+                    a => a.Entries.Where(e => e.Amount > floor && e.Amount > a.Branch!.Rate).Sum(e => e.Amount + a.Balance)
+                )
+            );
+            Update("keyed-collection-joined", Northern, set => set.SetProperty(a => a.Version, a => a.Branch!.Accounts.Count()));
             Update(
-                "keyed-collection-navigation",
-                Northern,
+                "keyed-row-number",
+                b => b.Accounts,
                 set =>
                     set.SetProperty(
                         a => a.Balance,
-                        a => a.Entries.Where(e => e.Amount > floor && e.Amount > a.Branch!.Rate).Sum(e => e.Amount + a.Balance)
+                        a =>
+                            a.Branch!.Accounts.SelectMany(other => other.Entries.OrderByDescending(e => e.At).Take(take))
+                                .Sum(e => e.Amount)
                     )
             );
-            Update("keyed-collection-joined", Northern, set => set.SetProperty(a => a.Version, a => a.Branch!.Accounts.Count()));
             Update(
                 "keyed-source-subquery",
                 b => b.Accounts.Where(a => a.Branch!.Name == n && a.Entries.Any()),
@@ -1046,13 +1050,10 @@ public sealed partial class GateCheckTests
             );
             Delete("pairs-delete", b => b.Pairs.OrderBy(p => p.Left).Take(take));
             Update("raw-snapshot", Raw, set => set.SetProperty(a => a.Balance, a => a.Balance * rate));
-            Update(
-                "raw-snapshot-columns",
-                Raw,
-                set =>
-                    set.SetProperty(a => a.Balance, a => a.Balance * rate)
-                        .SetProperty(a => a.Note, a => a.Owner)
-                        .SetProperty(a => a.Version, a => a.Entries.Count() + a.Version)
+            Update("raw-snapshot-columns", Raw, set =>
+                set.SetProperty(a => a.Balance, a => a.Balance * rate)
+                    .SetProperty(a => a.Note, a => a.Owner)
+                    .SetProperty(a => a.Version, a => a.Entries.Count() + a.Version)
             );
             Update(
                 "raw-operand",

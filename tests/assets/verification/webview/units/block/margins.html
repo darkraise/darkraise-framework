@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Margin collapsing</title>
+<style>
+  body { margin: 20px; font-size: 16px; }
+  .box { background: #ddd; }
+  .a { margin: 20px 0; }
+  .b { margin: 30px 0 10px; }
+  .neg { margin-top: -15px; }
+  .mixed { margin-top: -5px; margin-bottom: 25px; }
+  .parent { margin: 10px 0; background: #cce; }
+  .child { margin: 40px 0; background: #ecc; }
+  .bordered { border-top: 1px solid #000; border-bottom: 1px solid #000; }
+  .padded { padding: 1px 0; }
+  .empty { margin: 15px 0 35px; }
+  .empty-height { margin: 15px 0; height: 0; }
+  .empty-min { margin: 15px 0; min-height: 10px; }
+  .root { display: flow-root; background: #cec; margin: 10px 0; }
+  .hidden { overflow: hidden; background: #eec; margin: 10px 0; }
+  .fixed-height { height: 120px; background: #cee; margin: 10px 0; }
+  .deep1 { margin-top: 10px; }
+  .deep2 { margin-top: 20px; }
+  .deep3 { margin-top: 5px; }
+  h2 { font-size: 20px; }
+  p { margin: 1em 0; }
+</style>
+</head>
+<body>
+  <div class="box a">Sibling one</div>
+  <div class="box b">Sibling two, larger top margin</div>
+  <div class="box neg">Negative top margin</div>
+  <div class="box mixed">Mixed margins</div>
+  <div class="box a">After mixed</div>
+  <div class="parent"><div class="child">Child margins collapse through the parent</div></div>
+  <div class="parent bordered"><div class="child">Borders keep the child's margins inside</div></div>
+  <div class="parent padded"><div class="child">Padding keeps them inside too</div></div>
+  <div class="box a">Before empty blocks</div>
+  <div class="empty"></div>
+  <div class="empty-height"></div>
+  <div class="box a">Between empty blocks</div>
+  <div class="empty-min"></div>
+  <div class="box a">After a minimum height</div>
+  <div class="root"><div class="child">Flow root contains its child's margins</div></div>
+  <div class="hidden"><div class="child">Overflow hidden contains them</div></div>
+  <div class="fixed-height"><div class="child">Fixed height, bottom margin stays inside</div></div>
+  <div class="deep1"><div class="deep2"><div class="deep3 box">Three nested top margins</div></div></div>
+  <section>
+    <h2>Heading in a section</h2>
+    <p>First paragraph.</p>
+    <p>Second paragraph.</p>
+    <div></div>
+    <p>Third paragraph after an empty division.</p>
+  </section>
+  <div class="parent"><div class="child"></div></div>
+  <div class="box">Last</div>
+</body>
+</html>

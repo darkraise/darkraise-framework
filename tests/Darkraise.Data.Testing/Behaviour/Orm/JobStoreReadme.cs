@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs;
 using Darkraise.Jobs.Storage;
@@ -18,7 +18,7 @@ public static class JobStoreReadme
     }
 
     public static async Task<JobState> JobStoreSampleAsync(
-        Action<DbContextOptionsBuilder<JobStorageContext>> useDatabase, // db => db.UsePostgres(…) or db.UseMySql(…)
+        Action<DbContextOptionsBuilder<JobStorageContext>> useDatabase, // db.UsePostgres(…), UseMySql(…) or UseSqlServer(…)
         CancellationToken cancellation
     )
     {

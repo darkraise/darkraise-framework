@@ -1,0 +1,4 @@
+ul) + .b {}
+main:has(> ul li.a, + p):not(:where(#m) div)!.c + .b {}
+main:has(> ul li.a,+ p):not(:where(#m) div) .c;focus-within:hover: .b {}
+main:has(> ul li.a, + p):not(:where(#m) div)!.ceholder {}

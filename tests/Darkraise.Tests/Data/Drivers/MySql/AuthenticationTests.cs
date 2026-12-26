@@ -197,12 +197,14 @@ public sealed class AuthenticationTests
         Assert.Equal(Nonce[Secret.Length], plain[^1]);
     }
 
-    [Fact]
-    public async Task Full_auth_in_plaintext_reads_the_key_file()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Full_auth_in_plaintext_reads_the_key_file(bool byteOrderMark)
     {
         using RSA key = RSA.Create(2048);
         string file = Path.Combine(Path.GetTempPath(), $"darkraise-rsa-{Guid.NewGuid():N}.pem");
-        await File.WriteAllTextAsync(file, key.ExportSubjectPublicKeyInfoPem());
+        await File.WriteAllTextAsync(file, key.ExportSubjectPublicKeyInfoPem(), new UTF8Encoding(byteOrderMark));
         try
         {
             var sent = new List<byte[]>();
@@ -223,6 +225,118 @@ public sealed class AuthenticationTests
         {
             File.Delete(file);
         }
+    }
+
+    [Fact]
+    public void A_key_path_the_file_system_refuses_is_a_connection_failure()
+    {
+        DatabaseConnectionException refused = Assert.Throws<DatabaseConnectionException>(() => RsaPublicKey.ReadFile("a\0b"));
+        Assert.IsType<ArgumentException>(refused.InnerException, exactMatch: false);
+    }
+
+    [Theory]
+    [InlineData("password", false)]
+    [InlineData("password", true)]
+    [InlineData("scramble", false)]
+    [InlineData("scramble", true)]
+    [InlineData("block", false)]
+    [InlineData("block", true)]
+    public async Task A_sent_credential_is_erased(string credential, bool sendFails)
+    {
+        using RSA key = RSA.Create(2048);
+        byte[] answers = credential switch
+        {
+            "password" => Join(Packet(2, [0x01, 0x04]), Packet(4, Ok)),
+            "scramble" => Join(
+                Packet(2, [0xFE], Encoding.ASCII.GetBytes(AuthenticationFlow.NativePlugin), [0], Nonce, [0]),
+                Packet(4, Ok)
+            ),
+            _ => Join(
+                Packet(2, [0x01, 0x04]),
+                Packet(4, [0x01], Encoding.ASCII.GetBytes(key.ExportSubjectPublicKeyInfoPem())),
+                Packet(6, Ok)
+            ),
+        };
+        ReadOnlyMemory<byte> sent = default;
+        var flow = new AuthenticationFlow(
+            new MySqlSourceOptions { Password = Secret, AllowPublicKeyRetrieval = true },
+            isSecure: credential == "password",
+            (bytes, _) =>
+            {
+                // The request for the server's key carries no credential.
+                if (bytes.Length == 5)
+                {
+                    return ValueTask.CompletedTask;
+                }
+
+                sent = bytes;
+                return sendFails ? ValueTask.FromException(new IOException("reset")) : ValueTask.CompletedTask;
+            }
+        );
+        flow.Begin(AuthenticationFlow.CachingSha2Plugin, Nonce);
+        (PacketReader reader, PacketWriter writer) = Pipes(answers);
+        using (reader)
+        using (writer)
+        {
+            Task<ErrPacket?> complete = flow.CompleteAsync(reader, writer, long.MaxValue, CancellationToken.None).AsTask();
+            if (sendFails)
+            {
+                await Assert.ThrowsAsync<IOException>(() => complete);
+            }
+            else
+            {
+                Assert.Null(await complete);
+            }
+
+            Assert.NotEqual(0, sent.Length);
+            Assert.Equal(new byte[sent.Length], sent.ToArray());
+        }
+    }
+
+    // The fields behind the scramble outgrow the writer's first buffer: it grows before the scramble is in it.
+    [Fact]
+    public void A_handshake_response_grows_before_its_scramble()
+    {
+        byte[] scramble = CachingSha2.Scramble(Secret, Nonce);
+        Handshake handshake = Handshake.Parse(
+            Join(
+                [10],
+                "8.4.3\0"u8.ToArray(),
+                UInt32(1),
+                Nonce[..8],
+                [0],
+                UInt16(0xFFFF),
+                [255],
+                UInt16(2),
+                UInt16(0xFFFF),
+                [21],
+                new byte[10],
+                Nonce[8..],
+                [0],
+                Encoding.ASCII.GetBytes(AuthenticationFlow.CachingSha2Plugin),
+                [0]
+            )
+        );
+        var options = new MySqlSourceOptions
+        {
+            UserId = "u",
+            Database = new string('d', 5_000),
+            ApplicationName = new string('a', 20_000),
+        };
+        using var writer = new PacketWriter();
+        bool moved = false;
+        DatabaseBuffers.RequestedForTests = _ => moved |= writer.Written.Span.IndexOf(scramble) >= 0;
+        try
+        {
+            handshake.WriteResponse(writer, options, Handshake.ClientFlags(options), scramble);
+        }
+        finally
+        {
+            DatabaseBuffers.RequestedForTests = null;
+        }
+
+        Assert.True(writer.Written.Span.IndexOf(scramble) >= 0);
+        Assert.False(moved);
     }
 
     [Fact]

@@ -78,6 +78,8 @@ internal static partial class SimdChecks
             ["simd JpegFdct.Islow8x8"] = ["JpegFdct.Butterfly"],
             ["simd JpegFdct.Quantize"] = ["JpegFdct.Quantize128", "JpegFdct.Quantize256", "JpegFdct.ShiftRight"],
             ["simd JpegIdct.Islow8x8"] = ["JpegIdct.Butterfly", "JpegIdct.Limit", "JpegIdct.Widen128", "JpegIdct.Widen256"],
+            ["simd JxlDct.ScaledDct"] = ["JxlDct.Dct1D"],
+            ["simd JxlDct.ScaledIdct"] = ["JxlDct.Idct1D"],
             ["simd JpegResample.DownsampleH2V2"] = ["JpegResample.PairSums128", "JpegResample.PairSums256"],
             ["simd JpegResample.UpsampleH2V1Fancy"] = ["JpegResample.H2V1Pair"],
             ["simd JpegResample.UpsampleH2V2Fancy"] =
@@ -120,6 +122,32 @@ internal static partial class SimdChecks
                 "PyramidMath.Downsample8Bgra128",
             ],
             ["simd ResamplePasses.Horizontal"] = ["ResamplePasses.Lanes", "ResamplePasses.Store"],
+            ["simd RestorationSimd.SelfGuided"] =
+            [
+                "RestorationSimd.CoefficientsV128",
+                "RestorationSimd.CoefficientsV256",
+                "RestorationSimd.GuidedV128",
+                "RestorationSimd.GuidedV256",
+                "RestorationSimd.LoadV128",
+                "RestorationSimd.LoadV256",
+                "RestorationSimd.ProjectV128",
+                "RestorationSimd.ProjectV256",
+                "RestorationSimd.StoreV128",
+                "RestorationSimd.StoreV256",
+                "RestorationSimd.WeighV128",
+                "RestorationSimd.WeighV256",
+            ],
+            ["simd RestorationSimd.Wiener"] =
+            [
+                "RestorationSimd.LoadV128",
+                "RestorationSimd.LoadV256",
+                "RestorationSimd.StoreV128",
+                "RestorationSimd.StoreV256",
+                "RestorationSimd.WienerHorizontalV128",
+                "RestorationSimd.WienerHorizontalV256",
+                "RestorationSimd.WienerVerticalV128",
+                "RestorationSimd.WienerVerticalV256",
+            ],
             ["simd Sharpening.Apply"] =
             [
                 "ColorRows.Load",
@@ -166,6 +194,13 @@ internal static partial class SimdChecks
                 "YCbCrMatrix.Vector128Path",
                 "YCbCrMatrix.Vector256Path",
             ],
+            ["simd YuvToRgb.MatrixRow"] =
+            [
+                "YuvToRgb.PixelsV128",
+                "YuvToRgb.PixelsV256",
+                "YuvToRgb.QuantiseV128",
+                "YuvToRgb.QuantiseV256",
+            ],
         };
 
     internal static void Register(List<Check> checks)
@@ -180,5 +215,8 @@ internal static partial class SimdChecks
         RegisterCoarse(checks);
         RegisterResampling(checks);
         RegisterAvif(checks);
+        RegisterHeif(checks);
+        RegisterHevc(checks);
+        RegisterJpegXl(checks);
     }
 }

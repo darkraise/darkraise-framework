@@ -22,7 +22,7 @@ public sealed class TitleYear
     public int Year { get; set; }
 }
 
-#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
 /// <summary>The raw SQL tests' context: the query tests' tables plus the keyless types.</summary>
 public sealed class RawBookContext(DbContextOptions options) : DbContext(options)
 {
@@ -44,7 +44,7 @@ public sealed class RawBookContext(DbContextOptions options) : DbContext(options
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        QueryShop.ConfigureTables(modelBuilder, Options.Provider?.ProductName == "MySQL");
+        QueryShop.ConfigureTables(modelBuilder, Options);
         modelBuilder.Entity<BookStat>(stat =>
         {
             stat.HasNoKey().ToView("book_stats");

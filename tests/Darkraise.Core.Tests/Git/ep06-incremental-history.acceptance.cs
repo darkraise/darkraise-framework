@@ -51,7 +51,14 @@ public sealed class Ep06IncrementalHistoryAcceptanceTests : IDisposable
     {
         var repository = await _env.InitRepositoryAsync(name, "-b", "main");
         for (var i = 1; i <= commits; i++)
-            await _env.CommitFileAsync(repository, $"f{i}.txt", $"{i}", $"c{i}", "--author", $"{author} <{author.ToLowerInvariant()}@x.invalid>");
+            await _env.CommitFileAsync(
+                repository,
+                $"f{i}.txt",
+                $"{i}",
+                $"c{i}",
+                "--author",
+                $"{author} <{author.ToLowerInvariant()}@x.invalid>"
+            );
         if (graph)
             await _env.GitAsync(repository, "commit-graph", "write", "--reachable");
         return repository;
@@ -92,7 +99,14 @@ public sealed class Ep06IncrementalHistoryAcceptanceTests : IDisposable
     {
         var (layout, refs) = await SnapshotAsync(repository);
         var before = _runs.Count;
-        var update = await GitHistory.UpdateAsync(_observed, layout, previous, refs, query ?? LogQuery.AllRefs(refs), Options(source));
+        var update = await GitHistory.UpdateAsync(
+            _observed,
+            layout,
+            previous,
+            refs,
+            query ?? LogQuery.AllRefs(refs),
+            Options(source)
+        );
         return (update, _runs.Count - before);
     }
 
@@ -213,10 +227,18 @@ public sealed class Ep06IncrementalHistoryAcceptanceTests : IDisposable
         // Each case is a repository, the change, and the reason expected.
         var cases = new List<(string Name, Func<string, Task> Change, FullReadReason Reason)>
         {
-            (".mailmap", async r => await File.WriteAllTextAsync(Path.Combine(r, ".mailmap"), "B <b@x.invalid>\n"), FullReadReason.MailmapChanged),
+            (
+                ".mailmap",
+                async r => await File.WriteAllTextAsync(Path.Combine(r, ".mailmap"), "B <b@x.invalid>\n"),
+                FullReadReason.MailmapChanged
+            ),
             (
                 "shallow",
-                async r => await File.WriteAllTextAsync(Path.Combine(r, ".git", "shallow"), await _env.GitAsync(r, "rev-parse", "HEAD~2") + "\n"),
+                async r =>
+                    await File.WriteAllTextAsync(
+                        Path.Combine(r, ".git", "shallow"),
+                        await _env.GitAsync(r, "rev-parse", "HEAD~2") + "\n"
+                    ),
                 FullReadReason.ShallowChanged
             ),
             (
@@ -224,13 +246,22 @@ public sealed class Ep06IncrementalHistoryAcceptanceTests : IDisposable
                 async r =>
                 {
                     Directory.CreateDirectory(Path.Combine(r, ".git", "info"));
-                    await File.WriteAllTextAsync(Path.Combine(r, ".git", "info", "grafts"), await _env.GitAsync(r, "rev-parse", "HEAD") + "\n");
+                    await File.WriteAllTextAsync(
+                        Path.Combine(r, ".git", "info", "grafts"),
+                        await _env.GitAsync(r, "rev-parse", "HEAD") + "\n"
+                    );
                 },
                 FullReadReason.GraftsChanged
             ),
             (
                 "replace",
-                async r => await _env.GitAsync(r, "replace", await _env.GitAsync(r, "rev-parse", "HEAD~1"), await _env.GitAsync(r, "rev-parse", "HEAD~2")),
+                async r =>
+                    await _env.GitAsync(
+                        r,
+                        "replace",
+                        await _env.GitAsync(r, "rev-parse", "HEAD~1"),
+                        await _env.GitAsync(r, "rev-parse", "HEAD~2")
+                    ),
                 FullReadReason.ReplaceRefsChanged
             ),
         };
@@ -281,7 +312,13 @@ public sealed class Ep06IncrementalHistoryAcceptanceTests : IDisposable
         await AssertFullReadAsync(pruned, prunedState, source, FullReadReason.StartObjectMissing, "pruned start");
     }
 
-    private async Task AssertFullReadAsync(string repository, HistoryState state, LogSource source, FullReadReason reason, string label)
+    private async Task AssertFullReadAsync(
+        string repository,
+        HistoryState state,
+        LogSource source,
+        FullReadReason reason,
+        string label
+    )
     {
         var (update, processes) = await UpdateAsync(repository, state, source);
         Assert.True(update.Reason == reason, $"{label}: expected {reason}, got {update.Reason?.ToString() ?? "an update"}");
@@ -455,7 +492,15 @@ public sealed class Ep06IncrementalHistoryAcceptanceTests : IDisposable
         await _env.GitAsync(disabled, "config", "core.commitGraph", "false");
         var source = await NewRepoAsync("a24-source", 4, graph: true);
         var shallow = Path.Combine(_env.Root, "a24-shallow");
-        await _env.GitAsync(_env.Root, "clone", "-q", "--depth", "2", "file:///" + source.Replace('\\', '/').TrimStart('/'), shallow);
+        await _env.GitAsync(
+            _env.Root,
+            "clone",
+            "-q",
+            "--depth",
+            "2",
+            "file:///" + source.Replace('\\', '/').TrimStart('/'),
+            shallow
+        );
         await _env.GitAsync(shallow, "commit-graph", "write", "--reachable");
 
         foreach (var (name, repository) in new[] { ("none", none), ("disabled", disabled), ("shallow", shallow) })
@@ -490,11 +535,7 @@ public sealed class Ep06IncrementalHistoryAcceptanceTests : IDisposable
         var repository = await NewRepoAsync($"a30-{source}", 6, graph: source == LogSource.Managed);
         var state = await StateAsync(repository, source);
         // A state that lost a middle commit: with every ref unchanged nothing is read, so the kept set cannot close.
-        var holed = HistoryState.CreateForTest(
-            [.. state.Commits.Where((_, index) => index != 3)],
-            state.Query,
-            state.Starts
-        );
+        var holed = HistoryState.CreateForTest([.. state.Commits.Where((_, index) => index != 3)], state.Query, state.Starts);
         await _env.CommitFileAsync(repository, "tip.txt", "t", "tip");
         var (update, _) = await UpdateAsync(repository, holed, source);
 
@@ -516,9 +557,31 @@ public sealed class Ep06IncrementalHistoryAcceptanceTests : IDisposable
         var repository = await NewRepoAsync($"a33-{source}", 5, graph: false);
         // Tips with equal committer dates.
         await _env.GitAsync(repository, "checkout", "-q", "-b", "twin-a", "main~1");
-        await _env.GitAsync(repository, "-c", "user.name=T", "-c", "user.email=t@x.invalid", "commit", "-q", "--allow-empty", "-m", "twin-a");
+        await _env.GitAsync(
+            repository,
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@x.invalid",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "twin-a"
+        );
         await _env.GitAsync(repository, "checkout", "-q", "-b", "twin-b", "main~1");
-        await _env.GitAsync(repository, "-c", "user.name=T", "-c", "user.email=t@x.invalid", "commit", "-q", "--allow-empty", "-m", "twin-b");
+        await _env.GitAsync(
+            repository,
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@x.invalid",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "twin-b"
+        );
         await _env.GitAsync(repository, "checkout", "-q", "main");
         await _env.GitAsync(repository, "tag", "-a", "annotated", "-m", "annotated", "main~3");
         await _env.GitAsync(repository, "tag", "tree-tag", "main^{tree}");
@@ -534,7 +597,16 @@ public sealed class Ep06IncrementalHistoryAcceptanceTests : IDisposable
         await foreach (var commit in read)
             shas.Add(commit.Sha);
 
-        var git = await _env.GitAsync(repository, "log", "--topo-order", "--format=%H", "--branches", "--remotes", "--tags", "HEAD");
+        var git = await _env.GitAsync(
+            repository,
+            "log",
+            "--topo-order",
+            "--format=%H",
+            "--branches",
+            "--remotes",
+            "--tags",
+            "HEAD"
+        );
         Assert.Equal(git.Split('\n', StringSplitOptions.RemoveEmptyEntries), shas);
         Assert.Equal(source, read.Reader);
     }
@@ -563,7 +635,12 @@ public sealed class Ep06IncrementalHistoryAcceptanceTests : IDisposable
             await _env.CommitFileAsync(reftable, $"f{i}.txt", "x", $"c{i}");
         // A repository with a replace ref.
         var replaced = await NewRepoAsync("a36-replace", 4, graph: false);
-        await _env.GitAsync(replaced, "replace", await _env.GitAsync(replaced, "rev-parse", "HEAD~2"), await _env.GitAsync(replaced, "rev-parse", "HEAD~3"));
+        await _env.GitAsync(
+            replaced,
+            "replace",
+            await _env.GitAsync(replaced, "rev-parse", "HEAD~2"),
+            await _env.GitAsync(replaced, "rev-parse", "HEAD~3")
+        );
 
         foreach (var (name, repository) in new[] { ("reftable", reftable), ("replace", replaced) })
         {

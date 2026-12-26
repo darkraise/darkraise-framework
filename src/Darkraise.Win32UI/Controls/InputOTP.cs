@@ -165,6 +165,8 @@ public class InputOTP : Control, IFrameTickable
 
     // ── Input ──
 
+    protected internal override bool TakesTextInput => true;
+
     protected internal override void OnChar(char c)
     {
         if (!Enabled || _isBusy || _value.Length >= _length || !IsAcceptable(c))

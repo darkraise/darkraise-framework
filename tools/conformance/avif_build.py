@@ -1,5 +1,7 @@
-"""Builds the AVIF encoder's references from the pins of avif_tools.json: libaom and dav1d (their C paths, static),
-libavif against both, and the C programs that link them (avif_reference), into
+"""Builds the AVIF references from the pins of avif_tools.json: libaom and dav1d (their C paths, static), libavif
+against both, two more builds of the same libaom (libaom-screen without the screen-content edit, libaom-inspect with
+CONFIG_INSPECTION and its inspect example), and the C programs that link them (avif_reference, av1_vectors,
+avif_decode_encode), into
 ${XDG_CACHE_HOME:-~/.cache}/darkraise-tools/avif/<versions>. The source and build trees stay there, so a later harness
 can compile against libaom's own sources. A second call with the same pins and programs does nothing.
 
@@ -29,11 +31,17 @@ PINS = os.path.join(HERE, "avif_tools.json")
 BUILD_TIMEOUT_SECONDS = 3600
 STAMP = "libraries.json"
 LIBRARIES = ("libavif.a", "libaom.a", "libdav1d.a")
-# Each program: its source, the libraries it links, and whether it compiles against libaom's own source and build
-# trees (internal headers, config/aom_config.h, the generated RTCD headers).
+# The other libaom builds: each a fresh tree of the pinned archive with its own build key and edits, built and not
+# installed.
+VARIANTS = ("libaom-screen", "libaom-inspect")
+# Each program: its source, the libraries it links (installed names, or a variant's name for its libaom.a), and whether
+# it compiles against libaom's own source and build trees (internal headers, config/aom_config.h, the RTCD headers).
 TOOLS = {
-    "avif_reference": {"source": "avif_reference.c", "libraries": LIBRARIES, "internals": False},
+    "avif_reference": {"source": "avif_reference.c", "libraries": LIBRARIES, "internals": False,
+                       "libaom_sources": ("common/md5_utils.c",)},
     "av1_vectors": {"source": "av1_vectors.c", "libraries": LIBRARIES, "internals": True},
+    "avif_decode_encode": {"source": "avif_decode_encode.c",
+                           "libraries": ("libavif.a", "libaom-screen", "libdav1d.a"), "internals": False},
 }
 
 
@@ -78,6 +86,17 @@ def tool_path(name, pins=None):
 
 def reference_path(pins=None):
     return tool_path("avif_reference", pins)
+
+
+def inspect_path(pins=None):
+    """libaom-inspect's examples/inspect, which prints each decoded frame's mode info and tool counts as JSON."""
+    return os.path.join(build_dir("libaom-inspect", pins), "examples", "inspect")
+
+
+def library_path(name, pins=None):
+    if name in VARIANTS:
+        return os.path.join(build_dir(name, pins), "libaom.a")
+    return os.path.join(prefix_dir(pins), "lib", name)
 
 
 def libavif_ext_tags(pins=None):
@@ -151,7 +170,8 @@ def libraries_built(pins):
     with open(stamp, encoding="utf-8") as f:
         if json.load(f).get("key") != library_key(pins):
             return False
-    return all(os.path.isfile(os.path.join(prefix_dir(pins), "lib", name)) for name in LIBRARIES)
+    built = [library_path(name, pins) for name in (*LIBRARIES, *VARIANTS)] + [inspect_path(pins)]
+    return all(os.path.isfile(path) for path in built)
 
 
 def build_libraries(pins):
@@ -184,6 +204,11 @@ def build_libraries(pins):
     run([cmake, "-S", aom, "-B", build_dir("libaom", pins), *common, *pins["build"]["libaom"]], env=env)
     run([cmake, "--build", build_dir("libaom", pins), "-j", jobs], env=env)
     run([cmake, "--install", build_dir("libaom", pins)], env=env)
+    for variant in VARIANTS:
+        tree = unpack(pins["libaom"], source_dir(variant, pins))
+        apply_edits(tree, pins["edits"].get(variant, []))
+        run([cmake, "-S", tree, "-B", build_dir(variant, pins), *common, *pins["build"][variant]], env=env)
+        run([cmake, "--build", build_dir(variant, pins), "-j", jobs], env=env)
 
     dav1d = unpack(pins["dav1d"], source_dir("dav1d", pins))
     run([*meson, "setup", build_dir("dav1d", pins), dav1d, f"--prefix={prefix}", "--libdir=lib",
@@ -192,15 +217,17 @@ def build_libraries(pins):
     run([*meson, "install", "-C", build_dir("dav1d", pins)], env=env)
 
     avif = unpack(pins["libavif"], source_dir("libavif", pins))
+    apply_edits(avif, pins["edits"].get("libavif", []))
     run([cmake, "-S", avif, "-B", build_dir("libavif", pins), *common, "-DAVIF_CODEC_AOM=SYSTEM",
          "-DAVIF_CODEC_DAV1D=SYSTEM", "-DAVIF_LIBYUV=OFF", "-DAVIF_LIBSHARPYUV=OFF", "-DAVIF_ZLIBPNG=OFF",
          "-DAVIF_JPEG=OFF", "-DAVIF_LIBXML2=OFF", "-DAVIF_BUILD_APPS=OFF", "-DAVIF_BUILD_TESTS=OFF"], env=env)
     run([cmake, "--build", build_dir("libavif", pins), "-j", jobs], env=env)
     run([cmake, "--install", build_dir("libavif", pins)], env=env)
 
-    missing = [name for name in LIBRARIES if not os.path.isfile(os.path.join(prefix, "lib", name))]
+    missing = [path for path in [library_path(name, pins) for name in (*LIBRARIES, *VARIANTS)] + [inspect_path(pins)]
+               if not os.path.isfile(path)]
     if missing:
-        raise BuildError(f"the build installed no {', '.join(missing)} under {prefix}/lib")
+        raise BuildError(f"the build made no {', '.join(missing)}")
     with open(os.path.join(root, STAMP), "w", encoding="utf-8") as f:
         json.dump({"key": library_key(pins)}, f)
 
@@ -229,22 +256,26 @@ def build_tool(name, pins):
     os.makedirs(os.path.join(root, "bin"), exist_ok=True)
     path = tool_path(name, pins)
     spec = TOOLS[name]
-    compile_program(os.path.join(HERE, spec["source"]), path + ".partial", spec["libraries"], spec["internals"], pins)
+    compile_program(os.path.join(HERE, spec["source"]), path + ".partial", spec["libraries"], spec["internals"], pins,
+                    spec.get("libaom_sources", ()))
     os.replace(path + ".partial", path)
     with open(path + ".key", "w", encoding="utf-8") as f:
         f.write(tool_key(name, pins) + "\n")
 
 
-def compile_program(source, output, libraries, internals, pins):
-    """Compiles one C program against the built references (and libaom's own trees when internals is true)."""
+def compile_program(source, output, libraries, internals, pins, libaom_sources=()):
+    """Compiles one C program against the built references (and libaom's own trees when internals is true), with any
+    of libaom's own source files it names (its public-domain MD5, for one) compiled in."""
     include = os.path.join(tool_dir(pins), "include")
-    lib = os.path.join(prefix_dir(pins), "lib")
     # libaom's Release flags: its structs hold fields under #ifndef NDEBUG, so a program reading them compiles alike.
     flags = [f"-I{source_dir('libaom', pins)}", f"-I{build_dir('libaom', pins)}", "-DNDEBUG",
              "-D_LARGEFILE_SOURCE", "-D_FILE_OFFSET_BITS=64"] if internals else []
-    run(["cc", "-O2", "-std=gnu11", "-Wall", "-o", output, source,
+    if libaom_sources and not internals:
+        flags = [f"-I{source_dir('libaom', pins)}"]
+    extra = [os.path.join(source_dir("libaom", pins), name) for name in libaom_sources]
+    run(["cc", "-O2", "-std=gnu11", "-Wall", "-o", output, source, *extra,
          f"-I{os.path.join(prefix_dir(pins), 'include')}", f"-I{include}", *flags,
-         *(os.path.join(lib, library) for library in libraries), "-lm", "-lpthread", "-ldl"])
+         *(library_path(library, pins) for library in libraries), "-lm", "-lpthread", "-ldl"])
 
 
 def check(pins):

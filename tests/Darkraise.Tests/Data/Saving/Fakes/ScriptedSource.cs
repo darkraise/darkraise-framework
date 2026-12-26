@@ -12,6 +12,7 @@ public sealed class ScriptedSource : DatabaseSource
     private readonly Queue<ScriptStep> script = new();
     private readonly List<IReadOnlyList<string>> sent = [];
     private readonly List<IReadOnlyList<(ScalarKind Kind, object? Value)>> parameters = [];
+    private readonly List<string> unseen = [];
     private int rented;
     private int returned;
     private int reads;
@@ -48,6 +49,22 @@ public sealed class ScriptedSource : DatabaseSource
         }
     }
 
+    /// <summary>The texts the context marked as ones that may commit a part unseen, in order.</summary>
+    public IReadOnlyList<string> Unseen
+    {
+        get
+        {
+            lock (gate)
+                return [.. unseen];
+        }
+    }
+
+    internal void RecordUnseen(string sql)
+    {
+        lock (gate)
+            unseen.Add(sql);
+    }
+
     public int Rented => Volatile.Read(ref rented);
 
     public int Returned => Volatile.Read(ref returned);
@@ -82,6 +99,9 @@ public sealed class ScriptedSource : DatabaseSource
     /// <summary>When set, each <c>ReadAsync</c> awaits it, given the call's number counted from 1, before it reads.</summary>
     public Func<int, Task>? BeforeRead { get; set; }
 
+    /// <summary>When set, cancelled as a connection is asked for: a cancel while the caller waits for its connection.</summary>
+    public CancellationTokenSource? CancelOnOpen { get; set; }
+
     /// <summary>When set, every rent throws it, as a pool that cannot open a connection.</summary>
     public DatabaseException? RentFailure { get; set; }
 
@@ -100,6 +120,7 @@ public sealed class ScriptedSource : DatabaseSource
 
     public override ValueTask<DatabaseConnection> OpenConnectionAsync(CancellationToken cancellationToken = default)
     {
+        CancelOnOpen?.Cancel();
         cancellationToken.ThrowIfCancellationRequested();
         if (RentFailure is { } failure)
             throw failure;

@@ -1,0 +1,73 @@
+{
+ "set": "nightly",
+ "generator": "tools/conformance/avif_decode_generate.py",
+ "reference": {
+  "libavif": "1.4.2",
+  "libaom": "3.14.1",
+  "dav1d": "1.5.3"
+ },
+ "licences": {
+  "BSD-2-Clause": "libavif's own licence (tests/data files marked \"same as libavif\")",
+  "Kodak-unrestricted": "released by the Eastman Kodak Company for unrestricted usage",
+  "CC-BY-3.0": "Creative Commons Attribution 3.0",
+  "CC-BY-SA-3.0": "Creative Commons Attribution-ShareAlike 3.0",
+  "CC-BY-SA-4.0": "Creative Commons Attribution-ShareAlike 4.0",
+  "Signature-Edits": "Signature Edits' free raw photo licence: copy, modify and distribute, commercial use included",
+  "generated": "written by this generator from the repository's own sources (the repository's licence)"
+ },
+ "fetched": true,
+ "note": "only source.json and cases.json are committed; generate.py avif-decode-full --materialize fetches each case by its row's fetch pin and checks its sha256",
+ "bytes": null,
+ "differences": [
+  {
+   "id": "av1avif-Apple-edge_case_testing-non_compliant-truncated_elementary_stream",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "D3: an operating point with more than one spatial layer"
+  },
+  {
+   "id": "av1avif-Apple-multilayer_examples-animals_00_multilayer_a1lx",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "D3: an operating point with more than one spatial layer"
+  },
+  {
+   "id": "av1avif-Apple-multilayer_examples-animals_00_multilayer_a1op",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "D3: an operating point with more than one spatial layer"
+  },
+  {
+   "id": "av1avif-Apple-multilayer_examples-animals_00_multilayer_a1op_lsel",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "D3: an operating point with more than one spatial layer"
+  },
+  {
+   "id": "av1avif-Apple-multilayer_examples-animals_00_multilayer_grid_a1lx",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "D3: an operating point with more than one spatial layer"
+  },
+  {
+   "id": "av1avif-Apple-multilayer_examples-animals_00_multilayer_grid_lsel",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "D3: an operating point with more than one spatial layer"
+  },
+  {
+   "id": "av1avif-Apple-multilayer_examples-animals_00_multilayer_lsel",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "D3: an operating point with more than one spatial layer"
+  },
+  {
+   "id": "av1avif-Microsoft-Chimera_10bit_cropped_to_1920x1008_with_HDR_metadata",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "C7: matrix coefficients 10 in full range"
+  },
+  {
+   "id": "av1avif-Netflix-avis-Chimera-AV1-10bit-480x270",
+   "difference": "libavif reads 95 frames; the decoder delivers 1",
+   "ruling": "decision 1: an inter-coded track decodes as its primary item"
+  },
+  {
+   "id": "av1avif-Netflix-avis-alpha_video",
+   "difference": "libavif reads 48 frames; the decoder delivers 1",
+   "ruling": "decision 1: an inter-coded track decodes as its primary item"
+  }
+ ]
+}

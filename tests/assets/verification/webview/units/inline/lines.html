@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Line boxes</title>
+<style>
+  body { margin: 8px; font-size: 16px; }
+  .col { width: 300px; margin-bottom: 10px; background: #eee; }
+  .s13 { font-size: 13px; } .s14 { font-size: 14px; } .s15 { font-size: 15px; } .s17 { font-size: 17px; }
+  .s18 { font-size: 18px; } .s20 { font-size: 20px; } .s24 { font-size: 24px; } .s1333 { font-size: 13.333px; }
+  .lh-num { line-height: 1.5; } .lh-px { line-height: 30px; } .lh-pct { line-height: 150%; } .lh-small { line-height: 0.8; }
+  .center { text-align: center; } .right { text-align: right; } .justify { text-align: justify; } .end { text-align: end; }
+  .indent { text-indent: 40px; } .indent-pct { text-indent: 10%; } .indent-neg { text-indent: -20px; padding-left: 20px; }
+  .pad { padding: 4px 10px; border: 2px solid #000; margin: 0 6px; background: #ddf; }
+  .big { font-size: 32px; }
+  .small { font-size: 10px; }
+  .tall { line-height: 50px; }
+  .anywhere { overflow-wrap: anywhere; }
+  .break-word { overflow-wrap: break-word; }
+  .break-all { word-break: break-all; }
+  .keep-all { word-break: keep-all; }
+  .narrow { width: 120px; }
+  b { font-weight: bold; }
+</style>
+</head>
+<body>
+  <p class="col">The quick brown fox jumps over the lazy dog and keeps running past the end of the first line.</p>
+  <p class="col s13">Thirteen pixel text wraps across several lines in a narrow column of text.</p>
+  <p class="col s14">Fourteen pixel text wraps across several lines in a narrow column of text.</p>
+  <p class="col s15">Fifteen pixel text wraps across several lines in a narrow column.</p>
+  <p class="col s17">Seventeen pixel text wraps across several lines in a column.</p>
+  <p class="col s18">Eighteen pixel text wraps across several lines.</p>
+  <p class="col s1333">Thirteen and a third pixel text wraps across several lines in a narrow column.</p>
+  <p class="col s20 lh-num">Line height one and a half wraps across lines.</p>
+  <p class="col lh-px">Line height thirty pixels wraps across lines here.</p>
+  <p class="col lh-pct">Line height in percent wraps across the lines.</p>
+  <p class="col lh-small">Line height smaller than the font wraps across lines.</p>
+  <p class="col center">Centred text in a column wraps onto a second line.</p>
+  <p class="col right">Right aligned text in a column wraps onto a second line.</p>
+  <p class="col justify">Justified text spreads its words across the column until the last line, which is not.</p>
+  <p class="col end">End aligned.</p>
+  <p class="col indent">An indented first line, then the rest of the paragraph wraps.</p>
+  <p class="col indent-pct">A percentage indent, then the rest of the paragraph wraps.</p>
+  <p class="col indent-neg">A hanging negative indent, then the rest wraps under it.</p>
+  <p class="col">Text with <span class="pad">a padded span that wraps across lines</span> in it.</p>
+  <p class="col">Mixed <span class="big">big</span> and <span class="small">small</span> text on one line, then more.</p>
+  <p class="col">A <span class="tall">tall line height span</span> raises its line.</p>
+  <p class="col">Forced<br>line<br><br>breaks</p>
+  <p class="col">Averyveryverylongwordthatcannotbreakanywhereatall overflows.</p>
+  <p class="col narrow anywhere">Averyveryverylongwordthatbreaks anywhere.</p>
+  <p class="col narrow break-word">Averyveryverylongwordthatbreaks by word.</p>
+  <p class="col narrow break-all">Breaking all words inside their letters.</p>
+  <p class="col narrow">中文文本在任何两个汉字之间都可以换行。</p>
+  <p class="col narrow keep-all">中文文本在任何两个汉字之间 不换行。</p>
+  <p class="col"><b>Bold text</b> and <i>italic text</i> measure the same in the box font.</p>
+  <div class="col">A block of text<div>with a block inside</div>and text after</div>
+</body>
+</html>

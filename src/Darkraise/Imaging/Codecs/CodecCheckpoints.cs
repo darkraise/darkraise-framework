@@ -45,6 +45,15 @@ internal static class CodecCheckpoints
     // The position is the count of rows written before the band.
     internal const string QoiEncodeBand = "qoi.encode-band";
 
+    // One check per band of YUV-to-RGB rows of a HEIF image; the position is the band's first row in the delivered extent.
+    internal const string HeifConvertBand = "heif.convert-band";
+
+    // One check per grid tile a HEIF composition decodes; the position is the tile's index in its grid's dimg order.
+    internal const string HeifGridTile = "heif.grid-tile";
+
+    // One check per band of auxiliary gray rows; the position is the band's first row in the delivered image.
+    internal const string HeifAuxiliaryBand = "heif.auxiliary-band";
+
     // Such a loop checks at the first command, packet or chunk boundary this many bytes past its last check.
     internal const int InputInterval = 1 << 20;
 

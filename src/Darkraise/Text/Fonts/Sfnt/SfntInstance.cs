@@ -108,7 +108,66 @@ internal sealed class SfntInstance : InstanceData
     public override FontBounds? SendOutline(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken) =>
         glyphId < _face.GlyphCount ? Send(glyphId, sink, cancellationToken) : null;
 
-    private float? GetDeclaredVerticalOrigin(int glyphId) =>
+    public override float GetAdvanceWidth(int glyphId, MetricWork work)
+    {
+        if (glyphId >= _face.GlyphCount)
+        {
+            return 0;
+        }
+
+        return _horizontal is null && _face.TrueType is { } glyphs
+            ? glyphs.GetPhantoms(glyphId, Location, work).Width
+            : _face.GetAdvanceWidth(glyphId) + (_horizontal?.GetAdvanceDelta(glyphId) ?? 0);
+    }
+
+    public override float? GetAdvanceHeight(int glyphId, MetricWork work)
+    {
+        if (_face.GetAdvanceHeight(glyphId) is not { } height)
+        {
+            return null;
+        }
+
+        return _vertical is null && _face.TrueType is { } glyphs
+            ? glyphs.GetPhantoms(glyphId, Location, work).Height
+            : height + (_vertical?.GetAdvanceDelta(glyphId) ?? 0);
+    }
+
+    public override float? GetPhantomTop(int glyphId, MetricWork work)
+    {
+        if (!_face.HasVerticalMetrics || _face.TrueType is not { } glyphs)
+        {
+            return null;
+        }
+
+        return glyphId < _face.GlyphCount ? glyphs.GetPhantoms(glyphId, Location, work).Top : 0;
+    }
+
+    public override bool TryGetExtentBox(int glyphId, MetricWork work, out FontBounds box)
+    {
+        box = default;
+        if (glyphId >= _face.GlyphCount)
+        {
+            return false;
+        }
+
+        if (_face.TrueType is { } glyphs)
+        {
+            // HarfBuzz's points aggregator: an empty box on either axis is no box at all.
+            FontBounds? points = glyphs.Send(glyphId, Location, null, work.CancellationToken, work);
+            box = points is { } b && b.XMin < b.XMax && b.YMin < b.YMax ? b : default;
+            return true;
+        }
+
+        if (_face.Cff is { } cff)
+        {
+            box = ExtentBox.FromControlPoints(cff.GetBounds(glyphId, _scales, work));
+            return true;
+        }
+
+        return false;
+    }
+
+    public override float? GetDeclaredVerticalOrigin(int glyphId) =>
         _face.GetDeclaredVerticalOrigin(glyphId) is { } origin ? origin + (_vertical?.FindOriginDelta(glyphId) ?? 0) : null;
 
     // The box of the outline as it is sent, whose origin is at x = 0, so its left edge is the side bearing.

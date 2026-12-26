@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Ico;
@@ -68,10 +69,12 @@ public sealed class MemoryProbeTests
         Assert.Equal(share, result.DetailNumber("share"));
         long rowBytes = result.DetailNumber("storedWidth") * result.DetailNumber("bytesPerPixel");
         long allowance = (long)row["fixedBytes"]! + (long)row["rowMultiple"]! * rowBytes;
-        long bound = divisor * required + allowance + result.DetailNumber("sourceBytes");
+        long sourceBytes = result.DetailNumber("sourceBytes");
+        // The allowance is fitted to one run's peaks, and runs of the same file differ by some 15 KiB.
+        long bound = divisor * required + allowance + sourceBytes + Slack;
         Assert.True(
             result.Peak <= bound,
-            $"{variant}: peak {result.Peak} above required x divisor {divisor * required} + allowance {allowance} + source"
+            $"{variant}: peak {result.Peak} above required x divisor {divisor * required} + allowance {allowance} + source {sourceBytes} + slack {Slack}"
         );
     }
 
@@ -191,6 +194,8 @@ public sealed class MemoryProbeTests
         ["tga"] = new("tga", 2048, 1536, PixelFormat.Rgba8, new TgaEncoderOptions()),
         ["pnm"] = new("pnm", 2048, 1536, PixelFormat.Rgb8, new PnmEncoderOptions()),
         ["qoi"] = new("qoi", 2048, 1536, PixelFormat.Rgba8, new QoiEncoderOptions()),
+        ["avif"] = new("avif", 1024, 768, PixelFormat.Rgb8, new AvifEncoderOptions { Speed = 9 }),
+        ["heic"] = new("heic", 4032, 3024, PixelFormat.Rgb8, new EncoderOptions(), Probe: "serving/heic-probe"),
     };
 
     private static JsonObject DecoderRow(string formatId)
@@ -235,15 +240,26 @@ public sealed class MemoryProbeTests
         int Height,
         PixelFormat Format,
         EncoderOptions Options,
-        int Frames = 1
+        int Frames = 1,
+        string? Probe = null
     )
     {
         private static readonly string[] Extensions = ["jpeg:jpg", "pnm:ppm"];
 
+        // A format the probe cannot encode reads its committed inputs (Probe, a folder of the verification assets),
+        // one file per fit size.
         public string Write(string directory, int width, int height)
         {
-            string extension =
-                Extensions.FirstOrDefault(e => e.StartsWith(FormatId + ":", StringComparison.Ordinal))?[(FormatId.Length + 1)..]
+            if (Probe is not null)
+            {
+                string committed = VerificationAssets.Path($"{Probe}/{FormatId}-{width}x{height}.{FormatId}");
+                Assert.True(File.Exists(committed), $"no probe input {committed}");
+                return committed;
+            }
+
+            string extension = Extensions
+                .FirstOrDefault(e => e.StartsWith(FormatId + ":", StringComparison.Ordinal))
+                ?[(FormatId.Length + 1)..]
                 ?? FormatId;
             string path = System.IO.Path.Combine(
                 directory,

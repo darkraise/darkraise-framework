@@ -446,6 +446,30 @@ public interface IDrawingContext : IDisposable
     /// <summary>Reset the world transform to identity.</summary>
     void ResetTransform();
 
+    /// <summary>
+    /// Prepend <paramref name="transform"/> to the world transform: a point drawn afterwards is mapped by it first, then
+    /// by the transform in force before (row vectors, as <see cref="System.Numerics.Matrix3x2"/> applies them). The
+    /// default rebuilds the product through <see cref="ResetTransform"/>, <see cref="Scale"/>, <see cref="Rotate"/> and
+    /// <see cref="Translate"/>, which keeps scale, rotation, reflection and translation but drops skew; a backend with a
+    /// matrix overrides it.
+    /// </summary>
+    void MultiplyTransform(System.Numerics.Matrix3x2 transform)
+    {
+        var (ox, oy) = TransformPoint(0, 0);
+        var (xx, xy) = TransformPoint(1, 0);
+        var (yx, yy) = TransformPoint(0, 1);
+        var product = transform * new System.Numerics.Matrix3x2(xx - ox, xy - oy, yx - ox, yy - oy, ox, oy);
+        float scaleX = MathF.Sqrt(product.M11 * product.M11 + product.M12 * product.M12);
+        float scaleY =
+            scaleX > 0
+                ? (product.M11 * product.M22 - product.M12 * product.M21) / scaleX
+                : MathF.Sqrt(product.M21 * product.M21 + product.M22 * product.M22);
+        ResetTransform();
+        Scale(scaleX, scaleY);
+        Rotate(MathF.Atan2(product.M12, product.M11) * (180f / MathF.PI));
+        Translate(product.M31, product.M32);
+    }
+
     /// <summary>Physical pixels per DIP of the target (render-target DPI / 96). Rasters generated for UI
     /// drawing are sized by this so they stay crisp at any DPI or zoom.</summary>
     float PixelScale => 1f;

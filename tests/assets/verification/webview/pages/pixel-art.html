@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pixel art at integer scales</title>
+<style>
+  body { margin: 0; padding: 24px; font: 14px/20px system-ui, sans-serif; color: #222; background: #fff; }
+  h1 { margin: 0 0 16px; font-size: 18px; line-height: 24px; }
+  .row { display: flex; align-items: flex-start; gap: 24px; margin-bottom: 24px; }
+  figure { margin: 0; }
+  figcaption { margin-top: 6px; font-size: 12px; line-height: 16px; color: #555; }
+  .frame { padding: 8px; background: #ffffff; border: 1px solid #ddd; }
+  .checker {
+    padding: 16px;
+    background: repeating-conic-gradient(#cfcfcf 0 25%, #ffffff 0 50%) 0 0 / 16px 16px;
+    border: 1px solid #ddd;
+  }
+  .px { image-rendering: pixelated; display: block; }
+  .crisp { image-rendering: crisp-edges; display: block; }
+  .smooth { display: block; }
+  .x4 { width: 64px; height: 64px; }
+  .x8 { width: 128px; height: 128px; }
+  .x3 { width: 48px; height: 48px; }
+  .k4 { width: 256px; height: 256px; }
+</style>
+</head>
+<body>
+  <h1>hero-16.png and knight-before.png at integer scales</h1>
+  <div class="row">
+    <figure>
+      <div class="frame" data-check="exact"><img class="px x4" src="../assets/sprites/hero-16.png" alt="hero 4x"></div>
+      <figcaption>4&times; pixelated</figcaption>
+    </figure>
+    <figure>
+      <div class="frame" data-check="exact"><img class="px x8" src="../assets/sprites/hero-16.png" alt="hero 8x"></div>
+      <figcaption>8&times; pixelated</figcaption>
+    </figure>
+    <figure>
+      <div class="frame" data-check="exact"><img class="crisp x3" src="../assets/sprites/hero-16.png" alt="hero 3x"></div>
+      <figcaption>3&times; crisp-edges</figcaption>
+    </figure>
+    <figure>
+      <div class="frame"><img class="smooth x8" src="../assets/sprites/hero-16.png" alt="hero 8x smooth"></div>
+      <figcaption>8&times; smoothed (not compared exactly)</figcaption>
+    </figure>
+  </div>
+  <div class="row">
+    <figure>
+      <div class="checker"><img class="px k4" src="../assets/sprites/knight-before.png" alt="knight on checkerboard"></div>
+      <figcaption>knight-before.png 4&times; on a checkerboard</figcaption>
+    </figure>
+    <figure>
+      <div class="frame" data-check="exact"><img class="px k4" src="../assets/sprites/knight-before.png" alt="knight on white"></div>
+      <figcaption>knight-before.png 4&times; on white</figcaption>
+    </figure>
+  </div>
+</body>
+</html>

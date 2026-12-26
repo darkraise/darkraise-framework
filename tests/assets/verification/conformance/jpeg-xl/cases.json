@@ -1,0 +1,4642 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "synth-mc-gray8",
+      "set": "synthetic",
+      "area": "modular-core",
+      "features": [
+        "modular-lossless"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 of a PGM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "49300769c260060dbaa54c20c141916d7a69a293e579a57879ed9e233cd0b62a",
+          "bytes": 1630
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "3aa50ca96ee2628a13b415db2807012a36403677bfc01f75797cab77598dd253",
+          "bytes": 12366
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "48d006762d583f6e354a3223c0a5aeaff7f45a324e229d237d69630bcc170241",
+          "bytes": 328
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-mc-rgb8",
+      "set": "synthetic",
+      "area": "modular-core",
+      "features": [
+        "modular-lossless"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "5d6d43c99db2351201669be0e6a519d816f4eb41ffd18fde68eade0c3e0eb713",
+          "bytes": 4909
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "deaf2dc481a696e441be5a98766745ce8aa923ba82916ff4222b3426a52b5f79",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-mc-rgb16",
+      "set": "synthetic",
+      "area": "modular-core",
+      "features": [
+        "modular-lossless"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxll",
+        "jxlc"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "42d9aba51b662d01b667361af955630f1cc063f68dcee0ba01773f1579677896",
+          "bytes": 13411
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c87a11c2cc7d46df64288acf8f65b945bfdf581d1a9a13e290c511daaa9b4200",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          16
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-mc-groups",
+      "set": "synthetic",
+      "area": "modular-core",
+      "features": [
+        "modular-lossless",
+        "groups"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "8f586a7337a6da213a92e124daeb0f799d80b8ff06d6b0c65df91d8244383773",
+          "bytes": 99876
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "2aea53ad1d452f1c8d94c5446dcd682d959cae037f530875ee61f2c74175ec6f",
+          "bytes": 873680
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-jxlp",
+      "set": "synthetic",
+      "area": "modular-core",
+      "features": [
+        "jxlp"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 --container=1 of a PPM this script draws, its jxlc box split into three jxlp boxes",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "jxlp",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "ef509ff010df9379c8b03dc050ec9d142184aee66bf781ef27277c0b6910cb16",
+          "bytes": 4977
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "deaf2dc481a696e441be5a98766745ce8aa923ba82916ff4222b3426a52b5f79",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-brob",
+      "set": "synthetic",
+      "area": "modular-core",
+      "features": [
+        "brob"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 --compress_boxes=1 of a PNG this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "brob",
+        "brob",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "1509ea00bc7039d1fd6c9e2bfa085ee5781c3ba1da5d8b43b004fb8915a9e818",
+          "bytes": 5200
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "deaf2dc481a696e441be5a98766745ce8aa923ba82916ff4222b3426a52b5f79",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-mod-default",
+      "set": "synthetic",
+      "area": "modular",
+      "features": [
+        "modular-lossless",
+        "transforms"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "e11b33508963bc37ea9ea965ef6df2f817f3df962509d868e42087231f031f62",
+          "bytes": 4960
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "deaf2dc481a696e441be5a98766745ce8aa923ba82916ff4222b3426a52b5f79",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-mod-palette",
+      "set": "synthetic",
+      "area": "modular",
+      "features": [
+        "palette"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "dd6a66494c4b66bf70df716b5d49bb6d55280249661a769f98c414d47770a4b0",
+          "bytes": 562
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c9882d9fef2033b48868c38b61d560d4895c5212555bf6acc7d85aaeb9426522",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-float32",
+      "set": "synthetic",
+      "area": "modular",
+      "features": [
+        "float32"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 of a PFM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxll",
+        "jxlc"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "003fc2659ab394e43d5bbfa928361f6557d1224fe7d227cbdab547e8faaf3df0",
+          "bytes": 24278
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "6ed0765ec87f45bdd5fe009f07ee78166054461ec3f020706202554e547c2630",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          32
+        ],
+        "exp_bits_per_sample": [
+          8
+        ]
+      }
+    },
+    {
+      "id": "synth-float16",
+      "set": "synthetic",
+      "area": "modular",
+      "features": [
+        "float16"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 of a PPM this script draws, its BitDepth rewritten to 16-bit float (half-float sample patterns)",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxll",
+        "jxlc"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "8a1944011fe93cc414202761024262ecef239a070d28ebe4cc869135e00f6779",
+          "bytes": 10587
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c28b45f24be0d47d85bb76d66b2bb3f089c17e31332009876a6f91b374bee514",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          16
+        ],
+        "exp_bits_per_sample": [
+          5
+        ]
+      }
+    },
+    {
+      "id": "synth-depth-thermal",
+      "set": "synthetic",
+      "area": "modular",
+      "features": [
+        "depth",
+        "thermal"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 of a PAM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "6431320abe613f69239f435dd7e8f67023b5b0b586a74ae83fa5dc49848292b1",
+          "bytes": 8643
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "f1e1020b6f7b3bb9cff2f89e807f356da1bf77f1154cddfbf30e8aec89310e5f",
+          "bytes": 61518
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Depth",
+          "Thermal"
+        ],
+        "bits_per_sample": [
+          8,
+          8,
+          8
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-orientation-1",
+      "set": "synthetic",
+      "area": "modular-core",
+      "features": [
+        "orientation-1"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 --compress_boxes=0 of a PNG this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "Exif",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "8bad40f2bcc62a3691237c2bc7f40de34ba19958069c30d9a2e75396fee4e061",
+          "bytes": 1782
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "b8543c4c9d109ff0519a71ae493004cfcd5575987bdb7c3f0334250acbd7071f",
+          "bytes": 11598
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-orientation-2",
+      "set": "synthetic",
+      "area": "modular-core",
+      "features": [
+        "orientation-2"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 --compress_boxes=0 of a PNG this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "Exif",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "edd78860b87f77feb24c8bff939a388b0814e394d38fbdd45edaa3d41a9e251b",
+          "bytes": 1777
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "593ee2eea53ca5a1c3d590ec14070382b729278c63e7cd26668fd7f7b0728255",
+          "bytes": 11598
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-orientation-3",
+      "set": "synthetic",
+      "area": "modular-core",
+      "features": [
+        "orientation-3"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 --compress_boxes=0 of a PNG this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "Exif",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "23d07de8f394df746c8a150e2f919b8210a52d4d5267151400a72ffb6eecd45f",
+          "bytes": 1776
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "f72e296314dc34837eb861eb767af94c96c88975cc93eda9c4a810b6423f6193",
+          "bytes": 11598
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-orientation-4",
+      "set": "synthetic",
+      "area": "modular-core",
+      "features": [
+        "orientation-4"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 --compress_boxes=0 of a PNG this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "Exif",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "5e5f30c492e1434903125b69009a6e7399fc3c84c5a691ac1cf115b22ea34f48",
+          "bytes": 1775
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "302b35ec63055cc02969a37c80ffad23b4011a21c3892b06a85ff48a57be2ec0",
+          "bytes": 11598
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-orientation-5",
+      "set": "synthetic",
+      "area": "modular-core",
+      "features": [
+        "orientation-5"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 --compress_boxes=0 of a PNG this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "Exif",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "1920a307ae9b65b3f5fe6e6365d43c8719286f6dbd1f260d85781e48b4f3f7b2",
+          "bytes": 1781
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "ffcc3c0f7fdbe3b46d8ced01f08937c083aec2bec8aa59041ad6fa557d445a36",
+          "bytes": 11598
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-orientation-6",
+      "set": "synthetic",
+      "area": "modular-core",
+      "features": [
+        "orientation-6"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 --compress_boxes=0 of a PNG this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "Exif",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "7e0d4b058dfabf2e3e9e7438888c464829dcf3795e8bc4f65d584b9375bcc515",
+          "bytes": 1782
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "7e360eee98f292d19ebcb4aaac8cb29c1dd7501cdee93e98d0055293e0dd70be",
+          "bytes": 11598
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-orientation-7",
+      "set": "synthetic",
+      "area": "modular-core",
+      "features": [
+        "orientation-7"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 --compress_boxes=0 of a PNG this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "Exif",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "55d25c281770752a9fe67089b09bf3ae77ccd455b662bad0eca20584b906c882",
+          "bytes": 1785
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "585e54121fc01fe8755af411ff75d23842610904c2cf27c877100bc13033c427",
+          "bytes": 11598
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-orientation-8",
+      "set": "synthetic",
+      "area": "modular-core",
+      "features": [
+        "orientation-8"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 --compress_boxes=0 of a PNG this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "Exif",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "187434fe5364921aa22ef09146d90c23e87ef00cfc35036cf447931acbbef607",
+          "bytes": 1765
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "f52b70ab12bf8784da824353b2fa249bf4c5ab082e7bd8062cfe3656d05bc0fe",
+          "bytes": 11598
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-srgb-lossless",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-srgb-lossless"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -x color_space=RGB_D65_SRG_Rel_SRG of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "2aace384125a9342fe84b733cbb3607263e830cac2371821b14b67464d15833c",
+          "bytes": 4953
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "44aba58c9002522f95fd643f79b189ab4416eabf25654fac472a4d3e9af2c37d",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-srgb-xyb",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-srgb-xyb"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 -x color_space=RGB_D65_SRG_Rel_SRG of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "0b90b3dd191e29c8ea2e4db7eb32a4d1b60ef5ddf2cd04b297c0916b09b0cec1",
+          "bytes": 1210
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "60f60021dab029876844a373f9488e408c3b4486545b414b5e2341f1f6fa46ec",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3e-05,
+          "peak_error": 0.0013,
+          "from": "owner choice 4"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-display-p3-lossless",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-display-p3-lossless"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -x color_space=RGB_D65_DCI_Rel_SRG of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "b5992ab525f3c8df3b3ab226b8d1f6ee2d0c16dc1e471a2fbcfb7f9980b19575",
+          "bytes": 5007
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "76c9183ee605e9c6db02e0bd4a77a516575a6604c031499cb14d4e9ae02ebdaf",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "128399778f07c073ea45c68c7962128de6583dc47a4500ae8f5b636d3edecd6d",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-display-p3-xyb",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-display-p3-xyb"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 -x color_space=RGB_D65_DCI_Rel_SRG of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "1ea483984a2b8ba0b369feabe667829a15db48983348f6d81b3bdab2c7bbee2f",
+          "bytes": 1311
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "febc1a133ee834a42283c73efcc08ce0ca6f990a2b8b4fd84b2d075af91108c6",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "128399778f07c073ea45c68c7962128de6583dc47a4500ae8f5b636d3edecd6d",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3e-05,
+          "peak_error": 0.0013,
+          "from": "owner choice 4"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-rec2020-lossless",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-rec2020-lossless"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -x color_space=RGB_D65_202_Rel_709 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "81a68da23ea93e32cc7462a2faecbac517abf7df70ed53cd681485976a5e089e",
+          "bytes": 7077
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "7f179b22e6a4e3c84c71a44da753e00d760870d14dfadc177ae4f7c925eaa00e",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "877c5b36808954f322af187b56c3b3ebfd1cc8bad569f27f67f1a0c450d11b9c",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          10
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-rec2020-xyb",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-rec2020-xyb"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 -x color_space=RGB_D65_202_Rel_709 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "daed025ed4ec99a7e17ef657e1b6d9e6a9b1d933f33c2e263c38d34fa6f107cb",
+          "bytes": 1409
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "0e5c998cd241a8277c6088d78af476ca63f11edc277d1a0569c64a23b66c86c7",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "877c5b36808954f322af187b56c3b3ebfd1cc8bad569f27f67f1a0c450d11b9c",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3e-05,
+          "peak_error": 0.0013,
+          "from": "owner choice 4"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          10
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-custom-lossless",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-custom-lossless"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -x color_space=RGB_0.32;0.33_0.7;0.3;0.2;0.75;0.14;0.05_Per_SRG of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "4877fb1b7442aa0eb87d461038c37ac7df31e2c6b3b8d08be0d91be00b8bc617",
+          "bytes": 5030
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "203f5add08897768221451020f49c34b5f354be6d88cb6e8dcd9d85067b66010",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "3ad0587c2c690c905236a1205c8ddf70c45be597e5c61f91c1fa0b421dc3ff17",
+          "bytes": 568
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-custom-xyb",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-custom-xyb"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 -x color_space=RGB_0.32;0.33_0.7;0.3;0.2;0.75;0.14;0.05_Per_SRG of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "153e4b432844f327eabf946ae6b816f13fbc3d3076f733c2c6ae4811e5f380fe",
+          "bytes": 1410
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "5224d1facedb76bd337c7269f175be3b8ef29e9a18cf755daa5f3b43b5a2bab2",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "3ad0587c2c690c905236a1205c8ddf70c45be597e5c61f91c1fa0b421dc3ff17",
+          "bytes": 568
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3e-05,
+          "peak_error": 0.0013,
+          "from": "owner choice 4"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-linear-lossless",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-linear-lossless"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -x color_space=RGB_D65_SRG_Rel_Lin of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxll",
+        "jxlc"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "c2b95b45f72d5ed8831bd54c776e068ee81505074fe0c120686a91a3b224e556",
+          "bytes": 14047
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "890b1267f9c145ef6b5ad6913670f27d3ee34eb6eb9a7d1d75b9a46f5f92e7ef",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "68155f2bd3f362ca3a62bdd1620bf3a7bfca7c0554062bb2a5fb5dfddf0d73f4",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          16
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-linear-xyb",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-linear-xyb"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 -x color_space=RGB_D65_SRG_Rel_Lin of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "5e094bd5de4c0264916e49d4170c0719ef174f6540ab82468ab035f1aa5a204d",
+          "bytes": 1091
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "418da7ab07e40d8a3c3b9f1f6fcd8597519cbd8a38db91925dadae0522312dd9",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "68155f2bd3f362ca3a62bdd1620bf3a7bfca7c0554062bb2a5fb5dfddf0d73f4",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3e-05,
+          "peak_error": 0.0013,
+          "from": "owner choice 4"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          16
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-gamma-lossless",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-gamma-lossless"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -x color_space=RGB_D65_SRG_Rel_g0.45455 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "292f62dee4edf1be459acef1dc3d5967b67a0dfb53f14f071f632c143795cb05",
+          "bytes": 4993
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "fdf4d7fa85a41c0da53822527000ea8f9c0275975125f3f7d46bc0234a21a9ab",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "c102d13c98a6a9f47c2cbf9d45f40350c2b9fd45009bb501537b95601f086f28",
+          "bytes": 504
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-gamma-xyb",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-gamma-xyb"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 -x color_space=RGB_D65_SRG_Rel_g0.45455 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "046265ba4a182f1d515d897497e07f047642a200a07c6b2db7eab4dab0835fd2",
+          "bytes": 1265
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "2fd34544b7f23738003806917b497c12046d2ef5f6bcd24ffdeadebf75d9d4e6",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "c102d13c98a6a9f47c2cbf9d45f40350c2b9fd45009bb501537b95601f086f28",
+          "bytes": 504
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3e-05,
+          "peak_error": 0.0013,
+          "from": "owner choice 4"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-dci-lossless",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-dci-lossless"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -x color_space=RGB_DCI_DCI_Rel_DCI of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "a20d9e5310064f5514517a3590c80acdf5ec1dedcc206a7f87ec72220be4be6b",
+          "bytes": 9337
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "5dcb8051831c3b6a31780cd4225e30e3447cf528395c66c97f8c57720436ef85",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "53413e194f813165ba5fa7714360bf81e39c59ede6080cf8b49cdb833a22b9d6",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          12
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-dci-xyb",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-dci-xyb"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 -x color_space=RGB_DCI_DCI_Rel_DCI of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "53cff38d9318fea26b2501f1aea105b030bfe819c3fdc575d6b820c327629fd9",
+          "bytes": 1318
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "5d8df1d71a8a7bd7ae5d9b603764705a0a2b2ccd551a5777394eb48c5f9866ef",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "53413e194f813165ba5fa7714360bf81e39c59ede6080cf8b49cdb833a22b9d6",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3e-05,
+          "peak_error": 0.0013,
+          "from": "owner choice 4"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          12
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-709-lossless",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-709-lossless"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -x color_space=RGB_D65_SRG_Rel_709 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "f8f141c5826fee7b03d753bd4f32a733262ffcc01f4b8a51ef1cebf11058d3eb",
+          "bytes": 5025
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "06dd54849b35cc4244a19f7756d6dd22b159d112226214d0ac5274ff86975355",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "f708d24c35ded631d1a400fa9ee2ed2641661791162e3d4568380719a53162af",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-709-xyb",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-709-xyb"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 -x color_space=RGB_D65_SRG_Rel_709 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "791edc1df8a3628d4cf82f24640fca035070870bd1dd164aaa8eefa2fe8d671f",
+          "bytes": 1216
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "f29bb4c7c4a8f0904e46af566fc1aa2f9a81bbcd4e304d7aec0969a89af3c584",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "f708d24c35ded631d1a400fa9ee2ed2641661791162e3d4568380719a53162af",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3e-05,
+          "peak_error": 0.0013,
+          "from": "owner choice 4"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-pq-lossless",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-pq-lossless",
+        "pq-10"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -x color_space=RGB_D65_202_Rel_PeQ of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "eff0cc7b2236121206c6ae352bd0437511710900cd33ce6da0d6956c0fc890ee",
+          "bytes": 7124
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c42434283439dfce643b02df883aab4c452bf623ba3fa9187db498881a3ab053",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "745265d126b3bbfdb6a0e481936d5e51752d4bfed11387b83536bcba9ce1884a",
+          "bytes": 4324
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 10000.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          10
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-pq-xyb",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-pq-xyb",
+        "pq-10"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 -x color_space=RGB_D65_202_Rel_PeQ of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "6759c9faee5a9bdd9cec710821f615661d480e6a2434e074f5a31d8ceb0151c8",
+          "bytes": 2485
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "cb338f9f37a8d71f4fca33eb81d2e4b33d1d628ed087e884da47aa1452a27b8a",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "745265d126b3bbfdb6a0e481936d5e51752d4bfed11387b83536bcba9ce1884a",
+          "bytes": 4324
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3e-05,
+          "peak_error": 0.0013,
+          "from": "owner choice 4"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 10000.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          10
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-hlg-lossless",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-hlg-lossless",
+        "hlg-10"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -x color_space=RGB_D65_202_Rel_HLG --intensity_target 1000 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "0be1cb508c065f4ddac11c49ff1514e8746dca183641ded1441fea4cf3ae376b",
+          "bytes": 7088
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "0b886e222f7a0feb0ae4a7098c50037e244a8d298727d5df5578fe31580b9220",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "8c50cf64e267fd7de589200757166a63cb8445e857fe7796da727d41bd8dcd41",
+          "bytes": 4324
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 1000.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          10
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-enc-hlg-xyb",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "enc-hlg-xyb",
+        "hlg-10"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 -x color_space=RGB_D65_202_Rel_HLG --intensity_target 1000 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "92f884ddd7c8a193ce62cd39b9cdf515cff1b38572b2d45b0bbd11d2891747d1",
+          "bytes": 1709
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "edd73e30239b85fab5e5375c0f8d5ca24e05dd973e3312c9597cbe75a730029d",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "8c50cf64e267fd7de589200757166a63cb8445e857fe7796da727d41bd8dcd41",
+          "bytes": 4324
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3e-05,
+          "peak_error": 0.0013,
+          "from": "owner choice 4"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 1000.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          10
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-pq-12-lossless",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "pq-12"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -x color_space=RGB_D65_202_Rel_PeQ of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "09b9272042645b5314d64d769b52eca39b182fd2d49710ae0b03256980422840",
+          "bytes": 9406
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "7ab25aef78f12ea5e815dd38e84ab99a3226898bde21844ae029fbc2064b1c4d",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "745265d126b3bbfdb6a0e481936d5e51752d4bfed11387b83536bcba9ce1884a",
+          "bytes": 4324
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 10000.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          12
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-pq-12-xyb",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "pq-12"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 -x color_space=RGB_D65_202_Rel_PeQ of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "234c7b5d4cf150f04daa582cd07beb3a4c0048c87285d324cf6eb8c14d2369ea",
+          "bytes": 2563
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "ef8f5fdc89eda26e40f60d3aed4cd1121aafddf6f70f7c731e50a246da9c2c9d",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "745265d126b3bbfdb6a0e481936d5e51752d4bfed11387b83536bcba9ce1884a",
+          "bytes": 4324
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3e-05,
+          "peak_error": 0.0013,
+          "from": "owner choice 4"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 10000.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          12
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-pq-16-lossless",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "pq-16"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -x color_space=RGB_D65_202_Rel_PeQ of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxll",
+        "jxlc"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "443f5e59f8d2b3d51e3ce20764ed0c42f73332bf2f001dbff839b328433c1f6c",
+          "bytes": 14166
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "b54f9deaa2a9b2be3ecc6ccc8c9ee3fb9e44f36e823b8d4d773bb6ae90163c5a",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "745265d126b3bbfdb6a0e481936d5e51752d4bfed11387b83536bcba9ce1884a",
+          "bytes": 4324
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 10000.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          16
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-pq-16-xyb",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "pq-16"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 -x color_space=RGB_D65_202_Rel_PeQ of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "222726ee787747bce05588df7092207a16189273b911c08f2e520b2caa029f77",
+          "bytes": 2492
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "8c0efeda0ee04f5dab17905cbe4f7a2f31b25171bbb30da070c41ce5c9a54e2e",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "745265d126b3bbfdb6a0e481936d5e51752d4bfed11387b83536bcba9ce1884a",
+          "bytes": 4324
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3e-05,
+          "peak_error": 0.0013,
+          "from": "owner choice 4"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 10000.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          16
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-hlg-12-lossless",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "hlg-12"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -x color_space=RGB_D65_202_Rel_HLG --intensity_target 1000 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "601118863d13de12d70952939659adb957865382e7ff886d2ec589ca720b47fc",
+          "bytes": 9406
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "7ab25aef78f12ea5e815dd38e84ab99a3226898bde21844ae029fbc2064b1c4d",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "8c50cf64e267fd7de589200757166a63cb8445e857fe7796da727d41bd8dcd41",
+          "bytes": 4324
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 1000.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          12
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-hlg-12-xyb",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "hlg-12"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 -x color_space=RGB_D65_202_Rel_HLG --intensity_target 1000 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "b7bea82cbc21993e3c59eb7ecfb74ca7d6f1d1a3184ce329230b38ede8a38f13",
+          "bytes": 1695
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "5a0e4ce8d2c7afc7c5306e4fabc2a8f5a5eacb678b6794eef42a5048681d797d",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "8c50cf64e267fd7de589200757166a63cb8445e857fe7796da727d41bd8dcd41",
+          "bytes": 4324
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3e-05,
+          "peak_error": 0.0013,
+          "from": "owner choice 4"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 1000.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          12
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-hlg-16-lossless",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "hlg-16"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -x color_space=RGB_D65_202_Rel_HLG --intensity_target 1000 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxll",
+        "jxlc"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "32439fee2aa8712665d15f03adb99b965b0f206c98e13d99a42da648aa65d16b",
+          "bytes": 14167
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "b54f9deaa2a9b2be3ecc6ccc8c9ee3fb9e44f36e823b8d4d773bb6ae90163c5a",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "8c50cf64e267fd7de589200757166a63cb8445e857fe7796da727d41bd8dcd41",
+          "bytes": 4324
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 1000.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          16
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-hlg-16-xyb",
+      "set": "synthetic",
+      "area": "colour",
+      "features": [
+        "hlg-16"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 -x color_space=RGB_D65_202_Rel_HLG --intensity_target 1000 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "33add80206795b63cb540ba958bf69f87b1e5538d95ff2ffb724d8df75189654",
+          "bytes": 1654
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "dce499fe2bced2015eff1c8d457b8736b4ad1341831020c74c5f6feb54544f78",
+          "bytes": 36942
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "8c50cf64e267fd7de589200757166a63cb8445e857fe7796da727d41bd8dcd41",
+          "bytes": 4324
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3e-05,
+          "peak_error": 0.0013,
+          "from": "owner choice 4"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 1000.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          16
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-vardct-d1",
+      "set": "synthetic",
+      "area": "vardct",
+      "features": [
+        "vardct-no-filters"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --gaborish=0 --epf=0 --patches=0 --dots=0 --noise=0 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "17b2c1823458b7e3423426ed72086c06f95468c6250042e29df4d50c4e790cda",
+          "bytes": 7705
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "9b0d69c2126a4c4e5a3563152d85f77c0ce8136abce9b2531540570c197d1ebb",
+          "bytes": 589904
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-vardct-d4",
+      "set": "synthetic",
+      "area": "vardct",
+      "features": [
+        "vardct-no-filters"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 4 --gaborish=0 --epf=0 --patches=0 --dots=0 --noise=0 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "b3d33790d1ad2da74fec6b1b09a93a280f9c1266e6696e628eec82305e2d9736",
+          "bytes": 3312
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "f581b1828eb6ec31eb09ec0c02d5a4702e0b785f64b71a938d25a85902bf8f02",
+          "bytes": 589904
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-vardct-gray",
+      "set": "synthetic",
+      "area": "vardct",
+      "features": [
+        "vardct-no-filters",
+        "grayscale"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --gaborish=0 --epf=0 --patches=0 --dots=0 --noise=0 of a PGM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "b3798e2f902d74a4c46fa70af38d93a7623b5c65aa32768484d3f1df5143d358",
+          "bytes": 5548
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "a6b35b132d270aea6700eb35991613c4e85a4167135441c2d6ddff4cf0bc87f6",
+          "bytes": 196688
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "48d006762d583f6e354a3223c0a5aeaff7f45a324e229d237d69630bcc170241",
+          "bytes": 328
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-vardct-gray-plain",
+      "set": "synthetic",
+      "area": "vardct",
+      "features": [
+        "grayscale",
+        "no-colour-transform"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --disable_perceptual_optimizations of a PGM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "02910e11a1419a10e6d0e3d27fe0dba45073c90e0f50639991fdf34e8cb751a8",
+          "bytes": 11497
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "9220b312cbaf5fefbe9983dfb71ae77616a377dab1d125e040884d18b452ae9c",
+          "bytes": 196688
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "48d006762d583f6e354a3223c0a5aeaff7f45a324e229d237d69630bcc170241",
+          "bytes": 328
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-vardct-gray-alpha-plain",
+      "set": "synthetic",
+      "area": "vardct",
+      "features": [
+        "grayscale",
+        "alpha",
+        "no-colour-transform"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --disable_perceptual_optimizations of a PAM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "bd487be34b5100091870064e5248156404c6c9c4dc0211df30501094820b7eb4",
+          "bytes": 35495
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "5deb3cfe391cd4db81e94aa59d8277e88c08b6cc73985ecfe28357496993799b",
+          "bytes": 393296
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "48d006762d583f6e354a3223c0a5aeaff7f45a324e229d237d69630bcc170241",
+          "bytes": 328
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          8,
+          8
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-vardct-groups",
+      "set": "synthetic",
+      "area": "vardct",
+      "features": [
+        "vardct-no-filters",
+        "groups"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --gaborish=0 --epf=0 --patches=0 --dots=0 --noise=0 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "0834f3060c5b7c8af7adb01b14aab150c22bb1a2495d2c3360a8f5112fb7d8e9",
+          "bytes": 11231
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "338ba3ecd63950e33820dddedff4283bcd4377548b1409f3bfcd2de7e1e982b8",
+          "bytes": 1008080
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-gaborish",
+      "set": "synthetic",
+      "area": "filters",
+      "features": [
+        "gaborish"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --gaborish=1 --epf=0 --patches=0 --dots=0 --noise=0 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "e8f2d5116b67e7a25be62de7743a2e0f990d39cf23eed007e4ef215d8bf2c6e6",
+          "bytes": 7915
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "2d3c4ebd70e5ba73554663d66c8c27123b7037d9099081a6a7038f5e201e657e",
+          "bytes": 589904
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-epf-3",
+      "set": "synthetic",
+      "area": "filters",
+      "features": [
+        "epf"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --gaborish=0 --epf=3 --patches=0 --dots=0 --noise=0 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "cffab9a4a5eeb1cdeb493e33c266ef08c305fa412c93c1f55cbc0c392eb0adce",
+          "bytes": 7765
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "e21941e43e0f572030b42b388dee51df1d274c809dce9382ddeebb2c6961c686",
+          "bytes": 589904
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-lf-frame-1",
+      "set": "synthetic",
+      "area": "filters",
+      "features": [
+        "lf-frame"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --progressive_dc=1 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "bc8a0a757c9b8005600540e567ff5d6338719303925f1d1a7e20b6a9dfd48f84",
+          "bytes": 8061
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "79620ebeaaeed52421ae64b7acd4ad81664b6f91cfee84c34850bded52186dce",
+          "bytes": 589904
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-lf-frame-2",
+      "set": "synthetic",
+      "area": "filters",
+      "features": [
+        "lf-frame"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --progressive_dc=2 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "c1443c3c0e0a5033c09adbd2e108f8d32535b9e205294cb6ec3d84f31d9c4960",
+          "bytes": 15329
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "536226b657efd5ac96f33992c4c395adde8922d41910122355c85af4d5477341",
+          "bytes": 1008080
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-lf-frame-alpha",
+      "set": "synthetic",
+      "area": "filters",
+      "features": [
+        "lf-frame",
+        "alpha"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --progressive_dc=1 of a PAM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "c8a90af8b7c90063c83bb80b88add4bb781ade82f34cf5695bf2c951a576308e",
+          "bytes": 37991
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "da41ae87865751cbfcef65c85f46aee82a3a5d544fc1a935213d08e851eb0634",
+          "bytes": 786512
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          8,
+          8
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-float32-e2",
+      "set": "synthetic",
+      "area": "modular",
+      "features": [
+        "float32",
+        "gradient-table"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -e 2 of a PFM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxll",
+        "jxlc"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "073aa7541dcb0c132b80c6af4eeb6afb703579be4efe6b2efbbf80e9ed1d9326",
+          "bytes": 34022
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "ece08cc18d5d7fb0bdbb2cb2679f7e0af4aea9c16cf7e5dd2a0407231e8cdcf9",
+          "bytes": 49230
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          32
+        ],
+        "exp_bits_per_sample": [
+          8
+        ]
+      }
+    },
+    {
+      "id": "synth-lf-frame-plain",
+      "set": "synthetic",
+      "area": "filters",
+      "features": [
+        "lf-frame",
+        "no-colour-transform"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --progressive_dc=1 --disable_perceptual_optimizations of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "6bdbb8f9586218d04429f6cd78493dfaeffaacba277f3fc02a7796466e53e2e4",
+          "bytes": 17762
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "8fdfa5cd7ff8466b71fb481d7b11957853504e45f2b27bcf8e3907d1a742aa67",
+          "bytes": 589904
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-modular-ycbcr",
+      "set": "synthetic",
+      "area": "modular",
+      "features": [
+        "modular-ycbcr"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 of a PPM this script draws, its frame header rewritten to modular YCbCr 4:4:4",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "81e8493c5b4012cec48b3770459bb93b630494ad0521b488bbdba27e1401c6b1",
+          "bytes": 43851
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "ac875e886e32bcae6456ae1c1fdfdd4d55704359a92775c1cbd129b14995de8f",
+          "bytes": 360080
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-upsampling-2",
+      "set": "synthetic",
+      "area": "features",
+      "features": [
+        "upsampling-2"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --resampling=2 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "2107d4398276b415b4ada1a8bcabe9a912f8c81ac5211090ca5f084a19a46d80",
+          "bytes": 3199
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "bdcc4ee620b5a30941ce5c260f35e327dfd79fa164adca302afac1f3b1070ef0",
+          "bytes": 589904
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-upsampling-4",
+      "set": "synthetic",
+      "area": "features",
+      "features": [
+        "upsampling-4"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --resampling=4 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "e74025a5231d0213cd91f46778b0d67111f142b0d240d393f79ab7e40512c777",
+          "bytes": 1106
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "5da001a8d5f4b72bddf2cb812a64ba0f56de9ecb86cae5f59a1acb095911a8b0",
+          "bytes": 589904
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-upsampling-8",
+      "set": "synthetic",
+      "area": "features",
+      "features": [
+        "upsampling-8"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --resampling=8 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "c99285959a0ae8ca242613ccfc676eb10a8c97a25dce6933ece09da4d15cd2c0",
+          "bytes": 473
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "b074c7b1f37c77b976769bb0df0a40abc804cea22450f3bdb491a14884330f4c",
+          "bytes": 589904
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-crop-empty-canvas",
+      "set": "synthetic",
+      "area": "animation",
+      "features": [
+        "crop-empty-canvas",
+        "animation"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 of a PNG this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "e602f8b2b8378570d0a0aa603b2a9e7c63befdd5d21d94ed2d2a417f5c244bd7",
+          "bytes": 275
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "f63df133fc5b674577704147e53b6c6d5b77930d1ec4c0307ee3ad9adaff1aa4",
+          "bytes": 92238
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        },
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        },
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          8,
+          8
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      },
+      "loops": 0
+    },
+    {
+      "id": "synth-preview",
+      "set": "synthetic",
+      "area": "animation",
+      "features": [
+        "preview"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 of a PPM this script draws, its header rewritten to carry a second drawn image's frame as its preview",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "eb16ee309cf5ca2af65cccb8c9fd20ce4435c11ce8e0bf988096fadff207ed21",
+          "bytes": 4815
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "2eeae62fc3dfa736c702e753fafc84c1b35b297b01f1184fcc9b25f6f9c4a99b",
+          "bytes": 31758
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reference_preview.npy",
+          "sha256": "fcf9f936cbc2775f31b95036e561d8f04a1ae6df9e7997014704635f22805745",
+          "bytes": 3354
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "preview": {
+        "rms_error": 0.0,
+        "peak_error": 0.0
+      }
+    },
+    {
+      "id": "synth-animation-loops",
+      "set": "synthetic",
+      "area": "animation",
+      "features": [
+        "animation",
+        "loops"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 of a PNG this script draws, its AnimationHeader's num_loops rewritten to 3",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "2a44e1b1521f7eb583123abfd8ecd09237bcf5c88d3de51894902fc03ec59184",
+          "bytes": 207
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "e2a6b4619b8a689746d5bfbe990ecf8863cd2a0f5fb42180edac5164d9b1982c",
+          "bytes": 61518
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        },
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [
+          "Alpha"
+        ],
+        "bits_per_sample": [
+          8,
+          8
+        ],
+        "exp_bits_per_sample": [
+          0,
+          0
+        ]
+      },
+      "loops": 3
+    },
+    {
+      "id": "synth-preview-large",
+      "set": "synthetic",
+      "area": "features",
+      "features": [
+        "preview",
+        "preview-large"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 of a PPM this script draws, its header rewritten to carry a larger drawn image's frame as its preview",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "b8590226e470c6c0ea293cdeb1ec395534af3d7f841a8823e7ec23bd09cfbf1b",
+          "bytes": 4815
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "fcf9f936cbc2775f31b95036e561d8f04a1ae6df9e7997014704635f22805745",
+          "bytes": 3354
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reference_preview.npy",
+          "sha256": "2eeae62fc3dfa736c702e753fafc84c1b35b297b01f1184fcc9b25f6f9c4a99b",
+          "bytes": 31758
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "preview": {
+        "rms_error": 0.0,
+        "peak_error": 0.0
+      }
+    },
+    {
+      "id": "synth-crop-over-canvas",
+      "set": "synthetic",
+      "area": "features",
+      "features": [
+        "crop-over-canvas"
+      ],
+      "mode": "lossless",
+      "origin": "cjxl 0.11.2 -d 0 -C 0 --modular_palette_colors=0 -X 0 -Y 0 --patches=0 of a PPM this script draws, its image rewritten to 40x30 with its frame kept as a crop past it",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "36ceef7a67b94fbd856c17b0696fec7be99986d1db3dc53636cafd4266a62e65",
+          "bytes": 4230
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "93f097fa554a84157dd3ee53fc0e253af4e38b53518d652be553a4cf9e7c3db3",
+          "bytes": 14478
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 0.0,
+          "peak_error": 0.0
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-patches-line",
+      "set": "synthetic",
+      "area": "features",
+      "features": [
+        "patches"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --patches=1 of a PPM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "be007de8486630e34ad61b992451158f6065e51399909c4a78b5f870054e09b0",
+          "bytes": 373
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "469279107b3d4bf00d4d2c8043594ec4c69826de40242c76ac3a183ccf8001fd",
+          "bytes": 1382480
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "synth-lf-frame-gray",
+      "set": "synthetic",
+      "area": "filters",
+      "features": [
+        "lf-frame",
+        "grayscale",
+        "no-colour-transform"
+      ],
+      "mode": "vardct",
+      "origin": "cjxl 0.11.2 -d 1 --progressive_dc=1 --disable_perceptual_optimizations of a PGM this script draws",
+      "licence": "generated",
+      "boxes": [
+        "codestream"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "8cde7c8028fb8d328be3a4580e1bcfb504b43f29e78d739b2c65e4742c0dad44",
+          "bytes": 10953
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c40bcd2c76f70d3cc10503fb0325b88e011387e6f269903d0a659d5b014eb3f4",
+          "bytes": 196688
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "48d006762d583f6e354a3223c0a5aeaff7f45a324e229d237d69630bcc170241",
+          "bytes": 328
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 3.815e-06,
+          "peak_error": 0.0001,
+          "from": "owner choice 2"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "jbrd-baseline-420",
+      "set": "jbrd",
+      "area": "jbrd",
+      "pixelArea": "colour",
+      "features": [
+        "jbrd-baseline",
+        "jbrd-420"
+      ],
+      "mode": "jpeg",
+      "origin": "cjxl 0.11.2 --lossless_jpeg=1 of conformance/jpeg/cases/photo-huff-base-420-q90.jpg",
+      "licence": "conformance/jpeg",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "jbrd",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "79e59c806adde6b59d92366da06bb46573da9a8bd51073991364311448c19603",
+          "bytes": 1366
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c066c35176c08a83d70d168295f2121c8108770e5ad7f4f8dfff8445cfc2398a",
+          "bytes": 23118
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "f976abfcbf148e25abd945ecbb6a5ded4791c1f0395f7630ac94a6db9fb1eb9d",
+          "bytes": 1259
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004,
+          "from": "bench_oriented_brg"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "reconstructedJpeg": true,
+      "originalIcc": false
+    },
+    {
+      "id": "jbrd-progressive",
+      "set": "jbrd",
+      "area": "jbrd",
+      "pixelArea": "colour",
+      "features": [
+        "jbrd-progressive",
+        "jbrd-420"
+      ],
+      "mode": "jpeg",
+      "origin": "cjxl 0.11.2 --lossless_jpeg=1 of conformance/jpeg/cases/synthetic-huff-prog-420-q90.jpg",
+      "licence": "conformance/jpeg",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "jbrd",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "a5082f1f4c011c7a4f26900a8443351657b313d2f51da42b2b8bab8b13fbee3c",
+          "bytes": 620
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "204428be5bb308c3705cfd5f0b6f110423806c41a715f1b5b94877900ef5c5c2",
+          "bytes": 12366
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "7e79537fa2247e64a88469472695ce4eccb62e1fe099564218dfdd3838dc2edc",
+          "bytes": 709
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004,
+          "from": "bench_oriented_brg"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "reconstructedJpeg": true,
+      "originalIcc": false
+    },
+    {
+      "id": "jbrd-restarts-1",
+      "set": "jbrd",
+      "area": "jbrd",
+      "pixelArea": "colour",
+      "features": [
+        "jbrd-restarts"
+      ],
+      "mode": "jpeg",
+      "origin": "cjxl 0.11.2 --lossless_jpeg=1 of conformance/jpeg/cases/photo-huff-base-420-q90-rst1.jpg",
+      "licence": "conformance/jpeg",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "jbrd",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "c735baf002273be6e5af89ba4dc86d2c856a702d875aa56ce5aefdf598b789b8",
+          "bytes": 1922
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "676214498d23acffac3771ff5004c01ea7c12784dfafbfeefa6825ed0201d7be",
+          "bytes": 49230
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "94031cce717e07c95585b70fb88538febe63d1196b9f06c65db3b7511f807947",
+          "bytes": 1877
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004,
+          "from": "bench_oriented_brg"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "reconstructedJpeg": true,
+      "originalIcc": false
+    },
+    {
+      "id": "jbrd-restarts-7",
+      "set": "jbrd",
+      "area": "jbrd",
+      "pixelArea": "colour",
+      "features": [
+        "jbrd-restarts"
+      ],
+      "mode": "jpeg",
+      "origin": "cjxl 0.11.2 --lossless_jpeg=1 of conformance/jpeg/cases/photo-huff-base-420-q90-rst7.jpg",
+      "licence": "conformance/jpeg",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "jbrd",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "0be2332b5a6675cb094e573a000c24562bd82c3834772ef1367179c326b67bf9",
+          "bytes": 1922
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "676214498d23acffac3771ff5004c01ea7c12784dfafbfeefa6825ed0201d7be",
+          "bytes": 49230
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "7e9ba48f386217f6421a4b05b9bbb253bc500149b60cb4f0e39ed49df474f0d8",
+          "bytes": 1814
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004,
+          "from": "bench_oriented_brg"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "reconstructedJpeg": true,
+      "originalIcc": false
+    },
+    {
+      "id": "jbrd-444",
+      "set": "jbrd",
+      "area": "jbrd",
+      "pixelArea": "colour",
+      "features": [
+        "jbrd-444"
+      ],
+      "mode": "jpeg",
+      "origin": "cjxl 0.11.2 --lossless_jpeg=1 of conformance/jpeg/cases/synthetic-huff-base-444-q90.jpg",
+      "licence": "conformance/jpeg",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "jbrd",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "465d22608b0e6d18515dd90805f8f5019d23d55f8876d3ee3b667032f3808261",
+          "bytes": 914
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "75d23d08c7c2362a7f48eadc9fc0356090e3e327ba2957996e2bcd1037acaae3",
+          "bytes": 12366
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "d92c06d7fa3101b636ebfcbc0141bb112f32f57e3ec9aaa13811269cf6e07c10",
+          "bytes": 897
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004,
+          "from": "bench_oriented_brg"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "reconstructedJpeg": true,
+      "originalIcc": false
+    },
+    {
+      "id": "jbrd-422",
+      "set": "jbrd",
+      "area": "jbrd",
+      "pixelArea": "colour",
+      "features": [
+        "jbrd-422"
+      ],
+      "mode": "jpeg",
+      "origin": "cjxl 0.11.2 --lossless_jpeg=1 of conformance/jpeg/cases/synthetic-huff-base-422-q90.jpg",
+      "licence": "conformance/jpeg",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "jbrd",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "0d2157104c6091bff527b9dbb8a5f207701203bcd371a8250d2b06e9d7ea5ca7",
+          "bytes": 861
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c884d88350fdbd8c720499abe4297ebe3501fbd6a8d9393258866b71ece3e1af",
+          "bytes": 12366
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "f83f3e1a413819b094b7769f9c5df58acd2af71cb6775f4480420756e14b3052",
+          "bytes": 838
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004,
+          "from": "bench_oriented_brg"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "reconstructedJpeg": true,
+      "originalIcc": false
+    },
+    {
+      "id": "jbrd-grayscale",
+      "set": "jbrd",
+      "area": "jbrd",
+      "pixelArea": "filters",
+      "features": [
+        "jbrd-grayscale"
+      ],
+      "mode": "jpeg",
+      "origin": "cjxl 0.11.2 --lossless_jpeg=1 of conformance/jpeg/cases/grayphoto-huff-base-gray-q90.jpg",
+      "licence": "conformance/jpeg",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "jbrd",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "51d9957c3a449688a70282cbbf7ecdb6e6c027fd570bd2684c10e57e3b3015a7",
+          "bytes": 1072
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "0ec2d9023fe4212bda7b47eee936053d516e81e9659c0f73815c40283aa204cd",
+          "bytes": 7758
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "48d006762d583f6e354a3223c0a5aeaff7f45a324e229d237d69630bcc170241",
+          "bytes": 328
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "5807b0ca8da3b2ba9156b93706025e4f4453d18a9972196d8c8b5978d28093ee",
+          "bytes": 850
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004,
+          "from": "bench_oriented_brg"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "reconstructedJpeg": true,
+      "originalIcc": false
+    },
+    {
+      "id": "jbrd-exif",
+      "set": "jbrd",
+      "area": "jbrd",
+      "pixelArea": "colour",
+      "features": [
+        "jbrd-exif",
+        "jbrd-app"
+      ],
+      "mode": "jpeg",
+      "origin": "cjxl 0.11.2 --lossless_jpeg=1 of conformance/jpeg/cases/photo-huff-base-420-q90-exif.jpg",
+      "licence": "conformance/jpeg",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "jbrd",
+        "brob",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "dd53f7a0f7a0092947b0d9e09ebf8fedde1afe1b5146a406beed3778bda72eb8",
+          "bytes": 1413
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c066c35176c08a83d70d168295f2121c8108770e5ad7f4f8dfff8445cfc2398a",
+          "bytes": 23118
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "7620a44765a88d41f66154989ba4cc0ddf848206619f185956d90c4c184c29e8",
+          "bytes": 1295
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004,
+          "from": "bench_oriented_brg"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "reconstructedJpeg": true,
+      "originalIcc": false
+    },
+    {
+      "id": "jbrd-xmp",
+      "set": "jbrd",
+      "area": "jbrd",
+      "pixelArea": "colour",
+      "features": [
+        "jbrd-app"
+      ],
+      "mode": "jpeg",
+      "origin": "cjxl 0.11.2 --lossless_jpeg=1 of conformance/jpeg/cases/photo-huff-base-420-q90-xmp.jpg",
+      "licence": "conformance/jpeg",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "jbrd",
+        "brob",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "262974a9518f9e997c8cf53cf3f59b231c9cefb4db23df8a426e9ba8a0f3becb",
+          "bytes": 1472
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c066c35176c08a83d70d168295f2121c8108770e5ad7f4f8dfff8445cfc2398a",
+          "bytes": 23118
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "ed4d585e2c43ec4ed317da38649a10f67ee3e3731abdd25fa5fdecf511b316f3",
+          "bytes": 1406
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004,
+          "from": "bench_oriented_brg"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "reconstructedJpeg": true,
+      "originalIcc": false
+    },
+    {
+      "id": "jbrd-iptc",
+      "set": "jbrd",
+      "area": "jbrd",
+      "pixelArea": "colour",
+      "features": [
+        "jbrd-app"
+      ],
+      "mode": "jpeg",
+      "origin": "cjxl 0.11.2 --lossless_jpeg=1 of conformance/jpeg/cases/photo-huff-base-420-q90-iptc.jpg",
+      "licence": "conformance/jpeg",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "jbrd",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "0319ea9322d68ca2160a377b7facabbe72746e179f80cd04e57641bee8eb317a",
+          "bytes": 1408
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c066c35176c08a83d70d168295f2121c8108770e5ad7f4f8dfff8445cfc2398a",
+          "bytes": 23118
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "8b11d1800455ba1dce1a1f4d30e37aba43153e8f428f2f460b31515081008a13",
+          "bytes": 1299
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004,
+          "from": "bench_oriented_brg"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "reconstructedJpeg": true,
+      "originalIcc": false
+    },
+    {
+      "id": "jbrd-com-tail",
+      "set": "jbrd",
+      "area": "jbrd",
+      "pixelArea": "colour",
+      "features": [
+        "jbrd-com",
+        "jbrd-tail"
+      ],
+      "mode": "jpeg",
+      "origin": "cjxl 0.11.2 --lossless_jpeg=1 of conformance/jpeg/cases/photo-huff-base-420-q90.jpg with a COM segment after APP0 and 64 bytes after EOI",
+      "licence": "conformance/jpeg",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "jbrd",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "bd4d81b13297a550d7eec41ef149d4efd4bdc49070d24ccb39c9bb44981f4ca3",
+          "bytes": 1461
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c066c35176c08a83d70d168295f2121c8108770e5ad7f4f8dfff8445cfc2398a",
+          "bytes": 23118
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "3ef2441a859be72a7634adca793c49c8019a78bc87441ce5b1b22dbcad216237",
+          "bytes": 1366
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004,
+          "from": "bench_oriented_brg"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "reconstructedJpeg": true,
+      "originalIcc": false
+    },
+    {
+      "id": "jbrd-icc",
+      "set": "jbrd",
+      "area": "jbrd",
+      "pixelArea": "colour",
+      "features": [
+        "jbrd-icc",
+        "jbrd-app"
+      ],
+      "mode": "jpeg",
+      "origin": "cjxl 0.11.2 --lossless_jpeg=1 of conformance/jpeg/cases/photo-huff-base-420-q90.jpg with icc/gamma-1.8.icc in an APP2 segment after APP0",
+      "licence": "conformance/jpeg",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "jbrd",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "a1c75921ad7c201efdd050e12fc17c31b2210a8d7295e3c1eb63c99b0ba56994",
+          "bytes": 1591
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c066c35176c08a83d70d168295f2121c8108770e5ad7f4f8dfff8445cfc2398a",
+          "bytes": 23118
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "9e77c88301e2b645de724300495f24dd54cd4bef7fce6e95e05aca4b07f4723c",
+          "bytes": 568
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "b591e6b2062ac2908045136716c9f17b19917f22c0012b3fb096a2ae2a43a58d",
+          "bytes": 1845
+        },
+        {
+          "name": "original.icc",
+          "sha256": "9e77c88301e2b645de724300495f24dd54cd4bef7fce6e95e05aca4b07f4723c",
+          "bytes": 568
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004,
+          "from": "bench_oriented_brg"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "reconstructedJpeg": true,
+      "originalIcc": true
+    },
+    {
+      "id": "jbrd-icc-enumerated",
+      "set": "jbrd",
+      "area": "jbrd",
+      "pixelArea": "colour",
+      "features": [
+        "jbrd-icc-enumerated",
+        "jbrd-app"
+      ],
+      "mode": "jpeg",
+      "origin": "cjxl 0.11.2 --lossless_jpeg=1 of conformance/jpeg/cases/photo-huff-base-420-q90.jpg with libjxl's sRGB profile in an APP2 segment after APP0, its codestream header that of the same JPEG without the profile (sRGB, no ICC)",
+      "licence": "conformance/jpeg",
+      "boxes": [
+        "JXL ",
+        "ftyp",
+        "jxlp",
+        "jbrd",
+        "jxlp"
+      ],
+      "files": [
+        {
+          "name": "input.jxl",
+          "sha256": "dd26ccf0cf53e9494640c57ddb70628af76f2275c0254d03930a69cab361dec5",
+          "bytes": 1369
+        },
+        {
+          "name": "reference_image.npy",
+          "sha256": "c066c35176c08a83d70d168295f2121c8108770e5ad7f4f8dfff8445cfc2398a",
+          "bytes": 23118
+        },
+        {
+          "name": "reference.icc",
+          "sha256": "d7f9e32ac2a06a7e3865a828e865dafb7cf1947584d3c06ec97a660c59786b51",
+          "bytes": 536
+        },
+        {
+          "name": "reconstructed.jpg",
+          "sha256": "bb1d65cda2f11dc4dc44dbdc4d21a68f90a91ed02cc1b498489e681e25f5afaf",
+          "bytes": 1813
+        }
+      ],
+      "frames": [
+        {
+          "name": "",
+          "rms_error": 1e-05,
+          "peak_error": 0.004,
+          "from": "bench_oriented_brg"
+        }
+      ],
+      "metadata": {
+        "intensity_target": 255.0,
+        "min_nits": 0.0,
+        "relative_to_max_display": 0,
+        "linear_below": 0.0,
+        "extra_channel_type": [],
+        "bits_per_sample": [
+          8
+        ],
+        "exp_bits_per_sample": [
+          0
+        ]
+      },
+      "reconstructedJpeg": true,
+      "originalIcc": false
+    }
+  ]
+}
