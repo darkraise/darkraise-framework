@@ -32,3 +32,7 @@
 B-F1, B-F2 (both of its scenarios), C-F1, C-F2 and E-F3: gone. No clause is weaker, no test asks less; the anchors of the 61 planted faults and the ten clauses still stand once each. Built nothing. One new finding:
 
 - G-F1 Low, `R/Ssh/Transport/KexNegotiation.cs:177`: the ending about the order of the ciphers is given to a policy without a counter-mode cipher too (`Ciphers aes256-gcm@openssh.com,chacha20-poly1305@openssh.com`, a server with ChaCha20 and CTR and no strict key exchange); there a line without ChaCha20 leaves nothing in common. The next refusal shows it in its lists and nothing weak is advised. For a server that needs nothing old it was so before the mend.
+
+# Mended after the report, d49b4b051
+
+G-F1, B-F5, D-F1, D-F4 and D-F5: gone, by the owner's word. No reviewer has read these mends. G-F1 and D-F5 have tests that were red before them; the others are text. G-F1 went further than it was found: the same advice was untrue wherever a policy without ChaCha20 has nothing in common with the server, of whatever kind, and is held back there too. The other 15 Lows stand as listed: A-F1 to A-F3, B-F3, B-F4, B-F6, B-F7, C-F3 to C-F7, D-F6, E-F1, E-F2.

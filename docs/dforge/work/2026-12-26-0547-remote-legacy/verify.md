@@ -1,9 +1,9 @@
 # Verification: Remote part 9: the Legacy profile for old servers
 
-**Plan:** docs/dforge/work/2026-12-26-0547-remote-legacy/plan.md · **Branch:** feat/remote-legacy · **Head:** 4511927 · **Date:** 2026-12-26
+**Plan:** docs/dforge/work/2026-12-26-0547-remote-legacy/plan.md · **Branch:** feat/remote-legacy · **Head:** d49b4b0 · **Date:** 2026-12-26
 **Took:** 6 hours · 12 sessions · the longest wait was for GitHub's runners (29.9 minutes of queue in push 5's run, which never started)
 
-The profile is built. On 00c108152 it was green in all nine CI jobs and at the real servers. Verify then mended five findings in 45119279d. That commit passes every check on this PC and is pushed, but **no CI job has run on it**: its push run was cancelled after 30 minutes in the queue (item 6).
+The profile is built. On 00c108152 it was green in all nine CI jobs and at the real servers. Verify then mended five findings in 45119279d, and five Lows that a user reads in d49b4b051, at the owner's word. The head passes the checks on this PC, but **no push run has seen either commit**: that of 45119279d was cancelled after 30 minutes in the queue, and d49b4b051 is not pushed; the owner pushes it and starts its run (item 6).
 
 ## Choices made for the owner
 
@@ -17,8 +17,8 @@ The profile is built. On 00c108152 it was green in all nine CI jobs and at the r
 
 | # | Asked | Result | Evidence or what is missing |
 |---|---|---|---|
-| 14 | The `Legacy` profile for old network gear (R20) | not verified | item 6: the mends of Verify have not run on Linux, natively or at the real servers. What is shown: push 3's run 51891301684 on 00c108152 is green in nine jobs, with 248 server tests under the JIT and as many natively, none skipped, Dropbear 2013.60 among the servers; `tools/remote-check.sh` on the sources of 45119279d: 5,864 passed, 0 failed, 124 skipped, on Windows; owner: `gh run rerun 51896380737` |
-| 24 | Every flow and use case tested, good way and each failure, up to logins at a real old server on CI; what is weak stays off unless asked for, and a connection that uses it says so | not verified | item 6, as above: five files of the module that say what is weak have changed since the real servers were last seen. What is shown: `work_check.py` passes, 54 flows and 46 gaps have their tests; `planted.py` finds 61 of 61 faults on 45119279d; ten more clauses turned their tests red (`evidence/verify/clauses-run.txt`); the logins at Dropbear 2013.60 and at the three set-ups of rule 28 passed in push 3's run |
+| 14 | The `Legacy` profile for old network gear (R20) | not verified | item 6: the mends of Verify have not run on Linux, natively or at the real servers. What is shown: push 3's run 51891301684 on 00c108152 is green in nine jobs, with 248 server tests under the JIT and as many natively, none skipped, Dropbear 2013.60 among the servers; `tools/remote-check.sh` on the sources of d49b4b051: 5,866 passed, 0 failed, 124 skipped, on Windows; owner: push d49b4b051 or what stands on it, and read its push run |
+| 24 | Every flow and use case tested, good way and each failure, up to logins at a real old server on CI; what is weak stays off unless asked for, and a connection that uses it says so | not verified | item 6, as above: files of the module that say what is weak have changed since the real servers were last seen. What is shown: `work_check.py` passes, 54 flows and 46 gaps have their tests; `planted.py` finds 61 of 61 faults on d49b4b051; ten more clauses turned their tests red (`evidence/verify/clauses-run.txt`); the logins at Dropbear 2013.60 and at the three set-ups of rule 28 passed in push 3's run |
 | 25 | An auto run in fresh sessions, phase by phase; a phase's check a minute at most; nobody waits more than 30 minutes for CI | done and checked | ten phases, each committed; by the Log the checks from phase 2 on took 43 to 48 s, and one that was run again in phase 4 took 65 s, 47 of them the compiler's; five pushes; the runs of pushes 1 to 3 ended after 27.9, 12.5 and 8.2 minutes, push 5's was cut off at 30.2 by the queue alone (`evidence/verify/push-run.txt`); no limit was raised |
 
 By the acceptance lines: A1, A2 and A8 hold, A8 but for the replay of the stores on Linux, which ran here before push 5. A3 to A7 hold on 00c108152 and not yet on the last head; A3's half on this PC holds on the last head, and so does `LegacyPolicyTests` of A5. A9 holds by the review. A10 holds but for the one check of 65 s; its times are push 3's (`evidence/verify/job-times-push3.txt`), because no later run was whole.
@@ -28,18 +28,18 @@ By the acceptance lines: A1, A2 and A8 hold, A8 but for the replay of the stores
 | Gate | Command | Result | Time of budget |
 |---|---|---|---|
 | Scripts 2, 3 and 12 | `bash -c 'git ls-files "src/*.csproj" \| LC_ALL=C sort \| diff - tools/gates/src-projects.txt && python tools/gates/conformance_pending.py && python tools/gates/ratchet_held.py'` | pass | 1 s of 10 s |
-| Local check | `tools/remote-check.sh` (124 skipped; run on the sources of 45119279d just before they were committed) | pass (5864 tests, 0 fail) | 53 s of 60 s |
+| Local check | `tools/remote-check.sh` (124 skipped; run on the sources of d49b4b051 just before they were committed) | pass (5866 tests, 0 fail) | 48 s of 60 s |
 | Tables | `python docs/dforge/work/2026-12-26-0547-remote-legacy/evidence/work_check.py --phase 10` (and `--phase 11`, with the five faults of Verify) | pass | 1 s of 10 s |
-| Planted faults | `python docs/dforge/work/2026-12-26-0547-remote-legacy/evidence/planted.py` (61 of 61 found) | pass | 30 s of tests and the build, of 600 s |
+| Planted faults | `python docs/dforge/work/2026-12-26-0547-remote-legacy/evidence/planted.py` (61 of 61 found) | pass | 32 s of tests and the build, of 600 s |
 | Start gate | `python tools/gates/start_gate.py` (`evidence/verify/start.txt`, `start-base.txt`: the same two guides of the plan `small-claude-md` at 68842e8a2) | fail (also at base: yes) | 2 s of 10 s |
-| Push run | `tools/ci-wait.sh --event push '@{u}'` (run 51896380737, `evidence/verify/push-run.txt`) | not run: cancelled at 30 minutes, all jobs still in the queue, item 6 | 1812 s of 1800 s |
-| Rest of the suite | `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true` (run 51896405457: two jobs green, the others queued after 31 minutes; item 6) | on CI, until its run is read | over 1800 s, all queue |
+| Push run | `tools/ci-wait.sh --event push '@{u}'` (run 51896380737 on 45119279d was cancelled at 30 minutes, all jobs still in the queue, `evidence/verify/push-run.txt`) | not run: d49b4b0 is not pushed, item 6 | 0 of 1800 s |
+| Rest of the suite | `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true` (run 51896405457 on 45119279d goes on, three jobs green when last looked at) | not run: d49b4b0 is not pushed, item 6 | 0 of 1800 s |
 | Untrusted input, Documentation and Remote review (7, 8, 19) | the review below; the 20 minutes a fuzz target are no gate 4 | pass, known failures only | in the review |
-| On CI: gates 5, 15 and 16 | the push run | not run: cancelled at 30 minutes, all jobs still in the queue, item 6 | 0 of 1800 s |
-| On CI: gate 20 | the rest of the suite, run 51896405457 | on CI, until its run is read | over 1800 s, all queue |
+| On CI: gates 5, 15 and 16 | the push run | not run: d49b4b0 is not pushed, item 6 | 0 of 1800 s |
+| On CI: gate 20 | the rest of the suite | not run: d49b4b0 is not pushed, item 6 | 0 of 1800 s |
 
-Beside the gates, on 45119279d: `before_push.sh` (D11) exits 0; the server tests build, and 36,735, 101 and 5,882 tests pass in its three programs, 0 fail.
-The fuzz campaigns ran 1,201 s each without a finding (`evidence/verify/fuzz.txt`): the transport with 5.5 million inputs on 2947c50b7 and 6.2 million on 45119279d, the public keys with 11.8 million on 2947c50b7, since when none of its sources has changed.
+Beside the gates, on 45119279d and not run again on d49b4b051: `before_push.sh` (D11) exits 0; the server tests build, and 36,735, 101 and 5,882 tests pass in its three programs, 0 fail.
+The fuzz campaigns ran 1,201 s each without a finding (`evidence/verify/fuzz.txt`): the transport with 5.5 million inputs on 2947c50b7 and 6.2 million on 45119279d, the public keys with 11.8 million on 2947c50b7, since when none of its sources has changed. d49b4b051 changed `KexNegotiation.cs`, a source of the transport target, once more: the end of one message; Approval 4 is used up.
 
 ## UI
 
@@ -53,13 +53,16 @@ None: the work has no user interface.
 **Confirmed and not fixed:** none
 **Not confirmed by the review:** none
 
-Five reviewers read the work at 6844955cc and found 24, 4 Medium and 20 Low; a judge confirmed them all. A fresh judge read the mends, 45119279d, by reading alone: all five gone, no clause weaker, no test that asks less, and one new Low, G-F1.
+Five reviewers read the work at 6844955cc and found 24, 4 Medium and 20 Low; a judge confirmed them all. A fresh judge read the mends, 45119279d, by reading alone: all five gone, no clause weaker, no test that asks less, and one new Low, G-F1. The mends of the five Lows, d49b4b051, came after that, and **nobody but their author has read them**.
 
 - B-F1, Medium, fixed: a certificate authority's short RSA key is in `UsesLegacy` and in the Warning now (choice 1).
 - B-F2, Medium, fixed: a refusal names only the old names that the policy did not offer. One expectation of `SshHostResolverLegacyTests` changed with it: it wants the one name that the file lacks, as its title says, in place of three.
 - C-F1, Medium, fixed: the Warning of a login with SHA-1 has the size of a short key too.
 - C-F2, Medium, fixed: a loaded key is not offered with `ssh-rsa` on a system that cannot sign with SHA-1.
 - E-F3, Low, fixed because no test may ask less: the comparison of the native parts has its case of a test that is only missing again.
+- G-F1, Low, fixed in d49b4b051: "a Ciphers line without chacha20-poly1305@openssh.com does the same" is said only where the rest of the policy then agrees with the server. Two rows of a new theory of `LegacyConnectionTests` were red before it.
+- D-F5, Low, fixed in d49b4b051: the README adds `ssh-rsa` to the connection's own `UserKeys` and does not bring back what was narrowed. `OldServersSampleTests` was red before it, and holds the README's line.
+- B-F5, D-F1 and D-F4, Low, fixed in d49b4b051, text alone and so without a test: `LegacyWouldHelp` for a short host key; which old algorithms `ssh` has itself, read from `ssh -G` of 10.6 and of Windows' 9.5; and that a missing `PubkeyAcceptedAlgorithms` ends in an `SshAuthenticationException` that does not name it.
 
 **Low, listed and not fixed** (`R` is `src/Darkraise/Remote`, `T` is `tests/Darkraise.Core.Tests/Remote`; in full in `evidence/verify/findings.md`):
 
@@ -68,7 +71,6 @@ Five reviewers read the work at 6844955cc and found 24, 4 Medium and 20 Low; a j
 - A-F3, `T/Peers/OpenSshClientTests.cs:51`: row K1 says "twice in one connection", the test asks for one exchange.
 - B-F3, `R/Ssh/Transport/KexNegotiation.cs:187`: one half of a condition and one ending have no test.
 - B-F4, `R/Ssh/Transport/SshTransportExchange.cs:97`: N15 and C12 are shown for the helper, not for a key exchange.
-- B-F5, `R/Ssh/Transport/SshAlgorithmException.cs:68`, `R/README.md:1160`: the text on `LegacyWouldHelp` is not true for a short host key.
 - B-F6, `R/Ssh/Transport/KexNegotiation.cs:187`: in a later exchange a strict server with ChaCha20 alone is told as one that no profile reaches.
 - B-F7, `R/Ssh/Transport/KexNegotiation.cs:126`: for a short key a certificate's name counts as a way without SHA-1.
 - C-F3, `R/Ssh/Authentication/SshAuthenticatorKeyFiles.cs:101`: without SHA-1 an encrypted PEM file with no `.pub` still asks for its passphrase in vain.
@@ -76,13 +78,9 @@ Five reviewers read the work at 6844955cc and found 24, 4 Medium and 20 Low; a j
 - C-F5, `R/Ssh/Authentication/SshAuthenticatorKeys.cs:174`: `LegacyMightHelp` stays true for one key after the server took SHA-2 from another.
 - C-F6, `T/Ssh/Authentication/LegacyLoginTests.cs:763`: the first test of row L10 is refused where the row says that it logs in; another test shows it.
 - C-F7, `R/Ssh/Keys/RsaSha1Signatures.cs:22`: that the system is asked once has no test.
-- D-F1, `R/README.md:1240`: names fewer of the old algorithms that `ssh` still has by default than there are.
-- D-F4, `R/README.md:813` and `:1241`, `R/Ssh/SshHostResolver.cs:32`: a missing `PubkeyAcceptedAlgorithms +ssh-rsa` ends in an error that does not name it, against the text.
-- D-F5, `R/README.md:1200`: "allows that and nothing else" is untrue where `UserKeys` was narrowed.
 - D-F6, `T/Ssh/Configuration/SshConfigurationOpenSshTests.cs:568`: signature lists are compared sorted, the rows say "the same".
 - E-F1, `tools/remote/images/dropbear/Dockerfile`: the comment on the compiler that the contract asks for is missing.
 - E-F2, `T/Behaviour/LegacyServerTests.cs:100`: the server test of C3 does not compare ciphers and MACs.
-- G-F1, `R/Ssh/Transport/KexNegotiation.cs:177`: a refusal advises a `Ciphers` line without ChaCha20 also where the policy has no counter-mode cipher left; the next refusal shows it.
 
 ## Not in scope, noticed
 
@@ -92,6 +90,6 @@ Five reviewers read the work at 6844955cc and found 24, 4 Medium and 20 Low; a j
 
 ## Next
 
-1. **Recommended:** Run push 5's CI again and read it, with the rest of the suite — asked 14 and 24 stay open until the mends are seen on Linux and at the real servers · `gh run rerun 51896380737`
-2. Mend the Lows that a user reads, G-F1, B-F5, D-F1, D-F4 and D-F5, before it lands — they are wrong advice in a message and in the README · `Continue docs/dforge/work/2026-12-26-0547-remote-legacy/plan.md`
+1. **Recommended:** Push the head and read its push run — asked 14 and 24 stay open until both commits of mends are seen on Linux and at the real servers · `ALLOW_PUSH=1 git push -u origin feat/remote-legacy`
+2. Then start the rest of the suite on it, once the push run's jobs have runners — gate 20 counts on the last pushed head · `tools/ci-dispatch.sh --expect-step "Data runs agree" --expect-step "Webview tests (JIT)" rest=true`
 3. Plan the Windows half — it is part 10 of the design and needs part 4 alone · `Plan docs/dforge/work/2026-12-22-0433-remote-module/design.md part 10 with dforge:planning.`
