@@ -553,6 +553,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   without a bound, so the other side is not held back any more. When `SendRequestAsync` returns, the notifications that
   came before the answer have been handled, as before, except inside such a handler, which must still not wait for the
   answer to a request of other code.
+- **Breaking:** In `JsonRpcConnection` a cancelled message never leaves half a frame: the token withdraws a message whose
+  turn to be written has not come, and after that it ends the caller's wait only, while the message goes out whole. Once a
+  write has failed or was cut, every later send fails with an `IOException` around the first failure, and `RunAsync`
+  throws it when the input has ended. A send after `Dispose` throws `ObjectDisposedException`.
+- In `JsonRpcConnection`, `Dispose` fails the requests that wait for an answer with `ObjectDisposedException`; they waited
+  for ever when nobody ran the connection.
+- `JsonRpcConnection`: `CancelIncomingRequest` returns before the handler has seen the cancel, so a handler that cleans up
+  slowly no longer stops the connection. What a callback on its token throws no longer comes out of the call.
+- In `JsonRpcConnection`, an `error` that is no object fails the request, with that value as `ErrorData`; it passed for a
+  success with a null result.
+- In `JsonRpcConnection`, a reply that cannot be written as JSON is answered with an error, `-32603` and the reason; the
+  request got no answer.
+- In `JsonRpcConnection`, text that is no text no longer ends the connection: a lone surrogate or broken UTF-8 in the
+  parts that every message has is answered with `-32700`, and in the message of an error it counts as absent.
+- In `JsonRpcConnection`, a byte order mark before the first message is skipped, with both framings.
 - **Breaking:** Swagger and its UI are mapped only in Development unless `WithSwagger()` is called; `EnableSwagger` is
   `bool?`.
 - **Breaking:** `RateLimiter.UseAsync` throws `ArgumentOutOfRangeException` for a negative count and "Rate limit

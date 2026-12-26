@@ -18,8 +18,8 @@ The draft and today's suite leave them open, and the rows of `flows.md` do not a
 | N12 | H6 | A value type: `Data` of a 204 is its default, and the documentation says so | 6 | RestClientContentTests.A_value_type_has_its_default_without_a_body |
 | N13 | J3 | The answer to a request whose caller has given up, met in the queue, is dropped and nothing else | 7 | JsonRpcConnectionOrderTests.An_answer_whose_caller_gave_up_while_it_waited_is_dropped |
 | N14 | J3 | An error as an answer keeps its place too | 7 | JsonRpcConnectionOrderTests.The_notifications_before_an_answer_are_handled_when_the_caller_goes_on |
-| N15 | J6 | A header line over 8,192 bytes; a `Content-Length` above the bound takes no memory | 8 | |
-| N16 | J7 | A message nested too deep and one with a member twice are answered, and reading goes on | 8 | |
+| N15 | J6 | A header line over 8,192 bytes; a `Content-Length` above the bound takes no memory | 8 | JsonRpcMessageReaderTests.ReadAsync_RefusesALongHeaderLineWithoutTheMemoryForIt; JsonRpcMessageReaderTests.ReadAsync_TakesNoMemoryForAContentLengthAboveTheBound |
+| N16 | J7 | A message nested too deep and one with a member twice are answered, and reading goes on | 8 | JsonRpcConnectionTests.RunAsync_AnswersAMessageNestedTooDeepAndOneWithAMemberTwice |
 | N17 | S1 | The exception for another content type names the type and nothing of the body | 9 | |
 | N18 | J3 | Two programs with `Content-Length` framing, where a notification's handler asks back | 9 | |
 | N19 | X1 | A provider of one proxy for each request is asked on after a dead one | 11 | |

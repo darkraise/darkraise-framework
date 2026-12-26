@@ -187,7 +187,7 @@ Delivers: asked 21, 44 · Needs: phase 2 · Changes: `N/JsonRpc/JsonRpcConnectio
 - Rows K1, K2, K4, K5, K7 to K9, K22; gaps N13, N14, N24; faults F26 to F32, F51. A test waits for a signal, never for a time; that something does not happen is shown by what comes after it in the same order
 - Once push 2's run has ended, here or in a later phase (D10): read it
 
-### Phase 8: JSON-RPC: what goes out whole, what comes in broken, and `Dispose`
+### Phase 8: JSON-RPC: what goes out whole, what comes in broken, and `Dispose` (done)
 Delivers: asked 21, 44 · Needs: phase 7 · Changes: `N/JsonRpc/{JsonRpcConnection,JsonRpcMessageReader,JsonRpcMessage}.cs`, their tests · about 60 KB, a part of it known from phase 7
 - Rules J2, J4 to J10; the end of a wait at `Dispose`, a cancel that does not wait for the handler and the byte order mark are new. Rows K11 to K14, K16, K20; gaps N15, N16; faults F33 to F42. The full pipe of K13 is a real one, from which the test reads a part before the cancel and the rest after it: only then does a cancelled write leave a cut frame (`trial.md`)
 
@@ -316,3 +316,10 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phase 3 · Session 4: pha
 - 2026-12-27 · phase 7 · `A_message_behind_a_notification_waits_until_its_handler_has_ended` learns that its input was read from the answer to a request of the held handler itself (`HeldNotification`), which J3 delivers at once. F32 has two entries: the end fails an answer that waits, and a cancel leaves it, so that each half of K9 is seen red
 - 2026-12-27 · phase 7 · The check: 904 tests, 15 s with the compile of a second, 22 s with 9 s of it. 25 runs of the three classes were green
 - 2026-12-27 · phase 7 · The faults of `planted.py` for this phase, F26 to F32 and F51, are found on 0452aab, 129 s; most of that is tests that wait for their bound of 30 s. In the same build, by a script outside the tree, five breaks more, for the tests that were not red before: four were found. The fifth, an answer to a notification's handler that is held back in the queue, stayed hidden, because the test closed the input at once and the release five seconds after the end let the answer go. The test now waits for the answer first (e22b6ef), and the break is found
+- 2026-12-27 · phase 8 · Built from e20b761. Owner's files: .superpowers/run/core-native.journal
+- 2026-12-27 · push 2 · Run 52021449603 on 9bc915f is green, 7.8 minutes after the push, none of it queue (https://github.com/darkraise/darkraise-framework/actions/runs/52021449603). At 1.6 times its time every job is inside its limit: `test-remote (fuzzing)` 12.5 of 15 minutes, `(guards)` 10.2, `aot-app` 11.3. So the mend of `HttpSite` and the tests of phases 4 to 6 hold on Linux and natively, and nothing is to be mended
+- 2026-12-27 · phase 7 · behind e20b761: green, the guards of `before_push.sh`
+- 2026-12-27 · phase 8 · Seen red first, 10 rows: K11 with and without a run, K12, K20 at the connection with both framings and five rows at the reader. J2 and J4 to J7 stood from the draft
+- 2026-12-27 · phase 8 · J8: a request whose answer was read and waits behind a notification fails too when the connection is disposed: who disposes does not wait for a handler. The run itself goes on until its input ends, as before
+- 2026-12-27 · phase 8 · J9: the mark is skipped at the very start of the input alone, also when it comes in pieces; one before a later message is still a parse error. F41 has two entries, one for each test of N15
+- 2026-12-27 · phase 8 · The check: 923 tests, 22 s with 9 s of it compiling

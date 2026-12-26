@@ -17,6 +17,7 @@ internal sealed class JsonRpcMessageReader(Stream input, JsonRpcFraming framing,
     private int _start;
     private int _end;
     private int _trim;
+    private bool _begun;
 
     internal enum Status
     {
@@ -29,6 +30,8 @@ internal sealed class JsonRpcMessageReader(Stream input, JsonRpcFraming framing,
         /// <summary>The input ended.</summary>
         End,
     }
+
+    private static ReadOnlySpan<byte> ByteOrderMark => [0xEF, 0xBB, 0xBF];
 
     /// <summary>The bytes of the last message read. Valid until the next read.</summary>
     public ReadOnlyMemory<byte> Payload => _message.WrittenMemory[..(_message.WrittenCount - _trim)];
@@ -105,6 +108,11 @@ internal sealed class JsonRpcMessageReader(Stream input, JsonRpcFraming framing,
         else
             _message.Clear();
         _trim = 0;
+        if (!_begun)
+        {
+            await SkipByteOrderMarkAsync(cancellationToken).ConfigureAwait(false);
+            _begun = true;
+        }
         var tooLarge = false;
         var any = false;
         while (true)
@@ -139,12 +147,32 @@ internal sealed class JsonRpcMessageReader(Stream input, JsonRpcFraming framing,
         return Status.Message;
     }
 
+    /// <summary>
+    /// Skips the byte order mark that some writers put before their first message. It may come in pieces, and bytes that
+    /// turn out to be none stay in the buffer.
+    /// </summary>
+    private async ValueTask SkipByteOrderMarkAsync(CancellationToken cancellationToken)
+    {
+        while (_end < ByteOrderMark.Length && ByteOrderMark.StartsWith(_buffer.AsSpan(0, _end)))
+        {
+            var read = await ReadInputAsync(_buffer.AsMemory(_end), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+                return;
+            _end += read;
+        }
+        if (_buffer.AsSpan(0, _end).StartsWith(ByteOrderMark))
+            _start = ByteOrderMark.Length;
+    }
+
     private async ValueTask<bool> FillAsync(CancellationToken cancellationToken)
     {
-        // WaitAsync: a console or pipe read does not observe the token by itself.
-        var read = await input.ReadAsync(_buffer, cancellationToken).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
+        var read = await ReadInputAsync(_buffer, cancellationToken).ConfigureAwait(false);
         _start = 0;
         _end = read;
         return read > 0;
     }
+
+    // WaitAsync: a console or pipe read does not observe the token by itself.
+    private Task<int> ReadInputAsync(Memory<byte> buffer, CancellationToken cancellationToken) =>
+        input.ReadAsync(buffer, cancellationToken).AsTask().WaitAsync(cancellationToken);
 }

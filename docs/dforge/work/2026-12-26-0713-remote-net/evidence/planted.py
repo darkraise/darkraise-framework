@@ -59,6 +59,8 @@ ORIGIN = "Http/Internal/UriOrigin.cs"
 RETRY = "Http/Retry/RetryPolicy.cs"
 LINES = "Http/Internal/HeaderLines.cs"
 RPC = "JsonRpc/JsonRpcConnection.cs"
+READER = "JsonRpc/JsonRpcMessageReader.cs"
+MESSAGE = "JsonRpc/JsonRpcMessage.cs"
 LOG = "Http/Middleware/LoggingMiddleware.cs"
 FAULTS = [
     Fault(
@@ -447,6 +449,103 @@ FAULTS = [
         """            foreach (var pending in Planted.On("F51") ? [] : _pending.Values)
                 pending.Deliver();""",
         ["JsonRpcConnectionEndTests.Five_seconds_after_the_end_an_answer_that_a_handler_waits_for_through_other_code_is_delivered"],
+    ),
+    Fault(
+        "F33",
+        RPC,
+        """        foreach (var pending in _pending.Values)
+            pending.Completion.TrySetException(Disposed());""",
+        """        foreach (var pending in Planted.On("F33") ? [] : _pending.Values)
+            pending.Completion.TrySetException(Disposed());""",
+        ["JsonRpcConnectionWriteTests.Dispose_fails_the_requests_that_wait_for_an_answer"],
+    ),
+    Fault(
+        "F34",
+        RPC,
+        """await _output.WriteAsync(frame, _writing.Token)""",
+        """await _output.WriteAsync(frame, Planted.On("F34") ? withdrawal : _writing.Token)""",
+        [
+            "JsonRpcConnectionWriteTests.A_cancelled_message_whose_turn_has_come_still_goes_out_whole",
+            "JsonRpcConnectionPipeTests.A_message_cancelled_in_the_middle_of_a_full_pipe_goes_out_whole_and_one_before_its_turn_not_at_all",
+        ],
+    ),
+    Fault(
+        "F35",
+        RPC,
+        """if (withdrawal.IsCancellationRequested || Volatile.Read(ref _writeFailure) is not null)""",
+        """if (withdrawal.IsCancellationRequested || (!Planted.On("F35") && Volatile.Read(ref _writeFailure) is not null))""",
+        ["JsonRpcConnectionWriteTests.After_a_failed_message_every_later_one_and_the_run_name_the_first_failure"],
+    ),
+    Fault(
+        "F36",
+        RPC,
+        """if (await writing.WaitAsync(waiting.Token).ConfigureAwait(false))""",
+        """if (await writing.WaitAsync(Planted.On("F36") ? CancellationToken.None : waiting.Token).ConfigureAwait(false))""",
+        ["JsonRpcConnectionWriteTests.Cancelling_the_run_does_not_wait_for_an_output_that_looks_at_no_token"],
+    ),
+    Fault(
+        "F37",
+        RPC,
+        """if (answer["error"] is { } error)""",
+        """if (answer["error"] is { } error && (error is JsonObject || !Planted.On("F37")))""",
+        ["JsonRpcConnectionAnswerTests.An_error_that_is_no_object_fails_the_request_and_is_its_data"],
+    ),
+    Fault(
+        "F38",
+        RPC,
+        """            response = FailureFrame(id, exception);""",
+        """            if (Planted.On("F38"))
+                Interlocked.CompareExchange(ref _writeFailure, exception, null);
+            response = Planted.On("F38") ? null : FailureFrame(id, exception);""",
+        ["JsonRpcConnectionWriteTests.What_cannot_be_written_as_JSON_is_answered_with_the_reason_and_is_no_failed_write"],
+    ),
+    Fault(
+        "F39",
+        MESSAGE,
+        """when (exception is JsonException or InvalidOperationException)""",
+        """when (exception is JsonException || (exception is InvalidOperationException && !Planted.On("F39")))""",
+        ["JsonRpcConnectionAnswerTests.Text_that_is_no_text_is_answered_and_the_reading_goes_on"],
+    ),
+    Fault(
+        "F40",
+        RPC,
+        """            return null; // A lone surrogate or broken UTF-8.""",
+        """            if (Planted.On("F40"))
+                throw;
+            return null; // A lone surrogate or broken UTF-8.""",
+        ["JsonRpcConnectionAnswerTests.An_error_message_that_is_no_text_counts_as_absent"],
+    ),
+    Fault(
+        "F41",
+        READER,
+        """ReadLineAsync(MaxHeaderLineBytes, cancellationToken)""",
+        """ReadLineAsync(Planted.On("F41") ? int.MaxValue : MaxHeaderLineBytes, cancellationToken)""",
+        [
+            "JsonRpcMessageReaderTests.ReadAsync_RefusesALongHeaderLineWithoutTheMemoryForIt",
+            "JsonRpcMessageReaderTests.ReadAsync_TakesNoMemoryForAContentLengthAboveTheBound",
+        ],
+    ),
+    Fault(
+        "F41",
+        READER,
+        """            if (!tooLarge)
+                _message.Write(_buffer.AsSpan(_start, take));""",
+        """            if (!tooLarge || Planted.On("F41"))
+                _message.Write(_buffer.AsSpan(_start, take));""",
+        [
+            "JsonRpcMessageReaderTests.ReadAsync_RefusesALongHeaderLineWithoutTheMemoryForIt",
+            "JsonRpcMessageReaderTests.ReadAsync_TakesNoMemoryForAContentLengthAboveTheBound",
+        ],
+    ),
+    Fault(
+        "F42",
+        READER,
+        """if (_buffer.AsSpan(0, _end).StartsWith(ByteOrderMark))""",
+        """if (!Planted.On("F42") && _buffer.AsSpan(0, _end).StartsWith(ByteOrderMark))""",
+        [
+            "JsonRpcConnectionTests.RunAsync_SkipsAByteOrderMarkBeforeTheFirstMessage",
+            "JsonRpcMessageReaderTests.ReadAsync_SkipsOneByteOrderMarkAtTheStartAlone",
+        ],
     ),
 ]
 

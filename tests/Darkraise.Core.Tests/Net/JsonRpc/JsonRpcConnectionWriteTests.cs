@@ -193,6 +193,26 @@ public sealed class JsonRpcConnectionWriteTests
         Assert.True(output.CanWrite);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Dispose_fails_the_requests_that_wait_for_an_answer(bool running)
+    {
+        using var script = new JsonRpcScript();
+        var run = running ? script.Connection.RunAsync(TestTimeout.Token) : Task.CompletedTask;
+        var first = script.Connection.SendRequestAsync("first", null, CancellationToken.None);
+        var second = script.Connection.SendRequestAsync("second", null, CancellationToken.None);
+        await script.ReceiveAsync();
+        await script.ReceiveAsync();
+
+        script.Connection.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => first.Limited());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => second.Limited());
+        script.Close();
+        await run.Limited();
+    }
+
     [Fact]
     public async Task Dispose_ends_a_run_that_waits_for_a_reply_that_is_stuck()
     {

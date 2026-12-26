@@ -157,7 +157,8 @@ public sealed class JsonRpcConnection : IDisposable
     /// <param name="parameters">The <c>params</c> member: an object or an array, or <see langword="null"/> to omit it.</param>
     /// <param name="cancellationToken">
     /// Stops the wait. A request whose turn to be written has not come is not sent; one whose turn has come is written
-    /// whole all the same. The other side is not told; see the class remarks.
+    /// whole all the same. The other side is not told; see the class remarks. Give one when the other side cannot be
+    /// trusted to answer: a response that cannot be read names no request, so its request waits on.
     /// </param>
     /// <returns>
     /// The <c>result</c> member, once the notifications that came before the answer have been handled. Inside a
@@ -169,7 +170,7 @@ public sealed class JsonRpcConnection : IDisposable
     /// The connection ended before the response arrived, or was cancelled or failed before it was delivered.
     /// </exception>
     /// <exception cref="IOException">Writing to the output failed, for this message or an earlier one.</exception>
-    /// <exception cref="ObjectDisposedException">The connection was disposed before the request was written.</exception>
+    /// <exception cref="ObjectDisposedException">The connection was disposed before the response was delivered.</exception>
     public async Task<JsonNode?> SendRequestAsync(
         string method,
         JsonNode? parameters = null,
@@ -198,8 +199,10 @@ public sealed class JsonRpcConnection : IDisposable
         {
             using (cancellationToken.UnsafeRegister(_ => completion.TrySetCanceled(cancellationToken), null))
             {
-                // Looked at after the request is pending: Close either finds it there or is seen here.
-                if (_closed)
+                // Looked at after the request is pending: Dispose and Close either find it there or are seen here.
+                if (Volatile.Read(ref _disposed) != 0)
+                    completion.TrySetException(Disposed());
+                else if (_closed)
                     completion.TrySetException(Ended());
                 else
                     _ = WriteRequestAsync(frame, completion, cancellationToken);
@@ -233,7 +236,10 @@ public sealed class JsonRpcConnection : IDisposable
         return WriteAsync(message, cancellationToken);
     }
 
-    /// <summary>Cancels the token of an incoming request that is still running.</summary>
+    /// <summary>
+    /// Cancels the token of an incoming request that is still running. It returns at once: what is registered on the token
+    /// runs on the thread pool, and what that throws is dropped.
+    /// </summary>
     /// <param name="id">The request id, a string or a number, as the peer sent it.</param>
     /// <param name="suppressResponse">
     /// <see langword="true"/> sends no response for the request (the Model Context Protocol);
@@ -249,13 +255,17 @@ public sealed class JsonRpcConnection : IDisposable
         request.CancelRequested = true;
         try
         {
-            request.Cancellation.Cancel();
+            // The caller is mostly a notification handler, and every later message waits for that one.
+            _ = ObserveAsync(request.Cancellation.CancelAsync());
         }
         catch (ObjectDisposedException)
         {
             return false; // The handler finished first.
         }
         return true;
+
+        static async Task ObserveAsync(Task cancelling) =>
+            await cancelling.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     /// <summary>
@@ -325,14 +335,17 @@ public sealed class JsonRpcConnection : IDisposable
     }
 
     /// <summary>
-    /// Ends the sending: a message that is being written is cut, and a later send throws
-    /// <see cref="ObjectDisposedException"/>. A request that is out goes on waiting for its answer until
-    /// <see cref="RunAsync"/> or its own token ends it. The streams stay open.
+    /// Ends the sending: a message that is being written is cut, and the requests that wait for an answer and every later
+    /// send fail with <see cref="ObjectDisposedException"/>. A run goes on until its input ends or its token is cancelled.
+    /// The streams stay open.
     /// </summary>
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) == 0)
-            _writing.Cancel();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+        foreach (var pending in _pending.Values)
+            pending.Completion.TrySetException(Disposed());
+        _writing.Cancel();
     }
 
     /// <summary>
@@ -595,6 +608,8 @@ public sealed class JsonRpcConnection : IDisposable
     }
 
     private static EndOfStreamException Ended() => new("The JSON-RPC connection has ended.");
+
+    private static ObjectDisposedException Disposed() => new(typeof(JsonRpcConnection).FullName);
 
     /// <summary>
     /// Writes an error reply that no handler made. Its turn at the output is taken before this returns, so such replies keep

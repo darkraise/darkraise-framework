@@ -1,4 +1,5 @@
 using System.IO.Pipes;
+using System.Text;
 using System.Text.Json.Nodes;
 using Darkraise.Net.JsonRpc;
 
@@ -83,6 +84,65 @@ public sealed class JsonRpcConnectionPipeTests
         await run.Limited();
 
         async Task<JsonNode> ReceiveAsync() => JsonNode.Parse((await replies.ReadLineAsync(TestTimeout.Token))!)!;
+    }
+
+    [Fact]
+    public async Task A_message_cancelled_in_the_middle_of_a_full_pipe_goes_out_whole_and_one_before_its_turn_not_at_all()
+    {
+        using var output = new SystemPipe();
+        using var connection = new JsonRpcConnection(Stream.Null, output.Writer);
+        using var cancel = new CancellationTokenSource();
+        var large = new string('x', 1024 * 1024);
+        var first = connection.SendNotificationAsync("first", new JsonArray(large), cancel.Token);
+        // The first part is read before the cancel: a write that nobody has read from is withdrawn whole and cuts nothing.
+        var part = new byte[100_000];
+        await output.Reader.ReadExactlyAsync(part, TestTimeout.Token);
+        var withdrawn = connection.SendNotificationAsync("withdrawn", null, cancel.Token);
+
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first.Limited());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => withdrawn.Limited());
+        var rest = ReadToEndAsync();
+        await connection.SendNotificationAsync("last", null, TestTimeout.Token);
+        output.Writer.Dispose();
+
+        var text = Encoding.UTF8.GetString([.. part, .. await rest]);
+        var messages = text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => JsonNode.Parse(line)!).ToArray();
+        Assert.Equal(new[] { "first", "last" }, messages.Select(message => message["method"]!.GetValue<string>()).ToArray());
+        Assert.Equal(large, messages[0]["params"]![0]!.GetValue<string>());
+
+        async Task<byte[]> ReadToEndAsync()
+        {
+            using var read = new MemoryStream();
+            await output.Reader.CopyToAsync(read, TestTimeout.Token);
+            return read.ToArray();
+        }
+    }
+
+    [Fact]
+    public async Task When_the_other_side_stops_reading_and_closes_every_later_message_and_the_run_name_the_failed_write()
+    {
+        using var input = new SystemPipe();
+        using var output = new SystemPipe();
+        using var connection = new JsonRpcConnection(input.Reader, output.Writer);
+        connection.OnRequest("large", (_, _) => Task.FromResult<JsonNode?>(new string('x', 1024 * 1024)));
+        var run = connection.RunAsync(TestTimeout.Token);
+        await input.Writer.WriteAsync("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"large\"}\n"u8.ToArray(), TestTimeout.Token);
+        await output.Reader.ReadExactlyAsync(new byte[100_000], TestTimeout.Token);
+
+        output.Reader.Dispose();
+
+        var next = await Assert.ThrowsAsync<IOException>(() =>
+            connection.SendNotificationAsync("next", null, TestTimeout.Token).Limited()
+        );
+        var later = await Assert.ThrowsAsync<IOException>(() =>
+            connection.SendRequestAsync("later", null, TestTimeout.Token).Limited()
+        );
+        input.Writer.Dispose();
+        var ending = await Assert.ThrowsAsync<IOException>(() => run.Limited());
+        Assert.IsAssignableFrom<IOException>(next.InnerException);
+        Assert.Same(next.InnerException, later.InnerException);
+        Assert.Same(next.InnerException, ending.InnerException);
     }
 
     private sealed class SystemPipe : IDisposable
