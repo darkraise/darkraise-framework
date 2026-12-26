@@ -1,6 +1,8 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using Darkraise.Net.JsonRpc;
 using Darkraise.Net.Mcp;
+using Microsoft.Win32.SafeHandles;
 
 /// <summary>The other side of the tests that need a second program speaking over its standard streams.</summary>
 internal static class PeerModes
@@ -54,7 +56,7 @@ internal static class PeerModes
                 }
                 catch (OperationCanceledException)
                 {
-                    Console.Error.WriteLine("cancelled");
+                    WriteErrorLinePastTheConsole("cancelled");
                     throw;
                 }
             }
@@ -72,6 +74,22 @@ internal static class PeerModes
 
         void Add(string name, Func<JsonObject, McpToolContext, Task<McpToolResult>> handler) =>
             server.AddTool(new McpTool(name, $"The tool {name}.", new JsonObject { ["type"] = "object" }, handler));
+    }
+
+    /// <summary>
+    /// Writes to standard error also while a write to standard output is stuck. Outside Windows .NET's console takes one
+    /// lock for both, so there <see cref="Console.Error"/> waits until somebody reads the output.
+    /// </summary>
+    private static void WriteErrorLinePastTheConsole(string line)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Console.Error.WriteLine(line);
+            return;
+        }
+        using var handle = new SafeFileHandle(2, ownsHandle: false);
+        using var error = new FileStream(handle, FileAccess.Write, bufferSize: 0);
+        error.Write(Encoding.UTF8.GetBytes(line + "\n"));
     }
 
     /// <summary>A server that asks for its settings while it handles the notification that the client is ready.</summary>
