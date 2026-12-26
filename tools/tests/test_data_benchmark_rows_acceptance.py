@@ -382,7 +382,7 @@ class Selection(unittest.TestCase):
         box.table["natives"]["jxl"] = dict(box.table["natives"]["png"])
         box.config["list"] = ["png.decode", "png.encode", *JPEG_ROWS, "png.encode.auto", "gif.decode", "gif.encode",
                               *WEBP_ROWS, *SIMPLE_ROWS, *RESAMPLE_COLOUR_ROWS, *SERVE_AVIF_ROWS, *HEIC_ROWS, *JXL_ROWS,
-                              *JBIG2_ROWS, *RAW_ROWS, *JPEG2000_ROWS, *MANAGED_ROWS]
+                              *JBIG2_ROWS, *RAW_ROWS, *JPEG2000_ROWS, *TIFF_ROWS, *MANAGED_ROWS]
 
     def test_A10_prefix_selects_exactly_the_ten_postgres_rows(self):
         box = Sandbox(self)
