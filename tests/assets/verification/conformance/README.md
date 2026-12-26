@@ -845,6 +845,19 @@ To approve a picture that changed for a good reason: run the tests with `DARKRAI
 pictures written there, and pack them with `python3 tools/conformance/svg_generate.py ARCHIVE <dir>`. A picture that no rule in
 the tool gives a reason fails the run.
 
+## PDF corpus
+
+`pdf/cases/pdfium.zip` holds the PDF files of PDFium's tests, unchanged (`source.json`), and under `made/` six that qpdf wrote for
+the kinds of encryption and packing they lack. One file of PDFium's is left out, because virus scanners rightly know it as an
+exploit. `cases.json` has for each of the 358 files its pages, which are PDFium's, and a hash of a dump of all its objects, which
+are qpdf's, streams unpacked. Where they are not, `pages` and `differs` name the reason: PDFium counts pages that are not
+there (8 files) or refuses a file that can be read (4), and qpdf keeps a line break that is not data, writes null for a missing
+object, adds what a damaged object lacks, or refuses the file.
+
+To renew it after a change of the reader: run `PdfConformanceTests` with `DARKRAISE_PDF_DUMPS=<new dir>` and then
+`python3 tools/conformance/pdf_generate.py cases <dir>`, which compares the dumps with both programs and prints every
+difference. One of no known kind fails it.
+
 ## Serving corpus
 
 `serving` checks `ImageServer.Serve` (spec `docs/dforge/specs/2026-12-11-serving-pipeline-design.md` §8, acceptance

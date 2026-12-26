@@ -69,6 +69,8 @@ public sealed class PortedFileHeaderTests
 
     private const string PdfiumCommit = "5f9b5daac01fad24c0d6604d120922ce10a7b910";
 
+    private const string PdfiumParser = "https://pdfium.googlesource.com/pdfium/ (core/fpdfapi/parser/";
+
     private const string Pdfium = "https://pdfium.googlesource.com/pdfium/ (core/fxcodec/jbig2/";
 
     private const string Dcraw = "https://dechifro.org/dcraw/dcraw.c";
@@ -87,6 +89,8 @@ public sealed class PortedFileHeaderTests
         ("IO/Compression/CcittFaxTables.cs", Libtiff + " (tools/mkg3states.c", "libtiff 4.7.1"),
         ("IO/Compression/CcittFaxDecoder.cs", Libtiff + " (libtiff/tif_fax3.c", "libtiff 4.7.1"),
         ("Imaging/Codecs/Tiff/TiffYCbCr.cs", Libtiff + " (libtiff/tif_color.c", "libtiff 4.7.1"),
+        ("Pdf/Objects/CrossReferenceReader.cs", PdfiumParser + "cpdf_parser.cpp", PdfiumCommit),
+        ("Pdf/Objects/PdfReader.cs", PdfiumParser + "cpdf_syntax_parser.cpp", PdfiumCommit),
         ("Imaging/Codecs/Jbig2/Jbig2Bitmap.cs", Pdfium + "jbig2_image.cpp", PdfiumCommit),
         ("Imaging/Codecs/Jbig2/Jbig2BitReader.cs", Pdfium + "jbig2_bit_stream.cpp", PdfiumCommit),
         ("Imaging/Codecs/Jbig2/Jbig2ArithmeticDecoder.cs", Pdfium + "jbig2_arith_decoder.cpp", PdfiumCommit),

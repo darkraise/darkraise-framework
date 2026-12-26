@@ -1,0 +1,250 @@
+using System.Collections.Concurrent;
+using Darkraise.Imaging;
+using Darkraise.IO;
+using Darkraise.Pdf.Security;
+
+namespace Darkraise.Pdf.Objects;
+
+/// <summary>The objects of a PDF file, each read when it is first asked for, by any number of threads.</summary>
+/// <remarks>
+/// A file whose cross-references cannot be followed is searched for its objects. When they can be followed and one object is
+/// not where they say, the file is searched for that one's sake, and the others stay.
+/// </remarks>
+internal sealed class PdfFile : IDisposable
+{
+    private const int HeaderWithin = 1024;
+    private const int MaxReferences = 32;
+
+    private readonly IByteSource _source;
+    private readonly long _origin;
+    private readonly ConcurrentDictionary<int, PdfObject> _objects = new();
+    private readonly ConcurrentDictionary<int, ObjectStream?> _objectStreams = new();
+    private readonly Lazy<CrossReferences> _searched;
+    private CrossReferences _places = new();
+
+    private PdfFile(IByteSource source, PdfLimits limits, long origin, string version)
+    {
+        _source = source;
+        _origin = origin;
+        Limits = limits;
+        HeaderVersion = version;
+        Structure = new PdfWork(checked(limits.MaxStructureBytes + (4 * source.Length)), "objects");
+        _searched = new Lazy<CrossReferences>(Search);
+    }
+
+    internal PdfLimits Limits { get; }
+
+    /// <summary>What the objects have cost so far.</summary>
+    internal PdfWork Structure { get; }
+
+    internal PdfSecurity? Security { get; private set; }
+
+    internal PdfDictionary Trailer { get; private set; } = PdfDictionary.Empty;
+
+    internal PdfDictionary Root => Trailer.GetDictionary("Root") ?? PdfDictionary.Empty;
+
+    /// <summary>The version the first line names, such as 1.7.</summary>
+    internal string HeaderVersion { get; }
+
+    /// <summary>Whether the file was searched for its objects.</summary>
+    internal bool IsRepaired { get; private set; }
+
+    /// <summary>The numbers of all objects that are not deleted.</summary>
+    internal IEnumerable<int> Numbers =>
+        _places.Entries.Where(entry => entry.Value.Kind != PdfEntryKind.Free).Select(entry => entry.Key).Order();
+
+    internal static PdfFile Open(IByteSource source, string password, PdfLimits limits, CancellationToken cancellationToken)
+    {
+        byte[] start = new byte[Math.Min(source.Length, HeaderWithin + 8)];
+        int origin = start.AsSpan(0, source.ReadAt(0, start)).IndexOf("%PDF"u8);
+        if (origin < 0)
+            throw new MalformedFileException("The file is no PDF file.");
+        ReadOnlySpan<byte> version = start.AsSpan(origin + 4).TrimStart((byte)'-');
+        int length = 0;
+        while (length < Math.Min(version.Length, 3) && version[length] is (>= (byte)'0' and <= (byte)'9') or (byte)'.')
+            length++;
+        var file = new PdfFile(source, limits, origin, System.Text.Encoding.ASCII.GetString(version[..length]));
+        file.Open(password, cancellationToken);
+        return file;
+    }
+
+    public void Dispose() => _source.Dispose();
+
+    /// <summary>An object by its number; <see cref="PdfNull"/> when it is missing, deleted or damaged.</summary>
+    internal PdfObject Load(int number)
+    {
+        if (_objects.TryGetValue(number, out PdfObject? known))
+            return known;
+        PdfObject value = PdfNull.Instance;
+        for (int i = 0, next = number; i < MaxReferences; i++)
+        {
+            value = Read(next);
+            if (value is not PdfReference reference)
+                break;
+            next = reference.Number;
+            value = PdfNull.Instance;
+        }
+
+        return _objects.GetOrAdd(number, value);
+    }
+
+    /// <summary>An object stream by its number; null when there is none.</summary>
+    internal ObjectStream? GetObjectStream(int number)
+    {
+        if (_objectStreams.TryGetValue(number, out ObjectStream? known))
+            return known;
+        ObjectStream? objects = null;
+        if (Find(number, mayUseObjectStreams: false) is PdfStream stream)
+            objects = ObjectStream.Read(this, stream);
+        return _objectStreams.GetOrAdd(number, objects);
+    }
+
+    /// <summary>The length a stream says it has, or -1.</summary>
+    /// <param name="written">The length, or a reference to it.</param>
+    /// <param name="mayUseObjectStreams">Not while an object stream is read, whose own length may be in it.</param>
+    internal long GetLength(PdfObject? written, bool mayUseObjectStreams)
+    {
+        if (written is PdfReference reference)
+            written = FindNumber(reference.Number, mayUseObjectStreams);
+        return written is PdfNumber { Value: >= 0 } number ? number.ToInt64() : -1;
+    }
+
+    private void Open(string password, CancellationToken cancellationToken)
+    {
+        if (TryReadPlaces(cancellationToken) is { } places)
+        {
+            Use(places, password);
+            if (HasPages())
+                return;
+        }
+
+        Security = null;
+        _objects.Clear();
+        _objectStreams.Clear();
+        IsRepaired = true;
+        using var search = new ObjectSearch(_source, this, _origin);
+        CrossReferences found = search.Find(cancellationToken);
+        Use(found, password);
+        search.AddPacked(found, cancellationToken);
+        _objects.Clear();
+        Trailer = found.Trailer;
+        if (Root.GetDictionary("Pages") is null)
+            throw new MalformedFileException("The PDF file has no pages.");
+    }
+
+    private CrossReferences? TryReadPlaces(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return new CrossReferenceReader(_source, this, _origin).Read(cancellationToken);
+        }
+        catch (Exception error) when (error is MalformedFileException or UnsupportedFormatException)
+        {
+            return null;
+        }
+    }
+
+    private void Use(CrossReferences places, string password)
+    {
+        _places = places;
+        Trailer = places.Trailer;
+        if (Trailer.GetWritten("Encrypt") is null or PdfNull)
+            return;
+        if (Trailer.GetDictionary("Encrypt") is not { } encryption)
+        {
+            // Without it nothing could be read, which a file with damaged places may still have elsewhere.
+            if (IsRepaired)
+                throw new MalformedFileException("The PDF file is encrypted, and says not how.");
+            return;
+        }
+
+        byte[] id = Trailer.GetArray("ID")?[0] is PdfString first ? first.Bytes.ToArray() : [];
+        Security = PdfSecurity.Open(encryption, id, password);
+        _objects.Clear();
+        // Its strings are the only ones that are not encrypted.
+        if (Trailer.GetWritten("Encrypt") is PdfReference reference)
+            _objects[reference.Number] = encryption;
+    }
+
+    private bool HasPages() =>
+        (Trailer.GetWritten("Encrypt") is null or PdfNull || Security is not null) && Root.GetDictionary("Pages") is not null;
+
+    private CrossReferences Search()
+    {
+        using var search = new ObjectSearch(_source, this, _origin);
+        CrossReferences found = search.Find(CancellationToken.None);
+        IsRepaired = true;
+        return found;
+    }
+
+    private PdfObject Read(int number)
+    {
+        if (!_places.Entries.TryGetValue(number, out PdfEntry entry) || entry.Kind == PdfEntryKind.Free)
+            return PdfNull.Instance;
+        if (entry.Kind == PdfEntryKind.Plain)
+            return Find(number, mayUseObjectStreams: true) ?? PdfNull.Instance;
+        try
+        {
+            return GetObjectStream((int)entry.Place)?.Load(entry.Index, number) ?? PdfNull.Instance;
+        }
+        catch (MalformedFileException)
+        {
+            return PdfNull.Instance;
+        }
+    }
+
+    // An object at an offset, or where a search of the file finds it.
+    private PdfObject? Find(int number, bool mayUseObjectStreams)
+    {
+        if (_places.Entries.TryGetValue(number, out PdfEntry entry) && entry.Kind == PdfEntryKind.Plain)
+        {
+            if (TryRead(entry, number, mayUseObjectStreams) is { } value)
+                return value;
+            if (!IsRepaired || _searched.IsValueCreated)
+            {
+                if (_searched.Value.Entries.TryGetValue(number, out PdfEntry other) && other != entry)
+                    return TryRead(other, number, mayUseObjectStreams);
+            }
+        }
+
+        return null;
+    }
+
+    private PdfObject? TryRead(PdfEntry entry, int number, bool mayUseObjectStreams)
+    {
+        if (entry.Place > _source.Length - _origin)
+            return null;
+        using var reader = new PdfReader(_source, this) { Position = _origin + entry.Place };
+        try
+        {
+            return reader.ReadIndirect(mayUseObjectStreams) is { } found && found.Number == number ? found.Value : null;
+        }
+        catch (MalformedFileException)
+        {
+            return null;
+        }
+    }
+
+    // Reads no more than a number, so that no stream asks for its own length.
+    private PdfNumber? FindNumber(int number, bool mayUseObjectStreams)
+    {
+        if (_objects.TryGetValue(number, out PdfObject? known))
+            return known as PdfNumber;
+        if (!_places.Entries.TryGetValue(number, out PdfEntry entry))
+            return null;
+        if (entry.Kind == PdfEntryKind.Packed)
+            return mayUseObjectStreams ? GetObjectStream((int)entry.Place)?.Load(entry.Index, number) as PdfNumber : null;
+        if (entry.Kind == PdfEntryKind.Free || entry.Place > _source.Length - _origin)
+            return null;
+        using var reader = new PdfReader(_source, this) { Position = _origin + entry.Place };
+        long value = 0;
+        bool isIt =
+            reader.TryReadInteger(out long found)
+            && found == number
+            && reader.TryReadInteger(out _)
+            && reader.Next() == PdfToken.Keyword
+            && reader.IsKeyword("obj"u8)
+            && reader.TryReadInteger(out value);
+        return isIt ? PdfNumber.Create(value, true) : null;
+    }
+}

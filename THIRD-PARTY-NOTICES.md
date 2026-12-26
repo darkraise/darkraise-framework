@@ -1687,7 +1687,9 @@ The decoding procedures of the JBIG2 codec in `Darkraise` are ported to C# from
 of `core/fxcodec/jbig2` each one's Origin header names. They are, in `src/Darkraise/Imaging/Codecs/Jbig2/`:
 `Jbig2Bitmap.cs`, `Jbig2BitReader.cs`, `Jbig2ArithmeticDecoder.cs`, `Jbig2IntegerDecoder.cs`, `Jbig2HuffmanTable.cs`,
 `Jbig2HuffmanStandardTables.cs`, `Jbig2GenericDecoder.cs`, `Jbig2RefinementDecoder.cs`, `Jbig2SymbolCoder.cs`,
-`Jbig2SymbolDecoder.cs`, `Jbig2TextDecoder.cs` and `Jbig2HalftoneDecoder.cs`. Those files of PDFium also say "Original
+`Jbig2SymbolDecoder.cs`, `Jbig2TextDecoder.cs` and `Jbig2HalftoneDecoder.cs`. The reader of PDF files,
+`PdfReader.cs` and `CrossReferenceReader.cs` in `src/Darkraise/Pdf/Objects/`, follows `cpdf_syntax_parser.cpp` and
+`cpdf_parser.cpp` of `core/fpdfapi/parser` in what it takes of damaged files. Those files of PDFium also say "Original
 code copyright 2014 Foxit Software Inc. http://www.foxitsoftware.com". PDFium is offered under the licence below and
 under the Apache License 2.0; the port is made under the first.
 

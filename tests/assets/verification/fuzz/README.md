@@ -178,6 +178,12 @@ colour graphs, palettes and bitmap strikes and their painter. A refused glyph is
 clip as they were. `seeds/` holds the test fonts of `graphics/bitmap-glyphs` and `graphics/color-glyphs`, each with a glyph's
 number at its end.
 
+## The PDF target
+
+`pdf-read` takes the whole input as a PDF file, up to 64 KiB, and reads its pages, every object and the data of every stream
+under tight limits (`PdfReadTarget.cs`). An encrypted file is tried without a password and with the one of the seeds. A page's
+crop box lies in its paper. `seeds/` holds small files of `conformance/pdf`: whole, damaged, packed and encrypted ones.
+
 ## The SVG drawing target
 
 `svg-draw` takes the whole input as an SVG document and draws it on a picture of 40 by 40 pixels with one small font

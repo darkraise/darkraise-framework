@@ -68,6 +68,7 @@ public static class FuzzTargets
         GraphicsCanvasTarget.Target,
         GraphicsGlyphsTarget.Target,
         SvgDrawTarget.Target,
+        PdfReadTarget.Target,
         TextShapingTarget.Target,
         TextParagraphTarget.Target,
         TiffDecodeTarget.Target,

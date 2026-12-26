@@ -1026,6 +1026,20 @@
       "passCriteriaRef": "conformance/unicode"
     },
     {
+      "id": "conformance.pdf",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R42"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/pdf/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "pdf_generate.py: the PDF files of PDFium's tests at 5f9b5daac0, unchanged but for one left out as an exploit (BSD 3-Clause and Apache-2.0), and six that qpdf 12 wrote for the kinds of encryption and packing they lack, in one archive; cases.json holds each file's pages, compared with PDFium's, and a hash of its objects, compared with qpdf's, with the reasons for differences",
+      "passCriteriaRef": "conformance/pdf"
+    },
+    {
       "id": "conformance.svg",
       "kind": "corpus",
       "requirementIds": [
@@ -2147,6 +2161,18 @@
       ],
       "owningDoc": "fuzz/README.md",
       "pathGlob": "fuzz/svg-draw/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.pdf-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/pdf-read/**",
       "storage": "git",
       "gate": "commit"
     },

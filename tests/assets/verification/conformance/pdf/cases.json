@@ -1,0 +1,1729 @@
+{
+ "schemaVersion": 1,
+ "reasons": {
+  "line break": "The length of a stream is wrong; qpdf keeps the line break before endstream, PDFium and the framework do not.",
+  "missing": "qpdf writes null for a reference to a missing object, or leaves the entry out.",
+  "repaired": "qpdf changes a damaged value, or adds what is missing; PDFium and the framework do not.",
+  "damaged data": "The data of a stream is damaged; qpdf gives none, the framework what can be read.",
+  "refused": "qpdf refuses the file."
+ },
+ "pages": {
+  "bad_page_type.pdf": "PDFium counts a page it cannot load.",
+  "bug_216.pdf": "PDFium counts a page it cannot load.",
+  "bug_360.pdf": "PDFium refuses a file without a trailer.",
+  "bug_544880.pdf": "PDFium counts a page it cannot load.",
+  "bug_680376.pdf": "PDFium stops at the number of pages the tree states.",
+  "pixel/bug_830221.pdf": "PDFium counts a page that is not in the file.",
+  "cropped_no_overlap.pdf": "PDFium shows nothing of a page whose crop box lies outside, the framework all.",
+  "document_aactions.pdf": "PDFium takes the number of pages the tree states.",
+  "named_dests_old_style.pdf": "PDFium takes the number of pages the tree states.",
+  "parser_rebuildxref_error_notrailer.pdf": "PDFium refuses a file without a trailer.",
+  "trailer_as_hexstring.pdf": "PDFium refuses a file without a trailer.",
+  "trailer_unterminated.pdf": "PDFium refuses a trailer without its end.",
+  "unsupported_feature.pdf": "PDFium takes the number of pages the tree states."
+ },
+ "files": {
+  "344775293.pdf": {
+   "pages": "100x100@0",
+   "objects": "bb33e8f7960efbd4"
+  },
+  "363015187.pdf": {
+   "pages": "200x200@0",
+   "objects": "c21d3aca06252000"
+  },
+  "about_blank.pdf": {
+   "pages": "612x792@0",
+   "objects": "50fece45abc0e033"
+  },
+  "actual_text_rtl.pdf": {
+   "pages": "200x800@0",
+   "objects": "02ba77ad7e6253a7"
+  },
+  "actual_text_rtl_glyphs.pdf": {
+   "pages": "200x400@0",
+   "objects": "15e139ed9ef8b773"
+  },
+  "annot_javascript.pdf": {
+   "pages": "612x792@0",
+   "objects": "cb242414c5f59a6b"
+  },
+  "annotation_fileattachment.pdf": {
+   "pages": "612x792@0",
+   "objects": "4a12974dfbce72fe"
+  },
+  "annotation_highlight_long_content.pdf": {
+   "pages": "612x792@0",
+   "objects": "78279b3cfaeace63"
+  },
+  "annotation_highlight_rollover_ap.pdf": {
+   "pages": "612x792@0",
+   "objects": "51d66ee815fef9b9",
+   "differs": [
+    "missing"
+   ]
+  },
+  "annotation_highlight_square_with_ap.pdf": {
+   "pages": "612x792@0",
+   "objects": "122f9cb0caa7bf00"
+  },
+  "annotation_ink_multiple.pdf": {
+   "pages": "612x792@0",
+   "objects": "7f47032ed3c9614c"
+  },
+  "annotation_markup_multiline_no_ap.pdf": {
+   "pages": "595x842@0",
+   "objects": "f2f1eca0b38d97f7"
+  },
+  "annotation_stamp_with_ap.pdf": {
+   "pages": "595x842@0",
+   "objects": "6776d03e3fd84f93"
+  },
+  "annotiter.pdf": {
+   "pages": "612x792@0, 612x792@0, 612x792@0",
+   "objects": "2d452b8ae6f89da6",
+   "differs": [
+    "missing"
+   ]
+  },
+  "annots.pdf": {
+   "pages": "612x792@0, 612x792@0",
+   "objects": "65e3bddeb5053bc8"
+  },
+  "annots_action_handling.pdf": {
+   "pages": "612x792@0, 612x792@0",
+   "objects": "cd27202c8705c872"
+  },
+  "arabic.pdf": {
+   "pages": "200x200@0",
+   "objects": "fdd77cf1fdf187ab"
+  },
+  "arabic_actual_text_ordering.pdf": {
+   "pages": "200x200@0, 200x200@0, 200x200@0, 200x200@0",
+   "objects": "a6f88f52762f5ff2"
+  },
+  "bad_annots_entry.pdf": {
+   "pages": "300x300@0",
+   "objects": "c4f97767a88cfec1"
+  },
+  "bad_dict_keys.pdf": {
+   "pages": "300x300@0",
+   "objects": "7052678ca3b3bc0b",
+   "differs": [
+    "repaired"
+   ]
+  },
+  "bad_page_type.pdf": {
+   "pages": "100x200@0, 200x100@0",
+   "objects": "6228ccd99ffc234e"
+  },
+  "bigtable_mini.pdf": {
+   "pages": "612x792@0",
+   "objects": "be7bc3d94ab2c2c3"
+  },
+  "black.pdf": {
+   "pages": "612x792@0",
+   "objects": "c31f1b6ad57d9203"
+  },
+  "bookmarks.pdf": {
+   "pages": "612x792@0, 612x792@0",
+   "objects": "aa8aa5f20fea18fd"
+  },
+  "bookmarks_circular.pdf": {
+   "pages": "612x792@0, 612x792@0",
+   "objects": "116d803dc97ea914",
+   "differs": [
+    "line break"
+   ]
+  },
+  "bookmarks_color.pdf": {
+   "pages": "612x792@0, 612x792@0",
+   "objects": "29fa47a4eab859b9"
+  },
+  "bookmarks_style.pdf": {
+   "pages": "612x792@0, 612x792@0",
+   "objects": "9fc8487df8fd2536"
+  },
+  "brotli_decodeparms.pdf": {
+   "pages": "200x200@0",
+   "objects": "846f92e1c210ee6d"
+  },
+  "bug_1029.pdf": {
+   "pages": "612x792@0",
+   "objects": "d524b27c4fcdd6d6"
+  },
+  "bug_1055869.pdf": {
+   "pages": "612x792@0",
+   "objects": "f76b79f397b34173"
+  },
+  "bug_1058653.pdf": {
+   "pages": "612x792@0",
+   "objects": "8e4d0536b60b2385"
+  },
+  "bug_1124998.pdf": {
+   "pages": "PdfPasswordException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "bug_113.pdf": {
+   "pages": "612x792@0",
+   "objects": "c64a6c29379d75c1",
+   "differs": [
+    "refused"
+   ]
+  },
+  "bug_1139.pdf": {
+   "pages": "200x200@0",
+   "objects": "efe57535b5577863",
+   "differs": [
+    "line break"
+   ]
+  },
+  "bug_1206.pdf": {
+   "pages": "612x792@0",
+   "objects": "e82e6de4adabd037"
+  },
+  "bug_1229106.pdf": {
+   "pages": "792x612@90, 792x612@90, 792x612@0, 792x612@0",
+   "objects": "b2a80c238bb399b7"
+  },
+  "bug_1265.pdf": {
+   "pages": "1x1@0",
+   "objects": "9d7643d79cbba6ea",
+   "differs": [
+    "repaired"
+   ]
+  },
+  "bug_1296920.pdf": {
+   "pages": "100x100@0",
+   "objects": "c38e651b6ace46e7"
+  },
+  "bug_1301.pdf": {
+   "pages": "612x792@0",
+   "objects": "bc6fe12484eb2006",
+   "differs": [
+    "repaired"
+   ]
+  },
+  "bug_1302355.pdf": {
+   "pages": "200x200@0",
+   "objects": "ca96af16906f1264"
+  },
+  "bug_1302455.pdf": {
+   "pages": "300x300@0",
+   "objects": "d6305c371b7fb610"
+  },
+  "bug_1324189.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "bug_1324503.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "bug_1327884.pdf": {
+   "pages": "612x792@0",
+   "objects": "f1998f43054159b3",
+   "differs": [
+    "refused"
+   ]
+  },
+  "bug_1328389.pdf": {
+   "pages": "100x100@0",
+   "objects": "070f85000f656b4e"
+  },
+  "bug_1333298.pdf": {
+   "pages": "612x792@0",
+   "objects": "51b7b69f2ab4a904"
+  },
+  "bug_1388_2.pdf": {
+   "pages": "200x200@0",
+   "objects": "398e1b691b6fb1c1"
+  },
+  "bug_1396264.pdf": {
+   "pages": "100x200@0",
+   "objects": "9591a82efe9c9528"
+  },
+  "bug_1399.pdf": {
+   "pages": "612x792@0",
+   "objects": "a9c8d4a3a5e9e252"
+  },
+  "bug_1477093.pdf": {
+   "pages": "612x792@0",
+   "objects": "5806dce6df263d28"
+  },
+  "bug_1506.pdf": {
+   "pages": "100x200@0, 100x200@0, 100x200@0, 100x300@0",
+   "objects": "14905ce3257c552a"
+  },
+  "bug_1549.pdf": {
+   "pages": "100x150@0",
+   "objects": "22f5792aba96c10b"
+  },
+  "bug_1558.pdf": {
+   "pages": "200x200@0",
+   "objects": "bab38252a17098bf"
+  },
+  "bug_1574.pdf": {
+   "pages": "200x300@0",
+   "objects": "616d344e40283f21"
+  },
+  "bug_1591.pdf": {
+   "pages": "160x400@0",
+   "objects": "7ee67f62389b0963"
+  },
+  "bug_1646.pdf": {
+   "pages": "64x64@0",
+   "objects": "98b22536457639b3"
+  },
+  "bug_1658.pdf": {
+   "pages": "400x400@0",
+   "objects": "dcf659cb2c21c71a"
+  },
+  "bug_1768.pdf": {
+   "pages": "612x792@0",
+   "objects": "5ac930e211bd48f8"
+  },
+  "bug_1769.pdf": {
+   "pages": "612x792@0",
+   "objects": "f14e4851305656ca"
+  },
+  "bug_182.pdf": {
+   "pages": "595.32x841.92@0",
+   "objects": "6a1dfcf0480cc1f6"
+  },
+  "bug_1893.pdf": {
+   "pages": "200x300@0",
+   "objects": "5e444e946b033381",
+   "differs": [
+    "missing"
+   ]
+  },
+  "bug_1919.pdf": {
+   "pages": "100x200@0",
+   "objects": "09ea77ed63241de2"
+  },
+  "bug_2034.pdf": {
+   "pages": "612x792@0",
+   "objects": "380a3a1372496425"
+  },
+  "bug_213.pdf": {
+   "pages": "200x200@0",
+   "objects": "66993ad4c2654285",
+   "differs": [
+    "refused"
+   ]
+  },
+  "bug_2132.pdf": {
+   "pages": "200x300@0",
+   "objects": "36b6bccb95f9d888"
+  },
+  "bug_216.pdf": {
+   "pages": "612x792@0",
+   "objects": "44a9d6184211a7aa",
+   "differs": [
+    "refused"
+   ]
+  },
+  "bug_298.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "bug_306123.pdf": {
+   "pages": "612x792@0",
+   "objects": "117d08eb51369673"
+  },
+  "bug_325_a.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "bug_325_b.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "bug_343.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "bug_343075986.pdf": {
+   "pages": "40x60@0",
+   "objects": "b917a51e9f229a48"
+  },
+  "bug_344.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "bug_355.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "bug_360.pdf": {
+   "pages": "612x792@0",
+   "objects": "e3d5f31c63f0241b",
+   "differs": [
+    "refused"
+   ]
+  },
+  "bug_378120423.pdf": {
+   "pages": "200x200@0",
+   "objects": "b9865281ce1d4c19"
+  },
+  "bug_384770169.pdf": {
+   "pages": "200x200@0",
+   "objects": "67278833f456499e"
+  },
+  "bug_399689604.pdf": {
+   "pages": "200x200@0",
+   "objects": "fa6d90aec5ea325c"
+  },
+  "bug_40162073.pdf": {
+   "pages": "200x200@0",
+   "objects": "965c9550d82fa9aa"
+  },
+  "bug_402562387.pdf": {
+   "pages": "200x200@0",
+   "objects": "bb1fb7e4d8f13af7"
+  },
+  "bug_410996566.pdf": {
+   "pages": "200x200@0",
+   "objects": "15a877a850e80853"
+  },
+  "bug_420508260.pdf": {
+   "pages": "200x200@0",
+   "objects": "a2224ad945d1a715"
+  },
+  "bug_42270471.pdf": {
+   "pages": "100x100@0",
+   "objects": "2b9ccd1f914c1469"
+  },
+  "bug_42271133.pdf": {
+   "pages": "612x792@0",
+   "objects": "ca1f497b7e79eed8"
+  },
+  "bug_424613308.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "bug_425244539.pdf": {
+   "pages": "200x200@0",
+   "objects": "1beef1ed27ea7392"
+  },
+  "bug_431824298.pdf": {
+   "pages": "200x300@0",
+   "objects": "1e6f8e4dd4ed63fc"
+  },
+  "bug_444176962.pdf": {
+   "pages": "120x60@0",
+   "objects": "b2b39193bfa06d0f"
+  },
+  "bug_451265.pdf": {
+   "pages": "612x792@0",
+   "objects": "ed4bc4f6d88e82c2",
+   "differs": [
+    "line break"
+   ]
+  },
+  "bug_451830.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "bug_452455.pdf": {
+   "pages": "612x792@0",
+   "objects": "f7ccd88375cc7163",
+   "differs": [
+    "line break",
+    "repaired"
+   ]
+  },
+  "bug_454695.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "bug_457855936.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "bug_459580.pdf": {
+   "pages": "600x600@0",
+   "objects": "1b91f8db7b274eb4",
+   "differs": [
+    "line break"
+   ]
+  },
+  "bug_461845674.pdf": {
+   "pages": "200x200@0",
+   "objects": "8d7c364d58a5651d"
+  },
+  "bug_481363.pdf": {
+   "pages": "612x792@0",
+   "objects": "bd5a7c5a7a67401b",
+   "differs": [
+    "line break",
+    "missing",
+    "repaired"
+   ]
+  },
+  "bug_487928.pdf": {
+   "pages": "612x792@0",
+   "objects": "db5813c4d1195ef3",
+   "differs": [
+    "line break"
+   ]
+  },
+  "bug_488948351.pdf": {
+   "pages": "200x200@0",
+   "objects": "0d070d83e7d3a99b",
+   "differs": [
+    "missing"
+   ]
+  },
+  "bug_491161396.pdf": {
+   "pages": "200x200@0",
+   "objects": "fedb2df5bbcb9eb9"
+  },
+  "bug_491516663.pdf": {
+   "pages": "200x200@0",
+   "objects": "776f49fec7386155"
+  },
+  "bug_498010830_shared_annots.pdf": {
+   "pages": "300x300@0, 300x300@0",
+   "objects": "fb078db169fde3da"
+  },
+  "bug_498010830_shared_widget.pdf": {
+   "pages": "300x300@0, 300x300@0",
+   "objects": "24ff01f14d44f171"
+  },
+  "bug_504416752.pdf": {
+   "pages": "612x792@0",
+   "objects": "1cee9010baf4a8f8"
+  },
+  "bug_507316.pdf": {
+   "pages": "612x792@0, 612x792@0, 612x792@0",
+   "objects": "04ae23c51aded1ab",
+   "differs": [
+    "line break"
+   ]
+  },
+  "bug_509964646.pdf": {
+   "pages": "612x792@0",
+   "objects": "4f57a1752a9204b3"
+  },
+  "bug_517126568.pdf": {
+   "pages": "200x200@0",
+   "objects": "dee729e28371847a"
+  },
+  "bug_544880.pdf": {
+   "pages": "",
+   "objects": "753b3b1c0529b7bb"
+  },
+  "bug_547706.pdf": {
+   "pages": "612x792@0",
+   "objects": "17817674f0801bc4",
+   "differs": [
+    "line break",
+    "repaired"
+   ]
+  },
+  "bug_551248.pdf": {
+   "pages": "612x792@0",
+   "objects": "be5efaba5acadf88",
+   "differs": [
+    "line break",
+    "missing"
+   ]
+  },
+  "bug_551460.pdf": {
+   "pages": "612x792@0",
+   "objects": "94d86457ccbaf9f0",
+   "differs": [
+    "line break",
+    "repaired"
+   ]
+  },
+  "bug_554790604.pdf": {
+   "pages": "300x120@0",
+   "objects": "ecbbdd370d9146b8"
+  },
+  "bug_57.pdf": {
+   "pages": "200x200@0",
+   "objects": "8e144c5320a17137",
+   "differs": [
+    "line break"
+   ]
+  },
+  "bug_572871.pdf": {
+   "pages": "612x792@0, 612x792@0, 612x792@0",
+   "objects": "5665b9cea737eff7",
+   "differs": [
+    "line break"
+   ]
+  },
+  "bug_583.pdf": {
+   "pages": "48x48@0",
+   "objects": "b8ff3aaa774141f0"
+  },
+  "bug_585348292.pdf": {
+   "pages": "PdfPasswordException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "bug_589943113.pdf": {
+   "pages": "300x300@0, 300x300@0",
+   "objects": "f26648a515ecda66"
+  },
+  "bug_601362.pdf": {
+   "pages": "612x792@0",
+   "objects": "0cb51e65616430e9"
+  },
+  "bug_602650.pdf": {
+   "pages": "249x249@0",
+   "objects": "2f764da63e267845",
+   "differs": [
+    "line break"
+   ]
+  },
+  "bug_620428.pdf": {
+   "pages": "612x792@0",
+   "objects": "f3a0db0f4ad081d3",
+   "differs": [
+    "line break",
+    "missing"
+   ]
+  },
+  "bug_631912.pdf": {
+   "pages": "691.2x432@0",
+   "objects": "cdd26b8a3b9c2e92"
+  },
+  "bug_634394.pdf": {
+   "pages": "612x792@0",
+   "objects": "becb3efcd60f88ea",
+   "differs": [
+    "line break",
+    "missing"
+   ]
+  },
+  "bug_634716.pdf": {
+   "pages": "612x792@0",
+   "objects": "b42a7ff61fa770c5",
+   "differs": [
+    "line break",
+    "missing"
+   ]
+  },
+  "bug_642.pdf": {
+   "pages": "200x200@0",
+   "objects": "d42829494bc24b39"
+  },
+  "bug_644.pdf": {
+   "pages": "PdfPasswordException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "bug_650.pdf": {
+   "pages": "612x792@0",
+   "objects": "ddb57cb0df04b54f"
+  },
+  "bug_664284.pdf": {
+   "pages": "612x792@0",
+   "objects": "974ddc54afdc4458",
+   "differs": [
+    "line break"
+   ]
+  },
+  "bug_674771.pdf": {
+   "pages": "792x612@0",
+   "objects": "ea538005c5b9b030"
+  },
+  "bug_679649.pdf": {
+   "pages": "612x792@0",
+   "objects": "0317081a42f2c3ef",
+   "differs": [
+    "line break",
+    "missing"
+   ]
+  },
+  "bug_680376.pdf": {
+   "pages": "612x792@0, 612x792@0, 612x792@0, 612x792@0, 612x792@0, 612x792@0",
+   "objects": "96ffdd27440e48d2",
+   "differs": [
+    "line break",
+    "missing"
+   ]
+  },
+  "bug_707673.pdf": {
+   "pages": "612x792@0",
+   "objects": "5d4a5006967532ef"
+  },
+  "bug_709793.pdf": {
+   "pages": "612x792@0",
+   "objects": "84d08158f1a64a9f",
+   "differs": [
+    "refused"
+   ]
+  },
+  "bug_713197.pdf": {
+   "pages": "800x600@270",
+   "objects": "52825f78504ac8fa"
+  },
+  "bug_717.pdf": {
+   "pages": "612x792@0",
+   "objects": "7b7890f1cfb7acb0"
+  },
+  "bug_750568.pdf": {
+   "pages": "200x200@0, 200x200@0, 200x200@0, 200x200@0",
+   "objects": "3f43d4b5a6d584b1",
+   "differs": [
+    "line break"
+   ]
+  },
+  "bug_757705.pdf": {
+   "pages": "612x792@0",
+   "objects": "d6fe5d7c437c6fb0",
+   "differs": [
+    "repaired"
+   ]
+  },
+  "bug_765384.pdf": {
+   "pages": "612x792@0",
+   "objects": "11373b4dfbfe9cc8",
+   "differs": [
+    "line break",
+    "missing"
+   ]
+  },
+  "bug_773229.pdf": {
+   "pages": "612x792@0",
+   "objects": "326e4e11d3c133f8",
+   "differs": [
+    "line break",
+    "repaired"
+   ]
+  },
+  "bug_779.pdf": {
+   "pages": "612x792@0",
+   "objects": "61616606bcdb912a",
+   "differs": [
+    "line break"
+   ]
+  },
+  "bug_781804.pdf": {
+   "pages": "960x540@0",
+   "objects": "3301136ff0dac46e"
+  },
+  "bug_782596.pdf": {
+   "pages": "612x792@0",
+   "objects": "b5ad7e54ecc15f18",
+   "differs": [
+    "refused"
+   ]
+  },
+  "bug_821454.pdf": {
+   "pages": "300x600@0",
+   "objects": "ec6eba52f737ff59"
+  },
+  "bug_828049.pdf": {
+   "pages": "612x792@0",
+   "objects": "564f801fc07ada2c",
+   "differs": [
+    "refused"
+   ]
+  },
+  "bug_861842.pdf": {
+   "pages": "100x120@0",
+   "objects": "a0c40951a8bb9fe9"
+  },
+  "bug_889099.pdf": {
+   "pages": "300x400@0",
+   "objects": "180124d74ff7eb32"
+  },
+  "bug_890322.pdf": {
+   "pages": "200x200@0",
+   "objects": "a67f2921efd641f5"
+  },
+  "bug_896366.pdf": {
+   "pages": "612x792@0",
+   "objects": "d4cca2daf7e0ad9c"
+  },
+  "bug_900552.pdf": {
+   "pages": "600x700@0",
+   "objects": "580b5b6072c9e420",
+   "differs": [
+    "repaired"
+   ]
+  },
+  "bug_901654.pdf": {
+   "pages": "600x700@0",
+   "objects": "a862ca8d84e4a4a2",
+   "differs": [
+    "line break",
+    "repaired"
+   ]
+  },
+  "bug_901654_2.pdf": {
+   "pages": "600x700@0",
+   "objects": "1e1239e328016e23",
+   "differs": [
+    "line break",
+    "repaired"
+   ]
+  },
+  "bug_905142.pdf": {
+   "pages": "612x792@0",
+   "objects": "63aba146dbb66fbb"
+  },
+  "bug_921.pdf": {
+   "pages": "612x792@0",
+   "objects": "fa1add66d2ff595e"
+  },
+  "bug_925981.pdf": {
+   "pages": "200x200@0, 200x200@0",
+   "objects": "d9fdfb170c708eed"
+  },
+  "bug_972518.pdf": {
+   "pages": "612x792@0",
+   "objects": "e9bf44ca8bf2bbcc",
+   "differs": [
+    "line break",
+    "missing"
+   ]
+  },
+  "bug_xrefv4_loop.pdf": {
+   "pages": "612x792@0",
+   "objects": "e1b243a64a4f299e",
+   "differs": [
+    "repaired"
+   ]
+  },
+  "calculate.pdf": {
+   "pages": "720x540@0",
+   "objects": "5adcdf189eb971eb"
+  },
+  "circular_viewer_ref.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "click_form.pdf": {
+   "pages": "300x300@0",
+   "objects": "6b4e58b7a70b0dd9"
+  },
+  "clip_path.pdf": {
+   "pages": "100x50@0",
+   "objects": "0a95a47e5541acaa"
+  },
+  "colorspace_initial_color.pdf": {
+   "pages": "410x170@0",
+   "objects": "6523f8c8e7b497cf"
+  },
+  "combobox_form.pdf": {
+   "pages": "300x600@0",
+   "objects": "0cc3d56e5306eae8"
+  },
+  "control_characters.pdf": {
+   "pages": "200x200@0",
+   "objects": "74422f284b8e4561",
+   "differs": [
+    "line break"
+   ]
+  },
+  "cropped_no_overlap.pdf": {
+   "pages": "200x300@0",
+   "objects": "c94077d506b3c6f7"
+  },
+  "cropped_text.pdf": {
+   "pages": "100x100@0, 100x100@0, 90x90@0, 90x90@0",
+   "objects": "e8486818b0422854"
+  },
+  "dashed_lines.pdf": {
+   "pages": "200x100@0",
+   "objects": "7398dabd6efe6154"
+  },
+  "docmdp.pdf": {
+   "pages": "200x300@0",
+   "objects": "5578b1b45ad6c387"
+  },
+  "document_aactions.pdf": {
+   "pages": "612x792@0",
+   "objects": "b1be15497b1b53e8"
+  },
+  "drawing/bug_455199.pdf": {
+   "pages": "200x200@0",
+   "objects": "468416a737174cb8",
+   "differs": [
+    "line break",
+    "missing"
+   ]
+  },
+  "embedded_attachments.pdf": {
+   "pages": "612x792@0",
+   "objects": "13cd1a64fed51be9"
+  },
+  "embedded_attachments_invalid_data.pdf": {
+   "pages": "612x792@0",
+   "objects": "0543bce5f62b8c87"
+  },
+  "embedded_attachments_invalid_types.pdf": {
+   "pages": "612x792@0",
+   "objects": "c65aa5acd805cc20"
+  },
+  "embedded_attachments_with_af.pdf": {
+   "pages": "612x792@0",
+   "objects": "28446efd082622dc"
+  },
+  "embedded_attachments_with_desc.pdf": {
+   "pages": "612x792@0",
+   "objects": "222e478bca68b2a8",
+   "differs": [
+    "repaired"
+   ]
+  },
+  "embedded_images.pdf": {
+   "pages": "612x792@0",
+   "objects": "14eda0ee7271aedb",
+   "differs": [
+    "missing"
+   ]
+  },
+  "empty_xref.pdf": {
+   "pages": "200x200@0",
+   "objects": "66993ad4c2654285",
+   "differs": [
+    "line break"
+   ]
+  },
+  "encrypted.pdf": {
+   "pages": "612x792@0",
+   "objects": "042c192128d5992e",
+   "password": "1234"
+  },
+  "encrypted_hello_world_r2.pdf": {
+   "pages": "200x200@0",
+   "objects": "8a8989fd7e6eb24a",
+   "password": "hôtel"
+  },
+  "encrypted_hello_world_r2_bad_okey.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "encrypted_hello_world_r3.pdf": {
+   "pages": "200x200@0",
+   "objects": "689ff5806758698e",
+   "password": "âge"
+  },
+  "encrypted_hello_world_r3_bad_okey.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "encrypted_hello_world_r5.pdf": {
+   "pages": "200x200@0",
+   "objects": "9b79d31721daec81",
+   "password": "hôtel"
+  },
+  "encrypted_hello_world_r6.pdf": {
+   "pages": "200x200@0",
+   "objects": "b83d37638e20e74e",
+   "password": "âge"
+  },
+  "feature_linearized_loading.pdf": {
+   "pages": "612x792@0, 612x792@0",
+   "objects": "5c5d56b4ab68c1a0"
+  },
+  "find_text_consecutive.pdf": {
+   "pages": "200x200@0",
+   "objects": "cfdbe9ccc0966343"
+  },
+  "font_matrix.pdf": {
+   "pages": "100x200@0",
+   "objects": "8e2d53ac20cb726a"
+  },
+  "font_weight.pdf": {
+   "pages": "200x200@0",
+   "objects": "c3bb57a131c5e497"
+  },
+  "form_large_matrix.pdf": {
+   "pages": "200x200@0",
+   "objects": "4d8b0076198e9aa8"
+  },
+  "form_object.pdf": {
+   "pages": "62x69@0",
+   "objects": "4ed1402f29fba520",
+   "differs": [
+    "line break"
+   ]
+  },
+  "form_object_with_image.pdf": {
+   "pages": "200x300@0",
+   "objects": "64f3ed2f8130ab72",
+   "differs": [
+    "line break"
+   ]
+  },
+  "form_object_with_path.pdf": {
+   "pages": "200x300@0",
+   "objects": "4ba843aaf01db29d",
+   "differs": [
+    "line break"
+   ]
+  },
+  "form_object_with_text.pdf": {
+   "pages": "200x200@0",
+   "objects": "6d2aad1841cb3286",
+   "differs": [
+    "line break"
+   ]
+  },
+  "freetext_annotation_without_da.pdf": {
+   "pages": "200x200@0",
+   "objects": "259c15770a66d253"
+  },
+  "get_page_aaction.pdf": {
+   "pages": "612x792@0, 612x792@0",
+   "objects": "abc68907dee7422a"
+  },
+  "goto_action.pdf": {
+   "pages": "200x200@0",
+   "objects": "198d8c251ad7c095"
+  },
+  "gotoe_action.pdf": {
+   "pages": "200x200@0",
+   "objects": "78cd88e1ecab14d7"
+  },
+  "hebrew_mirrored.pdf": {
+   "pages": "200x200@0",
+   "objects": "c8993cf2cbd4c151"
+  },
+  "hello_world.pdf": {
+   "pages": "200x200@0",
+   "objects": "66993ad4c2654285",
+   "differs": [
+    "line break"
+   ]
+  },
+  "hello_world_2_pages.pdf": {
+   "pages": "200x200@0, 200x200@0",
+   "objects": "df6a3b8d38ced29c"
+  },
+  "hello_world_2_pages_custom_object.pdf": {
+   "pages": "200x200@0, 200x200@0",
+   "objects": "ac551a0dcf2f5b08"
+  },
+  "hello_world_2_pages_shared_resources_dict.pdf": {
+   "pages": "200x200@0, 200x200@0",
+   "objects": "a5aed4883690edda"
+  },
+  "hello_world_2_pages_split_streams.pdf": {
+   "pages": "200x200@0, 200x200@0",
+   "objects": "cc20d7a7a1c27791"
+  },
+  "hello_world_brotli.pdf": {
+   "pages": "200x200@0",
+   "objects": "41cfb0960a7ff75a"
+  },
+  "hello_world_brotli_with_length1.pdf": {
+   "pages": "200x200@0",
+   "objects": "20f7ff3fa343a1d5"
+  },
+  "hello_world_compressed_stream.pdf": {
+   "pages": "200x200@0",
+   "objects": "3a196753522b6852"
+  },
+  "hello_world_pieceinfo.pdf": {
+   "pages": "200x200@0",
+   "objects": "148d7b22c56e2466"
+  },
+  "hello_world_split_streams.pdf": {
+   "pages": "200x200@0",
+   "objects": "32cc2670bda85031"
+  },
+  "hello_world_with_invisible_spaces.pdf": {
+   "pages": "200x200@0",
+   "objects": "ce0f6fce9ab6c413"
+  },
+  "image_clipped.pdf": {
+   "pages": "100x100@0",
+   "objects": "24c685b7f3a07038"
+  },
+  "image_pattern_colorspace.pdf": {
+   "pages": "100x100@0",
+   "objects": "f70476072ae61b10"
+  },
+  "ink_annot.pdf": {
+   "pages": "612x792@0",
+   "objects": "7030bace61f17f2a"
+  },
+  "javascript/xfa_specific/bug_1042915.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "javascript/xfa_specific/bug_1042956.pdf": {
+   "pages": "3x3@0",
+   "objects": "aee594e5fe8b6dc0",
+   "differs": [
+    "repaired"
+   ]
+  },
+  "javascript/xfa_specific/bug_1043510.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "javascript/xfa_specific/bug_1238_2.pdf": {
+   "pages": "612x792@0",
+   "objects": "873434957b458948",
+   "differs": [
+    "refused"
+   ]
+  },
+  "javascript/xfa_specific/resolve_nodes_1.pdf": {
+   "pages": "612x792@0",
+   "objects": "82f086d5428a9834"
+  },
+  "javascript/xfa_specific/resolve_nodes_2.pdf": {
+   "pages": "612x792@0",
+   "objects": "82f086d5428a9834"
+  },
+  "jpeg_reduced_size.pdf": {
+   "pages": "400x400@0",
+   "objects": "cebe16a6959fd465"
+  },
+  "jpeg_reduced_size_with_smask.pdf": {
+   "pages": "400x400@0",
+   "objects": "284ce212abf145e8"
+  },
+  "jpeg_unaligned_no_reduce.pdf": {
+   "pages": "408x408@0",
+   "objects": "45c631796d25553d"
+  },
+  "jpx_lzw.pdf": {
+   "pages": "612x792@0",
+   "objects": "8e8c3f2fe0338cd4"
+  },
+  "js.pdf": {
+   "pages": "612x792@0",
+   "objects": "f0754923037a73c7",
+   "differs": [
+    "line break",
+    "repaired"
+   ]
+  },
+  "latin_extended.pdf": {
+   "pages": "612x792@0",
+   "objects": "5dc4c76861fd3056"
+  },
+  "launch_action.pdf": {
+   "pages": "200x200@0",
+   "objects": "ce8f068b8a1df4e7",
+   "differs": [
+    "missing",
+    "repaired"
+   ]
+  },
+  "line_annot.pdf": {
+   "pages": "612x792@0",
+   "objects": "7101c429423a13af"
+  },
+  "linearized.pdf": {
+   "pages": "612x792@0, 612x792@0, 612x792@0",
+   "objects": "01287263163b7a41"
+  },
+  "linearized_bug_1055.pdf": {
+   "pages": "612x792@0, 612x792@0, 612x792@0",
+   "objects": "4c7b463bece0f8ab"
+  },
+  "links_highlights_annots.pdf": {
+   "pages": "612x792@0",
+   "objects": "5e87d1bd7b2ec4af"
+  },
+  "listbox_form.pdf": {
+   "pages": "300x600@0",
+   "objects": "61c4e7901eee0bd2"
+  },
+  "made/aes128-open-metadata.pdf": {
+   "pages": "200x100@0",
+   "objects": "4e56af8a15a567a5"
+  },
+  "made/aes128-owner.pdf": {
+   "pages": "200x100@0",
+   "objects": "1808b588f60413c6",
+   "password": "owner"
+  },
+  "made/aes128.pdf": {
+   "pages": "200x100@0",
+   "objects": "5a81c3467a38f485"
+  },
+  "made/aes256-packed.pdf": {
+   "pages": "200x100@0",
+   "objects": "b538d1097612dcd2"
+  },
+  "made/packed.pdf": {
+   "pages": "200x100@0",
+   "objects": "0b98265a501789f6"
+  },
+  "made/rc4.pdf": {
+   "pages": "200x100@0",
+   "objects": "22b3170311f708c8"
+  },
+  "many_rectangles.pdf": {
+   "pages": "200x300@0",
+   "objects": "c6a7cc7dff0e5c9c",
+   "differs": [
+    "line break"
+   ]
+  },
+  "many_rectangles_brotli.pdf": {
+   "pages": "200x300@0",
+   "objects": "40e3baf7966b3841"
+  },
+  "marked_content_id.pdf": {
+   "pages": "612x792@0",
+   "objects": "dfeb0ac060521dd5"
+  },
+  "matte.pdf": {
+   "pages": "100x150@0",
+   "objects": "c5455b5793ec0179"
+  },
+  "metadata_filtered.pdf": {
+   "pages": "100x100@0, 100x100@0",
+   "objects": "669860fdfcd50c93",
+   "differs": [
+    "damaged data"
+   ]
+  },
+  "multiple_form_types.pdf": {
+   "pages": "300x600@0",
+   "objects": "8c4b4a40d74d8586"
+  },
+  "multiple_graphics_states.pdf": {
+   "pages": "200x300@0",
+   "objects": "d6692a5e904743fb"
+  },
+  "named_action.pdf": {
+   "pages": "612x792@0",
+   "objects": "953fda9c193cabe4"
+  },
+  "named_dests.pdf": {
+   "pages": "612x792@0, 612x792@0",
+   "objects": "6f5f83d5545cd227",
+   "differs": [
+    "line break",
+    "missing"
+   ]
+  },
+  "named_dests_old_style.pdf": {
+   "pages": "612x792@0",
+   "objects": "d00e59eabd21e5f5",
+   "differs": [
+    "missing"
+   ]
+  },
+  "named_dests_old_style_indirect.pdf": {
+   "pages": "612x792@0, 612x792@0, 612x792@0",
+   "objects": "d3af070907b4611e",
+   "differs": [
+    "missing"
+   ]
+  },
+  "no_page_count.pdf": {
+   "pages": "200x200@0, 200x200@0, 200x200@0, 200x200@0, 200x200@0, 200x200@0",
+   "objects": "64201d6a74558b6e"
+  },
+  "non_hex_file_id.pdf": {
+   "pages": "200x200@0",
+   "objects": "e6fe11abfe110f95"
+  },
+  "nonesuch_action.pdf": {
+   "pages": "200x200@0",
+   "objects": "a3f332034adf63a2"
+  },
+  "page_labels.pdf": {
+   "pages": "612x792@0, 612x792@0, 612x792@0, 612x792@0, 612x792@0, 612x792@0, 612x792@0",
+   "objects": "a4bf06668867f127"
+  },
+  "page_tree_empty_node.pdf": {
+   "pages": "200x200@0, 200x200@0",
+   "objects": "25c598485b0e559c"
+  },
+  "parser_rebuildxref_correct.pdf": {
+   "pages": "200x200@0",
+   "objects": "9b7937afec231cd7",
+   "differs": [
+    "line break"
+   ]
+  },
+  "parser_rebuildxref_error_notrailer.pdf": {
+   "pages": "200x200@0",
+   "objects": "9b7937afec231cd7",
+   "differs": [
+    "line break"
+   ]
+  },
+  "pattern_fill.pdf": {
+   "pages": "200x300@0",
+   "objects": "bb865b43d20b1773"
+  },
+  "pattern_fill_uncolored.pdf": {
+   "pages": "200x300@0",
+   "objects": "219fc806bc3e3657"
+  },
+  "pattern_stroke.pdf": {
+   "pages": "200x300@0",
+   "objects": "060bc205fa3f7827"
+  },
+  "pattern_stroke_uncolored.pdf": {
+   "pages": "200x300@0",
+   "objects": "d1c81c21ee96d113"
+  },
+  "pdf20_minimal.pdf": {
+   "pages": "200x200@0",
+   "objects": "5ae8a7854aafec31"
+  },
+  "pixel/bug_1087.pdf": {
+   "pages": "548x238@0",
+   "objects": "b52e836146462292"
+  },
+  "pixel/bug_1287409.pdf": {
+   "pages": "200x300@0",
+   "objects": "d44dd00c318157f3"
+  },
+  "pixel/bug_1308.pdf": {
+   "pages": "612x792@0",
+   "objects": "722ad30a97fa7903"
+  },
+  "pixel/bug_1484283.pdf": {
+   "pages": "200x350@0",
+   "objects": "c23bdae8a16b1518"
+  },
+  "pixel/bug_2122.pdf": {
+   "pages": "200x300@0",
+   "objects": "bf1fe6df75ff1418"
+  },
+  "pixel/bug_2123.pdf": {
+   "pages": "200x300@0",
+   "objects": "7d98e590c060bbc1"
+  },
+  "pixel/bug_2152.pdf": {
+   "pages": "200x300@0",
+   "objects": "a587021baa13b771"
+  },
+  "pixel/bug_304.pdf": {
+   "pages": "612x792@0",
+   "objects": "9b70e46552327428"
+  },
+  "pixel/bug_332462378.pdf": {
+   "pages": "200x300@0",
+   "objects": "f58f49ee7d6a666f"
+  },
+  "pixel/bug_335309995.pdf": {
+   "pages": "200x300@0",
+   "objects": "7ed3dfda2ccd39c6"
+  },
+  "pixel/bug_345274934.pdf": {
+   "pages": "200x300@0",
+   "objects": "014054a5e60bcaf1"
+  },
+  "pixel/bug_349972030.pdf": {
+   "pages": "200x300@0",
+   "objects": "457b6e3e6865ce0f"
+  },
+  "pixel/bug_42271010.pdf": {
+   "pages": "200x200@0",
+   "objects": "533c49201d4aba37"
+  },
+  "pixel/bug_440028542.pdf": {
+   "pages": "200x200@0",
+   "objects": "b5cfc1a9514747aa",
+   "differs": [
+    "line break"
+   ]
+  },
+  "pixel/bug_512557.pdf": {
+   "pages": "64x64@0",
+   "objects": "3a74e6b1749a7e2a",
+   "differs": [
+    "damaged data",
+    "line break"
+   ]
+  },
+  "pixel/bug_603518.pdf": {
+   "pages": "749.25x749.25@0",
+   "objects": "20d3726f60c5a903"
+  },
+  "pixel/bug_828206.pdf": {
+   "pages": "612x792@0",
+   "objects": "12d56feff1eb6a25",
+   "differs": [
+    "refused"
+   ]
+  },
+  "pixel/bug_830221.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "pixel/bug_925736.pdf": {
+   "pages": "612x792@0",
+   "objects": "9e819266fc6c0100"
+  },
+  "pixel/direct_content_stream.pdf": {
+   "pages": "612x792@0",
+   "objects": "aaa79f11f7915926",
+   "differs": [
+    "refused"
+   ]
+  },
+  "pixel/freetext_annotation_without_da.pdf": {
+   "pages": "200x200@0",
+   "objects": "259c15770a66d253"
+  },
+  "pixel/generation_numbers1.pdf": {
+   "pages": "200x200@0",
+   "objects": "7706b8368ac88bf2"
+  },
+  "pixel/generation_numbers2.pdf": {
+   "pages": "200x200@0",
+   "objects": "256ef9638c95edfe"
+  },
+  "pixel/xfa_specific/barcode_test.pdf": {
+   "pages": "612x792@0",
+   "objects": "d69c5c218075862f"
+  },
+  "pixel/xfa_specific/dynamic_list_box_allow_multiple_selection.pdf": {
+   "pages": "612x792@0",
+   "objects": "dae1b97d07010932"
+  },
+  "pixel/xfa_specific/dynamic_password_field_background_fill.pdf": {
+   "pages": "612x792@0",
+   "objects": "cb05a4b19fd5ff27"
+  },
+  "pixel/xfa_specific/dynamic_table_color_and_width.pdf": {
+   "pages": "612x792@0",
+   "objects": "e073b39dec31c419"
+  },
+  "pixel/xfa_specific/resolve_nodes_0.pdf": {
+   "pages": "612x792@0",
+   "objects": "82f086d5428a9834"
+  },
+  "pixel/xfa_specific/standard_symbols.pdf": {
+   "pages": "612x792@0, 612x792@0",
+   "objects": "a3d1e0bf03412b21"
+  },
+  "pixel/xfa_specific/static_list_box_caption.pdf": {
+   "pages": "612x792@0",
+   "objects": "0281b444bcd7cc17"
+  },
+  "pixel/xfa_specific/static_password_field_rotate.pdf": {
+   "pages": "612x792@0, 612x792@0",
+   "objects": "9d22466371b8d9f9"
+  },
+  "pixel/xfa_specific/xfa_node_caption.pdf": {
+   "pages": "612x792@0",
+   "objects": "640398b613ec438f"
+  },
+  "polygon_annot.pdf": {
+   "pages": "612x792@0",
+   "objects": "940b1116f441bbc5"
+  },
+  "raw_type_text.pdf": {
+   "pages": "612x792@0",
+   "objects": "38569f7e25dbe95d"
+  },
+  "rectangles.pdf": {
+   "pages": "200x300@0",
+   "objects": "7d98e590c060bbc1"
+  },
+  "rectangles_brotli.pdf": {
+   "pages": "200x300@0",
+   "objects": "7d5017102732218c"
+  },
+  "rectangles_double_flipped.pdf": {
+   "pages": "200x300@0",
+   "objects": "35a31ca793afc333"
+  },
+  "rectangles_multi_page_xfa.pdf": {
+   "pages": "200x250@0, 250x200@90, 200x250@0, 200x250@0, 200x250@0",
+   "objects": "e169d11df05242ae"
+  },
+  "rectangles_multi_pages.pdf": {
+   "pages": "200x250@0, 250x200@90, 200x250@0, 200x250@0, 200x250@0",
+   "objects": "5c82439aa96cbdb9"
+  },
+  "rectangles_object_zero.pdf": {
+   "pages": "200x300@0",
+   "objects": "7d98e590c060bbc1"
+  },
+  "rectangles_with_leaky_ctm.pdf": {
+   "pages": "200x300@0",
+   "objects": "36838dfdf4d82f86"
+  },
+  "redact_annot.pdf": {
+   "pages": "612x792@0",
+   "objects": "85b842a046936744"
+  },
+  "redirect.pdf": {
+   "pages": "200x200@0",
+   "objects": "48e6d60194af34dd"
+  },
+  "repeat_viewer_ref.pdf": {
+   "pages": "MalformedFileException",
+   "objects": "e3b0c44298fc1c14"
+  },
+  "rotated_image.pdf": {
+   "pages": "200x200@0",
+   "objects": "bc11e6e85206ada5"
+  },
+  "rotated_text.pdf": {
+   "pages": "200x200@0",
+   "objects": "2ba08420218f8835"
+  },
+  "rotated_text_90.pdf": {
+   "pages": "200x200@0",
+   "objects": "8f06cd1ef0873507"
+  },
+  "rtl_multi_char_glyph.pdf": {
+   "pages": "200x200@0",
+   "objects": "d540d53fa5f71c8d"
+  },
+  "shared_form_xobject_matrix.pdf": {
+   "pages": "612x792@0",
+   "objects": "92fa4bdf8a1001df"
+  },
+  "signature_no_sub_filter.pdf": {
+   "pages": "200x300@0",
+   "objects": "e4ca4bdcf0e866ba"
+  },
+  "signature_reason.pdf": {
+   "pages": "200x300@0",
+   "objects": "ee199d7d1045d2ea"
+  },
+  "simple_thumbnail.pdf": {
+   "pages": "200x200@0, 200x200@0",
+   "objects": "60e2765e126732e2"
+  },
+  "simple_xfa.pdf": {
+   "pages": "612x792@0",
+   "objects": "b4a7f373e013228c"
+  },
+  "split_streams.pdf": {
+   "pages": "200x200@0",
+   "objects": "1fe562a88e305e2c"
+  },
+  "tagged_actual_text.pdf": {
+   "pages": "612x792@0",
+   "objects": "07c387ddae1428a9"
+  },
+  "tagged_alt_text.pdf": {
+   "pages": "612x792@0",
+   "objects": "129b1e740d3501fa"
+  },
+  "tagged_expansion.pdf": {
+   "pages": "612x792@0",
+   "objects": "6d88c36c45fb63f1"
+  },
+  "tagged_marked_content.pdf": {
+   "pages": "612x792@0",
+   "objects": "73a305a4cf1bd494"
+  },
+  "tagged_mcr_indirect.pdf": {
+   "pages": "612x792@0",
+   "objects": "c2fcf63c34fada30",
+   "differs": [
+    "missing"
+   ]
+  },
+  "tagged_mcr_multipage.pdf": {
+   "pages": "594.89x793.18@0, 594.89x793.18@0",
+   "objects": "5229b0f73a4d7d1d"
+  },
+  "tagged_mcr_objr.pdf": {
+   "pages": "612x792@0",
+   "objects": "cbc8c7b9f905598b"
+  },
+  "tagged_nested.pdf": {
+   "pages": "612x792@0",
+   "objects": "e639e1592f829a9d"
+  },
+  "tagged_table.pdf": {
+   "pages": "612x792@0",
+   "objects": "1ae05d499c5f8227",
+   "differs": [
+    "missing"
+   ]
+  },
+  "tagged_table_bad_elem.pdf": {
+   "pages": "612x792@0",
+   "objects": "69061242cb5da0d9"
+  },
+  "tagged_table_bad_parent.pdf": {
+   "pages": "612x792@0",
+   "objects": "015f00569dd4dc3a"
+  },
+  "text_color.pdf": {
+   "pages": "200x200@0",
+   "objects": "c4bc6d5ea0813f48"
+  },
+  "text_font.pdf": {
+   "pages": "612x792@0",
+   "objects": "3a00cad5c82925fc"
+  },
+  "text_form.pdf": {
+   "pages": "300x300@0",
+   "objects": "7ef087de76697280"
+  },
+  "text_form_color.pdf": {
+   "pages": "300x300@0",
+   "objects": "30b156bccc89cff1"
+  },
+  "text_form_multiline.pdf": {
+   "pages": "300x300@0",
+   "objects": "4d61317776acc8a6"
+  },
+  "text_form_multiple.pdf": {
+   "pages": "300x300@0",
+   "objects": "a6c86c701c8d91bd"
+  },
+  "text_form_negative_fontsize.pdf": {
+   "pages": "300x300@0",
+   "objects": "5a34038707472367"
+  },
+  "text_in_page_marked.pdf": {
+   "pages": "200x200@0",
+   "objects": "75eaff7e222617d8"
+  },
+  "text_in_page_marked_indirect.pdf": {
+   "pages": "200x200@0",
+   "objects": "4e33e7988fde5300"
+  },
+  "text_large_ascent_descent.pdf": {
+   "pages": "200x200@0",
+   "objects": "f92f807843c9cbd2"
+  },
+  "text_render_mode.pdf": {
+   "pages": "612x446@0",
+   "objects": "17f9a98dd480e269"
+  },
+  "thumbnail_with_empty_stream.pdf": {
+   "pages": "200x200@0",
+   "objects": "ab0fccd22cf9b664"
+  },
+  "thumbnail_with_no_filters.pdf": {
+   "pages": "200x200@0",
+   "objects": "27294fdb77da8ac2"
+  },
+  "trailer_as_hexstring.pdf": {
+   "pages": "612x792@0",
+   "objects": "5c431b56e2546ebf",
+   "differs": [
+    "missing",
+    "repaired"
+   ]
+  },
+  "trailer_end_trailing_space.pdf": {
+   "pages": "200x200@0",
+   "objects": "6c281b8abb8db7a6"
+  },
+  "trailer_unterminated.pdf": {
+   "pages": "612x792@0",
+   "objects": "5c431b56e2546ebf",
+   "differs": [
+    "missing",
+    "repaired"
+   ]
+  },
+  "two_signatures.pdf": {
+   "pages": "200x300@0",
+   "objects": "93df1c2c3d5b1265"
+  },
+  "unsupported_feature.pdf": {
+   "pages": "612x792@0",
+   "objects": "5c1e0f7c319754e1",
+   "differs": [
+    "missing"
+   ]
+  },
+  "uri_action.pdf": {
+   "pages": "200x200@0",
+   "objects": "6fd1a9c21268d4fc"
+  },
+  "uri_action_nonascii.pdf": {
+   "pages": "200x200@0",
+   "objects": "6b978ea46d1a9dc1"
+  },
+  "use_outlines.pdf": {
+   "pages": "200x200@0",
+   "objects": "463d3d9db1e632c2",
+   "differs": [
+    "line break"
+   ]
+  },
+  "utf-8.pdf": {
+   "pages": "525x250@0",
+   "objects": "fbb3dd0b24091e17"
+  },
+  "version_in_catalog.pdf": {
+   "pages": "612x792@0",
+   "objects": "c7217be3e41b291d"
+  },
+  "vertical_text.pdf": {
+   "pages": "200x200@0",
+   "objects": "9c92e2380d44ac6e"
+  },
+  "viewer_pref_types.pdf": {
+   "pages": "612x792@0",
+   "objects": "6051040cf99807f9"
+  },
+  "viewer_ref.pdf": {
+   "pages": "612x792@0, 612x792@0, 612x792@0, 612x792@0, 612x792@0",
+   "objects": "5915e2a7e43c8a04"
+  },
+  "weblinks.pdf": {
+   "pages": "600x600@0",
+   "objects": "2bd77fb085b69b39",
+   "differs": [
+    "line break",
+    "missing"
+   ]
+  },
+  "weblinks_across_lines.pdf": {
+   "pages": "600x600@0",
+   "objects": "83c281d1caa54b9b",
+   "differs": [
+    "line break"
+   ]
+  },
+  "whitespace.pdf": {
+   "pages": "200x200@0",
+   "objects": "dc8f5edf7fcc58ca"
+  },
+  "xfa/email_recommended.pdf": {
+   "pages": "612x792@0",
+   "objects": "a3e3ddb4eeabf69a"
+  },
+  "xfa/xfa_break_before_after.pdf": {
+   "pages": "612x792@0",
+   "objects": "d5ecd233b4755aab",
+   "differs": [
+    "repaired"
+   ]
+  },
+  "xfa/xfa_combobox.pdf": {
+   "pages": "612x792@0",
+   "objects": "564614200b9573ed"
+  },
+  "xfa/xfa_date_time_edit.pdf": {
+   "pages": "612x792@0",
+   "objects": "9422881e36765232"
+  },
+  "xfa/xfa_image_edit.pdf": {
+   "pages": "612x792@0",
+   "objects": "b3c88005cef7cc87"
+  },
+  "xfa/xfa_multiline_textfield.pdf": {
+   "pages": "612x792@0",
+   "objects": "a50539c8eba8ff12"
+  },
+  "xref_free_objects.pdf": {
+   "pages": "200x200@0",
+   "objects": "f82bbb416c267915"
+  },
+  "zero_length_stream.pdf": {
+   "pages": "200x200@0",
+   "objects": "03e63da4a204ed93",
+   "differs": [
+    "line break"
+   ]
+  }
+ }
+}
