@@ -8,6 +8,8 @@ namespace Darkraise.Pdf;
 /// <summary>A file that a document carries with it.</summary>
 public sealed class PdfAttachment
 {
+    private const int BytesPerFile = 128;
+
     private readonly PdfFile _file;
     private readonly PdfStream? _data;
 
@@ -16,12 +18,12 @@ public sealed class PdfAttachment
         _file = file;
         _data = data;
         Name = name;
-        Description = specification["Desc"] is PdfString description ? TextString.Read(description.Bytes) : "";
+        Description = specification["Desc"] is PdfString description ? TextString.Read(description.Bytes, file.Structure) : "";
         MediaType = data?.Dictionary.GetName("Subtype");
         PdfDictionary? parameters = data?.Dictionary.GetDictionary("Params");
         Size = parameters?["Size"] is PdfNumber size and { Value: >= 0 } ? size.ToInt64() : null;
-        Created = PdfDate.Read(parameters?["CreationDate"] ?? PdfNull.Instance);
-        Modified = PdfDate.Read(parameters?["ModDate"] ?? PdfNull.Instance);
+        Created = PdfDate.Read(parameters?["CreationDate"], file.Structure);
+        Modified = PdfDate.Read(parameters?["ModDate"], file.Structure);
     }
 
     /// <summary>The file's name.</summary>
@@ -67,12 +69,13 @@ public sealed class PdfAttachment
             PdfDictionary? files = specification.GetDictionary("EF");
             PdfStream? data = null;
             string? name = null;
+            file.Structure.Charge(BytesPerFile);
             // The first is the newest way to write it, and the others are for old programs.
             foreach (string kind in (string[])["UF", "F", "Unix", "DOS", "Mac"])
             {
                 data ??= files?[kind] as PdfStream;
                 if (name is null or "" && specification[kind] is PdfString text)
-                    name = TextString.Read(text.Bytes);
+                    name = TextString.Read(text.Bytes, file.Structure);
             }
 
             attachments.Add(

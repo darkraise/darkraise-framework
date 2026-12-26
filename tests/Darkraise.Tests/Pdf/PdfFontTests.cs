@@ -32,6 +32,18 @@ public sealed class PdfFontTests
     }
 
     [Theory]
+    [InlineData("<00> <FF> <8100> <9F00>", 0x8142u)]
+    [InlineData("<8100> <9F00> <00> <FF>", 0x81u)]
+    [InlineData("<00> <7F> <C1000000> <C2000000>", 0u)]
+    public void The_last_range_that_has_the_first_byte_decides(string ranges, uint expected)
+    {
+        CMap map = ReadMap($"2 begincodespacerange {ranges} endcodespacerange");
+
+        int at = 0;
+        Assert.Equal(expected, map.ReadCode([0x81, 0x42], ref at));
+    }
+
+    [Theory]
     [InlineData("Identity-H", 0x1234u, 0x1234, false)]
     [InlineData("Identity-V", 0x1234u, 0x1234, true)]
     [InlineData("UniJIS-UTF16-H", 0x3042u, 843, false)]
@@ -128,6 +140,28 @@ public sealed class PdfFontTests
     }
 
     private static CMap ReadMap(string text) => Read(text, CMap.Read);
+
+    [Fact]
+    public void What_stops_one_reader_of_a_font_does_not_stop_another()
+    {
+        using PdfDocument document = PdfDocument.Open(PdfFiles.Show("", null, PdfFiles.Stream("", "font")));
+        var data = (PdfStream)document.File.Load(5);
+        FontProgram program = StandardFonts.Get(0);
+        FontProgram? found = null;
+        var other = new Thread(() => found = document.File.Fonts.GetProgram(data, _ => program, CancellationToken.None));
+
+        Assert.Throws<OperationCanceledException>(() => document.File.Fonts.GetProgram(data, Stop, CancellationToken.None));
+
+        Assert.True(other.Join(TimeSpan.FromSeconds(30)));
+        Assert.Same(program, found);
+
+        FontProgram Stop(PdfStream stream)
+        {
+            other.Start();
+            SpinWait.SpinUntil(() => other.ThreadState.HasFlag(ThreadState.WaitSleepJoin), TimeSpan.FromSeconds(30));
+            throw new OperationCanceledException();
+        }
+    }
 
     private static T Read<T>(string text, Func<ReadOnlyMemory<byte>, PdfFile, PdfWork, T> read)
     {

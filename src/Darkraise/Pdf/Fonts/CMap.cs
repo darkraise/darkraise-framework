@@ -64,8 +64,11 @@ internal sealed class CMap
         ["UniKS-UTF16"] = (CharacterSet.Korea1, CodeKind.Unicode, []),
     };
 
-    private readonly List<CodeRange> _ranges = [];
+    // For each count of bytes up to 4, the range that decides about each first byte.
+    private readonly CodeRange[] _ranges = new CodeRange[4 * 256];
     private readonly List<CidRange> _longCodes = [];
+    private int _rangeCount;
+    private int _onlyLength;
     private Scheme _scheme = Scheme.TwoBytes;
     private byte[] _leadBytes = [];
     private PackedCMap? _packed;
@@ -129,7 +132,7 @@ internal sealed class CMap
             else if (token == PdfToken.Name && words.IsWord("Ordering"u8))
                 map.Set = words.Next() == PdfToken.LiteralString ? CharacterCollection.FromOrdering(words.GetText()) : map.Set;
             else if (token == PdfToken.Keyword && words.IsWord("begincodespacerange"u8))
-                map.ReadCodeSpace(words);
+                map.ReadCodeSpace(words, work);
             else if (token == PdfToken.Keyword && words.IsWord("begincidchar"u8))
                 map.ReadCids(words, 2, work);
             else if (token == PdfToken.Keyword && words.IsWord("begincidrange"u8))
@@ -223,27 +226,31 @@ internal sealed class CMap
         return false;
     }
 
-    // The last range that has something of the bytes decides.
+    // The last range that has the first byte decides, whatever the others are.
     private CodeMatch Match(ReadOnlySpan<byte> bytes)
     {
-        for (int i = _ranges.Count - 1; i >= 0; i--)
-        {
-            CodeRange range = _ranges[i];
-            if (range.Length < bytes.Length)
-                continue;
-            int same = 0;
-            while (same < bytes.Length && bytes[same] >= range.GetFirst(same) && bytes[same] <= range.GetLast(same))
-                same++;
-            if (same == range.Length)
-                return CodeMatch.Whole;
-            if (same > 0)
-                return bytes.Length == range.Length ? CodeMatch.Whole : CodeMatch.Part;
-        }
-
-        return CodeMatch.None;
+        CodeRange range = _ranges[((bytes.Length - 1) * 256) + bytes[0]];
+        return range.Length == 0 ? CodeMatch.None
+            : range.Length == bytes.Length ? CodeMatch.Whole
+            : CodeMatch.Part;
     }
 
-    private void ReadCodeSpace(CMapWords words)
+    private void AddRange(CodeRange range, PdfWork work)
+    {
+        _rangeCount++;
+        _onlyLength = range.Length;
+        for (int length = 0; length < range.Length; length++)
+        {
+            int first = range.GetFirst(0),
+                count = range.GetLast(0) - first + 1;
+            if (count <= 0)
+                return;
+            work.Charge(count);
+            _ranges.AsSpan((length * 256) + first, count).Fill(range);
+        }
+    }
+
+    private void ReadCodeSpace(CMapWords words, PdfWork work)
     {
         while (words.Next() == PdfToken.HexString && words.TryGetCode(out uint first))
         {
@@ -251,14 +258,13 @@ internal sealed class CMap
             if (words.Next() != PdfToken.HexString || !words.TryGetCode(out uint last))
                 break;
             if (length is >= 1 and <= 4)
-                _ranges.Add(new CodeRange(length, first, last));
+                AddRange(new CodeRange(length, first, last), work);
         }
 
-        _scheme = _ranges switch
+        _scheme = _rangeCount switch
         {
-            [] => _scheme,
-            [{ Length: 2 }] => Scheme.TwoBytes,
-            [_] => Scheme.OneByte,
+            0 => _scheme,
+            1 => _onlyLength == 2 ? Scheme.TwoBytes : Scheme.OneByte,
             _ => Scheme.UpToFourBytes,
         };
     }

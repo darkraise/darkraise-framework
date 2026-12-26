@@ -26,12 +26,12 @@ internal sealed class FormObject(IReadOnlyList<ContentObject> objects, Matrix3x2
 /// <summary>A place in a page's content that is marked, such as the span of a word.</summary>
 internal sealed class ContentMark
 {
-    internal ContentMark(ContentMark? around, PdfDictionary? properties)
+    internal ContentMark(ContentMark? around, PdfDictionary? properties, PdfWork work)
     {
         Around = around;
         if (properties?["ActualText"] is PdfString text)
         {
-            ActualText = TextString.Read(text.Bytes);
+            ActualText = TextString.Read(text.Bytes, work);
             Replacing = this;
         }
         else
@@ -66,6 +66,8 @@ internal readonly record struct TextStyle(
 /// <summary>What one operator shows of a text.</summary>
 internal sealed class TextObject : ContentObject
 {
+    private const int CodesBetweenChecks = 64;
+
     private readonly uint[] _codes;
     private readonly float[] _kernings;
     private readonly float[] _positions;
@@ -75,7 +77,15 @@ internal sealed class TextObject : ContentObject
     /// <param name="mark">The mark it is in, or null.</param>
     /// <param name="codes">Its codes.</param>
     /// <param name="kernings">What comes off the distance after each code, in thousandths of the size.</param>
-    internal TextObject(TextStyle style, Matrix3x2 matrix, ContentMark? mark, uint[] codes, float[] kernings)
+    /// <param name="cancellationToken">Stops the search for the glyphs' boxes.</param>
+    internal TextObject(
+        TextStyle style,
+        Matrix3x2 matrix,
+        ContentMark? mark,
+        uint[] codes,
+        float[] kernings,
+        CancellationToken cancellationToken
+    )
     {
         Style = style;
         Font = style.Font!;
@@ -84,7 +94,7 @@ internal sealed class TextObject : ContentObject
         _codes = codes;
         _kernings = kernings;
         _positions = new float[codes.Length];
-        Place();
+        Place(cancellationToken);
     }
 
     internal TextStyle Style { get; }
@@ -126,7 +136,7 @@ internal sealed class TextObject : ContentObject
     internal float GetAdvance(uint code) =>
         (Font is CompositeFont { IsVertical: true } font ? font.GetVerticalAdvance(code) : Font.GetWidth(code)) * (Size / 1000);
 
-    private void Place()
+    private void Place(CancellationToken cancellationToken)
     {
         float at = 0;
         var low = new Vector2(10_000);
@@ -135,6 +145,8 @@ internal sealed class TextObject : ContentObject
         bool hasSpace = Style.WordSpacing != 0 && (Font is not CompositeFont || Font.GetLength(' ') == 1);
         for (int i = 0; i < _codes.Length; i++)
         {
+            if (i % CodesBetweenChecks == 0)
+                cancellationToken.ThrowIfCancellationRequested();
             uint code = _codes[i];
             _positions[i] = at;
             GlyphBox box = Font.GetBox(code);

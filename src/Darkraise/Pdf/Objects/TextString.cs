@@ -9,8 +9,10 @@ internal static class TextString
     private const char LanguageMark = '\u001B';
 
     /// <summary>The text of a string; what has no character is left out, and so are the marks of languages.</summary>
-    internal static string Read(ReadOnlySpan<byte> bytes)
+    /// <remarks>Its size is counted each time, since a file may name one string any number of times.</remarks>
+    internal static string Read(ReadOnlySpan<byte> bytes, PdfWork work)
     {
+        work.Charge(2L * bytes.Length);
         switch (bytes)
         {
             case [0xFE, 0xFF, ..]:

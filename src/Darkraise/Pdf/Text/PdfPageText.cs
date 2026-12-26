@@ -8,18 +8,21 @@ namespace Darkraise.Pdf.Text;
 /// <remarks>
 /// A PDF page has glyphs at places, and no words, lines or paragraphs. Blanks and line breaks are told from the distances, so
 /// they may differ from what the author wrote. Two orders are given: <see cref="Text"/> follows the file, which is mostly the
-/// order the page was written in, and <see cref="Blocks"/> follows the layout, column by column. Text that is only a picture
+/// order the page was written in, and <see cref="GetBlocks"/> follows the layout, column by column. Text that is only a picture
 /// is not found.
 /// </remarks>
 public sealed class PdfPageText
 {
-    private readonly Lazy<IReadOnlyList<PdfTextBlock>> _blocks;
+    private readonly List<PageGlyph> _glyphs;
+    private readonly long _maxWork;
+    private IReadOnlyList<PdfTextBlock>? _blocks;
 
-    private PdfPageText(string text, List<PdfCharacter> characters, Func<IReadOnlyList<PdfTextBlock>> findBlocks)
+    private PdfPageText(string text, List<PdfCharacter> characters, List<PageGlyph> glyphs, long maxWork)
     {
         Text = text;
         Characters = characters.AsReadOnly();
-        _blocks = new Lazy<IReadOnlyList<PdfTextBlock>>(findBlocks);
+        _glyphs = glyphs;
+        _maxWork = maxWork;
     }
 
     /// <summary>
@@ -31,8 +34,16 @@ public sealed class PdfPageText
     /// <summary>The characters in the order of <see cref="Text"/>.</summary>
     public IReadOnlyList<PdfCharacter> Characters { get; }
 
-    /// <summary>The paragraphs, headings and cells in the order they are read, found at the first use.</summary>
-    public IReadOnlyList<PdfTextBlock> Blocks => _blocks.Value;
+    /// <summary>
+    /// Finds the paragraphs, headings and cells, in the order they are read. They are kept for the next call.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the search.</param>
+    /// <exception cref="Darkraise.Imaging.ImageLimitExceededException">
+    /// The search takes more than <see cref="PdfLimits.MaxContentBytes"/> allows.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">The search was stopped.</exception>
+    public IReadOnlyList<PdfTextBlock> GetBlocks(CancellationToken cancellationToken = default) =>
+        _blocks ??= LayoutReader.Read(_glyphs, Characters, new PdfWork(_maxWork, "page contents"), cancellationToken);
 
     internal static PdfPageText Read(PdfPage page, PdfFile file, CancellationToken cancellationToken)
     {
@@ -53,7 +64,7 @@ public sealed class PdfPageText
                 text.Append(character.Value.ToString());
         }
 
-        return new PdfPageText(text.ToString(), characters, () => LayoutReader.Read(glyphs, characters, work));
+        return new PdfPageText(text.ToString(), characters, glyphs, file.Limits.MaxContentBytes);
     }
 
     private static PdfCharacter Create(in PageGlyph glyph, int index)
@@ -71,6 +82,15 @@ public sealed class PdfPageText
             : glyph.Value != 0 && System.Text.Rune.TryCreate(glyph.Value, out System.Text.Rune rune) ? rune
             : System.Text.Rune.ReplacementChar;
         double size = glyph.Text is { } text ? Math.Abs(text.Size) * PdfMatrix.GetVerticalScale(glyph.Matrix) : 0;
-        return new PdfCharacter(value, origin, index, glyph.Box.ToRectangle(), glyph.Origin.X, glyph.Origin.Y, size);
+        return new PdfCharacter
+        {
+            Value = value,
+            Origin = origin,
+            TextIndex = index,
+            Bounds = glyph.Box.ToRectangle(),
+            X = glyph.Origin.X,
+            Y = glyph.Origin.Y,
+            FontSize = size,
+        };
     }
 }

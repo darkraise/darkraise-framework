@@ -8,9 +8,14 @@ internal sealed class DestinationReader
 {
     private readonly Dictionary<PdfDictionary, int> _pages = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, PdfObject> _named = [];
+    private readonly PdfWork _work;
+    private readonly int _pageCount;
 
     internal DestinationReader(PdfFile file, IReadOnlyList<PdfPage> pages, CancellationToken cancellationToken)
     {
+        _work = file.Structure;
+        // A page that the document has twice has one dictionary.
+        _pageCount = pages.Count;
         foreach (PdfPage page in pages)
             _pages.TryAdd(page.Dictionary, page.Index);
         // Files of PDF 1.1 have a dictionary, and later ones a tree.
@@ -26,9 +31,9 @@ internal sealed class DestinationReader
         Find(item["Dest"]) ?? (item.GetDictionary("A") is { } action && action.GetName("S") == "GoTo" ? Find(action["D"]) : null);
 
     /// <summary>The address a bookmark or a link leads to; null when it leads to none.</summary>
-    internal static string? ReadUri(PdfDictionary item) =>
+    internal string? ReadUri(PdfDictionary item) =>
         item.GetDictionary("A") is { } action && action.GetName("S") == "URI" && action["URI"] is PdfString address
-            ? TextString.Read(address.Bytes)
+            ? TextString.Read(address.Bytes, _work)
             : null;
 
     private PdfDestination? Find(PdfObject written)
@@ -39,6 +44,7 @@ internal sealed class DestinationReader
             PdfName word => word.Value,
             _ => null,
         };
+        _work.Charge(2L * (name?.Length ?? 0));
         if (name is not null)
             written = _named.GetValueOrDefault(name, PdfNull.Instance);
         if (written is PdfDictionary dictionary)
@@ -49,23 +55,35 @@ internal sealed class DestinationReader
         {
             PdfDictionary target => _pages.GetValueOrDefault(target, -1),
             // Meant for places in other files, but written for the file's own too.
-            PdfNumber number => number.ToInt32() is >= 0 and int index && index < _pages.Count ? index : -1,
+            PdfNumber number => number.ToInt32() is >= 0 and int index && index < _pageCount ? index : -1,
             _ => -1,
         };
         if (page < 0)
             return null;
+        PdfDestination whole = new() { PageIndex = page };
         return (place[1] as PdfName)?.Value switch
         {
-            "XYZ" => new PdfDestination(
-                page,
-                GetNumber(place, 2),
-                GetNumber(place, 3),
-                GetNumber(place, 4) is not 0 and var zoom ? zoom : null
-            ),
-            "FitH" or "FitBH" => new PdfDestination(page, null, GetNumber(place, 2), null),
-            "FitV" or "FitBV" => new PdfDestination(page, GetNumber(place, 2), null, null),
-            "FitR" => new PdfDestination(page, GetNumber(place, 2), GetNumber(place, 5), null),
-            _ => new PdfDestination(page, null, null, null),
+            "XYZ" => whole with
+            {
+                Fit = PdfPageFit.None,
+                Left = GetNumber(place, 2),
+                Top = GetNumber(place, 3),
+                Zoom = GetNumber(place, 4) is not 0 and var zoom ? zoom : null,
+            },
+            "FitH" => whole with { Fit = PdfPageFit.Width, Top = GetNumber(place, 2) },
+            "FitV" => whole with { Fit = PdfPageFit.Height, Left = GetNumber(place, 2) },
+            "FitR" => whole with
+            {
+                Fit = PdfPageFit.Rectangle,
+                Left = GetNumber(place, 2),
+                Bottom = GetNumber(place, 3),
+                Right = GetNumber(place, 4),
+                Top = GetNumber(place, 5),
+            },
+            "FitB" => whole with { Fit = PdfPageFit.Contents },
+            "FitBH" => whole with { Fit = PdfPageFit.ContentsWidth, Top = GetNumber(place, 2) },
+            "FitBV" => whole with { Fit = PdfPageFit.ContentsHeight, Left = GetNumber(place, 2) },
+            _ => whole,
         };
     }
 

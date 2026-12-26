@@ -15,15 +15,13 @@ public sealed class PdfDocument : IDisposable
 {
     private readonly PdfFile _file;
     private readonly Lazy<IReadOnlyList<PdfPage>> _pages;
-    private readonly Lazy<IReadOnlyList<PdfOutlineItem>> _outline;
-    private readonly Lazy<IReadOnlyList<PdfAttachment>> _attachments;
+    private IReadOnlyList<PdfOutlineItem>? _outline;
+    private IReadOnlyList<PdfAttachment>? _attachments;
 
     private PdfDocument(PdfFile file)
     {
         _file = file;
         _pages = new Lazy<IReadOnlyList<PdfPage>>(ReadPages);
-        _outline = new Lazy<IReadOnlyList<PdfOutlineItem>>(() => OutlineReader.Read(_file, Pages, CancellationToken.None));
-        _attachments = new Lazy<IReadOnlyList<PdfAttachment>>(() => PdfAttachment.ReadAll(_file, CancellationToken.None));
         Version = GetVersion(file);
     }
 
@@ -46,14 +44,6 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="ImageLimitExceededException">There are more pages or objects than the limits allow.</exception>
     /// <exception cref="MalformedFileException">The page tree is too deep.</exception>
     public IReadOnlyList<PdfPage> Pages => _pages.Value;
-
-    /// <summary>The bookmarks, mostly the table of contents; none when the document has none.</summary>
-    /// <exception cref="ImageLimitExceededException">There are more objects than the limits allow.</exception>
-    public IReadOnlyList<PdfOutlineItem> Outline => _outline.Value;
-
-    /// <summary>The files the document carries with it, in the order it lists them.</summary>
-    /// <exception cref="ImageLimitExceededException">There are more objects than the limits allow.</exception>
-    public IReadOnlyList<PdfAttachment> Attachments => _attachments.Value;
 
     internal PdfFile File => _file;
 
@@ -104,6 +94,22 @@ public sealed class PdfDocument : IDisposable
         options ??= new PdfOpenOptions();
         return new PdfDocument(PdfFile.Open(source, options.Password, options.Limits, cancellationToken));
     }
+
+    /// <summary>
+    /// Finds the bookmarks, mostly the table of contents; none when the document has none. They are kept for the next call.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the search.</param>
+    /// <exception cref="ImageLimitExceededException">There are more objects than the limits allow.</exception>
+    /// <exception cref="OperationCanceledException">The search was stopped.</exception>
+    public IReadOnlyList<PdfOutlineItem> GetOutline(CancellationToken cancellationToken = default) =>
+        _outline ??= OutlineReader.Read(_file, Pages, cancellationToken);
+
+    /// <summary>Lists the files the document carries with it, in its own order. They are kept for the next call.</summary>
+    /// <param name="cancellationToken">Stops the search.</param>
+    /// <exception cref="ImageLimitExceededException">There are more objects than the limits allow.</exception>
+    /// <exception cref="OperationCanceledException">The search was stopped.</exception>
+    public IReadOnlyList<PdfAttachment> GetAttachments(CancellationToken cancellationToken = default) =>
+        _attachments ??= PdfAttachment.ReadAll(_file, cancellationToken);
 
     /// <summary>Closes the file.</summary>
     public void Dispose() => _file.Dispose();

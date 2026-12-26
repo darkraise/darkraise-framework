@@ -40,16 +40,15 @@ internal abstract class PdfFont
     ];
 
     private readonly PdfFile _file;
-    private readonly Lazy<ToUnicodeMap?> _texts;
+    private readonly ToUnicodeMap? _texts;
 
-    protected PdfFont(PdfDictionary dictionary, PdfFile file)
+    protected PdfFont(PdfDictionary dictionary, PdfFile file, PdfWork work, CancellationToken cancellationToken)
     {
         Dictionary = dictionary;
         _file = file;
         Name = ReadName(dictionary);
-        _texts = new Lazy<ToUnicodeMap?>(() =>
-            dictionary["ToUnicode"] is PdfStream stream ? ToUnicodeMap.Read(Decode(stream, default), file, Work) : null
-        );
+        if (dictionary["ToUnicode"] is PdfStream stream)
+            _texts = ToUnicodeMap.Read(Decode(stream, work, cancellationToken), file, work);
     }
 
     internal PdfDictionary Dictionary { get; }
@@ -77,8 +76,6 @@ internal abstract class PdfFont
     /// <summary>Whether texts run downwards.</summary>
     internal virtual bool IsVertical => false;
 
-    protected PdfWork Work => _file.Structure;
-
     protected PdfFile File => _file;
 
     protected int StemWidth { get; private set; }
@@ -88,23 +85,23 @@ internal abstract class PdfFont
     protected bool HasTexts => Dictionary["ToUnicode"] is not PdfNull;
 
     /// <summary>Reads a font; null when it is of no use.</summary>
-    internal static PdfFont? Create(PdfDictionary dictionary, PdfFile file, CancellationToken cancellationToken)
+    internal static PdfFont? Create(PdfDictionary dictionary, PdfFile file, PdfWork work, CancellationToken cancellationToken)
     {
         // Its tables.
         const int FontBytes = 16 * 1024;
-        file.Structure.Charge(FontBytes);
+        work.Charge(FontBytes);
         switch (dictionary.GetName("Subtype"))
         {
             case "TrueType" when IsChineseName(ReadName(dictionary)) && !HasTrueTypeFile(dictionary):
-                return CompositeFont.CreateChinese(dictionary, file, cancellationToken);
+                return CompositeFont.CreateChinese(dictionary, file, work, cancellationToken);
             case "TrueType":
-                return new TrueTypeFont(dictionary, file, cancellationToken);
+                return new TrueTypeFont(dictionary, file, work, cancellationToken);
             case "Type3":
-                return new DrawnFont(dictionary, file);
+                return new DrawnFont(dictionary, file, work, cancellationToken);
             case "Type0":
-                return CompositeFont.CreateNamed(dictionary, file, cancellationToken);
+                return CompositeFont.CreateNamed(dictionary, file, work, cancellationToken);
             default:
-                return new Type1Font(dictionary, file, cancellationToken);
+                return new Type1Font(dictionary, file, work, cancellationToken);
         }
 
         static bool IsChineseName(string name) =>
@@ -121,10 +118,10 @@ internal abstract class PdfFont
     internal virtual int GetLength(uint code) => 1;
 
     /// <summary>The text of a code; empty when nothing says it.</summary>
-    internal virtual string GetText(uint code) => _texts.Value?.Find(code) ?? "";
+    internal virtual string GetText(uint code) => _texts?.Find(code) ?? "";
 
     /// <summary>The code of a blank; null when the font has none, 0 when that is not known.</summary>
-    internal virtual uint? FindSpace() => _texts.Value?.Space ?? 0;
+    internal virtual uint? FindSpace() => _texts?.Space ?? 0;
 
     /// <summary>How far a code moves the next one.</summary>
     internal abstract int GetWidth(uint code);
@@ -142,10 +139,10 @@ internal abstract class PdfFont
             _ => "",
         };
 
-    protected ReadOnlyMemory<byte> Decode(PdfStream stream, CancellationToken cancellationToken) =>
-        stream.Decode(Work, _file.Limits.MaxStreamBytes, cancellationToken).Bytes;
+    protected ReadOnlyMemory<byte> Decode(PdfStream stream, PdfWork work, CancellationToken cancellationToken) =>
+        stream.DecodeKnown(work, _file.Limits.MaxStreamBytes, cancellationToken);
 
-    protected void ReadDescriptor(PdfDictionary descriptor, CancellationToken cancellationToken)
+    protected void ReadDescriptor(PdfDictionary descriptor, PdfWork work, CancellationToken cancellationToken)
     {
         Flags = (FontFlags)descriptor.GetInt32("Flags", (int)FontFlags.Nonsymbolic) & ~FontFlags.HasOwnStyle;
         if (descriptor.GetInt32("ItalicAngle") is var angle and < 0)
@@ -171,7 +168,8 @@ internal abstract class PdfFont
         {
             Program = File.Fonts.GetProgram(
                 data,
-                stream => FontProgram.Load(Decode(stream, cancellationToken), Work, cancellationToken)
+                stream => FontProgram.Load(Decode(stream, work, cancellationToken), work, cancellationToken),
+                cancellationToken
             );
             IsEmbedded = Program is not null;
         }

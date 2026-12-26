@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Collections.Concurrent;
 using Darkraise.Pdf.Objects;
 
 namespace Darkraise.Pdf.Fonts;
@@ -28,15 +29,17 @@ internal sealed class CompositeFont : PdfFont
     private readonly int _defaultAdvance = -1000;
     private readonly Metrics _widths;
     private readonly Metrics _verticals;
+    private readonly ConcurrentDictionary<int, GlyphBox> _boxes = new();
 
     private CompositeFont(
         PdfDictionary dictionary,
         PdfDictionary descendant,
         CMap map,
         PdfFile file,
+        PdfWork work,
         CancellationToken cancellationToken
     )
-        : base(dictionary, file)
+        : base(dictionary, file, work, cancellationToken)
     {
         _map = map;
         _descendant = descendant;
@@ -44,7 +47,7 @@ internal sealed class CompositeFont : PdfFont
         _isTrueType = _hasFixedLatin || descendant.GetName("Subtype") != "CIDFontType0";
         Name = ReadName(descendant);
         if (descendant.GetDictionary("FontDescriptor") is { } descriptor)
-            ReadDescriptor(descriptor, cancellationToken);
+            ReadDescriptor(descriptor, work, cancellationToken);
         _set =
             map.Set != CharacterSet.None
                 ? map.Set
@@ -58,18 +61,18 @@ internal sealed class CompositeFont : PdfFont
                 );
         _collection = CharacterCollection.Get(_set);
         _defaultWidth = descendant.GetInt32("DW", 1000);
-        _widths = Metrics.Read(_hasFixedLatin ? null : descendant.GetArray("W"), 1, Work);
+        _widths = Metrics.Read(_hasFixedLatin ? null : descendant.GetArray("W"), 1, work);
         if (!IsEmbedded)
             Program = StandardFonts.Substitute(Name, _isTrueType, Flags, StemWidth * 5, ItalicAngle);
         if (descendant["CIDToGIDMap"] is PdfStream stream)
         {
             _hasGlyphMap = true;
-            _glyphMap = Decode(stream, cancellationToken);
+            _glyphMap = Decode(stream, work, cancellationToken);
         }
 
         if (IsVertical)
         {
-            _verticals = Metrics.Read(descendant.GetArray("W2"), 3, Work);
+            _verticals = Metrics.Read(descendant.GetArray("W2"), 3, work);
             if (descendant.GetArray("DW2") is { } defaults)
                 (_defaultOriginY, _defaultAdvance) = (Get(defaults, 0), Get(defaults, 1));
         }
@@ -79,7 +82,12 @@ internal sealed class CompositeFont : PdfFont
 
     internal override bool IsVertical => _map.IsVertical;
 
-    internal static CompositeFont? CreateNamed(PdfDictionary dictionary, PdfFile file, CancellationToken cancellationToken)
+    internal static CompositeFont? CreateNamed(
+        PdfDictionary dictionary,
+        PdfFile file,
+        PdfWork work,
+        CancellationToken cancellationToken
+    )
     {
         if (
             dictionary.GetArray("DescendantFonts") is not { Count: 1 } descendants
@@ -89,19 +97,19 @@ internal sealed class CompositeFont : PdfFont
         CMap? map = dictionary["Encoding"] switch
         {
             PdfName name => CMap.Find(name.Value),
-            PdfStream stream => CMap.Read(
-                stream.Decode(file.Structure, file.Limits.MaxStreamBytes, cancellationToken).Bytes,
-                file,
-                file.Structure
-            ),
+            PdfStream stream => CMap.Read(stream.DecodeKnown(work, file.Limits.MaxStreamBytes, cancellationToken), file, work),
             _ => null,
         };
-        return map is null ? null : new CompositeFont(dictionary, descendant, map, file, cancellationToken);
+        return map is null ? null : new CompositeFont(dictionary, descendant, map, file, work, cancellationToken);
     }
 
     /// <summary>One of the Chinese fonts that files name as a TrueType font.</summary>
-    internal static CompositeFont CreateChinese(PdfDictionary dictionary, PdfFile file, CancellationToken cancellationToken) =>
-        new(dictionary, dictionary, CMap.Find("GBK-EUC-H"), file, cancellationToken);
+    internal static CompositeFont CreateChinese(
+        PdfDictionary dictionary,
+        PdfFile file,
+        PdfWork work,
+        CancellationToken cancellationToken
+    ) => new(dictionary, dictionary, CMap.Find("GBK-EUC-H"), file, work, cancellationToken);
 
     internal override uint ReadCode(ReadOnlySpan<byte> text, ref int at) => _map.ReadCode(text, ref at);
 
@@ -154,7 +162,10 @@ internal sealed class CompositeFont : PdfFont
     }
 
     internal override GlyphBox GetBox(uint code) =>
-        GetGlyph(code) is var glyph and >= 0 && Program?.GetBox(glyph, CancellationToken.None) is { } box
+        GetGlyph(code) is var glyph and >= 0 ? _boxes.GetOrAdd(glyph, MeasureBox) : default;
+
+    private GlyphBox MeasureBox(int glyph) =>
+        Program?.GetBox(glyph, CancellationToken.None) is { } box
             ? box with
             {
                 Top = (int)Math.Min(box.Top + (box.Top / 64L), int.MaxValue),
@@ -206,14 +217,18 @@ internal sealed class CompositeFont : PdfFont
     /// <summary>Numbers given for ranges of CIDs, of which the first range with a CID counts.</summary>
     private readonly struct Metrics
     {
+        private const int RowLength = 256;
+        private const int BytesPerRange = 24;
+
+        // By rows, since the fonts of most files have only a few of their glyphs.
         private readonly List<Metric>? _ranges;
-        private readonly int[]? _rangeOfCid;
+        private readonly int[]?[]? _rangeOfCid;
 
         private Metrics(List<Metric> ranges, PdfWork work)
         {
-            work.Charge(CidCount * sizeof(int));
+            work.Charge(CidCount / RowLength * 8);
             _ranges = ranges;
-            _rangeOfCid = new int[CidCount];
+            _rangeOfCid = new int[CidCount / RowLength][];
             for (int i = 0; i < ranges.Count; i++)
             {
                 int first = Math.Max(ranges[i].First, 0),
@@ -221,13 +236,21 @@ internal sealed class CompositeFont : PdfFont
                 work.Charge(Math.Max((long)last - first + 1, 0) + 8);
                 for (int cid = first; cid <= last; cid++)
                 {
-                    if (_rangeOfCid[cid] == 0)
-                        _rangeOfCid[cid] = i + 1;
+                    ref int[]? row = ref _rangeOfCid[cid / RowLength];
+                    if (row is null)
+                    {
+                        work.Charge(RowLength * sizeof(int));
+                        row = new int[RowLength];
+                    }
+
+                    if (row[cid % RowLength] == 0)
+                        row[cid % RowLength] = i + 1;
                 }
             }
         }
 
-        internal Metric? Find(int cid) => _rangeOfCid?[cid] is > 0 and var place ? _ranges![place - 1] : null;
+        internal Metric? Find(int cid) =>
+            _rangeOfCid?[cid / RowLength]?[cid % RowLength] is > 0 and var place ? _ranges![place - 1] : null;
 
         // Either a first CID and an array of each one's numbers, or a first and a last CID and the numbers of all.
         internal static Metrics Read(PdfArray? array, int count, PdfWork work)
@@ -245,8 +268,8 @@ internal sealed class CompositeFont : PdfFont
                     if (known != 1)
                         break;
                     known = 0;
-                    for (int j = 0; j < each.Count && first < int.MaxValue; j += count, first++)
-                        ranges.Add(new Metric(first, first, Get(each, j), Get(each, j + 1), Get(each, j + 2)));
+                    for (int j = 0; j < each.Count && first < CidCount; j += count, first++)
+                        Add(new Metric(first, first, Get(each, j), Get(each, j + 1), Get(each, j + 2)));
                 }
                 else if (item is not PdfNull)
                 {
@@ -259,13 +282,19 @@ internal sealed class CompositeFont : PdfFont
                         values[known - 2] = value;
                     if (++known == 2 + count)
                     {
-                        ranges.Add(new Metric(first, last, values[0], values[1], values[2]));
+                        Add(new Metric(first, last, values[0], values[1], values[2]));
                         known = 0;
                     }
                 }
             }
 
             return ranges.Count == 0 ? default : new Metrics(ranges, work);
+
+            void Add(Metric range)
+            {
+                work.Charge(BytesPerRange);
+                ranges.Add(range);
+            }
         }
     }
 

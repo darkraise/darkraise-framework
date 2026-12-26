@@ -7,11 +7,11 @@ namespace Darkraise.Pdf.Navigation;
 internal static class PdfDate
 {
     /// <summary>The time; null when it is none. What is left out is the least it can be, and the zone is UTC then.</summary>
-    internal static DateTimeOffset? Read(PdfObject written)
+    internal static DateTimeOffset? Read(PdfObject? written, PdfWork work)
     {
         if (written is not PdfString value)
             return null;
-        ReadOnlySpan<char> text = TextString.Read(value.Bytes).Trim();
+        ReadOnlySpan<char> text = TextString.Read(value.Bytes, work).Trim();
         if (text.StartsWith("D:"))
             text = text[2..];
         Span<int> parts = [0, 1, 1, 0, 0, 0];

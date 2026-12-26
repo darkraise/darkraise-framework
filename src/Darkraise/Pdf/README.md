@@ -6,7 +6,7 @@ writing files are not in it yet.
 ```csharp
 using PdfDocument document = PdfDocument.Open("report.pdf", new PdfOpenOptions { Password = "secret" });
 foreach (PdfPage page in document.Pages)
-    foreach (PdfTextBlock block in page.GetText().Blocks)
+    foreach (PdfTextBlock block in page.GetText().GetBlocks())
         Console.WriteLine(block.Text);
 ```
 
@@ -25,7 +25,7 @@ foreach (PdfPage page in document.Pages)
   the page only leaves a gap.
 - `Characters` has each character with its box, its place on the baseline, its size and its `Origin`: shown, a gap, a guess, a
   hyphen that breaks a word (which is not in `Text`), or a replacement the file gives.
-- `Blocks` has the lines and words in the order they are read, columns one after the other. The page says nothing about that, so it
+- `GetBlocks` finds the lines and words in the order they are read, columns one after the other. The page says nothing about that, so it
   is found from where the words stand: from papers, books, forms and articles it is right as far as they were looked at, but
   numbers in a margin join the line beside them, and tables come row by row.
 
@@ -33,12 +33,12 @@ Characters come from `ActualText`, a font's `ToUnicode` map, its encoding and gl
 Korean characters, or the font program itself. A font that is not in the file is measured with the stand-in PDFium uses, so its
 glyphs' boxes are only near. Text in pictures is not found.
 
-Each call reads the page again. `GetText` holds nothing of the document, so its result stays good after the document is disposed.
+Each call reads the page again. Its result keeps the blocks once they are found, and holds nothing of the document, so it stays good after the document is disposed.
 
 ## Bookmarks and attachments
 
-`PdfDocument.Outline` is the tree of bookmarks, each with its title and a `PdfDestination` (page, place and zoom) or an address.
-`Attachments` lists the files a document carries, and `PdfAttachment.Read` unpacks one. Names and addresses come from the file: a
+`PdfDocument.GetOutline` gives the tree of bookmarks, each with its title and a `PdfDestination` (the page, and what of it to show)
+or an address. `GetAttachments` lists the files a document carries, and `PdfAttachment.Read` unpacks one. Names and addresses come from the file: a
 host checks them before it writes a file or opens a page. Files attached to an annotation of a page are not listed.
 
 ## Damaged files
@@ -59,10 +59,11 @@ in the other, because programs do not agree. Files encrypted for a certificate a
 
 ## Limits
 
-`PdfLimits` bounds a file that is not trusted: `MaxStructureBytes` counts what objects, cross-references and object streams take
-for as long as the document is open, `MaxStreamBytes` the data of one stream at each step of its unpacking, `MaxContentBytes` what
-following the content of one page takes, and `MaxPages`. Past
-one, `ImageLimitExceededException` is thrown. Values nest up to 128 deep, page trees up to 256.
+`PdfLimits` bounds a file that is not trusted: `MaxStructureBytes` counts what objects, cross-references, object streams, bookmarks
+and the names of attachments take for as long as the document is open, `MaxStreamBytes` the data of one stream at each step of its
+unpacking, `MaxContentBytes` what following the content of one page takes, with the fonts it is the first to use, and `MaxPages`.
+Past one, `ImageLimitExceededException` is thrown. Values nest up to 128 deep, page trees up to 256. A document keeps the fonts it
+has read until they take about 256 MiB, and reads them again after that.
 
 ## Inside
 

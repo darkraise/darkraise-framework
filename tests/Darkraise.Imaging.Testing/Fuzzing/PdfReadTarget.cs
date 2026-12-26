@@ -80,8 +80,8 @@ public static class PdfReadTarget
             CheckPage(document.Pages[i], i);
         for (int i = 0; i < Math.Min(document.Pages.Count, MaxTextPages); i++)
             CheckText(document.Pages[i], context.CancellationToken);
-        CheckOutline(document.Outline, document.Pages.Count);
-        foreach (PdfAttachment attachment in document.Attachments)
+        CheckOutline(document.GetOutline(context.CancellationToken), document.Pages.Count);
+        foreach (PdfAttachment attachment in document.GetAttachments(context.CancellationToken))
         {
             try
             {
@@ -98,7 +98,7 @@ public static class PdfReadTarget
         try
         {
             text = page.GetText(cancellationToken);
-            blocks = text.Blocks;
+            blocks = text.GetBlocks(cancellationToken);
         }
         catch (FileFormatException)
         {

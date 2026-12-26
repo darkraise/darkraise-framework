@@ -46,7 +46,7 @@ internal sealed class FontProgram
 
     private readonly FontFace _face;
     private readonly Lazy<Dictionary<string, int>> _glyphOfName;
-    private readonly int[]? _glyphOfCid;
+    private readonly Dictionary<int, int>? _glyphOfCid;
     private readonly FontMatrix _toUnits;
 
     private FontProgram(FontFace face)
@@ -55,7 +55,7 @@ internal sealed class FontProgram
         _glyphOfName = new Lazy<Dictionary<string, int>>(MapNames);
         if (face.Data is CffFace { Font: { Top.IsCidKeyed: true } font })
         {
-            _glyphOfCid = new int[ushort.MaxValue + 1];
+            _glyphOfCid = new Dictionary<int, int>(font.GlyphCount);
             for (int glyph = font.GlyphCount - 1; glyph > 0; glyph--)
                 _glyphOfCid[font.Charset.GetId(glyph) ?? 0] = glyph;
             _glyphOfCid[0] = 0;
@@ -136,7 +136,7 @@ internal sealed class FontProgram
     {
         if ((uint)number > ushort.MaxValue)
             return -1;
-        int glyph = _glyphOfCid is null || number == 0 ? number : _glyphOfCid[number];
+        int glyph = _glyphOfCid is null || number == 0 ? number : _glyphOfCid.GetValueOrDefault(number);
         return glyph < _face.GlyphCount && (glyph > 0 || number == 0) ? glyph : -1;
     }
 

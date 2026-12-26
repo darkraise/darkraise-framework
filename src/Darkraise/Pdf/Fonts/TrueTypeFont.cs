@@ -11,8 +11,8 @@ namespace Darkraise.Pdf.Fonts;
 /// <summary>A TrueType font whose codes are bytes.</summary>
 internal sealed class TrueTypeFont : OutlineFont
 {
-    internal TrueTypeFont(PdfDictionary dictionary, PdfFile file, CancellationToken cancellationToken)
-        : base(dictionary, file) => Load(cancellationToken);
+    internal TrueTypeFont(PdfDictionary dictionary, PdfFile file, PdfWork work, CancellationToken cancellationToken)
+        : base(dictionary, file, work, cancellationToken) => Load(work, cancellationToken);
 
     private bool IsNonsymbolic => Flags.HasFlag(FontFlags.Nonsymbolic);
 

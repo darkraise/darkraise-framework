@@ -36,4 +36,17 @@ internal sealed class PdfStream(PdfDictionary dictionary, IByteSource source, lo
     /// <summary>The bytes with every filter undone but those that make pictures.</summary>
     internal PdfStreamData Decode(PdfWork work, long maxBytes, CancellationToken cancellationToken = default) =>
         StreamDecoder.Decode(ReadRaw(work), dictionary, work, maxBytes, cancellationToken);
+
+    /// <summary>The bytes; none when a filter is not known.</summary>
+    internal ReadOnlyMemory<byte> DecodeKnown(PdfWork work, long maxBytes, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Decode(work, maxBytes, cancellationToken).Bytes;
+        }
+        catch (UnsupportedFormatException)
+        {
+            return default;
+        }
+    }
 }

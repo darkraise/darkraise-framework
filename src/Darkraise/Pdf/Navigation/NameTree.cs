@@ -31,8 +31,11 @@ internal static class NameTree
             for (int i = 0; i + 1 < names.Count; i += 2)
             {
                 work.Charge(EntryBytes);
-                if (names[i] is PdfString name)
-                    entries.Add((name.Bytes.ToArray(), names[i + 1]));
+                if (names[i] is not PdfString name)
+                    continue;
+                // The bytes, and the text its reader makes of them.
+                work.Charge(3L * name.Bytes.Length);
+                entries.Add((name.Bytes.ToArray(), names[i + 1]));
             }
 
             work.Charge(kids.Count);

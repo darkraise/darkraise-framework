@@ -50,7 +50,7 @@ public sealed class PdfTextTests
         PdfCharacter hyphen = Assert.Single(text.Characters, character => character.Origin == PdfCharacterOrigin.LineEndHyphen);
         Assert.Equal('-', hyphen.Value.Value);
         Assert.Equal(4, hyphen.TextIndex);
-        Assert.Equal("example", Assert.Single(text.Blocks).Text);
+        Assert.Equal("example", Assert.Single(text.GetBlocks(TestContext.Current.CancellationToken)).Text);
     }
 
     [Fact]
@@ -140,7 +140,10 @@ public sealed class PdfTextTests
 
         Assert.Equal("\u3042\u3044\n\u3046\u3048", text.Text);
         // The first column is the one at the right.
-        Assert.Equal(["\u3046\u3048", "\u3042\u3044"], text.Blocks.SelectMany(block => block.Lines).Select(line => line.Text));
+        Assert.Equal(
+            ["\u3046\u3048", "\u3042\u3044"],
+            text.GetBlocks(TestContext.Current.CancellationToken).SelectMany(block => block.Lines).Select(line => line.Text)
+        );
     }
 
     [Theory]
@@ -158,7 +161,7 @@ public sealed class PdfTextTests
 
         Assert.Equal("", text.Text);
         Assert.Empty(text.Characters);
-        Assert.Empty(text.Blocks);
+        Assert.Empty(text.GetBlocks(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -171,6 +174,92 @@ public sealed class PdfTextTests
         );
 
         Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].GetText(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void Replacement_text_counts_each_time_it_is_named()
+    {
+        using PdfDocument document = PdfDocument.Open(
+            PdfFiles.Show(
+                string.Concat(Enumerable.Repeat("/Span/M BDC EMC ", 1000)),
+                $"/Properties<</M<</ActualText({new string('a', 30_000)})>>>>"
+            ),
+            new PdfOpenOptions { Limits = new PdfLimits { MaxContentBytes = 10_000_000 } }
+        );
+
+        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].GetText(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void Blocks_that_take_too_long_to_find_are_refused()
+    {
+        // Each text has a line and a column of its own, so that there is a gap for each of them.
+        string content = string.Concat(
+            Enumerable
+                .Range(0, 3000)
+                .Select(i => string.Create(CultureInfo.InvariantCulture, $"1 0 0 1 {i * 9} {-i * 9} Tm (a) Tj "))
+        );
+        using PdfDocument document = PdfDocument.Open(
+            PdfFiles.Show($"BT /F 5 Tf {content} ET"),
+            new PdfOpenOptions { Limits = new PdfLimits { MaxContentBytes = 40_000_000 } }
+        );
+
+        PdfPageText text = document.Pages[0].GetText(TestContext.Current.CancellationToken);
+
+        Assert.Throws<ImageLimitExceededException>(() => text.GetBlocks(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void Widths_that_a_font_repeats_count_each_time()
+    {
+        string widths = string.Concat(Enumerable.Repeat("0 5 0 R ", 1000));
+        string font = Composite.Replace("/DW 500", $"/W[{widths}]", StringComparison.Ordinal);
+        using PdfDocument document = PdfDocument.Open(
+            PdfFiles.Show(
+                "BT /F 10 Tf <0001> Tj ET",
+                $"/Font<</F<<{font}>>>>",
+                $"[{string.Concat(Enumerable.Repeat("1 ", 10_000))}]"
+            ),
+            new PdfOpenOptions { Limits = new PdfLimits { MaxContentBytes = 20_000_000 } }
+        );
+
+        Assert.Throws<ImageLimitExceededException>(() => document.Pages[0].GetText(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void Fonts_do_not_count_for_the_whole_document()
+    {
+        const int Fonts = 200;
+        string fonts = string.Concat(Enumerable.Range(0, Fonts).Select(i => $"/F{i}<<{Composite}>>"));
+        string content = string.Concat(Enumerable.Range(0, Fonts).Select(i => $"/F{i} 10 Tf <0041> Tj "));
+        using PdfDocument document = PdfDocument.Open(
+            PdfFiles.Show($"BT {content} ET", $"/Font<<{fonts}>>"),
+            new PdfOpenOptions { Limits = new PdfLimits { MaxStructureBytes = 1_000_000 } }
+        );
+
+        Assert.Equal(Fonts, document.Pages[0].GetText(TestContext.Current.CancellationToken).Characters.Count);
+    }
+
+    [Theory]
+    [InlineData("/Contents 4 0 R/Resources<</Font<</F<</Subtype/Type1/BaseFont/Helvetica>>>>>>", "")]
+    [InlineData("/Contents 5 0 R/Resources<</Font<</F<</Subtype/Type1/BaseFont/Helvetica/ToUnicode 4 0 R>>>>>>", "A")]
+    [InlineData(
+        "/Contents 5 0 R/Resources<</Font<</F<</Subtype/TrueType/BaseFont/Arial/FontDescriptor<</FontFile2 4 0 R>>>>>>>>",
+        "A"
+    )]
+    public void A_stream_with_an_unknown_filter_is_as_if_it_were_missing(string page, string expected)
+    {
+        using PdfDocument document = PdfDocument.Open(
+            PdfFiles.Write(
+                PdfFiles.Catalog,
+                PdfFiles.Pages,
+                $"<</Type/Page/Parent 2 0 R{page}>>",
+                PdfFiles.Stream("/Filter/Foo", "BT /F 10 Tf (B) Tj ET"),
+                PdfFiles.Stream("", "BT /F 10 Tf (A) Tj ET")
+            )
+        );
+
+        Assert.Equal(expected, document.Pages[0].GetText(TestContext.Current.CancellationToken).Text);
     }
 
     [Fact]
@@ -203,7 +292,7 @@ public sealed class PdfTextTests
                 "The first column begins here and has\nthree lines of text that belong to\none another.",
                 "The second column stands beside it\nand is read when the first one has\ncome to its end.",
             ],
-            text.Blocks.Select(block => block.Text)
+            text.GetBlocks(TestContext.Current.CancellationToken).Select(block => block.Text)
         );
     }
 
@@ -221,7 +310,7 @@ public sealed class PdfTextTests
 
         Assert.Equal(
             ["One paragraph of two lines, which\nends here.", "Another one begins with an\nindented line, and goes on."],
-            text.Blocks.Select(block => block.Text)
+            text.GetBlocks(TestContext.Current.CancellationToken).Select(block => block.Text)
         );
     }
 
@@ -230,7 +319,7 @@ public sealed class PdfTextTests
     {
         PdfPageText text = Read(WriteLines((50, 700, "one two"), (50, 688, "three")));
 
-        PdfTextBlock block = Assert.Single(text.Blocks);
+        PdfTextBlock block = Assert.Single(text.GetBlocks(TestContext.Current.CancellationToken));
         PdfTextWord[] words = [.. block.Lines.SelectMany(line => line.Words)];
         Assert.Equal(["one", "two", "three"], words.Select(word => word.Text));
         Assert.Equal([0, 4, 8], words.Select(word => word.FirstCharacter));

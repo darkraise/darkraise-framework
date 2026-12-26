@@ -33,11 +33,13 @@ internal sealed record PdfTextDump
 
         return new PdfTextDump
         {
-            Outline = [.. GetEntries(document.Outline, 0)],
-            Attachments = document.Attachments.ToDictionary(
-                attachment => attachment.Name,
-                attachment => Convert.ToHexStringLower(SHA256.HashData(attachment.Read(cancellationToken).Span))[..16]
-            ),
+            Outline = [.. GetEntries(document.GetOutline(cancellationToken), 0)],
+            Attachments = document
+                .GetAttachments(cancellationToken)
+                .ToDictionary(
+                    attachment => attachment.Name,
+                    attachment => Convert.ToHexStringLower(SHA256.HashData(attachment.Read(cancellationToken).Span))[..16]
+                ),
             Pages = pages,
         };
     }

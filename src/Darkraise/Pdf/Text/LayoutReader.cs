@@ -23,15 +23,23 @@ internal sealed class LayoutReader
     private const float LineDistance = 1.75f;
 
     private const int MaxDepth = 48;
+    private const int BytesPerPiece = 8;
     private const int CellLength = 15;
 
     private readonly IReadOnlyList<PageGlyph> _glyphs;
     private readonly IReadOnlyList<PdfCharacter> _characters;
     private readonly PdfWork _work;
+    private readonly CancellationToken _cancellationToken;
     private readonly List<PdfTextBlock> _blocks = [];
 
-    private LayoutReader(IReadOnlyList<PageGlyph> glyphs, IReadOnlyList<PdfCharacter> characters, PdfWork work)
+    private LayoutReader(
+        IReadOnlyList<PageGlyph> glyphs,
+        IReadOnlyList<PdfCharacter> characters,
+        PdfWork work,
+        CancellationToken cancellationToken
+    )
     {
+        _cancellationToken = cancellationToken;
         _glyphs = glyphs;
         _characters = characters;
         _work = work;
@@ -40,10 +48,11 @@ internal sealed class LayoutReader
     internal static IReadOnlyList<PdfTextBlock> Read(
         IReadOnlyList<PageGlyph> glyphs,
         IReadOnlyList<PdfCharacter> characters,
-        PdfWork work
+        PdfWork work,
+        CancellationToken cancellationToken
     )
     {
-        var reader = new LayoutReader(glyphs, characters, work);
+        var reader = new LayoutReader(glyphs, characters, work, cancellationToken);
         // The direction of most of the page is read first.
         foreach (
             IGrouping<int, Word> direction in reader
@@ -162,7 +171,7 @@ internal sealed class LayoutReader
         var open = new List<Piece>();
         foreach (Piece piece in pieces)
         {
-            _work.Charge(open.Count);
+            Charge(open.Count);
             open.RemoveAll(other => other.Row.Start >= piece.Row.End);
             if (open.Find(other => other.IsBeside(piece.Column, piece.Row, piece.Size)) is { } beside)
             {
@@ -177,9 +186,15 @@ internal sealed class LayoutReader
         return joined;
     }
 
+    private void Charge(long pieces)
+    {
+        _cancellationToken.ThrowIfCancellationRequested();
+        _work.Charge(BytesPerPiece * pieces);
+    }
+
     private void Layout(List<Piece> pieces, int depth)
     {
-        _work.Charge(pieces.Count * 4L);
+        Charge(pieces.Count);
         if (pieces.Count < 2 || depth == MaxDepth)
         {
             AddLines(pieces);
@@ -189,6 +204,7 @@ internal sealed class LayoutReader
         List<Span> gaps = FindColumnGaps(pieces);
         foreach (Span gap in gaps.OrderByDescending(gap => gap.Length))
         {
+            Charge(pieces.Count);
             var before = pieces.Where(piece => piece.Column.Start < gap.End).ToList();
             var after = pieces.Where(piece => piece.Column.Start >= gap.End).ToList();
             if (!AreSideBySide(before, after) || AreCells(before, after))
@@ -232,11 +248,14 @@ internal sealed class LayoutReader
         return gaps;
     }
 
-    private static bool HasBothSides(List<Piece> pieces, Span gap) =>
-        AreSideBySide(
+    private bool HasBothSides(List<Piece> pieces, Span gap)
+    {
+        Charge(pieces.Count);
+        return AreSideBySide(
             [.. pieces.Where(piece => piece.Column.Start < gap.End)],
             [.. pieces.Where(piece => piece.Column.Start >= gap.End)]
         );
+    }
 
     // Whether any of the rows of one side is as high as one of the other's.
     private static bool AreSideBySide(List<Piece> before, List<Piece> after)
@@ -337,7 +356,7 @@ internal sealed class LayoutReader
 
     private List<Span> KeepFree(List<Span> gaps, List<Piece> strip, List<Piece> region)
     {
-        _work.Charge(strip.Count + (long)gaps.Count);
+        Charge(region.Count + ((long)strip.Count * gaps.Count));
         float size = strip.Max(piece => piece.Size),
             top = strip.Max(piece => piece.Row.End),
             bottom = strip.Min(piece => piece.Row.Start),
@@ -382,15 +401,17 @@ internal sealed class LayoutReader
         }
 
         var block = new List<Piece>();
+        Span column = default;
         for (int i = 0; i < lines.Count; i++)
         {
             Piece line = lines[i];
-            if (block.Count > 0 && (!IsNextLine(block, line) || (i + 1 < lines.Count && IsIndented(lines, i))))
+            if (block.Count > 0 && (!IsNextLine(block, column, line) || (i + 1 < lines.Count && IsIndented(lines, i))))
             {
                 AddBlock(block);
                 block.Clear();
             }
 
+            column = block.Count == 0 ? line.Column : column.Union(line.Column);
             block.Add(line);
         }
 
@@ -398,7 +419,7 @@ internal sealed class LayoutReader
             AddBlock(block);
     }
 
-    private static bool IsNextLine(List<Piece> block, Piece line)
+    private static bool IsNextLine(List<Piece> block, Span column, Piece line)
     {
         const float SameDistance = 1.25f;
         const float SameSize = 1.2f;
@@ -407,8 +428,8 @@ internal sealed class LayoutReader
             size = Math.Max(last.Size, line.Size);
         return size <= Math.Min(last.Size, line.Size) * SameSize
             && distance <= size * LineDistance
-            && line.Column.Start < block.Max(other => other.Column.End)
-            && line.Column.End > block.Min(other => other.Column.Start)
+            && line.Column.Start < column.End
+            && line.Column.End > column.Start
             && (block.Count < 2 || distance <= (block[^2].Baseline - last.Baseline) * SameDistance);
     }
 

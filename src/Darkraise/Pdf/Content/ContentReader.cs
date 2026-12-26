@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using System.Numerics;
+using Darkraise.Imaging;
 using Darkraise.IO;
 using Darkraise.Pdf.Fonts;
 using Darkraise.Pdf.Objects;
@@ -79,8 +80,11 @@ internal sealed class ContentReader
 
     private void Read()
     {
-        while (true)
+        const int WordsBetweenChecks = 1024;
+        for (int words = 0; ; words++)
         {
+            if (words % WordsBetweenChecks == 0)
+                _page.CancellationToken.ThrowIfCancellationRequested();
             switch (_reader.Next())
             {
                 case PdfToken.End:
@@ -251,13 +255,12 @@ internal sealed class ContentReader
     private void Mark(PdfDictionary? properties)
     {
         _page.Work.Charge(BytesPerObject);
-        _mark = new ContentMark(_mark, properties);
+        _mark = new ContentMark(_mark, properties, _page.Work);
     }
 
     private void SetFont(PdfDictionary? dictionary, float size)
     {
-        PdfFont? font = _page.File.Fonts.Get(dictionary ?? FontCache.Default, _page.CancellationToken);
-        _state.Style = _state.Style with { Font = font ?? _state.Style.Font, Size = size };
+        _state.Style = _state.Style with { Font = _page.GetFont(dictionary) ?? _state.Style.Font, Size = size };
     }
 
     private void ShowForm(PdfStream form)
@@ -337,7 +340,14 @@ internal sealed class ContentReader
 
         _page.CancellationToken.ThrowIfCancellationRequested();
         _page.Work.Charge(BytesPerObject);
-        var text = new TextObject(_state.Style, _state.GetShownMatrix(), _mark, [.. codes], [.. kerningOfCode]);
+        var text = new TextObject(
+            _state.Style,
+            _state.GetShownMatrix(),
+            _mark,
+            [.. codes],
+            [.. kerningOfCode],
+            _page.CancellationToken
+        );
         _objects.Add(text);
         _state.Move(text.Advance - (kernings[^1] * _state.Style.Size / 1000), font.IsVertical);
     }
@@ -345,6 +355,9 @@ internal sealed class ContentReader
     /// <summary>What the streams of one page share.</summary>
     private sealed class PageContent(PdfFile file, PdfDictionary resources, PdfWork work, CancellationToken cancellationToken)
     {
+        // A page keeps its fonts, whatever becomes of the file's.
+        private readonly Dictionary<PdfDictionary, PdfFont?> _fonts = [];
+
         internal PdfFile File => file;
 
         internal PdfDictionary Resources => resources;
@@ -358,8 +371,23 @@ internal sealed class ContentReader
 
         internal byte[] Decode(PdfStream stream)
         {
-            Filters.PdfStreamData data = stream.Decode(work, file.Limits.MaxStreamBytes, cancellationToken);
-            return data.Picture is null ? data.Bytes.ToArray() : [];
+            try
+            {
+                Filters.PdfStreamData data = stream.Decode(work, file.Limits.MaxStreamBytes, cancellationToken);
+                return data.Picture is null ? data.Bytes.ToArray() : [];
+            }
+            catch (UnsupportedFormatException)
+            {
+                return [];
+            }
+        }
+
+        internal PdfFont? GetFont(PdfDictionary? dictionary)
+        {
+            dictionary ??= FontCache.Default;
+            if (!_fonts.TryGetValue(dictionary, out PdfFont? font))
+                _fonts[dictionary] = font = file.Fonts.Get(dictionary, work, cancellationToken);
+            return font;
         }
     }
 }

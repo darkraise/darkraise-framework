@@ -4,7 +4,7 @@ using Darkraise.Pdf.Objects;
 
 namespace Darkraise.Pdf.Fonts;
 
-/// <summary>The fonts of a file, each read at its first use and kept for as long as the file is open.</summary>
+/// <summary>The fonts of a file, which are kept until they take too much memory.</summary>
 internal sealed class FontCache(PdfFile file)
 {
     /// <summary>The font of texts whose own font the page does not have.</summary>
@@ -18,30 +18,65 @@ internal sealed class FontCache(PdfFile file)
         }
     );
 
+    private const long MaxBytes = 256L << 20;
+
     private readonly ConcurrentDictionary<PdfDictionary, Lazy<PdfFont?>> _fonts = new();
     private readonly ConcurrentDictionary<PdfStream, Lazy<FontProgram?>> _programs = new();
+    private long _bytes;
 
-    internal PdfFont? Get(PdfDictionary dictionary, CancellationToken cancellationToken) =>
-        Get(_fonts, dictionary, key => PdfFont.Create(key, file, cancellationToken));
+    /// <summary>A font, whose reading is counted by the first page that asks for it.</summary>
+    internal PdfFont? Get(PdfDictionary dictionary, PdfWork work, CancellationToken cancellationToken)
+    {
+        return Get(_fonts, dictionary, Create, cancellationToken);
 
-    internal FontProgram? GetProgram(PdfStream data, Func<PdfStream, FontProgram?> load) => Get(_programs, data, load);
+        PdfFont? Create(PdfDictionary key)
+        {
+            long before = work.Done;
+            PdfFont? font = PdfFont.Create(key, file, work, cancellationToken);
+            if (Interlocked.Add(ref _bytes, work.Done - before) > MaxBytes)
+            {
+                Interlocked.Exchange(ref _bytes, 0);
+                _fonts.Clear();
+                _programs.Clear();
+            }
 
-    // A failure, such as the end of a token, is not kept.
-    private static TValue Get<
+            return font;
+        }
+    }
+
+    internal FontProgram? GetProgram(PdfStream data, Func<PdfStream, FontProgram?> load, CancellationToken cancellationToken) =>
+        Get(_programs, data, load, cancellationToken);
+
+    // A failure is not kept, and concerns only the caller whose token or limit it comes from: the others try again.
+    private static TValue? Get<
         TKey,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TValue
-    >(ConcurrentDictionary<TKey, Lazy<TValue>> values, TKey key, Func<TKey, TValue> create)
+    >(ConcurrentDictionary<TKey, Lazy<TValue?>> values, TKey key, Func<TKey, TValue?> create, CancellationToken cancellationToken)
         where TKey : notnull
+        where TValue : class
     {
-        Lazy<TValue> value = values.GetOrAdd(key, _ => new Lazy<TValue>(() => create(key)));
-        try
+        while (true)
         {
-            return value.Value;
-        }
-        catch
-        {
-            values.TryRemove(new KeyValuePair<TKey, Lazy<TValue>>(key, value));
-            throw;
+            cancellationToken.ThrowIfCancellationRequested();
+            bool isOwn = false;
+            Lazy<TValue?> value = values.GetOrAdd(
+                key,
+                _ => new Lazy<TValue?>(() =>
+                {
+                    isOwn = true;
+                    return create(key);
+                })
+            );
+            try
+            {
+                return value.Value;
+            }
+            catch
+            {
+                values.TryRemove(new KeyValuePair<TKey, Lazy<TValue?>>(key, value));
+                if (isOwn)
+                    throw;
+            }
         }
     }
 }

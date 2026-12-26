@@ -16,10 +16,10 @@ internal sealed class DrawnFont : SimpleFont
 {
     private readonly PdfDictionary? _programs;
     private readonly int[] _widths = new int[256];
-    private readonly Lazy<(int Width, GlyphBox Box)>[] _metrics;
+    private readonly (int Width, GlyphBox Box)[] _metrics = new (int, GlyphBox)[256];
 
-    internal DrawnFont(PdfDictionary dictionary, PdfFile file)
-        : base(dictionary, file)
+    internal DrawnFont(PdfDictionary dictionary, PdfFile file, PdfWork work, CancellationToken cancellationToken)
+        : base(dictionary, file, work, cancellationToken)
     {
         Matrix = PdfMatrix.Read(dictionary.GetArray("FontMatrix")) ?? Matrix3x2.Identity;
         Resources = dictionary.GetDictionary("Resources");
@@ -54,7 +54,11 @@ internal sealed class DrawnFont : SimpleFont
                 Texts[code] = text;
         }
 
-        _metrics = [.. Enumerable.Range(0, 256).Select(code => new Lazy<(int, GlyphBox)>(() => Measure(code)))];
+        for (uint code = 0; code < 256; code++)
+        {
+            if (GetProgram(code) is { } program)
+                _metrics[code] = Measure(Decode(program, work, cancellationToken), work);
+        }
     }
 
     /// <summary>From the glyphs' units to the text's.</summary>
@@ -69,10 +73,10 @@ internal sealed class DrawnFont : SimpleFont
     internal override int GetWidth(uint code)
     {
         uint index = code < 256 ? code : 0;
-        return _widths[index] != 0 ? _widths[index] : _metrics[index].Value.Width;
+        return _widths[index] != 0 ? _widths[index] : _metrics[index].Width;
     }
 
-    internal override GlyphBox GetBox(uint code) => code < 256 ? _metrics[code].Value.Box : default;
+    internal override GlyphBox GetBox(uint code) => code < 256 ? _metrics[code].Box : default;
 
     internal override int GetGlyph(uint code) => -1;
 
@@ -83,12 +87,10 @@ internal sealed class DrawnFont : SimpleFont
         (int)Math.Clamp(Math.Round(value, MidpointRounding.AwayFromZero), int.MinValue, int.MaxValue);
 
     // A glyph's program says first how wide it is, and with d1 also its box.
-    private (int Width, GlyphBox Box) Measure(int code)
+    private (int Width, GlyphBox Box) Measure(ReadOnlyMemory<byte> program, PdfWork work)
     {
         const int MaxWords = 256;
-        if (GetProgram((uint)code) is not { } program)
-            return default;
-        using var reader = new PdfReader(IO.ByteSource.FromMemory(Decode(program, CancellationToken.None)), File, Work);
+        using var reader = new PdfReader(IO.ByteSource.FromMemory(program), File, work);
         Span<double> values = stackalloc double[6];
         for (int i = 0, count = 0; i < MaxWords && reader.Next() is var token and not PdfToken.End; i++)
         {

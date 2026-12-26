@@ -53,13 +53,13 @@ internal sealed class OutlineReader
         )
         {
             _cancellationToken.ThrowIfCancellationRequested();
-            string title = item["Title"] is PdfString text ? Clean(TextString.Read(text.Bytes)) : "";
-            _work.Charge(ItemBytes + (2L * title.Length));
+            string title = item["Title"] is PdfString text ? Clean(TextString.Read(text.Bytes, _work)) : "";
+            _work.Charge(ItemBytes);
             items.Add(
                 new PdfOutlineItem(
                     title,
                     _destinations.Read(item),
-                    DestinationReader.ReadUri(item),
+                    _destinations.ReadUri(item),
                     item.GetInt32("Count") > 0,
                     ReadItems(item, depth + 1)
                 )

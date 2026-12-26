@@ -58,9 +58,29 @@ public sealed class PdfTextLine
 }
 
 /// <summary>Characters of a line without a blank between them.</summary>
-/// <param name="Text">The characters.</param>
-/// <param name="Bounds">The box around their glyphs on the page, before the page is turned.</param>
-/// <param name="FontSize">How large its largest character is on the page, in points.</param>
-/// <param name="FirstCharacter">Where it begins in <see cref="PdfPageText.Characters"/>.</param>
-/// <param name="CharacterCount">How many characters it has.</param>
-public sealed record PdfTextWord(string Text, PdfRectangle Bounds, double FontSize, int FirstCharacter, int CharacterCount);
+public sealed class PdfTextWord
+{
+    internal PdfTextWord(string text, PdfRectangle bounds, double fontSize, int firstCharacter, int characterCount)
+    {
+        Text = text;
+        Bounds = bounds;
+        FontSize = fontSize;
+        FirstCharacter = firstCharacter;
+        CharacterCount = characterCount;
+    }
+
+    /// <summary>The characters.</summary>
+    public string Text { get; }
+
+    /// <summary>The box around their glyphs on the page, before the page is turned.</summary>
+    public PdfRectangle Bounds { get; }
+
+    /// <summary>How large its largest character is on the page, in points.</summary>
+    public double FontSize { get; }
+
+    /// <summary>Where it begins in <see cref="PdfPageText.Characters"/>.</summary>
+    public int FirstCharacter { get; }
+
+    /// <summary>How many characters it has.</summary>
+    public int CharacterCount { get; }
+}

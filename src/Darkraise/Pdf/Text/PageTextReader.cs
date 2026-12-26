@@ -659,11 +659,14 @@ internal sealed class PageTextReader
 
     private bool AddGlyphs(TextObject text, in Matrix3x2 matrix, in Matrix3x2 formMatrix)
     {
+        const int CodesBetweenChecks = 1024;
         float usual = GetUsualSpacing(text, matrix);
         float sizeAcross = text.HorizontalSize;
         _work.Charge((long)text.Codes.Length * BytesPerGlyph);
         for (int i = 0; i < text.Codes.Length; i++)
         {
+            if (i % CodesBetweenChecks == 0)
+                _cancellationToken.ThrowIfCancellationRequested();
             uint code = text.Codes[i];
             Vector2 origin = text.GetOrigin(i);
             float spacing = -usual;

@@ -48,12 +48,12 @@ internal static class PdfChecks
                 "/Outlines<</First<</Title(One)/Dest[3 0 R/XYZ 1 2 0]>>>>/Names<</EmbeddedFiles<</Names[(a)<</F(b.txt)/EF<</F 4 0 R>>>>]>>>>"
             )
         );
-        PdfOutlineItem? item = document.Outline.SingleOrDefault();
+        PdfOutlineItem? item = document.GetOutline().SingleOrDefault();
         context.Require(
-            item is { Title: "One" } && item.Destination == new PdfDestination(0, 1, 2, null),
+            item is { Title: "One", Destination: { PageIndex: 0, Left: 1, Top: 2, Zoom: null } },
             $"{item?.Title}, {item?.Destination}"
         );
-        context.Require(document.Attachments.SingleOrDefault()?.Name == "b.txt", "the attachment is not found");
+        context.Require(document.GetAttachments().SingleOrDefault()?.Name == "b.txt", "the attachment is not found");
     }
 
     private static void Contents(CheckContext context) =>
@@ -82,8 +82,9 @@ internal static class PdfChecks
         );
         PdfPageText text = document.Pages[0].GetText();
         context.Require(text.Text == "One example.", text.Text);
-        context.Require(text.Blocks.Count == 1 && text.Blocks[0].Lines.Count == 2, $"{text.Blocks.Count} blocks");
-        context.Require(text.Blocks[0].Text == "One example.", text.Blocks[0].Text);
+        IReadOnlyList<PdfTextBlock> blocks = text.GetBlocks();
+        context.Require(blocks.Count == 1 && blocks[0].Lines.Count == 2, $"{blocks.Count} blocks");
+        context.Require(blocks[0].Text == "One example.", blocks[0].Text);
     }
 
     private static void RequireText(

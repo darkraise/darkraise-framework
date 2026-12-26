@@ -9,7 +9,8 @@ using Darkraise.Pdf.Objects;
 namespace Darkraise.Pdf.Fonts;
 
 /// <summary>A font whose codes are bytes.</summary>
-internal abstract class SimpleFont(PdfDictionary dictionary, PdfFile file) : PdfFont(dictionary, file)
+internal abstract class SimpleFont(PdfDictionary dictionary, PdfFile file, PdfWork work, CancellationToken cancellationToken)
+    : PdfFont(dictionary, file, work, cancellationToken)
 {
     private readonly string?[] _names = new string?[256];
 
@@ -89,7 +90,8 @@ internal abstract class SimpleFont(PdfDictionary dictionary, PdfFile file) : Pdf
 }
 
 /// <summary>A font whose codes are bytes and whose glyphs are in a <see cref="FontProgram"/>.</summary>
-internal abstract class OutlineFont(PdfDictionary dictionary, PdfFile file) : SimpleFont(dictionary, file)
+internal abstract class OutlineFont(PdfDictionary dictionary, PdfFile file, PdfWork work, CancellationToken cancellationToken)
+    : SimpleFont(dictionary, file, work, cancellationToken)
 {
     protected const int NoGlyph = 0xFFFF;
     private const int NoWidth = 0xFFFF;
@@ -135,11 +137,11 @@ internal abstract class OutlineFont(PdfDictionary dictionary, PdfFile file) : Si
 
     protected abstract void MapGlyphs(FontProgram program);
 
-    protected void Load(CancellationToken cancellationToken)
+    protected void Load(PdfWork work, CancellationToken cancellationToken)
     {
         PdfDictionary? descriptor = Dictionary.GetDictionary("FontDescriptor");
         if (descriptor is not null)
-            ReadDescriptor(descriptor, cancellationToken);
+            ReadDescriptor(descriptor, work, cancellationToken);
         ReadWidths(descriptor);
         if (IsEmbedded)
             Name = StandardFonts.RemoveSubsetPrefix(Name);
@@ -245,8 +247,8 @@ internal abstract class OutlineFont(PdfDictionary dictionary, PdfFile file) : Si
 /// <summary>A Type 1 font, or any font whose kind the file does not say.</summary>
 internal sealed class Type1Font : OutlineFont
 {
-    internal Type1Font(PdfDictionary dictionary, PdfFile file, CancellationToken cancellationToken)
-        : base(dictionary, file)
+    internal Type1Font(PdfDictionary dictionary, PdfFile file, PdfWork work, CancellationToken cancellationToken)
+        : base(dictionary, file, work, cancellationToken)
     {
         if (StandardFonts.Find(Name) is { } standard)
         {
@@ -268,7 +270,7 @@ internal sealed class Type1Font : OutlineFont
             };
         }
 
-        Load(cancellationToken);
+        Load(work, cancellationToken);
     }
 
     protected override void MapGlyphs(FontProgram program)
