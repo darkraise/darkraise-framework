@@ -434,6 +434,7 @@ public sealed class SshShellTests
     public async Task What_the_interface_promises_holds()
     {
         var typed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var leaving = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var peer = new SshServerPeer(
             new SshServerPeerOptions
             {
@@ -442,6 +443,9 @@ public sealed class SshShellTests
                     byte[] input = new byte[6];
                     await session.Input.ReadExactlyAsync(input);
                     typed.SetResult(Encoding.ASCII.GetString(input));
+
+                    // A program that returns closes the shell from its side.
+                    await leaving.Task;
                 },
             }
         );
@@ -456,6 +460,7 @@ public sealed class SshShellTests
         Assert.False(shell.Completion.IsCompleted);
         await shell.DisposeAsync();
         Assert.Equal(new TerminalExit(), await shell.Completion.WaitAsync(Token));
+        leaving.SetResult();
     }
 
     // A terminal has one screen: what the program writes to its two outputs arrives in the order in which it came.

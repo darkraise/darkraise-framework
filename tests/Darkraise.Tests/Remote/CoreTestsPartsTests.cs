@@ -83,7 +83,13 @@ public sealed partial class CoreTestsPartsTests
         foreach ((string part, string[] files) in parts)
         {
             string[] named = NamesBehind(CollectionAttribute(), files);
-            Assert.NotEmpty(named);
+
+            // No test that is left in `others` names one. Should one come, its definition is looked for as in the other parts.
+            if (part != "others")
+            {
+                Assert.NotEmpty(named);
+            }
+
             missing.AddRange(named.Except(NamesBehind(DefinitionAttribute(), files)).Select(name => $"{part}: {name}"));
         }
 
