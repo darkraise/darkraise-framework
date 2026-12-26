@@ -276,3 +276,4 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 - 2026-12-26 · phase 8 · N5's native times, from push 2: a power with a full exponent takes 95 ms at 3,072 bits and 2,428 ms at 8,192. The leg `framework-aot (remote)` is green with phase 4's mend
 - 2026-12-26 · phase 8 · The check took 44 s, 5,851 passed, 116 skipped
 - 2026-12-26 · phase 8 · Push 2's run, 51888048059, is green in all nine jobs, `framework-agree` too, and ended 12.5 minutes after its start. By `job_times.py` at 1.6 times (D9): `test-remote` 9.8 of 15, `remote` 11.7 of 20, `framework-aot` 4.8 (`ssh`), 4.9 (`remote`) and 9.6 (`others`) of 15; the longest step 6.5 of 8. Nothing has to be made faster before push 3
+- 2026-12-26 · phase 8 · F38 to F45 and F53 to F56 are found by `planted.py`, after the commit
