@@ -195,7 +195,10 @@ def list_targets(published):
 
 
 def code_hash(repo, source_paths):
-    ids = [git(repo, "rev-parse", f"HEAD:{path}").strip() for path in source_paths]
+    return hash_of_ids(git(repo, "rev-parse", f"HEAD:{path}").strip() for path in source_paths)
+
+
+def hash_of_ids(ids):
     return hashlib.sha256("\n".join(ids).encode("utf-8")).hexdigest()
 
 
