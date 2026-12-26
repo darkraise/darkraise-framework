@@ -322,9 +322,9 @@ public sealed class CredentialManagerTests
             }
         );
 
-    // A password for a server, whose bytes Windows gives to no program. Windows takes only the name of a server for one and
-    // refused "application/domain" (87), so none can stand among the names of a store, and the vault is asked itself. The
-    // second name is of the kind that cmdkey writes for a remote desktop.
+    // A password for a server, whose bytes Windows gives to no program. Windows refused one under
+    // the name of a test's application (87), so the vault is asked itself, over the name of a server. The second name is of the
+    // kind that cmdkey writes for a remote desktop.
     [Fact]
     public void The_list_of_the_vault_leaves_out_the_password_of_a_server()
     {
