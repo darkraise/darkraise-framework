@@ -202,6 +202,20 @@ public sealed class FontSubsetterTests
         Assert.Throws<ImageLimitExceededException>(() => FontSubsetter.Create(LoadCff(builder.Build()), [1], Token));
     }
 
+    // Every glyph runs the same subroutine, which writes nothing and stays under the limit of one glyph.
+    [Fact]
+    public void The_work_of_all_glyphs_together_is_limited()
+    {
+        byte[] idle = Code(string.Concat(Enumerable.Repeat("-106 callsubr ", 4_000)));
+        byte[] glyph = Code(string.Concat(Enumerable.Repeat("-107 callsubr ", 50)));
+        var builder = new CffBuilder { Glyphs = [.. Enumerable.Repeat(glyph, 2_000)], Subroutines = [idle, Code("return")] };
+        FontInstance font = Load(builder.Wrap());
+        ushort[] glyphs = [.. Enumerable.Range(0, 2_000).Select(id => (ushort)id)];
+
+        Assert.Equal(2, FontSubsetter.Create(font, [1], Token).Glyphs.Count);
+        Assert.Throws<ImageLimitExceededException>(() => FontSubsetter.Create(font, glyphs, Token));
+    }
+
     private static byte[] Square(int size) => Simple([3], (0, 0, true), (0, size, true), (size, size, true), (size, 0, true));
 
     private static FontInstance Load(SfntBuilder builder) => FontFile.Load(builder.Build()).Faces[0].DefaultInstance;

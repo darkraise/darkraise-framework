@@ -303,7 +303,12 @@ internal sealed class SfntFace : FaceData
         return false;
     }
 
-    public override FontBounds? SendOutline(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken)
+    public override FontBounds? SendOutline(
+        int glyphId,
+        IGlyphOutlineSink sink,
+        CancellationToken cancellationToken,
+        MetricWork? work = null
+    )
     {
         if (glyphId >= GlyphCount)
         {
@@ -311,8 +316,8 @@ internal sealed class SfntFace : FaceData
         }
 
         return TrueType is null
-            ? Cff?.Send(glyphId, default, sink, cancellationToken)
-            : TrueType.Send(glyphId, default, sink, cancellationToken);
+            ? Cff?.Send(glyphId, default, sink, cancellationToken, work)
+            : TrueType.Send(glyphId, default, sink, cancellationToken, work);
     }
 
     public override string? GetGlyphName(int glyphId) =>

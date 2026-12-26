@@ -30,7 +30,7 @@ internal static class CffSubsetter
     private static readonly FontMatrix Identity = new(1, 0, 0, 1, 0, 0);
 
     // Null when a glyph's program does something that cannot be copied; the outlines still can.
-    public static byte[]? Subset(CffFont font, GlyphSet set, CancellationToken cancellationToken)
+    public static byte[]? Subset(CffFont font, GlyphSet set, MetricWork total)
     {
         var programs = new CffIndexWriter();
         var parts = new Dictionary<int, int>();
@@ -41,7 +41,7 @@ internal static class CffSubsetter
             int part = font.GetPartIndex(glyphId);
             if (!parts.TryGetValue(part, out partOfGlyph[i]))
                 parts.Add(part, partOfGlyph[i] = parts.Count);
-            var work = new GlyphWork(font.Limits, cancellationToken);
+            var work = new GlyphWork(font.Limits, total.CancellationToken, total);
             try
             {
                 if (!Type2Inliner.TryInline(font, glyphId, work, programs.Data))
@@ -73,13 +73,13 @@ internal static class CffSubsetter
     }
 
     // `source` is the font's own CFF table, or null when it has none of version 1.
-    public static byte[] FromOutlines(FontInstance font, CffFont? source, GlyphSet set, CancellationToken cancellationToken)
+    public static byte[] FromOutlines(FontInstance font, CffFont? source, GlyphSet set, MetricWork total)
     {
         var programs = new CffIndexWriter();
         foreach (ushort glyphId in set.Glyphs)
         {
-            var outline = new Type2OutlineWriter(programs.Data, font.GetAdvanceWidth(glyphId));
-            font.GetOutline(glyphId, outline, cancellationToken);
+            var outline = new Type2OutlineWriter(programs.Data, font.GetAdvanceWidth(glyphId, total));
+            font.GetOutline(glyphId, outline, total);
             outline.End();
             programs.End();
         }

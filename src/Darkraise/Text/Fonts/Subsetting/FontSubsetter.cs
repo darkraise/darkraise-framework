@@ -35,17 +35,19 @@ public static class FontSubsetter
             set.Add(glyph);
         }
 
+        // Each glyph has a limit of its own; a small font may hold very many that come near it.
+        var work = new MetricWork(FontLimits.Default.MaxDecompressedBytes, cancellationToken);
         switch (font.Face.Format)
         {
             case FontFormat.TrueType:
-                byte[] file = TrueTypeSubsetter.Subset(font, set, cancellationToken);
+                byte[] file = TrueTypeSubsetter.Subset(font, set, work);
                 return new FontSubset(FontSubsetFormat.TrueType, file, set);
             case FontFormat.NoOutlines:
                 throw new UnsupportedFormatException("A font without outlines has no subset.");
             default:
                 CffFont? cff = font.Face.Data is SfntFace sfnt ? sfnt.Cff : (font.Face.Data as CffFace)?.Font;
-                byte[]? table = cff is { IsVersion2: false } ? CffSubsetter.Subset(cff, set, cancellationToken) : null;
-                table ??= CffSubsetter.FromOutlines(font, cff, set, cancellationToken);
+                byte[]? table = cff is { IsVersion2: false } ? CffSubsetter.Subset(cff, set, work) : null;
+                table ??= CffSubsetter.FromOutlines(font, cff, set, work);
                 return new FontSubset(FontSubsetFormat.Cff, table, set);
         }
     }

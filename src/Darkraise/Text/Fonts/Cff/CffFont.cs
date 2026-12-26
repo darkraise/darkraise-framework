@@ -249,11 +249,12 @@ internal sealed partial class CffFont
         int glyphId,
         ReadOnlyMemory<float> scales,
         IGlyphOutlineSink? sink,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        MetricWork? metric = null
     )
     {
         var bounded = new BoundingSink(sink);
-        Build(glyphId, scales, cancellationToken).Send(bounded);
+        Build(glyphId, scales, cancellationToken, metric).Send(bounded);
         return bounded.Bounds;
     }
 

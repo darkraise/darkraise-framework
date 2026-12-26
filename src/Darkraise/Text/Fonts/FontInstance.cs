@@ -137,4 +137,10 @@ public sealed class FontInstance
         cancellationToken.ThrowIfCancellationRequested();
         return _data.SendOutline(glyphId, sink, cancellationToken);
     }
+
+    internal FontBounds? GetOutline(ushort glyphId, IGlyphOutlineSink sink, MetricWork work)
+    {
+        work.Charge(1);
+        return _data.SendOutline(glyphId, sink, work.CancellationToken, work);
+    }
 }

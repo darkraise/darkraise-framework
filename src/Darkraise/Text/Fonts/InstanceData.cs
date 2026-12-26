@@ -19,7 +19,12 @@ internal abstract class InstanceData
 
     public virtual float? GetVerticalOrigin(int glyphId) => null;
 
-    public abstract FontBounds? SendOutline(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken);
+    public abstract FontBounds? SendOutline(
+        int glyphId,
+        IGlyphOutlineSink sink,
+        CancellationToken cancellationToken,
+        MetricWork? work = null
+    );
 
     // Shaping's metric reads (shaping plan D11), each charged to `work`, the outline work a read needs included. A face
     // whose metrics never outline a glyph keeps the plain reads.

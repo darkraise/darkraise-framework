@@ -29,7 +29,7 @@ internal static class TrueTypeSubsetter
     private const int RecordBytes = 16;
     private const uint Whole = 0xB1B0AFBA;
 
-    public static byte[] Subset(FontInstance font, GlyphSet set, CancellationToken cancellationToken)
+    public static byte[] Subset(FontInstance font, GlyphSet set, MetricWork work)
     {
         SfntFace face = font.Face.Sfnt;
         bool isVaried = font.Location.ContainsAnyExcept(0f);
@@ -40,11 +40,11 @@ internal static class TrueTypeSubsetter
         var ends = new List<int>();
         if (isVaried)
         {
-            WriteOutlines(font, set, glyphs, ends, limits, cancellationToken);
+            WriteOutlines(font, set, glyphs, ends, limits, work);
         }
         else
         {
-            CopyGlyphs(face.TrueType!, face.GlyphCount, set, glyphs, ends, cancellationToken);
+            CopyGlyphs(face.TrueType!, face.GlyphCount, set, glyphs, ends, work);
             foreach (uint tag in (ReadOnlySpan<uint>)[ControlValues, FontProgram, ControlValueProgram])
             {
                 if (face.TryGetTable(tag, out ReadOnlyMemory<byte> program))
@@ -69,7 +69,7 @@ internal static class TrueTypeSubsetter
         BinaryPrimitives.WriteUInt16BigEndian(head.AsSpan(50), (ushort)(isLong ? 1 : 0));
         byte[] header = Table(face, SfntTag.Hhea, 36);
         BinaryPrimitives.WriteUInt32BigEndian(header, 0x00010000);
-        tables.Add(SfntTag.Hmtx, Metrics(font, set, glyphs.Written, ends, isVaried, header));
+        tables.Add(SfntTag.Hmtx, Metrics(font, set, glyphs.Written, ends, isVaried, header, work));
         tables.Add(SfntTag.Hhea, header);
         tables.Add(SfntTag.Head, head);
         tables.Add(SfntTag.Maxp, limits);
@@ -104,12 +104,12 @@ internal static class TrueTypeSubsetter
         GlyphSet set,
         SubsetWriter glyphs,
         List<int> ends,
-        CancellationToken cancellationToken
+        MetricWork work
     )
     {
         for (int i = 0; i < set.Glyphs.Count; i++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            work.Charge(1);
             ushort glyphId = set.Glyphs[i];
             int start = glyphs.Length;
             ReadOnlySpan<byte> data = source.GetData(glyphId).Span;
@@ -164,7 +164,7 @@ internal static class TrueTypeSubsetter
         SubsetWriter glyphs,
         List<int> ends,
         byte[] limits,
-        CancellationToken cancellationToken
+        MetricWork work
     )
     {
         int points = 0,
@@ -172,7 +172,7 @@ internal static class TrueTypeSubsetter
         foreach (ushort glyphId in set.Glyphs)
         {
             var outline = new TrueTypeOutlineWriter();
-            font.GetOutline(glyphId, outline, cancellationToken);
+            font.GetOutline(glyphId, outline, work);
             outline.Write(glyphs);
             glyphs.Align(2);
             ends.Add(glyphs.Length);
@@ -194,11 +194,12 @@ internal static class TrueTypeSubsetter
         ReadOnlySpan<byte> outlines,
         List<int> ends,
         bool isVaried,
-        byte[] header
+        byte[] header,
+        MetricWork work
     )
     {
         IReadOnlyList<ushort> glyphs = set.Glyphs;
-        int[] advances = [.. glyphs.Select(glyph => Math.Clamp(Round(font.GetAdvanceWidth(glyph)), 0, ushort.MaxValue))];
+        int[] advances = [.. glyphs.Select(glyph => Math.Clamp(Round(font.GetAdvanceWidth(glyph, work)), 0, ushort.MaxValue))];
         int full = advances.Length;
         while (full > 1 && advances[full - 2] == advances[^1])
             full--;
