@@ -1252,6 +1252,17 @@ public sealed partial class Document : IDisposable
             CancellationToken.None
         );
 
+    // For the catch block of a failed or cancelled commit: a document that closed meanwhile has nothing left to restore,
+    // and its ObjectDisposedException would hide the failure the caller is about to rethrow.
+    internal static async Task RestoreUnlessClosedAsync(Task restore)
+    {
+        try
+        {
+            await restore.ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException) { }
+    }
+
     internal async Task RollbackInteractiveAsync()
     {
         if (_interactiveBaseline is not { } baseline)

@@ -1286,6 +1286,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   .NET's `InvalidDataException` and `NullReferenceException`.
 - GIF: the encoder holds at most 42 bytes a pixel where it held up to 112, its output is the same byte for byte, and serving
   now fits a GIF of 2,048 pixels a side in its default 256 MiB budget.
+- Image engine: a cancelled gesture whose document has closed ends as cancelled, not with `ObjectDisposedException`; a save
+  that races an autosave no longer marks as saved a recovery copy that holds newer edits.
 - Export: AVIF, HEIC, JPEG XL, JPEG 2000, BMP, TGA, ICO, PNM and QOI (`AvifOptions`, `HeicOptions`, `JpegXlOptions`,
   `Jpeg2000Options`, `BmpOptions`, `TgaOptions`, `IcoOptions`, `PnmOptions`, `QoiOptions`), each with its pane in the
   editor's Export As dialog, and PackBits for TIFF. A deep AVIF or HEIC is written with 10 bits a channel. What an encoder

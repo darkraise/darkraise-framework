@@ -506,7 +506,7 @@ internal sealed class TransformSession : ITransformSession
         {
             if (committing)
             {
-                await _doc.RepaintWholeCanvasAsync().ConfigureAwait(false);
+                await Document.RestoreUnlessClosedAsync(_doc.RepaintWholeCanvasAsync()).ConfigureAwait(false);
             }
             else
             {

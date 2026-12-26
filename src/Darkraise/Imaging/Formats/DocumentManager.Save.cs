@@ -43,11 +43,11 @@ namespace Darkraise.Imaging.Documents
                         try
                         {
                             ct.ThrowIfCancellationRequested();
-                            pinned = document.Revisions.Pin(); // editing continues while this writes
-                            // Captured now, not after the write: the store's head can only move forward from
-                            // here on, so a generation this call later stamps clean is never one a concurrent
-                            // autosave advanced to AFTER this save's content was already fixed by the pin.
+                            // Read before the pin: the store's head only moves forward, so the generation this
+                            // call later stamps clean is never one a concurrent autosave wrote from an edit the
+                            // pinned content does not hold.
                             int generation = _runtime.Recovery.HeadGeneration(document.Id);
+                            pinned = document.Revisions.Pin(); // editing continues while this writes
                             using (var ms = new MemoryStream())
                             {
                                 // The host's flattened copy goes first (modder-adoption spec §3.2,
