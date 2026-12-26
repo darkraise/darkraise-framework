@@ -293,3 +293,4 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 2 · Phase 1 left nothing red of the draft's own, so the first commit is the draft as it was tried, with the two workflow tests that the second mends (C-1, C-3, C-4, C-7). No test asks less; `test_remote_ci_scope.py` counts one job and one build more
 - 2026-12-26 · phase 2 · `sample.py` starts all servers at once and prints in their order; 150 s a server (rule 21), its agent 300 s in place of 900. Its five `SampleRunTests` need Linux: the push run is the first to run them, the new one of N1 among them; here its logic was tried with stand-ins alone
 - 2026-12-26 · phase 2 · Check: 51 s for `tools/remote-check.sh`, 1 s for the tables. Red in `WorkflowTests` here are 4 tests that `tool-tests-windows-baseline.txt` names
+- 2026-12-26 · phase 2 · D11 all well on 997fd4d3a; push 1 is that commit (approval 1, use 1 of 5). Its run is unread (D10)
