@@ -42,9 +42,9 @@ public sealed class SshAgentAuthentication : SshAuthenticationMethod
     public override string Name => "publickey";
 
     /// <summary>
-    /// The keys that may be used, or null for every key that the agent lists. An agent may hold many, and a server counts each
-    /// one it refuses: OpenSSH closes the connection after six by default. A key that is named here may be used with every
-    /// certificate over it. The list is copied.
+    /// The keys that may be used, or null for every key that the agent lists. With an empty list no key is used and the method is
+    /// passed over. An agent may hold many, and a server counts each one it refuses: OpenSSH closes the connection after six by
+    /// default. A key that is named here may be used with every certificate over it. The list is copied.
     /// </summary>
     /// <exception cref="ArgumentNullException">One of the keys is null.</exception>
     public IReadOnlyList<SshPublicKey>? OnlyKeys

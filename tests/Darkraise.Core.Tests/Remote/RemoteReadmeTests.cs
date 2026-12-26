@@ -30,6 +30,7 @@ public sealed class RemoteReadmeTests
     private const int Limit = 60_000;
     private const string Readme = "src/Darkraise/Remote/README.md";
     private const string Here = "tests/Darkraise.Core.Tests/Remote/RemoteReadmeTests.cs";
+    private const string FirstProgram = "tests/Darkraise.Core.Tests/Remote/FirstProgramTests.cs";
     private const string Terminal = "tests/Darkraise.Tests/Remote/TerminalChannelSample.cs";
     private const string Secrets = "tests/Darkraise.Core.Tests/Remote/SecretStoreSampleTests.cs";
     private const string TelnetSamples = "tests/Darkraise.Core.Tests/Remote/Telnet/TelnetSampleTests.cs";
@@ -46,6 +47,7 @@ public sealed class RemoteReadmeTests
         new()
         {
             { "Getting started", Here, "connect" },
+            { "A first program", FirstProgram, "first-program" },
             { "Through a proxy", Here, "proxy" },
             { "Host keys", Here, "host-keys" },
             { "When a host has a new key", Here, "new-host-key" },
@@ -771,15 +773,24 @@ public sealed class RemoteReadmeTests
     }
 
     // The lines between the markers, as far in as the marker is.
+    // A body in several parts, the usings of a whole program and its statements, has the marker at each. The README has an empty
+    // line between them.
     private static string[] BodyOf(string file, string marker)
     {
         string[] source = File.ReadAllLines(RepositoryFiles.Path(file));
-        int start = Array.FindIndex(source, line => line.Trim() == $"// README:{marker}");
-        Assert.True(start >= 0, $"{file} has no marker README:{marker}.");
-        int end = Array.FindIndex(source, start, line => line.Trim() == "// README:end");
-        Assert.True(end > start, $"The marker README:{marker} of {file} has no end.");
-        int indentation = source[start].IndexOf('/');
-        return [.. source[(start + 1)..end].Select(line => line.Length > indentation ? line[indentation..] : line.Trim())];
+        List<string> body = [];
+        int start = -1;
+        while ((start = Array.FindIndex(source, start + 1, line => line.Trim() == $"// README:{marker}")) >= 0)
+        {
+            int end = Array.FindIndex(source, start, line => line.Trim() == "// README:end");
+            Assert.True(end > start, $"The marker README:{marker} of {file} has no end.");
+            int indentation = source[start].IndexOf('/');
+            body.AddRange(body.Count > 0 ? [""] : []);
+            body.AddRange(source[(start + 1)..end].Select(line => line.Length > indentation ? line[indentation..] : line.Trim()));
+        }
+
+        Assert.True(body.Count > 0, $"{file} has no marker README:{marker}.");
+        return [.. body];
     }
 
     // A port of this machine that takes one connection and gives it to the scripted server, behind what a proxy says first.

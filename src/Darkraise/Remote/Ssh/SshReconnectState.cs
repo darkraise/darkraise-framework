@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Darkraise.Remote.Ssh;
 
 /// <summary>What an <see cref="SshReconnectingConnection"/> is doing.</summary>
+/// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
 [Experimental("DRREMOTE001")]
 public enum SshReconnectState
 {

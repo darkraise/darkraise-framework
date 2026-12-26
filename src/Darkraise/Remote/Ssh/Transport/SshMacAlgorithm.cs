@@ -6,6 +6,7 @@ namespace Darkraise.Remote.Ssh.Transport;
 /// A message authentication code for the packets of one direction of an SSH connection. Only a cipher in counter mode needs one;
 /// the others authenticate the packets themselves.
 /// </summary>
+/// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
 [Experimental("DRREMOTE001")]
 public enum SshMacAlgorithm
 {

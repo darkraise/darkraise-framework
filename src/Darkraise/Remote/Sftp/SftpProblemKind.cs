@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Darkraise.Remote.Sftp;
 
 /// <summary>Why the transfer of a tree left an entry out, or what is wrong with one that it transferred.</summary>
+/// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
 [Experimental("DRREMOTE001")]
 public enum SftpProblemKind
 {

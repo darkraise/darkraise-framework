@@ -6,6 +6,7 @@ namespace Darkraise.Remote.Ssh.Keys;
 /// How an SSH key signs, when a host proves itself or a user logs in. The type of a key decides which of these it can make: an
 /// RSA key makes three, every other key one.
 /// </summary>
+/// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
 [Experimental("DRREMOTE001")]
 public enum SshSignatureAlgorithm
 {

@@ -11,7 +11,8 @@ namespace Darkraise.Remote;
 /// <remarks>
 /// <para>
 /// A secret that an application passes to the module, in options or as an argument, stays its own to dispose. One that a
-/// callback of the application returns is the module's, which disposes it as soon as it is used or not needed.
+/// callback of the application returns is the module's, which disposes it as soon as it is used or not needed. Only
+/// <c>ProxyCredentials</c> takes over the one that it is made with.
 /// </para>
 /// <para>
 /// Any thread may read or dispose a secret. <see cref="object.ToString"/> gives the type's name, never the secret.

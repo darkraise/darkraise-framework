@@ -25,13 +25,14 @@ namespace Darkraise.Remote.Ssh;
 /// </para>
 /// <para>
 /// The connection belongs to whoever made it, and what is opened on it to whoever opened it. Disposing the connection ends
-/// everything on it: what still waits, and what comes later, throws a <see cref="RemoteConnectionException"/> that says so. A
-/// connection that breaks does the same with its cause. It does not connect again by itself, which is what
+/// everything on it. What was opened on it, and what still waits, throws a <see cref="RemoteConnectionException"/> that says so
+/// and is not transient; the connection's own members throw an <see cref="ObjectDisposedException"/> from then on. A
+/// connection that breaks ends everything on it with its cause. It does not connect again by itself, which is what
 /// <see cref="SshReconnectingConnection"/> is for, and connections are not shared or kept behind the application's back.
 /// </para>
 /// <para>
-/// Once the connection has ended, every call throws the exception that ended it. Its
-/// <see cref="RemoteException.IsTransient"/> speaks of a new connect then and not of the same call: only after an
+/// Once the connection was lost, every call that opens something throws the exception that ended it, and so does the start of
+/// a forward. Its <see cref="RemoteException.IsTransient"/> speaks of a new connect then and not of the same call: only after an
 /// <see cref="SshChannelException"/> can the same call succeed on this connection.
 /// </para>
 /// </remarks>
@@ -122,6 +123,7 @@ public sealed class SshConnection : IAsyncDisposable
     /// <exception cref="InvalidOperationException">
     /// A callback gave another number of answers than the server asked for.
     /// </exception>
+    /// <exception cref="ObjectDisposedException">A key or a secret in the options is disposed.</exception>
     /// <exception cref="RemoteConnectionException">
     /// The host, a proxy or a jump host could not be reached, or the connection was lost, in the login too when the server had
     /// refused nothing by then and no password or typed answer was waiting for its verdict. <see cref="RemoteConnectionException.Phase"/> says when that was.

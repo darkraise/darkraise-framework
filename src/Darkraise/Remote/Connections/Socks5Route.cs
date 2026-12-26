@@ -60,7 +60,9 @@ public sealed class Socks5Route : ConnectionRoute
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The request names the proxy, for a way may lead through more than one that wants a login.
+    /// The request names the proxy, for a way may lead through more than one that wants a login. Each connect asks anew, and
+    /// several may ask at the same time. The callback returns new credentials at every call, because the route disposes them as
+    /// soon as they have been sent.
     /// </para>
     /// <para>
     /// The route disposes what the callback returns, as soon as it has been sent. Null means that there are none after all, and

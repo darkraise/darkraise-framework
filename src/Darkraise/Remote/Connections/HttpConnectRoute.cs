@@ -59,7 +59,9 @@ public sealed class HttpConnectRoute : ConnectionRoute
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The request names the proxy, for a way may lead through more than one that wants a login.
+    /// The request names the proxy, for a way may lead through more than one that wants a login. Each connect asks anew, and
+    /// several may ask at the same time. The callback returns new credentials at every call, because the route disposes them as
+    /// soon as they have been sent.
     /// </para>
     /// <para>
     /// It is asked before the proxy is connected to, because a proxy soon hangs up on a client that sends no request. The route

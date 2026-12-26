@@ -6,6 +6,7 @@ namespace Darkraise.Remote.Sftp;
 /// Why an SFTP server refused something. The numbers are those of the protocol. A server can send another one, which is kept
 /// as it is and has no name here.
 /// </summary>
+/// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
 [Experimental("DRREMOTE001")]
 public enum SftpError
 {

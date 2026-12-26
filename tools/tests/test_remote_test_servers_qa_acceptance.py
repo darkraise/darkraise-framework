@@ -1693,7 +1693,7 @@ class A18Gates(unittest.TestCase):
             "4": "remote R4 gives every namespace that parses peer or file bytes a fuzz target (guard RG8); the epic that adds the parser registers it "
                  "as a fuzz. asset, which this gate then reads.",
             "5": "for the Remote module the run, which is the push run of a branch whose name starts with feat/remote (no other branch starts the "
-                 "servers), also holds guard rules RG1 to RG8 of src/Darkraise/Remote/README.md (remote R1 to R4) and, in its remote job, the "
+                 "servers), also holds guard rules RG1 to RG8 of src/Darkraise/Remote/INTERNALS.md (remote R1 to R4) and, in its remote job, the "
                  "Category=RemoteServer tests under the JIT and as the NativeAOT binary against the same servers with matching counts and "
                  "the servers' offers equal to the committed record (remote R6 on linux-x64), and the client audit and the Terrapin scan (remote R5, remote R26), which run the module's "
                  "own client and compare what it offers with tools/remote/modern.json.",

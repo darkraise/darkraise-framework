@@ -26,6 +26,8 @@ public sealed class SshCommandOptions
     /// In a terminal the command's two outputs arrive as one, on its standard output. The end of the input does not reach the
     /// command, so one that reads its input to the end does not end by itself. The size stays what it is here: what a person
     /// works with is <see cref="SshConnection.OpenShellAsync"/> with <see cref="SshShellOptions.Command"/>, which can be resized.
+    /// Most hosts tell a program with a terminal that it is gone (<c>SIGHUP</c>) when the command is disposed or the connection
+    /// ends, which ends it unless it ignores that.
     /// </remarks>
     public SshTerminalOptions? Terminal { get; set; }
 

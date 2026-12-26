@@ -228,8 +228,7 @@ catch (RemoteConnectionException e)
 **`SerialTerminal`** is a serial port as an `ITerminalChannel`, the contract of the Remote module of `Darkraise`: what
 shows an SSH shell shows the console of a router or a board too. `portName` is one of the names that
 `SerialTerminal.GetPortNames()` gives, `COM3` say, and `output` is any `Stream`. The list is empty when there is no
-port, and also when Windows does not let the program look. The types are in the namespace `Darkraise.Win32UI.Remote`
-and marked `[Experimental("DRREMOTE001")]`, so a project that uses them adds `DRREMOTE001` to its `NoWarn`.
+port, and also when Windows does not let the program look. The types are in the namespace `Darkraise.Win32UI.Remote`.
 `samples/Darkraise.Remote.WindowsSample` is a console program over this section and the next two.
 
 - **A port is opened, not connected.** Nobody answers, and nothing says whether a device is there. A failed open is a
@@ -284,7 +283,7 @@ var terminal = new SshShellOptions { ForwardAgent = pageant };
 gpg-agent with its option `enable-putty-support`. `options` is the `SshConnectionOptions` of a login over SSH, which
 the [README of the Remote
 module](https://github.com/darkraise/darkraise-framework/blob/master/src/Darkraise/Remote/README.md) describes. The
-connector is in the namespace `Darkraise.Win32UI.Remote`, and experimental like the serial ports.
+connector is in the namespace `Darkraise.Win32UI.Remote`.
 
 - **What is checked:** only a pipe that belongs to the user of this program is asked, and only a window whose program
   runs as that user. That keeps other users of the computer out and nothing else: any program of the same user can
@@ -365,7 +364,7 @@ same entries. The name of an application has 1 to 64 characters, and that of a s
 a control character, `*`, `?` or `:target=`, by which Windows marks names of its own, and an application has no `/`
 either. Nothing in the module calls a store: the section Keeping secrets of the [README of the Remote
 module](https://github.com/darkraise/darkraise-framework/blob/master/src/Darkraise/Remote/README.md) shows a login
-that does. The type is in the namespace `Darkraise.Win32UI.Remote`, and experimental like the serial ports.
+that does. The type is in the namespace `Darkraise.Win32UI.Remote`.
 
 It keeps a secret out of the application's own files. It does not promise:
 

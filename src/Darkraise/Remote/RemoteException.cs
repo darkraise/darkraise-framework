@@ -7,9 +7,16 @@ namespace Darkraise.Remote;
 /// <see cref="OperationCanceledException"/>.
 /// </summary>
 /// <remarks>
+/// <para>
 /// It is an <see cref="IOException"/> because the module hands out streams, and code that works on any
-/// <see cref="Stream"/> catches that type. A stream of the module throws the <see cref="RemoteException"/> itself, never
-/// one wrapped in another exception.
+/// <see cref="Stream"/> catches that type. A stream on a connection of the module, such as a tunnel, a subsystem or a remote
+/// file, throws the <see cref="RemoteException"/> itself, never one wrapped in another exception.
+/// </para>
+/// <para>
+/// The message is one or more English sentences for a person. It can be shown and logged as it is, because what it quotes of a
+/// peer or a file is escaped, and it holds no secret. Its wording may change, so a program decides by the type and the members.
+/// The messages of the inner exceptions are the system's.
+/// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
 public class RemoteException : IOException
@@ -27,6 +34,10 @@ public class RemoteException : IOException
     }
 
     /// <summary>True when the cause can clear by itself, so the same attempt may succeed when it is made again.</summary>
+    /// <remarks>
+    /// Once a connection has ended, every call on it throws the exception that ended it. This then speaks of a new connect, and
+    /// not of the same call.
+    /// </remarks>
     public bool IsTransient { get; }
 
     /// <summary>The endpoint the failure concerns, or null when none is known.</summary>

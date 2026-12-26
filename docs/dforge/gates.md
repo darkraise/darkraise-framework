@@ -101,7 +101,7 @@ Why: the push run enforces the core build at zero warnings with CS1591 an error 
   in gate 13's own dispatch. That run has 30 minutes from its push: the command cancels a later one, exits 1 and names
   the part that made it slow, which is made faster before anything else. For the Remote module the run, which is the
   push run of a branch whose name starts with `feat/remote` (no other branch starts the servers), also holds guard
-  rules RG1 to RG8 of `src/Darkraise/Remote/README.md` (remote R1 to R4) and, in its `remote` job, the
+  rules RG1 to RG8 of `src/Darkraise/Remote/INTERNALS.md` (remote R1 to R4) and, in its `remote` job, the
   `Category=RemoteServer` tests under the JIT and as the NativeAOT binary against the same servers with matching
   counts and the servers' offers equal to the committed record (remote R6 on linux-x64), and the client audit and the
   Terrapin scan (remote R5, remote R26), which run the module's own client and compare what it offers with

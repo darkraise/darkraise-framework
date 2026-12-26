@@ -16,9 +16,9 @@ namespace Darkraise.Remote;
 /// </para>
 /// <para>
 /// A value is from 1 to 1,073,741,824 (1 GiB), but for <see cref="MaxTotalWindow"/> and <see cref="MaxKeyDerivationWork"/>,
-/// which go up to 1 TiB, <see cref="MaxPacketLength"/>, which starts at 35,000, and <see cref="MaxSubnegotiationLength"/>,
-/// which starts at 64. An initializer given anything else throws <see cref="ArgumentOutOfRangeException"/>. A default that
-/// OpenSSH has too says so.
+/// which go up to 1 TiB, <see cref="MaxPacketLength"/>, which starts at 35,000, <see cref="MaxSftpMessageLength"/>, which
+/// starts at 34,000, and <see cref="MaxSubnegotiationLength"/>, which starts at 64. An initializer given anything else throws
+/// <see cref="ArgumentOutOfRangeException"/>. A default that OpenSSH has too says so.
 /// </para>
 /// <para>
 /// The members about channels have to fit together, which an SSH connection checks before it connects:
@@ -27,9 +27,8 @@ namespace Darkraise.Remote;
 /// <see cref="MaxTotalWindow"/> is at least <see cref="MaxChannels"/> times <see cref="MaxChannelPacketLength"/>.
 /// </para>
 /// <para>
-/// An SFTP server never ends the connection with what it passes. With <see cref="MaxSftpMessageLength"/>, which starts at
-/// 34,000, it ends the SFTP client, and with <see cref="MaxDirectoryEntries"/> or <see cref="MaxDirectoryBytes"/> the one call
-/// that reads the directory.
+/// An SFTP server never ends the connection with what it passes. With <see cref="MaxSftpMessageLength"/> it ends the SFTP
+/// client, and with <see cref="MaxDirectoryEntries"/> or <see cref="MaxDirectoryBytes"/> the one call that reads the directory.
 /// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]

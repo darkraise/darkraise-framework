@@ -98,6 +98,21 @@ doc.Body?.AppendChild(div);
 var html = doc.ToHtml();
 ```
 
+### SSH and SFTP
+
+```csharp
+var verifier = new KnownHostsVerifier(new KnownHostsFile(knownHosts), AskAboutKeyAsync) { ReadOnlyFiles = [] };
+var options = new SshConnectionOptions("build.internal", "deploy", verifier)
+{
+    Authentication = [new SshAgentAuthentication(), new SshPublicKeyAuthentication([keyFile])],
+};
+await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
+SshCommandResult result = await connection.RunCommandAsync("uname -a", cancellationToken: cancellationToken);
+```
+
+Nothing is registered in a container. A whole program, SFTP, forwards, jump hosts, reconnecting, Telnet and what to catch:
+[the README of the Remote module](../../src/Darkraise/Remote/README.md).
+
 ### Telegram Bot
 
 ```csharp

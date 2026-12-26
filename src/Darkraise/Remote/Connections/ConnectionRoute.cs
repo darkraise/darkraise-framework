@@ -15,6 +15,11 @@ namespace Darkraise.Remote.Connections;
 /// phase it enters to <see cref="ConnectionRequest.Progress"/>, from which a connect that runs out of time also knows what it
 /// was doing.
 /// </para>
+/// <para>
+/// A connect calls it on a thread of its own and not on the one that the application called from. All the time it takes counts
+/// against the timeout of the connect, that of a question to the user included: only the questions of the module's own routes
+/// stop that clock.
+/// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
 public abstract class ConnectionRoute
@@ -28,7 +33,11 @@ public abstract class ConnectionRoute
     /// <summary>Opens a stream to <see cref="ConnectionRequest.Target"/>.</summary>
     /// <param name="request">The target, and what the connect it belongs to brings along.</param>
     /// <param name="cancellationToken">Cancels the attempt. It has no effect on a stream that was returned.</param>
-    /// <returns>The stream. The caller disposes it.</returns>
+    /// <returns>
+    /// The stream. The caller disposes it. That of the direct route and of the proxies is the system's own
+    /// <see cref="System.Net.Sockets.NetworkStream"/>, whose failures are an <see cref="IOException"/> of the system and no
+    /// <see cref="RemoteException"/>.
+    /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="request"/> is null.</exception>
     /// <exception cref="RemoteException">
     /// The target could not be reached. A <see cref="RemoteConnectionException"/> names the phase that failed. A

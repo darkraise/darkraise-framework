@@ -5,6 +5,7 @@ namespace Darkraise.Remote.Ssh.Transport;
 /// <summary>
 /// A key exchange method: how the two sides of an SSH connection reach a secret that nobody on the path between them knows.
 /// </summary>
+/// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
 [Experimental("DRREMOTE001")]
 public enum SshKeyExchangeAlgorithm
 {

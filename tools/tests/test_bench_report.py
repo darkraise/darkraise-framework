@@ -253,6 +253,25 @@ class ServerBetweenRowsTests(unittest.TestCase):
         self.assertEqual(harness.verbs, ["serve", "check", "check", "stop"])
 
 
+class RemoteLedgerTests(unittest.TestCase):
+    """The numbers of the Remote module's README (Performance) are kept as lines of the ledger, all of one commit."""
+
+    def test_the_ledger_keeps_a_run_of_every_remote_row(self):
+        with open(os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json"), encoding="utf-8") as table:
+            expected = {row["id"] for row in json.load(table)["rows"] if row["id"].startswith("remote.")}
+        kept = {}
+        with open(os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "results.jsonl"), encoding="utf-8") as ledger:
+            for line in map(json.loads, filter(str.strip, ledger)):
+                for row in line["rows"]:
+                    if row["id"].startswith("remote."):
+                        kept.setdefault(line["commit"], {})[row["id"]] = row
+        self.assertGreater(len(expected), 10)
+        self.assertIn(expected, [set(rows) for rows in kept.values()], "no commit has a kept number of every remote row")
+        for rows in kept.values():
+            for name in (name for name in rows if ".sftp-" in name):
+                self.assertIn("ratioWithoutConnect", rows[name], name)
+
+
 class RekeyReferenceTests(unittest.TestCase):
     """The reference's side of a rekey row, over an ssh that is played here: it tells of new keys as ssh -v does."""
 

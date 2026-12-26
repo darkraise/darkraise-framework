@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Darkraise.Remote.Sftp;
 
 /// <summary>What a name on the server stands for.</summary>
+/// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
 [Experimental("DRREMOTE001")]
 public enum SftpFileType
 {

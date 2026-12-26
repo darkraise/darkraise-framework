@@ -7,7 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- `Darkraise.Win32UI.Remote`, the Windows half of the Remote module (experimental, `DRREMOTE001`): `SerialTerminal`
+- `Darkraise.Remote`, a client for remote hosts over SSH 2, with no package and no native import: shells, commands,
+  subsystems, tunnels, SFTP with resumed transfers and whole trees, port forwards, jump hosts, forwarded agents and a
+  connection that comes back after a loss; `known_hosts`, `ssh_config`, certificates, security keys, OpenSSH's and
+  PuTTY's key files; and terminals over Telnet and raw TCP. `SshAlgorithms.Legacy` reaches old servers, by the
+  application's own choice alone. `samples/Darkraise.Remote.Sample` is a program over it
+  ([README](src/Darkraise/Remote/README.md)).
+- `Darkraise.Win32UI.Remote`, the Windows half of the Remote module: `SerialTerminal`
   opens a serial port as an `ITerminalChannel`, with breaks, the lines DTR and RTS, and a loss that shows when the
   adapter is pulled out; `PageantConnector` lets an SSH login use the keys of PuTTY's agent, by its named pipe or its
   window; and `WindowsSecretStore` keeps passwords and passphrases in the user's Credential Manager, behind the new

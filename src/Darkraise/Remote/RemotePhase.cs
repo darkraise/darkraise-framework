@@ -4,9 +4,13 @@ namespace Darkraise.Remote;
 
 /// <summary>What a connection is doing, as a connect reports it and a timeout names it.</summary>
 /// <remarks>
-/// A connect reports each phase as it enters it, and nothing once it has returned or failed. A proxy or a jump host on the
-/// way goes through phases of its own first. <see cref="Rekeying"/> and <see cref="KeepAlive"/> are never reported: they
-/// only name what failed on a connection that was open.
+/// <para>
+/// A connect reports each phase as it enters it, leaves out the ones it does not need, such as <see cref="Resolving"/> for an
+/// address, and reports nothing once it has returned or failed. A proxy on the way goes through phases of its own first. Those
+/// of a jump host go to the <c>Progress</c> of its own options. <see cref="Rekeying"/> and <see cref="KeepAlive"/> are never
+/// reported: they only name what failed on a connection that was open.
+/// </para>
+/// <para>A later version may add members, so a <c>switch</c> over them has a default arm.</para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
 public enum RemotePhase
@@ -14,7 +18,10 @@ public enum RemotePhase
     /// <summary>The host's name is being looked up.</summary>
     Resolving,
 
-    /// <summary>A TCP connection is being made.</summary>
+    /// <summary>
+    /// A TCP connection is being made, or a tunnel is being opened through a jump host; or, for what is no host, a serial port or
+    /// the way to an agent is being opened.
+    /// </summary>
     Connecting,
 
     /// <summary>A proxy is being asked for a tunnel.</summary>

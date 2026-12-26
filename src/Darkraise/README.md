@@ -17,6 +17,7 @@ dotnet add package Darkraise
 | Logging | `ISimpleLogger` with console, file and debug sinks, text and JSON formatters, enrichers |
 | Background jobs | `IJobClient` / `IJobServer`, cron scheduling, recurring and continuation jobs, file-backed storage |
 | HTTP and networking | `IRestClient` with a fluent request builder, auth handlers, retry policies, proxy rotation, route tracing, DNS |
+| Remote hosts | [SSH 2 client](https://github.com/darkraise/darkraise-framework/blob/master/src/Darkraise/Remote/README.md): shells, commands, SFTP, tunnels, port forwards, jump hosts, agents, certificates, `known_hosts` and `ssh_config`; terminals over Telnet and raw TCP |
 | Mail | Raw SMTP client over `TcpClient` + `SslStream` — plaintext, STARTTLS and implicit TLS |
 | Telegram | Bot API client, update polling, command dispatch, inline keyboard builder |
 | Text | HTML parsing with XPath, INI, EPUB read/write, structured text, encryption |

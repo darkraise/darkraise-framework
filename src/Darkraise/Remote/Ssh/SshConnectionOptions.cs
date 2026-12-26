@@ -140,8 +140,8 @@ public sealed class SshConnectionOptions
 
     /// <summary>
     /// How long the open connection may be silent before the server is asked whether it is still there. The default is 30
-    /// seconds; <see cref="TimeSpan.Zero"/> turns the questions off. Without them a call that waits for a host that is gone ends
-    /// only when its token is cancelled.
+    /// seconds; <see cref="TimeSpan.Zero"/> or <see cref="Timeout.InfiniteTimeSpan"/> turns the questions off. Without them a call
+    /// that waits for a host that is gone ends only when its token is cancelled.
     /// </summary>
     public TimeSpan KeepAliveInterval { get; set; } = TimeSpan.FromSeconds(30);
 

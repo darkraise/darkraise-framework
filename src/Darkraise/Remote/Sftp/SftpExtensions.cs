@@ -6,6 +6,7 @@ namespace Darkraise.Remote.Sftp;
 /// What an SFTP server can do beyond version 3 of the protocol. An up-to-date OpenSSH server has all of it, other servers
 /// have some.
 /// </summary>
+/// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
 [Experimental("DRREMOTE001")]
 [Flags]
 public enum SftpExtensions

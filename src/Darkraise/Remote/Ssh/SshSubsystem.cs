@@ -29,8 +29,9 @@ public sealed class SshSubsystem : IAsyncDisposable
 
     /// <summary>
     /// Completes when the server has closed the subsystem, with the status or the signal it reported, or with neither when it
-    /// reported none. It completes at once when the subsystem is disposed. It faults with the <see cref="RemoteException"/> that
-    /// ended the connection when that came first.
+    /// reported none. When the subsystem is disposed first, it completes at once with what the server had reported by then, as a
+    /// rule neither. It faults with the <see cref="RemoteException"/> that ended the connection when that came first. An
+    /// application that does not wait for it need not look at it.
     /// </summary>
     public Task<TerminalExit> Completion => _channel.Completion;
 

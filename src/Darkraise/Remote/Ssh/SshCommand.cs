@@ -16,7 +16,8 @@ namespace Darkraise.Remote.Ssh;
 /// </para>
 /// <para>
 /// Disposing the command closes its channel. That does not end the program on the host, which may go on until it writes the next
-/// time: <see cref="SendSignalAsync"/> asks for its end.
+/// time: <see cref="SendSignalAsync"/> asks for its end. A command in a terminal is told of it by most hosts, see
+/// <see cref="SshCommandOptions.Terminal"/>.
 /// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
@@ -63,8 +64,9 @@ public sealed class SshCommand : IAsyncDisposable
 
     /// <summary>
     /// Completes when the server has closed the channel of the command, with the status or the signal it reported, or with
-    /// neither when it reported none. Output that arrived before stays readable. It completes at once when the command is
-    /// disposed. It faults with the <see cref="RemoteException"/> that ended the connection when that came first.
+    /// neither when it reported none. Output that arrived before stays readable. When the command is disposed first, it completes
+    /// at once with what the server had reported by then, as a rule neither. It faults with the <see cref="RemoteException"/> that
+    /// ended the connection when that came first. An application that does not wait for it need not look at it.
     /// </summary>
     public Task<TerminalExit> Completion => _channel.Completion;
 

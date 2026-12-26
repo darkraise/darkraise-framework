@@ -58,6 +58,43 @@ Run 51946045197, wide build, Xeon 6973P-C, six rounds: 1 and 4 as built, 2 and 5
 - **Cause 5, bytes moved to the front:** under 1 % of what is read in a transfer.
 - **Cause 4, sealing and writing in series:** a ChaCha20 upload seals for about 0.81 s and writes for about 0.17 s of a pass of 1.65 s; with GCM 0.21 and 0.20 of 1.06. It is the largest share that a mend could take, if a later row misses.
 
-## The runs that count, 2026-12-27, commit c7d2a95c7 of `trial/remote-speed`
+## The runs that count, 2026-12-26 (UTC), commit c7d2a95c7 of `trial/remote-speed`
 
-Its tree is that of `feat/remote-stable` at 04a44c462: the counters are reverted. Started, not read: `rows` 51983592469, `sftp` 51983649349, `default` 51983706799. `measure.sh --collect` fetches them; phase 17 enters them here, in the README and, with `run.py ledger`, in `results.jsonl`.
+Its tree is that of `feat/remote-stable` at 04a44c462: the counters are reverted. After that commit phase 17 changed comments of the module and nothing that runs.
+**Every row with a bar holds it again, in both builds, by both ratios, and no spread straddles a bar.** There was no mend to judge (rule 29). `rows` and `sftp` are lines of `results.jsonl`; the ledger takes no default build.
+
+### Wide build (`x86-64-v3`): rows with a bar
+
+Run 51983649349, AMD EPYC 7763 64-Core Processor.
+
+| Row | Module ms | OpenSSH ms | ratio | spread | without | bar | MiB/s, module / OpenSSH | CPU |
+|---|---|---|---|---|---|---|---|---|
+| connect-ed25519 | 345.1 | 1,226.4 | 0.281 | 0.280 to 0.283 | - | 1.25 | - | 0.030 / 0.095 |
+| sftp-download-aes256gcm | 2,141.2 | 2,207.6 | 0.970 | 0.958 to 0.992 | 1.010 | 1.1111 | 478 / 464 | 3.582 / 2.677 |
+| sftp-upload-aes256gcm | 1,838.1 | 2,008.5 | 0.915 | 0.908 to 0.922 | 0.956 | 1.1111 | 557 / 510 | 2.332 / 2.391 |
+| sftp-download-chacha20 | 3,046.2 | 3,113.2 | 0.978 | 0.969 to 0.984 | 1.007 | 1.1111 | 336 / 329 | 4.636 / 3.593 |
+| sftp-upload-chacha20 | 2,683.8 | 2,794.9 | 0.960 | 0.958 to 0.965 | 0.991 | 1.1111 | 382 / 366 | 2.771 / 3.192 |
+
+### NativeAOT's default build: the rows of rule 25
+
+Run 51983706799, INTEL(R) XEON(R) PLATINUM 8573C.
+
+| Row | Module ms | OpenSSH ms | ratio | spread | without | bar | MiB/s, module / OpenSSH | CPU |
+|---|---|---|---|---|---|---|---|---|
+| connect-ed25519 | 257.6 | 1,136.6 | 0.227 | 0.225 to 0.228 | - | 1.25 | - | 0.017 / 0.080 |
+| sftp-download-chacha20 | 1,913.8 | 2,065.3 | 0.927 | 0.920 to 0.950 | 0.967 | 1.1111 | 535 / 496 | 3.096 / 2.454 |
+| sftp-upload-chacha20 | 1,988.3 | 2,002.4 | 0.993 | 0.983 to 1.011 | 1.039 | 1.1111 | 515 / 511 | 2.734 / 2.071 |
+
+### Wide build: rows without a bar
+
+Run 51983592469, AMD EPYC 9V74 80-Core Processor. Allocated is bytes a connection, a round trip, 32 KiB or an exchange, as in the first runs.
+
+| Row | Module ms | OpenSSH ms | ratio | spread | Allocated | CPU |
+|---|---|---|---|---|---|---|
+| connect-ed25519 | 287.7 | 1,160.8 | 0.248 | 0.246 to 0.250 | 82,616.80 | 0.027 / 0.078 |
+| connect-mlkem | 291.0 | 1,161.0 | 0.251 | 0.250 to 0.254 | 88,740.48 | 0.027 / 0.082 |
+| keystroke | 69.3 | 84.7 | 0.818 | 0.795 to 0.834 | 0.14 | 0.069 / 0.031 |
+| channels | 159.3 | 294.8 | 0.540 | 0.523 to 0.597 | 60.66 | 0.100 / 0.231 |
+| rekey-curve25519 | 601.8 | 863.3 | 0.697 | 0.692 to 0.703 | 10,609.00 | 0.238 / 0.421 |
+| rekey-mlkem | 632.3 | 914.9 | 0.691 | 0.687 to 0.693 | 16,788.24 | 0.250 / 0.456 |
+| rekey-nistp256 | 338.3 | 294.7 | 1.148 | 1.136 to 1.160 | 12,041.00 | 0.252 / 0.139 |

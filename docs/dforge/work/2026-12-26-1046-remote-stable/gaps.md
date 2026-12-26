@@ -57,7 +57,7 @@ One row a gap. The phase fills **Tests** in its commit, several with `;`: `Class
 | N51 | 18 | Escape sequences in a prompt, a banner, a host name of the file and an exception reach the console escaped | 14 | ConnectTests.What_a_server_or_a_file_has_written_is_shown_escaped |
 | N52 | 21 | `sample.py` holds both starts of `connect` to the same: the password, a stack trace, the status, a question that was asked; and on its pseudo terminal it is red for a stub that echoes the password, swallows Ctrl+C or leaves the mode raw | 14 | test_remote_sample.ConnectStartTests.test_a_connect_that_goes_wrong_in_any_way_is_red_with_its_reason |
 | N53 | 23 | Two hosts, users or ports never share a remembered password; a name in capitals finds its own (L-19) | 15 | RememberedPasswordTests.No_two_hosts_users_or_ports_share_a_password_and_a_name_in_capitals_finds_its_own |
-| N54 | 33 | The three tables' tests are red for a line too many and for one too few | 17 | |
+| N54 | 33 | The three tables' tests are red for a line too many and for one too few | 17 | RemoteDocumentationTests.A_line_too_many_and_one_too_few_are_found; RemoteDocumentationTests.A_wrong_default_is_found |
 | N55 | 35 | The guard is red for a mark on a type, a member or an assembly, and for a `NoWarn` of the code in any project | 18 | |
 
 Not here, because no test can settle it: whether the SFTP rows meet their bar and what a socket read returns at full speed (the dispatches), how long the publish of the sample takes (push 1), whether an application shares one `TelnetTerminalOptions` (N36 makes it harmless).

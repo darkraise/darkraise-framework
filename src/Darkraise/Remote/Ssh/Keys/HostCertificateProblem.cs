@@ -6,6 +6,7 @@ namespace Darkraise.Remote.Ssh.Keys;
 /// Why the certificate of a host does not vouch for its key, as <see cref="HostKeyContext.CheckCertificate"/> finds it. Where
 /// several of these hold it is the first that the check meets.
 /// </summary>
+/// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
 [Experimental("DRREMOTE001")]
 public enum HostCertificateProblem
 {
