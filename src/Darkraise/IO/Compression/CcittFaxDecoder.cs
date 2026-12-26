@@ -29,7 +29,8 @@ internal enum CcittFaxCoding : byte
 // a Group 3 line may begin or end on the boundary, and the line's codes follow it at once. Where the first line has no
 // EOL, which T.4 asks for, the first EOL after it is found only if it begins on the boundary: one that ends there cannot
 // be told from fill and the white codes that begin with seven zeros, and a caller that knows of EOLs has to put one first.
-internal readonly record struct CcittFaxOptions(CcittFaxCoding Coding, bool ByteAligned = false);
+// WithoutEols: the lines of Group 3 have none, whatever follows the last one.
+internal readonly record struct CcittFaxOptions(CcittFaxCoding Coding, bool ByteAligned = false, bool WithoutEols = false);
 
 // What CcittFaxDecoder.ReadLine gave.
 internal enum CcittFaxLine : byte
@@ -105,6 +106,7 @@ internal sealed class CcittFaxDecoder
         _second = twoDimensional ? AllocationHook.Allocate<uint>(runs + 1) : [];
         _current = _first;
         _reference = _second;
+        _withoutEols = options.WithoutEols;
         Restart(data);
     }
 

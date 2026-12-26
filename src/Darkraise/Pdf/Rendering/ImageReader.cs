@@ -111,7 +111,7 @@ internal sealed class ImageReader(PdfFile file, PdfWork work, SizeI needed, Canc
         PdfImage image = ReadColors(dictionary, samples, space, isInkMask);
         if (!hasMask)
             return image;
-        Vector3? matte = isPremultiplied ? Vector3.Zero : null;
+        Vector3? matte = isPremultiplied ? ReadMatte(dictionary, space) ?? Vector3.Zero : null;
         if (inner is null)
             (inner, matte) = ReadMask(dictionary, space);
         return inner is null ? image : image.WithMask(inner, matte);
@@ -188,12 +188,18 @@ internal sealed class ImageReader(PdfFile file, PdfWork work, SizeI needed, Canc
             return default;
         }
 
-        if (stream.Dictionary.GetArray("Matte") is not { } matte || space is null || matte.Count != space.Components)
-            return (mask, null);
+        return (mask, ReadMatte(stream.Dictionary, space));
+    }
+
+    // The colour that a picture was laid on before it was written.
+    private static Vector3? ReadMatte(PdfDictionary dictionary, PdfColorSpace? space)
+    {
+        if (dictionary.GetArray("Matte") is not { } matte || space is null || matte.Count != space.Components)
+            return null;
         float[] color = new float[matte.Count];
         for (int i = 0; i < color.Length; i++)
             color[i] = GetNumber(matte, i);
-        return (mask, PdfImage.Round(space.GetRgb(color)));
+        return PdfImage.Round(space.GetRgb(color));
     }
 
     private static ImageSamples TakeFirst(ImageSamples samples, int count) => Take(samples, 0, count);

@@ -41,6 +41,17 @@ public sealed record PdfLimits
         init => field = Positive(value);
     } = 1L << 29;
 
+    /// <summary>
+    /// The most steps that drawing one page may take, where a step is about one pixel painted once or one value of a picture
+    /// read: 8,000,000,000 unless set.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
+    public long MaxDrawingWork
+    {
+        get;
+        init => field = Positive(value);
+    } = 8_000_000_000;
+
     /// <summary>The most pages a document may have: 1,000,000 unless set.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is less than 1.</exception>
     public int MaxPages

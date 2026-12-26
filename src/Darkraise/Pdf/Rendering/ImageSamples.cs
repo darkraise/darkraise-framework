@@ -71,7 +71,14 @@ internal sealed record ImageSamples(ReadOnlyMemory<byte> Bytes, int Width, int H
             case PdfPictureFilter.Jpeg:
                 return UnpackJpeg(data, needed, work, limits, cancellationToken);
             default:
-                return UnpackJpeg2000(data, isIndexed, GetReduction(width, height, needed), work, limits, cancellationToken);
+                return UnpackJpeg2000(
+                    data,
+                    isIndexed,
+                    isIndexed ? 0 : GetReduction(width, height, needed),
+                    work,
+                    limits,
+                    cancellationToken
+                );
         }
     }
 
@@ -108,7 +115,8 @@ internal sealed record ImageSamples(ReadOnlyMemory<byte> Bytes, int Width, int H
             coding < 0 ? CcittFaxCoding.Group4
                 : coding == 0 ? CcittFaxCoding.Group3OneDimensional
                 : CcittFaxCoding.Group3TwoDimensional,
-            IsSet(parameters["EncodedByteAlign"])
+            IsSet(parameters["EncodedByteAlign"]),
+            !IsSet(parameters["EndOfLine"]) && !BeginsWithEol(data.Bytes.Span)
         );
         var decoder = new CcittFaxDecoder(data.Bytes, options, columns);
         int stride = GetStride(width, 1, 1);
@@ -128,6 +136,8 @@ internal sealed record ImageSamples(ReadOnlyMemory<byte> Bytes, int Width, int H
         }
 
         return new ImageSamples(bytes.AsMemory(0, row * stride), width, height, 1, 1);
+
+        static bool BeginsWithEol(ReadOnlySpan<byte> bytes) => bytes is [0, < 0x20, ..];
 
         static bool IsSet(PdfObject value) =>
             value is PdfBoolean { Value: true } || (value as PdfNumber)?.ToInt32() is not (null or 0);
