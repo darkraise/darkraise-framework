@@ -179,6 +179,20 @@ public sealed class Canvas
         Draw(GraphicsPath.Rectangle(area), Matrix3x2D.Identity, paint, FillRule.NonZero);
     }
 
+    // Whether a pixel is painted either wholly or not at all.
+    internal bool IsAliased
+    {
+        get => _painter.IsAliased;
+        set => _painter.IsAliased = value;
+    }
+
+    // Ends an isolated group and makes a mask of weighted sums of its colours' parts.
+    internal Mask EndWeightedMask(Vector4 weights)
+    {
+        GroupSurface layer = Leave();
+        return new Mask(layer.Bounds, layer.Colors, weights);
+    }
+
     // Clips to the pixels a box touches; the box is in pixels.
     internal void ClipToPixels(in Box box)
     {
@@ -443,12 +457,15 @@ public sealed class Canvas
         private Paint _paint = null!;
         private Matrix3x2D _toPaint;
         private Vector4? _opaque;
+        private byte[]? _whole;
 
         internal Vector4[] Colors { get; } = new Vector4[width];
 
         internal float[] Shape { get; } = new float[width];
 
         internal float[] Shares { get; } = new float[width];
+
+        internal bool IsAliased { get; set; }
 
         internal void Begin(Surface surface, State state, Paint paint, in Matrix3x2D toPaint)
         {
@@ -459,6 +476,14 @@ public sealed class Canvas
 
         public void Row(int x, int y, ReadOnlySpan<byte> coverage)
         {
+            if (IsAliased)
+            {
+                _whole ??= new byte[Colors.Length];
+                for (int i = 0; i < coverage.Length; i++)
+                    _whole[i] = coverage[i] < 128 ? (byte)0 : (byte)255;
+                coverage = _whole.AsSpan(0, coverage.Length);
+            }
+
             int at = 0;
             while (at < coverage.Length)
             {

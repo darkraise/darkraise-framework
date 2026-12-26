@@ -22,6 +22,15 @@ public sealed class Mask
         _outside = Value(Vector4.Zero, kind, backdrop, transfer) / 255f;
     }
 
+    // A mask whose values are weighted sums of the colours' parts, where alpha is the last.
+    internal Mask(RectI bounds, ReadOnlySpan<Vector4> colors, Vector4 weights)
+    {
+        _bounds = bounds;
+        _values = new byte[colors.Length];
+        for (int i = 0; i < colors.Length; i++)
+            _values[i] = (byte)((Math.Clamp(Vector4.Dot(colors[i], weights), 0, 1) * 255) + 0.5f);
+    }
+
     // Multiplies the values of a row of pixels by the mask.
     internal void Apply(int x, int y, Span<float> values)
     {
