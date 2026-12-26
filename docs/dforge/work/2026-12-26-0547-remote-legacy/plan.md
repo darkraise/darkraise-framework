@@ -236,3 +236,4 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 - 2026-12-26 · phase 3 · The three set-ups are functions of `HostScripts.ServeOld`, for phase 9 to start as they are; set-up (a) has rows of its own, `AnnouncedServers.SettledOpenSshIds`, so that nothing is skipped at `openssh-8.9`. A fourth theory holds N42's "ends by itself" and "says why"
 - 2026-12-26 · phase 3 · The floor is 236: part 8's 203, 26 of the draft and 7 of this phase. The test program lists as many for an announcement of the four servers
 - 2026-12-26 · phase 3 · The check took 48 s, 5,749 passed; its tool tests 7 s beside it. D11 was green before push 1
+- 2026-12-26 · phase 3 · Push 1 is out, 6aca02d29, by Approval 1: https://github.com/darkraise/darkraise-framework/actions/runs/51880025954, started 01:51 UTC. Phase 4 reads it. `planted.py` found both faults before it
