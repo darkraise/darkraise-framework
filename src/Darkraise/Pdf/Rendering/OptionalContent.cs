@@ -17,6 +17,7 @@ internal sealed class OptionalContent(PdfFile file, PdfWork work)
     private const int MaxDepth = 32;
 
     private readonly PdfDictionary? _properties = file.Root.GetDictionary("OCProperties");
+    private readonly Lazy<PdfDictionary?> _settings = new(() => FindSettings(file.Root.GetDictionary("OCProperties"), work));
     private readonly Dictionary<PdfObject, bool> _known = [];
     private int _depth;
 
@@ -75,8 +76,29 @@ internal sealed class OptionalContent(PdfFile file, PdfWork work)
             var one => GetText(one) is "All" or "View",
         };
 
-    private static bool Holds(PdfArray? layers, PdfDictionary layer) =>
-        layers?.Items.Any(item => ReferenceEquals(item.Resolved, layer)) == true;
+    private bool Holds(PdfArray? layers, PdfDictionary layer)
+    {
+        if (layers is null)
+            return false;
+        work.Charge(layers.Count);
+        return layers.Items.Any(item => ReferenceEquals(item.Resolved, layer));
+    }
+
+    // The settings a viewer uses: the first made for one, or else the file's own.
+    private static PdfDictionary? FindSettings(PdfDictionary? properties, PdfWork work)
+    {
+        if (properties?.GetArray("Configs") is { } several)
+        {
+            work.Charge(several.Count);
+            for (int i = 0; i < several.Count; i++)
+            {
+                if (several.GetDictionary(i) is { } one && IsForView(one, false))
+                    return one;
+            }
+        }
+
+        return properties?.GetDictionary("D");
+    }
 
     private bool IsLayerShown(PdfDictionary layer)
     {
@@ -84,17 +106,7 @@ internal sealed class OptionalContent(PdfFile file, PdfWork work)
             return true;
         if (layer.GetDictionary("Usage")?.GetDictionary("View")?["ViewState"] is { } state and not PdfNull)
             return GetText(state) != "OFF";
-        if (_properties is null || !Holds(_properties.GetArray("OCGs"), layer))
-            return true;
-        PdfDictionary? settings =
-            _properties.GetArray("Configs") is { } several
-            && several
-                .Items.Select((_, i) => several.GetDictionary(i))
-                .FirstOrDefault(one => one is not null && IsForView(one, false))
-                is { } found
-                ? found
-                : _properties.GetDictionary("D");
-        if (settings is null)
+        if (_properties is null || !Holds(_properties.GetArray("OCGs"), layer) || _settings.Value is not { } settings)
             return true;
         bool isShown = GetText(settings["BaseState"]) != "OFF";
         if (Holds(settings.GetArray("ON"), layer))
@@ -114,6 +126,7 @@ internal sealed class OptionalContent(PdfFile file, PdfWork work)
             return true;
         string policy = GetText(membership["P"]) ?? "AnyOn";
         bool hasLayer = false;
+        work.Charge(layers.Count);
         for (int i = 0; i < layers.Count; i++)
         {
             if (layers.GetDictionary(i) is not { } layer)
