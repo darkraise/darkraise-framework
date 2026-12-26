@@ -88,36 +88,66 @@ public static class RemoteText
 
     private static bool StartsWithLineBreak(ReadOnlySpan<char> text) => text is ['\n' or '\t', ..] or ['\r', '\n', ..];
 
+    // Measures first and then writes into the text itself. A peer chooses how many characters have to be escaped, and the
+    // formatter of an interpolated text boxes each one's number while the JIT has its instrumented code in use.
     private static string Build(ReadOnlySpan<char> text, int omitted, bool keepLineBreaks)
     {
-        var escaped = new StringBuilder(text.Length + 16);
-        while (!text.IsEmpty)
+        string note = omitted > 0 ? string.Create(CultureInfo.InvariantCulture, $"…(+{omitted} chars)") : "";
+        int length = checked(text.Length + note.Length);
+        ReadOnlySpan<char> rest = text;
+        for (int next; (next = IndexOfEscaped(rest, keepLineBreaks)) >= 0; rest = rest[(next + 1)..])
         {
-            int next = IndexOfEscaped(text, keepLineBreaks);
-            if (next < 0)
+            length = checked(length + (ShortEscape(rest[next]) == default ? 5 : 1));
+        }
+
+        return string.Create(length, new Parts(text, note, keepLineBreaks), static (target, parts) => Write(target, parts));
+    }
+
+    private static void Write(Span<char> target, Parts parts)
+    {
+        ReadOnlySpan<char> text = parts.Text;
+        for (int next; (next = IndexOfEscaped(text, parts.KeepLineBreaks)) >= 0; text = text[(next + 1)..])
+        {
+            text[..next].CopyTo(target);
+            target = target[next..];
+            char c = text[next];
+            char letter = ShortEscape(c);
+            target[0] = '\\';
+            if (letter != default)
             {
-                escaped.Append(text);
-                break;
+                target[1] = letter;
+                target = target[2..];
+                continue;
             }
 
-            escaped.Append(text[..next]);
-            char c = text[next];
-            _ = c switch
+            target[1] = 'u';
+            for (int digit = 0; digit < 4; digit++)
             {
-                '\\' => escaped.Append(@"\\"),
-                '\r' => escaped.Append(@"\r"),
-                '\n' => escaped.Append(@"\n"),
-                '\t' => escaped.Append(@"\t"),
-                _ => escaped.Append(CultureInfo.InvariantCulture, $"\\u{(int)c:X4}"),
-            };
-            text = text[(next + 1)..];
+                target[2 + digit] = "0123456789ABCDEF"[(c >> (12 - (4 * digit))) & 0xF];
+            }
+
+            target = target[6..];
         }
 
-        if (omitted > 0)
+        text.CopyTo(target);
+        parts.Note.CopyTo(target[text.Length..]);
+    }
+
+    // The one character that stands behind the backslash, or NUL for a character that is written as \u and four digits.
+    private static char ShortEscape(char c) =>
+        c switch
         {
-            escaped.Append(CultureInfo.InvariantCulture, $"…(+{omitted} chars)");
-        }
+            '\\' => '\\',
+            '\r' => 'r',
+            '\n' => 'n',
+            '\t' => 't',
+            _ => default,
+        };
 
-        return escaped.ToString();
+    private readonly ref struct Parts(ReadOnlySpan<char> text, string note, bool keepLineBreaks)
+    {
+        public ReadOnlySpan<char> Text { get; } = text;
+        public string Note { get; } = note;
+        public bool KeepLineBreaks { get; } = keepLineBreaks;
     }
 }

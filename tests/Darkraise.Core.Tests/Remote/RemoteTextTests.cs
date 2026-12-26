@@ -162,6 +162,19 @@ public sealed class RemoteTextTests
         Assert.Equal(new string('x', 1000) + "…(+1047576 chars)", RemoteText.Escape(flood, 1000));
     }
 
+    // A server chooses how many characters have to be escaped. The formatter of an interpolated text boxed each one's number
+    // while the JIT had its instrumented code in use, so what a text cost depended on what else the process had run.
+    [Fact]
+    public void Escaping_allocates_nothing_but_the_text_it_returns()
+    {
+        string controls = new('\u0001', 63);
+        byte[] utf8 = Encoding.UTF8.GetBytes(controls);
+        long text = AllocatedBytes.Of(() => _ = new string('x', 6 * 63));
+
+        Assert.Equal(text, AllocatedBytes.Of(() => RemoteText.Escape(controls)));
+        Assert.Equal(text, AllocatedBytes.Of(() => RemoteText.Escape(utf8)));
+    }
+
     [Fact]
     public void A_null_text_and_a_negative_cap_are_refused()
     {
