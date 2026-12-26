@@ -27,3 +27,9 @@
 - Kind: later
 - Why: `InteropDeclarationTests.EachNativeEntryPointHasOneDeclaringType` names seven imports that `src/Darkraise.Win32UI/Controls/Window.Driven.cs` declares (since 8e28e1c9d, 2026-12-15) and `NativeMethods` has too: `GetCurrentThreadId`, `CallNextHookEx`, `GetAncestor`, `GetKeyboardState`, `SetKeyboardState`, `SetWindowsHookEx`, `UnhookWindowsHookEx`. This branch changes neither. The mend is to take those of `NativeMethods` there, on a branch of Win32UI. Until then `before_push.sh` and the `windows=true` dispatch show this one red
 - Affects: nothing
+
+## 6. Fourteen more tests are red in the Windows suite, and not by this part
+
+- Kind: later
+- Why: run 51922390670 (`windows=true`, on 3cd15b2f7) shows them in files that this part does not change. TIFF metadata, 4: `WicEncodeCodecTests`, `CodecArchitectureAcceptanceTests`, `MetadataPreserveTests`, `RegistryExportTests`, mended on the imaging branch by 0d4de5727. The repository's folder in a CI build, 4: `FrameCountersDocumentationAcceptanceTests` (3) and `AssetControlsReadmeTests`, mended there by bf1ff3f4d. `ClipTimeline` missing in the focus sweeps, 3: `FocusRingSweepTests` and `Ep05FocusDialogsSweepAcceptanceTests` (2), also mended there. `AvifCorpusLicenceTests`, 2: cause not known, green on this PC. `AnimCorpusIndexTests.A_root_listed_but_missing_…`, 1: believed to be the elevated user's `SeBackupPrivilege`. They should go when the imaging work is in `master` and `master` is merged here; until then each `windows=true` dispatch is red
+- Affects: nothing
