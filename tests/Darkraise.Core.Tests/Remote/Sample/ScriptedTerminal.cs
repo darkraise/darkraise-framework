@@ -29,6 +29,9 @@ internal sealed class ScriptedTerminal(bool isInteractive = true) : ITerminal
 
     public bool IsRaw => Volatile.Read(ref _raw) > 0;
 
+    // How long it takes to leave the raw mode, for a test of who waits for that.
+    public TimeSpan Leaving { get; init; }
+
     // How often somebody has waited for a key.
     public int Reads => Volatile.Read(ref _reads);
 
@@ -132,6 +135,10 @@ internal sealed class ScriptedTerminal(bool isInteractive = true) : ITerminal
 
     private sealed class Mode(ScriptedTerminal terminal) : IDisposable
     {
-        public void Dispose() => Interlocked.Decrement(ref terminal._raw);
+        public void Dispose()
+        {
+            Thread.Sleep(terminal.Leaving);
+            Interlocked.Decrement(ref terminal._raw);
+        }
     }
 }

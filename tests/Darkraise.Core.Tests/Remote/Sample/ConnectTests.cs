@@ -355,6 +355,8 @@ public sealed class ConnectTests
     [InlineData("nothing listens", "Could not connect")]
     [InlineData("the login is refused", "publickey")]
     [InlineData("Ctrl+C at a question", "cancelled")]
+    [InlineData("a cancel at a question", "cancelled")]
+    [InlineData("the server hangs up at a question", "127.0.0.1")]
     [InlineData("Ctrl+C while it connects", "cancelled")]
     [InlineData("no such file", "ssh_config")]
     public async Task What_ends_before_the_shell_has_its_words_and_255(string end, string words)
@@ -363,14 +365,26 @@ public sealed class ConnectTests
         using var port = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         port.Bind(new IPEndPoint(IPAddress.Loopback, 0));
         int number = ((IPEndPoint)port.LocalEndPoint!).Port;
-        bool isServed = end is "the login is refused" or "Ctrl+C at a question";
+        bool isAsked = end.EndsWith("at a question", StringComparison.Ordinal);
+        bool isServed = isAsked || end == "the login is refused";
         await using var server = new SampleServer
         {
             KnowsUser = false,
             Methods = end == "the login is refused" ? ["publickey"] : ["password"],
         };
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        var terminal = new ScriptedTerminal().When(PasswordCue, "pass\u0003");
+
+        // The question ends on a flow of its own, and the program does not go on while the terminal is still in its mode.
+        var terminal = new ScriptedTerminal { Leaving = TimeSpan.FromMilliseconds(50) };
+        terminal.When(
+            PasswordCue,
+            end switch
+            {
+                "a cancel at a question" => cancel.Cancel,
+                "the server hangs up at a question" => server.Cut,
+                _ => () => terminal.Type("pass\u0003"),
+            }
+        );
         Task accepting = Task.CompletedTask;
         if (end == "Ctrl+C while it connects")
         {

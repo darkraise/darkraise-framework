@@ -64,10 +64,12 @@ internal sealed class Connect(ConnectArguments arguments, ITerminal terminal, Us
         catch (Exception) when (cancel.IsCancellationRequested)
         {
             // Whatever it was, it comes of the cancel.
+            await questions.EndAsync();
             questions.Say("cancelled");
         }
         catch (Exception failure)
         {
+            await questions.EndAsync();
             Describe(failure, questions);
         }
 

@@ -24,6 +24,9 @@ internal sealed class Questions(ITerminal terminal, CancellationTokenSource canc
     private const byte CtrlU = 0x15;
     private const byte Delete = 0x7F;
 
+    // The question that is open, or the last one.
+    private Task _asking = Task.CompletedTask;
+
     /// <summary>
     /// Asks about a host that no file knows. A changed or a revoked key, and one with a certificate problem, is what an attack
     /// looks like: nobody is asked about those.
@@ -131,6 +134,16 @@ internal sealed class Questions(ITerminal terminal, CancellationTokenSource canc
         return answer is not null && answer.Span.SequenceEqual("yes"u8);
     }
 
+    /// <summary>
+    /// Ends the question that is open and waits until the terminal is back in its mode. A connect that was cancelled or lost
+    /// does not wait for the question that it has put.
+    /// </summary>
+    public async Task EndAsync()
+    {
+        await cancel.CancelAsync();
+        await _asking.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
     public void Say(string line) => terminal.Show(line + Environment.NewLine);
 
     private static string AccountOf(string userName, RemoteEndpoint endpoint) => RemoteText.Escape($"{userName}@{endpoint}");
@@ -148,7 +161,14 @@ internal sealed class Questions(ITerminal terminal, CancellationTokenSource canc
     }
 
     // The line that is typed, or null for none: nobody is there, or the person has ended the input with Ctrl+D.
-    private async ValueTask<RemoteSecret?> AskAsync(string question, bool echo, CancellationToken cancellationToken)
+    private Task<RemoteSecret?> AskAsync(string question, bool echo, CancellationToken cancellationToken)
+    {
+        Task<RemoteSecret?> asking = ReadLineAsync(question, echo, cancellationToken);
+        _asking = asking;
+        return asking;
+    }
+
+    private async Task<RemoteSecret?> ReadLineAsync(string question, bool echo, CancellationToken cancellationToken)
     {
         if (!terminal.IsInteractive)
         {
@@ -156,6 +176,7 @@ internal sealed class Questions(ITerminal terminal, CancellationTokenSource canc
             return null;
         }
 
+        using var end = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, cancel.Token);
         using var line = new TypedLine();
         byte[] read = GC.AllocateArray<byte>(256, pinned: true);
         try
@@ -165,7 +186,7 @@ internal sealed class Questions(ITerminal terminal, CancellationTokenSource canc
             terminal.Show(question);
             while (true)
             {
-                int count = await terminal.ReadAsync(read, cancellationToken);
+                int count = await terminal.ReadAsync(read, end.Token);
                 if (count == 0 || (line.Length == 0 && read[0] == CtrlD))
                 {
                     terminal.Show("\r\n");
