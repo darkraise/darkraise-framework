@@ -425,8 +425,8 @@ class WorkflowTests(unittest.TestCase):
                 texts = ["\n".join(step) for step in job_steps]
                 checkout = next(text for text in texts if "actions/checkout" in text)
                 self.assertNotRegex(checkout, r"lfs:\s*true")
-                if job in ("webview", "remote", "remote-windows"):
-                    # The renderer's and the Remote tests read only assets committed to git.
+                if job in ("webview", "remote", "remote-sample", "remote-windows"):
+                    # The renderer's and the Remote tests read only assets committed to git, the Remote sample none.
                     text = "\n".join(texts)
                     for absent in ("git lfs", "lfs-include"):
                         self.assertNotIn(absent, text)
@@ -2561,7 +2561,7 @@ class RemoteServersTests(unittest.TestCase):
                     # On the same refs; of that folder it reads the pin of the programs that it starts.
                     self.assertEqual(job_value(body, "if"), self.JOB_IF)
                     self.assertEqual(["tools/remote/windows.json"], re.findall(r"tools/remote/[\w./-]*", "\n".join(body)))
-                elif (name, job) != ("portable-tests.yml", "remote"):
+                elif (name, job) not in (("portable-tests.yml", "remote"), ("portable-tests.yml", "remote-sample")):
                     self.assertNotIn("tools/remote/", "\n".join(body), f"{name} {job}")
 
     def test_the_job_builds_and_publishes_before_the_servers_start(self):
@@ -2764,6 +2764,91 @@ class RemoteServersTests(unittest.TestCase):
                     [line.strip() for line in self.run_lines(step)[-2:]],
                     [f"grep -h 'platform: MLKem.IsSupported=' \"{journal}\"", 'exit "${status:-0}"'],
                 )
+
+
+class RemoteSampleJobTests(unittest.TestCase):
+    """The remote-sample job of portable-tests.yml: the Remote sample, published with NativeAOT and run against the SSH test
+    servers. It runs where the remote job runs and starts the same servers from the same image cache."""
+
+    ORDER = [
+        "Remove the image's .NET",
+        "Host check",
+        "Publish the Remote sample",
+        "Restore remote images",
+        "Start remote servers",
+        "Save remote images",
+        "Remote sample (linux-x64)",
+        "Stop remote servers",
+        "Shut down the build server",
+    ]
+
+    def setUp(self):
+        portable = jobs(read("portable-tests.yml"))
+        self.body, self.remote_body = portable["remote-sample"], portable["remote"]
+        self.sample = {name: step for name, (_, step) in DatabaseServersTests.named_steps(self.body).items()}
+        self.remote = {name: step for name, (_, step) in DatabaseServersTests.named_steps(self.remote_body).items()}
+
+    @staticmethod
+    def text(step, without_if=False):
+        """The lines of a step that say something."""
+        return [line for line in step if line.strip() and not (without_if and line.startswith("        if: "))]
+
+    def test_it_runs_where_the_remote_job_runs(self):
+        for key in ("runs-on", "if"):
+            self.assertEqual(job_value(self.body, key), job_value(self.remote_body, key), key)
+        self.assertEqual(job_value(self.body, "if"), RemoteServersTests.JOB_IF)
+        self.assertIsNone(job_value(self.body, "needs"))
+        self.assertIn("\n    permissions:\n      contents: read\n      actions: read\n", "\n".join(self.body))
+
+    def test_its_steps_and_their_bounds(self):
+        self.assertEqual(list(self.sample), self.ORDER)
+        self.assertEqual(job_value(self.body, "timeout-minutes"), "12")
+        bounds = {name: RemoteServersTests.value(step, "timeout-minutes") for name, step in self.sample.items()}
+        self.assertEqual(
+            {name: bound for name, bound in bounds.items() if bound is not None},
+            {"Publish the Remote sample": "8", "Remote sample (linux-x64)": "5"},
+        )
+        # Checkout, the image's SDK, the host check, setup-dotnet.
+        own, shared = steps(self.body)[:4], steps(self.remote_body)[:4]
+        self.assertEqual([self.text(step) for step in own], [self.text(step) for step in shared])
+        self.assertEqual(own[3][0], "      - uses: ./.github/actions/setup-dotnet")
+
+    def test_the_sample_is_published_and_run(self):
+        publish = self.sample["Publish the Remote sample"]
+        self.assertIsNone(RemoteServersTests.value(publish, "if"))
+        self.assertEqual(
+            RemoteServersTests.run_lines(publish),
+            [
+                "tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev",
+                "dotnet publish samples/Darkraise.Remote.Sample/Darkraise.Remote.Sample.csproj -c Release -r linux-x64"
+                ' -o "$RUNNER_TEMP/remote-sample" -m:2',
+            ],
+        )
+        run = self.sample["Remote sample (linux-x64)"]
+        self.assertIsNone(RemoteServersTests.value(run, "if"))
+        self.assertEqual(
+            RemoteServersTests.run_lines(run),
+            [
+                'python3 tools/remote/sample.py --servers "$RUNNER_TEMP/remote-servers.json"'
+                ' --sample "$RUNNER_TEMP/remote-sample/darkraise-remote-sample" --summary "$GITHUB_STEP_SUMMARY"'
+            ],
+        )
+
+    def test_the_servers_are_those_of_the_remote_job(self):
+        # Of the remote job's conditions only the build's falls away: here a failed step ends the job by itself.
+        for name in ("Restore remote images", "Start remote servers"):
+            with self.subTest(step=name):
+                self.assertIsNone(RemoteServersTests.value(self.sample[name], "if"))
+                self.assertEqual(self.text(self.sample[name]), self.text(self.remote[name], without_if=True))
+        for name in ("Save remote images", "Stop remote servers", "Shut down the build server"):
+            with self.subTest(step=name):
+                self.assertEqual(self.text(self.sample[name]), self.text(self.remote[name]))
+        for name in ("Stop remote servers", "Shut down the build server"):
+            self.assertEqual(RemoteServersTests.value(self.sample[name], "if"), "always()")
+
+    def test_the_servers_are_not_announced(self):
+        # The two variables belong to the behaviour tests, and an acceptance test counts them in the whole file.
+        self.assertNotIn("DARKRAISE_REMOTE_", "\n".join(self.body))
 
 
 if __name__ == "__main__":

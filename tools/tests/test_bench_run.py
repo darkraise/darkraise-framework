@@ -1305,9 +1305,21 @@ class SshRowTests(unittest.TestCase):
             "tools": ["cc=gcc", "make", "pkg:libcrypto=libssl-dev"],
         })
         rows = [row for row in table["rows"] if row.get("ssh")]
-        self.assertEqual(rows[:2], [
+        sftp = [
+            ssh_row(f"remote.sftp-{way}-{name}", operation=f"sftp-{way}", options={"cipher": cipher}, bar=1.1111, cpus=2)
+            for name, cipher in (("aes256gcm", "aes256-gcm@openssh.com"), ("chacha20", "chacha20-poly1305@openssh.com"))
+            for way in ("download", "upload")
+        ]
+        turns = {"turns": 128, "turnBytes": 1048576}
+        self.assertEqual(rows, [
             ssh_row("remote.connect-ed25519", options={"kex": "curve25519-sha256", "connections": 10}),
             ssh_row("remote.connect-mlkem", options={"kex": "mlkem768x25519-sha256", "connections": 10}, bar=None),
+            *sftp,
+            ssh_row("remote.keystroke", operation="keystroke", options={"roundTrips": 1000}, bar=None),
+            ssh_row("remote.channels", operation="channels", options={"channels": 32, "bytes": 4194304}, bar=None),
+            ssh_row("remote.rekey-curve25519", operation="rekey", options={"kex": "curve25519-sha256", **turns}, bar=None),
+            ssh_row("remote.rekey-mlkem", operation="rekey", options={"kex": "mlkem768x25519-sha256", **turns}, bar=None),
+            ssh_row("remote.rekey-nistp256", operation="rekey", options={"kex": "ecdh-sha2-nistp256", **turns}, bar=None),
         ])
 
     def test_table_keys(self):

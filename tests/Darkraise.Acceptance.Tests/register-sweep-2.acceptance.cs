@@ -314,6 +314,15 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
                 "data.sqlserver.orm.insert",
                 "remote.connect-ed25519",
                 "remote.connect-mlkem",
+                "remote.sftp-download-aes256gcm",
+                "remote.sftp-upload-aes256gcm",
+                "remote.sftp-download-chacha20",
+                "remote.sftp-upload-chacha20",
+                "remote.keystroke",
+                "remote.channels",
+                "remote.rekey-curve25519",
+                "remote.rekey-mlkem",
+                "remote.rekey-nistp256",
             ],
             ids
         );

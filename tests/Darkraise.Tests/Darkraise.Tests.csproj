@@ -41,6 +41,8 @@
     <ProjectReference Include="../Darkraise.Core.Tests/Darkraise.Core.Tests.csproj" ReferenceOutputAssembly="false" />
     <!-- Built, never referenced: the porting guide's guard reads darkraise-data-sample's metadata and runs it as a process. -->
     <ProjectReference Include="../../samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj" ReferenceOutputAssembly="false" />
+    <!-- Built, never referenced: the tests of darkraise-remote-sample run it as a process. -->
+    <ProjectReference Include="../../samples/Darkraise.Remote.Sample/Darkraise.Remote.Sample.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Darkraise.Benchmarks/Darkraise.Benchmarks.csproj" />
     <ProjectReference Include="../Darkraise.AotTests/Darkraise.AotTests.csproj" />
     <ProjectReference Include="../Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
@@ -61,6 +63,13 @@
   <ItemGroup>
     <Compile Include="../Darkraise.Core.Tests/ManualClock.cs" Link="ManualClock.cs" />
     <Compile Include="../Darkraise.Core.Tests/Games/SpaceRanger/Quests/QuestFixtures.cs" Link="Games/SpaceRanger/Quests/QuestFixtures.cs" />
+    <Compile Include="../Darkraise.Core.Tests/Remote/LimitedProgram.cs" Link="Remote/LimitedProgram.cs" />
+  </ItemGroup>
+
+  <!-- What of darkraise-remote-sample its tests call in the process. -->
+  <ItemGroup>
+    <Compile Include="../../samples/Darkraise.Remote.Sample/SampleArguments.cs" Link="Remote/SampleArguments.cs" />
+    <Compile Include="../../samples/Darkraise.Remote.Sample/Scenarios.cs" Link="Remote/Scenarios.cs" />
   </ItemGroup>
 
   <ItemGroup>

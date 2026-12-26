@@ -39,6 +39,9 @@ are its callbacks: Host keys shows the first one, and Logging in says what holds
 nothing open. A connect without a `HostKeyVerifier` is an `InvalidOperationException`, because there is no safe default
 for it.
 
+`samples/Darkraise.Remote.Sample` is a complete program over the public types: eleven scenarios, each of which checks
+itself against a server.
+
 ## Namespaces
 
 | Namespace | Public types |
@@ -1950,8 +1953,10 @@ Where each kind of test goes:
 - **The Windows half** has its tests in `tests/Darkraise.Win32UI.Tests/Remote`. The guards here read `Darkraise.dll`
   alone; `RemoteMarkingTests` and `RemoteSurfaceTests` there hold that half to its marks and to the rules of the public
   face.
-- **The time to connect** is measured beside OpenSSH's own client by the rows `remote.connect-ed25519`, whose bar of
-  1.25 is reported and not gated, and `remote.connect-mlkem` (`tests/Darkraise.Benchmarks/README.md`, Remote rows).
+- **Speed** is measured beside OpenSSH's own programs by the `remote.*` rows (`tests/Darkraise.Benchmarks/README.md`,
+  Remote rows): the time to connect, large files over SFTP with two ciphers, a keystroke and its echo, 32 channels at
+  once, and a key exchange by its method. The bars, 1.25 for `remote.connect-ed25519` and 1.1111 for the SFTP rows, are
+  reported and not gated.
 
 The servers are four SSH daemons in containers, defined by `tools/remote/compose.yml` and built from pinned upstream
 tarballs on one pinned Debian base, each with its release's default algorithm lists: OpenSSH 10.6p2 (`openssh-10.6`),

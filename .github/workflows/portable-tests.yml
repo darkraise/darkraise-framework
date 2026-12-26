@@ -8,11 +8,12 @@ name: Portable tests
 # objects (register.json) unless the caller passes corpus, the framework jobs only the one asset that their tests read;
 # publish.yml inherits the same fetch and gate. The Linux run is the gate; the dev host runs only filtered checks. With
 # database, the Linux leg then starts the database servers and runs the Category=Database tests as the suite data. With
-# remote, the remote job starts the SSH test servers and runs the Category=RemoteServer tests, and remote-windows checks the
-# module and its Windows half on windows-latest; publish.yml never passes it. With only, the caller asks for a part: a push to
-# a feat/remote* branch runs remote, the jobs that a change to the Remote module can turn red, and a dispatch with rest=true
-# runs rest, all others but serving-memory, which runs in a full run alone. tools/tests/test_remote_ci_scope.py holds that
-# nothing falls between the two.
+# remote, the remote job starts the SSH test servers and runs the Category=RemoteServer tests, the remote-sample job
+# runs the Remote sample against the same servers, and remote-windows checks the module and its Windows half on
+# windows-latest; publish.yml never passes it. With only, the caller asks for a part: a push to a feat/remote* branch runs
+# remote, the jobs that a change to the Remote module can turn red, and a dispatch with rest=true runs rest, all others but
+# serving-memory, which runs in a full run alone. tools/tests/test_remote_ci_scope.py holds that nothing falls between the
+# two.
 on:
   workflow_call:
     inputs:
@@ -29,7 +30,7 @@ on:
         type: boolean
         default: false
       remote:
-        description: Start the SSH test servers of the Remote programme and run the Category=RemoteServer tests on Linux.
+        description: Start the SSH test servers of the Remote programme and run the Category=RemoteServer tests and the Remote sample on Linux.
         type: boolean
         default: false
       only:
@@ -43,9 +44,9 @@ env:
 
 jobs:
   # The push run is these parallel jobs, on Linux but for remote-windows, each bounded at 15 minutes except
-  # framework-coverage, webview and data-sample (12), the two agree jobs (5), remote (20) and serving-memory (60); remote and
-  # remote-windows run only on the Remote programme's refs, test-remote only in their push run, and the corpus job only from
-  # a corpus dispatch. Tool tests run with .NET installed: several of them skip without it.
+  # framework-coverage, webview and data-sample (12), the two agree jobs (5), remote (20) and serving-memory (60); remote,
+  # remote-sample and remote-windows run only on the Remote programme's refs, test-remote only in their push run, and the
+  # corpus job only from a corpus dispatch. Tool tests run with .NET installed: several of them skip without it.
   tools:
     runs-on: ubuntu-24.04
     if: ${{ inputs.only == '' || inputs.only == 'remote' || inputs.only == 'rest' }}
@@ -1586,6 +1587,72 @@ jobs:
           if [ -d test-results/remote ]; then suites+=(--suite remote=test-results/remote); fi
           if [ -d test-results/remote-aot ]; then suites+=(--suite remote-aot=test-results/remote-aot); fi
           python3 tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
+  # The Remote module's sample app, published with NativeAOT and run against the servers of the remote job. A job of its
+  # own, because one more native publish would leave that one's bound too little room on a branch's first push. Both
+  # name one image cache: whichever is second to save finds the key taken, which fails nothing.
+  remote-sample:
+    runs-on: ubuntu-24.04
+    if: ${{ inputs.remote && inputs.only == '' }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      - uses: ./.github/actions/setup-dotnet
+
+      # Before the servers start, so the native compiler never holds memory beside them.
+      - name: Publish the Remote sample
+        id: remote-sample
+        timeout-minutes: 8
+        run: |
+          tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
+          dotnet publish samples/Darkraise.Remote.Sample/Darkraise.Remote.Sample.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/remote-sample" -m:2
+
+      - name: Restore remote images
+        id: remote-images-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/remote-images
+          key: remote-images-${{ hashFiles('tools/remote/images/**', 'tools/remote/compose.yml') }}
+
+      - name: Start remote servers
+        id: remote-servers
+        run: python3 tools/remote/servers.py up --out "$RUNNER_TEMP/remote-servers.json" --image-cache "$RUNNER_TEMP/remote-images"
+
+      - name: Save remote images
+        if: ${{ !cancelled() && steps.remote-servers.outcome == 'success' && steps.remote-images-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/remote-images
+          key: remote-images-${{ hashFiles('tools/remote/images/**', 'tools/remote/compose.yml') }}
+
+      # The script starts an ssh-agent of its own and runs the sample once a server. The password reaches the sample
+      # through the environment, never its command line.
+      - name: Remote sample (linux-x64)
+        timeout-minutes: 5
+        run: python3 tools/remote/sample.py --servers "$RUNNER_TEMP/remote-servers.json" --sample "$RUNNER_TEMP/remote-sample/darkraise-remote-sample" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Stop remote servers
+        if: always()
+        run: python3 tools/remote/servers.py down --out "$RUNNER_TEMP/remote-servers.json"
 
       - name: Shut down the build server
         if: always()

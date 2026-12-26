@@ -120,6 +120,15 @@ internal static class BenchCommand
         new(SqlServerOrmRows.InsertId, SqlServerOrmRows.InsertAsync, TakesOptions: true),
         new(RemoteRows.ConnectEd25519Id, RemoteRows.ConnectAsync, TakesOptions: true),
         new(RemoteRows.ConnectMlKemId, RemoteRows.ConnectAsync, TakesOptions: true),
+        new(RemoteRows.DownloadAes256GcmId, RemoteRows.DownloadAsync, TakesOptions: true),
+        new(RemoteRows.UploadAes256GcmId, RemoteRows.UploadAsync, TakesOptions: true),
+        new(RemoteRows.DownloadChaCha20Id, RemoteRows.DownloadAsync, TakesOptions: true),
+        new(RemoteRows.UploadChaCha20Id, RemoteRows.UploadAsync, TakesOptions: true),
+        new(RemoteRows.KeystrokeId, RemoteRows.KeystrokeAsync, TakesOptions: true),
+        new(RemoteRows.ChannelsId, RemoteRows.ChannelsAsync, TakesOptions: true),
+        new(RemoteRows.RekeyCurve25519Id, RemoteRows.RekeyAsync, TakesOptions: true),
+        new(RemoteRows.RekeyMlKemId, RemoteRows.RekeyAsync, TakesOptions: true),
+        new(RemoteRows.RekeyNistP256Id, RemoteRows.RekeyAsync, TakesOptions: true),
     ];
 
     private static BenchRow WebPDecode(string id, WebPInputKind kind) =>

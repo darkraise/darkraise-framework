@@ -15,6 +15,15 @@ public sealed class RemoteRowsTests : IDisposable
     [Theory]
     [InlineData("remote.connect-ed25519")]
     [InlineData("remote.connect-mlkem")]
+    [InlineData("remote.sftp-download-aes256gcm")]
+    [InlineData("remote.sftp-upload-aes256gcm")]
+    [InlineData("remote.sftp-download-chacha20")]
+    [InlineData("remote.sftp-upload-chacha20")]
+    [InlineData("remote.keystroke")]
+    [InlineData("remote.channels")]
+    [InlineData("remote.rekey-curve25519")]
+    [InlineData("remote.rekey-mlkem")]
+    [InlineData("remote.rekey-nistp256")]
     public void Each_row_is_registered_and_takes_the_options_of_the_table(string id)
     {
         BenchRow row = Assert.Single(BenchCommand.DefaultRows, r => r.Id == id);
@@ -29,19 +38,63 @@ public sealed class RemoteRowsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("""{"kex":"curve25519-sha256"}""", "option connections must be a positive integer")]
-    [InlineData("""{"kex":"curve25519-sha256","connections":0}""", "option connections must be a positive integer")]
-    [InlineData("""{"kex":"curve25519-sha256","connections":1.5}""", "option connections must be a positive integer")]
-    [InlineData("""{"connections":1}""", "option kex must be the wire name of a key exchange method")]
-    [InlineData("""{"kex":5,"connections":1}""", "option kex must be the wire name of a key exchange method")]
-    [InlineData("""{"kex":"Curve25519Sha256","connections":1}""", "option kex must be the wire name of a key exchange method")]
+    [InlineData("remote.connect-ed25519", """{"kex":"curve25519-sha256"}""", "option connections must be a positive integer")]
     [InlineData(
+        "remote.connect-ed25519",
+        """{"kex":"curve25519-sha256","connections":0}""",
+        "option connections must be a positive integer"
+    )]
+    [InlineData(
+        "remote.connect-ed25519",
+        """{"kex":"curve25519-sha256","connections":1.5}""",
+        "option connections must be a positive integer"
+    )]
+    [InlineData("remote.connect-ed25519", """{"connections":1}""", "option kex must be the wire name of a key exchange method")]
+    [InlineData(
+        "remote.connect-ed25519",
+        """{"kex":5,"connections":1}""",
+        "option kex must be the wire name of a key exchange method"
+    )]
+    [InlineData(
+        "remote.connect-ed25519",
+        """{"kex":"Curve25519Sha256","connections":1}""",
+        "option kex must be the wire name of a key exchange method"
+    )]
+    [InlineData(
+        "remote.connect-ed25519",
         """{"kex":"diffie-hellman-group1-sha1","connections":1}""",
         "option kex must be the wire name of a key exchange method"
     )]
-    public void A_wrong_option_is_named_before_the_connection_file_is_read(string options, string message)
+    [InlineData("remote.sftp-download-aes256gcm", "{}", "option cipher must be the wire name of a cipher")]
+    [InlineData("remote.sftp-download-aes256gcm", """{"cipher":1}""", "option cipher must be the wire name of a cipher")]
+    [InlineData(
+        "remote.sftp-download-aes256gcm",
+        """{"cipher":"Aes256Gcm"}""",
+        "option cipher must be the wire name of a cipher"
+    )]
+    [InlineData("remote.sftp-upload-aes256gcm", """{"cipher":"3des-cbc"}""", "option cipher must be the wire name of a cipher")]
+    [InlineData("remote.keystroke", "{}", "option roundTrips must be a positive integer")]
+    [InlineData("remote.keystroke", """{"roundTrips":-1}""", "option roundTrips must be a positive integer")]
+    [InlineData("remote.channels", """{"bytes":1}""", "option channels must be a positive integer")]
+    [InlineData("remote.channels", """{"channels":1,"bytes":0}""", "option bytes must be a positive integer")]
+    [InlineData(
+        "remote.rekey-mlkem",
+        """{"kex":"mlkem768x25519-sha256","turnBytes":1}""",
+        "option turns must be a positive integer"
+    )]
+    [InlineData(
+        "remote.rekey-mlkem",
+        """{"kex":"mlkem768x25519-sha256","turns":1}""",
+        "option turnBytes must be a positive integer"
+    )]
+    [InlineData(
+        "remote.rekey-mlkem",
+        """{"turns":1,"turnBytes":1}""",
+        "option kex must be the wire name of a key exchange method"
+    )]
+    public void A_wrong_option_is_named_before_the_connection_file_is_read(string id, string options, string message)
     {
-        var (exit, error) = Run("remote.connect-ed25519", options);
+        var (exit, error) = Run(id, options);
 
         Assert.Equal(2, exit);
         Assert.Equal(message, error);

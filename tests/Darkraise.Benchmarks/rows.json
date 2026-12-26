@@ -1071,6 +1071,134 @@
       "bar": null,
       "gated": false,
       "ssh": true
+    },
+    {
+      "id": "remote.sftp-download-aes256gcm",
+      "corpus": null,
+      "native": "openssh",
+      "operation": "sftp-download",
+      "compare": "exact",
+      "options": {
+        "cipher": "aes256-gcm@openssh.com"
+      },
+      "bar": 1.1111,
+      "gated": false,
+      "ssh": true,
+      "cpus": 2
+    },
+    {
+      "id": "remote.sftp-upload-aes256gcm",
+      "corpus": null,
+      "native": "openssh",
+      "operation": "sftp-upload",
+      "compare": "exact",
+      "options": {
+        "cipher": "aes256-gcm@openssh.com"
+      },
+      "bar": 1.1111,
+      "gated": false,
+      "ssh": true,
+      "cpus": 2
+    },
+    {
+      "id": "remote.sftp-download-chacha20",
+      "corpus": null,
+      "native": "openssh",
+      "operation": "sftp-download",
+      "compare": "exact",
+      "options": {
+        "cipher": "chacha20-poly1305@openssh.com"
+      },
+      "bar": 1.1111,
+      "gated": false,
+      "ssh": true,
+      "cpus": 2
+    },
+    {
+      "id": "remote.sftp-upload-chacha20",
+      "corpus": null,
+      "native": "openssh",
+      "operation": "sftp-upload",
+      "compare": "exact",
+      "options": {
+        "cipher": "chacha20-poly1305@openssh.com"
+      },
+      "bar": 1.1111,
+      "gated": false,
+      "ssh": true,
+      "cpus": 2
+    },
+    {
+      "id": "remote.keystroke",
+      "corpus": null,
+      "native": "openssh",
+      "operation": "keystroke",
+      "compare": "exact",
+      "options": {
+        "roundTrips": 1000
+      },
+      "bar": null,
+      "gated": false,
+      "ssh": true
+    },
+    {
+      "id": "remote.channels",
+      "corpus": null,
+      "native": "openssh",
+      "operation": "channels",
+      "compare": "exact",
+      "options": {
+        "channels": 32,
+        "bytes": 4194304
+      },
+      "bar": null,
+      "gated": false,
+      "ssh": true
+    },
+    {
+      "id": "remote.rekey-curve25519",
+      "corpus": null,
+      "native": "openssh",
+      "operation": "rekey",
+      "compare": "exact",
+      "options": {
+        "kex": "curve25519-sha256",
+        "turns": 128,
+        "turnBytes": 1048576
+      },
+      "bar": null,
+      "gated": false,
+      "ssh": true
+    },
+    {
+      "id": "remote.rekey-mlkem",
+      "corpus": null,
+      "native": "openssh",
+      "operation": "rekey",
+      "compare": "exact",
+      "options": {
+        "kex": "mlkem768x25519-sha256",
+        "turns": 128,
+        "turnBytes": 1048576
+      },
+      "bar": null,
+      "gated": false,
+      "ssh": true
+    },
+    {
+      "id": "remote.rekey-nistp256",
+      "corpus": null,
+      "native": "openssh",
+      "operation": "rekey",
+      "compare": "exact",
+      "options": {
+        "kex": "ecdh-sha2-nistp256",
+        "turns": 128,
+        "turnBytes": 1048576
+      },
+      "bar": null,
+      "gated": false,
+      "ssh": true
     }
   ],
   "servers": {

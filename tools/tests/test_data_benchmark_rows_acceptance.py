@@ -51,7 +51,14 @@ SIMPLE_ROWS = ("bmp.decode", "bmp.encode", "tga.decode", "tga.encode", "pnm.deco
 RESAMPLE_COLOUR_ROWS = ("resample.lanczos3.down", "resample.bicubic.down.linear", "resample.mitchell.up",
                         "colour.rgb.matrix", "colour.cmyk.table", "colour.rgb.table16")
 SERVE_AVIF_ROWS = ("serve.jpeg.tiers", "avif.encode.s6", "avif.encode.s9", "avif.decode")
-REMOTE_ROWS = ("remote.connect-ed25519", "remote.connect-mlkem")
+REMOTE_ROWS = (
+    "remote.connect-ed25519",
+    "remote.connect-mlkem",
+    *(f"remote.sftp-{way}-{cipher}" for cipher in ("aes256gcm", "chacha20") for way in ("download", "upload")),
+    "remote.keystroke",
+    "remote.channels",
+    *(f"remote.rekey-{kex}" for kex in ("curve25519", "mlkem", "nistp256")),
+)
 SERVER_PROVIDERS = ("postgres", "mysql", "sqlserver")
 SERVICES = {"postgres": "postgres-18", "mysql": "mysql-8.4", "sqlserver": "sqlserver-2022"}
 OPERATIONS = [

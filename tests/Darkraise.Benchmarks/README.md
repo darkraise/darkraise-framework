@@ -439,10 +439,16 @@ network does.
 |---|---|---|---|
 | `remote.connect-ed25519` | ten times, one after another: connect with the key exchange `curve25519-sha256`, check the host key, log in with an Ed25519 key, run `true`, disconnect | the time to connect, which may be 1.25 times that of `ssh` | 1.25 |
 | `remote.connect-mlkem` | the same with `mlkem768x25519-sha256` | the same with the post-quantum key exchange, OpenSSH's and the module's default | none |
+| `remote.sftp-download-aes256gcm`, `remote.sftp-upload-aes256gcm` | connect, move the payload of 1 GiB into a new file with the cipher `aes256-gcm@openssh.com`, disconnect | the rate of one large file, which has to reach nine tenths of that of `sftp` | 1.1111 |
+| `remote.sftp-download-chacha20`, `remote.sftp-upload-chacha20` | the same with the cipher `chacha20-poly1305@openssh.com` | the same with the cipher that the module puts first on a processor without AES instructions | 1.1111 |
+| `remote.keystroke` | 1,000 times, in a terminal opened before the timing: write one byte, read its echo | what a keystroke and its echo cost the client, in time and in allocations | none |
+| `remote.channels` | on a connection made before the timing: 32 commands at once, each writing 4 MiB into a file of its own | what the client costs when many channels share one connection | none |
+| `remote.rekey-curve25519`, `remote.rekey-mlkem`, `remote.rekey-nistp256` | on a command started before the timing, 128 times: write a line, read 1 MiB. Both sides replace their keys after 1 MiB, with `curve25519-sha256`, `mlkem768x25519-sha256` or `ecdh-sha2-nistp256` | what a key exchange costs by its method | none |
 
 **Keys.** A row with `"ssh": true` in `rows.json` runs against the SSH server; its `corpus` is null, and it has neither
-`provider` nor `managed`. Only such a row may have `cpus`, 1 or 2 (§Protocol), and only such a row that is not gated may
-have a `bar` that is null: it has no target, the summary prints `-`, and `overBar` is false.
+`provider` nor `managed`. Only such a row may have `cpus`, 1 or 2 (§Protocol), which is 2 on the rows of SFTP, and only
+such a row that is not gated may have a `bar` that is null: it has no target, the summary prints `-`, and `overBar` is
+false.
 
 **The server.** The native `openssh` is `tools/benchmarks/openssh_bench.py`, whose build makes OpenSSH from the tarball
 that `tools/remote/compose.yml` pins for `openssh-10.6`, checked against its SHA-256. `run.py` has it start `sshd`
@@ -457,19 +463,47 @@ version and address in `host.servers`. Both sides take one input, `ssh-connectio
 **What both sides force.** The host key `ssh-ed25519` checked against that one known_hosts file, a login with that one
 key, read from its file at each connect, and one algorithm of each kind: where a row's options name no other, the key
 exchange `curve25519-sha256` and the cipher `aes256-gcm@openssh.com`. No keep-alive runs. The reference reports its
-options as `nativeSettings`. The checksum of a connect row is taken over the names of the key exchange, the host key and
-the two ciphers that the last connection negotiated, so that a side which took another algorithm fails the row.
+options as `nativeSettings`.
+
+**What is compared.** A side takes its checksum after the timing over what its last timed pass left. On a connect row
+that is the names of the key exchange, the host key and the two ciphers that the last connection negotiated, so that a
+side which took another algorithm fails the row. On a row of SFTP it is the file that arrived, which has to be the
+payload as well; on `remote.keystroke` the echoes, on `remote.channels` the 32 files in the order of their commands, and
+on a `remote.rekey-*` row the last MiB. A command that ends with another status than 0, an output that is longer or
+shorter than it has to be and an echo of another byte fail the row too.
+
+**The files of a pass** stand in `scratch`, in memory, under names that begin with the side (`managed-`, `native-`).
+Every pass writes new ones. Those of the pass before are deleted before it, outside the timing, and the last ones before
+the process ends, because two sides in five rounds would fill the memory.
+
+**The terminal of `remote.keystroke`** runs `stty -icanon; echo ready; exec head -c <n> >/dev/null`, where n is every
+byte that the process will send, those of the warm-up included. The echo is the kernel's. Without `-icanon` a line would
+end at 4,096 bytes, and because a terminal passes no end of input on, the command has to end by itself. The reference
+runs with `ObscureKeystrokeTiming=no`: `ssh` otherwise sends keystrokes on a clock of 20 ms, which the row would time.
+
+**The key exchanges of the `remote.rekey-*` rows** come from `RekeyAfterBytes = 1048576` on the one side and
+`RekeyLimit=1M` on the other. A turn of 1 MiB passes the limit once with its framing, so the exchange lies between two
+turns.
 
 **Reading the numbers.**
 
-- The reference's times hold the start of its programs, one `ssh` for every connection, under `timeout`. The managed
-  side is one process for all of its passes, as in an application.
+- The reference's times hold the start of its programs under `timeout`: one `ssh` for every connection, one `sftp`,
+  which starts an `ssh`, for every transfer, and 32 `ssh` for every pass of `remote.channels`, which share the
+  connection of a master. On `remote.keystroke` and the `remote.rekey-*` rows the one `ssh` runs before the timing
+  begins. The managed side is one process for all of its passes, as in an application.
+- The module transfers with its defaults: the file is written under another name beside its target and renamed at the
+  end, a few round trips that `sftp`, which writes the target itself, does not have.
 - What the server does in a connect counts on both sides alike.
-- `allocBytesPerOp` is `{"managed": <bytes>, "native": null}`, per connection: the reference is another program, in
-  which there is nothing to count.
+- `allocBytesPerOp` is `{"managed": <bytes>, "native": null}`: per connection on the connect rows, per 32 KiB of data,
+  the most that one packet carries, on those of SFTP and on `remote.channels`, per round trip on `remote.keystroke` and
+  per key exchange on the `remote.rekey-*` rows. The reference is another program, in which there is nothing to count.
+- The `remote.rekey-*` rows are read one against another. What the data of a turn costs is the same in all three, so the
+  difference between two rows, divided by 128, is the difference between two methods. In a connect it would vanish.
 - The load warning (§Protocol) counts the server too, so it says nothing on these rows.
 - The module's kernels are those of 256 bits here, as in every row. An application published with NativeAOT's default
   instruction set has the 128-bit ones.
+
+Run these rows by themselves: the four of SFTP alone move 240 GiB, and the bench job has 45 minutes for everything.
 
 ```bash
 gh workflow run ci.yml --ref <branch> -f bench=true -f bench_rows='remote.*'
