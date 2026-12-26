@@ -1,0 +1,43 @@
+F1: found
+F35: found
+F40: found
+37 faults in one build after 41 s
+F2: found, 0 s
+F3: found, 0 s
+F4: found, 0 s
+F5: found, 0 s
+F6: found, 0 s
+F7: found, 0 s
+F8: found, 0 s
+F9: found, 0 s
+F10: found, 0 s
+F11: found, 0 s
+F12: found, 0 s
+F13: found, 0 s
+F14: found, 0 s
+F15: found, 0 s
+F16: found, 0 s
+F17: found, 30 s
+F18: found, 0 s
+F19: found, 0 s
+F20: found, 0 s
+F21: found, 0 s
+F22: found, 0 s
+F23: found, 0 s
+F24: found, 0 s
+F25: found, 0 s
+F26: found, 0 s
+F27: found, 0 s
+F28: found, 0 s
+F29: found, 0 s
+F30: found, 0 s
+F31: found, 1 s
+F32: found, 1 s
+F33: found, 0 s
+F34: found, 1 s
+F36: found, 0 s
+F37: found, 1 s
+F38: found, 1 s
+F39: found, 1 s
+every fault was found after 74 s
+exit 0
