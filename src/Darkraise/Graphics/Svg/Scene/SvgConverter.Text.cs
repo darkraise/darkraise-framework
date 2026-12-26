@@ -165,6 +165,7 @@ internal sealed partial class SvgConverter
     // How the text right inside an element looks, or null when it does not show.
     private SvgTextSpan? GetSpan(SvgNode node, State state, SvgGroup parent)
     {
+        _work.Charge(node.InheritedLength);
         double size = GetFontSize(node);
         if (!(size > 0 && double.IsFinite(size)))
             return null;

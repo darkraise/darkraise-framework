@@ -67,7 +67,7 @@ internal sealed class SvgWork(SvgLimits limits, CancellationToken cancellationTo
         Charge(count);
     }
 
-    /// <summary>How many pixels the pictures of the filters at work have together.</summary>
+    /// <summary>How many pixels the pictures of the filters at work and the tiles kept for patterns have together.</summary>
     internal long FilterPixels
     {
         get;

@@ -160,6 +160,10 @@ public sealed class SvgRasterizerTests
                 $"<g stroke=\"red\" stroke-dasharray=\"{Repeat("1 ", 100_000)}\">{Repeat("<path d=\"M0 0h1\"/>", 50_000)}</g>"
             },
             {
+                "a long value that the spans of a text inherit, in a mask made for each shape",
+                $"<mask id=\"a\" maskContentUnits=\"objectBoundingBox\"><text font-family=\"{Repeat("a,", 50_000)}\">{Repeat("<tspan>a</tspan>", 100)}</text></mask>{Repeat("<rect width=\"9\" height=\"9\" mask=\"url(#a)\"/>", 10_000)}"
+            },
+            {
                 "a gradient of many stops on many shapes",
                 $"<linearGradient id=\"a\">{Repeat("<stop/>", 50_000)}</linearGradient>{Repeat("<rect width=\"9\" height=\"9\" fill=\"url(#a)\"/>", 50_000)}"
             },

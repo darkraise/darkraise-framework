@@ -75,19 +75,19 @@ internal sealed class FilterRunner(Matrix3x2D matrix, SvgWork work, Func<SvgGrou
             }
         }
 
-        long others = work.FilterPixels;
+        long held = 0;
         for (int i = 0; i < results.Length; i++)
         {
             SvgFilterStep step = filter.Steps[i];
             work.Charge((source.Pixels.Length * 4L * Math.Max(step.Inputs.Length, 1)) + i);
             // What the step may need while it is made: its inputs in other colours, its result and two copies of that.
             long working = Math.Min(step.Inputs.Length, i + 2) + 3;
-            work.FilterPixels =
-                others
-                + source.HeldPixels
-                + (alpha?.HeldPixels ?? 0)
-                + results.Take(i).Sum(result => result?.HeldPixels ?? 0)
-                + (working * source.Pixels.Length);
+            Hold(
+                source.HeldPixels
+                    + (alpha?.HeldPixels ?? 0)
+                    + results.Take(i).Sum(result => result?.HeldPixels ?? 0)
+                    + (working * source.Pixels.Length)
+            );
             FilterImage[] inputs = [.. step.Inputs.Select(Find)];
             RectI part = Intersect(ToPixels(step.Region, matrix), region);
             RectI tile = step is SvgFilterTile { Input: >= 0 } repeated
@@ -101,8 +101,14 @@ internal sealed class FilterRunner(Matrix3x2D matrix, SvgWork work, Func<SvgGrou
             }
         }
 
-        work.FilterPixels = others;
+        Hold(0);
         return results[^1]!.As(linear: false);
+
+        void Hold(long pixels)
+        {
+            work.FilterPixels += pixels - held;
+            held = pixels;
+        }
 
         FilterImage Find(int input) =>
             input switch

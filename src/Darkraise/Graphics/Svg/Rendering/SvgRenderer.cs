@@ -32,6 +32,8 @@ internal sealed class SvgRenderer(SvgWork work, int width, int height)
 
     private readonly Dictionary<(SvgPattern Pattern, double X, double Y), Paint> _tiles = new(TileComparer.Instance);
 
+    private long _tilePixels;
+
     internal void Draw(SvgGroup scene, Matrix3x2D place, PixelBuffer target)
     {
         target.GetPlane(0).Span.Clear();
@@ -154,8 +156,7 @@ internal sealed class SvgRenderer(SvgWork work, int width, int height)
     private FilterPixel[] DrawApart(SvgGroup group, in Matrix3x2D matrix, RectI area)
     {
         long count = (long)area.Width * area.Height;
-        long others = work.FilterPixels;
-        work.FilterPixels = others + count;
+        work.FilterPixels += count;
         work.Charge(count);
         var pixels = new FilterPixel[count];
         using PixelBuffer target = PixelBuffer.Wrap(
@@ -166,7 +167,7 @@ internal sealed class SvgRenderer(SvgWork work, int width, int height)
             area.Width * 4
         );
         DrawChildren(group, matrix, new Canvas(target, new PointI(area.X, area.Y), work.Limits.Graphics, work.CancellationToken));
-        work.FilterPixels = others;
+        work.FilterPixels -= count;
         return pixels;
     }
 
@@ -391,14 +392,22 @@ internal sealed class SvgRenderer(SvgWork work, int width, int height)
             return null;
         if (!_tiles.TryGetValue((pattern, x, y), out Paint? tiles))
         {
-            work.Charge((long)(wide * high * 4));
+            var size = (long)(wide * high);
+            work.Charge(size * 4);
+            work.FilterPixels += size;
             using PixelBuffer tile = PixelBuffer.Allocate((int)wide, (int)high, SvgDocument.PixelFormat);
             tile.GetPlane(0).Span.Clear();
             var canvas = new Canvas(tile, default, work.Limits.Graphics, work.CancellationToken);
             DrawGroup(pattern.Root, Matrix3x2D.Scale(x, y), canvas);
             tiles = new ImagePaint(tile, TileMode.Repeat, TileMode.Repeat);
             if (_tiles.Count == MaxTiles)
+            {
                 _tiles.Clear();
+                work.FilterPixels -= _tilePixels;
+                _tilePixels = 0;
+            }
+
+            _tilePixels += size;
             _tiles[(pattern, x, y)] = tiles;
         }
 

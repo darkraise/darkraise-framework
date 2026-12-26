@@ -144,6 +144,7 @@ internal sealed partial class SvgConverter
             if (!isPart || !IsShown(node))
                 continue;
             Enter();
+            _work.Charge(node.InheritedLength);
             if (node.Name == "use")
                 AddUse(node, state, parent);
             else if (node.Name is not ("image" or "line"))
