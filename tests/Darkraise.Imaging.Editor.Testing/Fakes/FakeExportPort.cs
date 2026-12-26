@@ -18,7 +18,7 @@ public sealed class FakeExportPort : IExportPort
     public List<EstimateCall> Estimates { get; } = [];
     public List<(string Path, ExportSettings Settings)> Exports { get; } = [];
 
-    /// <summary>The rows the dialog offers: JPEG, PNG, TIFF and GIF live, WebP with the framework's default unsupported note.</summary>
+    /// <summary>The rows the dialog offers: WebP with the framework's default unsupported note, every other one live.</summary>
     public static ImmutableArray<ExportFormatOption> DefaultFormats { get; } =
     [
         new("jpeg", "JPEG", ".jpg", true, null),
@@ -26,6 +26,15 @@ public sealed class FakeExportPort : IExportPort
         new("tiff", "TIFF", ".tif", true, null),
         new("gif", "GIF", ".gif", true, null),
         new("webp", "WebP", ".webp", false, "WebP export needs a codec that encodes webp (EngineOptions.Codecs)."),
+        new("avif", "AVIF", ".avif", true, null),
+        new("heic", "HEIC", ".heic", true, null),
+        new("jxl", "JPEG XL", ".jxl", true, null),
+        new("jpeg2000", "JPEG 2000", ".jp2", true, null),
+        new("bmp", "BMP", ".bmp", true, null),
+        new("tga", "TGA", ".tga", true, null),
+        new("ico", "ICO", ".ico", true, null),
+        new("pnm", "PNM", ".pnm", true, null),
+        new("qoi", "QOI", ".qoi", true, null),
     ];
 
     public ImmutableArray<ExportFormatOption> Formats { get; set; } = DefaultFormats;

@@ -1286,6 +1286,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   .NET's `InvalidDataException` and `NullReferenceException`.
 - GIF: the encoder holds at most 42 bytes a pixel where it held up to 112, its output is the same byte for byte, and serving
   now fits a GIF of 2,048 pixels a side in its default 256 MiB budget.
+- Export: AVIF, HEIC, JPEG XL, JPEG 2000, BMP, TGA, ICO, PNM and QOI (`AvifOptions`, `HeicOptions`, `JpegXlOptions`,
+  `Jpeg2000Options`, `BmpOptions`, `TgaOptions`, `IcoOptions`, `PnmOptions`, `QoiOptions`), each with its pane in the
+  editor's Export As dialog, and PackBits for TIFF. A deep AVIF or HEIC is written with 10 bits a channel. What an encoder
+  refuses is a message in the dialog, and AVIF, HEIC and JPEG XL ask before they estimate the size of a picture over
+  4 million pixels.
 - Export and Image Size: an opaque picture stays opaque to its border when it is resized. All filters but `Nearest` used
   to count what lies beyond the picture as transparent.
 - WIC codecs: a colour profile and metadata blocks over `DecodeLimits.MaxMetadataBytes` together are refused before their

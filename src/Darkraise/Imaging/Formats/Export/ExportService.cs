@@ -3,9 +3,18 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Avif;
+using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Heic;
+using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Jpeg2000;
+using Darkraise.Imaging.Codecs.JpegXl;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.Pnm;
+using Darkraise.Imaging.Codecs.Qoi;
+using Darkraise.Imaging.Codecs.Tga;
 using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Color;
@@ -53,6 +62,17 @@ public sealed class ExportService
         _text = text;
         _webPUnavailableNote = webPUnavailableNote;
     }
+
+    private static readonly (IcoSizes Size, int Side)[] IconSides =
+    [
+        (IcoSizes.S16, 16),
+        (IcoSizes.S24, 24),
+        (IcoSizes.S32, 32),
+        (IcoSizes.S48, 48),
+        (IcoSizes.S64, 64),
+        (IcoSizes.S128, 128),
+        (IcoSizes.S256, 256),
+    ];
 
     // Keyed on the DocumentRevision's own reference identity, not RevisionId: every document's initial
     // revision is id 0, so a per-document-scoped id would alias distinct documents' estimates onto each
@@ -191,25 +211,8 @@ public sealed class ExportService
         bool srcWide = format.Depth == PixelDepth.Unorm16;
         int pixelCount = size.Width * size.Height;
         string formatId = s.Format;
-        var (options, dstWide) = s.Options switch
-        {
-            JpegOptions j => ((EncoderOptions)new JpegEncoderOptions { Quality = j.Quality, Subsampling = j.Subsampling }, false),
-            PngOptions p => (
-                new PngEncoderOptions
-                {
-                    ColorType = p.Alpha ? PngColorType.Rgba : PngColorType.Rgb,
-                    BitDepth = p.Depth == PixelDepthOption.Bpc16 ? 16 : 8,
-                },
-                p.Depth == PixelDepthOption.Bpc16
-            ),
-            TiffOptions t => (new TiffEncoderOptions { Compression = t.Compression }, t.Depth == PixelDepthOption.Bpc16),
-            WebPOptions w => (new WebPEncoderOptions { Lossless = w.Lossless, Quality = w.Quality }, false),
-            GifOptions g => (
-                new GifEncoderOptions { Dither = g.Dither ? PaletteDither.FloydSteinberg : PaletteDither.None, LoopCount = 1 },
-                false
-            ),
-            _ => throw new CodecUnavailableException($"{formatId} export is not implemented in this stage."),
-        };
+        var (options, depth) = EncoderOptionsOf(s.Options);
+        bool dstWide = depth == PixelDepthOption.Bpc16;
         IImageCodec codec =
             _codecs.Find(formatId, CodecCapabilities.Encode)
             ?? throw new CodecUnavailableException(
@@ -254,20 +257,117 @@ public sealed class ExportService
             options = options with { Metadata = carried };
 
         byte[] converted = ConvertDepth(pixels, pixelCount, srcWide, dstWide);
-        if (s.Options is PngOptions { Alpha: false })
-            converted = ForceOpaque(converted, pixelCount, dstWide);
-        var pixelFormat = dstWide ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
-        using var buffer = PixelBuffer.Wrap(
-            converted,
+        List<EncodeFrame> frames = s.Options is IcoOptions icon
+            ? IconFrames(converted, size, icon.Sizes, s.Resize?.Filter ?? ResampleFilter.Lanczos3, ct)
+            : [new EncodeFrame(Wrap(converted, size, s.Options, codec, dstWide))];
+        using var output = new MemoryStream();
+        _codecs.Encode(formatId, frames, output, options, ct);
+        return extendedXmp is null ? output.ToArray() : WithExtendedXmp(output, extendedXmp, codec, warnings, ct);
+    }
+
+    private static (EncoderOptions Options, PixelDepthOption Depth) EncoderOptionsOf(FormatOptions options)
+    {
+        const PixelDepthOption Eight = PixelDepthOption.Bpc8;
+        return options switch
+        {
+            JpegOptions j => (new JpegEncoderOptions { Quality = j.Quality, Subsampling = j.Subsampling }, Eight),
+            PngOptions p => (
+                new PngEncoderOptions
+                {
+                    ColorType = p.Alpha ? PngColorType.Rgba : PngColorType.Rgb,
+                    BitDepth = p.Depth == PixelDepthOption.Bpc16 ? 16 : 8,
+                },
+                p.Depth
+            ),
+            TiffOptions t => (new TiffEncoderOptions { Compression = t.Compression }, t.Depth),
+            WebPOptions w => (new WebPEncoderOptions { Lossless = w.Lossless, Quality = w.Quality }, Eight),
+            GifOptions g => (
+                new GifEncoderOptions { Dither = g.Dither ? PaletteDither.FloydSteinberg : PaletteDither.None, LoopCount = 1 },
+                Eight
+            ),
+            BmpOptions b => (new BmpEncoderOptions { Depth = b.Alpha ? BmpDepth.Auto : BmpDepth.Rgb24 }, Eight),
+            TgaOptions t => (new TgaEncoderOptions { Kind = t.Alpha ? TgaKind.Auto : TgaKind.TrueColor24, Rle = t.Rle }, Eight),
+            PnmOptions p => (new PnmEncoderOptions(), p.Depth),
+            QoiOptions => (new QoiEncoderOptions(), Eight),
+            IcoOptions => (new IcoEncoderOptions(), Eight),
+            AvifOptions a => (new AvifEncoderOptions { Lossless = a.Lossless, Quality = a.Quality }, a.Depth),
+            HeicOptions h => (new HeicEncoderOptions { Quality = h.Quality }, h.Depth),
+            JpegXlOptions { Lossless: true } x => (new JpegXlEncoderOptions { Lossless = true }, x.Depth),
+            JpegXlOptions x => (new JpegXlEncoderOptions { Distance = (float)x.Distance }, x.Depth),
+            Jpeg2000Options { Lossless: true } k => (new Jpeg2000EncoderOptions(), k.Depth),
+            // OpenJPEG stores a last ratio of 1 exactly, which needs the reversible wavelet.
+            Jpeg2000Options k => (
+                new Jpeg2000EncoderOptions { CompressionRatios = [k.Ratio], Reversible = k.Ratio == 1 },
+                k.Depth
+            ),
+            _ => throw new CodecUnavailableException($"{options.GetType().Name} export is not implemented in this stage."),
+        };
+    }
+
+    private static PixelBuffer Wrap(byte[] bgra, SizeI size, FormatOptions options, IImageCodec codec, bool wide)
+    {
+        bool alpha = options switch
+        {
+            PnmOptions p => p.Alpha,
+            QoiOptions q => q.Alpha,
+            JpegXlOptions or Jpeg2000Options => !ExportPixels.IsOpaque(bgra, wide),
+            _ => true,
+        };
+        if (options is PngOptions { Alpha: false })
+            bgra = ForceOpaque(bgra, size.Width * size.Height, wide);
+        PixelFormat format = ExportPixels.Choose(codec.EncodeFormats, wide, alpha);
+        if (!alpha && format != PixelFormat.Rgb8 && format != PixelFormat.Rgb16)
+            bgra = ForceOpaque(bgra, size.Width * size.Height, wide);
+        PixelBuffer buffer = PixelBuffer.Wrap(
+            ExportPixels.Convert(bgra, wide, format),
             size.Width,
             size.Height,
-            pixelFormat,
-            pixelFormat.MinStride(0, size.Width)
+            format,
+            format.MinStride(0, size.Width)
         );
         buffer.Orientation = 1;
-        using var output = new MemoryStream();
-        _codecs.Encode(formatId, [new EncodeFrame(buffer)], output, options, ct);
-        return extendedXmp is null ? output.ToArray() : WithExtendedXmp(output, extendedXmp, codec, warnings, ct);
+        return buffer;
+    }
+
+    private static List<EncodeFrame> IconFrames(
+        byte[] pixels,
+        SizeI size,
+        IcoSizes sizes,
+        ResampleFilter filter,
+        CancellationToken ct
+    )
+    {
+        int longEdge = Math.Max(size.Width, size.Height);
+        List<int> sides = [.. IconSides.Where(s => sizes.HasFlag(s.Size)).Select(s => s.Side)];
+        if (sides.Count == 0)
+            throw new ArgumentException("An icon needs at least one size.", nameof(sizes));
+        sides.RemoveAll(side => side > longEdge);
+        if (sides.Count == 0)
+            sides.Add(longEdge);
+
+        var frames = new List<EncodeFrame>(sides.Count);
+        foreach (int side in sides)
+        {
+            var (scaled, fitted) = ResizeExport(
+                pixels,
+                size,
+                TileFormat.Bgra8,
+                new ResizeOnExport(ResizeAxis.LongEdge, side, filter),
+                ct
+            );
+            frames.Add(
+                new EncodeFrame(
+                    PixelBuffer.Wrap(
+                        ExportPixels.Square(scaled, fitted.Width, fitted.Height),
+                        side,
+                        side,
+                        PixelFormat.Bgra8,
+                        side * 4
+                    )
+                )
+            );
+        }
+        return frames;
     }
 
     private static MetadataScope Scope(MetadataPolicy policy) =>

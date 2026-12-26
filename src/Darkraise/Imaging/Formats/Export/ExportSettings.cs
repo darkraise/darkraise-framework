@@ -23,6 +23,15 @@ public enum ResizeAxis
 [JsonDerivedType(typeof(TiffOptions), "tiff")]
 [JsonDerivedType(typeof(WebPOptions), "webp")]
 [JsonDerivedType(typeof(GifOptions), "gif")]
+[JsonDerivedType(typeof(BmpOptions), "bmp")]
+[JsonDerivedType(typeof(TgaOptions), "tga")]
+[JsonDerivedType(typeof(PnmOptions), "pnm")]
+[JsonDerivedType(typeof(QoiOptions), "qoi")]
+[JsonDerivedType(typeof(IcoOptions), "ico")]
+[JsonDerivedType(typeof(AvifOptions), "avif")]
+[JsonDerivedType(typeof(HeicOptions), "heic")]
+[JsonDerivedType(typeof(JpegXlOptions), "jxl")]
+[JsonDerivedType(typeof(Jpeg2000Options), "jpeg2000")]
 public abstract record FormatOptions;
 
 public sealed record JpegOptions(int Quality, ChromaSubsampling Subsampling) : FormatOptions;
@@ -36,6 +45,46 @@ public sealed record TiffOptions(TiffCompression Compression, PixelDepthOption D
 public sealed record WebPOptions(bool Lossless, int Quality) : FormatOptions;
 
 public sealed record GifOptions(bool Dither) : FormatOptions;
+
+// BMP, TGA and an opaque JPEG XL or JPEG 2000 store no alpha channel for a picture without transparency, as the
+// AVIF, HEIC and WebP encoders do by themselves. Alpha: false drops the channel of any picture.
+public sealed record BmpOptions(bool Alpha) : FormatOptions;
+
+public sealed record TgaOptions(bool Alpha, bool Rle) : FormatOptions;
+
+// A PPM without alpha and a PAM with it.
+public sealed record PnmOptions(PixelDepthOption Depth, bool Alpha) : FormatOptions;
+
+public sealed record QoiOptions(bool Alpha) : FormatOptions;
+
+public sealed record IcoOptions(IcoSizes Sizes) : FormatOptions;
+
+/// <summary>
+/// The sides of the square images an icon export writes. A side longer than the picture's longer one is left out, and a
+/// picture smaller than all of the chosen ones is written once at its own size.
+/// </summary>
+[Flags]
+public enum IcoSizes
+{
+    None = 0,
+    S16 = 1,
+    S24 = 2,
+    S32 = 4,
+    S48 = 8,
+    S64 = 16,
+    S128 = 32,
+    S256 = 64,
+}
+
+// Bpc16 is written with 10 bits a channel in AVIF and HEIC, and with 16 in JPEG XL and JPEG 2000. Quality (0 to 100),
+// Distance (0.1 to below 20) and Ratio (at least 1, a last ratio of 1 being lossless) mean nothing to a lossless export.
+public sealed record AvifOptions(bool Lossless, int Quality, PixelDepthOption Depth) : FormatOptions;
+
+public sealed record HeicOptions(int Quality, PixelDepthOption Depth) : FormatOptions;
+
+public sealed record JpegXlOptions(bool Lossless, double Distance, PixelDepthOption Depth) : FormatOptions;
+
+public sealed record Jpeg2000Options(bool Lossless, double Ratio, PixelDepthOption Depth) : FormatOptions;
 
 // doc 08's resample-filter enum (Stage 4) — the same type Image Size uses, so export resize shares its
 // kernels and quality exactly.
@@ -70,6 +119,15 @@ public sealed record ExportSettings(
             TiffOptions => "tiff",
             WebPOptions => "webp",
             GifOptions => "gif",
+            BmpOptions => "bmp",
+            TgaOptions => "tga",
+            PnmOptions => "pnm",
+            QoiOptions => "qoi",
+            IcoOptions => "ico",
+            AvifOptions => "avif",
+            HeicOptions => "heic",
+            JpegXlOptions => "jxl",
+            Jpeg2000Options => "jpeg2000",
             null => throw new ArgumentNullException(nameof(options)),
             _ => throw new ArgumentException($"{options.GetType().Name} names no export format.", nameof(options)),
         };
