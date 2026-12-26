@@ -78,6 +78,12 @@ internal sealed class SshServerPeerOptions
 
     public string Password { get; init; } = "password";
 
+    // The password has expired: the method "password" asks whoever gives it for a new one, and takes this. Null: it has not.
+    public string? NewPassword { get; init; }
+
+    // Keyboard-interactive asks for this too, in a second request with one prompt, "Code: ", once the password was right.
+    public string? Code { get; init; }
+
     public IReadOnlyList<SshPublicKey> UserKeys { get; init; } = [PeerKeys.Ed25519User.PublicKey];
 
     // The signature algorithms that the login knows, by their plain names, which hold for a certificate too. A request to log in

@@ -38,7 +38,7 @@ One line, one test at least, in its phase; the phase writes its name under "Test
 | N32 | 23 | A store whose application is written in another case sees the same entries | 10 | CredentialManagerTests.An_application_and_a_name_in_another_case_mean_the_same_entry; WindowsSecretStoreTests.An_application_in_another_case_has_the_same_entries |
 | N33 | 24 | Weak: `WindowsSecretStoreTests.A_message_escapes_what_would_reorder_it` asks `get` alone: `set` and `remove` too | 10 | WindowsSecretStoreTests.A_message_escapes_what_would_reorder_it |
 | N34 | 25 | The bytes in Windows' memory are cleared when making the `RemoteSecret` throws | 10 | CredentialVaultTests.The_bytes_in_windows_memory_are_cleared_when_no_secret_can_be_made_of_them |
-| N35 | 28, 29 | Weak: `SecretStoreSampleTests.A_login_that_fails_changes_nothing_in_the_store` takes the refused password that stays for right, and `.What_the_user_does_not_want_kept_is_not` begins with an empty store | 11 | |
-| N36 | 29 | A jump host's password typed at the last of `MaxAttempts` is not offered; one typed at the first is | 11 | |
-| N37 | 30 | The object clears every secret it holds when it is disposed, also after a login that failed and one that was cancelled | 11 | |
-| N38 | 28 | A store that throws at `RemoveAsync` costs neither the login nor the next reconnect | 11 | |
+| N35 | 28, 29 | Weak: `SecretStoreSampleTests.A_login_that_fails_changes_nothing_in_the_store` takes the refused password that stays for right, and `.What_the_user_does_not_want_kept_is_not` begins with an empty store | 11 | SecretStoreSampleTests.A_login_that_fails_changes_nothing_in_the_store; SecretStoreSampleTests.What_the_user_does_not_want_kept_is_not |
+| N36 | 29 | A jump host's password typed at the last of `MaxAttempts` is not offered; one typed at the first is | 11 | SecretStoreSampleTests.A_password_of_a_jump_host_is_offered_unless_it_was_the_last_that_could_be_typed |
+| N37 | 30 | The object clears every secret it holds when it is disposed, also after a login that failed and one that was cancelled | 11 | SecretStoreSampleTests.Every_password_is_cleared_with_the_object_that_holds_it |
+| N38 | 28 | A store that throws at `RemoveAsync` costs neither the login nor the next reconnect | 11 | SecretStoreSampleTests.A_store_that_removes_nothing_costs_neither_the_login_nor_the_next_one |

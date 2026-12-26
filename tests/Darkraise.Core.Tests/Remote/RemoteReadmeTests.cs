@@ -20,7 +20,7 @@ using Darkraise.Tests.Remote.Ssh.KnownHosts;
 namespace Darkraise.Tests.Remote;
 
 // The samples of the module's README. Each is the text between the two markers of a test here, which runs it against the
-// scripted server; the one that reads a terminal runs in TerminalChannelSample, and the one that keeps a password in
+// scripted server; the one that reads a terminal runs in TerminalChannelSample, and those that keep a secret in
 // SecretStoreSampleTests. A block of the README has a heading of its own,
 // by which its row finds it. Those of Telnet and raw TCP run in TelnetSampleTests.
 // Those from "Forwarding ports" to "Reading ssh_config" run in the test classes whose files their rows name.
@@ -49,6 +49,8 @@ public sealed class RemoteReadmeTests
             { "Host keys", Here, "host-keys" },
             { "Logging in", Here, "login" },
             { "Keeping secrets", Secrets, "secret-login" },
+            { "A login that keeps its password", Secrets, "secret-login-use" },
+            { "The passphrase of a key file", Secrets, "secret-passphrase" },
             { "Reading a terminal channel", Terminal, "terminal-read" },
             { "Shells", Here, "shell" },
             { "Commands", Here, "command" },

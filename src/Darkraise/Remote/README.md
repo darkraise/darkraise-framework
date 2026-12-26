@@ -215,14 +215,164 @@ The module keeps no secret between two runs. `IRemoteSecretStore` is where an ap
 `RemoveAsync` and `GetNamesAsync`, each secret under a name that the application chooses. No part of the module calls
 it. On Windows, `WindowsSecretStore` of `Darkraise.Win32UI` keeps them in the user's Credential Manager.
 
+A stored password that is wrong is sent at each login, and servers lock accounts for that. This class of an application
+sends it once. It is no type of the module: copy it and change it.
+
 ```csharp
-// The module disposes what a callback returns, so what the user types is kept in a copy.
-RemoteSecret? typed = null;
-string entry = "";
-options.Authentication = [new SshPasswordAuthentication(FindPasswordAsync)];
+// The passwords of a connection and of its jump hosts. It lives as long as the connection, for each reconnect asks again.
+internal sealed class LoginSecrets(IRemoteSecretStore store, LoginDialogs user) : IDisposable
+{
+    private const int MaxAttempts = 3;
+    private readonly ConcurrentDictionary<string, Held> _held = new();
+
+    public SshPasswordAuthentication Login => new(FindAsync) { ChangePassword = ChangeAsync, MaxAttempts = MaxAttempts };
+
+    // After each login: offers what was typed for it, once, and only what is known to be right. Throws what the store throws.
+    public async Task KeepAsync(SshConnectionOptions options, SshConnectionInfo info, CancellationToken cancellationToken)
+    {
+        SshAuthenticationAttempt? last = info.AuthenticationAttempts.LastOrDefault(attempt => attempt.Method == "password");
+        bool isAccepted = last?.Outcome is SshAuthenticationOutcome.Accepted or SshAuthenticationOutcome.PartiallyAccepted;
+        string target = EntryOf(options.UserName, new RemoteEndpoint(options.Host, options.Port));
+        foreach ((string entry, Held held) in _held)
+        {
+            // Nobody reports what a jump host accepted. It would have asked again after a wrong password, but for the last.
+            if (held is { IsTyped: true, Password: { } typed } && (entry == target ? isAccepted : !held.IsLast))
+            {
+                _held[entry] = held with { IsTyped = false, IsLast = false };
+                using var copy = new RemoteSecret(typed.Span);
+                bool isWanted = await user.AskWhetherToKeepAsync(entry, cancellationToken);
+                if (held.IsStoredRefused)
+                {
+                    await store.RemoveAsync(entry, cancellationToken);
+                }
+
+                if (isWanted)
+                {
+                    await store.SetAsync(entry, copy, cancellationToken);
+                }
+            }
+        }
+    }
+
+    public void Dispose() => _held.Values.ToList().ForEach(static held => held.Password?.Dispose());
+
+    private static string EntryOf(string userName, RemoteEndpoint host) => $"{Uri.EscapeDataString(userName)}@{host}";
+
+    private async ValueTask<RemoteSecret?> FindAsync(SshPasswordRequest request, CancellationToken token)
+    {
+        string entry = EntryOf(request.UserName, request.Endpoint);
+        bool isRefused = _held.GetOrAdd(entry, new Held(null)).IsLast || request.Attempt > 1;
+        Held held = isRefused ? Refuse(entry) : _held[entry];
+        RemoteSecret? known = held.Password is { } password ? new RemoteSecret(password.Span) : null;
+        if (known is null && !held.IsStoredRefused)
+        {
+            try
+            {
+                known = await store.GetAsync(entry, token);
+            }
+            catch (Exception e) when (e is RemoteException or ArgumentException)
+            {
+                // What leaves a callback ends the connect. A store that fails counts as one with nothing in it.
+            }
+        }
+
+        return known ?? Hold(entry, await user.AskForPasswordAsync(request, token), request.Attempt == MaxAttempts, token);
+    }
+
+    private async ValueTask<RemoteSecret?> ChangeAsync(SshPasswordChangeRequest request, CancellationToken token)
+    {
+        string entry = EntryOf(request.UserName, request.Endpoint);
+        bool isLast = Refuse(entry).IsLast || request.Attempt == MaxAttempts;
+        return Hold(entry, await user.AskForNewPasswordAsync(request, token), isLast, token);
+    }
+
+    // The one before was refused or has expired. It never goes out again, the stored one neither.
+    private Held Refuse(string entry)
+    {
+        _held[entry].Password?.Dispose();
+        return _held[entry] = _held[entry] with { Password = null, IsStoredRefused = true };
+    }
+
+    // The module disposes what it gets, so it gets a copy. When the connect has ended, nobody waits for the answer any more.
+    private RemoteSecret? Hold(string entry, RemoteSecret? typed, bool isLast, CancellationToken token)
+    {
+        if (typed is null || token.IsCancellationRequested)
+        {
+            typed?.Dispose();
+            return null;
+        }
+
+        _held[entry] = _held[entry] with { Password = typed, IsTyped = true, IsLast = isLast };
+        return new RemoteSecret(typed.Span);
+    }
+
+    private sealed record Held(RemoteSecret? Password, bool IsTyped = false, bool IsLast = false, bool IsStoredRefused = false);
+}
+
+```
+
+`LoginDialogs` is the application's own, with the three questions to its user: `AskForPasswordAsync`,
+`AskForNewPasswordAsync` for a password that has expired, and `AskWhetherToKeepAsync`. The first two return null when
+the user gives up or nobody is there. A question may be answered after its connect has ended; the class clears that
+answer.
+
+- **Each host and user has an entry of its own.** A jump host and its target ask through the same callback, and neither
+  is sent the other's password. Two hosts with the same private address behind two jump hosts would share an entry: put
+  the route into the name then. A store takes names that differ only in case for one, so the users `Deploy` and
+  `deploy` of a host share what is stored.
+- **A stored password that was refused** is not sent again by this object, not at a reconnect either, whose attempts
+  begin at 1 anew. It leaves the store once another password has let the user in, whether that one is kept or not.
+- **What the user typed** is offered to be kept when the server has accepted it, also as one of two factors, and not when
+  a key let the user in. Nobody reports the attempts at a jump host: a password typed there counts as right when the
+  server could have asked again and did not, so one typed at the last attempt is never offered.
+- **A new password** takes the place of the one that has expired, and is what is offered.
+
+### A login that keeps its password
+
+```csharp
+using var secrets = new LoginSecrets(store, dialogs);
+jumpHost.Authentication = [secrets.Login];
+options.Authentication = [secrets.Login];
+await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
 try
 {
-    await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
+    await secrets.KeepAsync(options, connection.Info, cancellationToken);
+}
+catch (Exception e) when (e is RemoteException or ArgumentException)
+{
+    // The store cannot be used, or does not take a name or a password this long. The session goes on without.
+    ShowWarning(e.Message);
+}
+
+await RunSessionAsync(connection, cancellationToken);
+```
+
+`secrets` stands in front of the connection, so it goes after it, and clears every password it holds. Between the two it
+answers each reconnect without the user. With an `SshReconnectingConnection`, call `KeepAsync` with `Info` of each new
+connection, for the user may have typed another password meanwhile. When the store does not take one entry, a second
+call goes on with the others.
+
+A server that takes the password only by keyboard-interactive never gets the stored one here. An application that wants
+that may give it to a prompt of the first request of a login, when that request has this one prompt and its `Echo` is
+false. It must not answer a later request or a second prompt with it, for these may ask for a code.
+
+The `Credentials` of a proxy are asked for without a number of the attempt, so a stored password that is wrong would
+fail each connect. When a `RemoteAuthenticationException` has the proxy as its `Endpoint`, remember that the entry was
+refused and ask the user at the next connect. Put the user name into the entry's name there too.
+
+### The passphrase of a key file
+
+```csharp
+RemoteSecret? typed = null;
+string entry = Uri.EscapeDataString(keyFile);
+try
+{
+    // It returns only with the right passphrase. A login with the key would prove nothing about it.
+    using SshPrivateKey key = await SshPrivateKey.LoadAsync(
+        keyFile,
+        FindPassphraseAsync,
+        cancellationToken: cancellationToken
+    );
     if (typed is not null && await AskWhetherToKeepAsync(entry, cancellationToken))
     {
         try
@@ -231,62 +381,42 @@ try
         }
         catch (Exception e) when (e is RemoteException or ArgumentException)
         {
-            // The store cannot be used, or does not take a name or a password this long. The session goes on without.
+            // The path is too long for a name, say.
             ShowWarning(e.Message);
         }
     }
 
     typed?.Dispose();
-    await RunSessionAsync(connection, cancellationToken);
+    await LogInAsync(key, cancellationToken);
 }
 finally
 {
-    // For a login that failed, and for one that ended before the session began.
     typed?.Dispose();
 }
 
-async ValueTask<RemoteSecret?> FindPasswordAsync(SshPasswordRequest request, CancellationToken cancellationToken)
+async ValueTask<RemoteSecret?> FindPassphraseAsync(SshPassphraseRequest request, CancellationToken cancellationToken)
 {
-    entry = $"{Uri.EscapeDataString(request.UserName)}@{request.Endpoint}";
-    if (request.Attempt == 1)
+    try
     {
-        try
+        if (request.Attempt == 1 && await store.GetAsync(entry, cancellationToken) is { } stored)
         {
-            if (await store.GetAsync(entry, cancellationToken) is { } stored)
-            {
-                return stored;
-            }
+            return stored;
         }
-        catch (Exception e) when (e is RemoteException or ArgumentException)
-        {
-            // What leaves a callback ends the connect. A store that cannot be used, or does not take a name this
-            // long, counts as one with nothing in it.
-        }
+    }
+    catch (Exception e) when (e is RemoteException or ArgumentException)
+    {
+        // A store that fails counts as one with nothing in it.
     }
 
     typed?.Dispose();
-    typed = await AskForPasswordAsync(request, cancellationToken);
-    if (cancellationToken.IsCancellationRequested)
-    {
-        // The connect ended while the user was typing. Nobody waits for the password any more, nor clears it.
-        typed?.Dispose();
-        return null;
-    }
-
+    typed = await AskForPassphraseAsync(request, cancellationToken);
     return typed is null ? null : new RemoteSecret(typed.Span);
 }
 ```
 
-A stored password is tried first. Without one, or when the server has refused it, the user is asked; the stored one
-counts as one of the three attempts. What the user typed is kept only after it has let them in, and only when they
-agree. The user name is escaped, because it may hold characters that a store refuses in a name. Names that differ only
-in case are one name, so the users `Deploy` and `deploy` of one host share an entry, and the password kept last is tried
-for both. A store that cannot be used, or that does not take a name or a password of this length, costs neither the
-login nor the session.
-
-A program with nobody to ask returns null when `Attempt` is above 1. With other ways to log in beside the password,
-keep it only when `Info.AuthenticationMethod` is `password`; with `ChangePassword`, keep the new one. The passphrase
-of a key file is kept in the same way, through the callback of `SshPrivateKey.LoadAsync`.
+A wrong passphrase locks nobody out, so a stored one that does not open the file is tried once at each load until
+another takes its place. The name is escaped because a path can hold a character that a store refuses, such as the `?`
+of `\\?\`.
 
 ## Reading a terminal channel
 

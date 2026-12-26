@@ -25,7 +25,8 @@ namespace Darkraise.Remote;
 /// </para>
 /// <para>
 /// The members may be called from any thread and at the same time. A cancelled call has changed nothing: the token counts until
-/// the store has begun with the call, and what has begun runs to its end.
+/// the store has begun with the call, and what has begun runs to its end. Calls that are not awaited have no order: of two
+/// <see cref="SetAsync"/> for one name the older may be the one that stays, so an application awaits the first before the second.
 /// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]

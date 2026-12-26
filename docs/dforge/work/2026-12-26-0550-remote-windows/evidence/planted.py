@@ -422,6 +422,40 @@ FAULTS = [
         """Task.Run(() => Write(name, target, secret), Planted.On("F42") ? CancellationToken.None : cancellationToken)""",
         ["WindowsSecretStoreTests.A_call_cancelled_before_it_starts_never_reaches_the_vault"],
     ),
+    Fault(
+        "F43",
+        SAMPLE,
+        """$"{Uri.EscapeDataString(userName)}@{host}";""",
+        """$"{Uri.EscapeDataString(userName)}@{(Planted.On("F43") ? "peer.test:22" : host)}";""",
+        ["SecretStoreSampleTests.A_jump_host_and_its_target_have_an_entry_each"],
+    ),
+    Fault(
+        "F44",
+        SAMPLE,
+        """{ Password = null, IsStoredRefused = true }""",
+        """{ Password = null, IsStoredRefused = !Planted.On("F44") }""",
+        [
+            "SecretStoreSampleTests.A_refused_stored_password_is_sent_once_in_three_reconnects",
+            "SecretStoreSampleTests.A_refused_password_goes_also_when_the_user_keeps_no_other",
+        ],
+    ),
+    Fault(
+        "F45",
+        SAMPLE,
+        """(entry == target ? isAccepted : !held.IsLast)""",
+        """(entry == target ? isAccepted || Planted.On("F45") : !held.IsLast)""",
+        ["SecretStoreSampleTests.A_password_is_not_offered_when_a_key_let_the_user_in"],
+    ),
+    Fault(
+        "F46",
+        SAMPLE,
+        """        bool isLast = Refuse(entry).IsLast || request.Attempt == MaxAttempts;
+""",
+        """        if (Planted.On("F46")) return await user.AskForNewPasswordAsync(request, token);
+        bool isLast = Refuse(entry).IsLast || request.Attempt == MaxAttempts;
+""",
+        ["SecretStoreSampleTests.The_password_that_replaces_an_expired_one_is_kept"],
+    ),
 ]
 
 

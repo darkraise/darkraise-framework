@@ -27,6 +27,9 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
     // Whom keyboard-interactive was started for, while the answer to its prompt is due.
     private string? _promptedUser;
 
+    // That prompt is the one for the code.
+    private bool _isCodeDue;
+
     public bool IsDone { get; private set; }
 
     // The names in the refused requests to log in with a key, in their order. A copy.
@@ -117,7 +120,8 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
                 _ = reader.ReadString();
                 reader.ExpectEnd();
                 _promptedUser = user;
-                Prompt();
+                _isCodeDue = false;
+                Prompt("Password: ");
                 break;
             default:
                 Judge(method, false);
@@ -125,18 +129,26 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
         }
     }
 
-    // A change of the password, which this server never asks for, is refused.
+    // A change of the password is refused by a server that has not asked for one, and one to another password than the options
+    // name is asked for again (RFC 4252 section 8).
     private void OnPassword(string method, bool mayPass, ref WireReader reader)
     {
         bool isChange = reader.ReadBoolean();
         string password = reader.ReadText();
-        if (isChange)
+        string? changed = isChange ? reader.ReadText() : null;
+        reader.ExpectEnd();
+        bool isRight = mayPass && password == options.Password;
+        if (isRight && options.NewPassword is { } expected && changed != expected)
         {
-            _ = reader.ReadString();
+            using var question = new WireBuffer();
+            question.WriteByte(SshMessage.UserAuthReply60);
+            question.WriteText("The password has expired.");
+            question.WriteText("");
+            sender.Enqueue(question.Span);
+            return;
         }
 
-        reader.ExpectEnd();
-        Judge(method, mayPass && !isChange && password == options.Password);
+        Judge(method, isRight && isChange == options.NewPassword is not null);
     }
 
     // Without a signature it is the question whether the key would do. The signature is over the session id and the request
@@ -241,7 +253,7 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
 
     private static bool IsOfRsa(string algorithm) => algorithm.StartsWith("rsa-sha2-", StringComparison.Ordinal);
 
-    private void Prompt()
+    private void Prompt(string text)
     {
         using var request = new WireBuffer();
         request.WriteByte(SshMessage.UserAuthReply60);
@@ -249,7 +261,7 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
         request.WriteText("");
         request.WriteText("");
         request.WriteUInt32(1);
-        request.WriteText("Password: ");
+        request.WriteText(text);
         request.WriteBoolean(false);
         sender.Enqueue(request.Span);
     }
@@ -265,7 +277,16 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
         }
 
         reader.ExpectEnd();
-        Judge("keyboard-interactive", count == 1 && user == options.UserName && answer == options.Password);
+        bool isRight = count == 1 && user == options.UserName && answer == (_isCodeDue ? options.Code : options.Password);
+        if (isRight && !_isCodeDue && options.Code is not null)
+        {
+            _promptedUser = user;
+            _isCodeDue = true;
+            Prompt("Code: ");
+            return;
+        }
+
+        Judge("keyboard-interactive", isRight);
     }
 
     private void SayBanner()

@@ -196,7 +196,7 @@ Delivers: asked 17, 30 · Needs: phases 2, 4, 9 · Changes: `U/WindowsSecretStor
   showed, is refused by the store, as rules 22 and 23 say since phase 4
 - Reads push 2 and the dispatch
 
-### Phase 11: A login that keeps its password; push 3
+### Phase 11: A login that keeps its password; push 3 (building from cc9bfa6)
 Delivers: asked 17, 30 · Needs: phase 10 · Changes: `T/{SecretStoreSampleTests,RemoteReadmeTests}.cs`, "Keeping secrets" in core's README, the documents of `R/IRemoteSecretStore.cs` · about 60 KB to read
 - Rules 27 to 34, the notes K1 to K8, K14 and K15; flows V26 to V39, gaps N35 to N38, faults F43 to F46
 - The sample is `LoginSecrets`, 90 lines at most. When it needs more, the README says in words what is left out and the test holds it

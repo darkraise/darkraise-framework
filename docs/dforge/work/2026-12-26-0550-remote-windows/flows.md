@@ -149,16 +149,16 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | V24 | Windows' copy is cleared | 25 | fake CredentialVaultTests.A_secret_is_taken_out_of_windows_memory_and_cleared_there | - | |
 | V25 | Many calls at once | 22 | - | vault 10 | vault CredentialManagerTests.Many_calls_at_once_each_get_what_is_theirs |
 | V26 | Login, nothing stored; stored and right; stored and wrong | 28 | core SecretStoreSampleTests.A_password_is_asked_for_only_when_none_is_stored_or_the_stored_one_is_refused | - | |
-| V27 | Login, refused, the user keeps nothing: it is gone and not sent again | 28 | - | core 11 | |
+| V27 | Login, refused, the user keeps nothing: it is gone and not sent again | 28 | - | core 11 | core SecretStoreSampleTests.A_refused_password_goes_also_when_the_user_keeps_no_other |
 | V28 | Login, typed wrong, then right | 29 | core SecretStoreSampleTests.The_password_that_let_the_user_in_is_kept_and_not_one_before_it | - | |
-| V29 | Login, nobody to ask | 30 | - | core 11 | |
+| V29 | Login, nobody to ask | 30 | - | core 11 | core SecretStoreSampleTests.With_nobody_to_ask_a_stored_password_is_sent_once |
 | V30 | Login that fails | 29 | core SecretStoreSampleTests.A_login_that_fails_changes_nothing_in_the_store | - | |
 | V31 | Login, the store fails | 28, 29 | core SecretStoreSampleTests.A_store_that_fails_costs_neither_the_login_nor_the_session | - | |
 | V32 | Login cancelled while the user types | 30 | core SecretStoreSampleTests.A_password_that_is_typed_after_the_connect_was_cancelled_is_cleared | - | |
-| V33 | Login over a jump host: each password under its own entry | 27 | - | core 11 | |
-| V34 | Three reconnects with a wrong stored password: it is sent once | 28, 30 | - | core 11 | |
-| V35 | Expired password: the new one is kept | 31 | - | core 11 | |
-| V36 | Password and a second factor; a key that let the user in | 29 | - | core 11 | |
-| V37 | Password by keyboard-interactive, and a prompt for a code | 32 | - | core 11 | |
-| V38 | Passphrase: none, right, wrong, odd path, too long | 33 | fake RemoteReadmeTests.A_passphrase_is_kept_listed_read_and_removed | core 11 | |
-| V39 | Proxy password: right, wrong, for SOCKS5 and HTTP | 34 | - | core 11 | |
+| V33 | Login over a jump host: each password under its own entry | 27 | - | core 11 | core SecretStoreSampleTests.A_jump_host_and_its_target_have_an_entry_each |
+| V34 | Three reconnects with a wrong stored password: it is sent once | 28, 30 | - | core 11 | core SecretStoreSampleTests.A_refused_stored_password_is_sent_once_in_three_reconnects |
+| V35 | Expired password: the new one is kept | 31 | - | core 11 | core SecretStoreSampleTests.The_password_that_replaces_an_expired_one_is_kept |
+| V36 | Password and a second factor; a key that let the user in | 29 | - | core 11 | core SecretStoreSampleTests.A_password_that_was_one_of_two_factors_is_kept; core SecretStoreSampleTests.A_password_is_not_offered_when_a_key_let_the_user_in |
+| V37 | Password by keyboard-interactive, and a prompt for a code | 32 | - | core 11 | core SecretStoreSampleTests.A_prompt_for_a_code_never_gets_the_stored_password |
+| V38 | Passphrase: none, right, wrong, odd path, too long | 33 | fake RemoteReadmeTests.A_passphrase_is_kept_listed_read_and_removed | core 11 | core SecretStoreSampleTests.A_passphrase_is_asked_for_only_when_the_stored_one_does_not_open_the_key; core SecretStoreSampleTests.A_path_too_long_for_an_entry_costs_only_the_keeping; core SecretStoreSampleTests.A_key_that_does_not_open_changes_nothing_in_the_store |
+| V39 | Proxy password: right, wrong, for SOCKS5 and HTTP | 34 | - | core 11 | core SecretStoreSampleTests.A_refused_password_of_a_proxy_is_not_sent_again |
