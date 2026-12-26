@@ -56,3 +56,10 @@ Scratch folder: `/var/tmp/claude/claude-0/s/342469330342/scratchpad`. `bin/dn.sh
 - **.NET 11:** `feat/net11` (`O/wt/net11`, `f744c8343`) has no known failure left; merge this branch into it, and `doment` and the modder must follow.
 - **Open small findings:** `Size_assignments_allocate_nothing` (Win32UI) fails now and then; `Documents/Epub` and `Games/DontStarve/Anim/AnimCorpusIndex.cs` may read a hostile ZIP directory without a limit (unchecked); `tools/data/servers.py` leaves a container behind when it is interrupted while starting one (the data session's file); some RW2, Samsung DNG and FFF files take one metadata edit and refuse most later ones (documented); JPEG XL's lossy decode takes 4.6 times libjxl's time.
 - **Waiting for the owner:** whether "one CI run after everything is done" means this branch or the whole programme; push `master`; whether a red nightly part should hold only the branches that touch it (gate 14); whether each codec may merge when its own checks are green; SDK 11 on this host.
+
+## State on 2026-12-27
+
+- **The stack, nothing pushed, each on the one before:** `feat/imaging-codec-hardening`, `feat/imaging-canvas`, `feat/imaging-glyphs`, `feat/imaging-text-backend`, `feat/imaging-svg`, `feat/imaging-pdf`, `feat/imaging-pdf-text` (the home worktree). Each has a plan with its results under `docs/dforge/work/`.
+- **Next:** the PDF renderer (R44), then the PDF writer (R45), then waves F and G of the programme plan; hinting last.
+- **Left for the end of the wave:** one seeded campaign each for `font-sfnt`, `font-woff2`, `font-charstrings`, `graphics-canvas`, `graphics-glyphs`, `font-subset`, `svg-draw`, `svg-read` and `pdf-read`, taken with `run.py take`; the strict .NET 11 build; all acceptance tests; the tool tests; `local_run.py` push set and sweep on the last branch.
+- `O/pdftext` holds the comparison with PDFium: `run.sh DIR ORACLE` reads a folder's files and compares them with `oa/` (PDFium's files) or `ja/` (`O/ref/pdfjs`, 1,134 files, only for comparison, never committed); `norc.py` compares bookmarks and attachments.
