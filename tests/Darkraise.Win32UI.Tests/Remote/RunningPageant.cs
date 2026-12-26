@@ -21,6 +21,7 @@ internal sealed class RunningPageant : IAsyncDisposable
     public const string EncryptedKey = "Key.PuTTY3.Ed25519.Encrypted.Argon2id.12345.ppk";
 
     private static readonly TimeSpan StartLimit = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan EndLimit = TimeSpan.FromSeconds(5);
 
     private readonly Process _process;
     private readonly DirectoryInfo _folder;
@@ -52,7 +53,7 @@ internal sealed class RunningPageant : IAsyncDisposable
         params string[] arguments
     )
     {
-        Assert.Empty(PageantPipes.Find());
+        await WaitForTheEndOfTheLastOneAsync(cancellationToken);
         byte[] content = ReadKeyFile(keyFile);
         DirectoryInfo folder = Directory.CreateTempSubdirectory("darkraise-pageant-");
         string path = Path.Combine(folder.FullName, "key.ppk");
@@ -113,6 +114,22 @@ internal sealed class RunningPageant : IAsyncDisposable
         }
 
         _folder.Delete(recursive: true);
+    }
+
+    // Windows was seen to list the pipe of a Pageant for a moment after its process had ended. One that stays is a Pageant that
+    // no test has started, or one that was not ended.
+    private static async Task WaitForTheEndOfTheLastOneAsync(CancellationToken cancellationToken)
+    {
+        long start = Stopwatch.GetTimestamp();
+        while (PageantPipes.Find() is { Count: > 0 } pipes)
+        {
+            Assert.True(
+                Stopwatch.GetElapsedTime(start) < EndLimit,
+                $"Before the start there is still {string.Join(", ", pipes)}; processes of Pageant: "
+                    + $"[{string.Join(", ", Process.GetProcessesByName("pageant").Select(static process => process.Id))}]."
+            );
+            await Task.Delay(10, cancellationToken);
+        }
     }
 
     private async Task WaitForKeyAsync(CancellationToken cancellationToken)
