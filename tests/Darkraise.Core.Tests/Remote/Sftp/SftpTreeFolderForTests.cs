@@ -1,4 +1,7 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
@@ -6,12 +9,13 @@ using System.Security.Principal;
 using Darkraise.Remote.Sftp;
 using Darkraise.Remote.Testing;
 using Darkraise.Tests.Remote.Connections;
+using Microsoft.Win32.SafeHandles;
 
 namespace Darkraise.Tests.Remote.Sftp;
 
 // A temporary folder of one test. Its trees lie in `tree` in it or go there, so what a transfer leaves outside its target shows
 // in Paths. Disposing it deletes everything, whatever the test has made of it.
-internal sealed class SftpTreeFolderForTests : IDisposable
+internal sealed partial class SftpTreeFolderForTests : IDisposable
 {
     // .NET leaves out hidden and system files otherwise.
     private static readonly EnumerationOptions Everything = new() { AttributesToSkip = 0, IgnoreInaccessible = false };
@@ -185,12 +189,22 @@ internal sealed class SftpTreeFolderForTests : IDisposable
         {
             _folder = new DirectoryInfo(folder);
             _file = new FileInfo(file);
+            BackupPrivilege.GiveUp();
             FileSecurity rules = _file.GetAccessControl(AccessControlSections.Access);
             rules.AddAccessRule(Without(FileSystemRights.ReadAttributes));
             _file.SetAccessControl(rules);
             DirectorySecurity folderRules = _folder.GetAccessControl(AccessControlSections.Access);
             folderRules.AddAccessRule(Without(FileSystemRights.ListDirectory));
             _folder.SetAccessControl(folderRules);
+            try
+            {
+                Assert.Throws<UnauthorizedAccessException>(() => _folder.GetFileSystemInfos());
+            }
+            catch (Exception)
+            {
+                Dispose();
+                throw;
+            }
         }
 
         public void Dispose()
@@ -205,6 +219,68 @@ internal sealed class SftpTreeFolderForTests : IDisposable
 
         private static FileSystemAccessRule Without(FileSystemRights rights) =>
             new(new SecurityIdentifier(WellKnownSidType.WorldSid, null), rights, AccessControlType.Deny);
+    }
+
+    // With it every folder can be listed, whatever its rules say. An administrator has it, but switched off, unless a shell has
+    // switched it on for what it starts, as that of Git does. No test needs it, so it is not given back.
+    [SupportedOSPlatform("windows")]
+    private static partial class BackupPrivilege
+    {
+        private const uint AdjustPrivileges = 0x0020;
+
+        public static void GiveUp()
+        {
+            using Process self = Process.GetCurrentProcess();
+            Require(OpenProcessToken(self.SafeHandle, AdjustPrivileges, out SafeAccessTokenHandle token));
+            using (token)
+            {
+                Require(LookupPrivilegeValue(null, "SeBackupPrivilege", out long id));
+                // Attributes of 0 switch it off. A user who does not have it at all is no failure.
+                var none = new Privileges { Count = 1, Id = id };
+                Require(AdjustTokenPrivileges(token, false, in none, 0, 0, 0));
+            }
+        }
+
+        private static void Require(bool succeeded)
+        {
+            if (!succeeded)
+            {
+                throw new Win32Exception(Marshal.GetLastPInvokeError());
+            }
+        }
+
+        [LibraryImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);
+
+        [LibraryImport(
+            "advapi32.dll",
+            EntryPoint = "LookupPrivilegeValueW",
+            SetLastError = true,
+            StringMarshalling = StringMarshalling.Utf16
+        )]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool LookupPrivilegeValue(string? system, string name, out long id);
+
+        [LibraryImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool AdjustTokenPrivileges(
+            SafeAccessTokenHandle token,
+            [MarshalAs(UnmanagedType.Bool)] bool disableAll,
+            in Privileges state,
+            uint length,
+            nint previous,
+            nint returned
+        );
+
+        // TOKEN_PRIVILEGES with room for one; its LUID is aligned to 4 bytes.
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        private struct Privileges
+        {
+            public uint Count;
+            public long Id;
+            public uint Attributes;
+        }
     }
 }
 

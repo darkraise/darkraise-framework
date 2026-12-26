@@ -10,7 +10,7 @@ Public names and options follow the surface rules S1 to S11 of `src/Darkraise/Re
 
 "(run)" marks what the draft's author tried in a prototype, under the JIT and natively, with a pipe handle for a port and an imitated agent. Nothing of the draft itself has ever been compiled.
 *Not verified by anything yet*: `FileStream` over a real COM handle (its source treats every handle but a disk's alike, and the pipe behaves so); the drivers' errors, which are Chromium's, and the number
-`usbser.sys` gives for a break it does not have; `CredWriteW` without a user name (phase 10 shows it).
+`usbser.sys` gives for a break it does not have. Verified since by run 51907541593: `CredWriteW` without a user name, and the open of a real port with its settings, `COM2` of GitHub's runner.
 
 ## What it takes from parts 3 and 4
 
@@ -101,7 +101,7 @@ What the rules rest on:
    All of it goes through `ISerialCalls`, because no computer of ours has a port: a test passes calls that record what they get and fail with a number, over one end of a pipe, and so the good open is proved call by call. The class behind the
    interface holds no logic: each member is one import and its error.
 4. `Configure` sets `BaudRate`, `ByteSize`, `Parity`, `StopBits`, `XonChar` 0x11, `XoffChar` 0x13 and bits 0 to 14 of `Flags` from zero, and leaves the rest as read. Bit 0 `fBinary` always; 1 `fParity` unless `None`; 2 `fOutxCtsFlow` and bits
-   12-13 `fRtsControl` = 2 for `RtsCts`; 3 `fOutxDsrFlow` and bits 4-5 `fDtrControl` = 2 for `DsrDtr`; 8 `fOutX` and 9 `fInX` for `XonXoff`; a line that no flow control drives has 1 when active, else 0. With both lines active: `None` 0x1011,
+   12-13 `fRtsControl` = 2 for `RtsCts`; 3 `fOutxDsrFlow` and bits 4-5 `fDtrControl` = 2 for `DsrDtr`; 8 `fOutX` and 9 `fInX` for `XonXoff`; a line that no flow control drives has 1 when active, else 0. Windows does not hand bit 1 on to the driver, so it reads back as 0; `Parity` is kept (run 51907541593, `COM2`). With both lines active: `None` 0x1011,
    `RtsCts` 0x2015, `XonXoff` 0x1311, `DsrDtr` 0x1029; parity adds 2. `fAbortOnError`, `fNull`, `fErrorChar` and the others stay 0: a line error never stops the port, no byte received is dropped or replaced.
 5. `Timeouts`: `ReadIntervalTimeout` and `ReadTotalTimeoutMultiplier` 0xFFFFFFFF, `ReadTotalTimeoutConstant` 0xFFFFFFFE, both write values 0. A read returns what is there, else waits for the first byte; a write waits as long as the flow control
    holds it. Nothing polls.
@@ -254,9 +254,9 @@ sealed class CredentialVault : ICredentialVault  // in P/
 **No part of the module calls the store.** It is a library for the application, which hands what it reads to the callbacks that ask for a secret (`SshPasswordAuthentication`, `SshPrivateKey.LoadAsync`, the proxies' `Credentials`) and decides
 when to keep one: after a login that worked, with the user's word. The README's sample shows it, and rules 27 to 34 bind the sample.
 
-22. For every store: a name has 1 to 512 characters, so that a user, a host of 255 bytes and a port fit, no control character, `*` or `?` (else an `ArgumentException`), and is compared without regard to case. A secret too long for the store is
+22. **(amended)** For every store: a name has 1 to 512 characters, so that a user, a host of 255 bytes and a port fit, no control character, `*` or `?` (else an `ArgumentException`), and is compared without regard to case. Spaces at its ends are a part of it. Windows itself does both (run 51907541593): it keeps such spaces, the name without them being another one, and takes two cases for one also in Latin, Greek and Cyrillic letters beyond ASCII, where the later write replaces the entry. A secret too long for the store is
     an `ArgumentException` that names the limit. A store that cannot be used is a `RemoteException`, not transient, never null or an empty list.
-23. An entry: target `{application}/{name}`, `CRED_TYPE_GENERIC`, no user name, no comment, the secret's bytes as they are; an empty secret is kept as one. The user sees and deletes it in the Control Panel; the README says "delete it there, change it in the application", for the
+23. **(amended)** An entry: target `{application}/{name}`, `CRED_TYPE_GENERIC`, no user name, no comment, the secret's bytes as they are; an empty secret is kept as one. An application may have `:` and `=` in its name, which Windows keeps as they are, but not `:target=` in any case, which is an `ArgumentException`: `LegacyGeneric:target=a` is found as `a` too (the same run), so two applications would share their entries, and Windows has more starts of that form. The user sees and deletes it in the Control Panel; the README says "delete it there, change it in the application", for the
     editor there is believed to write the text as UTF-16, and the store hands out the bytes as they are. `List` asks for `{application}/*` and
     takes generic entries only; the store cuts the prefix off by its length, for its case may differ, and leaves out what rule 22 would refuse.
 24. `ERROR_NOT_FOUND` is null, false or an empty list. Any other error is the `RemoteException`, with its number, the name escaped in it for `get`, `set` and `remove` alike; 1312 says that this logon session has no credential store.

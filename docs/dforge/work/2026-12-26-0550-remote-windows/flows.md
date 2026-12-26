@@ -131,8 +131,8 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | V6 | A name that is refused | 22 | fake WindowsSecretStoreTests.A_name_that_the_rules_refuse_never_reaches_the_vault | - | |
 | V7 | Slash, backslash, colon, other scripts, 512 characters | 22 | fake WindowsSecretStoreTests.A_name_may_hold_everything_else_and_512_characters | vault 10 | |
 | V8 | Spaces at the ends of a name | 22 | - | vault 3 | vault CredentialManagerTests.Windows_keeps_spaces_at_the_ends_of_a_name |
-| V9 | An application's name that is refused | 23 | fake WindowsSecretStoreTests.An_application_has_1_to_64_characters_and_no_slash_wildcard_or_control_character | - | |
-| V10 | An application with `:` or `=` | 23 | - | vault 3 | vault CredentialManagerTests.Windows_keeps_a_colon_and_an_equals_sign_in_an_application |
+| V9 | An application's name that is refused, also one with `:target=` in it, in any case | 23 | fake WindowsSecretStoreTests.An_application_has_1_to_64_characters_and_no_slash_wildcard_or_control_character | fake 10 | |
+| V10 | An application with `:` or `=` | 23 | - | vault 3 | vault CredentialManagerTests.Windows_keeps_a_colon_and_an_equals_sign_in_an_application; vault CredentialManagerTests.Windows_finds_an_entry_without_the_LegacyGeneric_at_its_start |
 | V11 | No entry of that name | 24 | vault CredentialManagerTests.Windows_keeps_a_generic_credential_without_a_user_name | vault 10 | |
 | V12 | The list holds all that the store wrote | 23 | - | vault 10 | |
 | V13 | The list with other programs' entries | 23 | fake CredentialVaultTests.A_list_gives_the_generic_targets_and_clears_every_secret | vault 10 | |

@@ -103,7 +103,6 @@ public sealed class CredentialManagerTests
     [InlineData("a:b")]
     [InlineData("a=b")]
     [InlineData("a:b=c")]
-    [InlineData("LegacyGeneric:target=a")]
     public void Windows_keeps_a_colon_and_an_equals_sign_in_an_application(string start)
     {
         Assert.SkipUnless(IsSwitchedOn, Reason);
@@ -114,6 +113,25 @@ public sealed class CredentialManagerTests
         Assert.Equal(
             $"written 0, listed [<{start}{rest}/name>], itself 0, <{behind}> {NotFound}",
             Describe(start + rest, "name", behind)
+        );
+    }
+
+    // The one start of a name that Windows takes for its own: the entry is found without it too, so two applications could read
+    // each other's secrets.
+    [Fact]
+    public void Windows_finds_an_entry_without_the_LegacyGeneric_at_its_start()
+    {
+        Assert.SkipUnless(IsSwitchedOn, Reason);
+        const string start = "LegacyGeneric:target=";
+        string rest = $"a{Guid.NewGuid():N}.Darkraise.Tests";
+
+        Assert.Equal(
+            $"written 0, listed [<{start}{rest}/name>], itself 0, <{rest}/name> 0",
+            Describe(start + rest, "name", $"{rest}/name")
+        );
+        Assert.Equal(
+            $"written 0, listed [<{rest}/name>], itself 0, <{rest}/other> {NotFound}",
+            Describe(rest, "name", $"{rest}/other")
         );
     }
 

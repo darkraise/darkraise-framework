@@ -9,6 +9,8 @@ namespace Darkraise.Win32UI.Tests.Remote;
 // A serial port of GitHub's runner, where it has one: the job prints whether it has. These are the runner tests that may skip there.
 public sealed class RunnerPortTests
 {
+    private const uint CheckParity = 1 << 1;
+
     [Fact(Timeout = RunnerMachine.Limit)]
     public async Task A_port_of_the_runner_opens_and_keeps_its_settings()
     {
@@ -48,9 +50,10 @@ public sealed class RunnerPortTests
             var kept = new DCB { DCBlength = (uint)Unsafe.SizeOf<DCB>() };
             Assert.True(GetCommState(handle, ref kept), $"Windows error {Marshal.GetLastPInvokeError()}");
             DCB wanted = SerialDevice.Configure(kept, options);
+            // The driver is never told of fParity: Windows gives it 0 back (run 51907541593), and the parity itself as it was set.
             Assert.Equal(
-                (wanted.BaudRate, wanted.ByteSize, wanted.Parity, wanted.StopBits, wanted.Flags),
-                (kept.BaudRate, kept.ByteSize, kept.Parity, kept.StopBits, kept.Flags)
+                (wanted.BaudRate, wanted.ByteSize, wanted.Parity, wanted.StopBits, wanted.Flags & ~CheckParity),
+                (kept.BaudRate, kept.ByteSize, kept.Parity, kept.StopBits, kept.Flags & ~CheckParity)
             );
         }
     }
