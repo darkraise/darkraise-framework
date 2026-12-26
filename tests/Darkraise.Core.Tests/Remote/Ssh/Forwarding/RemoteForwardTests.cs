@@ -259,11 +259,11 @@ public sealed class RemoteForwardTests : IDisposable
         face.Server.Send(SshMessage.ChannelOpen, TcpIp, 77, 1000, 100, "localhost", 8080, "10.0.0.9", 51_234);
 
         await face.Server.ExpectAsync("REFUSE 77 2 'The target of the forward cannot be reached.' ''");
-        SshForwardFailedEventArgs failed = await events.FailureAsync();
+        SshForwardConnectionFailedEventArgs failed = await events.FailureAsync();
         RemoteConnectionException failure = Assert.IsType<RemoteConnectionException>(failed.Failure);
         Assert.Equal(RemotePhase.Connecting, failure.Phase);
         Assert.Contains(RemoteText.Escape(path), failure.Message, StringComparison.Ordinal);
-        Assert.Equal("10.0.0.9:51234", failed.Connection?.Originator);
+        Assert.Equal("10.0.0.9:51234", failed.Connection.Originator);
 
         using Socket listener = ForwardFace.Listen(new UnixDomainSocketEndPoint(path));
         face.Server.Send(SshMessage.ChannelOpen, TcpIp, 78, 1000, 100, "localhost", 8080, "10.0.0.9", 51_235);
@@ -289,11 +289,11 @@ public sealed class RemoteForwardTests : IDisposable
         face.Server.Send(SshMessage.ChannelOpen, TcpIp, 77, 1000, 100, "localhost", 8080, "10.0.0.9", 51_234);
 
         await face.Server.ExpectAsync("REFUSE 77 2 'The target of the forward cannot be reached.' ''");
-        SshForwardFailedEventArgs failed = await events.FailureAsync();
+        SshForwardConnectionFailedEventArgs failed = await events.FailureAsync();
         RemoteConnectionException failure = Assert.IsType<RemoteConnectionException>(failed.Failure);
         Assert.Equal(RemotePhase.Connecting, failure.Phase);
         Assert.Equal(new RemoteEndpoint("0.0.0.0", target.Port), failure.Endpoint);
-        Assert.Equal("10.0.0.9:51234", failed.Connection?.Originator);
+        Assert.Equal("10.0.0.9:51234", failed.Connection.Originator);
         Assert.Equal(SshForwardState.Listening, forward.State);
     }
 
@@ -328,7 +328,7 @@ public sealed class RemoteForwardTests : IDisposable
             face.Clock.Advance(TimeSpan.FromSeconds(1));
 
             await face.Server.ExpectAsync("REFUSE 77 2 'The target of the forward cannot be reached.' ''");
-            SshForwardFailedEventArgs failed = await events.FailureAsync();
+            SshForwardConnectionFailedEventArgs failed = await events.FailureAsync();
             RemoteConnectionException failure = Assert.IsType<RemoteConnectionException>(failed.Failure);
             Assert.Contains("did not answer within 30 s", failure.Message, StringComparison.Ordinal);
             Assert.Equal(new RemoteEndpoint("127.0.0.1", target.Port), failure.Endpoint);
@@ -353,7 +353,7 @@ public sealed class RemoteForwardTests : IDisposable
         );
         using var isHeard = new ManualResetEventSlim();
         using var goOn = new ManualResetEventSlim();
-        forward.Failed += (_, _) =>
+        forward.ConnectionFailed += (_, _) =>
         {
             isHeard.Set();
             goOn.Wait(Token);

@@ -73,9 +73,9 @@ public sealed class DynamicForwardTests
         byte[] expected = [.. Welcome, .. Reply((byte)code)];
         Assert.Equal(expected, await ForwardFace.ReadToEndAsync(program));
         program.Dispose();
-        SshForwardFailedEventArgs failed = await events.FailureAsync();
+        SshForwardConnectionFailedEventArgs failed = await events.FailureAsync();
         Assert.IsType<SshChannelException>(failed.Failure);
-        Assert.Equal(SshForwardAddress.Tcp("web.internal", 80), failed.Connection?.Target);
+        Assert.Equal(SshForwardAddress.Tcp("web.internal", 80), failed.Connection.Target);
 
         await TalkAsync(face, forward);
     }
@@ -93,9 +93,8 @@ public sealed class DynamicForwardTests
         byte[] expected = [.. Welcome, .. Reply(1)];
         Assert.Equal(expected, await ForwardFace.ReadToEndAsync(program));
         program.Dispose();
-        SshForwardFailedEventArgs failed = await events.FailureAsync();
+        SshForwardConnectionFailedEventArgs failed = await events.FailureAsync();
         Assert.Equal(SshForwardError.UnusableRequest, Assert.IsType<SshForwardException>(failed.Failure).Reason);
-        Assert.NotNull(failed.Connection);
         Assert.Null(failed.Connection.Target);
 
         await TalkAsync(face, forward);

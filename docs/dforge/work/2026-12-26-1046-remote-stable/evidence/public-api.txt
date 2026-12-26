@@ -447,7 +447,7 @@ Darkraise.Remote.Ssh.Forwarding.SshForward T: sealed class : IAsyncDisposable
 Darkraise.Remote.Ssh.Forwarding.SshForward Task StartAsync(CancellationToken cancellationToken = default)
 Darkraise.Remote.Ssh.Forwarding.SshForward Task StopAsync(CancellationToken cancellationToken = default)
 Darkraise.Remote.Ssh.Forwarding.SshForward ValueTask DisposeAsync()
-Darkraise.Remote.Ssh.Forwarding.SshForward event EventHandler<SshForwardFailedEventArgs>? Failed
+Darkraise.Remote.Ssh.Forwarding.SshForward event EventHandler<SshForwardConnectionFailedEventArgs>? ConnectionFailed
 Darkraise.Remote.Ssh.Forwarding.SshForward event EventHandler<SshForwardStateEventArgs>? StateChanged
 Darkraise.Remote.Ssh.Forwarding.SshForwardAddress Int32 Port { get; }
 Darkraise.Remote.Ssh.Forwarding.SshForwardAddress String? Host { get; }
@@ -464,16 +464,16 @@ Darkraise.Remote.Ssh.Forwarding.SshForwardConnection SshForwardAddress? Target {
 Darkraise.Remote.Ssh.Forwarding.SshForwardConnection String Originator { get; }
 Darkraise.Remote.Ssh.Forwarding.SshForwardConnection T: sealed class
 Darkraise.Remote.Ssh.Forwarding.SshForwardConnection new(String originator, SshForwardAddress? target)
+Darkraise.Remote.Ssh.Forwarding.SshForwardConnectionFailedEventArgs RemoteException Failure { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardConnectionFailedEventArgs SshForwardConnection Connection { get; }
+Darkraise.Remote.Ssh.Forwarding.SshForwardConnectionFailedEventArgs T: sealed class : EventArgs
+Darkraise.Remote.Ssh.Forwarding.SshForwardConnectionFailedEventArgs new(SshForwardConnection connection, RemoteException failure)
 Darkraise.Remote.Ssh.Forwarding.SshForwardError CannotListen = 0
 Darkraise.Remote.Ssh.Forwarding.SshForwardError RefusedByServer = 1
 Darkraise.Remote.Ssh.Forwarding.SshForwardError T: enum : Int32
 Darkraise.Remote.Ssh.Forwarding.SshForwardError UnusableRequest = 2
 Darkraise.Remote.Ssh.Forwarding.SshForwardException SshForwardError Reason { get; }
 Darkraise.Remote.Ssh.Forwarding.SshForwardException T: sealed class : RemoteException, ISerializable
-Darkraise.Remote.Ssh.Forwarding.SshForwardFailedEventArgs RemoteException Failure { get; }
-Darkraise.Remote.Ssh.Forwarding.SshForwardFailedEventArgs SshForwardConnection? Connection { get; }
-Darkraise.Remote.Ssh.Forwarding.SshForwardFailedEventArgs T: sealed class : EventArgs
-Darkraise.Remote.Ssh.Forwarding.SshForwardFailedEventArgs new(SshForwardConnection? connection, RemoteException failure)
 Darkraise.Remote.Ssh.Forwarding.SshForwardKind Dynamic = 2
 Darkraise.Remote.Ssh.Forwarding.SshForwardKind Local = 0
 Darkraise.Remote.Ssh.Forwarding.SshForwardKind Remote = 1
@@ -491,10 +491,11 @@ Darkraise.Remote.Ssh.Forwarding.SshForwardState Listening = 2
 Darkraise.Remote.Ssh.Forwarding.SshForwardState Starting = 1
 Darkraise.Remote.Ssh.Forwarding.SshForwardState Stopped = 0
 Darkraise.Remote.Ssh.Forwarding.SshForwardState T: enum : Int32
+Darkraise.Remote.Ssh.Forwarding.SshForwardStateEventArgs RemoteException? Failure { get; }
 Darkraise.Remote.Ssh.Forwarding.SshForwardStateEventArgs SshForwardAddress? BoundTo { get; }
 Darkraise.Remote.Ssh.Forwarding.SshForwardStateEventArgs SshForwardState State { get; }
 Darkraise.Remote.Ssh.Forwarding.SshForwardStateEventArgs T: sealed class : EventArgs
-Darkraise.Remote.Ssh.Forwarding.SshForwardStateEventArgs new(SshForwardState state, SshForwardAddress? boundTo)
+Darkraise.Remote.Ssh.Forwarding.SshForwardStateEventArgs new(SshForwardState state, SshForwardAddress? boundTo, RemoteException? failure)
 Darkraise.Remote.Ssh.Keys.HostCertificateProblem AlgorithmNotAllowed = 3
 Darkraise.Remote.Ssh.Keys.HostCertificateProblem CriticalOption = 8
 Darkraise.Remote.Ssh.Keys.HostCertificateProblem Expired = 6

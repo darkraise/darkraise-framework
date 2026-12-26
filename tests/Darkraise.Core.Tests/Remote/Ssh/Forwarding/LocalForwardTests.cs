@@ -167,13 +167,13 @@ public sealed class LocalForwardTests : IDisposable
 
         face.Server.Send(SshMessage.ChannelOpenFailure, ChannelServer.IdOf(open), 2, "Connection \u001b[31mrefused", "");
 
-        SshForwardFailedEventArgs failed = await events.FailureAsync();
+        SshForwardConnectionFailedEventArgs failed = await events.FailureAsync();
         SshChannelException failure = Assert.IsType<SshChannelException>(failed.Failure);
         Assert.Equal(SshChannelOpenFailure.ConnectFailed, failure.Reason);
         Assert.Contains("a tunnel to db.internal:5432", failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("\u001b", failure.Message, StringComparison.Ordinal);
-        Assert.Equal(program.LocalEndPoint!.ToString(), failed.Connection?.Originator);
-        Assert.Same(Database, failed.Connection?.Target);
+        Assert.Equal(program.LocalEndPoint!.ToString(), failed.Connection.Originator);
+        Assert.Same(Database, failed.Connection.Target);
         await ForwardFace.ExpectResetAsync(program);
 
         // The next one fares better.

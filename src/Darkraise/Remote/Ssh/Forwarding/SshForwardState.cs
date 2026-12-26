@@ -16,7 +16,7 @@ public enum SshForwardState
     Listening,
 
     /// <summary>
-    /// It does not listen, although it was started: it could not, or what it listened with is gone. When the connection is one
+    /// It does not listen, although it was started: it could not, or what it listened with is gone. <c>Failure</c> says why. When the connection is one
     /// that is made again, the forward may still come back by itself.
     /// </summary>
     Failed,

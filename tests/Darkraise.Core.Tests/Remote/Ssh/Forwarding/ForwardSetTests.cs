@@ -36,8 +36,7 @@ public sealed class ForwardSetTests
         await face.StartRemoteAsync(forward);
         await events.ExpectAsync("Starting", "Listening localhost:8080");
         face.Lose();
-        await events.ExpectAsync("Failed");
-        await events.FailureAsync();
+        await events.EndAsync();
 
         await face.ComeBackAsync();
         for (int number = 1; number <= 3; number++)
@@ -48,7 +47,7 @@ public sealed class ForwardSetTests
             await ForwardFace.UntilAsync(() => face.Clock.Armed == 1);
             if (number == 1)
             {
-                SshForwardException failure = Assert.IsType<SshForwardException>((await events.FailureAsync()).Failure);
+                SshForwardException failure = Assert.IsType<SshForwardException>(await events.EndAsync());
                 Assert.Equal(SshForwardError.RefusedByServer, failure.Reason);
                 Assert.Same(failure, forward.Failure);
             }
@@ -70,14 +69,60 @@ public sealed class ForwardSetTests
 
         // The next loss is another matter: it is told, and counted from the start.
         face.Lose();
-        await events.ExpectAsync("Failed");
-        await events.FailureAsync();
+        await events.EndAsync();
         await face.ComeBackAsync();
         await face.Server.ExpectAsync(Ask);
         face.Server.Send(SshMessage.RequestFailure);
-        await events.FailureAsync();
+        await events.EndAsync();
         expected = [1, 2, 3, 1];
         Assert.Equal(expected, tries);
+    }
+
+    // What an application shows next to a failed forward is why it does not listen now, and not why it once stopped.
+    [Fact(Timeout = Limit)]
+    public async Task A_failed_forward_tells_each_new_reason_and_none_twice()
+    {
+        await using var face = new ForwardFace(retryDelay: static _ => TimeSpan.FromSeconds(1));
+        SshForward forward = face.Forwards.Add(There);
+        var events = new ForwardEvents(forward);
+        await face.StartRemoteAsync(forward);
+        await events.ExpectAsync("Starting", "Listening localhost:8080");
+
+        Assert.Same(face.Lose(), await events.EndAsync());
+
+        // The server refuses the port on the next connection, and refuses it again.
+        await face.ComeBackAsync();
+        await face.Server.ExpectAsync(Ask);
+        face.Server.Send(SshMessage.RequestFailure);
+        SshForwardException refused = Assert.IsType<SshForwardException>(await events.EndAsync());
+        await face.Clock.AdvanceWhenArmedAsync(TimeSpan.FromSeconds(1));
+        await face.Server.ExpectAsync(Ask);
+        face.Server.Send(SshMessage.RequestFailure);
+        await ForwardFace.UntilAsync(() => face.Clock.Armed == 1);
+        Assert.Equal(refused.Message, forward.Failure?.Message);
+        Assert.NotSame(refused, forward.Failure);
+        Assert.True(events.IsEmpty);
+
+        // Another exception of the same type and with the same Reason, which a person would read as something else.
+        face.Clock.Advance(TimeSpan.FromSeconds(1));
+        await face.Server.ExpectAsync(Ask);
+        var other = new SshForwardException("The server has no ports left.", SshForwardError.RefusedByServer, isTransient: true);
+        forward.OnFailed(Assert.Single(forward.RunsForTests), other);
+        Assert.Same(other, await events.EndAsync());
+        face.Server.Send(SshMessage.RequestFailure);
+
+        // The connection is lost once more while the forward does not listen.
+        RemoteConnectionException cause = face.Lose();
+        Assert.Same(cause, forward.Failure);
+        Assert.Same(cause, await events.EndAsync());
+        await face.ComeBackAsync();
+        await face.Server.ExpectAsync(Ask);
+        face.Grant();
+        await events.ExpectAsync("Listening localhost:8080");
+        Assert.True(events.IsEmpty);
+
+        // One warning in the log for each time that it was told.
+        Assert.Equal(4, face.LinesOf(LogLevel.Warning).Length);
     }
 
     // The same port while the server gives it, because others have been told of it.
@@ -90,8 +135,7 @@ public sealed class ForwardSetTests
         await face.StartRemoteAsync(forward, port: 45_000);
         await events.ExpectAsync("Starting", "Listening localhost:45000");
         face.Lose();
-        await events.ExpectAsync("Failed");
-        await events.FailureAsync();
+        await events.EndAsync();
 
         await face.ComeBackAsync();
         await face.Server.ExpectAsync($"GLOBAL tcpip-forward True {ForwardFace.Fields("localhost", 45_000)}");
@@ -104,8 +148,7 @@ public sealed class ForwardSetTests
         Assert.True(events.IsEmpty);
 
         face.Lose();
-        await events.ExpectAsync("Failed");
-        await events.FailureAsync();
+        await events.EndAsync();
         await face.ComeBackAsync();
         await face.Server.ExpectAsync($"GLOBAL tcpip-forward True {ForwardFace.Fields("localhost", 45_001)}");
         face.Grant();
@@ -123,13 +166,12 @@ public sealed class ForwardSetTests
         await face.StartRemoteAsync(forward);
         await events.ExpectAsync("Starting", "Listening /run/app.sock");
         face.Lose();
-        await events.ExpectAsync("Failed");
-        await events.FailureAsync();
+        await events.EndAsync();
 
         await face.ComeBackAsync();
         await face.Server.ExpectAsync(ask);
         face.Server.Send(SshMessage.RequestFailure);
-        SshForwardException failure = Assert.IsType<SshForwardException>((await events.FailureAsync()).Failure);
+        SshForwardException failure = Assert.IsType<SshForwardException>(await events.EndAsync());
         Assert.Equal(SshForwardError.RefusedByServer, failure.Reason);
         Assert.Equal(SshForwardState.Failed, forward.State);
         Assert.Equal(0, face.Clock.Armed);
@@ -247,8 +289,7 @@ public sealed class ForwardSetTests
         await face.StartRemoteAsync(forward);
         await events.ExpectAsync("Starting", "Listening /run/app.sock");
         face.Lose();
-        await events.ExpectAsync("Failed");
-        await events.FailureAsync();
+        await events.EndAsync();
 
         // Without a connection it is the next one that he waits for, and that one is asked whether he does or not.
         using var leaving = new CancellationTokenSource();
@@ -260,7 +301,7 @@ public sealed class ForwardSetTests
         await face.ComeBackAsync();
         await face.Server.ExpectAsync(ask);
         face.Server.Send(SshMessage.RequestFailure);
-        await events.FailureAsync();
+        await events.EndAsync();
 
         using var leavingAgain = new CancellationTokenSource();
         starting = forward.StartAsync(leavingAgain.Token);

@@ -26,9 +26,18 @@ public sealed class SshForwardingSampleTests
             SshForwardRequest.Local(SshForwardAddress.Loopback(0), SshForwardAddress.Tcp("db.internal", 5432))
         );
 
-        // One connection that cannot be passed on, such as when the database is down. The forward goes on. The handler runs on the
+        // One connection that cannot be passed on, such as when the database is down. The forward goes on. The handlers run on the
         // thread pool.
-        database.Failed += (_, failed) => statusBar.Show(failed.Failure.Message);
+        database.ConnectionFailed += (_, failed) => statusBar.Show(failed.Failure.Message);
+
+        // The forward itself does not listen any more, such as when the SSH connection is lost.
+        database.StateChanged += (_, change) =>
+        {
+            if (change.Failure is { } failure)
+            {
+                statusBar.Show(failure.Message);
+            }
+        };
         await database.StartAsync(cancellationToken);
         string connectionString = $"Host=127.0.0.1;Port={database.BoundTo!.Port};Database=shop";
 

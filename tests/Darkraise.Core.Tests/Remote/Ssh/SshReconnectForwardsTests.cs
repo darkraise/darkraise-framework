@@ -54,7 +54,7 @@ public sealed class SshReconnectForwardsTests
         Assert.Equal(SshForwardState.Failed, forward.State);
         Assert.Same(waiting.Failure, forward.Failure);
         Assert.Null(forward.BoundTo);
-        await states.UntilAsync(SshForwardState.Failed);
+        Assert.Same(waiting.Failure, (await states.UntilAsync(SshForwardState.Failed)).Failure);
 
         clock.Advance(waiting.Delay);
         SshForwardStateEventArgs again = await states.UntilAsync(SshForwardState.Listening);
@@ -139,9 +139,8 @@ public sealed class SshReconnectForwardsTests
         await states.UntilAsync(SshForwardState.Listening);
 
         await host.ComeBackAsync(connection, events, clock);
-        SshForwardFailedEventArgs refused = await refusals.NextAsync();
-        Assert.Null(refused.Connection);
-        Assert.Equal(SshForwardError.RefusedByServer, Assert.IsType<SshForwardException>(refused.Failure).Reason);
+        SshForwardException refused = await refusals.NextAsync();
+        Assert.Equal(SshForwardError.RefusedByServer, refused.Reason);
 
         // It counts as failed until it listens, so that nobody shows a forward as good that comes and goes.
         Task<SshForwardStateEventArgs> listening = states.UntilAsync(SshForwardState.Listening);
@@ -407,19 +406,19 @@ public sealed class SshReconnectForwardsTests
     // Hears of the listeners that a forward did not get. The loss of a connection is not among them.
     private sealed class ForwardRefusals
     {
-        private readonly Channel<SshForwardFailedEventArgs> _failures = Channel.CreateUnbounded<SshForwardFailedEventArgs>();
+        private readonly Channel<SshForwardException> _failures = Channel.CreateUnbounded<SshForwardException>();
 
         public ForwardRefusals(SshForward forward) =>
-            forward.Failed += (_, failed) =>
+            forward.StateChanged += (_, change) =>
             {
-                if (failed.Failure is SshForwardException)
+                if (change.Failure is SshForwardException refused)
                 {
-                    _failures.Writer.TryWrite(failed);
+                    _failures.Writer.TryWrite(refused);
                 }
             };
 
         public int Waiting => _failures.Reader.Count;
 
-        public Task<SshForwardFailedEventArgs> NextAsync() => _failures.Reader.ReadAsync(Token).AsTask();
+        public Task<SshForwardException> NextAsync() => _failures.Reader.ReadAsync(Token).AsTask();
     }
 }

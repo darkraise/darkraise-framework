@@ -25,25 +25,28 @@ public sealed class ForwardPortTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    // Whoever hears of the loss may listen there himself, and no program is left hanging.
+    // Whoever hears of the loss may listen there himself, and no program is left hanging. It is the forward's end and not that of
+    // the programs, so it is told once, however many of them there were.
     [Fact(Timeout = ForwardFace.Limit)]
     public async Task A_port_is_free_as_soon_as_the_connection_is_lost()
     {
         await using var face = new ForwardFace();
-        SshForward forward = await face.StartAsync(
-            SshForwardRequest.Local(SshForwardAddress.Loopback(0), SshForwardAddress.Loopback(9))
-        );
+        (SshForward forward, ForwardEvents events) = await face.WatchAsync(Here);
         int port = forward.BoundTo!.Port;
         using Socket passedOn = await ForwardFace.DialAsync(forward);
         await face.ConfirmAsync(ForwardFace.OpenOf(passedOn, "localhost", 9));
         using Socket waiting = await ForwardFace.DialAsync(forward);
         await face.Server.ReceiveAsync();
 
-        face.Lose();
+        RemoteConnectionException cause = face.Lose();
 
         using (ForwardFace.Listen(new IPEndPoint(IPAddress.Loopback, port))) { }
         await ForwardFace.ExpectResetAsync(passedOn);
         await ForwardFace.ExpectResetAsync(waiting);
+        Assert.Same(cause, await events.EndAsync());
+        await ForwardFace.UntilAsync(() => forward.RunsForTests.Count == 0);
+        Assert.Empty(forward.Connections);
+        Assert.True(events.IsEmpty);
     }
 
     [Fact(Timeout = Limit)]
@@ -63,10 +66,7 @@ public sealed class ForwardPortTests
         Assert.Null(forward.BoundTo);
         Assert.Equal(SshForwardState.Stopped, idle.State);
         Assert.Equal(SshForwardState.Stopped, stopped.State);
-        await events.ExpectAsync("Failed");
-        SshForwardFailedEventArgs failed = await events.FailureAsync();
-        Assert.Null(failed.Connection);
-        Assert.Same(cause, failed.Failure);
+        Assert.Same(cause, await events.EndAsync());
         Assert.Single(face.LinesOf(LogLevel.Warning));
 
         // It is no start of anybody's, so the state goes from the one to the other. The port is the one it had.
@@ -89,8 +89,7 @@ public sealed class ForwardPortTests
         (SshForward forward, ForwardEvents events) = await face.WatchAsync(Here);
         int port = forward.BoundTo!.Port;
         face.Lose();
-        await events.ExpectAsync("Failed");
-        await events.FailureAsync();
+        await events.EndAsync();
         using Socket thief = ForwardFace.Listen(new IPEndPoint(IPAddress.Loopback, port));
 
         await face.ComeBackAsync();
@@ -117,10 +116,7 @@ public sealed class ForwardPortTests
         Assert.Equal(SshForwardState.Failed, forward.State);
         Assert.Same(broken, forward.Failure);
         Assert.Null(forward.BoundTo);
-        await events.ExpectAsync("Failed");
-        SshForwardFailedEventArgs failed = await events.FailureAsync();
-        Assert.Same(broken, failed.Failure);
-        Assert.Null(failed.Connection);
+        Assert.Same(broken, await events.EndAsync());
         await ForwardFace.ExpectResetAsync(program);
         await face.Server.ExpectAsync("CLOSE 1000");
         using (ForwardFace.Listen(new IPEndPoint(IPAddress.Loopback, port))) { }
@@ -209,7 +205,7 @@ public sealed class ForwardPortTests
         } while (state != "Stopped" || !events.IsEmpty);
     }
 
-    // Whoever called hears of it there, so no event says it again. A port in use may be free a moment later, an address that this
+    // Whoever called hears of it there, and the handlers hear the same reason. A port in use may be free a moment later, an address that this
     // machine does not have stays so.
     [Fact(Timeout = Limit)]
     public async Task A_forward_that_cannot_listen_says_why_and_can_be_started_again()
@@ -234,7 +230,10 @@ public sealed class ForwardPortTests
         holder.Dispose();
         await forward.StartAsync(Token);
         Assert.Null(forward.Failure);
-        await events.ExpectAsync("Starting", "Failed", "Starting", $"Listening {forward.Request.Listen}");
+        await events.ExpectAsync("Starting");
+        Assert.Same(inUse, await events.EndAsync());
+        await events.ExpectAsync("Starting", $"Listening {forward.Request.Listen}");
+        Assert.True(events.IsEmpty);
 
         SshForward elsewhere = face.Forwards.Add(SshForwardRequest.Local(SshForwardAddress.Tcp("192.0.2.1", 0), Database));
         SshForwardException missing = await Assert.ThrowsAsync<SshForwardException>(() => elsewhere.StartAsync(Token));

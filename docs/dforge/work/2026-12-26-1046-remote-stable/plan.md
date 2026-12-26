@@ -188,7 +188,7 @@ Delivers: asked 20, 40 · Needs: phase 4 · Changes: `S/KnownHosts`, `S/SshHostR
 Delivers: asked 20, 40 · Needs: phase 5 · Changes: `S/KnownHosts`, `S/Transport/SshTransportReceiver.cs`, their tests, README; the spec's §4.3 · about 55 KB to read
 - Rules 3, 5 and 34, rows 3 and 5; AA-8, 9, 10, the log line of row 39, part 8's F16
 
-### Phase 7: A forward's end
+### Phase 7: A forward's end (done)
 Delivers: asked 20, 40 · Needs: phase 4 · Changes: `S/Forwarding`, its tests, README · about 45 KB to read
 - Rule 6, row 8
 
@@ -336,3 +336,8 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 6 · The faults F12 and F13 are planted where the code is, in `KnownHostsFileFinding.cs` and `KnownHostsFileEditor.cs`; `planted.md` says so. H8 at Dropbear 2013.60 is an assertion more in `LegacyServerTests.The_key_of_an_old_server_…`, unproved until push 2
 - 2026-12-26 · phase 6 · Check: 48 s and 46 s for `tools/remote-check.sh`, 5,975 and 381 tests. The paper has three lines more: `HostKeyAlgorithm`, `KnownKeys`, `IsDuringConnection`
 - 2026-12-26 · phase 6 · F11 to F16 found, 30 s. `before_push.sh guards` on 27e86e536 all well: 36,812, 102 and 6,117 tests, none failed
+- 2026-12-26 · phase 7 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 7 · Rule 6. Two failures are the same reason when their type and their message are the same: each try has an exception of its own, and `Reason` alone would take a port in use for an address that is gone. A loss while the forward does not listen is a new reason too, so `StateChanged` and `Failure` never disagree; before, it was told to nobody. AS-2 is settled by the run: no test of `SshReconnectForwardsTests` was upset by a second `StateChanged`
+- 2026-12-26 · phase 7 · A start that fails has its reason in `StateChanged` as well as in what `StartAsync` throws, because the state is `Failed` there. The log has one warning for each reason that is told, and the tries that fail alike stay at Debug
+- 2026-12-26 · phase 7 · Changed tests, none asks less: where the end of a forward was a state and then a `Failed` without a connection, one event is awaited and held to its reason. `ForwardEvents` holds each state to it: `Failed` has a `Failure` and no other state has one
+- 2026-12-26 · phase 7 · Check: 50 s and 47 s for `tools/remote-check.sh`, 5,976 and 381 tests. The paper differs in row 8 alone

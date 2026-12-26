@@ -95,21 +95,32 @@ public sealed class SshForwardRequestTests
         Assert.Equal("listen", Assert.Throws<ArgumentNullException>(() => SshForwardRequest.Remote(null!, There)).ParamName);
         Assert.Equal("target", Assert.Throws<ArgumentNullException>(() => SshForwardRequest.Remote(Here, null!)).ParamName);
         Assert.Equal("listen", Assert.Throws<ArgumentNullException>(() => SshForwardRequest.Dynamic(null!)).ParamName);
-        Assert.Throws<ArgumentNullException>(() => new SshForwardFailedEventArgs(connection: null, null!));
+        var connection = new SshForwardConnection("127.0.0.1:51234", There);
+        var failure = new RemoteConnectionException("Nobody is there.", isTransient: true);
+        Assert.Equal(
+            "connection",
+            Assert.Throws<ArgumentNullException>(() => new SshForwardConnectionFailedEventArgs(null!, failure)).ParamName
+        );
+        Assert.Equal(
+            "failure",
+            Assert.Throws<ArgumentNullException>(() => new SshForwardConnectionFailedEventArgs(connection, null!)).ParamName
+        );
         Assert.Equal("originator", Assert.Throws<ArgumentNullException>(() => new SshForwardConnection(null!, There)).ParamName);
     }
 
-    // What a handler of Failed is given, made as a test of an application makes it.
+    // What the handlers are given, made as a test of an application makes it.
     [Fact]
     public void A_test_can_make_what_a_handler_is_told()
     {
         var connection = new SshForwardConnection("127.0.0.1:51234", There);
         var failure = new RemoteConnectionException("Nobody is there.", isTransient: true);
 
-        var told = new SshForwardFailedEventArgs(connection, failure);
+        var told = new SshForwardConnectionFailedEventArgs(connection, failure);
+        var end = new SshForwardStateEventArgs(SshForwardState.Failed, boundTo: null, failure);
 
         Assert.Same(connection, told.Connection);
         Assert.Same(failure, told.Failure);
+        Assert.Same(failure, end.Failure);
         Assert.Equal("127.0.0.1:51234", connection.Originator);
         Assert.Same(There, connection.Target);
         Assert.Equal(0, connection.BytesSent);

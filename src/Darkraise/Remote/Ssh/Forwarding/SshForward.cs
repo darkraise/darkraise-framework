@@ -61,9 +61,6 @@ public sealed class SshForward : IAsyncDisposable
     private ITimer? _retry;
     private int _failedTries;
 
-    // The application has heard that it does not listen since it was lost or came back.
-    private bool _isFailureTold;
-
     // The port it had last, which a request for any port asks for again.
     private int _lastPort;
     private bool _isDisposed;
@@ -174,17 +171,22 @@ public sealed class SshForward : IAsyncDisposable
     /// Raised for each state that the forward enters. When its connection is made again after a loss, this is how to learn that it
     /// listens again, and on which port.
     /// </summary>
+    /// <remarks>
+    /// This is also how to learn that the forward itself has come to an end, or that a start has failed: the state is
+    /// <see cref="SshForwardState.Failed"/> then, and <see cref="SshForwardStateEventArgs.Failure"/> says why. A forward that has
+    /// failed raises it again when it fails for another reason, such as a server that refuses the port after a reconnect. A try
+    /// that fails as the one before it did is not told.
+    /// </remarks>
     public event EventHandler<SshForwardStateEventArgs>? StateChanged;
 
     /// <summary>
-    /// Raised when one connection could not be passed on, while the forward goes on, and when the forward itself, which had been
-    /// listening, does so no more or does not get to it again after a reconnect.
+    /// Raised when one connection could not be passed on. The forward goes on: its own end is told by <see cref="StateChanged"/>.
     /// </summary>
     /// <remarks>
-    /// It is not raised for what <see cref="StartAsync"/> throws, nor for a connection that breaks after it was passed on: its two
-    /// ends notice that. After a reconnect only the first failure of the forward is raised, although it goes on trying.
+    /// It is not raised for a connection that breaks after it was passed on, because its two ends notice that, nor for one that
+    /// is cut because the forward or the SSH connection has ended.
     /// </remarks>
-    public event EventHandler<SshForwardFailedEventArgs>? Failed;
+    public event EventHandler<SshForwardConnectionFailedEventArgs>? ConnectionFailed;
 
     /// <summary>
     /// Starts to listen. It returns when the forward listens, at once when it already does, and joins a start that is under way.
@@ -297,12 +299,12 @@ public sealed class SshForward : IAsyncDisposable
     internal void OnAttached()
     {
         _isDue = _isKept;
-        _isFailureTold = false;
         _failedTries = 0;
         Advance();
     }
 
-    // Adds all that has not ended to `runs`, for the set to abort. True when the forward had listened and does so no more.
+    // Adds all that has not ended to `runs`, for the set to abort. True when the application is told that
+    // the forward has failed.
     internal bool OnDetached(RemoteException cause, List<ForwardRun> runs)
     {
         StopRetrying();
@@ -315,20 +317,11 @@ public sealed class SshForward : IAsyncDisposable
             _ = EndAsync(run);
         }
 
-        bool hasFailed = false;
-        if (_isKept && _start is null)
-        {
-            hasFailed = _state != SshForwardState.Failed;
-            Enter(SshForwardState.Failed, failure: cause);
-            if (hasFailed)
-            {
-                Tell(new SshForwardFailedEventArgs(connection: null, cause));
-            }
-        }
+        bool isTold = _isKept && _start is null && Enter(SshForwardState.Failed, failure: cause);
 
         // Whoever waits for a start goes on waiting, for the next connection or the end.
         Advance();
-        return hasFailed;
+        return isTold;
     }
 
     internal void OnEnded(ForwardEnd end)
@@ -344,7 +337,7 @@ public sealed class SshForward : IAsyncDisposable
     // The run cannot listen, or what it listened with is broken. Nothing happens when it is not the one that counts any more.
     internal void OnFailed(ForwardRun run, SshForwardException failure)
     {
-        bool isKnown;
+        bool isTold;
         lock (_gate)
         {
             if (_run != run)
@@ -355,19 +348,11 @@ public sealed class SshForward : IAsyncDisposable
             _run = null;
             run.Close();
             _ = EndAsync(run);
-            Enter(SshForwardState.Failed, failure: failure);
-
-            // Whoever waits for the start hears it there.
-            isKnown = _isFailureTold && _start is null;
-            _isFailureTold = true;
+            isTold = Enter(SshForwardState.Failed, failure: failure);
             if (_start is { } start)
             {
                 _start = null;
                 start.Outcome.TrySetException(failure);
-            }
-            else if (!isKnown)
-            {
-                Tell(new SshForwardFailedEventArgs(connection: null, failure));
             }
 
             if (IsTriedAgain && _set.RetryDelay is { } delay)
@@ -381,7 +366,7 @@ public sealed class SshForward : IAsyncDisposable
             }
         }
 
-        ForwardLog.Failed(this, failure, isKnown);
+        ForwardLog.Failed(this, failure, isKnown: !isTold);
     }
 
     // A connection has come, with a place that was taken for it.
@@ -402,7 +387,7 @@ public sealed class SshForward : IAsyncDisposable
             _connections.Remove(connection);
             if (failure is not null)
             {
-                Tell(new SshForwardFailedEventArgs(connection, failure));
+                Tell(new SshForwardConnectionFailedEventArgs(connection, failure));
                 return;
             }
         }
@@ -493,7 +478,6 @@ public sealed class SshForward : IAsyncDisposable
             }
 
             _isKept = true;
-            _isFailureTold = false;
             _failedTries = 0;
             _lastPort = boundTo.Port;
             Enter(SshForwardState.Listening, boundTo);
@@ -548,13 +532,10 @@ public sealed class SshForward : IAsyncDisposable
             {
                 Raise(StateChanged, change, nameof(StateChanged));
             }
-            else if (told is SshForwardFailedEventArgs failed)
+            else if (told is SshForwardConnectionFailedEventArgs failed)
             {
-                Raise(Failed, failed, nameof(Failed));
-                if (failed.Connection is not null)
-                {
-                    Places.Release();
-                }
+                Raise(ConnectionFailed, failed, nameof(ConnectionFailed));
+                Places.Release();
             }
         }
     }
@@ -645,16 +626,25 @@ public sealed class SshForward : IAsyncDisposable
         _retry = null;
     }
 
-    private void Enter(SshForwardState state, SshForwardAddress? boundTo = null, RemoteException? failure = null)
+    // True when it is news, which the handlers are told: another state, or another reason for the same failed one.
+    private bool Enter(SshForwardState state, SshForwardAddress? boundTo = null, RemoteException? failure = null)
     {
+        bool isNews = _state != state || (state == SshForwardState.Failed && !IsSameReason(_failure, failure));
+        _state = state;
         _boundTo = boundTo;
         _failure = failure;
-        if (_state != state)
+        if (isNews)
         {
-            _state = state;
-            Tell(new SshForwardStateEventArgs(state, boundTo));
+            // While it starts, `failure` is that of the last try, which the forward goes back to when the start is given up.
+            Tell(new SshForwardStateEventArgs(state, boundTo, state == SshForwardState.Failed ? failure : null));
         }
+
+        return isNews;
     }
+
+    // Each try that fails has an exception of its own. What a person reads tells one reason from another.
+    private static bool IsSameReason(RemoteException? one, RemoteException? other) =>
+        one?.GetType() == other?.GetType() && one?.Message == other?.Message;
 
     private void Tell(EventArgs told)
     {

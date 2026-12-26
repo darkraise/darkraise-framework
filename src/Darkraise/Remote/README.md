@@ -53,7 +53,7 @@ itself against a server.
 | `Darkraise.Remote.Ssh.Agent` | `SshAgentConnector`, `SshAgentClient`, `SshAgentIdentity`, `SshAgentException`, `SshAgentError` |
 | `Darkraise.Remote.Ssh.Transport` | `SshAlgorithms`, `SshKeyExchangeAlgorithm`, `SshCipherAlgorithm`, `SshMacAlgorithm`; `SshAlgorithmException`, `SshAlgorithmKind` |
 | `Darkraise.Remote.Ssh.Channels` | `SshChannelException`, `SshChannelOpenFailure` |
-| `Darkraise.Remote.Ssh.Forwarding` | `SshForward`, `SshForwardRequest`, `SshForwardKind`, `SshForwardAddress`, `SshForwardState`, `SshForwardConnection`; `SshForwardStateEventArgs`, `SshForwardFailedEventArgs`; `SshForwardException`, `SshForwardError` |
+| `Darkraise.Remote.Ssh.Forwarding` | `SshForward`, `SshForwardRequest`, `SshForwardKind`, `SshForwardAddress`, `SshForwardState`, `SshForwardConnection`; `SshForwardStateEventArgs`, `SshForwardConnectionFailedEventArgs`; `SshForwardException`, `SshForwardError` |
 | `Darkraise.Remote.Ssh.Configuration` | `SshConfiguration`, `SshConfigurationQuery`, `SshSessionType`, `SshHostConfiguration`, `SshDirective`, `SshUnappliedDirective`, `SshConfigurationException` |
 | `Darkraise.Remote.Sftp` | `SftpClient`, `SftpExtensions`; `SftpEntry`, `SftpAttributes`, `SftpFileType`, `SftpOwnerNames`, `SftpVolume`, `SftpPath`; `SftpFileStream`; `SftpTransferOptions`, `SftpTransferResult`, `SftpProgress`; `SftpTreeResult`, `SftpTransferProblem`, `SftpProblemKind`; `SftpException`, `SftpError` |
 | `Darkraise.Remote.Telnet` | `TelnetTerminal`, `TelnetTerminalOptions`, `TelnetMode`, `TelnetCommand`; `TcpTerminal`, `TcpTerminalOptions` |
@@ -774,9 +774,18 @@ await using SshForward database = connection.AddForward(
     SshForwardRequest.Local(SshForwardAddress.Loopback(0), SshForwardAddress.Tcp("db.internal", 5432))
 );
 
-// One connection that cannot be passed on, such as when the database is down. The forward goes on. The handler runs on the
+// One connection that cannot be passed on, such as when the database is down. The forward goes on. The handlers run on the
 // thread pool.
-database.Failed += (_, failed) => statusBar.Show(failed.Failure.Message);
+database.ConnectionFailed += (_, failed) => statusBar.Show(failed.Failure.Message);
+
+// The forward itself does not listen any more, such as when the SSH connection is lost.
+database.StateChanged += (_, change) =>
+{
+    if (change.Failure is { } failure)
+    {
+        statusBar.Show(failure.Message);
+    }
+};
 await database.StartAsync(cancellationToken);
 string connectionString = $"Host=127.0.0.1;Port={database.BoundTo!.Port};Database=shop";
 
@@ -813,9 +822,11 @@ string page = await http.GetStringAsync("http://wiki.internal/", cancellationTok
   allows more. No server says so.
 - **`StartAsync` returns when the forward listens.** When it cannot, it throws an `SshForwardException` with the
   reason `CannotListen` for this machine or `RefusedByServer` for the server, which never says why.
-- **`Failed` is told of what goes wrong later:** a connection that could not be passed on, after which the forward
-  goes on, and a forward that no longer listens. It is not told of what `StartAsync` throws. `State`, `BoundTo`,
-  `Connections` and the counts of bytes say how the forward stands.
+- **Two events tell what goes wrong later.** `ConnectionFailed` is one connection that could not be passed on, after
+  which the forward goes on. `StateChanged` with the state `Failed` is the forward itself: it does not listen, and
+  `Failure` says why. It is raised for a start that fails too, and again when a forward that has failed does so for
+  another reason, but not for each try that fails like the last one. `State`, `Failure`, `BoundTo`, `Connections` and
+  the counts of bytes say how the forward stands.
 - **A TCP connection that is cut short is reset** and never ended in order, so no program takes a part of the data
   for all of it. A Unix socket knows no reset, and its program sees an end.
 - **A `Dynamic` forward** serves the CONNECT of SOCKS5 and nothing else of it, and asks for no login. SSH has no way

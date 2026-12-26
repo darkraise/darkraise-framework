@@ -195,6 +195,28 @@ FAULTS = [
             "KnownHostsVerifierTests.Another_way_to_sign_is_a_question_of_its_own",
         ],
     ),
+    Fault(
+        "F17",
+        "Ssh/Forwarding/SshForward.cs",
+        "(state == SshForwardState.Failed && !IsSameReason(_failure, failure));",
+        """(state == SshForwardState.Failed && !Planted.On("F17") && !IsSameReason(_failure, failure));""",
+        ["ForwardSetTests.A_failed_forward_tells_each_new_reason_and_none_twice"],
+    ),
+    Fault(
+        "F18",
+        "Ssh/Forwarding/SshForward.cs",
+        "            // While it starts, `failure` is that of the last try,",
+        """            if (state == SshForwardState.Failed && Planted.On("F18"))
+            {
+                Tell(new SshForwardConnectionFailedEventArgs(new SshForwardConnection("", target: null), failure!));
+            }
+
+            // While it starts, `failure` is that of the last try,""",
+        [
+            "ForwardPortTests.A_port_is_free_as_soon_as_the_connection_is_lost",
+            "ForwardPortTests.A_lost_connection_fails_what_was_started_and_the_next_one_brings_it_back",
+        ],
+    ),
 ]
 
 
