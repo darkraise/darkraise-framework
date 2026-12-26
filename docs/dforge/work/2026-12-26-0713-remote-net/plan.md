@@ -323,3 +323,4 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phase 3 · Session 4: pha
 - 2026-12-27 · phase 8 · J8: a request whose answer was read and waits behind a notification fails too when the connection is disposed: who disposes does not wait for a handler. The run itself goes on until its input ends, as before
 - 2026-12-27 · phase 8 · J9: the mark is skipped at the very start of the input alone, also when it comes in pieces; one before a later message is still a parse error. F41 has two entries, one for each test of N15
 - 2026-12-27 · phase 8 · The check: 923 tests, 22 s with 9 s of it compiling
+- 2026-12-27 · phase 8 · The faults of `planted.py` for this phase, F33 to F42, are found on 23a5f91, 96 s. In the same build, by a script outside the tree, three breaks more, for the tests that were not red before and that no fault names (K14, K16, N16): all found. 15 runs of the three classes with the new connection and pipe tests were green
