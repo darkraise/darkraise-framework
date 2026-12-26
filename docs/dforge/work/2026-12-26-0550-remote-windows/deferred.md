@@ -40,8 +40,8 @@
 
 - Kind: approval
 - Why: push 5's run 51936452950 on a02598756 was cancelled after 30.2 minutes in GitHub's queue. Its two Windows jobs are green; `tools`, `remote`, `test-remote`, `framework-jit`, the three `framework-aot`, `framework-agree` and `aot-app` never got a runner. All five approved pushes are used, and no line of the Approvals names a run that is started again. The same nine were green on 3cd15b2f7 (run 51922391618), since which the module's own code has changed in its documents alone, and its tests in `SecretStoreSampleTests`, `ReconnectHost` and `SshServerPeer`
-- Affects: gates 5, 15 and 16, no later phase
-- Closing it takes: a yes to `gh run rerun 51936452950`, which starts all jobs of that run again; then its result
+- Affects: nothing
+- Closing it takes: a yes to `gh run rerun 51936452950`, for gates 5, 15 and 16, which starts all jobs of that run again; then its result
 
 ## 8. `framework-aot (others)` has little room in its limits
 

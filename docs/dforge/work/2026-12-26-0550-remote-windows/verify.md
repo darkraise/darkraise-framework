@@ -75,7 +75,7 @@ Tests that changed: F45 names a new test, because the old one no longer reaches 
 
 **Low, listed and not fixed:** paths without a folder are in `tests/Darkraise.Win32UI.Tests/Remote`
 
-- S-F3 `tests/Darkraise.Core.Tests/Remote/SecretStoreSampleTests.cs:43`: a removal that fails also costs the keeping of the new password. The order stays on purpose: a write that fails leaves nothing refused behind
+- S-F3 `tests/Darkraise.Core.Tests/Remote/SecretStoreSampleTests.cs:42`: a removal that fails also costs the keeping of the new password. The order stays on purpose: a write that fails leaves nothing refused behind
 - A-F1 `src/Darkraise.Win32UI/Remote/SerialTerminal.cs:127`: no test would see a wrong registry path of the list of ports; it was right on the runner
 - A-F2 `src/Darkraise.Win32UI/Platform/Windows/Remote/SerialCalls.cs:9`: its comment says "no logic", but an error of 0 becomes 31
 - A-F3 `SerialTerminalLogTests.cs:62`: that the closing line comes after `Completion` is held for a loss and not for a disposal
