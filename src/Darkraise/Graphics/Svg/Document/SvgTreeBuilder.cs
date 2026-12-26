@@ -60,6 +60,7 @@ internal sealed class SvgTreeBuilder
 
     private void Add(SvgXmlElement source, SvgXmlElement origin, SvgNode parent, bool isCopy, int depth)
     {
+        SvgWork.CheckStack();
         if (depth > MaxDepth)
             throw new ImageLimitExceededException($"The SVG document nests elements more than {MaxDepth} deep.");
         if (NameOf(source) is not { } name || name == "style")
@@ -111,6 +112,7 @@ internal sealed class SvgTreeBuilder
     // The elements a text may hold, and its characters.
     private void AddText(SvgXmlElement source, SvgNode parent, bool isPreserved, int depth)
     {
+        SvgWork.CheckStack();
         if (depth > MaxDepth)
             throw new ImageLimitExceededException($"The SVG document nests elements more than {MaxDepth} deep.");
         foreach (SvgXmlElement child in source.Children)
@@ -162,6 +164,7 @@ internal sealed class SvgTreeBuilder
     {
         _work.AddElement();
         var node = new SvgNode(parent, name);
+        _work.Charge(source.Attributes.Count);
         foreach (SvgXmlAttribute attribute in source.Attributes)
         {
             // These are properties of style sheets alone, and so are the values image-rendering has got since.
@@ -179,8 +182,10 @@ internal sealed class SvgTreeBuilder
                     or SvgXmlElement.Xml;
             if (!isKnown || isStyleOnly || (isCopy && attribute.Name == "id"))
                 continue;
-            if (Resolve(node, attribute.Name, attribute.Value) is { } value)
-                node.Add(attribute.Name, value);
+            if (Resolve(node, attribute.Name, attribute.Value) is not { } value)
+                continue;
+            _work.AddAttribute();
+            node.Add(attribute.Name, value);
         }
 
         foreach (SvgDeclaration declaration in _styles.For(source, _work))

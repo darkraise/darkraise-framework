@@ -61,6 +61,9 @@ internal sealed class FilterImage(RectI area, FilterPixel[] pixels, RectI region
 
     private FilterImage? _converted;
 
+    /// <summary>The pixels it takes up, with those of its picture in the other colours.</summary>
+    internal long HeldPixels => pixels.Length + (_converted?.HeldPixels ?? 0);
+
     internal RectI Area => area;
 
     internal FilterPixel[] Pixels => pixels;

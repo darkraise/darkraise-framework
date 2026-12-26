@@ -31,7 +31,15 @@ internal sealed class SvgXmlElement
     /// <summary>Whether the element is SVG's, or has no namespace.</summary>
     internal bool IsSvg { get; private init; }
 
-    internal IReadOnlyList<SvgXmlAttribute> Attributes { get; private init; } = [];
+    internal IReadOnlyList<SvgXmlAttribute> Attributes
+    {
+        get;
+        private init
+        {
+            field = value;
+            Link = ParseLink(FindLink());
+        }
+    } = [];
 
     internal List<SvgXmlElement> Children { get; } = [];
 
@@ -51,19 +59,18 @@ internal sealed class SvgXmlElement
     }
 
     /// <summary>The id the element's <c>href</c> names in this file.</summary>
-    internal string? Link
-    {
-        get
-        {
-            string? link = Get("href");
-            foreach (SvgXmlAttribute attribute in Attributes)
-            {
-                if (attribute is { Name: "href", Namespace: XLink })
-                    link = attribute.Value;
-            }
+    internal string? Link { get; private init; }
 
-            return ParseLink(link);
+    private string? FindLink()
+    {
+        string? link = Get("href");
+        foreach (SvgXmlAttribute attribute in Attributes)
+        {
+            if (attribute is { Name: "href", Namespace: XLink })
+                link = attribute.Value;
         }
+
+        return link;
     }
 
     internal static string? ParseLink(string? link)

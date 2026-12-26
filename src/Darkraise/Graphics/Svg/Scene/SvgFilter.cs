@@ -15,7 +15,7 @@ internal sealed record SvgFilter(RectD Region, IReadOnlyList<SvgFilterStep> Step
     internal const int SourceAlpha = -2;
 
     /// <summary>The parts of the document that <c>feImage</c> draws.</summary>
-    internal IEnumerable<SvgGroup> Pictures => Steps.OfType<SvgFilterPicture>().Select(step => step.Root);
+    internal IEnumerable<SvgFilterPicture> Pictures => Steps.OfType<SvgFilterPicture>();
 }
 
 /// <summary>One effect.</summary>
@@ -75,7 +75,11 @@ internal sealed record SvgFilterFlood(ColorRgba Color) : SvgFilterStep();
 
 internal sealed record SvgFilterBlur(int Input, double DeviationX, double DeviationY) : SvgFilterStep(Input);
 
-internal sealed record SvgFilterPicture(SvgGroup Root) : SvgFilterStep();
+internal sealed record SvgFilterPicture(SvgGroup Root) : SvgFilterStep()
+{
+    /// <summary>Whether the paints in it are measured.</summary>
+    internal bool IsPainted { get; set; }
+}
 
 internal sealed record SvgFilterMerge(params int[] Layers) : SvgFilterStep(Layers);
 

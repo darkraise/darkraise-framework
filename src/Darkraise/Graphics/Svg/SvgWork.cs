@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
 
@@ -10,6 +11,7 @@ internal sealed class SvgWork(SvgLimits limits, CancellationToken cancellationTo
 
     private int _elements;
     private int _text;
+    private int _attributes;
     private readonly List<PixelBuffer> _kept = [];
     private long _pixels;
     private long _done;
@@ -25,6 +27,22 @@ internal sealed class SvgWork(SvgLimits limits, CancellationToken cancellationTo
         if (++_elements > limits.MaxElements)
             throw Spent($"The SVG document has more than {limits.MaxElements} elements with their copies.");
         Charge(16);
+    }
+
+    /// <summary>Counts an attribute that an element keeps until the drawing is done.</summary>
+    internal void AddAttribute()
+    {
+        const int MaxAttributes = 1 << 22;
+        if (++_attributes > MaxAttributes)
+            throw Spent($"The SVG document's elements have more than {MaxAttributes} attributes with their copies.");
+        Charge(8);
+    }
+
+    /// <summary>Refuses a document that would use up the stack; for a method that calls itself.</summary>
+    internal static void CheckStack()
+    {
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw new ImageLimitExceededException("The SVG document nests its parts too deep for the thread's stack.");
     }
 
     /// <summary>Counts characters of the document's text, which are kept until the drawing is done.</summary>
@@ -49,12 +67,16 @@ internal sealed class SvgWork(SvgLimits limits, CancellationToken cancellationTo
         Charge(count);
     }
 
-    /// <summary>Counts the pixels of a picture that a filter works on.</summary>
-    internal void AddFilterPixels(long count)
+    /// <summary>How many pixels the pictures of the filters at work have together.</summary>
+    internal long FilterPixels
     {
-        if (count > limits.MaxFilterPixels)
-            throw Spent($"A filter of the SVG document works on more than {limits.MaxFilterPixels} pixels.");
-        Charge(count);
+        get;
+        set
+        {
+            if (value > limits.MaxFilterPixels)
+                throw Spent($"The filters of the SVG document work on more than {limits.MaxFilterPixels} pixels at once.");
+            field = value;
+        }
     }
 
     /// <summary>Keeps a picture until the drawing is done.</summary>

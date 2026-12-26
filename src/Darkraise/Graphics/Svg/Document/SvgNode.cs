@@ -10,7 +10,7 @@ namespace Darkraise.Graphics.Svg.Document;
 /// </summary>
 internal sealed class SvgNode(SvgNode? parent, string name)
 {
-    private readonly List<Attribute> _attributes = [];
+    private readonly Dictionary<string, Attribute> _attributes = [];
 
     /// <summary>The element's name; empty for text.</summary>
     internal string Name { get; } = name;
@@ -38,27 +38,16 @@ internal sealed class SvgNode(SvgNode? parent, string name)
 
     internal bool Has(string attribute) => Get(attribute) is not null;
 
-    internal string? Get(string attribute)
-    {
-        foreach (Attribute own in _attributes)
-        {
-            if (own.Name == attribute)
-                return own.Value;
-        }
+    internal string? Get(string attribute) => _attributes.TryGetValue(attribute, out Attribute own) ? own.Value : null;
 
-        return null;
-    }
-
-    internal void Add(string attribute, string value) => _attributes.Add(new Attribute(attribute, value, false));
+    /// <summary>Gives an attribute the value of the file; the first of two that share a name is kept.</summary>
+    internal void Add(string attribute, string value) => _attributes.TryAdd(attribute, new Attribute(value, false));
 
     /// <summary>Gives an attribute the value of a style sheet, unless an important value is there.</summary>
     internal void Style(string attribute, string value, bool isImportant)
     {
-        int index = _attributes.FindIndex(own => own.Name == attribute);
-        if (index < 0)
-            _attributes.Add(new Attribute(attribute, value, isImportant));
-        else if (!_attributes[index].IsImportant)
-            _attributes[index] = new Attribute(attribute, value, isImportant);
+        if (!_attributes.TryGetValue(attribute, out Attribute own) || !own.IsImportant)
+            _attributes[attribute] = new Attribute(value, isImportant);
     }
 
     /// <summary>
@@ -175,7 +164,7 @@ internal sealed class SvgNode(SvgNode? parent, string name)
         }
     }
 
-    private readonly record struct Attribute(string Name, string Value, bool IsImportant);
+    private readonly record struct Attribute(string Value, bool IsImportant);
 }
 
 /// <summary>A document's elements with their styles, and the elements by their ids.</summary>

@@ -146,6 +146,102 @@ public sealed class SvgRasterizerTests
         Assert.Throws<ImageLimitExceededException>(() => Draw(content));
     }
 
+    /// <summary>Each of these grows with the square of its size or faster, or once per level of the stack.</summary>
+    public static TheoryData<string, string> Costly =>
+        new()
+        {
+            { "filters that draw each other", FilterChain(40) },
+            {
+                "a rule of many declarations on many elements",
+                $"<style>rect{{{Repeat("fill:red;", 100_000)}}}</style>{Repeat("<rect/>", 100_000)}"
+            },
+            {
+                "an attribute tested on many elements",
+                $"<style>{Repeat("[class~=b]{fill:red}", 5_000)}</style>{Repeat($"<g class=\"{Repeat("a ", 200)}\"/>", 50_000)}"
+            },
+            {
+                "a selector of many parts",
+                $"<style>{string.Join('+', Enumerable.Repeat("g", 100_000))}{{fill:red}}</style>{Repeat("<g/>", 100_000)}"
+            },
+            {
+                "copies of many attributes",
+                $"<g id=\"a\" {string.Join(' ', Enumerable.Range(0, 50_000).Select(i => $"x{i}=\"\""))}/>{Repeat("<use href=\"#a\"/>", 5_000)}"
+            },
+        };
+
+    [Theory]
+    [MemberData(nameof(Costly))]
+    public void A_small_document_that_costs_much_ends_soon(string what, string content)
+    {
+        var rasterizer = new SvgRasterizer(
+            new SvgOptions
+            {
+                Fonts = new FontCollectionBuilder().Build(),
+                Limits = new SvgLimits { MaxWork = 100_000_000 },
+            }
+        );
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        byte[] document = Encoding.UTF8.GetBytes(Open + content + "</svg>");
+        SvgDocumentInfo info = SvgDocument.Read(document, TestContext.Current.CancellationToken);
+        Exception? refusal = null;
+        var drawing = new Thread(
+            () =>
+                refusal = Record.Exception(() =>
+                    rasterizer.Rasterize(document, info, SvgRasterRequest.Whole(info, 20), patience.Token).Dispose()
+                ),
+            maxStackSize: 1 << 20
+        )
+        {
+            IsBackground = true,
+        };
+
+        drawing.Start();
+
+        Assert.True(drawing.Join(TimeSpan.FromSeconds(60)), what);
+        Assert.IsType<ImageLimitExceededException>(refusal);
+    }
+
+    [Fact]
+    public void Pictures_that_filters_hold_together_are_counted()
+    {
+        const string Rect = "<rect width=\"20\" height=\"20\" filter=\"url(#a)\"/>";
+        string merged = string.Concat(Enumerable.Range(0, 10).Select(i => $"<feFlood result=\"r{i}\"/>"));
+        string kept = string.Concat(Enumerable.Range(0, 10).Select(i => $"<feMergeNode in=\"r{i}\"/>"));
+        var rasterizer = new SvgRasterizer(
+            new SvgOptions
+            {
+                Fonts = new FontCollectionBuilder().Build(),
+                Limits = new SvgLimits { MaxFilterPixels = 9 * 400 },
+            }
+        );
+
+        using (Drawn($"<filter id=\"a\">{merged}</filter>{Rect}")) { }
+
+        Assert.Throws<ImageLimitExceededException>(() =>
+            Drawn($"<filter id=\"a\">{merged}<feMerge>{kept}</feMerge></filter>{Rect}")
+        );
+
+        PixelBuffer Drawn(string content) => SvgPictures.Draw(Open + content + "</svg>", rasterizer: rasterizer);
+    }
+
+    [Theory]
+    [InlineData("<feGaussianBlur stdDeviation=\"1\"/>")]
+    [InlineData("<feGaussianBlur stdDeviation=\"9\"/>")]
+    [InlineData("<feMorphology radius=\"1\"/>")]
+    [InlineData("<feConvolveMatrix kernelMatrix=\"1 1 1 1 1 1 1 1 1\"/>")]
+    [InlineData("<feTile/>")]
+    [InlineData("<feTurbulence baseFrequency=\"1\"/>")]
+    [InlineData("<feDiffuseLighting><feDistantLight/></feDiffuseLighting>")]
+    public void A_filter_out_of_sight_draws_nothing(string step)
+    {
+        using PixelBuffer drawn = Draw(
+            $"<filter id=\"a\">{step}</filter><rect x=\"900\" width=\"9\" height=\"9\" filter=\"url(#a)\"/>"
+                + "<svg x=\"900\" width=\"5\" height=\"5\"><rect width=\"9\" height=\"9\" filter=\"url(#a)\"/></svg>"
+        );
+
+        Assert.Equal(Clear, drawn.At(10, 10));
+    }
+
     [Theory]
     [InlineData("<rect width=\"20\" height=\"20\"/><rect width=\"20\" height=\"20\"/><rect width=\"20\" height=\"20\"/>")]
     [InlineData("<filter id=\"a\"><feFlood/></filter><rect width=\"20\" height=\"20\" filter=\"url(#a)\"/>")]
@@ -234,4 +330,17 @@ public sealed class SvgRasterizerTests
 
         return $"<image width=\"20\" height=\"20\" xlink:href=\"data:image/svg+xml;base64,{Convert.ToBase64String(document)}\"/>";
     }
+
+    private static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
+
+    // Every filter draws the next twice, and all of them are kept, since none depends on what it is used on.
+    private static string FilterChain(int length) =>
+        string.Concat(
+            Enumerable
+                .Range(0, length)
+                .Select(i =>
+                    $"<filter id=\"f{i}\" filterUnits=\"userSpaceOnUse\" width=\"20\" height=\"20\"><feImage href=\"#g{i + 1}\"/></filter>"
+                    + $"<g id=\"g{i}\"><rect width=\"9\" height=\"9\" filter=\"url(#f{i})\"/><rect width=\"9\" height=\"9\" filter=\"url(#f{i})\"/></g>"
+                )
+        );
 }

@@ -48,8 +48,11 @@ public sealed record SvgLimits
         }
     } = 1L << 26;
 
-    /// <summary>The most pixels a filter may work on at once: 2^26 unless set.</summary>
-    /// <remarks>Each step of the filter holds a picture of that size, four bytes a pixel.</remarks>
+    /// <summary>The most pixels the pictures of the filters may have together at any time: 2^27 unless set.</summary>
+    /// <remarks>
+    /// A pixel takes four bytes. A filter holds its source and the picture of each step that a later one still needs, a second
+    /// time for a step that works in linear light, and four more while it makes a step.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
     public long MaxFilterPixels
     {
@@ -59,7 +62,7 @@ public sealed record SvgLimits
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
             field = value;
         }
-    } = 1L << 26;
+    } = 1L << 27;
 
     /// <summary>What the canvas may spend on each of the pictures a drawing is put together from.</summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>

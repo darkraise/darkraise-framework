@@ -25,6 +25,9 @@ internal sealed class FilterRunner(Matrix3x2D matrix, SvgWork work, Func<SvgGrou
     // Offsets and deviations past it move everything out of sight, and leave room to calculate with whole numbers.
     private const double Farthest = 1 << 24;
 
+    // What a step may need at most while it is made: both inputs in other colours, its result and a copy of that.
+    private const long WorkingPictures = 4;
+
     private readonly (double X, double Y) _scale = SvgTransforms.GetScale(matrix);
 
     /// <summary>
@@ -75,10 +78,17 @@ internal sealed class FilterRunner(Matrix3x2D matrix, SvgWork work, Func<SvgGrou
             }
         }
 
+        long others = work.FilterPixels;
         for (int i = 0; i < results.Length; i++)
         {
             SvgFilterStep step = filter.Steps[i];
-            work.Charge(source.Pixels.Length * 4L);
+            work.Charge((source.Pixels.Length * 4L) + i);
+            work.FilterPixels =
+                others
+                + source.HeldPixels
+                + (alpha?.HeldPixels ?? 0)
+                + results.Take(i).Sum(result => result?.HeldPixels ?? 0)
+                + (WorkingPictures * source.Pixels.Length);
             FilterImage[] inputs = [.. step.Inputs.Select(Find)];
             RectI part = Intersect(ToPixels(step.Region, matrix), region);
             RectI tile = step is SvgFilterTile { Input: >= 0 } repeated
@@ -92,6 +102,7 @@ internal sealed class FilterRunner(Matrix3x2D matrix, SvgWork work, Func<SvgGrou
             }
         }
 
+        work.FilterPixels = others;
         return results[^1]!.As(linear: false);
 
         FilterImage Find(int input) =>

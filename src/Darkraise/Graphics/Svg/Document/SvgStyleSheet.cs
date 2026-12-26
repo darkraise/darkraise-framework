@@ -40,7 +40,10 @@ internal sealed class SvgStyleSheet
             if (!Matches(rule.Parts, rule.Parts.Count - 1, element, work))
                 continue;
             foreach (SvgDeclaration declaration in rule.Declarations)
+            {
+                work.Charge(64 + declaration.Value.Length);
                 yield return declaration;
+            }
         }
     }
 
@@ -371,13 +374,14 @@ internal sealed class SvgStyleSheet
 
     private static bool Matches(List<Part> parts, int index, SvgXmlElement element, SvgWork work)
     {
+        SvgWork.CheckStack();
         Part part = parts[index];
-        work.Charge(4 + (part.Tests.Count * 8L));
+        work.Charge(4 + (part.Tests.Count * (8L + element.Attributes.Count)));
         if (part.Name.Length > 0 && element.Name != part.Name)
             return false;
         foreach (Test test in part.Tests)
         {
-            if (!test.Holds(element))
+            if (!test.Holds(element, work))
                 return false;
         }
 
@@ -421,7 +425,7 @@ internal sealed class SvgStyleSheet
 
     private sealed record Test(TestKind Kind, string Name, string Value)
     {
-        internal bool Holds(SvgXmlElement element)
+        internal bool Holds(SvgXmlElement element, SvgWork work)
         {
             switch (Kind)
             {
@@ -433,6 +437,7 @@ internal sealed class SvgStyleSheet
 
             if (element.Get(Name) is not { } value)
                 return false;
+            work.Charge(value.Length);
             switch (Kind)
             {
                 case TestKind.Equals:

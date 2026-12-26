@@ -68,6 +68,7 @@ internal sealed class SvgRenderer(SvgWork work, int width, int height)
 
     private void DrawGroup(SvgGroup group, in Matrix3x2D outer, Canvas canvas)
     {
+        SvgWork.CheckStack();
         Matrix3x2D matrix = outer * group.Transform;
         if (!group.NeedsLayer)
         {
@@ -141,6 +142,8 @@ internal sealed class SvgRenderer(SvgWork work, int width, int height)
         // Filters that look at pixels far away see as much around the picture as resvg shows them.
         RectI seen = reach is { } pixels ? clip.Grow(pixels) : new RectI(-2 * width, -2 * height, 5 * width, 5 * height);
         region = FilterRunner.Intersect(region, seen);
+        if (region.IsEmpty)
+            return new FilterImage(default, [], default, false);
         var image = new FilterImage(region, DrawApart(group, matrix, region), region, false);
         foreach (SvgFilter filter in group.Filters)
             image = runner.Apply(filter, image);
@@ -151,10 +154,10 @@ internal sealed class SvgRenderer(SvgWork work, int width, int height)
     private FilterPixel[] DrawApart(SvgGroup group, in Matrix3x2D matrix, RectI area)
     {
         long count = (long)area.Width * area.Height;
-        work.AddFilterPixels(count);
+        long others = work.FilterPixels;
+        work.FilterPixels = others + count;
+        work.Charge(count);
         var pixels = new FilterPixel[count];
-        if (count == 0)
-            return pixels;
         using PixelBuffer target = PixelBuffer.Wrap(
             new FilterMemory(pixels).Memory,
             area.Width,
@@ -163,6 +166,7 @@ internal sealed class SvgRenderer(SvgWork work, int width, int height)
             area.Width * 4
         );
         DrawChildren(group, matrix, new Canvas(target, new PointI(area.X, area.Y), work.Limits.Graphics, work.CancellationToken));
+        work.FilterPixels = others;
         return pixels;
     }
 
@@ -217,6 +221,7 @@ internal sealed class SvgRenderer(SvgWork work, int width, int height)
     // The shapes of a clip in black.
     private void DrawClip(SvgGroup group, in Matrix3x2D matrix, Canvas canvas)
     {
+        SvgWork.CheckStack();
         foreach (SvgItem child in group.Children)
         {
             work.Charge(64);

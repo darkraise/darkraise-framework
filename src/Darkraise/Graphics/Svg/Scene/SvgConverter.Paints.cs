@@ -310,13 +310,15 @@ internal sealed partial class SvgConverter
     }
 
     // Measures the paints that depend on the box of the shape or the use they are for, which are known by now.
-    private static void ResolvePaints(SvgGroup group, Matrix3x2D contextTransform, Box? contextBounds, Box? textBounds)
+    private void ResolvePaints(SvgGroup group, Matrix3x2D contextTransform, Box? contextBounds, Box? textBounds)
     {
+        SvgWork.CheckStack();
         if (group.IsContext)
             (contextTransform, contextBounds) = (group.RootTransform, group.Bounds);
         textBounds = group.TextBounds ?? textBounds;
         foreach (SvgItem child in group.Children)
         {
+            _work.Charge(8);
             switch (child)
             {
                 case SvgGroup inner:
@@ -326,8 +328,14 @@ internal sealed partial class SvgConverter
                         ResolvePaints(mask.Root, contextTransform, contextBounds, null);
                     }
 
-                    foreach (SvgGroup picture in inner.Filters.SelectMany(filter => filter.Pictures))
-                        ResolvePaints(picture, contextTransform, contextBounds, null);
+                    foreach (SvgFilterPicture picture in inner.Filters.SelectMany(filter => filter.Pictures))
+                    {
+                        if (picture.IsPainted)
+                            continue;
+                        picture.IsPainted = true;
+                        ResolvePaints(picture.Root, contextTransform, contextBounds, null);
+                    }
+
                     ResolvePaints(inner, contextTransform, contextBounds, textBounds);
                     break;
                 case SvgShape shape:

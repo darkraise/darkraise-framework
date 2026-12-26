@@ -53,7 +53,7 @@ internal sealed partial class SvgConverter
 
         converter.AddElement(svg, new State(view.Area), root);
         root.Measure();
-        ResolvePaints(root, Matrix3x2D.Identity, null, null);
+        converter.ResolvePaints(root, Matrix3x2D.Identity, null, null);
         return root;
     }
 
@@ -154,6 +154,7 @@ internal sealed partial class SvgConverter
     private void Enter()
     {
         _work.AddElement();
+        SvgWork.CheckStack();
         if (++_depth > MaxDepth)
             throw new Imaging.ImageLimitExceededException(
                 $"The SVG document's elements refer to each other more than {MaxDepth} deep."
