@@ -1699,9 +1699,10 @@ of `core/fxcodec/jbig2` each one's Origin header names. They are, in `src/Darkra
 `Jbig2HuffmanStandardTables.cs`, `Jbig2GenericDecoder.cs`, `Jbig2RefinementDecoder.cs`, `Jbig2SymbolCoder.cs`,
 `Jbig2SymbolDecoder.cs`, `Jbig2TextDecoder.cs` and `Jbig2HalftoneDecoder.cs`. The reader of PDF files,
 `PdfReader.cs` and `CrossReferenceReader.cs` in `src/Darkraise/Pdf/Objects/`, follows `cpdf_syntax_parser.cpp` and
-`cpdf_parser.cpp` of `core/fpdfapi/parser` in what it takes of damaged files. The files of `src/Darkraise/Pdf/Content/`,
-`Pdf/Fonts/` and `Pdf/Text/` whose first line names PDFium are ported from `core/fpdfapi/page`, `core/fpdfapi/font`,
-`core/fxge` and `core/fpdftext`, and `tools/pdf/fonts_generate.py` writes from it the encodings, the presentation forms,
+`cpdf_parser.cpp` of `core/fpdfapi/parser` in what it takes of damaged files. The files of `src/Darkraise/Pdf/Color/`,
+`Pdf/Content/`, `Pdf/Fonts/`, `Pdf/Rendering/` and `Pdf/Text/` whose first line names PDFium are ported from
+`core/fpdfapi/page`, `core/fpdfapi/font`, `core/fpdfapi/render`, `core/fpdfdoc`, `core/fxge`, `core/fxcodec` and `core/fpdftext`,
+`tools/pdf/color_generate.py` writes `Pdf/Color/Data/colors.bin` from its table of CMYK colours, and `tools/pdf/fonts_generate.py` writes from it the encodings, the presentation forms,
 `Pdf/Fonts/Data/standard-fonts.bin` (its 14 stand-ins for the standard fonts, unchanged) and the four files of Chinese,
 Japanese and Korean characters there, which hold Adobe's maps (section Adobe CMap resources). Those files of PDFium also say "Original
 code copyright 2014 Foxit Software Inc. http://www.foxitsoftware.com". PDFium is offered under the licence below and

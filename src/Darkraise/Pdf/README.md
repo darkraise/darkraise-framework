@@ -1,13 +1,15 @@
 # Darkraise.Pdf
 
-Reads PDF files on any system, with .NET alone: their pages, text, bookmarks, attachments and encryption. Drawing pages and
-writing files are not in it yet.
+Reads PDF files on any system, with .NET alone: their pages, text, bookmarks, attachments and encryption, and draws pages.
+Writing files is not in it yet.
 
 ```csharp
 using PdfDocument document = PdfDocument.Open("report.pdf", new PdfOpenOptions { Password = "secret" });
 foreach (PdfPage page in document.Pages)
     foreach (PdfTextBlock block in page.GetText().GetBlocks())
         Console.WriteLine(block.Text);
+
+using PixelBuffer picture = document.Pages[0].Render(new PdfRenderOptions { Scale = 150 / 72.0 });
 ```
 
 - `PdfDocument.Open` takes a path, bytes or an `IByteSource`. Objects are read when they are asked for, so the source stays open
@@ -25,21 +27,41 @@ foreach (PdfPage page in document.Pages)
   the page only leaves a gap.
 - `Characters` has each character with its box, its place on the baseline, its size and its `Origin`: shown, a gap, a guess, a
   hyphen that breaks a word (which is not in `Text`), or a replacement the file gives.
-- `GetBlocks` finds the lines and words in the order they are read, columns one after the other. The page says nothing about that, so it
-  is found from where the words stand: from papers, books, forms and articles it is right as far as they were looked at, but
+- `GetBlocks` finds the lines and words in the order they are read, columns one after the other. The page says nothing about that,
+  so it is found from where the words stand: from papers, books, forms and articles it is right as far as they were looked at, but
   numbers in a margin join the line beside them, and tables come row by row.
 
 Characters come from `ActualText`, a font's `ToUnicode` map, its encoding and glyph names, Adobe's maps of Chinese, Japanese and
 Korean characters, or the font program itself. A font that is not in the file is measured with the stand-in PDFium uses, so its
 glyphs' boxes are only near. Text in pictures is not found.
 
-Each call reads the page again. Its result keeps the blocks once they are found, and holds nothing of the document, so it stays good after the document is disposed.
+Each call reads the page again. Its result keeps the blocks once they are found, and holds nothing of the document, so it stays
+good after the document is disposed.
+
+## Drawing
+
+`PdfPage.Render` makes a picture of a page, white under it unless the options say otherwise, or draws on a `Canvas` where its
+matrix puts the page. It follows PDFium in how lines, fills and pictures meet the pixels, and in what it makes of damaged content.
+
+- Colours come out in sRGB. Device CMYK is turned into it as PDFium does, embedded profiles are followed, and overprinting is not
+  shown.
+- A font that is not in the file gets one of PDFium's 14 stand-ins, made wider, narrower or bolder to fit. They have no Chinese,
+  Japanese or Korean characters, so nothing is shown of those. The fonts of the system are not used, so a page looks the same
+  everywhere.
+- Glyphs are not hinted. They lie at fractions of a pixel.
+- Notes and form fields are drawn with the appearance the file has for them. PDFium's own appearance is made for a highlight,
+  underline, strike-out, squiggle, square, circle, ink or text note without one, and nothing for a form field.
+- Layers are shown as the file's settings for a viewer say.
+- A mesh of tensor patches is drawn by its edges alone, as PDFium does.
+
+Drawing reads the page anew each time. Different pages may be drawn at once, and so may one page.
 
 ## Bookmarks and attachments
 
-`PdfDocument.GetOutline` gives the tree of bookmarks, each with its title and a `PdfDestination` (the page, and what of it to show)
-or an address. `GetAttachments` lists the files a document carries, and `PdfAttachment.Read` unpacks one. Names and addresses come from the file: a
-host checks them before it writes a file or opens a page. Files attached to an annotation of a page are not listed.
+`PdfDocument.GetOutline` gives the tree of bookmarks, each with its title and a `PdfDestination` (the page, and what of it to
+show) or an address. `GetAttachments` lists the files a document carries, and `PdfAttachment.Read` unpacks one. Names and
+addresses come from the file: a host checks them before it writes a file or opens a page. Files attached to an annotation of a
+page are not listed.
 
 ## Damaged files
 
@@ -59,11 +81,12 @@ in the other, because programs do not agree. Files encrypted for a certificate a
 
 ## Limits
 
-`PdfLimits` bounds a file that is not trusted: `MaxStructureBytes` counts what objects, cross-references, object streams, bookmarks
-and the names of attachments take for as long as the document is open, `MaxStreamBytes` the data of one stream at each step of its
-unpacking, `MaxContentBytes` what following the content of one page takes, with the fonts it is the first to use, and `MaxPages`.
-Past one, `ImageLimitExceededException` is thrown. Values nest up to 128 deep, page trees up to 256. A document keeps the fonts it
-has read until they take about 256 MiB, and reads them again after that.
+`PdfLimits` bounds a file that is not trusted: `MaxStructureBytes` counts what objects, cross-references, object streams,
+bookmarks and the names of attachments take for as long as the document is open, `MaxStreamBytes` the data of one stream at each
+step of its unpacking, `MaxContentBytes` what following the content of one page takes, with the fonts it is the first to use,
+`MaxDrawingWork` the steps that drawing one takes, and `MaxPages`. `PdfRenderOptions.MaxPixels` bounds the picture itself. Past
+one, `ImageLimitExceededException` is thrown. Values nest up to 128 deep, page trees up to 256. A document keeps the fonts it has
+read until they take about 256 MiB, and reads them again after that.
 
 ## Inside
 
@@ -75,10 +98,14 @@ has read until they take about 256 MiB, and reads them again after that.
 | `Navigation` | bookmarks, destinations, attachments and the trees of names |
 | `Content` | `ContentReader` follows a page's operators and gives its texts and what else tells where text belongs |
 | `Fonts` | the kinds of font, maps of codes (`CMap`, `ToUnicodeMap`), the 14 standard fonts, and `FontRepair` for damaged ones |
+| `Color` | colour spaces and functions; `Data` has PDFium's table of CMYK colours |
+| `Rendering` | `PageRenderer` draws what `ContentReader` found on a `Canvas`; pictures, glyph masks, shadings, patterns, layers and notes have files of their own |
 | `Text` | `PageTextReader` (PDFium's order, gaps and hyphens) and `LayoutReader` (words, lines and blocks) |
 
-`tools/pdf/fonts_generate.py` writes `Fonts/Data` and the `.g.cs` tables from PDFium's sources.
+`tools/pdf/fonts_generate.py` writes `Fonts/Data` and the `.g.cs` tables from PDFium's sources, and `color_generate.py` writes
+`Color/Data`.
 
-The module names nothing of the framework but `Darkraise.IO`, `Darkraise.Text.Fonts`, `Darkraise.Text.Unicode` and the exceptions
-of file formats (`PdfLayeringTests`). Its corpus is PDFium's test files (`tests/assets/verification/conformance/pdf`), checked
-against PDFium and qpdf; its fuzz target is `pdf-read`.
+The module names nothing of the framework but `Darkraise.IO`, `Darkraise.Text.Fonts`, `Darkraise.Text.Unicode`,
+`Darkraise.Graphics`, the engine's codecs, colours, pixels and primitives, and the exceptions of file formats
+(`PdfLayeringTests`). Its corpus is PDFium's test files (`tests/assets/verification/conformance/pdf`), checked against PDFium and
+qpdf, pictures included; its fuzz targets are `pdf-read` and `pdf-draw`.
