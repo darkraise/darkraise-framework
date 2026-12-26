@@ -309,7 +309,7 @@ class SampleRunTests(unittest.TestCase):
         )
 
         agent, add, *samples = calls
-        samples.sort(key=lambda call: call["args"][3])  # They run side by side.
+        samples.sort(key=lambda call: call["args"][4])  # They run side by side.
         self.assertEqual((agent["name"], agent["args"][:-1]), ("ssh-agent", ["-D", "-a"]))
         self.assertEqual((add["name"], add["args"]), ("ssh-add", ["-q", "/keys/client_ed25519"]))
         self.assertEqual([call["agent"] for call in (add, *samples)], [agent["args"][-1]] * 3)
@@ -318,7 +318,7 @@ class SampleRunTests(unittest.TestCase):
         self.assertEqual([call["name"] for call in samples], ["darkraise-remote-sample"] * 2)
         for call, port in zip(samples, ("40001", "40002")):
             known = call["args"][-1]
-            arguments = ["--host", "127.0.0.1", "--port", port, "--user", "darkraise", "--key", "/keys/client_ed25519"]
+            arguments = ["check", "--host", "127.0.0.1", "--port", port, "--user", "darkraise", "--key", "/keys/client_ed25519"]
             self.assertEqual(call["args"], [*arguments, "--known-hosts", known])
             self.assertEqual(call["password"], PASSWORD)
             self.assertEqual(

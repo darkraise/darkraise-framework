@@ -164,7 +164,7 @@ def start_sample(binary, server, directory, agent, log):
     known = os.path.join(directory, "known_hosts")
     with open(known, "w", encoding="utf-8", newline="\n") as file:
         file.write(known_hosts(server))
-    command = [binary, "--host", server["host"], "--port", str(server["port"]), "--user", server["user"]]
+    command = [binary, "check", "--host", server["host"], "--port", str(server["port"]), "--user", server["user"]]
     command += ["--key", server["keyFile"], "--known-hosts", known]
     variables = dict(os.environ, SSH_AUTH_SOCK=agent, **{PASSWORD_VARIABLE: server["password"]})
     return start(command, RUN_LIMIT, env=variables, stdout=log, stderr=subprocess.STDOUT)

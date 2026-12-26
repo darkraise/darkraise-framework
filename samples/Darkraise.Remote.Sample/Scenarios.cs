@@ -7,6 +7,7 @@ using Darkraise.Remote.Sftp;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Authentication;
+using Darkraise.Remote.Ssh.Channels;
 using Darkraise.Remote.Ssh.Forwarding;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.KnownHosts;
@@ -20,6 +21,7 @@ namespace Darkraise.Remote.Sample;
 /// </summary>
 /// <param name="arguments">The server, and what opens it.</param>
 /// <param name="password">The account's password, or null when none was given.</param>
+/// <remarks>One run of them after another, in their order: a later one relies on what an earlier one has found out.</remarks>
 internal sealed class Scenarios(SampleArguments arguments, string? password)
 {
     // The most bytes that are kept of an output. The server decides how much it sends.
@@ -28,6 +30,31 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
     private const string TemporaryName = "darkraise-remote-sample-";
 
     private static readonly TimeSpan CleanUpTime = TimeSpan.FromSeconds(10);
+
+    private readonly List<string> _leftBehind = [];
+
+    // Of the file that --known-hosts names. It asks nobody to accept a host that the file does not have.
+    private readonly UnknownHostPrompt _question = new(HostKeyAnswer.Reject);
+
+    // One for all connections that share the file, as an application has it, made at the first of them.
+    private KnownHostsVerifier? _knownHosts;
+
+    private bool _isPasswordRefused;
+
+    /// <summary>How the user's agent is reached: by default the one that <c>ssh</c> would ask.</summary>
+    public SshAgentConnector Agent { get; init; } = SshAgentConnector.Default;
+
+    /// <summary>
+    /// Whether <c>known-host</c> has logged in. When it has not, every other scenario would send the same key again, and servers
+    /// count each refusal against the address.
+    /// </summary>
+    public bool HasLoggedIn { get; private set; }
+
+    /// <summary>What a scenario made and could not remove, on the server and here.</summary>
+    public IReadOnlyList<string> LeftBehind => _leftBehind;
+
+    private KnownHostsVerifier KnownHosts =>
+        _knownHosts ??= new KnownHostsVerifier(new KnownHostsFile(arguments.KnownHosts), _question.AskAsync);
 
     public IReadOnlyList<(string Name, Func<CancellationToken, Task> RunAsync)> All =>
         [
@@ -46,13 +73,9 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
 
     private async Task KnownHostAsync(CancellationToken cancellationToken)
     {
-        var prompt = new Prompt(HostKeyAnswer.Reject);
-        var verifier = new KnownHostsVerifier(new KnownHostsFile(arguments.KnownHosts), prompt.AskAsync);
-        await using SshConnection connection = await SshConnection.ConnectAsync(
-            Options(arguments.Server, verifier, KeyFile()),
-            cancellationToken
-        );
-        Expect("questions about the host", "", prompt.Questions);
+        await using SshConnection connection = await ConnectAsync(cancellationToken);
+        HasLoggedIn = true;
+        Expect("questions about the host", "", _question.Asked);
         Expect("login method", "publickey", connection.Info.AuthenticationMethod);
         Expect("legacy algorithms", "", string.Join(", ", connection.Info.LegacyAlgorithms));
         await ExpectUserAsync(connection, cancellationToken);
@@ -63,8 +86,8 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
         {
             // An application puts this question to a person, with the fingerprint, and accepts nothing by itself: whoever
             // answers in the server's place at the first contact is trusted from then on.
-            var prompt = new Prompt(HostKeyAnswer.AcceptAndRemember);
-            var verifier = new KnownHostsVerifier(file, prompt.AskAsync) { ReadOnlyFiles = [] };
+            var question = new UnknownHostPrompt(HostKeyAnswer.AcceptAndRemember);
+            var verifier = new KnownHostsVerifier(file, question.AskAsync);
             for (int i = 0; i < 2; i++)
             {
                 await using SshConnection connection = await SshConnection.ConnectAsync(
@@ -73,7 +96,7 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
                 );
             }
 
-            Expect("questions of two connects", nameof(HostKeyStatus.Unknown), prompt.Questions);
+            Expect("questions of two connects", nameof(HostKeyStatus.Unknown), question.Asked);
         });
 
     // The file has another key for the server, as if somebody were in between.
@@ -86,9 +109,9 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
                 hashHost: false,
                 cancellationToken
             );
-            // It would let the server in, if anybody asked it.
-            var prompt = new Prompt(HostKeyAnswer.AcceptOnce);
-            var verifier = new KnownHostsVerifier(file, prompt.AskAsync) { ReadOnlyFiles = [] };
+            // Nobody asks it: a changed key is refused without a question.
+            var question = new UnknownHostPrompt(HostKeyAnswer.AcceptOnce);
+            var verifier = new KnownHostsVerifier(file, question.AskAsync);
             var phases = new PhaseRecorder();
             SshConnectionOptions options = Options(arguments.Server, verifier, KeyFile());
             options.Progress = phases;
@@ -98,7 +121,7 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
             }
             catch (SshHostKeyException refused)
             {
-                Expect("questions about the host", "", prompt.Questions);
+                Expect("questions about the host", "", question.Asked);
                 Expect("what was known of the key", HostKeyStatus.Changed, refused.Status);
                 Expect("host key looked at", true, phases.Saw(RemotePhase.HostKeyVerification));
                 Expect("login begun", false, phases.Saw(RemotePhase.Authentication));
@@ -117,31 +140,31 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
         {
             MaxAttempts = 1,
         };
-        await LogInAsync(login, cancellationToken);
-    }
-
-    private async Task KeyboardInteractiveAsync(CancellationToken cancellationToken)
-    {
-        string answer = RequirePassword();
-        bool isAsked = false;
-        // The login disposes the answers. It asks once here, too. The server writes the prompts, so an application shows them
-        // to its user and does not send a password to whatever they ask for, as this does.
-        var login = new SshKeyboardInteractiveAuthentication(
-            (request, _) =>
-            {
-                isAsked = true;
-                RemoteSecret[] answers = [.. request.Prompts.Select(prompt => RemoteSecret.FromText(answer))];
-                return ValueTask.FromResult<IReadOnlyList<RemoteSecret>?>(answers);
-            }
-        )
-        {
-            MaxAttempts = 1,
-        };
         try
         {
             await LogInAsync(login, cancellationToken);
         }
-        catch (SshAuthenticationException) when (!isAsked)
+        catch (SshAuthenticationException refusal)
+            when (refusal.Attempts.Any(attempt => attempt.Outcome == SshAuthenticationOutcome.Refused))
+        {
+            _isPasswordRefused = true;
+            throw;
+        }
+    }
+
+    private async Task KeyboardInteractiveAsync(CancellationToken cancellationToken)
+    {
+        var answer = new PasswordAnswer(RequirePassword());
+        var login = new SshKeyboardInteractiveAuthentication(answer.AnswerAsync) { MaxAttempts = 1 };
+        try
+        {
+            await LogInAsync(login, cancellationToken);
+        }
+        catch (SshAuthenticationException) when (answer.HasDeclined)
+        {
+            throw new ScenarioSkipped("the server asks for something else than one hidden answer");
+        }
+        catch (SshAuthenticationException) when (!answer.IsGiven)
         {
             throw new ScenarioSkipped("the server asks no question");
         }
@@ -151,7 +174,7 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
     {
         SshPublicKey key = await ReadPublicKeyAsync(cancellationToken);
         await RequireInAgentAsync(key, cancellationToken);
-        await LogInAsync(new SshAgentAuthentication { OnlyKeys = [key] }, cancellationToken);
+        await LogInAsync(new SshAgentAuthentication(Agent) { OnlyKeys = [key] }, cancellationToken);
     }
 
     private async Task CommandAsync(CancellationToken cancellationToken)
@@ -170,10 +193,19 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
         await cat.StandardError.DisposeAsync();
         // Read while it is written: cat waits when nobody takes what it writes, and then it reads no more.
         Task<byte[]> echo = ReadToEndAsync(cat.StandardOutput.ReadAsync, cancellationToken);
-        await cat.StandardInput.WriteAsync(sent, cancellationToken);
-        await cat.StandardInput.DisposeAsync();
-        Expect("echo of cat", sent, await echo);
+        try
+        {
+            await cat.StandardInput.WriteAsync(sent, cancellationToken);
+            await cat.StandardInput.DisposeAsync();
+        }
+        catch (SshChannelException)
+        {
+            // The program has ended before it read everything. Its status, and what it wrote until then, say more than this.
+        }
+
+        byte[] received = await echo;
         Expect("end of cat", new TerminalExit(0), await cat.Completion.WaitAsync(cancellationToken));
+        Expect("echo of cat", sent, received);
     }
 
     private async Task ShellAsync(CancellationToken cancellationToken)
@@ -195,21 +227,23 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
     private async Task SftpAsync(CancellationToken cancellationToken)
     {
         string directory = $"/tmp/{TemporaryName}{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8))}";
-        // Until the server says that somebody else has a directory of this name. That one and its files are left alone.
-        bool isOurs = true;
+        // From the request on, because an answer may be lost, and until the server says that somebody else has a directory of this
+        // name. That one and its files are left alone.
+        bool mayBeOurs = false;
         try
         {
             await using SshConnection connection = await ConnectAsync(cancellationToken);
             await using SftpClient files = await SftpClient.OpenAsync(connection, cancellationToken);
-            isOurs = await files.CreateDirectoryAsync(
+            mayBeOurs = true;
+            mayBeOurs = await files.CreateDirectoryAsync(
                 directory,
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
                 cancellationToken
             );
-            Expect("directory created", true, isOurs);
+            Expect("directory created", true, mayBeOurs);
             await TransferAsync(files, directory, cancellationToken);
         }
-        catch when (isOurs)
+        catch when (mayBeOurs)
         {
             await RemoveAsync(directory);
             throw;
@@ -302,7 +336,7 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
         SshConnection connection;
         try
         {
-            connection = await SshConnection.ConnectAsync(Options(arguments.Server, KnownHosts(), login), cancellationToken);
+            connection = await SshConnection.ConnectAsync(Options(arguments.Server, KnownHosts, login), cancellationToken);
         }
         catch (SshAuthenticationException refusal) when (IsWithout(refusal, login.Name))
         {
@@ -323,16 +357,17 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
         && !refusal.AcceptedMethods.Contains(method)
         && refusal.Attempts.All(attempt => attempt.Outcome == SshAuthenticationOutcome.NotTried);
 
-    // A login passes over an agent that does not answer and does not say so, so the agent is asked first.
-    private static async Task RequireInAgentAsync(SshPublicKey key, CancellationToken cancellationToken)
+    // A login passes over an agent that is not there or lacks the key, and goes on with the next method. Whether that is so is
+    // asked first, because here it is no failure. An agent that says no, or answers nonsense, is one.
+    private async Task RequireInAgentAsync(SshPublicKey key, CancellationToken cancellationToken)
     {
         IReadOnlyList<SshAgentIdentity> identities;
         try
         {
-            await using SshAgentClient agent = await SshAgentClient.ConnectAsync(cancellationToken: cancellationToken);
+            await using SshAgentClient agent = await SshAgentClient.ConnectAsync(Agent, cancellationToken: cancellationToken);
             identities = await agent.GetIdentitiesAsync(cancellationToken);
         }
-        catch (SshAgentException)
+        catch (SshAgentException failure) when (failure.Reason == SshAgentError.Unavailable)
         {
             throw new ScenarioSkipped("no agent answers");
         }
@@ -343,8 +378,11 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
         }
     }
 
+    // A password that was refused by one method is not sent by the other.
     private string RequirePassword() =>
-        password ?? throw new ScenarioSkipped($"no password in {SampleArguments.PasswordVariable}");
+        _isPasswordRefused
+            ? throw new ScenarioSkipped("the server has refused the password")
+            : password ?? throw new ScenarioSkipped($"no password in {SampleArguments.PasswordVariable}");
 
     private async Task<SshPublicKey> ReadPublicKeyAsync(CancellationToken cancellationToken)
     {
@@ -352,16 +390,13 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
         return key.PublicKey;
     }
 
-    // Without a prompt it refuses every host that the file does not know.
-    private KnownHostsVerifier KnownHosts() => new(new KnownHostsFile(arguments.KnownHosts));
-
     private SshPublicKeyAuthentication KeyFile() => new([arguments.KeyFile]);
 
     private SshConnectionOptions Options(RemoteEndpoint server, IHostKeyVerifier verifier, SshAuthenticationMethod login) =>
         new(server.Host, arguments.User, verifier) { Port = server.Port, Authentication = [login] };
 
     private Task<SshConnection> ConnectAsync(CancellationToken cancellationToken) =>
-        SshConnection.ConnectAsync(Options(arguments.Server, KnownHosts(), KeyFile()), cancellationToken);
+        SshConnection.ConnectAsync(Options(arguments.Server, KnownHosts, KeyFile()), cancellationToken);
 
     private async Task ExpectUserAsync(SshConnection connection, CancellationToken cancellationToken)
     {
@@ -369,8 +404,8 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
         Expect("user", arguments.User + "\n", Encoding.UTF8.GetString(result.StandardOutput.Span));
     }
 
-    // Removes what a failed scenario has left on the server. The connection and the time of the scenario may be what failed, so
-    // it has its own, and it says nothing: the first failure is the one to report.
+    // Removes what a failed scenario has left on the server. The connection and the time of the scenario may be what failed, or
+    // somebody has cancelled it, so it has its own. The first failure is the one to report, and what stays is named beside it.
     private async Task RemoveAsync(string directory)
     {
         using var limit = new CancellationTokenSource(CleanUpTime);
@@ -385,11 +420,18 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
 
             await files.DeleteDirectoryAsync(directory, limit.Token);
         }
-        catch (Exception error) when (error is RemoteException or OperationCanceledException) { }
+        catch (SftpException error) when (error.Reason == SftpError.NoSuchFile)
+        {
+            // It was never made, or is gone.
+        }
+        catch (Exception error) when (error is RemoteException or OperationCanceledException)
+        {
+            _leftBehind.Add($"{directory} on the server");
+        }
     }
 
     // Gives a known_hosts file that is not there yet, in a folder that is deleted afterwards.
-    private static async Task WithNewFileAsync(Func<KnownHostsFile, Task> runAsync)
+    private async Task WithNewFileAsync(Func<KnownHostsFile, Task> runAsync)
     {
         DirectoryInfo folder = Directory.CreateTempSubdirectory(TemporaryName);
         try
@@ -398,7 +440,20 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
         }
         finally
         {
+            Remove(folder);
+        }
+    }
+
+    // A folder that stays is named, and does not take the place of what the scenario has to report.
+    private void Remove(DirectoryInfo folder)
+    {
+        try
+        {
             folder.Delete(recursive: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _leftBehind.Add($"{folder.FullName} on this machine");
         }
     }
 
@@ -436,20 +491,6 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
         if (!read.AsSpan().SequenceEqual(expected))
         {
             throw new ScenarioFailure(what, $"the {expected.Length} bytes that were sent", $"{read.Length} others");
-        }
-    }
-
-    // Gives one answer to every question about a host key, and keeps what the questions were about.
-    private sealed class Prompt(HostKeyAnswer answer)
-    {
-        private readonly List<HostKeyStatus> _asked = [];
-
-        public string Questions => string.Join(", ", _asked);
-
-        public ValueTask<HostKeyAnswer> AskAsync(HostKeyPrompt question, CancellationToken cancellationToken)
-        {
-            _asked.Add(question.Status);
-            return ValueTask.FromResult(answer);
         }
     }
 

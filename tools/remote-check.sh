@@ -50,6 +50,7 @@ is_program_fresh() {
   local found
   [ -f "$HOST" ] && [ -f "$OUT/program.stamp" ] || return 1
   found=$(find src/Darkraise/Remote tests/Darkraise.Remote.Testing tests/Darkraise.Core.Tests/Remote tests/Darkraise.Core.Tests/*.cs $DEV \
+    samples/Darkraise.Remote.Sample \
     "${LIBS[@]}" Directory.Build.props global.json .editorconfig \( -name bin -o -name obj \) -prune -o \
     -newer "$OUT/program.stamp" -print -quit) || return 1
   [ -z "$found" ]

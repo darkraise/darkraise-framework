@@ -141,7 +141,9 @@ public sealed class CallSiteCensusTests
             .Select(path => (path, File.ReadAllText(path)))
             .ToList();
         // Include linked sources from the test project as well as the historical migration slice.
-        foreach (string file in new[] { "ManualClock.cs", "Games/SpaceRanger/Quests/QuestFixtures.cs" })
+        foreach (
+            string file in new[] { "ManualClock.cs", "Games/SpaceRanger/Quests/QuestFixtures.cs", "Remote/LimitedProgram.cs" }
+        )
         {
             string linked = Path.Combine(suite, "..", "Darkraise.Core.Tests", file);
             sources.Add((linked, File.ReadAllText(linked)));

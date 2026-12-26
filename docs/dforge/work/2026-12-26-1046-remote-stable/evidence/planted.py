@@ -326,6 +326,48 @@ FAULTS = [
         """{(Planted.On("F28") ? Path : RemoteText.Escape(Path))}""",
         ["SftpTreeResultTests.A_problem_and_a_progress_are_one_line_whatever_the_name_is"],
     ),
+    Fault(
+        "F29",
+        "../../../samples/Darkraise.Remote.Sample/Answers.cs",
+        "isNew ? answer : HostKeyAnswer.Reject",
+        """isNew || Planted.On("F29") ? answer : HostKeyAnswer.Reject""",
+        ["ScenariosTests.The_question_about_a_host_is_answered_for_a_new_one_alone"],
+    ),
+    Fault(
+        "F30",
+        "../../../samples/Darkraise.Remote.Sample/Answers.cs",
+        "        if (IsGiven || request.Prompts is not [{ Echo: false }])\n",
+        """        if (Planted.On("F30"))
+            return ValueTask.FromResult<IReadOnlyList<RemoteSecret>?>(
+                [.. request.Prompts.Select(_ => RemoteSecret.FromText(password))]
+            );
+        if (IsGiven || request.Prompts is not [{ Echo: false }])
+""",
+        ["ScenariosTests.The_password_answers_one_hidden_prompt_and_no_other"],
+    ),
+    Fault(
+        "F31",
+        "../../../samples/Darkraise.Remote.Sample/Scenarios.cs",
+        "catch when (mayBeOurs)",
+        """catch when (mayBeOurs && !Planted.On("F31"))""",
+        [
+            "ScenariosTests.A_cancel_within_sftp_leaves_nothing_on_the_server",
+            "ScenariosTests.What_the_server_does_not_remove_after_a_cancel_is_named",
+            "ScenariosTests.A_cancel_within_a_scenario_with_a_folder_leaves_none_here",
+        ],
+    ),
+    Fault(
+        "F31",
+        "../../../samples/Darkraise.Remote.Sample/Scenarios.cs",
+        "            folder.Delete(recursive: true);\n",
+        """            if (!Planted.On("F31")) folder.Delete(recursive: true);
+""",
+        [
+            "ScenariosTests.A_cancel_within_sftp_leaves_nothing_on_the_server",
+            "ScenariosTests.What_the_server_does_not_remove_after_a_cancel_is_named",
+            "ScenariosTests.A_cancel_within_a_scenario_with_a_folder_leaves_none_here",
+        ],
+    ),
 ]
 
 

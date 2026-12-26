@@ -15,6 +15,9 @@ public sealed partial class CoreTestsPartsTests
 
     private static readonly string Folder = Path.Combine(CallSiteCensus.RepositoryRoot(), "tests", "Darkraise.Core.Tests");
 
+    // The files of the Remote module's sample app that the project links in, for the part `remote` and the whole suite.
+    private const string SampleApp = "../../samples/Darkraise.Remote.Sample/";
+
     private static readonly XElement Project = XElement.Load(Path.Combine(Folder, "Darkraise.Core.Tests.csproj"));
 
     private static readonly string[] Sources =
@@ -61,11 +64,35 @@ public sealed partial class CoreTestsPartsTests
     public void The_server_tests_compile_without_the_other_files() => AssertCompiles(Listed(ServerTests, "Include"));
 
     // `others` is all but what it removes and takes nothing from that, so only these two list what they need.
-    [Theory]
-    [InlineData("ssh")]
-    [InlineData("remote")]
-    public void A_part_of_the_Remote_module_compiles_without_the_other_files(string part) =>
-        AssertCompiles(Listed(Part(part), "Include"));
+    [Fact]
+    public void The_part_ssh_compiles_without_the_other_files() => AssertCompiles(Listed(Part("ssh"), "Include"));
+
+    // With the sample app, which stands outside the folder and in no list of a part.
+    [Fact]
+    public void The_part_remote_compiles_without_the_other_files()
+    {
+        XElement[] items = [.. Project.Descendants("Compile").Where(item => IsOfSample((string?)item.Attribute("Include")))];
+        XElement linked = Assert.Single(items);
+        Assert.Equal(SampleApp + "*.cs", (string?)linked.Attribute("Include"));
+        Assert.Equal(SampleApp + "Program.cs", (string?)linked.Attribute("Exclude"));
+        Assert.Equal(
+            "'$(RemoteServerTestsOnly)' != 'true' and ('$(FrameworkTestsPart)' == '' or '$(FrameworkTestsPart)' == 'remote')",
+            (string?)linked.Parent!.Attribute("Condition")
+        );
+        string[] sample =
+        [
+            .. Directory
+                .EnumerateFiles(Path.Combine(Folder, SampleApp), "*.cs")
+                .Select(file => SampleApp + Path.GetFileName(file))
+                .Where(file => file != SampleApp + "Program.cs")
+                .Order(StringComparer.Ordinal),
+        ];
+        Assert.NotEmpty(sample);
+
+        AssertCompiles([.. Listed(Part("remote"), "Include"), .. sample]);
+
+        static bool IsOfSample(string? include) => include?.StartsWith(SampleApp, StringComparison.Ordinal) == true;
+    }
 
     // A test names its collection by a text, and what the collection is stands wherever its definition does. Without that it is an
     // ordinary one, which runs beside the others: nothing fails to compile, and a test that has to be alone is not.

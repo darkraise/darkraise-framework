@@ -37,9 +37,9 @@ puts the names of the right ones here instead. A phase that changes such a rule,
 | F26 | 8 | The same: the old file is deleted although the second step was refused | SftpClientRenameTests.A_replacement_that_is_refused_changes_nothing | 11 |
 | F27 | 11 | `Telnet/TelnetTerminal.cs`: the event comes after the disposal too | TelnetTerminalTests.No_new_mode_is_told_of_once_a_disposal_has_ended | 11 |
 | F28 | 13 | `Sftp/SftpTransferProblem.cs`, `ToString`: the path is raw | N37 | 11 |
-| F29 | 19 | `S:Scenarios.cs`: the prompt accepts whatever it hears | N39 | 12 |
+| F29 | 19 | `S:Answers.cs`: the prompt accepts whatever it hears | N39 | 12 |
 | F30 | 19 | The same: the password answers every prompt | N40 | 12 |
-| F31 | 19 | The same: after a cancel nothing is cleaned up | N41 | 12 |
+| F31 | 19 | `S:Scenarios.cs`: after a cancel nothing is cleaned up | N41 | 12 |
 | F32 | 17 | `S:`, the runner of the scenarios, not `Program.cs`, whose `Main` is not linked: the others run although `known-host` failed | N44 | 13 |
 | F33 | 17 | `S:Scenarios.cs`: `refused-host-key` does not look at the progress | K14 | 13 |
 | F34 | 17 | The same: an agent that answers nonsense is a `skip` | N43 | 13 |

@@ -42,9 +42,9 @@ One row a gap. The phase fills **Tests** in its commit, several with `;`: `Class
 | N36 | 11 | Two sessions made from one options object: each hears its own mode alone | 11 | TelnetTerminalTests.Two_sessions_of_one_options_object_hear_their_own_mode_alone |
 | N37 | 13 | A file name with a line feed and an escape character: `ToString` of a problem and of a progress is one line without either | 11 | SftpTreeResultTests.A_problem_and_a_progress_are_one_line_whatever_the_name_is |
 | N38 | 14 | `Completion` after a disposal, two writes at once, and a break of zero, as the contract of `ITerminalChannel` will say | 11 | TerminalChannelRulesTests.What_the_interface_promises_holds; SshShellTests.What_the_interface_promises_holds |
-| N39 | 19 | The prompt of `check` takes `Unknown` without a certificate problem, and nothing else | 12 | |
-| N40 | 19 | Prompts with an echo, two at once, a second round after a right password: the password goes to the first one without echo, once | 12 | |
-| N41 | 19 | Ctrl+C within `sftp`: the directory on the server and the folder here are gone; when the server refuses, their names are printed | 12 | |
+| N39 | 19 | The prompt of `check` takes `Unknown` without a certificate problem, and nothing else | 12 | ScenariosTests.The_question_about_a_host_is_answered_for_a_new_one_alone |
+| N40 | 19 | Prompts with an echo, two at once, a second round after a right password: the password goes to the first one without echo, once | 12 | ScenariosTests.The_password_answers_one_hidden_prompt_and_no_other |
+| N41 | 19 | Ctrl+C within `sftp`: the directory on the server and the folder here are gone; when the server refuses, their names are printed | 12 | ScenariosTests.A_cancel_within_sftp_leaves_nothing_on_the_server; ScenariosTests.What_the_server_does_not_remove_after_a_cancel_is_named; ScenariosTests.A_cancel_within_a_scenario_with_a_folder_leaves_none_here |
 | N42 | 17 | A run with every scenario at its limit and a full clean-up ends within what `sample.py` gives a server | 13 | |
 | N43 | 17 | Agent: none and no key are `skip`; `Refused` and `Malformed` are `FAIL` | 13 | |
 | N44 | 17 | After a key that was refused no second login is tried, counted at the scripted server | 13 | |

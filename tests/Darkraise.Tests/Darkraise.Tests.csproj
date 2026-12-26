@@ -68,12 +68,6 @@
     <Compile Include="../Darkraise.Core.Tests/Remote/LimitedProgram.cs" Link="Remote/LimitedProgram.cs" />
   </ItemGroup>
 
-  <!-- What of darkraise-remote-sample its tests call in the process. -->
-  <ItemGroup>
-    <Compile Include="../../samples/Darkraise.Remote.Sample/SampleArguments.cs" Link="Remote/SampleArguments.cs" />
-    <Compile Include="../../samples/Darkraise.Remote.Sample/Scenarios.cs" Link="Remote/Scenarios.cs" />
-  </ItemGroup>
-
   <ItemGroup>
     <!-- QuestModelCopyTests, which stays here, reads the quest fixtures of the framework host. -->
     <EmbeddedResource Include="../Darkraise.Core.Tests/Games/SpaceRanger/Quests/Fixtures/*.qmm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />

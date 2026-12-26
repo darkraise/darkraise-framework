@@ -3,7 +3,7 @@ using Darkraise.Remote.Ssh.KnownHosts;
 
 namespace Darkraise.Remote.Sample;
 
-/// <summary>What the command line names.</summary>
+/// <summary>What the command line of <c>check</c> names.</summary>
 /// <param name="Server">The server.</param>
 /// <param name="User">The account on it.</param>
 /// <param name="KeyFile">The private key that opens the account. It has no passphrase.</param>
@@ -22,15 +22,18 @@ internal sealed record SampleArguments(
     /// </summary>
     public const string PasswordVariable = "DARKRAISE_REMOTE_SAMPLE_PASSWORD";
 
+    /// <summary>The command that runs the scenarios.</summary>
+    public const string Command = "check";
+
     public const string Usage =
-        "usage: darkraise-remote-sample --host <name> --user <name> --key <file> [--port 22] [--known-hosts <file>] "
+        $"usage: darkraise-remote-sample {Command} --host <name> --user <name> --key <file> [--port 22] [--known-hosts <file>] "
         + "[--inner 127.0.0.1:22]";
 
     private static readonly string[] Required = ["--host", "--user", "--key"];
     private static readonly string[] Optional = ["--port", "--known-hosts", "--inner"];
 
     /// <summary>Reads the command line.</summary>
-    /// <param name="args">Pairs of an option and its value, each option at most once.</param>
+    /// <param name="args">The command, then pairs of an option and its value, each option at most once.</param>
     /// <param name="reason">
     /// What is wrong, or empty. It never repeats an argument, which may be a password that somebody has put there.
     /// </param>
@@ -38,8 +41,18 @@ internal sealed record SampleArguments(
     public static SampleArguments? Parse(IReadOnlyList<string> args, out string reason)
     {
         reason = "";
+        if (args.Count == 0)
+        {
+            return Refuse($"no command, and there is one: {Command}", out reason);
+        }
+
+        if (args[0] != Command)
+        {
+            return Refuse($"argument 1 is no command, and there is one: {Command}", out reason);
+        }
+
         Dictionary<string, string> values = [];
-        for (int i = 0; i < args.Count; i += 2)
+        for (int i = 1; i < args.Count; i += 2)
         {
             string option = args[i];
             if (!Required.Contains(option) && !Optional.Contains(option))

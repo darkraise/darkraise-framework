@@ -62,7 +62,7 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(FrameworkTestsPart)' == 'remote'">
     <Compile Include="Remote/*.cs;Remote/Behaviour/**/*.cs;Remote/Connections/**/*.cs;Remote/Cryptography/**/*.cs;Remote/Peers/**/*.cs" />
-    <Compile Include="Remote/Servers/**/*.cs;Remote/Sftp/**/*.cs;Remote/Surface/**/*.cs;Remote/Telnet/**/*.cs" />
+    <Compile Include="Remote/Sample/**/*.cs;Remote/Servers/**/*.cs;Remote/Sftp/**/*.cs;Remote/Surface/**/*.cs;Remote/Telnet/**/*.cs" />
     <Compile Include="Remote/Ssh/ReconnectEvents.cs;Remote/Ssh/ReconnectHost.cs;Remote/Ssh/SessionLog.cs;Remote/Ssh/SshFace.cs" />
     <Compile Include="Remote/Ssh/Agent/StubConnector.cs;Remote/Ssh/Channels/ChannelServer.cs" />
     <Compile Include="Remote/Ssh/Configuration/ConfigurationFolder.cs;Remote/Ssh/Forwarding/ForwardFace.cs" />
@@ -71,6 +71,10 @@
     <Compile Include="Git/**/*.cs;fork-look.acceptance.cs;TimingTraits.cs" />
     <Compile Include="ManualClock.cs;PlatformReport.cs;RepositoryFiles.cs" />
     <EmbeddedResource Remove="@(EmbeddedResource)" />
+  </ItemGroup>
+  <!-- The Remote module's sample app but its Main, for the tests below Remote/Sample, wherever those are compiled. -->
+  <ItemGroup Condition="'$(RemoteServerTestsOnly)' != 'true' and ('$(FrameworkTestsPart)' == '' or '$(FrameworkTestsPart)' == 'remote')">
+    <Compile Include="../../samples/Darkraise.Remote.Sample/*.cs" Exclude="../../samples/Darkraise.Remote.Sample/Program.cs" LinkBase="Remote/Sample/App" />
   </ItemGroup>
   <PropertyGroup Condition="'$(FrameworkTestsPart)' == 'ssh'">
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
