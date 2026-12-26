@@ -56,7 +56,8 @@ internal sealed class BitmapGlyphPainter
         if (strike < 0)
             return false;
 
-        Picture picture = Get(strike, glyphId, cancellationToken);
+        if (Get(strike, glyphId, cancellationToken) is not { } picture)
+            return false;
         if (picture.Area.Width <= 0 || picture.Area.Height <= 0)
             return true;
         Canvas.CanvasMark mark = canvas.Mark();
@@ -92,12 +93,13 @@ internal sealed class BitmapGlyphPainter
         canvas.EndGroup();
     }
 
-    private Picture Get(int strike, ushort glyphId, CancellationToken cancellationToken)
+    private Picture? Get(int strike, ushort glyphId, CancellationToken cancellationToken)
     {
         if (_pictures.TryGetValue((strike, glyphId), out Picture? kept))
             return kept;
 
-        BitmapGlyph glyph = _strikes.Get(strike, glyphId)!;
+        if (_strikes.Get(strike, glyphId) is not { } glyph)
+            return null;
         double x = (double)glyph.Left / Math.Max(glyph.PpemX, 1),
             y = -(double)glyph.Top / glyph.PpemY;
         if (_strikes.IsFromOutline && _font.GetOutline(glyphId, new NoSink(), cancellationToken) is { } outline)
@@ -107,9 +109,13 @@ internal sealed class BitmapGlyphPainter
         }
 
         var area = new RectD(x, y, (double)glyph.Width / Math.Max(glyph.PpemX, 1), (double)glyph.Height / glyph.PpemY);
-        long pixels = (long)glyph.Width * glyph.Height;
+        ImagePaint? image = glyph.Width == 0 || glyph.Height == 0 ? null : CreatePaint(glyph, cancellationToken);
+        // A PNG file's own size, which need not be the one the strike gives.
+        long pixels = image is null ? 0 : (long)image.Width * image.Height;
         var picture = new Picture(
-            pixels == 0 ? new SolidPaint(default(ColorRgba)) : CreatePaint(glyph, area, cancellationToken),
+            image is null
+                ? new SolidPaint(default(ColorRgba))
+                : image.WithMatrix(new Matrix3x2D(area.Width / image.Width, 0, 0, area.Height / image.Height, area.X, area.Y)),
             area,
             glyph.Kind == BitmapGlyphKind.Coverage
         );
@@ -124,11 +130,10 @@ internal sealed class BitmapGlyphPainter
         return picture;
     }
 
-    private static Paint CreatePaint(BitmapGlyph glyph, RectD area, CancellationToken cancellationToken)
+    private static ImagePaint CreatePaint(BitmapGlyph glyph, CancellationToken cancellationToken)
     {
         using PixelBuffer image = Read(glyph, cancellationToken);
-        var place = new Matrix3x2D(area.Width / image.Width, 0, 0, area.Height / image.Height, area.X, area.Y);
-        return new ImagePaint(image, TileMode.Clamp, TileMode.Clamp).WithMatrix(place);
+        return new ImagePaint(image, TileMode.Clamp, TileMode.Clamp);
     }
 
     private static PixelBuffer Read(BitmapGlyph glyph, CancellationToken cancellationToken)

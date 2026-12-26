@@ -20,6 +20,9 @@ internal sealed class BitmapTables : BitmapStrikes
     private const int MaxDepth = 8;
     private const int MaxParts = 256;
 
+    // The index subtables of all strikes, which a glyph is looked for in one after the other.
+    private const int MaxSubtables = 65_536;
+
     private readonly ReadOnlyMemory<byte> _places;
     private readonly ReadOnlyMemory<byte> _data;
     private readonly bool _isColor;
@@ -44,9 +47,21 @@ internal sealed class BitmapTables : BitmapStrikes
             throw new ImageLimitExceededException($"The {Structure} declares {count} strikes; the limit is {MaxStrikes}.");
         }
 
-        return count <= reader.Remaining / SizeBytes
-            ? new BitmapTables(places, data, (int)count, isColor)
-            : throw new MalformedFileException($"The {Structure} declares {count} strikes and ends before them.");
+        if (count > reader.Remaining / SizeBytes)
+        {
+            throw new MalformedFileException($"The {Structure} declares {count} strikes and ends before them.");
+        }
+
+        var tables = new BitmapTables(places, data, (int)count, isColor);
+        long subtables = 0;
+        for (int i = 0; i < count; i++)
+        {
+            subtables += BinaryPrimitives.ReadUInt32BigEndian(tables.Strike(i)[8..]);
+        }
+
+        return subtables <= MaxSubtables
+            ? tables
+            : throw new ImageLimitExceededException($"The {Structure} has {subtables} subtables; the limit is {MaxSubtables}.");
     }
 
     public override int GetSize(int strike) => Strike(strike)[45];

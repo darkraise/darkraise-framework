@@ -14,6 +14,7 @@ internal abstract class BitmapStrikes
     // How many pixels high the em is in a strike.
     public abstract int GetSize(int strike);
 
+    // Null for a glyph without a picture and for a kind of picture that is not read.
     public abstract BitmapGlyph? Get(int strike, int glyphId);
 
     protected abstract bool Has(int strike, int glyphId);

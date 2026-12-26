@@ -153,6 +153,28 @@ public sealed class BitmapGlyphTests
         Assert.Null(face.Data.ColorBitmaps ?? face.Data.Bitmaps);
     }
 
+    // The strikes say 3 bits a pixel, which no kind has.
+    [Fact]
+    public void A_bitmap_of_an_unknown_depth_is_left_out()
+    {
+        byte[] file = File.ReadAllBytes(Path.Combine(Folder, Mask));
+        int table = Offset(file, "EBLC");
+        for (int i = 0; i < 4; i++)
+            file[table + 8 + (i * 48) + 46] = 3;
+        var painter = new GlyphPainter(FontFile.Load(file).Faces[0].DefaultInstance);
+
+        Assert.DoesNotContain(Draw(canvas => painter.Draw(canvas, [new(1, Origin)], 15, Black)), value => value != 0);
+    }
+
+    [Fact]
+    public void Strikes_of_too_many_subtables_are_refused()
+    {
+        byte[] file = File.ReadAllBytes(Path.Combine(Folder, Mask));
+        BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(Offset(file, "EBLC") + 8 + 8), 65_536);
+
+        Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(file));
+    }
+
     [Fact]
     public void A_damaged_picture_is_refused_and_leaves_the_canvas_alone()
     {
@@ -204,6 +226,9 @@ public sealed class BitmapGlyphTests
 
         Assert.DoesNotContain(drawn, value => value != 0);
     }
+
+    private static int Offset(byte[] file, string table) =>
+        BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(file.AsSpan().IndexOf(Encoding.ASCII.GetBytes(table)) + 8));
 
     private static FontFace Load(string name) => FontFile.Load(File.ReadAllBytes(Path.Combine(Folder, name))).Faces[0];
 
