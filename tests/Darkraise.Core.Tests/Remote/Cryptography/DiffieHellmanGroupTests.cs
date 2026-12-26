@@ -1,9 +1,10 @@
+using System.Diagnostics;
 using System.Numerics;
 using Darkraise.Remote.Cryptography;
 
 namespace Darkraise.Tests.Remote.Cryptography;
 
-public sealed class DiffieHellmanGroupTests
+public sealed class DiffieHellmanGroupTests(ITestOutputHelper output)
 {
     private static readonly (int Number, DiffieHellmanGroup Group, int Bits)[] Groups =
     [
@@ -280,6 +281,28 @@ public sealed class DiffieHellmanGroupTests
         Assert.NotEqual(first, second);
         Assert.NotEqual(new byte[8], first[..8]);
         Assert.NotEqual(new byte[8], first[^8..]);
+    }
+
+    // An exchange takes two such powers, and a server can ask for them before anybody has vouched for it. The time is for whoever
+    // reads the output of the native run, where it is longest. It has no bound here, for it says as much about the machine.
+    [Theory]
+    [InlineData(3072)]
+    [InlineData(8192)]
+    public void How_long_a_power_with_a_full_exponent_takes_is_said(int bits)
+    {
+        BigInteger modulus = PowerOfTwo(bits) - PowerOfTwo(bits / 2) - 1;
+        Assert.True(DiffieHellmanGroup.TryCreate(Rfc3526.Bytes(modulus, bits / 8), [2], out DiffieHellmanGroup? group));
+        byte[] privateKey = new byte[group.PrivateKeySize];
+        byte[] publicKey = new byte[group.ModulusSize];
+        group.GeneratePrivateKey(privateKey);
+
+        var watch = Stopwatch.StartNew();
+        group.PublicKey(privateKey, publicKey);
+        output.WriteLine($"A power with an exponent of {8 * privateKey.Length} bits took {watch.ElapsedMilliseconds} ms.");
+
+        Assert.Equal(bits, 8 * privateKey.Length);
+        BigInteger power = Rfc3526.Number(publicKey);
+        Assert.True(power > 1 && power < modulus - 1, Named(privateKey));
     }
 
     [Fact]

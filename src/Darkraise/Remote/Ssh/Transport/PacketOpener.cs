@@ -111,8 +111,9 @@ internal sealed class PacketOpener : IDisposable
     public void Dispose() => _cipher.Dispose();
 
     // The code for a length that is refused. Where the length comes out of a block that was decrypted before its MAC could be
-    // checked, a code of its own would tell whoever altered the block something about its plaintext. So there a length that
-    // cannot be ends the connection like a MAC that does not hold.
+    // checked, one that cannot be ends the connection like a MAC that does not hold. The DISCONNECT is encrypted and has one
+    // size whatever its code is, so a code of its own would tell the server alone; but whoever altered the block sees the moment
+    // of the end already, and nothing else is to differ.
     private int LengthError => _cipher.HeaderSize > PacketCipher.LengthFieldSize ? MacError : ProtocolError;
 
     private int RequireLength(uint length)

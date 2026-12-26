@@ -205,11 +205,19 @@ public sealed class LegacyPolicyTests
         Assert.Equal(expected, Join(offer.HostKeys));
     }
 
-    // Dropbear 2019.78 and older look at the first 20 names, and find no match at all in a list of more than 1,300 bytes.
-    [Fact]
-    public void No_list_of_the_offer_is_too_long_for_an_old_server()
+    // Dropbear 2019.78 and older look at the first 20 names, and find no match at all in a list of more than 1,300 bytes. What is
+    // known of the host, its keys and the certificates that a verifier asks for, moves names and adds none.
+    [Theory]
+    [InlineData("")]
+    [InlineData("ssh-rsa")]
+    [InlineData("ssh-rsa,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521")]
+    [InlineData("ssh-rsa-cert-v01@openssh.com")]
+    [InlineData("ssh-rsa,ssh-rsa-cert-v01@openssh.com,ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com")]
+    public void No_list_of_the_offer_is_too_long_for_an_old_server(string knownKeyTypes)
     {
-        KexLists offer = KexLists.Offer(SshAlgorithms.Legacy, [], ChaChaPlace.AsListed);
+        KexLists unknown = KexLists.Offer(SshAlgorithms.Legacy, [], ChaChaPlace.AsListed);
+        KexLists offer = KexLists.Offer(SshAlgorithms.Legacy, knownKeyTypes.Split(','), ChaChaPlace.AsListed);
+        Assert.Equal(unknown.HostKeys.Order(StringComparer.Ordinal), offer.HostKeys.Order(StringComparer.Ordinal));
         IReadOnlyList<string>[] lists =
         [
             offer.KeyExchanges,

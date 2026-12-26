@@ -5,13 +5,13 @@ Found by the three readers (`evidence/draft-*.md`), and one row or more for each
 
 | Id | Rule | What has to be shown | Phase | Tests |
 |---|---|---|---|---|
-| N1 | 15, 16 | Under `aes256-ctr` with `hmac-sha1` a transport that reads single bytes makes the same connection, over new keys too, and one whose buffer has to grow while the first block is open gets its packet | 4 | |
-| N2 | 11 | A server that names a group of 1,024 bits, an even modulus or the generator 1 ends the connect with DISCONNECT 3 and the endpoint; no message 32 leaves and nobody is asked | 4 | |
-| N3 | 18 | New keys while the two directions differ in kind and hash, with and without strict key exchange, and several packets each way | 4 | |
-| N4 | 17 | A length that was changed to another one that can be: nothing happens until as many bytes have come, and then the end is that of a wrong MAC | 4 | |
-| N5 | 13 | How long a power with a full exponent of 3,072 and of 8,192 bits takes is a line in the output of a test, without a bound, so that the native run of CI shows it | 4 | |
-| N6 | 10, 13 | `RekeyTimeout` runs over both steps of a group exchange: a server that stops between 32 and 33 is a timeout in the phase `Rekeying` | 4 | |
-| N7 | 8 | With known key types, and with certificates that a verifier asked for, no list has more names or bytes than rule 8 allows | 4 | |
+| N1 | 15, 16 | Under `aes256-ctr` with `hmac-sha1` a transport that reads single bytes makes the same connection, over new keys too, and one whose buffer has to grow while the first block is open gets its packet | 4 | LegacyConnectionTests.Reads_of_a_single_byte_make_the_same_connection_with_an_open_first_block |
+| N2 | 11 | A server that names a group of 1,024 bits, an even modulus or the generator 1 ends the connect with DISCONNECT 3 and the endpoint; no message 32 leaves and nobody is asked | 4 | LegacyConnectionTests.A_group_that_is_not_taken_ends_the_connect_before_anything_is_sent_for_it |
+| N3 | 18 | New keys while the two directions differ in kind and hash, with and without strict key exchange, and several packets each way | 4 | LegacyConnectionTests.New_keys_keep_two_directions_that_differ |
+| N4 | 17 | A length that was changed to another one that can be: nothing happens until as many bytes have come, and then the end is that of a wrong MAC | 4 | LegacyConnectionTests.A_length_that_was_changed_to_one_that_can_be_ends_like_a_wrong_MAC_once_so_many_bytes_have_come |
+| N5 | 13 | How long a power with a full exponent of 3,072 and of 8,192 bits takes is a line in the output of a test, without a bound, so that the native run of CI shows it | 4 | DiffieHellmanGroupTests.How_long_a_power_with_a_full_exponent_takes_is_said |
+| N6 | 10, 13 | `RekeyTimeout` runs over both steps of a group exchange: a server that stops between 32 and 33 is a timeout in the phase `Rekeying` | 4 | LegacyConnectionTests.The_time_limit_runs_over_both_steps_of_a_group_exchange |
+| N7 | 8 | With known key types, and with certificates that a verifier asked for, no list has more names or bytes than rule 8 allows | 4 | LegacyPolicyTests.No_list_of_the_offer_is_too_long_for_an_old_server |
 | N8 | 2 | A Dropbear of today whose KEXINIT comes after 600 ms gets `aes256-ctr` with `hmac-sha2-256` under `Legacy`, and it is said; under `Modern` it gets ChaCha20 | 5 | |
 | N9 | 4 | A server with ChaCha20, counter mode and an encrypt-then-MAC MAC, without GCM and strict key exchange, on both kinds of processor: what `LegacyWouldHelp` says, and that the connection under `Legacy` then names nothing old | 5 | |
 | N10 | 3 | ChaCha20 agreed on for the direction to the client alone, without strict key exchange: kind `Cipher`, and the two lists are those of that direction | 5 | |

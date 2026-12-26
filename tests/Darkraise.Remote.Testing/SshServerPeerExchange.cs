@@ -225,9 +225,9 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
             KeyExchanges = [.. exchanges, .. markers],
             HostKeys = options.HostKeyAlgorithms ?? HostKeyNames(),
             CiphersToServer = ciphers,
-            CiphersToClient = ciphers,
+            CiphersToClient = options.CiphersToClient ?? ciphers,
             MacsToServer = macs,
-            MacsToClient = macs,
+            MacsToClient = options.MacsToClient ?? macs,
         };
     }
 

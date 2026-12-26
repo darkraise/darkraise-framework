@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Numerics;
 using System.Security.Cryptography;
 using Darkraise.Logging;
 using Darkraise.Remote;
@@ -21,12 +23,20 @@ public sealed class LegacyConnectionTests
     private const string Curve = "curve25519-sha256";
     private const string OldestExchange = "diffie-hellman-group1-sha1";
     private const string Rsa = "ssh-rsa";
+    private const string GroupExchangeName = "diffie-hellman-group-exchange-sha256";
 
     private const string ModernKeyExchanges =
         "mlkem768x25519-sha256,curve25519-sha256,curve25519-sha256@libssh.org,"
         + "ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521";
 
     private static readonly RemoteEndpoint Peer = new(SshFace.Host, 22);
+
+    // Whatever the length of a packet is, it comes out of a block that was decrypted before the MAC could be checked.
+    private static readonly SshAlgorithms EncryptAndMac = TransportRun.Policy with
+    {
+        Ciphers = [SshCipherAlgorithm.Aes256Ctr],
+        Macs = [SshMacAlgorithm.HmacSha1],
+    };
 
     private readonly ManualClock _clock = new();
 
@@ -574,14 +584,7 @@ public sealed class LegacyConnectionTests
                     }
                 },
             };
-            await using var run = new TransportRun(_clock, server)
-            {
-                Algorithms = TransportRun.Policy with
-                {
-                    Ciphers = [SshCipherAlgorithm.Aes256Ctr],
-                    Macs = [SshMacAlgorithm.HmacSha1],
-                },
-            };
+            await using var run = new TransportRun(_clock, server) { Algorithms = EncryptAndMac };
             await run.LogInAsync();
             await run.RoundTripAsync();
             Volatile.Write(ref isOnPath, true);
@@ -598,6 +601,190 @@ public sealed class LegacyConnectionTests
         Assert.Equal(3, messages.Count);
         Assert.Equal(5u, TransportMessage.DisconnectCode(goodbyes[0]));
         Assert.All(goodbyes, goodbye => Assert.Equal(goodbyes[0], goodbye));
+    }
+
+    // The length is changed to another one that can be, so nothing is wrong with the packet until all that it promises has come.
+    // Then the end is that of a wrong MAC, to the server and to the application.
+    [Fact(Timeout = Limit)]
+    public async Task A_length_that_was_changed_to_one_that_can_be_ends_like_a_wrong_MAC_once_so_many_bytes_have_come()
+    {
+        // The packet is shorter than that, so flipping this bit of its length adds it.
+        const int Added = 256;
+        const int Changes = 1;
+        const int Counts = 2;
+        int stage = 0;
+        int size = 0;
+        var server = new SshServerPeerOptions
+        {
+            Time = _clock,
+            Ciphers = ["aes256-ctr"],
+            Macs = ["hmac-sha1"],
+            Sealed = packet =>
+            {
+                if (Interlocked.CompareExchange(ref stage, Counts, Changes) == Changes)
+                {
+                    Volatile.Write(ref size, packet.Length);
+                    packet.Span[2] ^= 0x01;
+                }
+            },
+        };
+        await using var run = new TransportRun(_clock, server) { Algorithms = EncryptAndMac };
+        TransportHandler handler = await run.LogInAsync();
+        await run.RoundTripAsync();
+        await run.Peer.ReceivedAsync(SshMessage.GlobalRequest, Token);
+        long before = run.Wire.BytesRead;
+        byte[] nothing = TransportMessage.Data(SshMessage.Ignore, 100);
+        Volatile.Write(ref stage, Changes);
+
+        int sent = 0;
+        do
+        {
+            await run.Peer.SendAsync(nothing);
+            sent += Volatile.Read(ref size);
+            await TransportRun.UntilAsync(() => run.Wire.BytesRead == before + sent);
+
+            // The connection still takes what this side has to say.
+            handler.Send(TransportMessage.GlobalRequest("still-there@peer.test", wantsReply: false));
+            await run.Peer.ReceivedAsync(SshMessage.GlobalRequest, Token);
+            Assert.False(run.Transport.Closed.IsCompleted);
+        } while (sent < Added);
+
+        Assert.InRange(size, 100, Added - 1);
+        await run.Peer.SendAsync(nothing);
+
+        RemoteProtocolException ended = await Assert.ThrowsAsync<RemoteProtocolException>(() => run.Transport.Closed);
+        Assert.Equal(5, ended.CodeToSend);
+        Assert.Null(ended.Limit);
+        Assert.StartsWith("The tag of packet ", ended.Message, StringComparison.Ordinal);
+        byte[] goodbye = await run.Peer.ReceivedAsync(SshMessage.Disconnect, Token);
+        Assert.Equal(5u, TransportMessage.DisconnectCode(goodbye));
+    }
+
+    // The first block of a packet is decrypted before the rest is there, and only once, however often a read brings a byte. A
+    // packet that is longer than the buffer moves into a larger one while its first block is open.
+    [Fact(Timeout = Limit)]
+    public async Task Reads_of_a_single_byte_make_the_same_connection_with_an_open_first_block()
+    {
+        var server = new SshServerPeerOptions
+        {
+            Time = _clock,
+            Markers = [],
+            Ciphers = ["aes256-ctr"],
+            Macs = ["hmac-sha1"],
+        };
+        await using var run = new TransportRun(_clock, server) { Algorithms = EncryptAndMac };
+        run.Wire.ReadsSingleBytes = true;
+
+        await run.LogInAsync();
+        await run.Peer.RekeyAsync().WaitAsync(Token);
+        await run.RoundTripAsync();
+        Assert.Equal(1, run.Wire.ReadBuffers);
+        await run.Peer.SendAsync(TransportMessage.Data(SshMessage.Ignore, 140_000));
+        await run.RoundTripAsync();
+
+        Assert.Equal(2, run.Wire.ReadBuffers);
+        Assert.Equal(SshMacAlgorithm.HmacSha1, run.Transport.Info.Agreement.MacToClient);
+        await run.EndAsync();
+    }
+
+    // Such a group would let the server, or whoever broke its small modulus, know the secret. The connect ends before anything
+    // is computed in it, and before anybody is asked about the host key.
+    [Theory(Timeout = Limit)]
+    [InlineData("1,024 bits")]
+    [InlineData("an even modulus")]
+    [InlineData("the generator 1")]
+    public async Task A_group_that_is_not_taken_ends_the_connect_before_anything_is_sent_for_it(string fault)
+    {
+        // SSH_MSG_KEX_DH_GEX_INIT (RFC 4419 section 5).
+        const byte GroupInit = 32;
+        BigInteger modulus = fault switch
+        {
+            "1,024 bits" => (BigInteger.One << 1023) + 1,
+            "an even modulus" => BigInteger.One << 2047,
+            _ => (BigInteger.One << 2047) + 1,
+        };
+        BigInteger generator = fault == "the generator 1" ? 1 : 2;
+        byte[] group = [SshMessage.KexReply, .. FiniteFieldServer.Mpint(modulus), .. FiniteFieldServer.Mpint(generator)];
+        var verifier = new TransportVerifier();
+        var server = new SshServerPeerOptions
+        {
+            Time = _clock,
+            KeyExchanges = [GroupExchangeName],
+            Outgoing = payload => payload.Span[0] == SshMessage.KexReply ? [group] : [payload],
+        };
+        await using var run = new TransportRun(_clock, server) { Algorithms = SshAlgorithms.Legacy, Verifier = verifier };
+
+        RemoteProtocolException refused = await Assert.ThrowsAsync<RemoteProtocolException>(() => run.ConnectAsync());
+
+        Assert.Equal(TransportRun.Endpoint, refused.Endpoint);
+        Assert.Contains("2048 to 8192 bits", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(3u, run.GoodbyeInTheClear());
+        Assert.DoesNotContain(TransportMessage.InTheClear(run.Wire.Written), static payload => payload[0] == GroupInit);
+        Assert.Empty(verifier.Asked);
+    }
+
+    // The server names its group when half of the time is over and never answers the value that this side then sends. The limit
+    // is that of the whole exchange, not of each step.
+    [Theory(Timeout = Limit)]
+    [InlineData(RemotePhase.KeyExchange)]
+    [InlineData(RemotePhase.Rekeying)]
+    public async Task The_time_limit_runs_over_both_steps_of_a_group_exchange(RemotePhase phase)
+    {
+        // SSH_MSG_KEX_DH_GEX_INIT and _REPLY (RFC 4419 section 5).
+        const byte GroupInit = 32;
+        const byte GroupReply = 33;
+        var limit = TimeSpan.FromSeconds(30);
+        var tick = TimeSpan.FromTicks(1);
+        bool isSlow = phase == RemotePhase.KeyExchange;
+        byte[]? group = null;
+        var server = new SshServerPeerOptions
+        {
+            Time = _clock,
+            KeyExchanges = [GroupExchangeName],
+            Outgoing = payload =>
+            {
+                if (
+                    !Volatile.Read(ref isSlow) || payload.Span[0] is not (SshMessage.KexReply or GroupReply or SshMessage.NewKeys)
+                )
+                {
+                    return [payload];
+                }
+
+                if (payload.Span[0] == SshMessage.KexReply)
+                {
+                    Volatile.Write(ref group, payload.ToArray());
+                }
+
+                return [];
+            },
+        };
+        await using var run = new TransportRun(_clock, server) { Algorithms = SshAlgorithms.Legacy, RekeyTimeout = limit };
+        Assert.Equal(limit, TransportRun.ConnectTimeout);
+        Task ending;
+        if (phase == RemotePhase.KeyExchange)
+        {
+            ending = run.ConnectAsync();
+        }
+        else
+        {
+            await run.LogInAsync();
+            await run.Peer.ReceivedAsync(GroupInit, Token);
+            Volatile.Write(ref isSlow, true);
+            run.Transport.RequestRekey();
+            ending = run.Transport.Closed;
+        }
+
+        await TransportRun.UntilAsync(() => Volatile.Read(ref group) is not null);
+        _clock.Advance(limit / 2);
+        await run.Peer.SendAsync(Volatile.Read(ref group)!);
+        await run.Peer.ReceivedAsync(GroupInit, Token);
+        _clock.Advance((limit / 2) - tick);
+        Assert.False(ending.IsCompleted);
+        _clock.Advance(tick);
+
+        RemoteTimeoutException late = await Assert.ThrowsAsync<RemoteTimeoutException>(() => ending);
+        Assert.Equal(phase, late.Phase);
+        Assert.Equal(TransportRun.Endpoint, late.Endpoint);
     }
 
     // Each direction is agreed on by itself (RFC 4253 section 7.1), so the two may have MACs of different kinds and lengths, and
@@ -685,6 +872,73 @@ public sealed class LegacyConnectionTests
         Assert.True(refused.LegacyMightHelp);
         Assert.Equal("rsa-sha2-512,rsa-sha2-256", Join(peer.RefusedAlgorithms));
         Assert.Empty(logger.LinesAt(LogLevel.Warning));
+    }
+
+    // What a packet to the client has beside whole blocks of 16 bytes tells which MAC it has: the length field where that is not
+    // encrypted, and the tag. The two ends derive their keys with one function, so the sizes are what shows that each direction
+    // has the MAC that was agreed on for it.
+    [Theory(Timeout = Limit)]
+    [InlineData(true, "aes256-ctr", "hmac-sha2-256", "aes128-ctr", "hmac-sha1-etm@openssh.com", 4 + 20)]
+    [InlineData(false, "aes256-ctr", "hmac-sha2-256", "aes128-ctr", "hmac-sha1-etm@openssh.com", 4 + 20)]
+    [InlineData(true, "aes128-ctr", "hmac-sha2-512", "aes256-ctr", "hmac-sha1", 20)]
+    [InlineData(false, "aes128-ctr", "hmac-sha2-512", "aes256-ctr", "hmac-sha1", 20)]
+    [InlineData(true, "aes256-gcm@openssh.com", "hmac-sha1", "aes256-ctr", "hmac-sha2-512", 64)]
+    [InlineData(false, "aes256-gcm@openssh.com", "hmac-sha1", "aes256-ctr", "hmac-sha2-512", 64)]
+    public async Task New_keys_keep_two_directions_that_differ(
+        bool isStrict,
+        string cipherToServer,
+        string macToServer,
+        string cipherToClient,
+        string macToClient,
+        int besideBlocks
+    )
+    {
+        var sizes = new ConcurrentQueue<int>();
+        bool hasLoggedIn = false;
+        var server = new SshServerPeerOptions
+        {
+            Time = _clock,
+            Markers = isStrict ? [KexLists.OpenSshStrictServer] : [],
+            Ciphers = [cipherToServer],
+            Macs = [macToServer],
+            CiphersToClient = [cipherToClient],
+            MacsToClient = [macToClient],
+            Sealed = packet =>
+            {
+                if (Volatile.Read(ref hasLoggedIn))
+                {
+                    sizes.Enqueue(packet.Length);
+                }
+            },
+        };
+        await using var run = new TransportRun(_clock, server) { Algorithms = SshAlgorithms.Legacy };
+        await run.LogInAsync();
+        Volatile.Write(ref hasLoggedIn, true);
+
+        await SendBothWaysAsync();
+        await run.Peer.RekeyAsync().WaitAsync(Token);
+        await SendBothWaysAsync();
+        run.Transport.RequestRekey();
+        await run.Peer.RekeyAsync().WaitAsync(Token);
+        await SendBothWaysAsync();
+
+        KexAgreement agreement = run.Transport.Info.Agreement;
+        Assert.Equal(cipherToServer, SshAlgorithms.NameOf(agreement.CipherToServer));
+        Assert.Equal(cipherToClient, SshAlgorithms.NameOf(agreement.CipherToClient));
+        Assert.Equal(isStrict, run.Transport.Info.StrictKeyExchange);
+        Assert.All(sizes, size => Assert.Equal(besideBlocks % 16, size % 16));
+        await run.EndAsync();
+
+        async Task SendBothWaysAsync()
+        {
+            foreach (int length in new[] { 1, 300, 5_000 })
+            {
+                byte[] nothing = TransportMessage.Data(SshMessage.Ignore, length);
+                run.Handler.Send(nothing);
+                await run.Peer.SendAsync(nothing);
+                await run.RoundTripAsync();
+            }
+        }
     }
 
     private static string Join(IEnumerable<string> names) => string.Join(',', names);

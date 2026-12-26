@@ -23,7 +23,8 @@ internal sealed class SshServerPeerOptions
     // What the server reads within.
     public RemoteLimits Limits { get; init; } = RemoteLimits.Default;
 
-    // The lists of the KEXINIT, by their names on the wire, each cipher and MAC in both directions. The server speaks all that
+    // The lists of the KEXINIT, by their names on the wire, each cipher and MAC in both directions unless the direction to the
+    // client has a list of its own. The server speaks all that
     // the module has, and offers what only SshAlgorithms.Legacy holds where a list names it. Null: those of SshAlgorithms.Modern,
     // and for the host key algorithms the certificate names of HostCertificates and then the plain names of what HostKeys can
     // make, ssh-rsa left out. When a client agrees on one that none of them can, the first key proves the host with an algorithm
@@ -35,6 +36,11 @@ internal sealed class SshServerPeerOptions
     public IReadOnlyList<string>? Ciphers { get; init; }
 
     public IReadOnlyList<string>? Macs { get; init; }
+
+    // What the server offers for the direction to the client, where that is something else. Null: Ciphers and Macs.
+    public IReadOnlyList<string>? CiphersToClient { get; init; }
+
+    public IReadOnlyList<string>? MacsToClient { get; init; }
 
     // The group that the server names in a group exchange, whatever the client asked for (RFC 4419 section 3). Group 14, so that
     // no test waits for a long power: in a group of a test's own making the exponent is as long as the modulus.
