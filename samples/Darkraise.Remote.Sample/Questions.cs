@@ -166,9 +166,12 @@ internal sealed class Questions(ITerminal terminal, CancellationTokenSource canc
         // It is noted first, and the cancel is looked at behind that, while EndAsync cancels first and then looks at the note. So a
         // question is either waited for or never put.
         var over = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _ = Interlocked.Exchange(ref _asking, over.Task);
+        Task before = Interlocked.Exchange(ref _asking, over.Task);
         try
         {
+            // The one before may still be open, when the host has hung up on it. It gives the terminal its own mode back at its
+            // end, and what is typed for it must not be shown as an answer to this one.
+            await before;
             cancel.Token.ThrowIfCancellationRequested();
             return await ReadLineAsync(question, echo, cancellationToken);
         }

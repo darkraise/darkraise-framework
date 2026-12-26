@@ -46,6 +46,8 @@ internal sealed class SystemTerminal : ITerminal, IDisposable
         }
     }
 
+    public string? TerminalType { get; } = Environment.GetEnvironmentVariable("TERM") is { Length: > 0 } type ? type : null;
+
     public IDisposable EnterRawMode(bool dropsInput)
     {
         if (dropsInput)
@@ -86,7 +88,7 @@ internal sealed class SystemTerminal : ITerminal, IDisposable
         await _output.FlushAsync(cancellationToken);
     }
 
-    public void Show(string text) => Console.Error.Write(text);
+    public void Show(string text) => _console.Show(text);
 
     // Windows has no signal for it, so both systems are asked now and then.
     public async Task<TerminalSize> WaitForSizeAsync(TerminalSize known, CancellationToken cancellationToken)

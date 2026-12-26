@@ -49,8 +49,11 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
 
     private string[] _acceptedMethods = [];
 
-    // Whether a password or an answer of the user is on its way, and the server has said nothing to it yet.
-    private bool _isSecretOpen;
+    // The method of the request that was written last.
+    private string _requested = Probe;
+
+    // The method by which a password or an answer of the user is on its way, while the server has said nothing to it yet.
+    private string? _openSecret;
 
     public SshAuthenticator Authenticator { get; } = authenticator;
 
@@ -70,6 +73,11 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
             if (_refusedSoFar is { } open)
             {
                 Record(open.Method, open.Offer, SshAuthenticationOutcome.Refused);
+            }
+            else if (_openSecret is { } method)
+            {
+                // Whoever keeps passwords learns from the attempts that this one is wrong, and would send it at each connect.
+                Record(method, null, SshAuthenticationOutcome.Refused);
             }
 
             // A server hangs up in place of its last refusal.
@@ -131,6 +139,7 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
     {
         WireBuffer request = Authenticator.NewMessage();
         SshAuthenticatorMessages.WriteRequest(request, Options.UserName, method);
+        _requested = method;
         return request;
     }
 
@@ -139,9 +148,9 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
     // may count as a wrong password.
     public async Task<SshAuthenticationOutcome?> SendAsync(bool mayReply60, bool carriesSecret = false)
     {
-        _isSecretOpen = carriesSecret;
+        _openSecret = carriesSecret ? _requested : null;
         byte answer = await Authenticator.ExchangeAsync(mayReply60).ConfigureAwait(false);
-        _isSecretOpen = false;
+        _openSecret = null;
         switch (answer)
         {
             case SshMessage.UserAuthSuccess:
@@ -212,7 +221,7 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
         }
 
         bool isLost = error is RemoteConnectionException;
-        return error.IsTransient ? (isLost && _isSecretOpen) || _refusals > 0 : isLost;
+        return error.IsTransient ? (isLost && _openSecret is not null) || _refusals > 0 : isLost;
     }
 
     // Returns the name of the method that let the user in.

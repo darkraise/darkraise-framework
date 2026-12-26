@@ -2056,6 +2056,36 @@ public sealed class SshServerPeerTests
         Assert.Equal(new byte[] { 3, 0, 0, 0, 4 }, await client.ReceiveAsync());
     }
 
+    // A client that refuses the host key says so and goes, and the server may be writing at that moment. The hook stands for the
+    // moment before a write: what the client has sent by then is received, although the write fails.
+    [Fact(Timeout = 30_000)]
+    public async Task What_a_client_said_before_it_went_is_received_when_a_write_fails()
+    {
+        Stream? wire = null;
+        var options = new SshServerPeerOptions
+        {
+            Sealed = packet =>
+            {
+                Assert.Equal(20, packet.Span[PacketSealer.PayloadOffset]);
+
+                // Without a cipher: the length, the padding's length, the payload and the padding.
+                byte[] goodbye = [0, 0, 0, 20, 6, 1, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+                ValueTask writing = wire!.WriteAsync(goodbye);
+                Assert.True(writing.IsCompletedSuccessfully);
+                wire.Dispose();
+            },
+        };
+        await using var peer = new SshServerPeer(options);
+        wire = peer.Wire.First;
+        Task serving = peer.ServeAsync(peer.Wire.Second, Token);
+        await wire.WriteAsync(Encoding.ASCII.GetBytes(PeerClient.ClientLine + "\r\n"), Token);
+
+        byte[] received = await peer.ReceivedAsync(SshMessage.Disconnect, Token);
+
+        Assert.Equal(new byte[] { 1, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0 }, received);
+        await serving;
+    }
+
     // The wire holds 256 KiB, and the server had room for 64 KiB more, of which it looks at nothing.
     [Fact(Timeout = 30_000)]
     public async Task A_server_that_does_not_read_fills_the_wire()

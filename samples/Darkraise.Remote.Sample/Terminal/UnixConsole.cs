@@ -53,6 +53,8 @@ internal sealed partial class UnixConsole : ISystemConsole, IDisposable
         }
     }
 
+    public void Show(string text) => Console.Error.Write(text);
+
     public int Read(byte[] buffer) => _input.Read(buffer, 0, buffer.Length);
 
     public void Dispose()

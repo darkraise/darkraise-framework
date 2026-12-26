@@ -17,10 +17,13 @@ internal sealed class ScriptedTerminal(bool isInteractive = true) : ITerminal
     private int _raw;
     private int _reads;
     private int _asked;
+    private bool _hasOverlapped;
 
     public bool IsInteractive => isInteractive;
 
     public TerminalSize Size { get; private set; } = new(100, 40);
+
+    public string? TerminalType { get; init; }
 
     // All that the person was shown, and what the shell has written.
     public string Shown => Read(_shown);
@@ -37,6 +40,10 @@ internal sealed class ScriptedTerminal(bool isInteractive = true) : ITerminal
 
     // How often input was dropped, which a question does before it is put.
     public int Asked => Volatile.Read(ref _asked);
+
+    // Whether a question was put while another one still had the terminal. The first of them to end would give it back its mode, and
+    // what is typed for a hidden answer would be shown.
+    public bool HasOverlapped => Volatile.Read(ref _hasOverlapped);
 
     // Once this is on the screen, in the order of the calls, and each once.
     public ScriptedTerminal When(string cue, string typed) => When(cue, () => Type(typed));
@@ -74,7 +81,11 @@ internal sealed class ScriptedTerminal(bool isInteractive = true) : ITerminal
             while (_typed.Reader.TryRead(out _)) { }
         }
 
-        Interlocked.Increment(ref _raw);
+        if (Interlocked.Increment(ref _raw) > 1)
+        {
+            Volatile.Write(ref _hasOverlapped, true);
+        }
+
         return new Mode(this);
     }
 

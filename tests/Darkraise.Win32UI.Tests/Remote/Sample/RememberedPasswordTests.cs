@@ -113,6 +113,76 @@ public sealed class RememberedPasswordTests
         Assert.Null(Kept(vault, server));
     }
 
+    // Whoever gives up behind the refusal has the refused one out of the store all the same.
+    [Fact(Timeout = Limit)]
+    public async Task A_refused_password_is_forgotten_when_the_person_gives_up()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        await using SampleServer server = NewServer();
+        var vault = new FakeCredentialVault();
+        string[] line = [.. await server.CommandLineAsync(), "--remember"];
+        vault.Put(TargetOf(server), "wrong"u8.ToArray());
+        ScriptedTerminal terminal = new ScriptedTerminal().When("That was refused. " + Cue, "\u0003");
+
+        Assert.Equal(255, await WindowsSample.RunAsync(terminal, line, token, vault));
+
+        Assert.Contains("cancelled", terminal.Shown);
+        Assert.Contains("was refused, and is forgotten", terminal.Shown);
+        Assert.Null(Kept(vault, server));
+    }
+
+    // The password is refused and then the key, by a server that may know old signatures alone. That is a question of its own, and
+    // its answer ends the connect without a login.
+    [Fact(Timeout = Limit)]
+    public async Task A_refused_password_is_forgotten_before_the_question_about_weak_algorithms()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        await using var server = new SampleServer
+        {
+            Methods = ["password", "publickey"],
+            User = Darkraise.Remote.Testing.PeerKeys.RsaUser,
+            KeyFile = Darkraise.Remote.Testing.PeerKeys.RsaUserFile,
+            LoginAlgorithms = ["ssh-rsa"],
+            PasswordTries = 1,
+        };
+        var vault = new FakeCredentialVault();
+        string[] line = [.. await server.CommandLineAsync("PreferredAuthentications password,publickey\n"), "--remember"];
+        vault.Put(TargetOf(server), "wrong"u8.ToArray());
+        ScriptedTerminal terminal = new ScriptedTerminal().When("Allow that for this one connect?", "no\r");
+
+        Assert.Equal(255, await WindowsSample.RunAsync(terminal, line, token, vault));
+
+        Assert.Equal(1, terminal.Asked);
+        Assert.Null(Kept(vault, server));
+        Assert.Equal(2, terminal.Shown.Split("was refused, and is forgotten").Length);
+    }
+
+    // Some servers hang up on a wrong password without a word. Were it kept, it would go out at every connect.
+    [Fact(Timeout = Limit)]
+    public async Task A_remembered_password_that_the_host_hangs_up_on_is_forgotten()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        int refusals = 0;
+        await using var server = new SampleServer
+        {
+            Methods = ["password"],
+            Outgoing = payload =>
+                payload.Span[0] == 51 && Interlocked.Increment(ref refusals) == 2
+                    ? [new byte[] { 1, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0 }]
+                    : [payload],
+        };
+        var vault = new FakeCredentialVault();
+        string[] line = [.. await server.CommandLineAsync(), "--remember"];
+        vault.Put(TargetOf(server), "wrong"u8.ToArray());
+        var terminal = new ScriptedTerminal();
+
+        Assert.Equal(255, await WindowsSample.RunAsync(terminal, line, token, vault));
+
+        Assert.Equal(0, terminal.Asked);
+        Assert.Contains("was refused, and is forgotten", terminal.Shown);
+        Assert.Null(Kept(vault, server));
+    }
+
     // Three wrong passwords, and then the right answer to the server's own question, which is no password of this method.
     [Fact(Timeout = Limit)]
     public async Task A_refused_password_is_not_stored_when_another_method_lets_the_user_in()
@@ -209,6 +279,7 @@ public sealed class RememberedPasswordTests
                 Host *
                   User bob
                   IdentityAgent none
+                  IdentityFile none
                 """,
                 token
             );

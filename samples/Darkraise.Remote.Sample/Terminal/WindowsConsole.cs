@@ -8,6 +8,7 @@ internal sealed partial class WindowsConsole : ISystemConsole, IDisposable
 {
     private const int InputHandle = -10;
     private const int OutputHandle = -11;
+    private const int ErrorHandle = -12;
 
     // ENABLE_PROCESSED_INPUT, ENABLE_LINE_INPUT and ENABLE_ECHO_INPUT, which make Ctrl+C a signal, wait for Enter and echo.
     private const uint Cooked = 0x1 | 0x2 | 0x4;
@@ -21,6 +22,7 @@ internal sealed partial class WindowsConsole : ISystemConsole, IDisposable
     private readonly Lock _gate = new();
     private readonly nint _input = GetStdHandle(InputHandle);
     private readonly nint _output = GetStdHandle(OutputHandle);
+    private readonly nint _error = GetStdHandle(ErrorHandle);
     private readonly Stream _redirected = Console.OpenStandardInput();
     private readonly Encoder _encoder = Encoding.UTF8.GetEncoder();
 
@@ -73,6 +75,24 @@ internal sealed partial class WindowsConsole : ISystemConsole, IDisposable
             }
 
             _before = null;
+        }
+    }
+
+    // WriteConsoleW takes characters. .NET writes bytes in the code page that the console had at first, and the raw mode sets
+    // another one, so a name with an umlaut would come out wrong.
+    public void Show(string text)
+    {
+        if (!GetConsoleMode(_error, out _))
+        {
+            Console.Error.Write(text);
+            return;
+        }
+
+        ReadOnlySpan<char> left = text;
+        while (!left.IsEmpty)
+        {
+            Require(WriteConsole(_error, left, (uint)left.Length, out uint written, 0));
+            left = left[(int)written..];
         }
     }
 
@@ -132,6 +152,10 @@ internal sealed partial class WindowsConsole : ISystemConsole, IDisposable
     [LibraryImport("kernel32", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool FlushConsoleInputBuffer(nint handle);
+
+    [LibraryImport("kernel32", EntryPoint = "WriteConsoleW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool WriteConsole(nint handle, ReadOnlySpan<char> text, uint length, out uint written, nint reserved);
 
     [LibraryImport("kernel32", EntryPoint = "ReadConsoleW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]

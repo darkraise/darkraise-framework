@@ -421,7 +421,17 @@ public sealed class SshAuthenticatorCallbackTests : IDisposable
         login.Link.End(cause);
 
         Exception? error = await Record.ExceptionAsync(() => login.EndAsync(running));
-        Assert.Same(cause, isRefused ? Assert.IsType<SshAuthenticationException>(error).InnerException : error);
+        if (!isRefused)
+        {
+            Assert.Same(cause, error);
+            return;
+        }
+
+        // Whoever keeps passwords goes by the attempts, and has to find the one that went out last.
+        SshAuthenticationException refused = Assert.IsType<SshAuthenticationException>(error);
+        Assert.Same(cause, refused.InnerException);
+        string method = last.StartsWith("password", StringComparison.Ordinal) ? "password" : "keyboard-interactive";
+        Assert.Equal([new SshAuthenticationAttempt(method, null, SshAuthenticationOutcome.Refused)], refused.Attempts);
     }
 
     // The failure holds what was tried before.

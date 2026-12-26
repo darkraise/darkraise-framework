@@ -1,3 +1,4 @@
+using System.IO.Pipes;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -283,6 +284,153 @@ public sealed class ConnectTests
 
         Assert.True(code == 0, terminal.Shown);
         Assert.Contains($"Touch the security key {key.PublicKey.Fingerprint} (the scripted agent's key)", terminal.Shown);
+    }
+
+    // The key of the files is another one, which the server would refuse.
+    [Fact(Timeout = Limit)]
+    public async Task A_key_of_the_command_line_takes_the_place_of_that_of_the_files()
+    {
+        (SshPrivateKey user, string file) = MakeKeyWithPassphrase();
+        await using var server = new SampleServer { User = user, Program = Shell(static session => session.ExitAsync(0)) };
+        string[] line = ["connect", "web", "--key", SampleServer.KeyFileOf(file)];
+        string? key = ConnectArguments.Parse(line, out _)?.KeyFile;
+        Assert.NotNull(key);
+        var terminal = new ScriptedTerminal().When("Passphrase of ", $"{Passphrase}\r");
+
+        int code = await RunAsync(server, terminal, change: given => given with { KeyFile = key });
+
+        Assert.True(code == 0, terminal.Shown);
+        Assert.Equal(1, terminal.Asked);
+        Assert.Contains("login by  publickey", terminal.Shown);
+        Assert.Equal(0, server.RefusedKeys);
+    }
+
+    // The agent of the test at a real pipe or socket, which `--agent` names by its path alone.
+    [Theory(Timeout = Limit)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_agent_is_reached_by_the_path_of_its_pipe_or_socket(bool isPipe)
+    {
+        Assert.SkipWhen(isPipe && !OperatingSystem.IsWindows(), "Windows alone has pipes with a path.");
+        Assert.SkipUnless(isPipe || Socket.OSSupportsUnixDomainSockets, "This system has no such sockets.");
+        SshPrivateKey user = PeerKeys.RsaUser;
+        await using var server = new SampleServer { User = user, Program = Shell(static session => session.ExitAsync(0)) };
+        var agent = new ScriptedAgent(user);
+        string name = $"darkraise-{Guid.NewGuid():N}";
+        string path = isPipe ? $@"\\.\pipe\{name}" : Path.Combine(Path.GetTempPath(), name[..18]);
+        using var over = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        if (!isPipe)
+        {
+            listener.Bind(new UnixDomainSocketEndPoint(path));
+            listener.Listen();
+        }
+
+        Task serving = ServeAsync();
+        try
+        {
+            SshAgentConnector? named = ConnectArguments.Parse(["connect", "web", "--agent", path], out _)?.Agent;
+            Assert.NotNull(named);
+            var terminal = new ScriptedTerminal();
+
+            int code = await RunAsync(server, terminal, change: given => given with { Agent = named });
+
+            Assert.True(code == 0, terminal.Shown);
+            Assert.Contains("login by  publickey", terminal.Shown);
+            Assert.True(agent.Connections > 0);
+        }
+        finally
+        {
+            await over.CancelAsync();
+            await serving;
+            if (!isPipe)
+            {
+                File.Delete(path);
+            }
+        }
+
+        // One client after another, until the test is over.
+        async Task ServeAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    await using Stream client = await AcceptAsync();
+                    await using Stream answers = await agent.ConnectAsync(over.Token);
+                    Task back = answers.CopyToAsync(client, over.Token);
+                    await client.CopyToAsync(answers, over.Token);
+                    await answers.DisposeAsync();
+                    await back.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+
+        async Task<Stream> AcceptAsync()
+        {
+            if (!isPipe)
+            {
+                return new NetworkStream(await listener.AcceptAsync(over.Token), ownsSocket: true);
+            }
+
+            var pipe = new NamedPipeServerStream(
+                name,
+                PipeDirection.InOut,
+                NamedPipeServerStream.MaxAllowedServerInstances,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous
+            );
+            await pipe.WaitForConnectionAsync(over.Token);
+            return pipe;
+        }
+    }
+
+    // The program is no terminal of its own: what the shell draws is for the one it runs in.
+    [Theory(Timeout = Limit)]
+    [InlineData("screen", "", "screen")]
+    [InlineData(null, "", "xterm-256color")]
+    [InlineData("screen", "SetEnv TERM=xterm-256color\n", "xterm-256color")]
+    [InlineData("screen", "SetEnv OTHER=1\n", "screen")]
+    public async Task The_shell_is_told_which_terminal_it_has(string? type, string configuration, string expected)
+    {
+        string? told = null;
+        await using var server = new SampleServer
+        {
+            Program = Shell(session =>
+            {
+                told = session.TerminalType;
+                return session.ExitAsync(0);
+            }),
+        };
+        var terminal = new ScriptedTerminal { TerminalType = type };
+
+        int code = await RunAsync(server, terminal, configuration);
+
+        Assert.True(code == 0, terminal.Shown);
+        Assert.Equal(expected, told);
+    }
+
+    // The server has refused the key and hangs up while the person types the password. What is typed for that one is hidden, and the
+    // answer to the next question is shown.
+    [Fact(Timeout = Limit)]
+    public async Task A_question_waits_for_the_end_of_the_one_that_was_given_up()
+    {
+        await using var server = new SampleServer
+        {
+            User = PeerKeys.RsaUser,
+            KeyFile = PeerKeys.RsaUserFile,
+            LoginAlgorithms = ["ssh-rsa"],
+            Methods = ["publickey", "password"],
+        };
+        var terminal = new ScriptedTerminal { Leaving = TimeSpan.FromMilliseconds(50) };
+        terminal.When(PasswordCue, server.Cut).When(WeakCue, "no\r");
+
+        int code = await RunAsync(server, terminal);
+
+        Assert.Equal(255, code);
+        Assert.Equal(2, terminal.Asked);
+        Assert.False(terminal.HasOverlapped);
     }
 
     // The way that is left is the password, and the key of the files is not tried in the place of the agent's.
@@ -656,7 +804,7 @@ public sealed class ConnectTests
         return request.Span.ToArray();
     }
 
-    private static byte[] HangUp(string why)
+    internal static byte[] HangUp(string why)
     {
         using var message = new WireBuffer();
         message.WriteByte(SshMessage.Disconnect);

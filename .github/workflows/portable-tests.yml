@@ -638,9 +638,9 @@ jobs:
       matrix:
         include:
           - part: ssh
-            minimum: 2300
+            minimum: 3584
           - part: remote
-            minimum: 4480
+            minimum: 3196
           - part: others
             minimum: 3820
     timeout-minutes: 15

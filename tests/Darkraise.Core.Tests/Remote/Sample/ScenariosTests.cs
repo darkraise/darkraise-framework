@@ -171,6 +171,44 @@ public sealed class ScenariosTests
         Assert.Empty(await server.AnswersAsync());
     }
 
+    // A server counts each one, and locks the account. It would take more: neither method is ever closed here.
+    [Theory(Timeout = Limit)]
+    [InlineData("password")]
+    [InlineData("keyboard-interactive")]
+    public async Task A_refused_password_goes_out_once(string method)
+    {
+        await using var server = new SampleServer { Methods = [method] };
+        Scenarios scenarios = await server.ScenariosAsync(password: "wrong");
+
+        await Assert.ThrowsAsync<SshAuthenticationException>(() => RunAsync(scenarios, method));
+
+        // The first request only asks for the methods.
+        Assert.Equal(2, await server.LoginsAsync());
+        Assert.Equal(method == "password" ? [] : ["wrong"], await server.AnswersAsync());
+    }
+
+    // Some servers hang up on a wrong password without a word.
+    [Fact(Timeout = Limit)]
+    public async Task A_password_that_a_server_hangs_up_on_is_sent_by_no_other_method()
+    {
+        int refusals = 0;
+        await using var server = new SampleServer
+        {
+            Methods = ["password", "keyboard-interactive"],
+            Outgoing = payload =>
+                payload.Span[0] == SshMessage.UserAuthFailure && Interlocked.Increment(ref refusals) == 2
+                    ? [ConnectTests.HangUp("")]
+                    : [payload],
+        };
+        Scenarios scenarios = await server.ScenariosAsync(password: "wrong");
+        await Assert.ThrowsAsync<SshAuthenticationException>(() => RunAsync(scenarios, "password"));
+
+        ScenarioSkipped skipped = await Assert.ThrowsAsync<ScenarioSkipped>(() => RunAsync(scenarios, "keyboard-interactive"));
+
+        Assert.Equal("the server has refused the password", skipped.Message);
+        Assert.Empty(await server.AnswersAsync());
+    }
+
     [Fact(Timeout = Limit)]
     public async Task A_cancel_within_sftp_leaves_nothing_on_the_server()
     {
@@ -753,6 +791,8 @@ public sealed class ScenariosTests
     private static Task RunAsync(Scenarios scenarios, string name) =>
         Assert.Single(scenarios.All, scenario => scenario.Name == name).RunAsync(Token);
 
+    // The ten seconds of a scenario pass where a test says so alone. By the system's clock a machine that stalls would turn a
+    // scenario into a failure, and each test has a limit of its own.
     private static async Task<(int Code, string[] Lines)> CheckAsync(
         Scenarios scenarios,
         CancellationToken? cancel = null,
@@ -760,7 +800,7 @@ public sealed class ScenariosTests
     )
     {
         using var output = new StringWriter { NewLine = "\n" };
-        int code = await Check.RunAsync(scenarios, output, time ?? TimeProvider.System, cancel ?? Token);
+        int code = await Check.RunAsync(scenarios, output, time ?? new ManualClock(), cancel ?? Token);
         return (code, output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 

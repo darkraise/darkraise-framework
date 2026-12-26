@@ -9,6 +9,9 @@ internal interface ISystemConsole
     /// <summary>Puts the mode back that the terminal had. Any thread may call it, as often as it likes.</summary>
     void Restore();
 
+    /// <summary>Shows a text on the error output.</summary>
+    void Show(string text);
+
     /// <summary>Waits for input, as UTF-8 where a person types it, and returns how much there is, or 0 at its end.</summary>
     int Read(byte[] buffer);
 }

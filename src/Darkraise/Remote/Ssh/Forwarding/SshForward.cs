@@ -330,6 +330,11 @@ public sealed class SshForward : IAsyncDisposable
             Enter(SshForwardState.Failed, failure: end.Failure);
             start.Outcome.TrySetFromTask(end.Starts);
         }
+        else if (_isKept)
+        {
+            // It was told of the loss, and waited for a connection that does not come any more.
+            Enter(SshForwardState.Failed, failure: end.Failure);
+        }
     }
 
     // The run cannot listen, or what it listened with is broken. Nothing happens when it is not the one that counts any more.

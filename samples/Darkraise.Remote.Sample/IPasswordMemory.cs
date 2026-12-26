@@ -26,6 +26,9 @@ internal interface IPasswordMemory
         CancellationToken cancellationToken
     );
 
-    /// <summary>After a login that failed: forgets what was remembered, if the host has refused it.</summary>
-    Task DropRefusedAsync(SshResolvedHost host, SshAuthenticationException failure, Questions questions);
+    /// <summary>
+    /// After a connect that failed or was given up, whatever ended it: forgets what was remembered, if the host has refused it.
+    /// The attempts are what the login has tried, or none when the end does not say it.
+    /// </summary>
+    Task DropRefusedAsync(SshResolvedHost host, IReadOnlyList<SshAuthenticationAttempt> attempts, Questions questions);
 }

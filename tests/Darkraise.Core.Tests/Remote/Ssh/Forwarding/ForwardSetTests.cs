@@ -375,6 +375,29 @@ public sealed class ForwardSetTests
         Assert.Equal(SshForwardState.Stopped, idle.State);
     }
 
+    // It was told of the loss, which passes. That nobody tries any more is another reason, and nothing else would tell it.
+    [Fact(Timeout = Limit)]
+    public async Task A_forward_that_was_cut_off_is_told_the_end_too()
+    {
+        await using var face = new ForwardFace(retryDelay: static _ => TimeSpan.FromSeconds(1));
+        SshForward forward = face.Forwards.Add(There);
+        SshForward stopped = face.Forwards.Add(Here);
+        var events = new ForwardEvents(forward);
+        await face.StartRemoteAsync(forward);
+        await events.ExpectAsync("Starting", "Listening localhost:8080");
+        face.Lose();
+        await events.ExpectAsync("Failed");
+        Assert.True(forward.Failure is { IsTransient: true });
+        var cause = new RemoteConnectionException("There is no way back.", isTransient: false);
+
+        face.Forwards.End(cause);
+
+        await events.ExpectAsync("Failed");
+        Assert.Same(cause, forward.Failure);
+        Assert.Equal(SshForwardState.Stopped, stopped.State);
+        Assert.True(events.IsEmpty);
+    }
+
     // An application that has disposed of its connection is told that, and Failure holds nothing but failures of the module.
     [Fact(Timeout = Limit)]
     public async Task An_end_that_is_no_failure_of_the_module_is_wrapped_for_the_property()

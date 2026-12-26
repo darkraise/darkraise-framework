@@ -212,8 +212,10 @@ def drive_shell(terminal, password):
         terminal.send("printf 'size=%s\\n' \"$(stty size)\"\r")
         terminal.expect("size=40 120")
         done.append(None)
-        # The echo of a line does not hold what the line prints.
-        terminal.send(f"echo run-$((1+1)); sleep {SLEEP}\r")
+        # The echo of a line does not hold what the line prints. The program that Ctrl+C has to end says itself that it runs, because
+        # it has the terminal by then. Were it the shell that says so, the key could come before the shell has started the program,
+        # which would then run to its end.
+        terminal.send(f"sh -c 'echo run-$((1+1)); exec sleep {SLEEP}'\r")
         terminal.expect("run-2")
         terminal.send("\x03")
         terminal.send("echo after-$((1+1))\r")

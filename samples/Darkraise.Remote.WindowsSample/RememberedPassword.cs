@@ -132,8 +132,8 @@ internal sealed class RememberedPassword(IRemoteSecretStore store) : IPasswordMe
     }
 
     /// <inheritdoc />
-    public Task DropRefusedAsync(SshResolvedHost host, SshAuthenticationException failure, Questions questions) =>
-        DropAsync(host, failure.Attempts, questions, CancellationToken.None);
+    public Task DropRefusedAsync(SshResolvedHost host, IReadOnlyList<SshAuthenticationAttempt> attempts, Questions questions) =>
+        DropAsync(host, attempts, questions, CancellationToken.None);
 
     public void Dispose() => _typed?.Dispose();
 
@@ -157,6 +157,9 @@ internal sealed class RememberedPassword(IRemoteSecretStore store) : IPasswordMe
             return;
         }
 
+        // Once: a second connect may follow this one, and what it is refused is another password.
+        _isStoredSent = false;
+        _isStoredRefused = false;
         try
         {
             await store.RemoveAsync(EntryOf(host), cancellationToken);

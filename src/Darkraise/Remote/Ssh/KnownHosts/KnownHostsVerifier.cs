@@ -90,6 +90,12 @@ public sealed class KnownHostsVerifier : IHostKeyVerifier
     /// known by another key while a question about it was open. A key that is revoked is refused without a question in both
     /// cases.
     /// </summary>
+    /// <remarks>
+    /// <see cref="HostKeyAnswer.AcceptAndRemember"/> replaces the old key of the same type alone. The host's old keys of other
+    /// types stay trusted, and whoever has stolen one of them is still let in. For a host that was installed again the prompt
+    /// answers <see cref="HostKeyAnswer.Reject"/>, and the application calls <see cref="KnownHostsFile.RemoveAsync"/> and at once
+    /// <see cref="KnownHostsFile.AddAsync"/> with the key that the person has seen.
+    /// </remarks>
     public bool AsksAboutChangedKeys { get; init; }
 
     /// <summary>

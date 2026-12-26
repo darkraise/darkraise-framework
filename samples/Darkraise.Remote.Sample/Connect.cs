@@ -47,7 +47,7 @@ internal sealed class Connect(ConnectArguments arguments, ITerminal terminal, Us
         {
             host = await ResolveAsync(questions, cancel.Token);
             // They are disposed in the other order: the shell, then its connection and those to the jump hosts.
-            await using SshConnection connection = await ConnectAsync(host.Options, questions, cancel.Token);
+            await using SshConnection connection = await ConnectAsync(host, questions, cancel.Token);
             Describe(connection.Info, questions);
             if (passwords is not null)
             {
@@ -73,19 +73,21 @@ internal sealed class Connect(ConnectArguments arguments, ITerminal terminal, Us
             // Whatever it was, it comes of the cancel.
             await questions.EndAsync();
             questions.Say("cancelled");
+            await DropRefusedAsync(host, [], questions);
         }
         catch (Exception failure)
         {
             await questions.EndAsync();
             Describe(failure, questions);
-            if (passwords is not null && host is not null && failure is SshAuthenticationException refused)
-            {
-                await passwords.DropRefusedAsync(host, refused, questions);
-            }
+            await DropRefusedAsync(host, failure is SshAuthenticationException refused ? refused.Attempts : [], questions);
         }
 
         return NoStatus;
     }
+
+    // On every way out, for a refused password that stays would go out again at the next connect, until the account is locked.
+    private Task DropRefusedAsync(SshResolvedHost? host, IReadOnlyList<SshAuthenticationAttempt> attempts, Questions questions) =>
+        passwords is not null && host is not null ? passwords.DropRefusedAsync(host, attempts, questions) : Task.CompletedTask;
 
     private async Task<SshResolvedHost> ResolveAsync(Questions questions, CancellationToken cancellationToken)
     {
@@ -110,6 +112,15 @@ internal sealed class Connect(ConnectArguments arguments, ITerminal terminal, Us
         foreach (SshUnappliedDirective line in host.NotApplied)
         {
             questions.Say(Describe(line));
+        }
+
+        // What the shell draws is for the terminal that this program runs in, unless the files say otherwise.
+        if (
+            terminal.TerminalType is { } type
+            && !NamesTerminal(await configuration.EvaluateAsync(arguments.Host, cancellationToken))
+        )
+        {
+            host.ShellOptions.Terminal.TerminalType = type;
         }
 
         if (host.Forwards.Count > 0)
@@ -174,14 +185,19 @@ internal sealed class Connect(ConnectArguments arguments, ITerminal terminal, Us
         return host;
     }
 
+    // Whether SetEnv has a TERM, which the resolver has taken then. The first line of a keyword counts.
+    private static bool NamesTerminal(SshHostConfiguration files) =>
+        files
+            .Directives.FirstOrDefault(static line => line.Keyword.Equals("SetEnv", StringComparison.OrdinalIgnoreCase))
+            ?.Arguments.Any(static variable =>
+                variable.StartsWith("TERM=", StringComparison.Ordinal) && variable.Length > "TERM=".Length
+            ) == true;
+
     // Asks once about an old host, where weak algorithms would help or might. Nothing stores the answer: it may be an old server,
     // or somebody on the way to it who wants the person to give in, and that is another question at each connect.
-    private static async Task<SshConnection> ConnectAsync(
-        SshConnectionOptions options,
-        Questions questions,
-        CancellationToken cancellationToken
-    )
+    private async Task<SshConnection> ConnectAsync(SshResolvedHost host, Questions questions, CancellationToken cancellationToken)
     {
+        SshConnectionOptions options = host.Options;
         SshAlgorithms allowed;
         try
         {
@@ -196,6 +212,7 @@ internal sealed class Connect(ConnectArguments arguments, ITerminal terminal, Us
         catch (SshAuthenticationException refused) when (refused.LegacyMightHelp && IsTarget(refused, options))
         {
             questions.Say(refused.Message);
+            await DropRefusedAsync(host, refused.Attempts, questions);
             questions.Say("It may take a key by the weak algorithm ssh-rsa alone, which signs with SHA-1.");
             allowed = options.Algorithms with { UserKeys = [.. options.Algorithms.UserKeys, SshSignatureAlgorithm.RsaSha1] };
         }

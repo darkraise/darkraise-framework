@@ -227,6 +227,9 @@ somewhere else.
   (Old servers), is broken: tell the person. A yes to a host that signs well does not answer for one that signs so.
 - **`AsksAboutChangedKeys`** is for an application that wants to ask a person about such a key all the same: its prompt
   is then told `Changed` in place of `Unknown`, with the `KnownKeys` of the host. Never present that as a first contact.
+  `AcceptAndRemember` replaces the old key of the same type alone. Old keys of other types stay trusted, and whoever has
+  stolen one of them is still let in: when the host was installed again, answer `Reject` and take the two steps of
+  *When a host has a new key*.
 - **Make one verifier for all connections.** When several connects meet the same new key at once, one of them asks and
   the others take its answer. With a verifier for each connect, each would ask.
 - **Without a prompt** the verifier rejects new hosts too, which is right for a program without a person at it.

@@ -46,7 +46,7 @@ internal sealed class SshServerPeer : IAsyncDisposable
             Sealed = _options.Sealed,
             NewKeysSealed = () => _exchange!.OnNewKeysSealed(),
             PacketWritten = OnPacketWritten,
-            StreamFailed = () => Cut(),
+            StreamFailed = ResumeReading,
             HookFailed = Fail,
         };
         _exchange = new SshServerPeerExchange(_options, _sender);
@@ -265,7 +265,8 @@ internal sealed class SshServerPeer : IAsyncDisposable
         }
     }
 
-    // Returns when the client has said goodbye or gone, or the connection was cut here.
+    // Returns when the client has said goodbye or gone, or the connection was cut here. A write that fails ends nothing by itself:
+    // what the client had sent before it went, such as the DISCONNECT behind a key that it refuses, is still read.
     private async Task ReceiveAsync(Stream stream)
     {
         var identification = new SshIdentification(_options.Limits, maxLinesBefore: 0);

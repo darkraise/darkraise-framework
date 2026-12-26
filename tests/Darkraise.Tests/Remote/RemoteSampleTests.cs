@@ -118,6 +118,70 @@ public sealed class RemoteSampleTests
         static string Start(string line) => line.Split(": ")[0];
     }
 
+    // Ctrl+C as the program itself gets it. The server says nothing, so the first scenario is under way when the signal comes. One
+    // signal alone, to the program and not to `timeout`, which would pass it on twice, and the second one ends it at once.
+    [Fact]
+    public async Task Run_CheckThatGetsCtrlC_EndsItsScenarioAndSaysSo()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows sends Ctrl+C to a whole console alone.");
+        LimitedProgram sender = LimitedProgram.Require("pkill");
+        using var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        string port = ((IPEndPoint)server.LocalEndpoint).Port.ToString(CultureInfo.InvariantCulture);
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("darkraise-remote-sample-tests-");
+        try
+        {
+            string keyFile = Path.Combine(folder.FullName, "key");
+            string knownHosts = Path.Combine(folder.FullName, "known_hosts");
+            using (ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256))
+            {
+                await File.WriteAllTextAsync(keyFile, key.ExportPkcs8PrivateKeyPem());
+            }
+
+            await File.WriteAllTextAsync(knownHosts, "");
+            await LimitedProgram
+                .Require("dotnet", Limit)
+                .RunBesideAsync(
+                    [
+                        SampleAssembly,
+                        "check",
+                        "--host",
+                        "127.0.0.1",
+                        "--port",
+                        port,
+                        "--user",
+                        "u",
+                        "--key",
+                        keyFile,
+                        "--known-hosts",
+                        knownHosts,
+                    ],
+                    async process =>
+                    {
+                        Task<string> output = process.StandardOutput.ReadToEndAsync();
+                        Task<string> error = process.StandardError.ReadToEndAsync();
+                        using Socket client = await server
+                            .AcceptSocketAsync(TestContext.Current.CancellationToken)
+                            .AsTask()
+                            .WaitAsync(Limit);
+                        string parent = process.Id.ToString(CultureInfo.InvariantCulture);
+
+                        LimitedProgramResult sent = await sender.RunAsync([], ["-INT", "-P", parent]);
+
+                        Assert.True(sent.ExitCode == 0, sent.Text);
+                        await process.WaitForExitAsync().WaitAsync(Limit);
+                        string text = await output + await error;
+                        Assert.True(process.ExitCode == 1, text);
+                        Assert.Equal("FAIL known-host: it was cancelled\ncancelled\n", text);
+                    }
+                );
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     // With the real terminal of the program, whose input is redirected here.
     [Fact]
     public async Task Run_ConnectToAClosedPort_SaysSoAndEndsAsSshDoes()

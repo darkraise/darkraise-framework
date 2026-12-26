@@ -8,6 +8,9 @@ internal interface ITerminal
 
     TerminalSize Size { get; }
 
+    /// <summary>The kind of terminal that this is, as in the variable <c>TERM</c>, or null when nothing says it.</summary>
+    string? TerminalType { get; }
+
     /// <summary>
     /// Has every key arrive as it is, Ctrl+C too, without an echo, until the result is disposed. Without a person at the input
     /// that is left as it is.
