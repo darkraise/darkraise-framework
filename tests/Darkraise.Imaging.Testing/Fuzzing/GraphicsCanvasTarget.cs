@@ -24,13 +24,6 @@ public static class GraphicsCanvasTarget
     private const int Width = 48;
     private const int Height = 40;
 
-    private static readonly GraphicsLimits Limits = new()
-    {
-        MaxPathPoints = 4_096,
-        MaxEdgePixels = 1 << 18,
-        MaxLayerBytes = 1 << 20,
-    };
-
     /// <summary>The target.</summary>
     public static FuzzTarget Target { get; } =
         new(
@@ -79,14 +72,26 @@ public static class GraphicsCanvasTarget
         }
     }
 
+    // Nested, so that only a run initializes it: FuzzTargets.All does not, before SharpFuzz maps its trace memory.
+    private static class Bounds
+    {
+        internal static readonly GraphicsLimits Limits = new()
+        {
+            MaxPathPoints = 4_096,
+            MaxEdgePixels = 1 << 18,
+            MaxLayerBytes = 1 << 20,
+        };
+    }
+
     private ref struct Drawing(ReadOnlySpan<byte> program, PixelBuffer target, int firstRow, CancellationToken cancellationToken)
     {
-        private readonly Canvas _canvas = new(target, new PointI(0, firstRow), Limits, cancellationToken);
+        private readonly Canvas _canvas = new(target, new PointI(0, firstRow), Bounds.Limits, cancellationToken);
         private readonly CancellationToken _cancellationToken = cancellationToken;
         private ReadOnlySpan<byte> _left = program;
         private PathBuilder _builder = new();
         private GraphicsPath _path = GraphicsPath.Rectangle(new RectD(4, 4, 30, 25));
         private Paint _paint = new SolidPaint(new ColorRgba(200, 40, 90, 255));
+
         // The states saved since each open group began; those saved inside one end with it.
         private readonly Stack<int> _groups = [];
         private int _saves;
@@ -206,7 +211,7 @@ public static class GraphicsCanvasTarget
                         (PathOperation)(Byte() % 4),
                         Rule(step),
                         Rule(Byte()),
-                        Limits,
+                        Bounds.Limits,
                         _cancellationToken
                     );
                     break;
