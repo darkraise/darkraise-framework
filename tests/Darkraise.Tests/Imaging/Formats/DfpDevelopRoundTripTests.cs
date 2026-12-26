@@ -81,7 +81,7 @@ public sealed class DfpDevelopRoundTripTests
     /// carries it in. <c>Assert.IsType</c> on the element is the PRESENCE half: a section that wrote no
     /// camera at all fails here rather than deep in a value comparison.</summary>
     private static DfpRawCameraDto PersistedCameraOf(DfpDevelopDto dto) =>
-        JsonSerializer.Deserialize(Assert.IsType<JsonElement>(dto.Source.Camera), DfpJsonContext.Default.DfpRawCameraDto)!;
+        JsonSerializer.Deserialize(Assert.IsType<JsonElement>(dto.Source!.Camera), DfpJsonContext.Default.DfpRawCameraDto)!;
 
     [Fact]
     public async Task Parameters_SurviveASaveAndOpen()
@@ -184,7 +184,7 @@ public sealed class DfpDevelopRoundTripTests
 
         var dto = await SaveAndReadManifestDevelopAsync(RawDocumentWith(camera));
 
-        Assert.Equal("raw", dto.Source.Kind);
+        Assert.Equal("raw", dto.Source!.Kind);
         // PRESENCE CONTROL: the section exists and is the raw arm's, so the assertions below are not
         // vacuously true of a section that failed to be written at all.
         Assert.NotNull(dto.Source.EmbeddedSurfaceId);
@@ -962,6 +962,37 @@ public sealed class DfpDevelopRoundTripTests
         Assert.Contains(result.Warnings, w => w.Kind == ImportWarningKind.DevelopSourceMissing);
         Assert.Null(result.Document.CurrentRevision.Develop);
         Assert.Equal(512, result.Document.CurrentRevision.CanvasSize.Width);
+    }
+
+    [Theory]
+    [InlineData("\"kind\":\"embedded\",", "", "source kind", true)]
+    [InlineData("\"kind\":\"embedded\"", "\"kind\":null", "source kind", true)]
+    [InlineData("\"source\":\\{[^{}]*\\}", "\"source\":null", "name no source", true)]
+    [InlineData(",\"format\":\"Bgra8\"(?=\\})", "", "", false)]
+    public async Task ADevelopSectionWithAPartMissing_OpensAndSavesAgain(string part, string left, string reason, bool dropped)
+    {
+        using var h = DevelopTestHarness.SingleLayerDocument(512, 512);
+        await h.CommitDevelopAsync(Sample);
+        string path = h.TempDfpPath();
+        await h.SaveAsync(path);
+        await DevelopTestHarness.RewriteManifestAsync(
+            path,
+            manifest =>
+            {
+                int develop = manifest.IndexOf("\"develop\":", StringComparison.Ordinal);
+                string changed = manifest[..develop] + new Regex(part).Replace(manifest[develop..], left, 1);
+                Assert.NotEqual(manifest, changed);
+                return changed;
+            }
+        );
+
+        var result = await h.OpenWithWarningsAsync(path);
+
+        Assert.Equal(512, result.Document.CurrentRevision.CanvasSize.Width);
+        Assert.Equal(dropped, result.Document.CurrentRevision.Develop is null);
+        if (dropped)
+            Assert.Contains(result.Warnings, w => w.Message.Contains(reason, StringComparison.Ordinal));
+        await h.SaveAsync(result.Document, h.TempDfpPath());
     }
 
     [Fact]

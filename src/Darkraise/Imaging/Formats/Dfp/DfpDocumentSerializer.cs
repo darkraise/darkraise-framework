@@ -284,11 +284,13 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
                 ? null
                 : preserved with
                 {
-                    Source = preserved.Source with
-                    {
-                        EmbeddedSurfaceId = null,
-                        Camera = PreservedCamera(preserved.Source.Camera),
-                    },
+                    Source = preserved.Source is { } source
+                        ? source with
+                        {
+                            EmbeddedSurfaceId = null,
+                            Camera = PreservedCamera(source.Camera),
+                        }
+                        : null,
                 };
         var sourceDto = state.Source switch
         {
@@ -824,11 +826,17 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
         // resolve, VerifyCommittedPixels and the profile lookup. They part company only at the last
         // step, where a raw section additionally rebuilds the camera's colour. Any OTHER kind is a
         // stack a newer writer invented, and the user is told it went unread.
-        bool isRaw = string.Equals(dto.Source.Kind, "raw", StringComparison.Ordinal);
-        if (!isRaw && !string.Equals(dto.Source.Kind, "embedded", StringComparison.Ordinal))
+        if (dto.Source is not { } section)
         {
             preserved = dto;
-            warn(DevelopDropped($"their source kind '{dto.Source.Kind}' is not one it can read"));
+            warn(DevelopDropped("they name no source"));
+            return null;
+        }
+        bool isRaw = string.Equals(section.Kind, "raw", StringComparison.Ordinal);
+        if (!isRaw && !string.Equals(section.Kind, "embedded", StringComparison.Ordinal))
+        {
+            preserved = dto;
+            warn(DevelopDropped($"their source kind '{section.Kind}' is not one it can read"));
             return null;
         }
 
@@ -848,7 +856,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             return null;
         }
 
-        if (dto.Source.EmbeddedSurfaceId is not { } surfaceId || !HasSurface(manifest, surfaces, surfaceId))
+        if (section.EmbeddedSurfaceId is not { } surfaceId || !HasSurface(manifest, surfaces, surfaceId))
         {
             preserved = dto;
             warn(
@@ -933,7 +941,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             // because the write arm now persists what it holds, such a file upgrades itself on its next
             // save.
             if (
-                (ReadRawCamera(dto.Source.Camera) ?? ReadRawCameraFromRawFile(dto.Source.Path, dto.Source.Sha256, rawDecoder, ct))
+                (ReadRawCamera(section.Camera) ?? ReadRawCameraFromRawFile(section.Path, section.Sha256, rawDecoder, ct))
                 is not { } camera
             )
             {
@@ -945,7 +953,7 @@ internal sealed class DfpDocumentSerializer : IDocumentSerializer
             // time here would return an equal-but-distinct surface, and the base-edit warning's
             // identity check compares by reference, so it would start firing on documents that share
             // one surface id between the develop source and the base layer.
-            developSource = new RawFileSource(dto.Source.Path ?? string.Empty, dto.Source.Sha256 ?? string.Empty, source, camera);
+            developSource = new RawFileSource(section.Path ?? string.Empty, section.Sha256 ?? string.Empty, source, camera);
         }
         else
         {
