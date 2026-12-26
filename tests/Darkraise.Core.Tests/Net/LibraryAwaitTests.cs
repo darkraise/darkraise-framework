@@ -1,6 +1,12 @@
+using System.Collections.Concurrent;
 using System.Net;
+using System.Net.NetworkInformation;
+using Darkraise.Net;
 using Darkraise.Net.Http.Retry;
+using Darkraise.Net.Routing;
+using Darkraise.Net.Watching;
 using Darkraise.Tests.Net.Http;
+using Darkraise.Tests.Net.Routing;
 
 namespace Darkraise.Tests.Net;
 
@@ -9,6 +15,7 @@ namespace Darkraise.Tests.Net;
 public sealed class LibraryAwaitTests
 {
     private static readonly TimeSpan Guard = TimeSpan.FromSeconds(30);
+    private static readonly PingProbe Answered = new(IPStatus.Success, new IPAddress(new byte[] { 192, 0, 2, 1 }), 1);
 
     [Fact]
     public void The_build_fails_on_an_await_that_names_no_context()
@@ -57,6 +64,134 @@ public sealed class LibraryAwaitTests
         Assert.Empty(statuses);
     }
 
+    // The ping goes on until the test lets it end, also when its token is cancelled, so the stop has to wait.
+    [Fact]
+    public async Task PingWatcher_posts_nothing_to_the_callers_context()
+    {
+        var sent = Gate();
+        var released = Gate();
+        using var watcher = new PingWatcher(
+            new PingWatcherOptions(),
+            async (_, _) =>
+            {
+                sent.TrySetResult();
+                await released.Task.ConfigureAwait(false);
+                return Answered;
+            },
+            new ManualClock()
+        );
+        await watcher.StartAsync("192.0.2.1");
+        await sent.Task.WaitAsync(Guard);
+
+        var posts = await PostsOfAsync(watcher.StopAsync, released.SetResult);
+
+        Assert.Equal(0, posts);
+    }
+
+    // With an address the first probes are sent inside the call, and with a name after its lookup.
+    [Theory]
+    [InlineData("192.0.2.9")]
+    [InlineData("host.test")]
+    public async Task RouteTracer_posts_nothing_to_the_callers_context(string destination)
+    {
+        var resolved = Gate();
+        var answered = Gate();
+        var route = new ScriptedRoute(
+            async (_, _) =>
+            {
+                await answered.Task.ConfigureAwait(false);
+                return ScriptedRoute.Lost;
+            }
+        )
+        {
+            Lookup = new DnsLookup(
+                async (_, _) =>
+                {
+                    await resolved.Task.ConfigureAwait(false);
+                    return [ScriptedRoute.Destination];
+                },
+                (address, _) => Task.FromResult(ScriptedRoute.NameOf(address))
+            ),
+        };
+        using var tracer = route.CreateTracer(maxHops: 2, destination: destination);
+        InlinePostContext context;
+        Task starting;
+        using (InlinePostContext.Install(out context))
+            starting = tracer.StartAsync();
+
+        Assert.Equal(destination == "192.0.2.9", starting.IsCompleted);
+        resolved.SetResult();
+        await starting.WaitAsync(Guard);
+        await route.StepWhenArmedAsync(1);
+        await ScriptedRoute.UntilAsync(() => route.Sent.Length == 2);
+        var posts = await PostsOfAsync(tracer.StopAsync, answered.SetResult);
+
+        Assert.Equal(0, posts);
+        Assert.Equal(0, context.Posts);
+    }
+
+    // A poll is the one call that comes back: who reports into a window has no other way to get there.
+    [Fact]
+    public async Task PollResultsAsync_reports_on_the_callers_context()
+    {
+        var route = ScriptedRoute.OfLength(9);
+        using var tracer = route.CreateTracer(maxHops: 1);
+        await tracer.StartAsync();
+        await route.ArmedAsync(1);
+        var clock = new ManualClock();
+        using var watcher = new PingWatcher(
+            new PingWatcherOptions { IntervalMs = 60_000, PollingIntervalMs = 100 },
+            (_, _) => Task.FromResult(Answered),
+            clock
+        );
+        await watcher.StartAsync("192.0.2.1");
+        await ScriptedRoute.UntilAsync(() => clock.Armed == 1);
+
+        var tracerPosts = await PostsAtFirstReportAsync<IReadOnlyList<HopInfo>>(
+            (progress, token) => tracer.PollResultsAsync(100, progress, token),
+            route.Clock,
+            () => route.Clock.Armed == 2
+        );
+        var watcherPosts = await PostsAtFirstReportAsync<PingWatchResult>(
+            watcher.PollResultsAsync,
+            clock,
+            () => clock.Armed == 2
+        );
+
+        Assert.Equal(1, tracerPosts);
+        Assert.Equal(1, watcherPosts);
+    }
+
+    // How often a poll that began on a context had come back to it at its first report. A context that runs what is posted at once is
+    // no longer there for the second.
+    private static async Task<int> PostsAtFirstReportAsync<T>(
+        Func<IProgress<T>, CancellationToken, Task> poll,
+        ManualClock clock,
+        Func<bool> waits
+    )
+    {
+        using var ended = new CancellationTokenSource();
+        Task polling;
+        Reports<T> reports;
+        using (InlinePostContext.Install(out var context))
+        {
+            reports = new Reports<T>(context);
+            polling = poll(reports, ended.Token);
+        }
+
+        await ScriptedRoute.UntilAsync(waits);
+        clock.Advance(TimeSpan.FromMilliseconds(100));
+        await ScriptedRoute.UntilAsync(() => reports.Posts.Length == 1);
+        await ended.CancelAsync();
+        try
+        {
+            await polling.WaitAsync(Guard);
+        }
+        catch (OperationCanceledException) { }
+
+        return Assert.Single(reports.Posts);
+    }
+
     // Makes the call on a thread that has a context, lets what it waits for happen on another one, and tells how much of the
     // call came back to the context. A call that waits for nothing would say nothing, so it fails.
     private static async Task<int> PostsOfAsync(Func<Task> call, Action release)
@@ -73,4 +208,13 @@ public sealed class LibraryAwaitTests
     }
 
     private static TaskCompletionSource Gate() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private sealed class Reports<T>(InlinePostContext context) : IProgress<T>
+    {
+        private readonly ConcurrentQueue<int> _posts = new();
+
+        public int[] Posts => [.. _posts];
+
+        public void Report(T value) => _posts.Enqueue(context.Posts);
+    }
 }

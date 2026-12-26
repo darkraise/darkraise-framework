@@ -109,3 +109,17 @@ public static class DnsHelper
         }
     }
 }
+
+/// <summary>
+/// How addresses and names are looked up: by the system, or as a test says.
+/// </summary>
+internal sealed record DnsLookup(
+    Func<string, CancellationToken, Task<IPAddress[]>> Addresses,
+    Func<IPAddress, CancellationToken, Task<string>> Name
+)
+{
+    public static readonly DnsLookup System = new(
+        Dns.GetHostAddressesAsync,
+        async (address, token) => (await Dns.GetHostEntryAsync(address.ToString(), token).ConfigureAwait(false)).HostName
+    );
+}

@@ -36,7 +36,9 @@ public sealed class RouteTracingOptions
     public string? BufferData { get; init; }
 
     /// <summary>
-    /// Gets or sets whether to continue probing after reaching the destination. Default is true.
+    /// Gets or sets whether to continue probing after reaching the destination. Default is true. When it is false, the trace
+    /// ends by itself once the destination has answered and each hop has had one probe answered or lost. A destination that
+    /// never answers is probed until <see cref="RouteTracer.StopAsync"/>.
     /// </summary>
     public bool ContinuousMode { get; init; } = true;
 

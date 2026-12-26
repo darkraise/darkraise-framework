@@ -129,13 +129,13 @@ They go with phases 10 and 11. No level is `wire`: neither a real route nor a pr
 
 | Flow | What happens | Rules | There | To write | Written |
 |---|---|---|---|---|---|
-| Z1 | A trace that is not continuous ends by itself, and pings nobody without a pause; where the destination never answers it goes on until it is stopped | R1 | - | unit 10 | |
-| Z2 | A probe that cannot be sent: the hop and the watcher go on | R2 | - | unit 10 | |
-| Z3 | Several hops get the destination's answer: the lowest is it | R4 | - | unit 10 | |
-| Z4 | The status and the name of a hop, without a history, after a lost probe, after a change of address | R5, R6 | - | unit 10 | |
-| Z5 | The times of a hop: a router's, the last probe's | R7, R8 | - | unit 10 | |
-| Z6 | A second start, a dispose while the name is resolved, a stop and a new start on another route | R9 | - | unit 10 | |
-| Z7 | A system that sends no payload of ours, and one that names a router otherwise | W1, R10 | - | unit 10 | |
+| Z1 | A trace that is not continuous ends by itself, and pings nobody without a pause; where the destination never answers it goes on until it is stopped | R1 | - | unit 10 | unit RouteTracerTests.A_trace_that_is_not_continuous_ends_when_the_destination_has_answered; unit RouteTracerTests.A_trace_that_is_not_continuous_waits_for_every_hop_before_the_destination; unit RouteTracerTests.Without_an_answer_of_the_destination_each_hop_is_probed_at_every_interval_until_the_stop |
+| Z2 | A probe that cannot be sent: the hop and the watcher go on | R2 | - | unit 10 | unit RouteTracerTests.A_probe_that_cannot_be_sent_counts_as_lost_and_the_hop_goes_on; unit PingWatcherTests.A_ping_that_cannot_be_sent_counts_as_lost_and_the_watcher_goes_on |
+| Z3 | Several hops get the destination's answer: the lowest is it | R4 | - | unit 10 | unit RouteTracerTests.The_destination_is_the_lowest_hop_that_it_answered |
+| Z4 | The status and the name of a hop, without a history, after a lost probe, after a change of address | R5, R6 | - | unit 10 | unit RouteTracerTests.LastStatus_is_that_of_the_last_probe; unit RouteTracerTests.A_name_is_looked_up_also_when_the_first_probe_had_no_answer; unit RouteTracerTests.A_changed_address_clears_the_old_name_at_once_and_gets_its_own; unit RouteTracerTests.The_name_of_an_address_that_the_hop_no_longer_has_is_not_kept; unit RouteTracerTests.An_address_that_has_no_name_is_its_own_and_is_looked_up_once |
+| Z5 | The times of a hop: a router's, the last probe's | R7, R8 | - | unit 10 | unit RouteTracerTests.The_answer_of_a_router_is_timed_by_the_tracer; unit RouteTracerTests.The_answer_of_the_destination_has_the_time_that_the_system_measured; unit RouteTracerTests.LastUpdatedAt_moves_with_every_probe |
+| Z6 | A second start, a dispose while the name is resolved, a stop and a new start on another route | R9 | - | unit 10 | unit RouteTracerRunTests.A_second_start_is_refused_while_the_first_resolves_the_destination; unit RouteTracerRunTests.A_tracer_disposed_while_it_resolves_the_destination_starts_nothing; unit RouteTracerRunTests.A_start_that_finds_no_address_does_not_keep_the_next_one_out; unit RouteTracerRunTests.A_tracer_starts_again_and_forgets_the_run_before; unit RouteTracerRunTests.An_answer_to_the_run_before_says_nothing_about_this_one |
+| Z7 | A system that sends no payload of ours, and one that names a router otherwise | W1, R10 | - | unit 10 | unit ProbePayloadTests.A_payload_that_the_system_takes_goes_with_every_probe; unit ProbePayloadTests.A_refused_payload_is_left_out_of_that_probe_and_of_all_later_ones; unit ProbePayloadTests.A_probe_that_is_refused_without_a_payload_too_fails; unit ProbePayloadTests.A_ping_that_failed_is_not_repeated_and_the_payload_stays; unit RouteTracerTests.The_answer_of_a_router_is_timed_by_the_tracer |
 | Z8 | Calls that wait in `Pinger` and `ProxyService` when these are disposed | P3 | - | unit 11 | |
 | Z9 | A reverse lookup that hangs is cancelled | D3 | - | unit 11 | |
 | Z10 | No proxy answers a ping: the call ends, also with a provider that never gives the same one twice, which is asked ten times at most | X1 | - | unit 11 | |

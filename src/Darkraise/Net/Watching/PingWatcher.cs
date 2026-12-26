@@ -5,13 +5,14 @@ using System.Text;
 namespace Darkraise.Net.Watching;
 
 /// <summary>
-/// Watches a host by continuously pinging it and collecting statistics.
+/// Watches a host by continuously pinging it and collecting statistics. A ping that the system cannot send counts as lost.
 /// </summary>
 public sealed class PingWatcher : IDisposable
 {
     private readonly Ping? _ping;
     private readonly Func<string, CancellationToken, Task<PingProbe>> _send;
     private readonly PingWatcherOptions _options;
+    private readonly TimeProvider _timeProvider;
     private CancellationTokenSource? _cts;
     private PingWatchResult _result = new();
     private Task? _watchTask;
@@ -22,29 +23,39 @@ public sealed class PingWatcher : IDisposable
     /// </summary>
     /// <param name="options">The watcher options.</param>
     public PingWatcher(PingWatcherOptions options)
+        : this(options, new Ping()) { }
+
+    private PingWatcher(PingWatcherOptions options, Ping ping)
+        : this(
+            options,
+            async (destination, data, token) =>
+            {
+                var timeout = TimeSpan.FromMilliseconds(options.TimeoutMs);
+                var reply = await ping.SendPingAsync(destination, timeout, data, new PingOptions(), token).ConfigureAwait(false);
+                return new PingProbe(reply.Status, reply.Address, reply.RoundtripTime);
+            }
+        )
     {
-        _options = options;
-        var buffer = Encoding.ASCII.GetBytes(new string('a', options.BufferSize));
-        var pingOptions = new PingOptions();
-        var ping = new Ping();
         _ping = ping;
-        _send = async (destination, token) =>
-        {
-            var reply = await ping.SendPingAsync(
-                destination,
-                TimeSpan.FromMilliseconds(options.TimeoutMs),
-                buffer,
-                pingOptions,
-                token
-            );
-            return new PingProbe(reply.Status, reply.Address, reply.RoundtripTime);
-        };
     }
 
-    internal PingWatcher(PingWatcherOptions options, Func<string, CancellationToken, Task<PingProbe>> send)
+    internal PingWatcher(PingWatcherOptions options, Func<string, byte[]?, CancellationToken, Task<PingProbe>> ping)
+    {
+        var payload = new ProbePayload(Encoding.ASCII.GetBytes(new string('a', options.BufferSize)));
+        _options = options;
+        _timeProvider = TimeProvider.System;
+        _send = (destination, token) => payload.SendAsync(data => ping(destination, data, token));
+    }
+
+    internal PingWatcher(
+        PingWatcherOptions options,
+        Func<string, CancellationToken, Task<PingProbe>> send,
+        TimeProvider? timeProvider = null
+    )
     {
         _options = options;
         _send = send;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <summary>
@@ -99,7 +110,7 @@ public sealed class PingWatcher : IDisposable
                 {
                     try
                     {
-                        var probe = await _send(destination, token);
+                        var probe = await _send(destination, token).ConfigureAwait(false);
 
                         if (probe is { Status: IPStatus.Success, Address: { } address })
                         {
@@ -110,7 +121,7 @@ public sealed class PingWatcher : IDisposable
                             _result.RecordFailure();
                         }
                     }
-                    catch (PingException)
+                    catch (Exception ex) when (ex is PingException or PlatformNotSupportedException)
                     {
                         _result.RecordFailure();
                     }
@@ -122,7 +133,7 @@ public sealed class PingWatcher : IDisposable
                     if (!_options.ContinuousMode)
                         break;
 
-                    await Task.Delay(_options.IntervalMs, token);
+                    await Task.Delay(TimeSpan.FromMilliseconds(_options.IntervalMs), _timeProvider, token).ConfigureAwait(false);
                 }
             },
             token
@@ -142,7 +153,7 @@ public sealed class PingWatcher : IDisposable
     }
 
     /// <summary>
-    /// Polls for results at the configured interval.
+    /// Polls for results at the configured interval. The reports come on the caller's context.
     /// </summary>
     /// <param name="progress">Progress reporter for result updates.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -152,7 +163,8 @@ public sealed class PingWatcher : IDisposable
         {
             while (!cancellationToken.IsCancellationRequested && IsRunning)
             {
-                await Task.Delay(_options.PollingIntervalMs, cancellationToken);
+                await Task.Delay(TimeSpan.FromMilliseconds(_options.PollingIntervalMs), _timeProvider, cancellationToken)
+                    .ConfigureAwait(true);
                 progress?.Report(_result);
             }
         }
@@ -176,7 +188,7 @@ public sealed class PingWatcher : IDisposable
         Cancel(source);
         try
         {
-            await task;
+            await task.ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

@@ -573,6 +573,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   other than `text/event-stream` is read as before, but when such a stream ends without one event, the read throws and
   names the type; `SseReader.ReadAsync` reads whatever there is.
 - In a server-sent event stream, a `retry` without data is given with the next event; it was lost.
+- **Breaking:** In `RouteTracer`, a trace with `ContinuousMode = false` ends by itself once the destination has answered
+  and each hop has had one probe answered or lost. It ran until `StopAsync` and probed the destination without a pause.
+- **Breaking:** `RouteTracer` takes the lowest hop that the destination answered as the destination, where it took the
+  first one to answer, and `HopInfo.IsDestination` is true for that hop alone.
+- **Breaking:** In `RouteTracer`, the hops before the destination have a round-trip time, measured by the tracer; .NET
+  gives none, and they showed 0 ms.
+- In `RouteTracer` and `PingWatcher`, a probe that cannot be sent counts as lost; it ended the hop, and on some systems
+  the watcher. They work where the system sends no payload of ours, as for a process without rights on Linux: their
+  probes go without it there.
+- `HopInfo.LastStatus` is set without a history, and it is the status of the last probe.
+- In `RouteTracer`, the name of a hop follows its address: it is looked up at each change, and the old one goes at once.
+- In `HopInfo`, `LastUpdatedAt` moves with every probe; it stayed at the start of the hop.
+- In `RouteTracer`, a tracer that starts again forgets the run before; a second start is refused also while the first
+  one resolves the destination, and a tracer that is disposed meanwhile starts nothing.
+- In `RouteTracer`, `IPStatus.TimeExceeded` is a router's answer, like `TtlExpired`.
 - **Breaking:** Swagger and its UI are mapped only in Development unless `WithSwagger()` is called; `EnableSwagger` is
   `bool?`.
 - **Breaking:** `RateLimiter.UseAsync` throws `ArgumentOutOfRangeException` for a negative count and "Rate limit

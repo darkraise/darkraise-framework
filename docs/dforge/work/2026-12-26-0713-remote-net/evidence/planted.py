@@ -54,6 +54,7 @@ class Fault:
 # One entry for each row of planted.md, written by the phase that the row names:
 # Fault("F1", "Http/RestClient.cs", """<text that stands there once>""", """<its replacement, with Planted.On("F1")>""", ["Class.Method"]),
 CLIENT = "Http/RestClient.cs"
+TRACER = "Routing/RouteTracer.cs"
 REDIRECT = "Http/Internal/RedirectHandler.cs"
 ORIGIN = "Http/Internal/UriOrigin.cs"
 RETRY = "Http/Retry/RetryPolicy.cs"
@@ -573,6 +574,21 @@ FAULTS = [
                 _retry = null;
             _event = null;""",
         ["SseReaderTests.ReadAsync_GivesTheRetryOfABlockWithoutDataToTheNextEventAlone"],
+    ),
+    Fault(
+        "F46",
+        TRACER,
+        """            if (_options.ContinuousMode)
+            {""",
+        """            if (Planted.On("F46") && !_options.ContinuousMode)
+                continue;
+            if (_options.ContinuousMode)
+            {""",
+        [
+            "RouteTracerTests.A_trace_that_is_not_continuous_ends_when_the_destination_has_answered",
+            "RouteTracerTests.A_trace_that_is_not_continuous_waits_for_every_hop_before_the_destination",
+            "RouteTracerTests.Without_an_answer_of_the_destination_each_hop_is_probed_at_every_interval_until_the_stop",
+        ],
     ),
 ]
 
