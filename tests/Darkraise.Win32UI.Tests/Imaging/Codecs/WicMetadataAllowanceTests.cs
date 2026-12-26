@@ -26,4 +26,13 @@ public sealed class WicMetadataAllowanceTests
 
         Assert.Throws<ImageLimitExceededException>(() => allowance.Allocate(bytes, "metadata block"));
     }
+
+    [Fact]
+    public void A_block_written_within_the_limit_counts()
+    {
+        var allowance = new WicMetadataAllowance(new DecodeLimits { MaxMetadataBytes = 100 });
+
+        Assert.Equal([1, 2, 3], allowance.Take([1, 2, 3]));
+        Assert.Equal(97, allowance.Left);
+    }
 }

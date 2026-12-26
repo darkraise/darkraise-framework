@@ -54,7 +54,9 @@ internal static class WicMetadataBlocks
                     }
                     else if (format == FormatApp1 || format == FormatIfd || format == FormatExif)
                     {
-                        exif ??= Serialize(reader, allowance);
+                        // A TIFF directory comes whole, private tags and all: a layered file's may pass the limit, and
+                        // the picture opens without it.
+                        exif ??= Serialize(reader, allowance, optional: format == FormatIfd);
                     }
                 }
                 finally
@@ -294,59 +296,38 @@ internal static class WicMetadataBlocks
         }
     }
 
-    // Writes one block into a fresh memory stream and reads the bytes back out. The handler implements
+    // Writes one block into memory no larger than what the allowance has left. The handler implements
     // IWICPersistStream, so the QI is the whole trick; SaveEx with no options writes the block exactly as
     // it would appear in a file.
-    private static byte[]? Serialize(IWICMetadataReader reader, WicMetadataAllowance allowance)
+    private static byte[]? Serialize(IWICMetadataReader reader, WicMetadataAllowance allowance, bool optional = false)
     {
         if (reader is not IWICPersistStream persist)
         {
             return null;
         }
-        nint stream = Core.NativeMethods.SHCreateMemStream(0, 0);
-        if (stream == 0)
-        {
-            return null;
-        }
+        var block = new BoundedStream(allowance.Left);
+        nint unknown = ComWrappers.GetOrCreateComInterfaceForObject(block, CreateComInterfaceFlags.None);
+        nint stream = 0;
         try
         {
-            if (persist.SaveEx(stream, 0, false) < 0)
+            if (Marshal.QueryInterface(unknown, typeof(IWritableStream).GUID, out stream) < 0)
             {
                 return null;
             }
-            return ReadAll(stream, allowance);
+            int saved = persist.SaveEx(stream, 0, false);
+            if (block.Overflowed)
+            {
+                return optional ? null : throw allowance.Exceeded("metadata block");
+            }
+            return saved < 0 || block.Written.IsEmpty ? null : allowance.Take(block.Written);
         }
         finally
         {
-            Marshal.Release(stream);
-        }
-    }
-
-    private static unsafe byte[]? ReadAll(nint stream, WicMetadataAllowance allowance)
-    {
-        var s = (IStream)ComWrappers.GetOrCreateObjectForComInstance(stream, CreateObjectFlags.UniqueInstance);
-        try
-        {
-            if (s.Seek(0, Wic.StreamSeekEnd, out ulong length) < 0 || length == 0)
+            if (stream != 0)
             {
-                return null;
+                Marshal.Release(stream);
             }
-            if (s.Seek(0, Wic.StreamSeekSet, out _) < 0)
-            {
-                return null;
-            }
-            byte[] buffer = allowance.Allocate(length, "metadata block");
-            unsafe
-            {
-                fixed (byte* p = buffer)
-                {
-                    return s.Read((nint)p, (uint)buffer.Length, out uint read) >= 0 && read == buffer.Length ? buffer : null;
-                }
-            }
-        }
-        finally
-        {
-            ((ComObject)(object)s).FinalRelease();
+            Marshal.Release(unknown);
         }
     }
 }
