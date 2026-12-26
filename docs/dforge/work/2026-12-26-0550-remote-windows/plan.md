@@ -212,7 +212,7 @@ Delivers: asked 15, 16, 17, 31, 32 · Needs: phases 4 to 11 · Changes: both REA
 
 ## Sessions
 
-Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: phases 5-6 · Session 5: phases 7-8 · Session 6: phase 9 · Session 7: phase 10 · Session 8: phase 11 · Session 9: phase 12 · Session 10: Verify — each ends with a handoff note
+Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: phase 5 · then a session of its own for phase 6 · Session 5: phases 7-8 · Session 6: phase 9 · Session 7: phase 10 · Session 8: phase 11 · Session 9: phase 12 · Session 10: Verify — each ends with a handoff note
 
 ## Acceptance
 
@@ -281,3 +281,4 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 - 2026-12-26 · phase 5 · `SerialTerminal`'s internal constructor takes the pool of its pipe, shared unless a test gives its own: no other way shows what goes back. N7 counts on the thread that brings the late bytes, so it sees an exception that somebody catches
 - 2026-12-26 · phase 5 · Two of the bare waits of 20 ms in `SerialTerminalReadTests` gave way to a clock and to a read that ends on the test's thread; one stays, "still nobody reads after nearly half", which no clock shows
 - 2026-12-26 · phase 5 · The check: the half alone 6 s, 330 passed; `work_check.py --phase 5` green; NOT RUN HERE: 8 tests of the Credential Manager and the other `Runner` classes. No run of this branch is open or unread
+- 2026-12-26 · phase 5 · `planted.py --phase 5` on b15ac73e6: F7 to F11 found in 67 s, of which 60 are F10's two tests that wait 30 s for an end that never comes. Handed off before phase 6, for the context is near its budget: phase 6 gets a session of its own
