@@ -55,7 +55,7 @@ internal sealed class PictureLayer : PaintLayer
     private static readonly FlagKey OnlyMarks = new(
         "onlyMarks",
         false,
-        "Whether only what differs from the ground round it is taken, such as eyes, brows and a mouth from a face, or a print from cloth; the paint below stays wherever the picture shows bare ground. The ground is the main colour along the area's rim, light or dark."
+        "Whether only what differs from the ground round it is taken, such as eyes, brows and a mouth from a face, or a print from cloth; the paint below stays wherever the picture shows bare ground. The ground is the main colour along the area's rim, light or dark; where the picture is clear all along the rim there is none, and everything it shows is a mark."
     );
     private static readonly FlagKey Mirror = new(
         "mirror",
@@ -154,6 +154,8 @@ internal sealed class PictureLayer : PaintLayer
         /// <summary>The picture's column and row at the middle and row 0 of what is seen, and the pixels of a dot.</summary>
         private readonly (double Column, double Row) _start;
         private readonly (double Across, double Down) _scale;
+
+        /// <summary>The ground marks are told from; null when all of the picture is laid on, or when it has no ground.</summary>
         private readonly GroundColours? _ground;
         private readonly MeshSurfaceIndex _skin;
         private readonly double _metresPerDot;
@@ -184,22 +186,21 @@ internal sealed class PictureLayer : PaintLayer
             {
                 (double left, double top) = PixelOf(area.Left, area.Top);
                 (double right, double bottom) = PixelOf(area.Right, area.Bottom);
-                _ground = new GroundColours(_picture, (left, top, right, bottom), cancellationToken);
+                var ground = new GroundColours(_picture, (left, top, right, bottom), cancellationToken);
+                _ground = ground.IsNone ? null : ground;
             }
 
-            _skin = MeshSurfaceIndex.Build(mesh.Positions, mesh.Indices);
+            _skin = mesh.Surface.Value;
         }
 
         public override bool IsCopied => true;
 
         public override (Vector3 Colour, double Share) At(in PaintPoint point)
         {
-            (Vector3 colour, double share) = At(point, point.OnFigure, point.Facing, _seen.Way);
+            (Vector3 colour, double share) = At(point, isTurned: false);
             if (!_layer._mirror)
                 return (colour, share);
-            // The other side's picture is seen from the other side: everything is turned round but the skin.
-            Spot way = _seen.Way;
-            (Vector3 other, double otherShare) = At(point, Turned(point.OnFigure), Turned(point.Facing), Turned(way));
+            (Vector3 other, double otherShare) = At(point, isTurned: true);
             return otherShare > share ? (other, otherShare) : (colour, share);
         }
 
@@ -209,12 +210,17 @@ internal sealed class PictureLayer : PaintLayer
             (_start.Column + (x * _scale.Across), _start.Row + (row * _scale.Down));
 
         /// <param name="point">The place that is painted.</param>
-        /// <param name="place">The place the picture is asked for.</param>
-        /// <param name="facing">Where the skin faces there.</param>
-        /// <param name="way">The way from the painted place to the viewer.</param>
-        private (Vector3 Colour, double Share) At(in PaintPoint point, Spot place, Spot facing, Spot way)
+        /// <param name="isTurned">
+        /// Whether it gets what the picture shows on the other side: then the picture is asked for the place, and the way
+        /// the skin faces, turned round.
+        /// </param>
+        private (Vector3 Colour, double Share) At(in PaintPoint point, bool isTurned)
         {
-            double open = Soft((Spot.Dot(facing, _seen.Way) - Edgewise) / (Open - Edgewise));
+            (Spot place, Spot facing) = isTurned
+                ? (Turned(point.OnFigure), Turned(point.Facing))
+                : (point.OnFigure, point.Facing);
+            Spot way = _seen.WayFrom(place);
+            double open = Soft((Spot.Dot(facing, way) - Edgewise) / (Open - Edgewise));
             if (open <= 0)
                 return default;
             (double x, double row) = _seen.Of(place);
@@ -236,7 +242,7 @@ internal sealed class PictureLayer : PaintLayer
             }
 
             share *= solid;
-            return share > 0 && IsSeen(point.OnFigure, way) ? (colour, share) : default;
+            return share > 0 && IsSeen(point.OnFigure, isTurned ? Turned(way) : way) ? (colour, share) : default;
         }
 
         /// <summary>

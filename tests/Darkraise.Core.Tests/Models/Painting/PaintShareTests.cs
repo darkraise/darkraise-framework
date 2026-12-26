@@ -28,6 +28,18 @@ public sealed class PaintShareTests
     }
 
     [Fact]
+    public void TrianglesTooSmallForATexel_CountAsCopiedToo()
+    {
+        const string Loft = """ "shape": "loft", "rows": { "100": [-10, 10, -10, 10], "180": [-10, 10, -10, 10] } """;
+        PaintedFigure figure = PaintedFigure.Of(
+            $$"""{ "name": "a", "columns": 128, "steps": 140, "detail": 0.1, "paint": [{{Copied}}], {{Loft}} }""",
+            $$"""{ "name": "b", {{Loft}} }"""
+        );
+
+        Assert.InRange(figure.Figure.Sheet!.CopiedShare * 100, 49, 51);
+    }
+
+    [Fact]
     public void TheNumbersOfPaint_AreCountedApartFromThoseOfTheShapes()
     {
         PaintedFigure figure = PaintedFigure.Of(

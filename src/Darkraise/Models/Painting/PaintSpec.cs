@@ -12,6 +12,9 @@ namespace Darkraise.Models.Painting;
 [Experimental("DRMODEL001")]
 internal sealed record PaintSpec(int Sheet, FaceBox? Face, ShadeSpec Shade)
 {
+    /// <summary>The least width and height of an area, in dots.</summary>
+    private const double LeastSide = 0.1;
+
     private static readonly CountKey SheetKey = new(
         "sheet",
         512,
@@ -59,9 +62,11 @@ internal sealed record PaintSpec(int Sheet, FaceBox? Face, ShadeSpec Shade)
         (double left, double top) = ReadCorner(From.Need(node));
         FileNode end = To.Need(node);
         (double right, double bottom) = ReadCorner(end);
-        return left < right && top < bottom
+        if (!(left < right && top < bottom))
+            throw end.Refuse("this has to lie to the right of and below 'from'");
+        return right - left >= LeastSide && bottom - top >= LeastSide
             ? (left, top, right, bottom)
-            : throw end.Refuse("this has to lie to the right of and below 'from'");
+            : throw end.Refuse($"the area from 'from' to here is less than {LeastSide} dots wide or high");
     }
 
     private static (double X, double Row) ReadCorner(FileNode node)

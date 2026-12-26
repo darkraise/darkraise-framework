@@ -83,6 +83,37 @@ public sealed class PictureLayerTests
     }
 
     [Fact]
+    public void OnlyMarks_OfAPictureThatIsClearRoundIts_TakesAllItShows()
+    {
+        DrawnPicture print = new DrawnPicture(40, 40).Draw(
+            (x, y) => x > 10 && x < 30 && y > 10 && y < 30,
+            (_, _) => (20, 20, 20, 255)
+        );
+        string part = Black(
+                """{ "kind": "picture", "picture": "print.png", "turn": 0, "from": [-10, 130], "to": [10, 150], "onlyMarks": true }"""
+            )
+            .Replace("#000000", "#E8C09A", StringComparison.Ordinal);
+        PaintedFigure figure = PaintedFigure.Read(PaintedFigure.Text(part), _ => ByteSource.FromMemory(print.Png()));
+
+        IsNear((20, 20, 20), figure.At("a", 0, -20, 140));
+        IsNear((232, 192, 154), figure.At("a", 8, -20, 132));
+    }
+
+    [Fact]
+    public void ASkinTheViewerLooksDownOn_IsPaintedFromNearBy()
+    {
+        // The eye is 100 dots above the lid and 300 away, so that it sees the lid at a slant.
+        PaintedFigure figure = SeenFigure.PaintFrom(
+            """ "distance": 300, "eyeRow": 0 """,
+            SeenFigure.Plain(220, 30, 40),
+            Black("""{ "kind": "picture", "view": "front", "from": [-40, 60], "to": [40, 199], "edge": 0 }""")
+        );
+
+        IsNear(Red, figure.At("a", 0, 0, 100));
+        IsNear((0, 0, 0), figure.At("a", 0, 0, 180));
+    }
+
+    [Fact]
     public void Mirror_PutsItOnTheOtherSideTooTurnedRound()
     {
         PaintedFigure figure = SeenFigure.Paint(
@@ -217,6 +248,11 @@ public sealed class PictureLayerTests
         "'picture'"
     )]
     [InlineData("""{ "kind": "picture", "view": "front", "from": [0, 1], "to": [0, 3] }""", ".to", "right of and below")]
+    [InlineData(
+        """{ "kind": "picture", "view": "front", "from": [0, 0], "to": [1e-30, 4.9e-324], "onlyMarks": true }""",
+        ".to",
+        "less than 0.1 dots"
+    )]
     [InlineData("""{ "kind": "picture", "view": "front", "to": [2, 3] }""", "", "'from' is missing")]
     [InlineData("""{ "kind": "picture", "picture": "none.png", "from": [0, 1], "to": [2, 3] }""", ".picture", "none.png")]
     [InlineData(

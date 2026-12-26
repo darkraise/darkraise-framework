@@ -32,6 +32,9 @@ internal sealed class SheetColours
     /// <summary>The same for the shade of folds that pictures show.</summary>
     private readonly byte[]? _creased;
 
+    /// <summary>The same two shares for the triangles that own no texel, from 0 to 255.</summary>
+    private readonly (byte Copied, byte Creased)[] _unseen;
+
     /// <summary>How open each place is; null when no part has a shade.</summary>
     private readonly CornerShade? _shade;
 
@@ -62,11 +65,13 @@ internal sealed class SheetColours
                 [.. part.Paint.Layers],
                 (part.Paint.Shade ?? file.Paint.Shade).In(file.MetresPerDot),
                 1 / (layout.TexelsPerMetre * file.MetresPerDot * part.Paint.Detail),
-                IsMirrored: part.Names[0] != built.Name
+                IsMirrored: part.Names[0] != built.Name,
+                new Lazy<MeshSurfaceIndex>(() => MeshSurfaceIndex.Build(mesh.Positions, mesh.Indices))
             );
             _meshOf.AsSpan(layout.FirstTriangles[m][0], mesh.Indices.Length / 3).Fill(m);
         }
 
+        _unseen = new (byte, byte)[_meshOf.Length];
         if (_meshes.Any(mesh => mesh.Layers.Any(layer => layer.IsCopied)))
             _copied = new byte[layout.Owners.Length];
         if (_meshes.Any(mesh => mesh.Layers.Any(layer => layer.IsCreases)))
@@ -81,7 +86,14 @@ internal sealed class SheetColours
         for (int m = 0; m < _meshes.Length; m++)
         {
             PaintedMesh mesh = _meshes[m];
-            _meshes[m] = mesh with { Layers = [.. mesh.Layers.Select(layer => layer.For(_file, mesh, parallel))] };
+            var layers = new PaintLayer[mesh.Layers.Length];
+            for (int i = 0; i < layers.Length; i++)
+            {
+                parallel.CancellationToken.ThrowIfCancellationRequested();
+                layers[i] = mesh.Layers[i].For(_file, mesh, parallel);
+            }
+
+            _meshes[m] = mesh with { Layers = layers };
         }
 
         int size = _layout.Size;
@@ -109,19 +121,46 @@ internal sealed class SheetColours
                 }
             }
         );
+        if (_copied is not null || _creased is not null)
+            LookAtTheUnseen(parallel);
         return colours;
+    }
+
+    /// <summary>
+    /// A triangle too small for a texel of its own shows no colour, but it is surface all the same: its shares are those
+    /// of its middle.
+    /// </summary>
+    private void LookAtTheUnseen(ParallelOptions parallel)
+    {
+        bool[] isSeen = new bool[_meshOf.Length];
+        foreach (int owner in _layout.Owners)
+            if (owner >= 0)
+                isSeen[owner] = true;
+        Parallel.For(
+            0,
+            isSeen.Length,
+            parallel,
+            t =>
+            {
+                if (isSeen[t] || _meshes[_meshOf[t]].Layers.Length == 0)
+                    return;
+                PaintedMesh mesh = _meshes[_meshOf[t]];
+                (_, double copied, double creased) = ColourAt(mesh, PointAt(mesh, t, (1 / 3.0, 1 / 3.0, 1 / 3.0)));
+                _unseen[t] = ((byte)((copied * 255) + 0.5), (byte)((creased * 255) + 0.5));
+            }
+        );
     }
 
     /// <summary>
     /// The share of the figure's surface whose colour was copied, after <see cref="Paint"/>: each triangle counts by its
     /// area, however large its place on the sheet is.
     /// </summary>
-    public double CopiedShare() => ShareOf(_copied);
+    public double CopiedShare() => ShareOf(_copied, unseen => unseen.Copied);
 
     /// <summary>The share of the figure's surface that is shade of folds, counted the same way.</summary>
-    public double CreasedShare() => ShareOf(_creased);
+    public double CreasedShare() => ShareOf(_creased, unseen => unseen.Creased);
 
-    private double ShareOf(byte[]? shares)
+    private double ShareOf(byte[]? shares, Func<(byte Copied, byte Creased), byte> ofUnseen)
     {
         if (shares is null)
             return 0;
@@ -139,7 +178,7 @@ internal sealed class SheetColours
         for (int t = 0; t < counts.Length; t++)
         {
             if (counts[t] == 0)
-                continue;
+                (sums[t], counts[t]) = (ofUnseen(_unseen[t]), 1);
             (Vector3 a, Vector3 b, Vector3 c) = _meshes[_meshOf[t]].CornersOf(t);
             double area = Vector3.Cross(b - a, c - a).Length();
             all += area;
@@ -152,9 +191,13 @@ internal sealed class SheetColours
     private (Vector3 Colour, double Copied, double Creased) ColourAt(int x, int y, int triangle)
     {
         PaintedMesh mesh = _meshes[_meshOf[triangle]];
-        if (mesh.Layers.Length == 0)
-            return (mesh.Colour, 0, 0);
-        PaintPoint point = PointAt(mesh, x, y, triangle);
+        return mesh.Layers.Length == 0
+            ? (mesh.Colour, 0, 0)
+            : ColourAt(mesh, PointAt(mesh, triangle, mesh.WeightsAt(x, y, triangle, _layout.Size)));
+    }
+
+    private static (Vector3 Colour, double Copied, double Creased) ColourAt(in PaintedMesh mesh, in PaintPoint point)
+    {
         Vector3 colour = mesh.Colour;
         (double copied, double creased) = (0, 0);
         foreach (PaintLayer layer in mesh.Layers)
@@ -168,11 +211,29 @@ internal sealed class SheetColours
         return (colour, copied, creased);
     }
 
-    /// <summary>The place under the middle of a texel.</summary>
-    private PaintPoint PointAt(in PaintedMesh mesh, int x, int y, int triangle)
+    /// <summary>
+    /// How far through its row a place lies, from the corners of its triangle and how much of each is in it. A lid is a fan
+    /// round a middle at 0.5: there only the two points at its rim say how far round a place lies. The middle is the last
+    /// corner of a triangle, or the second when a mirror or the way a shape runs has turned the skin round.
+    /// </summary>
+    private static double AcrossOf((Vector2 At, double Of) a, (Vector2 At, double Of) b, (Vector2 At, double Of) c)
+    {
+        if (a.At.Y == b.At.Y && b.At.Y == c.At.Y && a.At.X != Middle)
+        {
+            if (b.At.X == Middle && c.At.X != Middle)
+                (b, c) = (c, b);
+            if (c.At.X == Middle && b.At.X != Middle && a.Of + b.Of > 0)
+                return ((a.At.X * a.Of) + (b.At.X * b.Of)) / (a.Of + b.Of);
+        }
+
+        return (a.At.X * a.Of) + (b.At.X * b.Of) + (c.At.X * c.Of);
+    }
+
+    /// <summary>The place in a triangle that has so much of each of its corners.</summary>
+    private PaintPoint PointAt(in PaintedMesh mesh, int triangle, (double A, double B, double C) weights)
     {
         (int a, int b, int c) = mesh.PointsOf(triangle);
-        (double first, double second, double third) = mesh.WeightsAt(x, y, triangle, _layout.Size);
+        (double first, double second, double third) = weights;
         ReadOnlySpan<Vector3> positions = mesh.Positions.Span;
         FigurePlace place = FigurePlace.Of(
             (positions[a] * (float)first) + (positions[b] * (float)second) + (positions[c] * (float)third),
@@ -182,12 +243,7 @@ internal sealed class SheetColours
         ReadOnlySpan<Vector2> places = mesh.Places.Span;
         (Vector2 atA, Vector2 atB, Vector2 atC) = (places[a], places[b], places[c]);
         double along = (atA.Y * first) + (atB.Y * second) + (atC.Y * third);
-        // A lid is a fan round a middle at 0.5: only the two points at its rim say how far round a place lies.
-        bool isLid = atA.Y == atB.Y && atB.Y == atC.Y && atC.X == Middle && atA.X != Middle && atB.X != Middle;
-        double across =
-            isLid && first + second > 0
-                ? ((atA.X * first) + (atB.X * second)) / (first + second)
-                : (atA.X * first) + (atB.X * second) + (atC.X * third);
+        double across = AcrossOf((atA, first), (atB, second), (atC, third));
         ReadOnlySpan<Vector3> normals = mesh.Normals.Span;
         Vector3 facing = EditTools.SafeNormalize(
             (normals[a] * (float)first) + (normals[b] * (float)second) + (normals[c] * (float)third),

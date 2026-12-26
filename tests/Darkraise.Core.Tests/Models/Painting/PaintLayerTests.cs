@@ -180,6 +180,27 @@ public sealed class PaintLayerTests
     }
 
     [Fact]
+    public void TheLidsOfAPartAndOfItsMirror_ArePaintedAlike()
+    {
+        PaintedFigure figure = PaintedFigure.Of(
+            """
+            { "name": "a.L", "shape": "loft", "colour": "#000000", "columns": 48,
+              "rows": { "100": [40, 100, -20, 20], "180": [40, 100, -20, 20] },
+              "paint": [{ "kind": "ramp", "colour": "red", "across": { "0": 0, "0.25": 1, "0.5": 0 } }],
+              "modifiers": [{ "kind": "mirror" }] }
+            """
+        );
+
+        foreach ((string part, int side) in new[] { ("a.L", 1), ("a.R", -1) })
+        {
+            // A quarter round lies at its left end, and nothing of it in the middle of the front.
+            Assert.InRange(figure.At(part, side * 85, 0, 100).R, 235, 255);
+            Assert.InRange(figure.At(part, side * 70, -10, 100).R, 0, 20);
+            Assert.InRange(figure.At(part, side * 55, 0, 180).R, 0, 20);
+        }
+    }
+
+    [Fact]
     public void RoughAndOpacity_AreMaterialsOverTheSameSheet_AndDetailTakesMoreOfIt()
     {
         const string Tube = """ "shape": "tube", "path": [[0, 0, 100, 8], [0, 0, 160, 8]] """;

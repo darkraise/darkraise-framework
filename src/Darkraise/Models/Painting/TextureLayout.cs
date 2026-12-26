@@ -36,6 +36,9 @@ public sealed class TextureLayout
     /// <summary>The share of a sheet the pieces would cover in the first try.</summary>
     private const double Start = 0.8;
 
+    /// <summary>The farthest a corner may lie from the origin to be laid out, in metres.</summary>
+    private const float Farthest = 1e9f;
+
     private TextureLayout() { }
 
     /// <summary>
@@ -118,7 +121,10 @@ public sealed class TextureLayout
         };
     }
 
-    /// <summary>All triangles of all meshes, with the points two of them share told by their place.</summary>
+    /// <summary>
+    /// All triangles of all meshes, with the points two of them share told by their place. One with a corner that has no
+    /// place gets a dot of its own, as one without area does, so that it does not spoil the others' scale.
+    /// </summary>
     private static (Vector3[] Corners, int[] Points, double[] Details, int[][] First) Gather(
         Model model,
         IReadOnlyDictionary<int, double>? details,
@@ -158,11 +164,20 @@ public sealed class TextureLayout
                     corners[at] = positions[(int)indices[i]];
                     points[at] = numberOf[indices[i]];
                     detailOf[at / 3] = detail;
+                    if (i % 3 == 2 && !(HasPlace(corners[at]) && HasPlace(corners[at - 1]) && HasPlace(corners[at - 2])))
+                    {
+                        corners.AsSpan(at - 2, 3).Clear();
+                        (points[at - 2], points[at - 1], points[at]) = (known++, known++, known++);
+                    }
                 }
             }
         }
 
         return (corners, points, detailOf, first);
+
+        // Not so for a place that is no number, or so far out that lengths and areas are none.
+        static bool HasPlace(Vector3 at) =>
+            Vector3.Abs(at) is var far && far.X <= Farthest && far.Y <= Farthest && far.Z <= Farthest;
     }
 
     /// <summary>The largest scale at which all pieces find a place.</summary>

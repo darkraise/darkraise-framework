@@ -146,6 +146,22 @@ public sealed class TextureLayoutTests
         Assert.Throws<ArgumentException>(() => TextureLayout.Of(new Model()));
     }
 
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(1e30f)]
+    public void Of_APointThatIsNoPlace_DoesNotSpoilTheRest(float wrong)
+    {
+        Vector3[] square = [Vector3.Zero, Vector3.UnitX, new(1, 1, 0), Vector3.UnitY];
+        TextureLayout right = TextureLayout.Of(Figure(square, [0, 1, 2, 0, 2, 3]), 256);
+
+        TextureLayout layout = TextureLayout.Of(Figure([.. square, new(0, wrong, 0)], [0, 1, 2, 0, 2, 3, 2, 3, 4]), 256);
+
+        Assert.InRange(layout.TexelsPerMetre, right.TexelsPerMetre * 0.8, right.TexelsPerMetre);
+        Assert.Equal(2, layout.Pieces);
+        Assert.All(layout.Model.Meshes[0].Primitives[0].TexCoords[0].ToArray(), at => Assert.InRange(at.X + at.Y, 0, 2));
+    }
+
     [Fact]
     public void Of_Cancelled_Stops() =>
         Assert.ThrowsAny<OperationCanceledException>(() =>

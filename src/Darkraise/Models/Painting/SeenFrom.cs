@@ -22,8 +22,18 @@ internal readonly record struct SeenFrom
         _eyeRow = references?.EyeRow ?? 0;
     }
 
-    /// <summary>The way from the figure to the viewer.</summary>
+    /// <summary>The way from the figure's middle to the viewer.</summary>
     public Spot Way => new(_sin, -_cos, 0);
+
+    /// <summary>The way from a place of the figure to the viewer.</summary>
+    public Spot WayFrom(Spot place)
+    {
+        if (double.IsInfinity(_distance))
+            return Way;
+        (double x, double y, double row) = ((_sin * _distance) - place.X, (-_cos * _distance) - place.Y, _eyeRow - place.R);
+        double length = Math.Sqrt((x * x) + (y * y) + (row * row));
+        return length > 0 ? new Spot(x / length, y / length, row / length) : Way;
+    }
 
     /// <summary>Where a place is seen: the column from the figure's middle, and the row.</summary>
     public (double X, double Row) Of(Spot place)

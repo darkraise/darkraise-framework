@@ -158,10 +158,19 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
-            // The figure target instruments the two modules of the figure tools; FigureReadTargetTests pins the rest.
+            // The figure target instruments the four modules of the figure tools; FigureReadTargetTests pins the rest.
             if (id is "figure-read")
             {
-                Assert.Equal(new[] { "Darkraise.Models.Building", "Darkraise.Models.Comparing" }, prefixes);
+                Assert.Equal(
+                    new[]
+                    {
+                        "Darkraise.Models.Building",
+                        "Darkraise.Models.Comparing",
+                        "Darkraise.Models.Painting",
+                        "Darkraise.Models.Rigging",
+                    },
+                    prefixes
+                );
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

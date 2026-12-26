@@ -16,6 +16,9 @@ internal sealed class GroundColours
     /// <summary>The cells the longer side of the area is divided into.</summary>
     private const int MostCells = 48;
 
+    /// <summary>The smallest side of a cell, in pixels: an area of next to no size is one cell.</summary>
+    private const double LeastCell = 1e-3;
+
     /// <summary>The share of the area's side that is its rim, on each side.</summary>
     private const double Rim = 0.12;
 
@@ -46,7 +49,7 @@ internal sealed class GroundColours
     {
         (_left, _top) = (area.Left, area.Top);
         (double width, double height) = (area.Right - area.Left, area.Bottom - area.Top);
-        _cell = Math.Max(width, height) / MostCells;
+        _cell = Math.Max(Math.Max(width, height) / MostCells, LeastCell);
         _columns = Math.Max(1, (int)Math.Ceiling(width / _cell));
         _rows = Math.Max(1, (int)Math.Ceiling(height / _cell));
         _colours = new Vector3[_columns * _rows];
@@ -69,7 +72,11 @@ internal sealed class GroundColours
         }
 
         if (MainOfRim(looks, across, down) is not Vector3 main)
+        {
+            IsNone = true;
             return;
+        }
+
         var sums = new Vector4[_colours.Length];
         for (int i = 0; i < looks.Length; i++)
         {
@@ -80,8 +87,12 @@ internal sealed class GroundColours
             sums[(row * _columns) + column] += new Vector4(look, 1);
         }
 
-        Spread(sums, main, Reach * Math.Min(width, height) / _cell, cancellationToken);
+        // A reach of next to nothing is the cell itself.
+        Spread(sums, main, Math.Max(Reach * Math.Min(width, height) / _cell, 0.01), cancellationToken);
     }
+
+    /// <summary>Whether the picture shows nothing along the area's rim, so that there is no ground.</summary>
+    public bool IsNone { get; }
 
     /// <summary>The ground's colour at a place of the picture, red, green and blue from 0 to 1.</summary>
     public Vector3 At(double column, double row)

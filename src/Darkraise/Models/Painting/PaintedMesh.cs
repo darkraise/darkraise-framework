@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using Darkraise.Models.Editing;
 
 namespace Darkraise.Models.Painting;
 
@@ -15,6 +16,7 @@ namespace Darkraise.Models.Painting;
 /// <param name="Shade">Its corner shade, whose reaches are lengths of the mesh.</param>
 /// <param name="SideOfTexel">The side of one of its texels in dots.</param>
 /// <param name="IsMirrored">Whether a mirror made it: its layers were typed for the other side.</param>
+/// <param name="Surface">Its surface, to be asked what a ray meets: one for all its layers, made when the first of them asks.</param>
 [Experimental("DRMODEL001")]
 internal readonly record struct PaintedMesh(
     ReadOnlyMemory<Vector3> Positions,
@@ -27,7 +29,8 @@ internal readonly record struct PaintedMesh(
     PaintLayer[] Layers,
     ShadeSpec Shade,
     double SideOfTexel,
-    bool IsMirrored
+    bool IsMirrored,
+    Lazy<MeshSurfaceIndex> Surface
 )
 {
     /// <summary>The numbers of the three points of a triangle.</summary>

@@ -44,7 +44,7 @@ internal sealed record PackedSheet(double Scale, IReadOnlyList<PlacedPiece> Piec
         var packing = new SheetPacking(size / TextureLayout.Cell);
         foreach (PlacedPiece placed in drawn.OrderByDescending(p => p.Height).ThenByDescending(p => p.Width))
         {
-            if (packing.Put(placed.Cells, placed.Width, cancellationToken) is not (int x, int y))
+            if (packing.Put(placed.Cells(), placed.Width, cancellationToken) is not (int x, int y))
                 return null;
             (placed.X, placed.Y) = (x * TextureLayout.Cell, y * TextureLayout.Cell);
         }
@@ -62,11 +62,14 @@ internal sealed class PlacedPiece
 
     private readonly (int X, int Y)[] _corners;
 
+    /// <summary>The stretches of <see cref="Cells"/> that are 1: where each begins, and its length.</summary>
+    private readonly (int From, int Length)[] _runs;
+
     private PlacedPiece(int[] triangles, (int X, int Y)[] corners, byte[] cells, int width, int height, int texels)
     {
         Triangles = triangles;
         _corners = corners;
-        Cells = cells;
+        _runs = RunsOf(cells);
         Width = width;
         Height = height;
         Texels = texels;
@@ -74,8 +77,17 @@ internal sealed class PlacedPiece
 
     public int[] Triangles { get; }
 
-    /// <summary>1 for every cell the piece touches, row by row.</summary>
-    public byte[] Cells { get; }
+    /// <summary>
+    /// 1 for every cell the piece touches, row by row; made anew at each call, since a thin ring touches few cells of a
+    /// large box, and many of them wait for their places at one time.
+    /// </summary>
+    public byte[] Cells()
+    {
+        var cells = new byte[Width * Height];
+        foreach ((int from, int length) in _runs)
+            cells.AsSpan(from, length).Fill(1);
+        return cells;
+    }
 
     /// <summary>The cells of a row.</summary>
     public int Width { get; }
@@ -149,6 +161,24 @@ internal sealed class PlacedPiece
         }
 
         return (new PlacedPiece(triangles, corners, cells, width, height, texels), over);
+    }
+
+    private static (int From, int Length)[] RunsOf(ReadOnlySpan<byte> cells)
+    {
+        var runs = new List<(int, int)>();
+        for (int at = 0; at < cells.Length; )
+        {
+            int from = cells[at..].IndexOf((byte)1);
+            if (from < 0)
+                break;
+            from += at;
+            int length = cells[from..].IndexOf((byte)0);
+            length = length < 0 ? cells.Length - from : length;
+            runs.Add((from, length));
+            at = from + length;
+        }
+
+        return [.. runs];
     }
 
     /// <summary>The texture coordinate of a corner, counted through all triangles.</summary>
