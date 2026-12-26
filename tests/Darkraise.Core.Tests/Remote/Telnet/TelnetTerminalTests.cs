@@ -623,7 +623,8 @@ public sealed class TelnetTerminalTests
     }
 
     // The server spoke before the connect was over, so the change may come before the handler or behind it. Who adds the handler
-    // first and reads the mode then has it in either case.
+    // first and reads the mode then has it in either case. What is read may stand between the two options, and the event for the
+    // whole comes then.
     [Fact(Timeout = BothTerminals.Limit)]
     public async Task No_new_mode_is_missed_while_the_connect_returns()
     {
@@ -632,13 +633,14 @@ public sealed class TelnetTerminalTests
         await peer.SendAsync("WILL ECHO, WILL SGA", Token);
         await using TelnetTerminal terminal = await ConnectAsync(peer);
         terminal.ModeChanged += modes.Add;
+        var agreed = new TelnetMode { ServerEchoes = true, CharacterAtATime = true };
         TelnetMode mode = terminal.Mode;
-        if (mode == new TelnetMode())
+        while (mode != agreed)
         {
             mode = await modes.NextAsync(Token);
         }
 
-        Assert.Equal(new TelnetMode { ServerEchoes = true, CharacterAtATime = true }, mode);
+        Assert.Equal(agreed, mode);
     }
 
     [Fact(Timeout = BothTerminals.Limit)]

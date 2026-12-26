@@ -257,7 +257,12 @@ public sealed class TelnetTerminal : ITerminalChannel
             TelnetLog.ModeChanged(_dialer, mode);
         }
 
-        foreach (Exception error in thrown ?? [])
+        if (thrown is null)
+        {
+            return;
+        }
+
+        foreach (Exception error in thrown)
         {
             TelnetLog.ModeChangedThrew(_dialer, error);
         }
