@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   resvg 0.45.1. It reads nothing outside the document, and `SvgLimits` bounds what one costs. Asset previews, the PNG export
   and web pages use it when the host names no rasterizer; the Win32UI `WebView` keeps Direct2D and falls back to it.
   `SvgDocument` reads documents that declare entities of their own. Fuzz target `svg-draw`.
+- `Darkraise.Pdf`: `PdfDocument` opens PDF files on any system, damaged and encrypted ones too (RC4 and AES, revisions 2 to
+  6), and gives their pages with their boxes and rotation. It opens what PDFium opens; `PdfLimits` bounds what a file costs.
+  Drawing and text are to follow. Fuzz target `pdf-read`; README `src/Darkraise/Pdf/README.md`.
 - `Darkraise.Imaging.Text.Portable`: text layers without an operating system. `EngineOptions.UsePortableText()` sets a text
   backend and a font list that lay out and draw paragraphs, runs, right-to-left text, colour emoji and fallback fonts with
   the framework's own shaper and canvas, by the rules of the DirectWrite backend. A run's own colour is honoured; tracking
