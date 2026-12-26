@@ -75,7 +75,7 @@ public sealed class SshSessionTests
     // The tunnel leads to the server's own port, as the server sees it, so that nothing else has to run there. Through it the
     // server introduces itself as it has done here, and goes on once it has read who is speaking.
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task A_tunnel_leads_to_a_port_that_the_server_reaches(string server)
     {
         RemoteServer announced = AnnouncedServers.Get(server);
