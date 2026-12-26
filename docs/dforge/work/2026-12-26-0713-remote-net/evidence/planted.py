@@ -56,6 +56,7 @@ class Fault:
 CLIENT = "Http/RestClient.cs"
 REDIRECT = "Http/Internal/RedirectHandler.cs"
 ORIGIN = "Http/Internal/UriOrigin.cs"
+RETRY = "Http/Retry/RetryPolicy.cs"
 LOG = "Http/Middleware/LoggingMiddleware.cs"
 FAULTS = [
     Fault(
@@ -179,6 +180,61 @@ FAULTS = [
         ],
     ),
     Fault(
+        "F12",
+        CLIENT,
+        """authenticator.AuthenticateAsync(httpRequest), cancellationToken)""",
+        """authenticator.AuthenticateAsync(httpRequest), Planted.On("F12") ? CancellationToken.None : cancellationToken)""",
+        [
+            "RestClientDeadlineTests.An_authenticator_that_never_ends_does_not_hang_the_call",
+            "RestClientDeadlineSiteTests.An_authenticator_whose_server_never_answers_ends_with_the_timeout",
+        ],
+    ),
+    Fault(
+        "F13",
+        CLIENT,
+        """        return requested;""",
+        """        return Planted.On("F13") && requested > _timeout ? _timeout : requested;""",
+        [
+            "RestClientDeadlineTests.A_requests_timeout_replaces_the_clients",
+            "RestClientDeadlineSiteTests.A_request_with_a_longer_timeout_outlives_the_clients",
+        ],
+    ),
+    Fault(
+        "F14",
+        RETRY,
+        """maxDelay = LongestWait;""",
+        """maxDelay = Planted.On("F14") && maxDelay == Timeout.InfiniteTimeSpan ? TimeSpan.FromSeconds(30) : LongestWait;""",
+        [
+            "RetryWaitTests.An_infinite_limit_cuts_nothing",
+        ],
+    ),
+    Fault(
+        "F15",
+        RETRY,
+        """        RedirectHandler.IsActedOn(response?.RequestMessage)""",
+        """        !Planted.On("F15") && RedirectHandler.IsActedOn(response?.RequestMessage)""",
+        [
+            "RestClientReplayTests.A_post_that_a_server_took_is_not_sent_again_when_its_page_says_429",
+            "RestClientReplayTests.A_post_that_a_server_took_is_not_sent_again_when_its_page_cannot_be_reached",
+            "RestClientReplayTests.What_one_step_says_holds_for_the_steps_behind_it",
+            "RestClientReplayTests.A_post_whose_answer_a_middleware_fails_on_is_not_sent_again",
+            "RestClientReplayTests.A_post_whose_429_stands_behind_a_redirect_and_a_middleware_fails_on_is_not_sent_again",
+        ],
+    ),
+    Fault(
+        "F15",
+        RETRY,
+        """failure?.Data.Contains(RedirectHandler.WasActedOnData) == true""",
+        """!Planted.On("F15") && failure?.Data.Contains(RedirectHandler.WasActedOnData) == true""",
+        [
+            "RestClientReplayTests.A_post_that_a_server_took_is_not_sent_again_when_its_page_says_429",
+            "RestClientReplayTests.A_post_that_a_server_took_is_not_sent_again_when_its_page_cannot_be_reached",
+            "RestClientReplayTests.What_one_step_says_holds_for_the_steps_behind_it",
+            "RestClientReplayTests.A_post_whose_answer_a_middleware_fails_on_is_not_sent_again",
+            "RestClientReplayTests.A_post_whose_429_stands_behind_a_redirect_and_a_middleware_fails_on_is_not_sent_again",
+        ],
+    ),
+    Fault(
         "F23",
         LOG,
         """if (string.Equals(name, apiKeyName, StringComparison.OrdinalIgnoreCase))""",
@@ -207,6 +263,18 @@ FAULTS = [
             plain = escapedName;
         return SensitiveNames.Contains(plain)""",
         ["LoggingMiddlewareTests.The_value_of_a_credential_is_masked"],
+    ),
+    Fault(
+        "F50",
+        REDIRECT,
+        """        request.RequestUri = target;""",
+        """        if (Planted.On("F50") && (int)status is 307 or 308)
+            request.Options.Set(WasActedOn, true);
+        request.RequestUri = target;""",
+        [
+            "RestClientReplayTests.A_post_that_was_only_sent_on_is_sent_again_after_a_429",
+            "RestClientReplayTests.A_post_that_was_only_sent_on_is_sent_again_after_a_failed_connection",
+        ],
     ),
 ]
 

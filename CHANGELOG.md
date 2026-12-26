@@ -500,6 +500,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   every other one goes behind `BaseUrl`, `documents:commit` too; a space in such a URL is escaped. In v1.0.1 `BaseUrl`
   stood before every resource. `RestClientOptions.Authenticator` is used for the origin of `BaseUrl` alone, with the same upgrade to
   `https`: a call of another host brings its own with `WithAuthenticator`. Without a `BaseUrl` it is used everywhere.
+- **Breaking:** In the REST client, a request's `Timeout` replaces the client's also when it is longer; the client's cut
+  it short before. `Timeout.InfiniteTimeSpan` on a request means no limit, not on a read of a stream either, and
+  a request timeout that is zero, negative or too long for a timer is refused with `ArgumentOutOfRangeException` when
+  the call begins.
+- **Breaking:** The timeout of a REST call bounds its authenticator too: an authenticator that does not end no longer
+  hangs the call. It is left behind and runs on by itself.
+- In the REST client, the message of a timeout says how long it was: `ErrorException` is a `TaskCanceledException` as
+  before, with a `TimeoutException` inside.
+- **Breaking:** `RetryOptions` refuses negative values with `ArgumentOutOfRangeException`; `MaxRetries = -1` sent nothing
+  at all. `MaxDelay = Timeout.InfiniteTimeSpan` is taken and cuts no wait, where the first retry waited for ever, and a
+  response is disposed when `ShouldRetry` throws.
+- **Breaking:** With a retry policy, a POST that a server has acted on is not sent again. A server that takes an order
+  and answers with 300, 301, 302 or 303 got it twice when the page behind it said 429 or could not be reached, and so did
+  one whose answer a response middleware failed on. Behind a 307 or 308, which asks for the same POST elsewhere, it is
+  still sent again. Mark a request with `WithSafeToRetry()` to repeat it all the same.
 - A `RestClient` closes a pooled connection two minutes after it was opened, when the request on it ends.
 - The `LoggingMiddleware` of the REST client masks more names of credentials: a parameter whose name contains `token`,
   `secret`, `password`, `signature`, `credential` or `apikey`, or is `auth`, `key`, `sig` or `pwd`, whatever its case,

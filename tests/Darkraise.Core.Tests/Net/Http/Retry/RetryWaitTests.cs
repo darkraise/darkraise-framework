@@ -54,17 +54,21 @@ public sealed class RetryWaitTests
     [InlineData("99999999999999999999")]
     [InlineData("Fri, 16 Oct 2026 00:00:31 GMT")]
     [InlineData("Fri, 31 Dec 9999 23:59:59 GMT")]
-    public async Task A_longer_wait_than_allowed_returns_the_response_at_once(string retryAfter)
+    public async Task A_longer_wait_than_allowed_is_cut_to_the_limit(string retryAfter)
     {
-        var answer = Answer(retryAfter);
-        var run = new Run(new RetryOptions { BaseDelay = TimeSpan.Zero, MaxDelay = TimeSpan.FromSeconds(30) }, answer);
+        var run = new Run(
+            new RetryOptions { BaseDelay = TimeSpan.Zero, MaxDelay = TimeSpan.FromSeconds(30) },
+            Answer(retryAfter),
+            Answer()
+        );
 
-        var response = await run.StartAsync().WaitAsync(Bound);
-
-        Assert.Same(answer, response);
+        var call = run.StartAsync();
+        run.Clock.Advance(TimeSpan.FromSeconds(30) - OneMillisecond);
         Assert.Equal(1, run.Calls);
-        Assert.Equal(0, run.Clock.Armed);
-        Assert.Equal("body", await response.Content.ReadAsStringAsync());
+        run.Clock.Advance(OneMillisecond);
+
+        Assert.Equal(HttpStatusCode.OK, (await call.WaitAsync(Bound)).StatusCode);
+        Assert.Equal(2, run.Calls);
     }
 
     [Fact]
@@ -87,6 +91,10 @@ public sealed class RetryWaitTests
     [InlineData("0")]
     [InlineData("-5")]
     [InlineData("soon")]
+    [InlineData("")]
+    [InlineData("1.5")]
+    [InlineData("Thu, 15 Oct 2026 23:59:00 GMT")]
+    [InlineData("Fri, 41 Oct 2026 00:01:00 GMT")]
     public async Task A_longer_back_off_wins(string retryAfter)
     {
         var run = new Run(

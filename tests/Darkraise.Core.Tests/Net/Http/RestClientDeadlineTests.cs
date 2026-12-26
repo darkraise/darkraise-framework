@@ -2,6 +2,7 @@ using System.Net;
 using Darkraise.Net.Http;
 using Darkraise.Net.Http.Auth;
 using Darkraise.Net.Http.Middleware;
+using Darkraise.Net.Http.Retry;
 
 namespace Darkraise.Tests.Net.Http;
 
@@ -221,6 +222,71 @@ public sealed class RestClientDeadlineTests
             never.SetException(late);
         });
 
+    [Theory]
+    [InlineData("InvalidOperation", false)]
+    [InlineData("InvalidOperation", true)]
+    [InlineData("HttpRequest", false)]
+    [InlineData("HttpRequest", true)]
+    [InlineData("Cancelled", false)]
+    [InlineData("Cancelled", true)]
+    public async Task What_an_authenticator_throws_ends_the_call_as_it_is(string kind, bool isLate)
+    {
+        Exception thrown = kind switch
+        {
+            "InvalidOperation" => new InvalidOperationException("no key"),
+            "HttpRequest" => new HttpRequestException("refused", null, HttpStatusCode.Unauthorized),
+            _ => new OperationCanceledException("a token of its own"),
+        };
+        var handler = new ScriptedHandler();
+        using var client = ScriptedHandler.Client(handler);
+        client.Options.Authenticator = new FailingAuthenticator(thrown, isLate);
+
+        // Transport failures and cancellations are what a buffered call reports in its response.
+        if (kind == "InvalidOperation")
+            Assert.Same(thrown, await Record.ExceptionAsync(() => client.ExecuteAsync(Request())));
+        else
+            Assert.Same(thrown, (await client.ExecuteAsync(Request())).ErrorException);
+
+        Assert.Same(thrown, await Record.ExceptionAsync(() => client.OpenResponseAsync(Request())));
+        Assert.Equal(0, handler.Calls);
+    }
+
+    [Fact]
+    public async Task The_wait_before_a_retry_counts_against_no_timeout()
+    {
+        var clock = new ManualClock();
+        var again = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new ScriptedHandler(
+            (_, _) =>
+            {
+                var busy = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+                busy.Headers.Add("Retry-After", "20");
+                return Task.FromResult(busy);
+            },
+            (request, cancellationToken) =>
+            {
+                again.SetResult();
+                return ScriptedHandler.Stall()(request, cancellationToken);
+            }
+        );
+        var retry = new RetryOptions { MaxRetries = 1, BaseDelay = TimeSpan.Zero };
+        using var client = new RestClient(
+            new RestClientOptions { Timeout = TimeSpan.FromSeconds(5), Retry = retry },
+            clock,
+            handler
+        );
+
+        var call = client.ExecuteAsync(Request());
+        clock.Advance(TimeSpan.FromSeconds(20));
+        await again.Task.WaitAsync(Bound);
+        clock.Advance(TimeSpan.FromSeconds(5) - OneMillisecond);
+        Assert.False(call.IsCompleted);
+        clock.Advance(OneMillisecond);
+
+        AssertTimedOut("The request timed out after 5 seconds.", (await call.WaitAsync(Bound)).ErrorException);
+        Assert.Equal(2, handler.Calls);
+    }
+
     private static RestClient Client(ManualClock clock, ScriptedHandler handler, TimeSpan timeout) =>
         new(new RestClientOptions { Timeout = timeout }, clock, handler);
 
@@ -240,6 +306,16 @@ public sealed class RestClientDeadlineTests
     private sealed class HangingAuthenticator(Task never) : IAuthenticator
     {
         public ValueTask AuthenticateAsync(HttpRequestMessage request) => new(never);
+    }
+
+    private sealed class FailingAuthenticator(Exception error, bool isLate) : IAuthenticator
+    {
+        public async ValueTask AuthenticateAsync(HttpRequestMessage request)
+        {
+            if (isLate)
+                await Task.Delay(1);
+            throw error;
+        }
     }
 
     private sealed class CountingMiddleware : IRequestMiddleware

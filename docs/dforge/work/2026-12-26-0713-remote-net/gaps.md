@@ -8,10 +8,10 @@ The draft and today's suite leave them open, and the rows of `flows.md` do not a
 | N2 | H2 | A header that the authenticator changed, and did not add, counts as its own | 4 | RestClientRedirectSiteTests.A_header_that_the_authenticator_changed_stays_with_its_origin |
 | N3 | H3 | An API key in the query is added to the URL of another origin | 4 | RestClientUrlTests.An_api_key_in_the_query_is_added_at_the_origin_of_the_base_url_alone |
 | N4 | H2 | The documentation's promise: a key in `DefaultHeaders`, `AddHeader` or a middleware does follow a redirect | 4 | RestClientRedirectSiteTests.A_key_that_no_authenticator_gave_follows_a_redirect |
-| N5 | H9 | An authenticator that throws gives what it gives today, for `ExecuteAsync` and `OpenResponseAsync` | 5 | |
-| N6 | H24 | After a redirect a GET, and a POST marked as idempotent, are still sent again | 5 | |
-| N7 | H23 | The wait before a retry counts against no attempt's timeout | 5 | |
-| N8 | H22 | A `Retry-After` in the past or with nonsense in it leaves the back-off | 5 | |
+| N5 | H9 | An authenticator that throws gives what it gives today, for `ExecuteAsync` and `OpenResponseAsync` | 5 | RestClientDeadlineTests.What_an_authenticator_throws_ends_the_call_as_it_is |
+| N6 | H24 | After a redirect a GET, and a POST marked as idempotent, are still sent again | 5 | RestClientReplayTests.What_is_safe_to_repeat_is_sent_again_after_a_redirect |
+| N7 | H23 | The wait before a retry counts against no attempt's timeout | 5 | RestClientDeadlineTests.The_wait_before_a_retry_counts_against_no_timeout |
+| N8 | H22 | A `Retry-After` in the past or with nonsense in it leaves the back-off | 5 | RetryWaitTests.A_longer_back_off_wins |
 | N9 | H1 | The exception holds the header's name and not its value, also for a name with a line break, which .NET would drop | 6 | |
 | N10 | H10 | A damaged body that is read as a stream throws what the documentation says | 6 | |
 | N11 | H13 | UTF-16 by its charset with a byte order mark | 6 | |
@@ -26,5 +26,5 @@ The draft and today's suite leave them open, and the rows of `flows.md` do not a
 | N20 | C2 | `PollResultsAsync` of both classes reports on the caller's context | 10 | |
 | N21 | W1 | Tracer and watcher send through `ProbePayload` | 10 | |
 | N22 | X6 | A provider that threw once is asked again by the next call | 11 | |
-| N23 | H24 | A POST that a 307 or 308 sent on is still sent again after a 429 and after a failed connection | 5 | |
+| N23 | H24 | A POST that a 307 or 308 sent on is still sent again after a 429 and after a failed connection | 5 | RestClientReplayTests.A_post_that_was_only_sent_on_is_sent_again_after_a_429; RestClientReplayTests.A_post_that_was_only_sent_on_is_sent_again_after_a_failed_connection |
 | N24 | J3 | A request that a notification's handler sent: its answer comes at once, its partial results after the handler has ended | 7 | |

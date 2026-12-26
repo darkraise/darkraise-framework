@@ -165,7 +165,7 @@ Delivers: asked 21, 44, 46 · Needs: phase 3 · Changes: `N/Http/{RestClient,Res
 - Rows Q1 to Q3, Q6, Q8 to Q10, Q12, Q13, Q18; gaps N1 to N4; faults F1 to F11
 - Once push 1's run has ended, here or in a later phase (D10), read it. A job or step that at 1.6 times its time passes its limit is made faster or split before the next push
 
-### Phase 5: HTTP: how long it takes, and what is sent again
+### Phase 5: HTTP: how long it takes, and what is sent again (done)
 Delivers: asked 21, 44, 46 · Needs: phase 4 · Changes: `N/Http/RestClient.cs`, `N/Http/Internal/{AbandonableCall,RedirectHandler}.cs`, `N/Http/Retry`, `RestClientDeadlineTests`, `RetryWaitTests`, `RestClientRetryTests` · about 74 KB
 - Rules H7 to H9, H18, H22 to H24; `W/evidence/draft-http.md` as in phase 4. Of `RestClient.cs`: the three `ExecuteAsync` and `OpenResponse…`, `IsTimeout` to `SendAsync`. `Retry-After` above `MaxDelay` waits `MaxDelay` again, and `A_longer_wait_than_allowed_returns_the_response_at_once` makes room for T11. H24 is new: test first, against two real servers; its mark
   has two ways to the policy, on the message of a response and in the `Data` of an exception, 307 and 308 set none, and neither does a 429 whose middleware fails
@@ -291,3 +291,9 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phase 3 · Session 4: pha
 - 2026-12-27 · phase 4 · Of the same run, at 1.6 times the time: the publish of `remote` 7.0 of 8 minutes, its tests 3.3 of 4, the publish of `others` with the helper program 4.9 of 8. Nothing passes its limit, so nothing is split. `test-remote` had not ended when this was written: whoever builds next reads it
 - 2026-12-27 · phase 4 · The owner: "no session waits for the checks in ../darkraise-framework-remote-checks, and the last three sessions waited for them". The paragraph on the check of every phase says how it goes now
 - 2026-12-27 · phase 4 · Push 1's run is read to its end: `test-remote` is green, took 9.8 minutes, and at 1.6 that is 15.6 of its 15: its build took 236 s and its step `Test (remote)` 275 s. By this phase's last step it is made faster or split before push 2, with no limit raised; it is not done yet. Nothing else is red but the two jobs above
+- 2026-12-27 · phase 4 · behind e0eaa66: green, `before_push.sh guards`
+- 2026-12-27 · phase 5 · Built from 6683c37. Owner's files: .superpowers/run/core-native.journal
+- 2026-12-27 · phase 5 · One test of the draft changed because H22 is amended: `A_longer_wait_than_allowed_returns_the_response_at_once` is `A_longer_wait_than_allowed_is_cut_to_the_limit`, with the same rows. `A_longer_back_off_wins` has four rows more, for N8
+- 2026-12-27 · phase 5 · H24, seen red first: the 13 cases of T16. The 13 beside them, on what is still sent again and on T10, were green before and after. That a 429 whose middleware fails is sent again stands under T15
+- 2026-12-27 · phase 5 · The mark of H24 in an exception stays with it: when an authenticator or a middleware that uses a `RestClient` of its own lets a marked exception out, the outer POST is not sent again either, though it may not have been sent. That errs to the safe side, and nothing is built for it
+- 2026-12-27 · phase 5 · The check: 839 tests, 15 s with the compile

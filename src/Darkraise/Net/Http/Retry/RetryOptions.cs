@@ -31,9 +31,9 @@ public sealed class RetryOptions
     /// The longest wait between two attempts; 30 seconds by default. <see cref="Timeout.InfiniteTimeSpan"/> sets no limit.
     /// </summary>
     /// <remarks>
-    /// The back-off is cut to it. A <c>Retry-After</c> header is not: when the server asks for a longer wait than this, the
-    /// request is not sent again and its response is returned at once, so that the caller can decide. Up to this length, the wait
-    /// is the longer of the two. Whatever is set here, one wait never exceeds what a timer can hold, a little over 49 days.
+    /// The wait is the longer of the back-off and what a <c>Retry-After</c> header asks for, cut to this length. A server that
+    /// asks for more is therefore asked again too early; raise the value for one that does. Whatever is set here, one wait never
+    /// exceeds what a timer can hold, a little over 49 days.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative and not infinite.</exception>
     public TimeSpan MaxDelay
@@ -57,7 +57,8 @@ public sealed class RetryOptions
     /// The predicate is consulted for every response, but a request that is not safe to replay (POST, PATCH or
     /// another method outside GET, HEAD, OPTIONS, TRACE, PUT and DELETE, unless it is marked with
     /// <c>WithSafeToRetry()</c>) is replayed only on a 429 the predicate accepts: a predicate that accepts other
-    /// statuses has no effect on such a request. An exception of the predicate ends the call.
+    /// statuses has no effect on such a request. Once a redirect has turned such a request into a GET, a
+    /// server has acted on it, and not even a 429 replays it. An exception of the predicate ends the call.
     /// </remarks>
     public Func<HttpResponseMessage, bool>? ShouldRetry { get; set; }
 

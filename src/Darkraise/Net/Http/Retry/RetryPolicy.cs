@@ -1,4 +1,5 @@
 using System.Globalization;
+using Darkraise.Net.Http.Internal;
 
 namespace Darkraise.Net.Http.Retry;
 
@@ -31,8 +32,13 @@ public sealed class RetryPolicy
     /// <see cref="RetryOptions.ShouldRetry"/> accepts (by default status 500 or above, 408 or 429), on an
     /// <see cref="HttpRequestException"/> and on a timeout. Any other request is replayed only on an outcome
     /// that proves the server did not act on it: a 429 response the predicate accepts, a failed name lookup
-    /// or a failed connection. Every other outcome is returned or thrown at once, and so is a response whose
-    /// <c>Retry-After</c> asks for a longer wait than <see cref="RetryOptions.MaxDelay"/>.
+    /// or a failed connection. Every other outcome is returned or thrown at once.
+    /// <para>
+    /// Such a request is not replayed either once a server has acted on it: when a 300, 301, 302 or 303 has turned it into a GET,
+    /// whatever became of that GET, or when a response middleware failed on an answer other than a 429. A 307 or 308 only sends
+    /// the request on. <see cref="RestClient"/> tells the policy of both; a policy that is used alone, over another client, sees
+    /// the last response only and no redirect.
+    /// </para>
     /// </remarks>
     public async Task<HttpResponseMessage> ExecuteAsync(
         RestRequest request,
@@ -53,25 +59,28 @@ public sealed class RetryPolicy
             {
                 response = await action().ConfigureAwait(false);
             }
-            catch (HttpRequestException ex) when (canReplay && (safeToReplay || WasNeverSent(ex))) { }
+            catch (HttpRequestException ex) when (canReplay && (safeToReplay || (WasNeverSent(ex) && !WasActedOn(null, ex)))) { }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && canReplay && safeToReplay) { }
 
             if (
                 response is not null
-                && (!ShouldRetry(response) || !canReplay || (!safeToReplay && (int)response.StatusCode != 429))
+                && (
+                    !ShouldRetry(response)
+                    || !canReplay
+                    || (!safeToReplay && ((int)response.StatusCode != 429 || WasActedOn(response, null)))
+                )
             )
                 return response;
 
-            var delay = CalculateDelay(attempt);
+            var maxDelay = _options.MaxDelay;
+            if (maxDelay == Timeout.InfiniteTimeSpan || maxDelay > LongestWait)
+                maxDelay = LongestWait;
+
+            var delay = CalculateDelay(attempt, maxDelay);
             if (response is not null)
             {
-                if (ParseRetryAfter(response) is { } retryAfter)
-                {
-                    if (retryAfter > _options.MaxDelay && _options.MaxDelay != Timeout.InfiniteTimeSpan)
-                        return response;
-                    if (retryAfter > delay)
-                        delay = retryAfter < LongestWait ? retryAfter : LongestWait;
-                }
+                if (ParseRetryAfter(response) is { } retryAfter && retryAfter > delay)
+                    delay = retryAfter < maxDelay ? retryAfter : maxDelay;
 
                 response.Dispose();
             }
@@ -93,6 +102,10 @@ public sealed class RetryPolicy
 
     private static bool WasNeverSent(HttpRequestException exception) =>
         exception.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError;
+
+    /// <summary>Whether a server has dealt with the request already, whatever the last step of it says.</summary>
+    private static bool WasActedOn(HttpResponseMessage? response, HttpRequestException? failure) =>
+        RedirectHandler.IsActedOn(response?.RequestMessage) || failure?.Data.Contains(RedirectHandler.WasActedOnData) == true;
 
     private bool ShouldRetry(HttpResponseMessage response)
     {
@@ -118,12 +131,8 @@ public sealed class RetryPolicy
         return statusCode >= 500 || statusCode == 408 || statusCode == 429;
     }
 
-    private TimeSpan CalculateDelay(int attempt)
+    private TimeSpan CalculateDelay(int attempt, TimeSpan maxDelay)
     {
-        var maxDelay = _options.MaxDelay;
-        if (maxDelay == Timeout.InfiniteTimeSpan || maxDelay > LongestWait)
-            maxDelay = LongestWait;
-
         var delay = _options.Strategy switch
         {
             BackoffStrategy.Fixed => _options.BaseDelay,

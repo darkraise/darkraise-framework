@@ -419,6 +419,8 @@ public sealed class RestClient : IRestClient
             var httpResponse = await _httpClient
                 .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
+            // A 429 of the first server says that nothing was done; every other answer says that the request arrived.
+            var wasRefused = httpResponse.StatusCode == HttpStatusCode.TooManyRequests && !RedirectHandler.IsActedOn(httpRequest);
             try
             {
                 if (bufferBody)
@@ -427,8 +429,12 @@ public sealed class RestClient : IRestClient
                 await Middleware.ProcessResponseAsync(httpResponse).ConfigureAwait(false);
                 return httpResponse;
             }
-            catch
+            catch (Exception ex)
             {
+                // A connection that a middleware could not open says nothing about this request, which has its answer.
+                if (ex is HttpRequestException && !wasRefused)
+                    ex.Data[RedirectHandler.WasActedOnData] = true;
+
                 try
                 {
                     httpResponse.Dispose();

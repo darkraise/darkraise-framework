@@ -19,6 +19,17 @@ internal sealed class RedirectHandler(HttpMessageHandler inner, int maxRedirects
         "Darkraise.Net.Http.CredentialHeaders"
     );
 
+    /// <summary>
+    /// Set once a server has dealt with the request and answered with where to look: the method became GET at a step. It holds
+    /// for every later step too. A 307 or 308 does not set it, because it asks for the same request elsewhere.
+    /// </summary>
+    public static readonly HttpRequestOptionsKey<bool> WasActedOn = new("Darkraise.Net.Http.WasActedOn");
+
+    /// <summary>
+    /// The same in the <see cref="Exception.Data"/> of an <see cref="HttpRequestException"/>, which does not name its request.
+    /// </summary>
+    public const string WasActedOnData = "Darkraise.Net.Http.WasActedOn";
+
     private static readonly string[] OriginHeaders = ["Cookie", "Host"];
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -37,11 +48,25 @@ internal sealed class RedirectHandler(HttpMessageHandler inner, int maxRedirects
             response.Dispose();
             Remove(request, traceHeaders);
             MoveTo(request, target, status);
-            response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            }
+            catch (HttpRequestException ex) when (IsActedOn(request))
+            {
+                ex.Data[WasActedOnData] = true;
+                throw;
+            }
         }
 
+        // The retry policy looks for the mark there.
+        response.RequestMessage ??= request;
         return response;
     }
+
+    /// <summary>Whether a server has dealt with the request before the last step; see <see cref="WasActedOn"/>.</summary>
+    public static bool IsActedOn(HttpRequestMessage? request) =>
+        request is not null && request.Options.TryGetValue(WasActedOn, out var isActedOn) && isActedOn;
 
     /// <summary>The URL the response sends the client to, or null when it is the answer.</summary>
     private static Uri? FindTarget(Uri current, HttpResponseMessage response)
@@ -91,6 +116,7 @@ internal sealed class RedirectHandler(HttpMessageHandler inner, int maxRedirects
         if (!BecomesGet(request.Method, status))
             return;
 
+        request.Options.Set(WasActedOn, true);
         request.Method = HttpMethod.Get;
         request.Content = null;
         // The mark belongs to the body, and .NET refuses a chunked request that has none.
