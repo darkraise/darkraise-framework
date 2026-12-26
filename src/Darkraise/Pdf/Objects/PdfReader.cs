@@ -32,12 +32,14 @@ internal enum PdfToken
 /// </remarks>
 /// <param name="source">The file, or an unpacked object stream.</param>
 /// <param name="file">What references belong to.</param>
-internal sealed class PdfReader(IByteSource source, PdfFile file) : IDisposable
+/// <param name="work">What the reading is charged to; the file's structure unless given.</param>
+internal sealed class PdfReader(IByteSource source, PdfFile file, PdfWork? work = null) : IDisposable
 {
     private const int WindowSize = 4096;
     private const int MaxDepth = 128;
     private const int BytesPerObject = 16;
 
+    private readonly PdfWork _work = work ?? file.Structure;
     private byte[] _window = ArrayPool<byte>.Shared.Rent(WindowSize);
     private long _windowStart;
     private int _windowLength;
@@ -67,6 +69,9 @@ internal sealed class PdfReader(IByteSource source, PdfFile file) : IDisposable
         value >= 0 && !IsBlank(value) && value is not ('(' or ')' or '<' or '>' or '[' or ']' or '{' or '}' or '/' or '%');
 
     internal bool IsKeyword(ReadOnlySpan<byte> keyword) => Text.SequenceEqual(keyword);
+
+    /// <summary>The last word as a number.</summary>
+    internal double Number => _number;
 
     /// <summary>The last word as a whole number that is not negative.</summary>
     internal bool TryGetInteger(out long value)
@@ -185,7 +190,7 @@ internal sealed class PdfReader(IByteSource source, PdfFile file) : IDisposable
     {
         if (depth > MaxDepth)
             throw new MalformedFileException($"The PDF file nests values more than {MaxDepth} deep.");
-        file.Structure.Charge(BytesPerObject);
+        _work.Charge(BytesPerObject);
         switch (token)
         {
             case PdfToken.Number:
@@ -278,7 +283,8 @@ internal sealed class PdfReader(IByteSource source, PdfFile file) : IDisposable
             ? PdfNull.Instance
             : new PdfReference(file, (int)number, (int)Math.Min(generation, int.MaxValue));
 
-    private PdfNumber CreateNumber() => PdfNumber.Create(_number, _isInteger);
+    /// <summary>The last word, which is a number.</summary>
+    internal PdfNumber CreateNumber() => PdfNumber.Create(_number, _isInteger);
 
     private PdfStream ReadStream(PdfDictionary dictionary, int number, int generation, bool mayUseObjectStreams)
     {
@@ -540,7 +546,8 @@ internal sealed class PdfReader(IByteSource source, PdfFile file) : IDisposable
         _text[_length++] = value;
     }
 
-    private int Peek()
+    /// <summary>The next byte, or -1.</summary>
+    internal int Peek()
     {
         long at = Position - _windowStart;
         if ((ulong)at < (ulong)_windowLength)
@@ -548,7 +555,7 @@ internal sealed class PdfReader(IByteSource source, PdfFile file) : IDisposable
         return Fill(Position) ? _window[0] : -1;
     }
 
-    private int Read()
+    internal int Read()
     {
         int value = Peek();
         if (value >= 0)
@@ -559,7 +566,7 @@ internal sealed class PdfReader(IByteSource source, PdfFile file) : IDisposable
     private bool Fill(long position)
     {
         // The first window of a small object is mostly not its own.
-        file.Structure.Charge(_windowLength == 0 ? BytesPerObject * 4 : _windowLength);
+        _work.Charge(_windowLength == 0 ? BytesPerObject * 4 : _windowLength);
         _windowStart = position;
         _windowLength = 0;
         while (_windowLength < WindowSize)

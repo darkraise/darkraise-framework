@@ -1,13 +1,17 @@
 using Darkraise.Imaging;
 using Darkraise.Pdf.Objects;
+using Darkraise.Pdf.Text;
 
 namespace Darkraise.Pdf;
 
 /// <summary>A page of a PDF file.</summary>
 public sealed class PdfPage
 {
-    internal PdfPage(int index, PdfDictionary dictionary, PageAttributes attributes)
+    private readonly PdfFile _file;
+
+    internal PdfPage(int index, PdfDictionary dictionary, PageAttributes attributes, PdfFile file)
     {
+        _file = file;
         Index = index;
         Dictionary = dictionary;
         Resources = attributes.Resources;
@@ -32,6 +36,13 @@ public sealed class PdfPage
     internal PdfDictionary Dictionary { get; }
 
     internal PdfDictionary Resources { get; }
+
+    /// <summary>Reads the text of the page, which is not kept.</summary>
+    /// <param name="cancellationToken">Stops the reading.</param>
+    /// <exception cref="ImageLimitExceededException">The page's content or its fonts take more than the limits allow.</exception>
+    /// <exception cref="MalformedFileException">The page's content nests values too deep.</exception>
+    /// <exception cref="OperationCanceledException">The reading was stopped.</exception>
+    public PdfPageText GetText(CancellationToken cancellationToken = default) => PdfPageText.Read(this, _file, cancellationToken);
 }
 
 /// <summary>What a page takes from the nodes of the page tree around it, unless it has its own.</summary>

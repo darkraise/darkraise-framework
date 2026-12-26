@@ -21,6 +21,26 @@ public readonly record struct PdfRectangle(double Left, double Bottom, double Ri
     internal PdfRectangle Intersect(PdfRectangle other) =>
         new(Math.Max(Left, other.Left), Math.Max(Bottom, other.Bottom), Math.Min(Right, other.Right), Math.Min(Top, other.Top));
 
+    /// <summary>The box around those that are not empty, or else around all.</summary>
+    internal static PdfRectangle Union(IEnumerable<PdfRectangle> rectangles)
+    {
+        PdfRectangle? around = null;
+        foreach (PdfRectangle next in rectangles)
+        {
+            if (around is not { } before || (before.IsEmpty && !next.IsEmpty))
+                around = next;
+            else if (!next.IsEmpty || before.IsEmpty)
+                around = new PdfRectangle(
+                    Math.Min(before.Left, next.Left),
+                    Math.Min(before.Bottom, next.Bottom),
+                    Math.Max(before.Right, next.Right),
+                    Math.Max(before.Top, next.Top)
+                );
+        }
+
+        return around ?? default;
+    }
+
     // Any two opposite corners.
     internal static PdfRectangle? Read(PdfArray? array)
     {

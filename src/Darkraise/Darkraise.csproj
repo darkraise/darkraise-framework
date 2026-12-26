@@ -26,4 +26,8 @@
     <InternalsVisibleTo Include="darkraise-core-tests" />
     <InternalsVisibleTo Include="darkraise-memory-probe" />
   </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Pdf/Fonts/Data/*.bin" LogicalName="Darkraise.Pdf.Fonts.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

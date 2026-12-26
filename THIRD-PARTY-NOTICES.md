@@ -993,6 +993,16 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+## Adobe CMap resources
+
+`GB1.bin`, `CNS1.bin`, `Japan1.bin` and `Korea1.bin` in `src/Darkraise/Pdf/Fonts/Data/` hold the maps from codes to glyph numbers
+of [Adobe's CMap resources](https://github.com/adobe-type-tools/cmap-resources) that PDF names, and from glyph numbers to
+Unicode, in another form, as PDFium has them.
+
+Copyright 1990-2019 Adobe. All rights reserved.
+
+They are under the terms and the disclaimer of the BSD 3-Clause License that stand in the section Adobe Glyph List.
+
 ## MySqlConnector
 
 Source: https://github.com/mysql-net/MySqlConnector, release 3.0.0 (2026-11-12). Adapted into
@@ -1689,7 +1699,11 @@ of `core/fxcodec/jbig2` each one's Origin header names. They are, in `src/Darkra
 `Jbig2HuffmanStandardTables.cs`, `Jbig2GenericDecoder.cs`, `Jbig2RefinementDecoder.cs`, `Jbig2SymbolCoder.cs`,
 `Jbig2SymbolDecoder.cs`, `Jbig2TextDecoder.cs` and `Jbig2HalftoneDecoder.cs`. The reader of PDF files,
 `PdfReader.cs` and `CrossReferenceReader.cs` in `src/Darkraise/Pdf/Objects/`, follows `cpdf_syntax_parser.cpp` and
-`cpdf_parser.cpp` of `core/fpdfapi/parser` in what it takes of damaged files. Those files of PDFium also say "Original
+`cpdf_parser.cpp` of `core/fpdfapi/parser` in what it takes of damaged files. The files of `src/Darkraise/Pdf/Content/`,
+`Pdf/Fonts/` and `Pdf/Text/` whose first line names PDFium are ported from `core/fpdfapi/page`, `core/fpdfapi/font`,
+`core/fxge` and `core/fpdftext`, and `tools/pdf/fonts_generate.py` writes from it the encodings, the presentation forms,
+`Pdf/Fonts/Data/standard-fonts.bin` (its 14 stand-ins for the standard fonts, unchanged) and the four files of Chinese,
+Japanese and Korean characters there, which hold Adobe's maps (section Adobe CMap resources). Those files of PDFium also say "Original
 code copyright 2014 Foxit Software Inc. http://www.foxitsoftware.com". PDFium is offered under the licence below and
 under the Apache License 2.0; the port is made under the first.
 

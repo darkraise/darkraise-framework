@@ -12,6 +12,16 @@ internal static class PdfDocEncoding
     /// <summary>The bytes of a text, a question mark for each character the encoding lacks.</summary>
     internal static byte[] GetBytes(string text) => [.. text.Select(GetByte)];
 
+    /// <summary>The character of a byte; U+0000 when it has none.</summary>
+    internal static char GetCharacter(byte value) =>
+        value switch
+        {
+            >= 0x18 and < 0x20 => Low[value - 0x18],
+            0x7F or 0x9F or 0xAD => '\0',
+            >= 0x80 and <= 0xA0 => High[value - 0x80],
+            _ => (char)value,
+        };
+
     private static byte GetByte(char character)
     {
         int low = Low.IndexOf(character),

@@ -59,6 +59,19 @@ internal static class PdfFiles
         static string Pack(string own, int number) => Stream($"/Type/ObjStm{own}", $"{number} 0 1 ");
     }
 
+    /// <summary>A file of one page of 600 by 800 points that shows a content; what is given last are objects 5 and on.</summary>
+    /// <param name="content">The content, whose font F is Helvetica unless the resources say something else.</param>
+    /// <param name="resources">The entries of the page's resources, or null.</param>
+    /// <param name="objects">More objects.</param>
+    internal static byte[] Show(string content, string? resources = null, params string[] objects) =>
+        Write([
+            Catalog,
+            Pages.Replace("0 0 200 100", "0 0 600 800", StringComparison.Ordinal),
+            $"<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<<{resources ?? "/Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>"}>>>>",
+            Stream("", content),
+            .. objects,
+        ]);
+
     internal static string Stream(string entries, string data) =>
         $"<<{entries}/Length {data.Length}>>\nstream\n{data}\nendstream";
 }

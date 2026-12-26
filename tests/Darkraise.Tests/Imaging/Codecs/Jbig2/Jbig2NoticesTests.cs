@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.Jbig2;
 
-// THIRD-PARTY-NOTICES.md's PDFium section names every file ported from PDFium, and it and the corpus's section carry the
+// THIRD-PARTY-NOTICES.md's PDFium section names every file of the codec ported from PDFium, and it and the corpus's section carry the
 // copyright lines and conditions of their licences.
 public sealed class Jbig2NoticesTests
 {
@@ -14,7 +14,10 @@ public sealed class Jbig2NoticesTests
         string[] ported =
         [
             .. PortedFileHeaderTests
-                .Ported.Where(row => row.Origin.StartsWith("https://pdfium.googlesource.com/", StringComparison.Ordinal))
+                .Ported.Where(row =>
+                    row.Origin.StartsWith("https://pdfium.googlesource.com/", StringComparison.Ordinal)
+                    && row.Path.Contains("/Jbig2/", StringComparison.Ordinal)
+                )
                 .Select(row => row.Path),
         ];
 

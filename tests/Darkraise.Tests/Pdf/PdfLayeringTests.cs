@@ -5,7 +5,8 @@ using Xunit;
 
 namespace Darkraise.Tests.Pdf;
 
-/// <summary>The reader of PDF files needs nothing of the framework but bytes, their unpacking and the failures of files.</summary>
+/// <summary>The reader of PDF files needs nothing of the framework but bytes, their unpacking, fonts, the
+/// order of characters and the failures of files.</summary>
 public sealed class PdfLayeringTests
 {
     private static readonly Type[] Failures =
@@ -18,7 +19,7 @@ public sealed class PdfLayeringTests
     ];
 
     [Fact]
-    public void The_reader_names_only_bytes_and_failures()
+    public void The_reader_names_only_bytes_fonts_and_failures()
     {
         Type[] types = [.. typeof(PdfDocument).Assembly.GetTypes().Where(type => In(type, "Darkraise.Pdf"))];
         Assert.NotEmpty(types);
@@ -40,7 +41,12 @@ public sealed class PdfLayeringTests
     }
 
     private static bool MayName(Type type) =>
-        !In(type, "Darkraise") || In(type, "Darkraise.Pdf") || In(type, "Darkraise.IO") || Failures.Contains(type);
+        !In(type, "Darkraise")
+        || In(type, "Darkraise.Pdf")
+        || In(type, "Darkraise.IO")
+        || In(type, "Darkraise.Text.Fonts")
+        || In(type, "Darkraise.Text.Unicode")
+        || Failures.Contains(type);
 
     private static bool In(Type type, string root) =>
         type.Namespace is { } name && (name == root || name.StartsWith(root + ".", StringComparison.Ordinal));

@@ -31,12 +31,15 @@ internal sealed class PdfFile : IDisposable
         _source = source;
         _origin = origin;
         Limits = limits;
+        Fonts = new Fonts.FontCache(this);
         HeaderVersion = version;
         Structure = new PdfWork(checked(limits.MaxStructureBytes + (4 * source.Length)), "objects");
         _searched = new Lazy<CrossReferences>(Search);
     }
 
     internal PdfLimits Limits { get; }
+
+    internal Fonts.FontCache Fonts { get; }
 
     /// <summary>What the objects have cost so far.</summary>
     internal PdfWork Structure { get; }
