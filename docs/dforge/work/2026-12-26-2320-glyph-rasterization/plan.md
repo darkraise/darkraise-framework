@@ -12,6 +12,8 @@ fonts, bitmap strikes, synthetic bold and slant, and TrueType hinting as an opti
 - D3: the painter comes first and hinting last, against the programme plan's order, because the text backend, SVG and PDF wait for the painter and none of them needs hinting.
 - D4: a bold glyph is the union of its outline and a pen along it, so that its counters shrink and overlaps stay filled.
 
+- D5: hinting (part E) is put off to the end of wave D. Nothing in the wave draws hinted text, and the interpreter is as large as all the other parts together. It is built when a consumer asks for it or the wave is done.
+
 ## Parts
 
 | Part | What | Oracle |
@@ -28,3 +30,5 @@ SVG glyphs belong to the SVG epic. PostScript hinting is out.
 ## Log
 
 - 2026-12-26: A built. FreeType cuts unhinted PostScript points to whole font units and flattens cubics coarsely, so the comparison allows a few pixels to differ by up to 40 levels.
+- 2026-12-26: B and C built. FreeType, and so Skia, misreads the 32-bit deltas of a variable `COLR` transform; fontTools gives our values.
+- 2026-12-27: D built; all 66 bitmaps equal FreeType's at their own size. FreeType takes the offset to the right of a part of a compound bitmap for bits, which is wrong in grey strikes; ours are pixels, as the format says. JPEG and TIFF pictures in `sbix` and its `flip` records are left out: the outline shows. F built as `graphics-glyphs`.
