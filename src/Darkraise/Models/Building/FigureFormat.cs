@@ -51,10 +51,15 @@ public static class FigureFormat
         """[{ "kind": "thickness", "by": 2 }, …]""",
         "Changes made one after the other, each with its kind and that kind's keys."
     );
+    internal static readonly FlagKey PartGuide = new(
+        "guide",
+        false,
+        "Whether it is there only for other parts to lie on: it is left out of the figure, and built when asked for alone."
+    );
     internal static readonly FormatKey ModifierKindKey = new("kind", "a modifier's name", "Which modifier it is.");
 
     internal static readonly FormatKey[] FileKeys = [Version, Name, Views, Colours, Parts];
-    internal static readonly FormatKey[] PartKeys = [PartName, PartShape, PartColour, PartModifiers];
+    internal static readonly FormatKey[] PartKeys = [PartName, PartShape, PartColour, PartModifiers, PartGuide];
 
     /// <summary>Keys that later versions of the format will use.</summary>
     internal static readonly string[] KeptKeys = ["paint", "rig", "walk"];
@@ -64,10 +69,21 @@ public static class FigureFormat
         LoftShape.Kind,
         TubeShape.Kind,
         OutlinesShape.Kind,
+        HairShape.Kind,
         MeltShape.Kind,
         GridShape.Kind,
     ];
-    internal static readonly ModifierKind[] Modifiers = [ThicknessModifier.Kind, MirrorModifier.Kind];
+    internal static readonly ModifierKind[] Modifiers =
+    [
+        BumpModifier.Kind,
+        CreaseModifier.Kind,
+        FoldsModifier.Kind,
+        PleatsModifier.Kind,
+        GathersModifier.Kind,
+        LayModifier.Kind,
+        ThicknessModifier.Kind,
+        MirrorModifier.Kind,
+    ];
 
     /// <summary>A whole parts file: a doll of a head, a body, two arms and a skirt, 180 dots tall and without pictures.</summary>
     public const string Doll = """
@@ -116,9 +132,9 @@ public static class FigureFormat
         text.Append(page.Name).Append(isShape ? " - a shape\n\n" : " - a modifier\n\n");
         Wrap(text, page.Summary, "", "");
         text.Append("\nKeys");
-        text.Append(isShape ? ", beside name, colour and modifiers:\n" : ", beside kind:\n");
+        text.Append(isShape ? ", beside name, colour, modifiers and guide:\n" : ", beside kind:\n");
         Add(text, page.Keys);
-        text.Append("\nExample, a whole part:\n").Append(page.Example).Append('\n');
+        text.Append("\nExample, as it stands in parts:\n").Append(page.Example).Append('\n');
         return text.ToString();
     }
 

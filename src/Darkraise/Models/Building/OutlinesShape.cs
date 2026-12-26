@@ -81,9 +81,11 @@ internal sealed class OutlinesShape : Shape
 
     public override bool IsClosed => _lids;
 
+    public override int RowPoints => _columns;
+
     public override bool IsRaw => 4L * _lines.Length * _lines[0].Length > Points;
 
-    public override Surface Make(CancellationToken cancellationToken)
+    public override Surface Make(Others others, CancellationToken cancellationToken)
     {
         Spot[][] lines = [.. _lines.Select(line => Through(line, _columns, _ring))];
         int rows = ((lines.Length - 1) * _steps) + 1;

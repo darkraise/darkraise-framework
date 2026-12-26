@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 
 namespace Darkraise.Models.Building;
 
@@ -25,6 +26,10 @@ internal readonly record struct Spot(double X, double Y, double R)
 
     /// <summary>The direction a triangle faces in the model, as long as twice its area.</summary>
     public static Spot Outward(Spot a, Spot b, Spot c) => Cross(c - a, b - a);
+
+    public static Spot Of(Vector3 place) => new(place.X, place.Y, place.Z);
+
+    public Vector3 ToVector() => new((float)X, (float)Y, (float)R);
 
     /// <summary>The direction alone; none when the length is 0.</summary>
     public Spot Unit()

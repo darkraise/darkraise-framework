@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 
 namespace Darkraise.Models.Building;
 
@@ -9,13 +10,14 @@ namespace Darkraise.Models.Building;
 [Experimental("DRMODEL001")]
 internal sealed class Surface
 {
-    public Surface(Spot[] places, double[] along, double[] across, List<Face> faces, bool isRing)
+    public Surface(Spot[] places, double[] along, double[] across, List<Face> faces, bool isRing, int rowPoints = 0)
     {
         Places = places;
         Along = along;
         Across = across;
         Faces = faces;
         IsRing = isRing;
+        RowPoints = rowPoints;
     }
 
     /// <summary>Every point's place on the figure.</summary>
@@ -31,6 +33,9 @@ internal sealed class Surface
 
     /// <summary>Whether rows go round, so that <see cref="Across"/> jumps from its end to its beginning.</summary>
     public bool IsRing { get; }
+
+    /// <summary>The points of a row, rows lying one after the other from the first point on; 0 when the surface has no rows.</summary>
+    public int RowPoints { get; }
 
     /// <summary>The number of points <see cref="OfGrid"/> makes.</summary>
     public static long CountOf(long rows, long columns, bool lids) => (rows * columns) + (lids ? 2 : 0);
@@ -95,11 +100,14 @@ internal sealed class Surface
             }
         }
 
-        var surface = new Surface(all, alongs, acrosses, faces, isRing);
+        var surface = new Surface(all, alongs, acrosses, faces, isRing, columns);
         if (isRing && VolumeOf(places, columns) < 0)
             surface.Turn();
         return surface;
     }
+
+    /// <summary>The same faces between other places.</summary>
+    public Surface With(Spot[] places) => new(places, Along, Across, Faces, IsRing, RowPoints);
 
     /// <summary>The surface made to a wall: a second skin <paramref name="by"/> dots inside this one, and edges between them.</summary>
     public Surface Thicken(double by, CancellationToken cancellationToken)
@@ -132,7 +140,8 @@ internal sealed class Surface
             Along,
             Across,
             [.. Faces.Select(face => face.Turned())],
-            IsRing
+            IsRing,
+            RowPoints
         );
 
     /// <summary>The faces as triangles, each four-sided one cut along its shorter diagonal.</summary>
@@ -160,6 +169,12 @@ internal sealed class Surface
             }
         }
     }
+
+    /// <summary>The points of <see cref="Triangles"/>, three for each.</summary>
+    public uint[] Corners() => [.. Triangles().SelectMany(t => new[] { (uint)t.A, (uint)t.B, (uint)t.C })];
+
+    /// <summary>The places as vectors.</summary>
+    public Vector3[] Points() => [.. Places.Select(place => place.ToVector())];
 
     /// <summary>The direction the surface faces at every point, each face weighted by its angle there.</summary>
     public Spot[] Normals(CancellationToken cancellationToken)
@@ -262,6 +277,8 @@ internal readonly record struct Face(int A, int B, int C, int D = -1)
     public Face Turned() => D < 0 ? new Face(A, C, B) : new Face(A, D, C, B);
 
     public Face Moved(int by) => new(A + by, B + by, C + by, D < 0 ? D : D + by);
+
+    public int[] Corners() => D < 0 ? [A, B, C] : [A, B, C, D];
 
     public IEnumerable<(int From, int To)> Edges()
     {

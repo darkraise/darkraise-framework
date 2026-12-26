@@ -8,7 +8,7 @@ namespace Darkraise.Models.Building;
 /// <param name="Name">The shape's or modifier's name.</param>
 /// <param name="Summary">What it is, in a sentence or a few.</param>
 /// <param name="Keys">Its own keys; those of every part stand in the overview.</param>
-/// <param name="Example">A whole part that uses it, which a test builds.</param>
+/// <param name="Example">A whole part that uses it, behind the parts it needs, which a test builds.</param>
 [Experimental("DRMODEL001")]
 internal sealed record FormatPage(string Name, string Summary, IReadOnlyList<FormatKey> Keys, string Example);
 
@@ -45,7 +45,7 @@ internal sealed class NumberKey(string name, double least, double most, double? 
 
 /// <summary>A whole number within a range.</summary>
 [Experimental("DRMODEL001")]
-internal sealed class CountKey(string name, int least, int most, string usual, string text)
+internal sealed class CountKey(string name, int least, int most, string? usual, string text)
     : FormatKey(name, "a whole number, " + Range(least, most) + Usually(usual), text)
 {
     /// <summary>The number, or null when the key is missing.</summary>

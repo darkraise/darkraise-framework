@@ -7,7 +7,16 @@ namespace Darkraise.Models.Building;
 [Experimental("DRMODEL001")]
 internal abstract class Modifier
 {
-    public abstract Surface Change(Surface surface, CancellationToken cancellationToken);
+    /// <summary>The least points a row needs; 0 when it does not need rows.</summary>
+    public virtual int LeastRowPoints => 0;
+
+    /// <summary>Whether it works on an open sheet alone.</summary>
+    public virtual bool NeedsSheet => false;
+
+    /// <summary>The earlier parts it needs.</summary>
+    public virtual IReadOnlyList<PartRef> Needs => [];
+
+    public abstract Surface Change(Surface surface, Others others, CancellationToken cancellationToken);
 }
 
 /// <summary>A kind of modifier: its page and how it is read.</summary>
@@ -29,7 +38,7 @@ internal sealed class ThicknessModifier : Modifier
     public static readonly ModifierKind Kind = new(
         new FormatPage(
             "thickness",
-            "Gives an open sheet a second skin and closes its edges: cloth, a sleeve, a skirt. For a shape with \"lids\": false, an arc, or open lines.",
+            "Gives an open sheet a second skin and closes its edges: cloth, a sleeve, a skirt. For a shape with \"lids\": false, an arc, or open lines. What changes the sheet comes before it.",
             [By],
             """
             { "name": "cape", "shape": "loft", "arc": [100, 260], "columns": 16,
@@ -49,7 +58,7 @@ internal sealed class ThicknessModifier : Modifier
             throw By.Need(node).Refuse("a thickness needs at least 0.01 dots");
     }
 
-    public override Surface Change(Surface surface, CancellationToken cancellationToken) =>
+    public override Surface Change(Surface surface, Others others, CancellationToken cancellationToken) =>
         surface.Thicken(_by, cancellationToken);
 }
 
@@ -102,5 +111,5 @@ internal sealed class MirrorModifier : Modifier
     /// <summary>The refusal of a mirror where there can be none.</summary>
     public Exception Refuse(string message) => _node.Refuse(message);
 
-    public override Surface Change(Surface surface, CancellationToken cancellationToken) => surface.Mirror();
+    public override Surface Change(Surface surface, Others others, CancellationToken cancellationToken) => surface.Mirror();
 }

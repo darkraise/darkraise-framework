@@ -102,7 +102,7 @@ internal sealed class MeltShape : Shape
         );
     }
 
-    public override Surface Make(CancellationToken cancellationToken)
+    public override Surface Make(Others others, CancellationToken cancellationToken)
     {
         Surface[] pieces = MakePieces(cancellationToken);
         var field = new MeltField(pieces, _size, _join);
@@ -116,13 +116,13 @@ internal sealed class MeltShape : Shape
     }
 
     private Surface[] MakePieces(CancellationToken cancellationToken) =>
-        _made ??= [.. _pieces.Select(piece => piece.Make(cancellationToken))];
+        _made ??= [.. _pieces.Select(piece => piece.Make(Others.None, cancellationToken))];
 
     private (Vector3[] Points, uint[] Corners) Reduce(MeltSkin skin)
     {
         var mesh = new MeshPrimitive
         {
-            Positions = skin.Places.Select(p => new Vector3((float)p.X, (float)p.Y, (float)p.R)).ToArray(),
+            Positions = skin.Places.Select(p => p.ToVector()).ToArray(),
             Indices = skin.Corners.ToArray(),
         };
         int triangles = skin.Corners.Count / 3;
@@ -137,19 +137,8 @@ internal sealed class MeltShape : Shape
     /// <summary>The skin with each point's place taken from the nearest spot of the pieces.</summary>
     private static Surface WithPlaces(Vector3[] points, uint[] corners, Surface[] pieces, CancellationToken cancellationToken)
     {
-        uint[][] sources =
-        [
-            .. pieces.Select(piece => piece.Triangles().SelectMany(t => new[] { (uint)t.A, (uint)t.B, (uint)t.C }).ToArray()),
-        ];
-        var nearest = MeshSurfaceIndex.Build([
-            .. pieces.Select(
-                (piece, i) =>
-                    new SurfaceGeometry(
-                        piece.Places.Select(p => new Vector3((float)p.X, (float)p.Y, (float)p.R)).ToArray(),
-                        sources[i]
-                    )
-            ),
-        ]);
+        uint[][] sources = [.. pieces.Select(piece => piece.Corners())];
+        var nearest = MeshSurfaceIndex.Build([.. pieces.Select((piece, i) => new SurfaceGeometry(piece.Points(), sources[i]))]);
         var along = new double[points.Length];
         var across = new double[points.Length];
         for (int i = 0; i < points.Length; i++)
@@ -178,13 +167,7 @@ internal sealed class MeltShape : Shape
         var faces = new List<Face>(corners.Length / 3);
         for (int i = 0; i < corners.Length; i += 3)
             faces.Add(new Face((int)corners[i], (int)corners[i + 1], (int)corners[i + 2]));
-        return new Surface(
-            [.. points.Select(p => new Spot(p.X, p.Y, p.Z))],
-            along,
-            across,
-            faces,
-            pieces.Any(piece => piece.IsRing)
-        );
+        return new Surface([.. points.Select(Spot.Of)], along, across, faces, pieces.Any(piece => piece.IsRing));
     }
 
     private static double Weigh(double a, double b, double c, Vector3 weights) =>
@@ -198,6 +181,8 @@ internal sealed class MeltShape : Shape
         SkinSpec piece = FigureFile.ReadSkin(node, [FigureFormat.PartShape, FigureFormat.PartModifiers]);
         if (piece.Mirror is not null)
             throw piece.Mirror.Refuse("a piece cannot be mirrored: mirror the whole part");
+        if (piece.Needs.FirstOrDefault() is PartRef other)
+            throw other.Node.Refuse("a piece of a melt cannot lie on another part: type its places");
         if (!piece.IsClosed)
             throw node.Refuse("only what is closed can melt: leave its lids on or give it thickness");
         return piece;

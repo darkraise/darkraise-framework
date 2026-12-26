@@ -132,7 +132,9 @@ internal sealed class LoftShape : Shape
 
     public override bool IsClosed => _lids;
 
-    public override Surface Make(CancellationToken cancellationToken)
+    public override int RowPoints => _columns;
+
+    public override Surface Make(Others others, CancellationToken cancellationToken)
     {
         double[] angles = Angles();
         var places = new Spot[_shares.Length * _columns];
@@ -152,18 +154,68 @@ internal sealed class LoftShape : Shape
         return Surface.OfGrid(places, _columns, _arc is null, _lids, _shares, cancellationToken);
     }
 
+    /// <summary>The first row it was given.</summary>
+    public double First => _first;
+
+    /// <summary>The last row it was given.</summary>
+    public double Last => _last;
+
+    /// <summary>Whether its rows are rows of the picture.</summary>
+    public bool IsUpright => !_alongY;
+
+    /// <summary>The middle between right and left and the widest place's depth in a row.</summary>
+    public Spot MiddleAt(double row)
+    {
+        double front = _measures[Front]!.At(row);
+        double back = _measures[Back]!.At(row);
+        double widest = _measures[Widest]?.At(row) ?? ((front + back) / 2);
+        return new Spot(
+            (_measures[Right]!.At(row) + _measures[Left]!.At(row)) / 2,
+            Math.Clamp(widest, Math.Min(front, back), Math.Max(front, back)),
+            row
+        );
+    }
+
+    /// <summary>Whether a point lies inside the oval of a row.</summary>
+    public bool Holds(double x, double y, double row)
+    {
+        Spot middle = MiddleAt(row);
+        double half = (_measures[Left]!.At(row) - _measures[Right]!.At(row)) / 2;
+        bool isFront = y < middle.Y;
+        double deep = Math.Abs(_measures[isFront ? Front : Back]!.At(row) - middle.Y);
+        double round = _measures[isFront ? RoundFront : RoundBack]?.At(row) ?? _round;
+        return half > 0
+            && deep > 0
+            && Math.Pow(Math.Abs(x - middle.X) / half, round) + Math.Pow(Math.Abs(y - middle.Y) / deep, round) < 1;
+    }
+
+    /// <summary>The row where the shape's top lies over a point that <paramref name="row"/> holds.</summary>
+    public double TopAt(double x, double y, double row)
+    {
+        (double above, double below) = (_first, row);
+        for (int i = 0; i < 40; i++)
+        {
+            double half = (above + below) / 2;
+            if (Holds(x, y, half))
+                below = half;
+            else
+                above = half;
+        }
+
+        return below;
+    }
+
     /// <summary>The point at an angle of the oval of row <paramref name="given"/>, put at <paramref name="row"/>.</summary>
-    private Spot OvalAt(double given, double row, double degrees)
+    public Spot OvalAt(double given, double row, double degrees)
     {
         (double sin, double cos) = Math.SinCos(degrees * Math.PI / 180);
         double right = _measures[Right]!.At(given);
         double left = _measures[Left]!.At(given);
         double front = _measures[Front]!.At(given);
         double back = _measures[Back]!.At(given);
-        double widest = _measures[Widest]?.At(given) ?? ((front + back) / 2);
-        widest = Math.Clamp(widest, Math.Min(front, back), Math.Max(front, back));
+        (double middle, double widest, _) = MiddleAt(given);
         double round = _measures[cos > 0 ? RoundFront : RoundBack]?.At(given) ?? _round;
-        double across = ((right + left) / 2) + ((left - right) / 2 * Math.Sign(sin) * Math.Pow(Math.Abs(sin), 2 / round));
+        double across = middle + ((left - right) / 2 * Math.Sign(sin) * Math.Pow(Math.Abs(sin), 2 / round));
         double depth = widest + (((cos > 0 ? front : back) - widest) * Math.Pow(Math.Abs(cos), 2 / round));
         return _alongY ? new Spot(across, row, depth) : new Spot(across, depth, row);
     }
@@ -260,7 +312,7 @@ internal sealed class LoftShape : Shape
     }
 
     /// <summary>A row for every angle.</summary>
-    private sealed class AngleTable
+    internal sealed class AngleTable
     {
         private readonly SoftCurve _curve;
         private readonly bool _bothSides;

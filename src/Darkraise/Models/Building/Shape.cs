@@ -22,20 +22,33 @@ internal abstract class Shape
     /// <summary>Whether it is hardly more than the points that were typed.</summary>
     public virtual bool IsRaw => false;
 
-    public abstract Surface Make(CancellationToken cancellationToken);
+    /// <summary>The points of a row, or 0 when it is not made of rows.</summary>
+    public virtual int RowPoints => 0;
+
+    /// <summary>The earlier parts it needs.</summary>
+    public virtual IReadOnlyList<PartRef> Needs => [];
+
+    public abstract Surface Make(Others others, CancellationToken cancellationToken);
 
     /// <summary>Refuses what only its pieces can tell to be too much; called once, after <see cref="Points"/> was held.</summary>
     public virtual void Hold(BuildLimits limits, CancellationToken cancellationToken) { }
 
     /// <summary>A point: <c>[x, y, r]</c>.</summary>
-    protected static Spot ReadSpot(FileNode node)
+    public static Spot ReadSpot(FileNode node)
     {
         FileNode[] numbers = node.Items(3, 3);
         return new Spot(numbers[0].Number(-Far, Far), numbers[1].Number(-Far, Far), numbers[2].Number(-Far, Far));
     }
 
+    /// <summary>A direction: <c>[x, y, r]</c> of any length but none.</summary>
+    public static Spot ReadDirection(FileNode node)
+    {
+        Spot direction = ReadSpot(node).Unit();
+        return direction == default ? throw node.Refuse("a direction needs a length") : direction;
+    }
+
     /// <summary>Places softly through every given point: <paramref name="count"/> of them, or all round when <paramref name="isRing"/>.</summary>
-    protected static Spot[] Through(IReadOnlyList<Spot> given, int count, bool isRing)
+    public static Spot[] Through(IReadOnlyList<Spot> given, int count, bool isRing)
     {
         double[] at = [.. Enumerable.Range(0, given.Count).Select(i => (double)i)];
         double period = isRing ? given.Count : 0;

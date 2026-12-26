@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Imaging;
 using Darkraise.Models.Comparing;
 
 namespace Darkraise.Models.Building;
@@ -9,10 +10,11 @@ public static class FigureBuilder
 {
     /// <summary>Builds a figure.</summary>
     /// <param name="file">The figure.</param>
-    /// <param name="only">The name of one part to build alone, or null for all.</param>
+    /// <param name="only">The name of one part to build alone, or null for all but the guides.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The figure's model, in metres, its up +Y and its front +Z, with what each part is made of.</returns>
     /// <exception cref="ModelLimitExceededException">A melted skin came out past <see cref="BuildLimits.MaxPoints"/>.</exception>
+    /// <exception cref="MalformedFileException">A part lies on nothing, looked at from the side it names; the message names the place.</exception>
     /// <exception cref="ArgumentException">The figure has no part <paramref name="only"/>; the message names the nearest.</exception>
     public static BuiltFigure Build(FigureFile file, string? only = null, CancellationToken cancellationToken = default)
     {
@@ -26,9 +28,10 @@ public static class FigureBuilder
         var meshes = new List<ModelMesh>();
         var materials = new List<ModelMaterial>();
         var parts = new List<BuiltPart>();
+        var others = new Others(file.Parts);
         foreach (PartSpec part in file.Parts)
         {
-            if (only is not null && !part.Names.Contains(only))
+            if (only is null ? part.IsGuide : !part.Names.Contains(only))
                 continue;
             cancellationToken.ThrowIfCancellationRequested();
             int material = materials.FindIndex(known => known.BaseColorFactor == part.Material.BaseColorFactor);
@@ -38,7 +41,7 @@ public static class FigureBuilder
                 materials.Add(part.Material);
             }
 
-            Surface surface = part.Skin.Make(cancellationToken);
+            Surface surface = part.Skin.Thicken(others.OuterOf(part, cancellationToken), others, cancellationToken);
             for (int side = 0; side < part.Names.Count; side++)
             {
                 string name = part.Names[side];

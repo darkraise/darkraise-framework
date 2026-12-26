@@ -36,7 +36,7 @@ public sealed class FigureFile
     /// <summary>The numbers typed in the file, keys that are numbers included; a file of views it only names does not count.</summary>
     public required int Numbers { get; init; }
 
-    /// <summary>The parts it makes, those of a mirror included, in their order.</summary>
+    /// <summary>Its parts, those of a mirror and those that are guides included, in their order.</summary>
     public IReadOnlyList<string> PartNames => [.. Parts.SelectMany(part => part.Names)];
 
     internal IReadOnlyList<PartSpec> Parts { get; private init; } = [];
@@ -126,6 +126,8 @@ public sealed class FigureFile
         {
             cancellationToken.ThrowIfCancellationRequested();
             PartSpec part = ReadPart(node, colours);
+            foreach (PartRef other in part.Skin.Needs)
+                CheckNeed(other, parts, nodes);
             foreach (string name in part.Names)
                 if (!names.Add(name))
                     throw (FigureFormat.PartName.Find(node) ?? node).Refuse($"there is already a part '{name}'");
@@ -144,7 +146,30 @@ public sealed class FigureFile
             parts.Add(part);
         }
 
+        if (parts.TrueForAll(part => part.IsGuide))
+            throw list.Refuse("every part is a guide, so nothing would be built");
         return parts;
+    }
+
+    /// <summary>Refuses the name of a part that does not stand before.</summary>
+    private static void CheckNeed(PartRef other, List<PartSpec> before, FileNode[] all)
+    {
+        if (before.Find(part => part.Names.Contains(other.Name)) is PartSpec part)
+        {
+            if (other.IsLoft && !(part.Names[0] == other.Name && part.Skin.Shape is LoftShape { IsUpright: true }))
+                throw other.Node.Refuse("this has to be a loft whose rows are rows of the picture");
+            return;
+        }
+
+        bool isLater = all.Any(node => FigureFormat.PartName.Find(node) is { IsText: true } name && name.String() == other.Name);
+        if (isLater)
+            throw other.Node.Refuse("this part comes later in the file or is the part itself: it has to stand before");
+        string[] names = [.. before.SelectMany(part => part.Names)];
+        throw other.Node.Refuse(
+            names.Length == 0
+                ? "there is no part before this one"
+                : $"there is no such part before this one; the nearest is '{FileNode.Nearest(other.Name, names)}'"
+        );
     }
 
     private static PartSpec ReadPart(FileNode node, Dictionary<string, ModelMaterial> colours)
@@ -155,7 +180,8 @@ public sealed class FigureFile
             skin.Mirror is null ? [name] : [name, skin.Mirror.NameFor(name)],
             FigureFormat.PartColour.Find(node) is FileNode colour ? ReadColour(colour, colours) : MaterialOf(UsualColour)!,
             skin,
-            node.CountNumbers()
+            node.CountNumbers(),
+            FigureFormat.PartGuide.Read(node)
         );
     }
 
@@ -171,6 +197,7 @@ public sealed class FigureFile
         var modifiers = new List<Modifier>();
         bool isClosed = shape.IsClosed;
         long points = shape.Points;
+        ThicknessModifier? thickness = null;
         MirrorModifier? mirror = null;
         if (FigureFormat.PartModifiers.Find(node) is FileNode list)
         {
@@ -185,22 +212,43 @@ public sealed class FigureFile
                 Modifier modifier = change.Read(item);
                 if (mirror is not null)
                     throw item.Refuse("mirror has to be the last modifier");
-                if (modifier is ThicknessModifier)
+                switch (modifier)
                 {
-                    if (isClosed)
-                        throw item.Refuse("the part is closed already; give the shape \"lids\": false first");
-                    isClosed = true;
-                    points *= 2;
+                    case MirrorModifier last:
+                        mirror = last;
+                        break;
+                    case ThicknessModifier wall:
+                        if (isClosed)
+                            throw item.Refuse("the part is closed already; give the shape \"lids\": false first");
+                        thickness = wall;
+                        isClosed = true;
+                        points *= 2;
+                        break;
+                    default:
+                        CheckChange(modifier, item, shape, isClosed, thickness is not null);
+                        modifiers.Add(modifier);
+                        break;
                 }
-
-                if (modifier is MirrorModifier last)
-                    mirror = last;
-                else
-                    modifiers.Add(modifier);
             }
         }
 
-        return new SkinSpec(shape, modifiers, mirror, points, isClosed);
+        return new SkinSpec(shape, modifiers, thickness, mirror, points, isClosed);
+    }
+
+    /// <summary>Refuses a modifier the shape before it does not suit.</summary>
+    private static void CheckChange(Modifier modifier, FileNode node, Shape shape, bool isClosed, bool isThick)
+    {
+        if (isThick)
+            throw node.Refuse("this has to come before the thickness");
+        if (modifier.NeedsSheet && isClosed)
+            throw node.Refuse("this works on an open sheet: give the shape \"lids\": false, or lines that are not a ring");
+        if (modifier.LeastRowPoints <= shape.RowPoints)
+            return;
+        throw node.Refuse(
+            shape.RowPoints == 0
+                ? "this shape has no rows of points to fold"
+                : $"so many need at least {modifier.LeastRowPoints} columns; the shape has {shape.RowPoints}"
+        );
     }
 
     private static T KindOf<T>(FileNode node, T[] kinds, Func<T, string> nameOf)
@@ -280,8 +328,9 @@ public sealed class FigureFile
 /// <param name="Material">Its colour.</param>
 /// <param name="Skin">What it is made of.</param>
 /// <param name="Numbers">The numbers typed for it.</param>
+/// <param name="IsGuide">Whether it is there for other parts alone.</param>
 [Experimental("DRMODEL001")]
-internal sealed record PartSpec(IReadOnlyList<string> Names, ModelMaterial Material, SkinSpec Skin, int Numbers)
+internal sealed record PartSpec(IReadOnlyList<string> Names, ModelMaterial Material, SkinSpec Skin, int Numbers, bool IsGuide)
 {
     /// <summary>The points each of the named parts has.</summary>
     public long Points => Skin.Points;
@@ -289,7 +338,8 @@ internal sealed record PartSpec(IReadOnlyList<string> Names, ModelMaterial Mater
 
 /// <summary>A shape and what changes it.</summary>
 /// <param name="Shape">The shape.</param>
-/// <param name="Modifiers">What changes it, without the mirror.</param>
+/// <param name="Modifiers">What changes it, without the thickness and the mirror.</param>
+/// <param name="Thickness">The thickness behind them, or null.</param>
 /// <param name="Mirror">The mirror behind them, or null.</param>
 /// <param name="Points">The points it has in the end.</param>
 /// <param name="IsClosed">Whether it has no open edge in the end.</param>
@@ -297,17 +347,29 @@ internal sealed record PartSpec(IReadOnlyList<string> Names, ModelMaterial Mater
 internal sealed record SkinSpec(
     Shape Shape,
     IReadOnlyList<Modifier> Modifiers,
+    ThicknessModifier? Thickness,
     MirrorModifier? Mirror,
     long Points,
     bool IsClosed
 )
 {
+    /// <summary>The earlier parts it needs.</summary>
+    public IEnumerable<PartRef> Needs => Shape.Needs.Concat(Modifiers.SelectMany(modifier => modifier.Needs));
+
     /// <summary>Makes its surface, without the mirror.</summary>
-    public Surface Make(CancellationToken cancellationToken)
+    public Surface Make(Others others, CancellationToken cancellationToken) =>
+        Thicken(MakeOuter(others, cancellationToken), others, cancellationToken);
+
+    /// <summary>Makes its surface, without the thickness and the mirror.</summary>
+    public Surface MakeOuter(Others others, CancellationToken cancellationToken)
     {
-        Surface surface = Shape.Make(cancellationToken);
+        Surface surface = Shape.Make(others, cancellationToken);
         foreach (Modifier modifier in Modifiers)
-            surface = modifier.Change(surface, cancellationToken);
+            surface = modifier.Change(surface, others, cancellationToken);
         return surface;
     }
+
+    /// <summary>Gives what <see cref="MakeOuter"/> made its thickness.</summary>
+    public Surface Thicken(Surface outer, Others others, CancellationToken cancellationToken) =>
+        Thickness?.Change(outer, others, cancellationToken) ?? outer;
 }

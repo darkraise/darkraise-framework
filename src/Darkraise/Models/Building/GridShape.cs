@@ -58,8 +58,10 @@ internal sealed class GridShape : Shape
 
     public override bool IsClosed => _lids;
 
+    public override int RowPoints => _columns;
+
     public override bool IsRaw => true;
 
-    public override Surface Make(CancellationToken cancellationToken) =>
+    public override Surface Make(Others others, CancellationToken cancellationToken) =>
         Surface.OfGrid(_places, _columns, _ring, _lids, null, cancellationToken);
 }
