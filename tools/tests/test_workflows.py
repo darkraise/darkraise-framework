@@ -1076,12 +1076,12 @@ class FuzzJobTests(unittest.TestCase):
             for target, folders in FONT_SEEDS.items()
         ] + TEXT_SEEDS + [
             'if [ "$FUZZ" = serving ]; then seeds=(--seeds tests/assets/verification/fuzz/serving/seeds); fi',
-            'if [[ "$FUZZ" == data-* && -d "tests/assets/verification/fuzz/$FUZZ/seeds" ]]; then seeds=(--seeds "tests/assets/verification/fuzz/$FUZZ/seeds"); fi',
+            'if [[ ${#seeds[@]} -eq 0 && -d "tests/assets/verification/fuzz/$FUZZ/seeds" ]]; then seeds=(--seeds "tests/assets/verification/fuzz/$FUZZ/seeds"); fi',
         ]
         for line in seeds:
             self.assertIn(line, campaign)
         self.assertIn('"${seeds[@]}"', campaign)
-        # Every other target's campaign runs without seeds.
+        # A target without a line of its own starts from its store's seeds, if it has any.
         self.assertEqual(seeds, [line.strip() for line in campaign.splitlines() if "--seeds" in line])
         self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', campaign)
         upload = [line.strip() for line in job_steps[positions[6]]]

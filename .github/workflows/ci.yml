@@ -856,7 +856,7 @@ jobs:
           if [ "$FUZZ" = text-shaping ]; then seeds=(--seeds tests/assets/verification/conformance/shaping/cases/aots --seeds tests/assets/verification/conformance/shaping/cases/in-house --seeds tests/assets/verification/conformance/shaping/cases/text-rendering-tests --seeds tests/assets/verification/fuzz/text-shaping/seeds); fi
           if [ "$FUZZ" = text-paragraph ]; then seeds=(--seeds tests/assets/verification/fuzz/text-paragraph/seeds); fi
           if [ "$FUZZ" = serving ]; then seeds=(--seeds tests/assets/verification/fuzz/serving/seeds); fi
-          if [[ "$FUZZ" == data-* && -d "tests/assets/verification/fuzz/$FUZZ/seeds" ]]; then seeds=(--seeds "tests/assets/verification/fuzz/$FUZZ/seeds"); fi
+          if [[ ${#seeds[@]} -eq 0 && -d "tests/assets/verification/fuzz/$FUZZ/seeds" ]]; then seeds=(--seeds "tests/assets/verification/fuzz/$FUZZ/seeds"); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
             --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"
