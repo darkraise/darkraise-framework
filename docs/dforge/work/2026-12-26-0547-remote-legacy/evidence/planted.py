@@ -378,8 +378,12 @@ FAULTS = [
     Fault(
         "F30",
         "Ssh/Authentication/SshAuthenticatorKeys.cs",
-        """            if (isTaken)""",
-        """            if (isTaken && !Planted.On("F30"))""",
+        """            if (isTaken)
+            {
+                Walk.ForgetKeyWithoutSha1(offer.Key);""",
+        """            if (isTaken && !Planted.On("F30"))
+            {
+                Walk.ForgetKeyWithoutSha1(offer.Key);""",
         [
             "LegacyLoginTests.A_signature_that_is_refused_after_a_yes_to_SHA2_is_the_end_of_the_key",
         ],
