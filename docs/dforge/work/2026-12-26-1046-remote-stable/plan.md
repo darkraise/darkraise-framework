@@ -110,7 +110,7 @@ Strike or change a row by its number. "Now" would break applications later. What
 - D8: Speed is tried on `trial/remote-speed`. It lies outside `feat/**`, so its pushes start no push run, and an experiment never stands on this branch. `evidence/measure.sh` starts the runs in the background, each as soon as the one before has its number, and collects their results later from any branch.
 - D9: **Time on CI. No limit is raised.** New in a push run: the job `remote-sample`, estimated at 4 minutes (15, the limit of its neighbours; it lengthens no other job), about 20 s in `test-remote` (10.2 of 15 at 1.6 times its time), the sample's tests in the `ssh` leg (4.3 of 15), and `remote-sample-windows`, estimated at 6 minutes of 15. Both estimates are unmeasured until pushes 1 and 3. Whoever reads a run holds it to `job_times.py`
   (`docs/dforge/work/2026-12-25-2243-remote-ci-time/evidence`): what 1.6 times its time takes past its limit is made faster or split before the next push. Benchmarks are no part of it.
-- D10: **Four pushes**, after phases 2, 11, 15 and 18, and a fifth in reserve. The phase that comes next reads the run before its own commit and mends it as a commit of its own; only Verify waits, in the background.
+- D10: **Four pushes**, after phases 2, 11, 15 and 18, and a fifth in reserve. No phase waits for a CI run (the owner's rule of 2026-12-26): when a phase's work is done and the run has not ended, it commits, notes in the Log that the run is unread, and hands off; the first phase that finds the run ended reads it and mends what it shows, as a commit of its own. A run cancelled at 30 minutes counts as unread. Only Verify waits, in the background, for the last run.
 - D11: before each push, in the background, `bash docs/dforge/work/2026-12-26-1046-remote-stable/evidence/before_push.sh`: part 8's, and the lists of benchmark ids, which no push run of this branch looks at (C-5). About 7 minutes. The rules S1 to S11 and the sample's tests are in `remote-check.sh` (rules 15, 20), so a phase needs no more than its check. It does not compile the benchmark rows, two fuzz targets, nor before phase 12 the sample: phases 4 to 11 start `before_push.sh guards` once in the background after their commit, and the next one mends what it shows. Nothing else of `dotnet` runs in a phase but `tools/remote-check.sh`, `public_api.cs`, `planted.py` and what a phase names; all through `tools/dq/dq`.
 - Out of scope: `deferred.md`; a gate on speed; a sample for Telnet, trees and forwards, which the README's held samples show; macOS and arm64.
 - Rules: `CLAUDE.md`, `src/Darkraise/CLAUDE.md`, `src/Darkraise/Remote/CLAUDE.md`, `tests/CLAUDE.md`, `docs/guides/ci.md`, `docs/dforge/gates.md`. `csharpier format` on each changed C# file.
@@ -171,7 +171,7 @@ Delivers: asked 18, 40, 41 · Needs: phase 2 · Changes: `RemoteRows.cs`, `Bench
 - Rules 24 to 28; `draft-bench.md` sections 3, 4 and 6. Every row's managed side runs once in memory at a small size. One test in the default native build says whether it sees the processor's AES
 - `test_bench_run.py` needs Linux; what this phase changes in `run.py` (the build's name, the refusal of `ledger`, the ratio without the connect) has a test file that runs here too. Of the tool tests that are red here without any change, `tool-tests-windows-baseline.txt` of the CI plan has the names
 - After the commit: `trial/remote-speed` from this head, and in the background `measure.sh` for the three runs, then for one more of the SFTP rows from a commit there that only adds the counters and switches of `performance.md` section 4
-- Read push 1's run: `remote-sample` first, then `job_times.py`
+- Once push 1's run has ended, here or in a later phase (D10): read `remote-sample` first, then `job_times.py`
 
 ### Phase 4: The working paper, and everything that is only a name
 Delivers: asked 20, 40, 43 · Needs: phases 2, 3 · Changes: `W/evidence/public_api.cs` and what it writes; the surface rules, linked into `T/`, with `Darkraise.Core.Tests.csproj`, `Darkraise.Remote.Dev.csproj` and `CoreTestsPartsTests`; what rows 1, 4, 6, 7, 10 to 15, 20, 23, 26 and 27 name, by search, with their README lines · about 60 KB to read
@@ -211,7 +211,7 @@ Delivers: asked 20, 40 · Needs: phases 4 to 10 · Changes: `R/Sftp`, `R/Telnet`
 ### Phase 12: The self-check that people may copy
 Delivers: asked 19, 40 · Needs: phases 5 to 11 · Changes: `samples/Darkraise.Remote.Sample`, `RemoteSampleTests`, new tests in `T/Sample`, `Darkraise.Remote.Dev.csproj`, `Darkraise.Core.Tests.csproj` with `CoreTestsPartsTests` and `CallSiteCensusTests` · about 60 KB to read
 - Rules 16, 19 and 20; S-3 to S-10. The files are linked, the draft's tests of the arguments and scenarios move from `RemoteSampleTests` to `T/Sample` and its `Run_…` and `Project_…` stay, and each of the draft's eleven scenarios goes through over loopback against the scripted server
-- Read push 2's run
+- Once push 2's run has ended, here or in a later phase (D10): read it
 
 ### Phase 13: How the self-check fails, and its new scenarios
 Delivers: asked 19, 40 · Needs: phase 12 · Changes: `Scenarios.cs`, `T/Sample`, `tools/remote/sample.py` with its tests · about 60 KB to read
@@ -234,7 +234,7 @@ Delivers: asked 18, 41 · Needs: phases 3, 11, 15 · Changes: what the counters 
 - Phase 3's runs into `performance-runs.md`: each row, both builds, ratio, ratio without the connect, spread, CPU, processor, date and run
 - **All rows hold, in both builds:** `trial/remote-speed` is brought to this head, `measure.sh` for the three runs, and the phase ends
 - **One misses:** rule 29: at most three mends here, and their chain on `trial/remote-speed`. A mend is held by the tests of its area and by a fault of its own in `planted.py`
-- Read push 3's run
+- Once push 3's run has ended, here or in a later phase (D10): read it
 
 ### Phase 17: The documents
 Delivers: asked 18, 20, 40 · Needs: phases 5 to 16 · Changes: README, `R/INTERNALS.md`, the pages of rule 32, `results.jsonl`, new tests in `T/` for rule 33 · about 70 KB to read
