@@ -179,7 +179,7 @@ Delivers: asked 16, 30 · Needs: phase 2 · Changes: `P/{PageantPipes,PageantWin
 - Rules 16 to 19, the notes P10 and P11; flows G5, G6, G9, G10, G12 to G21, G26, G29, G30 and G45, gaps N15 to N19, faults F18 to F24
 - A test plays the stranger by giving the connector or `IsOwnedBy` another user's SID; none makes another account or needs to be elevated
 
-### Phase 8: Pageant: the exchange over its window (building from 12bff06)
+### Phase 8: Pageant: the exchange over its window (done)
 Delivers: asked 16, 30 · Needs: phase 7 · Changes: `U/{PageantConnector,PageantStream}.cs`, `U/PageantTurn.cs` (new), `P/PageantWindow.cs`, their tests · about 55 KB to read on top of phase 7, in the same session
 - Rules 20 and 21, the notes P1, P2, P4 and P9; flows G22, G25, G27, G31 to G35 and G40, gaps N20 to N26, faults F25 to F29
 
@@ -300,3 +300,10 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 - 2026-12-26 · phase 7 · `planted.py --phase 7` on bbeb746fa: F18 to F24 found in 16 s. F18 names the new test alone, for the draft's `A_pipe_of_another_owner_is_passed_over` skips unless elevated
 - 2026-12-26 · phase 7 · `before_push.sh win32ui` did not build at first: CA1001, the test clock owns a semaphore. Mended by making it disposable; then 355 passed, 24 skipped, and the known red of item 5 alone. Handed off before phase 8, for the context is near its budget: phase 8 gets a session of its own
 - 2026-12-26 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 8 · With the old behaviour behind the new signatures 12 cases were red: N20 to N22, N26, G22, G40 and what belongs to them. G32 was red then for a fault of the test alone (a scripted server takes one connection); with two servers it is seen red by F27. What was green at once was seen red against a broken clause: N23 (a thread of the pool), N25 (the mapping, the token of a connect, the token of a window's owner), and an exchange that fails and keeps its turn
+- 2026-12-26 · phase 8 · N24 has two rows, the exchange over the turn too, and its control runs in the same test. `PageantTurn` returns the task of the thread itself, so the stream's `ObserveLater` sees what a late exchange throws
+- 2026-12-26 · phase 8 · Not held by a test: that a caller who cancels in the moment after its exchange has ended does not mark the next one's as left behind (`_holder != turn` in `LeaveBehind`). The moment lies between two statements; `The_turn_survives_callers_that_leave_at_any_moment` lets a refusal pass, so it would not see it. A reviewer who breaks clauses may begin there
+- 2026-12-26 · phase 8 · `RunnerPageantTests.A_question_left_open_holds_up_the_window_and_not_the_pipe` asks the real window with a turn of its own: over the shared one it would wait for the login's turn and prove nothing of the window. Unproved until push 2, like every runner test that this phase touched
+- 2026-12-26 · phase 8 · The check: the half alone 8 s, 367 passed, `work_check.py --phase 8` green; NOT RUN HERE: 8 tests of the Credential Manager and the other `Runner` classes. Then 16 runs of the half, four at a time, all green
+- 2026-12-26 · phase 8 · F25 to F29 found on a8f92af8d, in one build with five trial faults that are not kept: 78 s together
+- 2026-12-26 · phase 8 · `before_push.sh win32ui` on a8f92af8d: the real Win32UI project builds at once, 373 passed, 24 skipped, and the known red of item 5 alone. Its build took 235 s this time. Handed off here, as `## Sessions` says
