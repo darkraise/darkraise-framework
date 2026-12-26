@@ -64,7 +64,8 @@ internal sealed class SvgNode(SvgNode? parent, string name)
 
     private void CountInherited(string attribute, string value)
     {
-        if (SvgNames.IsInherited(attribute))
+        // A text reads these of every element around it.
+        if (SvgNames.IsInherited(attribute) || attribute is "text-decoration" or "baseline-shift" or "lang")
             InheritedLength += value.Length;
     }
 
