@@ -22,6 +22,7 @@ internal static class GraphicsChecks
         checks.Add(new("Graphics/Compositing", "simd TargetSurface.Composite", CompositeBytes));
         checks.Add(new("Graphics/PathOperations", "Two squares combine into the outline of each operation", Combine));
         checks.Add(new("Graphics/Text", "A glyph is drawn at its place, plain and bold", Glyphs));
+        checks.Add(new("Text/Fonts/Bitmaps", "A glyph is drawn from its font's bitmap", BitmapGlyph));
         checks.Add(new("Text/Fonts/Color", "A glyph is drawn in a gradient of its font's colours", ColorGlyph));
     }
 
@@ -198,6 +199,34 @@ internal static class GraphicsChecks
             seen.Zip(seen.Skip(1)).All(pair => row[pair.First * 4] > row[pair.Second * 4]),
             $"the red does not fade: {string.Join(' ', row)}"
         );
+    }
+
+    private static void BitmapGlyph(CheckContext context)
+    {
+        // A strike of 8 pixels an em, in which glyph 6 is a row of six pixels of 32 bits, 1 right of the origin and 1 above it.
+        byte[] places =
+        [
+            .. (byte[])[0, 3, 0, 0, 0, 0, 0, 1],
+            .. (byte[])[0, 0, 0, 56, 0, 0, 0, 24, 0, 0, 0, 1, 0, 0, 0, 0],
+            .. new byte[24],
+            .. (byte[])[0, 6, 0, 6, 8, 8, 32, 1],
+            .. (byte[])[0, 6, 0, 6, 0, 0, 0, 8],
+            .. (byte[])[0, 1, 0, 1, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 29],
+        ];
+        byte[] pixels = [.. Enumerable.Range(0, 6).SelectMany(i => (byte[])[(byte)(i * 40), 10, 250, 255])];
+        byte[] data = [0, 3, 0, 0, 1, 6, 1, 1, 8, .. pixels];
+        byte[] file = WithTables(FontSamples.TrueType, ("CBLC", places), ("CBDT", data));
+        var painter = new GlyphPainter(FontFile.Load(file).Faces[0].DefaultInstance);
+
+        byte[] row = Draw(canvas => painter.Draw(canvas, [new(6, new PointD(0, 1))], 8, Red));
+
+        byte[] expected =
+        [
+            .. new byte[4],
+            .. Enumerable.Range(0, 6).SelectMany(i => (byte[])[250, 10, (byte)(i * 40), 255]),
+            .. new byte[4],
+        ];
+        context.Require(row.SequenceEqual(expected), string.Join(' ', row));
     }
 
     // The font with more tables at its end; the directory's order and checksums are not checked by readers.

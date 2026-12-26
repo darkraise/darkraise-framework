@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.Text.Fonts.Bitmaps;
 using Darkraise.Text.Fonts.Cff;
 using Darkraise.Text.Fonts.Color;
 using Darkraise.Text.Fonts.TrueType;
@@ -179,8 +180,26 @@ internal sealed class SfntFace : FaceData
                 warnings,
                 record => CpalTable.Parse(directory.Data(record))
             ),
+            ColorBitmaps =
+                SfntDescription.Optional(
+                    directory,
+                    SfntTag.Sbix,
+                    warnings,
+                    record => (BitmapStrikes)SbixTable.Parse(directory.Data(record), glyphs)
+                ) ?? LoadBitmaps(directory, SfntTag.Cblc, SfntTag.Cbdt, warnings),
+            Bitmaps = LoadBitmaps(directory, SfntTag.Eblc, SfntTag.Ebdt, warnings),
         };
     }
+
+    private static BitmapTables? LoadBitmaps(SfntDirectory directory, uint places, uint data, List<FontWarning> warnings) =>
+        directory.TryGet(data, out TableRecord bitmaps)
+            ? SfntDescription.Optional(
+                directory,
+                places,
+                warnings,
+                record => BitmapTables.Parse(directory.Data(record), directory.Data(bitmaps), data == SfntTag.Cbdt)
+            )
+            : null;
 
     public override InstanceData At(ReadOnlySpan<FontVariation> settings)
     {

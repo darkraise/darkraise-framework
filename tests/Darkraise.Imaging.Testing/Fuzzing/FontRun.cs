@@ -55,6 +55,7 @@ internal static class FontRun
     // Every file of the module, and not its folder, whose README would count as code.
     internal static IReadOnlyList<string> Sources(string target) =>
         [
+            "src/Darkraise/Text/Fonts/Bitmaps",
             "src/Darkraise/Text/Fonts/Cff",
             "src/Darkraise/Text/Fonts/Color",
             "src/Darkraise/Text/Fonts/Sfnt",

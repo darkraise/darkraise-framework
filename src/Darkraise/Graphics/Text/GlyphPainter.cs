@@ -8,13 +8,15 @@ namespace Darkraise.Graphics.Text;
 
 /// <summary>
 /// Draws a font's glyphs on a <see cref="Canvas"/>, at any size and any place between pixels, unhinted. It keeps the outlines
-/// it has read, so one painter serves all text in its font. A glyph the font has in colours (its <c>COLR</c> table) is drawn in
-/// them. One thread uses a painter at a time.
+/// it has read, so one painter serves all text in its font. A glyph the font has in colours (its <c>COLR</c>, <c>sbix</c> or
+/// <c>CBDT</c> table) is drawn in them, and a font without outlines through its bitmaps (<c>EBDT</c>). One thread uses a painter at a time.
 /// </summary>
 public sealed class GlyphPainter
 {
     private readonly OutlineCache _outlines;
     private readonly ColorGlyphPainter? _colors;
+    private readonly BitmapGlyphPainter? _bitmaps;
+    private readonly Matrix3x2D _slant;
     private readonly Matrix3x2D _toEm;
 
     /// <summary>Creates a painter.</summary>
@@ -28,9 +30,11 @@ public sealed class GlyphPainter
         style ??= GlyphStyle.Regular;
         limits ??= GraphicsLimits.Default;
         FontMatrix m = font.Face.FontMatrix;
-        _toEm = new Matrix3x2D(1, -style.Slant, 0, 1, 0, 0) * new Matrix3x2D(m.A, m.C, -m.B, -m.D, m.E, -m.F);
+        _slant = new Matrix3x2D(1, -style.Slant, 0, 1, 0, 0);
+        _toEm = _slant * new Matrix3x2D(m.A, m.C, -m.B, -m.D, m.E, -m.F);
         _outlines = new OutlineCache(font, _toEm, style.Embolden, limits);
         _colors = ColorGlyphPainter.For(font, style.Palette, limits);
+        _bitmaps = BitmapGlyphPainter.For(font);
     }
 
     /// <summary>The font.</summary>
@@ -72,7 +76,9 @@ public sealed class GlyphPainter
         {
             cancellationToken.ThrowIfCancellationRequested();
             var place = new Matrix3x2D(size, 0, 0, size, glyph.Origin.X, glyph.Origin.Y);
-            if (_colors?.TryDraw(canvas, glyph.GlyphId, place * _toEm, paint, cancellationToken) != true)
+            if (_colors?.TryDraw(canvas, glyph.GlyphId, place * _toEm, paint, cancellationToken) == true)
+                continue;
+            if (_bitmaps?.TryDraw(canvas, glyph.GlyphId, place * _slant, paint, cancellationToken) != true)
                 canvas.Fill(GetOutline(glyph.GlyphId, cancellationToken), place, paint);
         }
     }

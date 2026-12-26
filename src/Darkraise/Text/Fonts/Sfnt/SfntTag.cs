@@ -9,11 +9,15 @@ internal static class SfntTag
     public const uint Collection = 0x74746366; // ttcf
 
     public const uint Avar = 0x61766172; // avar
+    public const uint Cbdt = 0x43424454; // CBDT
+    public const uint Cblc = 0x43424C43; // CBLC
     public const uint Cff = 0x43464620; // "CFF "
     public const uint Cff2 = 0x43464632; // CFF2
     public const uint Cmap = 0x636D6170; // cmap
     public const uint Colr = 0x434F4C52; // COLR
     public const uint Cpal = 0x4350414C; // CPAL
+    public const uint Ebdt = 0x45424454; // EBDT
+    public const uint Eblc = 0x45424C43; // EBLC
     public const uint Fvar = 0x66766172; // fvar
     public const uint Glyf = 0x676C7966; // glyf
     public const uint Gvar = 0x67766172; // gvar
@@ -27,6 +31,7 @@ internal static class SfntTag
     public const uint Name = 0x6E616D65; // name
     public const uint Os2 = 0x4F532F32; // OS/2
     public const uint Post = 0x706F7374; // post
+    public const uint Sbix = 0x73626978; // sbix
     public const uint Vhea = 0x76686561; // vhea
     public const uint Vmtx = 0x766D7478; // vmtx
     public const uint Vorg = 0x564F5247; // VORG

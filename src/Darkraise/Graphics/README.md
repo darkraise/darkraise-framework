@@ -48,6 +48,9 @@ PointD end = painter.Draw(canvas, run, new PointD(20, 60), 32, new SolidPaint(ne
 - Colour glyphs (`COLR` versions 0 and 1, with their variations) take their own colours; the paint is used where the font asks
   for the text's. Its alpha therefore does not fade them: `Canvas.Opacity` does. They agree with Skia on
   `graphics/color-glyphs`.
+- Pictures (`sbix`, `CBDT`) are drawn before an outline, and one-colour bitmaps (`EBDT`) only in a font without outlines. The
+  smallest strike that need not be enlarged is resized to the text. PNG is the only packed kind read, up to 1,048,576 pixels;
+  a glyph stored as JPEG or TIFF shows its outline. At their own size they agree with FreeType on `graphics/bitmap-glyphs`.
 - FreeType's coverage adds up signed areas, so two outlines that wind opposite ways cancel in a pixel they share.
 - A paint's coordinates are the canvas's, so a gradient runs over the text and not over each letter.
 - The coverage is FreeType 2.15.0's within the rounding of its points (`graphics/glyphs`, `tools/graphics/glyph_reference.py`).
@@ -80,5 +83,6 @@ PointD end = painter.Draw(canvas, run, new PointD(20, 60), 32, new SolidPaint(ne
   paints an earlier circle where Skia paints none.
 - `Compositing` and `PathOperations` are written for this module.
 
-The references are written by `tools/graphics/coverage_reference.py`, `stroke_reference.py`, `paint_reference.py` and
-`glyph_reference.py` and `color_glyph_reference.py` (a C compiler and skia-python); each has a `--check`. The fuzz target is `graphics-canvas`.
+The references are written by `coverage_reference.py`, `stroke_reference.py`, `paint_reference.py`, `glyph_reference.py`,
+`color_glyph_reference.py` and `bitmap_glyph_reference.py` of `tools/graphics` (a C compiler, skia-python and freetype-py); each
+has a `--check`. The fuzz targets are `graphics-canvas` and, for colour glyphs and bitmaps, `graphics-glyphs`.

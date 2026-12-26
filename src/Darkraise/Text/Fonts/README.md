@@ -34,6 +34,9 @@ if (face.CharacterMap is { } map && map.TryGetGlyph('A', out ushort glyph))
 - `cmap`, `head`, `maxp`, `hhea`, `hmtx`, `loca`, `glyf`, `OS/2`, `post`, `name`, `vhea`, `vmtx` and `VORG`, and of a
   variable font `fvar`, `avar`, `gvar`, `HVAR`, `VVAR` and `MVAR`. Every other table is handed out as bytes by
   `FontFace.TryGetTable`.
+- Colour glyphs (`COLR`, `CPAL`) and bitmap strikes (`sbix`, `CBLC` with `CBDT`, `EBLC` with `EBDT`), which
+  `Darkraise.Graphics.Text.GlyphPainter` draws; they are not in the public API. A damaged one of these tables is left out with
+  a warning.
 - CFF fonts that stand alone, as PDF embeds them in a `FontFile3` stream, when asked for:
   `new FontLoadOptions { Format = FontFormat.Cff }`. Nothing in their first bytes tells them apart safely. Their names,
   style and metrics come from the CFF dictionaries, and what those do not say, such as the cap height, is null.

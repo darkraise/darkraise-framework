@@ -2030,8 +2030,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Fontations
 
-The reader of colour glyphs of `Darkraise` (`Text/Fonts/Color`) is ported from
-[Fontations](https://github.com/googlefonts/fontations)' `skrifa` 0.50.0 (its `src/color`) and `read-fonts` 0.47.0, taken from
+The readers of colour glyphs and bitmap strikes of `Darkraise` (`Text/Fonts/Color` and `Text/Fonts/Bitmaps`) are ported from
+[Fontations](https://github.com/googlefonts/fontations)' `skrifa` 0.50.0 (its `src/color` and `src/bitmap.rs`) and `read-fonts` 0.47.0, taken from
 `https://static.crates.io/crates/skrifa/skrifa-0.50.0.crate` and
 `https://static.crates.io/crates/read-fonts/read-fonts-0.47.0.crate`, and used under the MIT license:
 

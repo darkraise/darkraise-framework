@@ -1,3 +1,4 @@
+using Darkraise.Text.Fonts.Bitmaps;
 using Darkraise.Text.Fonts.Color;
 using Darkraise.Text.Fonts.Sfnt;
 
@@ -25,6 +26,12 @@ internal abstract class FaceData : InstanceData
     public ColrTable? ColorGlyphs { get; protected init; }
 
     public CpalTable? Palettes { get; protected init; }
+
+    // Pictures in colour, which are drawn instead of the outlines.
+    public BitmapStrikes? ColorBitmaps { get; protected init; }
+
+    // Pictures in the text's colour, for a font without outlines.
+    public BitmapStrikes? Bitmaps { get; protected init; }
 
     public virtual IReadOnlyList<FontAxis> Axes => [];
 

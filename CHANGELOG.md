@@ -14,8 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   or exclusion of two shapes. Bands of a picture equal the whole, and `GraphicsLimits` bounds what a drawing costs. Fuzz
   target `graphics-canvas`; README `src/Darkraise/Graphics/README.md`.
 - `Darkraise.Graphics.Text`: `GlyphPainter` draws a font's glyphs or a shaped `GlyphRun` on a `Canvas`, unhinted, at any size
-  and any place between pixels, with colour glyphs (`COLR` versions 0 and 1); `GlyphStyle` makes them bold or slanted and picks
-  a palette.
+  and any place between pixels, with colour glyphs (`COLR` versions 0 and 1) and bitmap strikes (`sbix`, `CBDT`, and `EBDT`
+  in a font without outlines); `GlyphStyle` makes them bold or slanted and picks a palette. Fuzz target `graphics-glyphs`.
 - `HeicCodec.Encode` and `HeicEncoderOptions` (`Darkraise.Imaging.Codecs.Heic`): HEIC stills through an HEVC intra
   encoder ported from Kvazaar 2.3.1, whose slices it writes byte for byte on `conformance/heic-encode`. It takes 8- and
   16-bit gray, RGB and RGBA and codes 4:2:0 or, for gray, 4:0:0 at 8 or 10 bits, with alpha as an auxiliary image,

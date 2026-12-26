@@ -39,9 +39,9 @@ public sealed class GraphicsLayeringTests
         Assert.True(convictions.Length == 0, string.Join("\n", convictions));
     }
 
-    // Text draws through the canvas, and the canvas knows nothing of fonts.
+    // Text draws through the canvas, and the canvas knows nothing of fonts. Fonts hold pictures of glyphs as PNG files.
     [Fact]
-    public void Text_names_the_canvas_the_fonts_and_the_shaper_besides()
+    public void Text_names_the_canvas_the_fonts_the_shaper_and_the_png_codec_besides()
     {
         Type[] types = [.. typeof(GraphicsPath).Assembly.GetTypes().Where(type => In(type.Namespace, Text))];
         Assert.NotEmpty(types);
@@ -55,6 +55,7 @@ public sealed class GraphicsLayeringTests
                     && !In(pair.referenced.Namespace, Text)
                     && !In(pair.referenced.Namespace, "Darkraise.Text.Fonts")
                     && !In(pair.referenced.Namespace, "Darkraise.Text.Shaping")
+                    && pair.referenced.Namespace is not ("Darkraise.Imaging.Codecs" or "Darkraise.Imaging.Codecs.Png")
                 )
                 .Select(pair => $"{pair.type.FullName} -> {pair.referenced.FullName}")
                 .Distinct(),
