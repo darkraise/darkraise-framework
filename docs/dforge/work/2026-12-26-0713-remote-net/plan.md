@@ -297,3 +297,4 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phase 3 · Session 4: pha
 - 2026-12-27 · phase 5 · H24, seen red first: the 13 cases of T16. The 13 beside them, on what is still sent again and on T10, were green before and after. That a 429 whose middleware fails is sent again stands under T15
 - 2026-12-27 · phase 5 · The mark of H24 in an exception stays with it: when an authenticator or a middleware that uses a `RestClient` of its own lets a marked exception out, the outer POST is not sent again either, though it may not have been sent. That errs to the safe side, and nothing is built for it
 - 2026-12-27 · phase 5 · The check: 839 tests, 15 s with the compile
+- 2026-12-27 · phase 5 · `planted.py`'s F12 to F15 and F50 are found on d17149f, 54 s. By a script outside the tree, on the same commit, each new test that was not red before was seen red against a break of its own: 11 breaks, all found, 100 s
