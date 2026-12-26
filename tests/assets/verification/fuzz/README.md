@@ -291,11 +291,16 @@ counts the module's buffers against them.
   counts for a host when a line names its authority and none revokes that or the key. A run adds a fixed Ed25519 key for
   the host, adds it again, and removes the host. It is a finding when a neighbour's keys, a revocation, an authority or
   which hosts are covered change, when another key of the type stays known, or when the second time changes the file.
-- `remote-ssh-transport-packets`: two selector bytes, then what an SSH server sends. The second one picks the key exchange
-  method, `byte % 6`. When the first is even, the rest is the server's stream from its first byte on, in the clear, read in
+- `remote-ssh-transport-packets`: two selector bytes, then what an SSH server sends. The second one, below 252, picks
+  the key exchange method, `byte % 6` of those of the default policy. When the first is even, the rest is the server's stream from its first byte on, in the clear, read in
   pieces of `byte / 16` bytes (0: no limit). When it is odd, both sides have their first keys, and the rest is payloads,
   each behind its length in two bytes: bit 2 is a user who is logged in, bit 4 this side wanting new keys, bit 8 answers
-  that leave after each payload. The keys of a run are random, on which no verdict depends.
+  that leave after each payload. The keys of a run are random, on which no verdict depends. A second byte from 252 on
+  chooses what only an old server sends. 252 and 253: the rest is packets in the clear, from the length in front to the
+  padding, which the target encrypts with `aes256-ctr` and gives a MAC that holds, `hmac-sha1` for 252 and
+  `hmac-sha2-256` for 253, before they are read in pieces of the same size as above. 254: the rest is one message 31
+  whole, with the group that a server names. 255: it is one reply in a finite field, whole. Neither raises a number to a
+  power.
 - `remote-ssh-agent-messages`: two selector bytes, then the answers of an SSH agent, each behind its length in four bytes.
   When the first bit of the first is clear, the client asks for the agent's keys and then for signatures with them, else
   for signatures with a key of the target alone. When its second bit is set, the first message is the answer to the

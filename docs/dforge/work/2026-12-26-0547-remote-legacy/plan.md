@@ -178,7 +178,7 @@ Delivers: asked 14, 24 · Needs: phases 3, 8 · Changes: `T/Behaviour` (`LegacyS
   gap N43
 - D11, then push 3
 
-### Phase 10: What the runs show, and the documents; push
+### Phase 10: What the runs show, and the documents; push (done)
 Delivers: asked 14, 24, 25 · Needs: phase 9 · Changes: what the runs show; the floor; the README, the guides, the spec's sentence on `Legacy`, gate 19's text where the draft has not brought it, `tests/assets/verification/fuzz/README.md` · about 70 KB to read, the README by its diff
 - What part 8 has committed since phase 1 comes in first, by a merge
 - `contract.md`, "Documents". A public member that is for old servers says in its own documentation what is weak about it. Every log line of rules 6, 7, 7a and 22 stands in the README's list, and part 8's test of that list has them
@@ -285,3 +285,10 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 - 2026-12-26 · phase 9 · `planted.py`, whole, did not start at first: since phase 7 the text of F30 stood twice in `SshAuthenticatorKeys.cs`, and phases 7 and 8 ran their own faults alone. F30 names the lines behind it now, the fault is the same, and all 56 are found in 31 s of tests
 - 2026-12-26 · phase 9 · D11 was green before push 3: `Darkraise.Tests` 36,735, the acceptance tests 101 and one skipped, `darkraise-core-tests` 5,869 and 124 skipped
 - 2026-12-26 · phase 9 · Push 3 is out, 00c108152, by Approval 1; its run: 51891301684, started 03:36 UTC. Phase 10 reads it
+- 2026-12-26 · phase 10 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 10 · Part 8 has committed nothing since phase 1 (68842e8a2, which this branch holds), so nothing is merged
+- 2026-12-26 · phase 10 · Push 3's run, 51891301684, is green in all nine jobs, the last of them 8.2 minutes after the start, and shows nothing to mend: 248 server tests under the JIT and as many natively, none skipped, `Remote runs agree` among the steps. So the tests of phase 9 hold at the real servers. By `job_times.py` at 1.6 times (D9): `test-remote` 10.2 of 15, `remote` 11.7 of 20, `aot-app` 13.0 of 15, `framework-aot` 3.7 (`remote`), 4.3 (`ssh`) and 7.9 (`others`) of 15; the longest step 4.6 of 8
+- 2026-12-26 · phase 10 · The floor of the server tests is 248 now, in five places: the count of that green run
+- 2026-12-26 · phase 10 · Gate 19's text, the public members' own documentation and the two guides on the four servers were there already. The README's block of an old device is read out of it by the new `SshLegacyLogTests`: with it the scripted Dropbear 2013.60 is reached, and with any one of its lines in the system's file instead it is not. The lines of rules 6, 7, 7a and 22 in the README's list are held beside what a connect writes, by the helper of `SshCertificateLogTests`, which has a file of its own now, `ReadmeLogLines`
+- 2026-12-26 · phase 10 · The check took 46 s when it compiled and 17 s over the same sources, 5,854 passed, 124 skipped; its tool tests 7 s beside it
+- 2026-12-26 · phase 10 · `start_gate.py` is red with the two findings that part 8's report has, the guides of `Data` and `Imaging` of the plan `small-claude-md`; none is this branch's

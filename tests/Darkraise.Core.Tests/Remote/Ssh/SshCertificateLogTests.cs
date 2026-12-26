@@ -45,7 +45,8 @@ public sealed class SshCertificateLogTests : IDisposable
 
         await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
 
-        AssertListedAndWritten(
+        ReadmeLogLines.AssertListedAndWritten(
+            _log,
             (
                 "the certificate that a host showed, with the type and the fingerprint of its authority, its key id, serial number and validity",
                 $"The host key of peer.test:22 came in a certificate signed by ssh-ed25519 {Authority.PublicKey.Fingerprint}: "
@@ -90,7 +91,8 @@ public sealed class SshCertificateLogTests : IDisposable
 
         await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
 
-        AssertListedAndWritten(
+        ReadmeLogLines.AssertListedAndWritten(
+            _log,
             (
                 "or that the host showed none",
                 $"peer.test:22 has shown no certificate, although {_folder.FilePath}:2 names an authority for it."
@@ -125,7 +127,8 @@ public sealed class SshCertificateLogTests : IDisposable
         await using SshConnection b = await second;
 
         SshPublicKey key = PeerKeys.Ed25519Host.PublicKey;
-        AssertListedAndWritten(
+        ReadmeLogLines.AssertListedAndWritten(
+            _log,
             (
                 "that a certificate does not count, and why",
                 $"Warning: The certificate that peer.test:22 has shown does not count, although {_folder.FilePath}:1 names an "
@@ -163,30 +166,6 @@ public sealed class SshCertificateLogTests : IDisposable
         string written = Assert.Single(_log.Lines, static line => line.Contains("is passed over", StringComparison.Ordinal));
         Assert.StartsWith("The CertificateFile ", written, StringComparison.Ordinal);
         Assert.EndsWith("key-cert.pub is passed over. There is no such file.", written, StringComparison.Ordinal);
-    }
-
-    // Everything of the section's table and of the paragraph behind it, its lines joined.
-    private static string ListedLines()
-    {
-        string text = File.ReadAllText(RepositoryFiles.Path("src/Darkraise/Remote/README.md"));
-        int start = text.IndexOf("| Level | Lines |", StringComparison.Ordinal);
-        int end = text.IndexOf("\n## ", start, StringComparison.Ordinal);
-        return string.Join(' ', text[start..end].Split((char[])['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
-    }
-
-    // The beginning of a line is enough where the rest is the system's.
-    private void AssertListedAndWritten(params (string Listed, string Written)[] rows)
-    {
-        string listed = ListedLines();
-        string[] lines = [.. _log.Lines];
-        List<string> wrong =
-        [
-            .. rows.Where(row => !listed.Contains(row.Listed, StringComparison.Ordinal))
-                .Select(row => $"not listed: {row.Listed}"),
-            .. rows.Where(row => !lines.Any(line => line.StartsWith(row.Written, StringComparison.Ordinal)))
-                .Select(row => $"not written: {row.Written}"),
-        ];
-        Assert.True(wrong.Count == 0, string.Join('\n', [.. wrong, "", .. lines]));
     }
 
     private static SshServerPeer Serve(SshCertificate? certificate) =>

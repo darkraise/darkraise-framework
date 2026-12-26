@@ -1188,23 +1188,59 @@ catch (SshAlgorithmException refused) when (refused.LegacyWouldHelp && refused.E
 - **A jump host that is too old** is refused in the same call, and `Endpoint` names it. Change the options of that hop,
   never those of the target: a yes would weaken the wrong connection, and the connect would fail as before. This is why
   the sample compares `Endpoint`.
-- **What is in use** on a connection and is in `Legacy` alone stands in `Info.LegacyAlgorithms`, and in a warning in the
-  log.
+- **A connection that uses what is weak says so.** `Info.UsesLegacy` is the one thing to ask for a mark beside the
+  connection: it is true when something in use is there by `Legacy` alone, an algorithm or an RSA key of fewer than 2,048
+  bits, the host's or the user's. `Info.LegacyAlgorithms` names the algorithms: those of the key exchange, and `ssh-rsa`
+  when the login was signed with it. It does not name a short key, whose size is in a warning in the log. A connection
+  under `Legacy` that uses nothing old says nothing. `Info` is that of the first key exchange: when a later one agrees on
+  something old that the first had not, a warning names it. The `Info` of a jump host is not reachable from the connection
+  behind it: the warning in the log names the jump host.
 - **The login may need the profile too.** `LegacyMightHelp` of an `SshAuthenticationException` is true when the server
   refused an RSA key and may be one that takes it with SHA-1 only. It is a guess, and the same question to the same
   person. After a yes `options.Algorithms = options.Algorithms with { UserKeys = SshAlgorithms.Legacy.UserKeys }` allows
   that and nothing else.
+- **Name the one RSA key, or put the password first.** A server that has no RSA host key and does not say which
+  algorithms it takes from users shows nothing of its age. With `Legacy` each RSA key that it does not know then costs
+  three of its tries, and many servers hang up at the sixth, some devices at the third.
 - **`Legacy` replaces the whole policy.** What an `ssh_config` or the application had narrowed in `Algorithms` is gone
   after the sample's yes. Whoever wants to keep the rest adds to it what the message of the exception names.
-- **A slow device** may take longer for one key exchange than `ConnectTimeout` allows: raise it.
+- **A slow device** may take longer for one key exchange than `ConnectTimeout` allows, and longer for new keys than
+  `RekeyTimeout` does: raise both. With a large group this side computes for seconds too, and that counts.
 - **A server that cannot exchange keys twice** hangs, or hangs up, after an hour or after 1 GiB in one direction. Set
-  `RekeyAfter` to `Timeout.InfiniteTimeSpan` and `RekeyAfterBytes` to 64 GiB, its largest value.
+  `RekeyAfter` to `Timeout.InfiniteTimeSpan` and `RekeyAfterBytes` to 64 GiB, its largest value. That holds back the
+  requests of this side alone. A server may ask by itself, as every Dropbear does after 8 hours or after 1 GiB of both
+  directions together, and gets its new keys.
+- **A server that is up to date can get less than with `Modern`.** One that has ChaCha20-Poly1305 and no AES-GCM, and
+  whose first message of the key exchange takes longer than half a second, gets `aes256-ctr`, with `hmac-sha2-256` when
+  it has nothing better, and the warning with it. A slow line does that, and so can somebody on the path. The connection
+  is sound.
+- **SHA-1 in the key exchange**, by `diffie-hellman-group14-sha1` or in the host's signature by `ssh-rsa`, is weak against
+  somebody on the path who can find two texts with one hash while the connection is being made. Nobody is known to be
+  able to do that today.
 - **What `Legacy` does not reach:** a server that has CBC ciphers alone, such as Cisco IOS before 15.4(2)T and
   15.2(1)SY; one that has `diffie-hellman-group1-sha1` alone; and one whose RSA host key has fewer than 1,024 bits. A
   newer firmware or a new key is the way out.
 - **A system may refuse SHA-1 itself.** RHEL 9 and Fedora do, for signatures. `ssh-rsa` does not work there: a connect
   that agreed on it fails, and a login passes the key over, both with a message that names the system's cryptographic
   policy. `hmac-sha1` and `diffie-hellman-group14-sha1` are not signatures and work.
+
+**The block of an old device** in the user's own `ssh_config` does the same for that one host, without a question
+(Reading ssh_config):
+
+```sshconfig
+Host old-switch
+    HostName 192.0.2.7
+    KexAlgorithms +diffie-hellman-group14-sha1
+    HostKeyAlgorithms +ssh-rsa
+    PubkeyAcceptedAlgorithms +ssh-rsa
+    MACs +hmac-sha1
+    RequiredRSASize 1024
+```
+
+`ssh` needs fewer of these lines, because it has `hmac-sha1`, `hmac-sha2-256` and three of the key exchanges in lists of
+its own. Where the module needs a name that the file lacks, the message of the `SshAlgorithmException` has it. Leave out
+what the device does without: `PubkeyAcceptedAlgorithms` where the login is by password, and `RequiredRSASize` where its
+key has 2,048 bits.
 
 ## Bounded input
 
@@ -1376,7 +1412,7 @@ was tried and which key file did not open.
 | Level | Lines |
 |---|---|
 | Information | connected, with the server's identification and the algorithms; logged in, with the method; closed, with the cause; a Telnet or raw TCP session connected, with the words that it is not encrypted, and ended, with the cause; a forward that listens or was stopped, with its address and its target; a link that was lost, each attempt to connect again, and the connection that is there again |
-| Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a `ModeChanged` that threw; names of an SFTP listing that were left out, their number and the first of them; writes that failed after the `Dispose` of an SFTP stream; a replacement in steps that stopped between two of them inside a tree; a forward that failed; an address on which a server may go on listening; the first channel of each type that a server opens for no forward; a line of an `ssh_config` file that was let pass although it says how safe the connection has to be; the algorithms, or the RSA host key of fewer than 2,048 bits, that a connection to an old server uses; a login signed with `ssh-rsa`; a line of an `ssh_config` file that names such an algorithm or such a size, which only the user's file can allow |
+| Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a `ModeChanged` that threw; names of an SFTP listing that were left out, their number and the first of them; writes that failed after the `Dispose` of an SFTP stream; a replacement in steps that stopped between two of them inside a tree; a forward that failed; an address on which a server may go on listening; the first channel of each type that a server opens for no forward; a line of an `ssh_config` file that was let pass although it says how safe the connection has to be; what a connection to an old server uses, its algorithms and an RSA host key of fewer than 2,048 bits, once more when a later key exchange agrees on another such algorithm; a login signed with `ssh-rsa`, with the key's fingerprint; a login signed by an RSA key of fewer than 2,048 bits, with its fingerprint and its size; a line of the user's `ssh_config` that allows such an algorithm or such a size; a line of the system's file that was meant to allow one and does not |
 | Debug | each step of the route, of the identification and of a key exchange with the lists of both sides; the wait for the verifier; each attempt of a login, with the key's fingerprint, the certificate's key id and the outcome; new keys; a message that the server did not know; a channel opened, closed or refused; a window that is used up, with the side that waits; a variable that the server refused; each option and each sub-negotiation of a Telnet session, sent or received, by name and length, each change of its mode and each new size; an option of the TCP connection that the system does not take; a Telnet or raw TCP connection that failed as it was closed; an SFTP session opened, with its lengths and extensions, and closed, with the cause; the end of each transfer, with both paths, the bytes and the time; a `.part` file that was of no use; a refusal that nobody waited for; each connection of a forward, with its end and its bytes; each connection to a forwarded agent, and each request of it, with whether the agent got it; each `ssh_config` file that is read; a channel of the server that is one too many; the certificate that a host showed, with the type and the fingerprint of its authority, its key id, serial number and validity; whether the agent knows which host it signs for; the wait for a security key, begun and ended; a certificate file that is passed over, or at a login any file of a host's lines, with the reason |
 | Trace | the number and the size of each packet; the length of each read and each write of a Telnet or raw TCP session, and the Telnet commands without an option; the type, the id and the length of each SFTP message |
 
@@ -1659,8 +1695,8 @@ Where each kind of test goes:
   question, by a certificate over each type of key, by the files that PuTTYgen writes and by a security key, in a
   scripted agent and in OpenSSH's own; what a server refuses of these, by the reason in its log; a host that is trusted
   by the authority of its certificate, and one whose certificate does not count; every algorithm that a server shares
-  with `Modern`, and each one that `Legacy` adds; commands with their status and both outputs, signals and the size of a terminal; many channels at once
-  and one after another; a tunnel; forwards of every kind, both ways; a login over one jump host and over two; a
+  with `Modern`, and each one that `Legacy` adds; an old server, and OpenSSH set up as one; commands with their status
+  and both outputs, signals and the size of a terminal; many channels at once and one after another; a tunnel; forwards of every kind, both ways; a login over one jump host and over two; a
   forwarded agent; a connection that is cut and made again, with its forwards; a host that is known from an `ssh_config`
   file; large transfers both ways while the keys are replaced; keep-alive questions; and over SFTP listings, links,
   renames and attributes, 64 MiB each way with the AEAD ciphers, a transfer that is cut off and goes on over a new
@@ -1669,9 +1705,8 @@ Where each kind of test goes:
   per announced server; with no server announced it has the one placeholder row `(none)`, which skips. A theory about
   certificates has rows for the OpenSSH servers alone (`AnnouncedServers.OpenSshIds`), because Dropbear knows none.
   `RemoteServer.ConnectOptions()` gives the options for one: a login with its key file, and a verifier that takes the
-  announced host keys and no other. For a server of the legacy profile
-  (`IsLegacy`) they name `SshAlgorithms.Legacy`. Such a server has no row in `AnnouncedServers.Ids`; a theory that it can
-  take part in has its rows from `AllIds`.
+  announced host keys and no other. For a server of the legacy profile (`IsLegacy`) they name `SshAlgorithms.Legacy`.
+  Such a server has no row in `AnnouncedServers.Ids`; a theory that it can take part in has its rows from `AllIds`.
 - **Guards** stay in `tests/Darkraise.Tests/Remote` (Guard rules above).
 - **The time to connect** is measured beside OpenSSH's own client by the rows `remote.connect-ed25519`, whose bar of
   1.25 is reported and not gated, and `remote.connect-mlkem` (`tests/Darkraise.Benchmarks/README.md`, Remote rows).

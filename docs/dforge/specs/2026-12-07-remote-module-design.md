@@ -410,10 +410,14 @@ algorithm is named by a member, never by a string the module might not know.
   second hand-written lattice kernel for a method OpenSSH now ranks below ML-KEM); `ssh-mldsa44-ed25519` (no consumer,
   and a login of today cannot be forged later); `aes192-ctr` (every server that offers it offers the 128- or 256-bit
   one); the UMAC MACs (one more hand-written kernel); `hmac-sha1-etm@openssh.com` (SHA-1, in `Legacy`). A server that
-  needs one of these fails with a `RemoteProtocolException` naming both lists until the epic that adds it.
-- **`Legacy`**, opt-in per connection, never a global switch: what R20's interoperability run shows old gear needs
-  (finite-field Diffie-Hellman groups 14, 16 and 18, MACs that are not encrypt-then-MAC, `ssh-rsa` with SHA-1). Its
-  list is fixed by its epic, from servers it actually tests.
+  needs one of these fails with an `SshAlgorithmException`, a `RemoteProtocolException` that names both lists and says
+  whether `Legacy` would reach it.
+- **`Legacy`**, opt-in per connection, never a global switch: `Modern` first, and behind it what old gear needs:
+  finite-field Diffie-Hellman (`diffie-hellman-group16-sha512`, `diffie-hellman-group18-sha512`,
+  `diffie-hellman-group14-sha256`, `diffie-hellman-group-exchange-sha256`, `diffie-hellman-group14-sha1`), the MACs
+  `hmac-sha1-etm@openssh.com`, `hmac-sha2-512`, `hmac-sha2-256` and `hmac-sha1`, `ssh-rsa` with SHA-1 for host keys and
+  logins and never for a certificate, and RSA keys from 1,024 bits. Each of them is tested against a server of the CI
+  matrix that has it. The module never chooses it by itself, and a connection that uses something of it says so.
 - **Strict key exchange** is offered always and enforced whenever the server offers it. Without it,
   `chacha20-poly1305@openssh.com` is not negotiated (the Terrapin attack, CVE-2023-48795).
 - **Never offered or negotiated by a connection** (the never-implemented list): SSH protocol 1; the `none` cipher and MAC; CBC ciphers; RC4; 3DES; DSA; MD5-based MACs;
