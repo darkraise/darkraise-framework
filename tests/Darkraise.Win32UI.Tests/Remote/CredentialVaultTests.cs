@@ -41,13 +41,13 @@ public sealed class CredentialVaultTests
             NativeMethods.CREDENTIALW credential = Credential(null, bytes, blob.Length);
             nint address = (nint)(&credential);
 
-            Assert.Throws<OutOfMemoryException>(() =>
+            Assert.Throws<InvalidOperationException>(() =>
                 CredentialVault.TakeSecret(
                     address,
                     given =>
                     {
                         seen = given.ToArray();
-                        throw new OutOfMemoryException();
+                        throw new InvalidOperationException();
                     }
                 )
             );
