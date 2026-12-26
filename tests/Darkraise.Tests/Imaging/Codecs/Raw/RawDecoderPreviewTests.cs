@@ -309,7 +309,7 @@ public class RawDecoderPreviewTests
     {
         var failure = Assert.Throws<RawDecodeException>(() => Preview([.. "IIU\0"u8, .. new byte[40]], new(8, 8)));
 
-        Assert.Equal("The file is a Panasonic RW2, a camera raw format with no decoder.", failure.Message);
+        Assert.Equal("IFD at 0 lies inside the 8-byte header.", failure.Message);
         Assert.Throws<RawDecodeException>(() => Preview(Jpeg(16, 8), new(8, 8)));
         Assert.Throws<ArgumentOutOfRangeException>(() => Preview(File(), new(0, 8)));
         Assert.Throws<ArgumentOutOfRangeException>(() => Preview(File(), new(8, -1)));

@@ -19,6 +19,7 @@ public class CanonCorpusTests
     [MemberData(nameof(Cases))]
     public void The_samples_and_facts_are_the_references(string id)
     {
+        LaterFolder.SkipWithout(id);
         VendorCase item = CanonFiles.Case(id);
         using IByteSource source = item.Open();
         IRawFormatReader reader = CanonFiles.Reader(item.Extension);

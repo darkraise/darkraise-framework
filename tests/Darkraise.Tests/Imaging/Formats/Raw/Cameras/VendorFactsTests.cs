@@ -33,6 +33,20 @@ public class VendorFactsTests
         Assert.Equal([2, 1, 1.5f, 0], none.CamMul);
     }
 
+    // The matrix answers white with 1, 1 and 1: it is from samples that are balanced already.
+    [Fact]
+    public void A_matrix_from_balanced_channels_takes_the_as_shot_gains_for_daylight()
+    {
+        double[] matrix = [1.0999, 0.0354, -0.0742, -0.4590, 1.3342, 0.0937, -0.1060, 0.2166, 0.8120];
+
+        RawCameraColor color = VendorFacts.Color("Acme", "One", [6400, 2000, 2600], matrix);
+
+        Assert.Equal([3.2f, 1, 1.3f, 0], color.PreMul, (a, b) => Math.Abs(a - b) < 1e-3);
+        // The colours are those without the gains.
+        Assert.Equal(VendorFacts.Color("Acme", "One", [], matrix).RgbCam, color.RgbCam, (a, b) => Math.Abs(a - b) < 1e-5);
+        Assert.Equal([1, 1, 1, 0], VendorFacts.Color("Acme", "One", [], matrix).PreMul, (a, b) => Math.Abs(a - b) < 1e-3);
+    }
+
     [Theory]
     [InlineData(0, 1, 1)]
     [InlineData(1, double.NaN, 1)]

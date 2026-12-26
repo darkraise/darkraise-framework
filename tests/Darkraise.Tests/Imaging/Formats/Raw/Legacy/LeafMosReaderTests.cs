@@ -117,6 +117,8 @@ public class LeafMosReaderTests
         RawCameraColor color = frame.Facts.Color;
         Assert.Equal(("Leaf", "Volare"), (color.Make, color.Model));
         Assert.Equal([2, 1, 4, 0], color.CamMul);
+        // The matrix is from balanced samples.
+        Assert.Equal([2, 1, 4, 0], color.PreMul);
         Assert.Equal(
             [2.034193f, -0.72742f, -0.306766f, 0, -0.228811f, 1.231729f, -0.002922f, 0, -0.008565f, -0.153273f, 1.161839f, 0],
             color.RgbCam

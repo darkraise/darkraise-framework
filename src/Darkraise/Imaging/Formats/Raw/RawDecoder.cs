@@ -6,16 +6,20 @@ namespace Darkraise.Imaging.Formats.Raw;
 
 /// <summary>
 /// The engine's camera raw decoder: DNG 1.0 to 1.7.1 with samples of a colour filter array (Bayer, X-Trans and other patterns
-/// of red, green and blue) or of one or three channels, in every compression the specification names. A file of another
-/// maker's format fails with a <see cref="RawDecodeException"/> that names the format. The decoder holds no state: one
-/// instance serves any number of decodes at once.
+/// of red, green and blue) or of one or three channels, in every compression the specification names, and the makers' own
+/// formats: Canon CR2, CR3 and CRW, Nikon NEF and NRW, Sony ARW and SR2, Fujifilm RAF, Olympus and OM System ORF, Panasonic
+/// and Leica RW2, RWL and RAW, Pentax PEF, Samsung SRW, GoPro GPR, Phase One IIQ, Hasselblad 3FR and FFF, Kodak KDC and DCR,
+/// Leaf MOS, Minolta MRW, Epson ERF and Sigma X3F. A file is known by its content, never by its name. A form that is not
+/// read, such as Nikon's High Efficiency, fails with a <see cref="RawDecodeException"/> that names it. The decoder holds no
+/// state: one instance serves any number of decodes at once.
 /// </summary>
 /// <remarks>
 /// The members that take a source read only the parts of the file they need and hold to the limits given; those that take a
 /// span copy it and use <see cref="DecodeLimits.Default"/>. <see cref="DecodeLimits.MaxInputBytes"/> counts the bytes of
 /// the segments or previews that are decoded, not the length of the file, and <see cref="DecodeLimits.MaxWidth"/>, <see cref="DecodeLimits.MaxHeight"/> and
 /// <see cref="DecodeLimits.MaxPixels"/> hold for the stored picture with its hidden borders, not for the part of it that a
-/// header reports. A decode runs on up to eight threads and gives the same pixels whatever their number.
+/// header reports; a SuperCCD's picture, which is larger once it is turned upright, has to hold to them too. A decode runs on
+/// up to eight threads and gives the same pixels whatever their number.
 /// </remarks>
 public sealed class RawDecoder : IRawDecoder
 {
@@ -48,15 +52,26 @@ public sealed class RawDecoder : IRawDecoder
 
     /// <summary>The camera's colour facts, without decoding pixels.</summary>
     /// <param name="source">The file; it stays open.</param>
-    /// <param name="limits">The limits to enforce, as the remarks of this type have them.</param>
+    /// <param name="limits">
+    /// The limits to enforce, as the remarks of this type have them. No picture is made, so those on its size do not count
+    /// where they are below the default ones.
+    /// </param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <exception cref="RawDecodeException">The file is damaged, or of a kind this decoder does not read.</exception>
     /// <exception cref="ImageLimitExceededException">The file passes a limit.</exception>
-    public RawCameraColor ReadCameraColor(
-        IByteSource source,
-        DecodeLimits limits,
-        CancellationToken cancellationToken = default
-    ) => Read(source, limits, static (reader, source, context) => reader.ReadColor(source, context), cancellationToken);
+    public RawCameraColor ReadCameraColor(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(limits);
+        DecodeLimits usual = DecodeLimits.Default;
+        // The defaults keep the numbers a reader computes with in range.
+        limits = limits with
+        {
+            MaxWidth = Math.Max(limits.MaxWidth, usual.MaxWidth),
+            MaxHeight = Math.Max(limits.MaxHeight, usual.MaxHeight),
+            MaxPixels = Math.Max(limits.MaxPixels, usual.MaxPixels),
+        };
+        return Read(source, limits, static (reader, source, context) => reader.ReadColor(source, context), cancellationToken);
+    }
 
     /// <summary>
     /// Writes linear camera-space <see cref="Pixels.PixelFormat.Bgra16"/> pixels, matrix and white balance unapplied, into
@@ -67,7 +82,8 @@ public sealed class RawDecoder : IRawDecoder
     /// <param name="limits">
     /// The limits to enforce, as the remarks of this type have them. Everything the decode holds at a time counts against
     /// <see cref="DecodeLimits.MaxDecompressedBytes"/>, for a mosaic at least the stored samples and one thread's working
-    /// memory; it takes fewer threads before it refuses.
+    /// memory; it takes fewer threads before it refuses. Only the code tables of lossless JPEG data, at most 33 KB a thread,
+    /// are left out.
     /// </param>
     /// <param name="sink">
     /// Receives the pixels; the header states the orientation, which is not applied. Its calls come in order and one at a

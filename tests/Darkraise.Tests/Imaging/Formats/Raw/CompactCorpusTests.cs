@@ -17,6 +17,7 @@ public class CompactCorpusTests
     [MemberData(nameof(Cases))]
     public void Every_sample_and_fact_is_the_reference_s(string id)
     {
+        LaterFolder.SkipWithout(id);
         VendorCase item = Case(id);
         using IByteSource source = item.Open();
         IRawFormatReader reader = ReaderOf(source);

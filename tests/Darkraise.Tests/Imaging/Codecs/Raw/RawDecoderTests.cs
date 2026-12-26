@@ -5,6 +5,7 @@ using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Formats.Raw.Demosaic;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Tests.Codecs.Tiff;
 using Darkraise.IO;
 using Darkraise.Tests.Imaging.Codecs.Raw.Demosaic;
 using Darkraise.Tests.Imaging.Codecs.Raw.Dng;
@@ -201,12 +202,17 @@ public class RawDecoderTests
     [Fact]
     public void A_raw_file_without_a_decoder_is_named()
     {
-        var failure = Assert.Throws<RawDecodeException>(() =>
-            new RawDecoder().ReadCameraColor([.. "II*\0"u8, 16, 0, 0, 0, .. "CR\x2\0"u8, .. new byte[16]])
-        );
+        var failure = Assert.Throws<RawDecodeException>(() => new RawDecoder().ReadCameraColor(CameraTiff("Mamiya")));
 
-        Assert.Equal("The file is a Canon CR2, a camera raw format with no decoder.", failure.Message);
+        Assert.Equal("The file is a camera's own TIFF, a camera raw format with no decoder.", failure.Message);
         Assert.IsType<UnsupportedFormatException>(failure.InnerException);
+    }
+
+    private static byte[] CameraTiff(string make)
+    {
+        var tiff = new TiffTestFile();
+        tiff.Add(tiff.NewDirectory().Ascii(271, make));
+        return tiff.Build();
     }
 
     [Fact]

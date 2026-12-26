@@ -483,7 +483,7 @@ public class VendorTiffTests
     )]
     [InlineData(
         "nikon-sony",
-        "nikon-d3-lossy-type-2-split-curve NikonNef nikon-d780-12-bits NikonNef sony-dslr-a700 SonyArw sony-ilce-1m2-lossless SonyArw"
+        "nikon-d3-lossy-type-2 NikonNef nikon-d780-12-bits NikonNef sony-dslr-a700 SonyArw sony-ilce-1m2-lossless SonyArw"
     )]
     public void A_cut_is_known_by_its_start(string part, string kinds)
     {

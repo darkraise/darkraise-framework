@@ -78,7 +78,9 @@ public class KodakReaderTests
     [Fact]
     public void The_gains_of_a_light_follow_from_the_sensor_s_answers_to_it()
     {
-        Assert.Equal([500, 1000, 4000, 0], Gains(own => own.Short(1020, 3).Short(2123, 2000, 1000, 250)));
+        float[] gains = Gains(own => own.Short(1020, 3).Short(2123, 2000, 1000, 250));
+
+        Assert.Equal([0.5f, 4], [gains[0] / gains[1], gains[2] / gains[1]]);
     }
 
     // 1,024, 24 + 10 * 50 and 50 * 50 at 5,000 K, times 1, 2 and 4.

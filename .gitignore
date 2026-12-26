@@ -423,6 +423,9 @@ tests/assets/verification/conformance/jbig2-full/cases/
 # The nightly DNG corpus: whole camera files and the DNG SDK's samples, fetched by URL and SHA-256 (generate.py
 # raw-dng-full --materialize).
 tests/assets/verification/conformance/raw-dng-full/cases/
+# The nightly camera raw corpus: whole files of 102 cameras, 2.4 GB, fetched by URL and SHA-256 (generate.py
+# raw-vendor-full --materialize).
+tests/assets/verification/conformance/raw-vendor-full/cases/
 # The ITU-T T.803 codestreams are fetched by URL and SHA-256 (generate.py jpeg2000-t803 --materialize); their notice
 # allows conformance testing only, so neither they nor their pictures are ever committed or uploaded.
 tests/assets/verification/conformance/jpeg2000-t803/cases/

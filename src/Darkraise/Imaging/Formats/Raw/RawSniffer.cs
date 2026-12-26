@@ -10,11 +10,19 @@ internal static class RawSniffer
     private const int HeaderLength = 32;
     private const ushort TagMake = 0x010F;
     private const ushort TagDngVersion = 0xC612;
+    private const ushort TagPrivateData = 0xC634;
     private const ushort TagLeafParts = 0x85FF;
     private const ushort TagLeafData = 0x8606;
 
-    // One directory and a camera's name are read; a hostile file gets nothing larger.
+    private const ushort TagPhotometric = 0x0106;
+    private const ushort TagSubIfds = 0x014A;
+    private const int MostSubIfds = 8;
+
+    // The first directory, those under it and a camera's name are read; a hostile file gets nothing larger.
     private static readonly ContainerLimits s_limits = new(1, 1, 1 << 22, 1 << 22);
+
+    /// <summary>The extensions, with their dots, of files that hold a camera's sensor data.</summary>
+    public static IReadOnlyCollection<string> Extensions => s_extensions;
 
     // Extensions whose files are a camera's sensor data in TIFF's own structure. They are what separates a raw from a
     // genuine TIFF for every maker but Adobe, whose DNG says so in its own bytes.
@@ -70,9 +78,9 @@ internal static class RawSniffer
     ];
 
     /// <summary>
-    /// The kind of the file, or <see cref="RawFileKind.None"/>. Reads the header and at most one TIFF directory; never throws
+    /// The kind of the file, or <see cref="RawFileKind.None"/>. Reads the header and at most nine TIFF directories; never throws
     /// for a damaged file. <paramref name="extension"/> (with its dot, any case, or null) decides only between a plain TIFF
-    /// and a raw one that has no signature of its own.
+    /// and a raw one that has no signature of its own and no directory of a colour filter array where TIFF/EP has it.
     /// </summary>
     public static RawFileKind Identify(IByteSource source, string? extension) =>
         Identify(source, isRawTiff: extension is not null && s_extensions.Contains(extension));
@@ -141,17 +149,40 @@ internal static class RawSniffer
             TiffIfd first = reader.ReadIfd(reader.FirstIfdOffset);
             if (first.Find(TagDngVersion) is not null)
                 return RawFileKind.Dng;
-            if (!isRawTiff)
+            if (!isRawTiff && !HasMosaic(reader, first))
                 return RawFileKind.None;
 
             // Leaf's files may name no maker.
             if (first.Find(TagLeafData) is not null || first.Find(TagLeafParts) is not null)
                 return RawFileKind.LeafMos;
-            return first.Find(TagMake) is { } make ? FromMaker(reader, make) : RawFileKind.None;
+            RawFileKind kind = first.Find(TagMake) is { } make ? FromMaker(reader, make) : RawFileKind.None;
+
+            // Sony's cameras that Hasselblad sold under its own name write Sony's files, with Sony's private directory.
+            return kind == RawFileKind.HasselbladFff && first.Find(TagPrivateData) is not null ? RawFileKind.SonyArw : kind;
         }
         catch (FileFormatException)
         {
             return RawFileKind.None;
+        }
+    }
+
+    // The samples of a sensor, which no finished picture has: Kodak's DCS cameras call their raw files .TIF.
+    private static bool HasMosaic(TiffReader reader, TiffIfd first)
+    {
+        if (first.Find(TagMake) is null)
+            return false;
+        if (IsMosaic(first))
+            return true;
+        if (first.Find(TagSubIfds) is not { Count: > 0 and <= MostSubIfds } entry)
+            return false;
+
+        return reader.ReadSubIfds(entry).Any(IsMosaic);
+
+        bool IsMosaic(TiffIfd directory)
+        {
+            const ulong ColorFilterArray = 32803;
+            return directory.Find(TagPhotometric) is { Count: 1 } photometric
+                && reader.ReadUInt64s(photometric)[0] == ColorFilterArray;
         }
     }
 

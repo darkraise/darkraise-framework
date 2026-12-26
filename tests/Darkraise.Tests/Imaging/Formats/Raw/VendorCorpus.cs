@@ -32,11 +32,21 @@ internal sealed class VendorCase
     public IReadOnlyList<(int Offset, int Length)> Ranges =>
         [.. _row.GetProperty("ranges").EnumerateArray().Select(range => (range[0].GetInt32(), range[1].GetInt32()))];
 
+    public long Length => _row.GetProperty("length").GetInt64();
+
     public JsonElement Facts => _row.GetProperty("facts");
+
+    // Of a whole file: its place in the corpus, whether its form is one the decoder names and does not read, and the SHA-256
+    // of all rows of a stage.
+    public string File => _row.GetProperty("file").GetString()!;
+
+    public bool IsRefused => _row.TryGetProperty("outcome", out _);
+
+    public string Hash(string stage) => _row.GetProperty(stage).GetProperty("sha256").GetString()!;
 
     public static IReadOnlyList<VendorCase> Load(string part)
     {
-        byte[] json = File.ReadAllBytes(VerificationAssets.Path($"{Root}{part}/cases.json"));
+        byte[] json = System.IO.File.ReadAllBytes(VerificationAssets.Path($"{Root}{part}/cases.json"));
         return
         [
             .. JsonDocument
@@ -50,8 +60,8 @@ internal sealed class VendorCase
     // The camera's file: the kept ranges in their places, every other byte zero.
     public IByteSource Open()
     {
-        byte[] kept = File.ReadAllBytes(VerificationAssets.Path($"{Root}{_part}/{_row.GetProperty("file").GetString()}"));
-        return new CutSource(kept, Ranges, _row.GetProperty("length").GetInt64());
+        byte[] kept = System.IO.File.ReadAllBytes(VerificationAssets.Path($"{Root}{_part}/{File}"));
+        return new CutSource(kept, Ranges, Length);
     }
 
     // LibRaw's black levels of a pattern at the active area's corner, row by row, its common level included. A SuperCCD's

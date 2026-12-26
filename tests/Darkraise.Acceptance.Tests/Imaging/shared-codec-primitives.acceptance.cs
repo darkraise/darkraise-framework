@@ -3081,6 +3081,8 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
                             l.Contains("= raw-dng ]", StringComparison.Ordinal)
                             && l.Contains("conformance/raw-dng/cases", StringComparison.Ordinal)
                         )
+                        // The makers' raw targets take the cuts of their corpora, packed into one file each.
+                        || l.Contains("tools/fuzz/raw_vendor_seeds.py --target \"$FUZZ\"", StringComparison.Ordinal)
                         || (
                             l.Contains("= text-shaping ]", StringComparison.Ordinal)
                             && l.Contains("conformance/shaping/cases", StringComparison.Ordinal)

@@ -59,7 +59,7 @@ def a100_rows(rows):
 
 
 RECIPES = {
-    "nikon-d3-lossy-type-2-split-curve": tiff_rows(48),
+    "nikon-d3-lossy-type-2": tiff_rows(48),
     "nikon-d3-lossless-14-bits": tiff_rows(24, slack=1.5),
     "nikon-z-6": z6_rows(32),
     "nikon-d780-12-bits": tiff_rows(32, slack=1.5),

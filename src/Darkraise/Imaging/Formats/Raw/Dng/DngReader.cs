@@ -82,6 +82,9 @@ internal sealed class DngReader : IRawFormatReader
             1 => samples * picture.Bits,
             7 when IsLosslessJpeg(source, picture, layout, context) => samples,
             8 or 32946 => samples * picture.Bits / MostInflation,
+
+            // The lowest bands of three wavelet levels, a 64th of the samples, are stored as numbers of 8 bits or more.
+            9 => samples / 8,
             _ => 0,
         };
         Int128 stored = 0;

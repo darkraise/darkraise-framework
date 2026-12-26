@@ -42,17 +42,7 @@ internal static partial class CameraTable
             return false;
         }
 
-        if (laterLength < length)
-        {
-            entry = Parse(found);
-            return true;
-        }
-
-        entry = Parse(foundLater);
-
-        // LibRaw's table lists two cameras by name alone.
-        if (laterLength == length && !entry.HasMatrix)
-            entry = entry with { Matrix = Parse(found).Matrix };
+        entry = Parse(laterLength < length ? found : foundLater);
         return true;
     }
 

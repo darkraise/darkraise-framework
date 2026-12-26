@@ -4,8 +4,8 @@ The tiled, layered image engine darkfoto is built on, moved into the framework
 (spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
 has no native import and runs on every OS. Every flat image format is an `IImageCodec` in a `CodecRegistry` (below):
 PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC, TIFF, JBIG2 and JPEG 2000 are portable codecs,
-and text comes from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. The engine opens camera raw files in
-DNG with `RawDecoder` (below); a host replaces it through `IRawDecoder`.
+and text comes from the DirectWrite backend in `Darkraise.Win32UI.Imaging`. The engine opens camera raw files, DNG
+and the makers' own formats, with `RawDecoder` (below); a host replaces it through `IRawDecoder`.
 
 ## Namespaces
 
@@ -30,7 +30,7 @@ DNG with `RawDecoder` (below); a host replaces it through `IRawDecoder`.
 | `Darkraise.Imaging.Effects` | `Darkfoto.Engine.Effects` | layer effects |
 | `Darkraise.Imaging.Develop` | `Darkfoto.Engine.Develop` | the raw develop pipeline, camera profiles, presets |
 | `Darkraise.Imaging.Formats` | `Darkfoto.Engine.Formats` | `.dfp`, PSD, `DocumentFormats`, DCP, export |
-| `Darkraise.Imaging.Formats.Raw` | `Darkfoto.Engine.Formats` | `IRawDecoder`, `RawDecoder` (DNG), `RawCameraColor` |
+| `Darkraise.Imaging.Formats.Raw` | `Darkfoto.Engine.Formats` | `IRawDecoder`, `RawDecoder` (DNG and the makers' raws), `RawCameraColor` |
 | `Darkraise.IO` | new | `IByteSource` and `ByteSource`: thread-safe reads at any offset over memory, files and streams |
 | `Darkraise.Imaging.Pixels` | new | `PixelFormat`, `PixelBuffer`, `PixelConverter` |
 | `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Ico`, `.Gif`, `.Jpeg`, `.JpegXl`, `.WebP`, `.Tga`, `.Pnm`, `.Qoi`, `.Dds`, `.Avif`, `.Heic`, `.Tiff`, `.Jbig2`, `.Jpeg2000`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`, `PaletteQuantizer`, `PaletteDither`; the PNG, BMP, ICO, CUR, GIF, JPEG, JPEG XL, WebP, TGA, PNM, QOI, DDS, AVIF, HEIC, TIFF, JBIG2 and JPEG 2000 codecs and the JPEG DCTs |
@@ -1171,13 +1171,13 @@ using PixelBuffer lastPage = registry.DecodeToBuffer(source, pages - 1);
 
 ## Camera raw
 
-`RawDecoder` (`Darkraise.Imaging.Formats.Raw`) decodes DNG 1.0 to 1.7.1.0 without a native library. It is the engine's raw
-decoder unless a host sets `EngineOptions.RawDecoder` to its own `IRawDecoder`, and it is not an `IImageCodec`: a raw file is
+`RawDecoder` (`Darkraise.Imaging.Formats.Raw`) decodes DNG 1.0 to 1.7.1.0 and the camera makers' own formats (next
+section) without a native library. It is the engine's raw decoder unless a host sets `EngineOptions.RawDecoder` to its own `IRawDecoder`, and it is not an `IImageCodec`: a raw file is
 no picture until the develop pipeline (`Darkraise.Imaging.Develop`) has made one. The stored samples, the linear samples
 and the interpolated pictures equal those of Adobe's `dng_validate` 1.7.1 and LibRaw 0.22.1 on the conformance corpora
 within their tolerances (`conformance/raw-dng`, and the camera files of `conformance/raw-dng-full` in the nightly corpus).
 
-- **Reads:** strips and tiles, interleaved or not, of Bayer, X-Trans and other red, green and blue patterns up to 8x8, and
+- **Reads, of DNG:** strips and tiles, interleaved or not, of Bayer, X-Trans and other red, green and blue patterns up to 8x8, and
   LinearRaw of one or three channels; integers of 8 to 32 bits and floats of 16, 24 and 32; the compressions None, lossless
   JPEG, Deflate with its predictors, lossy JPEG (34892, and 8 or 12 bits under compression 7) and JPEG XL.
 - **Gives:** `Bgra16` rows in the camera's own colours, black at 0 and white at 65535, cropped to the part to show, with the
@@ -1192,9 +1192,10 @@ within their tolerances (`conformance/raw-dng`, and the camera files of `conform
   the two calibrated illuminants (the one nearest D65 is used). DefaultScale and MaskedAreas are ignored.
 - **Refused** with `RawDecodeException`: sensors of four colours or of others than red, green and blue, LinearRaw of another
   number of channels, planar samples, CFALayout other than 1, an OpcodeList1 on floats or on integers over 16 bits, a
-  DNGBackwardVersion above 1.7.1, and every other maker's format, which the message names. A damaged file fails with the same
-  exception, whose inner one is the `MalformedFileException` or `UnsupportedFormatException`. What the caller's sink throws
-  arrives as it is. `OpenRawAsync` refuses another maker's file from its header, with `CodecUnavailableException`.
+  DNGBackwardVersion above 1.7.1, and the makers' forms named below. A damaged file fails with the same exception, whose
+  inner one is the `MalformedFileException` or `UnsupportedFormatException`. What the caller's sink throws arrives as it is.
+  `OpenRawAsync` refuses a camera's own TIFF of a maker without a reader (Mamiya's MEF) from its header, with
+  `CodecUnavailableException`.
 - **Previews:** `DecodePreview` draws a stored preview (JPEG, JPEG XL or 8-bit RGB), unscaled: the smallest that fills the
   size asked for in one direction, else the largest; one that is damaged or passes a limit gives way to the next, up to four
   decodes that fail. It returns false when the file has none. The raw file's orientation counts, not one in the preview's own
@@ -1223,6 +1224,65 @@ using PixelBuffer linear = pixels.TakeBuffer();
 using var stored = new BufferSink();
 bool hasPreview = decoder.DecodePreview(source, DecodeLimits.Default, new SizeI(512, 512), stored);
 ```
+
+### The makers' formats
+
+A file is known by its content, so a wrong extension does not matter to `RawDecoder` and `OpenRawAsync`. `OpenAsync` and the
+asset catalogue take a file for a raw by its signature, or, in a TIFF, by the samples of a colour filter array in its first
+directory or one directly under it; a TIFF-based raw without either (Samsung's, Leaf's, the DSLR-A100's, some of Kodak's, a
+PEF of a monochrome sensor) needs a raw file's extension there. The stored samples equal LibRaw 0.22.1's bit for bit
+(those of a GPR, GoPro's own decoder's) on every file in the table and on the cuts of `conformance/raw-vendor-<part>`, which
+hold one more form or another; black, white, gains and matrix equal LibRaw's too, but where the file itself states a better
+number (`tests/assets/verification/conformance/README.md` lists those).
+
+| Format | Read | Tested on files of |
+|---|---|---|
+| Canon CR2, EOS-1D `.TIF` | lossless JPEG with slices, sRAW and mRAW | EOS-1D, 5D Mark II, 5DS, 7D, 40D |
+| Canon CR3 | CRX lossless and C-RAW | EOS R6, 250D, R5, R5 Mark II, PowerShot SX70 HS |
+| Canon CRW | CIFF | EOS D30, 10D |
+| Nikon NEF, NRW | lossless, lossy types 1 and 2 (both markers), 12 and 14 bits packed or in words, small NEF | D1H, D1X, D100, D3, D4S, D6, D780, Z 6, 1 V1, 1 J5, Coolpix P1000, P330, P7700, A1000 |
+| Sony ARW, SR2 (Hasselblad's Lunar, HV, Lusso and Stellars too) | ARW 1 and 2, words, lossless tiles of the full size, the encrypted directory of SR2 | DSLR-A100, A200, A700, ILCE-7S, 7SM3, 1M2, DSC-R1 |
+| Fujifilm RAF | packed and in words, compressed lossless and lossy, Bayer, X-Trans and SuperCCD | FinePix S5000, S2Pro, S3Pro, S7000, SL1000, X-Pro1, X-T10, X-T3, X-T50, X-S20, GFX 50S, 50S II, 100 II |
+| Olympus, OM System ORF | packed, in words, compressed at 12 and 14 bits | E-10, C5060WZ, E-PM2, OM-1, OM-3 |
+| Panasonic RW2 and RAW, Leica RWL | packed, encodings 2 to 8 | DMC-FZ8, GF1, LX7, DC-GH5S, S5, S5M2, GH6, V-Lux 4 |
+| Pentax PEF | words, packed, Huffman, a monochrome sensor | *ist D, K10D, K-1 Mark II, K-3 Mark III Monochrome |
+| Samsung SRW | packed, compressions 32770, 32772 and 32773 | NX10, NX300, NX mini, NX500 |
+| GoPro GPR | VC-5 of 12 and 14 bits | HERO7 Black, HERO11 Black |
+| Phase One IIQ and `.TIF` | plain words, IIQ L, S, Sv2 and 16 bits, with the sensor's corrections | P65+, IQ180, IQ3 100MP, H 25, P25 |
+| Hasselblad 3FR, FFF | lossless and in words | H3D, X1D, H4D-40 |
+| Minolta MRW, Epson ERF | packed and in words | DYNAX 5D, DiMAGE 5; R-D1 |
+| Kodak KDC, DCR, DCS `.TIF` | compression 65000 of a mosaic, DC120, packed, lossless JPEG | DCS760C, DC120, P880, Z981, DCS520C |
+| Leaf MOS | lossless JPEG and words | Aptus 22 |
+| Sigma X3F | Huffman, TRUE, Merrill and Quattro | SD14, DP1, DP2 Merrill, sd Quattro |
+
+- **Refused** with a message that names the form: Nikon's High Efficiency (HE and HE*), Sony's lossless sizes M and S
+  (YCbCr), its lossy compression of 2025 and the DSC-V3's files, sensors of four colours (PowerShot 600, A5, A50, Pro70,
+  Pro90 IS and G1, DSC-F828) or of cyan, magenta and yellow (Kodak DCS620X and DCS720X), Fujifilm DBP, Kodak's
+  compression 262 and its 65000 of RGB or YCbCr samples, a DC120 file in JPEG, several shots in one Hasselblad or Leaf
+  file, Leaf's multi-shot backs CatchLight, DCB2 and Cantare, and a finished TIFF that only keeps a camera's name.
+  Scanners' TIFFs, telephones' raws and cinema raws are not recognised.
+- **One picture a file:** the first frame of a dual pixel, multi-shot or S3 Pro file. The second, less sensitive frame of a
+  SuperCCD SR is ignored.
+- **No preview:** `DecodePreview` returns false for a GPR, a Kodak DCS760C and Panasonic's old `.RAW` files. A Minolta's
+  preview, whose first byte the camera overwrites, is read.
+- **Pixels are given as they are stored:** those of the D1X and the DC120 are not square, so their pictures look stretched
+  until a host scales them. A SuperCCD, whose pixels lie at 45 degrees, is interpolated in a turned picture of about twice its
+  samples and then turned upright, which takes that much more memory and gives more pixels than the sensor has.
+- **Exposure:** a Sigma file above the base speed is as dark as the sensor recorded it, because the exposure its settings
+  state is not applied.
+- **Matrices** come from the tables of dcraw 9.28 and LibRaw 0.22.1, else from the file where it has one, as Hasselblad's,
+  Sigma's and GoPro's do. A camera with neither gets a unit matrix, so its colours are the sensor's own. A sensor without
+  filters has a unit matrix and no gains. The matrix of some bodies (Phase One's IQ150, IQ250, IQ3 50MP and 100MP, Leaf's
+  Credo 50, Kodak's AZ901, and the backs that no table lists) counts from balanced samples; the as-shot gains stand there for the daylight ones, so that the as-shot reading is near
+  6500 K whatever the light was.
+- **Names:** a maker has one short name in `RawCameraColor.Make` (Nikon, not NIKON CORPORATION); OM Digital Solutions
+  keeps its own.
+- **Licence:** the files in `Formats/Raw/LibRaw` are ported from LibRaw under CDDL-1.0 (`THIRD-PARTY-NOTICES.md`). Without that
+  folder the build works and refuses CR3, compressed RAF, Panasonic encodings 5 to 8, 14-bit ORF, small NEF and IIQ Sv2.
+- **Memory** with eight threads: a 24-megapixel file of a Bayer sensor asks for at most 100 MB, a compressed RAF or CR3
+  of one for at most 40 MB more. An X-Trans file of 24 to 26 megapixels, compressed or not, asks for up to 200 MB and
+  one of 40 for 250 MB, because each of four threads holds 30 to 41 MB for its interpolation. A SuperCCD asks for about
+  95 MB for 3 megapixels and 175 MB for 6. The benchmark rows are `raw.cr3`, `raw.raf` and `raw.nef`.
 
 ## JPEG 2000
 

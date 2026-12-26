@@ -160,26 +160,4 @@ public class RawDngFullCorpusTests(ITestOutputHelper output)
             worst <= expected.GetProperty("tolerance").GetDouble(),
             $"{stage}: off by {worst}, {expected.GetProperty("tolerance")} allowed"
         );
-
-    private sealed class CountingSink : IPixelSink
-    {
-        private ulong? _first;
-
-        public SizeI Size { get; private set; }
-
-        public int Rows { get; private set; }
-
-        public bool IsVaried { get; private set; }
-
-        public void Begin(ImageHeader header) => Size = header.Size;
-
-        public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride)
-        {
-            Assert.Equal(Rows, y);
-            Rows += rowCount;
-            ReadOnlySpan<ulong> pixels = MemoryMarshal.Cast<byte, ulong>(rows[..(Size.Width * sizeof(ulong))]);
-            _first ??= pixels[0];
-            IsVaried |= pixels.ContainsAnyExcept(_first.Value);
-        }
-    }
 }

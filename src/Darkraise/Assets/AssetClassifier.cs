@@ -16,7 +16,6 @@ internal sealed class AssetClassifier
     [
         (".dds", AssetKind.Image),
         (".svg", AssetKind.Image),
-        (".dng", AssetKind.Image),
         (".gltf", AssetKind.Model),
         (".glb", AssetKind.Model),
         (".obj", AssetKind.Model),
@@ -43,6 +42,9 @@ internal sealed class AssetClassifier
         var byExtension = new Dictionary<string, AssetKind>(StringComparer.OrdinalIgnoreCase);
         foreach (IImageCodec codec in codecs.Codecs)
         foreach (string extension in codec.Format.Extensions)
+            byExtension[extension] = AssetKind.Image;
+        // Three of a camera raw's extensions are other programs' too.
+        foreach (string extension in RawSniffer.Extensions.Except([".fff", ".ori", ".raw"]))
             byExtension[extension] = AssetKind.Image;
         foreach ((string extension, AssetKind kind) in KnownExtensions)
             byExtension[extension] = kind;

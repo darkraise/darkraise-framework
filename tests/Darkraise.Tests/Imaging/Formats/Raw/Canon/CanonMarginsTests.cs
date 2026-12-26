@@ -13,8 +13,6 @@ public class CanonMarginsTests
     [InlineData(3152, 2068, 64, 12, 3088, 2056)] // EOS 10D
     [InlineData(8896, 5920, 160, 64, 8736, 5856)] // EOS 5DS
     [InlineData(6288, 4056, 264, 36, 6024, 4020)] // EOS 250D
-    [InlineData(5344, 3950, 98, 18, 5246, 3932)] // PowerShot SX70 HS
-    [InlineData(5376, 3574, 258, 162, 5118, 3412)] // EOS R5 Mark II, cropped
     [InlineData(2496, 1662, 0, 0, 2496, 1662)] // EOS-1D, which has no row
     public void A_sensor_is_known_by_its_size(int width, int height, int left, int top, int litWidth, int litHeight)
     {
@@ -33,14 +31,6 @@ public class CanonMarginsTests
         Assert.Equal([1, 2, 0, 1], margins.Mosaic.Colors);
         Assert.Equal(new RectI(2, 52, 154, 3752), margins.Covered[0]);
         Assert.True(margins.Covered[1].IsEmpty);
-    }
-
-    [Fact]
-    public void Black_is_measured_two_columns_inside_the_covered_ones()
-    {
-        CanonMargins margins = CanonMargins.Of(5376, 3574, 0, new CanonCamera { Model = "" });
-
-        Assert.Equal(new RectI(130, 162, 124, 3412), margins.Covered[0]);
     }
 
     // dcraw starts the columns at the left where it starts those at the right, whatever the sensor's row says of them: 16 for

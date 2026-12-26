@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Formats.Raw.Cameras;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Formats.Raw.Canon;
@@ -23,7 +24,7 @@ internal sealed record CanonMargins(RectI ActiveArea, RectI[] Covered, RawMosaic
     // Eleven numbers a sensor: its size, the columns and rows to leave out at the left, top, right and bottom, four numbers
     // of the covered columns, and 1 for a pattern that starts with green and blue. Of the four, the second is what the left
     // columns lose beside the picture, the last what the right ones lose at the sensor's edge, and the third what both lose
-    // at their left: dcraw overwrites the first with it before it measures. The two last rows are not dcraw's: the PowerShot SX70 HS and the EOS R5 Mark II cropped to APS-C.
+    // at their left: dcraw overwrites the first with it before it measures.
     private static readonly ushort[][] s_sensors =
     [
         [1944, 1416, 0, 0, 48, 0, 0, 0, 0, 0, 0],
@@ -72,11 +73,9 @@ internal sealed record CanonMargins(RectI ActiveArea, RectI[] Covered, RawMosaic
         [6384, 4224, 120, 44, 0, 0, 0, 0, 0, 0, 0],
         [6880, 4544, 136, 42, 0, 0, 0, 0, 0, 0, 0],
         [8896, 5920, 160, 64, 0, 0, 0, 0, 0, 0, 0],
-        [5344, 3950, 98, 18, 0, 0, 0, 24, 0, 0, 0],
-        [5376, 3574, 258, 162, 0, 0, 128, 2, 128, 0, 0],
     ];
 
-    /// <summary>The margins of a stored picture: those of the sensors listed here by its size, else what the file states.</summary>
+    /// <summary>The margins of a stored picture: those of the known sensors by its size, else what the file states.</summary>
     /// <param name="width">The width of the stored picture.</param>
     /// <param name="height">The height of the stored picture.</param>
     /// <param name="layout">The pattern: 0 to 3 for a corner of red, green and red, green and blue, blue.</param>
@@ -91,7 +90,8 @@ internal sealed record CanonMargins(RectI ActiveArea, RectI[] Covered, RawMosaic
             _ => s_rggb,
         };
         var whole = new RectI(0, 0, width, height);
-        if (Array.Find(s_sensors, row => row[0] == width && row[1] == height) is not { } sensor)
+        ushort[]? listed = Array.Find(s_sensors, row => row[0] == width && row[1] == height);
+        if ((listed ?? LaterFacts.CanonSensor(width, height)) is not { } sensor)
             return Even(Stated(whole, camera), [], colors);
 
         (int left, int top) = (sensor[2], sensor[3]);
@@ -116,7 +116,7 @@ internal sealed record CanonMargins(RectI ActiveArea, RectI[] Covered, RawMosaic
         RectI Columns(int from, int to) => new(from, top, Math.Max(to - from, 0), litHeight);
     }
 
-    // The reference leaves out the last column and row, though the file counts them to the picture and its crop.
+    // The last column and row the file states are of the picture, as its crop shows.
     private static RectI Stated(RectI whole, CanonCamera camera)
     {
         if (camera.Sensor is not { } sensor || (sensor.Width, sensor.Height) != (whole.Width, whole.Height))

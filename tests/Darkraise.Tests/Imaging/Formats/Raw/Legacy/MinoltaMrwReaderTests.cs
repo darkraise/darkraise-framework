@@ -1,10 +1,14 @@
 using System.Buffers.Binary;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Formats.Raw.Cameras;
 using Darkraise.Imaging.Formats.Raw.Legacy;
+using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tests.Codecs.Tiff;
 using Darkraise.IO;
+using Darkraise.Tests.Imaging.Codecs.Raw;
 using static Darkraise.Tests.Imaging.Formats.Raw.Cameras.CameraStream;
 
 namespace Darkraise.Tests.Imaging.Formats.Raw.Legacy;
@@ -87,16 +91,77 @@ public class MinoltaMrwReaderTests
         Assert.Throws<MalformedFileException>(() => Read(file));
     }
 
+    // The first cameras hold the JPEG stream in the maker note, the later ones its place; the first byte is lost in both.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_preview_is_read_without_its_first_byte(bool isInNote)
+    {
+        byte[] jpeg = RawDecoderPreviewTests.Jpeg(24, 16);
+        jpeg[0] = 0;
+        using IByteSource source = ByteSource.FromMemory(
+            File("DiMAGE 7", new byte[12], Packed, new TiffPreview(jpeg, isInNote).Add)
+        );
+        using var sink = new BufferSink();
+
+        Assert.True(new RawDecoder().DecodePreview(source, DecodeLimits.Default, new SizeI(100, 100), sink));
+
+        using PixelBuffer preview = sink.TakeBuffer();
+        Assert.Equal((24, 16), (preview.Width, preview.Height));
+    }
+
+    // The note is a directory whose offsets count from the TIFF structure, and it follows the Exif directory that names it.
+    private sealed class TiffPreview(byte[] jpeg, bool isInNote)
+    {
+        public void Add(TiffTestFile tiff, TiffTestDirectory first)
+        {
+            const int Undefined = 7;
+            const int Long = 4;
+            const int NoteBytes = 2 + 2 * 12 + 4;
+            TiffTestDirectory exif = tiff.NewDirectory().Bytes(37500, Undefined, new byte[NoteBytes + jpeg.Length]);
+            first.Pointer(34665, exif);
+            byte[] built = tiff.Build();
+            int entry = built.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x92, 0x7C, 0, Undefined]);
+            int note = BinaryPrimitives.ReadInt32BigEndian(built.AsSpan(entry + 8));
+            byte[] value = new byte[NoteBytes + jpeg.Length];
+            value[1] = 2;
+            if (isInNote)
+            {
+                Entry(0, 0x0040, Long, 1, 0);
+                Entry(1, 0x0081, Undefined, jpeg.Length, note + NoteBytes);
+            }
+            else
+            {
+                Entry(0, 0x0088, Long, 1, note + NoteBytes);
+                Entry(1, 0x0089, Long, 1, jpeg.Length);
+            }
+
+            jpeg.CopyTo(value, NoteBytes);
+            exif.Remove(37500);
+            exif.Bytes(37500, Undefined, value);
+
+            void Entry(int index, ushort tag, ushort type, int count, int field)
+            {
+                Span<byte> at = value.AsSpan(2 + index * 12);
+                BinaryPrimitives.WriteUInt16BigEndian(at, tag);
+                BinaryPrimitives.WriteUInt16BigEndian(at[2..], type);
+                BinaryPrimitives.WriteInt32BigEndian(at[4..], count);
+                BinaryPrimitives.WriteInt32BigEndian(at[8..], field);
+            }
+        }
+    }
+
     private static RawFrame Read(byte[] file)
     {
         using IByteSource source = ByteSource.FromMemory(file);
         return new MinoltaMrwReader().ReadFrame(source, Context());
     }
 
-    private static byte[] File(string model, byte[] samples, byte storage)
+    private static byte[] File(string model, byte[] samples, byte storage, Action<TiffTestFile, TiffTestDirectory>? change = null)
     {
         var tiff = new TiffTestFile(little: false);
-        tiff.Add(tiff.NewDirectory()).Ascii(271, "Minolta Co., Ltd.").Ascii(272, model);
+        TiffTestDirectory first = tiff.Add(tiff.NewDirectory()).Ascii(271, "Minolta Co., Ltd.").Ascii(272, model);
+        change?.Invoke(tiff, first);
         byte[] blocks =
         [
             .. Block("PRD", [.. new byte[8], 0, Height, 0, Width, 0, Height, 0, Width, 12, 12, storage, 0, 0, 0, 0, 1]),

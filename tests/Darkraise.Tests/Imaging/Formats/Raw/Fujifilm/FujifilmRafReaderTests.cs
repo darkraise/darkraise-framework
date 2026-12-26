@@ -39,6 +39,7 @@ public class FujifilmRafReaderTests
     [InlineData(S2Pro, 8)]
     public void The_samples_are_LibRaws(string id, int workers)
     {
+        LaterFolder.SkipWithout(id);
         using IByteSource source = s_cases[id].Open();
         using RawFrame frame = s_reader.ReadFrame(source, CameraStream.Context(workers));
 
@@ -52,6 +53,7 @@ public class FujifilmRafReaderTests
     [InlineData(XT50)]
     public void An_X_Trans_file_has_LibRaws_area_colours_and_levels(string id)
     {
+        LaterFolder.SkipWithout(id);
         VendorCase item = s_cases[id];
         RawFrameFacts facts = Facts(item, out SizeI size);
 
@@ -126,6 +128,7 @@ public class FujifilmRafReaderTests
     [InlineData(XT50, "X-T50", false)]
     public void The_colours_are_LibRaws(string id, string model, bool isInDcrawsTable)
     {
+        LaterFolder.SkipWithout(id);
         VendorCase item = s_cases[id];
         using IByteSource source = item.Open();
         RawCameraColor color = s_reader.ReadColor(source, CameraStream.Context());
@@ -147,6 +150,7 @@ public class FujifilmRafReaderTests
     [InlineData(S2Pro, 12, 12, 2013, 3008)]
     public void The_crop_is_the_cameras(string id, int left, int top, int width, int height)
     {
+        LaterFolder.SkipWithout(id);
         VendorCase item = s_cases[id];
         Assert.Equal(new RectI(left, top, width, height), Facts(item, out _).Crop);
 
@@ -397,64 +401,6 @@ public class FujifilmRafReaderTests
         Assert.Equal(isBlueFirst ? [2, 1, 1, 0] : [0, 1, 1, 2], facts.Mosaic!.Colors.Select(color => (int)color));
     }
 
-    // The areas LibRaw gives for whole files of an X-T10, X-S20, X-T3, X-T50, GFX 50S II and GFX100 II.
-    [Theory]
-    [InlineData(4992, 3296, 4936, 3296, 6, 0, 4934, 3296)]
-    [InlineData(6336, 4182, 6252, 4182, 0, 6, 6252, 4176)]
-    [InlineData(6384, 4182, 6252, 4182, 0, 6, 6246, 4170)]
-    [InlineData(7872, 5196, 7752, 5184, 0, 6, 7752, 5178)]
-    [InlineData(8472, 6210, 8280, 6210, 0, 0, 8280, 6208)]
-    [InlineData(11808, 8754, 11664, 8750, 0, 2, 11662, 8746)]
-    public void The_lit_part_of_some_sensors_goes_by_the_stored_size(
-        int storedWidth,
-        int storedHeight,
-        int litWidth,
-        int litHeight,
-        int left,
-        int top,
-        int width,
-        int height
-    )
-    {
-        byte[] file = new RafTestFile()
-            .Entry(0x100, (ushort)storedHeight, (ushort)storedWidth)
-            .Entry(0x121, (ushort)litHeight, (ushort)litWidth)
-            .Bytes(0x130, 0x0A, 0x0B, 0x09, 0x08)
-            .Build();
-        using IByteSource source = CameraStream.Source(file);
-        var limits = new DecodeLimits { MaxPixels = 200_000_000 };
-
-        RawFrameFacts facts = RafFile.Open(source, CameraStream.Context(limits: limits)).ReadFacts();
-
-        Assert.Equal(new RectI(left, top, width, height), facts.ActiveArea);
-    }
-
-    // The balances of an S7000 and an F700, whose gains LibRaw gives as 150, 80, 105 and 131, 80, 97.
-    [Theory]
-    [InlineData("FinePix S7000", 80, 167, 119, 150, 105)]
-    [InlineData("FinePixS2Pro", 80, 163, 125, 146, 110)]
-    [InlineData("FinePix S5000", 80, 163, 125, 146, 110)]
-    [InlineData("FinePix S20Pro", 80, 163, 125, 146, 110)]
-    [InlineData("FinePix F700", 80, 146, 110, 131, 97)]
-    [InlineData("FinePixS3Pro", 80, 163, 125, 163, 125)]
-    public void Five_cameras_state_red_and_blue_too_high(
-        string model,
-        int green,
-        int statedRed,
-        int statedBlue,
-        int red,
-        int blue
-    )
-    {
-        byte[] file = new RafTestFile { Model = model }
-            .Entry(0x100, 100, 100)
-            .Entry(0x2FF0, (ushort)green, (ushort)statedRed, (ushort)green, (ushort)statedBlue)
-            .Build();
-        using IByteSource source = CameraStream.Source(file);
-
-        Assert.Equal([red, green, blue, 0], s_reader.ReadColor(source, CameraStream.Context()).CamMul);
-    }
-
     [Fact]
     public void The_as_shot_gains_can_be_missing()
     {
@@ -477,9 +423,31 @@ public class FujifilmRafReaderTests
 
         Assert.Equal(count, previews.Count);
         Assert.All(previews, preview => Assert.Equal(RawPreviewKind.Jpeg, preview.Kind));
-        Assert.All(previews, preview => Assert.Equal(id == S2Pro ? 6 : 1, preview.Orientation));
+        Assert.All(previews, preview => Assert.Equal(1, preview.Orientation));
         Assert.Equal(((long)Offset(header, 0x54), (long)Offset(header, 0x58)), (previews[0].Offset, previews[0].Length));
         Assert.True(previews[0].Width > previews[1].Width);
+    }
+
+    // Turned by 45 degrees and back, the picture is wider or higher than what the file states.
+    [Theory]
+    [InlineData(S5000, 2012, 1521)]
+    [InlineData(S2Pro, 2035, 3032)]
+    public void The_upright_picture_of_a_SuperCCD_holds_to_the_limits(string id, int width, int height)
+    {
+        using IByteSource source = s_cases[id].Open();
+        SizeI stored = RafFile.Open(source, CameraStream.Context()).Size;
+        Assert.True(width > stored.Width || height > stored.Height);
+        DecodeLimits limits = DecodeLimits.Default with
+        {
+            MaxWidth = Math.Max(width, stored.Width),
+            MaxHeight = Math.Max(height, stored.Height),
+        };
+
+        s_reader.ReadFrame(source, CameraStream.Context(limits: limits)).Dispose();
+        limits = height > stored.Height ? limits with { MaxHeight = height - 1 } : limits with { MaxWidth = width - 1 };
+
+        Assert.Throws<ImageLimitExceededException>(() => s_reader.ReadFrame(source, CameraStream.Context(limits: limits)));
+        Assert.Throws<ImageLimitExceededException>(() => s_reader.ReadSize(source, CameraStream.Context(limits: limits)));
     }
 
     [Fact]

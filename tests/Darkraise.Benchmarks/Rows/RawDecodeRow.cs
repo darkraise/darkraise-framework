@@ -5,14 +5,21 @@ using Darkraise.IO;
 
 namespace Darkraise.Benchmarks;
 
-// Every input DNG from its bytes to linear camera-space rows, against LibRaw's unpacking and AHD interpolation. The rows are
-// not LibRaw's (they are cropped, and the balance is divided out), so each side checksums its own.
+// Every input of a kind from its bytes to linear camera-space rows, against LibRaw's unpacking and interpolation. The rows
+// are not LibRaw's (they are cropped, and the balance is divided out), so each side checksums its own.
 internal static class RawDecodeRow
 {
     public const string Id = "raw.dng-ahd";
+    public const string Cr3Id = "raw.cr3";
+    public const string RafId = "raw.raf";
+    public const string NefId = "raw.nef";
 
-    public static RowResult Run(IReadOnlyList<byte[]> inputs, int warmup, int passes)
+    // Without a kind, every input.
+    public static RowResult Run(IReadOnlyList<byte[]> inputs, RawInputKind? kind, int warmup, int passes)
     {
+        ArgumentNullException.ThrowIfNull(inputs);
+        if (kind is not null)
+            inputs = Select(inputs, kind.Value);
         List<IByteSource> sources = CodecRowHelpers.Sources(inputs);
         try
         {
@@ -26,6 +33,19 @@ internal static class RawDecodeRow
             CodecRowHelpers.DisposeAll(sources);
         }
     }
+
+    private static List<byte[]> Select(IReadOnlyList<byte[]> inputs, RawInputKind kind)
+    {
+        List<byte[]> selected = [.. inputs.Where(input => KindOf(input) == kind)];
+        return selected.Count > 0 ? selected : throw new InvalidDataException($"no {kind.ToString().ToUpperInvariant()} input");
+    }
+
+    // The TIFF files of the corpus are Nikon's.
+    private static RawInputKind KindOf(ReadOnlySpan<byte> file) =>
+        file.StartsWith("FUJIFILM"u8) ? RawInputKind.Raf
+        : file.Length > 12 && file[4..12].SequenceEqual("ftypcrx "u8) ? RawInputKind.Cr3
+        : file.StartsWith("MM\0*"u8) || file.StartsWith("II*\0"u8) ? RawInputKind.Nef
+        : throw new InvalidDataException("input is no CR3, RAF or NEF file");
 
     private static void Decode(IByteSource source, IPixelSink sink) =>
         new RawDecoder().DecodeCameraSpace(source, DecodeLimits.Default, sink);
@@ -54,4 +74,11 @@ internal static class RawDecodeRow
 
         public void Dispose() => _hash.Dispose();
     }
+}
+
+internal enum RawInputKind
+{
+    Cr3,
+    Raf,
+    Nef,
 }

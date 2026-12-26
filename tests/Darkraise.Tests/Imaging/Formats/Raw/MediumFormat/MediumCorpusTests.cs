@@ -24,6 +24,7 @@ public class MediumCorpusTests
     [MemberData(nameof(Cases))]
     public void The_frame_holds_the_samples_and_facts_of_the_reference(string id)
     {
+        LaterFolder.SkipWithout(id);
         VendorCase item = Case(id);
         using IByteSource source = item.Open();
         using RawFrame frame = Reader(id).ReadFrame(source, CameraStream.Context(workers: 3));
@@ -83,8 +84,9 @@ public class MediumCorpusTests
         );
     }
 
-    // The names as the files spell them, which LibRaw does not keep. For the two Hasselblads and the IQ3 100MP, whose files
-    // state a matrix, LibRaw takes one of its own table, which is rounded to four digits: by up to 5e-4 another one.
+    // The names as the files spell them, which LibRaw does not keep. The two Hasselblads' files state a matrix, and so does the
+    // IQ3 100MP's, which counts in a build without LibRaw's rows; LibRaw takes one of its own table, which is rounded to four
+    // digits: by up to 5e-4 another one.
     [Theory]
     [InlineData("phase-one-p65plus", "Phase One", "P65+", 1e-5)]
     [InlineData("phase-one-p65plus-l", "Phase One", "P65+", 1e-5)]
@@ -101,11 +103,16 @@ public class MediumCorpusTests
 
         Assert.Equal((make, model), (color.Make, color.Model));
         AssertNear("rgbCam", color.RgbCam);
-        AssertNear("preMul", color.PreMul);
+        // The matrix of the IQ3 100MP is from balanced samples: LibRaw's gains for daylight are 1, those here the balance.
+        AssertNear("preMul", color.PreMul, id == "phase-one-iq3-100mp" ? Numbers("camMul") : [1, 1, 1, 0]);
 
-        void AssertNear(string fact, float[] actual)
+        double[] Numbers(string fact) => [.. item.Facts.GetProperty(fact).EnumerateArray().Select(value => value.GetDouble())];
+
+        void AssertNear(string fact, float[] actual, double[]? factors = null)
         {
-            double[] expected = [.. item.Facts.GetProperty(fact).EnumerateArray().Select(value => value.GetDouble())];
+            double[] expected = Numbers(fact);
+            for (int i = 0; i < factors?.Length; i++)
+                expected[i] *= factors[i];
             for (int i = 0; i < expected.Length; i++)
                 Assert.Equal(expected[i], actual[i], tolerance);
         }

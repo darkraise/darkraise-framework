@@ -5,7 +5,8 @@
 
 Cameras/CameraTable.Data.cs holds the table of dcraw 9.28 (adobe_coeff). LibRaw/CameraTable.LibRaw.cs holds the rows of
 LibRaw's table (src/tables/colordata.cpp) that dcraw lacks or states otherwise, and nothing else; of two rows with the same
-name its row counts, and the engine compiles without it. dcraw takes the first row whose prefix the camera's name starts with, the engine the
+name its row counts, and the engine compiles without it. Where one of its rows covers a camera that dcraw has a longer row
+for, as "K-3" the K-3 II, it stands under dcraw's name too. dcraw takes the first row whose prefix the camera's name starts with, the engine the
 longest: a row an earlier, shorter one hides is dropped, so that both give the same. Rows of makers no reader handles and
 rows of four-colour sensors, which the engine refuses, are left out.
 
@@ -36,13 +37,19 @@ ATTESTATION = ("// Owner attestation (2026-11-24): the owner holds the authors' 
                "// and public NuGet distribution.\n")
 
 
+# Names whose row stays dcraw's. NikonGains scales the D1's balance as dcraw does, which fits dcraw's matrix alone. LibRaw
+# lists the EOS D6000 as Kodak's DCS560C, with the same matrix.
+DCRAWS = ("Nikon D1", "Canon EOS D6000")
+
+
 def integers(text):
-    text = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
     return [int(value, 0) for value in re.findall(r"-?\b(?:0x[0-9a-fA-F]+|\d+)\b", text)]
 
 
 def rows(table, pattern):
     """(name, black, white, matrix) of each row of a C table, in order, the hidden ones left out."""
+    # Some rows have an older matrix in a comment, others are a comment as a whole.
+    table = re.sub(r"/\*.*?\*/|//[^\n]*", "", table, flags=re.S)
     found, names = [], []
     for match in re.finditer(pattern, table, re.S):
         name, numbers = match["name"], integers(match["numbers"])
@@ -102,8 +109,25 @@ def longest(table, name):
     return max(found, key=lambda row: len(row[0])) if found else None
 
 
+def letters(name):
+    """What the engine compares of a name."""
+    return name.lower().replace(" ", "").replace("-", "")
+
+
+def renamed(later, base):
+    """LibRaw's rows under the longer names of dcraw that they cover with another matrix."""
+    found = []
+    for name, _, _, matrix in base:
+        covering = [row for row in later if letters(name).startswith(letters(row[0]))]
+        row = max(covering, key=lambda row: len(letters(row[0])), default=None)
+        if row and letters(row[0]) != letters(name) and row[3] != matrix:
+            found.append((name, *row[1:]))
+    return found
+
+
 def differing(later, base):
     """LibRaw's rows that change what the table answers. A row that shields a longer or equal name of dcraw stays too."""
+    later = [row for row in later + renamed(later, base) if row[0] not in DCRAWS]
     kept = [row for row in later if (longest(base, row[0]) or ("", 0, 0, ()))[1:] != row[1:]]
     names = {row[0] for row in kept}
     return kept + [row for row in later if row[0] not in names and longest(kept, row[0]) is not None]
@@ -139,7 +163,10 @@ def main():
     for path, (text, count) in files().items():
         name = os.path.relpath(path, raw_vendor_build.REPO)
         if args.check:
-            current = open(path, encoding="utf-8").read() if os.path.isfile(path) else None
+            current = None
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8") as f:
+                    current = f.read()
             if current != text:
                 print(f"{name} is not what the pinned sources give" if current else f"{name} is missing")
                 failed = 1

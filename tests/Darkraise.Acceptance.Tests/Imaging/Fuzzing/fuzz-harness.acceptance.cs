@@ -85,6 +85,15 @@ public sealed class FuzzHarnessAcceptanceTests
         "jbig2-decode",
         "raw-dng",
         "raw-lossless-jpeg",
+        "raw-canon",
+        "raw-crx",
+        "raw-nikon-sony",
+        "raw-fujifilm",
+        "raw-compact",
+        "raw-medium",
+        "raw-vc5",
+        "raw-legacy",
+        "raw-x3f",
         "jpeg2000-decode",
         "self-test-crash",
         "self-test-hang",
@@ -172,6 +181,15 @@ public sealed class FuzzHarnessAcceptanceTests
             {
                 string[] codecs = ["Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO"];
                 Assert.Equal(["Darkraise.Imaging.Formats.Raw", .. id == "raw-dng" ? codecs : []], prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The targets of the makers' raw files instrument the raw decoder and its containers; RawVendorTargetsTests pins
+            // the rest.
+            if (id.StartsWith("raw-", StringComparison.Ordinal))
+            {
+                Assert.Equal(["Darkraise.Imaging.Formats.Raw", "Darkraise.IO"], prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

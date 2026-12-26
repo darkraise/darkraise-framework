@@ -25,15 +25,16 @@ IReadOnlyList<AssetEntry> largest = catalog.Query(
 `AssetEntry`: its full and relative path (with `/`), its `AssetKind`, its length and modification time, and for an
 image a codec or the raw decoder reads, its width and height. Entries are in file name order, then relative path, both without case.
 
-A file's kind comes from its content first. A camera raw comes before the codecs, since most have a TIFF's structure around a
-small first picture: it is named by its signature, a DNG by its version tag, and one that is a plain TIFF by its
-extension and the maker in it. It is an image; a DNG has the size of its raw picture (0x0 when that cannot be read), and any
-other raw the size a codec gives it, or 0x0 when none reads it. Next comes an image that a codec of `AssetCatalogOptions.Codecs` (the default
-registry when null) detects and identifies, then the signatures of DDS, GLB, binary FBX, WAV, Ogg and ID3-tagged MP3.
-Otherwise its extension decides: the codecs' extensions, `.dds` and `.svg` are images, `.gltf`, `.glb`, `.obj` and
-`.fbx` models, `.wav`, `.ogg` and `.mp3` audio, and anything else `Other`. A `.obj`, `.gltf` or `.svg` file whose
-header is binary is `Other`, since a compiled object file is `.obj` too. A file that cannot be read is classified by
-its extension.
+A file's kind comes from its content first. A camera raw comes before the codecs, since most have a TIFF's structure
+around a small first picture: it is named by its signature, a DNG by its version tag, and one that is a plain TIFF by
+the maker in it and its extension or a directory of a colour filter array. It is an image; a camera raw that
+`RawDecoder` reads has the size of its raw picture (0x0 when that cannot be read), and any other the size a codec gives
+it, or 0x0 when none reads it. Next comes an image that a codec of `AssetCatalogOptions.Codecs` (the default registry
+when null) detects and identifies, then the signatures of DDS, GLB, binary FBX, WAV, Ogg and ID3-tagged MP3. Otherwise
+its extension decides: the codecs' extensions, those of camera raws (but `.raw`, `.fff` and `.ori`, which other programs
+use too), `.dds` and `.svg` are images, `.gltf`, `.glb`, `.obj` and `.fbx` models, `.wav`, `.ogg` and `.mp3` audio, and
+anything else `Other`. A `.obj`, `.gltf` or `.svg` file whose header is binary is `Other`, since a compiled object file
+is `.obj` too. A file that cannot be read is classified by its extension.
 
 `Query` filters and orders a snapshot: `Kinds`, `Extensions` (with or without the dot), `Folder` (below the root, at
 any depth) and `NameContains` (the file name only), all without case and all of them required; `Sort` by name, size,
@@ -87,12 +88,12 @@ the thumbnails used longest ago are deleted.
 The providers are asked in order; the first whose `CanPreview` accepts the entry renders it:
 
 - `ImagePreviewProvider` decodes the raster images of a `CodecRegistry`, within `DefaultLimits` (16,384 pixels a side,
-  8,192 × 8,192 in all), well below the codecs' own since several decode at once. Of a DNG it draws the preview stored in
-  the file, or, when the raw decoder finds none, what a codec of the registry makes of it: the TIFF codec reads a first
-  picture in another form, such as 16-bit grey, and a host's own codec may read more. Without either it fails with
-  `UnsupportedFormatException`, because a raw is not developed here.
-  A DNG's preview is converted to sRGB from the profile it has, such as Adobe RGB; the pixels of every other image are taken
-  as sRGB, whatever profile it embeds.
+  8,192 × 8,192 in all), well below the codecs' own since several decode at once. Of a camera raw that `RawDecoder`
+  reads it draws the preview stored in the file, or, when the decoder finds none, what a codec of the registry makes of
+  it: the TIFF codec reads a first picture in another form, such as 16-bit grey, and a host's own codec may read more.
+  Without either it fails with `UnsupportedFormatException`, because a raw is not developed here. A raw's preview is
+  converted to sRGB from the profile it has, such as Adobe RGB; the pixels of every other image are taken as sRGB,
+  whatever profile it embeds.
 - `SvgPreviewProvider` draws SVG files through a host's `ISvgRasterizer`; without one each fails with
   `NoRasterizerMessage`.
 - `ModelPreviewProvider` reads a model, frames it and renders it shaded on transparent, always `maxDimension` square.

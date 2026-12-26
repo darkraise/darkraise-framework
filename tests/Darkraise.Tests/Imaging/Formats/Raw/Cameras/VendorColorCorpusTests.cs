@@ -45,7 +45,7 @@ public class VendorColorCorpusTests
     [MemberData(nameof(Cases))]
     public void The_matrix_and_the_daylight_gains_are_the_references(string part, string id)
     {
-        Assert.SkipUnless(CameraTable.TryFind("Kodak", "PIXPRO AZ901", out _), "The build has no rows of LibRaw's table.");
+        Assert.SkipUnless(LaterFolder.IsPresent, "The build has no rows of LibRaw's table.");
         VendorCase item = Assert.Single(VendorCase.Load(part), row => row.Id == id);
         using IByteSource source = item.Open();
         RawFileKind kind = RawSniffer.IdentifyRaw(source);

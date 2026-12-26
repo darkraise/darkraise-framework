@@ -6,8 +6,7 @@ namespace Darkraise.Tests.Imaging.Formats.Raw.Pentax;
 
 public class PentaxSensorTests
 {
-    // dcraw's identify; the K-3 II's, the K-70's and the KF's lit columns and rows as their files show them; the last three are
-    // LibRaw's.
+    // dcraw's identify; the K-3 II's, the K-70's and the KF's lit columns and rows as their files show them.
     [Theory]
     [InlineData("K10D", 3936, 2624, 0, 0, 3896, 2616, "0,1,1,2")]
     [InlineData("GX20", 4864, 3136, 0, 0, 4688, 3124, "2,1,1,0")]
@@ -26,9 +25,6 @@ public class PentaxSensorTests
     [InlineData("*ist DL", 3040, 2024, 0, 0, 3040, 2024, "0,1,1,2")]
     [InlineData("K-70", 6080, 4064, 56, 28, 6024, 4024, "0,1,1,2")]
     [InlineData("KF", 6080, 4064, 56, 28, 6024, 4024, "0,1,1,2")]
-    [InlineData("K-1 Mark II", 4832, 3238, 0, 18, 4832, 3220, "0,1,1,2")]
-    [InlineData("K-3 Mark III", 6304, 4224, 26, 34, 6224, 4160, "0,1,1,2")]
-    [InlineData("K-3 Mark III Monochrome", 6304, 4224, 26, 34, 6224, 4160, "0,1,1,2")]
     public void A_sensor_has_its_lit_part_and_colours(
         string model,
         int width,

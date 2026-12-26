@@ -20,6 +20,7 @@ public class CanonCr3Tests
     [InlineData(Eos250D)]
     public void The_facts_are_the_references(string id)
     {
+        LaterFolder.SkipWithout(id);
         VendorCase item = CanonFiles.Cr3Case(id);
         using IByteSource source = item.Open();
         RawDecodeContext context = CameraStream.Context();

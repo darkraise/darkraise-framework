@@ -14,6 +14,7 @@ namespace Darkraise.Imaging.Formats.Raw.Samsung;
 internal static class SamsungSensor
 {
     private const string Ex1 = "EX1";
+    private const string Ex2F = "EX2F";
     private const string Wb2000 = "WB2000";
 
     /// <summary>The width of the sensors with covered columns at both sides.</summary>
@@ -37,14 +38,17 @@ internal static class SamsungSensor
             (_, 3714) => (new RectI(0, 0, 5536, 3696), BayerPlaces.Grbg),
             (5632, _) => (new RectI(32 + bits, 2, 5542 - bits, 3694), stated),
 
-            // LibRaw's row 18; dcraw takes the covered row 17 for lit.
+            // From the first even row on; dcraw starts at row 17 with green and blue.
             (5664, _) => (new RectI(96, 18, 5544, height - 18), BayerPlaces.Rggb),
             (6496, _) => (new RectI(0, 0, width, height), BayerPlaces.Grbg),
             _ when tiff.Model == Ex1 => (Compact(3682, 6, 20, 46, 10), stated),
             _ when tiff.Model == Wb2000 => (Compact(3718, 10, 3, 56, 28), stated),
 
-            // LibRaw's; dcraw's has 24 covered columns at the left and 13 rows above it.
-            _ when tiff.Model == "EX2F" => (new RectI(24, 16, 4040, 3029), BayerPlaces.Rggb),
+            // Likewise; dcraw's part holds 24 covered columns at the left and 13 rows above the picture.
+            _ when tiff.Model == Ex2F => (
+                LaterFacts.LitPart(tiff.Make, tiff.Model, width, height) ?? new RectI(0, 4, 4070, 3044),
+                BayerPlaces.Rggb
+            ),
             _ => (new RectI(0, 0, width, height), stated),
         };
 

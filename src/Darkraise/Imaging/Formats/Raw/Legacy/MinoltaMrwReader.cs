@@ -40,9 +40,36 @@ internal sealed class MinoltaMrwReader : IRawFormatReader
         return picture.Decode(source, layout, context);
     }
 
-    // The cameras' own previews are JPEG streams whose first byte is overwritten.
-    public IReadOnlyList<RawPreview> ReadPreviews(IByteSource source, RawDecodeContext context) =>
-        Blocks.Read(source, context).Tiff.Previews();
+    public IReadOnlyList<RawPreview> ReadPreviews(IByteSource source, RawDecodeContext context)
+    {
+        VendorTiff tiff = Blocks.Read(source, context).Tiff;
+        return NotePreview(source, tiff) is { } preview ? [.. tiff.Previews(), preview] : tiff.Previews();
+    }
+
+    // The later cameras state the stream's place in the note, the first ones have the stream itself there.
+    private static RawPreview? NotePreview(IByteSource source, VendorTiff tiff)
+    {
+        const ushort Stream = 0x81;
+        const ushort StreamOffset = 0x88;
+        const ushort StreamLength = 0x89;
+        if (tiff.OpenMakerNote() is not { } note)
+            return null;
+
+        (long offset, long length) = note.Locate(Stream);
+        if (
+            length == 0
+            && note.Integers(StreamOffset) is [> 0 and var start]
+            && note.Integers(StreamLength) is [> 0 and var bytes]
+        )
+            (offset, length) = (start <= source.Length ? note.Base + start : source.Length, bytes);
+        using var restored = new JpegStartSource(source, offset);
+        return VendorPreviews.Find(restored, offset, (ulong)length, tiff.Orientation) is { } preview
+            ? preview with
+            {
+                HasLostStart = true,
+            }
+            : null;
+    }
 
     private static bool IsA200(string model) => model == "DiMAGE A200";
 

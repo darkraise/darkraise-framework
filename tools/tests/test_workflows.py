@@ -768,7 +768,11 @@ class WorkflowTests(unittest.TestCase):
         lfs = next(i for i, t in enumerate(texts) if "git lfs pull" in t)
         self.assertNotIn("\n        if:", texts[lfs])
         self.assertIn("git lfs install --local --skip-smudge", texts[lfs])
-        self.assertIn("tools/lfs-include.py --asset conformance.vorbis | tr -d '\\r'", texts[lfs])
+        self.assertIn("assets=(--asset conformance.vorbis)", texts[lfs])
+        with open(os.path.join(ROOT, "tests", "Darkraise.AotTests", "Darkraise.AotTests.csproj"), encoding="utf-8") as f:
+            parts = re.search(r'<RawPart Include="([^"]+)"', f.read())[1].replace(";", " ")
+        self.assertIn(f"for part in {parts}; do assets+=(--asset \"conformance.raw-vendor-$part\"); done", texts[lfs])
+        self.assertIn("tools/lfs-include.py \"${assets[@]}\" | tr -d '\\r'", texts[lfs])
         self.assertLess(lfs, next(i for i, t in enumerate(texts) if "name: Framework tests (${{ matrix.rid }})" in t))
 
         publish = next(t for t in texts if "id: publish\n" in t + "\n")
@@ -991,6 +995,11 @@ class FuzzJobTests(unittest.TestCase):
             fetch,
         )
         self.assertIn(
+            'if [[ "$FUZZ" =~ ^(raw-canon|raw-crx|raw-nikon-sony|raw-fujifilm|raw-compact|raw-medium|raw-vc5|raw-legacy|raw-x3f)$ ]]; then include="$(python3 tools/lfs-include.py $(python3 '
+            "tools/fuzz/raw_vendor_seeds.py --target \"$FUZZ\" --assets | sed 's/^/--asset /'))\"; fi",
+            fetch,
+        )
+        self.assertIn(
             'if [ "$FUZZ" = raw-dng ]; then include="$(python3 tools/lfs-include.py --asset conformance.raw-dng)"; fi',
             fetch,
         )
@@ -1036,6 +1045,7 @@ class FuzzJobTests(unittest.TestCase):
             'if [ "$FUZZ" = jpeg2000-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg2000/cases); fi',
             'if [ "$FUZZ" = ccitt-fax ]; then seeds=(--seeds tests/assets/verification/fuzz/ccitt-fax/seeds); fi',
             'if [ "$FUZZ" = raw-dng ]; then seeds=(--seeds tests/assets/verification/conformance/raw-dng/cases --seeds tests/assets/verification/fuzz/raw-dng/seeds); fi',
+            'if [[ "$FUZZ" =~ ^(raw-canon|raw-crx|raw-nikon-sony|raw-fujifilm|raw-compact|raw-medium|raw-vc5|raw-legacy|raw-x3f)$ ]]; then python3 tools/fuzz/raw_vendor_seeds.py --target "$FUZZ" --out "$RUNNER_TEMP/raw-seeds"; seeds=(--seeds "$RUNNER_TEMP/raw-seeds"); fi',
             'if [ "$FUZZ" = raw-lossless-jpeg ]; then seeds=(--seeds tests/assets/verification/fuzz/raw-lossless-jpeg/seeds); fi',
             'if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi',
             'if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi',

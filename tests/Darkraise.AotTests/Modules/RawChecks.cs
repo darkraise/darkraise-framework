@@ -130,15 +130,29 @@ internal static class RawChecks
 
     private static void Unknown(CheckContext context)
     {
-        using IByteSource source = ByteSource.FromMemory("FUJIFILMCCD-RAW 0201FF129502"u8.ToArray());
+        // A Mamiya MEF: a TIFF whose maker has no reader.
+        byte[] file = TiffChecks.Build(
+            ifd =>
+            {
+                ifd.Add(256, 4, [1]);
+                ifd.Add(257, 4, [1]);
+                ifd.AddAscii(271, "Mamiya");
+            },
+            273,
+            279,
+            [
+                [0],
+            ]
+        );
+        using IByteSource source = ByteSource.FromMemory(file);
         try
         {
             new RawDecoder().ReadCameraColor(source, DecodeLimits.Default);
-            context.Require(false, "a RAF was read");
+            context.Require(false, "a MEF was read");
         }
         catch (RawDecodeException e)
         {
-            context.Require(e.Message.Contains("Fujifilm", StringComparison.Ordinal), e.Message);
+            context.Require(e.Message.Contains("a camera's own TIFF", StringComparison.Ordinal), e.Message);
         }
     }
 

@@ -55,7 +55,7 @@ internal sealed class PhaseOneDirectory
     /// <summary>The first lit row, likewise.</summary>
     public int Top { get; private set; }
 
-    /// <summary>The lit part from the first even column and row on, as LibRaw takes it.</summary>
+    /// <summary>The lit part from the first even column and row on, so that it starts with a whole cell of the pattern.</summary>
     public RectI Area { get; private set; }
 
     /// <summary>The EXIF orientation.</summary>
@@ -293,7 +293,7 @@ internal sealed class PhaseOneDirectory
         if (Black >= ushort.MaxValue - 3)
             throw new MalformedFileException($"The Phase One file's black level of {Black} leaves no light.");
 
-        // The least bits a sample takes: a row's code lengths are 5 bits at least, and 6 is LibRaw's alone.
+        // The least bits a sample takes: a row's code lengths are 5 bits at least, and format 6 is a later decoder's.
         long leastBits = Format switch
         {
             3 or 5 or 8 => 5,

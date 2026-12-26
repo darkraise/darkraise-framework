@@ -89,6 +89,9 @@ internal sealed class NikonStructure
     // The P330, P340, P7700 and P7800, whose sensor has 4,032 columns, store and state their samples as other cameras do.
     private bool IsCoolpixP => _tiff.Model.StartsWith("COOLPIX P", StringComparison.Ordinal) && Width != 4032;
 
+    // 12 bits in the high ones of a word, and the levels those of the whole word.
+    private bool HasLevelsOfWholeWords => LaterFacts.NikonWordWhite(_tiff.Model) != 0;
+
     private bool HasUnitsOfFour => IsCoolpixP || _tiff.Model.StartsWith("COOLPIX B", StringComparison.Ordinal);
 
     /// <exception cref="UnsupportedFormatException">The picture is stored in a form that is not read; the message names it.</exception>
@@ -224,7 +227,7 @@ internal sealed class NikonStructure
         if (pixels * 2 == bytes)
         {
             PackedLayout words = Layout(2L * Width, 1) with { IsWords = true, BigEndianWords = true };
-            if (!NikonLevels.HasLevelsOfWholeWords(_tiff.Model))
+            if (!HasLevelsOfWholeWords)
                 return Low(words) with { WordShift = 4 };
             Bits = 16;
             return words with { BitsPerSample = 16 };

@@ -26,8 +26,9 @@ internal sealed class CanonCr3Reader : IRawFormatReader
     {
         Cr3File file = Cr3File.Open(source, context);
         Cr3Picture stored = PictureOf(file);
-        return OpenPicture(file, stored, context)
-            .Read(frame => LaterDecoders.Crx(source, stored.Stream, stored.Header, frame, context), context);
+        CanonPicture picture = OpenPicture(file, stored, context);
+        LaterDecoders.CheckCrx(source, stored.Stream, stored.Header, context);
+        return picture.Read(frame => LaterDecoders.Crx(source, stored.Stream, stored.Header, frame, context), context);
     }
 
     /// <inheritdoc/>

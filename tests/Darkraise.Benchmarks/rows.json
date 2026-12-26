@@ -569,6 +569,36 @@
       "gated": false
     },
     {
+      "id": "raw.cr3",
+      "corpus": "benchmark.raw-vendor",
+      "native": "libraw",
+      "operation": "decode.cr3",
+      "compare": "self",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "raw.raf",
+      "corpus": "benchmark.raw-vendor",
+      "native": "libraw",
+      "operation": "decode.raf",
+      "compare": "self",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "raw.nef",
+      "corpus": "benchmark.raw-vendor",
+      "native": "libraw",
+      "operation": "decode.nef",
+      "compare": "self",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
       "id": "heic.encode.slow",
       "corpus": "benchmark.png",
       "native": "heic",

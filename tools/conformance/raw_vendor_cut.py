@@ -166,7 +166,8 @@ def reference(path, folder):
 def read_rows(name, path, folder):
     out = os.path.join(folder, name)
     result = raw_vendor_full.vc5(path, out) if path.lower().endswith(".gpr") else raw_vendor_full.reference(name, path, out)
-    if result.returncode != 0:
+    # LibRaw says of a damaged stream only this, and ends well.
+    if result.returncode != 0 or "data corrupted" in result.stderr:
         raise generate.GenerateError(f"the reference gives no {name}: {result.stderr.strip()}")
     stage = raw_vendor_full.read_stage(out)
     with open(out, "rb") as f:
@@ -200,11 +201,20 @@ def make(name, recipe, source, folder):
                   "facts": facts, **stages}
 
 
+def write_cases(path, part, rows):
+    document = {"schemaVersion": 1, "generator": "tools/conformance/raw_vendor_cut.py " + part}
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(json.dumps(document, indent=2)[:-2] + ',\n  "cases": [\n')
+        f.write(",\n".join("    " + json.dumps(row) for row in rows))
+        f.write("\n  ]\n}\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("part")
     parser.add_argument("ids", nargs="*")
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--out", metavar="DIR", help="writes the part there, not over the committed one")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9-]+", args.part):
         parser.error("PART is a lower-case name")
@@ -212,7 +222,7 @@ def main():
     recipes = part.RECIPES
     sources = {entry["id"]: entry for entry in [*raw_vendor_full.load()["files"], *getattr(part, "SOURCES", [])]}
     raw_vendor_build.build(raw_vendor_build.load_pins())
-    target = f"{TARGET}-{args.part}"
+    target = args.out or f"{TARGET}-{args.part}"
     path = os.path.join(target, "cases.json")
     rows = {}
     if os.path.isfile(path):
@@ -235,12 +245,7 @@ def main():
         rows[name] = row
         print(name, len(data), "bytes", len(row["ranges"]), "ranges", row["samples"]["width"], row["samples"]["height"],
               row["facts"]["decoder"], flush=True)
-    if not args.check:
-        document = {"schemaVersion": 1, "generator": "tools/conformance/raw_vendor_cut.py " + args.part}
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(json.dumps(document, indent=2)[:-2] + ',\n  "cases": [\n')
-            f.write(",\n".join("    " + json.dumps(rows[name]) for name in recipes if name in rows))
-            f.write("\n  ]\n}\n")
+        write_cases(path, args.part, [rows[each] for each in recipes if each in rows])
     return failed
 
 

@@ -19,6 +19,30 @@
     <ProjectReference Include="../../src/Darkraise.Testing/Darkraise.Testing.csproj" />
     <TrimmerRootAssembly Include="Darkraise" />
   </ItemGroup>
+  <!-- The camera files of RawVendorChecks and what LibRaw reads from them, built in because a check reads no repository file. -->
+  <ItemGroup>
+    <RawCut Include="canon/canon-eos-5d-mark-ii" />
+    <RawCut Include="nikon-sony/nikon-1-v1" />
+    <RawCut Include="nikon-sony/sony-dslr-a100" />
+    <RawCut Include="fujifilm/fujifilm-finepix-s5000" />
+    <RawCut Include="compact/olympus-e-pm2" />
+    <RawCut Include="compact/panasonic-dmc-lx7" />
+    <RawCut Include="compact/pentax-k-3-ii" />
+    <RawCut Include="compact/samsung-nx500" />
+    <RawCut Include="medium/phase-one-p65plus" />
+    <RawCut Include="gopro/gopro-hero7-black--smallest" />
+    <RawCut Include="legacy/kodak-dc120" />
+    <RawCut Include="sigma/sigma-dp2-merrill" />
+    <RawCut Include="crx/canon-powershot-sx70-hs--three-levels" />
+    <RawCut Include="libraw/fujifilm-x-t50" />
+    <RawCut Include="libraw/panasonic-dc-gh5s--12-bits" />
+    <RawPart Include="canon;nikon-sony;fujifilm;compact;medium;gopro;legacy;sigma;crx;libraw" LogicalName="raw-vendor.%(Identity).json" />
+    <EmbeddedResource
+      Include="@(RawCut->'../assets/verification/conformance/raw-vendor-%(RelativeDir)cases/%(Filename).cut')"
+      LogicalName="%(Filename).cut"
+    />
+    <EmbeddedResource Include="@(RawPart->'../assets/verification/conformance/raw-vendor-%(Identity)/cases.json')" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Tests" />
     <InternalsVisibleTo Include="Darkraise.Acceptance.Tests" />

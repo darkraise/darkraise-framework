@@ -22,6 +22,7 @@ public class NikonSonyCorpusTests
     [MemberData(nameof(Cases))]
     public void Every_sample_is_the_references_on_any_number_of_workers(string id)
     {
+        LaterFolder.SkipWithout(id);
         VendorCase item = Find(id);
         foreach (int workers in (int[])[1, 8])
         {
@@ -35,6 +36,7 @@ public class NikonSonyCorpusTests
     [MemberData(nameof(Cases))]
     public void The_facts_are_the_references(string id)
     {
+        LaterFolder.SkipWithout(id);
         VendorCase item = Find(id);
         using IByteSource source = item.Open();
         using RawFrame frame = Reader(item).ReadFrame(source, Context());

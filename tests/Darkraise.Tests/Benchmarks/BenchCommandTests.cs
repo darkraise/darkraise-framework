@@ -36,6 +36,14 @@ public sealed class BenchCommandTests : IDisposable
         ),
     ];
 
+    // Written only by the test that reads them: a CR3, a RAF and a NEF, of which each raw row reads its own.
+    private readonly string[] _rawFiles =
+    [
+        .. new[] { "cr3", "raf", "nef" }.Select(extension =>
+            Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}.{extension}")
+        ),
+    ];
+
     public BenchCommandTests()
     {
         using var buffer = PixelBuffer.Allocate(4, 3, PixelFormat.Rgba8);
@@ -96,6 +104,8 @@ public sealed class BenchCommandTests : IDisposable
             File.Delete(file);
         foreach (string file in _simpleFiles)
             File.Delete(file);
+        foreach (string file in _rawFiles)
+            File.Delete(file);
     }
 
     [Fact]
@@ -144,6 +154,9 @@ public sealed class BenchCommandTests : IDisposable
             "jbig2.symbol",
             "jbig2.mmr",
             "raw.dng-ahd",
+            "raw.cr3",
+            "raw.raf",
+            "raw.nef",
             "heic.encode.slow",
             "heic.encode.fast",
             "jpeg2000.decode.lossless",
@@ -332,6 +345,9 @@ public sealed class BenchCommandTests : IDisposable
     public void Run_EveryListedId_RoutesToItsOwnRow(string id)
     {
         Dictionary<string, string> operations = RowOperations();
+        if (id is "raw.cr3" or "raw.raf" or "raw.nef")
+            foreach ((string path, byte[] file) in _rawFiles.Zip(BenchRowsTests.RawVendorFiles()))
+                File.WriteAllBytes(path, file);
 
         string[] files =
             id.StartsWith("jpeg.", StringComparison.Ordinal) ? _jpegFiles
@@ -339,6 +355,7 @@ public sealed class BenchCommandTests : IDisposable
             : id[..4] is "bmp." or "tga." or "pnm." or "qoi." ? _simpleFiles
             : id.StartsWith("jbig2.", StringComparison.Ordinal) ? BenchRowsTests.Jbig2Files
             : id == "raw.dng-ahd" ? [BenchRowsTests.RawFile]
+            : id.StartsWith("raw.", StringComparison.Ordinal) ? _rawFiles
             : [_file];
         // The WebP encode, resampling, colour, serve, AVIF, HEIC, JPEG 2000 and JPEG XL rows take the options rows.json
         // gives them; every other row reached here takes none.
@@ -420,7 +437,7 @@ public sealed class BenchCommandTests : IDisposable
         using JsonDocument document = SingleObject(output);
         Assert.Equal(id, document.RootElement.GetProperty("row").GetString());
         JsonValueKind bytesOut = document.RootElement.GetProperty("bytesOut").ValueKind;
-        // The serve row reports no sizes: it is not an encode row, and it serves this PNG as it would its JPEG. The raw row
+        // The serve row reports no sizes: it is not an encode row, and it serves this PNG as it would its JPEG. The DNG row
         // decodes too.
         Assert.Equal(
             operation.StartsWith("decode", StringComparison.Ordinal) || operation is "tiers" or "dng-ahd",

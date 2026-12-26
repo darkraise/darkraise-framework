@@ -52,7 +52,7 @@ RESAMPLE_COLOUR_ROWS = ("resample.lanczos3.down", "resample.bicubic.down.linear"
                         "colour.rgb.matrix", "colour.cmyk.table", "colour.rgb.table16")
 SERVE_AVIF_ROWS = ("serve.jpeg.tiers", "avif.encode.s6", "avif.encode.s9", "avif.decode")
 JBIG2_ROWS = ("jbig2.generic", "jbig2.symbol", "jbig2.mmr")
-RAW_ROWS = ("raw.dng-ahd",)
+RAW_ROWS = ("raw.dng-ahd", "raw.cr3", "raw.raf", "raw.nef")
 HEIC_ROWS = ("heic.encode.slow", "heic.encode.fast")
 JPEG2000_ROWS = ("jpeg2000.decode.lossless", "jpeg2000.decode.lossy", "jpeg2000.encode.lossless")
 JXL_ROWS = ("jxl.encode.lossless.e3", "jxl.encode.lossless.e7", "jxl.recompress", "jxl.encode.d1.e3", "jxl.encode.d1.e5",
@@ -421,8 +421,8 @@ class Selection(unittest.TestCase):
         everything = self.plan()
         self.assertEqual(
             (everything.returncode, everything.stdout),
-            (0, "corpora: benchmark.colour benchmark.gif benchmark.jbig2 benchmark.jpeg benchmark.png benchmark.raw benchmark.resample "
-                "benchmark.serve benchmark.simple benchmark.webp\n"
+            (0, "corpora: benchmark.colour benchmark.gif benchmark.jbig2 benchmark.jpeg benchmark.png benchmark.raw "
+                "benchmark.raw-vendor benchmark.resample benchmark.serve benchmark.simple benchmark.webp\n"
                 "services: mysql-8.4 postgres-18 sqlserver-2022\n"))
 
 

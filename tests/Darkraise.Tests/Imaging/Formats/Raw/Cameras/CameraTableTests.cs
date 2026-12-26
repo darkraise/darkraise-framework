@@ -43,7 +43,7 @@ public class CameraTableTests
         Assert.Equal(first / 10_000.0, entry.Matrix[0]);
     }
 
-    // Rows of LibRaw's table alone.
+    // Rows of LibRaw's table alone; those of the last nine cover a camera that dcraw has a longer row for, or follow a comment.
     [Theory]
     [InlineData("Olympus", "SP565UZ", 11856)]
     [InlineData("Olympus", "E-M1MarkIII", 11896)]
@@ -54,6 +54,15 @@ public class CameraTableTests
     [InlineData("Panasonic", "DC-FZ10002", 9803)]
     [InlineData("Panasonic", "DC-TZ95D", 12194)]
     [InlineData("Panasonic", "DC-G90", 9657)]
+    [InlineData("Pentax", "K-3 II", 7415)]
+    [InlineData("Leica", "M (Typ 262)", 7199)]
+    [InlineData("Leica", "TL", 6295)]
+    [InlineData("Sony", "ILCE-6000", 5991)]
+    [InlineData("Sony", "ILCE-6500", 5973)]
+    [InlineData("Leica", "S3", 5092)]
+    [InlineData("Phase One", "IQ250", 10325)]
+    [InlineData("Phase One", "IQ3 100MP", 10999)]
+    [InlineData("Sigma", "DP2", 13100)]
     public void A_newer_model_is_found_where_LibRaws_rows_are(string make, string model, int first)
     {
         Assert.SkipUnless(CameraTable.TryFind("Kodak", "PIXPRO AZ901", out _), "The build has no rows of LibRaw's table.");
@@ -62,11 +71,11 @@ public class CameraTableTests
         Assert.Equal(first / 10_000.0, entry.Matrix[0]);
     }
 
-    // LibRaw's table names both without a number.
+    // LibRaw states the D1's matrix without the scale that NikonGains takes off its balance, and the GX20's in a comment.
     [Theory]
     [InlineData("Nikon", "D1", 16772)]
     [InlineData("Samsung", "GX20", 9427)]
-    public void A_row_without_a_matrix_hides_none(string make, string model, int first)
+    public void A_model_keeps_dcraws_row_where_LibRaws_does_not_fit(string make, string model, int first)
     {
         Assert.True(CameraTable.TryFind(make, model, out CameraEntry entry));
 

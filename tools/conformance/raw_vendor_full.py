@@ -1,9 +1,11 @@
 """The nightly vendor raw corpus, conformance/raw-vendor-full: whole camera files of raw.pixls.us (CC0), one or two for
 each way a maker stores its samples.
 
-    python3 tools/conformance/raw_vendor_full.py --materialize DIR        fetch the files source.json pins into DIR/cases
+    python3 tools/conformance/raw_vendor_full.py --materialize DIR [ID...]   fetch the files source.json pins
+                                                                          into DIR/cases (only those named)
     python3 tools/conformance/raw_vendor_full.py --write [ID...]          run the reference over them, one file at a time,
                                                                           and write cases.json (only the rows named)
+    python3 tools/conformance/raw_vendor_full.py --out DIR                the same into a new folder
 
 cases.json holds no picture. Per case: `facts` (LibRaw's layout, levels, colour and crop) and `samples` (the unprocessed
 samples of the whole sensor area: the SHA-256 of the little-endian rows, and `probes`, the sample of every channel at
@@ -23,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,6 +37,7 @@ import raw_vendor_tiff  # noqa: E402
 
 TARGET = os.path.join(os.path.dirname(os.path.dirname(raw_vendor_build.SOURCE)), "raw-vendor-full")
 TIMEOUT = 600
+ATTEMPTS = 3
 CHUNK = 1 << 20
 
 
@@ -49,10 +53,22 @@ def case_file(entry):
     return f"cases/{entry['id']}{os.path.splitext(entry['url'])[1].lower()}"
 
 
-def materialize(folder):
+def cache_file(entry):
+    """Where generate.fetch keeps a file that the cuts are made from."""
+    return os.path.join(os.path.expanduser("~/.cache/darkraise-conformance"),
+                        entry["sha256"] + os.path.splitext(entry["url"])[1])
+
+
+def materialize(folder, ids=()):
     os.makedirs(os.path.join(folder, "cases"), exist_ok=True)
     for entry in load()["files"]:
-        shutil.copyfile(generate.fetch(entry), os.path.join(folder, case_file(entry)))
+        if ids and entry["id"] not in ids:
+            continue
+        path = os.path.join(folder, case_file(entry))
+        if os.path.isfile(cache_file(entry)):
+            shutil.copyfile(cache_file(entry), path)
+        else:
+            download_again(entry, path)
 
 
 def download(entry, path):
@@ -66,6 +82,16 @@ def download(entry, path):
     if digest.hexdigest() != entry["sha256"]:
         raise generate.GenerateError(f"{entry['id']}: sha256 {digest.hexdigest()}, not the pinned one")
     return os.path.getsize(path)
+
+
+def download_again(entry, path):
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            return download(entry, path)
+        except (OSError, generate.GenerateError) as error:
+            if attempt == ATTEMPTS:
+                raise generate.GenerateError(f"{entry['id']}: {error}") from error
+            time.sleep(10 * attempt)
 
 
 def reference(*args):
@@ -135,13 +161,12 @@ def check_expected(entry, facts):
 def record(entry):
     with tempfile.TemporaryDirectory(prefix="raw-vendor-") as folder:
         path = os.path.join(folder, "file" + os.path.splitext(entry["url"])[1])
-        cached = os.path.join(os.path.expanduser("~/.cache/darkraise-conformance"),
-                              entry["sha256"] + os.path.splitext(entry["url"])[1])
+        cached = cache_file(entry)
         if os.path.isfile(cached):
             os.symlink(cached, path)
             size = os.path.getsize(cached)
         else:
-            size = download(entry, path)
+            size = download_again(entry, path)
         facts, error = read_facts(path)
         check_expected(entry, facts)
         row = {"id": entry["id"], "file": case_file(entry)}
@@ -159,7 +184,7 @@ def record(entry):
         return row, size
 
 
-def write(ids):
+def write(ids, target=TARGET):
     source, cases = load(), load("cases.json")
     unknown = set(ids) - {entry["id"] for entry in source["files"]}
     if unknown:
@@ -174,29 +199,33 @@ def write(ids):
         print(entry["id"], entry["size"], row.get("facts", {}).get("decoder"), "samples" in row, row.get("libraw", ""),
               flush=True)
         cases["cases"] = [rows[each["id"]] for each in source["files"] if each["id"] in rows]
-        dump("cases.json", cases, "cases")
-        dump("source.json", source, "files")
+        dump(target, "cases.json", cases, "cases")
+        dump(target, "source.json", source, "files")
 
 
-def dump(name, document, rows):
+def dump(target, name, document, rows):
     """One line per row, so that a change of one case is one line of a diff."""
     head = {key: value for key, value in document.items() if key != rows}
-    with open(os.path.join(TARGET, name + ".new"), "w", encoding="utf-8") as f:
+    with open(os.path.join(target, name + ".new"), "w", encoding="utf-8") as f:
         f.write(json.dumps(head, indent=2)[:-2] + f',\n  "{rows}": [\n')
         f.write(",\n".join("    " + json.dumps(row) for row in document[rows]))
         f.write("\n  ]\n}\n")
-    os.replace(os.path.join(TARGET, name + ".new"), os.path.join(TARGET, name))
+    os.replace(os.path.join(target, name + ".new"), os.path.join(target, name))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--materialize", metavar="DIR")
+    parser.add_argument("--materialize", nargs="+", metavar=("DIR", "ID"))
     parser.add_argument("--write", nargs="*", metavar="ID")
+    parser.add_argument("--out", metavar="DIR")
     args = parser.parse_args()
-    if args.materialize is None and args.write is None:
-        parser.error("give --materialize or --write")
+    if args.materialize is None and args.write is None and args.out is None:
+        parser.error("give --materialize, --write or --out")
     if args.materialize:
-        materialize(args.materialize)
+        materialize(args.materialize[0], args.materialize[1:])
+    if args.out:
+        os.makedirs(args.out)
+        write([], args.out)
     if args.write is not None:
         write(args.write)
     return 0

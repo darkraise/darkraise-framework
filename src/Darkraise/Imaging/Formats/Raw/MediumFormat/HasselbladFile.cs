@@ -173,18 +173,27 @@ internal sealed class HasselbladFile
         };
     }
 
-    // Each sensor is known by its columns. Where dcraw's first column is odd, LibRaw's is the next one; the X1D's is LibRaw's.
-    // Of another sensor the part that the file shows counts as lit.
-    private RectI LitArea(RectI shown) =>
-        Width switch
-        {
-            4090 => new RectI(4, 6, Width - 11, Height - 6),
-            7262 => new RectI(8, 4, 7247, 5444),
-            7410 or 8282 => new RectI(42, 4, Width - 83, Height - 84),
-            8384 => new RectI(48, 96, 8278, 6208),
-            H4D60Width => new RectI(40, 8, 8964, 6716),
-            _ => shown,
-        };
+    // Each sensor is known by its columns; of another one the part that the file shows counts as lit. A first column that is
+    // odd gives way to the next, so that the picture starts with a whole cell of the pattern.
+    private RectI LitArea(RectI shown)
+    {
+        RectI lit =
+            LaterFacts.LitPart("Hasselblad", _tiff.Model, Width, Height)
+            ?? Width switch
+            {
+                4090 => new RectI(3, 6, Width - 10, Height - 6),
+                7262 => new RectI(7, 4, 7248, 5444),
+                7410 or 8282 => new RectI(41, 4, Width - 82, Height - 84),
+                8384 => new RectI(46, 96, 8280, 6208),
+                H4D60Width => new RectI(40, 8, 8964, 6716),
+                _ => default,
+            };
+        if (lit.IsEmpty)
+            return shown;
+
+        int odd = lit.X & 1;
+        return new RectI(lit.X + odd, lit.Y, lit.Width - odd, lit.Height);
+    }
 
     // The one matrix is in the first directory of a 3FR; an FFF holds that directory as a TIFF of its own in an entry.
     private static double[] ReadMatrix(VendorTiff tiff, IByteSource source, RawDecodeContext context)

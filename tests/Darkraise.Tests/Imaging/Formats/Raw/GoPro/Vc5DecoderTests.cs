@@ -114,6 +114,16 @@ public class Vc5DecoderTests
         Assert.InRange(requested, 0, 100_000);
     }
 
+    [Fact]
+    public void A_GPR_larger_than_its_stream_rents_no_frame()
+    {
+        IByteSource file = ByteSource.FromMemory(new GprFile(Smallest).Size(16384, 16384).Bytes);
+
+        long requested = Requested(() => Assert.Throws<MalformedFileException>(() => new DngReader().ReadFrame(file, Context())));
+
+        Assert.InRange(requested, 0, 100_000);
+    }
+
     // More workers take less memory rather than fail, so a limit has one answer on every machine.
     [Theory]
     [InlineData(1)]

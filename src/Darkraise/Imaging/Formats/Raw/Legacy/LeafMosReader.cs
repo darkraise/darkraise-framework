@@ -46,14 +46,12 @@ internal sealed class LeafMosReader : IRawFormatReader
         return picture.Decode(source, stream, leastBits, context, frame => RawSegments.Decode(source, layout, frame, context));
     }
 
+    // The backs store the preview upright, whatever the turn of the samples.
     public IReadOnlyList<RawPreview> ReadPreviews(IByteSource source, RawDecodeContext context)
     {
         VendorTiff tiff = VendorTiff.Open(source, 0, context);
-        LeafRecords records = LeafRecords.Read(source, tiff, context);
-        (long offset, long length) = records.Preview;
-        return VendorPreviews.Find(source, offset, (ulong)length, records.Orientation ?? tiff.Orientation) is { } preview
-            ? [preview]
-            : [];
+        (long offset, long length) = LeafRecords.Read(source, tiff, context).Preview;
+        return VendorPreviews.Find(source, offset, (ulong)length, 1) is { } preview ? [preview] : [];
     }
 
     private static VendorPicture Read(IByteSource source, RawDecodeContext context, out RawSegmentLayout layout)
@@ -160,7 +158,16 @@ internal sealed class LeafMosReader : IRawFormatReader
         float[] matrix = new float[12];
         for (int i = 0; i < product.Length; i++)
             matrix[i / 3 * 4 + i % 3] = (float)product[i];
-        return Array.TrueForAll(matrix, float.IsFinite) ? color with { RgbCam = matrix } : color;
+        if (!Array.TrueForAll(matrix, float.IsFinite))
+            return color;
+
+        // As VendorFacts has it for a matrix from balanced samples: the balance stands for the answer to daylight.
+        bool isBalanceStated = color.CamMul[1] > 0;
+        return color with
+        {
+            RgbCam = matrix,
+            PreMul = isBalanceStated ? [.. color.CamMul.Select(gain => gain / color.CamMul[1])] : color.PreMul,
+        };
     }
 
     private static long Sum(long[] lengths)

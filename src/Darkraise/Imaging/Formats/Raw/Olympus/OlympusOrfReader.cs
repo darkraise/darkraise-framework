@@ -71,8 +71,13 @@ internal sealed class OlympusOrfReader : IRawFormatReader
         return previews;
     }
 
-    private static RawCameraColor Color(VendorTiff tiff, OlympusNote note) =>
-        VendorFacts.Color(tiff.Make, tiff.Model, note.Gains());
+    // The later cameras' files, and the profiles made for them, name the maker's successor; the table does not.
+    private static RawCameraColor Color(VendorTiff tiff, OlympusNote note)
+    {
+        RawCameraColor color = VendorFacts.Color(tiff.Make, tiff.Model, note.Gains());
+        string stated = tiff.StatedMake;
+        return stated.StartsWith("OM Digital", StringComparison.OrdinalIgnoreCase) ? color with { Make = stated } : color;
+    }
 
     /// <summary>The facts of the picture, with what a decode of it needs.</summary>
     public static VendorPicture Read(
@@ -165,6 +170,9 @@ internal sealed class OlympusOrfReader : IRawFormatReader
     // Covered columns and rows lie at the right and the bottom.
     private static RectI LitPart(string model, int width, int height)
     {
+        if (LaterFacts.LitPart("Olympus", model, width, height) is { } known)
+            return known;
+
         (int columns, int rows) = width switch
         {
             4100 => (4, 0),
@@ -177,9 +185,7 @@ internal sealed class OlympusOrfReader : IRawFormatReader
             "E-300" or "E-500" => 20,
             "E-330" => 30,
             "TG-4" => 16,
-
-            // LibRaw's: behind twenty darker columns come six covered ones, which are all that dcraw leaves out.
-            "TG-5" or "TG-6" or "TG-7" => 26,
+            "TG-5" => 6,
             "STYLUS1" or "STYLUS1,1S" => 16,
             _ => 0,
         };

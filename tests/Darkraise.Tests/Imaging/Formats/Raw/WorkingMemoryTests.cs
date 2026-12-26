@@ -28,8 +28,11 @@ public class WorkingMemoryTests
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void What_a_reader_holds_beside_the_frame_counts_against_the_limit(string part, string id) =>
+    public void What_a_reader_holds_beside_the_frame_counts_against_the_limit(string part, string id)
+    {
+        LaterFolder.SkipWithout(id);
         WorkingMemory.AssertCounted(Assert.Single(VendorCase.Load(part), item => item.Id == id));
+    }
 
     [Fact]
     public void Panasonics_packets_take_as_many_threads_as_their_blocks_have_room_for()

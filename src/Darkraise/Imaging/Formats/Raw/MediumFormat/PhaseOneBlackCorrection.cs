@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Formats.Raw.Cameras;
 using Darkraise.Imaging.Formats.Raw.Correction;
 
 namespace Darkraise.Imaging.Formats.Raw.MediumFormat;
@@ -24,8 +25,7 @@ internal sealed class PhaseOneBlackCorrection : RawCorrection
         _black = file.Black;
         _splitColumn = file.SplitColumn;
         _splitRow = file.SplitRow;
-        // LibRaw takes only the black level off format 6 (Sv2), although the IQ180 stores both tables.
-        bool hasTables = file.Format != 6;
+        bool hasTables = LaterFacts.HasPhaseOneBlackTables(file.Format);
         _rows = !hasTables || file.RowBlacks == 0 ? null : file.ReadWords(file.RowBlacks, file.Height * 2);
         _columns = !hasTables || file.ColumnBlacks == 0 ? null : file.ReadWords(file.ColumnBlacks, file.Width * 2);
         _heldBytes = file.CorrectionsLength + ((_rows?.Length ?? 0L) + (_columns?.Length ?? 0L)) * sizeof(short);

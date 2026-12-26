@@ -51,6 +51,10 @@ internal static class VendorFacts
     /// float, counts as none stated.
     /// </param>
     /// <param name="fileMatrix">XYZ (D65) to camera, nine numbers row by row, or empty.</param>
+    /// <remarks>
+    /// The matrices of some backs, in the table and in their files, count from channels that are already equal for white. They
+    /// hold nothing of what the sensor answers to daylight, for which the nearest thing the file has is its as-shot balance.
+    /// </remarks>
     public static RawCameraColor Color(
         string make,
         string model,
@@ -61,9 +65,15 @@ internal static class VendorFacts
         ReadOnlySpan<double> gains = AreGains(asShotGains) ? asShotGains[..3] : [];
         ReadOnlySpan<double> matrix =
             CameraTable.TryFind(make, model, out CameraEntry camera) && camera.HasMatrix ? camera.Matrix : fileMatrix;
-        return matrix.IsEmpty
-            ? CameraColorBuilder.WithoutMatrix(gains, make, model)
-            : CameraColorBuilder.Create(matrix, gains, make, model);
+        if (matrix.IsEmpty)
+            return CameraColorBuilder.WithoutMatrix(gains, make, model);
+        if (gains.IsEmpty || !IsBalanced(matrix))
+            return CameraColorBuilder.Create(matrix, gains, make, model);
+
+        double[] unbalanced = matrix.ToArray();
+        for (int i = 0; i < unbalanced.Length; i++)
+            unbalanced[i] *= gains[1] / gains[i / 3];
+        return CameraColorBuilder.Create(unbalanced, gains, make, model);
     }
 
     /// <summary>
@@ -107,6 +117,23 @@ internal static class VendorFacts
             Black = black,
             White = [.. Enumerable.Repeat((double)white, file.Channels)],
         };
+    }
+
+    // No sensor's own channels answer alike to white; those of the cameras known differ by a twelfth and more.
+    private static bool IsBalanced(ReadOnlySpan<double> xyzToCamera)
+    {
+        const double Most = 1.02;
+        ReadOnlySpan<double> white = [0.95047, 1, 1.08883];
+        double least = double.MaxValue;
+        double largest = double.MinValue;
+        for (int row = 0; row < xyzToCamera.Length; row += 3)
+        {
+            double answer = xyzToCamera[row] * white[0] + xyzToCamera[row + 1] * white[1] + xyzToCamera[row + 2] * white[2];
+            least = Math.Min(least, answer);
+            largest = Math.Max(largest, answer);
+        }
+
+        return least > 0 && largest <= least * Most;
     }
 
     // As the floats that keep them: 1e300 is none.

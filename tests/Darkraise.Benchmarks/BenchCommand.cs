@@ -91,7 +91,10 @@ internal static class BenchCommand
         Jbig2(Jbig2DecodeRow.GenericId, Jbig2InputKind.Generic),
         Jbig2(Jbig2DecodeRow.SymbolId, Jbig2InputKind.Symbol),
         Jbig2(Jbig2DecodeRow.MmrId, Jbig2InputKind.Mmr),
-        new(RawDecodeRow.Id, (inputs, _, warmup, passes) => RawDecodeRow.Run(inputs, warmup, passes), TakesOptions: false),
+        new(RawDecodeRow.Id, (inputs, _, warmup, passes) => RawDecodeRow.Run(inputs, null, warmup, passes), TakesOptions: false),
+        RawVendor(RawDecodeRow.Cr3Id, RawInputKind.Cr3),
+        RawVendor(RawDecodeRow.RafId, RawInputKind.Raf),
+        RawVendor(RawDecodeRow.NefId, RawInputKind.Nef),
         Heic(HeicRows.SlowId, fast: false),
         Heic(HeicRows.FastId, fast: true),
         Jpeg2000Decode(Jpeg2000Rows.DecodeLosslessId, lossy: false),
@@ -169,6 +172,9 @@ internal static class BenchCommand
                 AvifRows.Run(CodecRegistry.CreateDefault(), inputs, options, speed, warmup, passes),
             TakesOptions: true
         );
+
+    private static BenchRow RawVendor(string id, RawInputKind kind) =>
+        new(id, (inputs, _, warmup, passes) => RawDecodeRow.Run(inputs, kind, warmup, passes), TakesOptions: false);
 
     private static BenchRow Heic(string id, bool fast) =>
         new(

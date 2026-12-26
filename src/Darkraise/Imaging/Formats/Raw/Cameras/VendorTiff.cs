@@ -119,6 +119,9 @@ internal sealed class VendorTiff
     /// </summary>
     public string Make { get; private set; } = "";
 
+    /// <summary>The maker's name as the file has it; empty when it states none.</summary>
+    public string StatedMake => FirstText(MakeTag).Trim();
+
     /// <summary>The model without the maker's name in front, blanks at either end taken off.</summary>
     public string Model { get; private set; } = "";
 

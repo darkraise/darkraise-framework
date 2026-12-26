@@ -2,6 +2,7 @@ using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Codecs.Tiff;
 using Darkraise.IO;
+using Darkraise.Tests.Imaging.Codecs.Raw.Dng;
 
 namespace Darkraise.Tests.Imaging.Codecs.Raw;
 
@@ -66,6 +67,17 @@ public class RawSnifferTests
         Assert.Equal(RawFileKind.None, Identify(file, null));
     }
 
+    // A Lunar is a NEX-7: its files have Sony's private directory.
+    [Fact]
+    public void A_Sony_camera_that_Hasselblad_sold_writes_Sonys_files()
+    {
+        byte[] file = Tiff(first => first.Ascii(271, "HASSELBLAD").Bytes(50740, 1, [1, 0, 0, 0]));
+
+        Assert.Equal(RawFileKind.SonyArw, Identify(file, ".arw"));
+        Assert.Equal(RawFileKind.SonyArw, IdentifyRaw(file));
+        Assert.Equal(RawFileKind.None, Identify(file, ".tif"));
+    }
+
     // The files of Leaf's backs name no maker; those of the EOS-1D and of Phase One's backs are called .TIF.
     [Fact]
     public void A_makers_own_form_is_known_without_its_name()
@@ -79,6 +91,48 @@ public class RawSnifferTests
         Assert.Equal(RawFileKind.None, Identify(leaf, ".tif"));
         Assert.Equal(RawFileKind.CanonCr2, Identify(canon, ".TIF"));
         Assert.Equal(RawFileKind.PhaseOneIiq, Identify(phaseOne, ".TIF"));
+    }
+
+    // A DCS520C's raw files are called .TIF: a finished thumbnail first, and the sensor's samples in a directory under it.
+    [Theory]
+    [InlineData("Kodak", nameof(RawFileKind.KodakRaw))]
+    [InlineData("NIKON CORPORATION", nameof(RawFileKind.NikonNef))]
+    [InlineData("Mamiya", nameof(RawFileKind.OtherTiff))]
+    [InlineData(null, nameof(RawFileKind.None))]
+    public void A_TIFF_of_a_camera_with_a_mosaic_is_a_raw_whatever_its_name(string? make, string kind)
+    {
+        byte[] first = WithMosaic(0);
+        byte[] under = WithMosaic(2);
+
+        foreach (string? extension in (string?[])[".TIF", ".jpg", null])
+        {
+            Assert.Equal(Enum.Parse<RawFileKind>(kind), Identify(first, extension));
+            Assert.Equal(Enum.Parse<RawFileKind>(kind), Identify(under, extension));
+        }
+
+        // More directories than any camera writes are not looked through.
+        Assert.Equal(RawFileKind.None, Identify(WithMosaic(9), ".TIF"));
+
+        byte[] WithMosaic(int directories)
+        {
+            const int Mosaic = 32803;
+            var tiff = new TiffTestFile();
+            TiffTestDirectory page = tiff.Add(tiff.Page(4, 3));
+            if (make is not null)
+                page.Ascii(271, make);
+            if (directories == 0)
+                return Build(page.Set(262, 3, Mosaic));
+
+            // The last of them is the sensor's. In the first directory's chain they are written with it, and the first build
+            // says where they lie.
+            TiffTestDirectory[] under = [.. Enumerable.Range(0, directories).Select(_ => tiff.Add(tiff.Page(4, 3)))];
+            under[^1].Set(262, 3, Mosaic);
+            page.Set(330, 4, new ulong[directories]);
+            tiff.Build();
+            return Build(page.Set(330, 4, [.. under.Select(directory => (ulong)directory.Offset)]));
+
+            byte[] Build(TiffTestDirectory _) => tiff.Build();
+        }
     }
 
     [Theory]

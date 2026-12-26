@@ -1,4 +1,15 @@
+using Darkraise.Imaging.Formats.Raw.Canon;
 using Darkraise.Imaging.Formats.Raw.Dng;
+using Darkraise.Imaging.Formats.Raw.Fujifilm;
+using Darkraise.Imaging.Formats.Raw.Legacy;
+using Darkraise.Imaging.Formats.Raw.MediumFormat;
+using Darkraise.Imaging.Formats.Raw.Nikon;
+using Darkraise.Imaging.Formats.Raw.Olympus;
+using Darkraise.Imaging.Formats.Raw.Panasonic;
+using Darkraise.Imaging.Formats.Raw.Pentax;
+using Darkraise.Imaging.Formats.Raw.Samsung;
+using Darkraise.Imaging.Formats.Raw.Sigma;
+using Darkraise.Imaging.Formats.Raw.Sony;
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Raw;
@@ -6,7 +17,27 @@ namespace Darkraise.Imaging.Formats.Raw;
 /// <summary>The camera raw formats this build reads: a maker's format is one reader in this list.</summary>
 internal static class RawFormats
 {
-    private static readonly IRawFormatReader[] s_readers = [new DngReader()];
+    private static readonly IRawFormatReader[] s_readers =
+    [
+        new DngReader(),
+        new CanonCr2Reader(),
+        new CanonCr3Reader(),
+        new CanonCrwReader(),
+        new NikonReader(),
+        new SonyReader(),
+        new FujifilmRafReader(),
+        new OlympusOrfReader(),
+        new PanasonicRw2Reader(),
+        new PentaxPefReader(),
+        new SamsungSrwReader(),
+        new PhaseOneReader(),
+        new HasselbladReader(),
+        new MinoltaMrwReader(),
+        new SigmaX3fReader(),
+        new KodakReader(),
+        new LeafMosReader(),
+        new EpsonErfReader(),
+    ];
 
     /// <summary>The reader of a kind, or null when it has none.</summary>
     public static IRawFormatReader? Find(RawFileKind kind) => Array.Find(s_readers, reader => reader.Kinds.Contains(kind));

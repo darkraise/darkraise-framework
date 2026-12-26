@@ -56,7 +56,8 @@ internal sealed class KodakDirectory
     public (int Width, int Height) Size => (Side(64019), Side(64020) + 1 & ~1);
 
     /// <summary>The part a viewer shows, in frame coordinates; null when none is stated.</summary>
-    public RectI? Crop => Part(1003) ?? Part(64062, 64063, 64049, 64050);
+    public RectI? Crop =>
+        Part(1003) ?? (LaterFacts.KodakCrop() is [var x, var y, var width, var height] ? Part(x, y, width, height) : null);
 
     /// <summary>The gains of red, green and blue; empty when none are stated.</summary>
     public double[] Gains()
@@ -143,10 +144,8 @@ internal sealed class KodakDirectory
             return gains;
         }
 
-        // Whole numbers with green's answer as the unit, which is how LibRaw states them; dcraw's 2048 over each answer is the
-        // same balance to four digits.
         return Reals((ushort)(Answers + balance)) is [var red, var green, var blue]
-            ? [Math.Truncate(green * green / red), green, Math.Truncate(green * green / blue)]
+            ? LaterFacts.KodakGains(red, green, blue) ?? [2048 / red, 2048 / green, 2048 / blue]
             : [];
     }
 

@@ -39,6 +39,11 @@ public class PentaxPefReaderTests
         Case("pentax-k10d").AssertSamples(frame);
         Assert.Null(frame.Facts.Mosaic);
         Assert.Equal(1, frame.Channels);
+        // The balance the file states and the daylight gains of the camera's row would tint a grey picture.
+        RawCameraColor color = frame.Facts.Color;
+        Assert.Equal([0, 0, 0, 0], color.CamMul);
+        Assert.Equal([1, 1, 1, 0], color.PreMul);
+        Assert.Equal([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], color.RgbCam);
     }
 
     // The GX10 is a K10D, whose files are PEF with Samsung's name in them.

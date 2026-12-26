@@ -20,36 +20,28 @@ public class CanonCameraTests
     public void A_model_has_one_name_whatever_its_market(uint id, string stated, string name) =>
         Assert.Equal(name, CanonModels.Name(id, stated));
 
-    // Red, green, green and blue at the places of ExifTool's and LibRaw's layouts, of a table of the numbers of the places.
+    // Red, green, green and blue at dcraw's places, in a table of the numbers of the places.
     [Theory]
-    [InlineData(582, 0, 0x19, 0xA6)]
-    [InlineData(653, 0, 0x22, 0x11E)]
-    [InlineData(796, 1, 0x3F, 0xC4)]
-    [InlineData(692, 3, 0x3F, 0xE7)]
-    [InlineData(1227, 5, 0x3F, 0x2B4)]
-    [InlineData(1250, 6, 0x3F, 0x2CB)]
-    [InlineData(1346, 9, 0x3F, 0x2CF)]
-    [InlineData(1273, 10, 0x3F, 0x1DF)]
-    [InlineData(1312, 10, 0x3F, 0x1F8)]
-    [InlineData(1506, 11, 0x3F, 0x2D8)]
-    [InlineData(1560, 12, 0x3F, 0x30A)]
-    [InlineData(1353, 14, 0x3F, 0x22C)]
-    [InlineData(5120, 0xFFFC, 0x47, 0x14D)]
-    [InlineData(5120, 0xFFFD, 0x47, 0x108)]
-    [InlineData(1816, 18, 0x47, 0x318)]
-    [InlineData(3656, 33, 0x55, 0x326)]
-    [InlineData(3778, 48, 0x69, 0x27C)]
-    [InlineData(3778, 66, 0x69, 0x290)]
-    [InlineData(4528, 64, 0x69, 0x290)]
-    public void Each_layout_of_the_colour_data_has_its_places(int length, int version, int gains, int black)
+    [InlineData(582, 0x19)]
+    [InlineData(653, 0x22)]
+    [InlineData(796, 0x3F)]
+    [InlineData(5120, 0x47)]
+    public void The_colour_data_has_the_gains_at_a_place_of_its_length(int length, int gains)
     {
-        long[] data = [.. Enumerable.Range(0, length).Select(i => (long)i)];
-        data[0] = version;
-
-        CanonCamera camera = Read((ColorData, data));
+        CanonCamera camera = Read((ColorData, [.. Enumerable.Range(0, length).Select(i => (long)i)]));
 
         Assert.Equal([gains, gains + 1, gains + 3], camera.Gains);
-        Assert.Equal([black, black + 1, black + 2, black + 3], camera.Black);
+    }
+
+    // The sets of five numbers after the gains: the small raws' is the first with a green of 1,170.
+    [Fact]
+    public void The_gains_of_a_small_raw_are_known_by_their_green()
+    {
+        const int SmallRaw = 0x3F + 3 * 5;
+        long[] data = new long[900];
+        (data[SmallRaw], data[SmallRaw + 1], data[SmallRaw + 2], data[SmallRaw + 3]) = (1600, 1170, 1170, 1300);
+
+        Assert.Equal([1600, 1170, 1300], Read((ColorData, data)).SmallRawGains);
     }
 
     // A PowerShot's entry counts 5,120 bytes of numbers in the note's byte order. The multiples of 7 are their own places.
@@ -83,24 +75,12 @@ public class CanonCameraTests
         CanonCamera camera = CanonCamera.Read("PowerShot", note, null);
 
         Assert.Equal([497, 504, 518], camera.Gains);
-        Assert.Equal([2331, 2338, 2345, 2352], camera.Black);
 
         void Write16(int at, int value)
         {
             bytes[at + (littleEndian ? 0 : 1)] = (byte)value;
             bytes[at + (littleEndian ? 1 : 0)] = (byte)(value >> 8);
         }
-    }
-
-    [Fact]
-    public void A_black_of_zeros_gives_way_to_the_other_place()
-    {
-        long[] data = new long[1816];
-        for (int i = 0; i < 4; i++)
-            data[0x149 + i] = 500 + i;
-
-        Assert.Equal([500, 501, 502, 503], Read((ColorData, data)).Black);
-        Assert.Empty(Read((ColorData, new long[1816])).Black);
     }
 
     [Fact]

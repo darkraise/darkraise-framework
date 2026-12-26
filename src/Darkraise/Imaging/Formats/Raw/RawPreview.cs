@@ -26,6 +26,7 @@ internal enum RawPreviewKind
 /// The colour space the raw file names for it, or null: a colour preview is then sRGB and a grey one gamma 2.2, as far as the
 /// file says.
 /// </param>
+/// <param name="HasLostStart">Whether the camera has overwritten the stream's first byte, which is 0xFF in every JPEG.</param>
 internal readonly record struct RawPreview(
     RawPreviewKind Kind,
     long Offset,
@@ -33,5 +34,6 @@ internal readonly record struct RawPreview(
     int Width,
     int Height,
     int Orientation,
-    ColorProfile? Profile = null
+    ColorProfile? Profile = null,
+    bool HasLostStart = false
 );

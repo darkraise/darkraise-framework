@@ -620,11 +620,15 @@ jobs:
         run: |
           python3 tools/benchmarks/resample_colour_corpus.py --out tests/assets/verification
 
-      # benchmark.raw's camera files are fetched by the pins of its source.json, never committed.
+      # The camera files of benchmark.raw and benchmark.raw-vendor are fetched by the pins of their source.json, never committed.
       - name: Fetch the raw benchmark corpus
         if: contains(steps.plan.outputs.corpora, 'benchmark.raw')
         timeout-minutes: 10
-        run: python3 tools/benchmarks/raw_corpus.py --out tests/assets/verification
+        env:
+          CORPORA: ${{ steps.plan.outputs.corpora }}
+        run: |
+          # The space-separated ids, without their prefix, split into arguments on purpose.
+          python3 tools/benchmarks/raw_corpus.py --out tests/assets/verification ${CORPORA//benchmark./}
 
       - uses: ./.github/actions/setup-dotnet
 
@@ -765,6 +769,7 @@ jobs:
           if [ "$FUZZ" = tiff-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.tiff)"; fi
           if [ "$FUZZ" = jbig2-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jbig2)"; fi
           if [ "$FUZZ" = raw-dng ]; then include="$(python3 tools/lfs-include.py --asset conformance.raw-dng)"; fi
+          if [[ "$FUZZ" =~ ^(raw-canon|raw-crx|raw-nikon-sony|raw-fujifilm|raw-compact|raw-medium|raw-vc5|raw-legacy|raw-x3f)$ ]]; then include="$(python3 tools/lfs-include.py $(python3 tools/fuzz/raw_vendor_seeds.py --target "$FUZZ" --assets | sed 's/^/--asset /'))"; fi
           if [ "$FUZZ" = jpeg2000-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg2000)"; fi
           if [ "$FUZZ" = png-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.png)"; fi
           if [ "$FUZZ" = jpeg-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.jpeg)"; fi
@@ -809,6 +814,7 @@ jobs:
           if [ "$FUZZ" = jpeg2000-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg2000/cases); fi
           if [ "$FUZZ" = ccitt-fax ]; then seeds=(--seeds tests/assets/verification/fuzz/ccitt-fax/seeds); fi
           if [ "$FUZZ" = raw-dng ]; then seeds=(--seeds tests/assets/verification/conformance/raw-dng/cases --seeds tests/assets/verification/fuzz/raw-dng/seeds); fi
+          if [[ "$FUZZ" =~ ^(raw-canon|raw-crx|raw-nikon-sony|raw-fujifilm|raw-compact|raw-medium|raw-vc5|raw-legacy|raw-x3f)$ ]]; then python3 tools/fuzz/raw_vendor_seeds.py --target "$FUZZ" --out "$RUNNER_TEMP/raw-seeds"; seeds=(--seeds "$RUNNER_TEMP/raw-seeds"); fi
           if [ "$FUZZ" = raw-lossless-jpeg ]; then seeds=(--seeds tests/assets/verification/fuzz/raw-lossless-jpeg/seeds); fi
           if [ "$FUZZ" = png-decode ]; then seeds=(--seeds tests/assets/verification/conformance/png/cases --seeds tests/assets/verification/fuzz/png-decode/seeds); fi
           if [ "$FUZZ" = jpeg-decode ]; then seeds=(--seeds tests/assets/verification/conformance/jpeg/cases); fi
@@ -909,13 +915,16 @@ jobs:
         shell: bash
         run: tools/ci-tool-check.sh clang git-lfs
 
-      # The Vorbis corpus is the only LFS asset the framework tests read. Python on Windows ends its line with CRLF.
+      # The framework tests read the Vorbis corpus, and the check app is built with cuts of the vendor raw corpora. Python on
+      # Windows ends its line with CRLF.
       - name: LFS objects
         shell: bash
         run: |
           git lfs install --local --skip-smudge
-          include="$(${{ matrix.python }} tools/lfs-include.py --asset conformance.vorbis | tr -d '\r')"
-          [ -n "$include" ] || { echo "::error::conformance.vorbis names no LFS files"; exit 1; }
+          assets=(--asset conformance.vorbis)
+          for part in canon nikon-sony fujifilm compact medium gopro legacy sigma crx libraw; do assets+=(--asset "conformance.raw-vendor-$part"); done
+          include="$(${{ matrix.python }} tools/lfs-include.py "${assets[@]}" | tr -d '\r')"
+          [ -n "$include" ] || { echo "::error::the assets name no LFS files"; exit 1; }
           git lfs pull --include "$include"
 
       - name: Publish the AOT test app
@@ -929,7 +938,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 277
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 292
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -945,7 +954,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 277
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 292
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.

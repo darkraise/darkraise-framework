@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.JpegXl;
+using Darkraise.Imaging.Formats.Raw.Legacy;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
@@ -111,7 +112,7 @@ internal static class RawPreviews
             return;
         }
 
-        using var stream = new SliceSource(source, preview.Offset, preview.Length);
+        using SliceSource stream = Open(source, preview);
         CodecOf(preview.Kind).Decode(stream, new DecodeRequest { Limits = limits }, described, cancellationToken);
     }
 
@@ -124,7 +125,7 @@ internal static class RawPreviews
     {
         if (preview.Kind != RawPreviewKind.Rgb8)
         {
-            using var stream = new SliceSource(source, preview.Offset, preview.Length);
+            using SliceSource stream = Open(source, preview);
             ImageInfo info = CodecOf(preview.Kind).Identify(stream, limits, cancellationToken);
             preview = preview with { Width = info.Width, Height = info.Height };
         }
@@ -132,6 +133,9 @@ internal static class RawPreviews
         limits.CheckImage(preview.Width, preview.Height);
         return preview;
     }
+
+    private static SliceSource Open(IByteSource source, RawPreview preview) =>
+        new(preview.HasLostStart ? new JpegStartSource(source, preview.Offset) : source, preview.Offset, preview.Length);
 
     // Those that fill the target come first, from the smallest, then the others, from the largest.
     private static (bool IsSmaller, long Pixels) Rank(RawPreview preview, SizeI target)

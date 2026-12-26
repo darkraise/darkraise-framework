@@ -341,7 +341,7 @@ uneven letter edges and the dust of a scan, each in the three codings: jbig2enc 
 files, and the MMR data is libtiff's Group 4 strip. Its `source.json` names each file's `kind` and the SHA-256 of the
 page PDFium decodes from it.
 
-## Raw row
+## Raw rows
 
 `raw.dng-ahd` times `RawDecoder.DecodeCameraSpace`, from a camera's file to linear rows, against LibRaw 0.22.1's
 unpacking and AHD interpolation, bar 2.0, not gated. `libraw_bench.py` runs `raw_reference time`, which
@@ -353,6 +353,12 @@ The corpus `benchmark.raw` is two camera files of raw.pixls.us (CC0): a Ricoh GR
 JPEG strip, and a KanDao QooCam's, 4320x2160 at 16 bits in tiles of 256x240. They are fetched by the pins of its
 `source.json`, never committed: `python3 tools/benchmarks/raw_corpus.py`, which the bench job runs when the plan names the
 corpus.
+
+`raw.cr3`, `raw.raf` and `raw.nef` time the same call, and LibRaw's side the same steps, on the makers' formats that take the
+most work a sample: each reads its two files of `benchmark.raw-vendor`, one lossless and one lossy, of 13 to 30 MB (an
+EOS 250D's and a PowerShot SX70 HS's CR3, an X-T3's and an X-T50's RAF, whose X-Trans sensors both sides interpolate in
+three passes, and a D3's and a Z 6's NEF). Bar 2.0, not gated; the corpus is fetched as `benchmark.raw` is
+(`raw_corpus.py raw-vendor`).
 
 ## HEIC rows
 

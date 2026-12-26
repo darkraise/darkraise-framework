@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Codecs;
+using Darkraise.IO;
 
 namespace Darkraise.Imaging.Formats.Raw;
 
@@ -43,9 +44,13 @@ internal sealed class RawFrame : IDisposable
     /// Checks the size against <paramref name="limits"/>, then rents the samples. They hold whatever the buffer held
     /// before: the reader writes or clears every row.
     /// </summary>
+    /// <exception cref="MalformedFileException">A side is shorter than 1.</exception>
     /// <exception cref="ImageLimitExceededException">The picture passes a limit.</exception>
     public static RawFrame Create(int width, int height, int channels, bool isFloat, RawFrameFacts facts, DecodeLimits limits)
     {
+        if (width < 1 || height < 1)
+            throw new MalformedFileException($"A raw picture of {width}x{height} samples is not possible.");
+
         limits.CheckImage(width, height);
         long bytes = checked((long)width * height * channels * (isFloat ? sizeof(float) : sizeof(ushort)));
         long most = Math.Min(limits.MaxDecompressedBytes, Array.MaxLength);

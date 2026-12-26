@@ -25,7 +25,6 @@ internal static class NikonLevels
     {
         // The table has the D600's and D5100's white level in 14 bits; the same cameras write 12.
         const int LowWhite = (1 << LowDepth) - 1;
-        const int CoolpixWordWhite = 0xFFE0;
         // dcraw's level of these cameras in 12 bits.
         const int CoolpixWordBlack = 200 << 4;
         bool isCoolpix = model.StartsWith("COOLPIX", StringComparison.Ordinal);
@@ -33,23 +32,17 @@ internal static class NikonLevels
             bits == LowDepth && CameraTable.TryFind(NikonReader.Make, model, out CameraEntry camera) && camera.White > LowWhite;
         int[] black = note is null ? [] : Black(note, isCoolpix, bits);
         // The table has their levels in 12 bits.
-        bool isTableTooLow = bits == 16 && HasLevelsOfWholeWords(model);
+        int wordWhite = bits == 16 ? LaterFacts.NikonWordWhite(model) : 0;
+        bool isTableTooLow = wordWhite != 0;
         if (isTableTooLow && !black.AsSpan().ContainsAnyExcept(0))
             black = [CoolpixWordBlack, CoolpixWordBlack, CoolpixWordBlack, CoolpixWordBlack];
         return new FileLevels
         {
             Bits = bits,
             Black = black,
-            White = bits == 16 && isCoolpix ? CoolpixWordWhite : 0,
-            DecodedWhite =
-                isTableTooHigh ? LowWhite
-                : isTableTooLow ? CoolpixWordWhite
-                : 0,
+            DecodedWhite = isTableTooHigh ? LowWhite : wordWhite,
         };
     }
-
-    /// <summary>Whether the camera stores 12 bits in the high ones of a word and counts its levels in the whole word.</summary>
-    public static bool HasLevelsOfWholeWords(string model) => model is "COOLPIX P7700" or "COOLPIX P7800";
 
     /// <summary>Whether the entry <see cref="Coolpix"/> has the first of its forms, which has no black level.</summary>
     public static bool IsFirstCoolpixForm(ReadOnlySpan<byte> entry) => entry.StartsWith("NRW 0100"u8);

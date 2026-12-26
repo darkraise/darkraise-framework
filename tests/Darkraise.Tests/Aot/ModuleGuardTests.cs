@@ -47,6 +47,7 @@ public sealed class ModuleGuardTests
         ["Imaging/Codecs/JpegXl/Modular"] = JxlStage,
         ["Imaging/Codecs/JpegXl/Render"] = JxlStage,
         ["Imaging/Codecs/JpegXl/VarDct"] = JxlStage,
+        ["Imaging/Formats/Raw/Cameras"] = RawStage,
         ["Imaging/Formats/Raw/Compression"] = RawStage,
         ["Imaging/Formats/Raw/Correction"] = RawStage,
         ["Imaging/Formats/Raw/Demosaic"] = RawStage,

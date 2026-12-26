@@ -46,6 +46,7 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
 DEFAULT_ROOT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "tests", "assets", "verification", "conformance")
+RAW_VENDOR_PARTS = ("canon", "compact", "crx", "fujifilm", "gopro", "legacy", "libraw", "medium", "nikon-sony", "sigma")
 FORMATS = {
     "png": {
         "source": "png_reference.c",
@@ -229,6 +230,13 @@ FORMATS = {
     # source.json and cases.json: --materialize fetches the files by their pins.
     "raw-dng": {"kind": "values", "generator": "raw_generate.py", "timeout": 3600},
     "raw-dng-full": {"kind": "values", "generator": "raw_full.py", "timeout": 3600, "materialize": ["--materialize"]},
+    # The makers' raw files: raw_vendor_cut.py cuts whole camera files down to a few rows, a folder of cases for each part, and
+    # raw_vendor_full.py describes the whole files; raw_vendor_build.py builds their judges, LibRaw and GoPro's gpr. The
+    # nightly set commits only source.json and cases.json: --materialize fetches the files by their pins.
+    **{f"raw-vendor-{part}": {"kind": "values", "generator": "raw_vendor_cut.py", "arguments": [part], "timeout": 7200}
+       for part in RAW_VENDOR_PARTS},
+    "raw-vendor-full": {"kind": "values", "generator": "raw_vendor_full.py", "timeout": 7200,
+                        "materialize": ["--materialize"], "materialize-timeout": 5400},
     # The JPEG 2000 corpora: jpeg2000_generate.py builds OpenJPEG and OpenJPH (jpeg2000_build.py) and writes the commit
     # matrix, or decodes the T.803 codestreams, which source.json pins file by file and nobody may redistribute.
     # jpeg2000-encode holds the hashes of what opj_compress writes, which the managed encoder has to give.
@@ -456,7 +464,7 @@ def main(argv):
     if values and args.materialize and "materialize" in spec:
         try:
             print(run([sys.executable, os.path.join(HERE, spec["generator"]), *spec["materialize"], args.materialize],
-                      timeout=VALUES_TIMEOUT_SECONDS).stdout, end="")
+                      timeout=spec.get("materialize-timeout", VALUES_TIMEOUT_SECONDS)).stdout, end="")
         except GenerateError as error:
             print(f"::error::{error}", file=sys.stderr)
             return 1
@@ -479,8 +487,8 @@ def main(argv):
             hevc = " c++ make patch" if args.format in ("hevc", "hevc-jctvc", "heic", "heic-encode") else ""
             # jbig2_build.py builds jbig2dec, jbig2enc (C++) and Leptonica (the pinned cmake, make).
             jbig2 = " c++ make pdfimages=poppler-utils" if args.format.startswith("jbig2") else ""
-            # raw_build.py builds LibRaw and Adobe's DNG SDK (C++, the pinned cmake and make).
-            raw = " c++ make" if args.format.startswith("raw-dng") else ""
+            # raw_build.py builds LibRaw and Adobe's DNG SDK (C++, the pinned cmake and make), raw_vendor_build.py LibRaw and gpr.
+            raw = " c++ make" if args.format.startswith(("raw-dng", "raw-vendor")) else ""
             # jpeg2000_build.py compiles OpenJPH, which is C++.
             jpeg2000 = " c++" if args.format == "jpeg2000-encode" else ""
             # jxl_encode_build.py builds libjxl (make, C++, patch) with the pinned cmake.
@@ -536,6 +544,9 @@ def main(argv):
             # Its files are fetched by their pins; the commit set takes its lossy JPEG segments from the JPEG and TIFF
             # corpora.
             if args.format == "raw-dng-full":
+                paths = []
+            # The cuts come from whole files, which are fetched by their pins too.
+            if args.format.startswith("raw-vendor"):
                 paths = []
             if args.format == "raw-dng":
                 paths = [f"{corpus}/cases/**", f"{corpus}/references/**"] + run(

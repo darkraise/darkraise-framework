@@ -22,6 +22,8 @@ internal static class RawPipeline
         RawFrameFacts facts = frame.Facts;
         long held = RawLinearizer.BufferBytes(frame);
         RawPicture picture = RawLinearizer.Linearize(frame, context);
+        // What the corrections hold of the file, up to a Phase One's 16 MB, is not needed for the interpolation.
+        facts = frame.Facts = facts with { StoredCorrections = [], LinearCorrections = [] };
         // A SuperCCD's linear correction gives the frame's buffer back for a larger one.
         held = Math.Max(held, SampleBytes(picture));
         try

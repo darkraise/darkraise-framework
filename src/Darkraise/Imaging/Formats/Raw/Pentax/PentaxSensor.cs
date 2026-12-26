@@ -40,10 +40,7 @@ internal static class PentaxSensor
             // Not dcraw's: measured on files of both cameras. The K-70's own DNG files leave two more columns out.
             (6080, 4064) when Is("K-70") || Is("KF") => new RectI(56, 28, 6024, 4024),
 
-            // Not dcraw's: LibRaw's areas, the second one from Adobe's DNG files. A K-1 stores a smaller picture in its APS-C mode.
-            _ when IsLike("K-1") && height > 18 => new RectI(0, 18, width, height - 18),
-            (6304, 4224) when IsLike("K-3 Mark III") => new RectI(26, 34, 6224, 4160),
-            _ => null,
+            _ => LaterFacts.LitPart("Pentax", model, width, height),
         };
         bool isBggr =
             (width, height) == (4864, 3136) || (area is not null && (Is("K-r") || Is("K-x") || Is("K-7") || height == 3284));

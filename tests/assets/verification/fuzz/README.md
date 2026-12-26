@@ -326,6 +326,20 @@ or when a second reading gives other samples or another end. Its `seeds/` hold t
 and `fuzz-worst.ljpeg`, four million samples of one bit; its `corpus/` holds the streams too, so its campaign fetches no LFS
 object. The remarks of `RawDngTarget.cs` and `RawLosslessJpegTarget.cs` record the peak inputs' measurements.
 
+The makers' files have nine targets, one for each family of compressions: `raw-canon` (CR2, CRW), `raw-crx` (CR3),
+`raw-nikon-sony`, `raw-fujifilm`, `raw-compact` (Panasonic, Olympus, Pentax, Samsung), `raw-medium` (Phase One, Hasselblad),
+`raw-vc5` (GPR), `raw-legacy` (Kodak, Leaf, Minolta, Epson) and `raw-x3f` (Sigma). An input is a file, or a kept file:
+`KEPT`, the length of a camera's file, the number of its ranges in 16 bits, each range's offset and length, all
+little-endian, and the ranges' bytes; every other byte of the camera's file is zero, so a change falls on a byte that is
+read. A file of another family ends the run. A run reads the colours and the size from the headers and looks for previews,
+reads the frame on one thread and makes it linear; a frame of at most 1,048,576 samples goes through the whole pipeline. It
+fails an input, outside the expected exceptions, when the lit part is not in the frame, a preview is not in the file, a
+level is no number, or the frame has another size or other colours than its headers stated. The seeds are the cuts of
+`conformance/raw-vendor-*`, which `tools/fuzz/raw_vendor_seeds.py` packs into this form in the job; the stores hold no
+seeds. Until the first campaign each `corpus/` holds the first 4,096 bytes of its first four seeds in ordinal order of their
+names, camera headers whose samples are cut off. `RawVendorTargetsTests` runs every cut through its target on each push. The
+remarks of `RawVendorTargets.cs` record the peak inputs' measurements.
+
 ## The JPEG 2000 target
 
 `jpeg2000-decode` reads the whole input as a JP2 file or a bare codestream. A run identifies it, decodes it, decodes a
@@ -355,8 +369,8 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    the `conformance/vorbis` cases for `vorbis-decode`, the small `conformance/fonts` cases for the three font
    targets (see above), the `conformance/avif-decode` cases for `avif-decode`, the `conformance/heic` cases for
    `heic-decode`, the `conformance/tiff` cases for `tiff-decode`, the `conformance/jpeg2000` cases for
-   `jpeg2000-decode`, the `conformance/jbig2` cases for `jbig2-decode` and the `conformance/raw-dng` cases for
-   `raw-dng`; no
+   `jpeg2000-decode`, the `conformance/jbig2` cases for `jbig2-decode`, the `conformance/raw-dng` cases for `raw-dng` and
+   the `conformance/raw-vendor-*` parts of a maker's raw target; no
    other target is seeded from a conformance corpus (`avif-encode`, `av1-frame`, `heic-encode`, `hevc-stream`, `jxl-decode`,
    `jxl-encode`, `jxl-jbrd`, `ccitt-fax`, `raw-lossless-jpeg` and `serving` start from their stores' `seeds/` alone).
    `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst`

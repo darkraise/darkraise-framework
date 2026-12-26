@@ -11,7 +11,7 @@ namespace Darkraise.Tests.Imaging.Formats.Raw.Samsung;
 
 public class SamsungSensorTests
 {
-    // dcraw's identify; the NX mini's first lit row and the EX2F's area are LibRaw's. The pattern of the files here is blue, green, green, red.
+    // dcraw's identify, an odd first row left out. The pattern of the files here is blue, green, green, red.
     [Theory]
     [InlineData("NX10", 4704, 3124, 12, 8, 8, 4688, 3116, "2,1,1,0")]
     [InlineData("NX300", 5546, 3714, 12, 0, 0, 5536, 3696, "1,0,2,1")]
@@ -25,7 +25,6 @@ public class SamsungSensorTests
     [InlineData("EX1", 3736, 2810, 14, 0, 8, 3684, 2780, "2,1,1,0")]
     [InlineData("WB2000", 3728, 2781, 14, 0, 2, 3718, 2778, "2,1,1,0")]
     [InlineData("WB2000", 3784, 2809, 14, 0, 8, 3718, 2778, "2,1,1,0")]
-    [InlineData("EX2F", 4176, 3058, 12, 24, 16, 4040, 3029, "0,1,1,2")]
     [InlineData("WB550", 3688, 2776, 12, 0, 0, 3688, 2776, "2,1,1,0")]
     public void A_sensor_has_its_lit_part_and_colours(
         string model,

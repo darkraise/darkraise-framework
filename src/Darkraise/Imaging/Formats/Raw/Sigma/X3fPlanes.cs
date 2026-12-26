@@ -94,7 +94,7 @@ internal sealed class X3fPlanes
         return new X3fPlanes(source, codes, planes, isQuattro);
     }
 
-    /// <summary>The memory <see cref="Decode"/> takes beside the frame.</summary>
+    /// <summary>The memory <see cref="Decode(RawFrame, RawDecodeContext)"/> takes beside the frame.</summary>
     public long WorkingBytes()
     {
         long bytes = 0;

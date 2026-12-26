@@ -54,6 +54,9 @@ internal sealed class RafFile
         context.Limits.CheckImage(Size.Width, Size.Height);
         Bits = ReadBits();
         Sensor = RafSensor.Read(_directory, header.Model, Size);
+        // Turned upright, a SuperCCD's picture is longer on a side than its stored samples.
+        if (Sensor.Grid is { } grid)
+            context.Limits.CheckImage(grid.Turned.Width, grid.Turned.Height);
     }
 
     public RafHeader Header { get; }
@@ -150,12 +153,14 @@ internal sealed class RafFile
         );
     }
 
-    /// <summary>The JPEG the camera shows, and the thumbnail inside it.</summary>
+    /// <summary>
+    /// The JPEG the camera shows, and the thumbnail inside it. The one camera whose sensor lies on its side stores them upright.
+    /// </summary>
     public static IReadOnlyList<RawPreview> ReadPreviews(IByteSource source, RawDecodeContext context)
     {
         var header = RafHeader.Read(source);
         VendorTiff? exif = OpenExif(source, header, context);
-        int orientation = header.Model == S2Pro ? 6 : exif?.Orientation ?? 1;
+        int orientation = exif?.Orientation ?? 1;
         var previews = new List<RawPreview>();
         if (
             header.JpegLength <= source.Length - header.Jpeg
@@ -238,10 +243,7 @@ internal sealed class RafFile
         if (_directory.Gains is not [var green, var red, _, var blue])
             return [];
 
-        // These cameras state red 1.11 times and blue 1.13 times as high as they are, by LibRaw's rule, which cuts to integers.
-        return Header.Model is S2Pro or "S20Pro" or "S5000" or "S7000" or "F700"
-            ? [red * 100 / 111, green, blue * 100 / 113]
-            : [red, green, blue];
+        return LaterFacts.FujifilmGains(Header.Model, [red, green, blue]);
     }
 
     private RawLevels ReadLevels()

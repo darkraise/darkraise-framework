@@ -174,9 +174,6 @@ internal sealed record CanonColorData(double[] Gains, int[] Black, int[] SmallRa
     private const ushort Tag = 0x4001;
     private const int Least = 500;
 
-    // Places in the data, counted in shorts; 0 for what a layout has not.
-    private readonly record struct Layout(int Gains, int Black = 0, int OtherBlack = 0, int SmallRaw = 0);
-
     /// <summary>Reads the data; null when the directory has none.</summary>
     public static CanonColorData? Read(MakerNote note)
     {
@@ -199,14 +196,15 @@ internal sealed record CanonColorData(double[] Gains, int[] Black, int[] SmallRa
                 : BinaryPrimitives.ReadUInt16BigEndian(number);
         }
 
-        Layout layout = Find(count, (short)data[0]);
+        CanonColorLayout layout = LaterFacts.CanonColors(count, (short)data[0]) ?? new CanonColorLayout(GainsPlace(count));
         int[] black = FourAt(data, layout.Black);
         if (black.AsSpan().IndexOfAnyExcept(0) < 0)
             black = FourAt(data, layout.OtherBlack);
         return new CanonColorData(
             FourAt(data, layout.Gains) is [var red, var green, _, var blue] ? [red, green, blue] : [],
             black.AsSpan().IndexOfAnyExcept(0) < 0 ? [] : black,
-            FourAt(data, layout.SmallRaw) is [var smallRed, var smallGreen, _, var smallBlue]
+            (layout.SmallRaw != 0 ? FourAt(data, layout.SmallRaw) : FindSmallRaw(data, layout.Gains))
+                is [var smallRed, var smallGreen, _, var smallBlue]
                 ? [smallRed, smallGreen, smallBlue]
                 : []
         );
@@ -214,35 +212,27 @@ internal sealed record CanonColorData(double[] Gains, int[] Black, int[] SmallRa
 
     private static int[] FourAt(int[] data, int place) => place > 0 && place + 4 <= data.Length ? data[place..(place + 4)] : [];
 
-    // By the count of the entry, and among those of one length by the version in the first one.
-    private static Layout Find(int length, int version) =>
-        length switch
+    // dcraw's rule for the entry's count, whose black it does not read.
+    private static int GainsPlace(int count) =>
+        count switch
         {
-            582 => new Layout(0x19, 0xA6),
-            653 => new Layout(0x22, 0x11E),
-            796 => new Layout(0x3F, 0xC4),
-            674 or 692 or 702 or 1227 or 1250 or 1251 or 1337 or 1338 or 1346 => new Layout(
-                0x3F,
-                version switch
-                {
-                    4 or 5 => 0x2B4,
-                    6 or 7 => 0x2CB,
-                    9 => 0x2CF,
-                    _ => 0xE7,
-                },
-                SmallRaw: 0x4E
-            ),
-            1273 or 1275 => new Layout(0x3F, 0x1DF, SmallRaw: 0x62),
-            1312 or 1313 or 1316 or 1506 => new Layout(0x3F, version == 11 ? 0x2D8 : 0x1F8, SmallRaw: 0x7B),
-            1353 or 1560 or 1592 or 1602 => new Layout(0x3F, version == 14 ? 0x22C : 0x30A, SmallRaw: 0x80),
-            1816 or 1820 or 1824 => new Layout(0x47, 0x318, 0x149),
-            1770 or 2024 or 3656 => new Layout(0x55, 0x326, 0x157),
-
-            // The EOS R6 Mark III and R50 V: the length of older cameras with the places of the EOS R1, not known to LibRaw.
-            3778 when version >= 64 => new Layout(0x69, 0x290, 0x17F),
-            3778 or 3973 => new Layout(0x69, 0x27C, 0x16B),
-            4528 => new Layout(0x69, 0x290, 0x17F),
-            5120 => new Layout(0x47, version == -4 ? 0x14D : 0x108),
-            _ => new Layout(0x3F),
+            582 => 0x19,
+            653 => 0x22,
+            5120 => 0x47,
+            _ => 0x3F,
         };
+
+    // dcraw's rule: of the sets of five numbers after the gains, the first whose green is the small raws' own.
+    private static int[] FindSmallRaw(int[] data, int gains)
+    {
+        const int Green = 1170;
+        const int Set = 5;
+        for (int place = gains + Set; place + Set <= data.Length; place += Set)
+        {
+            if (data[place + 1] == Green)
+                return FourAt(data, place);
+        }
+
+        return [];
+    }
 }

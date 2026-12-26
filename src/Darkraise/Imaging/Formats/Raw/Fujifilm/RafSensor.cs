@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Formats.Raw.Cameras;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Formats.Raw.Fujifilm;
@@ -55,19 +56,10 @@ internal sealed record RafSensor(RectI Area, RectI Crop, RawMosaic Mosaic, Super
     {
         SizeI stored = directory.Stored.Width == 0 || directory.Stored.Height == 0 ? frame : directory.Stored;
 
-        // Sensors whose files state another lit part than the one LibRaw takes, which leaves out unlit columns and rows.
-        RectI? known = (stored.Width, stored.Height) switch
-        {
-            (4992, 3296) => new RectI(6, 0, 4934, 3296),
-            (6336, 4182) => new RectI(0, 6, 6252, 4176),
-            (6384, 4182) => new RectI(0, 6, 6246, 4170),
-            (7872, 5196) => new RectI(0, 6, 7752, 5178),
-            (8472, 6210) => new RectI(0, 0, 8280, 6208),
-            (11808, 8754) => new RectI(0, 2, 11662, 8746),
-            _ => model == "S3Pro" && !crop.IsEmpty ? crop : null,
-        };
-        if (known is { } area)
-            return area;
+        if (LaterFacts.LitPart("Fujifilm", model, stored.Width, stored.Height) is { } known)
+            return known;
+        if (model == "S3Pro" && !crop.IsEmpty)
+            return crop;
 
         int width = lit.Width;
         int left = Margin(stored.Width, width);

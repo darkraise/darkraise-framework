@@ -19,6 +19,21 @@ internal readonly record struct RawStream(long Offset, long Length, int Bits);
 /// </remarks>
 internal static partial class LaterDecoders
 {
+    /// <summary>
+    /// Checks the header of a CRX image and the table of its tiles and bands against the file, before a frame of the size the
+    /// header states is rented.
+    /// </summary>
+    /// <param name="source">The file.</param>
+    /// <param name="stream">The track's sample.</param>
+    /// <param name="header">The payload of the track's CMP1 box.</param>
+    /// <param name="context">The decode.</param>
+    public static void CheckCrx(IByteSource source, RawStream stream, ReadOnlySpan<byte> header, RawDecodeContext context)
+    {
+        bool done = false;
+        CheckCrxCore(source, stream, header, context, ref done);
+        Require(done, "Canon CR3 (CRX)");
+    }
+
     /// <summary>Canon CR3: one track's CRX image.</summary>
     /// <param name="source">The file.</param>
     /// <param name="stream">The track's sample.</param>
@@ -126,6 +141,14 @@ internal static partial class LaterDecoders
         PhaseOneSv2Core(source, stream, rowOffsets, frame, context, ref done);
         Require(done, "Phase One IIQ Sv2");
     }
+
+    static partial void CheckCrxCore(
+        IByteSource source,
+        RawStream stream,
+        ReadOnlySpan<byte> header,
+        RawDecodeContext context,
+        ref bool done
+    );
 
     static partial void CrxCore(
         IByteSource source,

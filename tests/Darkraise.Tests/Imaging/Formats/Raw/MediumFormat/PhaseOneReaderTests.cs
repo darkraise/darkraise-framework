@@ -336,6 +336,9 @@ public class PhaseOneReaderTests
         float[] expected = [2.4313f, -1.1750f, -0.2562f, 0, -0.2952f, 1.4369f, -0.1416f, 0, 0.0251f, -0.3723f, 1.3472f, 0];
         for (int i = 0; i < expected.Length; i++)
             Assert.Equal(expected[i], color.RgbCam[i], 0.001);
+
+        // It is from balanced samples, so the balance stands for the sensor's answer to daylight.
+        Assert.Equal([3.2264f, 1, 1.3080f, 0], color.PreMul, (a, b) => Math.Abs(a - b) < 0.02);
     }
 
     public static TheoryData<string> Refused => [.. s_refused.Keys];

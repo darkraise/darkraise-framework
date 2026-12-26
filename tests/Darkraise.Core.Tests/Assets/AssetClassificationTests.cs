@@ -22,6 +22,13 @@ public sealed class AssetClassificationTests : IDisposable
     [InlineData("a.jp2", AssetKind.Image)]
     [InlineData("a.J2K", AssetKind.Image)]
     [InlineData("a.svg", AssetKind.Image)]
+    [InlineData("a.dng", AssetKind.Image)]
+    [InlineData("a.CR3", AssetKind.Image)]
+    [InlineData("a.nef", AssetKind.Image)]
+    [InlineData("a.raf", AssetKind.Image)]
+    [InlineData("a.x3f", AssetKind.Image)]
+    [InlineData("a.raw", AssetKind.Other)]
+    [InlineData("a.fff", AssetKind.Other)]
     [InlineData("a.gltf", AssetKind.Model)]
     [InlineData("a.GLB", AssetKind.Model)]
     [InlineData("a.obj", AssetKind.Model)]
@@ -86,6 +93,17 @@ public sealed class AssetClassificationTests : IDisposable
     }
 
     [Fact]
+    public async Task ScanAsync_EmptyCameraRaw_IsAnImageWithoutASize()
+    {
+        _folder.WriteText("a.cr3", "");
+
+        AssetCatalog catalog = await AssetCatalog.ScanAsync(_folder.Root);
+
+        AssetEntry entry = Assert.Single(catalog.Entries);
+        Assert.Equal((AssetKind.Image, 0, 0), (entry.Kind, entry.Width, entry.Height));
+    }
+
+    [Fact]
     public async Task ScanAsync_Image_CarriesItsDimensions()
     {
         _folder.WriteFile("five-by-three.png", AssetFolder.EncodeImage("png", 5, 3));
@@ -135,7 +153,7 @@ public sealed class AssetClassificationTests : IDisposable
         AssetCatalog catalog = await AssetCatalog.ScanAsync(_folder.Root);
 
         Assert.Equal(
-            [("a.nef", AssetKind.Image, 2, 1), ("b.cr2", AssetKind.Other, 0, 0)],
+            [("a.nef", AssetKind.Image, 2, 1), ("b.cr2", AssetKind.Image, 0, 0)],
             catalog.Entries.Select(e => (e.RelativePath, e.Kind, e.Width, e.Height))
         );
     }

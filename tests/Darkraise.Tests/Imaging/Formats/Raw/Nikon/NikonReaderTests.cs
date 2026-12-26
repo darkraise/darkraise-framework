@@ -175,8 +175,6 @@ public class NikonReaderTests
     [InlineData("COOLPIX P340", 4032, 34713, 1.5, "123456 789ABC", new[] { 0x123, 0x456, 0x789, 0xABC }, 4095)]
     [InlineData("COOLPIX P1000", 4640, 34713, 1.5, "01020304 05060708", new[] { 0x040, 0x302, 0x010, 0x807 }, 4095)]
     [InlineData("COOLPIX P330", 4032, 34713, 2, "1230 ABC0", new[] { 0x123, 0xABC }, 4095)]
-    [InlineData("COOLPIX P7700", 4032, 34713, 2, "1230 ABC0", new[] { 0x1230, 0xABC0 }, 65504)]
-    [InlineData("COOLPIX P7800", 4032, 34713, 2, "1230 ABC0", new[] { 0x1230, 0xABC0 }, 65504)]
     public void The_COOLPIX_cameras_of_4032_columns_have_forms_of_their_own(
         string model,
         int width,
@@ -721,6 +719,7 @@ public class NikonReaderTests
     [InlineData("COOLPIX P7700", "E010 E010 E010 E010", 4320)]
     public void The_levels_of_whole_words_count_in_the_word(string model, string? stated, int black)
     {
+        LaterFolder.SkipWithout("nikon-coolpix-p7700");
         MakerNote? note = stated is null ? null : Note(NoteOnly().Note(0x3D, 3, stated));
         FileLevels file = NikonLevels.Read(note, model, 16);
         RawLevels levels = VendorFacts.Levels("Nikon", model, file);

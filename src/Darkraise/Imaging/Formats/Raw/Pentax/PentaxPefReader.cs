@@ -72,6 +72,10 @@ internal sealed class PentaxPefReader : IRawFormatReader
     public static RawCameraColor Color(VendorTiff tiff, MakerNote? note)
     {
         const ushort Gains = 0x201;
+
+        // The daylight gains of the camera's row would tint the picture of a sensor without filters.
+        if (tiff.Picture is { } raw && tiff.Value(raw, 262) == LinearRaw)
+            return CameraColorBuilder.WithoutMatrix([], tiff.Make, tiff.Model);
         return VendorFacts.Color(
             tiff.Make,
             tiff.Model,

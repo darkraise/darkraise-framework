@@ -78,13 +78,11 @@ public class SonyReaderTests
     [Theory]
     [InlineData("SLT-A99V", 6048, 6018)]
     [InlineData("ILCE-7M3", 6048, 6024)]
-    [InlineData("ILCE-7S", 2816, 2784)]
     [InlineData("NEX-5", 4928, 4920)]
     [InlineData("ILCE-7M3", 1024, 1024)]
     [InlineData("NEX-3", 4288, 4256)]
     [InlineData("DSC-RX100", 5504, 5472)]
     [InlineData("ILCE-7RM2", 8000, 7968)]
-    [InlineData("ILCE-7RM4", 9600, 9568)]
     [InlineData("ILCE-7R", 7392, 7362)]
     public void The_lit_part_goes_by_the_width(string model, int width, int lit)
     {

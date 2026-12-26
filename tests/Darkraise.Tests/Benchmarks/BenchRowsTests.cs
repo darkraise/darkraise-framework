@@ -14,6 +14,7 @@ using Darkraise.Imaging.Codecs.Tga;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
+using Darkraise.Tests.Imaging.Formats.Raw;
 using PngFixture = Darkraise.Imaging.Testing.PngFixture;
 using VerificationAssets = Darkraise.Imaging.Testing.VerificationAssets;
 
@@ -392,6 +393,53 @@ public sealed class BenchRowsTests
         Assert.NotEqual(once.Checksum, twice.Checksum);
     }
 
+    // A CR3, a RAF and a NEF of a few rows, in that order.
+    internal static byte[][] RawVendorFiles() =>
+        [
+            RawVendorFile("crx", "canon-powershot-sx70-hs--three-levels"),
+            RawVendorFile("fujifilm", "fujifilm-finepix-s5000"),
+            RawVendorFile("nikon-sony", "nikon-1-v1"),
+        ];
+
+    private static byte[] RawVendorFile(string part, string id)
+    {
+        using IByteSource source = Assert.Single(VendorCase.Load(part), item => item.Id == id).Open();
+        byte[] file = new byte[source.Length];
+        Assert.Equal(file.Length, source.ReadAt(0, file));
+        return file;
+    }
+
+    [Fact]
+    public async Task The_vendor_raw_rows_are_declared_and_read_their_own_files()
+    {
+        using JsonDocument table = JsonDocument.Parse(File.ReadAllBytes(RowsJsonPath()));
+        byte[][] files = RawVendorFiles();
+        foreach ((string kind, byte[] file) in new[] { "cr3", "raf", "nef" }.Zip(files))
+        {
+            JsonElement declared = Assert.Single(
+                table.RootElement.GetProperty("rows").EnumerateArray(),
+                r => r.GetProperty("id").GetString() == "raw." + kind
+            );
+            Assert.Equal("benchmark.raw-vendor", declared.GetProperty("corpus").GetString());
+            Assert.Equal("libraw", declared.GetProperty("native").GetString());
+            Assert.Equal("decode." + kind, declared.GetProperty("operation").GetString());
+            Assert.Equal("self", declared.GetProperty("compare").GetString());
+            Assert.Empty(declared.GetProperty("options").EnumerateObject());
+            Assert.Equal(2.0, declared.GetProperty("bar").GetDouble());
+
+            BenchRow row = Assert.Single(BenchCommand.DefaultRows, r => r.Id == "raw." + kind);
+            Assert.False(row.TakesOptions);
+            RowResult all = await row.RunAsync(files, "{}", 0, 1, TextWriter.Null);
+            RowResult one = await row.RunAsync([file], "{}", 0, 1, TextWriter.Null);
+
+            Assert.Single(all.PassesMs);
+            Assert.Null(all.BytesOut);
+            Assert.Equal(one.Checksum, all.Checksum);
+            byte[][] others = [.. files.Where(other => other != file)];
+            await Assert.ThrowsAsync<InvalidDataException>(() => row.RunAsync(others, "{}", 0, 1, TextWriter.Null));
+        }
+    }
+
     [Fact]
     public async Task Simple_rows_are_declared_and_run()
     {
@@ -425,7 +473,7 @@ public sealed class BenchRowsTests
                 Assert.Equal(2.0, row.GetProperty("bar").GetDouble());
                 Assert.False(row.GetProperty("gated").GetBoolean());
             }
-            Assert.Equal(81, rows.Count(r => !ids.Contains(r.GetProperty("id").GetString())));
+            Assert.Equal(84, rows.Count(r => !ids.Contains(r.GetProperty("id").GetString())));
             JsonElement native = table.RootElement.GetProperty("natives").GetProperty("simple");
             Assert.Equal("tools/benchmarks/simple_bench.c", native.GetProperty("source").GetString());
             Assert.False(native.TryGetProperty("lossy", out _));

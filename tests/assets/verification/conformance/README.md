@@ -1233,6 +1233,35 @@ picture on a grid of eight columns and six rows, and LibRaw's colour facts. The 
 `generate.py raw-dng-full --materialize tests/assets/verification/conformance/raw-dng-full`, which the nightly corpus job
 runs for every `generated` asset; `RawDngFullCorpusTests` skips until they are there.
 
+## Vendor raw corpora
+
+Eleven corpora check `RawDecoder` on the camera makers' formats. Ten of them, `raw-vendor-<part>` (gate `commit`, in LFS, 95
+cases in 23 MB, at most 25), hold cuts: a camera's own file of raw.pixls.us (CC0) with its height, and for tiles its width,
+patched to a few rows and only the bytes the decoder then reads. The parts are `canon`, `nikon-sony`, `fujifilm`, `compact`
+(Pentax, Olympus, Samsung and Panasonic's formats 2 to 4), `medium`, `gopro`, `legacy`, `sigma`, and of the decoders ported from LibRaw
+`libraw` and `crx`. The eleventh, `raw-vendor-full` (gate `nightly`, storage `generated`), is 102 whole files of 2.44 GB, one
+for each decoder, depth and layout found among the CC0 files, five of them of a form the decoder refuses.
+
+`tools/conformance/raw_vendor_build.py` builds the reference, `raw_vendor_reference`, at the pins of `raw-vendor/source.json`:
+LibRaw 0.22.1 with its X3F reader, and GoPro's own VC-5 decoder, because LibRaw reads no GPR (gcc and g++, half a minute).
+
+- `raw_vendor_cut.py PART [ID...]` makes the cuts from the recipes of `raw_vendor_cuts_<part>.py`; `--check` makes them again
+  and compares bytes and references. It refuses a cut whose reference is not that of the patched file with nothing left out.
+  A case's `ranges` are the places of the kept bytes in a file of `length` bytes, the others zero; `rows` are the first eight
+  digits of each row's SHA-256 and `facts` what the reference says of area, levels, gains and matrix.
+  A case named `<source>--<form>` is a recipe's own stream, for a form no CC0 file has or whose file cannot be cut.
+- `raw_vendor_full.py --materialize DIR [ID...]` fetches the whole files, one hash for all samples and 48 probes each in
+  `cases.json`; `--write` records them again. The nightly corpus job fetches them through `generate.py raw-vendor-full`.
+- `raw_vendor_cameras.py [--check]` writes the camera tables of the module from dcraw's and LibRaw's.
+
+`VendorRawCorpusTests` compares every cut and `VendorRawFullCorpusTests` (`Category=Corpus`) every file, the samples with no
+tolerance. The facts are LibRaw's but in these cases, which the tests name: a GPR's are its DNG tags; a Phase One's levels hold
+after its own corrections; a SuperCCD's area is that of the stored picture; the area of an EOS R5, R6 and 5DS is the file's,
+a column and a row larger; the matrices of the H3D and X1D are the files', within 5e-4 of LibRaw's, and so is that of the
+H4D-40, for which LibRaw has another; the daylight gains of the IQ3 100MP are LibRaw's, which are 1 because the matrix is from
+balanced samples, times the as-shot balance; the corrected samples of the H 25 and P25 differ where LibRaw mends columns by a
+rule of its own; a small NEF has gains of 1; an X3F's come from its own settings.
+
 ## JPEG XL encode corpus
 
 `conformance/jpeg-xl-encode` (asset `conformance.jpeg-xl-encode`, gate `commit`, 5.6 MB) checks `JpegXlCodec`'s encoder

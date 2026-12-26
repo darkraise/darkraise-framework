@@ -8,6 +8,7 @@ using Darkraise.Imaging.Tests.Codecs.Tiff;
 using Darkraise.IO;
 using Darkraise.Tests.Imaging.Codecs.Raw.Compression;
 using Darkraise.Tests.Imaging.Codecs.Raw.Dng;
+using Darkraise.Tests.Imaging.Formats.Raw.Cameras;
 
 namespace Darkraise.Tests.Imaging.Codecs.Raw;
 
@@ -21,6 +22,12 @@ public class RawLimitsTests
 
         Assert.InRange(Refused(file, DecodeLimits.Default), 0, 4096);
     }
+
+    [Theory]
+    [InlineData(-1944, -40)]
+    [InlineData(0, 4)]
+    public void A_frame_without_a_side_is_refused(int width, int height) =>
+        Assert.Throws<MalformedFileException>(() => CameraStream.Frame(width, height));
 
     // 100 strips of a million samples each, all the same two million bytes.
     [Fact]

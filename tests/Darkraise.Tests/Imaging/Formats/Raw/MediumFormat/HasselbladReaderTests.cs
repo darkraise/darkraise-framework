@@ -64,14 +64,13 @@ public class HasselbladReaderTests
         Assert.Equal([60_000], frame.Facts.Levels.White);
     }
 
-    // The columns of every known sensor and the part of it that is lit, as LibRaw 0.22.1 gives it for the H3D, the H4D-40 and
-    // the X1D; the others by dcraw's rules, an odd corner moved to the next even one.
+    // The columns of every known sensor and the part of it that is lit, as LibRaw 0.22.1 gives it for the H3D and the H4D-40; the
+    // others by dcraw's rules, an odd corner moved to the next even one.
     [Theory]
     [InlineData(4090, 5000, 4, 6, 4079, 4994)]
     [InlineData(7262, 5456, 8, 4, 7247, 5444)]
     [InlineData(7410, 5586, 42, 4, 7327, 5502)]
     [InlineData(8282, 6240, 42, 4, 8199, 6156)]
-    [InlineData(8384, 6304, 48, 96, 8278, 6208)]
     [InlineData(9044, 6732, 40, 8, 8964, 6716)]
     public void A_sensor_is_known_by_its_columns(int width, int height, int left, int top, int litWidth, int litHeight)
     {

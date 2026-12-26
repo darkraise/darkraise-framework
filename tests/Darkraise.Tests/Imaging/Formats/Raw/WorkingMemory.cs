@@ -43,7 +43,8 @@ internal static class WorkingMemory
     ];
 
     // The limit that one thread needs feeds as many threads as fit, and one byte less than it holds feeds none.
-    public static void AssertCounted(VendorCase item)
+    // atOnce says what of its requests a decoder with one thread holds together, where it gives some back before the next.
+    public static void AssertCounted(VendorCase item, Func<IReadOnlyList<long>, long>? atOnce = null)
     {
         // Some readers ask for a bit reader's window even where their decoder rents less.
         const int Window = RawBitReader.WindowBytes;
@@ -59,8 +60,8 @@ internal static class WorkingMemory
         using (RawFrame alone = Read(1, DecodeLimits.Default.MaxDecompressedBytes, out List<long> requests))
         {
             frameBytes = 2L * alone.Width * alone.Height * alone.Channels;
-            held = Beside(requests);
-            needed = frameBytes + Math.Max(held, Window);
+            held = atOnce?.Invoke([.. requests.Skip(requests.IndexOf(frameBytes) + 1)]) ?? Beside(requests);
+            needed = frameBytes + Math.Max(Beside(requests), Window);
             Assert.NotEqual(0, held);
         }
 

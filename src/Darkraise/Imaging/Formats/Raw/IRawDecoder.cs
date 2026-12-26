@@ -5,8 +5,8 @@ using Darkraise.IO;
 namespace Darkraise.Imaging.Formats.Raw;
 
 /// <summary>
-/// A camera raw decoder (D-IM12). <see cref="RawDecoder"/> is the engine's own; a host replaces it through
-/// <c>EngineOptions.RawDecoder</c>. Every member throws <see cref="RawDecodeException"/> for a file it cannot read and
+/// A camera raw decoder (D-IM12). <see cref="RawDecoder"/> is the engine's own and reads DNG and the camera makers' formats;
+/// a host replaces it through <c>EngineOptions.RawDecoder</c>. Every member throws <see cref="RawDecodeException"/> for a file it cannot read and
 /// <see cref="ImageLimitExceededException"/> for one that passes a limit; any other exception is not handled as a bad file and
 /// fails the open. One instance serves every open on the runtime, concurrently, so an implementation must be thread-safe.
 /// </summary>
