@@ -62,7 +62,7 @@
   <ItemGroup Condition="'$(FrameworkTestsPart)' == 'remote'">
     <Compile Include="Remote/*.cs;Remote/Behaviour/**/*.cs;Remote/Connections/**/*.cs;Remote/Cryptography/**/*.cs;Remote/Peers/**/*.cs" />
     <Compile Include="Remote/Servers/**/*.cs;Remote/Sftp/**/*.cs;Remote/Telnet/**/*.cs" />
-    <Compile Include="Remote/Ssh/ReconnectEvents.cs;Remote/Ssh/SessionLog.cs;Remote/Ssh/SshFace.cs" />
+    <Compile Include="Remote/Ssh/ReconnectEvents.cs;Remote/Ssh/ReconnectHost.cs;Remote/Ssh/SessionLog.cs;Remote/Ssh/SshFace.cs" />
     <Compile Include="Remote/Ssh/Agent/StubConnector.cs;Remote/Ssh/Channels/ChannelServer.cs" />
     <Compile Include="Remote/Ssh/Configuration/ConfigurationFolder.cs;Remote/Ssh/Forwarding/ForwardFace.cs" />
     <Compile Include="Remote/Ssh/KnownHosts/KnownHostsFolder.cs;Remote/Ssh/KnownHosts/KnownHostsKeys.cs" />

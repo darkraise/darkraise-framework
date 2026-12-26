@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Connections;
@@ -7,7 +8,6 @@ using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Testing;
 using Darkraise.Tests.Remote.Ssh;
-using Darkraise.Tests.Remote.Ssh.Keys;
 using Darkraise.Tests.Remote.Ssh.KnownHosts;
 
 namespace Darkraise.Tests.Remote;
@@ -114,6 +114,9 @@ public sealed class SecretStoreSampleTests
     // Of the user "user" on the scripted server, and on the jump host in front of it.
     private const string Entry = "user@peer.test:22";
     private const string JumpEntry = "user@jump.test:22";
+
+    // Of the key files that these tests write.
+    private const string Passphrase = "correct horse";
 
     private static readonly RemoteEndpoint Proxy = new("proxy.test", 1080);
 
@@ -579,19 +582,19 @@ public sealed class SecretStoreSampleTests
     // The entry is the path, escaped, for a path in Windows' long form has a question mark.
     [Theory(Timeout = Limit)]
     [InlineData(null)]
-    [InlineData(OpenSshKeyFileTests.Passphrase)]
+    [InlineData(Passphrase)]
     [InlineData("wrong")]
     public async Task A_passphrase_is_asked_for_only_when_the_stored_one_does_not_open_the_key(string? stored)
     {
         using var folder = new KnownHostsFolder();
         string path = folder.PathOf("id_ed25519");
-        await File.WriteAllBytesAsync(path, OpenSshKeyFileTests.Bytes(OpenSshKeyFileTests.Aes256Gcm), Token);
+        await WriteKeyAsync(path);
         path = OperatingSystem.IsWindows() ? @"\\?\" + path : path;
         string entry = Uri.EscapeDataString(path);
         var store = new MemorySecretStore();
         await store.WriteTextAsync(entry, stored);
-        bool isRight = stored == OpenSshKeyFileTests.Passphrase;
-        var application = new Application(store) { Answers = isRight ? [] : ["wrong too", OpenSshKeyFileTests.Passphrase] };
+        bool isRight = stored == Passphrase;
+        var application = new Application(store) { Answers = isRight ? [] : ["wrong too", Passphrase] };
         await application.LoadKeyAsync(path, Token);
         Assert.Equal(
             stored switch
@@ -605,7 +608,7 @@ public sealed class SecretStoreSampleTests
         Assert.Equal(isRight ? [] : [entry], application.Offered);
         Assert.Empty(application.Warnings);
         Assert.All(application.Typed, AssertCleared);
-        Assert.Equal(OpenSshKeyFileTests.Passphrase, await store.ReadTextAsync(entry));
+        Assert.Equal(Passphrase, await store.ReadTextAsync(entry));
     }
 
     // The store takes 512 characters, and each of these has nine in an entry.
@@ -614,9 +617,9 @@ public sealed class SecretStoreSampleTests
     {
         using var folder = new KnownHostsFolder();
         string path = folder.PathOf(new string('\u540D', 60));
-        await File.WriteAllBytesAsync(path, OpenSshKeyFileTests.Bytes(OpenSshKeyFileTests.Aes256Gcm), Token);
+        await WriteKeyAsync(path);
         var store = new MemorySecretStore();
-        var application = new Application(store) { Answers = [OpenSshKeyFileTests.Passphrase] };
+        var application = new Application(store) { Answers = [Passphrase] };
         await application.LoadKeyAsync(path, Token);
         Assert.Contains("512", Assert.Single(application.Warnings));
         Assert.Empty(await store.GetNamesAsync(Token));
@@ -628,7 +631,7 @@ public sealed class SecretStoreSampleTests
     {
         using var folder = new KnownHostsFolder();
         string path = folder.PathOf("id_ed25519");
-        await File.WriteAllBytesAsync(path, OpenSshKeyFileTests.Bytes(OpenSshKeyFileTests.Aes256Gcm), Token);
+        await WriteKeyAsync(path);
         var store = new MemorySecretStore();
         var application = new Application(store) { Answers = ["wrong", "wrong", "wrong"] };
         SshKeyException error = await Assert.ThrowsAsync<SshKeyException>(() => application.LoadKeyAsync(path, Token));
@@ -722,13 +725,22 @@ public sealed class SecretStoreSampleTests
             head.Append((char)one[0]);
         }
 
-        string line = head.ToString().Split("\r\n").Single(static line => line.StartsWith("Proxy-Authorization: Basic ", StringComparison.Ordinal));
+        string line = head.ToString()
+            .Split("\r\n")
+            .Single(static line => line.StartsWith("Proxy-Authorization: Basic ", StringComparison.Ordinal));
         string password = Encoding.ASCII.GetString(Convert.FromBase64String(line[27..]))["guest:".Length..];
         sent.Enqueue(password);
         bool isRight = password == "right";
         string answer = isRight ? "HTTP/1.1 200 OK\r\n\r\n" : "HTTP/1.1 407 No\r\nContent-Length: 0\r\n\r\n";
         await stream.WriteAsync(Encoding.ASCII.GetBytes(answer), Token);
         return isRight;
+    }
+
+    private static async Task WriteKeyAsync(string path)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var encryption = new PbeParameters(PbeEncryptionAlgorithm.Aes256Cbc, HashAlgorithmName.SHA256, iterationCount: 1_000);
+        await File.WriteAllTextAsync(path, key.ExportEncryptedPkcs8PrivateKeyPem(Passphrase, encryption), Token);
     }
 
     private static async Task LogInAsync(Application application, string userName = "user")
@@ -928,7 +940,7 @@ public sealed class SecretStoreSampleTests
         private Task LogInAsync(SshPrivateKey key, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Assert.Equal(OpenSshKeyFileTests.Ed25519Public, key.PublicKey.ToString());
+            Assert.Equal("ecdsa-sha2-nistp256", key.PublicKey.KeyType);
             Assert.All(Typed, AssertCleared);
             return Task.CompletedTask;
         }
