@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -19,6 +20,7 @@ public sealed class RestClient : IRestClient
     private readonly RetryPolicy? _retryPolicy;
     private readonly TimeProvider _timeProvider;
     private readonly long _maxResponseBytes;
+    private readonly TimeSpan _timeout;
     private bool _disposed;
 
     /// <summary>
@@ -35,41 +37,75 @@ public sealed class RestClient : IRestClient
     public RestClient(RestClientOptions? options = null)
         : this(options, TimeProvider.System) { }
 
-    // Drives the request deadline and the per-read body timeout; HttpClient.Timeout stays on the real clock.
+    // The provider drives every wait: a request's deadline, each read of a streamed body and the pauses between attempts.
     internal RestClient(RestClientOptions? options, TimeProvider timeProvider)
-        : this(options, timeProvider, CreateHandler(options ?? new RestClientOptions())) { }
+        : this(options, timeProvider, CreateTransport(options ?? new RestClientOptions())) { }
 
     internal RestClient(RestClientOptions? options, TimeProvider timeProvider, HttpMessageHandler handler)
     {
         _timeProvider = timeProvider;
         Options = options ?? new RestClientOptions();
+        _maxResponseBytes = Options.MaxResponseBytes;
+        _timeout = Options.Timeout;
 
-        if (Options.MaxResponseBytes is < 1 or > int.MaxValue)
+        try
+        {
+            if (Options.MaxResponseBytes is < 1 or > int.MaxValue)
+                throw new ArgumentOutOfRangeException(
+                    nameof(options),
+                    Options.MaxResponseBytes,
+                    "MaxResponseBytes must be between 1 and Int32.MaxValue."
+                );
+
+            if (!IsTimeout(_timeout))
+                throw new ArgumentOutOfRangeException(nameof(options), _timeout, TimeoutRule);
+
+            foreach (var (key, value) in Options.DefaultHeaders)
+                HeaderLines.ThrowIfBroken(key, value, nameof(options));
+
+            // Every attempt has a deadline of its own, on the client's clock.
+            _httpClient = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+
+            if (
+                !string.IsNullOrEmpty(Options.UserAgent)
+                && !Options.DefaultHeaders.Keys.Contains("User-Agent", StringComparer.OrdinalIgnoreCase)
+            )
+                _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(Options.UserAgent);
+
+            foreach (var (key, value) in Options.DefaultHeaders)
+                _httpClient.DefaultRequestHeaders.TryAddWithoutValidation(key, value);
+
+            _serializer = new JsonContentSerializer(Options.JsonSerializerOptions, Options.TypeInfoResolver);
+            _retryPolicy = Options.Retry is not null ? new RetryPolicy(Options.Retry, timeProvider) : null;
+        }
+        catch
         {
             handler.Dispose();
-            throw new ArgumentOutOfRangeException(
-                nameof(options),
-                Options.MaxResponseBytes,
-                "MaxResponseBytes must be between 1 and Int32.MaxValue."
-            );
+            throw;
         }
+    }
 
-        _maxResponseBytes = Options.MaxResponseBytes;
-        _httpClient = new HttpClient(handler) { Timeout = Options.Timeout };
+    /// <summary>
+    /// What a client sends through. Redirects are followed by <see cref="RedirectHandler"/>: the handler of .NET would carry an
+    /// API key in a header, or a cookie, to whatever host a response names.
+    /// </summary>
+    internal static HttpMessageHandler CreateTransport(RestClientOptions options)
+    {
+        var handler = CreateHandler(options);
+        if (!options.FollowRedirects)
+            return handler;
 
-        if (!string.IsNullOrEmpty(Options.UserAgent))
-            _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(Options.UserAgent);
-
-        foreach (var (key, value) in Options.DefaultHeaders)
-            _httpClient.DefaultRequestHeaders.TryAddWithoutValidation(key, value);
-
-        _serializer = new JsonContentSerializer(Options.JsonSerializerOptions, Options.TypeInfoResolver);
-        _retryPolicy = Options.Retry is not null ? new RetryPolicy(Options.Retry) : null;
+        handler.AllowAutoRedirect = false;
+        return new RedirectHandler(handler, options.MaxRedirects);
     }
 
     internal static SocketsHttpHandler CreateHandler(RestClientOptions options)
     {
-        var handler = new SocketsHttpHandler { PooledConnectionLifetime = options.PooledConnectionLifetime };
+        var handler = new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = options.PooledConnectionLifetime,
+            UseCookies = options.UseCookies,
+        };
 
         if (options.Proxy is not null)
             handler.Proxy = options.Proxy;
@@ -107,19 +143,20 @@ public sealed class RestClient : IRestClient
 
     public async Task<RestResponse> ExecuteAsync(RestRequest request, CancellationToken cancellationToken = default)
     {
-        // Fix #3: Guard against use after disposal.
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         try
         {
             HttpResponseMessage httpResponse = _retryPolicy is not null
-                ? await _retryPolicy.ExecuteAsync(request, () => SendBufferedAsync(request, cancellationToken), cancellationToken)
-                : await SendBufferedAsync(request, cancellationToken);
+                ? await _retryPolicy
+                    .ExecuteAsync(request, () => SendBufferedAsync(request, cancellationToken), cancellationToken)
+                    .ConfigureAwait(false)
+                : await SendBufferedAsync(request, cancellationToken).ConfigureAwait(false);
 
             var failed = false;
             try
             {
-                return await BuildResponseAsync(httpResponse, request.Method);
+                return await BuildResponseAsync(httpResponse, request.Method).ConfigureAwait(false);
             }
             catch
             {
@@ -147,19 +184,19 @@ public sealed class RestClient : IRestClient
 
     /// <summary>Executes the request and deserializes a successful response body as <typeparamref name="T"/>.</summary>
     /// <remarks>
-    /// A malformed body becomes a failed <see cref="RestResponse{T}"/>. A <typeparamref name="T"/> that
+    /// A malformed body becomes a failed <see cref="RestResponse{T}"/>. A successful response without a body stays one, and its
+    /// <see cref="RestResponse{T}.Data"/> is the default. A <typeparamref name="T"/> that
     /// <see cref="RestClientOptions.TypeInfoResolver"/> does not list, where reflection is off (NativeAOT), throws
     /// <see cref="NotSupportedException"/>.
     /// </remarks>
     public async Task<RestResponse<T>> ExecuteAsync<T>(RestRequest request, CancellationToken cancellationToken = default)
     {
-        // Fix #3: Guard against use after disposal.
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var response = await ExecuteAsync(request, cancellationToken);
+        var response = await ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
 
         T? data = default;
-        if (response.IsSuccessful && response.Content is not null)
+        if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
         {
             try
             {
@@ -206,6 +243,7 @@ public sealed class RestClient : IRestClient
         CancellationToken cancellationToken
     )
     {
+        var timeout = TimeoutOf(request);
         CancellationTokenSource? deadline = null;
         HttpResponseMessage? httpResponse = null;
         var failed = false;
@@ -214,23 +252,36 @@ public sealed class RestClient : IRestClient
             async Task<HttpResponseMessage> SendAttemptAsync()
             {
                 deadline?.Dispose();
-                deadline = CreateDeadline(request, cancellationToken);
-                return await SendAsync(request, bufferBody: false, deadline.Token).ConfigureAwait(false);
+                var current = CreateDeadline(timeout, cancellationToken);
+                deadline = current;
+                return await WithinAsync(
+                        SendAsync(request, bufferBody: false, current.Token),
+                        current,
+                        timeout,
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
             }
 
             httpResponse =
                 useRetry && _retryPolicy is not null
                     ? await _retryPolicy.ExecuteAsync(request, SendAttemptAsync, cancellationToken).ConfigureAwait(false)
                     : await SendAttemptAsync().ConfigureAwait(false);
-            var content = await httpResponse.Content.ReadAsStreamAsync(deadline!.Token).ConfigureAwait(false);
+            var content = await WithinAsync(
+                    httpResponse.Content.ReadAsStreamAsync(deadline!.Token),
+                    deadline,
+                    timeout,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
             var readTimeout = Timeout.InfiniteTimeSpan;
-            if (!HasRequestTimeout(request))
+            if (request.Timeout is null)
             {
                 // A caller-owned stream can legitimately outlive the client-wide timeout (large
                 // downloads, slow consumers), so without a per-request deadline that timeout bounds
                 // each read instead: only a stalled body fails.
                 deadline.CancelAfter(Timeout.InfiniteTimeSpan);
-                readTimeout = _httpClient.Timeout;
+                readTimeout = _timeout;
             }
             var response = new RestStreamResponse(
                 httpResponse,
@@ -264,11 +315,9 @@ public sealed class RestClient : IRestClient
 
     public async Task<Stream> DownloadStreamAsync(RestRequest request, CancellationToken cancellationToken = default)
     {
-        // Fix #3: Guard against use after disposal.
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        // Fix #1: Wrap both the response and the content stream so the HttpResponseMessage
-        // is disposed when the caller disposes the returned stream, preventing a resource leak.
+        // The returned stream owns the response, so that disposing it gives the connection back.
         var response = await OpenResponseCoreAsync(request, useRetry: false, cancellationToken).ConfigureAwait(false);
         if ((int)response.StatusCode is < 200 or >= 300)
         {
@@ -278,50 +327,79 @@ public sealed class RestClient : IRestClient
                 response.Dispose();
             }
             catch { }
-            throw new HttpRequestException($"Response status code does not indicate success: {(int)statusCode} ({statusCode}).");
+            throw new HttpRequestException(
+                $"Response status code does not indicate success: {(int)statusCode} ({statusCode}).",
+                null,
+                statusCode
+            );
         }
         return new ResponseStream(response.Content, response);
     }
 
-    private static bool HasRequestTimeout(RestRequest request) =>
-        request.Timeout is { } requested && requested != Timeout.InfiniteTimeSpan;
+    private const string TimeoutRule = "A timeout must be infinite, or above zero and at most Int32.MaxValue milliseconds.";
 
-    private CancellationTokenSource CreateDeadline(RestRequest request, CancellationToken cancellationToken)
+    private static bool IsTimeout(TimeSpan timeout) =>
+        timeout == Timeout.InfiniteTimeSpan
+        || (timeout > TimeSpan.Zero && timeout <= TimeSpan.FromMilliseconds((long)int.MaxValue));
+
+    /// <summary>The request's timeout, longer or shorter than the client's, or else that of the client.</summary>
+    private TimeSpan TimeoutOf(RestRequest request)
     {
-        var timeout = _httpClient.Timeout;
-        if (
-            request.Timeout is { } requested
-            && requested != Timeout.InfiniteTimeSpan
-            && (timeout == Timeout.InfiniteTimeSpan || requested < timeout)
-        )
-            timeout = requested;
+        if (request.Timeout is not { } requested)
+            return _timeout;
+
+        if (!IsTimeout(requested))
+            throw new ArgumentOutOfRangeException(nameof(request), requested, TimeoutRule);
+        return requested;
+    }
+
+    private CancellationTokenSource CreateDeadline(TimeSpan timeout, CancellationToken cancellationToken)
+    {
         var deadline = LinkedDeadlineSource.Create(_timeProvider, cancellationToken);
         deadline.CancelAfter(timeout);
         return deadline;
     }
 
-    private async Task<HttpResponseMessage> SendBufferedAsync(RestRequest request, CancellationToken cancellationToken)
+    /// <summary>Awaits a part of an attempt, and says so when it was the deadline that ended it and not the caller.</summary>
+    private static async Task<T> WithinAsync<T>(
+        Task<T> work,
+        CancellationTokenSource deadline,
+        TimeSpan timeout,
+        CancellationToken cancellationToken
+    )
     {
-        using var deadline = CreateDeadline(request, cancellationToken);
-        return await SendAsync(request, bufferBody: true, deadline.Token).ConfigureAwait(false);
+        try
+        {
+            return await work.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex)
+            when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            var message = string.Create(
+                CultureInfo.InvariantCulture,
+                $"The request timed out after {timeout.TotalSeconds} seconds."
+            );
+            throw new TaskCanceledException(message, new TimeoutException(message, ex), ex.CancellationToken);
+        }
     }
 
-    // Fix #2: Do NOT use `using` on the HttpRequestMessage here. When a retry policy is
-    // active, the same HttpContent instance must survive across multiple send attempts.
-    // The HttpRequestMessage (and its content) is manually disposed after the response
-    // is received. HttpContent is not re-sent once consumed, so each attempt in the retry
-    // loop calls BuildHttpRequest to produce a fresh HttpRequestMessage.
+    private async Task<HttpResponseMessage> SendBufferedAsync(RestRequest request, CancellationToken cancellationToken)
+    {
+        var timeout = TimeoutOf(request);
+        using var deadline = CreateDeadline(timeout, cancellationToken);
+        return await WithinAsync(SendAsync(request, bufferBody: true, deadline.Token), deadline, timeout, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    // One attempt. Each builds a message of its own, because .NET sends none twice; the token is that of its deadline.
     private async Task<HttpResponseMessage> SendAsync(RestRequest request, bool bufferBody, CancellationToken cancellationToken)
     {
         var httpRequest = BuildHttpRequest(request);
 
         try
         {
-            var authenticator = request.Authenticator ?? Options.Authenticator;
-            if (authenticator is not null)
-                await authenticator.AuthenticateAsync(httpRequest);
-
-            await Middleware.ProcessRequestAsync(httpRequest);
+            await AuthenticateAsync(request, httpRequest, cancellationToken).ConfigureAwait(false);
+            await Middleware.ProcessRequestAsync(httpRequest).ConfigureAwait(false);
 
             if (
                 httpRequest.Options.TryGetValue(new HttpRequestOptionsKey<string>("ApiKeyParam"), out var apiKeyParam)
@@ -336,6 +414,8 @@ public sealed class RestClient : IRestClient
                 httpRequest.RequestUri = uriBuilder.Uri;
             }
 
+            HeaderLines.ThrowIfBroken(httpRequest, nameof(request));
+
             var httpResponse = await _httpClient
                 .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
@@ -344,7 +424,7 @@ public sealed class RestClient : IRestClient
                 if (bufferBody)
                     await BufferBodyAsync(httpResponse, request.Method, cancellationToken).ConfigureAwait(false);
 
-                await Middleware.ProcessResponseAsync(httpResponse);
+                await Middleware.ProcessResponseAsync(httpResponse).ConfigureAwait(false);
                 return httpResponse;
             }
             catch
@@ -359,11 +439,52 @@ public sealed class RestClient : IRestClient
         }
         finally
         {
-            // Dispose the request wrapper (but NOT the content — HttpContent lifetime is
-            // managed by the caller's RestRequest and must survive retries).
+            // The body is not disposed with the message: a server may answer before it has read all of it, and the transport
+            // then still writes.
             httpRequest.Content = null;
             httpRequest.Dispose();
         }
+    }
+
+    private async ValueTask AuthenticateAsync(
+        RestRequest request,
+        HttpRequestMessage httpRequest,
+        CancellationToken cancellationToken
+    )
+    {
+        var authenticator = request.Authenticator;
+        if (authenticator is null && (Options.BaseUrl is not { } baseUrl || UriOrigin.IsSame(baseUrl, httpRequest.RequestUri!)))
+            authenticator = Options.Authenticator;
+        if (authenticator is null)
+            return;
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var before = HeaderTexts(httpRequest);
+        await AbandonableCall.WaitAsync(authenticator.AuthenticateAsync(httpRequest), cancellationToken).ConfigureAwait(false);
+
+        string[] credentials =
+        [
+            .. HeaderTexts(httpRequest)
+                .Where(header => !before.TryGetValue(header.Key, out var text) || text != header.Value)
+                .Select(header => header.Key),
+        ];
+        httpRequest.Options.Set(RedirectHandler.CredentialHeaders, credentials);
+    }
+
+    /// <summary>What the headers of the message and of its body hold, by name.</summary>
+    private static Dictionary<string, string> HeaderTexts(HttpRequestMessage httpRequest)
+    {
+        var texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, values) in httpRequest.Headers.NonValidated)
+            texts[name] = values.ToString();
+
+        if (httpRequest.Content is { } content)
+        {
+            foreach (var (name, values) in content.Headers.NonValidated)
+                texts[name] = $"{texts.GetValueOrDefault(name)}\n{values}";
+        }
+
+        return texts;
     }
 
     private async Task BufferBodyAsync(HttpResponseMessage httpResponse, HttpMethod method, CancellationToken cancellationToken)
@@ -391,6 +512,15 @@ public sealed class RestClient : IRestClient
             refused.Dispose();
             RefusedBodies.Add(httpResponse, ex);
         }
+        catch (Exception ex) when (ex is InvalidDataException or (InvalidOperationException and not ObjectDisposedException))
+        {
+            // What the decompressors throw for a body that is not what its Content-Encoding says; Brotli's the second.
+            throw new HttpRequestException(
+                HttpRequestError.InvalidResponse,
+                $"The response body could not be decompressed: {ex.Message}",
+                ex
+            );
+        }
     }
 
     private HttpRequestMessage BuildHttpRequest(RestRequest request)
@@ -398,17 +528,37 @@ public sealed class RestClient : IRestClient
         var uri = BuildUri(request);
         var httpRequest = new HttpRequestMessage(request.Method, uri);
 
-        if (request.BodyBytes is not null && request.BodyContentType is not null)
+        if (request.BodyBytes is not null)
         {
             var content = new ByteArrayContent(request.BodyBytes);
-            content.Headers.TryAddWithoutValidation("Content-Type", request.BodyContentType);
+            if (request.BodyContentType is not null)
+                content.Headers.TryAddWithoutValidation("Content-Type", request.BodyContentType);
             httpRequest.Content = content;
         }
 
         foreach (var (key, value) in request.Headers)
-            httpRequest.Headers.TryAddWithoutValidation(key, value);
+        {
+            if (!httpRequest.Headers.TryAddWithoutValidation(key, value))
+                SetContentHeader(httpRequest.Content, key, value, nameof(request));
+        }
 
         return httpRequest;
+    }
+
+    /// <summary>Gives the body a header that a request can not have, in place of the body's own of that name.</summary>
+    private static void SetContentHeader(HttpContent? content, string name, string value, string paramName)
+    {
+        // The headers of a body are asked even when there is none, so that a wrong name is found either way.
+        using var probe = new ByteArrayContent([]);
+        if (!probe.Headers.TryAddWithoutValidation(name, value))
+            throw new ArgumentException($"'{HeaderLines.Printable(name)}' is not a header name.", paramName);
+
+        // The body gives its own length.
+        if (content is null || name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        content.Headers.Remove(name);
+        content.Headers.TryAddWithoutValidation(name, value);
     }
 
     private Uri BuildUri(RestRequest request)
@@ -416,8 +566,13 @@ public sealed class RestClient : IRestClient
         var resource = AppendQuery(request.Resource, request.QueryParameters);
 
         // An absolute resource wins over BaseUrl. Concatenating them would produce nonsense
-        // like "https://api.example.com/https://other.example.com/thing".
-        if (Options.BaseUrl is not null && !Uri.IsWellFormedUriString(resource, UriKind.Absolute))
+        // like "https://api.example.com/https://other.example.com/thing". Only these two schemes count: a resource
+        // may hold a colon, as "documents:commit" does, and one that begins like a URL never goes to BaseUrl.
+        if (
+            Options.BaseUrl is not null
+            && !resource.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            && !resource.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+        )
         {
             var baseUrl = Options.BaseUrl.ToString().TrimEnd('/');
             return new Uri($"{baseUrl}/{resource.TrimStart('/')}");
@@ -462,16 +617,15 @@ public sealed class RestClient : IRestClient
         }
         else if (refusal is null)
         {
-            rawBytes = await httpResponse.Content.ReadAsByteArrayAsync();
-            content = (TryGetEncoding(httpResponse) ?? Encoding.UTF8).GetString(rawBytes);
+            rawBytes = await httpResponse.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+            content = ReadText(rawBytes, GetEncoding(httpResponse));
         }
 
-        // Fix #6: Use GroupBy to correctly handle duplicate header names instead of
-        // ToDictionary which would throw on collision.
+        // Grouped, because a name can stand in both collections, and in either in another case.
         var headers = httpResponse
             .Headers.Concat(httpResponse.Content.Headers)
-            .GroupBy(h => h.Key)
-            .ToDictionary(g => g.Key, g => g.SelectMany(h => h.Value));
+            .GroupBy(h => h.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.SelectMany(h => h.Value), StringComparer.OrdinalIgnoreCase);
 
         return new RestResponse
         {
@@ -486,19 +640,29 @@ public sealed class RestClient : IRestClient
         };
     }
 
-    private static Encoding? TryGetEncoding(HttpResponseMessage httpResponse)
+    private static string ReadText(byte[] bytes, Encoding encoding)
+    {
+        ReadOnlySpan<byte> text = bytes;
+        var preamble = encoding.Preamble;
+        return encoding.GetString(text.StartsWith(preamble) ? text[preamble.Length..] : text);
+    }
+
+    /// <summary>The encoding the response names, or UTF-8 when it names none, or one that .NET does not know or refuses.</summary>
+    private static Encoding GetEncoding(HttpResponseMessage httpResponse)
     {
         var charSet = httpResponse.Content.Headers.ContentType?.CharSet;
+        if (charSet is ['"', .. var quoted, '"'])
+            charSet = quoted;
         if (string.IsNullOrEmpty(charSet))
-            return null;
+            return Encoding.UTF8;
 
         try
         {
             return Encoding.GetEncoding(charSet);
         }
-        catch (ArgumentException)
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
         {
-            return null;
+            return Encoding.UTF8;
         }
     }
 
@@ -511,9 +675,8 @@ public sealed class RestClient : IRestClient
         _httpClient.Dispose();
     }
 
-    // Fix #1: Wraps a content stream together with its owning HttpResponseMessage so that
-    // when the caller disposes the stream the response is also disposed, releasing the
-    // underlying connection back to the pool and freeing unmanaged resources.
+    // Wraps a content stream together with its owning response, so that when the caller disposes
+    // the stream the response is disposed too, and its connection goes back to the pool.
     private sealed class ResponseStream(Stream inner, RestStreamResponse response) : Stream
     {
         public override bool CanRead => inner.CanRead;

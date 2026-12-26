@@ -68,7 +68,7 @@
     <Compile Include="Remote/Ssh/KnownHosts/KnownHostsFolder.cs;Remote/Ssh/KnownHosts/KnownHostsKeys.cs" />
     <Compile Include="Remote/Ssh/Transport/FiniteFieldServer.cs;Remote/Ssh/Transport/TransportRun.cs" />
     <Compile Include="Git/**/*.cs;fork-look.acceptance.cs;TimingTraits.cs" />
-    <Compile Include="ManualClock.cs;PlatformReport.cs;RepositoryFiles.cs" />
+    <Compile Include="LateFailure.cs;ManualClock.cs;PlatformReport.cs;RepositoryFiles.cs" />
     <EmbeddedResource Remove="@(EmbeddedResource)" />
   </ItemGroup>
   <!-- The Remote module's sample app but its Main, for the tests below Remote/Sample, wherever those are compiled. -->
@@ -79,10 +79,10 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup Condition="'$(FrameworkTestsPart)' == 'ssh'">
-    <Compile Include="Remote/Ssh/**/*.cs;Remote/Sftp/**/*.cs;Remote/AllocatedBytes.cs;Remote/LateFailure.cs;Remote/LimitedProgram.cs;Remote/RemoteAllocationsDefinition.cs" />
+    <Compile Include="Remote/Ssh/**/*.cs;Remote/Sftp/**/*.cs;Remote/AllocatedBytes.cs;Remote/LimitedProgram.cs;Remote/RemoteAllocationsDefinition.cs" />
     <Compile Include="Remote/Behaviour/RecordedOffer.cs;Remote/Connections/RecordingLogger.cs;Remote/Connections/RecordingProgress.cs" />
     <Compile Include="Remote/Connections/RecordingRoute.cs;Remote/Connections/ScriptedStream.cs;Remote/Connections/TestLogin.cs" />
-    <Compile Include="ManualClock.cs;PlatformReport.cs;RepositoryFiles.cs" />
+    <Compile Include="LateFailure.cs;ManualClock.cs;PlatformReport.cs;RepositoryFiles.cs" />
     <EmbeddedResource Remove="@(EmbeddedResource)" />
   </ItemGroup>
   <ItemGroup Condition="'$(FrameworkTestsPart)' == 'others'">

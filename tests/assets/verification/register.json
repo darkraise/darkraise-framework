@@ -1653,6 +1653,30 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.net-sse",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/net-sse/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.net-jsonrpc",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/net-jsonrpc/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "verification.av1-vectors",
       "kind": "golden",
       "requirementIds": [

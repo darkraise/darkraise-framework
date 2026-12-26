@@ -93,6 +93,8 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "remote-ssh-configuration-files",
         "remote-sftp-replies",
         "remote-telnet-stream",
+        "net-sse",
+        "net-jsonrpc",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",

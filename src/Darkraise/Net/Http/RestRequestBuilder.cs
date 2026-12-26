@@ -5,12 +5,13 @@ using Darkraise.Net.Http.Serialization;
 
 namespace Darkraise.Net.Http;
 
+/// <summary>Builds a <see cref="RestRequest"/> step by step, and sends it with the client it came from.</summary>
 public sealed class RestRequestBuilder
 {
     private readonly IRestClient _client;
     private readonly HttpMethod _method;
     private readonly string _resource;
-    private readonly Dictionary<string, string> _headers = [];
+    private readonly Dictionary<string, string> _headers = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _queryParameters = [];
     private byte[]? _bodyBytes;
     private string? _bodyContentType;
@@ -25,6 +26,11 @@ public sealed class RestRequestBuilder
         _resource = resource;
     }
 
+    /// <summary>
+    /// Sets a header, in place of one of the same name in any case. One that belongs to a body, such as <c>Content-Type</c>,
+    /// replaces what the body has of that name and is left out when there is no body; <c>Content-Length</c> is always left out.
+    /// It travels on when a redirect leads to another origin; see <see cref="RestRequest.Headers"/>.
+    /// </summary>
     public RestRequestBuilder AddHeader(string name, string value)
     {
         _headers[name] = value;
@@ -114,6 +120,9 @@ public sealed class RestRequestBuilder
         return this;
     }
 
+    /// <summary>
+    /// Sets how long one attempt may take, in place of the client's timeout; see <see cref="RestRequest.Timeout"/>.
+    /// </summary>
     public RestRequestBuilder WithTimeout(TimeSpan timeout)
     {
         _timeout = timeout;
@@ -134,7 +143,7 @@ public sealed class RestRequestBuilder
     {
         return new RestRequest(_method, _resource)
         {
-            Headers = new Dictionary<string, string>(_headers),
+            Headers = new Dictionary<string, string>(_headers, _headers.Comparer),
             QueryParameters = new Dictionary<string, string>(_queryParameters),
             BodyBytes = _bodyBytes,
             BodyContentType = _bodyContentType,

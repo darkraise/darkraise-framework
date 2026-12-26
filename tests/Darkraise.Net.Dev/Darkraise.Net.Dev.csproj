@@ -31,7 +31,7 @@
     <Compile Include="../Darkraise.Core.Tests/Telegram/**/*.cs" LinkBase="tests/Telegram" />
     <Compile Include="../Darkraise.Core.Tests/Crawling/**/*.cs" LinkBase="tests/Crawling" />
     <Compile Include="../Darkraise.Core.Tests/net-mailing-api-defects.acceptance.cs;../Darkraise.Core.Tests/Mailing/ScriptedSmtpServer.cs" LinkBase="tests" />
-    <Compile Include="../Darkraise.Core.Tests/InlinePostContext.cs;../Darkraise.Core.Tests/ManualClock.cs;../Darkraise.Core.Tests/RepositoryFiles.cs" LinkBase="tests" />
+    <Compile Include="../Darkraise.Core.Tests/InlinePostContext.cs;../Darkraise.Core.Tests/LateFailure.cs;../Darkraise.Core.Tests/ManualClock.cs;../Darkraise.Core.Tests/RepositoryFiles.cs;../Darkraise.Core.Tests/TestCulture.cs" LinkBase="tests" />
     <Compile Include="../Darkraise.Core.Tests/Serialization/RecordingResolver.cs" LinkBase="tests" />
   </ItemGroup>
   <!-- No ProjectReference: tools/net-check.sh builds these when a source of theirs is newer, and never otherwise. -->

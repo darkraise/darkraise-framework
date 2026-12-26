@@ -90,6 +90,8 @@ public sealed class FuzzHarnessAcceptanceTests
         "remote-ssh-configuration-files",
         "remote-sftp-replies",
         "remote-telnet-stream",
+        "net-sse",
+        "net-jsonrpc",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -207,6 +209,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id.StartsWith("remote-", StringComparison.Ordinal))
             {
                 Assert.Equal(new[] { "Darkraise.Remote" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // Each Net target instruments the namespace of its parser.
+            if (id.StartsWith("net-", StringComparison.Ordinal))
+            {
+                Assert.Equal(new[] { id == "net-sse" ? "Darkraise.Net.Sse" : "Darkraise.Net.JsonRpc" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

@@ -15,11 +15,47 @@ namespace Darkraise.Net.Http;
 /// </summary>
 public sealed class RestClientOptions
 {
+    /// <summary>
+    /// What every resource is appended to, unless it begins with <c>http://</c> or <c>https://</c> itself. Its scheme, host and
+    /// port are also where <see cref="Authenticator"/> is used.
+    /// </summary>
     public Uri? BaseUrl { get; set; }
+
+    /// <summary>
+    /// How long one attempt may take, for a request that sets no <see cref="RestRequest.Timeout"/> of its own; 30 seconds by
+    /// default. <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> sets no limit; any other value is above zero and at most
+    /// <see cref="int.MaxValue"/> milliseconds, or the client's constructor throws <see cref="ArgumentOutOfRangeException"/>.
+    /// </summary>
+    /// <remarks>
+    /// <c>ExecuteAsync</c> has it for the headers and the body together, <c>OpenResponseAsync</c> and <c>DownloadStreamAsync</c>
+    /// for the headers and then for each read. It bounds one attempt, not the call: with <see cref="Retry"/> a call lasts up to
+    /// <see cref="RetryOptions.MaxRetries"/> + 1 of them and the waits between them.
+    /// </remarks>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Headers that every request gets, unless it sets one of the same name. A <c>User-Agent</c> here replaces
+    /// <see cref="UserAgent"/>. A header that belongs to a body, such as <c>Content-Type</c>, is ignored here.
+    /// </summary>
+    /// <remarks>
+    /// They go to every host the client is sent to, by an absolute resource or by a redirect; only <c>Authorization</c>,
+    /// <c>Cookie</c> and <c>Host</c> are dropped when a redirect leads to another origin. A credential in a header of another
+    /// name belongs into <see cref="Authenticator"/>. A name or value with a line break or a NUL character makes the client's
+    /// constructor throw <see cref="ArgumentException"/>.
+    /// </remarks>
     public Dictionary<string, string> DefaultHeaders { get; set; } = [];
+
+    /// <summary>The <c>User-Agent</c> of every request, unless <see cref="DefaultHeaders"/> or the request holds one.</summary>
     public string UserAgent { get; set; } = NetConstants.DefaultUserAgent;
+
+    /// <summary>
+    /// The credentials of every request that brings no <see cref="RestRequest.Authenticator"/> of its own. With a
+    /// <see cref="BaseUrl"/> they go to its scheme, host and port alone: a request for another origin is sent without them. What
+    /// the authenticator adds to a request's headers is also dropped when a redirect leads to another origin.
+    /// </summary>
     public IAuthenticator? Authenticator { get; set; }
+
+    /// <summary>When and how a request is sent again; null sends each request once.</summary>
     public RetryOptions? Retry { get; set; }
     public JsonSerializerOptions? JsonSerializerOptions { get; set; }
 
@@ -29,8 +65,23 @@ public sealed class RestClientOptions
     /// </summary>
     public IJsonTypeInfoResolver? TypeInfoResolver { get; set; }
     public IWebProxy? Proxy { get; set; }
+
+    /// <summary>
+    /// Whether the client goes where a 300, 301, 302, 303, 307 or 308 response sends it, and never from <c>https</c> to
+    /// <c>http</c>; true by default. <c>Authorization</c> is dropped at every step, and at a step to another scheme, host or port
+    /// also <c>Cookie</c>, <c>Host</c> and the headers that an authenticator added. All other headers travel on.
+    /// </summary>
     public bool FollowRedirects { get; set; } = true;
+
+    /// <summary>The most steps that are followed for one request; the response after them is returned, whatever it is.</summary>
     public int MaxRedirects { get; set; } = 10;
+
+    /// <summary>
+    /// Whether the client keeps the cookies that servers set; true by default. A cookie that a server sets in answer to one call
+    /// goes with every later call of the client to that server. A client whose calls are made for several users sets this to
+    /// false, or what one of them is given is sent for the next.
+    /// </summary>
+    public bool UseCookies { get; set; } = true;
     public bool AutoDecompress { get; set; } = true;
 
     /// <summary>

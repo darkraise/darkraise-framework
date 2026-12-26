@@ -7,9 +7,13 @@ namespace Darkraise.Net.JsonRpc;
 internal sealed class JsonRpcMessageReader(Stream input, JsonRpcFraming framing, int maxMessageBytes)
 {
     private const int MaxHeaderLineBytes = 8192;
+    private const int InitialMessageBytes = 1024;
+
+    /// <summary>The largest message buffer that is used again. A longer message costs its memory once, not for good.</summary>
+    internal const int MaxKeptMessageBytes = 1024 * 1024;
 
     private readonly byte[] _buffer = new byte[16384];
-    private readonly ArrayBufferWriter<byte> _message = new(1024);
+    private ArrayBufferWriter<byte> _message = new(InitialMessageBytes);
     private int _start;
     private int _end;
     private int _trim;
@@ -28,6 +32,9 @@ internal sealed class JsonRpcMessageReader(Stream input, JsonRpcFraming framing,
 
     /// <summary>The bytes of the last message read. Valid until the next read.</summary>
     public ReadOnlyMemory<byte> Payload => _message.WrittenMemory[..(_message.WrittenCount - _trim)];
+
+    /// <summary>The size of the message buffer, for tests.</summary>
+    internal int MessageCapacity => _message.Capacity;
 
     public ValueTask<Status> ReadAsync(CancellationToken cancellationToken) =>
         framing == JsonRpcFraming.ContentLength ? ReadFramedAsync(cancellationToken) : ReadLineMessageAsync(cancellationToken);
@@ -92,7 +99,11 @@ internal sealed class JsonRpcMessageReader(Stream input, JsonRpcFraming framing,
     /// <summary>Reads up to a line feed into the message buffer, without the line end. The last line needs no line feed.</summary>
     private async ValueTask<Status> ReadLineAsync(int maxBytes, CancellationToken cancellationToken)
     {
-        _message.Clear();
+        // A large buffer goes before the wait for the next message, which may last for hours.
+        if (_message.Capacity > MaxKeptMessageBytes)
+            _message = new ArrayBufferWriter<byte>(InitialMessageBytes);
+        else
+            _message.Clear();
         _trim = 0;
         var tooLarge = false;
         var any = false;

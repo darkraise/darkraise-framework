@@ -54,6 +54,16 @@ public sealed class SseReaderTests
     }
 
     [Fact]
+    public async Task ReadAsync_GivesTheRetryOfABlockWithoutDataToTheNextEventAlone()
+    {
+        var events = await ReadAllAsync("retry: 500\n\nretry: 700\n\n: comment\n\ndata: one\n\ndata: two\n\n");
+
+        Assert.Equal(2, events.Count);
+        Assert.Equal(new ServerSentEvent("message", "one", null, 700), events[0]);
+        Assert.Equal(new ServerSentEvent("message", "two"), events[1]);
+    }
+
+    [Fact]
     public async Task ReadAsync_DiscardsAnEventWithoutItsBlankLineAndABlockWithoutData()
     {
         var events = await ReadAllAsync("event: empty\n\ndata: kept\n\ndata: dropped");

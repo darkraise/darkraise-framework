@@ -76,6 +76,8 @@ public static class FuzzTargets
         RemoteConfigurationTarget.Target,
         RemoteSftpTarget.Target,
         RemoteTelnetStreamTarget.Target,
+        NetSseTarget.Target,
+        NetJsonRpcTarget.Target,
         .. SelfTestTargets.All,
     ];
 

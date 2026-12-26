@@ -346,6 +346,25 @@ named by its SHA-1; the keys in them were made for this purpose and open nothing
 copy of `seeds/`. `RemoteFuzzTargetTests` passes the seeds of every target through the oracle, and the dearest inputs found by
 measurement, which it builds itself.
 
+## The Net targets
+
+A `net-` target feeds one parser of `src/Darkraise/Net` what the other side of a connection sends, on the oracle's thread
+and without a socket. Its input starts with two selector bytes: the first picks the mode, and the second is the most bytes
+that one read returns, 0 for no limit. The rest is read twice, whole and in such pieces, and it is a finding when the two
+readings differ or end differently. A run may end in an `InvalidDataException`, which is the parsers' refusal; any other
+exception is a finding, and so is each broken promise that the remarks of the target's class name. The module takes nothing
+from the pools that the oracle counts, so the heap ceiling is the one budget.
+
+- `net-sse`: `SseReader`. An odd first byte bounds a line to 1 KiB, and with it the data of one event to 8 KiB; an even one
+  leaves the default of 1 MiB, which no input exceeds.
+- `net-jsonrpc`: the framing of JSON-RPC messages and the reading of each, but not the connection, which has threads of its
+  own. An even first byte frames the messages as lines, an odd one with `Content-Length` headers. A message holds at most
+  64 KiB, and an input of more than 80 KiB is not run.
+
+These stores have no `seeds/`: the first inputs, written by hand and named by their SHA-1, stand in `corpus/`, so that every
+push replays them and no workflow has to name them. `NetFuzzTargetTests` passes each corpus through the oracle, and the
+dearest inputs, which it builds itself.
+
 ## Running a campaign
 
 ```bash

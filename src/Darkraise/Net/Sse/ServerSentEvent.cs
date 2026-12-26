@@ -9,7 +9,10 @@ namespace Darkraise.Net.Sse;
 /// The last event id seen so far. It carries over to later events that have no <c>id</c> field, as the standard requires,
 /// and is <see langword="null"/> until the stream sets one.
 /// </param>
-/// <param name="Retry">The reconnection time in milliseconds when this event's block carried a valid <c>retry</c> field.</param>
+/// <param name="Retry">
+/// The reconnection time in milliseconds when this event's block, or one without data between it and the event before,
+/// carried a valid <c>retry</c> field; the last such field counts.
+/// </param>
 public sealed record ServerSentEvent(string Event, string Data, string? Id = null, int? Retry = null)
 {
     /// <summary>The event type used when a block has no <c>event</c> field.</summary>

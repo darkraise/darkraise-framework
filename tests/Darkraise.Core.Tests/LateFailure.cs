@@ -1,4 +1,4 @@
-namespace Darkraise.Tests.Remote;
+namespace Darkraise.Tests;
 
 // An exception that comes when nobody waits for it any more, from a callback that a cancelled connect has left behind say. One
 // that no code looks at ends up in TaskScheduler.UnobservedTaskException, where many applications end their process.

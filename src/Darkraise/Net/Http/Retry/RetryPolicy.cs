@@ -1,7 +1,26 @@
+using System.Globalization;
+
 namespace Darkraise.Net.Http.Retry;
 
-public sealed class RetryPolicy(RetryOptions options)
+/// <summary>Replays requests as its <see cref="RetryOptions"/> say.</summary>
+public sealed class RetryPolicy
 {
+    /// <summary>The longest delay that a timer takes.</summary>
+    private static readonly TimeSpan LongestWait = TimeSpan.FromMilliseconds(uint.MaxValue - 1L);
+
+    private readonly RetryOptions _options;
+    private readonly TimeProvider _timeProvider;
+
+    public RetryPolicy(RetryOptions options)
+        : this(options, TimeProvider.System) { }
+
+    /// <summary>The provider drives the waits and tells the time that a <c>Retry-After</c> date is compared with.</summary>
+    internal RetryPolicy(RetryOptions options, TimeProvider timeProvider)
+    {
+        _options = options;
+        _timeProvider = timeProvider;
+    }
+
     /// <summary>
     /// Runs <paramref name="action"/> and replays it, up to <see cref="RetryOptions.MaxRetries"/> times, while
     /// its outcome allows it for <paramref name="request"/>.
@@ -12,7 +31,8 @@ public sealed class RetryPolicy(RetryOptions options)
     /// <see cref="RetryOptions.ShouldRetry"/> accepts (by default status 500 or above, 408 or 429), on an
     /// <see cref="HttpRequestException"/> and on a timeout. Any other request is replayed only on an outcome
     /// that proves the server did not act on it: a 429 response the predicate accepts, a failed name lookup
-    /// or a failed connection. Every other outcome is returned or thrown at once.
+    /// or a failed connection. Every other outcome is returned or thrown at once, and so is a response whose
+    /// <c>Retry-After</c> asks for a longer wait than <see cref="RetryOptions.MaxDelay"/>.
     /// </remarks>
     public async Task<HttpResponseMessage> ExecuteAsync(
         RestRequest request,
@@ -23,65 +43,41 @@ public sealed class RetryPolicy(RetryOptions options)
         ArgumentNullException.ThrowIfNull(request);
 
         var safeToReplay = IsSafeToReplay(request);
-        HttpResponseMessage? lastResponse = null;
-        Exception? lastException = null;
-        var skipNextDelay = false;
+        var maxRetries = _options.MaxRetries;
 
-        for (var attempt = 0; attempt <= options.MaxRetries; attempt++)
+        for (var attempt = 1; ; attempt++)
         {
-            if (attempt > 0 && !skipNextDelay)
-            {
-                var delay = CalculateDelay(attempt);
-                await Task.Delay(delay, cancellationToken);
-            }
-
-            skipNextDelay = false;
-
+            var canReplay = attempt <= maxRetries;
+            HttpResponseMessage? response = null;
             try
             {
-                lastResponse = await action();
+                response = await action().ConfigureAwait(false);
+            }
+            catch (HttpRequestException ex) when (canReplay && (safeToReplay || WasNeverSent(ex))) { }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && canReplay && safeToReplay) { }
 
-                if (
-                    ShouldRetry(lastResponse)
-                    && attempt < options.MaxRetries
-                    && (safeToReplay || (int)lastResponse.StatusCode == 429)
-                )
+            if (
+                response is not null
+                && (!ShouldRetry(response) || !canReplay || (!safeToReplay && (int)response.StatusCode != 429))
+            )
+                return response;
+
+            var delay = CalculateDelay(attempt);
+            if (response is not null)
+            {
+                if (ParseRetryAfter(response) is { } retryAfter)
                 {
-                    var retryAfter = ParseRetryAfter(lastResponse);
-
-                    lastResponse.Dispose();
-                    lastResponse = null;
-
-                    if (retryAfter.HasValue)
-                    {
-                        var calculatedDelay = CalculateDelay(attempt + 1);
-                        var actualDelay = retryAfter.Value > calculatedDelay ? retryAfter.Value : calculatedDelay;
-                        if (actualDelay > options.MaxDelay)
-                            actualDelay = options.MaxDelay;
-                        await Task.Delay(actualDelay, cancellationToken);
-                        skipNextDelay = true;
-                    }
-
-                    continue;
+                    if (retryAfter > _options.MaxDelay && _options.MaxDelay != Timeout.InfiniteTimeSpan)
+                        return response;
+                    if (retryAfter > delay)
+                        delay = retryAfter < LongestWait ? retryAfter : LongestWait;
                 }
 
-                return lastResponse;
+                response.Dispose();
             }
-            catch (HttpRequestException ex) when (attempt < options.MaxRetries && (safeToReplay || WasNeverSent(ex)))
-            {
-                lastException = ex;
-            }
-            catch (OperationCanceledException ex)
-                when (!cancellationToken.IsCancellationRequested && attempt < options.MaxRetries && safeToReplay)
-            {
-                lastException = ex;
-            }
+
+            await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
         }
-
-        if (lastResponse is not null)
-            return lastResponse;
-
-        throw lastException ?? new HttpRequestException("Request failed after retries.");
     }
 
     private static bool IsSafeToReplay(RestRequest request) =>
@@ -100,8 +96,23 @@ public sealed class RetryPolicy(RetryOptions options)
 
     private bool ShouldRetry(HttpResponseMessage response)
     {
-        if (options.ShouldRetry is not null)
-            return options.ShouldRetry(response);
+        if (_options.ShouldRetry is { } shouldRetry)
+        {
+            try
+            {
+                return shouldRetry(response);
+            }
+            catch
+            {
+                // Nobody gets this response any more; the exception of the caller's own code is the one that counts.
+                try
+                {
+                    response.Dispose();
+                }
+                catch { }
+                throw;
+            }
+        }
 
         var statusCode = (int)response.StatusCode;
         return statusCode >= 500 || statusCode == 408 || statusCode == 429;
@@ -109,57 +120,70 @@ public sealed class RetryPolicy(RetryOptions options)
 
     private TimeSpan CalculateDelay(int attempt)
     {
-        var delay = options.Strategy switch
+        var maxDelay = _options.MaxDelay;
+        if (maxDelay == Timeout.InfiniteTimeSpan || maxDelay > LongestWait)
+            maxDelay = LongestWait;
+
+        var delay = _options.Strategy switch
         {
-            BackoffStrategy.Fixed => options.BaseDelay,
-            BackoffStrategy.Linear => TimeSpan.FromTicks(options.BaseDelay.Ticks * attempt),
-            BackoffStrategy.Exponential => ExponentialDelay(options.BaseDelay, attempt, options.MaxDelay),
-            _ => options.BaseDelay,
+            BackoffStrategy.Fixed => _options.BaseDelay,
+            BackoffStrategy.Linear => LinearDelay(_options.BaseDelay, attempt, maxDelay),
+            BackoffStrategy.Exponential => ExponentialDelay(_options.BaseDelay, attempt, maxDelay),
+            _ => _options.BaseDelay,
         };
 
-        if (delay > options.MaxDelay)
-            delay = options.MaxDelay;
+        if (delay > maxDelay)
+            delay = maxDelay;
 
-        // Fix #7: Apply jitter in the range [0.5x, 1.5x] to spread retries and avoid
-        // thundering-herd problems when many clients back off simultaneously.
+        // Jitter in the range [0.5x, 1.5x] spreads the retries, so that many clients that back off
+        // together do not come back together.
         var jitterFactor = 0.5 + Random.Shared.NextDouble();
         delay = TimeSpan.FromTicks((long)(delay.Ticks * jitterFactor));
 
-        return delay > options.MaxDelay ? options.MaxDelay : delay;
+        return delay > maxDelay ? maxDelay : delay;
     }
 
-    // Fix #5: Parse the Retry-After response header, which may carry either an integer
-    // number of seconds or an HTTP-date (RFC 7231 §7.1.3).
-    private static TimeSpan? ParseRetryAfter(HttpResponseMessage response)
+    /// <summary>
+    /// The wait a <c>Retry-After</c> header asks for (RFC 9110, section 10.2.3): a number of seconds or an HTTP date.
+    /// </summary>
+    private TimeSpan? ParseRetryAfter(HttpResponseMessage response)
     {
         if (!response.Headers.TryGetValues("Retry-After", out var values))
             return null;
 
-        var headerValue = values.FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(headerValue))
+        var headerValue = values.FirstOrDefault()?.Trim();
+        if (string.IsNullOrEmpty(headerValue))
             return null;
 
         // Integer seconds form: "Retry-After: 120"
-        if (int.TryParse(headerValue.Trim(), out var seconds))
-            return TimeSpan.FromSeconds(seconds);
+        if (headerValue.All(char.IsAsciiDigit))
+            return
+                long.TryParse(headerValue, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
+                && seconds <= TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerSecond
+                ? TimeSpan.FromSeconds(seconds)
+                : TimeSpan.MaxValue;
 
         // HTTP-date form: "Retry-After: Wed, 21 Oct 2015 07:28:00 GMT"
         if (
             DateTimeOffset.TryParseExact(
-                headerValue.Trim(),
+                headerValue,
                 "ddd, dd MMM yyyy HH:mm:ss 'GMT'",
-                System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.AssumeUniversal,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal,
                 out var retryDate
             )
         )
         {
-            var remaining = retryDate - DateTimeOffset.UtcNow;
+            var remaining = retryDate - _timeProvider.GetUtcNow();
             return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
         }
 
         return null;
     }
+
+    /// <summary>The base delay times the attempt, saturating at <paramref name="maxDelay"/>: the product can overflow.</summary>
+    private static TimeSpan LinearDelay(TimeSpan baseDelay, int attempt, TimeSpan maxDelay) =>
+        baseDelay.Ticks > maxDelay.Ticks / attempt ? maxDelay : TimeSpan.FromTicks(baseDelay.Ticks * attempt);
 
     /// <summary>
     /// Doubles the base delay per attempt, saturating at <paramref name="maxDelay"/>. Computing
