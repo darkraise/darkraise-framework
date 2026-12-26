@@ -137,18 +137,6 @@ public sealed class TelnetTerminalOptions
     public bool LineFeedAfterReturn { get; set; } = true;
 
     /// <summary>
-    /// Told of each new <see cref="TelnetTerminal.Mode"/>, or null, the default, for nobody.
-    /// </summary>
-    /// <remarks>
-    /// It is called on the loop that receives the output, so it must return at once, and an application with a user interface
-    /// moves to its own thread. A call comes when the output that arrived with the new mode can be read, one for all the changes
-    /// that arrived together. The first may come before <see cref="TelnetTerminal.ConnectAsync"/> has returned, and none comes
-    /// after <see cref="TelnetTerminal.DisposeAsync"/> has. What the callback throws is logged as a warning, and the session goes
-    /// on.
-    /// </remarks>
-    public Action<TelnetMode>? ModeChanged { get; set; }
-
-    /// <summary>
     /// The caps on what the server may ask of this side. The default is <see cref="RemoteLimits.Default"/>. A session is held to
     /// <see cref="RemoteLimits.MaxSubnegotiationLength"/> and <see cref="RemoteLimits.MaxPendingReplies"/>, a proxy on the way to
     /// <see cref="RemoteLimits.MaxProxyResponseLength"/>.

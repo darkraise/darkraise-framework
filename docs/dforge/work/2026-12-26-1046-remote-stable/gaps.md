@@ -37,11 +37,11 @@ One row a gap. The phase fills **Tests** in its commit, several with `;`: `Class
 | N31 | 10 | `[::1]` finds a line that was stored for `::1`, and the other way, with port 22 and another; `[::1`, `[[::1]]` and `[name]` are refused | 10 | KnownHostsFileTests.An_address_in_brackets_is_the_same_host_as_one_without |
 | N32 | 13 | A line of the module's own log is no longer than before, and `Escape` splits no character when it is told to cut | 10 | SshChannelLogTests.A_long_type_of_the_server_makes_no_long_line; RemoteTextTests.The_modules_own_quotes_are_cut_at_256_characters_and_split_none; RemoteTextTests.Caps_without_splitting_a_surrogate_pair |
 | N33 | 13 | A named pipe as an agent on Linux does what its comment says (AA-13, not settled) | 10 | SshAgentConnectorTests.A_named_pipe_is_elsewhere_a_socket_in_the_folder_for_temporary_files |
-| N34 | 8 | After the lost answer to the second rename the same call is made again: `IsTransient` is right about it (AR-1, not settled) | 11 | |
-| N35 | 8 | In all four calls the old content is at `OldContentPath` or at `Path`, the new at `NewContentPath`, null once it is in place | 11 | |
-| N36 | 11 | Two sessions made from one options object: each hears its own mode alone | 11 | |
-| N37 | 13 | A file name with a line feed and an escape character: `ToString` of a problem and of a progress is one line without either | 11 | |
-| N38 | 14 | `Completion` after a disposal, two writes at once, and a break of zero, as the contract of `ITerminalChannel` will say | 11 | |
+| N34 | 8 | After the lost answer to the second rename the same call is made again: `IsTransient` is right about it (AR-1, not settled) | 11 | SftpClientRenameTests.After_a_lost_answer_the_same_call_loses_nothing |
+| N35 | 8 | In all four calls the old content is at `OldContentPath` or at `Path`, the new at `NewContentPath`, null once it is in place | 11 | SftpClientRenameTests.Every_call_that_replaces_a_file_says_where_both_contents_are |
+| N36 | 11 | Two sessions made from one options object: each hears its own mode alone | 11 | TelnetTerminalTests.Two_sessions_of_one_options_object_hear_their_own_mode_alone |
+| N37 | 13 | A file name with a line feed and an escape character: `ToString` of a problem and of a progress is one line without either | 11 | SftpTreeResultTests.A_problem_and_a_progress_are_one_line_whatever_the_name_is |
+| N38 | 14 | `Completion` after a disposal, two writes at once, and a break of zero, as the contract of `ITerminalChannel` will say | 11 | TerminalChannelRulesTests.What_the_interface_promises_holds; SshShellTests.What_the_interface_promises_holds |
 | N39 | 19 | The prompt of `check` takes `Unknown` without a certificate problem, and nothing else | 12 | |
 | N40 | 19 | Prompts with an echo, two at once, a second round after a right password: the password goes to the first one without echo, once | 12 | |
 | N41 | 19 | Ctrl+C within `sftp`: the directory on the server and the folder here are gone; when the server refuses, their names are printed | 12 | |

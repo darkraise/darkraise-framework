@@ -414,6 +414,28 @@ public sealed class TerminalChannelRulesTests
         Assert.Same(lost, await Record.ExceptionAsync(() => terminal.Completion));
     }
 
+    // The rest of what the interface promises to who drives it. A break of zero is a break, where there is one.
+    [Theory(Timeout = BothTerminals.Limit)]
+    [InlineData(BothTerminals.Telnet, "BRK")]
+    [InlineData(BothTerminals.Tcp, "")]
+    public async Task What_the_interface_promises_holds(string protocol, string sent)
+    {
+        byte[] inserted = TelnetScript.Parse(sent);
+        var peer = new TelnetServerPeer();
+        ITerminalChannel terminal = await BothTerminals.ConnectAsync(protocol, peer);
+        await Task.WhenAll(
+            terminal.WriteAsync("one"u8.ToArray(), Token).AsTask(),
+            terminal.WriteAsync("two"u8.ToArray(), Token).AsTask()
+        );
+        Assert.Equal(inserted.Length > 0, await terminal.SendBreakAsync(TimeSpan.Zero, Token));
+        byte[] expected = [.. "onetwo"u8, .. inserted];
+        Assert.Equal(expected, await ReceiveAsync(peer, expected.Length));
+
+        Assert.False(terminal.Completion.IsCompleted);
+        await terminal.DisposeAsync();
+        Assert.Equal(new TerminalExit(), await terminal.Completion.WaitAsync(Token));
+    }
+
     // What an application does behind an await runs on the thread pool and never on a loop of the terminal. Here it blocks its
     // thread until the terminal is disposed, which one whose loop is blocked would never be.
     [Theory(Timeout = BothTerminals.Limit)]

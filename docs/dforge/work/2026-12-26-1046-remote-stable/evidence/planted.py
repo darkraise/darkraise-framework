@@ -273,6 +273,59 @@ FAULTS = [
         """        || (char.IsControl(c) && !(c == '\\u001B' && Planted.On("F24")))\n""",
         ["RemoteTextTests.Escapes_these_characters_and_no_other"],
     ),
+    Fault(
+        "F25",
+        "Sftp/SftpClient.cs",
+        "            newPath,\n            aside,\n            path,\n",
+        """            newPath,
+            Planted.On("F25") ? path : aside,
+            Planted.On("F25") ? aside : path,
+""",
+        ["SftpClientRenameTests.Every_call_that_replaces_a_file_says_where_both_contents_are"],
+    ),
+    Fault(
+        "F26",
+        "Sftp/SftpClient.cs",
+        "        catch (SftpException e)\n        {\n            if (await PutBackAsync(",
+        """        catch (SftpException e)
+        {
+            if (Planted.On("F26"))
+            {
+                await DeleteFileAsync(aside, CancellationToken.None).ConfigureAwait(false);
+                throw;
+            }
+
+            if (await PutBackAsync(""",
+        ["SftpClientRenameTests.A_replacement_that_is_refused_changes_nothing"],
+    ),
+    Fault(
+        "F27",
+        "Telnet/TelnetTerminal.cs",
+        "        LogExchange();\n        if (isNew)\n",
+        """        LogExchange();
+        if (isNew && Planted.On("F27"))
+        {
+            ModeChanged?.Invoke(this, new TelnetModeEventArgs(mode));
+        }
+
+        if (isNew)
+""",
+        ["TelnetTerminalTests.No_new_mode_is_told_of_once_a_disposal_has_ended"],
+    ),
+    Fault(
+        "F27",
+        "Telnet/TelnetTerminal.cs",
+        "            if (_pump.IsOver())",
+        """            if (!Planted.On("F27") && _pump.IsOver())""",
+        ["TelnetTerminalTests.No_new_mode_is_told_of_once_a_disposal_has_ended"],
+    ),
+    Fault(
+        "F28",
+        "Sftp/SftpTransferProblem.cs",
+        "{RemoteText.Escape(Path)}",
+        """{(Planted.On("F28") ? Path : RemoteText.Escape(Path))}""",
+        ["SftpTreeResultTests.A_problem_and_a_progress_are_one_line_whatever_the_name_is"],
+    ),
 ]
 
 

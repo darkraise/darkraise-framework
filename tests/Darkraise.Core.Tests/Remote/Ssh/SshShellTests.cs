@@ -428,6 +428,36 @@ public sealed class SshShellTests
         }
     }
 
+    // As ITerminalChannel has it: writes that run at once go out in their order, and a disposal ends a shell that was open with an
+    // empty exit.
+    [Fact(Timeout = Limit)]
+    public async Task What_the_interface_promises_holds()
+    {
+        var typed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var peer = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                Program = async session =>
+                {
+                    byte[] input = new byte[6];
+                    await session.Input.ReadExactlyAsync(input);
+                    typed.SetResult(Encoding.ASCII.GetString(input));
+                },
+            }
+        );
+        await using SshConnection connection = await SshFace.ConnectAsync(peer);
+        SshShell shell = await connection.OpenShellAsync(cancellationToken: Token);
+        await Task.WhenAll(
+            shell.WriteAsync("one"u8.ToArray(), Token).AsTask(),
+            shell.WriteAsync("two"u8.ToArray(), Token).AsTask()
+        );
+        Assert.Equal("onetwo", await typed.Task.WaitAsync(Token));
+
+        Assert.False(shell.Completion.IsCompleted);
+        await shell.DisposeAsync();
+        Assert.Equal(new TerminalExit(), await shell.Completion.WaitAsync(Token));
+    }
+
     // A terminal has one screen: what the program writes to its two outputs arrives in the order in which it came.
     [Fact(Timeout = Limit)]
     public async Task Both_outputs_of_a_shell_arrive_as_one()

@@ -117,8 +117,8 @@ public sealed partial class SftpClient : IAsyncDisposable
     ) => new(await SftpSession.OpenAsync(open, settings, cancellationToken).ConfigureAwait(false));
 
     // Gives a file or a directory a new name, for renames and as the last step of an upload and of a copy. What it throws is a
-    // refusal while nothing has changed. Only a replacement in several steps that stopped between two of them throws another
-    // RemoteException, which names the files that are left.
+    // refusal while nothing has changed, and an SftpReplaceException, which names the files that are left, when a replacement in
+    // several steps stopped between two of them.
     internal Task MoveAsync(string path, string newPath, bool overwrite, CancellationToken cancellationToken)
     {
         // Measured with both paths, because the first request may hold only one of them.
@@ -205,7 +205,7 @@ public sealed partial class SftpClient : IAsyncDisposable
         {
             // A refusal has moved nothing. Neither has a request that the longer name made too long for the server: it was not
             // sent.
-            throw Unfinished(newPath, old: $"{Quote(newPath)} or {Quote(aside)}", replacement: Quote(path), e);
+            throw Unfinished(path, newPath, aside, $"{Quote(newPath)} or {Quote(aside)}", Quote(path), e);
         }
 
         try
@@ -223,7 +223,7 @@ public sealed partial class SftpClient : IAsyncDisposable
         }
         catch (Exception e)
         {
-            throw Unfinished(newPath, old: Quote(aside), replacement: $"{Quote(path)} or {Quote(newPath)}", e);
+            throw Unfinished(path, newPath, aside, Quote(aside), $"{Quote(path)} or {Quote(newPath)}", e);
         }
 
         try
@@ -233,8 +233,11 @@ public sealed partial class SftpClient : IAsyncDisposable
         catch (Exception e)
         {
             // To do it all again would find no source, so this is never transient.
-            throw new RemoteException(
+            throw new SftpReplaceException(
                 $"{Quote(newPath)} was replaced, but the old file could not be deleted. It may still be there as {Quote(aside)}.",
+                newPath,
+                aside,
+                newContentPath: null,
                 isTransient: false,
                 Session.Settings.Endpoint,
                 e
@@ -258,7 +261,7 @@ public sealed partial class SftpClient : IAsyncDisposable
         catch (Exception e)
         {
             // The step back is the one request here whose refusal comes this far, and then the old file has not moved.
-            throw Unfinished(newPath, e is SftpException ? Quote(aside) : old, replacement: Quote(path), e);
+            throw Unfinished(path, newPath, aside, e is SftpException ? Quote(aside) : old, Quote(path), e);
         }
     }
 
@@ -334,9 +337,20 @@ public sealed partial class SftpClient : IAsyncDisposable
             serverMessage
         );
 
-    private RemoteException Unfinished(string newPath, string old, string replacement, Exception cause) =>
+    // `old` and `replacement` say where the two contents can be, as far as is known at this step.
+    private SftpReplaceException Unfinished(
+        string path,
+        string newPath,
+        string aside,
+        string old,
+        string replacement,
+        Exception cause
+    ) =>
         new(
             $"{Quote(newPath)} was being replaced when this failed. The old file is {old}, the new one {replacement}.",
+            newPath,
+            aside,
+            path,
             cause is RemoteException { IsTransient: true },
             Session.Settings.Endpoint,
             cause

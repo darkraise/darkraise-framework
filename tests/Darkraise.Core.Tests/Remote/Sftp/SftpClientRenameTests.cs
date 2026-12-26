@@ -255,8 +255,11 @@ internal sealed class SftpClientRenameTests
             return;
         }
 
-        Assert.Equal(typeof(RemoteException), ended.GetType());
-        Assert.Same(cause, ended.InnerException);
+        SftpReplaceException stopped = Assert.IsType<SftpReplaceException>(ended);
+        Assert.Same(cause, stopped.InnerException);
+        Assert.Equal(Target, stopped.Path);
+        Assert.Matches(Aside, stopped.OldContentPath);
+        Assert.Equal(step == 5 ? null : Source, stopped.NewContentPath);
         // To do it again behind the last step would find no source.
         Assert.Equal(step != 5, ended.IsTransient);
         Assert.All(left, path => Assert.Contains($"\"{path}\"", ended.Message, StringComparison.Ordinal));
@@ -278,11 +281,15 @@ internal sealed class SftpClientRenameTests
         RemoteException ended = await Assert.ThrowsAnyAsync<RemoteException>(() =>
             pair.Client.RenameAsync("/home/user/a", "/home/user/./a", overwrite: true, Token)
         );
-        Assert.Equal(typeof(RemoteException), ended.GetType());
-        Assert.Same(cause, ended.InnerException);
+        SftpReplaceException stopped = Assert.IsType<SftpReplaceException>(ended);
+        Assert.Same(cause, stopped.InnerException);
         string left = Assert.Single(files.Paths.ToArray());
         Assert.Equal("a", TextOf(files, left));
         Assert.Contains($"/{SftpPath.GetFileName(left)}\"", ended.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            SftpPath.GetFileName(left),
+            new[] { SftpPath.GetFileName(stopped.OldContentPath), SftpPath.GetFileName(stopped.Path) }
+        );
     }
 
     // Then the old file stays under the name it was moved to, and that is all that tells where it is.
@@ -300,12 +307,13 @@ internal sealed class SftpClientRenameTests
         RemoteException stuck = await Assert.ThrowsAnyAsync<RemoteException>(() =>
             pair.Client.RenameAsync(Source, Target, overwrite: true, Token)
         );
-        Assert.Equal(typeof(RemoteException), stuck.GetType());
+        SftpReplaceException stopped = Assert.IsType<SftpReplaceException>(stuck);
         Assert.False(stuck.IsTransient);
         Assert.Equal(SftpError.PermissionDenied, Assert.IsType<SftpException>(stuck.InnerException).Reason);
         string aside = Assert.Single(files.Paths, path => path != Source);
         Assert.Matches(Aside, aside);
         Assert.Equal("old", TextOf(files, aside));
+        Assert.Equal((Target, aside, Source), (stopped.Path, stopped.OldContentPath, stopped.NewContentPath));
         Assert.Contains($"\"{aside}\"", stuck.Message, StringComparison.Ordinal);
         Assert.Contains($"\"{Source}\"", stuck.Message, StringComparison.Ordinal);
     }
@@ -323,11 +331,131 @@ internal sealed class SftpClientRenameTests
         RemoteException left = await Assert.ThrowsAnyAsync<RemoteException>(() =>
             pair.Client.RenameAsync(Source, Target, overwrite: true, Token)
         );
-        Assert.Equal(typeof(RemoteException), left.GetType());
+        SftpReplaceException stopped = Assert.IsType<SftpReplaceException>(left);
         Assert.False(left.IsTransient);
         Assert.Equal("new", TextOf(files, Target));
         string aside = Assert.Single(files.Paths, path => path != Target);
+        Assert.Equal((Target, aside, null), (stopped.Path, stopped.OldContentPath, stopped.NewContentPath));
         Assert.Contains($"\"{aside}\"", left.Message, StringComparison.Ordinal);
+    }
+
+    // The answer to the second renaming is lost, and the exception says that the same call may succeed. Made again on a new
+    // session it does, or it finds that the server had carried it out. Either way the file has its name then, and the old
+    // content is where the exception says.
+    [Theory(Timeout = 30_000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task After_a_lost_answer_the_same_call_loses_nothing(bool isDone)
+    {
+        SftpPeerFiles files = BothFiles();
+        var cause = new RemoteConnectionException("The cable was cut.", isTransient: true);
+        SftpReplaceException stopped;
+        await using (SftpPair cut = await OpenEndingAsync(files, step: 4, isDone, cause))
+        {
+            stopped = await Assert.ThrowsAsync<SftpReplaceException>(() =>
+                cut.Client.RenameAsync(Source, Target, overwrite: true, Token)
+            );
+        }
+
+        Assert.True(stopped.IsTransient);
+        await using SftpPair pair = await SftpPair.OpenAsync(files, SftpFace.Without(SftpExtensions.PosixRename));
+        Exception? again = await Record.ExceptionAsync(() => pair.Client.RenameAsync(Source, Target, overwrite: true, Token));
+        if (isDone)
+        {
+            Assert.Equal(SftpError.NoSuchFile, Assert.IsType<SftpException>(again).Reason);
+        }
+        else
+        {
+            Assert.Null(again);
+        }
+
+        Assert.Equal([Target, stopped.OldContentPath], files.Paths.ToArray());
+        Assert.Equal("new", TextOf(files, Target));
+        Assert.Equal("old", TextOf(files, stopped.OldContentPath));
+    }
+
+    // A renaming, both uploads and a copy, cut at each of their requests in turn. From the first one that moves something on the
+    // exception has a type of its own, and by its names alone a program finds both contents.
+    [Theory(Timeout = 60_000)]
+    [InlineData("rename", false)]
+    [InlineData("rename", true)]
+    [InlineData("upload a file", false)]
+    [InlineData("upload a file", true)]
+    [InlineData("upload a stream", false)]
+    [InlineData("upload a stream", true)]
+    [InlineData("copy", false)]
+    [InlineData("copy", true)]
+    public async Task Every_call_that_replaces_a_file_says_where_both_contents_are(string call, bool isDone)
+    {
+        using var folder = new SftpTreeFolderForTests();
+        string local = Path.Combine(folder.Root, "new");
+        await File.WriteAllTextAsync(local, "new", Token);
+        var cause = new RemoteConnectionException("The cable was cut.", isTransient: true);
+        int stops = 0;
+        for (int step = 1; ; step++)
+        {
+            SftpPeerFiles files = BothFiles();
+            await using SftpPair pair = await OpenEndingAsync(files, step, isDone, cause);
+            Exception? ended = await Record.ExceptionAsync(() => CallAsync(pair.Client));
+            if (ended is null)
+            {
+                break;
+            }
+
+            if (ended is not SftpReplaceException stopped)
+            {
+                Assert.Same(cause, ended);
+                Assert.Equal("old", TextOf(files, Target));
+                continue;
+            }
+
+            stops++;
+            Assert.Same(cause, stopped.InnerException);
+            Assert.Equal(Target, stopped.Path);
+            Assert.Matches(Aside, stopped.OldContentPath);
+
+            string? target = files.Find(Target) is null ? null : TextOf(files, Target);
+            bool isOldAside = files.Find(stopped.OldContentPath) is not null;
+            if (isOldAside)
+            {
+                Assert.Equal("old", TextOf(files, stopped.OldContentPath));
+            }
+
+            if (stopped.NewContentPath is not { } newContent)
+            {
+                // Only the deletion was left, and the server may have done it.
+                Assert.Equal("new", target);
+                Assert.Equal(!isDone, isOldAside);
+                continue;
+            }
+
+            Assert.True(isOldAside || target == "old", "The old content is at neither place.");
+            string? replacement = files.Find(newContent) is null ? target : TextOf(files, newContent);
+            Assert.Equal("new", replacement);
+        }
+
+        // The old file aside, the new one to its name, and the old one deleted.
+        Assert.Equal(3, stops);
+
+        async Task CallAsync(SftpClient client)
+        {
+            using var source = new MemoryStream("new"u8.ToArray());
+            switch (call)
+            {
+                case "rename":
+                    await client.RenameAsync(Source, Target, overwrite: true, Token);
+                    break;
+                case "upload a file":
+                    await client.UploadFileAsync(local, Target, cancellationToken: Token);
+                    break;
+                case "upload a stream":
+                    await client.UploadFileAsync(source, Target, cancellationToken: Token);
+                    break;
+                default:
+                    await client.CopyFileAsync(Source, Target, overwrite: true, cancellationToken: Token);
+                    break;
+            }
+        }
     }
 
     // Up to the first step that moves something a cancelled call leaves everything as it was. Behind it nobody could tell the

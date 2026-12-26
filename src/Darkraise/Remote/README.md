@@ -55,8 +55,8 @@ itself against a server.
 | `Darkraise.Remote.Ssh.Channels` | `SshChannelException`, `SshChannelError` |
 | `Darkraise.Remote.Ssh.Forwarding` | `SshForward`, `SshForwardRequest`, `SshForwardKind`, `SshForwardAddress`, `SshForwardState`, `SshForwardConnection`; `SshForwardStateEventArgs`, `SshForwardConnectionFailedEventArgs`; `SshForwardException`, `SshForwardError` |
 | `Darkraise.Remote.Ssh.Configuration` | `SshConfiguration`, `SshConfigurationQuery`, `SshSessionType`, `SshHostConfiguration`, `SshDirective`, `SshUnappliedDirective`, `SshConfigurationException` |
-| `Darkraise.Remote.Sftp` | `SftpClient`, `SftpExtensions`; `SftpEntry`, `SftpAttributes`, `SftpFileType`, `SftpOwnerNames`, `SftpVolume`, `SftpPath`; `SftpFileStream`; `SftpTransferOptions`, `SftpTransferResult`, `SftpProgress`; `SftpTreeResult`, `SftpTransferProblem`, `SftpProblemKind`; `SftpException`, `SftpError` |
-| `Darkraise.Remote.Telnet` | `TelnetTerminal`, `TelnetTerminalOptions`, `TelnetMode`, `TelnetCommand`; `TcpTerminal`, `TcpTerminalOptions` |
+| `Darkraise.Remote.Sftp` | `SftpClient`, `SftpExtensions`; `SftpEntry`, `SftpAttributes`, `SftpFileType`, `SftpOwnerNames`, `SftpVolume`, `SftpPath`; `SftpFileStream`; `SftpTransferOptions`, `SftpTransferResult`, `SftpProgress`; `SftpTreeResult`, `SftpTransferProblem`, `SftpProblemKind`; `SftpException`, `SftpError`, `SftpReplaceException` |
+| `Darkraise.Remote.Telnet` | `TelnetTerminal`, `TelnetTerminalOptions`, `TelnetMode`, `TelnetModeEventArgs`, `TelnetCommand`; `TcpTerminal`, `TcpTerminalOptions` |
 
 ## Connecting
 
@@ -479,8 +479,15 @@ buffer costs those of this module no allocation per read. The rules every implem
   and every later one, and `Completion` faults with the same exception.
 - Output received before the end stays readable after `Completion` has completed: a reader drains until 0 or an
   exception, and does not stop at `Completion`.
+- One read at a time may run, and any number of writes, which go out in the order of the calls. The memory of a write must
+  not change until it has ended. Everything else may be called from any thread, beside them.
+- `Completion` ends once and stays as it ended: a disposal completes it with an empty `TerminalExit`, and changes nothing
+  about a channel that had ended before.
 - A break is a serial line condition, the Telnet break command and SSH's `break` channel request; a raw TCP session
   has none and `SendBreakAsync` returns false. `TimeSpan.Zero` is the usual length where the endpoint has one.
+
+An application may implement the interface itself, for a terminal of its own or a test. A member that a later version
+adds has a body.
 
 A reader therefore drains the channel first and asks how the session ended afterwards:
 
@@ -701,8 +708,10 @@ whole and stays, and the message names it.
 refuse to give a file a name that is taken. Then an upload, a copy and `RenameAsync` with `overwrite` take three steps:
 the old file is renamed to `<name>.<16 hex digits>.old`, the new one takes its place, and the old one is deleted. For a
 moment nothing is at the target. From the first of these steps on the token no longer counts. A call that stops between
-two of them throws a `RemoteException` whose message names the files that are left, with the cause inside. The new
-content is always under one of these names, and so is the old one until it is deleted.
+two of them throws an `SftpReplaceException`, with the cause inside. Its `OldContentPath` and `NewContentPath` name the
+files that are left, the second null once the new content is in place; when a request was lost with its answer, a content
+that is not under its name is still or already at `Path`. The same call may then be made again without a loss, and what
+is at `OldContentPath` stays there until somebody moves or deletes it.
 
 **Resume.** With `Resume` a transfer that is cut off keeps its `.part` file, and the next one goes on from there. The 16
 digits stand for the server, both paths and the length and time of the source, so a call finds what an earlier one of
@@ -774,8 +783,8 @@ made of the server's names: escape it too.
 
 The entry can be a directory. With every kind but `AttributesRefused` nothing in it was transferred then, and what lies
 in it has no problem of its own. Only with `SourceChanged` and `AttributesRefused` is the entry there, and in one case of
-`Failed`: a `Failure` that is a `RemoteException` and of no type below it is a replacement in steps that stopped between
-two of them, and its message says which file is where.
+`Failed`: a `Failure` that is an `SftpReplaceException` is a replacement in steps that stopped between two of them, and
+says which file is where.
 
 ## Forwarding ports
 
@@ -1182,13 +1191,13 @@ that is not transient. Disposing a terminal gives what was written a second to l
 ### A Telnet session
 
 ```csharp
-var options = new TelnetTerminalOptions("switch.example.org")
-{
-    Route = route,
-    Size = new TerminalSize(120, 40),
-    ModeChanged = mode => screen.ShowTyping(!mode.ServerEchoes),
-};
+var options = new TelnetTerminalOptions("switch.example.org") { Route = route, Size = new TerminalSize(120, 40) };
 await using TelnetTerminal terminal = await TelnetTerminal.ConnectAsync(options, cancellationToken);
+
+// The server may have changed the mode before the handler was there, so it is also read once.
+terminal.ModeChanged += (_, _) => screen.Post(ShowMode);
+screen.Post(ShowMode);
+void ShowMode() => screen.ShowTyping(!terminal.Mode.ServerEchoes);
 
 // The return goes out as a line end, CR LF.
 await terminal.WriteAsync("show version\r"u8.ToArray(), cancellationToken);
@@ -1197,14 +1206,16 @@ await terminal.WriteAsync("show version\r"u8.ToArray(), cancellationToken);
 await terminal.ResizeAsync(new TerminalSize(132, 40), cancellationToken);
 ```
 
-`route` is the `ConnectionRoute` to the server, and `screen.ShowTyping` a method of the application.
+`route` is the `ConnectionRoute` to the server. `screen.Post` and `screen.ShowTyping` are methods of the application: the
+first runs a call on its own thread, one after the other.
 
-- **`Mode` says what the server expects of the application,** and `ModeChanged` is told of each new one. While
+- **`Mode` says what the server expects of the application,** and `ModeChanged` tells of each new one. While
   `ServerEchoes` is false, the application shows what is typed. While it is true the application never does, not even
   when nothing comes back, as at a password prompt. While `CharacterAtATime` is true, each key is sent as it is typed;
   while it is false, the user edits a line and the application sends it whole.
-- **`ModeChanged` is called on the loop that receives,** for the first time perhaps before `ConnectAsync` has
-  returned. It must return at once, so an application with a user interface moves to its own thread.
+- **`ModeChanged` is raised on the loop that receives,** so a handler must return at once, and an application with a user
+  interface moves to its own thread. It is an event of the session, so two sessions with the same options do not hear
+  each other's. What was agreed on before a handler was added is not told again: read `Mode` after adding it.
 - **A return is a line end** and goes out as CR LF. Some console servers hand the line feed on to the serial line,
   where each return then counts twice. For them `LineFeedAfterReturn = false` sends CR NUL. A return and a line feed
   that belong together go into one write.
@@ -1625,6 +1636,7 @@ is one.
 | `SshChannelException` | One shell, command or tunnel was refused, or the server has closed it. The connection goes on. `Reason` says why: `AdministrativelyProhibited`, `ConnectFailed`, `UnknownChannelType` or `ResourceShortage` when it was not opened, `RequestRefused` when the server refused the terminal, the command or the subsystem, `Closed`, or `Other` for a code of the server's own, which is in the message. | for `ConnectFailed` and `ResourceShortage` |
 | `SshForwardException` | A forward does not listen, on this machine (`CannotListen`) or on the server (`RefusedByServer`), or a program asked a dynamic one for what it does not do (`UnusableRequest`). `Reason` says which. The connection goes on. | for a port of this machine that is in use |
 | `SftpException` | The SFTP server refused a request, or a request cannot be made of this server or this file. The client and the connection go on. `Reason` says what kind of refusal it is, `Path` what was refused, and `ServerMessage` what the server said about it. | no |
+| `SftpReplaceException` | A file on the server was being replaced in steps, and the call stopped between two of them. `OldContentPath` and `NewContentPath` say where the two contents are (Transfers). | when the connection was lost before the server had said that the new content is in place |
 | `SshKeyException` | A key or a certificate could not be read. `Reason` is `Malformed`, `Unsupported`, `PassphraseRequired`, `WrongPassphrase`, `TooLarge`, or `TooSmall` for an RSA key of fewer than 1,024 bits. Only a program that loads keys itself meets it. | no |
 | `SshAgentException` | An agent could not be reached (`Unavailable`), said no (`Refused`) or made no sense (`Malformed`). Only a program that uses `SshAgentClient` itself meets it. | for `Unavailable` |
 | `SshConfigurationException` | An `ssh_config` file could not be read, holds what no such file may hold, or has lines that are not applied and must not be passed over, which are in `NotApplied`. The message names the file and the line. | no |
@@ -1711,7 +1723,7 @@ was tried and which key file did not open.
 | Level | Lines |
 |---|---|
 | Information | connected, with the server's identification and the algorithms; a certificate that the verifier has accepted although it names another host, with the names in it; logged in, with the method; closed, with the cause; a Telnet or raw TCP session connected, with the words that it is not encrypted, and ended, with the cause; a forward that listens or was stopped, with its address and its target; a link that was lost, each attempt to connect again, and the connection that is there again |
-| Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a `ModeChanged` that threw; names of an SFTP listing that were left out, their number and the first of them; writes that failed after the `Dispose` of an SFTP stream; a replacement in steps that stopped between two of them inside a tree; a forward that failed; an address on which a server may go on listening; the first channel of each type that a server opens for no forward; a line of an `ssh_config` file that was let pass although it says how safe the connection has to be; what a connection to an old server uses, its algorithms and an RSA host key of fewer than 2,048 bits, or such a key of the authority that certified the host, once more when a later key exchange agrees on another such algorithm; a login signed with `ssh-rsa`, with the key's fingerprint; a login signed by an RSA key of fewer than 2,048 bits, with its fingerprint and its size; a line of the user's `ssh_config` that allows such an algorithm or such a size; a line of the system's file that was meant to allow one and does not |
+| Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a handler of `ModeChanged` that threw; names of an SFTP listing that were left out, their number and the first of them; writes that failed after the `Dispose` of an SFTP stream; a replacement in steps that stopped between two of them inside a tree; a forward that failed; an address on which a server may go on listening; the first channel of each type that a server opens for no forward; a line of an `ssh_config` file that was let pass although it says how safe the connection has to be; what a connection to an old server uses, its algorithms and an RSA host key of fewer than 2,048 bits, or such a key of the authority that certified the host, once more when a later key exchange agrees on another such algorithm; a login signed with `ssh-rsa`, with the key's fingerprint; a login signed by an RSA key of fewer than 2,048 bits, with its fingerprint and its size; a line of the user's `ssh_config` that allows such an algorithm or such a size; a line of the system's file that was meant to allow one and does not |
 | Debug | each step of the route, of the identification and of a key exchange with the lists of both sides; the wait for the verifier; each attempt of a login, with the key's fingerprint, the certificate's key id and the outcome; new keys; a message that the server did not know; a channel opened, closed or refused; a window that is used up, with the side that waits; a variable that the server refused; each option and each sub-negotiation of a Telnet session, sent or received, by name and length, each change of its mode and each new size; an option of the TCP connection that the system does not take; a Telnet or raw TCP connection that failed as it was closed; an SFTP session opened, with its lengths and extensions, and closed, with the cause; the end of each transfer, with both paths, the bytes and the time; a `.part` file that was of no use; a refusal that nobody waited for; each connection of a forward, with its end and its bytes; each connection to a forwarded agent, and each request of it, with whether the agent got it; each `ssh_config` file that is read; a channel of the server that is one too many; the certificate that a host showed, with the type and the fingerprint of its authority, its key id, serial number and validity; whether the agent knows which host it signs for; the wait for a security key, begun and ended; a certificate file that is passed over, or at a login any file of a host's lines, with the reason |
 | Trace | the number and the size of each packet; the length of each read and each write of a Telnet or raw TCP session, and the Telnet commands without an option; the type, the id and the length of each SFTP message |
 

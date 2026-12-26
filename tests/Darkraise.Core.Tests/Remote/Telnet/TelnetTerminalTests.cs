@@ -39,7 +39,6 @@ public sealed class TelnetTerminalTests
         Assert.True(options.OfferOptions);
         Assert.False(options.RequestBinary);
         Assert.True(options.LineFeedAfterReturn);
-        Assert.Null(options.ModeChanged);
         Assert.Same(RemoteLimits.Default, options.Limits);
         Assert.Null(options.Logger);
         Assert.Null(options.Progress);
@@ -297,9 +296,9 @@ public sealed class TelnetTerminalTests
             {
                 options.OfferOptions = true;
                 options.RequestBinary = true;
-                options.ModeChanged = modes.Add;
             }
         );
+        terminal.ModeChanged += modes.Add;
         await terminal.WriteAsync("a\r"u8.ToArray(), Token);
         await peer.ExpectAsync(Offers + @", WILL BINARY, DO BINARY, 'a\r\n'", Token);
 
@@ -448,7 +447,8 @@ public sealed class TelnetTerminalTests
     {
         var modes = new Modes();
         var peer = new TelnetServerPeer();
-        await using TelnetTerminal terminal = await ConnectAsync(peer, options => options.ModeChanged = modes.Add);
+        await using TelnetTerminal terminal = await ConnectAsync(peer);
+        terminal.ModeChanged += modes.Add;
         Assert.Equal(new TelnetMode(), terminal.Mode);
 
         await peer.SendAsync("WILL ECHO, WILL SGA", Token);
@@ -476,28 +476,22 @@ public sealed class TelnetTerminalTests
     public async Task When_a_new_mode_is_told_of_it_holds_and_its_text_can_be_read()
     {
         CancellationToken token = Token;
-        TelnetTerminal? terminal = null;
         var seen = new TaskCompletionSource<(TelnetMode Told, TelnetMode Current, string Text)>(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
         var peer = new TelnetServerPeer();
-        terminal = await ConnectAsync(
-            peer,
-            options =>
-                options.ModeChanged = mode =>
-                {
-                    byte[] buffer = new byte[32];
-                    Task<int> read = terminal!.ReadAsync(buffer, token).AsTask();
-                    string text = read.IsCompletedSuccessfully ? Encoding.ASCII.GetString(buffer, 0, read.Result) : "nothing yet";
-                    seen.TrySetResult((mode, terminal!.Mode, text));
-                }
-        );
-        await using (terminal)
+        await using TelnetTerminal terminal = await ConnectAsync(peer);
+        terminal.ModeChanged += (sender, change) =>
         {
-            await peer.SendAsync("'Password: ', WILL ECHO", Token);
-            var echo = new TelnetMode { ServerEchoes = true };
-            Assert.Equal((echo, echo, "Password: "), await seen.Task.WaitAsync(Token));
-        }
+            byte[] buffer = new byte[32];
+            var told = (TelnetTerminal)sender!;
+            Task<int> read = told.ReadAsync(buffer, token).AsTask();
+            string text = read.IsCompletedSuccessfully ? Encoding.ASCII.GetString(buffer, 0, read.Result) : "nothing yet";
+            seen.TrySetResult((change.Mode, told.Mode, text));
+        };
+        await peer.SendAsync("'Password: ', WILL ECHO", Token);
+        var echo = new TelnetMode { ServerEchoes = true };
+        Assert.Equal((echo, echo, "Password: "), await seen.Task.WaitAsync(Token));
     }
 
     // A logger holds the receive loop at one of the lines about the read that brought the new mode, for longer than the disposal
@@ -516,10 +510,10 @@ public sealed class TelnetTerminalTests
             options =>
             {
                 options.Logger = logger;
-                options.ModeChanged = modes.Add;
                 options.Time = clock;
             }
         );
+        terminal.ModeChanged += modes.Add;
         await peer.SendAsync("WILL ECHO", Token);
         await logger.Held.WaitAsync(Token);
 
@@ -536,30 +530,126 @@ public sealed class TelnetTerminalTests
         Assert.Equal(told, modes.Told);
     }
 
-    // The server spoke before the connect was over, so the first call may come before the application has the terminal.
+    // The first handler holds the receive loop for longer than the disposal waits, and the second one has not begun by then.
+    [Fact(Timeout = BothTerminals.Limit)]
+    public async Task No_handler_begins_once_a_disposal_has_ended()
+    {
+        var clock = new ManualClock();
+        var modes = new Modes();
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var journal = new TerminalJournal(LogLevel.Debug);
+        using var release = new ManualResetEventSlim();
+        var peer = new TelnetServerPeer();
+        TelnetTerminal terminal = await ConnectAsync(
+            peer,
+            options =>
+            {
+                options.Logger = journal;
+                options.Time = clock;
+            }
+        );
+        terminal.ModeChanged += (_, _) =>
+        {
+            held.TrySetResult();
+            release.Wait(TimeSpan.FromSeconds(20));
+        };
+        terminal.ModeChanged += modes.Add;
+        await peer.SendAsync("WILL ECHO", Token);
+        await held.Task.WaitAsync(Token);
+
+        Task disposing = terminal.DisposeAsync().AsTask();
+        while (!disposing.IsCompleted)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(1, Token);
+        }
+
+        // The line about the new mode comes behind the handlers.
+        release.Set();
+        while (
+            !journal.At(LogLevel.Debug).Any(static line => line.StartsWith("The mode of the session", StringComparison.Ordinal))
+        )
+        {
+            await Task.Delay(1, Token);
+        }
+
+        Assert.Empty(modes.Told);
+    }
+
+    // One profile in two tabs. The one whose server asks for a password hides what is typed, and the other one hears nothing.
+    [Fact(Timeout = BothTerminals.Limit)]
+    public async Task Two_sessions_of_one_options_object_hear_their_own_mode_alone()
+    {
+        var peers = new Queue<TelnetServerPeer>([new TelnetServerPeer(), new TelnetServerPeer()]);
+        TelnetServerPeer[] servers = [.. peers];
+        var options = new TelnetTerminalOptions(Host) { OfferOptions = false, Time = new ManualClock() };
+        options.Route = peers.Dequeue().Route;
+        await using TelnetTerminal first = await TelnetTerminal.ConnectAsync(options, Token);
+        options.Route = peers.Dequeue().Route;
+        await using TelnetTerminal second = await TelnetTerminal.ConnectAsync(options, Token);
+        Modes[] modes = [new(), new()];
+        first.ModeChanged += modes[0].Add;
+        second.ModeChanged += modes[1].Add;
+
+        await servers[0].SendAsync("WILL ECHO, '.'", Token);
+        await servers[1].SendAsync("WILL SGA, '.'", Token);
+        Assert.Equal(new TelnetMode { ServerEchoes = true }, await modes[0].NextAsync(Token));
+        Assert.Equal(new TelnetMode { CharacterAtATime = true }, await modes[1].NextAsync(Token));
+        Assert.Equal(".", await BothTerminals.ReadTextAsync(first, 1));
+        Assert.Equal(".", await BothTerminals.ReadTextAsync(second, 1));
+        Assert.Single(modes[0].Told);
+        Assert.Single(modes[1].Told);
+    }
+
+    // The loop has done with the change before anybody listens. It is not told again, and Mode has it.
+    [Fact(Timeout = BothTerminals.Limit)]
+    public async Task A_mode_from_before_the_handler_is_read_and_not_told()
+    {
+        var modes = new Modes();
+        var peer = new TelnetServerPeer();
+        await using TelnetTerminal terminal = await ConnectAsync(peer);
+        await peer.SendAsync("WILL ECHO", Token);
+        await peer.ExpectAsync("DO ECHO", Token);
+        await peer.SendAsync("'.'", Token);
+        Assert.Equal(".", await BothTerminals.ReadTextAsync(terminal, 1));
+
+        terminal.ModeChanged += modes.Add;
+        Assert.Equal(new TelnetMode { ServerEchoes = true }, terminal.Mode);
+        await peer.SendAsync("DO TTYPE, '.'", Token);
+        await peer.ExpectAsync("WILL TTYPE", Token);
+        Assert.Equal(".", await BothTerminals.ReadTextAsync(terminal, 1));
+        await terminal.DisposeAsync();
+        Assert.Empty(modes.Told);
+    }
+
+    // The server spoke before the connect was over, so the change may come before the handler or behind it. Who adds the handler
+    // first and reads the mode then has it in either case.
     [Fact(Timeout = BothTerminals.Limit)]
     public async Task No_new_mode_is_missed_while_the_connect_returns()
     {
         var modes = new Modes();
         var peer = new TelnetServerPeer();
         await peer.SendAsync("WILL ECHO, WILL SGA", Token);
-        await using TelnetTerminal terminal = await ConnectAsync(peer, options => options.ModeChanged = modes.Add);
-        Assert.Equal(new TelnetMode { ServerEchoes = true, CharacterAtATime = true }, await modes.NextAsync(Token));
+        await using TelnetTerminal terminal = await ConnectAsync(peer);
+        terminal.ModeChanged += modes.Add;
+        TelnetMode mode = terminal.Mode;
+        if (mode == new TelnetMode())
+        {
+            mode = await modes.NextAsync(Token);
+        }
+
+        Assert.Equal(new TelnetMode { ServerEchoes = true, CharacterAtATime = true }, mode);
     }
 
     [Fact(Timeout = BothTerminals.Limit)]
     public async Task A_callback_that_throws_is_logged_and_the_session_goes_on()
     {
+        var modes = new Modes();
         var journal = new TerminalJournal(LogLevel.Warning);
         var peer = new TelnetServerPeer();
-        await using TelnetTerminal terminal = await ConnectAsync(
-            peer,
-            options =>
-            {
-                options.Logger = journal;
-                options.ModeChanged = _ => throw new InvalidOperationException("The screen is gone.");
-            }
-        );
+        await using TelnetTerminal terminal = await ConnectAsync(peer, options => options.Logger = journal);
+        terminal.ModeChanged += static (_, _) => throw new InvalidOperationException("The screen is gone.");
+        terminal.ModeChanged += modes.Add;
         await peer.SendAsync("WILL ECHO, 'one'", Token);
         await peer.ExpectAsync("DO ECHO", Token);
         await peer.SendAsync("WONT ECHO, 'two'", Token);
@@ -568,13 +658,14 @@ public sealed class TelnetTerminalTests
         // The loop has done with both of them when it has read the last one.
         await peer.SendAsync("'.'", Token);
         Assert.Equal("onetwo.", await BothTerminals.ReadTextAsync(terminal, 7));
+        Assert.Equal([new TelnetMode { ServerEchoes = true }, new TelnetMode()], modes.Told);
         string[] lines = journal.At(LogLevel.Warning);
         Assert.Equal(2, lines.Length);
         Assert.All(
             lines,
             static line =>
                 Assert.StartsWith(
-                    "The callback ModeChanged of the session with host.test:23 threw. The session goes on."
+                    "A handler of ModeChanged for the session with host.test:23 has thrown. The session goes on."
                         + " System.InvalidOperationException: The screen is gone.",
                     line,
                     StringComparison.Ordinal
@@ -587,12 +678,9 @@ public sealed class TelnetTerminalTests
     public async Task A_callback_may_dispose_the_terminal()
     {
         var disposing = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
-        TelnetTerminal? terminal = null;
         var peer = new TelnetServerPeer();
-        terminal = await ConnectAsync(
-            peer,
-            options => options.ModeChanged = _ => disposing.TrySetResult(terminal!.DisposeAsync().AsTask())
-        );
+        TelnetTerminal terminal = await ConnectAsync(peer);
+        terminal.ModeChanged += (_, _) => disposing.TrySetResult(terminal.DisposeAsync().AsTask());
         await peer.SendAsync("WILL ECHO", Token);
         await (await disposing.Task.WaitAsync(Token)).WaitAsync(Token);
         Assert.Equal(new TerminalExit(), await terminal.Completion);
@@ -840,10 +928,10 @@ public sealed class TelnetTerminalTests
 
         public TelnetMode[] Told => [.. _told];
 
-        public void Add(TelnetMode mode)
+        public void Add(object? sender, TelnetModeEventArgs change)
         {
-            _told.Enqueue(mode);
-            _news.Writer.TryWrite(mode);
+            _told.Enqueue(change.Mode);
+            _news.Writer.TryWrite(change.Mode);
         }
 
         // Each of them once, waiting for one that has not come yet.

@@ -260,6 +260,11 @@ Darkraise.Remote.Sftp.SftpProgress Int64? FileLength { get; init; }
 Darkraise.Remote.Sftp.SftpProgress String Path { get; init; }
 Darkraise.Remote.Sftp.SftpProgress T: sealed record : IEquatable<SftpProgress>
 Darkraise.Remote.Sftp.SftpProgress new(String Path)
+Darkraise.Remote.Sftp.SftpProgress override String ToString()
+Darkraise.Remote.Sftp.SftpReplaceException String OldContentPath { get; }
+Darkraise.Remote.Sftp.SftpReplaceException String Path { get; }
+Darkraise.Remote.Sftp.SftpReplaceException String? NewContentPath { get; }
+Darkraise.Remote.Sftp.SftpReplaceException T: sealed class : RemoteException, ISerializable
 Darkraise.Remote.Sftp.SftpTransferOptions Boolean FlushToDisk { get; set; }
 Darkraise.Remote.Sftp.SftpTransferOptions Boolean FollowLinks { get; set; }
 Darkraise.Remote.Sftp.SftpTransferOptions Boolean InPlace { get; set; }
@@ -275,6 +280,7 @@ Darkraise.Remote.Sftp.SftpTransferProblem SftpProblemKind Kind { get; init; }
 Darkraise.Remote.Sftp.SftpTransferProblem String Path { get; init; }
 Darkraise.Remote.Sftp.SftpTransferProblem T: sealed record : IEquatable<SftpTransferProblem>
 Darkraise.Remote.Sftp.SftpTransferProblem new(String Path, SftpProblemKind Kind)
+Darkraise.Remote.Sftp.SftpTransferProblem override String ToString()
 Darkraise.Remote.Sftp.SftpTransferResult Boolean AttributesRefused { get; init; }
 Darkraise.Remote.Sftp.SftpTransferResult Boolean FlushedToDisk { get; init; }
 Darkraise.Remote.Sftp.SftpTransferResult Boolean SourceChanged { get; init; }
@@ -912,6 +918,9 @@ Darkraise.Remote.Telnet.TelnetMode Boolean BinaryToServer { get; init; }
 Darkraise.Remote.Telnet.TelnetMode Boolean CharacterAtATime { get; init; }
 Darkraise.Remote.Telnet.TelnetMode Boolean ServerEchoes { get; init; }
 Darkraise.Remote.Telnet.TelnetMode T: readonly record struct : IEquatable<TelnetMode>
+Darkraise.Remote.Telnet.TelnetModeEventArgs T: sealed class : EventArgs
+Darkraise.Remote.Telnet.TelnetModeEventArgs TelnetMode Mode { get; }
+Darkraise.Remote.Telnet.TelnetModeEventArgs new(TelnetMode mode)
 Darkraise.Remote.Telnet.TelnetTerminal T: sealed class : IAsyncDisposable, ITerminalChannel
 Darkraise.Remote.Telnet.TelnetTerminal Task<TerminalExit> Completion { get; }
 Darkraise.Remote.Telnet.TelnetTerminal TelnetMode Mode { get; }
@@ -921,8 +930,8 @@ Darkraise.Remote.Telnet.TelnetTerminal ValueTask SendCommandAsync(TelnetCommand 
 Darkraise.Remote.Telnet.TelnetTerminal ValueTask WriteAsync(ReadOnlyMemory<Byte> data, CancellationToken cancellationToken = default)
 Darkraise.Remote.Telnet.TelnetTerminal ValueTask<Boolean> SendBreakAsync(TimeSpan duration, CancellationToken cancellationToken = default)
 Darkraise.Remote.Telnet.TelnetTerminal ValueTask<Int32> ReadAsync(Memory<Byte> buffer, CancellationToken cancellationToken = default)
+Darkraise.Remote.Telnet.TelnetTerminal event EventHandler<TelnetModeEventArgs>? ModeChanged
 Darkraise.Remote.Telnet.TelnetTerminal static Task<TelnetTerminal> ConnectAsync(TelnetTerminalOptions options, CancellationToken cancellationToken = default)
-Darkraise.Remote.Telnet.TelnetTerminalOptions Action<TelnetMode>? ModeChanged { get; set; }
 Darkraise.Remote.Telnet.TelnetTerminalOptions Boolean LineFeedAfterReturn { get; set; }
 Darkraise.Remote.Telnet.TelnetTerminalOptions Boolean OfferOptions { get; set; }
 Darkraise.Remote.Telnet.TelnetTerminalOptions Boolean RequestBinary { get; set; }

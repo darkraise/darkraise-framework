@@ -27,7 +27,7 @@ internal sealed class SftpTreeReport(SftpSessionSettings settings)
     public static bool IsOfOneEntry(Exception failure) =>
         failure switch
         {
-            SftpException or RemoteException { InnerException: SftpException } or UnauthorizedAccessException => true,
+            SftpException or SftpReplaceException { InnerException: SftpException } or UnauthorizedAccessException => true,
             RemoteException or ArgumentNullException or ArgumentOutOfRangeException => false,
             IOException or ArgumentException => true,
             _ => false,

@@ -204,7 +204,7 @@ Delivers: asked 20, 40 · Needs: phase 4 · Changes: `R/Connections`, `R/RemoteT
 Delivers: asked 20, 40 · Needs: phase 4 · Changes: `R/RemoteEndpoint.cs`, `R/RemoteText.cs`, `S/Keys`, `S/Authentication/SshPublicKeyAuthentication.cs`, `S/Agent/SshAgentConnector.cs`, their tests, README · about 45 KB to read
 - Rule 10, rows 21, 24, 28 and 29; AA-13
 
-### Phase 11: SFTP, Telnet and the terminal channel; push 2
+### Phase 11: SFTP, Telnet and the terminal channel; push 2 (done)
 Delivers: asked 20, 40 · Needs: phases 4 to 10 · Changes: `R/Sftp`, `R/Telnet`, `R/ITerminalChannel.cs`, their tests, README · about 60 KB to read
 - Rules 8 and 11, rows 16, 22 and 25; AR-8, T-9
 - D11, then push 2, and approval 8
@@ -367,3 +367,9 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 10 · `KeyFilePathTests` changes the current directory of the process, so nothing runs beside it. N33 needs Linux and is skipped here: AA-13 stays unproved until push 2
 - 2026-12-26 · phase 10 · Check: 47 s for `tools/remote-check.sh`, 6,023 and 381 tests. The paper differs from that of phase 9 in rows 24 and 28 alone; rows 21 and 29 change no line of it
 - 2026-12-26 · phase 10 · F23 and F24 found, 32 s. `before_push.sh guards` on 39fddbbbd well: 36,812, 102 and 6,166 tests, none failed; one and 125 of the last two skipped. The lists were not run
+- 2026-12-26 · phase 11 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 11 · Rule 8. When an answer was lost nobody knows whether the server had carried the request out, so both names of `SftpReplaceException` say "or at `Path`", and its XML and the README say to look there. AR-1 is settled by N34: `IsTransient` is right, because the same call loses neither content; a renaming that had been carried out then ends with `NoSuchFile` while the file has its new name, and the XML says so
+- 2026-12-26 · phase 11 · Rule 11. An event takes several handlers, so each is called by itself: one that throws is logged and the next one runs, and none begins once a disposal has ended (a test of its own). The README's sample moves to the application's thread and reads `Mode` there, for a change beside the first read would else be undone by it
+- 2026-12-26 · phase 11 · Changed tests, none asks less: four in `SftpClientRenameTests` and two of the tree expect `SftpReplaceException` and its paths; `No_new_mode_is_missed_while_the_connect_returns` adds its handler and reads `Mode`, as the contract now is; the log line of a handler that throws names a handler and no callback
+- 2026-12-26 · phase 11 · T-9: `ITerminalChannel` says what may run at once, that a write's memory stays unchanged, how `Completion` ends after a disposal, and what a break of zero is; N38 holds it for Telnet, raw TCP and a shell
+- 2026-12-26 · phase 11 · Check: 48 s for `tools/remote-check.sh`, 6,040 and 381 tests. The paper differs from that of phase 10 in rows 16, 22 and 25 alone

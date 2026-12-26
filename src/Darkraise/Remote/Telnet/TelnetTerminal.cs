@@ -29,27 +29,36 @@ public sealed class TelnetTerminal : ITerminalChannel
     private readonly TelnetSession _session;
     private readonly TerminalPump _pump;
     private readonly TerminalDialer _dialer;
-    private readonly Action<TelnetMode>? _modeChanged;
 
     // The mode that was last told of, by which the receive loop, and nobody else, sees a new one.
     private TelnetMode _told;
 
     // The stream and the session are the pump's from here on.
-    private TelnetTerminal(Stream stream, TelnetSession session, TerminalDialer dialer, Action<TelnetMode>? modeChanged)
+    private TelnetTerminal(Stream stream, TelnetSession session, TerminalDialer dialer)
     {
         _session = session;
         _dialer = dialer;
-        _modeChanged = modeChanged;
         _pump = new TerminalPump(stream, session, dialer, OnDecoded);
     }
 
     /// <summary>What the client and the server have agreed on by now.</summary>
     /// <remarks>
     /// Every session begins with the default value and has its mode a few round trips later. The server may change it at any
-    /// time, as some do for as long as they ask for a password. <see cref="TelnetTerminalOptions.ModeChanged"/> is told of each
-    /// change.
+    /// time, as some do for as long as they ask for a password. <see cref="ModeChanged"/> tells of each change.
     /// </remarks>
     public TelnetMode Mode => _session.Mode;
+
+    /// <summary>
+    /// Raised for each new <see cref="Mode"/> of this session. The server may have agreed on one before a handler was added, and
+    /// that is not told again: read <see cref="Mode"/> after adding it.
+    /// </summary>
+    /// <remarks>
+    /// The handlers run on the loop that receives the output, so each must return at once, and an application with a user
+    /// interface moves to its own thread. They run when the output that arrived with the new mode can be read, once for all the
+    /// changes that arrived together. None begins after <see cref="DisposeAsync"/> has returned. One that throws is logged as a
+    /// warning, and the session goes on. A handler may dispose the terminal, but must not wait for that.
+    /// </remarks>
+    public event EventHandler<TelnetModeEventArgs>? ModeChanged;
 
     /// <summary>
     /// Completes when the server has closed the session or the terminal was disposed, always with an empty
@@ -97,7 +106,7 @@ public sealed class TelnetTerminal : ITerminalChannel
         // Without the list the session keeps no account of what it negotiates, which nobody would read.
         bool isRecorded = RemoteDiagnostics.IsEnabled(dialer.Logger, LogLevel.Debug);
         var session = new TelnetSession(settings) { Events = isRecorded ? [] : null };
-        var terminal = new TelnetTerminal(stream, session, dialer, copy.ModeChanged);
+        var terminal = new TelnetTerminal(stream, session, dialer);
         terminal._pump.Start(terminal.Offer);
         return terminal;
     }
@@ -233,25 +242,14 @@ public sealed class TelnetTerminal : ITerminalChannel
     // On the receive loop after each read, when its text can be read. It must not throw and allocates nothing when nothing was
     // negotiated.
     //
-    // The callback goes before every line of the log. The pump has just seen that the session is not over, and a logger that
-    // takes longer than a disposal waits would let the callback come after the disposal.
+    // The handlers go before every line of the log. The pump has just seen that the session is not over, and a logger that takes
+    // longer than a disposal waits would let them come after the disposal.
     private void OnDecoded()
     {
         TelnetMode mode = _session.Mode;
         bool isNew = mode != _told;
         _told = mode;
-        Exception? thrown = null;
-        if (isNew)
-        {
-            try
-            {
-                _modeChanged?.Invoke(mode);
-            }
-            catch (Exception e)
-            {
-                thrown = e;
-            }
-        }
+        List<Exception>? thrown = isNew ? TellHandlers(mode) : null;
 
         LogExchange();
         if (isNew)
@@ -259,10 +257,41 @@ public sealed class TelnetTerminal : ITerminalChannel
             TelnetLog.ModeChanged(_dialer, mode);
         }
 
-        if (thrown is not null)
+        foreach (Exception error in thrown ?? [])
         {
-            TelnetLog.ModeChangedThrew(_dialer, thrown);
+            TelnetLog.ModeChangedThrew(_dialer, error);
         }
+    }
+
+    // What the handlers have thrown, or null.
+    private List<Exception>? TellHandlers(TelnetMode mode)
+    {
+        if (ModeChanged is not { } handlers)
+        {
+            return null;
+        }
+
+        List<Exception>? thrown = null;
+        var change = new TelnetModeEventArgs(mode);
+        foreach (EventHandler<TelnetModeEventArgs> handler in Delegate.EnumerateInvocationList(handlers))
+        {
+            // The handler before this one may have taken longer than a disposal waits.
+            if (_pump.IsOver())
+            {
+                break;
+            }
+
+            try
+            {
+                handler(this, change);
+            }
+            catch (Exception e)
+            {
+                (thrown ??= []).Add(e);
+            }
+        }
+
+        return thrown;
     }
 
     private void LogExchange()

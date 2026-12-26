@@ -19,13 +19,13 @@ public sealed class TelnetSampleTests
         var screen = new Screen();
 
         // README:telnet-session
-        var options = new TelnetTerminalOptions("switch.example.org")
-        {
-            Route = route,
-            Size = new TerminalSize(120, 40),
-            ModeChanged = mode => screen.ShowTyping(!mode.ServerEchoes),
-        };
+        var options = new TelnetTerminalOptions("switch.example.org") { Route = route, Size = new TerminalSize(120, 40) };
         await using TelnetTerminal terminal = await TelnetTerminal.ConnectAsync(options, cancellationToken);
+
+        // The server may have changed the mode before the handler was there, so it is also read once.
+        terminal.ModeChanged += (_, _) => screen.Post(ShowMode);
+        screen.Post(ShowMode);
+        void ShowMode() => screen.ShowTyping(!terminal.Mode.ServerEchoes);
 
         // The return goes out as a line end, CR LF.
         await terminal.WriteAsync("show version\r"u8.ToArray(), cancellationToken);
@@ -82,9 +82,20 @@ public sealed class TelnetSampleTests
     }
 
     // What an emulator has, as far as the sample needs it: whether it shows itself what the user types.
+    // Its thread is whichever calls, one at a time.
     private sealed class Screen
     {
+        private readonly Lock _turn = new();
+
         public bool ShowsTyping { get; private set; } = true;
+
+        public void Post(Action call)
+        {
+            lock (_turn)
+            {
+                call();
+            }
+        }
 
         public void ShowTyping(bool isShown) => ShowsTyping = isShown;
     }

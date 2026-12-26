@@ -13,6 +13,16 @@ public sealed class SftpTreeResultTests
         Assert.Empty(result.Problems);
     }
 
+    // A server chose the name. What a log gets of it is one line that moves no cursor.
+    [Fact]
+    public void A_problem_and_a_progress_are_one_line_whatever_the_name_is()
+    {
+        const string Name = "up/a\n\u001B[2Jroot logged in";
+        const string Shown = @"up/a\n\u001B[2Jroot logged in";
+        Assert.Equal($"Failed: {Shown}", new SftpTransferProblem(Name, SftpProblemKind.Failed).ToString());
+        Assert.Equal($"{Shown}: 1234567 bytes", new SftpProgress(Name) { FileBytes = 1_234_567 }.ToString());
+    }
+
     [Fact]
     public void A_result_keeps_what_it_is_given()
     {
