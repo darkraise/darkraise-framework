@@ -18,6 +18,7 @@ public sealed class SampleArgumentsTests
                 "[::1]:2200",
                 "--known-hosts",
                 "hosts",
+                "--legacy",
                 "--port",
                 "2222",
                 "--key",
@@ -32,7 +33,14 @@ public sealed class SampleArgumentsTests
 
         Assert.Equal("", reason);
         Assert.Equal(
-            new SampleArguments(new RemoteEndpoint("h", 2222), "u", "key", "hosts", new RemoteEndpoint("[::1]", 2200)),
+            new SampleArguments(
+                new RemoteEndpoint("h", 2222),
+                "u",
+                "key",
+                "hosts",
+                new RemoteEndpoint("[::1]", 2200),
+                IsLegacy: true
+            ),
             arguments
         );
     }
@@ -52,10 +60,26 @@ public sealed class SampleArgumentsTests
                 "u",
                 "key",
                 KnownHostsFile.DefaultPath,
-                new RemoteEndpoint("127.0.0.1", 22)
+                new RemoteEndpoint("127.0.0.1", 22),
+                IsLegacy: false
             ),
             arguments
         );
+    }
+
+    // Only the default needs the folder.
+    [Fact]
+    public void Parse_WithoutAHomeDirectory_NeedsTheFileOfKnownHosts()
+    {
+        string[] args = ["check", "--host", "h", "--user", "u", "--key", "key"];
+        static string NoHome() => throw new InvalidOperationException("There is no home directory.");
+
+        Assert.Null(SampleArguments.Parse(args, NoHome, out string reason));
+        Assert.Equal("--known-hosts is missing, and the user has no home directory", reason);
+
+        SampleArguments? arguments = SampleArguments.Parse([.. args, "--known-hosts", "hosts"], NoHome, out reason);
+        Assert.Equal("", reason);
+        Assert.Equal("hosts", arguments?.KnownHosts);
     }
 
     // The words are split at single spaces, so two in a row have an empty value between them.
@@ -68,6 +92,8 @@ public sealed class SampleArgumentsTests
     [InlineData("--host  --user u --key k", "--host has no value")]
     [InlineData("--host h --user u --key k --known-hosts ", "--known-hosts has no value")]
     [InlineData("--host h --user u --key k --host h", "--host is there twice")]
+    [InlineData("--host h --user u --key k --legacy --legacy", "--legacy is there twice")]
+    [InlineData("--host h --user u --key k --legacy yes", "argument 9 is not one of the options")]
     [InlineData("--host h --user u --key k --password secret-x", "argument 8 is not one of the options")]
     [InlineData("secret-x --host h --user u --key k", "argument 2 is not one of the options")]
     [InlineData("--Host h --user u --key k", "argument 2 is not one of the options")]

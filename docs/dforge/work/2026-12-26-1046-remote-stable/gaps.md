@@ -45,11 +45,11 @@ One row a gap. The phase fills **Tests** in its commit, several with `;`: `Class
 | N39 | 19 | The prompt of `check` takes `Unknown` without a certificate problem, and nothing else | 12 | ScenariosTests.The_question_about_a_host_is_answered_for_a_new_one_alone |
 | N40 | 19 | Prompts with an echo, two at once, a second round after a right password: the password goes to the first one without echo, once | 12 | ScenariosTests.The_password_answers_one_hidden_prompt_and_no_other |
 | N41 | 19 | Ctrl+C within `sftp`: the directory on the server and the folder here are gone; when the server refuses, their names are printed | 12 | ScenariosTests.A_cancel_within_sftp_leaves_nothing_on_the_server; ScenariosTests.What_the_server_does_not_remove_after_a_cancel_is_named; ScenariosTests.A_cancel_within_a_scenario_with_a_folder_leaves_none_here |
-| N42 | 17 | A run with every scenario at its limit and a full clean-up ends within what `sample.py` gives a server | 13 | |
-| N43 | 17 | Agent: none and no key are `skip`; `Refused` and `Malformed` are `FAIL` | 13 | |
-| N44 | 17 | After a key that was refused no second login is tried, counted at the scripted server | 13 | |
-| N45 | 21 | `--legacy` reaches `ssh-config` and `reconnect` too, and without it an old server is one `FAIL` that names the option | 13 | |
-| N46 | 21 | `sample.py` is red for a skip of each new scenario, and at 2013.60 for one that `--legacy` reaches | 13 | |
+| N42 | 17 | A run with every scenario at its limit and a full clean-up ends within what `sample.py` gives a server | 13 | test_remote_sample.SampleListTests.test_a_run_has_the_time_that_all_its_scenarios_may_take |
+| N43 | 17 | Agent: none and no key are `skip`; `Refused` and `Malformed` are `FAIL` | 13 | ScenariosTests.An_agent_that_cannot_help_is_a_skip; ScenariosTests.An_agent_that_refuses_or_answers_nonsense_is_a_failure |
+| N44 | 17 | After a key that was refused no second login is tried, counted at the scripted server | 13 | ScenariosTests.A_refused_key_is_sent_once_and_skips_all_others |
+| N45 | 21 | `--legacy` reaches `ssh-config` and `reconnect` too, and without it an old server is one `FAIL` that names the option | 13 | ScenariosTests.An_old_server_goes_through_with_legacy; ScenariosTests.An_old_server_without_legacy_is_one_failure_that_names_the_option |
+| N46 | 21 | `sample.py` is red for a skip of each new scenario, and at 2013.60 for one that `--legacy` reaches | 13 | test_remote_sample.SampleOutputTests.test_a_skip_of_what_the_option_reaches_is_red_at_an_old_server_too |
 | N47 | 19 | The console prompt says no to `Changed`, `Revoked` and each `CertificateProblem` without reading a key | 14 | |
 | N48 | 18 | Input that is redirected never answers a question, not even with `yes` in it | 14 | |
 | N49 | 18 | No test of `connect` reads or writes the `~/.ssh` of its machine: the default paths come from one place of the sample, which throws in the tests, and the test program sees no change there | 14 | |

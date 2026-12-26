@@ -1,6 +1,6 @@
 """tools/remote/sample.py beside scripts that stand for the sample app, ssh-agent and ssh-add.
 
-The file starts at most 16 programs, one agent and three others at a time, each of them under a timeout(1) of 20 s or less.
+The file starts at most 17 programs, one agent and three others at a time, each of them under a timeout(1) of 20 s or less.
 """
 
 import contextlib
@@ -21,7 +21,7 @@ TOOL = os.path.join(ROOT, "tools", "remote", "sample.py")
 SAMPLE = os.path.join(ROOT, "samples", "Darkraise.Remote.Sample")
 SCENARIOS = [
     "known-host", "new-host", "refused-host-key", "password", "keyboard-interactive", "agent", "command", "shell", "sftp",
-    "forward", "jump",
+    "forward", "jump", "ssh-config", "reconnect",
 ]  # fmt: skip
 PASSWORD = "Test_password_7731"
 PASSED = [f"ok {name}" for name in SCENARIOS]
@@ -107,7 +107,7 @@ class SampleOutputTests(unittest.TestCase):
         return [line if passed == f"ok {name}" else passed for passed in PASSED]
 
     def test_a_run_that_passes(self):
-        self.assertEqual(self.problems([*PASSED, "11 scenarios passed"]), [])
+        self.assertEqual(self.problems([*PASSED, "13 scenarios passed"]), [])
 
     def test_only_what_the_software_cannot_do_may_be_skipped(self):
         line = "skip keyboard-interactive: the server does not offer it"
@@ -117,6 +117,15 @@ class SampleOutputTests(unittest.TestCase):
         self.assertEqual(self.problems(lines, software="unheard-of"), [line])
         line = "skip agent: the agent does not hold the key"
         self.assertEqual(self.problems(self.changed("agent", line), software="dropbear"), [line])
+
+    def test_a_skip_of_what_the_option_reaches_is_red_at_an_old_server_too(self):
+        # Dropbear 2013.60 is of the same software as today's, and --legacy is there to reach everything else on it.
+        for name in SCENARIOS:
+            for software in ("openssh", "dropbear"):
+                with self.subTest(name, software=software):
+                    line = f"skip {name}: not here"
+                    allowed = (software, name) == ("dropbear", "keyboard-interactive")
+                    self.assertEqual(self.problems(self.changed(name, line), software=software), [] if allowed else [line])
 
     def test_a_scenario_that_failed(self):
         # The status alone does not decide: a run that says FAIL and exits 0 failed too.
@@ -130,11 +139,11 @@ class SampleOutputTests(unittest.TestCase):
         cases = {
             "none": ([], "no scenario"),
             "one is missing": (PASSED[:-1], ", ".join(SCENARIOS[:-1])),
-            "one twice": ([*PASSED, "ok jump"], f"{expected}, jump"),
+            "one twice": ([*PASSED, "ok reconnect"], f"{expected}, reconnect"),
             "another order": ([PASSED[1], PASSED[0], *PASSED[2:]], ", ".join([SCENARIOS[1], SCENARIOS[0], *SCENARIOS[2:]])),
             "one nobody knows": ([*PASSED, "ok telnet"], f"{expected}, telnet"),
             "no line of a scenario": ([" ok known-host", *PASSED[1:]], ", ".join(SCENARIOS[1:])),
-            "a skip without a reason": (self.changed("jump", "skip jump "), ", ".join(SCENARIOS[:-1])),
+            "a skip without a reason": (self.changed("reconnect", "skip reconnect "), ", ".join(SCENARIOS[:-1])),
         }
         for name, (lines, reported) in cases.items():
             with self.subTest(name):
@@ -171,6 +180,14 @@ class SampleListTests(unittest.TestCase):
     def test_the_scenarios_are_those_of_the_code(self):
         self.assertEqual(load().SCENARIOS, SCENARIOS)
         self.assertEqual(re.findall(r'^\s*\("([a-z-]+)", \w+\),?$', self.read("Scenarios.cs"), re.M), SCENARIOS)
+
+    def test_a_run_has_the_time_that_all_its_scenarios_may_take(self):
+        # Each at its limit, and one clean-up behind them: only sftp has something to remove on the server.
+        limit = int(re.search(r"LimitSeconds = (\d+);", self.read("Check.cs"))[1])
+        clean_up = int(re.search(r"CleanUpTime = TimeSpan\.FromSeconds\((\d+)\);", self.read("Scenarios.cs"))[1])
+        module = load()
+        self.assertLess(len(SCENARIOS) * limit + clean_up, module.RUN_LIMIT)
+        self.assertLess(module.RUN_LIMIT, module.AGENT_LIMIT)
 
     def test_the_scenarios_are_those_of_the_readme(self):
         # The first cell of a row names one scenario or several.
@@ -213,16 +230,15 @@ class SampleArgumentTests(unittest.TestCase):
 
     def test_the_servers_file(self):
         self.assertIn(self.servers, self.refused("--servers", self.servers, "--sample", "app"))
-        legacy = server("dropbear-2013.60", "dropbear", 40001, profile="legacy")
+        complete = server("dropbear-2013.60", "dropbear", 40001, profile="legacy")
         incomplete = server("openssh-10.6", "openssh", 40002)
         del incomplete["hostKeys"]
         cases = {
             "{": "Expecting",
             "{}": "it is not a list of servers",
-            "[]": "it names no server for the sample",
+            "[]": "it names no server",
             "[3]": "an entry has no id",
-            json.dumps([legacy]): "it names no server for the sample",
-            json.dumps([legacy, incomplete]): "an entry has no hostKeys",
+            json.dumps([complete, incomplete]): "an entry has no hostKeys",
             json.dumps([server("openssh-10.6", "openssh", 40002, password="")]): "an entry has no password",
         }
         for text, reason in cases.items():
@@ -284,7 +300,7 @@ class SampleRunTests(unittest.TestCase):
         with open(self.summary, encoding="utf-8") as f:
             return f.read()
 
-    def test_every_server_but_the_legacy_one(self):
+    def test_every_server_and_the_option_for_the_old_one(self):
         servers = [
             server("openssh-10.6", "openssh", 40001),
             server("dropbear-2026.94", "dropbear", 40002, profile="modern"),
@@ -292,34 +308,37 @@ class SampleRunTests(unittest.TestCase):
         ]
         skipped = [line if line != "ok keyboard-interactive" else "skip keyboard-interactive: not offered" for line in PASSED]
         code, output, calls = self.main(servers, {
-            "40001": {"lines": [*PASSED, "11 scenarios passed"]},
-            "40002": {"lines": [*skipped, "10 scenarios passed, 1 skipped"]},
+            "40001": {"lines": [*PASSED, "13 scenarios passed"]},
+            "40002": {"lines": [*skipped, "12 scenarios passed, 1 skipped"]},
+            "40003": {"lines": [*skipped, "12 scenarios passed, 1 skipped"]},
         })  # fmt: skip
         self.assertEqual(code, 0, output)
         first, second = "\n".join(PASSED), "\n".join(skipped)
         self.assertEqual(
             output,
-            f"== openssh-10.6\n{first}\n11 scenarios passed\n"
-            f"== dropbear-2026.94\n{second}\n10 scenarios passed, 1 skipped\n",
+            f"== openssh-10.6\n{first}\n13 scenarios passed\n"
+            f"== dropbear-2026.94\n{second}\n12 scenarios passed, 1 skipped\n"
+            f"== dropbear-2013.60\n{second}\n12 scenarios passed, 1 skipped\n",
         )
         self.assertEqual(
             self.read_summary(),
             f"before\n### Remote sample (openssh-10.6)\n\n```\n{first}\n```\n\n"
-            f"### Remote sample (dropbear-2026.94)\n\n```\n{second}\n```\n\n",
+            f"### Remote sample (dropbear-2026.94)\n\n```\n{second}\n```\n\n"
+            f"### Remote sample (dropbear-2013.60)\n\n```\n{second}\n```\n\n",
         )
 
         agent, add, *samples = calls
         samples.sort(key=lambda call: call["args"][4])  # They run side by side.
         self.assertEqual((agent["name"], agent["args"][:-1]), ("ssh-agent", ["-D", "-a"]))
-        self.assertEqual((add["name"], add["args"]), ("ssh-add", ["-q", "/keys/client_ed25519"]))
-        self.assertEqual([call["agent"] for call in (add, *samples)], [agent["args"][-1]] * 3)
-        limits = [["timeout", "-k", "5", limit] for limit in ("20", "10", "20", "20")]
+        self.assertEqual((add["name"], add["args"]), ("ssh-add", ["-q", "/keys/client_ed25519", "/keys/client_rsa"]))
+        self.assertEqual([call["agent"] for call in (add, *samples)], [agent["args"][-1]] * 4)
+        limits = [["timeout", "-k", "5", limit] for limit in ("20", "10", "20", "20", "20")]
         self.assertEqual([call["parent"] for call in calls], limits)
-        self.assertEqual([call["name"] for call in samples], ["darkraise-remote-sample"] * 2)
-        for call, port in zip(samples, ("40001", "40002")):
-            known = call["args"][-1]
-            arguments = ["check", "--host", "127.0.0.1", "--port", port, "--user", "darkraise", "--key", "/keys/client_ed25519"]
-            self.assertEqual(call["args"], [*arguments, "--known-hosts", known])
+        self.assertEqual([call["name"] for call in samples], ["darkraise-remote-sample"] * 3)
+        runs = [("40001", "ed25519", []), ("40002", "ed25519", []), ("40003", "rsa", ["--legacy"])]
+        for call, (port, key, option) in zip(samples, runs, strict=True):
+            arguments = ["check", "--host", "127.0.0.1", "--port", port, "--user", "darkraise", "--key", f"/keys/client_{key}"]
+            self.assertEqual(call["args"], [*arguments, "--known-hosts", call["args"][10], *option])
             self.assertEqual(call["password"], PASSWORD)
             self.assertEqual(
                 call["knownHosts"],

@@ -37,7 +37,7 @@ are its callbacks: Host keys shows the first one, and Logging in says what holds
 `ConnectAsync` returns a connection whose host key was accepted and whose user is logged in, or throws and leaves
 nothing open. The verifier is an argument of the constructor, because there is no safe default for it.
 
-`samples/Darkraise.Remote.Sample` is a complete program over the public types: eleven scenarios, each of which checks
+`samples/Darkraise.Remote.Sample` is a complete program over the public types: thirteen scenarios, each of which checks
 itself against a server.
 
 ## Namespaces

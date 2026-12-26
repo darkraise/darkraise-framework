@@ -3,9 +3,9 @@
 
     sample.py --servers FILE --sample BINARY [--summary FILE]
 
-FILE is the servers file of servers.py up; a server of the legacy profile is left out, because the sample offers no
-algorithm it knows. An ssh-agent of this script's own holds the client key while the sample runs, once for each server, all
-of them side by side: one that hangs costs the others nothing. What they wrote is printed one after another, in the order of
+FILE is the servers file of servers.py up; at a server of the legacy profile the sample is given --legacy, without which it
+offers no algorithm that server knows. An ssh-agent of this script's own holds the client keys while the sample runs, once for
+each server, all of them side by side: one that hangs costs the others nothing. What they wrote is printed one after another, in the order of
 the file. Every program runs under timeout(1), so that it ends even when this script is gone.
 
 Exit codes: 0 every run passed, 1 a run failed or the agent did not hold the key, 2 wrong arguments or no server.
@@ -36,6 +36,8 @@ SCENARIOS = [
     "sftp",
     "forward",
     "jump",
+    "ssh-config",
+    "reconnect",
 ]
 # What a server's software cannot do; every other scenario has to pass against it. Dropbear is built with its own password
 # method, which excludes the one that asks.
@@ -43,7 +45,7 @@ MAY_SKIP = {"dropbear": ["keyboard-interactive"]}
 PASSWORD_VARIABLE = "DARKRAISE_REMOTE_SAMPLE_PASSWORD"
 # What the script reads of an entry of the servers file.
 FIELDS = ("id", "software", "host", "port", "user", "password", "keyFile", "hostKeys")
-# Seconds. The agent has to outlive every run of the sample.
+# Seconds. The agent has to outlive every run of the sample, and a run the time that its scenarios may take.
 AGENT_LIMIT = 300
 ADD_LIMIT = 10
 RUN_LIMIT = 150
@@ -115,7 +117,7 @@ def ssh_agent(directory, key_files):
 
 
 def read_servers(path):
-    """The servers of the file but those of the legacy profile."""
+    """The servers of the file."""
     with open(path, encoding="utf-8") as file:
         entries = json.load(file)
     if not isinstance(entries, list):
@@ -124,10 +126,9 @@ def read_servers(path):
         missing = [name for name in FIELDS if not isinstance(entry, dict) or not entry.get(name)]
         if missing:
             raise ValueError(f"an entry has no {', '.join(missing)}")
-    servers = [entry for entry in entries if entry.get("profile") != "legacy"]
-    if not servers:
-        raise ValueError("it names no server for the sample")
-    return servers
+    if not entries:
+        raise ValueError("it names no server")
+    return entries
 
 
 def known_hosts(server):
@@ -166,6 +167,8 @@ def start_sample(binary, server, directory, agent, log):
         file.write(known_hosts(server))
     command = [binary, "check", "--host", server["host"], "--port", str(server["port"]), "--user", server["user"]]
     command += ["--key", server["keyFile"], "--known-hosts", known]
+    if server.get("profile") == "legacy":
+        command.append("--legacy")
     variables = dict(os.environ, SSH_AUTH_SOCK=agent, **{PASSWORD_VARIABLE: server["password"]})
     return start(command, RUN_LIMIT, env=variables, stdout=log, stderr=subprocess.STDOUT)
 

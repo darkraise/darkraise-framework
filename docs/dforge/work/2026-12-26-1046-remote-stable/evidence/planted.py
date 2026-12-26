@@ -368,6 +368,63 @@ FAULTS = [
             "ScenariosTests.A_cancel_within_a_scenario_with_a_folder_leaves_none_here",
         ],
     ),
+    Fault(
+        "F32",
+        "../../../samples/Darkraise.Remote.Sample/Check.cs",
+        "if (failed > 0 && !scenarios.HasLoggedIn)",
+        """if (failed > 0 && !scenarios.HasLoggedIn && !Planted.On("F32"))""",
+        ["ScenariosTests.A_refused_key_is_sent_once_and_skips_all_others"],
+    ),
+    Fault(
+        "F33",
+        "../../../samples/Darkraise.Remote.Sample/Scenarios.cs",
+        """        Expect("host key looked at", true,""",
+        """        if (Planted.On("F33"))
+            return;
+        Expect("host key looked at", true,""",
+        [
+            "ScenariosTests.A_connection_where_the_host_key_has_to_be_refused_is_a_failure",
+            "ScenariosTests.A_refusal_that_is_not_the_expected_one_is_a_failure",
+        ],
+    ),
+    Fault(
+        "F33",
+        "../../../samples/Darkraise.Remote.Sample/Scenarios.cs",
+        """            throw new ScenarioFailure("connect", "a refusal", "a connection");""",
+        """            if (!Planted.On("F33"))
+                throw new ScenarioFailure("connect", "a refusal", "a connection");""",
+        [
+            "ScenariosTests.A_connection_where_the_host_key_has_to_be_refused_is_a_failure",
+            "ScenariosTests.A_refusal_that_is_not_the_expected_one_is_a_failure",
+        ],
+    ),
+    Fault(
+        "F34",
+        "../../../samples/Darkraise.Remote.Sample/Scenarios.cs",
+        "when (failure.Reason == SshAgentError.Unavailable)",
+        """when (failure.Reason == SshAgentError.Unavailable || Planted.On("F34"))""",
+        [
+            "ScenariosTests.An_agent_that_cannot_help_is_a_skip",
+            "ScenariosTests.An_agent_that_refuses_or_answers_nonsense_is_a_failure",
+        ],
+    ),
+    Fault(
+        "F34",
+        "../../../samples/Darkraise.Remote.Sample/Scenarios.cs",
+        "if (!identities.Any(identity => identity.Key == key))",
+        """if (!Planted.On("F34") && !identities.Any(identity => identity.Key == key))""",
+        [
+            "ScenariosTests.An_agent_that_cannot_help_is_a_skip",
+            "ScenariosTests.An_agent_that_refuses_or_answers_nonsense_is_a_failure",
+        ],
+    ),
+    Fault(
+        "F35",
+        "../../../tools/remote/sample.py",
+        """match[1] == "FAIL" or (match[1] == "skip" and match[2] not in may_skip)]""",
+        """match[1] == "FAIL"]""",
+        ["test_remote_sample.SampleOutputTests.test_a_skip_of_what_the_option_reaches_is_red_at_an_old_server_too"],
+    ),
 ]
 
 

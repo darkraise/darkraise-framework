@@ -1,3 +1,6 @@
+using Darkraise.Remote.Ssh.Authentication;
+using Darkraise.Remote.Ssh.Transport;
+
 namespace Darkraise.Remote.Sample;
 
 /// <summary>The command <c>check</c>: runs the scenarios and reports each in a line.</summary>
@@ -8,9 +11,15 @@ internal static class Check
     /// <summary>Runs the scenarios one after another.</summary>
     /// <param name="scenarios">The scenarios. The first one shows whether the server lets the user in at all.</param>
     /// <param name="output">Takes the report.</param>
+    /// <param name="time">Measures the time that a scenario has.</param>
     /// <param name="cancellationToken">Ends the run once the scenario that is under way has cleaned up.</param>
     /// <returns>The exit code: 0 when nothing failed, 1 when a scenario did or the run was cancelled.</returns>
-    public static async Task<int> RunAsync(Scenarios scenarios, TextWriter output, CancellationToken cancellationToken)
+    public static async Task<int> RunAsync(
+        Scenarios scenarios,
+        TextWriter output,
+        TimeProvider time,
+        CancellationToken cancellationToken
+    )
     {
         int passed = 0;
         int skipped = 0;
@@ -30,12 +39,12 @@ internal static class Check
                 continue;
             }
 
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            limit.CancelAfter(TimeSpan.FromSeconds(LimitSeconds));
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(LimitSeconds), time);
+            using var end = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
             string line;
             try
             {
-                await runAsync(limit.Token);
+                await runAsync(end.Token);
                 passed++;
                 line = $"ok {name}";
             }
@@ -79,6 +88,16 @@ internal static class Check
             ScenarioFailure => failure.Message,
             OperationCanceledException when isCancelled => "it was cancelled",
             OperationCanceledException when hasEnded => $"it took longer than {LimitSeconds} s",
-            _ => $"{failure.GetType().Name}: {failure.Message.ReplaceLineEndings(" ")}",
+            _ => $"{failure.GetType().Name}: {failure.Message.ReplaceLineEndings(" ")}{HintOf(failure)}",
+        };
+
+    // An application asks its user here, about this one host, and names what is weak: the server may be old, or somebody on the way
+    // to it wants the user to give in.
+    private static string HintOf(Exception failure) =>
+        failure switch
+        {
+            SshAlgorithmException { LegacyWouldHelp: true } => $" ({SampleArguments.Legacy} would allow it)",
+            SshAuthenticationException { LegacyMightHelp: true } => $" ({SampleArguments.Legacy} might help)",
+            _ => "",
         };
 }

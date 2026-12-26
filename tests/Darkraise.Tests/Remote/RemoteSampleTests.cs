@@ -32,6 +32,8 @@ public sealed class RemoteSampleTests
         "sftp",
         "forward",
         "jump",
+        "ssh-config",
+        "reconnect",
     ];
 
     // Built beside its own project through the ProjectReference.

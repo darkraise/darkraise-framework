@@ -1,9 +1,12 @@
+using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Sample;
 using Darkraise.Remote.Sftp;
 using Darkraise.Remote.Sftp.Protocol;
+using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Authentication;
+using Darkraise.Remote.Ssh.Channels;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.KnownHosts;
 using Darkraise.Remote.Ssh.Transport;
@@ -32,6 +35,8 @@ public sealed class ScenariosTests
         "sftp",
         "forward",
         "jump",
+        "ssh-config",
+        "reconnect",
     ];
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -56,7 +61,10 @@ public sealed class ScenariosTests
     {
         // Nothing listens on port 1, and there is no such file.
         var server = new RemoteEndpoint("127.0.0.1", 1);
-        var scenarios = new Scenarios(new SampleArguments(server, "u", "no-key", "no-hosts", server), password: null);
+        var scenarios = new Scenarios(
+            new SampleArguments(server, "u", "no-key", "no-hosts", server, IsLegacy: false),
+            password: null
+        );
         (_, Func<CancellationToken, Task> runAsync) = Assert.Single(scenarios.All, scenario => scenario.Name == name);
 
         ScenarioSkipped skipped = await Assert.ThrowsAsync<ScenarioSkipped>(() =>
@@ -74,7 +82,7 @@ public sealed class ScenariosTests
 
         (int code, string[] lines) = await CheckAsync(await server.ScenariosAsync());
 
-        Assert.Equal([.. Names.Select(static name => $"ok {name}"), "11 scenarios passed"], lines);
+        Assert.Equal([.. Names.Select(static name => $"ok {name}"), "13 scenarios passed"], lines);
         Assert.Equal(0, code);
         Assert.DoesNotContain(server.Files.Paths, IsOfSample);
         Assert.Equal(before, Folders);
@@ -277,6 +285,459 @@ public sealed class ScenariosTests
         Assert.DoesNotContain(server.Files.Paths, IsOfSample);
     }
 
+    // Servers count each refusal against the address.
+    [Fact(Timeout = Limit)]
+    public async Task A_refused_key_is_sent_once_and_skips_all_others()
+    {
+        await using var server = new SampleServer { KnowsUser = false };
+
+        (int code, string[] lines) = await CheckAsync(await server.ScenariosAsync());
+
+        AssertOnlyKnownHostFailed(code, lines, "SshAuthenticationException: ");
+        Assert.Equal(1, server.RefusedKeys);
+        Assert.Equal(1, server.Servers);
+    }
+
+    [Theory(Timeout = Limit)]
+    [InlineData("missing", "SshAuthenticationException: ")]
+    [InlineData("damaged", "SshAuthenticationException: ")]
+    [InlineData("with a passphrase", "SshAuthenticationException: ")]
+    public async Task A_key_file_that_cannot_be_used_skips_all_others(string file, string reason)
+    {
+        await using var server = new SampleServer
+        {
+            KeyFile =
+                file == "missing" ? ""
+                : file == "damaged" ? PeerKeys.Ed25519UserFile.Replace("b3Bl", "AAAA")
+                : FileWithPassphrase(),
+        };
+
+        (int code, string[] lines) = await CheckAsync(await server.ScenariosAsync());
+
+        AssertOnlyKnownHostFailed(code, lines, reason);
+        Assert.Contains("key", lines[0]);
+        Assert.Equal(0, server.RefusedKeys);
+    }
+
+    [Theory(Timeout = Limit)]
+    [InlineData("lacks the host", "Unknown")]
+    [InlineData("has another key", "Changed")]
+    public async Task A_host_that_the_file_does_not_have_gets_no_login(string file, string status)
+    {
+        await using var server = new SampleServer
+        {
+            KnownHosts = file == "lacks the host" ? "" : $"HOST {PeerKeys.OtherEd25519Host.PublicKey}\n",
+        };
+        Scenarios scenarios = await server.ScenariosAsync();
+
+        SshHostKeyException refused = await Assert.ThrowsAsync<SshHostKeyException>(() => RunAsync(scenarios, "known-host"));
+        (int code, string[] lines) = await CheckAsync(scenarios);
+
+        Assert.Equal(status, refused.Status.ToString());
+        AssertOnlyKnownHostFailed(code, lines, "SshHostKeyException: ");
+        Assert.Equal(0, await server.LoginsAsync());
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task Without_a_password_two_scenarios_are_skipped_and_the_rest_runs()
+    {
+        await using var server = new SampleServer();
+
+        (int code, string[] lines) = await CheckAsync(await server.ScenariosAsync(password: null));
+
+        Assert.Equal(0, code);
+        Assert.Equal(
+            [
+                "skip password: no password in DARKRAISE_REMOTE_SAMPLE_PASSWORD",
+                "skip keyboard-interactive: no password in DARKRAISE_REMOTE_SAMPLE_PASSWORD",
+            ],
+            lines[3..5]
+        );
+        Assert.Equal("11 scenarios passed, 2 skipped", lines[^1]);
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task A_method_that_the_server_lacks_is_a_skip()
+    {
+        await using var server = new SampleServer { Methods = ["publickey"] };
+
+        (int code, string[] lines) = await CheckAsync(await server.ScenariosAsync());
+
+        Assert.Equal(0, code);
+        Assert.Equal(
+            [
+                "skip password: the server has no login by password",
+                "skip keyboard-interactive: the server has no login by keyboard-interactive",
+            ],
+            lines[3..5]
+        );
+        Assert.Equal("11 scenarios passed, 2 skipped", lines[^1]);
+    }
+
+    [Theory(Timeout = Limit)]
+    [InlineData("is not there", "no agent answers")]
+    [InlineData("has another key", "the agent does not have the key")]
+    [InlineData("has no key", "the agent does not have the key")]
+    public async Task An_agent_that_cannot_help_is_a_skip(string agent, string reason)
+    {
+        await using var server = new SampleServer();
+        SshAgentConnector connector =
+            agent == "is not there" ? SshAgentConnector.UnixSocket(Path.Combine(Path.GetTempPath(), "no-such-agent.sock"))
+            : agent == "has another key" ? new ScriptedAgent(PeerKeys.RsaUser)
+            : new ScriptedAgent(PeerKeys.Ed25519User) { Answers = static _ => [12, 0, 0, 0, 0] };
+
+        Scenarios scenarios = await server.ScenariosAsync(agent: connector);
+        ScenarioSkipped skipped = await Assert.ThrowsAsync<ScenarioSkipped>(() => RunAsync(scenarios, "agent"));
+
+        Assert.Equal(reason, skipped.Message);
+        Assert.Equal(0, server.Servers);
+    }
+
+    [Theory(Timeout = Limit)]
+    [InlineData("refuses", SshAgentError.Refused)]
+    [InlineData("answers nonsense", SshAgentError.Malformed)]
+    [InlineData("does not sign", null)]
+    public async Task An_agent_that_refuses_or_answers_nonsense_is_a_failure(string agent, SshAgentError? reason)
+    {
+        await using var server = new SampleServer();
+        var connector = new ScriptedAgent(PeerKeys.Ed25519User)
+        {
+            Answers = request =>
+                agent == "refuses" ? [5]
+                : agent == "answers nonsense" ? [12, 0xFF, 0xFF, 0xFF, 0xFF]
+                : request.Span[0] == 13 ? [5]
+                : null,
+        };
+
+        Scenarios scenarios = await server.ScenariosAsync(agent: connector);
+        RemoteException failure = await Assert.ThrowsAnyAsync<RemoteException>(() => RunAsync(scenarios, "agent"));
+
+        Assert.Equal(reason, (failure as SshAgentException)?.Reason);
+        Assert.Equal(reason is null, failure is SshAuthenticationException);
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task A_scenario_that_takes_too_long_is_said_and_the_next_one_runs()
+    {
+        var clock = new ManualClock();
+        var over = new TaskCompletionSource();
+        await using var server = new SampleServer
+        {
+            Program = async session =>
+            {
+                if (session.Argument != "cat")
+                {
+                    return false;
+                }
+
+                // The client sends its bytes and waits for an echo that does not come.
+                clock.Advance(TimeSpan.FromSeconds(10));
+                await over.Task;
+                return true;
+            },
+        };
+
+        (int code, string[] lines) = await CheckAsync(await server.ScenariosAsync(), time: clock);
+        over.SetResult();
+
+        Assert.Equal(1, code);
+        Assert.Equal(["FAIL command: it took longer than 10 s", "ok shell"], lines[6..8]);
+        Assert.Equal("1 scenarios failed", lines[^1]);
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task A_directory_of_somebody_else_is_left_alone()
+    {
+        SampleServer? made = null;
+        await using var server = new SampleServer
+        {
+            // Somebody was faster: it is there when the request comes.
+            Script = request =>
+            {
+                if (request is { Type: SftpMessageType.MkDir, Path: { } path })
+                {
+                    made!.Files.AddDirectory(path, (UnixFileMode)0x1FF);
+                    made.Files.AddFile($"{path}/theirs", "theirs"u8.ToArray());
+                }
+
+                return null;
+            },
+        };
+        made = server;
+        Scenarios scenarios = await server.ScenariosAsync();
+
+        ScenarioFailure failure = await Assert.ThrowsAsync<ScenarioFailure>(() => RunAsync(scenarios, "sftp"));
+
+        Assert.Equal("directory created: expected \"True\", read \"False\"", failure.Message);
+        Assert.Contains(
+            server.Files.Paths,
+            static path => IsOfSample(path) && path.EndsWith("/theirs", StringComparison.Ordinal)
+        );
+        Assert.Empty(scenarios.LeftBehind);
+    }
+
+    [Theory(Timeout = Limit)]
+    [InlineData("a wrong status", "end of the command: ")]
+    [InlineData("a wrong byte", "echo of cat: ")]
+    [InlineData("a cat that ends early", "end of cat: ")]
+    [InlineData("more than a mebibyte", "output: expected \"at most 1048576 bytes\", read \"more\"")]
+    public async Task A_command_that_goes_wrong_is_a_failure(string answer, string reason)
+    {
+        await using var server = new SampleServer
+        {
+            Program = async session =>
+            {
+                switch (answer, session.Argument)
+                {
+                    case ("a wrong status", not "cat"):
+                        await session.Output.WriteAsync("out\n"u8.ToArray());
+                        await session.Error.WriteAsync("err\n"u8.ToArray());
+                        await session.ExitAsync(1);
+                        return true;
+                    case ("a wrong byte", "cat"):
+                        using (var input = new MemoryStream())
+                        {
+                            await session.Input.CopyToAsync(input);
+                            byte[] bytes = input.ToArray();
+                            bytes[^1] ^= 1;
+                            await session.Output.WriteAsync(bytes);
+                        }
+
+                        await session.ExitAsync(0);
+                        return true;
+                    case ("a cat that ends early", "cat"):
+                        await session.Input.ReadExactlyAsync(new byte[10]);
+                        await session.ExitAsync(1);
+                        return true;
+                    case ("more than a mebibyte", "cat"):
+                        try
+                        {
+                            await session.Output.WriteAsync(new byte[2 * 1024 * 1024]);
+                        }
+                        catch (IOException)
+                        {
+                            // The client has heard enough.
+                        }
+
+                        return true;
+                    default:
+                        return false;
+                }
+            },
+        };
+        Scenarios scenarios = await server.ScenariosAsync();
+
+        ScenarioFailure failure = await Assert.ThrowsAsync<ScenarioFailure>(() => RunAsync(scenarios, "command"));
+
+        Assert.StartsWith(reason, failure.Message);
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task A_server_that_refuses_a_tunnel_is_named_by_forward_and_jump()
+    {
+        await using var server = new SampleServer { Refuses = static type => type == "direct-tcpip" };
+        Scenarios scenarios = await server.ScenariosAsync();
+
+        ScenarioFailure forward = await Assert.ThrowsAsync<ScenarioFailure>(() => RunAsync(scenarios, "forward"));
+        RemoteException jump = await Assert.ThrowsAnyAsync<RemoteException>(() => RunAsync(scenarios, "jump"));
+
+        Assert.StartsWith("connection through the port: expected \"an SSH server\", read \"", forward.Message);
+        Assert.Contains("127.0.0.1", forward.Message);
+        Assert.Contains("127.0.0.1", jump.Message);
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task Something_else_than_an_SSH_server_behind_inner_is_a_failure()
+    {
+        await using var server = new SampleServer
+        {
+            Program = static async session =>
+            {
+                if (session.Target is null)
+                {
+                    return false;
+                }
+
+                await session.Output.WriteAsync("HTTP/1.1 400 Bad Request\r\n\r\n"u8.ToArray());
+                return true;
+            },
+        };
+        Scenarios scenarios = await server.ScenariosAsync();
+
+        ScenarioFailure forward = await Assert.ThrowsAsync<ScenarioFailure>(() => RunAsync(scenarios, "forward"));
+        await Assert.ThrowsAnyAsync<RemoteException>(() => RunAsync(scenarios, "jump"));
+
+        Assert.Equal("first bytes through the port: expected \"SSH-2.0-\", read \"HTTP/1.1\"", forward.Message);
+    }
+
+    // The scenario stores the user's own key as the host's, so a host that shows this one is let in.
+    [Fact(Timeout = Limit)]
+    public async Task A_connection_where_the_host_key_has_to_be_refused_is_a_failure()
+    {
+        await using var server = new SampleServer { HostKey = PeerKeys.Ed25519User };
+        Scenarios scenarios = await server.ScenariosAsync();
+
+        ScenarioFailure failure = await Assert.ThrowsAsync<ScenarioFailure>(() => RunAsync(scenarios, "refused-host-key"));
+
+        Assert.Equal("connect: expected \"a refusal\", read \"a connection\"", failure.Message);
+    }
+
+    // The module does none of this, which is what the scenario is there to notice.
+    [Theory]
+    [InlineData("as it should be", null)]
+    [InlineData("a question", "questions about the host")]
+    [InlineData("another status", "what was known of the key")]
+    [InlineData("no known key", "the key that was known")]
+    [InlineData("no look at the key", "host key looked at")]
+    [InlineData("a login", "login begun")]
+    public void A_refusal_that_is_not_the_expected_one_is_a_failure(string what, string? named)
+    {
+        var context = new HostKeyContext(new RemoteEndpoint("peer.test", 22), PeerKeys.Ed25519Host.PublicKey);
+        SshPublicKey stored = PeerKeys.Ed25519User.PublicKey;
+        HostKeyStatus status = what == "another status" ? HostKeyStatus.Revoked : HostKeyStatus.Changed;
+        var refused = new SshHostKeyException("refused", context, status) { KnownKeys = what == "no known key" ? [] : [stored] };
+        List<RemotePhase> phases = [RemotePhase.Connecting];
+        if (what != "no look at the key")
+        {
+            phases.Add(RemotePhase.HostKeyVerification);
+        }
+
+        if (what == "a login")
+        {
+            phases.Add(RemotePhase.Authentication);
+        }
+
+        ScenarioFailure? failure = null;
+        try
+        {
+            Scenarios.ExpectRefusal(refused, stored, what == "a question" ? "Changed" : "", phases);
+        }
+        catch (ScenarioFailure e)
+        {
+            failure = e;
+        }
+
+        Assert.Equal(named, failure?.Message.Split(": ")[0]);
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task The_host_of_an_ssh_config_is_reached_and_its_known_hosts_file_counts()
+    {
+        await using var server = new SampleServer();
+        await RunAsync(await server.ScenariosAsync(), "ssh-config");
+        Assert.Equal(1, server.Servers);
+
+        await using var changed = new SampleServer { KnownHosts = $"HOST {PeerKeys.OtherEd25519Host.PublicKey}\n" };
+        Scenarios scenarios = await changed.ScenariosAsync();
+        await Assert.ThrowsAsync<SshHostKeyException>(() => RunAsync(scenarios, "ssh-config"));
+    }
+
+    [Theory]
+    [InlineData("plain", "\"plain\"")]
+    [InlineData(@"C:\Users\a b\100%.key", @"""C:\\Users\\a b\\100%%.key""")]
+    [InlineData("a\"b", "\"a\\\"b\"")]
+    public void A_value_of_the_ssh_config_is_quoted(string value, string expected) =>
+        Assert.Equal(expected, Scenarios.Quoted(value));
+
+    [Fact(Timeout = Limit)]
+    public async Task A_connection_that_was_cut_comes_back()
+    {
+        await using var server = new SampleServer();
+
+        await RunAsync(await server.ScenariosAsync(), "reconnect");
+
+        Assert.Equal(2, server.Servers);
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task A_connection_that_does_not_come_back_is_a_failure()
+    {
+        int connects = 0;
+        await using var server = new SampleServer { Accepted = count => connects = count, Serves = static count => count == 1 };
+        Scenarios scenarios = await server.ScenariosAsync();
+
+        await Assert.ThrowsAsync<RemoteConnectionException>(() => RunAsync(scenarios, "reconnect"));
+
+        Assert.Equal(1 + 3, connects);
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task An_old_server_goes_through_with_legacy()
+    {
+        await using var server = new SampleServer { IsOld = true };
+        var agent = new ScriptedAgent(PeerKeys.RsaUser) { Answers = SignWithSha1 };
+
+        (int code, string[] lines) = await CheckAsync(await server.ScenariosAsync(agent: agent, isLegacy: true));
+
+        Assert.Equal([.. Names.Select(static name => $"ok {name}"), "13 scenarios passed"], lines);
+        Assert.Equal(0, code);
+    }
+
+    [Theory(Timeout = Limit)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_old_server_without_legacy_is_one_failure_that_names_the_option(bool isKeyExchange)
+    {
+        // The second one is up to date but for the login, where the key is refused.
+        await using var server = isKeyExchange
+            ? new SampleServer { IsOld = true }
+            : new SampleServer { KeyFile = PeerKeys.RsaUserFile, KnowsUser = false };
+
+        (int code, string[] lines) = await CheckAsync(await server.ScenariosAsync());
+
+        AssertOnlyKnownHostFailed(code, lines, isKeyExchange ? "SshAlgorithmException: " : "SshAuthenticationException: ");
+        Assert.EndsWith(isKeyExchange ? " (--legacy would allow it)" : " (--legacy might help)", lines[0]);
+    }
+
+    // Whoever gives the option for nothing would go on with weaker algorithms than need be.
+    [Fact(Timeout = Limit)]
+    public async Task Legacy_at_a_server_that_does_not_need_it_is_a_failure()
+    {
+        await using var server = new SampleServer();
+        Scenarios scenarios = await server.ScenariosAsync(isLegacy: true);
+
+        ScenarioFailure failure = await Assert.ThrowsAsync<ScenarioFailure>(() => RunAsync(scenarios, "known-host"));
+
+        Assert.Equal("something legacy in use: expected \"True\", read \"False\"", failure.Message);
+        Assert.True(scenarios.HasLoggedIn);
+    }
+
+    private static void AssertOnlyKnownHostFailed(int code, string[] lines, string reason)
+    {
+        Assert.Equal(1, code);
+        Assert.StartsWith($"FAIL known-host: {reason}", lines[0]);
+        Assert.Equal([.. Names[1..].Select(static name => $"skip {name}: known-host failed"), "1 scenarios failed"], lines[1..]);
+    }
+
+    private static string FileWithPassphrase()
+    {
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var encryption = new PbeParameters(PbeEncryptionAlgorithm.Aes256Cbc, HashAlgorithmName.SHA256, iterationCount: 1_000);
+        return key.ExportEncryptedPkcs8PrivateKeyPem("a passphrase", encryption);
+    }
+
+    // What an agent makes of a request to sign with an RSA key that has no flag. The scripted one does not.
+    private static byte[]? SignWithSha1(ReadOnlyMemory<byte> request)
+    {
+        var reader = new WireReader(request.Span, "the request");
+        if (reader.ReadByte() != 13)
+        {
+            return null;
+        }
+
+        _ = reader.ReadString();
+        ReadOnlySpan<byte> data = reader.ReadString();
+        if (reader.ReadUInt32() != 0)
+        {
+            return null;
+        }
+
+        using var answer = new WireBuffer();
+        answer.WriteByte(14);
+        answer.WriteString(PeerKeys.RsaUser.Sign(SshSignatureAlgorithm.RsaSha1, data));
+        return answer.Span.ToArray();
+    }
+
     private static bool IsOfSample(string path) => path.StartsWith(ServerDirectory, StringComparison.Ordinal);
 
     private static SftpPeerAnswer? CancelAtWrite(SftpPeerRequest request, CancellationTokenSource cancel)
@@ -292,10 +753,14 @@ public sealed class ScenariosTests
     private static Task RunAsync(Scenarios scenarios, string name) =>
         Assert.Single(scenarios.All, scenario => scenario.Name == name).RunAsync(Token);
 
-    private static async Task<(int Code, string[] Lines)> CheckAsync(Scenarios scenarios, CancellationToken? cancel = null)
+    private static async Task<(int Code, string[] Lines)> CheckAsync(
+        Scenarios scenarios,
+        CancellationToken? cancel = null,
+        TimeProvider? time = null
+    )
     {
         using var output = new StringWriter { NewLine = "\n" };
-        int code = await Check.RunAsync(scenarios, output, cancel ?? Token);
+        int code = await Check.RunAsync(scenarios, output, time ?? TimeProvider.System, cancel ?? Token);
         return (code, output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 

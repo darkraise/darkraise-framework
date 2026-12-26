@@ -3,14 +3,17 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using Darkraise.Remote.Connections;
 using Darkraise.Remote.Sftp;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Channels;
+using Darkraise.Remote.Ssh.Configuration;
 using Darkraise.Remote.Ssh.Forwarding;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.KnownHosts;
+using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Sample;
 
@@ -69,6 +72,8 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
             ("sftp", SftpAsync),
             ("forward", ForwardAsync),
             ("jump", JumpAsync),
+            ("ssh-config", SshConfigAsync),
+            ("reconnect", ReconnectAsync),
         ];
 
     private async Task KnownHostAsync(CancellationToken cancellationToken)
@@ -77,13 +82,15 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
         HasLoggedIn = true;
         Expect("questions about the host", "", _question.Asked);
         Expect("login method", "publickey", connection.Info.AuthenticationMethod);
-        Expect("legacy algorithms", "", string.Join(", ", connection.Info.LegacyAlgorithms));
+        // A server that does not need the option gets along with today's algorithms, and should.
+        Expect("something legacy in use", arguments.IsLegacy, connection.Info.UsesLegacy);
         await ExpectUserAsync(connection, cancellationToken);
     }
 
     private Task NewHostAsync(CancellationToken cancellationToken) =>
-        WithNewFileAsync(async file =>
+        WithNewFolderAsync(async folder =>
         {
+            var file = new KnownHostsFile(Path.Combine(folder, "known_hosts"));
             // An application puts this question to a person, with the fingerprint, and accepts nothing by itself: whoever
             // answers in the server's place at the first contact is trusted from then on.
             var question = new UnknownHostPrompt(HostKeyAnswer.AcceptAndRemember);
@@ -101,14 +108,11 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
 
     // The file has another key for the server, as if somebody were in between.
     private Task RefusedHostKeyAsync(CancellationToken cancellationToken) =>
-        WithNewFileAsync(async file =>
+        WithNewFolderAsync(async folder =>
         {
-            await file.AddAsync(
-                arguments.Server,
-                await ReadPublicKeyAsync(cancellationToken),
-                hashHost: false,
-                cancellationToken
-            );
+            var file = new KnownHostsFile(Path.Combine(folder, "known_hosts"));
+            SshPublicKey stored = await ReadPublicKeyAsync(cancellationToken);
+            await file.AddAsync(arguments.Server, stored, hashHost: false, cancellationToken);
             // Nobody asks it: a changed key is refused without a question.
             var question = new UnknownHostPrompt(HostKeyAnswer.AcceptOnce);
             var verifier = new KnownHostsVerifier(file, question.AskAsync);
@@ -121,15 +125,28 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
             }
             catch (SshHostKeyException refused)
             {
-                Expect("questions about the host", "", question.Asked);
-                Expect("what was known of the key", HostKeyStatus.Changed, refused.Status);
-                Expect("host key looked at", true, phases.Saw(RemotePhase.HostKeyVerification));
-                Expect("login begun", false, phases.Saw(RemotePhase.Authentication));
+                ExpectRefusal(refused, stored, question.Asked, phases.Seen);
                 return;
             }
 
             throw new ScenarioFailure("connect", "a refusal", "a connection");
         });
+
+    // An application shows both keys, says that somebody may be in between, and offers no way on: a person who knows why the key has
+    // changed takes the old one out of the file.
+    internal static void ExpectRefusal(
+        SshHostKeyException refused,
+        SshPublicKey stored,
+        string asked,
+        IReadOnlyCollection<RemotePhase> phases
+    )
+    {
+        Expect("questions about the host", "", asked);
+        Expect("what was known of the key", HostKeyStatus.Changed, refused.Status);
+        Expect("the key that was known", stored.ToString(), string.Join(", ", refused.KnownKeys));
+        Expect("host key looked at", true, phases.Contains(RemotePhase.HostKeyVerification));
+        Expect("login begun", false, phases.Contains(RemotePhase.Authentication));
+    }
 
     private async Task PasswordAsync(CancellationToken cancellationToken)
     {
@@ -295,12 +312,25 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
                 SshForwardAddress.Tcp(arguments.Inner.Host, arguments.Inner.Port)
             )
         );
+        // The port takes every connection. Whether the server reaches the target is heard of here alone.
+        var refusal = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        forward.ConnectionFailed += (_, failed) => refusal.TrySetResult(failed.Failure.Message);
         await forward.StartAsync(cancellationToken);
         using (var client = new TcpClient())
         {
             await client.ConnectAsync(IPAddress.Loopback, forward.BoundTo!.Port, cancellationToken);
             byte[] greeting = new byte["SSH-2.0-".Length];
-            await client.GetStream().ReadExactlyAsync(greeting, cancellationToken);
+            try
+            {
+                await client.GetStream().ReadExactlyAsync(greeting, cancellationToken);
+            }
+            catch (IOException error) when (error is not EndOfStreamException)
+            {
+                // The program's connection is reset when the forward's has failed.
+                string why = await refusal.Task.WaitAsync(cancellationToken);
+                throw new ScenarioFailure("connection through the port", "an SSH server", why);
+            }
+
             Expect("first bytes through the port", "SSH-2.0-", Encoding.ASCII.GetString(greeting));
         }
 
@@ -318,16 +348,64 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
         await ExpectUserAsync(second, cancellationToken);
 
         await first.DisposeAsync();
-        try
-        {
-            await second.Closed.WaitAsync(cancellationToken);
-        }
-        catch (RemoteConnectionException)
-        {
-            return;
-        }
+        await ExpectLossAsync("connection behind the jump host", second, cancellationToken);
+    }
 
-        throw new ScenarioFailure("connection behind the jump host", "a loss", "an orderly end");
+    // The way to a host that the user's own ssh_config names, as `ssh web` takes it. The file here has one host in it.
+    private Task SshConfigAsync(CancellationToken cancellationToken) =>
+        WithNewFolderAsync(async folder =>
+        {
+            string file = Path.Combine(folder, "config");
+            string lines = $"""
+            Host sample
+              HostName {Quoted(arguments.Server.Host)}
+              Port {arguments.Server.Port}
+              User {Quoted(arguments.User)}
+              IdentityFile {Quoted(Path.GetFullPath(arguments.KeyFile))}
+              IdentitiesOnly yes
+              IdentityAgent none
+              UserKnownHostsFile {Quoted(Path.GetFullPath(arguments.KnownHosts))}
+            """;
+            await File.WriteAllTextAsync(file, lines, cancellationToken);
+
+            // Without a configuration it reads the files that ssh reads. An application gives it the questions for a passphrase and
+            // a password too.
+            var question = new UnknownHostPrompt(HostKeyAnswer.Reject);
+            var resolver = new SshHostResolver(new SshConfiguration(file)) { ConfirmHostKey = question.AskAsync };
+            SshResolvedHost host = await resolver.ResolveAsync("sample", cancellationToken);
+            Expect("lines that are not applied", 0, host.NotApplied.Count);
+            host.Options.Algorithms = Algorithms;
+            await using SshConnection connection = await SshConnection.ConnectAsync(host.Options, cancellationToken);
+            Expect("questions about the host", "", question.Asked);
+            Expect("login method", "publickey", connection.Info.AuthenticationMethod);
+            await ExpectUserAsync(connection, cancellationToken);
+        });
+
+    /// <summary>A value as an <c>ssh_config</c> has it, in which a quote, a backslash and a percent sign mean something.</summary>
+    internal static string Quoted(string value) => $"\"{value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("%", "%%")}\"";
+
+    private async Task ReconnectAsync(CancellationToken cancellationToken)
+    {
+        var route = new CutRoute();
+        SshConnectionOptions options = Options(arguments.Server, KnownHosts, KeyFile());
+        options.Route = route;
+
+        // The defaults wait longer and never give up, which is right for an application whose user can see it and end it.
+        var policy = new SshReconnectPolicy { FirstDelay = TimeSpan.FromMilliseconds(100), MaxAttempts = 3 };
+        await using SshReconnectingConnection connection = await SshReconnectingConnection.ConnectAsync(
+            options,
+            policy,
+            cancellationToken
+        );
+        SshConnection first = await connection.WaitForConnectionAsync(cancellationToken);
+        await ExpectUserAsync(first, cancellationToken);
+
+        await route.CutAsync();
+        await ExpectLossAsync("connection that was cut", first, cancellationToken);
+
+        // What ran on the first one is gone with it, and is opened anew here.
+        SshConnection second = await connection.WaitForConnectionAsync(cancellationToken);
+        await ExpectUserAsync(second, cancellationToken);
     }
 
     // A login by this method alone.
@@ -392,8 +470,15 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
 
     private SshPublicKeyAuthentication KeyFile() => new([arguments.KeyFile]);
 
+    private SshAlgorithms Algorithms => arguments.IsLegacy ? SshAlgorithms.Legacy : SshAlgorithms.Modern;
+
     private SshConnectionOptions Options(RemoteEndpoint server, IHostKeyVerifier verifier, SshAuthenticationMethod login) =>
-        new(server.Host, arguments.User, verifier) { Port = server.Port, Authentication = [login] };
+        new(server.Host, arguments.User, verifier)
+        {
+            Port = server.Port,
+            Authentication = [login],
+            Algorithms = Algorithms,
+        };
 
     private Task<SshConnection> ConnectAsync(CancellationToken cancellationToken) =>
         SshConnection.ConnectAsync(Options(arguments.Server, KnownHosts, KeyFile()), cancellationToken);
@@ -402,6 +487,20 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
     {
         SshCommandResult result = await connection.RunCommandAsync("id -un", cancellationToken: cancellationToken);
         Expect("user", arguments.User + "\n", Encoding.UTF8.GetString(result.StandardOutput.Span));
+    }
+
+    private static async Task ExpectLossAsync(string what, SshConnection connection, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await connection.Closed.WaitAsync(cancellationToken);
+        }
+        catch (RemoteConnectionException)
+        {
+            return;
+        }
+
+        throw new ScenarioFailure(what, "a loss", "an orderly end");
     }
 
     // Removes what a failed scenario has left on the server. The connection and the time of the scenario may be what failed, or
@@ -430,13 +529,13 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
         }
     }
 
-    // Gives a known_hosts file that is not there yet, in a folder that is deleted afterwards.
-    private async Task WithNewFileAsync(Func<KnownHostsFile, Task> runAsync)
+    // Gives a folder for this user alone, which is deleted afterwards.
+    private async Task WithNewFolderAsync(Func<string, Task> runAsync)
     {
         DirectoryInfo folder = Directory.CreateTempSubdirectory(TemporaryName);
         try
         {
-            await runAsync(new KnownHostsFile(Path.Combine(folder.FullName, "known_hosts")));
+            await runAsync(folder.FullName);
         }
         finally
         {
@@ -499,9 +598,20 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
     {
         private readonly ConcurrentQueue<RemotePhase> _phases = new();
 
-        public bool Saw(RemotePhase phase) => _phases.Contains(phase);
+        public IReadOnlyCollection<RemotePhase> Seen => _phases;
 
         public void Report(RemoteProgress value) => _phases.Enqueue(value.Phase);
+    }
+
+    // The direct way, and a cable to pull. A route of an application's own returns whatever stream leads to the host.
+    private sealed class CutRoute : ConnectionRoute
+    {
+        private Stream? _last;
+
+        public async Task CutAsync() => await _last!.DisposeAsync();
+
+        public override async Task<Stream> OpenAsync(ConnectionRequest request, CancellationToken cancellationToken = default) =>
+            _last = await Direct.OpenAsync(request, cancellationToken);
     }
 
     // An application that keeps host keys in a place of its own has a verifier of its own. This one knows a single key.

@@ -214,7 +214,7 @@ Delivers: asked 19, 40 · Needs: phases 5 to 11 · Changes: `samples/Darkraise.R
 - Rules 16, 19 and 20; S-3 to S-10. The files are linked, the draft's tests of the arguments and scenarios move from `RemoteSampleTests` to `T/Sample` and its `Run_…` and `Project_…` stay, and each of the draft's eleven scenarios goes through over loopback against the scripted server
 - Once push 2's run has ended, here or in a later phase (D10): read it
 
-### Phase 13: How the self-check fails, and its new scenarios
+### Phase 13: How the self-check fails, and its new scenarios (done)
 Delivers: asked 19, 40 · Needs: phase 12 · Changes: `Scenarios.cs`, `T/Sample`, `tools/remote/sample.py` with its tests · about 60 KB to read
 - Rules 17 and 21: `--legacy`, `ssh-config`, `reconnect`, the early end; every failure of `draft-sample.md` section 5; S-12, S-13
 
@@ -393,3 +393,11 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 12 · F29 to F31 found, 34 s. `before_push.sh guards` on c161cda2d well: 36,781, 102 and 6,231 tests, none failed; one and 125 of the last two skipped. The lists were not run
 - 2026-12-26 · phase 12 · Push 2 is read whole: `framework-agree` was red for the same mode test alone. The rest of the suite (51963335744) is green, both steps `Data runs agree` and `Webview tests (JIT)` too, and with it the `test_bench_*` files as phase 3 changed them
 - 2026-12-26 · phase 12 · Noticed: `Write_the_core_suite_census`, which skips unless `DARKRAISE_TESTING_CENSUS` names a file, does not compile the suite when it is started: `RemoteRowServer.cs` of phase 3 uses the marked types, and the census suppresses no `DRREMOTE001`. The linked `LimitedProgram.cs` that it lacked is in it now. The rest goes with the mark in phase 18, where it is started once
+- 2026-12-26 · phase 13 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 13 · The new scenarios stand last, `ssh-config` and then `reconnect`. `known-host` holds `Info.UsesLegacy` to `--legacy` in both directions, in place of the look at `LegacyAlgorithms`, which said nothing: with the option at a server that does not need it the scenario is `FAIL`. A run without it at an old server is one `FAIL` that names it, from `LegacyWouldHelp` or `LegacyMightHelp`
+- 2026-12-26 · phase 13 · `sample.py` runs at every announced server and gives `--legacy` to one of the legacy profile, whose agent holds both keys. A run is at most 13 times 10 s and 10 s of cleaning up, 140 of its 150 s (N42)
+- 2026-12-26 · phase 13 · `forward` says why the server did not reach `--inner`, in place of "connection reset"; `refused-host-key` looks at `KnownKeys` too. What the module never does (a question, a login behind a refused key) is shown to the check of that scenario by itself, `ExpectRefusal`
+- 2026-12-26 · phase 13 · Changed tests, none asks less: those of the runner expect 13 scenarios and a run at the legacy server, which they expected to be left out; `RemoteSampleTests` expects 12 skips. F33 and F34 have two entries each, so that every test of their rows goes red
+- 2026-12-26 · phase 13 · On this PC the first read of a private key file that was just written took 10.01 s at times, in PowerShell alone too; probably the virus scanner. Three tests of the sample were red by it, for 10 s is a scenario's whole time. `SampleServer` writes each key file once in a run and reads it before a scenario does; no limit changed
+- 2026-12-26 · phase 13 · Check: 18 s for `tools/remote-check.sh` with the program built already, 40 s with its build and the sample's tests alone; 6,130 and 381 tests. The paper does not differ from that of phase 12
+- 2026-12-26 · phase 13 · Unproved until push 3: `SampleRunTests` as changed, which need Linux, and the 13 scenarios at the real servers, Dropbear 2013.60 with `--legacy` among them

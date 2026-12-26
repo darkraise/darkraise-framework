@@ -23,6 +23,6 @@ internal static class Program
 
         string? password = Environment.GetEnvironmentVariable(SampleArguments.PasswordVariable);
         var scenarios = new Scenarios(arguments, string.IsNullOrEmpty(password) ? null : password);
-        return await Check.RunAsync(scenarios, Console.Out, cancel.Token);
+        return await Check.RunAsync(scenarios, Console.Out, TimeProvider.System, cancel.Token);
     }
 }

@@ -5,6 +5,8 @@ using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Sample;
 using Darkraise.Remote.Sftp.Protocol;
+using Darkraise.Remote.Ssh.Agent;
+using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.KnownHosts;
 using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
@@ -17,6 +19,11 @@ internal sealed class SampleServer : IAsyncDisposable
 {
     // Where the server reaches itself. Nothing listens there but behind a tunnel.
     private static readonly RemoteEndpoint Inner = new("127.0.0.1", 22);
+
+    // The key files of all tests, by what is in them. A virus scanner may hold the first look at a new private key for ten seconds,
+    // which is all that a scenario has. So each is written once in a run, and read once before a scenario opens it.
+    private static readonly ConcurrentDictionary<string, Lazy<string>> KeyFiles = new();
+    private static readonly Lazy<string> KeyFolder = new(MakeKeyFolder);
 
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _stop = new();
@@ -37,7 +44,29 @@ internal sealed class SampleServer : IAsyncDisposable
 
     public IReadOnlyList<string> Methods { get; init; } = ["publickey", "password", "keyboard-interactive"];
 
+    // An old device: it has nothing that a client of today takes, and a login by RSA key with SHA-1 alone.
+    public bool IsOld { get; init; }
+
+    // Null: the one of the server's age.
+    public SshPrivateKey? HostKey { get; init; }
+
+    // Whether it lets the user in with the key of the key file.
+    public bool KnowsUser { get; init; } = true;
+
+    // What the key file and the known_hosts file of the scenarios have in place of the right thing.
+    public string? KeyFile { get; init; }
+
+    public string? KnownHosts { get; init; }
+
     public string? Code { get; init; }
+
+    // Runs in place of the server's own program where it returns true.
+    public Func<PeerSession, Task<bool>>? Program { get; init; }
+
+    public Func<string, bool>? Refuses { get; init; }
+
+    // Whether the connection of this number, from 1 on, is served. Any other one is closed at once.
+    public Func<int, bool>? Serves { get; init; }
 
     public Func<ReadOnlyMemory<byte>, IReadOnlyList<ReadOnlyMemory<byte>>>? Outgoing { get; init; }
 
@@ -50,18 +79,59 @@ internal sealed class SampleServer : IAsyncDisposable
     // The paths that the server was asked to make a directory at.
     public IEnumerable<string> Seen => _seen;
 
-    // The scenarios with a key file and a known_hosts file of the test's own.
-    public async Task<Scenarios> ScenariosAsync(string? password = "password")
+    // How many servers were spoken to, one behind a tunnel included.
+    public int Servers => _peers.Count;
+
+    // How often the user's key was refused.
+    public int RefusedKeys => _peers.Sum(static peer => peer.RefusedAlgorithms.Count);
+
+    private SshPrivateKey UserKey => IsOld ? PeerKeys.RsaUser : PeerKeys.Ed25519User;
+
+    private SshPrivateKey ShownKey => HostKey ?? (IsOld ? PeerKeys.Rsa1024Host : PeerKeys.Ed25519Host);
+
+    // The scenarios with a key file and a known_hosts file of the test's own. An empty KeyFile is one that is not there.
+    public async Task<Scenarios> ScenariosAsync(
+        string? password = "password",
+        SshAgentConnector? agent = null,
+        bool isLegacy = false
+    )
     {
         var endpoint = new RemoteEndpoint("127.0.0.1", ((IPEndPoint)_listener.LocalEndpoint).Port);
-        string keyFile = Path.Combine(_folder, "key");
         string knownHosts = Path.Combine(_folder, "known_hosts");
-        await File.WriteAllTextAsync(keyFile, PeerKeys.Ed25519UserFile, _stop.Token);
-        await new KnownHostsFile(knownHosts).AddAsync(endpoint, PeerKeys.Ed25519Host.PublicKey, hashHost: false, _stop.Token);
-        return new Scenarios(new SampleArguments(endpoint, "user", keyFile, knownHosts, Inner), password)
+        string key = KeyFile ?? (IsOld ? PeerKeys.RsaUserFile : PeerKeys.Ed25519UserFile);
+        string keyFile =
+            key.Length == 0
+                ? Path.Combine(_folder, "key")
+                : KeyFiles.GetOrAdd(key, static content => new Lazy<string>(() => WriteKeyFile(content))).Value;
+
+        if (KnownHosts is { } known)
         {
-            Agent = new ScriptedAgent(PeerKeys.Ed25519User),
+            await File.WriteAllTextAsync(knownHosts, known.Replace("HOST", $"[127.0.0.1]:{endpoint.Port}"), _stop.Token);
+        }
+        else
+        {
+            await new KnownHostsFile(knownHosts).AddAsync(endpoint, ShownKey.PublicKey, hashHost: false, _stop.Token);
+        }
+
+        return new Scenarios(new SampleArguments(endpoint, "user", keyFile, knownHosts, Inner, isLegacy), password)
+        {
+            Agent = agent ?? new ScriptedAgent(UserKey),
         };
+    }
+
+    // How many requests to log in have come, by whatever method, once all connections have ended.
+    public async Task<int> LoginsAsync()
+    {
+        int count = 0;
+        foreach (SshServerPeer peer in _peers)
+        {
+            while (await NextAsync(peer, SshMessage.UserAuthRequest) is not null)
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     // Every answer that keyboard-interactive has got, once all connections have ended.
@@ -70,25 +140,13 @@ internal sealed class SampleServer : IAsyncDisposable
         List<string> answers = [];
         foreach (SshServerPeer peer in _peers)
         {
-            while (await NextAsync(peer) is { } payload)
+            while (await NextAsync(peer, SshMessage.UserAuthInfoResponse) is { } payload)
             {
                 answers.AddRange(Read(payload));
             }
         }
 
         return answers;
-
-        async Task<byte[]?> NextAsync(SshServerPeer peer)
-        {
-            try
-            {
-                return await peer.ReceivedAsync(SshMessage.UserAuthInfoResponse, _stop.Token);
-            }
-            catch (EndOfStreamException)
-            {
-                return null;
-            }
-        }
 
         static IEnumerable<string> Read(byte[] payload)
         {
@@ -102,6 +160,21 @@ internal sealed class SampleServer : IAsyncDisposable
 
             return answers;
         }
+    }
+
+    private static string MakeKeyFolder()
+    {
+        string folder = Directory.CreateTempSubdirectory("darkraise-sample-keys-").FullName;
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Directory.Delete(folder, recursive: true);
+        return folder;
+    }
+
+    private static string WriteKeyFile(string content)
+    {
+        string file = Path.Combine(KeyFolder.Value, Guid.NewGuid().ToString("N") + ".key");
+        File.WriteAllText(file, content);
+        _ = File.ReadAllBytes(file);
+        return file;
     }
 
     // Throws what went wrong at a server: a client that broke the protocol, or a command that it does not know.
@@ -131,12 +204,31 @@ internal sealed class SampleServer : IAsyncDisposable
         }
     }
 
+    // The next message of this number that the client has sent, or null when the connection has ended without another one.
+    private async Task<byte[]?> NextAsync(SshServerPeer peer, byte number)
+    {
+        try
+        {
+            return await peer.ReceivedAsync(number, _stop.Token);
+        }
+        catch (EndOfStreamException)
+        {
+            return null;
+        }
+    }
+
     private async Task AcceptAsync()
     {
-        while (true)
+        for (int count = 1; ; count++)
         {
             Socket socket = await _listener.AcceptSocketAsync(_stop.Token);
-            Accepted?.Invoke(_serving.Count + 1);
+            Accepted?.Invoke(count);
+            if (Serves?.Invoke(count) == false)
+            {
+                socket.Dispose();
+                continue;
+            }
+
             _serving.Add(ServeAsync(new NetworkStream(socket, ownsSocket: true)));
         }
     }
@@ -148,6 +240,14 @@ internal sealed class SampleServer : IAsyncDisposable
             var peer = new SshServerPeer(
                 new SshServerPeerOptions
                 {
+                    HostKeys = [ShownKey],
+                    KeyExchanges = IsOld ? ["diffie-hellman-group14-sha1"] : null,
+                    HostKeyAlgorithms = IsOld ? ["ssh-rsa"] : null,
+                    Ciphers = IsOld ? ["aes128-ctr"] : null,
+                    Macs = IsOld ? ["hmac-sha1"] : null,
+                    LoginAlgorithms = IsOld ? ["ssh-rsa"] : null,
+                    UserKeys = KnowsUser ? [UserKey.PublicKey] : [],
+                    Refuses = Refuses,
                     Methods = Methods,
                     Code = Code,
                     Outgoing = Outgoing,
@@ -155,12 +255,24 @@ internal sealed class SampleServer : IAsyncDisposable
                 }
             );
             _peers.Enqueue(peer);
-            await peer.ServeAsync(stream, _stop.Token);
+            try
+            {
+                await peer.ServeAsync(stream, _stop.Token);
+            }
+            catch (SshAlgorithmException) when (IsOld)
+            {
+                // A client of today, which a test wants to see fail.
+            }
         }
     }
 
     private async Task RunAsync(PeerSession session)
     {
+        if (Program is { } program && await program(session))
+        {
+            return;
+        }
+
         switch (session.Start, session.Argument)
         {
             case (null, _):

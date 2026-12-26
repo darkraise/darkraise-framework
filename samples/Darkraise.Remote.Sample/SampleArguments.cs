@@ -9,12 +9,14 @@ namespace Darkraise.Remote.Sample;
 /// <param name="KeyFile">The private key that opens the account. It has no passphrase.</param>
 /// <param name="KnownHosts">The known_hosts file that has the server's key.</param>
 /// <param name="Inner">The server's SSH port as the server itself reaches it.</param>
+/// <param name="IsLegacy">Whether the server is so old that it needs algorithms which are off by default.</param>
 internal sealed record SampleArguments(
     RemoteEndpoint Server,
     string User,
     string KeyFile,
     string KnownHosts,
-    RemoteEndpoint Inner
+    RemoteEndpoint Inner,
+    bool IsLegacy
 )
 {
     /// <summary>
@@ -25,20 +27,27 @@ internal sealed record SampleArguments(
     /// <summary>The command that runs the scenarios.</summary>
     public const string Command = "check";
 
+    /// <summary>The option that allows weak algorithms. It has no value.</summary>
+    public const string Legacy = "--legacy";
+
     public const string Usage =
         $"usage: darkraise-remote-sample {Command} --host <name> --user <name> --key <file> [--port 22] [--known-hosts <file>] "
-        + "[--inner 127.0.0.1:22]";
+        + $"[--inner 127.0.0.1:22] [{Legacy}]";
 
     private static readonly string[] Required = ["--host", "--user", "--key"];
     private static readonly string[] Optional = ["--port", "--known-hosts", "--inner"];
 
     /// <summary>Reads the command line.</summary>
-    /// <param name="args">The command, then pairs of an option and its value, each option at most once.</param>
+    /// <param name="args">The command, then the options, each at most once and all but one with a value behind it.</param>
     /// <param name="reason">
     /// What is wrong, or empty. It never repeats an argument, which may be a password that somebody has put there.
     /// </param>
     /// <returns>The arguments, or null when something is wrong.</returns>
-    public static SampleArguments? Parse(IReadOnlyList<string> args, out string reason)
+    public static SampleArguments? Parse(IReadOnlyList<string> args, out string reason) =>
+        Parse(args, static () => KnownHostsFile.DefaultPath, out reason);
+
+    /// <summary>Reads the command line, with another place for the user's own <c>known_hosts</c> file.</summary>
+    internal static SampleArguments? Parse(IReadOnlyList<string> args, Func<string> defaultKnownHosts, out string reason)
     {
         reason = "";
         if (args.Count == 0)
@@ -52,20 +61,33 @@ internal sealed record SampleArguments(
         }
 
         Dictionary<string, string> values = [];
-        for (int i = 1; i < args.Count; i += 2)
+        bool isLegacy = false;
+        for (int i = 1; i < args.Count; i++)
         {
             string option = args[i];
+            if (option == Legacy)
+            {
+                if (isLegacy)
+                {
+                    return Refuse($"{option} is there twice", out reason);
+                }
+
+                isLegacy = true;
+                continue;
+            }
+
             if (!Required.Contains(option) && !Optional.Contains(option))
             {
                 return Refuse($"argument {i + 1} is not one of the options", out reason);
             }
 
-            if (i + 1 == args.Count || args[i + 1].Length == 0)
+            i++;
+            if (i == args.Count || args[i].Length == 0)
             {
                 return Refuse($"{option} has no value", out reason);
             }
 
-            if (!values.TryAdd(option, args[i + 1]))
+            if (!values.TryAdd(option, args[i]))
             {
                 return Refuse($"{option} is there twice", out reason);
             }
@@ -94,12 +116,12 @@ internal sealed record SampleArguments(
             return Refuse("--inner is not a host and a port, as in 127.0.0.1:22 or [::1]:22", out reason);
         }
 
-        if ((values.GetValueOrDefault("--known-hosts") ?? FindKnownHosts()) is not { } knownHosts)
+        if ((values.GetValueOrDefault("--known-hosts") ?? Find(defaultKnownHosts)) is not { } knownHosts)
         {
             return Refuse("--known-hosts is missing, and the user has no home directory", out reason);
         }
 
-        return new SampleArguments(server, values["--user"], values["--key"], knownHosts, inner);
+        return new SampleArguments(server, values["--user"], values["--key"], knownHosts, inner, isLegacy);
     }
 
     private static SampleArguments? Refuse(string why, out string reason)
@@ -135,11 +157,11 @@ internal sealed record SampleArguments(
             : null;
     }
 
-    private static string? FindKnownHosts()
+    private static string? Find(Func<string> defaultKnownHosts)
     {
         try
         {
-            return KnownHostsFile.DefaultPath;
+            return defaultKnownHosts();
         }
         catch (InvalidOperationException)
         {
