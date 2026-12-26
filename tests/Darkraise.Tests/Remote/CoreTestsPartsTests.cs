@@ -60,7 +60,7 @@ public sealed partial class CoreTestsPartsTests
     [Fact]
     public void The_server_tests_compile_without_the_other_files() => AssertCompiles(Listed(ServerTests, "Include"));
 
-    // `others` is all but one folder and takes nothing from it, so only these two list what they need.
+    // `others` is all but what it removes and takes nothing from that, so only these two list what they need.
     [Theory]
     [InlineData("ssh")]
     [InlineData("remote")]

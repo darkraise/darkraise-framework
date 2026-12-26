@@ -52,7 +52,8 @@
     <EmbeddedResource Remove="@(EmbeddedResource)" />
   </ItemGroup>
   <!-- The push run compiles the suite natively in three jobs side by side, because one build of it all outgrew the time that the
-       run may take: `ssh` is the tests below Remote/Ssh, `remote` the other tests of the Remote module, `others` all the rest. Every
+       run may take: `ssh` is the tests below Remote/Ssh, `remote` the other tests of the Remote module and those of the Git engine,
+       which are the largest of the rest and made `others` the slowest of the three, `others` all that is left. Every
        file with a test is in exactly one part, and what two of them need holds none: `ssh` lists what it takes from the rest of
        Remote, and `remote` what it takes from Remote/Ssh. Without the property the project is the whole suite, as everywhere
        else. -->
@@ -67,6 +68,7 @@
     <Compile Include="Remote/Ssh/Configuration/ConfigurationFolder.cs;Remote/Ssh/Forwarding/ForwardFace.cs" />
     <Compile Include="Remote/Ssh/KnownHosts/KnownHostsFolder.cs;Remote/Ssh/KnownHosts/KnownHostsKeys.cs" />
     <Compile Include="Remote/Ssh/Transport/FiniteFieldServer.cs;Remote/Ssh/Transport/TransportRun.cs" />
+    <Compile Include="Git/**/*.cs;fork-look.acceptance.cs;TimingTraits.cs" />
     <Compile Include="ManualClock.cs;PlatformReport.cs;RepositoryFiles.cs" />
     <EmbeddedResource Remove="@(EmbeddedResource)" />
   </ItemGroup>
@@ -81,7 +83,7 @@
     <EmbeddedResource Remove="@(EmbeddedResource)" />
   </ItemGroup>
   <ItemGroup Condition="'$(FrameworkTestsPart)' == 'others'">
-    <Compile Remove="Remote/**/*.cs" />
+    <Compile Remove="Remote/**/*.cs;Git/**/*.cs;fork-look.acceptance.cs" />
   </ItemGroup>
   <Target Name="CheckFrameworkTestsPart" BeforeTargets="BeforeBuild" Condition="'$(FrameworkTestsPart)' != '' and '$(FrameworkTestsPart)' != 'ssh' and '$(FrameworkTestsPart)' != 'remote' and '$(FrameworkTestsPart)' != 'others'">
     <Error Text="FrameworkTestsPart is '$(FrameworkTestsPart)'; it is 'ssh', 'remote', 'others' or not set." />
@@ -114,7 +116,7 @@
        evaluation reads, and an MSBuild node that already loaded the old ones publishes it self-contained for the JIT,
        with no executable. PublishAot itself is not passed: it would reach Darkraise, whose restore would then rewrite its
        files, and the whole library would compile a second time. -->
-  <Target Name="PublishAskpassHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' and '$(RemoteServerTestsOnly)' != 'true' and '$(FrameworkTestsPart)' != 'ssh' and '$(FrameworkTestsPart)' != 'remote'">
+  <Target Name="PublishAskpassHost" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' and '$(RemoteServerTestsOnly)' != 'true' and '$(FrameworkTestsPart)' != 'ssh' and '$(FrameworkTestsPart)' != 'others'">
     <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; publish &quot;$(MSBuildThisFileDirectory)../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj&quot; -c $(Configuration) -r $(RuntimeIdentifier) -p:PublishHostNatively=true -o &quot;$([System.IO.Path]::GetFullPath('$(PublishDir)')).&quot; -nologo -nodeReuse:false" />
   </Target>
 </Project>

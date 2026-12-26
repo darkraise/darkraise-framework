@@ -624,8 +624,8 @@ jobs:
         run: dotnet build-server shutdown || true
 
   # One native build of all the tests outgrew the time the push run may take, so it is three builds side by side: the SSH tests of
-  # the Remote module, its other tests, and all others (FrameworkTestsPart in the project). Each has a floor of its own, and
-  # framework-agree holds the three together to the whole run under the JIT.
+  # the Remote module, its other tests with those of the Git engine, and all others (FrameworkTestsPart in the project). Each has
+  # a floor of its own, and framework-agree holds the three together to the whole run under the JIT.
   framework-aot:
     runs-on: ubuntu-24.04
     if: ${{ inputs.only == '' || inputs.only == 'remote' }}
@@ -640,9 +640,9 @@ jobs:
           - part: ssh
             minimum: 2300
           - part: remote
-            minimum: 2300
+            minimum: 4480
           - part: others
-            minimum: 6000
+            minimum: 3820
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
