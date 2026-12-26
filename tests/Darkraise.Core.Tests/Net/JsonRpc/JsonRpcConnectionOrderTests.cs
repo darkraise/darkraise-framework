@@ -106,7 +106,15 @@ public sealed class JsonRpcConnectionOrderTests
     {
         using var script = new JsonRpcScript();
         var events = new ConcurrentQueue<string>();
-        script.Connection.OnNotification("changed", (_, _) => AskAsync(script.Connection, events));
+        var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        script.Connection.OnNotification(
+            "changed",
+            async (_, _) =>
+            {
+                await AskAsync(script.Connection, events);
+                answered.TrySetResult();
+            }
+        );
         script.Connection.OnNotification("partial", (_, _) => Record(events, "partial"));
         var run = script.Connection.RunAsync(TestTimeout.Token);
 
@@ -114,6 +122,7 @@ public sealed class JsonRpcConnectionOrderTests
         await script.SendAsync("""{"jsonrpc":"2.0","method":"partial"}""");
         await script.SendAsync("""{"jsonrpc":"2.0","method":"partial"}""");
         await script.AnswerAsync("ask", "\"result\":\"yes\"");
+        await answered.Task.WaitAsync(TestTimeout.Token); // Before the end, which would let the answer go.
         script.Close();
         await run.Limited();
 
