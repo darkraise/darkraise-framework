@@ -30,8 +30,8 @@ One line, one test at least, in its phase; the phase writes its name under "Test
 | N24 | 20 | Weak: `PageantStreamTests.What_an_abandoned_exchange_throws_is_looked_at` has a control beside it: the same without the observation is seen as unobserved | 8 | PageantStreamTests.What_an_abandoned_exchange_throws_is_looked_at |
 | N25 | 17, 20 | After 100 connects and exchanges no handle and no thread is left | 8 | PageantConnectorTests.Nothing_is_left_of_a_hundred_connects_and_exchanges; PageantWindowMessageTests.A_hundred_looks_at_the_owner_of_a_window_leave_no_handle |
 | N26 | 20 | The words for refused, timed out, gone and a plain 0 | 8 | PageantConnectorTests.A_window_that_does_not_answer_is_named_by_the_client |
-| N27 | 36 | A segment `.` or `..`, by `/` and by `\`, in the constructor and in `IdentityAgent`; a name that only holds dots, as `a..b`, is let in | 9 | |
-| N28 | 21 | A window that gives 0 to the binding still logs in, unbound | 9 | |
+| N27 | 36 | A segment `.` or `..`, by `/` and by `\`, in the constructor and in `IdentityAgent`; a name that only holds dots, as `a..b`, is let in | 9 | SshAgentConnectorTests.A_pipe_whose_name_leads_elsewhere_is_refused; SshAgentConnectorTests.A_name_that_only_holds_dots_is_let_in; SshHostResolverLoginTests.A_pipe_that_leads_elsewhere_is_refused_with_its_line |
+| N28 | 21 | A window that gives 0 to the binding still logs in, unbound | 9 | PageantLoginTests.A_window_without_an_answer_to_the_binding_still_logs_in |
 | N29 | 22 | The longest target, 64 + 1 + 512 characters, is written, listed and removed by Windows | 10 | |
 | N30 | 22 | Windows itself takes two cases of a name for one when it writes, also outside ASCII | 3 | CredentialManagerTests.Windows_takes_two_cases_of_a_name_for_one |
 | N31 | 23 | `UserName` and `Comment` null, `Type` generic, `Persist` as asked for, read back from Windows, also when another program had written the entry with both | 10 | |

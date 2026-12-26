@@ -25,6 +25,13 @@ internal sealed class SshAgentPipeConnector : SshAgentConnector
         {
             throw new ArgumentException("The path of a pipe ends in its name.", nameof(name));
         }
+
+        // .NET makes a path of the name and Windows takes the steps in it: `..\..\UNC\host\x` would be a file of another computer,
+        // where Windows logs on as the user.
+        if (HasStep(Name))
+        {
+            throw new ArgumentException("The name of a pipe has no part that is '.' or '..'.", nameof(name));
+        }
     }
 
     // Without the prefix, which .NET puts in front itself.
@@ -34,6 +41,20 @@ internal sealed class SshAgentPipeConnector : SshAgentConnector
     internal static bool IsPipePath(string path) =>
         path.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)
         || path.StartsWith(SlashPrefix, StringComparison.OrdinalIgnoreCase);
+
+    // Windows takes a part for a step only when it is just that: `a..b` and `...` are names.
+    private static bool HasStep(string name)
+    {
+        foreach (Range part in name.AsSpan().SplitAny('\\', '/'))
+        {
+            if (name.AsSpan(part) is "." or "..")
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public override async Task<Stream> ConnectAsync(CancellationToken cancellationToken = default)
     {

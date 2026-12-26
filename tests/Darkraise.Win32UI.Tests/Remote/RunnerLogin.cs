@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using Darkraise.Remote.Connections;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
@@ -19,19 +18,10 @@ internal static class RunnerLogin
     )
     {
         await using var peer = new SshServerPeer(new SshServerPeerOptions { UserKeys = [key] });
-        var options = new SshConnectionOptions("host.example", "user")
-        {
-            Route = peer.Route,
-            HostKeyVerifier = new AcceptAll(),
-            Authentication = [.. methods],
-        };
-        await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
+        await using SshConnection connection = await SshConnection.ConnectAsync(
+            PeerLogin.To(peer.Route, methods),
+            cancellationToken
+        );
         return connection.Info.AuthenticationAttempts;
-    }
-
-    private sealed class AcceptAll : IHostKeyVerifier
-    {
-        public ValueTask<HostKeyDecision> VerifyAsync(HostKeyContext context, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(HostKeyDecision.Accept);
     }
 }

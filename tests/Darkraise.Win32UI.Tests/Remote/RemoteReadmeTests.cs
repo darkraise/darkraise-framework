@@ -2,6 +2,8 @@ using System.ComponentModel;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Authentication;
+using Darkraise.Remote.Ssh.Configuration;
+using Darkraise.Remote.Testing;
 using Darkraise.Win32UI.Remote;
 
 namespace Darkraise.Win32UI.Tests.Remote;
@@ -14,9 +16,9 @@ public sealed class RemoteReadmeTests
 
     [Theory]
     [InlineData("Serial ports", "serial-port")]
-    [InlineData("Pageant", "pageant")]
+    [InlineData("Pageant", "pageant pageant-config")]
     [InlineData("Secret storage", "secret-store")]
-    public void The_sample_of_a_section_is_the_body_of_its_test(string heading, string marker)
+    public void The_sample_of_a_section_is_the_body_of_its_test(string heading, string markers)
     {
         string root = RepositoryRoot();
         string[] readme = File.ReadAllLines(Path.Combine(root, "src", "Darkraise.Win32UI", "README.md"));
@@ -25,11 +27,19 @@ public sealed class RemoteReadmeTests
         int next = Array.FindIndex(readme, start + 1, line => line.StartsWith("## ", StringComparison.Ordinal));
         string[] section = readme[start..(next < 0 ? readme.Length : next)];
 
-        // One block, so that none stands there without a test.
-        Assert.Equal(["```csharp", "```"], section.Where(line => line.StartsWith("```", StringComparison.Ordinal)));
-        string[] sample = section[(Array.IndexOf(section, "```csharp") + 1)..Array.IndexOf(section, "```")];
-        Assert.NotEmpty(sample);
-        Assert.Equal(BodyOf(root, marker), sample);
+        // As many blocks as there are tests, so that none stands there without one.
+        int[] fences =
+        [
+            .. Enumerable.Range(0, section.Length).Where(i => section[i].StartsWith("```", StringComparison.Ordinal)),
+        ];
+        string[] tests = markers.Split(' ');
+        Assert.Equal(tests.SelectMany(static _ => new[] { "```csharp", "```" }), fences.Select(i => section[i]));
+        foreach ((string marker, int[] block) in tests.Zip(fences.Chunk(2)))
+        {
+            string[] sample = section[(block[0] + 1)..block[1]];
+            Assert.NotEmpty(sample);
+            Assert.Equal(BodyOf(root, marker), sample);
+        }
     }
 
     [Fact(Timeout = Limit)]
@@ -86,16 +96,86 @@ public sealed class RemoteReadmeTests
         var options = new SshConnectionOptions("build.example", "deploy");
 
         // README:pageant
+        // One object for the login and for every terminal that forwards the agent.
+        var pageant = new PageantConnector();
         options.Authentication =
         [
             // The agent of OpenSSH, which comes with Windows, and then Pageant. One that does not run is passed over.
             new SshAgentAuthentication(),
-            new SshAgentAuthentication(new PageantConnector()),
+            new SshAgentAuthentication(pageant),
         ];
+
+        // Whoever controls the server can sign with the keys while the terminal is open, so only for one that you trust so far.
+        var terminal = new SshShellOptions { ForwardAgent = pageant };
         // README:end
 
         Assert.Equal(2, options.Authentication.Count);
         Assert.All(options.Authentication, method => Assert.IsType<SshAgentAuthentication>(method));
+        Assert.Same(pageant, terminal.ForwardAgent);
+    }
+
+    // The agent that the file names is a pipe that nobody has, so whatever signs is Pageant.
+    [Fact(Timeout = Limit)]
+    public async Task A_host_of_ssh_config_uses_pageant()
+    {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        var scripted = new ScriptedPageant(new ScriptedAgent(PeerKeys.Ed25519User));
+        PageantConnector pageant = scripted.Connector;
+        await using var web = new SshServerPeer(new SshServerPeerOptions { Methods = ["publickey"] });
+        await using var bastion = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                HostKeys = [PeerKeys.OtherEd25519Host],
+                Methods = ["publickey"],
+                Program = session => web.ServeAsync(new PeerTunnel(session), cancellationToken),
+            }
+        );
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("darkraise-pageant-config-");
+        try
+        {
+            string file = Path.Combine(folder.FullName, "config");
+            await File.WriteAllTextAsync(
+                file,
+                $"""
+                Host web
+                  ProxyJump bastion
+                  ForwardAgent yes
+                Host *
+                  User user
+                  IdentityAgent "//./pipe/{FakePageant.NewPipeName()}"
+                  IdentityFile none
+                  StrictHostKeyChecking no
+                  UserKnownHostsFile none
+                  GlobalKnownHostsFile none
+                """,
+                cancellationToken
+            );
+            var resolver = new SshHostResolver(new SshConfiguration(file));
+
+            // README:pageant-config
+            SshResolvedHost host = await resolver.ResolveAsync("web", cancellationToken);
+            foreach (SshConnectionOptions one in host.JumpHosts.Append(host.Options))
+            {
+                one.Authentication = [new SshAgentAuthentication(pageant), .. one.Authentication];
+            }
+
+            // Only where the files forward an agent at all.
+            host.Shell.ForwardAgent = host.Shell.ForwardAgent is null ? null : pageant;
+            // README:end
+
+            Assert.Single(host.JumpHosts).Route = bastion.Route;
+            await using SshConnection connection = await SshConnection.ConnectAsync(host.Options, cancellationToken);
+            await using SshShell shell = await connection.OpenShellAsync(host.Shell, cancellationToken);
+            (_, byte[] signature) = await PeerLogin.AskForwardedAgentAsync(web, PeerKeys.Ed25519User.PublicKey, [1, 2, 3]);
+
+            // The jump host, the host, and the program on it.
+            Assert.Equal(14, signature[0]);
+            Assert.Equal(3, scripted.Count(ScriptedPageant.Sign));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     [Fact(Timeout = Limit)]

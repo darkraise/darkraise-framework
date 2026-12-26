@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Net.Sockets;
+using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Agent;
@@ -21,6 +22,7 @@ namespace Darkraise.Tests.Remote.Ssh;
 public sealed class SshHostResolverLoginTests : IDisposable
 {
     private const int Limit = 60_000;
+    private const string PageantFile = @"C:\Users\alice\.ssh\pageant.conf";
     private const string Prompts = "answers 3, password 3";
 
     private readonly ConfigurationFolder _folder = new();
@@ -177,6 +179,75 @@ public sealed class SshHostResolverLoginTests : IDisposable
         Assert.Empty(host.NotApplied);
     }
 
+    // Windows would take the step up, out of the folder of the pipes and to another computer.
+    [Theory]
+    [InlineData(@"IdentityAgent \\.\pipe\..\..\UNC\host\x", 1)]
+    [InlineData(@"IdentityAgent '\\.\pipe\..\..\UNC\host\x'", 1)]
+    [InlineData("IdentityAgent //./pipe/../../UNC/host/x", 1)]
+    [InlineData("IdentityAgent //./pipe/./a", 1)]
+    [InlineData(@"IdentityAgent \\.\pipe\a\.", 1)]
+    [InlineData("User me|IdentityAgent $STEP", 2)]
+    [InlineData("IdentityAgent none|ForwardAgent //./pipe/a/../b", 2)]
+    public async Task A_pipe_that_leads_elsewhere_is_refused_with_its_line(string lines, int line)
+    {
+        FakeMachine machine = MakePageantMachine(lines);
+        machine.Variables["STEP"] = @"\\.\pipe\..\..\UNC\host\x";
+
+        SshConfigurationException error = await machine.StopAsync();
+
+        Assert.StartsWith($"{machine.Machine.UserFile} line {line}: ", error.Message, StringComparison.Ordinal);
+        Assert.IsType<ArgumentException>(error.InnerException);
+    }
+
+    // The one line that `pageant.exe --openssh-config FILE` writes, in the file that the user's own one includes. A user's name
+    // may hold a space. The host's other lines hold beside it.
+    [Fact]
+    public async Task The_file_that_Pageant_writes_names_its_pipe()
+    {
+        string pipe = "pageant.Jane Doe." + new string('a', 64);
+        FakeMachine machine = MakePageantMachine("Include pageant.conf|ForwardAgent yes|User jane");
+        machine.Write(PageantFile, $"IdentityAgent \"//./pipe/{pipe}\"\r\n");
+
+        SshResolvedHost host = await machine.ResolveAsync();
+
+        Assert.Equal($"pipe {pipe}", Describe(host.Shell.ForwardAgent));
+        Assert.Equal("jane", host.Options.UserName);
+        Assert.Empty(host.NotApplied);
+    }
+
+    // Pageant has never run, or was ended while it wrote: the host has the agent that it would have without the line.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("\r\n")]
+    public async Task Without_its_file_or_a_line_in_it_Pageant_changes_nothing(string? content)
+    {
+        FakeMachine machine = MakePageantMachine("Include pageant.conf|ForwardAgent yes");
+        if (content is not null)
+        {
+            machine.Write(PageantFile, content);
+        }
+
+        SshResolvedHost host = await machine.ResolveAsync();
+
+        Assert.Contains((PageantFile, true), machine.Opened);
+        Assert.Equal("default /run/default", Describe(host.Shell.ForwardAgent));
+        Assert.Empty(host.NotApplied);
+    }
+
+    // Pageant writes in the code page of Windows, where the last letter of this name is one byte.
+    [Fact]
+    public async Task A_line_of_Pageant_that_is_not_UTF_8_is_named_by_its_file_and_number()
+    {
+        FakeMachine machine = MakePageantMachine("Include pageant.conf");
+        machine.Write(PageantFile, Encoding.Latin1.GetBytes("IdentityAgent \"//./pipe/pageant.Ren\u00E9.aa\"\r\n"));
+
+        SshConfigurationException error = await machine.StopAsync();
+
+        Assert.StartsWith($"{PageantFile} line 1: ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("UTF-8", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task An_agent_that_no_variable_names_is_none_and_is_reported_once()
     {
@@ -324,6 +395,15 @@ public sealed class SshHostResolverLoginTests : IDisposable
         machine.Variables["AGENT"] = "/run/other";
         machine.Variables["PIPE"] = @"\\.\pipe\b";
         machine.Variables["EMPTY"] = "";
+        return machine;
+    }
+
+    // A machine of Windows, whose user's file has these lines.
+    private static FakeMachine MakePageantMachine(string lines)
+    {
+        FakeMachine machine = MakeAgentMachine(true, "");
+        machine.Machine = machine.Machine with { Home = @"C:\Users\alice" };
+        machine.Write(machine.Machine.UserFile!, lines.Replace('|', '\n'));
         return machine;
     }
 

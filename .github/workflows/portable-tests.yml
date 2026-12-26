@@ -1658,7 +1658,7 @@ jobs:
         run: |
           log=artifacts/remote-check/runner-agent-off
           timeout -k 10 120 dotnet tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll \
-            --trait Agent=off --minimum-expected-tests 1 --verbose --journal "$log.journal" | tee "$log.log"
+            --trait Agent=off --minimum-expected-tests 2 --verbose --journal "$log.journal" | tee "$log.log"
           if grep '^skip ' "$log.log"; then echo "::error::a runner test skipped"; exit 1; fi
 
       - name: Windows' SSH agent on
@@ -1677,7 +1677,7 @@ jobs:
         run: |
           log=artifacts/remote-check/runner
           timeout -k 10 240 dotnet tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll \
-            --filter .Runner --filter .CredentialManagerTests --not-trait Agent=off --minimum-expected-tests 21 --verbose \
+            --filter .Runner --filter .CredentialManagerTests --not-trait Agent=off --minimum-expected-tests 27 --verbose \
             --journal "$log.journal" | tee "$log.log"
           # Only a test that needs a serial port may skip.
           if grep '^skip ' "$log.log" | grep -v '\.RunnerPortTests\.'; then echo "::error::a runner test skipped"; exit 1; fi

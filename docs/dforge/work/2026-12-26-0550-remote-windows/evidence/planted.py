@@ -326,6 +326,16 @@ FAULTS = [
         ],
     ),
     Fault(
+        "F30",
+        MODULE + "Ssh/Agent/SshAgentPipeConnector.cs",
+        """if (HasStep(Name))""",
+        """if (!Planted.On("F30") && HasStep(Name))""",
+        [
+            "SshAgentConnectorTests.A_pipe_whose_name_leads_elsewhere_is_refused",
+            "SshHostResolverLoginTests.A_pipe_that_leads_elsewhere_is_refused_with_its_line",
+        ],
+    ),
+    Fault(
         "F36",
         HALF + "WindowsSecretStore.cs",
         """            NotFound => null,

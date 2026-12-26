@@ -34,7 +34,7 @@ a mend has changed it, the phase that owns the fault picks the clause. That a su
 | F27 | 20 | a new one waits behind one that was given up: `PageantTurn.cs`, `if (_isLeftBehind)` | G32, N22 | 8 |
 | F28 | 21 | any length is taken: `PageantStream.cs`, `length is 0 or > MaxLength` | PageantStreamTests.A_request_of_a_length_that_no_message_has_ends_the_stream | 8 |
 | F29 | 21 | a disposal ends nothing: `PageantStream.cs`, `_ = _closing.CancelAsync();` | PageantConnectorTests.A_client_that_is_disposed_does_not_wait_for_the_window | 8 |
-| F30 | 36 | `..` is let into a pipe's name in core: `SshAgentPipeConnector.cs` | N27, G52 | 9 |
+| F30 | 36 | `..` is let into a pipe's name in core: `SshAgentPipeConnector.cs`, `if (HasStep(Name))` | G52 | 9 |
 | F31 | 22 | `*` and `?` are let into a name: `WindowsSecretStore.cs`, `c is '*' or '?'` | WindowsSecretStoreTests.A_name_that_the_rules_refuse_never_reaches_the_vault | 10 |
 | F32 | 22 | a secret has no limit: `WindowsSecretStore.cs`, `if (secret.Length > MaxSecretLength)` | WindowsSecretStoreTests.A_secret_has_at_most_2560_bytes | 10 |
 | F33 | 23 | `/` is let into an application's name: `WindowsSecretStore.cs`, `application.Contains('/')` | WindowsSecretStoreTests.An_application_has_1_to_64_characters_and_no_slash_wildcard_or_control_character | 10 |

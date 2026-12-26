@@ -42,12 +42,16 @@ public abstract class SshAgentConnector
     /// <summary>An agent that listens on a named pipe of this computer, as agents on Windows do.</summary>
     /// <remarks>
     /// The pipe has a quarter of a second to answer, because one that does not exist would otherwise be waited for without
-    /// end. The program that made the pipe can learn which user connects, and cannot act as that user.
+    /// end. The program that made the pipe can learn which user connects, and cannot act as that user. Nobody checks whose
+    /// program that is: while the agent does not run, another user of the computer can stand in for it.
     /// </remarks>
     /// <param name="name">The name of the pipe, or its whole path, which starts with <c>\\.\pipe\</c>.</param>
     /// <returns>The connector.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or a path without a name.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="name"/> is empty, a path without a name, or has a part that is <c>.</c> or <c>..</c>, by which Windows
+    /// would leave the pipes of this computer.
+    /// </exception>
     public static SshAgentConnector NamedPipe(string name) => new SshAgentPipeConnector(name);
 
     /// <summary>Opens a connection to the agent.</summary>

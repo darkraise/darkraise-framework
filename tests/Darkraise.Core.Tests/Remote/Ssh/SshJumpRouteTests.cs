@@ -729,7 +729,7 @@ public sealed class SshJumpRouteTests
             }
         );
 
-    internal static Task LeadAsync(PeerSession tunnel, SshServerPeer to) => to.ServeAsync(new TunnelStream(tunnel), Token);
+    internal static Task LeadAsync(PeerSession tunnel, SshServerPeer to) => to.ServeAsync(new PeerTunnel(tunnel), Token);
 
     // The server's side of RFC 1928 without a login, up to the first byte of the tunnel, and then the server behind the proxy. It
     // hangs up when it fails, so that the connect fails too.
@@ -753,30 +753,5 @@ public sealed class SshJumpRouteTests
     {
         SshCommandResult result = await connection.RunCommandAsync("true", cancellationToken: Token);
         Assert.Equal(0, result.Exit.ExitCode);
-    }
-
-    // The two directions of a tunnel as the one stream that a server serves its client on.
-    private sealed class TunnelStream(PeerSession tunnel) : PeerStream
-    {
-        public override bool CanRead => true;
-
-        public override bool CanWrite => true;
-
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
-            tunnel.Input.ReadAsync(buffer, cancellationToken);
-
-        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
-            tunnel.Output.WriteAsync(buffer, cancellationToken);
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                tunnel.Input.Dispose();
-                tunnel.Output.Dispose();
-            }
-
-            base.Dispose(disposing);
-        }
     }
 }

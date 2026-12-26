@@ -266,12 +266,17 @@ and marked `[Experimental("DRREMOTE001")]`, so a project that uses them adds `DR
 ## Pageant
 
 ```csharp
+// One object for the login and for every terminal that forwards the agent.
+var pageant = new PageantConnector();
 options.Authentication =
 [
     // The agent of OpenSSH, which comes with Windows, and then Pageant. One that does not run is passed over.
     new SshAgentAuthentication(),
-    new SshAgentAuthentication(new PageantConnector()),
+    new SshAgentAuthentication(pageant),
 ];
+
+// Whoever controls the server can sign with the keys while the terminal is open, so only for one that you trust so far.
+var terminal = new SshShellOptions { ForwardAgent = pageant };
 ```
 
 **`PageantConnector`** is the way to Pageant, PuTTY's SSH agent, and to the programs that stand in for it, such as
@@ -289,8 +294,45 @@ connector is in the namespace `Darkraise.Win32UI.Remote`, and experimental like 
   passphrase, and the question stays on the screen when the login that caused it is cancelled. Until it is answered, or
   for ten minutes, every other request over the window fails at once with `Pageant still waits for its user.`, and a
   login goes on with its next method.
+- **One object for a connection.** Terminals and commands that are open at once have to forward the same connector
+  object, and another one is an `InvalidOperationException`. One object also serves the jump hosts, every reconnect and
+  any number of connections.
+- **Two agents beside each other:** either may be missing. The agent service of Windows is off unless somebody has
+  switched it on, and a login then goes on after a quarter of a second; `WhyNotTried` of the attempt says why. When both
+  hold the same key and the first one declines to sign, the second is not asked for that key.
+- **The question may open behind other windows,** and nobody tells the application of it, while the server's own limit
+  for a login goes on. An application that waits long for a login with Pageant can say so to its user.
+- gpg-agent's window takes 16,384 bytes for a message. A longer one, as a login with a large certificate may need, is not
+  answered.
 - A server counts each key that it refuses, and OpenSSH closes the connection after six by default. Two agents may
   hold more: `OnlyKeys` of `SshAgentAuthentication` names the keys to offer.
+
+**With a host from `ssh_config`,** resolved by an `SshHostResolver` of the Remote module, the application adds the
+connector to what the files say:
+
+```csharp
+SshResolvedHost host = await resolver.ResolveAsync("web", cancellationToken);
+foreach (SshConnectionOptions one in host.JumpHosts.Append(host.Options))
+{
+    one.Authentication = [new SshAgentAuthentication(pageant), .. one.Authentication];
+}
+
+// Only where the files forward an agent at all.
+host.Shell.ForwardAgent = host.Shell.ForwardAgent is null ? null : pageant;
+```
+
+This offers every key of Pageant, also where the files say `IdentitiesOnly yes`; `OnlyKeys` narrows it. A command that is
+run without a terminal takes its agent from `host.CommandOptions`.
+
+**Without the application's help,** `pageant.exe --openssh-config FILE` writes the `IdentityAgent` line that names its
+pipe, for an `Include` in the user's file. The Remote module reads that line as `ssh` does. A file that is not there is no
+error, and Pageant empties its own when it ends. Two things to know:
+
+- **Nobody checks who owns that pipe,** as Windows' own `ssh.exe` does not. On a computer with other users one of them can
+  stand in for a Pageant that does not run, and learn which hosts and users are logged in to; it gets no key.
+  `PageantConnector` is the way that checks.
+- Pageant writes the file in the code page of Windows and the module reads UTF-8. When the user's name is not ASCII, the
+  resolver reports that line by its file and number, and does not go on. `PageantConnector` is the way there too.
 
 ## Secret storage
 

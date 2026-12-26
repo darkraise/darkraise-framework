@@ -107,6 +107,49 @@ public sealed class SshAgentConnectorTests : IDisposable
         Assert.ThrowsAny<ArgumentException>(() => SshAgentConnector.UnixSocket("/" + new string('x', 1_000)));
     }
 
+    // .NET makes a path of the name, and Windows takes a step up out of the folder of the pipes: `..\..\UNC\host\x` would be a
+    // file of another computer, where Windows would log on.
+    [Theory]
+    [InlineData("..")]
+    [InlineData(".")]
+    [InlineData(@"..\..\UNC\host\x")]
+    [InlineData("../../UNC/host/x")]
+    [InlineData(@"a\..\..\..\UNC\host\x")]
+    [InlineData("a/../b")]
+    [InlineData(@"a\.\b")]
+    [InlineData(@"a\..")]
+    [InlineData("a/.")]
+    public async Task A_pipe_whose_name_leads_elsewhere_is_refused(string name)
+    {
+        foreach (string prefix in new[] { "", @"\\.\pipe\", "//./pipe/" })
+        {
+            ArgumentException error = Assert.Throws<ArgumentException>(() => SshAgentConnector.NamedPipe(prefix + name));
+            Assert.Equal("name", error.ParamName);
+        }
+
+        // The variable is read at the connect, so that is where it is refused.
+        var connector = new SshAgentEnvironmentConnector(() => "//./pipe/" + name, isWindows: true);
+        SshAgentException refused = await Assert.ThrowsAsync<SshAgentException>(() =>
+            SshAgentClient.ConnectAsync(connector, cancellationToken: Token)
+        );
+        Assert.Equal(SshAgentError.Unavailable, refused.Reason);
+        Assert.IsType<ArgumentException>(refused.InnerException);
+    }
+
+    [Theory]
+    [InlineData("a..b")]
+    [InlineData("..a")]
+    [InlineData("pageant.me.0123")]
+    [InlineData(@"folder\agent")]
+    [InlineData(@"...\agent")]
+    public void A_name_that_only_holds_dots_is_let_in(string name)
+    {
+        foreach (string prefix in new[] { "", @"\\.\pipe\", "//./pipe/" })
+        {
+            Assert.Equal(name, Assert.IsType<SshAgentPipeConnector>(SshAgentConnector.NamedPipe(prefix + name)).Name);
+        }
+    }
+
     [Fact(Timeout = Limit)]
     public async Task An_agent_answers_over_a_named_pipe()
     {

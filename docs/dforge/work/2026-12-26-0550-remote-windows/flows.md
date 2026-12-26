@@ -67,15 +67,15 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 |---|---|---|---|---|---|
 | G1 | List over the pipe | 16, 17 | real PageantConnectorTests.The_keys_are_listed_through_the_pipe | runner 3 | runner RunnerPageantTests.Pageant_lists_its_key_through_its_pipe |
 | G2 | List over the window | 18, 19, 20, 21 | real PageantConnectorTests.The_keys_are_listed_through_the_window | runner 3 | runner RunnerPageantTests.Pageant_lists_its_key_through_its_window_alone |
-| G3 | Sign, log in over the pipe | 16, 21 | core SshAuthenticatorAgentTests.A_key_of_the_agent_logs_in | real 9, runner 9 | |
-| G4 | Sign, log in over the window | 18, 19, 20, 21 | - | fake 9, runner 9 | |
+| G3 | Sign, log in over the pipe | 16, 21 | core SshAuthenticatorAgentTests.A_key_of_the_agent_logs_in | real 9, runner 9 | real PageantLoginTests.A_key_of_Pageants_pipe_logs_in; runner RunnerPageantTests.A_key_of_Pageant_logs_in |
+| G4 | Sign, log in over the window | 18, 19, 20, 21 | - | fake 9, runner 9 | fake PageantLoginTests.A_key_of_Pageants_window_logs_in; runner RunnerPageantTests.A_key_of_Pageant_logs_in |
 | G5 | Pipe there, window not asked | 16 | real PageantConnectorTests.A_pipe_is_taken_and_the_window_is_not_looked_for | - | |
 | G6 | gpg-agent, message-only window (the real one: not proved) | 18 | fake PageantWindowTests.The_windows_that_only_take_messages_come_after_the_top_level_ones | - | |
-| G7 | Two agents, the first off | 16 | core SshAuthenticatorAgentTests.An_agent_that_is_of_no_use_ends_no_login | runner 9 | |
+| G7 | Two agents, the first off | 16 | core SshAuthenticatorAgentTests.An_agent_that_is_of_no_use_ends_no_login | runner 9 | runner RunnerAgentOffTests.Without_Windows_agent_a_login_goes_on_with_Pageant |
 | G8 | Both hold the key, one says no | 37 | core SshAuthenticatorAgentCertificateTests.A_key_that_was_declined_is_asked_for_once_in_a_walk | - | |
 | G9 | No Pageant | 16 | fake PageantConnectorTests.Without_a_pipe_and_a_window_no_Pageant_answers | - | |
 | G10 | Pageant started later, the same object finds it | 16 | - | fake 7 | fake PageantConnectorTests.One_connector_finds_a_Pageant_that_is_started_later_and_misses_one_that_has_ended |
-| G11 | Pageant ends between list and sign, or was started again | 21 | - | fake 9, runner 9 | |
+| G11 | Pageant ends between list and sign, or was started again | 21 | - | fake 9, runner 9 | fake PageantLoginTests.A_Pageant_that_ends_between_the_list_and_the_signature_costs_its_method_alone; fake PageantLoginTests.A_Pageant_that_was_started_again_after_the_list_signs; runner RunnerPageantTests.A_Pageant_that_ends_before_it_signs_costs_its_method_and_the_next_one_logs_in |
 | G12 | The search fails | 16 | fake PageantConnectorTests.A_search_that_fails_is_no_Pageant_either_and_says_why | - | |
 | G13 | Busy pipes in front | 17 | real PageantConnectorTests.Pipes_that_are_taken_do_not_hide_the_one_that_answers | - | |
 | G14 | All pipes stay busy: 2 s together, not each | 17 | real PageantConnectorTests.Two_seconds_for_all_pipes_and_the_window_is_next | real 7 | real PageantConnectorTests.Pipes_that_stay_busy_share_the_two_seconds |
@@ -87,8 +87,8 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | G20 | Endless windows | 18 | fake PageantWindowTests.A_walk_without_an_end_is_left | - | |
 | G21 | A stranger made the mapping | 19 | - | real 7 | real PageantWindowTests.Memory_that_somebody_else_has_made_is_not_used |
 | G22 | Window gives 0, or is gone: its number | 20 | real PageantConnectorTests.A_window_that_does_not_answer_is_named_by_the_client | real 8 | real PageantWindowMessageTests.A_window_that_is_gone_is_named_with_the_number_of_Windows; real PageantWindowMessageTests.A_window_that_does_not_know_the_message_has_not_answered |
-| G23 | Binding refused | 21 | core SshAgentBindingTests.Only_the_word_for_success_is_a_binding | runner 9 | |
-| G24 | Binding unanswered or hung up on, over the window | 21 | core SshAgentBindingTests.An_agent_that_has_no_answer_is_connected_to_once_more_and_not_bound | fake 9 | |
+| G23 | Binding refused | 21 | core SshAgentBindingTests.Only_the_word_for_success_is_a_binding | runner 9 | runner RunnerPageantTests.Pageant_refuses_the_binding_and_signs_all_the_same |
+| G24 | Binding unanswered or hung up on, over the window | 21 | core SshAgentBindingTests.An_agent_that_has_no_answer_is_connected_to_once_more_and_not_bound | fake 9 | fake PageantLoginTests.A_window_without_an_answer_to_the_binding_still_logs_in |
 | G25 | Answer empty or too long | 21 | real PageantWindowTests.An_answer_of_a_length_that_no_message_has_is_refused | - | |
 | G26 | Longest request and answer | 19 | real PageantWindowTests.The_longest_request_and_the_longest_answer_fill_the_memory | - | |
 | G27 | Request too long | 21 | fake PageantStreamTests.A_request_of_a_length_that_no_message_has_ends_the_stream | - | |
@@ -96,28 +96,28 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | G29 | Cancelled before the search | 16 | fake PageantConnectorTests.A_connect_that_was_cancelled_before_it_began_looks_for_nothing | - | |
 | G30 | Cancelled at a pipe | 16 | real PageantConnectorTests.A_connect_that_is_cancelled_at_a_pipe_does_not_go_on_to_the_window | - | |
 | G31 | Cancelled in an exchange | 20 | fake PageantStreamTests.A_cancelled_write_returns_although_the_exchange_goes_on | - | |
-| G32 | Question left open, new login: the next method at once | 20 | - | fake 8, runner 9 | fake PageantLoginTests.A_login_behind_an_open_question_goes_on_with_its_next_method_at_once |
+| G32 | Question left open, new login: the next method at once | 20 | - | fake 8, runner 9 | fake PageantLoginTests.A_login_behind_an_open_question_goes_on_with_its_next_method_at_once; runner RunnerPageantTests.A_login_behind_a_question_of_Pageant_goes_on_with_its_next_method |
 | G33 | Disposed in an exchange | 21 | real PageantConnectorTests.A_client_that_is_disposed_does_not_wait_for_the_window | - | |
 | G34 | Disposed, answer unread | 21 | fake PageantStreamTests.A_disposed_stream_gives_away_no_answer | - | |
 | G35 | A given-up exchange fails late | 20 | fake PageantStreamTests.What_an_abandoned_exchange_throws_is_looked_at | - | |
 | G36 | Declined at the question (Pageant's own button: not proved) | 21 | core SshAuthenticatorAgentTests.A_key_that_the_agent_refuses_to_use_is_one_that_was_not_signed_for | - | |
 | G37 | Certificate | 21 | core SshAgentCertificateTests.A_signature_is_asked_for_with_the_blob_that_the_agent_listed | - | |
 | G38 | Security key in Windows' agent (the touch: not proved) | 37 | core SshAuthenticatorSecurityKeyTests.The_application_is_told_when_the_server_would_take_the_key | - | |
-| G39 | Forwarding: list, sign | 21 | core SshAgentForwardingTests.A_program_on_the_server_lists_the_keys_and_signs_with_one | fake 9 | |
+| G39 | Forwarding: list, sign | 21 | core SshAgentForwardingTests.A_program_on_the_server_lists_the_keys_and_signs_with_one | fake 9 | fake PageantLoginTests.A_program_on_the_server_lists_the_keys_of_Pageant_and_signs_with_one |
 | G40 | 100 channels given up during one question | 20 | - | fake 8 | fake PageantConnectorTests.A_hundred_channels_that_are_given_up_during_one_question_cost_one_thread_and_one_mapping |
 | G41 | A channel closes in a prompt | 21 | core SshAgentForwardingTests.A_channel_that_the_server_closes_lets_go_of_the_agent | - | |
 | G42 | Two shells forward Pageant | 35 | core SshAgentForwardingTests.Sessions_that_are_open_together_forward_one_agent | - | |
 | G43 | Forwarding, no Pageant | 16 | core SshAgentForwardingTests.An_agent_that_cannot_be_reached_is_a_channel_that_cannot_connect | - | |
-| G44 | Jump host and reconnect with one object | 16, 35 | - | fake 9 | |
+| G44 | Jump host and reconnect with one object | 16, 35 | - | fake 9 | fake PageantLoginTests.One_connector_serves_the_jump_host_and_the_host_at_every_reconnect |
 | G45 | Connects at once | 16 | real PageantConnectorTests.One_connector_serves_two_connects_at_once | - | |
-| G46 | Pageant's `IdentityAgent` line: quoted, with a space; its real file | 36 | core SshHostResolverLoginTests.An_agent_is_a_variable_a_socket_or_a_pipe | core 9, runner 9 | |
+| G46 | Pageant's `IdentityAgent` line: quoted, with a space; its real file | 36 | core SshHostResolverLoginTests.An_agent_is_a_variable_a_socket_or_a_pipe | core 9, runner 9 | core SshHostResolverLoginTests.The_file_that_Pageant_writes_names_its_pipe; runner RunnerPageantTests.The_file_that_Pageant_writes_logs_in_a_host_of_ssh_config |
 | G47 | Its pipe gone; Windows' agent off | 37 | core SshAgentConnectorTests.A_pipe_that_does_not_exist_is_given_up_soon | runner 3 | runner RunnerAgentOffTests.Without_Windows_agent_a_login_goes_on_with_its_next_method |
-| G48 | Its file not there, empty, or not UTF-8 | 36 | - | core 9 | |
-| G49 | Resolved host plus connector: login, jump host, `ForwardAgent` | 35 | - | fake 9 | |
+| G48 | Its file not there, empty, or not UTF-8 | 36 | - | core 9 | core SshHostResolverLoginTests.Without_its_file_or_a_line_in_it_Pageant_changes_nothing; core SshHostResolverLoginTests.A_line_of_Pageant_that_is_not_UTF_8_is_named_by_its_file_and_number |
+| G49 | Resolved host plus connector: login, jump host, `ForwardAgent` | 35 | - | fake 9 | fake RemoteReadmeTests.A_host_of_ssh_config_uses_pageant |
 | G50 | Windows' agent: list, sign | 37 | core SshAgentConnectorTests.An_agent_answers_over_a_named_pipe | runner 3 | runner RunnerAgentTests.Windows_own_agent_lists_a_key_and_logs_in_with_it |
 | G51 | Elevated program, normal Pageant (not proved) | 17, 19 | - | - | |
-| G52 | a pipe path with `..` or `.` in `ssh_config` and in code | 36 | - | core 9 | |
-| G53 | a page of the README: one object for login, forwarding, a resolved host | 35 | fake RemoteReadmeTests.The_sample_of_a_section_is_the_body_of_its_test | fake 9 | |
+| G52 | a pipe path with `..` or `.` in `ssh_config` and in code | 36 | - | core 9 | core SshAgentConnectorTests.A_pipe_whose_name_leads_elsewhere_is_refused; core SshHostResolverLoginTests.A_pipe_that_leads_elsewhere_is_refused_with_its_line |
+| G53 | a page of the README: one object for login, forwarding, a resolved host | 35 | fake RemoteReadmeTests.The_sample_of_a_section_is_the_body_of_its_test | fake 9 | fake RemoteReadmeTests.A_login_can_use_both_agents_of_windows; fake RemoteReadmeTests.A_host_of_ssh_config_uses_pageant |
 
 ## Secret storage
 

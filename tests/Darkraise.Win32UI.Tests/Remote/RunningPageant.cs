@@ -89,7 +89,17 @@ internal sealed class RunningPageant : IAsyncDisposable
 
     public string PathOf(string name) => Path.Combine(_folder.FullName, name);
 
-    // Ends the process that StartAsync started and no other.
+    // Ends the process that StartAsync started and no other, and returns when it is gone.
+    public void End()
+    {
+        if (!_process.HasExited)
+        {
+            _process.Kill();
+        }
+
+        Assert.True(_process.WaitForExit(StartLimit), "Pageant did not end.");
+    }
+
     public async ValueTask DisposeAsync()
     {
         using (_process)
