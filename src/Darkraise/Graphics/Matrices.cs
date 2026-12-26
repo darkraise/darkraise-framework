@@ -21,18 +21,4 @@ internal static class Matrices
         inverse = new Matrix3x2D(m11, m12, m21, m22, tx, ty);
         return double.IsFinite(m11 + m12 + m21 + m22 + tx + ty);
     }
-
-    // The matrix that applies first and then second.
-    internal static Matrix3x2D Then(in Matrix3x2D first, in Matrix3x2D second)
-    {
-        PointD offset = second.Transform(new PointD(first.Tx, first.Ty));
-        return new Matrix3x2D(
-            (second.M11 * first.M11) + (second.M12 * first.M21),
-            (second.M11 * first.M12) + (second.M12 * first.M22),
-            (second.M21 * first.M11) + (second.M22 * first.M21),
-            (second.M21 * first.M12) + (second.M22 * first.M22),
-            offset.X,
-            offset.Y
-        );
-    }
 }

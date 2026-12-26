@@ -60,6 +60,40 @@ public sealed class GraphicsPath
         return left > right ? default : new RectD(left, top, right - left, bottom - top);
     }
 
+    /// <summary>Makes the outline of this shape and another one combined. Curves stay curves.</summary>
+    /// <param name="other">The other shape.</param>
+    /// <param name="operation">What is kept of both.</param>
+    /// <param name="rule">Which points are inside this shape.</param>
+    /// <param name="otherRule">Which points are inside the other one.</param>
+    /// <param name="limits">What the work may cost; null for <see cref="GraphicsLimits.Default"/>.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <returns>
+    /// Closed contours that do not cross themselves or each other: the same shape under either rule. A union with
+    /// <see cref="Empty"/> gives that form of this path alone.
+    /// </returns>
+    /// <remarks>Points closer than a billionth of the shapes' size count as one, and a point that is not finite as none.</remarks>
+    /// <exception cref="Darkraise.Imaging.ImageLimitExceededException">
+    /// The result has more points than the limits allow, or the shapes cross too often.
+    /// </exception>
+    public GraphicsPath Combine(
+        GraphicsPath other,
+        PathOperation operation,
+        FillRule rule = FillRule.NonZero,
+        FillRule otherRule = FillRule.NonZero,
+        GraphicsLimits? limits = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        if (operation is < PathOperation.Union or > PathOperation.Exclusion)
+            throw new ArgumentOutOfRangeException(
+                nameof(operation),
+                operation,
+                "The operation is one of the enumeration's values."
+            );
+        return PathCombiner.Combine(this, rule, other, otherRule, operation, limits ?? GraphicsLimits.Default, cancellationToken);
+    }
+
     /// <summary>The path with every point moved by a matrix.</summary>
     /// <param name="matrix">The matrix.</param>
     public GraphicsPath Transform(Matrix3x2D matrix) =>

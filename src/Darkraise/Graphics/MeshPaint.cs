@@ -119,21 +119,19 @@ public sealed class MeshPaint : Paint
     // The mesh as triangles in the picture's space, for one matrix.
     private sealed class Prepared
     {
-        private const int Fan = 8;
-
         private readonly PointD[] _points;
         private readonly Vector4[] _colors;
         private readonly int[] _triangles;
 
-        // The rows each run of Fan, Fan * Fan, ... triangles reaches, so that a row finds its triangles in their order.
-        private readonly List<(float Top, float Bottom)[]> _reach = [];
+        // The rows each triangle reaches.
+        private readonly RangeTree _rows;
 
         internal Prepared(MeshPaint mesh, in Matrix3x2D toPaint)
         {
             ToPaint = toPaint;
             if (!Matrices.TryInvert(toPaint, out Matrix3x2D matrix))
             {
-                (_points, _colors, _triangles) = ([], [], []);
+                (_points, _colors, _triangles, _rows) = ([], [], [], new RangeTree([]));
                 return;
             }
 
@@ -150,30 +148,15 @@ public sealed class MeshPaint : Paint
                 (_points, _colors, _triangles) = Cut(mesh._patches, matrix);
             }
 
-            Measure();
+            _rows = new RangeTree(Rows());
         }
 
         internal Matrix3x2D ToPaint { get; }
 
         internal void Fill(int x, int y, Span<Vector4> pixels)
         {
-            if (_reach.Count > 0)
-                Visit(_reach.Count - 1, 0, _reach[^1].Length, x, y, pixels);
-        }
-
-        private void Visit(int level, int from, int to, int x, int y, Span<Vector4> pixels)
-        {
-            float middle = y + 0.5f;
-            (float Top, float Bottom)[] reach = _reach[level];
-            for (int i = from; i < to; i++)
-            {
-                if (!(reach[i].Top <= middle && reach[i].Bottom >= middle))
-                    continue;
-                if (level == 0)
-                    FillTriangle(i, x, y + 0.5, pixels);
-                else
-                    Visit(level - 1, i * Fan, Math.Min((i + 1) * Fan, _reach[level - 1].Length), x, y, pixels);
-            }
+            for (int i = _rows.Next(0, y + 0.5); i >= 0; i = _rows.Next(i + 1, y + 0.5))
+                FillTriangle(i, x, y + 0.5, pixels);
         }
 
         private void FillTriangle(int triangle, int x, double y, Span<Vector4> pixels)
@@ -225,37 +208,18 @@ public sealed class MeshPaint : Paint
             }
         }
 
-        private void Measure()
+        private (double, double)[] Rows()
         {
-            int count = _triangles.Length / 3;
-            if (count == 0)
-                return;
-            var rows = new (float Top, float Bottom)[count];
-            for (int i = 0; i < count; i++)
+            var rows = new (double, double)[_triangles.Length / 3];
+            for (int i = 0; i < rows.Length; i++)
             {
                 double a = _points[_triangles[i * 3]].Y,
                     b = _points[_triangles[(i * 3) + 1]].Y,
                     c = _points[_triangles[(i * 3) + 2]].Y;
-                rows[i] = (
-                    MathF.BitDecrement((float)Math.Min(a, Math.Min(b, c))),
-                    MathF.BitIncrement((float)Math.Max(a, Math.Max(b, c)))
-                );
+                rows[i] = (Math.Min(a, Math.Min(b, c)), Math.Max(a, Math.Max(b, c)));
             }
 
-            _reach.Add(rows);
-            while (rows.Length > Fan)
-            {
-                var above = new (float Top, float Bottom)[(rows.Length + Fan - 1) / Fan];
-                for (int i = 0; i < above.Length; i++)
-                {
-                    (float top, float bottom) = (float.PositiveInfinity, float.NegativeInfinity);
-                    foreach ((float from, float to) in rows.AsSpan(i * Fan, Math.Min(Fan, rows.Length - (i * Fan))))
-                        (top, bottom) = (Math.Min(top, from), Math.Max(bottom, to));
-                    above[i] = (top, bottom);
-                }
-
-                _reach.Add(rows = above);
-            }
+            return rows;
         }
 
         private static (PointD[], Vector4[], int[]) Cut(MeshPatch[] patches, in Matrix3x2D matrix)

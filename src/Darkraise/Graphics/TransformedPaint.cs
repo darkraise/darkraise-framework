@@ -18,7 +18,7 @@ internal sealed class TransformedPaint : Paint
     public override void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels)
     {
         if (_paints)
-            _paint.Fill(Matrices.Then(toPaint, _inverse), x, y, pixels);
+            _paint.Fill(_inverse * toPaint, x, y, pixels);
         else
             pixels.Clear();
     }

@@ -110,7 +110,7 @@ public sealed class Canvas
 
     /// <summary>Applies a matrix before the current one.</summary>
     /// <param name="matrix">The matrix.</param>
-    public void Transform(Matrix3x2D matrix) => Matrix = Matrices.Then(matrix, Matrix);
+    public void Transform(Matrix3x2D matrix) => Matrix = Matrix * matrix;
 
     /// <summary>Keeps all further drawing inside a path as well.</summary>
     /// <param name="path">The path.</param>
