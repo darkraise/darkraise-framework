@@ -271,8 +271,8 @@ public sealed class WindowsProcessLauncherTests : IDisposable
     [Fact]
     public async Task A_child_started_meanwhile_does_not_hold_a_launched_processs_output_open()
     {
-        // Each child sleeps far longer than the bound below; a child that inherited a launch's output pipe would keep
-        // that launch's output open, and reading it to its end would wait for the child.
+        // Each child reads its standard input until the test closes it at the end; a child that inherited a launch's
+        // output pipe would keep that launch's output open, and reading it to its end would wait for the child.
         // Children keep starting for as long as the launches run (up to 200), so Process.Start overlaps every launch.
         var children = new List<Process>();
         var firstChild = new TaskCompletionSource();
@@ -286,7 +286,7 @@ public sealed class WindowsProcessLauncherTests : IDisposable
                     if (children.Count >= 200)
                         break;
                 }
-                var child = Process.Start(Info("-c", "alias.wait=!sleep 60", "wait"))!;
+                var child = Process.Start(Info("hash-object", "--stdin"))!;
                 lock (children)
                     children.Add(child);
                 firstChild.TrySetResult();
@@ -304,20 +304,37 @@ public sealed class WindowsProcessLauncherTests : IDisposable
         finally
         {
             stop.Cancel();
-            await starter;
-            lock (children)
+            try
             {
-                foreach (var child in children)
-                {
-                    try
-                    {
-                        child.Kill(entireProcessTree: true);
-                    }
-                    catch (Exception exception) when (exception is InvalidOperationException or Win32Exception) { }
-                    child.Dispose();
-                }
+                await starter;
+            }
+            finally
+            {
+                EndAll(children);
             }
         }
+    }
+
+    // A child runs in the test's folder, which Windows does not delete while any process of the child's tree is alive. A
+    // killed tree is still ending when Kill returns, and a process born during the kill is missed; a git whose input
+    // ends exits by itself, after the processes it started.
+    private static void EndAll(List<Process> children)
+    {
+        foreach (var child in children)
+            child.StandardInput.Close();
+        var clock = Stopwatch.StartNew();
+        var late = 0;
+        foreach (var child in children)
+        {
+            var left = TimeSpan.FromSeconds(30) - clock.Elapsed;
+            if (!child.WaitForExit(left > TimeSpan.Zero ? left : TimeSpan.Zero))
+            {
+                late++;
+                child.Kill(entireProcessTree: true);
+            }
+            child.Dispose();
+        }
+        Assert.Equal(0, late);
     }
 
     [Fact]
