@@ -543,6 +543,37 @@ public sealed class ExportAsViewModelTests
         Assert.Equal(Said, vm.Message);
     }
 
+    [Fact]
+    public async Task AChangeAfterARefusal_TakesTheRefusalAway()
+    {
+        var port = new FakeExportPort { EstimateFailure = new ArgumentException("An icon needs at least one size.") };
+        using var vm = Create(port);
+        vm.Format = "ico";
+        Assert.NotEqual("", vm.Message);
+
+        port.EstimateFailure = null;
+        ((IcoOptionsViewModel)vm.OptionsPane).Sizes = IcoSizes.S16;
+        await vm.RequestEstimate();
+
+        Assert.Equal("", vm.Message);
+        Assert.NotNull(vm.EstimatedBytes);
+    }
+
+    [Fact]
+    public async Task AChangeOfASlowFormatsSettings_TakesTheOldSizeAway()
+    {
+        using var vm = Create(new FakeExportPort(), canvasPixels: 5_000_000);
+        vm.Format = "avif";
+        await vm.ForceEstimateAsync();
+        Assert.NotNull(vm.EstimatedBytes);
+
+        ((AvifOptionsViewModel)vm.OptionsPane).Quality = 80;
+        await vm.RequestEstimate();
+
+        Assert.Null(vm.EstimatedBytes);
+        Assert.True(vm.EstimateNeedsConfirmation);
+    }
+
     [Theory]
     [InlineData("avif", true)]
     [InlineData("heic", true)]

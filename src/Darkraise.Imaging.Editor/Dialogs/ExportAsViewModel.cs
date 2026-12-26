@@ -232,8 +232,10 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
         int epoch = Interlocked.Increment(ref _epoch);
         if (FixedEstimateText is not null || !IsSelectedFormatSupported)
             return SkipEstimate();
+        Message = ""; // what it said was about the settings before
         if (_canvasPixels > (Format is "avif" or "heic" or "jxl" ? SlowEstimatePixelCeiling : AutoEstimatePixelCeiling))
         {
+            EstimatedBytes = null;
             EstimateNeedsConfirmation = true;
             return Task.CompletedTask;
         }
@@ -245,6 +247,7 @@ public sealed class ExportAsViewModel : ObservableObject, IDisposable
         int epoch = Interlocked.Increment(ref _epoch);
         if (FixedEstimateText is not null || !IsSelectedFormatSupported)
             return SkipEstimate();
+        Message = ""; // what it said was about the settings before
         return RunEstimateAsync(epoch, debounce: false);
     }
 
