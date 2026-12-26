@@ -32,6 +32,9 @@ internal sealed class GroupSurface : Surface
 
     internal override bool KeepsShape { get; }
 
+    // The part something was drawn on.
+    internal RectI Drawn { get; private set; }
+
     internal bool IsIsolated => _alpha is null;
 
     internal ReadOnlySpan<Vector4> Colors => _colors;
@@ -42,6 +45,7 @@ internal sealed class GroupSurface : Surface
     internal override void Composite(int x, int y, ReadOnlySpan<Vector4> colors, ReadOnlySpan<float> shape, PaintBlend blend)
     {
         int first = At(x, y);
+        Drawn = RectI.Union(Drawn, new RectI(x, y, colors.Length, 1));
         for (int i = 0; i < colors.Length; i++)
         {
             int at = first + i;
@@ -71,6 +75,7 @@ internal sealed class GroupSurface : Surface
     {
         if (_alpha is not null || KeepsShape)
             return false;
+        Drawn = RectI.Union(Drawn, new RectI(x, y, count, 1));
         _colors.AsSpan(At(x, y), count).Fill(color);
         return true;
     }
@@ -85,9 +90,9 @@ internal sealed class GroupSurface : Surface
     }
 
     // A row of the group's result, without what lay under it.
-    internal void Finish(int y, Span<Vector4> colors, Span<float> shape)
+    internal void Finish(int x, int y, Span<Vector4> colors, Span<float> shape)
     {
-        int first = At(Bounds.X, y);
+        int first = At(x, y);
         if (_shape is null)
             shape.Fill(1);
         else

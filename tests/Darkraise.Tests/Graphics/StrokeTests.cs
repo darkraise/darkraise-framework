@@ -201,6 +201,27 @@ public sealed class StrokeTests
         );
     }
 
+    // The line leaves the view for good after more periods than can be counted one by one.
+    [Theory]
+    [InlineData(1e18, 1.0)]
+    [InlineData(1e25, 3.0)]
+    [InlineData(1e14, 1e-7)]
+    public void A_line_past_all_counting_is_refused_or_ends(double length, double dash)
+    {
+        GraphicsPath line = new PathBuilder().MoveTo(-length, 5).LineTo(length, 5).ToPath();
+
+        Exception? refused = Record.Exception(() =>
+            new Stroke(1) { Dashes = [dash, dash] }.GetOutline(
+                line,
+                Matrix3x2D.Identity,
+                new GraphicsLimits { MaxPathPoints = 10_000 },
+                new RectD(0, 0, 64, 64)
+            )
+        );
+
+        Assert.True(refused is null or ImageLimitExceededException, $"{refused}");
+    }
+
     [Theory]
     [InlineData(0, 0, 0, 0)]
     [InlineData(double.NaN, 0, 0, 1)]

@@ -116,6 +116,9 @@ internal static class Dasher
             double at = Math.Max(0, starts[index] + (round * period));
             if (at >= contour.Length)
                 break;
+            // Past 2^52 periods the next one can no longer be told from this one.
+            if (index == 0 && !(at + period > at && round < 1L << 52))
+                throw new ImageLimitExceededException("The dashes are too short for the path's length.");
             if (index == 0 && visible is { } rectangle)
             {
                 double hidden = Math.Floor(contour.HiddenFrom(at, rectangle) / period);
@@ -133,8 +136,6 @@ internal static class Dasher
                 lastReachesEnd = end >= contour.Length;
             }
 
-            if (index == 0 && !(at + period > at))
-                throw new ImageLimitExceededException("The dashes are too short for the path's length.");
             Advance();
         }
 

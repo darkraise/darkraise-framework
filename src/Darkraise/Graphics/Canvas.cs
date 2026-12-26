@@ -235,13 +235,14 @@ public sealed class Canvas
     public void EndGroup()
     {
         GroupSurface layer = Leave();
-        RectI bounds = layer.Bounds;
+        _cancellationToken.ThrowIfCancellationRequested();
+        RectI bounds = layer.Drawn;
         for (int y = bounds.Y; y < bounds.Bottom; y++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
             Span<Vector4> colors = _painter.Colors.AsSpan(0, bounds.Width);
             Span<float> shape = _painter.Shape.AsSpan(0, bounds.Width);
-            layer.Finish(y, colors, shape);
+            layer.Finish(bounds.X, y, colors, shape);
             Span<float> shares = _painter.Shares.AsSpan(0, bounds.Width);
             shares.Fill(1);
             _state.Clip.Apply(bounds.X, y, shares);

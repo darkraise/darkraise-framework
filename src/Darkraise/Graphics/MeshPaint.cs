@@ -12,7 +12,7 @@ namespace Darkraise.Graphics;
 public sealed class MeshPaint : Paint
 {
     // A mesh past this many triangles is refused; one takes about 28 bytes.
-    private const int MaxTriangles = 1 << 22;
+    private const int MaxTriangles = 1 << 21;
 
     private readonly MeshVertex[] _vertices;
     private readonly int[] _triangles;
@@ -26,7 +26,7 @@ public sealed class MeshPaint : Paint
     /// <exception cref="ArgumentOutOfRangeException">
     /// An index names no vertex, a coordinate is not finite, or a colour is out of range.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">There are more than 4,194,304 triangles.</exception>
+    /// <exception cref="ImageLimitExceededException">There are more than 2,097,152 triangles.</exception>
     public MeshPaint(ReadOnlySpan<MeshVertex> vertices, ReadOnlySpan<int> triangles)
     {
         if (triangles.Length % 3 != 0)
@@ -61,7 +61,7 @@ public sealed class MeshPaint : Paint
     /// <exception cref="ArgumentOutOfRangeException">
     /// There are fewer than two columns, a coordinate is not finite, or a colour is out of range.
     /// </exception>
-    /// <exception cref="ImageLimitExceededException">There are more than 4,194,304 triangles.</exception>
+    /// <exception cref="ImageLimitExceededException">There are more than 2,097,152 triangles.</exception>
     public static MeshPaint FromLattice(ReadOnlySpan<MeshVertex> vertices, int columns)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(columns, 2);
@@ -224,34 +224,52 @@ public sealed class MeshPaint : Paint
 
         private static (PointD[], Vector4[], int[]) Cut(MeshPatch[] patches, in Matrix3x2D matrix)
         {
-            var points = new List<PointD>();
-            var colors = new List<Vector4>();
-            var triangles = new List<int>();
-            foreach (MeshPatch patch in patches)
-                Cut(patch, matrix, points, colors, triangles);
+            Span<PointD> p = stackalloc PointD[16];
+            int[] parts = new int[patches.Length];
+            long squares = 0,
+                corners = 0;
+            for (int i = 0; i < patches.Length; i++)
+            {
+                Place(patches[i], matrix, p);
+                parts[i] = Parts(p);
+                squares += parts[i] * parts[i];
+                corners += (parts[i] + 1) * (parts[i] + 1);
+                CheckCount(squares * 2);
+            }
+
+            var points = new List<PointD>((int)corners);
+            var colors = new List<Vector4>((int)corners);
+            var triangles = new List<int>((int)squares * 6);
+            for (int i = 0; i < patches.Length; i++)
+            {
+                Place(patches[i], matrix, p);
+                Cut(p, patches[i].Colors, parts[i], points, colors, triangles);
+            }
+
             return ([.. points], [.. colors], [.. triangles]);
+        }
+
+        // p[u][v], from the order of the points in a PDF file.
+        private static void Place(MeshPatch patch, in Matrix3x2D matrix, Span<PointD> p)
+        {
+            ReadOnlySpan<byte> order = [0, 1, 2, 3, 11, 12, 13, 4, 10, 15, 14, 5, 9, 8, 7, 6];
+            for (int i = 0; i < 16; i++)
+                p[i] = matrix.Transform(patch.Points[order[i]]);
         }
 
         // Where a patch lies on itself, the part with the larger v shows, and of two with the same v the larger u.
         private static void Cut(
-            MeshPatch patch,
-            in Matrix3x2D matrix,
+            ReadOnlySpan<PointD> p,
+            ImmutableArray<Vector4> corners,
+            int parts,
             List<PointD> points,
             List<Vector4> colors,
             List<int> triangles
         )
         {
-            // p[u][v], from the order of the points in a PDF file.
-            ReadOnlySpan<byte> order = [0, 1, 2, 3, 11, 12, 13, 4, 10, 15, 14, 5, 9, 8, 7, 6];
-            Span<PointD> p = stackalloc PointD[16];
-            for (int i = 0; i < 16; i++)
-                p[i] = matrix.Transform(patch.Points[order[i]]);
-            int parts = Parts(p);
-            CheckCount((triangles.Count / 3) + (2L * parts * parts));
             int first = points.Count;
             Span<double> across = stackalloc double[4],
                 down = stackalloc double[4];
-            ImmutableArray<Vector4> corners = patch.Colors;
             for (int row = 0; row <= parts; row++)
             {
                 double v = (double)row / parts;

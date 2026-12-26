@@ -145,7 +145,7 @@ public sealed class MeshPaintTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new MeshPaint([new(new(double.NaN, 0), Red)], [0, 0, 0]));
         Assert.Throws<ArgumentException>(() => MeshPaint.FromLattice([vertex, vertex, vertex], 2));
         Assert.Throws<ArgumentException>(() => new MeshPatch([new(0, 0)], [Red, Red, Red, Red]));
-        Assert.Throws<ImageLimitExceededException>(() => new MeshPaint([vertex], new int[3 * ((1 << 22) + 1)]));
+        Assert.Throws<ImageLimitExceededException>(() => new MeshPaint([vertex], new int[3 * ((1 << 21) + 1)]));
         var huge = new MeshPatch(
             [.. Enumerable.Range(0, 12).Select(i => new PointD(i * 1e6, i % 3 * 1e6))],
             [Red, Red, Red, Red]
