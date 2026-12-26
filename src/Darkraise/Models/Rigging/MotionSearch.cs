@@ -35,6 +35,9 @@ internal sealed class MotionSearch
     /// <summary>The triangles that are looked at at one time, in all moments together, so that a huge model does not take the memory.</summary>
     private const int TrianglesAtOnce = 2_000_000;
 
+    /// <summary>The neighbours of parts that a moment writes down; many parts in one place would take the memory.</summary>
+    private const int MostNear = 1_000_000;
+
     private static readonly Vector3[] Spread = EvenRays.Of(Rays);
 
     /// <summary>A way along no axis, on which it is told whether a place is inside a part.</summary>
@@ -414,7 +417,10 @@ internal sealed class MotionSearch
         private readonly Lazy<MeshSurfaceIndex> _whole;
         private readonly Lazy<MeshSurfaceIndex>[] _parts;
 
-        /// <summary>For every part the closed ones whose box meets its own.</summary>
+        /// <summary>
+        /// For every part the closed ones whose box meets its own; all closed ones, itself too, once <see cref="MostNear"/>
+        /// are written down, which only takes longer.
+        /// </summary>
         private readonly int[][] _near;
         private readonly (Vector3 Low, Vector3 High)[] _boxes;
 
@@ -443,11 +449,13 @@ internal sealed class MotionSearch
 
             int[] closed = [.. Enumerable.Range(0, _parts.Length).Where(part => search._isClosed[part])];
             _near = new int[_parts.Length][];
+            int written = 0;
             for (int part = 0; part < _near.Length; part++)
             {
                 search._stop.ThrowIfCancellationRequested();
                 (Vector3 Low, Vector3 High) own = _boxes[part];
-                _near[part] = [.. closed.Where(other => other != part && Meet(own, _boxes[other]))];
+                _near[part] = written < MostNear ? [.. closed.Where(other => other != part && Meet(own, _boxes[other]))] : closed;
+                written += written < MostNear ? _near[part].Length : 0;
             }
         }
 
@@ -490,10 +498,11 @@ internal sealed class MotionSearch
                 return null;
             Vector3 at = _pose.Positions[point];
             (int Other, float Depth)? found = null;
-            foreach (int other in _near[_search._skin.PartOf[point]])
+            int own = _search._skin.PartOf[point];
+            foreach (int other in _near[own])
             {
                 (Vector3 low, Vector3 high) = _boxes[other];
-                if (Vector3.Clamp(at, low, high) != at)
+                if (other == own || Vector3.Clamp(at, low, high) != at)
                     continue;
                 // What is met from behind first was not entered.
                 if (Part(other).Raycast(at, Askew) is not SurfaceHit hit || Vector3.Dot(hit.Normal, Askew) <= 0)

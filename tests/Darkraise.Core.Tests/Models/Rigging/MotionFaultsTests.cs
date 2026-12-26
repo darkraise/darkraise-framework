@@ -347,20 +347,7 @@ public sealed class MotionFaultsTests
                     .Range(0, Parts)
                     .Select(i => new ModelNode { Mesh = 0, LocalTransform = Matrix4x4.CreateTranslation(2 * i, 0, 0) }),
             ],
-            Meshes =
-            [
-                new ModelMesh
-                {
-                    Primitives =
-                    [
-                        new MeshPrimitive
-                        {
-                            Positions = new[] { Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ },
-                            Indices = new uint[] { 0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3 },
-                        },
-                    ],
-                },
-            ],
+            Meshes = [Pyramid()],
         };
         using var stop = new CancellationTokenSource();
         long started = Stopwatch.GetTimestamp();
@@ -372,6 +359,80 @@ public sealed class MotionFaultsTests
 
         Assert.InRange(Stopwatch.GetElapsedTime(started).TotalSeconds, 2.9, 20);
     }
+
+    [Fact]
+    public void Find_ManyPartsThatAllMeet_KeepsLittleAndFindsWhatSinks()
+    {
+        // Bars along x and bars along y, whose boxes all cross while no point of one lies in another: 18 million pairs.
+        const int Bars = 3_000;
+        const float Length = Bars + 2;
+        Matrix4x4 alongX = Matrix4x4.CreateScale(Length, 0.5f, 1);
+        Matrix4x4 alongY = Matrix4x4.CreateScale(0.5f, Length, 1);
+        ModelNode Bar(string name, Matrix4x4 at) =>
+            new()
+            {
+                Name = name,
+                Mesh = 0,
+                LocalTransform = at,
+            };
+        var small = new NodeTransform(new Vector3(-50), Quaternion.Identity, new Vector3(0.05f));
+        var model = new Model
+        {
+            SceneRoots = [.. Enumerable.Range(0, (2 * Bars) + 1)],
+            Nodes =
+            [
+                .. Enumerable.Range(0, Bars).Select(i => Bar($"x{i}", alongX * Matrix4x4.CreateTranslation(-1, i, 0))),
+                .. Enumerable.Range(0, Bars).Select(i => Bar($"y{i}", alongY * Matrix4x4.CreateTranslation(i, -1, 0))),
+                new ModelNode
+                {
+                    Name = "small",
+                    Mesh = 0,
+                    Rest = small,
+                    LocalTransform = small.ToMatrix(),
+                },
+            ],
+            Meshes = [Pyramid()],
+            Animations =
+            [
+                new ModelAnimation
+                {
+                    Channels =
+                    [
+                        new AnimationChannel
+                        {
+                            Node = 2 * Bars,
+                            Path = AnimationPath.Translation,
+                            Interpolation = AnimationInterpolation.Step,
+                            Times = new float[] { 0 },
+                            // Into the first bar along x, between two along y, in the clip's only moment.
+                            Values = new[] { (Bars * 0.2f) - 0.3f, 0.1f, 0.2f },
+                        },
+                    ],
+                },
+            ],
+        };
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        MotionFaults faults = Find(model);
+
+        Assert.Equal(["small in x0"], faults.Sinking.Select(met => $"{met.Part} in {met.Other}"));
+        // This thread makes the figure at rest by itself; its pairs alone would be 72 MB.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 60_000_000);
+    }
+
+    /// <summary>A closed body of four triangles in the corner of a box of 1.</summary>
+    private static ModelMesh Pyramid() =>
+        new()
+        {
+            Primitives =
+            [
+                new MeshPrimitive
+                {
+                    Positions = new[] { Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ },
+                    Indices = new uint[] { 0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3 },
+                },
+            ],
+        };
 
     /// <summary>The model with other meshes and another skin.</summary>
     private static Model With(Model model, IReadOnlyList<ModelMesh> meshes, IReadOnlyList<Matrix4x4> inverseBind) =>
