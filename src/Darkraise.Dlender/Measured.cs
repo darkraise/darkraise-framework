@@ -52,11 +52,11 @@ internal sealed class Measured
         {
             comparison = OutlineComparison.Compare(model, references, cancellationToken);
             using PixelBuffer sheet = ComparisonSheet.Draw(model, references, comparison, cancellationToken: cancellationToken);
-            files.WritePicture("sheet", $"compare{suffix}.png", sheet);
+            files.WritePicture("sheet", $"compare{suffix}.png", sheet, cancellationToken);
         }
 
         using (PixelBuffer figure = ModelSheet.Draw(model, cancellationToken: cancellationToken))
-            files.WritePicture("figure", $"figure{suffix}.png", figure);
+            files.WritePicture("figure", $"figure{suffix}.png", figure, cancellationToken);
         return new Measured
         {
             Parts = ModelParts.Of(model, cancellationToken),

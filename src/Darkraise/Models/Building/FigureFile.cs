@@ -76,7 +76,7 @@ public sealed class FigureFile
         limits ??= BuildLimits.Default;
         if (file.Length > limits.MaxFileBytes)
             throw new ModelLimitExceededException($"the file has {file.Length} bytes, allowed are {limits.MaxFileBytes}");
-        using JsonDocument document = FileNode.Parse(file);
+        using JsonDocument document = FileNode.Parse(file, limits.MaxDepth);
         FileNode root = FileNode.Root(document);
         string[] known = [.. FigureFormat.FileKeys.Select(key => key.Name)];
         foreach ((string key, FileNode value) in root.Members())
@@ -181,7 +181,8 @@ public sealed class FigureFile
             FigureFormat.PartColour.Find(node) is FileNode colour ? ReadColour(colour, colours) : MaterialOf(UsualColour)!,
             skin,
             node.CountNumbers(),
-            FigureFormat.PartGuide.Read(node)
+            FigureFormat.PartGuide.Read(node),
+            node.Place
         );
     }
 
@@ -329,8 +330,16 @@ public sealed class FigureFile
 /// <param name="Skin">What it is made of.</param>
 /// <param name="Numbers">The numbers typed for it.</param>
 /// <param name="IsGuide">Whether it is there for other parts alone.</param>
+/// <param name="Place">Where it stands in the file.</param>
 [Experimental("DRMODEL001")]
-internal sealed record PartSpec(IReadOnlyList<string> Names, ModelMaterial Material, SkinSpec Skin, int Numbers, bool IsGuide)
+internal sealed record PartSpec(
+    IReadOnlyList<string> Names,
+    ModelMaterial Material,
+    SkinSpec Skin,
+    int Numbers,
+    bool IsGuide,
+    string Place
+)
 {
     /// <summary>The points each of the named parts has.</summary>
     public long Points => Skin.Points;

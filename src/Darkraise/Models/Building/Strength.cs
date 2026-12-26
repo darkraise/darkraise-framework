@@ -51,7 +51,7 @@ internal sealed class Strength
         if (key.Find(owner) is not FileNode table)
             return null;
         var given = new SortedList<double, double>();
-        foreach ((string place, FileNode value) in table.Members())
+        foreach ((string place, FileNode value) in Shape.ReadTable(table))
             if (!given.TryAdd(value.KeyNumber(place, what, least, most), value.Number(0, 1)))
                 throw value.Refuse("this place is given twice");
         return given.Count == 0

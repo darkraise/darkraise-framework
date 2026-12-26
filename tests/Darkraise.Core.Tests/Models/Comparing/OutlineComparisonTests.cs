@@ -3,6 +3,7 @@ using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 using Darkraise.Models;
 using Darkraise.Models.Comparing;
+using Darkraise.Models.Rendering;
 
 namespace Darkraise.Tests.Models.Comparing;
 
@@ -153,6 +154,96 @@ public sealed class OutlineComparisonTests
 
         Assert.Equal(1600, view.Extra);
         Assert.Equal(100.0 * 8000 / 9600, view.Agreement, 6);
+    }
+
+    [Fact]
+    public void Compare_APictureTrimmedToItsFigure_StillCountsWhatSticksOut()
+    {
+        // The figure touches all four edges of its picture; the model has arms and a horn beyond them.
+        DrawnPicture trimmed = new DrawnPicture(80, 180).Box(0, 80, 80, 180).Box(25, 0, 55, 80);
+        MadeFigure Fits() =>
+            new MadeFigure(180).Box("body", -39.8, 39.8, -19.8, 19.8, 80.2, 179.8).Box("head", -14.8, 14.8, -10, 10, 0.2, 81);
+        ReferenceSet references = ReferenceSet.Read(
+            Encoding.UTF8.GetBytes(
+                """{ "metresPerDot": 0.01, "groundRow": 180, "front": { "picture": "front", "centre": 40 } }"""
+            ),
+            _ => ByteSource.FromMemory(trimmed.Png())
+        );
+        Model wrong = Fits().Box("arms", -79.8, 79.8, -10, 10, 100.2, 109.8).Box("horn", -4.8, 4.8, -10, 10, -59.8, 1).Build();
+
+        OutlineView right = OutlineComparison.Compare(Fits().Build(), references).Views[0];
+        OutlineView view = OutlineComparison.Compare(wrong, references).Views[0];
+
+        Assert.Equal((100.0, 0L), (right.Agreement, right.Extra));
+        Assert.Equal((2 * 40 * 10) + (10 * 60), view.Extra);
+        Assert.Contains(view.Faults, fault => fault is { TooWide: true, Part: "horn", FromRow: -60, ToRow: -1, MostDots: 5 });
+        Assert.Equal(view.Extra, view.Faults.Sum(fault => fault.Area));
+    }
+
+    [Fact]
+    public void Compare_APictureThatCutsTheLegsOff_DoesNotCountThem()
+    {
+        // The ground lies 50 rows below the picture: what the model has down to it, no one can hold against it.
+        OutlineView view = OutlineComparison
+            .Compare(Figure().Build(), Read([Front], new DrawnPicture(200, 150).Box(60, 80, 140, 150)))
+            .Views[0];
+
+        Assert.Equal((100.0, 0L, 0L), (view.Agreement, view.Extra, view.Missing));
+    }
+
+    [Fact]
+    public void Compare_LeaveOutBeyondThePicture_IsLeftOutToo()
+    {
+        Model model = Figure().Box("pole", -120, 120, -10, 10, 100.2, 109.8).Build();
+        const string LeftOut = """
+            "front": { "picture": "front", "centre": 100, "leaveOut": [[[-50, 90], [0, 90], [0, 120], [-50, 120]]] }
+            """;
+
+        Assert.Equal(1400, OutlineComparison.Compare(model, Read([LeftOut], Body(100))).Views[0].Extra);
+    }
+
+    [Fact]
+    public void Compare_AMissingFoot_IsNamedWithWhatItHangsOn()
+    {
+        // The arm on the other side is too short as well: its name has nothing to do with the foot.
+        DrawnPicture picture = Body(100).Box(30, 100, 60, 110).Box(60, 180, 85, 200).Box(115, 180, 140, 200).Box(80, 20, 120, 40);
+        Model model = new MadeFigure()
+            .Box("body", -39.8, 39.8, -19.8, 19.8, 40.2, 179.8)
+            .Box("arm.R", -59.8, -39, -10, 10, 100.2, 109.8)
+            .Box("foot.R", -39.8, -15.2, -19.8, 19.8, 179, 199.8)
+            .Build();
+
+        OutlineView view = OutlineComparison.Compare(model, Read([Front], picture.Box(60, 40, 140, 80))).Views[0];
+
+        OutlineFault foot = Assert.Single(view.Faults, fault => fault.ToRow == 199);
+        Assert.Equal((180, "body", 500), (foot.FromRow, foot.Part, foot.Area));
+        Assert.Equal("arm.R", Assert.Single(view.Faults, fault => fault.FromRow == 100).Part);
+        // The hat has nothing above it: it takes its name from below.
+        Assert.All(view.Faults.Where(fault => fault.ToRow == 39), fault => Assert.Equal("body", fault.Part));
+    }
+
+    [Fact]
+    public void Camera_AModelFarBeyondALargePicture_IsRefusedInsteadOfCut()
+    {
+        ReferenceSet references = ReferenceSet.Read(
+            Encoding.UTF8.GetBytes(
+                """{ "metresPerDot": 0.01, "groundRow": 6000, "eyeRow": 3000, "front": { "picture": "front", "centre": 100 } }"""
+            ),
+            _ => ByteSource.FromMemory(Body(100).Png())
+        );
+        var view = new ReferenceView([], new PictureMask(6000, 6000), null)
+        {
+            Name = "front",
+            Picture = "front",
+            Centre = 3000,
+            Turn = 0,
+        };
+
+        var error = Assert.Throws<ModelLimitExceededException>(() =>
+            new ReferenceCamera(references, view, new ModelBounds(new(-60, 0, -1), new(60, 2, 1)))
+        );
+
+        Assert.StartsWith("front: the model reaches", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

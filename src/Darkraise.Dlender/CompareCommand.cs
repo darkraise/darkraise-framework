@@ -9,8 +9,10 @@ internal static class CompareCommand
 {
     public static CompareAnswer Run(Arguments arguments, CancellationToken cancellationToken)
     {
-        double over = arguments.Number("--over", 0, 100) ?? Gates.UsualBar;
+        double? over = arguments.Number("--over", 0, 100);
         string? only = arguments.Text("--part");
+        if (over is not null && only is not null)
+            throw new ArgumentsException("--over is for a whole figure: no picture shows a part alone");
         string? views = arguments.Text("--views");
         using var files = new OutputFiles(OutputFiles.FolderOf(arguments.Text("--out")));
         arguments.RefuseOthers();
@@ -33,10 +35,17 @@ internal static class CompareCommand
             parts = [.. parts.Where(part => part.Name == only)];
         }
 
+        float size = ModelFacts.Of(model, cancellationToken).Bounds.Size.Length();
+        if (!(size is > 1e-6f and < 1e6f))
+            throw new MalformedFileException(
+                $"{arguments.Files[0]}: the model is {(size <= 1e-6f ? "a mere point" : "too large to draw")}, its size is told in metres"
+            );
         ReferenceSet references = pictures.Read(height, cancellationToken);
         Measured measured = Measured.Of(model, references, files, "", cancellationToken);
-        Gates gates = Gates.Of(measured, only is null ? over : null);
+        Gates gates = Gates.Of(measured, only is null ? over ?? Gates.UsualBar : null);
+        cancellationToken.ThrowIfCancellationRequested();
         files.Commit();
+        files.Keep();
         return new CompareAnswer
         {
             Ok = gates.Hold(),

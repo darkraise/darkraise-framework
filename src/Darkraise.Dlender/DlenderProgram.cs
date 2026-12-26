@@ -61,6 +61,10 @@ internal static class DlenderProgram
         {
             return Refuse(WrongInput, error.Message);
         }
+        catch (OutOfMemoryException)
+        {
+            return Refuse(WrongInput, "there is not enough memory for this: give smaller pictures, or fewer or larger cells");
+        }
 
         int Refuse(int code, params string[] errors)
         {

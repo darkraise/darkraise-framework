@@ -281,7 +281,7 @@ The repository's own test framework (`net10.0`, no dependency, no reflection, AO
 
 ### Figure Tool (`Darkraise.Dlender`)
 
-The command-line program `dlender` (`net10.0`, NativeAOT, no package, not packed) over `Darkraise.Models.Comparing` and `.Building`: it only reads arguments, writes files and prints JSON, everything else is a library type. Exit codes: 0 the work was done (`"ok"` says whether every gate holds), 1 a file is wrong, 2 the arguments are. Tests: `tests/Darkraise.Tests/Dlender`; published by `tools/dlender.sh`.
+The command-line program `dlender` (`net10.0`, NativeAOT, no package, not packed) over `Darkraise.Models.Comparing` and `.Building`: it only reads arguments, writes files and prints JSON, everything else is a library type. Exit codes: 0 the work was done (`"ok"` says whether every gate holds), 1 a file is wrong, 2 the arguments are, -1 it failed itself (nothing is printed; the error is in `%LOCALAPPDATA%/dlender/crashes`). Tests: `tests/Darkraise.Tests/Dlender`; published by `tools/dlender.sh`.
 
 ### External Dependency Projects
 

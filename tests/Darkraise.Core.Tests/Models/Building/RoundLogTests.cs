@@ -59,6 +59,49 @@ public sealed class RoundLogTests : IDisposable
         Assert.Contains("line 2", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("""{"number":1,"at":"2026-01-01T00:00:00Z","badEdges":0,"triangles":3}""")]
+    [InlineData("""{"number":1,"views":null,"missed":null}""")]
+    public void Read_ALineWithoutItsLists_NamesTheLine(string line)
+    {
+        File.WriteAllText(Path.Combine(_folder, "rounds.jsonl"), line + "\n");
+
+        var error = Assert.Throws<MalformedFileException>(() => RoundLog.Read(_folder));
+
+        Assert.Contains("line 1", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Add_FromLogsReadAtTheSameTime_KeepsEveryRound()
+    {
+        RoundLog[] logs = [.. Enumerable.Range(0, 8).Select(_ => RoundLog.Read(_folder))];
+
+        Parallel.ForEach(logs, (log, _, i) => log.Add(Round(90 + i, 88), System.Text.Encoding.UTF8.GetBytes($"file {90 + i}")));
+
+        IReadOnlyList<Round> rounds = RoundLog.Read(_folder).Rounds;
+        Assert.Equal(Enumerable.Range(1, 8), rounds.Select(round => round.Number));
+        foreach (Round round in rounds)
+            Assert.Equal(
+                $"file {round.Views["front"]}",
+                File.ReadAllText(Path.Combine(_folder, "rounds", $"{round.Number:0000}.json"))
+            );
+    }
+
+    [Fact]
+    public void Add_WhatBelongsToItCannotBePutInPlace_CountsNothing()
+    {
+        Add(Round(90, 88));
+        string log = File.ReadAllText(Path.Combine(_folder, "rounds.jsonl"));
+
+        Assert.Throws<IOException>(() =>
+            RoundLog.Read(_folder).Add(Round(91, 88), "file"u8, () => throw new IOException("in use"))
+        );
+
+        Assert.Equal(log, File.ReadAllText(Path.Combine(_folder, "rounds.jsonl")));
+        Assert.Equal(["0001.json"], Directory.GetFiles(Path.Combine(_folder, "rounds"), "*.json*").Select(Path.GetFileName));
+        Assert.Equal(2, Add(Round(92, 88)).Round.Number);
+    }
+
     private AddedRound Add(Round round) =>
         RoundLog.Read(_folder).Add(round, System.Text.Encoding.UTF8.GetBytes($"file of {round.Views["front"]}"));
 

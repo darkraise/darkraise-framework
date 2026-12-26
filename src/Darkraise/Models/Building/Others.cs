@@ -21,13 +21,32 @@ internal sealed class Others(IReadOnlyList<PartSpec> parts)
 
     private readonly Dictionary<PartSpec, Surface> _outer = [];
     private readonly Dictionary<string, Ground> _grounds = [];
+    private long _groundPoints;
+
+    /// <summary>The points of the skins kept to lie on; the next ones past it take the place of all before.</summary>
+    private const long MostGroundPoints = 2_000_000;
 
     /// <summary>A part's outer skin: before its thickness, and before its mirror.</summary>
     public Surface OuterOf(PartSpec part, CancellationToken cancellationToken)
     {
-        if (!_outer.TryGetValue(part, out Surface? made))
-            _outer.Add(part, made = part.Skin.MakeOuter(this, cancellationToken));
-        return made;
+        if (_outer.TryGetValue(part, out Surface? made))
+            return made;
+
+        // What it lies on is made first, the earliest part first: a chain of parts that each called for the one below
+        // would run out of stack.
+        var needed = new HashSet<PartSpec> { part };
+        var pending = new Stack<PartSpec>([part]);
+        while (pending.TryPop(out PartSpec? next))
+            foreach (PartRef other in next.Skin.Needs)
+                if (!other.IsLoft && Named(other) is PartSpec below && !_outer.ContainsKey(below) && needed.Add(below))
+                    pending.Push(below);
+        foreach (PartSpec next in parts.Where(needed.Contains))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _outer.Add(next, next.Skin.MakeOuter(this, cancellationToken));
+        }
+
+        return _outer[part];
     }
 
     /// <summary>The shape of a named part.</summary>
@@ -42,15 +61,25 @@ internal sealed class Others(IReadOnlyList<PartSpec> parts)
         var skins = new List<Surface>();
         foreach (PartRef one in named)
         {
-            PartSpec part = parts.First(other => other.Names.Contains(one.Name));
+            PartSpec part = Named(one);
             Surface outer = OuterOf(part, cancellationToken);
             skins.Add(part.Names[0] == one.Name ? outer : outer.Mirror());
         }
 
+        long points = skins.Sum(skin => (long)skin.Places.Length);
+        if (_groundPoints + points > MostGroundPoints)
+        {
+            _grounds.Clear();
+            _groundPoints = 0;
+        }
+
+        _groundPoints += points;
         ground = new Ground(skins, string.Join(", ", named.Select(part => part.Name)), cancellationToken);
         _grounds.Add(key, ground);
         return ground;
     }
+
+    private PartSpec Named(PartRef one) => parts.First(other => other.Names.Contains(one.Name));
 }
 
 /// <summary>Skins something can lie on.</summary>
@@ -271,7 +300,16 @@ internal static class LyingKeys
     public static List<PartRef> ReadOn(FileNode node)
     {
         FileNode[] names = node.IsArray ? node.Items(100, 1) : [node];
-        return [.. names.Select(name => new PartRef(name, name.String()))];
+        var on = new List<PartRef>();
+        foreach (FileNode name in names)
+        {
+            var part = new PartRef(name, name.String());
+            if (on.Exists(other => other.Name == part.Name))
+                throw name.Refuse("this part is named twice");
+            on.Add(part);
+        }
+
+        return on;
     }
 
     /// <summary>The direction looked in, or null when the key is missing.</summary>

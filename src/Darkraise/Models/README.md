@@ -278,7 +278,8 @@ and `PlaceOf` turns a model's point back into dots.
 them as a file to correct by hand, which `ReferenceSet.Read` reads. Its `Hash` covers the numbers and the pictures'
 bytes, so two results with one hash were measured against the same pictures. `PictureCutout` tells the figure from the
 ground: a picture with transparent pixels is taken as it is, of any other the ground is worked out from its border, so
-it needs one figure in front of an even ground. What it gets wrong is mended by a view's `Fill` and `Cut` polygons, and
+it needs one figure in front of an even ground. A picture stored on its side with a note how to turn it is turned
+upright first. What the cut-out gets wrong is mended by a view's `Fill` and `Cut` polygons, and
 `LeaveOut` areas are not compared; `PictureZoom.Draw` enlarges a piece with its columns and rows at the edges.
 
 `PictureMeasures.Of` gives each view's box, the stretches of figure in every row and its colours, and
@@ -302,7 +303,9 @@ using PixelBuffer sheet = ComparisonSheet.Draw(model, references, outlines);
 `OutlineComparison.Compare` takes a model from anywhere that stands at the origin in metres, up +Y and front +Z. It draws
 the model from each view's side and gives `Agreement`, the area model and figure share in percent of the area either
 covers, and `Mean` over the views. An `OutlineFault` is a stretch of rows where the model is too wide or too narrow,
-with its side, its dots and the part that lies there. `MeshFaults.Find` names open edges, edges with more than two
+with its side, its dots and the part that lies there. What the model covers beyond the picture counts as too wide too,
+also when the figure touches the picture's edge; a view's `LeaveOut` may reach out there. Only a picture that ends above
+the ground row, such as a bust, cuts its figure off: below it the model does not count down to the ground. `MeshFaults.Find` names open edges, edges with more than two
 triangles, neighbours wound against each other (these three are `BadEdges`) and triangles without area, each with its
 part and place; points at one place count as one, so a texture seam is no fault. `ComparisonSheet.Draw` puts the
 reference, the model in grey and their difference under each other for a look by eye, and `ModelSheet.Draw` shows a model
@@ -331,8 +334,10 @@ name every key there is. Its `views` may name the reference pictures, in the fil
 
 `FigureBuilder.Build` makes one node a part under a root, in metres, and the same file gives the same bytes. A point's
 first texture coordinate is its place in its shape, from 0 to 1 round and down it. `BuiltFigure` counts the triangles
-and the typed numbers of each part and the share of raw input (`RawShare`). `RoundLog` keeps each round of building in a
-folder and says whether it is better or worse than the best one before.
+and the typed numbers of each part and the share of raw input (`RawShare`): a grid, outlines with hardly more points than
+were typed, and what lies on a guide of that kind. Its `Guides` are the parts that others lie on and that are not in the
+model. `RoundLog` keeps each round of building in a folder and says whether it is better or worse than the best one
+before; programs that build into one folder at the same time wait for each other there.
 
 ## Untrusted input
 
@@ -348,8 +353,8 @@ the resolver is called. A read checks its `CancellationToken` in every loop. Rea
 several threads at once.
 
 A parts file and the pictures it names are held the same way by `BuildLimits`, whose `References` are the
-`ReferenceLimits` of the pictures: bytes, parts, points of a part and of all, cells of a melt, views, pixels and polygon
-points, each checked before memory is taken for it. What is wrong ends in a `FileFormatException` whose message names the
+`ReferenceLimits` of the pictures: bytes, nesting, parts, points of a part and of all, cells of a melt, views, the
+pixels and the sides of a picture and polygon points, each checked before memory is taken for it. What is wrong ends in a `FileFormatException` whose message names the
 place in the file (such as `parts[2].rows`) and, for an unknown key, the nearest known one; building, comparing and drawing take
 a `CancellationToken` as well. The files a parts file names are opened by the caller's function, or by the path overload
 beside the file, which does not keep a path inside that folder: give untrusted files to the overload with the function.

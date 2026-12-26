@@ -5,6 +5,36 @@ namespace Darkraise.Tests.Models.Comparing;
 public sealed class PictureMeasuresTests
 {
     // A post of 40 by 160 dots with an arm to the figure's own left; from its left side it is 30 deep with a nose in front.
+    [Fact]
+    public void Ceiling_WhatOneViewLeavesOut_StillCountsInTheOther()
+    {
+        const string File = """
+            { "metresPerDot": 0.01, "groundRow": 180,
+              "front": { "picture": "front", "centre": 100, "leaveOut": [[[0, 85], [200, 85], [200, 200], [0, 200]]] },
+              "back": { "picture": "back", "centre": 100 } }
+            """;
+        ReferenceSet set = ReferenceSet.Read(
+            System.Text.Encoding.UTF8.GetBytes(File),
+            name => Darkraise.IO.ByteSource.FromMemory((name == "back" ? Back : Post()).Png())
+        );
+
+        // A model like the back picture: the front misses its arm in the rows it has, 20 to 84.
+        double front = 100.0 * (40 * 65) / ((40 * 65) + 600);
+        double ceiling = PictureMeasures.Of(set).Ceiling;
+
+        Assert.True(ceiling >= (front + 100) / 2);
+        Assert.Equal(100 - (50.0 * 600 / ((40 * 160) + 600)), ceiling, 6);
+    }
+
+    [Fact]
+    public void Ceiling_AViewOppositeToTwoOthers_LosesOnce()
+    {
+        PictureMeasures measures = Measure(("front", Front, 0), ("back", Post(), 180), ("again", Front, 0));
+
+        double share = 100.0 * (160 * 40) / ((160 * 40) + 600);
+        Assert.Equal((100 + 100 + share) / 3, measures.Ceiling, 6);
+    }
+
     private static readonly DrawnPicture Front = Post().Box(120, 60, 150, 80);
     private static readonly DrawnPicture Back = Post().Box(50, 60, 80, 80);
     private static readonly DrawnPicture Left = new DrawnPicture(200, 200).Box(85, 20, 115, 180).Box(75, 40, 85, 50);

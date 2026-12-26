@@ -28,7 +28,7 @@ public sealed class ReferenceSet
     public const double UsualDistance = 8000;
 
     internal const double FarthestDot = 100_000;
-    private const int LongestSide = 16_384;
+    private const string ViewsKey = "views";
     private static readonly string[] Keys = ["metresPerDot", "groundRow", "distance", "eyeRow"];
     private static readonly string[] ViewKeys = ["picture", "centre", "turn", "fill", "cut", "leaveOut"];
 
@@ -93,9 +93,9 @@ public sealed class ReferenceSet
         limits ??= ReferenceLimits.Default;
         if (file.Length > limits.MaxFileBytes)
             throw new ModelLimitExceededException($"the file has {file.Length} bytes, allowed are {limits.MaxFileBytes}");
-        using JsonDocument document = FileNode.Parse(file);
+        using JsonDocument document = FileNode.Parse(file, limits.MaxDepth);
         FileNode root = FileNode.Root(document);
-        return Read(root.Find("views") ?? root, open, limits, cancellationToken);
+        return Read(root.Find(ViewsKey) ?? root, open, limits, cancellationToken);
     }
 
     /// <summary>Makes a set of pictures nothing is known about yet but the figure's height: scale, ground and middles are measured.</summary>
@@ -126,8 +126,10 @@ public sealed class ReferenceSet
         {
             if (loaded.Any(other => other.Picture.Name == picture.Name))
                 throw new MalformedFileException($"{picture.Name}: there are two pictures of this name");
+            if (picture.Name == ViewsKey || Keys.Contains(picture.Name))
+                throw new MalformedFileException($"{picture.Name}: a view cannot be called '{picture.Name}', a key of the file");
             using IByteSource source = ByteSource.FromMemory(picture.Content);
-            loaded.Add((picture, Load(source, picture.Name, limits, budget, cancellationToken)));
+            loaded.Add((picture, Load(source, picture.Path, picture.Name, limits, budget, cancellationToken)));
         }
 
         (ReferencePicture Picture, PictureMask Figure)[] figures =
@@ -222,8 +224,19 @@ public sealed class ReferenceSet
         using (IByteSource source = Open(node, open, path))
             file = ReadAll(source, limits.MaxFileBytes, node.Place);
         string folder = Path.GetDirectoryName(path) ?? "";
-        using JsonDocument document = FileNode.Parse(file);
-        return ReadBlock(FileNode.Root(document), name => open(Path.Combine(folder, name)), limits, cancellationToken);
+        try
+        {
+            using JsonDocument document = FileNode.Parse(file, limits.MaxDepth);
+            return ReadBlock(FileNode.Root(document), name => open(Path.Combine(folder, name)), limits, cancellationToken);
+        }
+        catch (ModelLimitExceededException error)
+        {
+            throw new ModelLimitExceededException($"{path}: {error.Message}");
+        }
+        catch (MalformedFileException error)
+        {
+            throw new MalformedFileException($"{path}: {error.Message}", error);
+        }
     }
 
     /// <summary>The scale and the ground row of a block that names no picture; null when it names one.</summary>
@@ -257,6 +270,8 @@ public sealed class ReferenceSet
                 continue;
             if (!value.IsObject)
                 throw value.UnknownKey(Keys);
+            if (key == ViewsKey)
+                throw value.Refuse($"a view cannot be called '{ViewsKey}', a key of the file");
             if (views.Count == limits.MaxViews)
                 throw value.Refuse($"there are more than {limits.MaxViews} views");
             value.Allow(ViewKeys);
@@ -295,7 +310,7 @@ public sealed class ReferenceSet
 
         Loaded content;
         using (IByteSource source = Open(picture, open, path))
-            content = Load(source, picture.Place, limits, budget, cancellationToken);
+            content = Load(source, path, picture.Place, limits, budget, cancellationToken);
         hashes.Add(content.Hash);
         PictureMask figure = PictureCutoutOf(content, picture.Place, cancellationToken);
         figure.Paint(fill, 1, cancellationToken);
@@ -380,6 +395,7 @@ public sealed class ReferenceSet
 
     private static Loaded Load(
         IByteSource source,
+        string path,
         string place,
         ReferenceLimits limits,
         Budget budget,
@@ -392,8 +408,8 @@ public sealed class ReferenceSet
         long pixels = Math.Min(limits.MaxPicturePixels, budget.Left);
         var decodeLimits = new DecodeLimits
         {
-            MaxWidth = LongestSide,
-            MaxHeight = LongestSide,
+            MaxWidth = limits.MaxPictureSide,
+            MaxHeight = limits.MaxPictureSide,
             MaxPixels = pixels,
             MaxInputBytes = limits.MaxPictureBytes,
             MaxDecompressedBytes = Math.Max(64 * 1024 * 1024, pixels * 16),
@@ -402,12 +418,10 @@ public sealed class ReferenceSet
         {
             using PixelBuffer picture = CodecRegistry
                 .CreateDefault()
-                .DecodeToBuffer(memory, 0, decodeLimits, PixelFormat.Rgba8, null, cancellationToken);
+                .DecodeToBuffer(memory, 0, decodeLimits, PixelFormat.Rgba8, Path.GetExtension(path), cancellationToken);
             budget.Left -= (long)picture.Width * picture.Height;
-            var copy = new byte[picture.Width * picture.Height * 4];
-            for (int y = 0; y < picture.Height; y++)
-                picture.GetRow(0, y)[..(picture.Width * 4)].CopyTo(copy.AsSpan(y * picture.Width * 4));
-            return new Loaded(copy, picture.Width, picture.Height, SHA256.HashData(encoded));
+            (byte[] upright, int width, int height) = Upright(picture);
+            return new Loaded(upright, width, height, SHA256.HashData(encoded));
         }
         catch (ImageLimitExceededException error)
         {
@@ -417,6 +431,33 @@ public sealed class ReferenceSet
         {
             throw new MalformedFileException($"{place}: the picture cannot be read: {error.Message}", error);
         }
+    }
+
+    /// <summary>The pixels as a viewer shows them: a picture may be stored on its side, with a note how to turn it.</summary>
+    private static (byte[] Pixels, int Width, int Height) Upright(PixelBuffer picture)
+    {
+        (bool isAcross, bool flipX, bool flipY) = ExifOrientationTransform.For(picture.Orientation);
+        (int width, int height) = isAcross ? (picture.Height, picture.Width) : (picture.Width, picture.Height);
+        var pixels = new byte[width * height * 4];
+        for (int y = 0; y < picture.Height; y++)
+        {
+            ReadOnlySpan<byte> row = picture.GetRow(0, y)[..(picture.Width * 4)];
+            if (!isAcross && !flipX)
+            {
+                row.CopyTo(pixels.AsSpan((flipY ? height - 1 - y : y) * width * 4));
+                continue;
+            }
+
+            for (int x = 0; x < picture.Width; x++)
+            {
+                (int column, int line) = isAcross ? (y, x) : (x, y);
+                column = flipX ? width - 1 - column : column;
+                line = flipY ? height - 1 - line : line;
+                row.Slice(x * 4, 4).CopyTo(pixels.AsSpan(((line * width) + column) * 4));
+            }
+        }
+
+        return (pixels, width, height);
     }
 
     private static PictureMask PictureCutoutOf(Loaded content, string place, CancellationToken cancellationToken)

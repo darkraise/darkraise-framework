@@ -111,14 +111,14 @@ internal sealed class MeltShape : Shape
         MeltSkin skin = field.Skin(_mostPoints, cancellationToken);
         skin.Smooth(_smooth, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        (Vector3[] points, uint[] corners) = Reduce(skin);
+        (Vector3[] points, uint[] corners) = Reduce(skin, cancellationToken);
         return WithPlaces(points, corners, pieces, cancellationToken);
     }
 
     private Surface[] MakePieces(CancellationToken cancellationToken) =>
         _made ??= [.. _pieces.Select(piece => piece.Make(Others.None, cancellationToken))];
 
-    private (Vector3[] Points, uint[] Corners) Reduce(MeltSkin skin)
+    private (Vector3[] Points, uint[] Corners) Reduce(MeltSkin skin, CancellationToken cancellationToken)
     {
         var mesh = new MeshPrimitive
         {
@@ -128,7 +128,12 @@ internal sealed class MeltShape : Shape
         int triangles = skin.Corners.Count / 3;
         if (triangles > _triangles)
             mesh = Decimator
-                .Simplify(new Model { Meshes = [new ModelMesh { Primitives = [mesh] }] }, 0, (float)_triangles / triangles)
+                .Simplify(
+                    new Model { Meshes = [new ModelMesh { Primitives = [mesh] }] },
+                    0,
+                    (float)_triangles / triangles,
+                    cancellationToken
+                )
                 .Meshes[0]
                 .Primitives[0];
         return (mesh.Positions.ToArray(), mesh.Indices.ToArray());
@@ -167,7 +172,8 @@ internal sealed class MeltShape : Shape
         var faces = new List<Face>(corners.Length / 3);
         for (int i = 0; i < corners.Length; i += 3)
             faces.Add(new Face((int)corners[i], (int)corners[i + 1], (int)corners[i + 2]));
-        return new Surface([.. points.Select(Spot.Of)], along, across, faces, pieces.Any(piece => piece.IsRing));
+        // Not a ring, though its pieces are: every point keeps its own place, also where a face joins two pieces.
+        return new Surface([.. points.Select(Spot.Of)], along, across, faces, isRing: false);
     }
 
     private static double Weigh(double a, double b, double c, Vector3 weights) =>

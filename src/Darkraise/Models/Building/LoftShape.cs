@@ -37,7 +37,7 @@ internal sealed class LoftShape : Shape
     private static readonly FormatKey At = new(
         "at",
         "[row, …]",
-        "Rows to put points on, in addition to steps; without steps, only these."
+        "Rows to put points on, in addition to steps; without steps, only these. With top or bottom the whole length is drawn out between the two edges, and these rows go with it: each keeps its share of the way from the first of rows to the last."
     );
     private static readonly NumberKey Round = new(
         "round",
@@ -151,7 +151,26 @@ internal sealed class LoftShape : Shape
             }
         }
 
-        return Surface.OfGrid(places, _columns, _arc is null, _lids, _shares, cancellationToken);
+        var surface = Surface.OfGrid(places, _columns, _arc is null, _lids, _shares, cancellationToken);
+        if (_arc is not null && FacesInwards(surface))
+            surface.Turn();
+        return surface;
+    }
+
+    /// <summary>Whether a piece of the round faces the ovals' middles: along y, or with the edges the other way round, it does.</summary>
+    private bool FacesInwards(Surface surface)
+    {
+        double outwards = 0;
+        foreach ((int a, int b, int c) in surface.Triangles())
+        {
+            Spot place = surface.Places[a];
+            Spot middle = MiddleAt(_alongY ? place.Y : place.R);
+            if (_alongY)
+                middle = new Spot(middle.X, middle.R, middle.Y);
+            outwards += Spot.Dot(Spot.Outward(place, surface.Places[b], surface.Places[c]), place - middle);
+        }
+
+        return outwards < 0;
     }
 
     /// <summary>The first row it was given.</summary>
@@ -243,7 +262,7 @@ internal sealed class LoftShape : Shape
     private double[] ReadRows(FileNode table)
     {
         var rows = new List<(double Row, double?[] Values)>();
-        foreach ((string key, FileNode value) in table.Members())
+        foreach ((string key, FileNode value) in ReadTable(table))
         {
             double row = value.KeyNumber(key, "a row", -Far, Far);
             FileNode[] numbers = value.Items(Measures.Length, 4);
@@ -326,7 +345,7 @@ internal sealed class LoftShape : Shape
             }
 
             var given = new SortedList<double, double>();
-            foreach ((string key, FileNode value) in node.Members())
+            foreach ((string key, FileNode value) in ReadTable(node))
                 if (!given.TryAdd(value.KeyNumber(key, "an angle", 0, 360) % 360, value.Number(-Far, Far)))
                     throw value.Refuse("this angle is given twice");
             if (given.Count == 0)

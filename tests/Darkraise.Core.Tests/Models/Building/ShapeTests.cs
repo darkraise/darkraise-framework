@@ -95,6 +95,23 @@ public sealed class ShapeTests
     }
 
     [Fact]
+    public void Loft_AnArcAlongY_FacesOutwards()
+    {
+        BuiltFigure figure = Figures.Build(
+            """
+            { "name": "a", "shape": "loft", "axis": "y", "arc": [-90, 90], "rows": { "-20": [-10, 10, 100, 120], "20": [-10, 10, 100, 120] },
+              "modifiers": [{ "kind": "thickness", "by": 5 }] }
+            """
+        );
+
+        // The typed skin stays outside, the wall grows inwards.
+        Vector3[] dots = figure.Dots("a");
+        Assert.Equal((-10.0f, 10.0f), (MathF.Round(dots.Min(p => p.X), 2), MathF.Round(dots.Max(p => p.X), 2)));
+        Assert.Equal(100, dots.Min(p => p.Z), 0.05);
+        Assert.True(figure.Mesh("a").Volume() > 0);
+    }
+
+    [Fact]
     public void Loft_Crowd_PutsTheColumnsInFront()
     {
         const string Rows =

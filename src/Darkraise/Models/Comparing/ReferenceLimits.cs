@@ -27,6 +27,12 @@ public sealed record ReferenceLimits
     /// <summary>The most pixels of all pictures of a set together.</summary>
     public long MaxTotalPixels { get; init; } = 160_000_000;
 
+    /// <summary>The most columns or rows of one picture.</summary>
+    public int MaxPictureSide { get; init; } = 40_000;
+
+    /// <summary>The deepest nesting of lists and objects in the file that holds the views.</summary>
+    public int MaxDepth { get; init; } = 32;
+
     /// <summary>The most points of the polygons of one view.</summary>
     public int MaxPolygonPoints { get; init; } = 2_000;
 }

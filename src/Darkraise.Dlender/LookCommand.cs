@@ -37,7 +37,7 @@ internal static class LookCommand
         {
             cancellationToken.ThrowIfCancellationRequested();
             using PixelBuffer cutout = view.DrawCutout();
-            files.WritePicture($"cutout.{view.Name}", $"cutout.{OutputFiles.NameOf(view.Name)}.png", cutout);
+            files.WritePicture($"cutout.{view.Name}", $"cutout.{OutputFiles.NameOf(view.Name)}.png", cutout, cancellationToken);
         }
 
         for (int i = 0; i < zooms.Length; i++)
@@ -52,10 +52,12 @@ internal static class LookCommand
             int earlier = zooms.Take(i).Count(zoom => zoom.View == name);
             string number = earlier == 0 ? "" : $".{earlier + 1}";
             using PixelBuffer piece = PictureZoom.Draw(view, area, cancellationToken);
-            files.WritePicture($"zoom.{name}{number}", $"zoom.{OutputFiles.NameOf(name)}{number}.png", piece);
+            files.WritePicture($"zoom.{name}{number}", $"zoom.{OutputFiles.NameOf(name)}{number}.png", piece, cancellationToken);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         files.Commit();
+        files.Keep();
         return new LookAnswer
         {
             Ok = true,

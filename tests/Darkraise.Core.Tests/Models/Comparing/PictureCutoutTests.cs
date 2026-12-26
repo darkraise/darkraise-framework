@@ -72,6 +72,16 @@ public sealed class PictureCutoutTests
         Assert.Contains("no figure", error.Message);
     }
 
+    [Fact]
+    public void Cut_AFewClearPixels_AreTransparencyToo()
+    {
+        using PixelBuffer pixels = new DrawnPicture(100, 100)
+            .Draw((x, y) => !(x < 3 && y < 1), (_, _) => (90, 90, 90, 255))
+            .Open();
+
+        Assert.Equal(9_997, PictureCutout.Cut(pixels).Count());
+    }
+
     private static DrawnPicture OnGround() => new DrawnPicture(300, 400).Draw((_, _) => true, Ground);
 
     private static (double, double, double, double) Ground(int x, int y)

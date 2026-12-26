@@ -29,6 +29,14 @@ public sealed class DlenderProgramTests : IDisposable
     [InlineData("look", "views.json", "--zoom", "front:1,2,3")]
     [InlineData("look", "side@far=a.png")]
     [InlineData("build")]
+    [InlineData("build", "")]
+    [InlineData("look", " ")]
+    [InlineData("look", "views.json", "--out", "")]
+    [InlineData("look", "front= ")]
+    [InlineData("compare", "", "--views", "views.json")]
+    [InlineData("compare", "model.glb", "--views", "")]
+    [InlineData("compare", "model.glb", "--views=")]
+    [InlineData("compare", "model.glb", "--views", "views.json", "--part", "head", "--over", "95")]
     [InlineData("build", "doll.json", "--strict=yes")]
     [InlineData("build", "front=a.png")]
     [InlineData("format", "lofd")]
@@ -287,6 +295,141 @@ public sealed class DlenderProgramTests : IDisposable
 
         Dictionary<string, byte[]> Files() =>
             Directory.GetFiles(In("out"), "*", SearchOption.AllDirectories).ToDictionary(path => path, File.ReadAllBytes);
+    }
+
+    [Fact]
+    public void A_model_that_is_a_mere_point_is_refused()
+    {
+        string path = In("point.obj");
+        File.WriteAllText(path, "v 1 1 1\nv 1 1 1\nv 1 1 1\nf 1 2 3\n");
+
+        Assert.Contains("point", Refused("compare", path, "--views", WriteViews()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Views_named_in_other_letters_get_files_of_their_own()
+    {
+        WriteViews();
+
+        (int code, JsonElement answer) = Run(
+            "look",
+            "\u524d@0=" + In("front.png"),
+            "\u5f8c@180=" + In("front.png"),
+            "?@90=" + In("left.png"),
+            "*@270=" + In("left.png"),
+            "--out",
+            In("out")
+        );
+
+        Assert.Equal(0, code);
+        string[] files = [.. answer.GetProperty("files").EnumerateObject().Select(file => file.Value.GetString()!)];
+        Assert.Equal(4, files.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(files, file => Assert.True(File.Exists(file), file));
+    }
+
+    [Theory]
+    [InlineData("figure.png")]
+    [InlineData("rounds.jsonl")]
+    public void A_file_that_cannot_be_replaced_leaves_the_last_round_whole(string blocked)
+    {
+        string doll = Write("doll.json", FigureFormat.Doll);
+        Run("build", doll, "--out", In("out"));
+        byte[] model = File.ReadAllBytes(In("out/doll.glb"));
+        File.Delete(In("out/" + blocked));
+        Directory.CreateDirectory(In("out/" + blocked));
+        Dictionary<string, byte[]> before = Files();
+        Write("doll.json", FigureFormat.Doll.Replace("\"steps\": 14", "\"steps\": 16", StringComparison.Ordinal));
+
+        (int code, JsonElement answer) = Run("build", doll, "--out", In("out"));
+
+        Assert.Equal(1, code);
+        Assert.NotEqual("", answer.GetProperty("errors")[0].GetString());
+        Assert.Equal(model, File.ReadAllBytes(In("out/doll.glb")));
+        Dictionary<string, byte[]> after = Files();
+        Assert.Equal(before.Keys.Order(), after.Keys.Order());
+        foreach ((string name, byte[] content) in before)
+            Assert.Equal(content, after[name]);
+
+        Dictionary<string, byte[]> Files() =>
+            Directory.GetFiles(In("out"), "*", SearchOption.AllDirectories).ToDictionary(path => path, File.ReadAllBytes);
+    }
+
+    [Fact]
+    public void Builds_side_by_side_are_all_counted()
+    {
+        string doll = Write("doll.json", FigureFormat.Doll);
+        var numbers = new System.Collections.Concurrent.ConcurrentBag<int>();
+
+        Parallel.ForEach(
+            (string[])["head", "body", "arm.L", "skirt"],
+            part =>
+            {
+                (int code, JsonElement answer) = Run("build", doll, "--only", part, "--out", In("out"));
+                Assert.Equal(0, code);
+                numbers.Add(answer.GetProperty("round").GetProperty("number").GetInt32());
+            }
+        );
+
+        Assert.Equal([1, 2, 3, 4], numbers.Order());
+        Assert.Equal(4, File.ReadAllLines(In("out/rounds.jsonl")).Length);
+    }
+
+    [Fact]
+    public void A_raw_guide_does_not_get_past_strict()
+    {
+        string points = string.Join(
+            ", ",
+            Enumerable.Range(0, 110).Select(i => $"[[-20, -9, {10 + i}], [0, -9.5, {10 + i}], [20, -9, {10 + i}]]")
+        );
+        string file = Write(
+            "guide.json",
+            $$"""
+            { "dlender": 1, "views": { "metresPerDot": 0.01, "groundRow": 200 }, "parts": [
+              { "name": "raw", "shape": "grid", "guide": true, "points": [{{points}}] },
+              { "name": "sheet", "shape": "outlines", "columns": 9, "lines": [[[-8, 0, 20], [8, 0, 20]], [[-8, 0, 50], [8, 0, 50]]],
+                "modifiers": [{ "kind": "lay", "on": "raw", "from": "front" }, { "kind": "thickness", "by": 1 }] } ] }
+            """
+        );
+
+        (_, JsonElement answer) = Run("build", file, "--strict", "--out", In("out"));
+
+        Assert.False(answer.GetProperty("ok").GetBoolean());
+        Assert.Equal(100, answer.GetProperty("gates").GetProperty("rawPercent").GetProperty("is").GetDouble());
+        Assert.Equal(990, answer.GetProperty("gates").GetProperty("partNumbers").GetProperty("is").GetInt32());
+    }
+
+    [Fact]
+    public void A_file_past_its_limit_is_refused_before_it_is_read()
+    {
+        string large = In("large.json");
+        using (FileStream file = File.Create(large))
+            file.SetLength(6_000_000);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Contains("6000000 bytes", Refused("build", large), StringComparison.Ordinal);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 2_000_000);
+    }
+
+    [Fact]
+    public void A_picture_is_not_written_after_a_stop()
+    {
+        using var files = new OutputFiles(In("out"));
+        using PixelBuffer picture = new DrawnPicture(50, 50).Open();
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            files.WritePicture("a", "a.png", picture, new CancellationToken(true))
+        );
+    }
+
+    [Fact]
+    public void An_error_nobody_foresaw_goes_to_a_file_and_ends_with_minus_1()
+    {
+        int code = CrashFile.Guard(() => throw new InvalidOperationException("unforeseen"), In("crashes"));
+
+        Assert.Equal(-1, code);
+        string file = Assert.Single(Directory.GetFiles(In("crashes")));
+        Assert.Contains("unforeseen", File.ReadAllText(file), StringComparison.Ordinal);
+        Assert.Equal(3, CrashFile.Guard(() => 3, In("crashes")));
     }
 
     [Fact]

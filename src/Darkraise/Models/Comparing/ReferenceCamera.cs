@@ -54,9 +54,11 @@ internal sealed class ReferenceCamera
         moreDown = down + Math.Ceiling(Math.Min(moreDown - down, view.Height));
         if (4 * moreAcross * moreDown <= MostPixels)
             (across, down) = (moreAcross, moreDown);
-        else if (4 * across * down > MostPixels)
+        else
             throw new ModelLimitExceededException(
-                $"{view.Name}: the picture is too large to draw the model for it ({view.Width} by {view.Height} dots around its middle, allowed are {MostPixels} in all)"
+                4 * across * down > MostPixels
+                    ? $"{view.Name}: the picture is too large to draw the model for it ({view.Width} by {view.Height} dots around its middle, allowed are {MostPixels} in all)"
+                    : $"{view.Name}: the model reaches so far beyond this large picture that it cannot be drawn to compare it (allowed are {MostPixels} dots in all): make it smaller, or give smaller pictures"
             );
 
         Width = (int)(2 * across);

@@ -25,6 +25,8 @@ internal sealed class Arguments
         {
             string arg = all.Current;
             int equals = arg.IndexOf('=', StringComparison.Ordinal);
+            if (string.IsNullOrWhiteSpace(arg))
+                throw new ArgumentsException("an argument is empty: is a variable of the shell not set?");
             if (!arg.StartsWith("--", StringComparison.Ordinal))
             {
                 if (equals < 0)
@@ -44,6 +46,8 @@ internal sealed class Arguments
                 value = all.Current;
             else
                 throw new ArgumentsException($"{name} needs a value");
+            if (!Flags.Contains(name) && string.IsNullOrWhiteSpace(value))
+                throw new ArgumentsException($"the value of {name} is empty: is a variable of the shell not set?");
             if (!arguments._options.TryGetValue(name, out List<string>? values))
                 arguments._options.Add(name, values = []);
             values.Add(value);
@@ -113,7 +117,7 @@ internal sealed class Arguments
             view = view[..at];
         }
 
-        if (view.Length == 0 || path.Length == 0)
+        if (view.Length == 0 || string.IsNullOrWhiteSpace(path))
             throw new ArgumentsException($"'{arg}': a picture is given as front=<file>");
         return (view, path, turn);
     }

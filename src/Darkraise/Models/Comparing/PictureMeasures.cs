@@ -60,8 +60,8 @@ public sealed class PictureMeasures
                 if (!AreOpposite(view.Turn, other.Turn))
                     continue;
                 int sum = (int)Math.Round(view.Centre + other.Centre);
-                double share = 100 * MirroredShare(view, other, sum, cancellationToken);
-                pairs.Add(new OppositeViews(view.Name, other.Name, share, (100 + share) / 2));
+                Overlap overlap = Mirrored(view.Figure, other.Figure, sum, view.LeftOut, other.LeftOut, cancellationToken);
+                pairs.Add(new OppositeViews(view.Name, other.Name, 100 * overlap.Share, overlap.Ceiling));
                 break;
             }
         }
@@ -69,9 +69,25 @@ public sealed class PictureMeasures
         return pairs;
     }
 
-    /// <summary>The mean over all views when every pair of opposite views reaches its ceiling and any other view 100 %.</summary>
-    internal static double CeilingOf(ReferenceSet references, IReadOnlyList<OppositeViews> opposites) =>
-        100 - (opposites.Sum(pair => 2 * (100 - pair.Ceiling)) / references.Views.Count);
+    /// <summary>
+    /// The mean over all views when every pair of opposite views reaches its ceiling and any other view 100 %. A view that
+    /// is opposite to several counts in one pair only, the one that agrees least.
+    /// </summary>
+    internal static double CeilingOf(ReferenceSet references, IReadOnlyList<OppositeViews> opposites)
+    {
+        var paired = new HashSet<string>();
+        double lost = 0;
+        foreach (OppositeViews pair in opposites.OrderBy(pair => pair.Ceiling))
+        {
+            if (paired.Contains(pair.View) || paired.Contains(pair.Other))
+                continue;
+            paired.Add(pair.View);
+            paired.Add(pair.Other);
+            lost += 2 * (100 - pair.Ceiling);
+        }
+
+        return 100 - (lost / references.Views.Count);
+    }
 
     /// <summary>
     /// The columns of the figure's middle that fit best: a front or back view is mirrored on itself, any other view gives
@@ -118,17 +134,9 @@ public sealed class PictureMeasures
     }
 
     /// <summary>
-    /// The shared area of one view's figure and the other's mirrored one, divided by their joined area, from 0 to 1, less
-    /// what either leaves out. <paramref name="centreSum"/> is the sum of the two middles.
+    /// The figure of one view laid on the other's mirrored one. <paramref name="centreSum"/> is the sum of the two middles.
     /// </summary>
-    private static double MirroredShare(
-        ReferenceView view,
-        ReferenceView other,
-        int centreSum,
-        CancellationToken cancellationToken
-    ) => MirroredShare(view.Figure, other.Figure, centreSum, view.LeftOut, other.LeftOut, cancellationToken);
-
-    private static double MirroredShare(
+    private static Overlap Mirrored(
         PictureMask figure,
         PictureMask other,
         int centreSum,
@@ -140,6 +148,8 @@ public sealed class PictureMeasures
     {
         long shared = 0;
         long joined = 0;
+        long own = 0;
+        long others = 0;
         int rows = Math.Max(figure.Height, other.Height);
         int from = Math.Min(0, centreSum - other.Width);
         int to = Math.Max(figure.Width, centreSum);
@@ -151,19 +161,48 @@ public sealed class PictureMeasures
                 int mirrored = centreSum - 1 - x;
                 bool a = figure[x, y];
                 bool b = other[mirrored, y];
-                if (
-                    !(a || b)
-                    || (leftOut is not null && leftOut[x, y])
-                    || (otherLeftOut is not null && otherLeftOut[mirrored, y])
-                )
+                if (!(a || b))
                     continue;
+                bool isLeftOut = leftOut is not null && leftOut[x, y];
+                bool isLeftOutThere = otherLeftOut is not null && otherLeftOut[mirrored, y];
+                if (isLeftOut || isLeftOutThere)
+                {
+                    own += a && !isLeftOut ? 1 : 0;
+                    others += b && !isLeftOutThere ? 1 : 0;
+                    continue;
+                }
+
                 joined++;
                 if (a && b)
                     shared++;
             }
         }
 
-        return joined == 0 ? 0 : (double)shared / joined;
+        return new Overlap(shared, joined, own, others);
+    }
+
+    /// <summary>What two outlines share.</summary>
+    /// <param name="Shared">The pixels of both, where neither view leaves anything out.</param>
+    /// <param name="Joined">The pixels of either there.</param>
+    /// <param name="Own">The first figure's pixels that only the other view leaves out.</param>
+    /// <param name="Others">The other figure's pixels that only the first view leaves out.</param>
+    private readonly record struct Overlap(long Shared, long Joined, long Own, long Others)
+    {
+        /// <summary>The shared area divided by the joined one, from 0 to 1.</summary>
+        public double Share => Joined == 0 ? 0 : (double)Shared / Joined;
+
+        /// <summary>
+        /// The best mean of the two views, in percent. A model like one of the pictures, and like the other where the first
+        /// does not look, has 100 % there; in the other view it loses the pixels not shared, out of all that view counts.
+        /// </summary>
+        public double Ceiling
+        {
+            get
+            {
+                long counted = Joined + Math.Max(Own, Others);
+                return counted == 0 ? 50 : 100 - (50.0 * (Joined - Shared) / counted);
+            }
+        }
     }
 
     /// <summary>The sum of two middles, up to <paramref name="reach"/> from <paramref name="start"/>, with which the mirrored figures share the most.</summary>
@@ -177,7 +216,7 @@ public sealed class PictureMeasures
         {
             // From the start outwards, so that of equal shares the nearest wins.
             int sum = start + (step % 2 == 0 ? step / 2 : -(step + 1) / 2);
-            double share = MirroredShare(figure, other, sum, null, null, cancellationToken, rowStep);
+            double share = Mirrored(figure, other, sum, null, null, cancellationToken, rowStep).Share;
             if (share > most)
                 (most, best) = (share, sum);
         }
@@ -243,7 +282,7 @@ public sealed class PictureMeasures
             ReferenceView b = references.Views.First(v => v.Name == pair.Other);
             int sum = (int)Math.Round(a.Centre + b.Centre);
             int best = BestSum(a.Figure, b.Figure, sum, ReachOf(a.Figure, b.Figure), cancellationToken);
-            double could = 100 * MirroredShare(a, b, best, cancellationToken);
+            double could = 100 * Mirrored(a.Figure, b.Figure, best, a.LeftOut, b.LeftOut, cancellationToken).Share;
             if (could > pair.Share + 0.5)
                 yield return Invariant(
                     $"with the centre of {pair.Other} at {b.Centre + best - sum:0.#} instead of {b.Centre:0.#} they would share {could:0.0} %"

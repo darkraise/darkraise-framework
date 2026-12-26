@@ -82,6 +82,42 @@ public sealed class FigureFileTests
         Assert.Contains(says, error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(
+        """{ "name": "a", "shape": "loft", "rows": { "0": [0, 1, 0, 1], "0.00000000001": [0, 2, 0, 2], "9": [0, 1, 0, 1] } }""",
+        "twice"
+    )]
+    [InlineData(
+        """{ "name": "a", "shape": "loft", "top": { "0": 1, "0.00000000001": 2 }, "rows": { "0": [0, 1, 0, 1], "9": [0, 1, 0, 1] } }""",
+        "twice"
+    )]
+    [InlineData("""{ "name": "a", "shape": "tube", "on": ["b", "b"], "path": [[0, 0, 1, 1], [0, 0, 9, 1]] }""", "twice")]
+    public void WhatStandsTwice_IsRefused(string part, string says)
+    {
+        const string Before = """{ "name": "b", "shape": "tube", "path": [[0, 0, 1, 1], [0, 0, 9, 1]] }""";
+
+        var error = Assert.Throws<MalformedFileException>(() => Figures.Read(Figures.File(Before, part)));
+
+        Assert.StartsWith("parts[1].", error.Message, StringComparison.Ordinal);
+        Assert.Contains(says, error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("rows", "[0, 1, 0, 1]")]
+    [InlineData("top", "5")]
+    public void ATableOfTooManyLines_IsRefused(string key, string value)
+    {
+        string lines = string.Join(", ", Enumerable.Range(0, 5_000).Select(i => $"\"{Figures.Text(i / 100.0)}\": {value}"));
+        string rows = key == "rows" ? "" : """, "rows": { "0": [0, 1, 0, 1], "9": [0, 1, 0, 1] }""";
+
+        var error = Assert.Throws<MalformedFileException>(() =>
+            Figures.Read(Figures.File($$"""{ "name": "a", "shape": "loft", "{{key}}": { {{lines}} }{{rows}} }"""))
+        );
+
+        Assert.StartsWith($"parts[0].{key}: ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("4096", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheViewsAreReadWithTheirPictures()
     {

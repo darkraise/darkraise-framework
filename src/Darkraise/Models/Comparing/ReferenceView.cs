@@ -38,7 +38,7 @@ public sealed class ReferenceView
     /// <summary>Areas that do not belong to the figure although the cut-out took them, as polygons of column and row.</summary>
     public IReadOnlyList<ReadOnlyMemory<Vector2>> Cut { get; init; } = [];
 
-    /// <summary>Areas a comparison skips, as polygons of column and row.</summary>
+    /// <summary>Areas a comparison skips, as polygons of column and row; they may reach beyond the picture.</summary>
     public IReadOnlyList<ReadOnlyMemory<Vector2>> LeaveOut { get; init; } = [];
 
     /// <summary>The picture's width.</summary>

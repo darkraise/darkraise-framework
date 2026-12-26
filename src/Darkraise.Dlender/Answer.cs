@@ -11,7 +11,10 @@ internal abstract class Answer
 {
     /// <summary>The program's version and the commit it was built from.</summary>
     [JsonPropertyOrder(-9)]
-    public string Dlender { get; } =
+    public string Dlender { get; } = Version;
+
+    /// <summary>The program's version and the commit it was built from.</summary>
+    internal static string Version { get; } =
         typeof(Answer).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 
     [JsonPropertyOrder(-8)]

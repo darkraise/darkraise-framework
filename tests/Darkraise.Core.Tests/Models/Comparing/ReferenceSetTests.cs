@@ -1,5 +1,7 @@
 using System.Text;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 using Darkraise.Models;
 using Darkraise.Models.Comparing;
@@ -159,6 +161,80 @@ public sealed class ReferenceSetTests
                 cancellationToken: stop.Token
             )
         );
+    }
+
+    [Fact]
+    public void Read_APictureStoredOnItsSide_IsTurnedUpright()
+    {
+        // Stored 200 by 120 with the note "turn a quarter to the right": seen 120 by 200.
+        using PixelBuffer stored = new DrawnPicture(200, 120)
+            .Draw((_, _) => true, (_, _) => (220, 220, 220, 255))
+            .Box(40, 40, 160, 80)
+            .Open();
+        stored.Orientation = 6;
+        using var jpeg = new MemoryStream();
+        CodecRegistry.CreateDefault().Encode("jpeg", [new EncodeFrame(stored)], jpeg, new EncoderOptions());
+
+        ReferenceView view = Read(Views(Front), jpeg.ToArray()).Views[0];
+
+        Assert.Equal((120, 200), (view.Width, view.Height));
+        Assert.InRange(view.Figure.Count(), 40 * 116, 42 * 122);
+        Assert.True(view.Figure[60, 50] && view.Figure[60, 150]);
+    }
+
+    [Fact]
+    public void Read_APictureKnownByItsEndingAlone_IsRead()
+    {
+        // A TGA of the first kind has no signature.
+        byte[] tga = new byte[18 + (100 * 80 * 4)];
+        (tga[2], tga[12], tga[14], tga[16], tga[17]) = (2, 100, 80, 32, 0x28);
+        for (int y = 20; y < 60; y++)
+            tga.AsSpan(18 + (((y * 100) + 30) * 4), 40 * 4).Fill(255);
+
+        Assert.Equal(40 * 40, Read(Views(Front.Replace("front.png", "front.tga")), tga).Views[0].Figure.Count());
+    }
+
+    [Fact]
+    public void Read_TheSidesOfAPictureAndTheDepthOfTheFile_AreTheCallersToLimit()
+    {
+        byte[] wide = new DrawnPicture(20_000, 10).Box(10, 2, 19_000, 8).Png();
+
+        Assert.Equal(20_000, Read(Views(Front), wide).Views[0].Width);
+        Assert.Throws<ModelLimitExceededException>(() =>
+            Read(Views(Front), wide, new ReferenceLimits { MaxPictureSide = 19_999 })
+        );
+        Assert.Throws<MalformedFileException>(() => Read(Views(Front), limits: new ReferenceLimits { MaxDepth = 1 }));
+    }
+
+    [Theory]
+    [InlineData("""{ "metresPerDot": 0.01, "groundRow": 60, "front": { "picture": "x" } }""", "front: 'centre' is missing")]
+    [InlineData("{ broken", "line 1: this is not valid JSON")]
+    public void Read_AMistakeInTheFileOfViews_NamesThatFile(string views, string says)
+    {
+        var error = Assert.Throws<MalformedFileException>(() =>
+            ReferenceSet.Read(
+                """{ "dlender": 1, "views": "refs/views.json" }"""u8.ToArray(),
+                _ => ByteSource.FromMemory(Encoding.UTF8.GetBytes(views))
+            )
+        );
+
+        Assert.StartsWith("refs/views.json: " + says, error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("distance")]
+    [InlineData("views")]
+    public void AViewNamedLikeAKey_IsRefused(string name)
+    {
+        var picture = new ReferencePicture(name, "a.png", Picture, 45);
+        string block = $$"""{ "metresPerDot": 0.01, "groundRow": 60, "views": { "picture": "a", "centre": 5, "turn": 9 } }""";
+
+        Assert.Contains(
+            $"'{name}'",
+            Assert.Throws<MalformedFileException>(() => ReferenceSet.FromPictures([picture], 2)).Message,
+            StringComparison.Ordinal
+        );
+        Assert.Throws<MalformedFileException>(() => Read($$"""{ "views": {{block}} }"""));
     }
 
     private static string Views(string front) => $$"""{ "metresPerDot": 0.01, "groundRow": 60, "front": { {{front}} } }""";

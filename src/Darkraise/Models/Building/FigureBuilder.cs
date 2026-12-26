@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using Darkraise.Imaging;
 using Darkraise.Models.Comparing;
 
@@ -14,7 +15,9 @@ public static class FigureBuilder
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The figure's model, in metres, its up +Y and its front +Z, with what each part is made of.</returns>
     /// <exception cref="ModelLimitExceededException">A melted skin came out past <see cref="BuildLimits.MaxPoints"/>.</exception>
-    /// <exception cref="MalformedFileException">A part lies on nothing, looked at from the side it names; the message names the place.</exception>
+    /// <exception cref="MalformedFileException">
+    /// A part lies on nothing, looked at from the side it names, or shrinks to nothing; the message names the place.
+    /// </exception>
     /// <exception cref="ArgumentException">The figure has no part <paramref name="only"/>; the message names the nearest.</exception>
     public static BuiltFigure Build(FigureFile file, string? only = null, CancellationToken cancellationToken = default)
     {
@@ -29,6 +32,7 @@ public static class FigureBuilder
         var materials = new List<ModelMaterial>();
         var parts = new List<BuiltPart>();
         var others = new Others(file.Parts);
+        HashSet<string> rawGuides = RawGuides(file.Parts);
         foreach (PartSpec part in file.Parts)
         {
             if (only is null ? part.IsGuide : !part.Names.Contains(only))
@@ -54,7 +58,9 @@ public static class FigureBuilder
                     material,
                     cancellationToken
                 );
-                parts.Add(new BuiltPart(name, nodes.Count + 1, mesh.Indices.Length / 3, part.Numbers, part.Skin.Shape.IsRaw));
+                if (IsNothing(mesh, file.MetresPerDot))
+                    throw new MalformedFileException($"{part.Place}: '{name}' shrinks to nothing: it needs a length and a width");
+                parts.Add(new BuiltPart(name, nodes.Count + 1, mesh.Indices.Length / 3, part.Numbers, IsRaw(part, rawGuides)));
                 nodes.Add(
                     new ModelNode
                     {
@@ -78,8 +84,41 @@ public static class FigureBuilder
                 Materials = materials,
             },
             Parts = parts,
+            Guides =
+            [
+                .. file
+                    .Parts.Where(part => only is null && part.IsGuide)
+                    .SelectMany(part =>
+                        part.Names.Select(name => new BuiltPart(name, -1, 0, part.Numbers, rawGuides.Contains(name)))
+                    ),
+            ],
             Numbers = file.Numbers,
         };
+    }
+
+    /// <summary>The guides whose points were typed, or that lie on such a guide: they stand before what lies on them.</summary>
+    private static HashSet<string> RawGuides(IReadOnlyList<PartSpec> parts)
+    {
+        var raw = new HashSet<string>();
+        foreach (PartSpec part in parts)
+            if (part.IsGuide && IsRaw(part, raw))
+                raw.UnionWith(part.Names);
+        return raw;
+    }
+
+    /// <summary>What lies on typed points takes its form from them, so it is as raw as they are.</summary>
+    private static bool IsRaw(PartSpec part, HashSet<string> rawGuides) =>
+        part.Skin.Shape.IsRaw || part.Skin.Needs.Any(other => rawGuides.Contains(other.Name));
+
+    /// <summary>Whether a mesh has no triangle, or none that a thousandth of a dot would show.</summary>
+    private static bool IsNothing(MeshPrimitive mesh, double metresPerDot)
+    {
+        if (mesh.Indices.IsEmpty)
+            return true;
+        (Vector3 least, Vector3 most) = (mesh.Positions.Span[0], mesh.Positions.Span[0]);
+        foreach (Vector3 place in mesh.Positions.Span)
+            (least, most) = (Vector3.Min(least, place), Vector3.Max(most, place));
+        return (most - least).Length() < 0.001 * metresPerDot;
     }
 }
 
@@ -96,6 +135,12 @@ public sealed class BuiltFigure
     /// <summary>The parts, in the order of the file.</summary>
     public required IReadOnlyList<BuiltPart> Parts { get; init; }
 
+    /// <summary>
+    /// The guides, which other parts lie on and which are not in the model: their node is -1 and they have no triangles.
+    /// Empty when one part was built alone.
+    /// </summary>
+    public required IReadOnlyList<BuiltPart> Guides { get; init; }
+
     /// <summary>The numbers typed in the whole file.</summary>
     public required int Numbers { get; init; }
 
@@ -111,6 +156,8 @@ public sealed class BuiltFigure
 /// <param name="Node">Its node's index in the model.</param>
 /// <param name="Triangles">Its triangles.</param>
 /// <param name="Numbers">The numbers typed for it; the two parts of a mirror share theirs.</param>
-/// <param name="IsRaw">Whether it is raw input: a grid, or outlines that have hardly more points than were typed.</param>
+/// <param name="IsRaw">
+/// Whether it is raw input: a grid, outlines that have hardly more points than were typed, or what lies on a raw guide.
+/// </param>
 [Experimental("DRMODEL001")]
 public sealed record BuiltPart(string Name, int Node, int Triangles, int Numbers, bool IsRaw);

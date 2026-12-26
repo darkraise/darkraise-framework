@@ -204,7 +204,8 @@ internal sealed class Surface
         return a == default || b == default ? 0 : Math.Acos(Math.Clamp(Spot.Dot(a, b), -1, 1));
     }
 
-    private void Turn()
+    /// <summary>Turns every face, so that the surface faces the other way.</summary>
+    public void Turn()
     {
         for (int i = 0; i < Faces.Count; i++)
             Faces[i] = Faces[i].Turned();

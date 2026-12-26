@@ -10,7 +10,6 @@ namespace Darkraise.Models.Comparing;
 /// </summary>
 internal readonly struct FileNode
 {
-    private const int MaxDepth = 32;
     private readonly JsonElement _element;
 
     private FileNode(JsonElement element, string place)
@@ -34,13 +33,15 @@ internal readonly struct FileNode
     public string Key => Place[(Place.LastIndexOf('.') + 1)..];
 
     /// <summary>Parses a file; the document must outlive the nodes.</summary>
-    public static JsonDocument Parse(ReadOnlyMemory<byte> utf8)
+    /// <param name="utf8">The file.</param>
+    /// <param name="maxDepth">The deepest nesting allowed.</param>
+    public static JsonDocument Parse(ReadOnlyMemory<byte> utf8, int maxDepth)
     {
         if (utf8.Span.StartsWith("\uFEFF"u8))
             utf8 = utf8[3..];
         try
         {
-            return JsonDocument.Parse(utf8, new JsonDocumentOptions { MaxDepth = MaxDepth, AllowDuplicateProperties = false });
+            return JsonDocument.Parse(utf8, new JsonDocumentOptions { MaxDepth = maxDepth, AllowDuplicateProperties = false });
         }
         catch (JsonException error)
         {
@@ -112,14 +113,17 @@ internal readonly struct FileNode
         return value + 0.0; // -0 becomes 0, so equal files stay equal
     }
 
-    /// <summary>The key of a member that has to be a number, such as the row <c>"225"</c> of a table.</summary>
+    /// <summary>
+    /// The key of a member that has to be a number, such as the row <c>"225"</c> of a table, to a millionth: nearer keys
+    /// are the same place, because a curve through both would have no slope a number can hold.
+    /// </summary>
     /// <param name="key">The key as <see cref="Members"/> gave it.</param>
     /// <param name="what">What the number is, for the refusal.</param>
     /// <param name="least">The least allowed.</param>
     /// <param name="most">The most allowed.</param>
     public double KeyNumber(string key, string what, double least, double most) =>
         ParseKey(key) is double number && number >= least && number <= most
-            ? number + 0.0
+            ? Math.Round(number, 6) + 0.0
             : throw Refuse(
                 $"the key has to be {what}, a number from {Text(least)} to {Text(most)}, such as \"{Text(Math.Clamp(100, least, most))}\""
             );

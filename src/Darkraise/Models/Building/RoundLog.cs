@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
@@ -15,8 +16,9 @@ namespace Darkraise.Models.Building;
 public sealed class RoundLog
 {
     private const string LogName = "rounds.jsonl";
+    private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
     private readonly string _folder;
-    private readonly List<Round> _rounds;
+    private List<Round> _rounds;
 
     private RoundLog(string folder, List<Round> rounds)
     {
@@ -45,9 +47,11 @@ public sealed class RoundLog
                 continue;
             try
             {
-                rounds.Add(
-                    JsonSerializer.Deserialize(lines[i], RoundJson.Default.Round) ?? throw new JsonException("the line is null")
-                );
+                Round round =
+                    JsonSerializer.Deserialize(lines[i], RoundJson.Default.Round) ?? throw new JsonException("the line is null");
+                if (round.Views is null || round.Missed is null)
+                    throw new JsonException("'views' or 'missed' is missing");
+                rounds.Add(round);
             }
             catch (JsonException error)
             {
@@ -58,13 +62,25 @@ public sealed class RoundLog
         return new RoundLog(folder, rounds);
     }
 
-    /// <summary>Adds a round, keeps its parts file and says how it did against the best one before it.</summary>
+    /// <summary>
+    /// Adds a round, keeps its parts file and says how it did against the best one before it. Programs that build into one
+    /// folder at the same time wait for each other here, and the rounds the others added meanwhile are read first.
+    /// </summary>
     /// <param name="round">The round; its number is set here.</param>
     /// <param name="partsFile">The bytes of the parts file.</param>
+    /// <param name="putInPlace">
+    /// What belongs to the round and must not be there without it, such as putting its model in place; it runs before the
+    /// round is written, and when it throws no round is counted.
+    /// </param>
     /// <returns>The round with its number and the verdict.</returns>
-    public AddedRound Add(Round round, ReadOnlySpan<byte> partsFile)
+    /// <exception cref="IOException">The folder cannot be written, or another program held it for half a minute.</exception>
+    public AddedRound Add(Round round, ReadOnlySpan<byte> partsFile, Action? putInPlace = null)
     {
         ArgumentNullException.ThrowIfNull(round);
+        string kept = Path.Combine(_folder, "rounds");
+        Directory.CreateDirectory(kept);
+        using FileStream held = Hold(Path.Combine(kept, "lock"));
+        _rounds = Read(_folder)._rounds;
         round = round with { Number = _rounds.Count == 0 ? 1 : _rounds.Max(other => other.Number) + 1 };
         Round[] same = [.. _rounds.Where(other => other.Only == round.Only)];
         Round? best = null;
@@ -72,14 +88,43 @@ public sealed class RoundLog
             if (best is null || Compare(other, best) > 0)
                 best = other;
 
-        string kept = Path.Combine(_folder, "rounds");
-        Directory.CreateDirectory(kept);
-        WriteBeside(Path.Combine(kept, string.Create(CultureInfo.InvariantCulture, $"{round.Number:0000}.json")), partsFile);
-        _rounds.Add(round);
         var log = new StringBuilder();
-        foreach (Round each in _rounds)
+        foreach (Round each in _rounds.Append(round))
             log.Append(JsonSerializer.Serialize(each, RoundJson.Default.Round)).Append('\n');
-        WriteBeside(Path.Combine(_folder, LogName), Encoding.UTF8.GetBytes(log.ToString()));
+        string file = Path.Combine(kept, string.Create(CultureInfo.InvariantCulture, $"{round.Number:0000}.json"));
+        string lines = Path.Combine(_folder, LogName);
+        bool hasOld = false;
+        bool isPlaced = false;
+        try
+        {
+            File.WriteAllBytes(file + ".new", partsFile);
+            File.WriteAllText(lines + ".new", log.ToString());
+            putInPlace?.Invoke();
+            if (File.Exists(file))
+            {
+                // Of a log that was taken away.
+                File.Move(file, file + ".old", overwrite: true);
+                hasOld = true;
+            }
+
+            File.Move(file + ".new", file);
+            isPlaced = true;
+            File.Move(lines + ".new", lines, overwrite: true);
+        }
+        catch
+        {
+            if (isPlaced)
+                File.Delete(file);
+            if (hasOld)
+                File.Move(file + ".old", file);
+            File.Delete(file + ".new");
+            File.Delete(lines + ".new");
+            throw;
+        }
+
+        if (hasOld)
+            File.Delete(file + ".old");
+        _rounds.Add(round);
         return new AddedRound(round, same.Length + 1, Judge(round, best));
     }
 
@@ -123,11 +168,21 @@ public sealed class RoundLog
             string.Create(CultureInfo.InvariantCulture, $"{what} {from:0.##} to {to:0.##}");
     }
 
-    private static void WriteBeside(string path, ReadOnlySpan<byte> content)
+    /// <summary>Opens a file no other program can open meanwhile. It stays: to delete it would let two hold it.</summary>
+    private static FileStream Hold(string path)
     {
-        string beside = path + ".new";
-        File.WriteAllBytes(beside, content);
-        File.Move(beside, path, overwrite: true);
+        long started = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (Stopwatch.GetElapsedTime(started) < LongestWait)
+            {
+                Thread.Sleep(20);
+            }
+        }
     }
 }
 

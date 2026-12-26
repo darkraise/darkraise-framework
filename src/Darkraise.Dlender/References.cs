@@ -45,7 +45,7 @@ internal sealed class References
                     .. _pictures.Select(picture => new ReferencePicture(
                         picture.Name,
                         picture.Path.Replace('\\', '/'),
-                        File.ReadAllBytes(picture.Path),
+                        InputFile.ReadAll(picture.Path, ReferenceLimits.Default.MaxPictureBytes),
                         picture.Turn
                     )),
                 ],

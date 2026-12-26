@@ -7,6 +7,12 @@ internal static class EntryPoint
 {
     private static int Main(string[] args)
     {
+        // An error on another thread reaches no one but this.
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            CrashFile.Write(e.ExceptionObject, CrashFile.UsualFolder);
+            Environment.Exit(CrashFile.ExitCode);
+        };
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, key) =>
         {
@@ -14,6 +20,6 @@ internal static class EntryPoint
             stop.Cancel();
         };
         using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
-        return DlenderProgram.Run(args, output, stop.Token);
+        return CrashFile.Guard(() => DlenderProgram.Run(args, output, stop.Token), CrashFile.UsualFolder);
     }
 }

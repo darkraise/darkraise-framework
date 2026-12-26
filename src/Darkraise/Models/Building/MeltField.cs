@@ -52,8 +52,8 @@ internal sealed class MeltField
 
         var near = new float[wideX * wideY * wideR];
         Array.Fill(near, (float)_band);
-        // Where a line along x goes through the skin: the cell behind it, twice, and 1 more where it goes out.
-        var crossings = new List<long>();
+        // Where a line along x goes through the skin, at the cell behind it: 1 more for each way in, 1 less for each way out.
+        var turns = new int[near.Length];
         int done = 0;
         foreach ((int a, int b, int c) in piece.Triangles())
         {
@@ -63,8 +63,6 @@ internal sealed class MeltField
             Cross(a, b, c);
         }
 
-        crossings.Sort();
-        int next = 0;
         for (int line = 0; line < wideY * wideR; line++)
         {
             if (line % 256 == 0)
@@ -74,8 +72,7 @@ internal sealed class MeltField
             for (int x = 0; x < wideX; x++)
             {
                 int cell = (line * wideX) + x;
-                for (; next < crossings.Count && crossings[next] >> 1 == cell; next++)
-                    inside += (crossings[next] & 1) == 0 ? 1 : -1;
+                inside += turns[cell];
                 _distances[own + x] = Join(_distances[own + x], inside != 0 ? -near[cell] : near[cell]);
             }
         }
@@ -94,6 +91,7 @@ internal sealed class MeltField
             for (int r = From(box.Least.R, 0); r <= To(box.Most.R, 0, wideR); r++)
             for (int y = From(box.Least.Y, 0); y <= To(box.Most.Y, 0, wideY); y++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 double rest = plane - (facing.Y * y * _size) - (facing.R * r * _size);
                 (double least, double most) = (box.Least.X - _band, box.Most.X + _band);
                 if (Math.Abs(facing.X) > 1e-6)
@@ -124,6 +122,8 @@ internal sealed class MeltField
             for (int r = Math.Max(0, (int)Math.Ceiling(box.Least.R / _size)); r <= (int)(box.Most.R / _size); r++)
             for (int y = Math.Max(0, (int)Math.Ceiling(box.Least.Y / _size)); y <= (int)(box.Most.Y / _size); y++)
             {
+                if (y % 256 == 0)
+                    cancellationToken.ThrowIfCancellationRequested();
                 (double atA, int sideA) = SideOf(b, c, y * _size, r * _size);
                 (double atB, int sideB) = SideOf(c, a, y * _size, r * _size);
                 (double atC, int sideC) = SideOf(a, b, y * _size, r * _size);
@@ -132,7 +132,7 @@ internal sealed class MeltField
                     continue;
                 double x = ((atA * piece.Places[a].X) + (atB * piece.Places[b].X) + (atC * piece.Places[c].X)) / sum - start.X;
                 int behind = Math.Clamp((int)Math.Floor(x / _size) + 1, 0, wideX - 1);
-                crossings.Add(((((((long)r * wideY) + y) * wideX) + behind) << 1) | (sideA > 0 ? 0L : 1L));
+                turns[(((r * wideY) + y) * wideX) + behind] += sideA > 0 ? 1 : -1;
             }
         }
 

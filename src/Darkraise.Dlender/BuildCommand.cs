@@ -21,7 +21,7 @@ internal static class BuildCommand
         string path = arguments.Files[0];
 
         // The round keeps the file it read, also when the file is written to meanwhile.
-        byte[] parts = File.ReadAllBytes(path);
+        byte[] parts = InputFile.ReadAll(path, BuildLimits.Default.MaxFileBytes);
         string beside = Path.GetDirectoryName(Path.GetFullPath(path)) ?? "";
         FigureFile file = FigureFile.Read(
             parts,
@@ -46,7 +46,7 @@ internal static class BuildCommand
             stream => GlbWriter.Write(figure.Model, stream, null, cancellationToken)
         );
         Measured measured = Measured.Of(figure.Model, file.References, files, suffix, cancellationToken);
-        BuiltPart most = figure.Parts.MaxBy(part => part.Numbers)!;
+        BuiltPart most = figure.Parts.Concat(figure.Guides).MaxBy(part => part.Numbers)!;
         Gates gates = Gates.Of(measured, only is null ? over ?? Gates.UsualBar : null) with
         {
             RawPercent = strict ? Gate.AtMost(Gates.MostRawPercent, Math.Round(figure.RawShare * 100, 2)) : null,
@@ -54,7 +54,6 @@ internal static class BuildCommand
             FileNumbers = strict ? Gate.AtMost(Gates.MostFileNumbers, figure.Numbers) : null,
         };
         cancellationToken.ThrowIfCancellationRequested();
-        files.Commit();
         AddedRound round = rounds.Add(
             new Round
             {
@@ -67,8 +66,10 @@ internal static class BuildCommand
                 Missed = gates.Missed(),
                 ViewsHash = file.References?.Hash,
             },
-            parts
+            parts,
+            files.Commit
         );
+        files.Keep();
 
         return new BuildAnswer
         {
@@ -77,7 +78,12 @@ internal static class BuildCommand
             Round = new RoundAnswer(round.Round.Number, round.Tries, round.Verdict),
             Input = new InputAnswer(
                 Math.Round(figure.RawShare * 100, 2),
-                [.. figure.Parts.Where(part => part.IsRaw).Select(part => part.Name)],
+                [
+                    .. figure
+                        .Parts.Where(part => part.IsRaw)
+                        .Concat(figure.Guides.Where(guide => guide.IsRaw))
+                        .Select(part => part.Name),
+                ],
                 figure.Numbers,
                 string.Create(CultureInfo.InvariantCulture, $"{most.Name}: {most.Numbers}")
             ),

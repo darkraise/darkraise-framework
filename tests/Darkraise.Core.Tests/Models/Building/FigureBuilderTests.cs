@@ -73,6 +73,67 @@ public sealed class FigureBuilderTests
         }
     }
 
+    [Theory]
+    [InlineData("""{ "name": "t", "shape": "tube", "path": [[0, 0, 10, 0], [0, 0, 50, 0]] }""")]
+    [InlineData("""{ "name": "t", "shape": "grid", "points": [[[1, 1, 60], [1, 1, 60]], [[1, 1, 60], [1, 1, 60]]] }""")]
+    public void APartThatShrinksToNothing_IsRefusedAtItsPlace(string part)
+    {
+        const string Good = """{ "name": "good", "shape": "tube", "path": [[0, 0, 10, 5], [0, 0, 50, 5]] }""";
+
+        var error = Assert.Throws<Darkraise.Imaging.MalformedFileException>(() => Figures.Build(Good, part));
+
+        Assert.StartsWith("parts[1]: 't'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RawGuides_AreReported_AndSoIsWhatLiesOnThem()
+    {
+        const string Raw = """
+            { "name": "raw", "shape": "grid", "guide": true, "points": [[[-20, -9, 10], [20, -9, 10]], [[-20, -9, 60], [20, -9, 60]]] }
+            """;
+        const string Sheet = """
+            { "name": "sheet", "shape": "outlines", "columns": 9, "lines": [[[-8, 0, 20], [8, 0, 20]], [[-8, 0, 50], [8, 0, 50]]],
+              "modifiers": [{ "kind": "lay", "on": "ON", "from": "front" }, { "kind": "thickness", "by": 1 }] }
+            """;
+        string upon = Sheet
+            .Replace("sheet", "guide", StringComparison.Ordinal)
+            .Replace("\"ON\"", "\"raw\"", StringComparison.Ordinal);
+        string onGuide = Sheet.Replace("\"ON\"", "\"guide\"", StringComparison.Ordinal);
+
+        BuiltFigure figure = Figures.Build(
+            Raw,
+            upon.Replace("\"shape\"", "\"guide\": true, \"shape\"", StringComparison.Ordinal),
+            onGuide
+        );
+
+        Assert.Equal(["sheet"], figure.Parts.Select(part => part.Name));
+        Assert.Equal(
+            [("raw", 12, true), ("guide", 14, true)],
+            figure.Guides.Select(part => (part.Name, part.Numbers, part.IsRaw))
+        );
+        Assert.Equal(1, figure.RawShare);
+    }
+
+    [Fact]
+    public void ALongChainOfGuides_IsBuilt()
+    {
+        var parts = new List<string>
+        {
+            """{ "name": "p0", "shape": "tube", "guide": true, "columns": 3, "steps": 1, "path": [[0, 0, 0, 3], [0, 0, 9, 3]] }""",
+        };
+        for (int i = 1; i < 1_900; i++)
+            parts.Add(
+                $$"""
+                { "name": "p{{i}}", "shape": "tube", {{(
+                    i < 1_899 ? "\"guide\": true," : ""
+                )}} "columns": 3, "steps": 1, "on": "p{{i - 1}}",
+                  "path": [[0, -50, 2, 3], [0, -50, 7, 3]] }
+                """
+            );
+
+        Assert.Equal("p1899", Assert.Single(Figures.Build([.. parts]).Parts).Name);
+    }
+
     [Fact]
     public void Doll_StandsWhereItsNumbersSay()
     {

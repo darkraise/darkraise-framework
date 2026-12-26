@@ -16,12 +16,14 @@ internal static class OutlineFaults
     /// <param name="model">The pixels the model covers.</param>
     /// <param name="partAt">Per pixel the number of the part seen there, from 1, or 0.</param>
     /// <param name="names">The parts' names, the first for number 1.</param>
+    /// <param name="beyond">What the model covers beyond the picture.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     public static IReadOnlyList<OutlineFault> Find(
         ReferenceView view,
         PictureMask model,
         int[] partAt,
         string[] names,
+        Beyond beyond,
         CancellationToken cancellationToken
     )
     {
@@ -38,6 +40,7 @@ internal static class OutlineFaults
         return
         [
             .. stretches
+                .Concat(beyond.Stretches)
                 .Where(stretch => stretch.Area >= Least * Least)
                 .OrderByDescending(stretch => stretch.Area)
                 .ThenBy(stretch => stretch.FromRow)
@@ -78,7 +81,10 @@ internal static class OutlineFaults
         kept.CopyTo(cells, 0);
     }
 
-    /// <summary>Gives every differing run of a row the part that sticks out, or for a gap the part beside it.</summary>
+    /// <summary>
+    /// Gives every differing run of a row the part that sticks out, or for a gap the part it hangs on: the one beside it,
+    /// else the one it touches above or below, there or in its other rows.
+    /// </summary>
     private static void Mark(
         byte[] cells,
         ReferenceView view,
@@ -89,7 +95,7 @@ internal static class OutlineFaults
     )
     {
         int width = view.Width;
-        int above = 0;
+        var unnamed = new Stack<(int From, int To)>();
         for (int start = 0; start < cells.Length; start += width)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -100,13 +106,48 @@ internal static class OutlineFaults
                 int from = x;
                 while (x < width && cells[start + x] != 0)
                     x++;
-                // The gap's nearer end that touches the model; a gap that touches nothing keeps the part of the row above.
-                int beside = tooWide ? 0 : Beside(partAt, start, from, x, width);
-                above = beside != 0 ? beside : above;
-                for (int at = from; at < x; at++)
-                    keys[start + at] = new Key(tooWide ? partAt[start + at] : above, at + 0.5 >= view.Centre, tooWide).Number;
+                int part = tooWide ? 0 : Beside(partAt, start, from, x, width);
+                if (part == 0 && !tooWide)
+                    part = Touched(partAt, keys, start + from, start + x, -width);
+                Write(start, from, x, part);
+                if (part == 0 && !tooWide)
+                    unnamed.Push((start + from, start + x));
             }
         }
+
+        // The rows of a gap above the first that has a part: from the lowest one up.
+        while (unnamed.TryPop(out (int From, int To) run))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int part = Touched(partAt, keys, run.From, run.To, width);
+            if (part != 0)
+                Write(run.From / width * width, run.From % width, ((run.To - 1) % width) + 1, part);
+        }
+
+        void Write(int start, int from, int to, int part)
+        {
+            for (int at = from; at < to; at++)
+                keys[start + at] = new Key(tooWide ? partAt[start + at] : part, at + 0.5 >= view.Centre, tooWide).Number;
+        }
+    }
+
+    /// <summary>The part that the model, or a gap that has one already, shows in the rows next to a run, or 0.</summary>
+    private static int Touched(int[] partAt, int[] keys, int from, int to, int step)
+    {
+        for (int away = 1; away <= Least; away++)
+        {
+            for (int at = from + (away * step); at < to + (away * step); at++)
+            {
+                if ((uint)at >= (uint)partAt.Length)
+                    return 0;
+                if (partAt[at] != 0)
+                    return partAt[at];
+                if (away == 1 && keys[at] != 0 && Key.Of(keys[at]) is { TooWide: false, Part: > 0 } gap)
+                    return gap.Part;
+            }
+        }
+
+        return 0;
     }
 
     private static int Beside(int[] partAt, int row, int from, int to, int width)
@@ -200,7 +241,33 @@ internal static class OutlineFaults
         public static Key Of(int number) => new((number - 1) / 4, ((number - 1) & 2) != 0, ((number - 1) & 1) != 0);
     }
 
-    private sealed class Stretch(int key)
+    /// <summary>What a model covers beyond a picture: one stretch for each part, side of the figure's middle and edge of the picture.</summary>
+    internal sealed class Beyond(ReferenceView view)
+    {
+        private readonly Dictionary<(int Key, int Edge), Stretch> _stretches = [];
+        private Stretch? _last;
+        private (int Key, int Edge) _lastKey;
+
+        /// <summary>Without what is only the edge of a pixel.</summary>
+        internal IEnumerable<Stretch> Stretches =>
+            _stretches.Values.Where(stretch => stretch.Rows.Count >= Least && stretch.Rows.Values.Max() >= Least);
+
+        public void Add(int part, int column, int row)
+        {
+            int edge = row < 0 ? 0 : (row >= view.Height ? 1 : 2);
+            (int, int) key = (new Key(part, column + 0.5 >= view.Centre, true).Number, edge);
+            if (_last is null || key != _lastKey)
+            {
+                if (!_stretches.TryGetValue(key, out _last))
+                    _stretches.Add(key, _last = new Stretch(key.Item1));
+                _lastKey = key;
+            }
+
+            _last.Add(row, column);
+        }
+    }
+
+    internal sealed class Stretch(int key)
     {
         public int Key { get; } = key;
 

@@ -33,6 +33,12 @@ internal abstract class Shape
     /// <summary>Refuses what only its pieces can tell to be too much; called once, after <see cref="Points"/> was held.</summary>
     public virtual void Hold(BuildLimits limits, CancellationToken cancellationToken) { }
 
+    /// <summary>The lines of a table whose keys are numbers; more than <see cref="MostSteps"/> are refused before one is read.</summary>
+    public static IEnumerable<(string Key, FileNode Value)> ReadTable(FileNode table) =>
+        table.Members().Take(MostSteps + 1).Count() <= MostSteps
+            ? table.Members()
+            : throw table.Refuse($"the table has more than {MostSteps} lines");
+
     /// <summary>A point: <c>[x, y, r]</c>.</summary>
     public static Spot ReadSpot(FileNode node)
     {

@@ -59,7 +59,7 @@ public static class PictureCutout
 
         if (clear == mask.Cells.Length)
             throw new MalformedFileException("the picture is wholly transparent");
-        return clear > mask.Cells.Length / 1000;
+        return clear > 0;
     }
 
     private static void TakeFromGround(PixelBuffer picture, PictureMask mask, CancellationToken cancellationToken)

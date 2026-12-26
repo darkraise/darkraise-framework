@@ -2,6 +2,7 @@ using System.Numerics;
 using Darkraise.Models;
 using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
+using Darkraise.Models.Editing;
 
 namespace Darkraise.Tests.Models.Building;
 
@@ -109,6 +110,70 @@ public sealed class MeltTests
         string part = Melt(""" "size": 2, "triangles": 300 """, Ball(0, 100, 20), Tube);
 
         Assert.Equal(Figures.Build(part).Glb(), Figures.Build(part).Glb());
+    }
+
+    [Fact]
+    public void APointBetweenPieces_KeepsItsOwnPlaceRoundTheNearest()
+    {
+        string Finger(double x) =>
+            $$"""{ "shape": "tube", "columns": 16, "path": [[{{Figures.Text(x)}}, 0, 90, 5], [{{Figures.Text(x)}}, 0, 150, 5]] }""";
+        BuiltFigure figure = Figures.Build(
+            Melt(
+                """ "size": 1.2, "triangles": 600 """,
+                """{ "shape": "tube", "columns": 16, "path": [[-20, 0, 90, 8], [20, 0, 90, 8]] }""",
+                Finger(-12),
+                Finger(0),
+                Finger(12)
+            )
+        );
+
+        Vector3[] dots = figure.Dots("a");
+        Vector2[] places = figure.Mesh("a").TexCoords[0].ToArray();
+        int seen = 0;
+        for (int i = 0; i < dots.Length; i++)
+        {
+            Assert.InRange(places[i].X, 0, 1);
+            if (dots[i].Z is < 104 or > 145)
+                continue;
+            seen++;
+            double x = dots[i].X - (Math.Round(dots[i].X / 12) * 12);
+            double round = Math.Atan2(dots[i].Y, -x) / Math.Tau;
+            Assert.Equal(round < 0 ? round + 1 : round, places[i].X, 0.04);
+        }
+
+        Assert.True(seen > 60);
+    }
+
+    [Fact]
+    public void ManyLayersInFewCells_TakeNoMoreMemory()
+    {
+        // The skin goes to and fro across each line through the cells 800 times.
+        string path = string.Join(
+            ", ",
+            Enumerable.Range(0, 800).Select(i => $"[{Figures.Text(i * 0.01)}, 0, 0, {(i % 2 == 0 ? 1 : 100)}]")
+        );
+        FigureFile file = Figures.Read(
+            Figures.File(
+                Melt(""" "size": 4, "join": 0 """, $$"""{ "shape": "tube", "columns": 3, "steps": 1, "path": [{{path}}] }""")
+            )
+        );
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        FigureBuilder.Build(file);
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 10_000_000);
+    }
+
+    [Fact]
+    public void BringingTheSkinDown_CanBeStopped()
+    {
+        ModelMesh ball = Figures
+            .Build(Melt(""" "size": 1.2 """, """{ "shape": "tube", "columns": 16, "path": [[0, 0, 90, 8], [0, 0, 120, 8]] }"""))
+            .Model.Meshes[0];
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            Decimator.Simplify(new Model { Meshes = [ball] }, 0, 0.5f, new CancellationToken(true))
+        );
     }
 
     private static string Melt(string keys, params ReadOnlySpan<string> pieces) =>

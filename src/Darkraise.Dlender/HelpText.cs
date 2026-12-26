@@ -47,10 +47,12 @@ internal static class HelpText
             "front": { "picture": "front.png", "centre": 400, "turn": 0,
                        "fill": [[[10, 20], [14, 20], [12, 30]]], "cut": [], "leaveOut": [] } }
         fill adds areas to the figure the cut-out missed, cut takes areas away, leaveOut is not compared: polygons of
-        [column, row] points.
+        [column, row] points. What the model has beyond a picture counts as too wide, unless leaveOut reaches out there; only
+        below a picture that ends above groundRow, as a bust does, it does not count down to the ground.
 
         The answer is JSON. Exit code 0: the work was done, and "ok" says whether every gate holds. 1: a file is wrong.
         2: the arguments are wrong. "errors" says what.
+        -1: dlender itself failed. It prints nothing; the error lies in the newest file of %LOCALAPPDATA%/dlender/crashes.
         """;
 
     /// <summary>The text of <c>dlender format</c>: the overview, or the page named.</summary>
