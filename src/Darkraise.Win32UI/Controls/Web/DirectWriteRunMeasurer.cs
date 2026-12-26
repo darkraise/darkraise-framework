@@ -39,8 +39,7 @@ internal sealed class DirectWriteRunMeasurer : IWebTextMeasurer, IDisposable
     internal DirectWriteRunMeasurer(string? fontOverride = null)
     {
         if (fontOverride is not null)
-            _override =
-                FontRegistry.RegisterFontFile(fontOverride)
+            _override = FontRegistry.RegisterFontFile(fontOverride)
                 ?? throw new ArgumentException($"The font file {fontOverride} cannot be loaded.", nameof(fontOverride));
     }
 

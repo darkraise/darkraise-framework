@@ -163,8 +163,7 @@ internal static class BlockLayout
         bool borderBox = !anonymous && style.IsBorderBox();
 
         float available = cbWidth - (marginLeft ?? 0) - (marginRight ?? 0) - bpWidth;
-        float? specified =
-            contentWidth
+        float? specified = contentWidth
             ?? (anonymous ? null : ContentWidth(box, BoxStyles.Width, cbWidth, available, bpWidth, borderBox, context));
         float? replacedHeight = null;
         // A replaced box given a width (a flex item's) takes the height its ratio gives that width.

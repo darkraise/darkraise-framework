@@ -360,6 +360,11 @@ public class Badge : ContainerControl
         // Lay out icon + text as one centred group (mirrors Button.OnPaintContent).
         float iconW = hasIcon ? iconSize : 0f;
         float gap = hasIcon && hasText ? IconTextGap : 0f;
+        // A pill arranged narrower than its content ends the text with an ellipsis, half its padding kept on each side.
+        float room = MathF.Max(0f, contentArea.Width - PaddingFor(Size).X - iconW - gap);
+        bool trim = tw > room;
+        if (trim)
+            tw = room;
         float groupW = iconW + gap + tw;
         float startX = contentArea.X + (contentArea.Width - groupW) / 2f;
         float iconX = IconPosition == Button.IconPlacement.Leading ? startX : startX + tw + gap;
@@ -374,7 +379,20 @@ public class Badge : ContainerControl
         {
             float textY = contentArea.Y + (contentArea.Height - th) / 2f;
             // SemiBold matches font-semibold in the web spec.
-            ctx.DrawText(Text, Tokens.FontFamily, fontSize, fontStyle: 1, fg, textX, textY, tw + 1, th + 1, hAlign: 0, vAlign: 0);
+            ctx.DrawText(
+                Text,
+                Tokens.FontFamily,
+                fontSize,
+                fontStyle: 1,
+                fg,
+                textX,
+                textY,
+                tw + 1,
+                th + 1,
+                hAlign: 0,
+                vAlign: 0,
+                trim: trim
+            );
         }
     }
 

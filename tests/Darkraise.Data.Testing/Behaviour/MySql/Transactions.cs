@@ -322,11 +322,9 @@ public static class Transactions
             .ConfigureAwait(false);
         await scope.ExecuteAsync("INSERT INTO `LostLock` VALUES (1, 0), (2, 0)", cancellationToken).ConfigureAwait(false);
         await using var context = new LostContext(scope.Options<LostContext>());
-        LostLock first =
-            await context.LostLock.FindAsync([1], cancellationToken).ConfigureAwait(false)
+        LostLock first = await context.LostLock.FindAsync([1], cancellationToken).ConfigureAwait(false)
             ?? throw new BehaviourFailedException("lock 1 is not found");
-        LostLock second =
-            await context.LostLock.FindAsync([2], cancellationToken).ConfigureAwait(false)
+        LostLock second = await context.LostLock.FindAsync([2], cancellationToken).ConfigureAwait(false)
             ?? throw new BehaviourFailedException("lock 2 is not found");
 
         DatabaseConnection other = await scope.Source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);

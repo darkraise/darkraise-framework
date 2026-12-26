@@ -136,11 +136,8 @@ public class TemplateMatcherTests
             "thick cross" => TestImages.CutOut(12, 12, pale, (x, y) => x == y || x == y + 1 || x + y == 11 || x + y == 12),
             "ring and arrow" => TestImages.CutOut(31, 32, pale, (x, y) => Ring(x, y, 8, 8, 8, 6) || (y >= 18 && x >= 48 - y)),
             "two discs" => TestImages.CutOut(26, 31, pale, (x, y) => Disc(x, y, 5, 8, 5.5) || Disc(x, y, 20, 14, 5.5)),
-            "discs and arc" => TestImages.CutOut(
-                31,
-                24,
-                pale,
-                (x, y) => Disc(x, y, 9, 10, 4.5) || Disc(x, y, 21, 10, 6) || Ring(x, y, 15, 2, 20.5, 19.5)
+            "discs and arc" => TestImages.CutOut(31, 24, pale, (x, y) =>
+                Disc(x, y, 9, 10, 4.5) || Disc(x, y, 21, 10, 6) || Ring(x, y, 15, 2, 20.5, 19.5)
             ),
             "lens" => TestImages.CutOut(18, 18, pale, (x, y) => Disc(x, y, 7, 7, 7.4) || (x > 11 && Math.Abs(x - y) <= 1)),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "No such icon."),
@@ -734,17 +731,13 @@ public class TemplateMatcherTests
         var expected = TemplateMatcher.MatchAll(haystack, template, 0.9, Token).Select(m => (m.Rect, m.Score)).ToArray();
         Assert.Equal(2, expected.Length);
         TemplateMatcher.Freeze(template);
-        Parallel.For(
-            0,
-            16,
-            _ =>
-            {
-                var match = TemplateMatcher.Match(haystack, template, 0.9, Token);
-                Assert.Equal(expected[0], (match!.Rect, match.Score));
-                var all = TemplateMatcher.MatchAll(haystack, template, 0.9, Token);
-                Assert.Equal(expected, all.Select(m => (m.Rect, m.Score)));
-            }
-        );
+        Parallel.For(0, 16, _ =>
+        {
+            var match = TemplateMatcher.Match(haystack, template, 0.9, Token);
+            Assert.Equal(expected[0], (match!.Rect, match.Score));
+            var all = TemplateMatcher.MatchAll(haystack, template, 0.9, Token);
+            Assert.Equal(expected, all.Select(m => (m.Rect, m.Score)));
+        });
     }
 
     [Fact]

@@ -67,15 +67,11 @@ internal sealed class CssValueReader
         foreach (char c in name)
         {
             if (c is >= 'A' and <= 'Z')
-                return string.Create(
-                    name.Length,
-                    name,
-                    static (span, source) =>
-                    {
-                        for (int i = 0; i < source.Length; i++)
-                            span[i] = source[i] is >= 'A' and <= 'Z' ? (char)(source[i] + 32) : source[i];
-                    }
-                );
+                return string.Create(name.Length, name, static (span, source) =>
+                {
+                    for (int i = 0; i < source.Length; i++)
+                        span[i] = source[i] is >= 'A' and <= 'Z' ? (char)(source[i] + 32) : source[i];
+                });
         }
         return name;
     }

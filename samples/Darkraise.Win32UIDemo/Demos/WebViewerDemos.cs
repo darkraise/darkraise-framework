@@ -15,16 +15,13 @@ internal static class WebViewerDemos
 
     public static IEnumerable<Entry> Entries()
     {
-        yield return new Entry(
-            "Web viewer",
-            IconKind.FileCode,
-            () =>
-                Page(
-                    "Web viewer",
-                    "The viewer program around a WebView: the page fills the window, the strip below it counts what the "
-                        + "page could not show, \"Show\" lists each issue, and a file that cannot be opened says why.",
-                    new ViewerPage()
-                )
+        yield return new Entry("Web viewer", IconKind.FileCode, () =>
+            Page(
+                "Web viewer",
+                "The viewer program around a WebView: the page fills the window, the strip below it counts what the "
+                    + "page could not show, \"Show\" lists each issue, and a file that cannot be opened says why.",
+                new ViewerPage()
+            )
         );
     }
 

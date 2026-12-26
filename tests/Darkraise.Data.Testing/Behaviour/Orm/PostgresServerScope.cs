@@ -35,15 +35,12 @@ public sealed class PostgresServerScope : ServerScope
     private protected override DbContextOptionsBuilder<TContext> UseProvider<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TContext
     >(DbContextOptionsBuilder<TContext> builder, bool chained, QuerySplittingBehavior? splitting) =>
-        builder.UsePostgres(
-            schema.Source,
-            options =>
-            {
-                options.UseChainedSaves(chained);
-                if (splitting is { } behavior)
-                    options.UseQuerySplittingBehavior(behavior);
-            }
-        );
+        builder.UsePostgres(schema.Source, options =>
+        {
+            options.UseChainedSaves(chained);
+            if (splitting is { } behavior)
+                options.UseQuerySplittingBehavior(behavior);
+        });
 
     private protected override DatabaseSource CreateSource(SourceSettings settings)
     {

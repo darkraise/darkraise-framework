@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Log;
@@ -7,7 +8,12 @@ namespace Darkraise.Git.Listing;
 
 public sealed record TagInfo(string Name, string Sha, string CommitSha, string? Message, GitSignature? Tagger);
 
-public sealed record StashInfo(int Index, string Sha, string Message, DateTimeOffset When);
+/// <summary>
+/// One entry of the stash list. <see cref="Message"/> is the reflog's text, "On main: " included. <see cref="Commit"/> is
+/// the stash's own commit as the history reads it: its parents are the commit it was made on, the index and, when
+/// untracked files were stashed, a commit that holds them.
+/// </summary>
+public sealed record StashInfo(int Index, string Sha, string Message, DateTimeOffset When, CommitInfo Commit);
 
 public static partial class GitListing
 {
@@ -21,6 +27,9 @@ public static partial class GitListing
         + "%(taggername)%00%(taggeremail)%00%(taggerdate:iso-strict)%00%(contents)%00%(contents:signature)%00";
 
     private const string TagPrefix = "refs/tags/";
+
+    // The selector and the reflog message, which git keeps on one line, ahead of the fields the history reads.
+    private const string StashFormat = "--format=%gd%n%gs%n" + GitLog.Format;
 
     public static async Task<IReadOnlyList<TagInfo>> TagsAsync(
         GitRunner runner,
@@ -73,7 +82,7 @@ public static partial class GitListing
         var output = await ReadTextAsync(
                 runner,
                 layout,
-                ["stash", "list", "-z", "--no-show-signature", "--format=%gd%x00%H%x00%cI%x00%gs"],
+                ["stash", "list", "-z", "--no-show-signature", StashFormat],
                 cancellationToken
             )
             .ConfigureAwait(false);
@@ -115,18 +124,19 @@ public static partial class GitListing
         return tags;
     }
 
-    // "stash list -z" separates records with NUL as well, so every four fields make one stash.
     internal static IReadOnlyList<StashInfo> ParseStashes(string output)
     {
         var stashes = new List<StashInfo>();
-        var fields = output.Split('\0');
-        for (var start = 0; start + 4 <= fields.Length; start += 4)
+        var parser = new CommitParser();
+        foreach (var record in output.Split('\0', StringSplitOptions.RemoveEmptyEntries))
         {
-            var selector = fields[start];
+            var fields = record.Split('\n', 3);
+            var selector = fields[0];
             var open = selector.IndexOf('{');
             var close = selector.IndexOf('}');
             if (
-                open < 0
+                fields.Length < 3
+                || open < 0
                 || close < open
                 || !int.TryParse(
                     selector.AsSpan(open + 1, close - open - 1),
@@ -136,14 +146,8 @@ public static partial class GitListing
                 )
             )
                 throw new FormatException($"Unexpected stash selector: {selector}");
-            stashes.Add(
-                new StashInfo(
-                    index,
-                    fields[start + 1],
-                    fields[start + 3],
-                    DateTimeOffset.Parse(fields[start + 2], CultureInfo.InvariantCulture)
-                )
-            );
+            var commit = parser.Parse(Encoding.UTF8.GetBytes(fields[2]));
+            stashes.Add(new StashInfo(index, commit.Sha, fields[1], commit.Committer.When, commit));
         }
         return stashes;
     }

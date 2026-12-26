@@ -59,7 +59,10 @@ public static partial class GitBranching
         RepositoryLayout layout,
         CheckoutRequest request,
         CancellationToken cancellationToken = default
-    )
+    ) => WriteAsync(runner, layout, Arguments(request), cancellationToken);
+
+    // The command CheckoutAsync runs for request.
+    public static IReadOnlyList<string> Arguments(CheckoutRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrEmpty(request.Target);
@@ -87,7 +90,7 @@ public static partial class GitBranching
         }
         arguments.Add("--end-of-options");
         arguments.Add(request.Target);
-        return WriteAsync(runner, layout, arguments, cancellationToken);
+        return arguments;
     }
 
     private static Task<GitOperationResult> WriteAsync(

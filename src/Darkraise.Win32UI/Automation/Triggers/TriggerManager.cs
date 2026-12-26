@@ -574,15 +574,11 @@ public sealed class TriggerManager : IDisposable
 
     void SyncHooks()
     {
-        _keyboardHook = Sync(
-            _keyboardHook,
-            _hotkeyTriggers.Count > 0 || _autotextTriggers.Count > 0,
-            () =>
-            {
-                ForgetTypedText();
-                return Counted(_environment.KeyboardHook(OnKeyboardEvent));
-            }
-        );
+        _keyboardHook = Sync(_keyboardHook, _hotkeyTriggers.Count > 0 || _autotextTriggers.Count > 0, () =>
+        {
+            ForgetTypedText();
+            return Counted(_environment.KeyboardHook(OnKeyboardEvent));
+        });
         _mouseHook = Sync(_mouseHook, _mouseTriggers.Count > 0, () => Counted(_environment.MouseHook(OnMouseEvent)));
         // The other triggers follow the foreground window for their scopes, and an autotext for the end of the typed text.
         _winEventHook = Sync(

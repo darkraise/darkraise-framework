@@ -95,8 +95,8 @@ internal sealed class Av1StreamDecoder
     {
         ArgumentNullException.ThrowIfNull(decoder);
         ArgumentNullException.ThrowIfNull(limits);
-        (SequenceHeader sequence, int width, int height) =
-            decoder.ReadFirstShown(unit) ?? throw new MalformedFileException("The AV1 payload shows no frame.");
+        (SequenceHeader sequence, int width, int height) = decoder.ReadFirstShown(unit)
+            ?? throw new MalformedFileException("The AV1 payload shows no frame.");
         limits.CheckImage(width, height);
         return new YuvHeader(
             width,

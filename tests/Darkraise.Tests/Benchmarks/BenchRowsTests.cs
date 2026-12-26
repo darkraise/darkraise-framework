@@ -104,9 +104,8 @@ public sealed class BenchRowsTests
     {
         using (JsonDocument table = JsonDocument.Parse(File.ReadAllBytes(RowsJsonPath())))
         {
-            JsonElement row = Assert.Single(
-                table.RootElement.GetProperty("rows").EnumerateArray(),
-                r => r.GetProperty("id").GetString() == "png.encode.auto"
+            JsonElement row = Assert.Single(table.RootElement.GetProperty("rows").EnumerateArray(), r =>
+                r.GetProperty("id").GetString() == "png.encode.auto"
             );
             Assert.Equal("benchmark.png", row.GetProperty("corpus").GetString());
             Assert.Equal("png", row.GetProperty("native").GetString());
@@ -139,9 +138,8 @@ public sealed class BenchRowsTests
         {
             foreach (string id in new[] { "gif.decode", "gif.encode" })
             {
-                JsonElement row = Assert.Single(
-                    table.RootElement.GetProperty("rows").EnumerateArray(),
-                    r => r.GetProperty("id").GetString() == id
+                JsonElement row = Assert.Single(table.RootElement.GetProperty("rows").EnumerateArray(), r =>
+                    r.GetProperty("id").GetString() == id
                 );
                 Assert.Equal("benchmark.gif", row.GetProperty("corpus").GetString());
                 Assert.Equal("gif", row.GetProperty("native").GetString());
@@ -489,18 +487,12 @@ public sealed class BenchRowsTests
         byte[] greyAsRgba = [.. grey.SelectMany(g => new byte[] { g, g, g, 255 })];
 
         RowResult plain = PngEncodeRow.Run(registry, inputs, 0, 1);
-        RowResult altered = PngEncodeRow.Run(
-            registry,
-            inputs,
-            0,
-            1,
-            (buffer, stream) =>
-            {
-                using PixelBuffer copy = Copy(buffer);
-                copy.GetRow(0, 0)[0] ^= 0xFF;
-                registry.Encode("png", [new EncodeFrame(copy)], stream, PngEncodeRow.Options);
-            }
-        );
+        RowResult altered = PngEncodeRow.Run(registry, inputs, 0, 1, (buffer, stream) =>
+        {
+            using PixelBuffer copy = Copy(buffer);
+            copy.GetRow(0, 0)[0] ^= 0xFF;
+            registry.Encode("png", [new EncodeFrame(copy)], stream, PngEncodeRow.Options);
+        });
 
         Assert.Equal(Fnv1a((3, 2, rgbAsRgba), (2, 2, greyAsRgba)), plain.Checksum);
         Assert.Equal(Fnv1a((3, 2, Flipped(rgbAsRgba)), (2, 2, Flipped(greyAsRgba))), altered.Checksum);

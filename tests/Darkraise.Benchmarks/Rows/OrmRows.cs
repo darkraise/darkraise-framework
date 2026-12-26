@@ -126,15 +126,8 @@ internal static class OrmRows
     )
     {
         int rows = DriverRows.Option(options, "rows");
-        return RunAsync(
-            inputs,
-            options,
-            warmup,
-            passes,
-            provider,
-            "orm.list",
-            "queries",
-            (create, state, units) => ListEachAsync(create, state, units, rows, tracked: false)
+        return RunAsync(inputs, options, warmup, passes, provider, "orm.list", "queries", (create, state, units) =>
+            ListEachAsync(create, state, units, rows, tracked: false)
         );
     }
 
@@ -148,15 +141,8 @@ internal static class OrmRows
     )
     {
         int rows = DriverRows.Option(options, "rows");
-        return RunAsync(
-            inputs,
-            options,
-            warmup,
-            passes,
-            provider,
-            "orm.list-tracked",
-            "queries",
-            (create, state, units) => ListEachAsync(create, state, units, rows, tracked: true)
+        return RunAsync(inputs, options, warmup, passes, provider, "orm.list-tracked", "queries", (create, state, units) =>
+            ListEachAsync(create, state, units, rows, tracked: true)
         );
     }
 
@@ -170,15 +156,8 @@ internal static class OrmRows
     )
     {
         int pageSize = DriverRows.Option(options, "pageSize");
-        return RunAsync(
-            inputs,
-            options,
-            warmup,
-            passes,
-            provider,
-            "orm.page",
-            "pages",
-            (create, state, units) => PageEachAsync(create, state, units, pageSize)
+        return RunAsync(inputs, options, warmup, passes, provider, "orm.page", "pages", (create, state, units) =>
+            PageEachAsync(create, state, units, pageSize)
         );
     }
 
@@ -192,15 +171,8 @@ internal static class OrmRows
     )
     {
         int rows = DriverRows.Option(options, "rows");
-        return RunAsync(
-            inputs,
-            options,
-            warmup,
-            passes,
-            provider,
-            "orm.projection",
-            "queries",
-            (create, state, units) => ProjectionEachAsync(create, state, units, rows)
+        return RunAsync(inputs, options, warmup, passes, provider, "orm.projection", "queries", (create, state, units) =>
+            ProjectionEachAsync(create, state, units, rows)
         );
     }
 

@@ -19,16 +19,13 @@ internal static class ModelViewDemos
 
     public static IEnumerable<Entry> Entries()
     {
-        yield return new Entry(
-            "ModelView",
-            IconKind.Rotate3d,
-            () =>
-                Page(
-                    "ModelView",
-                    "Shows a 3D model. A drag orbits, a middle drag or Shift with a drag pans, the wheel zooms and a double "
-                        + "click frames the model; the arrows orbit, + and - zoom, F frames and Home resets the view.",
-                    new ModelViewPage()
-                )
+        yield return new Entry("ModelView", IconKind.Rotate3d, () =>
+            Page(
+                "ModelView",
+                "Shows a 3D model. A drag orbits, a middle drag or Shift with a drag pans, the wheel zooms and a double "
+                    + "click frames the model; the arrows orbit, + and - zoom, F frames and Home resets the view.",
+                new ModelViewPage()
+            )
         );
     }
 
@@ -151,34 +148,25 @@ internal static class ModelViewDemos
             Material = material,
         };
 
-    private static MeshPrimitive Sphere(int segments, int rings) =>
-        Surface(
-            segments,
-            rings,
-            (u, v) =>
-            {
-                float theta = u * 2 * MathF.PI;
-                float phi = v * MathF.PI;
-                var normal = new Vector3(MathF.Sin(phi) * MathF.Sin(theta), MathF.Cos(phi), MathF.Sin(phi) * MathF.Cos(theta));
-                return (normal, normal);
-            }
-        );
+    private static MeshPrimitive Sphere(int segments, int rings) => Surface(segments, rings, (u, v) =>
+        {
+            float theta = u * 2 * MathF.PI;
+            float phi = v * MathF.PI;
+            var normal = new Vector3(MathF.Sin(phi) * MathF.Sin(theta), MathF.Cos(phi), MathF.Sin(phi) * MathF.Cos(theta));
+            return (normal, normal);
+        });
 
     private static MeshPrimitive Torus(int segments, int rings, float tube)
     {
         const float Ring = 0.8f;
-        return Surface(
-            segments,
-            rings,
-            (u, v) =>
-            {
-                float theta = u * 2 * MathF.PI;
-                float phi = v * 2 * MathF.PI;
-                var around = new Vector3(MathF.Sin(theta), 0, MathF.Cos(theta));
-                Vector3 normal = (around * MathF.Cos(phi)) + (Vector3.UnitY * MathF.Sin(phi));
-                return ((around * Ring) + (normal * tube), normal);
-            }
-        );
+        return Surface(segments, rings, (u, v) =>
+        {
+            float theta = u * 2 * MathF.PI;
+            float phi = v * 2 * MathF.PI;
+            var around = new Vector3(MathF.Sin(theta), 0, MathF.Cos(theta));
+            Vector3 normal = (around * MathF.Cos(phi)) + (Vector3.UnitY * MathF.Sin(phi));
+            return ((around * Ring) + (normal * tube), normal);
+        });
     }
 
     // A grid of (segments + 1) × (rings + 1) vertices over UV, counter-clockwise from outside.

@@ -461,23 +461,17 @@ public sealed class FuzzHarnessAcceptanceTests
         figure switch
         {
             "MaxRequest" => (Budgets(maxRequest: MiB), (_, _) => Request(2 * MiB)),
-            "IdentifyBudget" => (
-                Budgets(identify: MiB),
-                (_, _) =>
-                {
-                    for (int i = 0; i < 4; i++)
-                        Request(512 * KiB);
-                }
-            ),
-            "BufferBudget" => (
-                Budgets(buffer: 4 * MiB),
-                (_, context) =>
-                {
-                    context.MarkIdentifyDone();
-                    for (int i = 0; i < 10; i++)
-                        Request(512 * KiB);
-                }
-            ),
+            "IdentifyBudget" => (Budgets(identify: MiB), (_, _) =>
+            {
+                for (int i = 0; i < 4; i++)
+                    Request(512 * KiB);
+            }),
+            "BufferBudget" => (Budgets(buffer: 4 * MiB), (_, context) =>
+            {
+                context.MarkIdentifyDone();
+                for (int i = 0; i < 10; i++)
+                    Request(512 * KiB);
+            }),
             "HeapCeiling" => (Budgets(heap: 64 * MiB), (_, _) => GC.KeepAlive(new byte[128 * MiB])),
             _ => throw new ArgumentOutOfRangeException(nameof(figure)),
         };
@@ -1098,9 +1092,8 @@ public sealed class FuzzHarnessAcceptanceTests
         Assert.Equal(committed, rows.Count);
         Assert.All(rows, row => Assert.Null(row.Skip));
         Assert.All(rows, row => Assert.False(FuzzTargets.Find(row.Data.Split('/')[0])!.SelfTest, row.Data));
-        Assert.Contains(
-            typeof(FuzzReplayTests).GetCustomAttributes(typeof(TraitAttribute), false).Cast<TraitAttribute>(),
-            t => t.Name == "Category" && t.Value == "Fuzz"
+        Assert.Contains(typeof(FuzzReplayTests).GetCustomAttributes(typeof(TraitAttribute), false).Cast<TraitAttribute>(), t =>
+            t.Name == "Category" && t.Value == "Fuzz"
         );
         string workflow = File.ReadAllText(
             Path.Combine(VerificationAssets.LocateRoot(), "..", "..", "..", ".github", "workflows", "portable-tests.yml")

@@ -428,15 +428,12 @@ public sealed class Ep08PageBudgetAcceptanceTests : IDisposable
         Assert.False(page.Complete);
         Assert.NotEmpty(page.Files);
         Assert.True(page.Files.Count < 300);
-        Assert.All(
-            page.Files,
-            file =>
-            {
-                Assert.True(file.IsTruncated, file.NewPath);
-                Assert.True(Ep08Support.LineCount(file) <= 5000);
-                Assert.True(Ep08Support.TextBytes(file) <= Ep08Support.MiB);
-            }
-        );
+        Assert.All(page.Files, file =>
+        {
+            Assert.True(file.IsTruncated, file.NewPath);
+            Assert.True(Ep08Support.LineCount(file) <= 5000);
+            Assert.True(Ep08Support.TextBytes(file) <= Ep08Support.MiB);
+        });
         Assert.Contains(observer.Completed, completed => completed.StopReason == GitRunStopReason.Budget && completed.Cancelled);
     }
 
@@ -691,23 +688,19 @@ public sealed class Ep08PageContentAcceptanceTests : IDisposable
             .Concat(Enumerable.Range(1, 60).Select(step => new DiffPageBudget(100_000, step * 40)))
             .ToArray();
         var failures = new ConcurrentQueue<string>();
-        await Parallel.ForEachAsync(
-            budgets,
-            new ParallelOptions { MaxDegreeOfParallelism = 4 },
-            async (budget, _) =>
-            {
-                var pages = await Ep08Support.ReadAllPagesAsync(_environment.Runner, repo, budget, repo.Changes, range);
-                var files = pages.SelectMany(page => page.Files).ToList();
-                var typed = files.Where(file => Ep08Support.KeyOf(file) == "p2-type.txt").ToList();
-                var describe = $"budget {budget}";
-                if (typed.Count != 1)
-                    failures.Enqueue($"{describe}: {typed.Count} diffs of the type change");
-                else if (Ep08Support.Whole(typed[0]) != expected)
-                    failures.Enqueue($"{describe}: the type change is not whole: {Ep08Support.Whole(typed[0])}");
-                if (files.Count != 3)
-                    failures.Enqueue($"{describe}: {files.Count} files");
-            }
-        );
+        await Parallel.ForEachAsync(budgets, new ParallelOptions { MaxDegreeOfParallelism = 4 }, async (budget, _) =>
+        {
+            var pages = await Ep08Support.ReadAllPagesAsync(_environment.Runner, repo, budget, repo.Changes, range);
+            var files = pages.SelectMany(page => page.Files).ToList();
+            var typed = files.Where(file => Ep08Support.KeyOf(file) == "p2-type.txt").ToList();
+            var describe = $"budget {budget}";
+            if (typed.Count != 1)
+                failures.Enqueue($"{describe}: {typed.Count} diffs of the type change");
+            else if (Ep08Support.Whole(typed[0]) != expected)
+                failures.Enqueue($"{describe}: the type change is not whole: {Ep08Support.Whole(typed[0])}");
+            if (files.Count != 3)
+                failures.Enqueue($"{describe}: {files.Count} files");
+        });
 
         Assert.Empty(failures);
     }
@@ -1043,15 +1036,13 @@ public sealed class Ep08PageContentAcceptanceTests : IDisposable
             stopped.Files.Select(Ep08Support.KeyOf)
         );
         Assert.True(stoppedBytes < completeBytes);
-        var completeLine = Assert.Single(
-            listener.Lines,
-            line => line.Contains($"kept 1081 lines and {completeBytes} bytes", StringComparison.Ordinal)
+        var completeLine = Assert.Single(listener.Lines, line =>
+            line.Contains($"kept 1081 lines and {completeBytes} bytes", StringComparison.Ordinal)
         );
         Assert.Contains("47", completeLine, StringComparison.Ordinal);
         Assert.Contains("complete", completeLine, StringComparison.OrdinalIgnoreCase);
-        var stoppedLine = Assert.Single(
-            listener.Lines,
-            line => line.Contains($"kept 483 lines and {stoppedBytes} bytes", StringComparison.Ordinal)
+        var stoppedLine = Assert.Single(listener.Lines, line =>
+            line.Contains($"kept 483 lines and {stoppedBytes} bytes", StringComparison.Ordinal)
         );
         Assert.Contains("47", stoppedLine, StringComparison.Ordinal);
         Assert.Contains("21", stoppedLine, StringComparison.Ordinal);
@@ -1107,11 +1098,9 @@ public sealed class Ep08PageContentAcceptanceTests : IDisposable
         }
 
         // a39, the other test that names 300 files, never cancels.
-        var line = Assert.Single(
-            listener.Lines,
-            line =>
-                line.Contains("requested 300 ", StringComparison.Ordinal)
-                && line.Contains("cancel", StringComparison.OrdinalIgnoreCase)
+        var line = Assert.Single(listener.Lines, line =>
+            line.Contains("requested 300 ", StringComparison.Ordinal)
+            && line.Contains("cancel", StringComparison.OrdinalIgnoreCase)
         );
         Assert.DoesNotContain("budget", line, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(GitRunStopReason.Cancelled, Assert.Single(observer.Completed).StopReason);
@@ -1252,9 +1241,8 @@ public sealed class Ep08ExistingReadsAcceptanceTests : IDisposable
             (ChangeKind.Renamed, "old-name.txt", "new-name.txt", (int?)similarity),
             (renamed.Kind, renamed.OldPath, renamed.NewPath, renamed.Similarity)
         );
-        Assert.Contains(
-            renamed.Hunks.SelectMany(hunk => hunk.Lines),
-            line => line is { Kind: DiffLineKind.Added, Text: "moved edited 7" }
+        Assert.Contains(renamed.Hunks.SelectMany(hunk => hunk.Lines), line =>
+            line is { Kind: DiffLineKind.Added, Text: "moved edited 7" }
         );
 
         var binary = byKey["bin.dat"];

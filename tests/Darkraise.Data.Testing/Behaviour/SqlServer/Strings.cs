@@ -262,8 +262,7 @@ public static class Strings
                 await context.Set<Cyrillic>().CountAsync(c => many.Contains(c.Key), cancellation).ConfigureAwait(false),
                 $"{how}: rows in a long list with the Cyrillic key"
             );
-            Cyrillic found =
-                await context.Set<Cyrillic>().FindAsync([key], cancellation).ConfigureAwait(false)
+            Cyrillic found = await context.Set<Cyrillic>().FindAsync([key], cancellation).ConfigureAwait(false)
                 ?? throw new BehaviourFailedException($"{how}: the Cyrillic key finds its row");
             found.Title = "changed";
             Check.Equal(1, await context.SaveChangesAsync(cancellation).ConfigureAwait(false), $"{how}: the Cyrillic update");

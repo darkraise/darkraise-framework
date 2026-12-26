@@ -42,6 +42,11 @@ internal static class CommitGraphGeometry
 
     public static float AvatarSizeFor(float rowHeight) => rowHeight - 8f;
 
+    // An avatar's letters: a little under half the tile, so the two widest ("WW", bold) stay inside it, and never above
+    // the size a lone initial has. Below 17 px the size stops at 8, where all but the widest pairs still fit.
+    public static float AvatarLettersSizeFor(float avatarSize, float captionSize) =>
+        MathF.Min(captionSize - 1f, MathF.Max(8f, avatarSize * 0.48f));
+
     public static float TrailingIconSizeFor(float rowHeight) => rowHeight - 8f;
 
     public static float LaneX(int lane, float laneWidth) => LanePadding + laneWidth * lane + laneWidth / 2f;
@@ -116,16 +121,30 @@ internal static class CommitGraphGeometry
         return new ColumnLayout(authorX - ColumnGap, authorX, shaX, dateX, dateRight);
     }
 
-    public static bool HasIcon(RefBadgeKind kind) =>
-        kind
-            is RefBadgeKind.CurrentBranch
-                or RefBadgeKind.RemoteBranch
-                or RefBadgeKind.Tag
-                or RefBadgeKind.Stash
-                or RefBadgeKind.Worktree;
+    // A row drops the columns that would start left of its text; the subject ends at the first one it keeps.
+    public static float SubjectRight(ColumnLayout columns, float textLeft) =>
+        columns.AuthorX >= textLeft ? columns.SubjectRight
+        : columns.ShaX >= textLeft ? columns.ShaX - ColumnGap
+        : columns.DateX >= textLeft ? columns.DateX - ColumnGap
+        : columns.DateRight;
 
-    public static float BadgeWidth(RefBadge badge, float textWidth) =>
-        BadgePadding * 2f + textWidth + (HasIcon(badge.Kind) ? BadgeIconSize + BadgeIconGap : 0f);
+    public static IconKind? DefaultBadgeIcon(RefBadgeKind kind) =>
+        kind switch
+        {
+            RefBadgeKind.CurrentBranch => IconKind.Check,
+            RefBadgeKind.RemoteBranch => IconKind.Cloud,
+            RefBadgeKind.Tag => IconKind.Tag,
+            RefBadgeKind.Stash => IconKind.Archive,
+            RefBadgeKind.Worktree => IconKind.Folder,
+            _ => null,
+        };
+
+    // `iconFor` is the resolver the badge is painted with; null is DefaultBadgeIcon.
+    public static bool HasIcon(RefBadgeKind kind, Func<RefBadgeKind, IconKind?>? iconFor = null) =>
+        (iconFor ?? DefaultBadgeIcon)(kind) is not null;
+
+    public static float BadgeWidth(RefBadge badge, float textWidth, Func<RefBadgeKind, IconKind?>? iconFor = null) =>
+        BadgePadding * 2f + textWidth + (HasIcon(badge.Kind, iconFor) ? BadgeIconSize + BadgeIconGap : 0f);
 
     // Badges are laid out left to right and stop at the first one that does not fit whole, leaving `reserve` pixels
     // before `right` free for the subject.
@@ -134,14 +153,15 @@ internal static class CommitGraphGeometry
         float left,
         float right,
         Func<RefBadge, float> measureText,
-        float reserve = 0f
+        float reserve = 0f,
+        Func<RefBadgeKind, IconKind?>? iconFor = null
     )
     {
         var placements = new List<BadgePlacement>(badges.Count);
         var x = left;
         foreach (var badge in badges)
         {
-            var width = BadgeWidth(badge, measureText(badge));
+            var width = BadgeWidth(badge, measureText(badge), iconFor);
             if (x + width > right - reserve)
                 break;
             placements.Add(new BadgePlacement(badge, x, width));
@@ -196,11 +216,13 @@ internal static class CommitGraphGeometry
         return index < count ? index : -1;
     }
 
-    // The smallest scroll change that brings the row fully into view.
-    public static int RevealOffset(int index, int offset, int viewportHeight, float rowHeight)
+    // The smallest scroll change that brings the row fully into view with `margin` rows beyond it, or as many as a short
+    // viewport holds on both sides. The caller clamps the result, so a row near an end of the list gets what is there.
+    public static int RevealOffset(int index, int offset, int viewportHeight, float rowHeight, int margin = 0)
     {
-        var top = index * rowHeight;
-        var bottom = top + rowHeight;
+        var beyond = Math.Clamp((int)((viewportHeight / rowHeight - 1f) / 2f), 0, margin) * rowHeight;
+        var top = index * rowHeight - beyond;
+        var bottom = (index + 1) * rowHeight + beyond;
         if (top < offset)
             return (int)MathF.Floor(top);
         if (bottom > offset + viewportHeight)

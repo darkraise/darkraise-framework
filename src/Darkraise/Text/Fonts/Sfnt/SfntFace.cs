@@ -107,11 +107,8 @@ internal sealed class SfntFace : FaceData
         }
 
         context.CancellationToken.ThrowIfCancellationRequested();
-        MetricsTable? vertical = SfntDescription.Optional(
-            directory,
-            SfntTag.Vmtx,
-            warnings,
-            record => Vertical(directory, record, glyphs)
+        MetricsTable? vertical = SfntDescription.Optional(directory, SfntTag.Vmtx, warnings, record =>
+            Vertical(directory, record, glyphs)
         );
         SfntVariations? variations = description.Variations is { } axes
             ? SfntVariations.Load(directory, axes, context, warnings)
@@ -124,18 +121,12 @@ internal sealed class SfntFace : FaceData
         CffFont? cff = description.Format is FontFormat.Cff or FontFormat.Cff2
             ? LoadCff(directory, description.Format, glyphs, context)
             : null;
-        VorgTable? origins = SfntDescription.Optional(
-            directory,
-            SfntTag.Vorg,
-            warnings,
-            record => VorgTable.Parse(directory.Data(record))
+        VorgTable? origins = SfntDescription.Optional(directory, SfntTag.Vorg, warnings, record =>
+            VorgTable.Parse(directory.Data(record))
         );
         context.CancellationToken.ThrowIfCancellationRequested();
-        CmapTable? maps = SfntDescription.Optional(
-            directory,
-            SfntTag.Cmap,
-            warnings,
-            record => context.Share(record, () => CmapTable.Parse(directory.Data(record), glyphs, context), glyphs)
+        CmapTable? maps = SfntDescription.Optional(directory, SfntTag.Cmap, warnings, record =>
+            context.Share(record, () => CmapTable.Parse(directory.Data(record), glyphs, context), glyphs)
         );
         if (maps?.Damage is { } damage)
         {
@@ -145,11 +136,8 @@ internal sealed class SfntFace : FaceData
         // A post table whose header is damaged was left out, and warned of, with the description.
         GlyphNames? names = description.Post is null
             ? null
-            : SfntDescription.Optional(
-                directory,
-                SfntTag.Post,
-                warnings,
-                record => context.Share(record, () => GlyphNames.Parse(directory.Data(record), context))
+            : SfntDescription.Optional(directory, SfntTag.Post, warnings, record =>
+                context.Share(record, () => GlyphNames.Parse(directory.Data(record), context))
             );
         return new SfntFace(
             directory,
@@ -287,12 +275,10 @@ internal sealed class SfntFace : FaceData
     private static CffFont LoadCff(SfntDirectory directory, FontFormat format, int glyphs, LoadContext context)
     {
         TableRecord record = directory.Require(format == FontFormat.Cff2 ? SfntTag.Cff2 : SfntTag.Cff);
-        CffFont cff = context.Share(
-            record,
-            () =>
-                format == FontFormat.Cff2
-                    ? CffFont.ParseVersion2(directory.Data(record), context)
-                    : CffFont.Parse(directory.Data(record), standsAlone: false, context)
+        CffFont cff = context.Share(record, () =>
+            format == FontFormat.Cff2
+                ? CffFont.ParseVersion2(directory.Data(record), context)
+                : CffFont.Parse(directory.Data(record), standsAlone: false, context)
         );
         return cff.GlyphCount >= glyphs
             ? cff

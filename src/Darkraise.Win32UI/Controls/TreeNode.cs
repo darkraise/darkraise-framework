@@ -52,6 +52,10 @@ public class TreeNode
     /// <see cref="TreeView.ShowsTrimmedTooltips"/>); null shows <see cref="Text"/>.</summary>
     public string? Tooltip { get; set; }
 
+    /// <summary>Shows <see cref="Tooltip"/> in a tree with <see cref="TreeView.ShowsTrimmedTooltips"/> even while the
+    /// label is whole, for a tip that says more than the label does.</summary>
+    public bool AlwaysShowsTooltip { get; set; }
+
     /// <summary>Whether the last paint trimmed this node's label. The tree's own paint sets it each paint; a
     /// <see cref="PaintContent"/> hook that trims its text sets it itself.</summary>
     public bool IsTextTrimmed { get; set; }

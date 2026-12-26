@@ -122,15 +122,12 @@ public class WindowInactiveTests
         uint? given = window.FrameRefreshFlagsForTest;
         window.TitleBar = null;
 
-        Assert.All(
-            [given, window.FrameRefreshFlagsForTest],
-            flags =>
-            {
-                Assert.NotNull(flags);
-                Assert.NotEqual(0u, flags.Value & NativeConstants.SWP_FRAMECHANGED);
-                Assert.NotEqual(0u, flags.Value & NativeConstants.SWP_NOACTIVATE);
-            }
-        );
+        Assert.All([given, window.FrameRefreshFlagsForTest], flags =>
+        {
+            Assert.NotNull(flags);
+            Assert.NotEqual(0u, flags.Value & NativeConstants.SWP_FRAMECHANGED);
+            Assert.NotEqual(0u, flags.Value & NativeConstants.SWP_NOACTIVATE);
+        });
     }
 
     [Theory]

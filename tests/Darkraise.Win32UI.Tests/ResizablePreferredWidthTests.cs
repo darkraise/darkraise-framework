@@ -306,4 +306,32 @@ public class ResizablePreferredWidthTests
         Assert.Equal(before, LeftWidth(r));
         Assert.Equal(300, before);
     }
+
+    // A third of its own width, resolved in each layout.
+    private sealed class ThirdSplit : Resizable
+    {
+        public override void PerformLayout()
+        {
+            if (LeftPreferredWidth is not null)
+                SeedLeftPreferredWidth(Width / 3);
+            base.PerformLayout();
+        }
+    }
+
+    [Fact]
+    public void A_subclass_seeds_it_from_its_own_extent_until_a_resize_moves_the_pane()
+    {
+        var r = new ThirdSplit { LeftPreferredWidth = 1 };
+        r.AddPanel(new Panel());
+        r.AddPanel(new Panel());
+
+        Arrange(r, 900);
+        Assert.Equal(300, LeftWidth(r));
+        Arrange(r, 1200);
+        Assert.Equal(400, LeftWidth(r));
+
+        r.NudgeHandleForTest(0, 10f);
+        Assert.Null(r.LeftPreferredWidth);
+        Assert.NotEqual(400, LeftWidth(r));
+    }
 }

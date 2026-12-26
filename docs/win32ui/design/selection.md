@@ -347,6 +347,9 @@ master-detail panes, anything where the options ARE the page content. NOT for ch
 - **Row:** `Cell` height, `RadiusSm` fill rect, text Body 13 `Foreground` left-padded `SpacingSm`, optional 16px
   leading icon with `SpacingSm` gap, optional Small 12 `ForegroundMuted` trailing metadata right-aligned.
 - **Checkbox variant rows:** prepend a 16px CheckBox indicator + `SpacingSm`.
+- **Row tooltip** (opt-in, `RowTooltipFor`): a row that cuts its text offers it whole, and one column of a row can have
+  its own tip. One tip per list; it goes when the pointer leaves the row or that part of it, on a press, and while the
+  list scrolls.
 - **Scrollbar:** the framework's unified overlay scrollbar inside the padding.
 
 ### Variants & sizes

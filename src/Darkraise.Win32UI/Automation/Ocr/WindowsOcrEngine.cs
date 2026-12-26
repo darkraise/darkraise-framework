@@ -71,12 +71,8 @@ public sealed class WindowsOcrEngine(string? language = null) : IOcrEngine
         var lines =
             tiles.Length == 1
                 ? ReadParts([new(tiles[0], used)])[0]
-                : OcrTiles.Read(
-                    image.Width,
-                    image.Height,
-                    used,
-                    tiles,
-                    parts => [.. ReadParts(parts).Select(l => l.SelectMany(words => words).ToList())]
+                : OcrTiles.Read(image.Width, image.Height, used, tiles, parts =>
+                    [.. ReadParts(parts).Select(l => l.SelectMany(words => words).ToList())]
                 );
         return OcrWord.Join(lines, used, SpaceOf(read));
 
@@ -103,16 +99,11 @@ public sealed class WindowsOcrEngine(string? language = null) : IOcrEngine
         {
             // Enlarging takes longer than the reading.
             var pictures = new OcrPicture[parts.Length];
-            Parallel.For(
-                0,
-                parts.Length,
-                new ParallelOptions { CancellationToken = cancellationToken },
-                i =>
-                {
-                    var (region, scale) = parts[i];
-                    pictures[i] = OcrPicture.Create(image, region, scale, MarginOf(region, scale), cancellationToken);
-                }
-            );
+            Parallel.For(0, parts.Length, new ParallelOptions { CancellationToken = cancellationToken }, i =>
+            {
+                var (region, scale) = parts[i];
+                pictures[i] = OcrPicture.Create(image, region, scale, MarginOf(region, scale), cancellationToken);
+            });
             foreach (var picture in pictures)
             {
                 using var bitmap = Interop.CreateBitmap(picture.Pixels, picture.Width, picture.Height);

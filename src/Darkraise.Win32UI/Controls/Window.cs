@@ -556,6 +556,9 @@ public partial class Window : ContainerControl
         }
     }
 
+    /// <summary>The logical height <see cref="TitleBar"/> takes off the top of the client area: none while it is hidden.</summary>
+    internal int TitleStripHeight => _titleBar is { Visible: true } ? _chrome.TitleBarHeight : 0;
+
     /// <summary>
     /// Has Windows compute the non-client area again, for a title bar that came or went. SetWindowPos activates the window
     /// unless told not to.
@@ -1111,6 +1114,7 @@ public partial class Window : ContainerControl
             child.OnThemeChanged();
             if (child is ContainerControl cc)
                 PropagateThemeChange(cc);
+            child.RunTokenBindings();
         }
     }
 
@@ -1182,13 +1186,9 @@ public partial class Window : ContainerControl
         // unconditionally a valid container-query subject for its body.
         ResolveResponsive(clientW, widthIsImposed: true);
 
-        int top = 0;
-        if (_titleBar is not null)
-        {
-            int titleHeight = _chrome.TitleBarHeight;
-            _titleBar.ArrangeOverride(new Rectangle(0, 0, clientW, titleHeight));
-            top = titleHeight;
-        }
+        int top = TitleStripHeight;
+        if (_titleBar is { Visible: true })
+            _titleBar.ArrangeOverride(new Rectangle(0, 0, clientW, top));
 
         var bodyBounds = new Rectangle(0, top, clientW, clientH - top);
         // A hidden child keeps its last bounds: showing it requests the layout that places it.
@@ -1891,7 +1891,7 @@ public partial class Window : ContainerControl
             var resolution = ResolveCursorTarget(
                 LowWord(lParam),
                 _titleBar is not null,
-                hovered?.Cursor ?? CursorType.Arrow,
+                hovered?.HoverCursor ?? CursorType.Arrow,
                 hovered?.CustomCursor?.Handle
             );
             if (resolution.CustomHandle is { } customHandle)
@@ -2160,7 +2160,7 @@ public partial class Window : ContainerControl
         }
 
         // System buttons (Aero Snap requires returning HTMAXBUTTON on hover).
-        if (_titleBar is { } bar)
+        if (_titleBar is { Visible: true } bar)
         {
             int sysHit = bar.HitTestSystemButton(cx, cy);
             if (sysHit != NativeConstants.HTNOWHERE)

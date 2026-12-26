@@ -212,12 +212,8 @@ public sealed class DiffViewLongLineTests
         Assert.NotNull(cell.CellStops);
         foreach (var first in new[] { 0, 255, 256, 257, 511, 512, 1024, 1900, 2000 })
         {
-            var window = DiffLayout.TextWindow(
-                cell,
-                (first + DiffLayout.WindowMarginCells) * 10,
-                10f,
-                100f,
-                value => value.Length
+            var window = DiffLayout.TextWindow(cell, (first + DiffLayout.WindowMarginCells) * 10, 10f, 100f, value =>
+                value.Length
             );
             var start = first == 0 ? 0 : (first + 1) / 2;
             Assert.Equal(start, window.Start);

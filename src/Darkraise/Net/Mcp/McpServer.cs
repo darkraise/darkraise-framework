@@ -96,9 +96,8 @@ public sealed class McpServer
         connection.OnRequest("initialize", (parameters, _) => Reply(Initialize(parameters)));
         connection.OnRequest("server/discover", (parameters, _) => Reply(Discover(parameters)));
         connection.OnRequest("ping", (parameters, _) => Reply(Finish(new JsonObject(), IsModern(parameters), cacheable: false)));
-        connection.OnRequest(
-            "logging/setLevel",
-            (parameters, _) => Reply(Finish(new JsonObject(), IsModern(parameters), cacheable: false))
+        connection.OnRequest("logging/setLevel", (parameters, _) =>
+            Reply(Finish(new JsonObject(), IsModern(parameters), cacheable: false))
         );
         connection.OnRequest("tools/list", (parameters, _) => Reply(ListTools(parameters)));
         connection.OnRequest("tools/call", context => CallToolAsync(connection, context));
@@ -107,14 +106,11 @@ public sealed class McpServer
         connection.OnRequest("prompts/list", (parameters, _) => Reply(EmptyList("prompts", parameters)));
 
         connection.OnNotification("notifications/initialized", static (_, _) => Task.CompletedTask);
-        connection.OnNotification(
-            "notifications/cancelled",
-            (parameters, _) =>
-            {
-                connection.CancelIncomingRequest((parameters as JsonObject)?["requestId"]);
-                return Task.CompletedTask;
-            }
-        );
+        connection.OnNotification("notifications/cancelled", (parameters, _) =>
+        {
+            connection.CancelIncomingRequest((parameters as JsonObject)?["requestId"]);
+            return Task.CompletedTask;
+        });
 
         await connection.RunAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -223,8 +219,7 @@ public sealed class McpServer
         McpToolResult result;
         try
         {
-            result =
-                await tool.Handler(arguments, context).ConfigureAwait(false)
+            result = await tool.Handler(arguments, context).ConfigureAwait(false)
                 ?? McpToolResult.FromText("The tool returned no result.", isError: true);
         }
         catch (OperationCanceledException) when (request.CancellationToken.IsCancellationRequested)

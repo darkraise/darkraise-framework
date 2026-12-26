@@ -126,26 +126,19 @@ public sealed class McpServerTests
         var server = new McpServer(new McpServerInfo("test", "1"));
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        server.AddTool(
-            new McpTool(
-                "wait",
-                "Waits.",
-                new JsonObject { ["type"] = "object" },
-                async (_, context) =>
+        server.AddTool(new McpTool("wait", "Waits.", new JsonObject { ["type"] = "object" }, async (_, context) =>
+            {
+                started.TrySetResult();
+                try
                 {
-                    started.TrySetResult();
-                    try
-                    {
-                        await Task.Delay(Timeout.Infinite, context.CancellationToken);
-                    }
-                    finally
-                    {
-                        cancelled.TrySetResult();
-                    }
-                    return McpToolResult.FromText("late");
+                    await Task.Delay(Timeout.Infinite, context.CancellationToken);
                 }
-            )
-        );
+                finally
+                {
+                    cancelled.TrySetResult();
+                }
+                return McpToolResult.FromText("late");
+            }));
         var input = new Pipe();
         using var output = new MemoryStream();
         var run = server.RunAsync(input.Reader.AsStream(), output, TestTimeout.Token);
@@ -264,36 +257,19 @@ public sealed class McpServerTests
     {
         var server = new McpServer(new McpServerInfo("test", "1.2.3") { Title = "Test", Instructions = "Call echo." });
         var schema = new JsonObject { ["type"] = "object" };
-        server.AddTool(
-            new McpTool(
-                "echo",
-                "Echoes text.",
-                schema,
-                async (arguments, context) =>
-                {
-                    await context.ReportProgressAsync(1, 2, "half");
-                    return McpToolResult.FromJson(new JsonObject { ["echo"] = arguments["text"]?.DeepClone() });
-                }
-            )
+        server.AddTool(new McpTool("echo", "Echoes text.", schema, async (arguments, context) =>
             {
-                Title = "Echo",
-                ReadOnly = true,
-            }
-        );
+                await context.ReportProgressAsync(1, 2, "half");
+                return McpToolResult.FromJson(new JsonObject { ["echo"] = arguments["text"]?.DeepClone() });
+            }) { Title = "Echo", ReadOnly = true });
         server.AddTool(
-            new McpTool(
-                "fail",
-                "Throws.",
-                new JsonObject { ["type"] = "object" },
-                (_, _) => throw new InvalidOperationException("kaboom")
+            new McpTool("fail", "Throws.", new JsonObject { ["type"] = "object" }, (_, _) =>
+                throw new InvalidOperationException("kaboom")
             )
         );
         server.AddTool(
-            new McpTool(
-                "image",
-                "Returns an image.",
-                new JsonObject { ["type"] = "object" },
-                (_, _) => Task.FromResult(new McpToolResult { Content = [McpContent.Image(new byte[] { 1, 2, 3 }, "image/png")] })
+            new McpTool("image", "Returns an image.", new JsonObject { ["type"] = "object" }, (_, _) =>
+                Task.FromResult(new McpToolResult { Content = [McpContent.Image(new byte[] { 1, 2, 3 }, "image/png")] })
             )
         );
         return server;

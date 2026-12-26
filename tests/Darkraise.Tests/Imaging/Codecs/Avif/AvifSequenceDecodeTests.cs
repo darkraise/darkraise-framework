@@ -52,9 +52,8 @@ public sealed class AvifSequenceDecodeTests
         Assert.Equal(identified.IccProfile, decoded.IccProfile);
         int count = identified.FrameCount ?? 1;
         Assert.Equal(Enumerable.Range(0, count), frames.Indexes);
-        Assert.All(
-            frames.Sinks,
-            sink => Assert.Equal((identified.Width, identified.Height), (sink.Size.Width, sink.Size.Height))
+        Assert.All(frames.Sinks, sink =>
+            Assert.Equal((identified.Width, identified.Height), (sink.Size.Width, sink.Size.Height))
         );
         if (identified.Warnings.Any(w => w.Code == InterSequence))
         {

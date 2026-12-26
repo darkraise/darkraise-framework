@@ -32,7 +32,7 @@ internal sealed class TabKeyboardController
 
     public bool HandleKeyDown(int vkCode, bool ctrl, bool shift)
     {
-        // ── Always-on: arrows + manual commit ──
+        // ── Always-on: arrows, manual commit, Home/End ──
         int step = vkCode switch
         {
             VK_RIGHT when _control.Position == TabPosition.Top => +1,
@@ -73,6 +73,22 @@ internal sealed class TabKeyboardController
             return true;
         }
 
+        if (vkCode == VK_HOME)
+        {
+            int first = FindFirstEnabled();
+            if (first >= 0)
+                _control.ActiveTabIndex = first;
+            return true;
+        }
+
+        if (vkCode == VK_END)
+        {
+            int last = FindLastEnabled();
+            if (last >= 0)
+                _control.ActiveTabIndex = last;
+            return true;
+        }
+
         // ── Extended shortcuts (gated) ──
         if (!_control.EnableKeyboardShortcuts)
             return false;
@@ -92,22 +108,6 @@ internal sealed class TabKeyboardController
             {
                 _control.RequestCloseTab(_control.ActiveTabIndex);
             }
-            return true;
-        }
-
-        if (vkCode == VK_HOME)
-        {
-            int first = FindFirstEnabled();
-            if (first >= 0)
-                _control.ActiveTabIndex = first;
-            return true;
-        }
-
-        if (vkCode == VK_END)
-        {
-            int last = FindLastEnabled();
-            if (last >= 0)
-                _control.ActiveTabIndex = last;
             return true;
         }
 

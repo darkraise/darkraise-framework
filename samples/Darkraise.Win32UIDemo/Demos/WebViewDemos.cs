@@ -19,17 +19,14 @@ internal static class WebViewDemos
 
     public static IEnumerable<Entry> Entries()
     {
-        yield return new Entry(
-            "WebView",
-            IconKind.Globe,
-            () =>
-                Page(
-                    "WebView",
-                    "Shows a local HTML page: the wheel scrolls, Ctrl+wheel and Ctrl+= / Ctrl+- / Ctrl+0 zoom, a drag "
-                        + "selects and Ctrl+C copies, Tab moves through links and form controls. Nothing is fetched "
-                        + "from the network.",
-                    new WebViewPage()
-                )
+        yield return new Entry("WebView", IconKind.Globe, () =>
+            Page(
+                "WebView",
+                "Shows a local HTML page: the wheel scrolls, Ctrl+wheel and Ctrl+= / Ctrl+- / Ctrl+0 zoom, a drag "
+                    + "selects and Ctrl+C copies, Tab moves through links and form controls. Nothing is fetched "
+                    + "from the network.",
+                new WebViewPage()
+            )
         );
     }
 
@@ -197,16 +194,13 @@ internal static class WebViewDemos
                 _file.ResourceLoader = null;
                 holding.Dispose();
             }
-            await LoadAsync(
-                _file,
-                () =>
-                {
-                    if (_file.Source == Gallery)
-                        _file.Reload();
-                    else
-                        _file.Source = Gallery;
-                }
-            );
+            await LoadAsync(_file, () =>
+            {
+                if (_file.Source == Gallery)
+                    _file.Reload();
+                else
+                    _file.Source = Gallery;
+            });
             _file.ScrollBy(0, -1_000_000);
             await LoadAsync(_form, _form.Reload);
         }

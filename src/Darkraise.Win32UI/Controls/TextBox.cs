@@ -473,8 +473,21 @@ public partial class TextBox : Control, IFrameTickable
 
     public string Placeholder { get; set; } = "";
 
-    /// <summary>Keeps the <see cref="Placeholder"/> painted while the field is focused and empty, for fields that are always focused.</summary>
-    internal bool PlaceholderWhileFocused { get; set; }
+    private bool _placeholderWhileFocused;
+
+    /// <summary>Keeps the <see cref="Placeholder"/> painted while the field is focused and empty, for a field that opens
+    /// focused or always is. Default false: focus hides it.</summary>
+    public bool PlaceholderWhileFocused
+    {
+        get => _placeholderWhileFocused;
+        set
+        {
+            if (_placeholderWhileFocused == value)
+                return;
+            _placeholderWhileFocused = value;
+            Invalidate();
+        }
+    }
 
     internal bool PlaceholderVisible =>
         string.IsNullOrEmpty(_text) && !string.IsNullOrEmpty(Placeholder) && (!_editHasFocus || PlaceholderWhileFocused);
@@ -1097,8 +1110,8 @@ public partial class TextBox : Control, IFrameTickable
         var borderColor =
             HasError ? Tokens.Destructive.Base
             : IsFocused ? Tokens.Primary.Base
-            : IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+            : IsHovered ? Tokens.ControlBorderHover
+            : Tokens.ControlBorder;
         // §6/TI-6: any-focus feedback is the BorderFocus border above (text-input intro rule 1);
         // the outside halo is KEYBOARD-only, destructive-tinted while invalid.
         FocusRing? ring = null;

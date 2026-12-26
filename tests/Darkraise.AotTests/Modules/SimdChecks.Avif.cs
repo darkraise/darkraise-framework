@@ -93,16 +93,12 @@ internal static partial class SimdChecks
         {
             int[] start = AvifInts(random, random.Next(1, 72), trial);
             int bit = random.Next(-6, 18);
-            AvifAgree(
-                context,
-                "TransformSimd.RoundShiftArray",
-                () =>
-                {
-                    int[] values = (int[])start.Clone();
-                    TransformSimd.RoundShiftArray(values, bit);
-                    return Fingerprint(values);
-                }
-            );
+            AvifAgree(context, "TransformSimd.RoundShiftArray", () =>
+            {
+                int[] values = (int[])start.Clone();
+                TransformSimd.RoundShiftArray(values, bit);
+                return Fingerprint(values);
+            });
         }
     }
 
@@ -119,16 +115,12 @@ internal static partial class SimdChecks
             short[] residual = new short[w * h];
             for (int i = 0; i < residual.Length; i++)
                 residual[i] = (short)random.Next(-(1 << depth) + 1, 1 << depth);
-            AvifAgree(
-                context,
-                $"ForwardTransform.Apply {size} {type}",
-                () =>
-                {
-                    int[] coeffs = new int[TxSizes.CodedArea(size)];
-                    ForwardTransform.Apply(residual, w, coeffs, size, type, depth);
-                    return Fingerprint(coeffs);
-                }
-            );
+            AvifAgree(context, $"ForwardTransform.Apply {size} {type}", () =>
+            {
+                int[] coeffs = new int[TxSizes.CodedArea(size)];
+                ForwardTransform.Apply(residual, w, coeffs, size, type, depth);
+                return Fingerprint(coeffs);
+            });
         }
     }
 
@@ -146,16 +138,12 @@ internal static partial class SimdChecks
             ushort[] start = new ushort[w * h];
             for (int i = 0; i < start.Length; i++)
                 start[i] = (ushort)random.Next(1 << depth);
-            AvifAgree(
-                context,
-                $"InverseTransform.AddTo {size} {type}",
-                () =>
-                {
-                    ushort[] dest = (ushort[])start.Clone();
-                    InverseTransform.AddTo(dq, dest, w, size, type, depth, dq.Length);
-                    return Fingerprint(dest);
-                }
-            );
+            AvifAgree(context, $"InverseTransform.AddTo {size} {type}", () =>
+            {
+                ushort[] dest = (ushort[])start.Clone();
+                InverseTransform.AddTo(dq, dest, w, size, type, depth, dq.Length);
+                return Fingerprint(dest);
+            });
         }
     }
 
@@ -180,16 +168,12 @@ internal static partial class SimdChecks
             int length = random.Next(0, 131);
             int start = random.Next(0, edge.Length - length);
             int shift = trial % 32;
-            AvifAgree(
-                context,
-                "IntraSimd.Interpolate",
-                () =>
-                {
-                    ushort[] dest = new ushort[length + 4];
-                    IntraSimd.Interpolate(edge, start, shift, dest.AsSpan(0, length));
-                    return Fingerprint(dest);
-                }
-            );
+            AvifAgree(context, "IntraSimd.Interpolate", () =>
+            {
+                ushort[] dest = new ushort[length + 4];
+                IntraSimd.Interpolate(edge, start, shift, dest.AsSpan(0, length));
+                return Fingerprint(dest);
+            });
         }
     }
 
@@ -200,16 +184,12 @@ internal static partial class SimdChecks
         {
             int[] start = AvifInts(random, random.Next(1, 72), trial);
             int bit = random.Next(0, 40);
-            AvifAgree(
-                context,
-                "TransformSimd.ClampBuffer",
-                () =>
-                {
-                    int[] values = (int[])start.Clone();
-                    TransformSimd.ClampBuffer(values, bit);
-                    return Fingerprint(values);
-                }
-            );
+            AvifAgree(context, "TransformSimd.ClampBuffer", () =>
+            {
+                int[] values = (int[])start.Clone();
+                TransformSimd.ClampBuffer(values, bit);
+                return Fingerprint(values);
+            });
         }
     }
 
@@ -234,30 +214,26 @@ internal static partial class SimdChecks
                     int stride = w + random.Next(0, 9);
                     int offset = random.Next(0, 5);
                     ushort[] start = Samples(random, offset + stride * h + 8, max);
-                    AvifAgree(
-                        context,
-                        $"IntraSimd.{kernel} {w}x{h} at {depth} bits",
-                        () =>
+                    AvifAgree(context, $"IntraSimd.{kernel} {w}x{h} at {depth} bits", () =>
+                    {
+                        ushort[] plane = (ushort[])start.Clone();
+                        switch (kernel)
                         {
-                            ushort[] plane = (ushort[])start.Clone();
-                            switch (kernel)
-                            {
-                                case "Smooth":
-                                    IntraSimd.Smooth(plane, offset, stride, w, h, above, left, weights, rowWeights);
-                                    break;
-                                case "SmoothV":
-                                    IntraSimd.SmoothV(plane, offset, stride, w, h, above, left[h - 1], rowWeights);
-                                    break;
-                                case "SmoothH":
-                                    IntraSimd.SmoothH(plane, offset, stride, w, h, left, above[w - 1], weights);
-                                    break;
-                                default:
-                                    IntraSimd.Paeth(plane, offset, stride, w, h, topLeft, above, left);
-                                    break;
-                            }
-                            return Fingerprint(plane);
+                            case "Smooth":
+                                IntraSimd.Smooth(plane, offset, stride, w, h, above, left, weights, rowWeights);
+                                break;
+                            case "SmoothV":
+                                IntraSimd.SmoothV(plane, offset, stride, w, h, above, left[h - 1], rowWeights);
+                                break;
+                            case "SmoothH":
+                                IntraSimd.SmoothH(plane, offset, stride, w, h, left, above[w - 1], weights);
+                                break;
+                            default:
+                                IntraSimd.Paeth(plane, offset, stride, w, h, topLeft, above, left);
+                                break;
                         }
-                    );
+                        return Fingerprint(plane);
+                    });
                 }
             }
         }
@@ -285,17 +261,13 @@ internal static partial class SimdChecks
             int bStride = width + random.Next(0, 8);
             ushort[] a = trial < 2 ? Filled(aStride * height, trial == 0 ? 4095 : 0) : Samples(random, aStride * height, max);
             ushort[] b = trial < 2 ? Filled(bStride * height, trial == 0 ? 0 : 4095) : Samples(random, bStride * height, max);
-            AvifAgree(
-                context,
-                $"DistortionSimd.{(sad ? "Sad" : "Differences")} {width}x{height}",
-                () =>
-                {
-                    if (sad)
-                        return [DistortionSimd.Sad(a, aStride, b, bStride, width, height)];
-                    ulong squares = DistortionSimd.Differences(a, aStride, b, bStride, width, height, out long sum);
-                    return [(long)squares, sum];
-                }
-            );
+            AvifAgree(context, $"DistortionSimd.{(sad ? "Sad" : "Differences")} {width}x{height}", () =>
+            {
+                if (sad)
+                    return [DistortionSimd.Sad(a, aStride, b, bStride, width, height)];
+                ulong squares = DistortionSimd.Differences(a, aStride, b, bStride, width, height, out long sum);
+                return [(long)squares, sum];
+            });
         }
     }
 
@@ -352,15 +324,11 @@ internal static partial class SimdChecks
             int length = random.Next(0, 1100);
             int[] coeff = AvifInts(random, length, trial);
             int[] dq = AvifInts(random, length, trial + 3);
-            AvifAgree(
-                context,
-                "DistortionSimd.BlockError8",
-                () =>
-                {
-                    long error = DistortionSimd.BlockError8(coeff, dq, out long ssz);
-                    return [error, ssz];
-                }
-            );
+            AvifAgree(context, "DistortionSimd.BlockError8", () =>
+            {
+                long error = DistortionSimd.BlockError8(coeff, dq, out long ssz);
+                return [error, ssz];
+            });
         }
     }
 
@@ -372,15 +340,11 @@ internal static partial class SimdChecks
             int length = random.Next(0, 1100);
             int[] coeff = AvifInts(random, length, trial);
             int[] dq = AvifInts(random, length, trial + 3);
-            AvifAgree(
-                context,
-                "DistortionSimd.BlockErrorHigh",
-                () =>
-                {
-                    long error = DistortionSimd.BlockErrorHigh(coeff, dq, out long ssz);
-                    return [error, ssz];
-                }
-            );
+            AvifAgree(context, "DistortionSimd.BlockErrorHigh", () =>
+            {
+                long error = DistortionSimd.BlockErrorHigh(coeff, dq, out long ssz);
+                return [error, ssz];
+            });
         }
     }
 
@@ -392,16 +356,12 @@ internal static partial class SimdChecks
             int quarter = trial % 2 == 0 ? 64 : 256;
             int shift = 1 + trial % 2;
             int[] start = AvifInts(random, 4 * quarter, trial);
-            AvifAgree(
-                context,
-                "DistortionSimd.Combine",
-                () =>
-                {
-                    int[] coeff = (int[])start.Clone();
-                    DistortionSimd.Combine(coeff, quarter, shift);
-                    return Fingerprint(coeff);
-                }
-            );
+            AvifAgree(context, "DistortionSimd.Combine", () =>
+            {
+                int[] coeff = (int[])start.Clone();
+                DistortionSimd.Combine(coeff, quarter, shift);
+                return Fingerprint(coeff);
+            });
         }
     }
 
@@ -431,15 +391,11 @@ internal static partial class SimdChecks
                     };
                 }
             }
-            AvifAgree(
-                context,
-                $"CdefSimd.FindDirection kind {kind} at {depth} bits",
-                () =>
-                {
-                    int dir = CdefSimd.FindDirection(image, offset, stride, out int variance, depth - 8);
-                    return [dir, variance];
-                }
-            );
+            AvifAgree(context, $"CdefSimd.FindDirection kind {kind} at {depth} bits", () =>
+            {
+                int dir = CdefSimd.FindDirection(image, offset, stride, out int variance, depth - 8);
+                return [dir, variance];
+            });
         }
     }
 
@@ -488,16 +444,12 @@ internal static partial class SimdChecks
             int damping = random.Next(3, 7) + shift - random.Next(0, 2);
             int dstride = bw + random.Next(0, 5);
             ushort[] start = Samples(random, dstride * bh + 8, max);
-            AvifAgree(
-                context,
-                $"CdefSimd.FilterBlock {bw}x{bh} at {depth} bits",
-                () =>
-                {
-                    ushort[] dst = (ushort[])start.Clone();
-                    CdefSimd.FilterBlock(dst, 2, dstride, input, at, primary, secondary, dir, damping, shift, bw, bh);
-                    return Fingerprint(dst);
-                }
-            );
+            AvifAgree(context, $"CdefSimd.FilterBlock {bw}x{bh} at {depth} bits", () =>
+            {
+                ushort[] dst = (ushort[])start.Clone();
+                CdefSimd.FilterBlock(dst, 2, dstride, input, at, primary, secondary, dir, damping, shift, bw, bh);
+                return Fingerprint(dst);
+            });
         }
     }
 
@@ -584,29 +536,25 @@ internal static partial class SimdChecks
             int outputStride = width + random.Next(0, 5);
             int outputOffset = random.Next(0, 4);
             ushort[] start = Samples(random, outputOffset + outputStride * height + 4, max);
-            AvifAgree(
-                context,
-                $"RestorationSimd.Wiener {(chroma ? "chroma" : "luma")} {width}x{height} at {depth} bits",
-                () =>
-                {
-                    ushort[] temp = new ushort[width * (height + 6)];
-                    ushort[] output = (ushort[])start.Clone();
-                    RestorationSimd.Wiener(
-                        input,
-                        inputStride,
-                        width,
-                        height,
-                        horizontal,
-                        vertical,
-                        temp,
-                        output,
-                        outputOffset,
-                        outputStride,
-                        depth
-                    );
-                    return [.. Fingerprint(output), .. Fingerprint(temp)];
-                }
-            );
+            AvifAgree(context, $"RestorationSimd.Wiener {(chroma ? "chroma" : "luma")} {width}x{height} at {depth} bits", () =>
+            {
+                ushort[] temp = new ushort[width * (height + 6)];
+                ushort[] output = (ushort[])start.Clone();
+                RestorationSimd.Wiener(
+                    input,
+                    inputStride,
+                    width,
+                    height,
+                    horizontal,
+                    vertical,
+                    temp,
+                    output,
+                    outputOffset,
+                    outputStride,
+                    depth
+                );
+                return [.. Fingerprint(output), .. Fingerprint(temp)];
+            });
         }
     }
 
@@ -672,31 +620,27 @@ internal static partial class SimdChecks
             int[] stale = new int[2 * width * height + 2 * (width + 2) * (height + 2)];
             for (int i = 0; i < stale.Length; i++)
                 stale[i] = random.Next(int.MinValue, int.MaxValue);
-            AvifAgree(
-                context,
-                $"RestorationSimd.SelfGuided set {set} {width}x{height} at {depth} bits",
-                () =>
-                {
-                    var scratch = new LoopRestoration.Scratch();
-                    stale.CopyTo(scratch.Ints(stale.Length));
-                    ushort[] output = (ushort[])start.Clone();
-                    RestorationSimd.SelfGuided(
-                        input,
-                        inputStride,
-                        width,
-                        height,
-                        set,
-                        xqd0,
-                        xqd1,
-                        scratch,
-                        output,
-                        outputOffset,
-                        outputStride,
-                        depth
-                    );
-                    return Fingerprint(output);
-                }
-            );
+            AvifAgree(context, $"RestorationSimd.SelfGuided set {set} {width}x{height} at {depth} bits", () =>
+            {
+                var scratch = new LoopRestoration.Scratch();
+                stale.CopyTo(scratch.Ints(stale.Length));
+                ushort[] output = (ushort[])start.Clone();
+                RestorationSimd.SelfGuided(
+                    input,
+                    inputStride,
+                    width,
+                    height,
+                    set,
+                    xqd0,
+                    xqd1,
+                    scratch,
+                    output,
+                    outputOffset,
+                    outputStride,
+                    depth
+                );
+                return Fingerprint(output);
+            });
         }
     }
 
@@ -721,16 +665,12 @@ internal static partial class SimdChecks
             ushort[] start = Samples(random, offset + width + 4, max);
             int low = restricted ? 16 << (depth - 8) : 0;
             int high = restricted ? 235 << (depth - 8) : max;
-            AvifAgree(
-                context,
-                $"FilmGrainSimd.BlendLuma width {width} shift {shift} at {depth} bits",
-                () =>
-                {
-                    ushort[] output = (ushort[])start.Clone();
-                    FilmGrainSimd.BlendLuma(source, noise, output.AsSpan(offset, width), scaling, shift, low, high);
-                    return Fingerprint(output);
-                }
-            );
+            AvifAgree(context, $"FilmGrainSimd.BlendLuma width {width} shift {shift} at {depth} bits", () =>
+            {
+                ushort[] output = (ushort[])start.Clone();
+                FilmGrainSimd.BlendLuma(source, noise, output.AsSpan(offset, width), scaling, shift, low, high);
+                return Fingerprint(output);
+            });
         }
     }
 
@@ -794,16 +734,12 @@ internal static partial class SimdChecks
             ushort[] source = RestorationInput(random, width, max, random.Next(4));
             int offset = random.Next(0, 4);
             ushort[] start = Samples(random, offset + width + 4, max);
-            AvifAgree(
-                context,
-                $"FilmGrainSimd.BlendChroma width {width} subX {subX} at {depth} bits",
-                () =>
-                {
-                    ushort[] output = (ushort[])start.Clone();
-                    FilmGrainSimd.BlendChroma(luma, source, noise, output.AsSpan(offset, width), subX, scaling, blend);
-                    return Fingerprint(output);
-                }
-            );
+            AvifAgree(context, $"FilmGrainSimd.BlendChroma width {width} subX {subX} at {depth} bits", () =>
+            {
+                ushort[] output = (ushort[])start.Clone();
+                FilmGrainSimd.BlendChroma(luma, source, noise, output.AsSpan(offset, width), subX, scaling, blend);
+                return Fingerprint(output);
+            });
         }
     }
 

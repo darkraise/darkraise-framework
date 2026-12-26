@@ -47,6 +47,24 @@ public class TooltipTests
         Assert.Equal(700, new HoverCard().OpenDelay.TotalMilliseconds);
     }
 
+    // A popover's content is never parented into a window: it only borrows the trigger's, as its OwnerWindow.
+    [Fact]
+    public void ATargetInAPopover_DwellsInTheWindowItBorrows()
+    {
+        ThemeManager.Initialize();
+        Tooltip.ResetWarmChainForTest();
+        var window = new Window { Width = 200, Height = 200 };
+        window.SetFrameSchedulerForTest(new FrameScheduler(window));
+        var target = new Button { OwnerWindow = window };
+        var tip = new Tooltip { Target = target };
+
+        target.OnMouseEnter();
+
+        Assert.True(window.FrameScheduler!.IsRegisteredContinuousForTest(tip.HoverTickShimForTest));
+        tip.Target = null;
+        Assert.False(window.FrameScheduler!.IsRegisteredContinuousForTest(tip.HoverTickShimForTest));
+    }
+
     /// <summary>
     /// The shim must come out of the scheduler even when the teardown runs DETACHED.
     /// <see cref="ContainerControl.DisposeTree"/> nulls a control's Parent before disposing it, and

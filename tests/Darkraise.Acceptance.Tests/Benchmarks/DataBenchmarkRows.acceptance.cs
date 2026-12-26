@@ -377,28 +377,25 @@ public sealed class DataBenchmarkRowsAcceptance : IDisposable
             Assert.True(country.Count(r => r.IsActive) >= 15 * 50);
         }
 
-        Assert.All(
-            rows,
-            r =>
+        Assert.All(rows, r =>
+        {
+            Assert.False(string.IsNullOrEmpty(r.Name));
+            Assert.False(string.IsNullOrEmpty(r.Email));
+            Assert.False(string.IsNullOrEmpty(r.Country));
+            Assert.True(r.Notes is null || r.Notes.Length > 0);
+            foreach (string? text in new[] { r.Name, r.Email, r.Notes })
             {
-                Assert.False(string.IsNullOrEmpty(r.Name));
-                Assert.False(string.IsNullOrEmpty(r.Email));
-                Assert.False(string.IsNullOrEmpty(r.Country));
-                Assert.True(r.Notes is null || r.Notes.Length > 0);
-                foreach (string? text in new[] { r.Name, r.Email, r.Notes })
-                {
-                    if (text is null)
-                        continue;
-                    Assert.Equal(text.Trim(), text);
-                    Assert.All(text, ch => Assert.False(char.IsSurrogate(ch)));
-                }
-
-                Assert.True(double.IsFinite(r.Score));
-                Assert.False(double.IsNegative(r.Score) && r.Score == 0.0);
-                Assert.Equal(DateTimeKind.Utc, r.Created.Kind);
-                Assert.Equal(0, r.Created.Ticks % TimeSpan.TicksPerMillisecond);
+                if (text is null)
+                    continue;
+                Assert.Equal(text.Trim(), text);
+                Assert.All(text, ch => Assert.False(char.IsSurrogate(ch)));
             }
-        );
+
+            Assert.True(double.IsFinite(r.Score));
+            Assert.False(double.IsNegative(r.Score) && r.Score == 0.0);
+            Assert.Equal(DateTimeKind.Utc, r.Created.Kind);
+            Assert.Equal(0, r.Created.Ticks % TimeSpan.TicksPerMillisecond);
+        });
         int[] nulls = [.. Enumerable.Range(0, 10_000).Where(i => rows[i].Notes is null)];
         Assert.Equal(3_333, nulls.Length);
         Assert.All(nulls.Zip(nulls.Skip(1)), pair => Assert.Equal(3, pair.Second - pair.First));

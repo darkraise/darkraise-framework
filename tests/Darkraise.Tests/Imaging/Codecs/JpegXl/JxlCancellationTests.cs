@@ -144,9 +144,8 @@ public sealed class JxlCancellationTests
     public void A_token_cancelled_while_splines_are_read_stops_there()
     {
         byte[] section = JxlHandBuilt.Splines(numSplinesMinusOne: 599, controlPoints: 0, deltaToken: 0);
-        var seen = Cancelled(
-            JxlCheckpoint.SplineRead,
-            token => JxlSplines.Read(new JxlBitReader(section), 1 << 20, new JxlDecodeBudget(DecodeLimits.Default), token)
+        var seen = Cancelled(JxlCheckpoint.SplineRead, token =>
+            JxlSplines.Read(new JxlBitReader(section), 1 << 20, new JxlDecodeBudget(DecodeLimits.Default), token)
         );
         Assert.Equal([(JxlCheckpoint.SplineRead, 255L)], seen);
     }
@@ -171,9 +170,8 @@ public sealed class JxlCancellationTests
     {
         uint[] properties = [.. Enumerable.Repeat<uint[]>([1, 0], 65_536).SelectMany(pair => pair), 0];
         byte[] tree = JxlHandBuilt.MaTree(properties);
-        var seen = Cancelled(
-            JxlCheckpoint.GlobalSymbols,
-            token => JxlMaTree.Read(new JxlBitReader(tree), 1 << 20, new JxlDecodeBudget(DecodeLimits.Default), token)
+        var seen = Cancelled(JxlCheckpoint.GlobalSymbols, token =>
+            JxlMaTree.Read(new JxlBitReader(tree), 1 << 20, new JxlDecodeBudget(DecodeLimits.Default), token)
         );
         Assert.Equal([(JxlCheckpoint.GlobalSymbols, 65_536L)], seen);
     }

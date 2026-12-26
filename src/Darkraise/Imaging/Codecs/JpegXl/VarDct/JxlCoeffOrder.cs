@@ -89,11 +89,8 @@ internal static class JxlCoeffOrder
         JxlEntropyDecoder? decoder = null;
         if (usedOrders != 0)
         {
-            decoder = JxlEntropyDecoder.Read(
-                reader,
-                JxlPermutation.Contexts,
-                long.MaxValue,
-                bytes => budget.Charge(bytes, "coefficient order histograms")
+            decoder = JxlEntropyDecoder.Read(reader, JxlPermutation.Contexts, long.MaxValue, bytes =>
+                budget.Charge(bytes, "coefficient order histograms")
             );
         }
 

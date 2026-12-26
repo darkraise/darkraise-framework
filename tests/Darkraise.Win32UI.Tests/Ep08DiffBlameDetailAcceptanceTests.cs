@@ -617,9 +617,8 @@ public sealed class Ep08LongLineAcceptanceTests
     private static Row Drawn(DiffView view, string line, out RecordingDrawingContext ctx, int minimumLength = 8)
     {
         ctx = Ep08Diffs.Paint(view);
-        var text = Assert.Single(
-            ctx.Texts,
-            t => t.Text.Length >= minimumLength && t.HAlign == 0 && line.Contains(t.Text, StringComparison.Ordinal)
+        var text = Assert.Single(ctx.Texts, t =>
+            t.Text.Length >= minimumLength && t.HAlign == 0 && line.Contains(t.Text, StringComparison.Ordinal)
         );
         var clip = ctx
             .ClipsF.Where(c => Math.Abs(c.Y - text.Y) < 0.01f && Math.Abs(c.H - RowHeight) < 0.01f)
@@ -787,13 +786,11 @@ public sealed class Ep08LongLineAcceptanceTests
 
             Assert.Equal(line, row.Text.Text);
             Assert.InRange(row.Text.X, row.ClipLeft - view.HorizontalOffset - 0.5, row.ClipLeft - view.HorizontalOffset + 0.5);
-            Assert.DoesNotContain(
-                ctx.Texts,
-                t =>
-                    t.Text.Length > 0
-                    && t.Text.Length < line.Length
-                    && line.StartsWith(t.Text, StringComparison.Ordinal)
-                    && t.Text.Length > 100
+            Assert.DoesNotContain(ctx.Texts, t =>
+                t.Text.Length > 0
+                && t.Text.Length < line.Length
+                && line.StartsWith(t.Text, StringComparison.Ordinal)
+                && t.Text.Length > 100
             );
         }
     }

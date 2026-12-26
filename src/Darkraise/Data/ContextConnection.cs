@@ -44,8 +44,7 @@ internal sealed class ContextConnection(DbContext context)
         }
         if (rented is not null)
             throw new InvalidOperationException("The context's connection is already rented by another operation.");
-        DatabaseProvider provider =
-            context.Options.Provider
+        DatabaseProvider provider = context.Options.Provider
             ?? throw new InvalidOperationException(
                 "The context's options name no database provider; build them with a provider's Use method."
             );

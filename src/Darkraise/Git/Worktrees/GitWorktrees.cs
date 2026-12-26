@@ -21,7 +21,10 @@ public static class GitWorktrees
         string? startPoint,
         bool newBranch,
         CancellationToken cancellationToken = default
-    )
+    ) => RunAsync(runner, layout, AddArguments(path, branch, startPoint, newBranch), cancellationToken);
+
+    // The command AddAsync runs; it throws for the same combinations.
+    public static IReadOnlyList<string> AddArguments(string path, string? branch, string? startPoint, bool newBranch)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         if (branch is not null)
@@ -41,7 +44,7 @@ public static class GitWorktrees
             arguments.Add(branch);
         else if (startPoint is not null)
             arguments.Add(startPoint);
-        return RunAsync(runner, layout, arguments, cancellationToken);
+        return arguments;
     }
 
     // Without force git refuses a worktree with modified or untracked files. A locked worktree is refused even with
@@ -52,13 +55,15 @@ public static class GitWorktrees
         string path,
         bool force,
         CancellationToken cancellationToken = default
-    )
+    ) => RunAsync(runner, layout, RemoveArguments(path, force), cancellationToken);
+
+    // The command RemoveAsync runs.
+    public static IReadOnlyList<string> RemoveArguments(string path, bool force)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        string[] arguments = force
+        return force
             ? ["worktree", "remove", "--force", "--end-of-options", path]
             : ["worktree", "remove", "--end-of-options", path];
-        return RunAsync(runner, layout, arguments, cancellationToken);
     }
 
     // An empty reason is the same as none.
@@ -68,13 +73,15 @@ public static class GitWorktrees
         string path,
         string? reason,
         CancellationToken cancellationToken = default
-    )
+    ) => RunAsync(runner, layout, LockArguments(path, reason), cancellationToken);
+
+    // The command LockAsync runs.
+    public static IReadOnlyList<string> LockArguments(string path, string? reason)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        string[] arguments = string.IsNullOrEmpty(reason)
+        return string.IsNullOrEmpty(reason)
             ? ["worktree", "lock", "--end-of-options", path]
             : ["worktree", "lock", "--reason", reason, "--end-of-options", path];
-        return RunAsync(runner, layout, arguments, cancellationToken);
     }
 
     public static Task<GitOperationResult> UnlockAsync(
@@ -93,7 +100,10 @@ public static class GitWorktrees
         GitRunner runner,
         RepositoryLayout layout,
         CancellationToken cancellationToken = default
-    ) => RunAsync(runner, layout, ["worktree", "prune"], cancellationToken);
+    ) => RunAsync(runner, layout, PruneArguments(), cancellationToken);
+
+    // The command PruneAsync runs.
+    public static IReadOnlyList<string> PruneArguments() => ["worktree", "prune"];
 
     // True when the worktree at path is detached and a commit its HEAD or its HEAD reflog names is reachable from no
     // ref and no other worktree's HEAD. Removing or pruning such a worktree deletes that reflog, the last thing that
@@ -114,14 +124,12 @@ public static class GitWorktrees
         ArgumentException.ThrowIfNullOrEmpty(path);
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path, layout.CommandDirectory));
         var worktrees = await GitListing.WorktreesAsync(runner, layout, cancellationToken).ConfigureAwait(false);
-        var target =
-            worktrees.FirstOrDefault(worktree => string.Equals(worktree.Path, full, PathComparison))
+        var target = worktrees.FirstOrDefault(worktree => string.Equals(worktree.Path, full, PathComparison))
             ?? throw new ArgumentException($"'{path}' is not a worktree of this repository.", nameof(path));
         if (target.Branch is not null || target.Head is not { } head)
             return false;
 
-        var reflog =
-            ReflogName(layout, target)
+        var reflog = ReflogName(layout, target)
             ?? throw new InvalidOperationException($"The HEAD reflog of the worktree at '{path}' cannot be located.");
         var present = await runner
             .RunAsync(new GitInvocation(layout.CommandDirectory, ["cat-file", "-e", head]), cancellationToken)

@@ -49,8 +49,7 @@ internal sealed class TesseractInstallation
         foreach (var folder in folders.Where(Directory.Exists))
         {
             // The installer's name for it, then the one of other builds; the newest of several.
-            var file =
-                Directory.EnumerateFiles(folder, "libtesseract-*.dll").Max(StringComparer.OrdinalIgnoreCase)
+            var file = Directory.EnumerateFiles(folder, "libtesseract-*.dll").Max(StringComparer.OrdinalIgnoreCase)
                 ?? Directory.EnumerateFiles(folder, "tesseract*.dll").Max(StringComparer.OrdinalIgnoreCase);
             if (file is not null)
                 return new TesseractInstallation(folder, file);

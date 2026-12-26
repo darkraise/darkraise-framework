@@ -47,47 +47,34 @@ internal sealed class SchemaManager(DbContext context)
         if (tables.Count == 0 && database is null)
             return false;
         var cleanup = new CleanupOutcome();
-        return await RunAsync(
-                operation,
-                database,
-                async maintenance =>
-                {
-                    // CREATE DATABASE runs outside any transaction: a database created whose tables then fail stays, and
-                    // the next call finds it and creates the tables.
-                    bool created =
-                        maintenance is not null
-                        && await RetriedAsync(
-                                token => CreateDatabaseAsync(operation, maintenance, database!, token),
-                                cancellationToken
-                            )
-                            .ConfigureAwait(false);
-                    if (tables.Count == 0)
-                        return created;
-                    bool tablesCreated = await RetriedAsync(
-                            token =>
-                                AttemptAsync(
-                                    operation,
-                                    tables,
-                                    (connection, existing, names, attemptToken) =>
-                                        CreateTablesAsync(
-                                            connection,
-                                            tables,
-                                            existing,
-                                            names,
-                                            ddl,
-                                            creates,
-                                            cleanup,
-                                            attemptToken
-                                        ),
-                                    token
-                                ),
-                            () => cleanup.Failed,
+        return await RunAsync(operation, database, async maintenance =>
+            {
+                // CREATE DATABASE runs outside any transaction: a database created whose tables then fail stays, and
+                // the next call finds it and creates the tables.
+                bool created =
+                    maintenance is not null
+                    && await RetriedAsync(
+                            token => CreateDatabaseAsync(operation, maintenance, database!, token),
                             cancellationToken
                         )
                         .ConfigureAwait(false);
-                    return created || tablesCreated;
-                }
-            )
+                if (tables.Count == 0)
+                    return created;
+                bool tablesCreated = await RetriedAsync(
+                        token =>
+                            AttemptAsync(
+                                operation,
+                                tables,
+                                (connection, existing, names, attemptToken) =>
+                                    CreateTablesAsync(connection, tables, existing, names, ddl, creates, cleanup, attemptToken),
+                                token
+                            ),
+                        () => cleanup.Failed,
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                return created || tablesCreated;
+            })
             .ConfigureAwait(false);
     }
 
@@ -102,11 +89,8 @@ internal sealed class SchemaManager(DbContext context)
         RefuseTransaction(operation);
         if (ManagedDatabase("EnsureDeletedAsync cannot drop the database:") is { } database)
         {
-            return await RunAsync(
-                    operation,
-                    database,
-                    maintenance =>
-                        RetriedAsync(token => DropDatabaseAsync(operation, maintenance!, database, token), cancellationToken)
+            return await RunAsync(operation, database, maintenance =>
+                    RetriedAsync(token => DropDatabaseAsync(operation, maintenance!, database, token), cancellationToken)
                 )
                 .ConfigureAwait(false);
         }
@@ -114,26 +98,23 @@ internal sealed class SchemaManager(DbContext context)
         if (tables.Count == 0)
             return false;
         string drop = context.Options.Provider!.Dialect.Generate(SchemaOperations.Drop(context.GetModel()));
-        return await RunAsync(
-                operation,
-                null,
-                _ =>
-                    RetriedAsync(
-                        token =>
-                            AttemptAsync(
-                                operation,
-                                tables,
-                                async (connection, existing, _, attemptToken) =>
-                                {
-                                    if (existing.Count == 0)
-                                        return false;
-                                    await connection.CreateCommand(drop).ExecuteAsync(attemptToken).ConfigureAwait(false);
-                                    return true;
-                                },
-                                token
-                            ),
-                        cancellationToken
-                    )
+        return await RunAsync(operation, null, _ =>
+                RetriedAsync(
+                    token =>
+                        AttemptAsync(
+                            operation,
+                            tables,
+                            async (connection, existing, _, attemptToken) =>
+                            {
+                                if (existing.Count == 0)
+                                    return false;
+                                await connection.CreateCommand(drop).ExecuteAsync(attemptToken).ConfigureAwait(false);
+                                return true;
+                            },
+                            token
+                        ),
+                    cancellationToken
+                )
             )
             .ConfigureAwait(false);
     }

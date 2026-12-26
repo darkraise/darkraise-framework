@@ -940,8 +940,7 @@ public static class GitHistory
                         starts.Add(revision.ToLowerInvariant());
                         break;
                     }
-                    var match =
-                        refs.Refs.FirstOrDefault(r => r.Name == revision)
+                    var match = refs.Refs.FirstOrDefault(r => r.Name == revision)
                         ?? throw new ManagedHistoryUnavailableException($"ref '{revision}' does not exist");
                     starts.Add(match.Target);
                     break;
@@ -1089,8 +1088,8 @@ public static class GitHistory
         path = value;
         if (value.StartsWith("~/", StringComparison.Ordinal))
         {
-            var home =
-                runner.Options.Isolation?.HomeDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var home = runner.Options.Isolation?.HomeDirectory
+                ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             path = home + value[1..];
             return true;
         }

@@ -22,17 +22,13 @@ internal static class HeifChecks
     internal static void Register(List<Check> checks)
     {
         checks.Add(
-            new(
-                Module,
-                "a grid with per-tile alpha and a clean aperture composes to its pinned RGBA",
-                c => GridComposes(c, "db92b6d94bd4532410f58f4490d9f3f059cd630f1771162b55acf7f14ba3730f")
+            new(Module, "a grid with per-tile alpha and a clean aperture composes to its pinned RGBA", c =>
+                GridComposes(c, "db92b6d94bd4532410f58f4490d9f3f059cd630f1771162b55acf7f14ba3730f")
             )
         );
         checks.Add(
-            new(
-                Module,
-                "a 10-bit auxiliary composes alone to its pinned samples",
-                c => AuxiliaryComposes(c, "6ee1e61f421e990840c599dfde80f75f0223773bd63816b880e8b313e4738aec")
+            new(Module, "a 10-bit auxiliary composes alone to its pinned samples", c =>
+                AuxiliaryComposes(c, "6ee1e61f421e990840c599dfde80f75f0223773bd63816b880e8b313e4738aec")
             )
         );
     }

@@ -206,8 +206,8 @@ public sealed class ThumbnailService
         if (cache?.TryRead(entry, maxDimension, version) is { } kept)
             return new ThumbnailResult { Pixels = kept };
 
-        PixelBuffer pixels =
-            own?.Render(maxDimension, cancellationToken) ?? provider!.CreatePreview(entry, maxDimension, cancellationToken);
+        PixelBuffer pixels = own?.Render(maxDimension, cancellationToken)
+            ?? provider!.CreatePreview(entry, maxDimension, cancellationToken);
         cache?.Write(entry, maxDimension, pixels, version);
         return new ThumbnailResult { Pixels = pixels };
     }

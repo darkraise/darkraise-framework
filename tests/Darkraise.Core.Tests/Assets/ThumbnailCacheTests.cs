@@ -40,11 +40,8 @@ public sealed class ThumbnailCacheTests : IDisposable
     private AssetEntry WriteNoise(string name, int seed)
     {
         var random = new Random(seed);
-        return _folder.WritePng(
-            name,
-            16,
-            16,
-            (_, _) => ((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256), 255)
+        return _folder.WritePng(name, 16, 16, (_, _) =>
+            ((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256), 255)
         );
     }
 

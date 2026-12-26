@@ -260,4 +260,38 @@ public class AvatarTests
         var expected = shape == AvatarShape.Square ? ThemeManager.Current.RadiusSm : ThemeTokens.RadiusPill;
         Assert.Equal(new CornerRadius(expected), Assert.Single(ctx.RoundedClips).Corners);
     }
+
+    [Theory]
+    [InlineData(AppTheme.Dark)]
+    [InlineData(AppTheme.Light)]
+    public void IdentityColorFor_is_the_colour_an_avatar_with_the_same_key_paints(AppTheme theme)
+    {
+        ThemeManager.Initialize(theme);
+        try
+        {
+            var colors = new HashSet<Color>();
+            foreach (var key in new[] { "ada lovelace", "grace hopper", "alan turing", "barbara liskov", "x" })
+            {
+                using var avatar = new Avatar
+                {
+                    Initials = "AB",
+                    IdentityKey = key,
+                    UseIdentityColor = true,
+                };
+                var ctx = new RecordingDrawingContext();
+                avatar.PaintContentForTest(ctx, new Rectangle(0, 0, 32, 32));
+
+                var color = Avatar.IdentityColorFor(ThemeManager.Current, key);
+
+                Assert.Equal(Assert.Single(ctx.Texts).Color, color);
+                Assert.Equal(avatar.CurrentBoxStyle.Background, color.WithAlpha(36));
+                colors.Add(color);
+            }
+            Assert.True(colors.Count > 1, "the keys share one colour");
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
 }

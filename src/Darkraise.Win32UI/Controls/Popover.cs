@@ -441,22 +441,18 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         if (!IsOpen || _popupWidth <= 0 || _popupHeight <= 0)
             return null;
         using var scope = OffscreenRenderScope.Open(this);
-        var rendered = Graphics.ControlRasterizer.Render(
-            _popupWidth,
-            _popupHeight,
-            (ctx, w, h) =>
+        var rendered = Graphics.ControlRasterizer.Render(_popupWidth, _popupHeight, (ctx, w, h) =>
+        {
+            ctx.FillRectangle(0, 0, w, h, Tokens.SurfaceOverlay);
+            OnPaintContent(ctx, new Layout.Rectangle(0, 0, w, h));
+            if (_adopted is { IsVisualNode: true, Visible: true } content)
             {
-                ctx.FillRectangle(0, 0, w, h, Tokens.SurfaceOverlay);
-                OnPaintContent(ctx, new Layout.Rectangle(0, 0, w, h));
-                if (_adopted is { IsVisualNode: true, Visible: true } content)
-                {
-                    var state = ctx.SaveState();
-                    ctx.Translate(content.X, content.Y);
-                    VisualTreeRenderer.Render(content, ctx, content.Width, content.Height);
-                    ctx.RestoreState(state);
-                }
+                var state = ctx.SaveState();
+                ctx.Translate(content.X, content.Y);
+                VisualTreeRenderer.Render(content, ctx, content.Width, content.Height);
+                ctx.RestoreState(state);
             }
-        );
+        });
         if (rendered is not { } r)
             return null;
         width = r.Width;
@@ -511,20 +507,23 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         PopupChrome.RoundCorners(Handle, Tokens.RadiusAxis);
     }
 
-    /// <summary>
-    /// Re-measure <see cref="Content"/> and resize the live popup window if its natural size
-    /// changed — for content that changes its own height while already open (e.g.
-    /// <see cref="CascadeSelect"/>'s drill-in panel easing between level row counts). No-op with no
-    /// live window: HWND-free unit tests drive the popover via <see cref="MarkOpenForTest"/>, which
-    /// never creates a real <see cref="Control.Handle"/>, so this is safe to call unconditionally from a
-    /// content control's own per-frame tick.
-    /// </summary>
     /// <summary>How many times a content owner has asked for a re-measure. Test-only: with no live
     /// window SyncContentSize is a no-op by design, so a counter incremented BEFORE that early
     /// return is the only headless evidence that a property setter notified its open popup.</summary>
     internal int SyncContentSizeCallsForTest { get; private set; }
 
-    internal void SyncContentSize()
+    /// <summary>
+    /// Re-measure <see cref="Content"/> and resize the live popup window if its natural size
+    /// changed — for content that changes its own height while already open (e.g.
+    /// <see cref="CascadeSelect"/>'s drill-in panel easing between level row counts, or a list that
+    /// loses a row). The edge at the trigger stays where it is above and below it; beside it the top-left
+    /// corner does. A popover that would leave the screen's work area is placed against its trigger
+    /// again, on the other side when only that one has room. No-op with no live window: HWND-free unit
+    /// tests drive the popover via <see cref="MarkOpenForTest"/>, which never creates a real
+    /// <see cref="Control.Handle"/>, so this is safe to call unconditionally from a content control's own
+    /// per-frame tick.
+    /// </summary>
+    public void SyncContentSize()
     {
         SyncContentSizeCallsForTest++;
         // Only the adopted control is measured and arranged: through a leave fade Content may
@@ -539,7 +538,15 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             _popupHeight = ph;
             int physW = DpiUtil.ToPhysical(pw, _dpiScale);
             int physH = DpiUtil.ToPhysical(ph, _dpiScale);
-            if (IsAbovePlacement(_resolvedPlacement))
+            NativeMethods.GetWindowRect(Handle, out var rc);
+            if (!ResizedStaysInside(_resolvedPlacement, rc, physW, physH, PopoverPositioner.WorkAreaFor(GetTriggerScreenRect())))
+            {
+                // Open chose the side for the size it measured then. Only a popover that no longer
+                // fits is placed anew: Reposition starts from the requested side, so a flipped one
+                // would otherwise jump back below its trigger as soon as it shrank.
+                Reposition();
+            }
+            else if (IsAbovePlacement(_resolvedPlacement))
             {
                 // A popover the positioner flipped ABOVE its trigger (no room below) is
                 // bottom-anchored: its bottom edge sits just above the trigger. Growing the
@@ -547,7 +554,6 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
                 // pinned. SWP_NOMOVE would instead hold the top-left and grow DOWNWARD over
                 // the trigger — the CascadeSelect Unfold settle jump. Below-trigger (Bottom*)
                 // and side placements stay top-left-anchored (the SWP_NOMOVE branch), unchanged.
-                NativeMethods.GetWindowRect(Handle, out var rc);
                 NativeMethods.SetWindowPos(
                     Handle,
                     IntPtr.Zero,
@@ -637,6 +643,25 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     /// </summary>
     internal static int ResizeAnchoredTop(PopoverPlacement placement, int currentTop, int currentBottom, int newPhysicalHeight) =>
         IsAbovePlacement(placement) ? currentBottom - newPhysicalHeight : currentTop;
+
+    /// <summary>
+    /// Whether the window, resized in place (<see cref="ResizeAnchoredTop"/>), still lies inside
+    /// <paramref name="workArea"/>. When it does not, the popup has to be placed against its trigger again.
+    /// </summary>
+    internal static bool ResizedStaysInside(
+        PopoverPlacement placement,
+        RECT current,
+        int newWidth,
+        int newHeight,
+        RECT workArea
+    ) =>
+        PopoverPositioner.FitsOnScreen(
+            current.Left,
+            ResizeAnchoredTop(placement, current.Top, current.Bottom, newHeight),
+            newWidth,
+            newHeight,
+            workArea
+        );
 
     // ── Lifecycle ──
 
@@ -1164,6 +1189,10 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
     {
         if (Content is not null)
         {
+            // Content is in no tree while the popover is closed, so it missed a theme change since; attaching it would
+            // bring it up to date only after this measure.
+            if (Content.IsThemeStale)
+                RefreshThemeTree(Content);
             var insets = GetContentInsets();
             int padW = insets.Left + insets.Right;
             int padH = insets.Top + insets.Bottom;
@@ -1451,7 +1480,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
                     _hoveredChild.OnMouseLeave();
                     _hoveredChild = null;
                 }
-                int cursorId = CursorIdFor(_hoveredChild?.Cursor);
+                int cursorId = CursorIdFor(_hoveredChild?.HoverCursor);
                 NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)cursorId));
                 Invalidate();
                 return IntPtr.Zero;
@@ -1717,6 +1746,26 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             control.IsFocusVisible = false; // mouse focus — no focus ring, matching InputRouter
             control.OnGotFocus();
         }
+    }
+
+    /// <summary>
+    /// Move keyboard focus into the open popover: to <paramref name="control"/>, a focusable control of
+    /// its <see cref="Content"/>, or, with null, to the popover itself, from where Tab goes to its first
+    /// stop. Tab then stays inside, as after a click in it, and closing the popover gives the focus back
+    /// to the control that had it. Does nothing while the popover is closed or
+    /// <paramref name="control"/> takes no focus.
+    /// </summary>
+    public void FocusContent(Control? control = null, bool focusVisible = false)
+    {
+        if (!_isOpen || control is { Focusable: false })
+            return;
+        if ((_overlayOwnerWindow ?? ResolveOwnerWindow())?.InputRouter is not { } router)
+            return;
+        var target = control ?? this;
+        router.PushFocusScope(this, target);
+        router.SetFocus(target, focusVisible);
+        _focusScopeRouter = router;
+        _focusedChild = control;
     }
 
     internal void FocusChildForTest(Control? control) => FocusChild(control);

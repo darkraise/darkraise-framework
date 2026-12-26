@@ -210,18 +210,14 @@ public sealed class CheckRegistryTests
     [Fact]
     public void A_wrong_expectation_fails_its_check()
     {
-        Check wrong = new(
-            "Imaging/Codecs/Png",
-            "a changed pixel",
-            c =>
-            {
-                using PixelBuffer source = PixelBuffer.Allocate(37, 23, PixelFormat.Rgba8);
-                Random random = new(1);
-                for (int y = 0; y < source.Height; y++)
-                    random.NextBytes(source.GetRow(0, y));
-                CodecChecks.RoundTrip(c, source, decoded => decoded.GetRow(0, 0)[0] ^= 0xFF);
-            }
-        );
+        Check wrong = new("Imaging/Codecs/Png", "a changed pixel", c =>
+        {
+            using PixelBuffer source = PixelBuffer.Allocate(37, 23, PixelFormat.Rgba8);
+            Random random = new(1);
+            for (int y = 0; y < source.Height; y++)
+                random.NextBytes(source.GetRow(0, y));
+            CodecChecks.RoundTrip(c, source, decoded => decoded.GetRow(0, 0)[0] ^= 0xFF);
+        });
         using StringWriter output = new();
         using StringWriter error = new();
 

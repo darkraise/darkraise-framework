@@ -98,9 +98,8 @@ internal static class CssColorParser
     {
         if (reader.TryKeyword("none"))
             return 0;
-        CssNumeric? value = CssGrammar.Numeric(
-            reader,
-            k => (k == CssNumericKind.Number && allowNumber) || (k == CssNumericKind.Percentage && allowPercent)
+        CssNumeric? value = CssGrammar.Numeric(reader, k =>
+            (k == CssNumericKind.Number && allowNumber) || (k == CssNumericKind.Percentage && allowPercent)
         );
         return value switch
         {

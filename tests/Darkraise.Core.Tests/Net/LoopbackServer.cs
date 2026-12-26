@@ -67,10 +67,8 @@ internal sealed class LoopbackServer : IAsyncDisposable
             while (true)
             {
                 var socket = await _listener.AcceptSocketAsync(_stop.Token).ConfigureAwait(false);
-                var connection = new LoopbackConnection(
-                    socket,
-                    Interlocked.Increment(ref _connections) - 1,
-                    () => Interlocked.Increment(ref _requestHeads)
+                var connection = new LoopbackConnection(socket, Interlocked.Increment(ref _connections) - 1, () =>
+                    Interlocked.Increment(ref _requestHeads)
                 );
                 lock (_gate)
                 {

@@ -171,9 +171,8 @@ public sealed class SampleUsageTests
     private static string SchemaFailure(FixtureResult result)
     {
         Assert.Equal(1, result.ExitCode);
-        string line = Assert.Single(
-            result.Output.Split('\n'),
-            line => line.StartsWith("FAIL schema: ", StringComparison.Ordinal)
+        string line = Assert.Single(result.Output.Split('\n'), line =>
+            line.StartsWith("FAIL schema: ", StringComparison.Ordinal)
         );
         Assert.DoesNotContain("secret-x", result.Output + result.Error, StringComparison.Ordinal);
         return line;

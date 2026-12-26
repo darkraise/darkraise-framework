@@ -391,9 +391,8 @@ public sealed class WebFormFieldTests
         using (page)
         {
             Click(page, "#go");
-            Assert.Contains(
-                page.Report.Items,
-                row => row.Kind == PageIssueKind.Html && row.Message == "Form submission is not supported: the form was not sent."
+            Assert.Contains(page.Report.Items, row =>
+                row.Kind == PageIssueKind.Html && row.Message == "Form submission is not supported: the form was not sent."
             );
         }
     }

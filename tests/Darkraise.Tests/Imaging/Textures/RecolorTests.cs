@@ -13,10 +13,8 @@ public sealed class RecolorTests
     [Fact]
     public void Tint_multiplies_in_linear_light_and_keeps_alpha()
     {
-        using PixelBuffer source = TextureImages.Make(
-            2,
-            1,
-            (x, _) => x == 0 ? ((byte)255, 255, 255, 90) : ((byte)188, 188, 188, 255)
+        using PixelBuffer source = TextureImages.Make(2, 1, (x, _) =>
+            x == 0 ? ((byte)255, 255, 255, 90) : ((byte)188, 188, 188, 255)
         );
         var dye = new ColorRgba(200, 100, 50, 255);
 
@@ -58,16 +56,13 @@ public sealed class RecolorTests
     public void Replace_hue_moves_only_the_hues_in_reach()
     {
         // Red, blue, and a gray that has no hue to move.
-        using PixelBuffer source = TextureImages.Make(
-            3,
-            1,
-            (x, _) =>
-                x switch
-                {
-                    0 => (220, 30, 30, 200),
-                    1 => (30, 30, 220, 255),
-                    _ => (128, 128, 128, 255),
-                }
+        using PixelBuffer source = TextureImages.Make(3, 1, (x, _) =>
+            x switch
+            {
+                0 => (220, 30, 30, 200),
+                1 => (30, 30, 220, 255),
+                _ => (128, 128, 128, 255),
+            }
         );
 
         using PixelBuffer result = Recolor.ReplaceHue(source, 0f, 40f, 120f, Ct);
@@ -81,10 +76,8 @@ public sealed class RecolorTests
     [Fact]
     public void Colorize_by_mask_dyes_the_masked_part_and_keeps_the_shading()
     {
-        using PixelBuffer shaded = TextureImages.Make(
-            4,
-            1,
-            (x, _) => ((byte)(60 + (x * 40)), (byte)(60 + (x * 40)), (byte)(60 + (x * 40)), (byte)(100 + x))
+        using PixelBuffer shaded = TextureImages.Make(4, 1, (x, _) =>
+            ((byte)(60 + (x * 40)), (byte)(60 + (x * 40)), (byte)(60 + (x * 40)), (byte)(100 + x))
         );
         using PixelBuffer mask = TextureImages.Gray(4, 1, (x, _) => x < 2 ? (byte)255 : (byte)0);
         var red = new ColorRgba(255, 0, 0, 255);

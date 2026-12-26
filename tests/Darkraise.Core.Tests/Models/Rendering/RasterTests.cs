@@ -226,18 +226,13 @@ public sealed class RasterTests
         int[] sizes = [40, 64, 90, 130, 200, 64, 40, 130];
 
         byte[][] actual = new byte[sizes.Length][];
-        Parallel.For(
-            0,
-            sizes.Length * 4,
-            new ParallelOptions { MaxDegreeOfParallelism = sizes.Length },
-            i =>
-            {
-                int size = sizes[i % sizes.Length];
-                using PixelBuffer target = PixelBuffer.Allocate(size, size, PixelFormat.Bgra8);
-                renderer.Render(shared, Camera(), target, options);
-                actual[i % sizes.Length] = Bytes(target);
-            }
-        );
+        Parallel.For(0, sizes.Length * 4, new ParallelOptions { MaxDegreeOfParallelism = sizes.Length }, i =>
+        {
+            int size = sizes[i % sizes.Length];
+            using PixelBuffer target = PixelBuffer.Allocate(size, size, PixelFormat.Bgra8);
+            renderer.Render(shared, Camera(), target, options);
+            actual[i % sizes.Length] = Bytes(target);
+        });
 
         for (int i = 0; i < sizes.Length; i++)
         {

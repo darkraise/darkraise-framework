@@ -346,8 +346,7 @@ internal static class ReplacedLayout
         float widest = 0;
         foreach (HtmlElement option in Options(select))
         {
-            string label =
-                option.GetAttributeValue("label")
+            string label = option.GetAttributeValue("label")
                 ?? string.Join(' ', option.InnerText.Split(WhiteSpace, StringSplitOptions.RemoveEmptyEntries));
             if (label.Length > 0)
                 widest = Math.Max(widest, context.AdvanceOf(font, label));

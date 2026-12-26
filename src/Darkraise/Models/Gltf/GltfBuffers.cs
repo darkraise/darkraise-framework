@@ -56,18 +56,12 @@ internal sealed class GltfBuffers(GltfFiles files, ModelBudget budget, JsonEleme
         bool normalized = Bool(accessor, "normalized", false);
         ModelBudget.Check((long)count * components, System.Array.MaxLength, "values in one accessor");
         var result = new float[count * components];
-        Read(
-            index,
-            accessor,
-            count,
-            size * components,
-            (element, bytes) =>
-            {
-                Span<float> target = result.AsSpan(element * components, components);
-                for (int c = 0; c < components; c++)
-                    target[c] = Component(bytes[(c * size)..], componentType, normalized);
-            }
-        );
+        Read(index, accessor, count, size * components, (element, bytes) =>
+        {
+            Span<float> target = result.AsSpan(element * components, components);
+            for (int c = 0; c < components; c++)
+                target[c] = Component(bytes[(c * size)..], componentType, normalized);
+        });
         return result;
     }
 
@@ -106,8 +100,8 @@ internal sealed class GltfBuffers(GltfFiles files, ModelBudget budget, JsonEleme
         int substituted = (int)RequiredInteger(sparse, "count", 1, count);
         JsonElement indices = GltfJson.Object(sparse, "indices");
         int indexType = (int)RequiredInteger(indices, "componentType", 0, int.MaxValue);
-        int indexSize =
-            IndexSize(indexType) ?? throw Malformed($"accessor {index}'s sparse indices have component type {indexType}.");
+        int indexSize = IndexSize(indexType)
+            ?? throw Malformed($"accessor {index}'s sparse indices have component type {indexType}.");
         ReadOnlySpan<byte> indexBytes = Packed(index, indices, substituted, indexSize);
         ReadOnlySpan<byte> values = Packed(index, GltfJson.Object(sparse, "values"), substituted, elementSize);
         for (int k = 0; k < substituted; k++)

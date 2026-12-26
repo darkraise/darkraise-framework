@@ -14,16 +14,13 @@ internal static class ModelInspectorDemos
 
     public static IEnumerable<Entry> Entries()
     {
-        yield return new Entry(
-            "ModelInspector",
-            IconKind.ListTree,
-            () =>
-                Page(
-                    "ModelInspector",
-                    "Lists what a model holds: a summary, the node tree, the meshes, the materials with their texture "
-                        + "slots and the load report. Double click or Enter on a loaded slot opens its texture.",
-                    new ModelInspectorPage()
-                )
+        yield return new Entry("ModelInspector", IconKind.ListTree, () =>
+            Page(
+                "ModelInspector",
+                "Lists what a model holds: a summary, the node tree, the meshes, the materials with their texture "
+                    + "slots and the load report. Double click or Enter on a loaded slot opens its texture.",
+                new ModelInspectorPage()
+            )
         );
     }
 

@@ -141,15 +141,12 @@ public class TriggerManagerHoldTests
         using var manager = NewManager();
         using var gate = new ManualResetEventSlim();
         using var started = new ManualResetEventSlim();
-        manager.AddAutotext(
-            "btw",
-            () =>
-            {
-                started.Set();
-                gate.Wait(TimeSpan.FromSeconds(10));
-                Log("action");
-            }
-        );
+        manager.AddAutotext("btw", () =>
+        {
+            started.Set();
+            gate.Wait(TimeSpan.FromSeconds(10));
+            Log("action");
+        });
         Type(manager, "btw");
         Assert.True(Key(manager, KeyCode.Space));
         var expansion = Task.Run(manager.DrainActionsForTest);
@@ -211,14 +208,11 @@ public class TriggerManagerHoldTests
         manager = NewManager();
         using var _ = manager;
         manager.AddAutotext("btw", () => _clock.Now = 1400);
-        manager.AddAutotext(
-            "xyz",
-            () =>
-            {
-                _clock.Now = 1500;
-                Key(manager, KeyCode.Q, 1);
-            }
-        );
+        manager.AddAutotext("xyz", () =>
+        {
+            _clock.Now = 1500;
+            Key(manager, KeyCode.Q, 1);
+        });
         Type(manager, "btw");
         Assert.True(Key(manager, KeyCode.Space));
         _clock.Now = 500;
@@ -236,15 +230,12 @@ public class TriggerManagerHoldTests
         using var manager = NewManager();
         using var gate = new ManualResetEventSlim();
         using var started = new ManualResetEventSlim();
-        manager.AddAutotext(
-            "btw",
-            () =>
-            {
-                started.Set();
-                gate.Wait(TimeSpan.FromSeconds(10));
-                Log("action");
-            }
-        );
+        manager.AddAutotext("btw", () =>
+        {
+            started.Set();
+            gate.Wait(TimeSpan.FromSeconds(10));
+            Log("action");
+        });
         manager.AddAutotext("xyz", () => Log("action2"));
         Type(manager, "btw");
         Assert.True(Key(manager, KeyCode.Space));
@@ -585,15 +576,12 @@ public class TriggerManagerHoldTests
             }
         );
         manager.RunAsync();
-        manager.AddAutotext(
-            "btw",
-            () =>
-            {
-                started.Set();
-                gate.Wait(TimeSpan.FromSeconds(10));
-                finished.Set();
-            }
-        );
+        manager.AddAutotext("btw", () =>
+        {
+            started.Set();
+            gate.Wait(TimeSpan.FromSeconds(10));
+            finished.Set();
+        });
         manager.EnqueueForTest(() =>
         {
             Type(manager, "btw");
@@ -700,14 +688,11 @@ public class TriggerManagerHoldTests
         using var gate = new SemaphoreSlim(0);
         var round = 0;
         var ended = -1;
-        manager.AddAutotext(
-            "btw",
-            () =>
-            {
-                gate.Wait(TimeSpan.FromSeconds(5));
-                Volatile.Write(ref ended, round);
-            }
-        );
+        manager.AddAutotext("btw", () =>
+        {
+            gate.Wait(TimeSpan.FromSeconds(5));
+            Volatile.Write(ref ended, round);
+        });
         uint next = 1;
         for (; round < 500; round++)
         {

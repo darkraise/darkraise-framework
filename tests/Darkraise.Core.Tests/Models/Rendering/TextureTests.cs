@@ -29,10 +29,8 @@ public sealed class TextureTests
     public void Texture_MagnifiesWithTheSamplersFilterBlendingInLinearLight(TextureFilter filter)
     {
         // A black and a white texel stretched over eight pixels: pixels 3 and 4 sit 0.375 and 0.625 of the way across.
-        byte[] png = Png(
-            2,
-            1,
-            (x, _) => x == 0 ? ((byte)0, (byte)0, (byte)0, (byte)255) : ((byte)255, (byte)255, (byte)255, (byte)255)
+        byte[] png = Png(2, 1, (x, _) =>
+            x == 0 ? ((byte)0, (byte)0, (byte)0, (byte)255) : ((byte)255, (byte)255, (byte)255, (byte)255)
         );
         var sampler = new TextureSampler(
             filter,
@@ -54,10 +52,8 @@ public sealed class TextureTests
     [InlineData(TextureWrap.MirroredRepeat, "RRGGGGRR")]
     public void Texture_WrapsCoordinatesPastTheEdgeAsTheSamplerSays(TextureWrap wrap, string expected)
     {
-        byte[] png = Png(
-            2,
-            1,
-            (x, _) => x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)255)
+        byte[] png = Png(2, 1, (x, _) =>
+            x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)255)
         );
         var sampler = new TextureSampler(TextureFilter.Nearest, TextureMinFilter.Nearest, wrap, wrap);
         Model model = TexturedQuad(png, sampler, uScale: 2);
@@ -75,10 +71,8 @@ public sealed class TextureTests
     {
         // Vertical stripes, two white texels in every eight, minified eightfold: each pixel covers one period, whose
         // linear average is 0.25; the full-size image under each pixel centre is black.
-        byte[] png = Png(
-            64,
-            64,
-            (x, _) => x % 8 < 2 ? ((byte)255, (byte)255, (byte)255, (byte)255) : ((byte)0, (byte)0, (byte)0, (byte)255)
+        byte[] png = Png(64, 64, (x, _) =>
+            x % 8 < 2 ? ((byte)255, (byte)255, (byte)255, (byte)255) : ((byte)0, (byte)0, (byte)0, (byte)255)
         );
         var sampler = new TextureSampler(TextureFilter.Linear, filter, TextureWrap.Repeat, TextureWrap.Repeat);
         Model model = TexturedQuad(png, sampler);
@@ -92,10 +86,8 @@ public sealed class TextureTests
     [Fact]
     public void Texture_IsSampledWithTheTexCoordSetItsSlotNames()
     {
-        byte[] png = Png(
-            2,
-            1,
-            (x, _) => x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)255)
+        byte[] png = Png(2, 1, (x, _) =>
+            x == 0 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)255, (byte)0, (byte)255)
         );
         var nearest = new TextureSampler(TextureFilter.Nearest, TextureMinFilter.Nearest, TextureWrap.Repeat, TextureWrap.Repeat);
         Model model = TexturedQuad(png, nearest, texCoord: 1);
@@ -138,10 +130,8 @@ public sealed class TextureTests
         const int size = 64;
         const int texels = 256;
         const float k = 0.5f;
-        byte[] png = Png(
-            texels,
-            texels,
-            (x, y) => (x + y) % 2 == 0 ? ((byte)0, (byte)0, (byte)0, (byte)255) : ((byte)255, (byte)255, (byte)255, (byte)255)
+        byte[] png = Png(texels, texels, (x, y) =>
+            (x + y) % 2 == 0 ? ((byte)0, (byte)0, (byte)0, (byte)255) : ((byte)255, (byte)255, (byte)255, (byte)255)
         );
         var sampler = new TextureSampler(
             TextureFilter.Nearest,

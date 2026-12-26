@@ -22,6 +22,10 @@ public sealed record GitInvocation(string WorkingDirectory, IReadOnlyList<string
     // every message and to-do list unchanged, so only commands the host means to edit opt in.
     public bool UseEditor { get; init; }
 
+    // The index git reads and writes instead of the repository's own (GIT_INDEX_FILE), as a full path. The runner
+    // removes an inherited GIT_INDEX_FILE from every run and sets this one when it is named.
+    public string? IndexFile { get; init; }
+
     // Expiry while git runs kills the process tree as cancellation does; Completion then throws TimeoutException. Until
     // the GitProcess is disposed, expiry after git exited still kills a descendant holding its output open, but only
     // through a containment scope (GitRunnerOptions.Containment): an exited git's tree can no longer be walked. git

@@ -419,8 +419,7 @@ public sealed class MalformedCorpusTests
         byte[]? mimetypeBytes = null
     )
     {
-        byte[]? json =
-            rawManifestBytes
+        byte[]? json = rawManifestBytes
             ?? (manifest is null ? null : JsonSerializer.SerializeToUtf8Bytes(manifest, DfpJsonContext.Default.DfpManifest));
 
         using var ms = new MemoryStream();

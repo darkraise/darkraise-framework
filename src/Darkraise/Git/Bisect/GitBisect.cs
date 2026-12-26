@@ -23,11 +23,14 @@ public static class GitBisect
         string bad,
         string good,
         CancellationToken cancellationToken = default
-    )
+    ) => RunAsync(runner, layout, StartArguments(bad, good), cancellationToken);
+
+    // The command StartAsync runs; it throws for the same revisions.
+    public static IReadOnlyList<string> StartArguments(string bad, string good)
     {
         ThrowIfNotRevision(bad, nameof(bad));
         ThrowIfNotRevision(good, nameof(good));
-        return RunAsync(runner, layout, ["bisect", "start", bad, good, "--"], cancellationToken);
+        return ["bisect", "start", bad, good, "--"];
     }
 
     // Marks the commit checked out now, or revision when given.
@@ -73,7 +76,7 @@ public static class GitBisect
     private static async Task<GitOperationResult> RunAsync(
         GitRunner runner,
         RepositoryLayout layout,
-        string[] arguments,
+        IReadOnlyList<string> arguments,
         CancellationToken cancellationToken
     )
     {

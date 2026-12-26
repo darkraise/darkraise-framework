@@ -1022,23 +1022,19 @@ internal sealed class DisplayListBuilder
         ReadOnlySpan<char> span = text.AsSpan(start, end - start);
         if (span.IndexOfAny('\n', '\t', '\u00AD') < 0)
             return span.ToString();
-        return string.Create(
-            span.Length,
-            (text, start),
-            static (chars, state) =>
+        return string.Create(span.Length, (text, start), static (chars, state) =>
+        {
+            for (int i = 0; i < chars.Length; i++)
             {
-                for (int i = 0; i < chars.Length; i++)
+                char c = state.text[state.start + i];
+                chars[i] = c switch
                 {
-                    char c = state.text[state.start + i];
-                    chars[i] = c switch
-                    {
-                        '\n' or '\t' => ' ',
-                        '\u00AD' => '\u200B',
-                        _ => c,
-                    };
-                }
+                    '\n' or '\t' => ' ',
+                    '\u00AD' => '\u200B',
+                    _ => c,
+                };
             }
-        );
+        });
     }
 
     // Underlines and overlines go under the text, line-throughs over it (CSS Text Decoration 3 §2.3).

@@ -102,6 +102,12 @@ public static class TypedCharResolver
         return result < 0 || (result > 0 && !char.IsControl(chars[0]));
     }
 
+    /// <summary>As <see cref="AltGrTypes(int, bool, nint)"/>, under the calling thread's keyboard layout: on a UI thread, the one the user types with.</summary>
+    /// <param name="virtualKey">The virtual-key code.</param>
+    /// <param name="shift">Whether Shift is held too.</param>
+    public static bool AltGrTypes(int virtualKey, bool shift) =>
+        AltGrTypes(virtualKey, shift, NativeMethods.GetKeyboardLayout(0));
+
     static unsafe int ToUnicode(uint key, uint scan, byte[] state, char[] buffer, uint flags, nint layout)
     {
         fixed (byte* statePointer = state)

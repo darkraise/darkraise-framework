@@ -1171,11 +1171,8 @@ internal static class GridLayout
                 if (increase.Length < affected.Count)
                     increase = new float[affected.Count];
                 Array.Clear(increase, 0, affected.Count);
-                space = Fill(
-                    affected,
-                    increase,
-                    space,
-                    t => t.MaxKind == Sizing.FitContent ? Math.Max(0, t.MaxValue - Current(t)) : float.PositiveInfinity
+                space = Fill(affected, increase, space, t =>
+                    t.MaxKind == Sizing.FitContent ? Math.Max(0, t.MaxValue - Current(t)) : float.PositiveInfinity
                 );
                 if (space > 0)
                     Fill(affected, increase, space, _ => float.PositiveInfinity);

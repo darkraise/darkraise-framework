@@ -31,14 +31,11 @@ public class ScreenCaptureVirtualTests
     {
         var rect = AutoRect.FromXYWH(-37, -11, 20, 10);
         (int DestX, int DestY, int X, int Y, int Width, int Height, uint Rop)? copied = null;
-        var image = ScreenCapture.CaptureVirtualScreen(
-            rect,
-            (hdcDest, x, y, cx, cy, hdcSrc, x1, y1, rop) =>
-            {
-                copied = (x, y, x1, y1, cx, cy, rop);
-                return PatBlt(hdcDest, x, y, cx, cy, WHITENESS);
-            }
-        );
+        var image = ScreenCapture.CaptureVirtualScreen(rect, (hdcDest, x, y, cx, cy, hdcSrc, x1, y1, rop) =>
+        {
+            copied = (x, y, x1, y1, cx, cy, rop);
+            return PatBlt(hdcDest, x, y, cx, cy, WHITENESS);
+        });
         Assert.Equal((0, 0, -37, -11, 20, 10, NativeConstants.SRCCOPY), copied);
         Assert.Equal(20, image.Width);
         Assert.Equal(10, image.Height);

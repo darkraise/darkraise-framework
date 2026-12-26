@@ -130,17 +130,13 @@ public class InputDialogTests
     {
         using var allOpen = new Barrier(3);
         var answers = new string?[3];
-        Parallel.For(
-            0,
-            3,
-            new ParallelOptions { MaxDegreeOfParallelism = 3 },
-            i =>
-                answers[i] = Drive(
-                    "replaced",
-                    _ => Assert.True(allOpen.SignalAndWait(TimeSpan.FromSeconds(10))),
-                    _ => NativeMethods.PostMessage(NativeMethods.GetFocus(), WM_CHAR, 'a' + i, 0),
-                    _ => Press(VK_RETURN)
-                )
+        Parallel.For(0, 3, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i =>
+            answers[i] = Drive(
+                "replaced",
+                _ => Assert.True(allOpen.SignalAndWait(TimeSpan.FromSeconds(10))),
+                _ => NativeMethods.PostMessage(NativeMethods.GetFocus(), WM_CHAR, 'a' + i, 0),
+                _ => Press(VK_RETURN)
+            )
         );
 
         Assert.Equal(["a", "b", "c"], answers);

@@ -223,6 +223,33 @@ internal static class TextInputDemos
 
         stack.Add(
             Section(
+                "Placeholder while focused (for a field that opens focused)",
+                """
+                new TextBox { Width = 240, Placeholder = "Hidden by focus" }
+                new TextBox
+                {
+                    Width = 240,
+                    Placeholder = "Stays until you type",
+                    PlaceholderWhileFocused = true,
+                }
+                """,
+                WrapRow(
+                    LabelOver("Default", new TextBox { Width = 240, Placeholder = "Hidden by focus" }),
+                    LabelOver(
+                        "PlaceholderWhileFocused",
+                        new TextBox
+                        {
+                            Width = 240,
+                            Placeholder = "Stays until you type",
+                            PlaceholderWhileFocused = true,
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Widths",
                 """
                 new TextBox { Width = 120, Placeholder = "120px" }

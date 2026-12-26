@@ -120,14 +120,11 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     // Dashed stroke styles (FX-05) live in a separate bounded LRU, keyed by dash pattern + offset +
     // cap/join, so an animated marching-ants offset can never grow this cache unboundedly the way a
     // plain Dictionary would (a distinct offset every frame = a distinct native style every frame).
-    private readonly StrokeStyleLru<ID2D1StrokeStyle> _dashStrokeStyleCache = new(
-        capacity: 32,
-        release: static style =>
-        {
-            var s = style;
-            ComHelper.Release(ref s);
-        }
-    );
+    private readonly StrokeStyleLru<ID2D1StrokeStyle> _dashStrokeStyleCache = new(capacity: 32, release: static style =>
+    {
+        var s = style;
+        ComHelper.Release(ref s);
+    });
 
     /// <summary>Number of native dashed stroke styles currently cached. Test hook for the LRU bound.</summary>
     internal int NativeStrokeStyleCount => _dashStrokeStyleCache.Count;

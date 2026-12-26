@@ -29,16 +29,13 @@ internal static class TextureImages
 
     // A smooth colour image: three ramps and a gentle wave, opaque.
     public static PixelBuffer Smooth(int width, int height) =>
-        Make(
-            width,
-            height,
-            (x, y) =>
-                (
-                    (byte)(40 + (x * 170 / Math.Max(1, width - 1))),
-                    (byte)(30 + (y * 190 / Math.Max(1, height - 1))),
-                    (byte)(128 + (int)(60 * Math.Sin((x + y) * 0.15))),
-                    255
-                )
+        Make(width, height, (x, y) =>
+            (
+                (byte)(40 + (x * 170 / Math.Max(1, width - 1))),
+                (byte)(30 + (y * 190 / Math.Max(1, height - 1))),
+                (byte)(128 + (int)(60 * Math.Sin((x + y) * 0.15))),
+                255
+            )
         );
 
     public static PixelBuffer Gray(int width, int height, Func<int, int, byte> value)

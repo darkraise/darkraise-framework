@@ -304,8 +304,8 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         var frames = new HashSet<int?>();
         for (int selector = 0; selector < 256; selector++)
         {
-            PngFrameChoice choice =
-                Choose(Input((byte)selector, apng)) ?? throw new InvalidOperationException($"selector {selector}");
+            PngFrameChoice choice = Choose(Input((byte)selector, apng))
+                ?? throw new InvalidOperationException($"selector {selector}");
             Assert.True(choice.FrameCount > 1);
             AssertChoice((byte)selector, choice);
             frames.Add(choice.Frame);

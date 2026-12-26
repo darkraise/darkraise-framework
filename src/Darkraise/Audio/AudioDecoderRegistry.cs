@@ -71,8 +71,8 @@ public sealed class AudioDecoderRegistry
         CancellationToken cancellationToken = default
     )
     {
-        IAudioDecoder decoder =
-            Find(source, extensionHint) ?? throw new UnsupportedFormatException("No audio decoder recognises the file.");
+        IAudioDecoder decoder = Find(source, extensionHint)
+            ?? throw new UnsupportedFormatException("No audio decoder recognises the file.");
         return decoder.Open(source, options ?? AudioDecodeOptions.Default, cancellationToken);
     }
 

@@ -199,60 +199,45 @@ public sealed class DataPostgresDriverAcceptance
     private static byte[] Cat(params byte[][] parts) => [.. parts.SelectMany(part => part)];
 
     private static byte[] ErrorMessage(string sqlState, string message, string severity = "ERROR", string? routine = null) =>
-        Msg(
-            (byte)'E',
-            w =>
+        Msg((byte)'E', w =>
+        {
+            w.B((byte)'S').Z(severity).B((byte)'V').Z(severity).B((byte)'C').Z(sqlState).B((byte)'M').Z(message);
+            if (routine is not null)
             {
-                w.B((byte)'S').Z(severity).B((byte)'V').Z(severity).B((byte)'C').Z(sqlState).B((byte)'M').Z(message);
-                if (routine is not null)
-                {
-                    w.B((byte)'R').Z(routine);
-                }
-
-                w.B(0);
+                w.B((byte)'R').Z(routine);
             }
-        );
+
+            w.B(0);
+        });
 
     private static byte[] ReadyMessage(char status = 'I') => Msg((byte)'Z', w => w.B((byte)status));
 
-    private static byte[] RowDescription(int columns, int typeOid, short typeLength, string prefix = "c") =>
-        Msg(
-            (byte)'T',
-            w =>
+    private static byte[] RowDescription(int columns, int typeOid, short typeLength, string prefix = "c") => Msg((byte)'T', w =>
+        {
+            w.I16((short)columns);
+            for (int i = 0; i < columns; i++)
             {
-                w.I16((short)columns);
-                for (int i = 0; i < columns; i++)
-                {
-                    w.Z($"{prefix}{i}").I32(0).I16(0).I32(typeOid).I16(typeLength).I32(-1).I16(1);
-                }
+                w.Z($"{prefix}{i}").I32(0).I16(0).I32(typeOid).I16(typeLength).I32(-1).I16(1);
             }
-        );
+        });
 
-    private static byte[] Int4Row(int columns, int value) =>
-        Msg(
-            (byte)'D',
-            w =>
+    private static byte[] Int4Row(int columns, int value) => Msg((byte)'D', w =>
+        {
+            w.I16((short)columns);
+            for (int i = 0; i < columns; i++)
             {
-                w.I16((short)columns);
-                for (int i = 0; i < columns; i++)
-                {
-                    w.I32(4).I32(value + i);
-                }
+                w.I32(4).I32(value + i);
             }
-        );
+        });
 
-    private static byte[] TextRow(params int[] lengths) =>
-        Msg(
-            (byte)'D',
-            w =>
+    private static byte[] TextRow(params int[] lengths) => Msg((byte)'D', w =>
+        {
+            w.I16((short)lengths.Length);
+            foreach (int length in lengths)
             {
-                w.I16((short)lengths.Length);
-                foreach (int length in lengths)
-                {
-                    w.I32(length).Raw(new byte[length]);
-                }
+                w.I32(length).Raw(new byte[length]);
             }
-        );
+        });
 
     private static byte[] StartupReply() =>
         Cat(
@@ -1018,21 +1003,15 @@ public sealed class DataPostgresDriverAcceptance
                 ],
                 (r, i) => r.GetBytes(i)
             );
-            await AssertUnnestAsync<Guid?>(
-                c,
-                [Guid.Parse("3f2504e0-4f89-11d3-9a0c-0305e82c3301"), null, Guid.Empty],
-                (r, i) => r.GetGuid(i)
+            await AssertUnnestAsync<Guid?>(c, [Guid.Parse("3f2504e0-4f89-11d3-9a0c-0305e82c3301"), null, Guid.Empty], (r, i) =>
+                r.GetGuid(i)
             );
-            await AssertUnnestAsync<DateOnly?>(
-                c,
-                [new DateOnly(2024, 2, 29), null, DateOnly.MinValue],
-                (r, i) => r.GetDateOnly(i)
+            await AssertUnnestAsync<DateOnly?>(c, [new DateOnly(2024, 2, 29), null, DateOnly.MinValue], (r, i) =>
+                r.GetDateOnly(i)
             );
             await AssertUnnestAsync<TimeOnly?>(c, [new TimeOnly(1, 2, 3), null, TimeOnly.MinValue], (r, i) => r.GetTimeOnly(i));
-            await AssertUnnestAsync<TimeSpan?>(
-                c,
-                [TimeSpan.FromHours(5), null, TimeSpan.FromDays(-2)],
-                (r, i) => r.GetTimeSpan(i)
+            await AssertUnnestAsync<TimeSpan?>(c, [TimeSpan.FromHours(5), null, TimeSpan.FromDays(-2)], (r, i) =>
+                r.GetTimeSpan(i)
             );
             await AssertUnnestAsync<DateTime?>(
                 c,
@@ -1288,31 +1267,25 @@ public sealed class DataPostgresDriverAcceptance
         // A 0A000 whose message is not English is still recognised by its SQLSTATE and routine.
         var seen = new List<string>();
         await using var scripted = new QaServer(
-            (session, _, cancellation) =>
-                ServeAsync(
-                    session,
-                    7,
-                    cancellation,
-                    (pipeline, index) =>
+            (session, _, cancellation) => ServeAsync(session, 7, cancellation, (pipeline, index) =>
+                {
+                    lock (seen)
                     {
-                        lock (seen)
-                        {
-                            seen.Add(new string([.. pipeline.Select(m => (char)m.Type)]));
-                        }
-
-                        bool boundOnly = pipeline.Any(m => m.Type == (byte)'B') && pipeline.All(m => m.Type != (byte)'P');
-                        return boundOnly
-                            ? Cat(
-                                ErrorMessage(
-                                    "0A000",
-                                    "кэшированный план не должен изменять тип результата",
-                                    routine: "RevalidateCachedQuery"
-                                ),
-                                ReadyMessage()
-                            )
-                            : null;
+                        seen.Add(new string([.. pipeline.Select(m => (char)m.Type)]));
                     }
-                )
+
+                    bool boundOnly = pipeline.Any(m => m.Type == (byte)'B') && pipeline.All(m => m.Type != (byte)'P');
+                    return boundOnly
+                        ? Cat(
+                            ErrorMessage(
+                                "0A000",
+                                "кэшированный план не должен изменять тип результата",
+                                routine: "RevalidateCachedQuery"
+                            ),
+                            ReadyMessage()
+                        )
+                        : null;
+                })
         );
         await using var source_ = new PostgresSource(Scripted(scripted.Port, o => o.NoResetOnClose = true));
         await using DatabaseConnection scriptedConnection = await source_.OpenConnectionAsync();
@@ -1858,17 +1831,12 @@ public sealed class DataPostgresDriverAcceptance
             }
         );
         var logger = new QaLogger();
-        await using var source_ = new PostgresSource(
-            Scripted(
-                scripted.Port,
-                o =>
-                {
-                    o.Pooling = true;
-                    o.NoResetOnClose = true;
-                    o.Logger = logger;
-                }
-            )
-        );
+        await using var source_ = new PostgresSource(Scripted(scripted.Port, o =>
+            {
+                o.Pooling = true;
+                o.NoResetOnClose = true;
+                o.Logger = logger;
+            }));
         await using (DatabaseConnection first = await source_.OpenConnectionAsync())
         {
             await using RowReader reader = await first.CreateCommand("SELECT 1").ExecuteReaderAsync();
@@ -2433,16 +2401,11 @@ public sealed class DataPostgresDriverAcceptance
             )
         )
         {
-            await using var source = new PostgresSource(
-                Scripted(
-                    echo.Port,
-                    o =>
-                    {
-                        o.SocketBufferSize = 4096;
-                        o.CommandTimeout = TimeSpan.FromSeconds(60);
-                    }
-                )
-            );
+            await using var source = new PostgresSource(Scripted(echo.Port, o =>
+                {
+                    o.SocketBufferSize = 4096;
+                    o.CommandTimeout = TimeSpan.FromSeconds(60);
+                }));
             await using DatabaseConnection c = await source.OpenConnectionAsync();
             DatabaseBatch batch = c.CreateBatch();
             for (int i = 0; i < statements; i++)
@@ -2474,16 +2437,11 @@ public sealed class DataPostgresDriverAcceptance
             )
         )
         {
-            await using var source = new PostgresSource(
-                Scripted(
-                    silent.Port,
-                    o =>
-                    {
-                        o.SocketBufferSize = 4096;
-                        o.CommandTimeout = TimeSpan.FromSeconds(2);
-                    }
-                )
-            );
+            await using var source = new PostgresSource(Scripted(silent.Port, o =>
+                {
+                    o.SocketBufferSize = 4096;
+                    o.CommandTimeout = TimeSpan.FromSeconds(2);
+                }));
             await using DatabaseConnection c = await source.OpenConnectionAsync();
             DatabaseBatch batch = c.CreateBatch();
             for (int i = 0; i < 6; i++)

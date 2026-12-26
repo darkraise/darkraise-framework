@@ -257,8 +257,9 @@ public sealed class MemoryProbeTests
                 return committed;
             }
 
-            string extension =
-                Extensions.FirstOrDefault(e => e.StartsWith(FormatId + ":", StringComparison.Ordinal))?[(FormatId.Length + 1)..]
+            string extension = Extensions
+                .FirstOrDefault(e => e.StartsWith(FormatId + ":", StringComparison.Ordinal))
+                ?[(FormatId.Length + 1)..]
                 ?? FormatId;
             string path = System.IO.Path.Combine(
                 directory,

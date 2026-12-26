@@ -470,12 +470,10 @@ internal sealed class FeatureMapBuilder
                         order[k] = k;
                     }
 
-                    Array.Sort(
-                        order,
-                        (x, y) =>
-                            stageLookups[x].Index != stageLookups[y].Index
-                                ? stageLookups[x].Index.CompareTo(stageLookups[y].Index)
-                                : x.CompareTo(y)
+                    Array.Sort(order, (x, y) =>
+                        stageLookups[x].Index != stageLookups[y].Index
+                            ? stageLookups[x].Index.CompareTo(stageLookups[y].Index)
+                            : x.CompareTo(y)
                     );
                     for (int k = 0; k < order.Length; k++)
                     {

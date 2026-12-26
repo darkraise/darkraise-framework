@@ -95,15 +95,12 @@ public sealed class ClipboardCopyTests : IDisposable
     [Fact]
     public void Copy_WaitsForTheText_NotOnlyForTheClipboardToChange()
     {
-        AfterTheKeys(
-            0,
-            () =>
-            {
-                Clipboard.Clear();
-                Thread.Sleep(100);
-                TheApplicationWrites("copied");
-            }
-        );
+        AfterTheKeys(0, () =>
+        {
+            Clipboard.Clear();
+            Thread.Sleep(100);
+            TheApplicationWrites("copied");
+        });
 
         Assert.Equal("copied", Clipboard.Copy());
     }

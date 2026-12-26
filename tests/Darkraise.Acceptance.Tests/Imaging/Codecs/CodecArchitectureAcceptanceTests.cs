@@ -620,17 +620,11 @@ public sealed class CodecArchitectureAcceptanceTests
     public void a5_a_100x100_region_of_an_8000x8000_png_acquires_bounded_buffers()
     {
         byte Pattern(int y, int i) => (byte)(((i * 13) + (y * 7)) & 0xFF);
-        byte[] file = StreamedPng(
-            8000,
-            8000,
-            8,
-            6,
-            (y, row) =>
-            {
-                for (int i = 0; i < row.Length; i++)
-                    row[i] = Pattern(y, i);
-            }
-        );
+        byte[] file = StreamedPng(8000, 8000, 8, 6, (y, row) =>
+        {
+            for (int i = 0; i < row.Length; i++)
+                row[i] = Pattern(y, i);
+        });
         var region = new RectI(3950, 3950, 100, 100);
         var expected = new byte[100 * 100 * 4];
         for (int y = 0; y < 100; y++)
@@ -1532,18 +1526,12 @@ public sealed class CodecArchitectureAcceptanceTests
     public void a13_the_public_api_has_no_type_of_the_old_seam_in_any_namespace_of_that_name_family()
     {
         Assembly core = typeof(IByteSource).Assembly;
-        Assert.DoesNotContain(
-            core.GetTypes(),
-            t =>
-                t.Namespace is not null
-                && (
-                    t.Namespace == "Darkraise.Text.Epub"
-                    || t.Namespace.StartsWith("Darkraise.Text.Epub.", StringComparison.Ordinal)
-                )
+        Assert.DoesNotContain(core.GetTypes(), t =>
+            t.Namespace is not null
+            && (t.Namespace == "Darkraise.Text.Epub" || t.Namespace.StartsWith("Darkraise.Text.Epub.", StringComparison.Ordinal))
         );
-        Assert.DoesNotContain(
-            core.GetExportedTypes(),
-            t => t.Namespace == "Darkraise.Imaging.Formats" && t.Name is "CodecRegistry" or "FileFormat" or "PngImage"
+        Assert.DoesNotContain(core.GetExportedTypes(), t =>
+            t.Namespace == "Darkraise.Imaging.Formats" && t.Name is "CodecRegistry" or "FileFormat" or "PngImage"
         );
         Assert.False(
             Directory.Exists(Path.Combine(RepositoryRoot(), "src", "Darkraise", "Text", "Epub")),
@@ -2198,10 +2186,8 @@ public sealed class CodecArchitectureAcceptanceTests
         if (end < 0)
         {
             int indent = source[start].Length - source[start].TrimStart().Length;
-            end = Array.FindIndex(
-                source,
-                start + 1,
-                line => line.Trim() == "}" && line.Length - line.TrimStart().Length == indent - 4
+            end = Array.FindIndex(source, start + 1, line =>
+                line.Trim() == "}" && line.Length - line.TrimStart().Length == indent - 4
             );
         }
         Assert.True(end > start);
@@ -2209,17 +2195,13 @@ public sealed class CodecArchitectureAcceptanceTests
         Assert.Equal(region, sample);
 
         // The marked method runs: find its name and class from the source, then invoke it.
-        int methodLine = Array.FindLastIndex(
-            source,
-            start,
-            line => System.Text.RegularExpressions.Regex.IsMatch(line, @"^\s*public\s+(async\s+)?(void|Task)\s+\w+\(")
+        int methodLine = Array.FindLastIndex(source, start, line =>
+            System.Text.RegularExpressions.Regex.IsMatch(line, @"^\s*public\s+(async\s+)?(void|Task)\s+\w+\(")
         );
         Assert.True(methodLine >= 0);
         string methodName = System.Text.RegularExpressions.Regex.Match(source[methodLine], @"(\w+)\(").Groups[1].Value;
-        int classLine = Array.FindLastIndex(
-            source,
-            methodLine,
-            line => System.Text.RegularExpressions.Regex.IsMatch(line, @"\bclass\s+\w+")
+        int classLine = Array.FindLastIndex(source, methodLine, line =>
+            System.Text.RegularExpressions.Regex.IsMatch(line, @"\bclass\s+\w+")
         );
         string className = System.Text.RegularExpressions.Regex.Match(source[classLine], @"\bclass\s+(\w+)").Groups[1].Value;
         Type host = typeof(CodecArchitectureAcceptanceTests)

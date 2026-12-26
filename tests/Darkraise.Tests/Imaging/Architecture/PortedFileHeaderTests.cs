@@ -516,8 +516,10 @@ public sealed class PortedFileHeaderTests
 
     private static string? NoticesFault(string originLine, string notices)
     {
-        string origin =
-            originLine[OriginPrefix.Length..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+        string origin = originLine[OriginPrefix.Length..]
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault()
+            ?? "";
         const string GitHub = "https://github.com/";
         string link = origin;
         if (origin.StartsWith(GitHub, StringComparison.Ordinal))

@@ -15,8 +15,8 @@ public sealed class Direct2DSvgRasterizerTests : IDisposable
         </svg>
         """;
 
-    private readonly Direct2DSvgRasterizer _rasterizer =
-        Direct2DSvgRasterizer.TryCreate() ?? throw new InvalidOperationException("Direct2D has no SVG renderer on this host.");
+    private readonly Direct2DSvgRasterizer _rasterizer = Direct2DSvgRasterizer.TryCreate()
+        ?? throw new InvalidOperationException("Direct2D has no SVG renderer on this host.");
 
     public void Dispose() => _rasterizer.Dispose();
 

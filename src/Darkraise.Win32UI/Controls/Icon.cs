@@ -12,6 +12,12 @@ public class Icon : Control
         UsesBoxModel = true;
     }
 
+    /// <summary>
+    /// The SVG path data <paramref name="kind"/> is drawn from, in a 24 x 24 space, or null for a kind without any. Two
+    /// kinds with equal data look the same.
+    /// </summary>
+    public static string? PathDataOf(IconKind kind) => IconData.GetPathData(kind);
+
     private IconKind _kind;
     private float _iconSize = 24f;
     private ThemeColor _color = ThemeColor.Default;
