@@ -165,6 +165,17 @@ public sealed class PortableTextBackendTests
         Assert.InRange(Extent(after, 35).Left - left, 11, 13);
     }
 
+    [Theory]
+    [InlineData(0, 400)]
+    [InlineData(1, 50)]
+    [InlineData(424, 400)]
+    [InlineData(425, 450)]
+    [InlineData(65535, 1000)]
+    public void Weights_are_taken_in_steps(int asked, int taken)
+    {
+        Assert.Equal(taken, PortableFontCatalog.Request(new FontWeight((ushort)asked), FontStyle.Normal).Weight);
+    }
+
     [Fact]
     public void The_scale_and_the_transform_enlarge_the_outlines()
     {

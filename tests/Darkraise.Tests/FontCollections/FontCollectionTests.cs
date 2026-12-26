@@ -79,7 +79,8 @@ public sealed class FontCollectionTests
         Assert.Equal(expected, match.Variations);
         Assert.Equal((false, false), (match.NeedsBold, match.NeedsSlant));
         Assert.Equal(match, fonts.Match("Family", new FontRequest(700, 1, IsItalic: true)));
-        Assert.NotNull(match.Load(Token));
+        FontInstance loaded = match.Load(Token);
+        Assert.Same(loaded.Face, fonts.Match("Family", new FontRequest(300))!.Load(Token).Face);
     }
 
     [Theory]
@@ -203,7 +204,7 @@ public sealed class FontCollectionTests
 
             Assert.Equal(["Second", "First"], fonts.Fonts.Select(font => font.Family));
             Assert.Contains("damaged.otf", Assert.Single(fonts.SkippedFiles));
-            Assert.Equal(1000, fonts.Fonts[0].Load(Token).UnitsPerEm);
+            Assert.Equal(1000, fonts.Fonts[1].Load(Token).UnitsPerEm);
 
             // A font that is gone when it is wanted has no characters.
             File.Delete(Path.Combine(folder, "b.ttf"));

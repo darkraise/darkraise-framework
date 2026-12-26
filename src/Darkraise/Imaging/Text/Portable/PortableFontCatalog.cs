@@ -6,6 +6,8 @@ namespace Darkraise.Imaging.Text.Portable;
 /// <summary>The fonts of a <see cref="FontCollection"/> as the engine's font list.</summary>
 public sealed class PortableFontCatalog : IFontCatalog
 {
+    private const int WeightStep = 50;
+
     private readonly Func<FontCollection> _fonts;
 
     /// <summary>Creates a catalog.</summary>
@@ -26,8 +28,12 @@ public sealed class PortableFontCatalog : IFontCatalog
     public Task<ImmutableArray<FontFamilyInfo>> GetFamiliesAsync(CancellationToken cancellationToken) =>
         Task.Run(() => _fonts().Families.Select(family => new FontFamilyInfo(family)).ToImmutableArray(), cancellationToken);
 
-    internal static FontRequest Request(FontWeight weight, FontStyle style) =>
-        new(weight.Value == 0 ? 400 : Math.Min((int)weight.Value, 1000), 5, style != FontStyle.Normal);
+    // A document may ask for any number of weights, and each of a variable font is an instance to keep.
+    internal static FontRequest Request(FontWeight weight, FontStyle style)
+    {
+        int nearest = (weight.Value + (WeightStep / 2)) / WeightStep * WeightStep;
+        return new(weight.Value == 0 ? 400 : Math.Clamp(nearest, WeightStep, 1000), 5, style != FontStyle.Normal);
+    }
 
     internal static FontMatch Match(FontCollection fonts, string family, FontWeight weight, FontStyle style) =>
         fonts.Match(family, Request(weight, style))

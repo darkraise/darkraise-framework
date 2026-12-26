@@ -9,6 +9,9 @@ public sealed class CollectionFont
 {
     private readonly ReadOnlyMemory<byte> _bytes;
 
+    // A family set in many weights is one face, held while any of them is used.
+    private readonly WeakReference<FontFace?> _loaded = new(null);
+
     internal CollectionFont(string? path, ReadOnlyMemory<byte> bytes, int faceIndex, FontInfo info)
     {
         Path = path;
@@ -37,7 +40,7 @@ public sealed class CollectionFont
 
     internal bool IsSlanted => Info.Style.IsItalic || Info.Style.IsOblique;
 
-    /// <summary>Loads the face, reading its file afresh.</summary>
+    /// <summary>Loads the face. While one is in use, every call gives the same.</summary>
     /// <param name="cancellationToken">Stops the reading.</param>
     /// <returns>The face.</returns>
     /// <exception cref="FileFormatException">The font is damaged, of an unsupported kind or past a limit.</exception>
@@ -45,11 +48,19 @@ public sealed class CollectionFont
     /// <exception cref="UnauthorizedAccessException">The file may not be read.</exception>
     public FontFace Load(CancellationToken cancellationToken = default)
     {
+        if (_loaded.TryGetTarget(out FontFace? face))
+        {
+            return face;
+        }
+
         ReadOnlyMemory<byte> bytes = Path is null ? _bytes : File.ReadAllBytes(Path);
         FontFile file = FontFile.Load(bytes, cancellationToken: cancellationToken);
-        return FaceIndex < file.Faces.Count
-            ? file.Faces[FaceIndex]
-            : throw new MalformedFileException($"The font file has changed: it no longer has a face {FaceIndex}.");
+        face =
+            FaceIndex < file.Faces.Count
+                ? file.Faces[FaceIndex]
+                : throw new MalformedFileException($"The font file has changed: it no longer has a face {FaceIndex}.");
+        _loaded.SetTarget(face);
+        return face;
     }
 
     internal FontAxis? Axis(string tag) => Info.Axes.FirstOrDefault(axis => axis.Tag == tag);
