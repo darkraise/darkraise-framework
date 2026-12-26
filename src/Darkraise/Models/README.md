@@ -248,6 +248,92 @@ Win32UI's `ModelView` does this for a host: it plays `ClipIndex` (the first clip
 `IsPlaying`, `Loop`, `Speed`, `Time` and `StepFrame` (1/30 s), poses each frame on its worker just before drawing it, and
 draws the skeleton over the model with `ShowSkeleton`. `ModelFacts.Bones` counts the distinct joints of every skin.
 
+## Measuring reference pictures
+
+```csharp
+ReferencePicture[] pictures =
+[
+    new("front", "front.png", File.ReadAllBytes(Path.Combine(folder, "front.png")), Turn: 0),
+    new("left", "left.png", File.ReadAllBytes(Path.Combine(folder, "left.png")), Turn: 90),
+];
+ReferenceSet references = ReferenceSet.FromPictures(pictures, height: 1.7);
+PictureMeasures measures = PictureMeasures.Of(references);
+
+string[] rows = [.. measures.Views[0].Rows.Select(row => $"{row.Row}: {string.Join(", ", row.Spans)}")];
+string[] disagreements = [.. measures.Disagreements];
+File.WriteAllText(Path.Combine(folder, "views.json"), references.ToJson());
+```
+
+The namespaces `Darkraise.Models.Comparing` and `Darkraise.Models.Building` measure a figure's reference pictures, hold a
+model against them and build a figure out of a file of plain numbers. Their public types are marked
+`[Experimental("DRMODEL001")]` and may still change; a project that uses them sets `NoWarn` for that id. The program
+`dlender` (`src/Darkraise.Dlender`, made by `tools/dlender.sh publish` as one file) does the same from a command line.
+
+Everything is measured as it is read off a picture, in dots: x from the figure's middle towards its own left, y towards
+its back, rows downwards. A `ReferenceView.Turn` says how far the viewer has walked round the figure: 0 is the front, 90
+its own left side, 180 its back, 270 its right side. `ReferenceSet.MetresPerDot` and `GroundRow` turn dots into metres,
+and `PlaceOf` turns a model's point back into dots.
+
+`ReferenceSet.FromPictures` proposes scale, ground and middles from the pictures and the figure's height; `ToJson` writes
+them as a file to correct by hand, which `ReferenceSet.Read` reads. Its `Hash` covers the numbers and the pictures'
+bytes, so two results with one hash were measured against the same pictures. `PictureCutout` tells the figure from the
+ground: a picture with transparent pixels is taken as it is, of any other the ground is worked out from its border, so
+it needs one figure in front of an even ground. What it gets wrong is mended by a view's `Fill` and `Cut` polygons, and
+`LeaveOut` areas are not compared; `PictureZoom.Draw` enlarges a piece with its columns and rows at the edges.
+
+`PictureMeasures.Of` gives each view's box, the stretches of figure in every row and its colours, and
+`Disagreements`, a sentence for each thing in which the views contradict each other. Outlines from two opposite sides are
+mirror images, so no model fits two opposite pictures better than they fit each other: `Ceiling` is the best mean these
+pictures allow.
+
+## Comparing with pictures
+
+```csharp
+ReferenceSet references = ReferenceSet.Read(views);
+Model model = ModelReaderRegistry.CreateDefault().ReadFile(path);
+OutlineComparison outlines = OutlineComparison.Compare(model, references);
+MeshFaults faults = MeshFaults.Find(model);
+
+bool looksTheSame = outlines.Mean > 95 && faults.BadEdges == 0;
+string[] wrong = [.. outlines.Views.SelectMany(view => view.Faults).Select(fault => fault.ToString())];
+using PixelBuffer sheet = ComparisonSheet.Draw(model, references, outlines);
+```
+
+`OutlineComparison.Compare` takes a model from anywhere that stands at the origin in metres, up +Y and front +Z. It draws
+the model from each view's side and gives `Agreement`, the area model and figure share in percent of the area either
+covers, and `Mean` over the views. An `OutlineFault` is a stretch of rows where the model is too wide or too narrow,
+with its side, its dots and the part that lies there. `MeshFaults.Find` names open edges, edges with more than two
+triangles, neighbours wound against each other (these three are `BadEdges`) and triangles without area, each with its
+part and place; points at one place count as one, so a texture seam is no fault. `ComparisonSheet.Draw` puts the
+reference, the model in grey and their difference under each other for a look by eye, and `ModelSheet.Draw` shows a model
+alone from five sides. `ModelParts` lists a model's parts and takes one out.
+
+An outline does not see everything: a flat face in front of the right silhouette passes. Look at the sheet too.
+
+## Building a figure
+
+```csharp
+FigureFile file = FigureFile.Read(path);
+BuiltFigure figure = FigureBuilder.Build(file);
+using (FileStream output = File.Create(target))
+    GlbWriter.Write(figure.Model, output);
+
+string[] parts = [.. figure.Parts.Select(part => $"{part.Name}: {part.Triangles} triangles")];
+double? mean = file.References is { } references ? OutlineComparison.Compare(figure.Model, references).Mean : null;
+```
+
+A parts file is JSON that describes a figure as parts, each a shape with a few numbers and changes made to it:
+`FigureFormat.Overview` explains it, `FigureFormat.Page(name)` each shape (`loft`, `tube`, `outlines`, `hair`, `melt`,
+`grid`) and modifier (`bump`, `crease`, `folds`, `pleats`, `gathers`, `lay`, `thickness`, `mirror`), and
+`FigureFormat.Doll` is a whole small file. These texts are written from the tables the reader checks a file with, so they
+name every key there is. Its `views` may name the reference pictures, in the file or in one of their own, and then
+`FigureFile.References` holds them; without pictures it needs `metresPerDot` and `groundRow` alone.
+
+`FigureBuilder.Build` makes one node a part under a root, in metres, and the same file gives the same bytes. A point's
+first texture coordinate is its place in its shape, from 0 to 1 round and down it. `BuiltFigure` counts the triangles
+and the typed numbers of each part and the share of raw input (`RawShare`). `RoundLog` keeps each round of building in a
+folder and says whether it is better or worse than the best one before.
+
 ## Untrusted input
 
 A read checks every declared size against `ModelLimits` (input and JSON bytes, JSON nesting, nodes, meshes, primitives,
@@ -260,6 +346,13 @@ positions, texture coordinates and normals against the vertex limit and the corn
 as it reads them. A glTF URI resolves only as a relative path: a scheme, a drive or a leading slash is refused before
 the resolver is called. A read checks its `CancellationToken` in every loop. Readers are stateless and safe to call from
 several threads at once.
+
+A parts file and the pictures it names are held the same way by `BuildLimits`, whose `References` are the
+`ReferenceLimits` of the pictures: bytes, parts, points of a part and of all, cells of a melt, views, pixels and polygon
+points, each checked before memory is taken for it. What is wrong ends in a `FileFormatException` whose message names the
+place in the file (such as `parts[2].rows`) and, for an unknown key, the nearest known one; building, comparing and drawing take
+a `CancellationToken` as well. The files a parts file names are opened by the caller's function, or by the path overload
+beside the file, which does not keep a path inside that folder: give untrusted files to the overload with the function.
 
 A new format's reader implements `IModelReader` and joins a registry passed to the `ModelReaderRegistry`
 constructor (`[.. ModelReaderRegistry.CreateDefault().Readers, reader]`); the steps,

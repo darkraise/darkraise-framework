@@ -10,6 +10,8 @@
     <IsPackable>false</IsPackable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- DRMODEL001: the experimental figure tools. -->
+    <NoWarn>$(NoWarn);DRMODEL001</NoWarn>
     <IsAotCompatible>true</IsAotCompatible>
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>

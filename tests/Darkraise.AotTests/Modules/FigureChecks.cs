@@ -1,0 +1,175 @@
+using System.Numerics;
+using System.Text;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
+using Darkraise.Models;
+using Darkraise.Models.Building;
+using Darkraise.Models.Comparing;
+using Darkraise.Models.Gltf;
+
+namespace Darkraise.AotTests.Modules;
+
+/// <summary>The figure tools of <c>Models/Building</c> and <c>Models/Comparing</c>, on made-up figures.</summary>
+internal static class FigureChecks
+{
+    // One part for each kind of work: rows, a melt, pleats with a thickness, a tube laid on a loft, a mirror.
+    private const string Figure = """
+        {
+          "dlender": 1, "name": "figure",
+          "views": { "metresPerDot": 0.01, "groundRow": 200 },
+          "parts": [
+            { "name": "body", "shape": "loft", "steps": 10,
+              "rows": { "66": [-8, 8, -7, 8], "76": [-20, 20, -11, 12], "125": [-14, 14, -10, 11] } },
+            { "name": "hand.L", "shape": "melt", "size": 1, "triangles": 300, "pieces": [
+                { "shape": "tube", "columns": 12, "path": [[40, 0, 110, 5, 3], [42, 0, 124, 7, 3], [42, 0, 134, 6, 2.5]] },
+                { "shape": "tube", "path": [[42, 0, 132, 2], [42, 0, 151, 1.5]] } ],
+              "modifiers": [{ "kind": "mirror" }] },
+            { "name": "strap", "shape": "tube", "on": ["body"], "from": "front", "path": [[-8, 0, 80, 1.5], [8, 0, 115, 1.5]] },
+            { "name": "skirt", "shape": "loft", "lids": false, "columns": 128, "steps": 5,
+              "rows": { "118": [-17, 17, -13, 14], "160": [-46, 46, -40, 44] },
+              "modifiers": [{ "kind": "pleats", "count": 16, "depth": 7 }, { "kind": "thickness", "by": 1 }] }
+          ]
+        }
+        """;
+
+    // A box of 80 by 170 dots, 40 deep: its outline fills columns 60 to 140 of the front picture, 80 to 120 of the left.
+    private const string Views = """
+        { "metresPerDot": 0.01, "groundRow": 180,
+          "front": { "picture": "front.png", "centre": 100 }, "left": { "picture": "left.png", "centre": 100 } }
+        """;
+
+    internal static void Register(List<Check> checks)
+    {
+        checks.Add(new("Models/Building", "FigureBuilder makes closed parts from a parts file, the same bytes twice", Build));
+        checks.Add(new("Models/Building", "RoundLog keeps a round and reads it back", Rounds));
+        checks.Add(new("Models/Comparing", "A box is measured, compared with and drawn beside its pictures", Compare));
+    }
+
+    private static void Build(CheckContext context)
+    {
+        FigureFile file = ReadFigure(Figure);
+        BuiltFigure figure = FigureBuilder.Build(file);
+        string names = string.Join(' ', figure.Parts.Select(part => part.Name));
+        context.Require(names == "body hand.L hand.R strap skirt", $"the parts are {names}");
+        int bad = MeshFaults.Find(figure.Model).BadEdges;
+        context.Require(bad == 0, $"{bad} bad edges");
+        context.Require(
+            Glb(figure.Model).AsSpan().SequenceEqual(Glb(FigureBuilder.Build(ReadFigure(Figure)).Model)),
+            "two builds differ"
+        );
+
+        string wrong = "";
+        try
+        {
+            ReadFigure(Figure.Replace("\"steps\": 10", "\"stebs\": 10", StringComparison.Ordinal));
+        }
+        catch (MalformedFileException error)
+        {
+            wrong = error.Message;
+        }
+
+        context.Require(wrong.Contains("steps", StringComparison.Ordinal), $"a misspelt key says '{wrong}'");
+    }
+
+    private static void Rounds(CheckContext context)
+    {
+        string folder = context.CreateTempDirectory();
+        var round = new Round
+        {
+            Mean = 91.5,
+            Views = new Dictionary<string, double> { ["front"] = 91.5 },
+            Triangles = 12,
+            Missed = ["mean"],
+            ViewsHash = "a",
+        };
+        RoundLog.Read(folder).Add(round, "{}"u8);
+        RoundLog log = RoundLog.Read(folder);
+        context.Require(log.Rounds.Count == 1, $"{log.Rounds.Count} rounds were read back");
+        Round back = log.Rounds[0];
+        context.Require(
+            back is { Number: 1, Mean: 91.5, Triangles: 12, ViewsHash: "a" } && back.Views["front"] == 91.5,
+            $"the round read back is {back}"
+        );
+        string verdict = log.Add(round with { Mean = 95.5, Missed = [] }, "{}"u8).Verdict;
+        context.Require(verdict.StartsWith("better than round 1", StringComparison.Ordinal), $"the verdict is '{verdict}'");
+    }
+
+    private static void Compare(CheckContext context)
+    {
+        ReferenceSet references = ReferenceSet.Read(
+            Encoding.UTF8.GetBytes(Views),
+            name => ByteSource.FromMemory(name == "front.png" ? Picture(60, 140) : Picture(80, 120))
+        );
+        PictureMeasures measures = PictureMeasures.Of(references);
+        context.Require(
+            measures.Views[0] is { Width: 80, Height: 170 } && measures.Views[1].Width == 40,
+            $"front {measures.Views[0].Width}x{measures.Views[0].Height}, left {measures.Views[1].Width} wide"
+        );
+
+        // The far-off viewer sees near edges a little larger, so the box ends a fifth of a dot inside its pictures.
+        Model model = Box(new Vector3(0.398f, 0.002f, 0.198f), new Vector3(-0.398f, 1.698f, -0.198f));
+        OutlineComparison outlines = OutlineComparison.Compare(model, references);
+        context.Require(outlines.Mean == 100, $"the outlines agree to {outlines.Mean} %");
+        MeshFaults faults = MeshFaults.Find(model);
+        context.Require(faults.All.Count == 0, $"{faults.All.Count} faults in a closed box");
+        using PixelBuffer sheet = ComparisonSheet.Draw(model, references, outlines, 64);
+        context.Require(sheet.Height > 3 * 64, $"the sheet is {sheet.Width}x{sheet.Height}");
+
+        Model wide = Box(new Vector3(0.458f, 0.002f, 0.198f), new Vector3(-0.398f, 1.698f, -0.198f));
+        IReadOnlyList<OutlineFault> wrong = OutlineComparison.Compare(wide, references).Views[0].Faults;
+        context.Require(
+            wrong is [{ TooWide: true, Side: OutlineSide.OwnLeft, Dots: 6 }],
+            $"6 dots too wide on its left are reported as [{string.Join("; ", wrong)}]"
+        );
+    }
+
+    private static FigureFile ReadFigure(string json) =>
+        FigureFile.Read(Encoding.UTF8.GetBytes(json), name => throw new FileNotFoundException(name));
+
+    private static byte[] Glb(Model model)
+    {
+        using var output = new MemoryStream();
+        GlbWriter.Write(model, output);
+        return output.ToArray();
+    }
+
+    /// <summary>A picture of 200 by 200 pixels, clear but for the columns given in rows 10 to 180.</summary>
+    private static byte[] Picture(int from, int to)
+    {
+        using PixelBuffer picture = PixelBuffer.Allocate(200, 200, PixelFormat.Rgba8);
+        for (int y = 0; y < picture.Height; y++)
+        {
+            Span<byte> row = picture.GetRow(0, y);
+            row.Clear();
+            if (y is >= 10 and < 180)
+                row[(from * 4)..(to * 4)].Fill(255);
+        }
+
+        using var output = new MemoryStream();
+        CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(picture)], output, new EncoderOptions());
+        return output.ToArray();
+    }
+
+    /// <summary>A closed box between two opposite corners, wound outwards.</summary>
+    private static Model Box(Vector3 a, Vector3 b)
+    {
+        (Vector3 low, Vector3 high) = (Vector3.Min(a, b), Vector3.Max(a, b));
+        var positions = new Vector3[8];
+        for (int i = 0; i < 8; i++)
+            positions[i] = new((i & 1) == 0 ? low.X : high.X, (i & 2) == 0 ? low.Y : high.Y, (i & 4) == 0 ? low.Z : high.Z);
+        uint[] indices =
+        [
+            .. (uint[])[0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6],
+            .. (uint[])[0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3],
+            .. (uint[])[0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5],
+        ];
+        return new Model
+        {
+            Nodes = [new ModelNode { Name = "box", Mesh = 0 }],
+            SceneRoots = [0],
+            Meshes = [new ModelMesh { Primitives = [new MeshPrimitive { Positions = positions, Indices = indices }] }],
+        };
+    }
+}

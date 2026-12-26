@@ -33,6 +33,7 @@ internal static class CheckRegistry
         JobsChecks.Register(checks);
         AudioChecks.Register(checks);
         ModelsChecks.Register(checks);
+        FigureChecks.Register(checks);
         AssetsChecks.Register(checks);
         SvgChecks.Register(checks);
         CssChecks.Register(checks);
