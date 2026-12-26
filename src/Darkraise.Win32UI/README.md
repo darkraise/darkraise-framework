@@ -256,10 +256,12 @@ and marked `[Experimental("DRREMOTE001")]`, so a project that uses them adds `DR
 - **What nobody reads is kept up to 1 MiB.** After that the flow control holds the device. Without flow control, the
   default, what comes in then is lost, and the `Logger` of the options gets a warning when the driver reports it.
 - **`WriteAsync` ends when the driver has the bytes,** which is before the device has them. Disposing the terminal right
-  behind it can cut off the last ones without an error, so wait for the device's answer first. After a cancelled write
-  the device may have a part of the bytes.
+  behind it can cut off the last ones without an error, so wait for the device's answer first. A terminal over Telnet or
+  TCP gives what was written a second to leave; this one cannot know when the line has it. After a cancelled write the
+  device may have a part of the bytes.
 - **`SendBreakAsync` returns false** when the device has no break, as with some USB adapters, and the terminal goes
-  on. A resize does nothing, because a line carries no size.
+  on. A break and a change of DTR or RTS do not wait for a write that the flow control holds. A resize does nothing,
+  because a line carries no size.
 
 ## Pageant
 

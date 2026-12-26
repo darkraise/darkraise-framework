@@ -156,14 +156,78 @@ FAULTS = [
     Fault(
         "F11",
         HALF + "SerialTerminal.cs",
-        """                IsThere();
+        """            {
+                IsThere();
+            }
 """,
-        """                if (!Planted.On("F11"))
+        """            {
+                if (!Planted.On("F11"))
                 {
                     IsThere();
                 }
+            }
 """,
         ["SerialTerminalEndTests.A_probe_finds_a_loss_that_neither_a_read_nor_a_write_shows"],
+    ),
+    Fault(
+        "F12",
+        HALF + "SerialTerminal.cs",
+        """catch (OperationCanceledException) when (call.Left.IsCancellationRequested)""",
+        """catch (OperationCanceledException) when (Planted.On("F12") || call.Left.IsCancellationRequested)""",
+        [
+            "SerialTerminalEndTests.A_write_that_fails_is_the_loss_of_the_port",
+        ],
+    ),
+    Fault(
+        "F13",
+        HALF + "SerialTerminal.cs",
+        """.WaitAsync(EndLimit, _time)""",
+        """.WaitAsync(Planted.On("F13") ? Timeout.InfiniteTimeSpan : EndLimit, _time)""",
+        [
+            "SerialTerminalEndTests.A_driver_that_hangs_costs_two_seconds",
+            "SerialTerminalEndTests.A_call_that_blocks_in_the_driver_holds_no_write_and_costs_two_seconds",
+        ],
+    ),
+    Fault(
+        "F14",
+        HALF + "SerialTerminal.cs",
+        """_piece.AsMemory(0, length)""",
+        """Planted.On("F14") ? data.Slice(sent, length) : _piece.AsMemory(0, length)""",
+        [
+            "SerialTerminalWriteTests.A_cancelled_write_returns_at_once_and_the_next_one_waits_until_the_driver_has_let_go",
+        ],
+    ),
+    Fault(
+        "F15",
+        HALF + "SerialTerminalCall.cs",
+        """            if (_hasLeft)""",
+        """            if (_hasLeft && !Planted.On("F15"))""",
+        [
+            "SerialTerminalWriteTests.Nothing_is_read_from_the_memory_of_a_caller_that_has_left",
+        ],
+    ),
+    Fault(
+        "F16",
+        HALF + "SerialTerminal.cs",
+        """ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        try
+""",
+        """ConfigureAwait(Planted.On("F16") ? ConfigureAwaitOptions.None : ConfigureAwaitOptions.SuppressThrowing);
+        try
+""",
+        [
+            "SerialTerminalBreakTests.A_cancelled_break_returns_at_once_and_frees_the_line",
+            "SerialTerminalEndTests.A_break_is_ended_before_the_port_is_closed",
+        ],
+    ),
+    Fault(
+        "F17",
+        PLATFORM + "SerialDevice.cs",
+        """active ? SETDTR : CLRDTR""",
+        """active != Planted.On("F17") ? SETDTR : CLRDTR""",
+        [
+            "SerialDeviceTests.A_line_and_a_break_are_the_calls_of_Windows_with_their_numbers",
+        ],
     ),
     Fault(
         "F36",

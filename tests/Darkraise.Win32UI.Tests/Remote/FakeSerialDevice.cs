@@ -31,6 +31,7 @@ internal sealed class FakeSerialDevice : ISerialDevice
     private int _answeredReads;
     private int _probes;
     private int _cancelledReads;
+    private int _hanging;
 
     /// <summary>Breaks, lines, writes and the close, in the order they came.</summary>
     public IReadOnlyList<string> Calls
@@ -77,6 +78,12 @@ internal sealed class FakeSerialDevice : ISerialDevice
 
     public int Probes => Volatile.Read(ref _probes);
 
+    /// <summary>Whether a call that blocks its thread is still in the driver.</summary>
+    public bool IsHanging => Volatile.Read(ref _hanging) > 0;
+
+    /// <summary>Whether a call that blocks its thread came back without <see cref="Resume"/>, for a test was held by it.</summary>
+    public bool HasHungToTheLimit { get; private set; }
+
     public bool HasSeenCallersLocal { get; private set; }
 
     /// <summary>The line errors that each probe reports.</summary>
@@ -109,7 +116,10 @@ internal sealed class FakeSerialDevice : ISerialDevice
     /// </summary>
     public int HangingRead { get; set; }
 
-    /// <summary>The one of <see cref="Calls"/> that blocks its thread, or <c>probe</c>, which is not among them.</summary>
+    /// <summary>
+    /// The one of <see cref="Calls"/> that blocks its thread, or <c>probe</c> or <c>read</c>, which are not among them. One that
+    /// blocks already goes on doing so when this changes.
+    /// </summary>
     public string? HangingCall { get; set; }
 
     public void Receive(params byte[] bytes) => _incoming.Writer.TryWrite(() => bytes);
@@ -176,6 +186,7 @@ internal sealed class FakeSerialDevice : ISerialDevice
     {
         NoteContext();
         bool hangs = Interlocked.Increment(ref _reads) == HangingRead;
+        HangIn("read");
         byte[] received;
         try
         {
@@ -296,7 +307,9 @@ internal sealed class FakeSerialDevice : ISerialDevice
     {
         if (HangingCall == call)
         {
-            _letGo.Wait(SerialTestPort.Limit);
+            Interlocked.Increment(ref _hanging);
+            HasHungToTheLimit |= !_letGo.Wait(SerialTestPort.Limit);
+            Interlocked.Decrement(ref _hanging);
         }
     }
 
@@ -315,15 +328,33 @@ internal sealed class SerialTestClock : FakeTimeProvider
     private readonly Lock _gate = new();
     private readonly List<TimeSpan> _armed = [];
 
+    /// <summary>
+    /// Whether the thread pool runs what a timer starts, as with a real clock, and not the thread that lets the time pass. While
+    /// that one is held, no other can let time pass.
+    /// </summary>
+    public bool FiresOnPool { get; set; }
+
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
-        ITimer timer = base.CreateTimer(callback, state, dueTime, period);
+        ITimer timer = base.CreateTimer(Fire, state, dueTime, period);
         lock (_gate)
         {
             _armed.Add(dueTime);
         }
 
         return timer;
+
+        void Fire(object? given)
+        {
+            if (FiresOnPool)
+            {
+                ThreadPool.UnsafeQueueUserWorkItem(_ => callback(given), null);
+            }
+            else
+            {
+                callback(given);
+            }
+        }
     }
 
     /// <summary>Waits until a timer of this length is asked for, and lets no time pass.</summary>
@@ -442,6 +473,22 @@ internal sealed class SerialTestPort : IAsyncDisposable
 
             await Task.Delay(2);
         }
+    }
+
+    /// <summary>Lets the driver receive the 1 MiB that nobody reads, after which the terminal leaves the driver alone.</summary>
+    /// <returns>What was received.</returns>
+    public async Task<byte[]> FillAsync()
+    {
+        const int Unread = 1024 * 1024;
+        const int Part = 4096;
+        byte[] received = Pattern(Unread);
+        foreach (byte[] part in received.Chunk(Part))
+        {
+            Device.Receive(part);
+        }
+
+        await EventuallyAsync(() => Device.AnsweredReads == Unread / Part);
+        return received;
     }
 
     /// <summary>

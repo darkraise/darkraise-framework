@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using Darkraise.Remote;
 using Darkraise.Win32UI.Remote;
 
 namespace Darkraise.Win32UI.Tests.Remote;
@@ -128,6 +130,63 @@ public sealed class SerialTerminalWriteTests
         Assert.False(port.Terminal.Completion.IsCompleted);
     }
 
+    // The driver goes on with the piece it has, and the caller has its memory back.
+    [Fact]
+    public async Task Nothing_is_read_from_the_memory_of_a_caller_that_has_left()
+    {
+        await using var port = new SerialTestPort();
+        port.Device.HoldsWrites = true;
+        port.Device.IgnoresTokens = true;
+        using var cancelling = new CancellationTokenSource();
+        byte[] memory = SerialTestPort.Pattern(3 * LongestPiece);
+        byte[] first = memory[..LongestPiece];
+
+        Task cut = port.Terminal.WriteAsync(memory, cancelling.Token).AsTask();
+        await port.CalledAsync("write");
+        await cancelling.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cut.WaitAsync(SerialTestPort.Limit));
+        memory.AsSpan().Fill(0xEE);
+        // As many as a write would take that went on.
+        for (int i = 0; i < 4; i++)
+        {
+            port.Device.FinishWrite();
+        }
+
+        await port.Terminal.WriteAsync(new byte[] { 0xFF }).AsTask().WaitAsync(SerialTestPort.Limit);
+
+        byte[] expected = [.. first, 0xFF];
+        Assert.Equal(expected, port.Device.Sent);
+    }
+
+    // Some drivers end a write that is cancelled with an error of their own. Whether the port is lost, the port says.
+    [Fact]
+    public async Task A_cancelled_write_that_the_driver_ends_with_another_error_is_no_loss()
+    {
+        await using var port = new SerialTestPort();
+        await CancelAndFailAsync(port);
+        await SerialTestPort.EventuallyAsync(() => port.Device.Probes == 1 || port.Terminal.Completion.IsCompleted);
+
+        port.Device.WriteFailure = null;
+        port.Device.HoldsWrites = false;
+        await port.Terminal.WriteAsync(new byte[] { 2 }).AsTask().WaitAsync(SerialTestPort.Limit);
+
+        Assert.Equal(new byte[] { 2 }, port.Device.Sent);
+        Assert.False(port.Terminal.Completion.IsCompleted);
+    }
+
+    [Fact]
+    public async Task A_cancelled_write_that_fails_on_a_port_that_is_gone_is_its_loss()
+    {
+        await using var port = new SerialTestPort();
+        port.Device.ProbeError = 22;
+        await CancelAndFailAsync(port);
+        // The read of this driver ends for no token, so the end takes its limit.
+        await port.EndedAsync();
+
+        RemoteConnectionException loss = await Assert.ThrowsAsync<RemoteConnectionException>(() => port.Terminal.Completion);
+        Assert.Equal("The serial port COM3 was lost (Windows error 22).", loss.Message);
+    }
+
     [Fact]
     public async Task A_write_that_is_cancelled_before_its_turn_is_not_sent()
     {
@@ -182,5 +241,19 @@ public sealed class SerialTerminalWriteTests
 
         Assert.Equal(new[] { "write", "DTR on", "close" }, device.Calls.ToArray());
         Assert.False(device.HasSeenCallersLocal);
+    }
+
+    // A write whose caller leaves while the driver has it, and that then fails with an error that is no cancellation.
+    private static async Task CancelAndFailAsync(SerialTestPort port)
+    {
+        port.Device.HoldsWrites = true;
+        port.Device.IgnoresTokens = true;
+        port.Device.WriteFailure = new Win32Exception(31);
+        using var cancelling = new CancellationTokenSource();
+        Task cut = port.Terminal.WriteAsync(new byte[] { 1 }, cancelling.Token).AsTask();
+        await port.CalledAsync("write");
+        await cancelling.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cut.WaitAsync(SerialTestPort.Limit));
+        port.Device.FinishWrite();
     }
 }

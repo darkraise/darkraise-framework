@@ -12,12 +12,12 @@ One line, one test at least, in its phase; the phase writes its name under "Test
 | N6 | 14 | A value with a NUL in it is cut there; one that is empty then is left out | 4 | SerialPortNamesTests.A_name_ends_at_its_first_NUL |
 | N7 | 9 | Weak: `SerialTerminalReadTests.What_comes_after_the_end_is_dropped` is green without the flag: what the driver gives after the end throws nowhere and is counted | 5 | SerialTerminalReadTests.What_comes_after_the_end_is_dropped |
 | N8 | 9 | A read and a probe fail together: one exception, one close | 5 | SerialTerminalEndTests.A_read_and_a_probe_that_fail_are_one_loss |
-| N9 | 9, 10 | A probe, or a read, that blocks in its call: writes go on, the end takes 2 s | 6 | |
-| N10 | 11 | A loss that nobody awaits leaves no unobserved exception | 6 | |
-| N11 | 13 | The four numbers of `EscapeCommFunction` and the two of a break, through `ISerialCalls` | 6 | |
-| N12 | 12, 13 | Weak: `SerialTerminalBreakTests.The_caller_does_not_wait_for_a_driver_that_blocks`, row `break`, is green after 30 s when `SetBreak` runs on the caller's thread | 6 | |
-| N13 | 11 | Weak: `SerialTerminalEndTests.The_trace_of_the_loss_does_not_grow_with_the_calls` counts frames that the JIT may inline, and tries writes alone: the length of the text, for every call, as core does | 6 | |
-| N14 | 3, 7, 9, 13 | `SerialHardwareTests` does all that "Tests" in `contract.md` says of it; it skips here, and compiles | 6 | |
+| N9 | 9, 10 | A probe, or a read, that blocks in its call: writes go on, the end takes 2 s | 6 | SerialTerminalEndTests.A_call_that_blocks_in_the_driver_holds_no_write_and_costs_two_seconds |
+| N10 | 11 | A loss that nobody awaits leaves no unobserved exception | 6 | SerialTerminalEndTests.A_loss_that_nobody_asks_for_leaves_no_unobserved_exception |
+| N11 | 13 | The four numbers of `EscapeCommFunction` and the two of a break, through `ISerialCalls` | 6 | SerialDeviceTests.A_line_and_a_break_are_the_calls_of_Windows_with_their_numbers |
+| N12 | 12, 13 | Weak: `SerialTerminalBreakTests.The_caller_does_not_wait_for_a_driver_that_blocks`, row `break`, is green after 30 s when `SetBreak` runs on the caller's thread | 6 | SerialTerminalBreakTests.The_caller_does_not_wait_for_a_driver_that_blocks |
+| N13 | 11 | Weak: `SerialTerminalEndTests.The_trace_of_the_loss_does_not_grow_with_the_calls` counts frames that the JIT may inline, and tries writes alone: the length of the text, for every call, as core does | 6 | SerialTerminalEndTests.The_trace_of_the_loss_does_not_grow_with_the_calls |
+| N14 | 3, 7, 9, 13 | `SerialHardwareTests` does all that "Tests" in `contract.md` says of it; it skips here, and compiles | 6 | SerialHardwareTests.An_adapter_that_is_pulled_out_is_lost_and_opens_again_once_it_is_back |
 | N15 | 17 | `PageantPipes.Find(suffix)` on the real list of pipes gives the one that the test made with a suffix of its own, and none of another suffix | 7 | |
 | N16 | 17 | Weak: `PageantConnectorTests.Pipes_that_are_taken_do_not_hide_the_one_that_answers` is green when it waits with 0, and `.A_pipe_that_is_taken_is_tried_again_until_it_is_free` rests on 50 ms: with the clock of the test | 7 | |
 | N17 | 18 | Weak: `PageantWindowTests.A_walk_without_an_end_is_left` hangs when it is broken: the delegate throws after 200 | 7 | |

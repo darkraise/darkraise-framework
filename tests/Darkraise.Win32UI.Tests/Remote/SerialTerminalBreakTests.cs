@@ -243,6 +243,9 @@ public sealed class SerialTerminalBreakTests
         await cancelling.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => calling.WaitAsync(SerialTestPort.Limit));
+        // Else the caller was held until the driver came back, and only then saw its cancellation.
+        Assert.True(port.Device.IsHanging);
+        Assert.False(port.Device.HasHungToTheLimit);
     }
 
     private static Task CallAsync(SerialTestPort port, string what, CancellationToken cancellationToken = default) =>

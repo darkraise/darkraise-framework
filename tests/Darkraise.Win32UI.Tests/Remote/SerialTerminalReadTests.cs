@@ -178,7 +178,7 @@ public sealed class SerialTerminalReadTests
     public async Task A_loss_shows_with_1_MiB_unread_and_takes_nothing_of_it()
     {
         await using var port = new SerialTestPort();
-        byte[] sent = await FillAsync(port);
+        byte[] sent = await port.FillAsync();
 
         // The clock stands, so nothing but the end itself wakes the loop that rests.
         await port.LoseAsync(31);
@@ -198,7 +198,7 @@ public sealed class SerialTerminalReadTests
     public async Task A_disposal_with_1_MiB_unread_takes_no_time()
     {
         await using var port = new SerialTestPort();
-        await FillAsync(port);
+        await port.FillAsync();
 
         // The clock stands here too.
         await port.Terminal.DisposeAsync().AsTask().WaitAsync(SerialTestPort.Limit);
@@ -302,18 +302,6 @@ public sealed class SerialTerminalReadTests
     }
 
     // Until the driver has given the last of 1 MiB, which nobody reads.
-    private static async Task<byte[]> FillAsync(SerialTestPort port)
-    {
-        byte[] sent = SerialTestPort.Pattern(LongestUnread);
-        foreach (byte[] part in sent.Chunk(DriverRead))
-        {
-            port.Device.Receive(part);
-        }
-
-        await SerialTestPort.EventuallyAsync(() => port.Device.AnsweredReads == LongestUnread / DriverRead);
-        return sent;
-    }
-
     private static async Task AssertLostAsync(SerialTestPort port)
     {
         RemoteConnectionException loss = await Assert.ThrowsAsync<RemoteConnectionException>(() =>

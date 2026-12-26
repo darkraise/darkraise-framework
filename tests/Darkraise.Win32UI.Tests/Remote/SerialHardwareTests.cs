@@ -1,16 +1,18 @@
 using System.Diagnostics;
+using System.Text;
 using Darkraise.Remote;
 using Darkraise.Win32UI.Remote;
 
 namespace Darkraise.Win32UI.Tests.Remote;
 
-// The owner's check of a real port, for which someone has to pull an adapter out and put it in again. No other test opens a port
-// of the computer.
+// The owner's check of a real port, for which someone has to pull an adapter out and put it in again: once the test waits, there
+// are two minutes for each. No other test but that of GitHub's runner opens a port of the computer.
 public sealed class SerialHardwareTests
 {
     private const string Variable = "DARKRAISE_SERIAL_PORT";
 
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(1);
 
     [Fact]
     public async Task An_adapter_that_is_pulled_out_is_lost_and_opens_again_once_it_is_back()
@@ -22,37 +24,99 @@ public sealed class SerialHardwareTests
 
         await using (SerialTerminal terminal = await OpenAsync(name, cancellationToken))
         {
-            await terminal
-                .WriteAsync("darkraise\r\n"u8.ToArray(), cancellationToken)
+            RemoteConnectionException refusal = await Assert.ThrowsAsync<RemoteConnectionException>(() =>
+                OpenAsync(name, cancellationToken)
+            );
+            Assert.True(refusal.IsTransient);
+
+            await TalkAsync(terminal, cancellationToken);
+            foreach (bool active in new[] { false, true })
+            {
+                await terminal.SetDtrAsync(active, cancellationToken).AsTask().WaitAsync(Patience, cancellationToken);
+                await terminal.SetRtsAsync(active, cancellationToken).AsTask().WaitAsync(Patience, cancellationToken);
+            }
+
+            long start = Stopwatch.GetTimestamp();
+            bool hasBreak = await terminal
+                .SendBreakAsync(TimeSpan.FromMilliseconds(500), cancellationToken)
                 .AsTask()
                 .WaitAsync(Patience, cancellationToken);
+            Assert.True(!hasBreak || Stopwatch.GetElapsedTime(start) >= TimeSpan.FromMilliseconds(490));
+            Say(hasBreak ? "The device sent a break." : "The device has no break.");
+            Assert.False(terminal.Completion.IsCompleted);
+
+            Say("Pull the adapter out now.");
             RemoteConnectionException loss = await Assert.ThrowsAsync<RemoteConnectionException>(() =>
                 terminal.Completion.WaitAsync(Patience, cancellationToken)
             );
             Assert.True(loss.IsTransient);
+            Say(loss.Message);
         }
 
-        SerialTerminal? reopened = null;
+        Say("Put the adapter back in now.");
+        await using SerialTerminal reopened = await OpenOnceItIsBackAsync(name, cancellationToken);
+        await TalkAsync(reopened, cancellationToken);
+        Assert.False(reopened.Completion.IsCompleted);
+    }
+
+    // Sends a line. Where it comes back, TX is tied to RX, and then more than the driver takes at once has to come back whole.
+    private static async Task TalkAsync(SerialTerminal terminal, CancellationToken cancellationToken)
+    {
+        byte[] line = Encoding.ASCII.GetBytes($"darkraise {Guid.NewGuid():N}\r\n");
+        await terminal.WriteAsync(line, cancellationToken).AsTask().WaitAsync(Patience, cancellationToken);
+        byte[] answer = await ReadUntilQuietAsync(terminal, cancellationToken);
+        if (answer.AsSpan().IndexOf(line) < 0)
+        {
+            Say($"TX is not tied to RX: {answer.Length} bytes came, and not what was sent. So nothing was read back.");
+            return;
+        }
+
+        byte[] sent = SerialTestPort.Pattern(20_000);
+        Task writing = terminal.WriteAsync(sent, cancellationToken).AsTask();
+        byte[] received = await ReadUntilQuietAsync(terminal, cancellationToken);
+        await writing.WaitAsync(Patience, cancellationToken);
+        Assert.Equal(sent, received);
+        Say($"TX is tied to RX: {received.Length} bytes were read back as they were sent.");
+    }
+
+    private static async Task<byte[]> ReadUntilQuietAsync(SerialTerminal terminal, CancellationToken cancellationToken)
+    {
+        var received = new List<byte>();
+        byte[] buffer = new byte[4096];
         long start = Stopwatch.GetTimestamp();
-        while (reopened is null)
+        // A device that never stops talking has said enough by then.
+        while (Stopwatch.GetElapsedTime(start) < Patience)
+        {
+            using var quiet = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            quiet.CancelAfter(Quiet);
+            try
+            {
+                int read = await terminal.ReadAsync(buffer, quiet.Token);
+                received.AddRange(buffer.AsSpan(0, read));
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+        }
+
+        return [.. received];
+    }
+
+    // As an application does: it tries again for as long as the failure is transient. Any other ends the test.
+    private static async Task<SerialTerminal> OpenOnceItIsBackAsync(string name, CancellationToken cancellationToken)
+    {
+        long start = Stopwatch.GetTimestamp();
+        while (true)
         {
             try
             {
-                reopened = await OpenAsync(name, cancellationToken);
+                return await OpenAsync(name, cancellationToken);
             }
-            catch (RemoteConnectionException) when (Stopwatch.GetElapsedTime(start) < Patience)
+            catch (RemoteConnectionException e) when (e.IsTransient && Stopwatch.GetElapsedTime(start) < Patience)
             {
                 await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
             }
-        }
-
-        await using (reopened)
-        {
-            await reopened
-                .WriteAsync("darkraise\r\n"u8.ToArray(), cancellationToken)
-                .AsTask()
-                .WaitAsync(Patience, cancellationToken);
-            Assert.False(reopened.Completion.IsCompleted);
         }
     }
 
@@ -60,6 +124,9 @@ public sealed class SerialHardwareTests
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(Patience);
-        return await SerialTerminal.OpenAsync(new SerialTerminalOptions(name), limit.Token);
+        return await SerialTerminal.OpenAsync(new SerialTerminalOptions(name) { BaudRate = 115_200 }, limit.Token);
     }
+
+    // Someone stands there and has to know when. The output of a test comes only after its end.
+    private static void Say(string line) => Console.WriteLine(line);
 }

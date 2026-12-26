@@ -495,6 +495,12 @@ public sealed class SerialTerminal : ITerminalChannel
             {
                 return null;
             }
+            catch (Exception) when (call.Left.IsCancellationRequested)
+            {
+                // Some drivers end a cancelled write with an error of their own, so the port is asked for itself.
+                IsThere();
+                return null;
+            }
             catch (Exception e)
             {
                 Lose(e);

@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using Darkraise.Remote;
 using Darkraise.Win32UI.Remote;
 
@@ -167,17 +166,70 @@ public sealed class SerialTerminalEndTests
         }
     }
 
-    // An exception that is thrown again from where it is caught keeps every place it has passed.
+    // An application may drop a terminal whose port is gone and never ask what became of it.
+    [Fact]
+    public async Task A_loss_that_nobody_asks_for_leaves_no_unobserved_exception()
+    {
+        var cause = new Win32Exception(31);
+        int seen = 0;
+        EventHandler<UnobservedTaskExceptionEventArgs> handler = (_, unobserved) =>
+        {
+            // Those of other tests come here too.
+            if (unobserved.Exception.Flatten().InnerExceptions.Any(thrown => thrown.InnerException == cause))
+            {
+                Interlocked.Increment(ref seen);
+            }
+        };
+        TaskScheduler.UnobservedTaskException += handler;
+        try
+        {
+            WeakReference terminal = await AbandonAsync(cause);
+            // The finalizer of a task that holds an exception reports it, so the terminal has to be gone first.
+            await SerialTestPort.EventuallyAsync(() =>
+            {
+                GC.Collect();
+                return !terminal.IsAlive;
+            });
+            GC.WaitForPendingFinalizers();
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= handler;
+        }
+
+        Assert.Equal(0, seen);
+
+        // On its own, so that nothing here still holds the terminal.
+        static async Task<WeakReference> AbandonAsync(Exception cause)
+        {
+            var port = new SerialTestPort();
+            port.Device.FailRead(cause);
+            await SerialTestPort.EventuallyAsync(() => port.Terminal.Completion.IsCompleted);
+            return new WeakReference(port.Terminal);
+        }
+    }
+
+    // The one exception is thrown again and again. A program that goes on calling, and logs what it gets, must not log more each
+    // time.
     [Fact]
     public async Task The_trace_of_the_loss_does_not_grow_with_the_calls()
     {
         await using var port = new SerialTestPort();
         await port.LoseAsync(31);
+        Func<Task>[] calls = [.. EveryCall(port.Terminal), () => port.Terminal.Completion];
 
-        int few = await TraceAfterAsync(port.Terminal, 10);
-        int many = await TraceAfterAsync(port.Terminal, 1000);
+        var wrong = new List<string>();
+        for (int i = 0; i < calls.Length; i++)
+        {
+            int few = await TraceAfterAsync(calls[i], times: 10);
+            int many = await TraceAfterAsync(calls[i], times: 300);
+            if (many != few)
+            {
+                wrong.Add($"Call {i}: {few} characters, then {many}");
+            }
+        }
 
-        Assert.Equal(few, many);
+        Assert.Empty(wrong);
     }
 
     [Fact]
@@ -197,6 +249,49 @@ public sealed class SerialTerminalEndTests
 
         await port.Terminal.DisposeAsync().AsTask().WaitAsync(SerialTestPort.Limit);
         Assert.Equal(new[] { "close" }, port.Device.Calls.ToArray());
+    }
+
+    [Fact]
+    public async Task Two_that_dispose_it_at_once_wait_for_the_same_end()
+    {
+        await using var port = new SerialTestPort();
+        port.Device.HangingCall = "close";
+
+        Task first = port.Terminal.DisposeAsync().AsTask();
+        Task second = port.Terminal.DisposeAsync().AsTask();
+        await port.CalledAsync("close");
+        Assert.False(first.IsCompleted);
+        Assert.False(second.IsCompleted);
+
+        port.Device.Resume();
+        await Task.WhenAll(first, second).WaitAsync(SerialTestPort.Limit);
+        Assert.True(port.Terminal.Completion.IsCompletedSuccessfully);
+        Assert.Equal(new[] { "close" }, port.Device.Calls.ToArray());
+    }
+
+    // No read waits then, but the loop that receives does.
+    [Fact]
+    public async Task To_dispose_a_terminal_with_1_MiB_unread_wakes_every_call_and_takes_no_time()
+    {
+        await using var port = new SerialTestPort();
+        port.Device.HoldsWrites = true;
+        await port.FillAsync();
+        Task writing = port.Terminal.WriteAsync(new byte[] { 1 }).AsTask();
+        Task waiting = port.Terminal.WriteAsync(new byte[] { 2 }).AsTask();
+        Task breaking = port.Terminal.SendBreakAsync(TimeSpan.FromSeconds(9)).AsTask();
+        await port.CalledAsync("write");
+        await port.CalledAsync("break on");
+
+        // The clock stands.
+        await port.Terminal.DisposeAsync().AsTask().WaitAsync(SerialTestPort.Limit);
+
+        Task[] calls = [writing, waiting, breaking, port.Terminal.ReadAsync(new byte[8]).AsTask()];
+        foreach (Task call in calls)
+        {
+            Assert.IsType<ObjectDisposedException>(await Record.ExceptionAsync(() => call.WaitAsync(SerialTestPort.Limit)));
+        }
+
+        Assert.Empty(port.Device.Sent);
     }
 
     [Fact]
@@ -308,6 +403,36 @@ public sealed class SerialTerminalEndTests
         Assert.Equal(isLost, port.Terminal.Completion.IsFaulted);
     }
 
+    // The driver does not come back from the question whether the port is there, or from the call that starts a read.
+    [Theory]
+    [InlineData("probe")]
+    [InlineData("read")]
+    public async Task A_call_that_blocks_in_the_driver_holds_no_write_and_costs_two_seconds(string call)
+    {
+        await using var port = new SerialTestPort();
+        port.Clock.FiresOnPool = true;
+        port.Device.HangingCall = call;
+        port.Device.Receive(1);
+        port.Clock.Advance(SerialTestPort.ProbeInterval);
+        await SerialTestPort.EventuallyAsync(() => port.Device.IsHanging);
+        port.Device.HangingCall = "close";
+
+        await port.Terminal.WriteAsync(new byte[] { 1, 2 }).AsTask().WaitAsync(SerialTestPort.Limit);
+        Assert.Equal(new byte[] { 1, 2 }, port.Device.Sent);
+        Assert.True(port.Device.IsHanging);
+
+        DateTimeOffset start = port.Clock.GetUtcNow();
+        Task disposing = port.Terminal.DisposeAsync().AsTask();
+        await port.Clock.PassAsync(TimeSpan.FromSeconds(1));
+        await port.CalledAsync("close");
+        Assert.False(port.Terminal.Completion.IsCompleted);
+        await port.Clock.PassAsync(TimeSpan.FromSeconds(1));
+
+        await disposing.WaitAsync(SerialTestPort.Limit);
+        Assert.Equal(TimeSpan.FromSeconds(2), port.Clock.GetUtcNow() - start);
+        Assert.True(port.Terminal.Completion.IsCompletedSuccessfully);
+    }
+
     // The end waits for the loops and for the calls of the driver. The clock stands still, so it would never come if one of
     // these ran what an application has put behind its call.
     [Theory]
@@ -400,16 +525,14 @@ public sealed class SerialTerminalEndTests
             async () => await terminal.SetRtsAsync(true),
         ];
 
-    private static async Task<int> TraceAfterAsync(SerialTerminal terminal, int calls)
+    private static async Task<int> TraceAfterAsync(Func<Task> call, int times)
     {
         Exception? thrown = null;
-        for (int i = 0; i < calls; i++)
+        for (int i = 0; i < times; i++)
         {
-            thrown = await Record.ExceptionAsync(() =>
-                terminal.WriteAsync(new byte[] { 1 }).AsTask().WaitAsync(SerialTestPort.Limit)
-            );
+            thrown = await Record.ExceptionAsync(call);
         }
 
-        return new StackTrace(thrown!).FrameCount + thrown!.StackTrace!.Length;
+        return Assert.IsType<RemoteConnectionException>(thrown).StackTrace!.Length;
     }
 }

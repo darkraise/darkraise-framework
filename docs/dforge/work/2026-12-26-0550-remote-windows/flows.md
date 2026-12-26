@@ -30,15 +30,15 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | E21 | write in pieces | 12 | fake SerialTerminalWriteTests.A_write_reaches_the_driver_in_pieces_of_4_KB_at_most | - | |
 | E22 | many writers, empty write | 12 | fake SerialTerminalWriteTests.Writes_arrive_in_the_order_they_were_called | - | |
 | E23 | cancelled in the driver | 12 | fake SerialTerminalWriteTests.A_cancelled_write_returns_at_once_and_the_next_one_waits_until_the_driver_has_let_go | - | |
-| E24 | cancelled between pieces, its memory written over | 12 | fake SerialTerminalWriteTests.What_was_sent_of_a_cancelled_write_stays_sent_and_the_rest_is_not | fake 6 | |
+| E24 | cancelled between pieces, its memory written over | 12 | fake SerialTerminalWriteTests.What_was_sent_of_a_cancelled_write_stays_sent_and_the_rest_is_not | fake 6 | fake SerialTerminalWriteTests.Nothing_is_read_from_the_memory_of_a_caller_that_has_left |
 | E25 | cancelled before its turn | 12 | fake SerialTerminalWriteTests.A_write_that_is_cancelled_before_its_turn_is_not_sent | - | |
 | E26 | flow control holds a write | 13 | fake SerialTerminalBreakTests.A_break_and_a_line_do_not_wait_for_a_write_nor_a_line_for_a_break | - | |
-| E27 | held write cancelled, bytes read beside it | 5, 12 | real SerialDeviceTests.A_cancelled_write_ends | real 6 | |
+| E27 | held write cancelled, bytes read beside it | 5, 12 | real SerialDeviceTests.A_cancelled_write_ends | real 6 | real SerialDeviceTests.Bytes_are_read_beside_a_write_that_waits_and_after_it_is_cancelled |
 | E28 | break, its time | 13 | fake SerialTerminalBreakTests.A_break_holds_the_line_for_its_time | - | |
 | E29 | no break in the device | 13 | fake SerialTerminalBreakTests.A_device_without_a_break_gives_false_and_goes_on | - | |
 | E30 | cancelled break | 13 | fake SerialTerminalBreakTests.A_cancelled_break_returns_at_once_and_frees_the_line | - | |
 | E31 | break does not end | 13 | fake SerialTerminalBreakTests.A_break_that_does_not_end_is_the_loss_of_the_port | - | |
-| E32 | DTR, RTS set: true raises, false lowers | 13 | fake SerialTerminalBreakTests.A_line_is_raised_and_lowered | fake 6 | |
+| E32 | DTR, RTS set: true raises, false lowers | 13 | fake SerialTerminalBreakTests.A_line_is_raised_and_lowered | fake 6 | fake SerialDeviceTests.A_line_and_a_break_are_the_calls_of_Windows_with_their_numbers |
 | E33 | line that flow control drives | 13 | fake SerialTerminalBreakTests.A_line_that_the_flow_control_drives_is_not_set | - | |
 | E34 | line refused | 13 | fake SerialTerminalBreakTests.A_line_that_the_device_refuses_is_no_loss | - | |
 | E35 | loss by a read | 9 | fake SerialTerminalEndTests.A_read_that_fails_is_the_loss_of_the_port | - | |
@@ -47,10 +47,10 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | E38 | loss by a break or line | 9, 13 | fake SerialTerminalBreakTests.A_refusal_of_a_port_that_is_gone_is_its_loss | - | |
 | E39 | last bytes at a loss | 7, 11 | fake SerialTerminalReadTests.The_last_bytes_of_a_lost_port_are_read_before_the_loss | - | |
 | E40 | calls that wait at a loss | 11 | fake SerialTerminalEndTests.A_loss_wakes_every_call_that_waits | - | |
-| E41 | calls after a loss, and nobody asks | 11 | fake SerialTerminalEndTests.After_a_loss_every_call_throws_the_same_exception | fake 6 | |
-| E42 | driver hangs: read, write, probe, the call of a read, close | 10 | fake SerialTerminalEndTests.A_driver_that_hangs_costs_two_seconds | fake 6 | |
-| E43 | dispose, idle; two at once | 10, 11 | fake SerialTerminalEndTests.To_dispose_a_terminal_frees_its_port | fake 6 | |
-| E44 | dispose, calls wait, 1 MiB unread, clock still | 11 | fake SerialTerminalEndTests.To_dispose_a_terminal_wakes_every_call_that_waits | fake 6 | |
+| E41 | calls after a loss, and nobody asks | 11 | fake SerialTerminalEndTests.After_a_loss_every_call_throws_the_same_exception | fake 6 | fake SerialTerminalEndTests.A_loss_that_nobody_asks_for_leaves_no_unobserved_exception |
+| E42 | driver hangs: read, write, probe, the call of a read, close | 10 | fake SerialTerminalEndTests.A_driver_that_hangs_costs_two_seconds | fake 6 | fake SerialTerminalEndTests.A_call_that_blocks_in_the_driver_holds_no_write_and_costs_two_seconds |
+| E43 | dispose, idle; two at once | 10, 11 | fake SerialTerminalEndTests.To_dispose_a_terminal_frees_its_port | fake 6 | fake SerialTerminalEndTests.Two_that_dispose_it_at_once_wait_for_the_same_end |
+| E44 | dispose, calls wait, 1 MiB unread, clock still | 11 | fake SerialTerminalEndTests.To_dispose_a_terminal_wakes_every_call_that_waits | fake 6 | fake SerialTerminalEndTests.To_dispose_a_terminal_with_1_MiB_unread_wakes_every_call_and_takes_no_time |
 | E45 | dispose in a break | 10, 13 | fake SerialTerminalEndTests.A_break_is_ended_before_the_port_is_closed | - | |
 | E46 | dispose after a loss | 11 | fake SerialTerminalEndTests.A_terminal_that_is_disposed_after_a_loss_is_disposed_and_stays_lost | - | |
 | E47 | caller blocks behind a call | 12 | fake SerialTerminalEndTests.What_stands_behind_a_call_may_block_until_the_end | - | |
@@ -58,8 +58,8 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | E49 | log, never data | 15 | fake SerialTerminalLogTests.The_log_tells_what_was_done_to_the_port_and_never_its_data | - | |
 | E50 | logger throws | 15 | fake SerialTerminalLogTests.A_logger_that_throws_ends_nothing | - | |
 | E51 | pulled out, replugged (adapter and person) | 9, 10 | device SerialHardwareTests.An_adapter_that_is_pulled_out_is_lost_and_opens_again_once_it_is_back | - | |
-| E52 | all at once, from a seed | 7, 8, 9, 10, 11, 12, 13 | - | fake 6 | |
-| E53 | a cancelled write that the driver ends with another error is no loss | 9, 12 | - | fake 6 | |
+| E52 | all at once, from a seed | 7, 8, 9, 10, 11, 12, 13 | - | fake 6 | fake SerialTerminalScheduleTests.No_schedule_breaks_a_rule |
+| E53 | a cancelled write that the driver ends with another error is no loss | 9, 12 | - | fake 6 | fake SerialTerminalWriteTests.A_cancelled_write_that_the_driver_ends_with_another_error_is_no_loss; fake SerialTerminalWriteTests.A_cancelled_write_that_fails_on_a_port_that_is_gone_is_its_loss |
 
 ## Pageant and Windows' agent
 

@@ -17,7 +17,7 @@ a mend has changed it, the phase that owns the fault picks the clause. That a su
 | F10 | 10 | the resting loop is not woken: `SerialTerminal.cs`, `_output.Writer.CancelPendingFlush();` | N5 | 5 |
 | F11 | 9 | the watch does not probe: `SerialTerminal.cs`, ` IsThere();` | SerialTerminalEndTests.A_probe_finds_a_loss_that_neither_a_read_nor_a_write_shows | 5 |
 | F12 | 9 | any cancellation passes for the caller's: `SerialTerminal.cs`, `when (call.Left.IsCancellationRequested)` | SerialTerminalEndTests.A_write_that_fails_is_the_loss_of_the_port | 6 |
-| F13 | 10 | the end has no limit: `SerialTerminal.cs`, `.WaitAsync(EndLimit, _time)` | SerialTerminalEndTests.A_driver_that_hangs_costs_two_seconds | 6 |
+| F13 | 10 | the end has no limit: `SerialTerminal.cs`, `.WaitAsync(EndLimit, _time)` | SerialTerminalEndTests.A_driver_that_hangs_costs_two_seconds, N9 | 6 |
 | F14 | 12 | the driver gets the caller's memory: `SerialTerminal.cs`, `_piece.AsMemory(0, length)` | SerialTerminalWriteTests.A_cancelled_write_returns_at_once_and_the_next_one_waits_until_the_driver_has_let_go | 6 |
 | F15 | 12 | memory is read after its caller has left: `SerialTerminalCall.cs`, `if (_hasLeft)` | E24 | 6 |
 | F16 | 13 | a cancelled break holds the line: `SerialTerminal.cs`, `await holding.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);` | SerialTerminalBreakTests.A_cancelled_break_returns_at_once_and_frees_the_line, SerialTerminalEndTests.A_break_is_ended_before_the_port_is_closed | 6 |

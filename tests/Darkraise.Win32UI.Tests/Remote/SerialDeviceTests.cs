@@ -423,6 +423,67 @@ public sealed class SerialDeviceTests
     }
 
     [Fact]
+    public async Task Bytes_are_read_beside_a_write_that_waits_and_after_it_is_cancelled()
+    {
+        (SafeFileHandle farHandle, SafeFileHandle port) = PipeHandles.Open();
+        await using var far = new SerialDevice(farHandle);
+        await using var device = new SerialDevice(port);
+        using var cancelling = new CancellationTokenSource();
+        byte[] received = new byte[16];
+
+        Task writing = device.WriteAsync(new byte[65_536], cancelling.Token).AsTask();
+        await far.WriteAsync(new byte[] { 1, 2 }, CancellationToken.None).AsTask().WaitAsync(Limit);
+        Assert.Equal(2, await device.ReadAsync(received, CancellationToken.None).AsTask().WaitAsync(Limit));
+        Assert.Equal(new byte[] { 1, 2 }, received[..2]);
+        Assert.False(writing.IsCompleted);
+
+        // The read that waits is another call of the driver, which the cancellation leaves alone.
+        Task<int> reading = device.ReadAsync(received, CancellationToken.None).AsTask();
+        await cancelling.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writing.WaitAsync(Limit));
+        Assert.False(reading.IsCompleted);
+        await far.WriteAsync(new byte[] { 3 }, CancellationToken.None).AsTask().WaitAsync(Limit);
+        Assert.Equal(1, await reading.WaitAsync(Limit));
+        Assert.Equal(3, received[0]);
+    }
+
+    // The numbers of winbase.h: SETRTS 3, CLRRTS 4, SETDTR 5, CLRDTR 6. A break has two functions of its own.
+    [Fact]
+    public async Task A_line_and_a_break_are_the_calls_of_Windows_with_their_numbers()
+    {
+        (SafeFileHandle far, SafeFileHandle port) = PipeHandles.Open();
+        using (far)
+        {
+            var calls = new FakeSerialCalls(port);
+            await using var terminal = new SerialTerminal(
+                new SerialDevice(port, calls),
+                new SerialTerminalOptions("COM3"),
+                TimeProvider.System
+            );
+
+            await terminal.SetRtsAsync(true).AsTask().WaitAsync(Limit);
+            await terminal.SetRtsAsync(false).AsTask().WaitAsync(Limit);
+            await terminal.SetDtrAsync(true).AsTask().WaitAsync(Limit);
+            await terminal.SetDtrAsync(false).AsTask().WaitAsync(Limit);
+            Assert.True(await terminal.SendBreakAsync(TimeSpan.FromMilliseconds(1)).AsTask().WaitAsync(Limit));
+
+            Assert.Equal(
+                new[]
+                {
+                    "EscapeCommFunction 3",
+                    "EscapeCommFunction 4",
+                    "EscapeCommFunction 5",
+                    "EscapeCommFunction 6",
+                    "SetCommBreak",
+                    "ClearCommBreak",
+                },
+                // The question whether the port is there comes every two seconds, also between these.
+                calls.Calls.Where(call => call != "ClearCommError").ToArray()
+            );
+        }
+    }
+
+    [Fact]
     public async Task Without_a_far_end_a_read_gives_nothing_and_a_probe_fails()
     {
         (SafeFileHandle far, SafeFileHandle port) = PipeHandles.Open();
