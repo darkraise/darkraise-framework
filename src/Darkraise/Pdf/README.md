@@ -1,7 +1,7 @@
 # Darkraise.Pdf
 
-Reads PDF files on any system, with .NET alone: their pages, text, bookmarks, attachments and encryption, and draws pages.
-Writing files is not in it yet.
+Reads and writes PDF files on any system, with .NET alone: their pages, text, bookmarks, attachments and encryption. It draws
+pages, makes new files, and adds to files that are there.
 
 ```csharp
 using PdfDocument document = PdfDocument.Open("report.pdf", new PdfOpenOptions { Password = "secret" });
@@ -56,6 +56,53 @@ matrix puts the page. It follows PDFium in how lines, fills and pictures meet th
 
 Drawing reads the page anew each time. Different pages may be drawn at once, and so may one page.
 
+## Writing
+
+```csharp
+ShapingFont font = ShapingFont.Create(FontFile.Load(File.ReadAllBytes("font.ttf")).Faces[0].DefaultInstance);
+var black = new SolidPaint(new ColorRgba(0, 0, 0, 255));
+
+using FileStream output = File.Create("report.pdf");
+using var writer = new PdfWriter(output, new PdfWriterOptions { Title = "Report" });
+PdfPicture photo = writer.AddJpeg(File.ReadAllBytes("photo.jpg"));
+using (PdfPageWriter page = writer.AddPage(595.28, 841.89))
+{
+    page.DrawText("Report", font, 24, new PointD(56, 80), black);
+    page.DrawPicture(photo, new RectD(56, 110, 300, 200));
+}
+
+writer.Bookmarks.Add(new PdfBookmark("Report", 0));
+writer.Finish();
+```
+
+`PdfWriter` (namespace `Darkraise.Pdf.Writing`) writes to any stream, in order, without going back. A page goes out when it is
+disposed, a picture or an attachment when it is added, and `Finish` writes the rest. Nothing is a file before `Finish`.
+
+- **Drawing.** `PdfPageWriter` is used like a `Canvas`, in points from the page's upper left corner, y downwards: `Fill`, `Stroke`,
+  `Clip`, `Transform`, `Save`, `Restore`, `Opacity`, `Blend`, `BeginGroup`. Plain colours, linear and radial gradients and
+  pictures stay what they are. PDF has no gradient around a point and none that repeats: those, and a host's own `Paint`, are drawn
+  as a picture of `PdfWriterOptions.PaintResolution` pixels an inch.
+- **Text.** `DrawText` takes a string and a font, a line of a `TextBlock`, or a shaped run with the text it was shaped from. The
+  font is embedded with the glyphs that are used, and the file says which text they stand for, ligatures and reordered scripts
+  included, so it can be searched and copied. A null paint writes text that is found and not seen, for a scanned page. Colour
+  glyphs are written in the one colour of the text, and a font of bitmaps alone cannot be written. Whether a font's licence allows
+  embedding is in `FontStyle.EmbeddingFlags`, which the host heeds.
+- **Pictures.** `AddPicture` keeps the pixels, at 8 bits a component, and a colour profile that fits them. `AddJpeg` puts the file in
+  as it is, so a turn that its EXIF data asks for is the caller's to make. Any number of pages may show one picture.
+- **Links, bookmarks and attachments** may lead to pages that are added later.
+- **Encryption.** `PdfEncryption` encrypts a new file with 256 bits of AES (revision 6), its attachments and description included.
+  Permissions are a request that programs may ignore.
+- **The same bytes.** The same calls with the same options give the same bytes, unless the file is encrypted. No date is written
+  that is not given.
+
+`PdfWriter.Append` adds to a file: its own bytes come first as they are, and what is new or changed after them, so a signature stays
+valid for what it signed. `AddPage`, `DrawOn` (over or beneath what a page has, in the coordinates it is shown in, turned or not),
+`Attach`, `Bookmarks` and the options' title and other words work on it, and it keeps its encryption. The output is another stream
+than the file. A damaged file is written anew with the objects that were found, which ends its signatures. The permissions of a file
+are not looked at; that is the host's part.
+
+Not in it: filling forms, signing, taking pages out or over from other files, tags for screen readers, and PDF/A.
+
 ## Bookmarks and attachments
 
 `PdfDocument.GetOutline` gives the tree of bookmarks, each with its title and a `PdfDestination` (the page, and what of it to
@@ -100,12 +147,15 @@ read until they take about 256 MiB, and reads them again after that.
 | `Fonts` | the kinds of font, maps of codes (`CMap`, `ToUnicodeMap`), the 14 standard fonts, and `FontRepair` for damaged ones |
 | `Color` | colour spaces and functions; `Data` has PDFium's table of CMYK colours |
 | `Rendering` | `PageRenderer` draws what `ContentReader` found on a `Canvas`; pictures, glyph masks, shadings, patterns, layers and notes have files of their own |
+| `Writing` | `PdfFileWriter` (objects, object streams, cross-references), `SyntaxWriter` (values and operators), `FontWriter`, `ShadingWriter`, `PictureWriter`, `TextWriter`, and `PdfWriter` and `PdfPageWriter` over them |
 | `Text` | `PageTextReader` (PDFium's order, gaps and hyphens) and `LayoutReader` (words, lines and blocks) |
 
 `tools/pdf/fonts_generate.py` writes `Fonts/Data` and the `.g.cs` tables from PDFium's sources, and `color_generate.py` writes
 `Color/Data`.
 
 The module names nothing of the framework but `Darkraise.IO`, `Darkraise.Text.Fonts`, `Darkraise.Text.Unicode`,
-`Darkraise.Graphics`, the engine's codecs, colours, pixels and primitives, and the exceptions of file formats
+`Darkraise.Text.Shaping`, `Darkraise.Graphics`, the engine's codecs, colours, pixels and primitives, and the exceptions of file formats
 (`PdfLayeringTests`). Its corpus is PDFium's test files (`tests/assets/verification/conformance/pdf`), checked against PDFium and
-qpdf, pictures included; its fuzz targets are `pdf-read` and `pdf-draw`.
+qpdf, pictures included; its fuzz targets are `pdf-read`, which adds to each file too, and
+`pdf-draw`. The writer's tests draw each scene on a `Canvas` and on a page and compare the two. With `DARKRAISE_PDF_WRITTEN` set to
+a folder they keep their files there, for qpdf, PDFium and poppler to check.
