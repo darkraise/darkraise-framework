@@ -20,7 +20,7 @@ internal sealed class SvgNode(SvgNode? parent, string name)
     internal List<SvgNode> Children { get; } = [];
 
     /// <summary>
-    /// The characters of the values it has or inherits at most, which are read again for each element that inherits them.
+    /// The characters of its values and of those around it, any of which may be read again for each element inside.
     /// </summary>
     internal long InheritedLength { get; private set; } = parent?.InheritedLength ?? 0;
 
@@ -49,7 +49,7 @@ internal sealed class SvgNode(SvgNode? parent, string name)
     internal void Add(string attribute, string value)
     {
         if (_attributes.TryAdd(attribute, new Attribute(value, false)))
-            CountInherited(attribute, value);
+            InheritedLength += value.Length;
     }
 
     /// <summary>Gives an attribute the value of a style sheet, unless an important value is there.</summary>
@@ -58,15 +58,8 @@ internal sealed class SvgNode(SvgNode? parent, string name)
         if (!_attributes.TryGetValue(attribute, out Attribute own) || !own.IsImportant)
         {
             _attributes[attribute] = new Attribute(value, isImportant);
-            CountInherited(attribute, value);
-        }
-    }
-
-    private void CountInherited(string attribute, string value)
-    {
-        // A text reads these of every element around it.
-        if (SvgNames.IsInherited(attribute) || attribute is "text-decoration" or "baseline-shift" or "lang")
             InheritedLength += value.Length;
+        }
     }
 
     /// <summary>
