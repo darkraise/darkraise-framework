@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Threading.Channels;
 using Darkraise.Logging;
 using Darkraise.Win32UI.Remote;
@@ -25,7 +26,9 @@ internal sealed class FakeSerialDevice : ISerialDevice
     private readonly List<string> _calls = [];
     private readonly List<byte> _sent = [];
     private readonly List<int> _pieces = [];
+    private readonly TaskCompletionSource<byte[]> _hangingRead = new();
     private int _reads;
+    private int _answeredReads;
     private int _probes;
     private int _cancelledReads;
 
@@ -67,6 +70,9 @@ internal sealed class FakeSerialDevice : ISerialDevice
 
     public int Reads => Volatile.Read(ref _reads);
 
+    /// <summary>The reads that have ended with bytes, or with none. One that failed is not among them.</summary>
+    public int AnsweredReads => Volatile.Read(ref _answeredReads);
+
     public int CancelledReads => Volatile.Read(ref _cancelledReads);
 
     public int Probes => Volatile.Read(ref _probes);
@@ -97,7 +103,13 @@ internal sealed class FakeSerialDevice : ISerialDevice
     /// <summary>Whether each write waits for <see cref="FinishWrite"/>.</summary>
     public bool HoldsWrites { get; set; }
 
-    /// <summary>The one of <see cref="Calls"/> that blocks its thread.</summary>
+    /// <summary>
+    /// Which read, counted from 1, hangs in the driver, also when it is cancelled, until <see cref="AnswerReadAsync"/> or
+    /// <see cref="FailHangingReadAsync"/>. The first one has begun before a test can say so.
+    /// </summary>
+    public int HangingRead { get; set; }
+
+    /// <summary>The one of <see cref="Calls"/> that blocks its thread, or <c>probe</c>, which is not among them.</summary>
     public string? HangingCall { get; set; }
 
     public void Receive(params byte[] bytes) => _incoming.Writer.TryWrite(() => bytes);
@@ -105,6 +117,38 @@ internal sealed class FakeSerialDevice : ISerialDevice
     public void ReceiveNothing() => _incoming.Writer.TryWrite(() => []);
 
     public void FailRead(Exception failure) => _incoming.Writer.TryWrite(() => throw failure);
+
+    /// <summary>
+    /// Ends the read that hangs. What the terminal does with the bytes runs on the thread that brings them, so all of it, up to
+    /// where the terminal waits, is done when this is.
+    /// </summary>
+    /// <returns>What was thrown meanwhile on that thread, also what somebody caught.</returns>
+    public Task<IReadOnlyList<Exception>> AnswerReadAsync(params byte[] bytes) =>
+        Task.Run<IReadOnlyList<Exception>>(() =>
+        {
+            var thrown = new List<Exception>();
+            int thread = Environment.CurrentManagedThreadId;
+            EventHandler<FirstChanceExceptionEventArgs> note = (_, e) =>
+            {
+                if (Environment.CurrentManagedThreadId == thread)
+                {
+                    thrown.Add(e.Exception);
+                }
+            };
+            AppDomain.CurrentDomain.FirstChanceException += note;
+            try
+            {
+                _hangingRead.SetResult(bytes);
+            }
+            finally
+            {
+                AppDomain.CurrentDomain.FirstChanceException -= note;
+            }
+
+            return thrown;
+        });
+
+    public Task FailHangingReadAsync(Exception failure) => Task.Run(() => _hangingRead.SetException(failure));
 
     public void FinishWrite() => _writes.Release();
 
@@ -124,16 +168,22 @@ internal sealed class FakeSerialDevice : ISerialDevice
         Resume();
         HoldsWrites = false;
         _writes.Release(1000);
+        _hangingRead.TrySetResult([]);
         _incoming.Writer.TryComplete();
     }
 
     public async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
     {
         NoteContext();
-        Interlocked.Increment(ref _reads);
+        bool hangs = Interlocked.Increment(ref _reads) == HangingRead;
         byte[] received;
         try
         {
+            if (hangs)
+            {
+                return Answer(await _hangingRead.Task, buffer);
+            }
+
             Func<byte[]> next = await _incoming.Reader.ReadAsync(IgnoresTokens ? CancellationToken.None : cancellationToken);
             received = next();
         }
@@ -148,8 +198,7 @@ internal sealed class FakeSerialDevice : ISerialDevice
             received = BroughtByCancelledRead;
         }
 
-        received.CopyTo(buffer);
-        return received.Length;
+        return Answer(received, buffer);
     }
 
     public async ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
@@ -188,6 +237,7 @@ internal sealed class FakeSerialDevice : ISerialDevice
         int? error = ProbeError;
         uint errors = LineErrors;
         Interlocked.Increment(ref _probes);
+        HangIn("probe");
         ThrowIf(error);
         return errors;
     }
@@ -224,6 +274,13 @@ internal sealed class FakeSerialDevice : ISerialDevice
         }
     }
 
+    private int Answer(byte[] received, Memory<byte> buffer)
+    {
+        received.CopyTo(buffer);
+        Interlocked.Increment(ref _answeredReads);
+        return received.Length;
+    }
+
     private void Enter(string call)
     {
         NoteContext();
@@ -232,6 +289,11 @@ internal sealed class FakeSerialDevice : ISerialDevice
             _calls.Add(call);
         }
 
+        HangIn(call);
+    }
+
+    private void HangIn(string call)
+    {
         if (HangingCall == call)
         {
             _letGo.Wait(SerialTestPort.Limit);
@@ -263,6 +325,16 @@ internal sealed class SerialTestClock : FakeTimeProvider
 
         return timer;
     }
+
+    /// <summary>Waits until a timer of this length is asked for, and lets no time pass.</summary>
+    public Task ArmedAsync(TimeSpan time) =>
+        SerialTestPort.EventuallyAsync(() =>
+        {
+            lock (_gate)
+            {
+                return _armed.Contains(time);
+            }
+        });
 
     /// <summary>Waits until a timer of this length is asked for, and lets the time pass. Each timer counts once.</summary>
     public Task PassAsync(TimeSpan time) => SerialTestPort.EventuallyAsync(() => TryPass(time));
@@ -336,11 +408,11 @@ internal sealed class SerialTestPort : IAsyncDisposable
 
     public static readonly TimeSpan ProbeInterval = TimeSpan.FromSeconds(2);
 
-    public SerialTestPort(Action<SerialTerminalOptions>? configure = null)
+    public SerialTestPort(Action<SerialTerminalOptions>? configure = null, MemoryPool<byte>? pool = null)
     {
         var options = new SerialTerminalOptions("COM3") { Logger = Log };
         configure?.Invoke(options);
-        Terminal = new SerialTerminal(Device, options, Clock);
+        Terminal = new SerialTerminal(Device, options, Clock, pool);
     }
 
     public FakeSerialDevice Device { get; } = new();
@@ -400,6 +472,86 @@ internal sealed class SerialTestPort : IAsyncDisposable
         Device.LetGo();
         await Clock.RunUntilAsync(Terminal.DisposeAsync().AsTask());
     }
+}
+
+/// <summary>A pool that shows what it has lent, and what stood in the memory that came back.</summary>
+internal sealed class WatchedPool : MemoryPool<byte>
+{
+    private readonly Lock _gate = new();
+    private readonly List<byte[]> _lent = [];
+    private readonly List<byte[]> _returned = [];
+
+    public override int MaxBufferSize => int.MaxValue;
+
+    /// <summary>All memory that was ever lent, as it is now.</summary>
+    public IReadOnlyList<byte[]> Lent
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _lent];
+            }
+        }
+    }
+
+    /// <summary>What stood in each memory when it came back.</summary>
+    public IReadOnlyList<byte[]> Returned
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _returned];
+            }
+        }
+    }
+
+    public override IMemoryOwner<byte> Rent(int minBufferSize = -1)
+    {
+        byte[] memory = new byte[Math.Max(minBufferSize, 4096)];
+        lock (_gate)
+        {
+            _lent.Add(memory);
+        }
+
+        return new Loan(this, memory);
+    }
+
+    protected override void Dispose(bool disposing) { }
+
+    private void Return(byte[] memory)
+    {
+        lock (_gate)
+        {
+            _returned.Add([.. memory]);
+        }
+    }
+
+    private sealed class Loan(WatchedPool pool, byte[] memory) : IMemoryOwner<byte>
+    {
+        public Memory<byte> Memory => memory;
+
+        public void Dispose() => pool.Return(memory);
+    }
+}
+
+/// <summary>Memory that tells when somebody reaches for it.</summary>
+internal sealed class WatchedMemory(byte[] bytes, Action onUse) : MemoryManager<byte>
+{
+    public override Memory<byte> Memory => CreateMemory(bytes.Length);
+
+    public override Span<byte> GetSpan()
+    {
+        onUse();
+        return bytes;
+    }
+
+    public override MemoryHandle Pin(int elementIndex = 0) => throw new NotSupportedException();
+
+    public override void Unpin() => throw new NotSupportedException();
+
+    protected override void Dispose(bool disposing) { }
 }
 
 /// <summary>Memory whose owner has taken it back.</summary>

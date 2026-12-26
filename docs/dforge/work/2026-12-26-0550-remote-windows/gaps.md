@@ -7,11 +7,11 @@ One line, one test at least, in its phase; the phase writes its name under "Test
 | N1 | 3 | The good open, call by call: the name `\\.\COM12`, share mode 0, overlapped, then `SetupComm(65536, 4096)`, the settings, the time-outs, one `ClearCommError` | 4 | SerialDeviceTests.A_port_is_opened_for_its_owner_alone_and_then_set |
 | N2 | 3 | Each call of `Apply` that fails closes the handle; a refused `SetupComm` does not, and is logged at Debug | 4 | SerialDeviceTests.A_call_that_fails_ends_the_open_and_closes_the_port; SerialDeviceTests.A_driver_that_keeps_its_own_queues_is_opened_all_the_same |
 | N3 | 6 | Each row of the table with each of its numbers, its words and `IsTransient`; 22, 31, 995 and 1167 of `GetCommState` are transient | 4 | SerialDeviceTests.A_failed_open_says_why_and_whether_to_try_again |
-| N4 | 7 | What was received is not left in the shared pool once it was read, and what nobody read never goes back there (as core's `What_was_received_is_not_left_in_the_pool`) | 5 | |
-| N5 | 7 | Weak: `SerialTerminalReadTests.A_loss_shows_with_1_MiB_unread_and_takes_nothing_of_it` lets seconds pass, so it is green without `CancelPendingFlush`: a loss and a disposal end while the clock stands | 5 | |
+| N4 | 7 | What was received is not left in the shared pool once it was read, and what nobody read never goes back there (as core's `What_was_received_is_not_left_in_the_pool`) | 5 | SerialTerminalReadTests.What_was_received_is_not_left_in_the_pool |
+| N5 | 7 | Weak: `SerialTerminalReadTests.A_loss_shows_with_1_MiB_unread_and_takes_nothing_of_it` lets seconds pass, so it is green without `CancelPendingFlush`: a loss and a disposal end while the clock stands | 5 | SerialTerminalReadTests.A_loss_shows_with_1_MiB_unread_and_takes_nothing_of_it; SerialTerminalReadTests.A_disposal_with_1_MiB_unread_takes_no_time |
 | N6 | 14 | A value with a NUL in it is cut there; one that is empty then is left out | 4 | SerialPortNamesTests.A_name_ends_at_its_first_NUL |
-| N7 | 9 | Weak: `SerialTerminalReadTests.What_comes_after_the_end_is_dropped` is green without the flag: what the driver gives after the end throws nowhere and is counted | 5 | |
-| N8 | 9 | A read and a probe fail together: one exception, one close | 5 | |
+| N7 | 9 | Weak: `SerialTerminalReadTests.What_comes_after_the_end_is_dropped` is green without the flag: what the driver gives after the end throws nowhere and is counted | 5 | SerialTerminalReadTests.What_comes_after_the_end_is_dropped |
+| N8 | 9 | A read and a probe fail together: one exception, one close | 5 | SerialTerminalEndTests.A_read_and_a_probe_that_fail_are_one_loss |
 | N9 | 9, 10 | A probe, or a read, that blocks in its call: writes go on, the end takes 2 s | 6 | |
 | N10 | 11 | A loss that nobody awaits leaves no unobserved exception | 6 | |
 | N11 | 13 | The four numbers of `EscapeCommFunction` and the two of a break, through `ISerialCalls` | 6 | |

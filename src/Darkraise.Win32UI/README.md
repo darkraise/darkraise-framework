@@ -248,6 +248,11 @@ and marked `[Experimental("DRREMOTE001")]`, so a project that uses them adds `DR
   the token is cancelled or when the terminal is disposed. A loss shows within a few seconds, whether or not anyone
   reads: what was received before it is read first, and then every call throws the same `RemoteConnectionException`.
   The terminal does not open the port again by itself: await `Completion`, and then open the name again.
+- **A driver that hangs hides a loss.** When it does not come back from a read or from the question whether the port is
+  still there, a waiting call learns of the loss only when the terminal is disposed, which takes two seconds at most.
+  Writes go on meanwhile. So an application that needs an answer by some time sets a limit of its own.
+- **What was read is cleared** in the memory that the terminal shares with the rest of the program, because a console may
+  show a password. The bytes in your own buffer are yours to clear.
 - **What nobody reads is kept up to 1 MiB.** After that the flow control holds the device. Without flow control, the
   default, what comes in then is lost, and the `Logger` of the options gets a warning when the driver reports it.
 - **`WriteAsync` ends when the driver has the bytes,** which is before the device has them. Disposing the terminal right

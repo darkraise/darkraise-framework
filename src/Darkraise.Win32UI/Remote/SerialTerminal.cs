@@ -2,7 +2,9 @@ using System.Buffers;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipelines;
+using System.Runtime.InteropServices;
 using System.Security;
+using System.Security.Cryptography;
 using Darkraise.Logging;
 using Darkraise.Remote;
 using Microsoft.Win32;
@@ -19,7 +21,8 @@ namespace Darkraise.Win32UI.Remote;
 /// A port is lost when its adapter is pulled out. The next call then throws a transient <see cref="RemoteConnectionException"/>,
 /// which <see cref="Completion"/> faults with too. A write, a break or a line change may throw it before the port is closed, so
 /// await <see cref="Completion"/> or <see cref="DisposeAsync"/> before the same name is opened again, once the adapter is back.
-/// A loss shows within a few seconds, whether or not anyone reads or writes.
+/// A loss shows within a few seconds, whether or not anyone reads or writes, unless the driver hangs: a call that waits then
+/// learns of it only when the terminal is disposed.
 /// </para>
 /// <para>
 /// What the port receives is taken from its driver whether or not anyone reads it, up to 1 MiB. With so much unread the flow
@@ -62,9 +65,7 @@ public sealed class SerialTerminal : ITerminalChannel
     private readonly SerialTerminalQueue _breaks = new();
     private readonly SerialTerminalQueue _lines = new();
     private readonly TaskCompletionSource<TerminalExit> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly Pipe _output = new(
-        new PipeOptions(pauseWriterThreshold: PauseAt, resumeWriterThreshold: ResumeAt, useSynchronizationContext: false)
-    );
+    private readonly Pipe _output;
 
     // The driver writes to one and reads from the other while nobody here waits for it any more, so neither may move.
     private readonly byte[] _received = GC.AllocateUninitializedArray<byte>(PieceSize, pinned: true);
@@ -89,8 +90,10 @@ public sealed class SerialTerminal : ITerminalChannel
     private bool _isReading;
     private bool _hasOverrun;
 
-    internal SerialTerminal(ISerialDevice device, SerialTerminalOptions options, TimeProvider time)
+    // The pool is where the memory of the received bytes comes from: the shared one, unless a test wants to see what goes back.
+    internal SerialTerminal(ISerialDevice device, SerialTerminalOptions options, TimeProvider time, MemoryPool<byte>? pool = null)
     {
+        _output = new Pipe(new PipeOptions(pool, null, null, PauseAt, ResumeAt, useSynchronizationContext: false));
         _device = device;
         _flowControl = options.FlowControl;
         _logger = options.Logger;
@@ -453,12 +456,23 @@ public sealed class SerialTerminal : ITerminalChannel
         {
             ReadOnlySequence<byte> taken = available.Slice(0, Math.Min(available.Length, buffer.Length));
             taken.CopyTo(buffer.Span);
+            Clear(taken);
             end = taken.End;
             return (int)taken.Length;
         }
         finally
         {
             _output.Reader.AdvanceTo(end);
+        }
+    }
+
+    // What a session shows may be a secret, and the pool hands the memory on as it is. The memory is the pipe's own, and until
+    // the reader advances nobody else uses this part of it.
+    private static void Clear(ReadOnlySequence<byte> taken)
+    {
+        foreach (ReadOnlyMemory<byte> part in taken)
+        {
+            CryptographicOperations.ZeroMemory(MemoryMarshal.AsMemory(part).Span);
         }
     }
 
@@ -666,7 +680,8 @@ public sealed class SerialTerminal : ITerminalChannel
         lock (_outputGate)
         {
             _isOutputOver = true;
-            // Without the cause: with it the reader would not get what is still in the pipe.
+            // Without the cause: with it the reader would not get what is still in the pipe. The reader's side is never completed,
+            // for that would give what nobody has read back to the shared pool.
             _output.Writer.Complete();
         }
 

@@ -21,7 +21,7 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | E12 | cancelled, opens late | 2 | fake SerialTerminalOptionsTests.A_cancelled_open_returns_at_once_and_a_port_that_opens_later_is_closed | - | |
 | E13 | cancelled, fails late: nothing is left unobserved | 2 | - | fake 4 | fake SerialTerminalOptionsTests.A_cancelled_open_that_fails_later_leaves_no_unobserved_exception |
 | E14 | read in parts | 7 | fake SerialTerminalReadTests.What_the_port_receives_is_read_in_order_in_parts_of_any_length | - | |
-| E15 | cancelled read, while bytes come | 7 | fake SerialTerminalReadTests.A_cancelled_read_loses_nothing_and_does_not_reach_the_driver | fake 5 | |
+| E15 | cancelled read, while bytes come | 7 | fake SerialTerminalReadTests.A_cancelled_read_loses_nothing_and_does_not_reach_the_driver | fake 5 | fake SerialTerminalReadTests.Bytes_that_come_while_a_read_is_cancelled_are_there_for_the_next_one |
 | E16 | empty buffer, two readers | 14 | fake SerialTerminalReadTests.An_empty_buffer_and_a_second_reader_are_refused | - | |
 | E17 | driver gives 0 | 8 | fake SerialTerminalReadTests.A_driver_that_has_nothing_is_asked_whether_the_port_is_there_and_left_alone_for_a_while | - | |
 | E18 | 1 MiB unread | 7 | fake SerialTerminalReadTests.With_1_MiB_unread_the_driver_is_left_alone_until_half_of_it_is_read | - | |

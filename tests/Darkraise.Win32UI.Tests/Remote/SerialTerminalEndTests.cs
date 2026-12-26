@@ -67,6 +67,65 @@ public sealed class SerialTerminalEndTests
         await AssertLostAsync(port, null, " (Windows error 22)");
     }
 
+    // Whichever comes first is the loss, and the other one changes nothing.
+    [Theory]
+    [InlineData("the read first", 31, 31)]
+    [InlineData("the probe first", 22, 22)]
+    [InlineData("together", 22, 31)]
+    public async Task A_read_and_a_probe_that_fail_are_one_loss(string order, int oneError, int otherError)
+    {
+        await using var port = new SerialTestPort();
+        port.Device.HangingRead = 2;
+        port.Device.Receive(1);
+        await SerialTestPort.EventuallyAsync(() => port.Device.Reads == 2);
+        port.Device.HangingCall = "probe";
+        port.Device.ProbeError = 22;
+        // The probe runs, and hangs, on the thread that lets the time pass.
+        Task probing = Task.Run(() => port.Clock.Advance(SerialTestPort.ProbeInterval));
+        await SerialTestPort.EventuallyAsync(() => port.Device.Probes == 1);
+
+        // The clock stands, so the end waits for both.
+        switch (order)
+        {
+            case "the read first":
+                await port.Device.FailHangingReadAsync(new Win32Exception(31));
+                await AssertIsLosingAsync();
+                port.Device.Resume();
+                break;
+            case "the probe first":
+                port.Device.Resume();
+                await AssertIsLosingAsync();
+                await port.Device.FailHangingReadAsync(new Win32Exception(31));
+                break;
+            default:
+                Task failing = port.Device.FailHangingReadAsync(new Win32Exception(31));
+                port.Device.Resume();
+                await failing;
+                break;
+        }
+
+        await probing;
+        await SerialTestPort.EventuallyAsync(() => port.Terminal.Completion.IsCompleted);
+
+        RemoteConnectionException loss = await Assert.ThrowsAsync<RemoteConnectionException>(() => port.Terminal.Completion);
+        int error = Assert.IsType<Win32Exception>(loss.InnerException).NativeErrorCode;
+        Assert.Contains(error, new[] { oneError, otherError });
+        Assert.Equal($"The serial port COM3 was lost (Windows error {error}).", loss.Message);
+        Assert.Equal(1, await port.Terminal.ReadAsync(new byte[8]).AsTask().WaitAsync(SerialTestPort.Limit));
+        foreach (Func<Task> call in EveryCall(port.Terminal))
+        {
+            Assert.Same(loss, await Record.ExceptionAsync(() => call().WaitAsync(SerialTestPort.Limit)));
+        }
+
+        Assert.Equal(new[] { "close" }, port.Device.Calls.ToArray());
+
+        async Task AssertIsLosingAsync()
+        {
+            await SerialTestPort.EventuallyAsync(() => port.Terminal.ResizeAsync(new TerminalSize(80, 24)).IsFaulted);
+            Assert.False(port.Terminal.Completion.IsCompleted);
+        }
+    }
+
     [Fact]
     public async Task A_loss_wakes_every_call_that_waits()
     {

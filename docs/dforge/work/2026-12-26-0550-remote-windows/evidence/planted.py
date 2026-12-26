@@ -105,6 +105,67 @@ FAULTS = [
         ],
     ),
     Fault(
+        "F7",
+        HALF + "SerialTerminal.cs",
+        """                    await AppendAsync(_received.AsSpan(0, read)).ConfigureAwait(false);
+""",
+        """                    if (!Planted.On("F7") || !_stop.IsCancellationRequested)
+                    {
+                        await AppendAsync(_received.AsSpan(0, read)).ConfigureAwait(false);
+                    }
+
+""",
+        ["SerialTerminalReadTests.The_last_bytes_of_a_lost_port_are_read_before_the_loss"],
+    ),
+    Fault(
+        "F8",
+        HALF + "SerialTerminal.cs",
+        """            _output.Writer.Complete();""",
+        """            _output.Writer.Complete(Planted.On("F8") ? _loss : null);""",
+        ["SerialTerminalReadTests.The_last_bytes_of_a_lost_port_are_read_before_the_loss"],
+    ),
+    Fault(
+        "F9",
+        HALF + "SerialTerminal.cs",
+        """            Clear(taken);
+""",
+        """            if (!Planted.On("F9"))
+            {
+                Clear(taken);
+            }
+
+""",
+        ["SerialTerminalReadTests.What_was_received_is_not_left_in_the_pool"],
+    ),
+    Fault(
+        "F10",
+        HALF + "SerialTerminal.cs",
+        """        _output.Writer.CancelPendingFlush();
+""",
+        """        if (!Planted.On("F10"))
+        {
+            _output.Writer.CancelPendingFlush();
+        }
+
+""",
+        [
+            "SerialTerminalReadTests.A_loss_shows_with_1_MiB_unread_and_takes_nothing_of_it",
+            "SerialTerminalReadTests.A_disposal_with_1_MiB_unread_takes_no_time",
+        ],
+    ),
+    Fault(
+        "F11",
+        HALF + "SerialTerminal.cs",
+        """                IsThere();
+""",
+        """                if (!Planted.On("F11"))
+                {
+                    IsThere();
+                }
+""",
+        ["SerialTerminalEndTests.A_probe_finds_a_loss_that_neither_a_read_nor_a_write_shows"],
+    ),
+    Fault(
         "F36",
         HALF + "WindowsSecretStore.cs",
         """            NotFound => null,
