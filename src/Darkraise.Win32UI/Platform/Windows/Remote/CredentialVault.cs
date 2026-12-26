@@ -83,12 +83,15 @@ internal sealed class CredentialVault : ICredentialVault
 
     // The secret in the credential that CredReadW returned. CredFree gives memory back as it is, so the bytes there are
     // cleared here.
-    internal static unsafe RemoteSecret TakeSecret(nint credential)
+    internal static RemoteSecret TakeSecret(nint credential) => TakeSecret(credential, static bytes => new RemoteSecret(bytes));
+
+    // With another way to make the secret, for the test of one that throws.
+    internal static unsafe RemoteSecret TakeSecret(nint credential, Func<ReadOnlySpan<byte>, RemoteSecret> make)
     {
         Span<byte> blob = BlobOf((NativeMethods.CREDENTIALW*)credential);
         try
         {
-            return new RemoteSecret(blob);
+            return make(blob);
         }
         finally
         {

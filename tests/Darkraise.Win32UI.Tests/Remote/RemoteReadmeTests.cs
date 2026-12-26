@@ -193,7 +193,7 @@ public sealed class RemoteReadmeTests
         foreach (string name in await store.GetNamesAsync(cancellationToken))
         {
             // Another program of the user may have written this one.
-            ShowEntry(RemoteText.Escape(name));
+            ShowEntry(RemoteText.Escape(name, 512));
         }
 
         // Null when the entry is gone, for the user can remove it at any time. Then ask for the passphrase again.

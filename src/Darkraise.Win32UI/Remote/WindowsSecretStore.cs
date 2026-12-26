@@ -11,7 +11,8 @@ namespace Darkraise.Win32UI.Remote;
 /// <para>
 /// An entry is a generic credential of the name <c>application/name</c> that holds the bytes of the secret as they are. It
 /// belongs to this user on this computer. The user finds it in the Control Panel under Credential Manager, and can delete it
-/// there.
+/// there. A secret is changed in the application: the store gives the bytes of an entry as they are, and another program that
+/// edits one may write its text in another encoding than the application does.
 /// </para>
 /// <para>
 /// This keeps a secret out of the application's own files. It does not hide it from other programs of the same user, which
@@ -44,7 +45,8 @@ public sealed class WindowsSecretStore : IRemoteSecretStore
     /// <summary>Creates a store for one application. It reads nothing yet.</summary>
     /// <param name="application">
     /// The name that sets the entries of this application apart from those of others, of 1 to 64 characters. None of them is a
-    /// control character, <c>/</c>, <c>*</c> or <c>?</c>. Two names that differ only in case mean the same entries.
+    /// control character, <c>/</c>, <c>*</c> or <c>?</c>, and <c>:target=</c> does not occur in it in any case. Two names that
+    /// differ only in case mean the same entries.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="application"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="application"/> is no such name.</exception>
@@ -56,10 +58,16 @@ public sealed class WindowsSecretStore : IRemoteSecretStore
         ArgumentNullException.ThrowIfNull(application);
         ArgumentNullException.ThrowIfNull(vault);
         // The first slash of a target ends the application's part, so that no application reads the entries of another.
-        if (!IsAllowed(application, MaxApplicationLength) || application.Contains('/'))
+        // What Windows takes for a namespace of its own ends in ":target=": it finds "LegacyGeneric:target=a/b" as "a/b" too.
+        if (
+            !IsAllowed(application, MaxApplicationLength)
+            || application.Contains('/')
+            || application.Contains(":target=", StringComparison.OrdinalIgnoreCase)
+        )
         {
             throw new ArgumentException(
-                "The name of an application has 1 to 64 characters, none of them a control character, '/', '*' or '?'.",
+                "The name of an application has 1 to 64 characters, none of them a control character, '/', '*' or '?', and does "
+                    + "not hold ':target='.",
                 nameof(application)
             );
         }

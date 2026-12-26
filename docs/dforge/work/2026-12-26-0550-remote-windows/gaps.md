@@ -32,12 +32,12 @@ One line, one test at least, in its phase; the phase writes its name under "Test
 | N26 | 20 | The words for refused, timed out, gone and a plain 0 | 8 | PageantConnectorTests.A_window_that_does_not_answer_is_named_by_the_client |
 | N27 | 36 | A segment `.` or `..`, by `/` and by `\`, in the constructor and in `IdentityAgent`; a name that only holds dots, as `a..b`, is let in | 9 | SshAgentConnectorTests.A_pipe_whose_name_leads_elsewhere_is_refused; SshAgentConnectorTests.A_name_that_only_holds_dots_is_let_in; SshHostResolverLoginTests.A_pipe_that_leads_elsewhere_is_refused_with_its_line |
 | N28 | 21 | A window that gives 0 to the binding still logs in, unbound | 9 | PageantLoginTests.A_window_without_an_answer_to_the_binding_still_logs_in |
-| N29 | 22 | The longest target, 64 + 1 + 512 characters, is written, listed and removed by Windows | 10 | |
+| N29 | 22 | The longest target, 64 + 1 + 512 characters, is written, listed and removed by Windows | 10 | CredentialManagerTests.The_longest_application_and_the_longest_name_are_written_listed_and_removed |
 | N30 | 22 | Windows itself takes two cases of a name for one when it writes, also outside ASCII | 3 | CredentialManagerTests.Windows_takes_two_cases_of_a_name_for_one |
-| N31 | 23 | `UserName` and `Comment` null, `Type` generic, `Persist` as asked for, read back from Windows, also when another program had written the entry with both | 10 | |
-| N32 | 23 | A store whose application is written in another case sees the same entries | 10 | |
-| N33 | 24 | Weak: `WindowsSecretStoreTests.A_message_escapes_what_would_reorder_it` asks `get` alone: `set` and `remove` too | 10 | |
-| N34 | 25 | The bytes in Windows' memory are cleared when making the `RemoteSecret` throws | 10 | |
+| N31 | 23 | `UserName` and `Comment` null, `Type` generic, `Persist` as asked for, read back from Windows, also when another program had written the entry with both | 10 | CredentialManagerTests.An_entry_has_no_user_name_and_no_comment_also_in_place_of_one_that_had_both |
+| N32 | 23 | A store whose application is written in another case sees the same entries | 10 | CredentialManagerTests.An_application_and_a_name_in_another_case_mean_the_same_entry; WindowsSecretStoreTests.An_application_in_another_case_has_the_same_entries |
+| N33 | 24 | Weak: `WindowsSecretStoreTests.A_message_escapes_what_would_reorder_it` asks `get` alone: `set` and `remove` too | 10 | WindowsSecretStoreTests.A_message_escapes_what_would_reorder_it |
+| N34 | 25 | The bytes in Windows' memory are cleared when making the `RemoteSecret` throws | 10 | CredentialVaultTests.The_bytes_in_windows_memory_are_cleared_when_no_secret_can_be_made_of_them |
 | N35 | 28, 29 | Weak: `SecretStoreSampleTests.A_login_that_fails_changes_nothing_in_the_store` takes the refused password that stays for right, and `.What_the_user_does_not_want_kept_is_not` begins with an empty store | 11 | |
 | N36 | 29 | A jump host's password typed at the last of `MaxAttempts` is not offered; one typed at the first is | 11 | |
 | N37 | 30 | The object clears every secret it holds when it is disposed, also after a login that failed and one that was cancelled | 11 | |

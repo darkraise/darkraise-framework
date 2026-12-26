@@ -342,7 +342,7 @@ await store.SetAsync("id_ed25519", passphrase, cancellationToken);
 foreach (string name in await store.GetNamesAsync(cancellationToken))
 {
     // Another program of the user may have written this one.
-    ShowEntry(RemoteText.Escape(name));
+    ShowEntry(RemoteText.Escape(name, 512));
 }
 
 // Null when the entry is gone, for the user can remove it at any time. Then ask for the passphrase again.
@@ -354,8 +354,11 @@ bool isRemoved = await store.RemoveAsync("id_ed25519", cancellationToken);
 `var store = new WindowsSecretStore("Example");` makes the store of an application, and `passphrase` is a
 `RemoteSecret` that the user has typed. **`WindowsSecretStore`** is an `IRemoteSecretStore` of the Remote module over
 the Credential Manager of the Windows user: the entry above is the generic credential `Example/id_ed25519`, which the
-user finds in the Control Panel under Credential Manager and can delete there. Names that differ only in case are one
-name, and an application of the same name has the same entries. Nothing in the module calls a store: the section
+user finds in the Control Panel under Credential Manager. Tell the user to delete it there and to change it in the
+application: the store gives the bytes of an entry as they are, and the editor there may write a text as UTF-16, which
+is then a wrong passphrase. Names that differ only in case are one name, and an application of the same name has the
+same entries. The name of an application has 1 to 64 characters, without `/`, `*`, `?` and `:target=`, by which Windows
+marks names of its own; the name of a secret has 1 to 512, without `*` and `?`. Nothing in the module calls a store: the section
 Keeping secrets of the [README of the Remote
 module](https://github.com/darkraise/darkraise-framework/blob/master/src/Darkraise/Remote/README.md) shows a login
 that does. The type is in the namespace `Darkraise.Win32UI.Remote`, and experimental like the serial ports.

@@ -46,6 +46,19 @@ public sealed class WindowsSecretStoreTests
     }
 
     [Fact]
+    public async Task An_application_in_another_case_has_the_same_entries()
+    {
+        var vault = new FakeCredentialVault();
+        await SetAsync(new WindowsSecretStore("Example", vault), "db", 1);
+        var other = new WindowsSecretStore("EXAMPLE", vault);
+
+        Assert.Equal(new byte[] { 1 }, await GetAsync(other, "db"));
+        Assert.Equal(new[] { "db" }, (await other.GetNamesAsync()).ToArray());
+        Assert.True(await other.RemoveAsync("db"));
+        Assert.Null(vault.Find("Example/db"));
+    }
+
+    [Fact]
     public async Task An_empty_secret_is_kept_and_is_not_none()
     {
         var vault = new FakeCredentialVault();
@@ -149,6 +162,24 @@ public sealed class WindowsSecretStoreTests
         }
     }
 
+    // Windows finds an entry "LegacyGeneric:target=a/b" as "a/b" too, so it would be one of the application "a".
+    [Fact]
+    public void An_application_does_not_hold_what_Windows_takes_for_the_end_of_a_namespace()
+    {
+        var vault = new FakeCredentialVault();
+        foreach (string application in new[] { "LegacyGeneric:target=a", "legacygeneric:TARGET=a", "a:Target=", ":target=" })
+        {
+            ArgumentException refused = Assert.Throws<ArgumentException>(() => new WindowsSecretStore(application, vault));
+            Assert.Equal("application", refused.ParamName);
+            Assert.Contains("':target='", refused.Message, StringComparison.Ordinal);
+        }
+
+        foreach (string application in new[] { "a:b=c", "target=a", "a:target", "a:target =", ":target:=" })
+        {
+            Assert.Equal(application, new WindowsSecretStore(application, vault).Application);
+        }
+    }
+
     [Fact]
     public void What_an_application_keeps_stays_beyond_the_logon_session()
     {
@@ -217,14 +248,18 @@ public sealed class WindowsSecretStoreTests
         Assert.Equal(error == 1312, failed.Message.Contains("no credential store", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task A_message_escapes_what_would_reorder_it()
+    [Theory]
+    [InlineData("get")]
+    [InlineData("set")]
+    [InlineData("remove")]
+    public async Task A_message_escapes_what_would_reorder_it(string call)
     {
         var store = new WindowsSecretStore("Example", new FakeCredentialVault { Error = 5 });
 
-        RemoteException failed = await Assert.ThrowsAsync<RemoteException>(() => CallAsync(store, "get", "a\u202Eb"));
+        RemoteException failed = await Assert.ThrowsAsync<RemoteException>(() => CallAsync(store, call, "a\u202Eb"));
 
         Assert.Contains(@"""a\u202Eb""", failed.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u202E", failed.Message, StringComparison.Ordinal);
     }
 
     [Fact]

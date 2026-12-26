@@ -124,20 +124,20 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | Id | Flow or failure | Rules | The draft's tests | To write | Written |
 |---|---|---|---|---|---|
 | V1 | Keep, read, list, remove | 23 | vault CredentialManagerTests.The_store_keeps_its_secrets_in_the_credential_manager | - | |
-| V2 | A newer secret replaces the old one | 23 | fake WindowsSecretStoreTests.A_secret_is_kept_under_the_application_and_the_name_until_it_is_removed | vault 10 | |
-| V3 | The name in another case | 22 | fake WindowsSecretStoreTests.A_name_is_compared_without_regard_to_case | vault 10 | |
-| V4 | An empty secret | 23 | fake WindowsSecretStoreTests.An_empty_secret_is_kept_and_is_not_none | vault 10 | |
-| V5 | A secret of 2,560 bytes, and of one more | 22 | fake WindowsSecretStoreTests.A_secret_has_at_most_2560_bytes | vault 10 | |
+| V2 | A newer secret replaces the old one | 23 | fake WindowsSecretStoreTests.A_secret_is_kept_under_the_application_and_the_name_until_it_is_removed | vault 10 | vault CredentialManagerTests.A_newer_secret_replaces_the_old_one_and_each_length_up_to_the_limit_is_kept |
+| V3 | The name in another case | 22 | fake WindowsSecretStoreTests.A_name_is_compared_without_regard_to_case | vault 10 | vault CredentialManagerTests.An_application_and_a_name_in_another_case_mean_the_same_entry |
+| V4 | An empty secret | 23 | fake WindowsSecretStoreTests.An_empty_secret_is_kept_and_is_not_none | vault 10 | vault CredentialManagerTests.A_newer_secret_replaces_the_old_one_and_each_length_up_to_the_limit_is_kept |
+| V5 | A secret of 2,560 bytes, and of one more | 22 | fake WindowsSecretStoreTests.A_secret_has_at_most_2560_bytes | vault 10 | vault CredentialManagerTests.A_newer_secret_replaces_the_old_one_and_each_length_up_to_the_limit_is_kept |
 | V6 | A name that is refused | 22 | fake WindowsSecretStoreTests.A_name_that_the_rules_refuse_never_reaches_the_vault | - | |
-| V7 | Slash, backslash, colon, other scripts, 512 characters | 22 | fake WindowsSecretStoreTests.A_name_may_hold_everything_else_and_512_characters | vault 10 | |
+| V7 | Slash, backslash, colon, other scripts, 512 characters | 22 | fake WindowsSecretStoreTests.A_name_may_hold_everything_else_and_512_characters | vault 10 | vault CredentialManagerTests.The_list_holds_every_name_that_the_store_wrote_and_each_has_its_own_secret |
 | V8 | Spaces at the ends of a name | 22 | - | vault 3 | vault CredentialManagerTests.Windows_keeps_spaces_at_the_ends_of_a_name |
-| V9 | An application's name that is refused, also one with `:target=` in it, in any case | 23 | fake WindowsSecretStoreTests.An_application_has_1_to_64_characters_and_no_slash_wildcard_or_control_character | fake 10 | |
+| V9 | An application's name that is refused, also one with `:target=` in it, in any case | 23 | fake WindowsSecretStoreTests.An_application_has_1_to_64_characters_and_no_slash_wildcard_or_control_character | fake 10 | fake WindowsSecretStoreTests.An_application_does_not_hold_what_Windows_takes_for_the_end_of_a_namespace |
 | V10 | An application with `:` or `=` | 23 | - | vault 3 | vault CredentialManagerTests.Windows_keeps_a_colon_and_an_equals_sign_in_an_application; vault CredentialManagerTests.Windows_finds_an_entry_without_the_LegacyGeneric_at_its_start |
-| V11 | No entry of that name | 24 | vault CredentialManagerTests.Windows_keeps_a_generic_credential_without_a_user_name | vault 10 | |
-| V12 | The list holds all that the store wrote | 23 | - | vault 10 | |
-| V13 | The list with other programs' entries | 23 | fake CredentialVaultTests.A_list_gives_the_generic_targets_and_clears_every_secret | vault 10 | |
-| V14 | Another program wrote the entry | 23 | - | vault 10 | |
-| V15 | Another program deletes it, or writes it as UTF-16 (the Control Panel itself: not proved) | 23 | - | vault 10 | |
+| V11 | No entry of that name | 24 | vault CredentialManagerTests.Windows_keeps_a_generic_credential_without_a_user_name | vault 10 | vault CredentialManagerTests.A_name_without_an_entry_is_none_and_no_failure |
+| V12 | The list holds all that the store wrote | 23 | - | vault 10 | vault CredentialManagerTests.The_list_holds_every_name_that_the_store_wrote_and_each_has_its_own_secret |
+| V13 | The list with other programs' entries | 23 | fake CredentialVaultTests.A_list_gives_the_generic_targets_and_clears_every_secret | vault 10 | vault CredentialManagerTests.The_list_leaves_out_what_is_another_programs |
+| V14 | Another program wrote the entry | 23 | - | vault 10 | vault CredentialManagerTests.An_entry_has_no_user_name_and_no_comment_also_in_place_of_one_that_had_both |
+| V15 | Another program deletes it, or writes it as UTF-16 (the Control Panel itself: not proved) | 23 | - | vault 10 | vault CredentialManagerTests.Another_program_may_delete_an_entry_or_write_it_as_UTF_16 |
 | V16 | It stays after logging off: `Persist` read back | 23 | - | runner 3 | runner RunnerCredentialTests.What_the_store_keeps_outlives_the_logon_and_stays_on_this_computer |
 | V17 | It does not roam: the same | 23 | - | runner 3 | runner RunnerCredentialTests.What_the_store_keeps_outlives_the_logon_and_stays_on_this_computer |
 | V18 | Logon without a store, 1312 (a real SSH logon: not proved) | 24 | fake WindowsSecretStoreTests.A_vault_that_fails_is_an_exception_with_the_number_and_never_none | - | |
@@ -147,7 +147,7 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | V22 | Secret disposed during the call | 25 | fake WindowsSecretStoreTests.A_secret_disposed_while_it_is_copied_leaves_the_entry_as_it_was | - | |
 | V23 | The store's copy is cleared | 25 | fake WindowsSecretStoreTests.The_copy_handed_to_windows_is_cleared_and_the_secret_stays_the_callers | - | |
 | V24 | Windows' copy is cleared | 25 | fake CredentialVaultTests.A_secret_is_taken_out_of_windows_memory_and_cleared_there | - | |
-| V25 | Many calls at once | 22 | - | vault 10 | |
+| V25 | Many calls at once | 22 | - | vault 10 | vault CredentialManagerTests.Many_calls_at_once_each_get_what_is_theirs |
 | V26 | Login, nothing stored; stored and right; stored and wrong | 28 | core SecretStoreSampleTests.A_password_is_asked_for_only_when_none_is_stored_or_the_stored_one_is_refused | - | |
 | V27 | Login, refused, the user keeps nothing: it is gone and not sent again | 28 | - | core 11 | |
 | V28 | Login, typed wrong, then right | 29 | core SecretStoreSampleTests.The_password_that_let_the_user_in_is_kept_and_not_one_before_it | - | |

@@ -32,6 +32,32 @@ public sealed class CredentialVaultTests
     }
 
     [Fact]
+    public unsafe void The_bytes_in_windows_memory_are_cleared_when_no_secret_can_be_made_of_them()
+    {
+        byte[] blob = [1, 2, 3];
+        byte[]? seen = null;
+        fixed (byte* bytes = blob)
+        {
+            NativeMethods.CREDENTIALW credential = Credential(null, bytes, blob.Length);
+            nint address = (nint)(&credential);
+
+            Assert.Throws<OutOfMemoryException>(() =>
+                CredentialVault.TakeSecret(
+                    address,
+                    given =>
+                    {
+                        seen = given.ToArray();
+                        throw new OutOfMemoryException();
+                    }
+                )
+            );
+        }
+
+        Assert.Equal(new byte[] { 1, 2, 3 }, seen);
+        Assert.Equal(new byte[3], blob);
+    }
+
+    [Fact]
     public unsafe void A_credential_without_bytes_is_an_empty_secret()
     {
         NativeMethods.CREDENTIALW credential = Credential(null, null, 0);
