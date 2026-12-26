@@ -107,6 +107,14 @@
       ],
       "lossy": true
     },
+    "tiff": {
+      "source": "tools/benchmarks/tiff_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d\" && python3 -c 'import json, shutil, sys; sys.path.insert(0, \"tools/conformance\"); import generate; d = sys.argv[1]; pins = {e[\"name\"]: e for e in json.load(open(\"tests/assets/verification/conformance/tiff/source.json\"))[\"sources\"]}; generate.unpack_library(generate.fetch(pins[\"libtiff\"]), d + \"/libtiff\"); shutil.copyfile(generate.fetch(json.load(open(\"tools/conformance/avif_tools.json\"))[\"stb_image\"]), d + \"/stb_image.h\")' \"$d\" && s=\"$(echo \"$d\"/libtiff/tiff-*)\" && cmake -S \"$s\" -B \"$d/build\" -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -Dtiff-tools=OFF -Dtiff-tests=OFF -Dtiff-contrib=OFF -Dtiff-docs=OFF -Dcxx=OFF -Dzlib=OFF -Dlibdeflate=OFF -Djpeg=OFF -Dold-jpeg=OFF -Djbig=OFF -Dlerc=OFF -Dlzma=OFF -Dzstd=OFF -Dwebp=OFF >/dev/null && cmake --build \"$d/build\" --target tiff -j 2 >/dev/null && cc -O2 -o {out} {source} -I\"$s/libtiff\" -I\"$d/build/libtiff\" -I\"$d\" \"$d/build/libtiff/libtiff.a\" -lm",
+      "tools": [
+        "cc=gcc",
+        "cmake"
+      ]
+    },
     "jpeg2000": {
       "source": "tools/benchmarks/jpeg2000_bench.c",
       "build": "d={out}.d && mkdir -p \"$d\" && python3 -c 'import json, shutil, sys; sys.path.insert(0, \"tools/conformance\"); import generate; d = sys.argv[1]; pins = {e[\"name\"]: e for e in json.load(open(\"tests/assets/verification/conformance/jpeg2000/source.json\"))[\"sources\"]}; generate.unpack_library(generate.fetch(pins[\"openjpeg\"]), d + \"/openjpeg\"); shutil.copyfile(generate.fetch(json.load(open(\"tools/conformance/avif_tools.json\"))[\"stb_image\"]), d + \"/stb_image.h\")' \"$d\" && s=\"$(echo \"$d\"/openjpeg/openjpeg-*)\" && cmake -S \"$s\" -B \"$d/build\" -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DBUILD_CODEC=OFF >/dev/null && cmake --build \"$d/build\" -j 2 >/dev/null && cc -O2 -o {out} {source} -DOPJ_STATIC -I\"$s/src/lib/openjp2\" -I\"$d/build/src/lib/openjp2\" -I\"$d\" \"$d/build/bin/libopenjp2.a\" -lm -lpthread",
@@ -729,6 +737,54 @@
       "compare": "self",
       "options": {
         "photos": 4
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jxl.decode.lossless",
+      "corpus": "benchmark.png",
+      "native": "jxl",
+      "operation": "decode.lossless",
+      "compare": "exact",
+      "options": {
+        "photos": 8
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jxl.decode.d1",
+      "corpus": "benchmark.png",
+      "native": "jxl",
+      "operation": "decode.d1",
+      "compare": "self",
+      "options": {
+        "photos": 8
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "tiff.decode.lzw",
+      "corpus": "benchmark.png",
+      "native": "tiff",
+      "operation": "decode.lzw",
+      "compare": "exact",
+      "options": {
+        "photos": 8
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "tiff.decode.onebit",
+      "corpus": "benchmark.png",
+      "native": "tiff",
+      "operation": "decode.onebit",
+      "compare": "exact",
+      "options": {
+        "photos": 8
       },
       "bar": 2.0,
       "gated": false

@@ -1,14 +1,17 @@
-/* The native side of the jxl.* bench rows: libjxl's own encoder at the pin of tools/conformance/jxl_encode_tools.json, built
+/* The native side of the jxl.* bench rows: libjxl's own encoder and decoder at the pin of tools/conformance/jxl_encode_tools.json, built
    as shipped: without the corpus's patches and flags, with the vector code it picks for the processor.
 
-   jxl_bench <encode.lossless.e3|encode.lossless.e7|encode.d1.e3|encode.d1.e5|encode.d1.e7|recompress>
+   jxl_bench <encode.lossless.e3|encode.lossless.e7|encode.d1.e3|encode.d1.e5|encode.d1.e7|recompress|decode.lossless|
+              decode.d1>
        --warmup <w> --passes <p> --options <json> <file>...
 
    An encode operation reads the first `photos` PNG inputs (RGB 8-bit, in the order given) with stb_image before the timing;
    each pass encodes every one of them as one sRGB still at the row's effort, lossless or at distance 1, with the library's
    other settings at their defaults. recompress reads the first `photos` JPEG inputs and stores each as a JPEG XL file that
-   gives the JPEG back, at effort 7. One thread: no runner is set. bytesOut is the size of each file and the checksum FNV-1a
-   64 over the last pass's files, in order. --options must be the exact text rows.json gives the row. The build line defines
+   gives the JPEG back, at effort 7. A decode operation encodes the photographs at effort 7 before the timing and times
+   decoding those files to RGBA 8-bit. One thread: no runner is set. bytesOut is the size of each file, null for a decode, and
+   the checksum FNV-1a 64 over the last pass's files, or over each decoded picture's width and height (32-bit big-endian) and
+   pixels, in order. --options must be the exact text rows.json gives the row. The build line defines
    LIBRARIES from the pin. */
 #define _POSIX_C_SOURCE 200809L
 
@@ -19,6 +22,7 @@
 #include <string.h>
 #include <time.h>
 
+#include <jxl/decode.h>
 #include <jxl/encode.h>
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
@@ -35,12 +39,14 @@ typedef struct {
     kind_t kind;
     int effort;
     int photos;
+    int decode;
 } row_t;
 
 static const row_t rows[] = {
-    {"encode.lossless.e3", "{\"photos\":8}", LOSSLESS, 3, 8}, {"encode.lossless.e7", "{\"photos\":2}", LOSSLESS, 7, 2},
-    {"recompress", "{\"photos\":8}", RECOMPRESS, 7, 8},       {"encode.d1.e3", "{\"photos\":8}", LOSSY, 3, 8},
-    {"encode.d1.e5", "{\"photos\":8}", LOSSY, 5, 8},          {"encode.d1.e7", "{\"photos\":4}", LOSSY, 7, 4},
+    {"encode.lossless.e3", "{\"photos\":8}", LOSSLESS, 3, 8, 0}, {"encode.lossless.e7", "{\"photos\":2}", LOSSLESS, 7, 2, 0},
+    {"recompress", "{\"photos\":8}", RECOMPRESS, 7, 8, 0},       {"encode.d1.e3", "{\"photos\":8}", LOSSY, 3, 8, 0},
+    {"encode.d1.e5", "{\"photos\":8}", LOSSY, 5, 8, 0},          {"encode.d1.e7", "{\"photos\":4}", LOSSY, 7, 4, 0},
+    {"decode.lossless", "{\"photos\":8}", LOSSLESS, 7, 8, 1},    {"decode.d1", "{\"photos\":8}", LOSSY, 7, 8, 1},
 };
 
 /* pixels is the picture, or for recompress the JPEG's size bytes. */
@@ -51,12 +57,13 @@ typedef struct {
     int width, height;
     unsigned char *output;
     size_t capacity, written;
+    unsigned char *decoded;
 } photo_t;
 
 _Noreturn static void usage(const char *reason) {
     fprintf(stderr, "jxl_bench: %s\n", reason);
     fprintf(stderr, "jxl_bench: usage: jxl_bench <encode.lossless.e3|encode.lossless.e7|encode.d1.e3|encode.d1.e5|encode.d1.e7|"
-                    "recompress> --warmup <w> --passes <p> --options <json> <file>...\n");
+                    "recompress|decode.lossless|decode.d1> --warmup <w> --passes <p> --options <json> <file>...\n");
     exit(2);
 }
 
@@ -144,6 +151,29 @@ static void encode(const row_t *row, photo_t *photo) {
     JxlEncoderDestroy(encoder);
 }
 
+static void decode(photo_t *photo) {
+    const JxlPixelFormat format = {4, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0};
+    const size_t size = (size_t)photo->width * (size_t)photo->height * 4;
+    JxlDecoder *decoder = JxlDecoderCreate(NULL);
+    if (decoder == NULL) fail(photo->file, "cannot create a decoder");
+    if (JxlDecoderSubscribeEvents(decoder, JXL_DEC_FULL_IMAGE) != JXL_DEC_SUCCESS ||
+        JxlDecoderSetInput(decoder, photo->output, photo->written) != JXL_DEC_SUCCESS) {
+        fail(photo->file, "cannot set the decoder up");
+    }
+    JxlDecoderCloseInput(decoder);
+    free(photo->decoded);
+    photo->decoded = allocate(photo->file, size);
+    for (;;) {
+        JxlDecoderStatus status = JxlDecoderProcessInput(decoder);
+        if (status == JXL_DEC_FULL_IMAGE) break;
+        if (status != JXL_DEC_NEED_IMAGE_OUT_BUFFER ||
+            JxlDecoderSetImageOutBuffer(decoder, &format, photo->decoded, size) != JXL_DEC_SUCCESS) {
+            fail(photo->file, "the decoder failed");
+        }
+    }
+    JxlDecoderDestroy(decoder);
+}
+
 static uint64_t fnv_mix(uint64_t hash, const unsigned char *bytes, size_t count) {
     for (size_t i = 0; i < count; i++) hash = (hash ^ bytes[i]) * UINT64_C(0x100000001b3);
     return hash;
@@ -227,22 +257,48 @@ int main(int argc, char **argv) {
         photo->capacity = OUTPUT_SIZE;
         photo->output = allocate(photo->file, photo->capacity);
         photo->written = 0;
+        photo->decoded = NULL;
+        if (row->decode) encode(row, photo);
     }
 
     double *times = allocate(row->operation, sizeof(double) * (size_t)passes);
     for (long pass = -warmup; pass < passes; pass++) {
         double start = now_ms();
-        for (int i = 0; i < row->photos; i++) encode(row, &photos[i]);
+        for (int i = 0; i < row->photos; i++) {
+            if (row->decode) {
+                decode(&photos[i]);
+            } else {
+                encode(row, &photos[i]);
+            }
+        }
         double elapsed = now_ms() - start;
         if (pass >= 0) times[pass] = elapsed;
     }
 
     uint64_t hash = UINT64_C(0xcbf29ce484222325);
-    for (int i = 0; i < row->photos; i++) hash = fnv_mix(hash, photos[i].output, photos[i].written);
+    for (int i = 0; i < row->photos; i++) {
+        const photo_t *photo = &photos[i];
+        if (row->decode) {
+            unsigned char size[8];
+            for (int k = 0; k < 4; k++) {
+                size[k] = (unsigned char)((uint32_t)photo->width >> (24 - 8 * k));
+                size[4 + k] = (unsigned char)((uint32_t)photo->height >> (24 - 8 * k));
+            }
+            hash = fnv_mix(hash, size, sizeof size);
+            hash = fnv_mix(hash, photo->decoded, (size_t)photo->width * (size_t)photo->height * 4);
+        } else {
+            hash = fnv_mix(hash, photo->output, photo->written);
+        }
+    }
     printf("{\"row\":\"jxl.%s\",\"side\":\"native\",\"passesMs\":[", row->operation);
     for (long pass = 0; pass < passes; pass++) printf("%s%.17g", pass == 0 ? "" : ",", times[pass]);
-    printf("],\"checksum\":\"%016llx\",\"bytesOut\":[", (unsigned long long)hash);
-    for (int i = 0; i < row->photos; i++) printf("%s%zu", i == 0 ? "" : ",", photos[i].written);
-    printf("],\"library\":\"" LIBRARIES "\",\"settings\":{\"effort\":%d,\"threads\":1}}\n", row->effort);
+    printf("],\"checksum\":\"%016llx\",\"bytesOut\":", (unsigned long long)hash);
+    if (row->decode) {
+        printf("null");
+    } else {
+        for (int i = 0; i < row->photos; i++) printf("%s%zu", i == 0 ? "[" : ",", photos[i].written);
+        printf("]");
+    }
+    printf(",\"library\":\"" LIBRARIES "\",\"settings\":{\"effort\":%d,\"threads\":1}}\n", row->effort);
     return 0;
 }

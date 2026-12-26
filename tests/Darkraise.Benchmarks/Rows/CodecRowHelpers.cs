@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
@@ -84,6 +85,70 @@ internal static class CodecRowHelpers
             DisposeAll(buffers);
             DisposeAll(sources);
         }
+    }
+
+    // Writes the first photos (RGB 8-bit) with encode before the timing, then times decoding those files to RGBA 8-bit.
+    public static RowResult DecodePhotographs(
+        CodecRegistry registry,
+        IReadOnlyList<byte[]> inputs,
+        int photos,
+        string row,
+        Func<PixelBuffer, byte[]> encode,
+        int warmup,
+        int passes
+    )
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        List<IByteSource> sources = Photographs(inputs, photos, row);
+        var files = new List<IByteSource>(sources.Count);
+        var decoded = new PixelBuffer?[sources.Count];
+        try
+        {
+            for (int i = 0; i < sources.Count; i++)
+            {
+                RequireEightBit(registry, sources[i], i);
+                using PixelBuffer photo = registry.DecodeToBuffer(sources[i], target: PixelFormat.Rgb8);
+                files.Add(ByteSource.FromMemory(encode(photo)));
+            }
+
+            double[] times = BenchProtocol.Time(
+                warmup,
+                passes,
+                () =>
+                {
+                    for (int i = 0; i < files.Count; i++)
+                    {
+                        Keep(decoded, i, registry.DecodeToBuffer(files[i], target: PixelFormat.Rgba8));
+                    }
+                }
+            );
+            return new RowResult(times, ChecksumOf(decoded), null);
+        }
+        finally
+        {
+            DisposeAll(decoded);
+            DisposeAll(files);
+            DisposeAll(sources);
+        }
+    }
+
+    // rows.json gives a row that takes photographs {"photos": n}, which its native program reads too.
+    public static int Photos(string options, string row)
+    {
+        using JsonDocument document = JsonDocument.Parse(options);
+        JsonElement root = document.RootElement;
+        if (
+            root.ValueKind != JsonValueKind.Object
+            || root.EnumerateObject().Count() != 1
+            || !root.TryGetProperty("photos", out JsonElement photos)
+            || !photos.TryGetInt32(out int count)
+            || count < 1
+        )
+        {
+            throw new BenchUsageException(row + " takes the options {\"photos\": 1 or more}");
+        }
+
+        return count;
     }
 
     public static void RequireEightBit(CodecRegistry registry, IByteSource source, int index)

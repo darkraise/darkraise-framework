@@ -389,7 +389,8 @@ the bit-exact corpora.
 
 ## JPEG XL rows
 
-Six rows time `JpegXlCodec`'s encoder against libjxl 0.11.2 on one thread, all `self`, bar 2.0, not gated:
+Eight rows time `JpegXlCodec` against libjxl 0.11.2 on one thread, all `self` but `jxl.decode.lossless` (`exact`), bar 2.0,
+not gated:
 
 | Row | Options | Work of a pass |
 |---|---|---|
@@ -398,12 +399,21 @@ Six rows time `JpegXlCodec`'s encoder against libjxl 0.11.2 on one thread, all `
 | `jxl.recompress` | `{"photos": 8}` | the first 8 `benchmark.jpeg` files, sequential and progressive, through `TryRecompressJpeg` |
 | `jxl.encode.d1.e3`, `.e5` | `{"photos": 8}` | the first 8 photographs at distance 1 |
 | `jxl.encode.d1.e7` | `{"photos": 4}` | the first 4 at distance 1 and effort 7 |
+| `jxl.decode.lossless`, `.d1` | `{"photos": 8}` | decoding to RGBA 8-bit the files each side's own encoder wrote at effort 7 before the timing |
 
 The slow rows take fewer photographs so that a pass stays within a few seconds. `natives.jxl` builds the source that
 `tools/conformance/jxl_encode_tools.json` pins as it is released, with cmake in Release and the vector code libjxl picks at
 run time; `jxl_encode_build.py`, whose patched build fixes one target without fused multiply-add, serves the bit-exact
-corpus instead. Both sides report `bytesOut`. A lossless `sizeRatio` is 1 but for the files' order of choices with fused
+corpus instead. The encode rows report `bytesOut` on both sides. A lossless `sizeRatio` is 1 but for the files' order of choices with fused
 multiply-add; `conformance/jpeg-xl-encode` holds the sizes and the quality of the lossy ones.
+
+## TIFF rows
+
+Two rows time `TiffCodec` decoding the first 8 `benchmark.png` photographs to RGBA 8-bit (`{"photos": 8}`) against libtiff
+4.7.1's `TIFFReadRGBAImageOriented`, both `exact`, bar 2.0, not gated. `tiff.decode.lzw` reads the files each side's own encoder
+wrote with LZW and the horizontal predictor before the timing; `tiff.decode.onebit` reads uncompressed one-bit pictures, white
+where the photograph's green is at least 128. `natives.tiff` builds the libtiff that `conformance/tiff/source.json` pins with
+its own cmake in Release, without the other codecs' libraries.
 
 ## Data rows
 

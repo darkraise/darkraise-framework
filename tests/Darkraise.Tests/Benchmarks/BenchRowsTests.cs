@@ -473,7 +473,7 @@ public sealed class BenchRowsTests
                 Assert.Equal(2.0, row.GetProperty("bar").GetDouble());
                 Assert.False(row.GetProperty("gated").GetBoolean());
             }
-            Assert.Equal(84, rows.Count(r => !ids.Contains(r.GetProperty("id").GetString())));
+            Assert.Equal(88, rows.Count(r => !ids.Contains(r.GetProperty("id").GetString())));
             JsonElement native = table.RootElement.GetProperty("natives").GetProperty("simple");
             Assert.Equal("tools/benchmarks/simple_bench.c", native.GetProperty("source").GetString());
             Assert.False(native.TryGetProperty("lossy", out _));

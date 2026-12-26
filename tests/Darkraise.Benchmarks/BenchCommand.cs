@@ -111,6 +111,10 @@ internal static class BenchCommand
         JpegXl(JpegXlRows.LossyEffort3Id, lossless: false, effort: 3),
         JpegXl(JpegXlRows.LossyEffort5Id, lossless: false, effort: 5),
         JpegXl(JpegXlRows.LossyEffort7Id, lossless: false, effort: 7),
+        JpegXlDecode(JpegXlRows.DecodeLosslessId, lossless: true),
+        JpegXlDecode(JpegXlRows.DecodeLossyId, lossless: false),
+        Tiff(TiffRows.LzwId, oneBit: false),
+        Tiff(TiffRows.OneBitId, oneBit: true),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
@@ -197,6 +201,22 @@ internal static class BenchCommand
             id,
             (inputs, options, warmup, passes) =>
                 JpegXlRows.Encode(CodecRegistry.CreateDefault(), inputs, options, lossless, effort, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow JpegXlDecode(string id, bool lossless) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                JpegXlRows.Decode(CodecRegistry.CreateDefault(), inputs, options, lossless, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow Tiff(string id, bool oneBit) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                TiffRows.Decode(CodecRegistry.CreateDefault(), inputs, options, oneBit, warmup, passes),
             TakesOptions: true
         );
 
