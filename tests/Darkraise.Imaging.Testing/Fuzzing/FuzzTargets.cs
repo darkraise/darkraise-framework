@@ -61,6 +61,7 @@ public static class FuzzTargets
         FontSfntTarget.Target,
         FontWoff2Target.Target,
         FontCharstringsTarget.Target,
+        FontSubsetTarget.Target,
         HtmlParseTarget.Target,
         CssParseTarget.Target,
         WebLayoutTarget.Target,

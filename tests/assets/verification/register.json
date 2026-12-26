@@ -2101,6 +2101,18 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.font-subset",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/font-subset/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.graphics-glyphs",
       "kind": "corpus",
       "requirementIds": [

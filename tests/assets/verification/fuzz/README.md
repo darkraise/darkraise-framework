@@ -163,6 +163,13 @@ borders, flex and grid, positioned, sticky and scrolled content, form fields wit
 past the depth cap; `WebLayoutTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/`
 holds a copy of `seeds/`, so the replay theory has rows for the target.
 
+## The font subset target
+
+`font-subset` takes the whole input as a font, loads it under the font targets' limits, makes a subset of twelve glyphs from the
+one the input's last two bytes name, at the font's default and, for a variable font, away from it, and reads the subset back
+(`FontSubsetTarget.cs`). A subset must load, and draw each glyph the font draws in the same box to a unit. `seeds/` holds small
+fonts of each outline format from `conformance/fonts`, each with a glyph's number at its end.
+
 ## The glyph target
 
 `graphics-glyphs` takes the whole input as a font, loads it under the font targets' limits and draws six glyphs, from the one

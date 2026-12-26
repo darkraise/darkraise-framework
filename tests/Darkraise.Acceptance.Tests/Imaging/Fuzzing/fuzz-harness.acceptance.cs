@@ -75,6 +75,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "font-sfnt",
         "font-woff2",
         "font-charstrings",
+        "font-subset",
         "html-parse",
         "css-parse",
         "web-layout",
@@ -349,6 +350,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id == "graphics-canvas")
             {
                 Assert.Equal(new[] { "Darkraise.Graphics" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // FontSubsetTargetTests pins the rest of it.
+            if (id == "font-subset")
+            {
+                Assert.Equal(new[] { "Darkraise.Text.Fonts.Subsetting" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

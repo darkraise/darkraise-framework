@@ -78,6 +78,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "font-sfnt",
         "font-woff2",
         "font-charstrings",
+        "font-subset",
         "html-parse",
         "css-parse",
         "web-layout",
