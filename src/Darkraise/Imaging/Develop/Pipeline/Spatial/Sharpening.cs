@@ -213,7 +213,7 @@ internal static class Sharpening
             int i = row + x;
             float v = luma[i];
             float sharpened = v + amount * (v - blur[i]);
-            float limited = Math.Clamp(sharpened, lo[i], hi[i]);
+            float limited = ColorRows.Clamp(sharpened, lo[i], hi[i]);
             float shaped = limited + (sharpened - limited) * detail;
             float mask = 1f;
             if (masking > 0f)
@@ -276,7 +276,7 @@ internal static class Sharpening
                 int i = row + x;
                 float v = luma[i];
                 float sharpened = v + amount * (v - blur[i]);
-                float limited = Math.Clamp(sharpened, lo[i], hi[i]);
+                float limited = ColorRows.Clamp(sharpened, lo[i], hi[i]);
                 float shaped = limited + (sharpened - limited) * detail;
                 float mask = 1f;
                 if (masking > 0f)

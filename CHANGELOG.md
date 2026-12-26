@@ -1274,6 +1274,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Icons: the profile, EXIF and text of a PNG image inside an icon are no longer read, since an icon reports none of them,
+  and each image is decoded under what the images before it left of `DecodeLimits.MaxDecompressedBytes`.
+- Raw develop: sharpening keeps a sample that is not a number where it was instead of spreading it.
 - Image engine: work still queued when its document closes or its engine is disposed (saves, recovery snapshots,
   commands, undo, previews) ends with `ObjectDisposedException`, and queued work whose token is cancelled ends as
   cancelled, instead of never ending. A cancelled Move commit restores the baseline and frees the gesture.
