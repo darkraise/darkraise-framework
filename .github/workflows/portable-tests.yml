@@ -1266,15 +1266,24 @@ jobs:
           path: ~/.cache/darkraise-conformance/libwebp-test-data-06ddd96e276c2c638a72d39d3c0f340afd61978c
           key: libwebp-test-data-06ddd96e276c2c638a72d39d3c0f340afd61978c
 
+      # Its only host is a personal web site, which was out of reach for a whole nightly.
+      - name: Cache the BMP suite
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/darkraise-conformance/f1b1f18c4f310b76bf317378e64f25b84f875a3d0976fab33ff10befdb35d13f.zip
+          key: bmpsuite-f1b1f18c4f310b76bf317378e64f25b84f875a3d0976fab33ff10befdb35d13f
+
       # A generated corpus (register storage "generated") is not in LFS: it is rebuilt from its pinned sources into a
       # host cache keyed by its manifest's hash, checked against that manifest, and copied beside it.
       - name: Generate the nightly corpora
         timeout-minutes: 30
         run: |
           names="$(python3 -c 'import json; print("\n".join(a["pathGlob"].removeprefix("conformance/").removesuffix("/**") for a in json.load(open("tests/assets/verification/register.json"))["assets"] if a.get("storage") == "generated" and a["pathGlob"].startswith("conformance/")))')"
+          rc=0
           for name in $names; do
-            python3 tools/conformance/generate.py "$name" --materialize "tests/assets/verification/conformance/$name"
+            python3 tools/conformance/generate.py "$name" --materialize "tests/assets/verification/conformance/$name" || rc=1
           done
+          exit $rc
 
       # Runs after a red corpus run too, so one corpus dispatch reports every corpus class.
       - name: Corpus tests

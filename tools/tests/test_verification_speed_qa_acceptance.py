@@ -519,7 +519,7 @@ class WorkflowsAcceptance(unittest.TestCase):
         old = yaml.safe_load(subprocess.run(["git", "show", f"{BASE}:.github/workflows/portable-tests.yml"], cwd=ROOT, capture_output=True, text=True).stdout or "{}")
         if old:
             listed = {s["name"] for s in old["jobs"]["linux"]["steps"] if "name" in s}
-            self.assertEqual(set(self.OLD_PUSH_STEPS), listed - {"Cache the libwebp test data", "Generate the nightly corpora", "Corpus tests"})
+            self.assertEqual(set(self.OLD_PUSH_STEPS), listed - {"Cache the libwebp test data", "Cache the BMP suite", "Generate the nightly corpora", "Corpus tests"})
 
         ci, portable = workflow("ci.yml"), workflow("portable-tests.yml")
         defaults = input_defaults(ci)

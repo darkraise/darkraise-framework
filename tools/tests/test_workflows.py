@@ -263,11 +263,13 @@ class WorkflowTests(unittest.TestCase):
         job_steps = steps(body)
         materialize = next(i for i, step in enumerate(job_steps) if "Generate the nightly corpora" in step[0])
         caches = [step for step in job_steps[:materialize] if any("uses: actions/cache@" in line for line in step)]
-        self.assertEqual(len(caches), 1, "no actions/cache step precedes the materialize step")
+        self.assertEqual(len(caches), 2, "the libwebp and BMP suite cache steps precede the materialize step")
         text = "\n".join(caches[0])
         self.assertRegex(text, rf"(?m)^\s+key: {re.escape(name)}$")
         self.assertRegex(text, rf"(?m)^\s+path: ~/\.cache/darkraise-conformance/{re.escape(name)}$")
         self.assertEqual(job_value(body, "if"), CORPUS_JOB_IF)
+        # conformance/bmp-suite/source.json's archive hash; generate.py finds a cached archive by that name.
+        self.assertIn("          path: ~/.cache/darkraise-conformance/f1b1f18c4f310b76bf317378e64f25b84f875a3d0976fab33ff10befdb35d13f.zip", caches[1])
 
     def test_encode_artifacts_uploaded(self):
         job_steps = steps(job_with_step(SHARD_TEST))
