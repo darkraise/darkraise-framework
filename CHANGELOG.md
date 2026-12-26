@@ -492,6 +492,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and headers, has no content, and carries an `HttpRequestException` with
   `HttpRequestError.ConfigurationLimitExceeded`. Raise `MaxResponseBytes` or read the body with `OpenResponseAsync`.
 - A `RestClient` closes a pooled connection two minutes after it was opened, when the request on it ends.
+- The `LoggingMiddleware` of the REST client masks more names of credentials: a parameter whose name contains `token`,
+  `secret`, `password`, `signature`, `credential` or `apikey`, or is `auth`, `key`, `sig` or `pwd`, whatever its case,
+  its escapes and its `-` and `_`, in the fragment as in the query. It masks the parameter that an
+  `ApiKeyAuthenticator` adds, whatever its name, it masks user information, and it masks every bot token in a path
+  where it masked the first; a host or a query that contains `/bot` is no longer cut.
+- No await of the REST client resumes on the caller's context, so a window that blocks on a call no longer waits for
+  itself: middleware may run off the caller's context, and so may `RetryOptions.ShouldRetry` and the authenticator of a
+  second attempt. One that touches a window has to go to its thread itself.
 - **Breaking:** Swagger and its UI are mapped only in Development unless `WithSwagger()` is called; `EnableSwagger` is
   `bool?`.
 - **Breaking:** `RateLimiter.UseAsync` throws `ArgumentOutOfRangeException` for a negative count and "Rate limit

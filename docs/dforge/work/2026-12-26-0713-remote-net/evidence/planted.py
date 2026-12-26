@@ -53,7 +53,39 @@ class Fault:
 
 # One entry for each row of planted.md, written by the phase that the row names:
 # Fault("F1", "Http/RestClient.cs", """<text that stands there once>""", """<its replacement, with Planted.On("F1")>""", ["Class.Method"]),
-FAULTS = []
+LOG = "Http/Middleware/LoggingMiddleware.cs"
+FAULTS = [
+    Fault(
+        "F23",
+        LOG,
+        """if (string.Equals(name, apiKeyName, StringComparison.OrdinalIgnoreCase))""",
+        """if (!Planted.On("F23") && string.Equals(name, apiKeyName, StringComparison.OrdinalIgnoreCase))""",
+        ["LoggingMiddlewareTests.The_parameter_an_api_key_authenticator_adds_is_masked"],
+    ),
+    Fault(
+        "F24",
+        LOG,
+        """RedactUserInfo(text[authorityStart..pathStart]),""",
+        """Planted.On("F24") ? RedactPath(text[authorityStart..pathStart]) : RedactUserInfo(text[authorityStart..pathStart]),""",
+        ["LoggingMiddlewareTests.Only_the_part_that_is_a_credential_is_masked"],
+    ),
+    Fault(
+        "F24",
+        LOG,
+        """RedactParameters(text[queryStart..fragmentStart], apiKeyName),""",
+        """RedactParameters(Planted.On("F24") ? RedactPath(text[queryStart..fragmentStart]) : text[queryStart..fragmentStart], apiKeyName),""",
+        ["LoggingMiddlewareTests.Only_the_part_that_is_a_credential_is_masked"],
+    ),
+    Fault(
+        "F25",
+        LOG,
+        """        return SensitiveNames.Contains(plain)""",
+        """        if (Planted.On("F25"))
+            plain = escapedName;
+        return SensitiveNames.Contains(plain)""",
+        ["LoggingMiddlewareTests.The_value_of_a_credential_is_masked"],
+    ),
+]
 
 
 def stop(message, code=2):
