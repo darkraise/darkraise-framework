@@ -1,6 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using System.Numerics;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Models.Rendering;
 
@@ -59,38 +58,6 @@ public sealed class OutlineComparison
         };
     }
 
-    /// <summary>
-    /// The row from which on a model counts below a picture. One that ends above the ground its figure stands on cuts the
-    /// legs off, and says nothing of what the model has there: down to the ground, and what stands in front of the
-    /// figure's middle a little lower. On no other side is a figure taken to be cut off: it may just touch the edge.
-    /// </summary>
-    private static double CutOffTo(ReferenceSet references, ReferenceView view, int top, int bottom)
-    {
-        if (bottom < view.Height - 1 || references.GroundRow <= view.Height)
-            return view.Height;
-        double deep = Math.Min((references.GroundRow - top) / 4, references.Distance / 2);
-        double lower = Math.Abs(references.GroundRow - references.EyeRow) * deep / (references.Distance - deep);
-        return references.GroundRow + Math.Min(lower, references.GroundRow - view.Height);
-    }
-
-    /// <summary>What a view leaves out beyond its picture, as a mask of the drawn image, or null when that is nothing.</summary>
-    private static PictureMask? LeftOutBeyond(ReferenceView view, ReferenceCamera camera, CancellationToken cancellationToken)
-    {
-        bool isBeyond = view.LeaveOut.Any(polygon =>
-            polygon.ToArray().Any(p => p.X < 0 || p.Y < 0 || p.X > view.Width || p.Y > view.Height)
-        );
-        if (!isBeyond)
-            return null;
-        var mask = new PictureMask(camera.Width, camera.Height);
-        var start = new Vector2(camera.Left, camera.Top);
-        mask.Paint(
-            [.. view.LeaveOut.Select(polygon => (ReadOnlyMemory<Vector2>)polygon.ToArray().Select(p => p + start).ToArray())],
-            1,
-            cancellationToken
-        );
-        return mask;
-    }
-
     private static OutlineView CompareView(
         ReferenceSet references,
         ReferenceView view,
@@ -101,9 +68,15 @@ public sealed class OutlineComparison
     )
     {
         PictureMask figure = view.Figure;
-        (_, int top, _, int bottom) = figure.Bounds()!.Value;
-        double cutOffTo = CutOffTo(references, view, top, bottom);
-        PictureMask? leftOutBeyond = LeftOutBeyond(view, camera, cancellationToken);
+        var notCompared = new NotCompared(
+            references,
+            view,
+            -camera.Left,
+            -camera.Top,
+            camera.Width,
+            camera.Height,
+            cancellationToken
+        );
         var beyond = new OutlineFaults.Beyond(view);
         var model = new PictureMask(view.Width, view.Height);
         var partAt = new int[view.Width * view.Height];
@@ -122,8 +95,7 @@ public sealed class OutlineComparison
                 if ((uint)pictureX >= (uint)view.Width || (uint)pictureY >= (uint)view.Height)
                 {
                     // Beyond the picture a model is too large.
-                    bool isCutOff = pictureY >= view.Height && pictureY < cutOffTo;
-                    if (part == 0 || isCutOff || leftOutBeyond?.Cells[(y * camera.Width) + x] == 1)
+                    if (part == 0 || notCompared[pictureX, pictureY])
                         continue;
                     extra++;
                     beyond.Add(part, pictureX, pictureY);

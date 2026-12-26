@@ -375,6 +375,27 @@ public sealed class DlenderProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task Files_of_two_runs_go_into_a_folder_one_after_the_other()
+    {
+        using var first = new OutputFiles(In("out"));
+        using var second = new OutputFiles(In("out"));
+        first.Write("a", "a.txt", stream => stream.Write("first"u8));
+        second.Write("a", "a.txt", stream => stream.Write("second"u8));
+        first.Commit(CancellationToken.None);
+
+        using var stop = new CancellationTokenSource(100);
+        Assert.ThrowsAny<OperationCanceledException>(() => second.Commit(stop.Token));
+        Assert.Equal("first", File.ReadAllText(In("out/a.txt")));
+        Task waiting = Task.Run(() => second.Commit(CancellationToken.None));
+        Assert.False(waiting.IsCompleted);
+        first.Keep();
+        await waiting.WaitAsync(TimeSpan.FromSeconds(20));
+        second.Keep();
+
+        Assert.Equal("second", File.ReadAllText(In("out/a.txt")));
+    }
+
+    [Fact]
     public void A_raw_guide_does_not_get_past_strict()
     {
         string points = string.Join(

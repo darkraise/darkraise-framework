@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Imaging.Codecs;
@@ -11,7 +12,10 @@ namespace Darkraise.Dlender;
 /// </summary>
 internal sealed class OutputFiles(string folder) : IDisposable
 {
+    private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
+    private static int s_count;
     private readonly List<Waiting> _files = [];
+    private FileStream? _held;
 
     /// <summary>What was written: a name for each file and its path.</summary>
     public Dictionary<string, string> Written { get; } = [];
@@ -37,17 +41,22 @@ internal sealed class OutputFiles(string folder) : IDisposable
         for (int i = 2; _files.Exists(other => other.Target.Equals(path, StringComparison.OrdinalIgnoreCase)); i++)
             path = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(file)}.{i}{Path.GetExtension(file)}");
         // Another run may write into the folder at the same time.
-        var waiting = new Waiting(path, $"{path}.{Environment.ProcessId}-{Environment.CurrentManagedThreadId}");
+        var waiting = new Waiting(path, $"{path}.{Environment.ProcessId}-{Interlocked.Increment(ref s_count)}");
         _files.Add(waiting);
         using (FileStream stream = File.Create(waiting.New))
             write(stream);
         Written[name] = path.Replace('\\', '/');
     }
 
-    /// <summary>Puts every file in place; until <see cref="Keep"/> the ones that were there are kept beside them.</summary>
+    /// <summary>
+    /// Puts every file in place; until <see cref="Keep"/> the ones that were there are kept beside them, and another run
+    /// that wants to put files into this folder waits.
+    /// </summary>
     /// <exception cref="IOException">One cannot be put in place, so none stays there; the message names it.</exception>
-    public void Commit()
+    public void Commit(CancellationToken cancellationToken)
     {
+        _held = Hold(Path.Combine(folder, "dlender.lock"), cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         foreach (Waiting file in _files)
         {
             try
@@ -75,6 +84,7 @@ internal sealed class OutputFiles(string folder) : IDisposable
             if (file.HasOld)
                 Try(() => File.Delete(file.Old));
         _files.Clear();
+        _held?.Dispose();
     }
 
     /// <summary>Takes away what is not to be kept, and puts back what was there.</summary>
@@ -90,6 +100,7 @@ internal sealed class OutputFiles(string folder) : IDisposable
         }
 
         _files.Clear();
+        _held?.Dispose();
     }
 
     /// <summary>
@@ -101,6 +112,24 @@ internal sealed class OutputFiles(string folder) : IDisposable
         string plain = string.Concat(name.Select(sign => char.IsLetterOrDigit(sign) || sign is '-' or '_' or '.' ? sign : '_'));
         bool isSame = !name.Where((sign, i) => sign != plain[i] && sign != ' ').Any();
         return isSame ? plain : $"{plain}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(name)).AsSpan(0, 2))}";
+    }
+
+    /// <summary>Opens a file no other run can open meanwhile. It stays: to delete it would let two hold it.</summary>
+    private static FileStream Hold(string path, CancellationToken cancellationToken)
+    {
+        long started = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (Stopwatch.GetElapsedTime(started) < LongestWait)
+            {
+                cancellationToken.WaitHandle.WaitOne(20);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+        }
     }
 
     /// <summary>Clears up; what cannot be cleared must not hide why.</summary>

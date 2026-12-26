@@ -43,8 +43,7 @@ internal static class CompareCommand
         ReferenceSet references = pictures.Read(height, cancellationToken);
         Measured measured = Measured.Of(model, references, files, "", cancellationToken);
         Gates gates = Gates.Of(measured, only is null ? over ?? Gates.UsualBar : null);
-        cancellationToken.ThrowIfCancellationRequested();
-        files.Commit();
+        files.Commit(cancellationToken);
         files.Keep();
         return new CompareAnswer
         {

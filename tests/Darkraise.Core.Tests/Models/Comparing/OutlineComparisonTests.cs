@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
@@ -244,6 +245,30 @@ public sealed class OutlineComparisonTests
         );
 
         Assert.StartsWith("front: the model reaches", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Camera_LegsBelowALargeBust_AreNotDrawn()
+    {
+        ReferenceSet references = ReferenceSet.Read(
+            Encoding.UTF8.GetBytes(
+                """{ "metresPerDot": 0.01, "groundRow": 14000, "eyeRow": 3500, "front": { "picture": "front", "centre": 100 } }"""
+            ),
+            _ => ByteSource.FromMemory(Body(100).Png())
+        );
+        var figure = new PictureMask(5000, 7000);
+        figure.Paint([new Vector2[] { new(2000, 100), new(3000, 100), new(3000, 7000), new(2000, 7000) }], 1, default);
+        var view = new ReferenceView([], figure, null)
+        {
+            Name = "front",
+            Picture = "front",
+            Centre = 2500,
+            Turn = 0,
+        };
+
+        var camera = new ReferenceCamera(references, view, new ModelBounds(new(-5, 0, -1), new(5, 139, 1)));
+
+        Assert.Equal((5000, 7000), (camera.Width, camera.Height));
     }
 
     [Fact]

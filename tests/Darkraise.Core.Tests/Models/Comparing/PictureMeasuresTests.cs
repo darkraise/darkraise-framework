@@ -137,6 +137,37 @@ public sealed class PictureMeasuresTests
         Assert.Equal((100, 107), (set.Views[0].Centre, set.Views[1].Centre));
     }
 
+    [Fact]
+    public void Ceiling_WhatACutOffPictureDoesNotShow_LosesNothing()
+    {
+        // The front picture ends at the belt, the back one shows the legs too: a right model passes both.
+        const string File = """
+            { "metresPerDot": 0.01, "groundRow": 180, "front": { "picture": "bust", "centre": 100 }, "back": { "picture": "back", "centre": 100 } }
+            """;
+        DrawnPicture bust = new DrawnPicture(200, 100).Box(80, 20, 120, 100);
+
+        PictureMeasures measures = PictureMeasures.Of(Read(File, name => name == "bust" ? bust : Post()));
+
+        Assert.Equal((100, 100), (measures.Ceiling, measures.Opposites[0].Share));
+    }
+
+    [Fact]
+    public void Ceiling_WhatAViewLeavesOutBeyondItsPicture_LosesNothing()
+    {
+        // The front picture is trimmed to the post; the back one shows an arm that would lie beyond it.
+        const string File = """
+            { "metresPerDot": 0.01, "groundRow": 180,
+              "front": { "picture": "trimmed", "centre": 20, "leaveOut": [[[40, 50], [90, 50], [90, 90], [40, 90]]] },
+              "back": { "picture": "back", "centre": 100 } }
+            """;
+        DrawnPicture trimmed = new DrawnPicture(40, 180).Box(0, 20, 40, 180);
+
+        Assert.Equal(100, PictureMeasures.Of(Read(File, name => name == "back" ? Back : trimmed)).Ceiling);
+    }
+
+    private static ReferenceSet Read(string file, Func<string, DrawnPicture> open) =>
+        ReferenceSet.Read(System.Text.Encoding.UTF8.GetBytes(file), name => Darkraise.IO.ByteSource.FromMemory(open(name).Png()));
+
     private static DrawnPicture Post() => new DrawnPicture(200, 200).Box(80, 20, 120, 180);
 
     private static PictureRow Row(PictureViewMeasures view, int row) => view.Rows.Single(r => r.Row == row);

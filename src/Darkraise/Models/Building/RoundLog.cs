@@ -72,14 +72,20 @@ public sealed class RoundLog
     /// What belongs to the round and must not be there without it, such as putting its model in place; it runs before the
     /// round is written, and when it throws no round is counted.
     /// </param>
+    /// <param name="cancellationToken">Ends the wait for another program.</param>
     /// <returns>The round with its number and the verdict.</returns>
     /// <exception cref="IOException">The folder cannot be written, or another program held it for half a minute.</exception>
-    public AddedRound Add(Round round, ReadOnlySpan<byte> partsFile, Action? putInPlace = null)
+    public AddedRound Add(
+        Round round,
+        ReadOnlySpan<byte> partsFile,
+        Action? putInPlace = null,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(round);
         string kept = Path.Combine(_folder, "rounds");
         Directory.CreateDirectory(kept);
-        using FileStream held = Hold(Path.Combine(kept, "lock"));
+        using FileStream held = Hold(Path.Combine(kept, "lock"), cancellationToken);
         _rounds = Read(_folder)._rounds;
         round = round with { Number = _rounds.Count == 0 ? 1 : _rounds.Max(other => other.Number) + 1 };
         Round[] same = [.. _rounds.Where(other => other.Only == round.Only)];
@@ -169,7 +175,7 @@ public sealed class RoundLog
     }
 
     /// <summary>Opens a file no other program can open meanwhile. It stays: to delete it would let two hold it.</summary>
-    private static FileStream Hold(string path)
+    private static FileStream Hold(string path, CancellationToken cancellationToken)
     {
         long started = Stopwatch.GetTimestamp();
         while (true)
@@ -180,7 +186,8 @@ public sealed class RoundLog
             }
             catch (IOException) when (Stopwatch.GetElapsedTime(started) < LongestWait)
             {
-                Thread.Sleep(20);
+                cancellationToken.WaitHandle.WaitOne(20);
+                cancellationToken.ThrowIfCancellationRequested();
             }
         }
     }

@@ -55,8 +55,7 @@ internal static class LookCommand
             files.WritePicture($"zoom.{name}{number}", $"zoom.{OutputFiles.NameOf(name)}{number}.png", piece, cancellationToken);
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
-        files.Commit();
+        files.Commit(cancellationToken);
         files.Keep();
         return new LookAnswer
         {

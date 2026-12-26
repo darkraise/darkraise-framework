@@ -112,6 +112,20 @@ public sealed class ShapeTests
     }
 
     [Fact]
+    public void Loft_ALeaningArcWithABentEdge_FacesOutwards()
+    {
+        BuiltFigure figure = Figures.Build(
+            """
+            { "name": "a", "shape": "loft", "arc": [150, 210], "edges": "bend", "top": 40,
+              "rows": { "0": [-20, 20, 0, 20], "100": [-20, 20, 80, 100] }, "modifiers": [{ "kind": "thickness", "by": 5 }] }
+            """
+        );
+
+        // The typed skin stays the hindmost, the wall grows to the front.
+        Assert.Equal(100, figure.Dots("a").Max(p => p.Y), 0.05);
+    }
+
+    [Fact]
     public void Loft_Crowd_PutsTheColumnsInFront()
     {
         const string Rows =

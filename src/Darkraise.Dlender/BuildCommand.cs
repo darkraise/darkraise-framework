@@ -67,7 +67,8 @@ internal static class BuildCommand
                 ViewsHash = file.References?.Hash,
             },
             parts,
-            files.Commit
+            () => files.Commit(cancellationToken),
+            cancellationToken
         );
         files.Keep();
 

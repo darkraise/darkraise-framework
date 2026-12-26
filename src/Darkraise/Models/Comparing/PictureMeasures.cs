@@ -60,7 +60,7 @@ public sealed class PictureMeasures
                 if (!AreOpposite(view.Turn, other.Turn))
                     continue;
                 int sum = (int)Math.Round(view.Centre + other.Centre);
-                Overlap overlap = Mirrored(view.Figure, other.Figure, sum, view.LeftOut, other.LeftOut, cancellationToken);
+                Overlap overlap = Mirrored(references, view, other, sum, cancellationToken);
                 pairs.Add(new OppositeViews(view.Name, other.Name, 100 * overlap.Share, overlap.Ceiling));
                 break;
             }
@@ -134,14 +134,34 @@ public sealed class PictureMeasures
     }
 
     /// <summary>
+    /// The figure of one view laid on the other's mirrored one, without what either does not compare. Beyond a picture only
+    /// the place of the other one matters: elsewhere there is no figure.
+    /// </summary>
+    private static Overlap Mirrored(
+        ReferenceSet references,
+        ReferenceView view,
+        ReferenceView other,
+        int centreSum,
+        CancellationToken cancellationToken
+    ) =>
+        Mirrored(
+            view.Figure,
+            other.Figure,
+            centreSum,
+            new NotCompared(references, view, centreSum - other.Width, 0, other.Width, other.Height, cancellationToken),
+            new NotCompared(references, other, centreSum - view.Width, 0, view.Width, view.Height, cancellationToken),
+            cancellationToken
+        );
+
+    /// <summary>
     /// The figure of one view laid on the other's mirrored one. <paramref name="centreSum"/> is the sum of the two middles.
     /// </summary>
     private static Overlap Mirrored(
         PictureMask figure,
         PictureMask other,
         int centreSum,
-        PictureMask? leftOut,
-        PictureMask? otherLeftOut,
+        NotCompared? leftOut,
+        NotCompared? otherLeftOut,
         CancellationToken cancellationToken,
         int rowStep = 1
     )
@@ -282,7 +302,7 @@ public sealed class PictureMeasures
             ReferenceView b = references.Views.First(v => v.Name == pair.Other);
             int sum = (int)Math.Round(a.Centre + b.Centre);
             int best = BestSum(a.Figure, b.Figure, sum, ReachOf(a.Figure, b.Figure), cancellationToken);
-            double could = 100 * Mirrored(a.Figure, b.Figure, best, a.LeftOut, b.LeftOut, cancellationToken).Share;
+            double could = 100 * Mirrored(references, a, b, best, cancellationToken).Share;
             if (could > pair.Share + 0.5)
                 yield return Invariant(
                     $"with the centre of {pair.Other} at {b.Centre + best - sum:0.#} instead of {b.Centre:0.#} they would share {could:0.0} %"

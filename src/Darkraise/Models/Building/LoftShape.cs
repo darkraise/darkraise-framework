@@ -163,10 +163,11 @@ internal sealed class LoftShape : Shape
         double outwards = 0;
         foreach ((int a, int b, int c) in surface.Triangles())
         {
+            // The middle of the oval the point was made from, beside the point.
             Spot place = surface.Places[a];
-            Spot middle = MiddleAt(_alongY ? place.Y : place.R);
-            if (_alongY)
-                middle = new Spot(middle.X, middle.R, middle.Y);
+            double row = _alongY ? place.Y : place.R;
+            Spot middle = MiddleAt(_bend ? _first + ((_last - _first) * _shares[a / _columns]) : row);
+            middle = _alongY ? new Spot(middle.X, row, middle.Y) : middle with { R = row };
             outwards += Spot.Dot(Spot.Outward(place, surface.Places[b], surface.Places[c]), place - middle);
         }
 

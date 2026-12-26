@@ -38,6 +38,7 @@ internal sealed class ReferenceCamera
         double moreAcross = across;
         double moreDown = down;
         double reach = metres;
+        double cutOffTo = NotCompared.CutOffTo(references, view);
         if (!bounds.IsEmpty)
         {
             foreach (Vector3 corner in bounds.Corners())
@@ -46,7 +47,10 @@ internal sealed class ReferenceCamera
                 double nearer = Math.Max(distance - Vector3.Dot(corner, towards), distance * 0.01);
                 double dots = references.Distance / nearer;
                 moreAcross = Math.Max(moreAcross, Math.Abs(Vector3.Dot(corner, right)) * dots + 1);
-                moreDown = Math.Max(moreDown, Math.Abs(corner.Y - eye) * dots + 1);
+                // The legs of a picture that ends above them are not compared, so they are not drawn.
+                double below = ((eye - corner.Y) * dots) + row;
+                if (below < view.Height || below > cutOffTo)
+                    moreDown = Math.Max(moreDown, Math.Abs(corner.Y - eye) * dots + 1);
             }
         }
 
