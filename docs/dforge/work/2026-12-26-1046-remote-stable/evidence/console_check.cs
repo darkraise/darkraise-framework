@@ -55,9 +55,9 @@ async Task ShellAsync()
     await console.SayAsync("chcp 437", "437");
     console.Type(await CommandAsync(server) + "\r");
     await console.WaitAsync("Password of ");
-    console.Type("passwordX\x7f\r");
+    console.Type("pass\e[DwordX\x7f\r");
     bool isIn = await console.WaitAsync("READY");
-    Report("a password with Backspace logs in", isIn, console.Text);
+    Report("a password with an arrow and Backspace in it logs in", isIn, console.Text);
     Report("nothing of the password is shown", IsPromptEmpty(console), console.Text);
     Report("what the shell writes is shown, in and beyond the code page", await console.WaitAsync("grün €😀"), console.Text);
     if (!isIn)

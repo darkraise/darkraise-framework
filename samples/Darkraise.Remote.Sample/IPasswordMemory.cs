@@ -28,7 +28,8 @@ internal interface IPasswordMemory
 
     /// <summary>
     /// After a connect that failed or was given up, whatever ended it: forgets what was remembered, if the host has refused it.
-    /// The attempts are what the login has tried, or none when the end does not say it.
+    /// The attempts are what the login has tried, or none when it was not refused. Null stands for a cancel, which does not say it:
+    /// what the host has judged may have been refused then.
     /// </summary>
-    Task DropRefusedAsync(SshResolvedHost host, IReadOnlyList<SshAuthenticationAttempt> attempts, Questions questions);
+    Task DropRefusedAsync(SshResolvedHost host, IReadOnlyList<SshAuthenticationAttempt>? attempts, Questions questions);
 }

@@ -17,13 +17,13 @@ internal sealed class TypedLine : IDisposable
     // Pinned, so that the garbage collector leaves no copy behind.
     private readonly byte[] _bytes = GC.AllocateArray<byte>(Most, pinned: true);
     private readonly Decoder _decoder = Encoding.UTF8.GetDecoder();
+    private KeySequence _sequence;
 
     public int Length { get; private set; }
 
     public string Add(byte key)
     {
-        // Another control character, such as the start of an arrow key.
-        if (key < 0x20)
+        if (IsOfSequence(key) || key < 0x20)
         {
             return "";
         }
@@ -36,6 +36,18 @@ internal sealed class TypedLine : IDisposable
         _bytes[Length++] = key;
         char[] shown = new char[2];
         return new string(shown, 0, _decoder.GetChars(_bytes, Length - 1, 1, shown, 0));
+    }
+
+    /// <summary>
+    /// Behind all that one read has brought. A key such as an arrow comes whole, so an ESC at the end is the key Esc, and what is
+    /// typed next is of the line.
+    /// </summary>
+    public void EndRead()
+    {
+        if (_sequence == KeySequence.Escape)
+        {
+            _sequence = KeySequence.None;
+        }
     }
 
     /// <summary>Takes back the last character, whose first byte is the last one that does not go on with another.</summary>
@@ -67,4 +79,27 @@ internal sealed class TypedLine : IDisposable
     public RemoteSecret ToSecret() => new(_bytes.AsSpan(0, Length));
 
     public void Dispose() => CryptographicOperations.ZeroMemory(_bytes);
+
+    // An arrow, Delete or F1 comes as `ESC [`, signs from space to `?` and one more, or as `ESC O` and one sign. None is of the line.
+    private bool IsOfSequence(byte key)
+    {
+        KeySequence before = _sequence;
+        _sequence = (before, key) switch
+        {
+            (_, 0x1B) => KeySequence.Escape,
+            (KeySequence.Escape, (byte)'[') => KeySequence.Long,
+            (KeySequence.Escape, (byte)'O') => KeySequence.Short,
+            (KeySequence.Long, >= 0x20 and < 0x40) => KeySequence.Long,
+            _ => KeySequence.None,
+        };
+        return _sequence != KeySequence.None || (before is KeySequence.Long or KeySequence.Short && key is >= 0x40 and < 0x7F);
+    }
+
+    private enum KeySequence
+    {
+        None,
+        Escape,
+        Long,
+        Short,
+    }
 }

@@ -53,6 +53,20 @@ public sealed class RemoteDocumentationTests
         Assert.Equal([], LimitFaults(Lines));
     }
 
+    // `Info.UsesLegacy`: the first name is a type of the module or a property of one, and the second a member of that.
+    [Fact]
+    public void Readme_names_only_members_that_there_are()
+    {
+        if (!RuntimeFeature.IsDynamicCodeSupported)
+        {
+            return;
+        }
+
+        string text = string.Join('\n', Lines);
+        Assert.Equal([], MemberFaults(text));
+        Assert.Equal(["Shell.Command", "Info.Legacy"], MemberFaults(text + "\n`Shell.Command` and `Info.Legacy`"));
+    }
+
     // Without this a check that sees nothing would be green.
     [Theory]
     [InlineData("contents", "- [Tunnels](#tunnels)", "- [Tunnel](#tunnel)")]
@@ -217,6 +231,30 @@ public sealed class RemoteDocumentationTests
         }
 
         return [.. Differences(limits.Select(property => property.Name), named, isOrdered: false), .. faults];
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Read where no member is trimmed.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Read where no member is trimmed.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Read where no member is trimmed.")]
+    private static List<string> MemberFaults(string readme)
+    {
+        string[] others = ["Darkraise", "FileMode", "TimeSpan", "Timeout"];
+        Type[] types = [.. RemoteSurfaceRules.Types(typeof(RemoteException).Assembly, "Darkraise.Remote")];
+        ILookup<string, Type> owners = types
+            .Select(type => (type.Name, Type: type))
+            .Concat(
+                types.SelectMany(type => type.GetProperties()).Select(property => (property.Name, Type: property.PropertyType))
+            )
+            .ToLookup(owner => owner.Name, owner => owner.Type);
+        string prose = Regex.Replace(readme, "^```.*?^```", "", RegexOptions.Multiline | RegexOptions.Singleline);
+        return
+        [
+            .. Regex
+                .Matches(prose, @"`(([A-Z]\w+)\.([A-Z]\w+))[^`]*`")
+                .Where(match => !others.Contains(match.Groups[2].Value))
+                .Where(match => !owners[match.Groups[2].Value].Any(owner => owner.GetMember(match.Groups[3].Value).Length > 0))
+                .Select(match => match.Groups[1].Value),
+        ];
     }
 
     // The defaults of a cell. What stands in brackets or behind "at least" is none.

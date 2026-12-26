@@ -22,6 +22,9 @@ internal sealed class RememberedPassword(IRemoteSecretStore store) : IPasswordMe
     private bool _isStoredRefused;
     private bool _hasAsked;
 
+    // How many questions had been put when the stored one went out.
+    private int _questionsBefore;
+
     /// <summary>
     /// The name that a host's password has in the store: the user, the address, the port, and the jump hosts on the way, behind
     /// which the same private address is another host. The store takes names that differ only in case for one. Two users may differ
@@ -68,6 +71,11 @@ internal sealed class RememberedPassword(IRemoteSecretStore store) : IPasswordMe
             terminal.Show((isGone ? $"The password of {shown} is forgotten." : $"No password of {shown} is remembered.") + "\n");
             return 0;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            terminal.Show("cancelled\n");
+            return 255;
+        }
         catch (Exception failure) when (failure is RemoteException or ArgumentException)
         {
             terminal.Show(failure.Message + "\n");
@@ -89,6 +97,7 @@ internal sealed class RememberedPassword(IRemoteSecretStore store) : IPasswordMe
             if (await FindAsync(EntryOf(host), questions, cancellationToken) is { } stored)
             {
                 _isStoredSent = true;
+                _questionsBefore = questions.Count;
                 return stored;
             }
         }
@@ -132,42 +141,49 @@ internal sealed class RememberedPassword(IRemoteSecretStore store) : IPasswordMe
     }
 
     /// <inheritdoc />
-    public Task DropRefusedAsync(SshResolvedHost host, IReadOnlyList<SshAuthenticationAttempt> attempts, Questions questions) =>
+    public Task DropRefusedAsync(SshResolvedHost host, IReadOnlyList<SshAuthenticationAttempt>? attempts, Questions questions) =>
         DropAsync(host, attempts, questions, CancellationToken.None);
 
     public void Dispose() => _typed?.Dispose();
 
     private async Task DropAsync(
         SshResolvedHost host,
-        IReadOnlyList<SshAuthenticationAttempt> attempts,
+        IReadOnlyList<SshAuthenticationAttempt>? attempts,
         Questions questions,
         CancellationToken cancellationToken
     )
     {
         // Until the person was asked, the only password that went out was the stored one.
+        bool isOnlyOne = _isStoredSent && !_hasAsked;
         bool isRefused =
             _isStoredRefused
             || (
-                _isStoredSent
-                && !_hasAsked
-                && attempts.Any(static attempt => attempt is { Method: Password, Outcome: SshAuthenticationOutcome.Refused })
+                isOnlyOne
+                && attempts?.Any(static attempt => attempt is { Method: Password, Outcome: SshAuthenticationOutcome.Refused })
+                    == true
             );
-        if (!isRefused)
-        {
-            return;
-        }
+
+        // Another question behind it says that the host has judged it: refused it, or taken it and wants more. Typing a right one
+        // again costs less than an account that is locked. Without such a question the host may not have answered yet.
+        bool mayBeRefused = attempts is null && isOnlyOne && questions.Count > _questionsBefore;
 
         // Once: a second connect may follow this one, and what it is refused is another password.
         _isStoredSent = false;
         _isStoredRefused = false;
+        if (!isRefused && !mayBeRefused)
+        {
+            return;
+        }
+
+        string what = isRefused ? "was refused" : "may have been refused";
         try
         {
             await store.RemoveAsync(EntryOf(host), cancellationToken);
-            questions.Say("The remembered password was refused, and is forgotten.");
+            questions.Say($"The remembered password {what}, and is forgotten.");
         }
         catch (RemoteException failure)
         {
-            questions.Say($"The remembered password was refused, and could not be forgotten: {failure.Message}");
+            questions.Say($"The remembered password {what}, and could not be forgotten: {failure.Message}");
         }
     }
 

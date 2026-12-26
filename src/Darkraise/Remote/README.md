@@ -224,7 +224,9 @@ somewhere else.
   question about it was open. `KnownKeys` has the keys that the host is known by, and the message names each of them
   with its files and lines.
 - **`HostKeyAlgorithm` of the prompt's `Context` says how the host signed.** `RsaSha1`, which only an old server needs
-  (Old servers), is broken: tell the person. A yes to a host that signs well does not answer for one that signs so.
+  (Old servers), is broken: tell the person. An `AcceptOnce` to a host that signs well does not answer for one that signs
+  so. A key that is stored is taken without a question however its host signs, so behind an `AcceptAndRemember` only the
+  connection says it: `Info.HostKeyAlgorithm`.
 - **`AsksAboutChangedKeys`** is for an application that wants to ask a person about such a key all the same: its prompt
   is then told `Changed` in place of `Unknown`, with the `KnownKeys` of the host. Never present that as a first contact.
   `AcceptAndRemember` replaces the old key of the same type alone. Old keys of other types stay trusted, and whoever has
@@ -1156,7 +1158,7 @@ could not be stored. `Progress`, `Banner` and `Limits` are set on each host, tho
   way there is then a circle, which is refused.
 - **One resolver serves the whole application.** The hosts that it resolves share what is asked about a host key, so
   a new jump host is asked about once.
-- **The forwards and the command are for the application to start.** `Shell.Command` has the `RemoteCommand` when
+- **The forwards and the command are for the application to start.** `ShellOptions.Command` has the `RemoteCommand` when
   the files ask for a terminal with `RequestTTY`. Without one it is run with
   `RunCommandAsync(host.RemoteCommand, host.CommandOptions)`, as `ssh` does it.
 - **Nobody checks who owns the pipe of an `IdentityAgent` line** on Windows, nor that of the default agent, as Windows'

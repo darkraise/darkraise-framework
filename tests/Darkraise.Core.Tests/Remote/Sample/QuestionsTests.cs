@@ -54,6 +54,7 @@ public sealed class QuestionsTests
     [InlineData("nó\u007F\by\U0001F600\u007Fes\rmore", "yes", "nó\b \b\b \by\U0001F600\b \bes\r\n")]
     [InlineData("\u007Fno\u0015yes\r", "yes", "no\b \b\b \byes\r\n")]
     [InlineData("\t\u0000ab\r", "ab", "ab\r\n")]
+    [InlineData("a\e[Db\e[1;5C\eOAc\e[3~\r", "abc", "abc\r\n")]
     public async Task A_line_is_typed_and_mended_as_in_a_terminal(string typed, string line, string echo)
     {
         foreach (bool isShown in new[] { true, false })
@@ -70,6 +71,30 @@ public sealed class QuestionsTests
             Assert.Equal($"(user@peer.test:22) Who? {(isShown ? echo : "\r\n")}", terminal.Shown);
             Assert.False(terminal.IsRaw);
         }
+    }
+
+    // The key Esc comes alone, and what is typed next belongs to the line. An arrow may come in two reads.
+    [Theory]
+    [InlineData("\e", "[O\r", "[O")]
+    [InlineData("a\e", "Ob\r", "aOb")]
+    [InlineData("a\e[1", ";5Cb\r", "ab")]
+    public async Task Esc_is_no_arrow(string first, string second, string line)
+    {
+        var terminal = new ScriptedTerminal();
+        terminal.When(
+            ": ",
+            () =>
+            {
+                terminal.Type(first);
+                terminal.Type(second);
+            }
+        );
+        using var cancel = new CancellationTokenSource();
+
+        using RemoteSecret? answer = await new Questions(terminal, cancel).AskPassphraseAsync(new("key", 1), Token);
+
+        Assert.NotNull(answer);
+        Assert.Equal(line, System.Text.Encoding.UTF8.GetString(answer.Span));
     }
 
     [Fact]

@@ -73,7 +73,7 @@ internal sealed class Connect(ConnectArguments arguments, ITerminal terminal, Us
             // Whatever it was, it comes of the cancel.
             await questions.EndAsync();
             questions.Say("cancelled");
-            await DropRefusedAsync(host, [], questions);
+            await DropRefusedAsync(host, null, questions);
         }
         catch (Exception failure)
         {
@@ -86,8 +86,11 @@ internal sealed class Connect(ConnectArguments arguments, ITerminal terminal, Us
     }
 
     // On every way out, for a refused password that stays would go out again at the next connect, until the account is locked.
-    private Task DropRefusedAsync(SshResolvedHost? host, IReadOnlyList<SshAuthenticationAttempt> attempts, Questions questions) =>
-        passwords is not null && host is not null ? passwords.DropRefusedAsync(host, attempts, questions) : Task.CompletedTask;
+    private Task DropRefusedAsync(
+        SshResolvedHost? host,
+        IReadOnlyList<SshAuthenticationAttempt>? attempts,
+        Questions questions
+    ) => passwords is not null && host is not null ? passwords.DropRefusedAsync(host, attempts, questions) : Task.CompletedTask;
 
     private async Task<SshResolvedHost> ResolveAsync(Questions questions, CancellationToken cancellationToken)
     {

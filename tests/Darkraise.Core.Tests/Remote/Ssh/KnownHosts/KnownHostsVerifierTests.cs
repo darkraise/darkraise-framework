@@ -438,6 +438,22 @@ public sealed class KnownHostsVerifierTests : IDisposable
         Assert.Equal(2, person.Asked);
     }
 
+    // As the README says it: the file holds a key and not how its host signs.
+    [Fact]
+    public async Task A_yes_that_is_remembered_holds_however_the_host_signs()
+    {
+        List<HostKeyPrompt> prompts = [];
+        var file = new KnownHostsFile(_folder.FilePath);
+        var verifier = new KnownHostsVerifier(file, Answer(HostKeyAnswer.AcceptAndRemember, prompts)) { ReadOnlyFiles = [] };
+        HostKeyContext good = Context(Rsa) with { HostKeyAlgorithm = SshSignatureAlgorithm.RsaSha512 };
+        HostKeyContext broken = good with { HostKeyAlgorithm = SshSignatureAlgorithm.RsaSha1 };
+
+        Assert.Equal(HostKeyDecision.Accept, await verifier.VerifyAsync(good, Token));
+        Assert.Equal(HostKeyDecision.Accept, await verifier.VerifyAsync(broken, Token));
+
+        Assert.Same(good, Assert.Single(prompts).Context);
+    }
+
     // The prompt here goes on after its token was cancelled, as a dialog does that nobody has closed.
     [Fact(Timeout = 30_000)]
     public async Task When_the_connect_that_asked_is_cancelled_the_next_one_asks()

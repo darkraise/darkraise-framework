@@ -30,6 +30,9 @@ internal sealed class Questions(ITerminal terminal, CancellationTokenSource canc
     // Whether that one was given up by its connect. The person may not have seen it, and goes on typing.
     private bool _isGivenUp;
 
+    /// <summary>How many questions were put, those included that nobody was there to answer.</summary>
+    public int Count { get; private set; }
+
     /// <summary>
     /// Asks about a host that no file knows. A changed or a revoked key, and one with a certificate problem, is what an attack
     /// looks like: nobody is asked about those.
@@ -186,6 +189,7 @@ internal sealed class Questions(ITerminal terminal, CancellationTokenSource canc
                 _isGivenUp = false;
             }
 
+            Count++;
             return await ReadLineAsync(question, echo, cancellationToken);
         }
         catch (OperationCanceledException)
@@ -251,6 +255,8 @@ internal sealed class Questions(ITerminal terminal, CancellationTokenSource canc
                         terminal.Show(shown);
                     }
                 }
+
+                line.EndRead();
             }
         }
         finally

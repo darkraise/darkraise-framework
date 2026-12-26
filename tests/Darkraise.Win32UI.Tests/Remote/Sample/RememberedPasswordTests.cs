@@ -131,6 +131,79 @@ public sealed class RememberedPasswordTests
         Assert.Null(Kept(vault, server));
     }
 
+    // The password is asked for once, so nothing but the next method's question shows that the host has judged it. What it made of it
+    // the cancel does not say.
+    [Fact(Timeout = Limit)]
+    public async Task A_password_that_the_host_has_judged_is_forgotten_when_the_person_gives_up_at_another_question()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        await using SampleServer server = NewServer(methods: ["password", "keyboard-interactive"]);
+        var vault = new FakeCredentialVault();
+        const string Once = "PreferredAuthentications password,keyboard-interactive\nNumberOfPasswordPrompts 1\n";
+        string[] line = [.. await server.CommandLineAsync(Once), "--remember"];
+        vault.Put(TargetOf(server), "wrong"u8.ToArray());
+        ScriptedTerminal terminal = new ScriptedTerminal().When(" Password: ", "\u0003");
+
+        Assert.Equal(255, await WindowsSample.RunAsync(terminal, line, token, vault));
+
+        Assert.Equal(1, terminal.Asked);
+        Assert.Contains("cancelled", terminal.Shown);
+        Assert.Contains("may have been refused, and is forgotten", terminal.Shown);
+        Assert.Null(Kept(vault, server));
+    }
+
+    // The host may wait for an approval on another device, and the password may be right.
+    [Fact(Timeout = Limit)]
+    public async Task A_password_without_an_answer_is_kept_when_the_person_gives_up()
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        int refusals = 0;
+        await using var server = new SampleServer
+        {
+            Methods = ["password"],
+            Outgoing = payload =>
+            {
+                if (payload.Span[0] != 51 || Interlocked.Increment(ref refusals) < 2)
+                {
+                    return [payload];
+                }
+
+                cancel.CancelAfter(TimeSpan.Zero);
+                return [];
+            },
+        };
+        var vault = new FakeCredentialVault();
+        string[] line = [.. await server.CommandLineAsync(), "--remember"];
+        vault.Put(TargetOf(server), "wrong"u8.ToArray());
+        var terminal = new ScriptedTerminal();
+
+        Assert.Equal(255, await WindowsSample.RunAsync(terminal, line, cancel.Token, vault));
+
+        Assert.Equal(2, refusals);
+        Assert.Contains("cancelled", terminal.Shown);
+        Assert.DoesNotContain("forgotten", terminal.Shown);
+        Assert.Equal("wrong", Kept(vault, server));
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task Forget_that_is_cancelled_says_so_and_removes_nothing()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        await using SampleServer server = NewServer();
+        var vault = new FakeCredentialVault();
+        await server.CommandLineAsync();
+        vault.Put(TargetOf(server), "password"u8.ToArray());
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+        await cancel.CancelAsync();
+        var terminal = new ScriptedTerminal();
+        string[] forget = ["forget", "web", "--config", server.PathOf("config")];
+
+        Assert.Equal(255, await WindowsSample.RunAsync(terminal, forget, cancel.Token, vault));
+
+        Assert.Equal("cancelled\n", terminal.Shown);
+        Assert.Equal("password", Kept(vault, server));
+    }
+
     // The password is refused and then the key, by a server that may know old signatures alone. That is a question of its own, and
     // its answer ends the connect without a login.
     [Fact(Timeout = Limit)]

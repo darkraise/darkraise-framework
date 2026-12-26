@@ -29,7 +29,8 @@ on with its other ways, and says so when nothing else lets you in.
   there and nothing is stored.
 - What you type is stored once the host has accepted it, as a generic credential `Darkraise.Remote.WindowsSample/<user>@<address>:<port>`.
   Every program that runs as you can read it.
-- A remembered password that the host refuses is sent once, then removed, and you are asked.
+- A remembered password that the host refuses is sent once, then removed, and you are asked. It is also removed when you give up
+  with Ctrl+C at a later question of the login, because nothing says then whether the host had refused it.
 - Each user, address and port has an entry of its own, and so has a host behind other jump hosts. `forget` finds the entry by the
   same name of the host, through your `ssh_config`, and removes it. Its exit code is 0, also when there was none, or 255.
 - It is the password of the host itself. The one of a jump host, and an answer to a server's own question, are asked for each time.
