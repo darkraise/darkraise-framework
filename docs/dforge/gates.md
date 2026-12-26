@@ -87,7 +87,8 @@ Why: the push run enforces the core build at zero warnings with CS1591 an error 
   `CorePortabilityTests` (R1), the fuzz replay rows (R2, R3), the commit-gate conformance rows (R5) and the
   origin-header scan (R6); a push that got no run is remedied by pushing an empty commit; a red run prints its failed
   log. While hosted runners queue, a green `local_run.py run --set push` of the same commit stands for the run's Linux
-  jobs, whose steps it reads from the workflow, and only the `scenes` job of a `ci.yml` run of that commit is awaited. For the data module the run also holds the guard rules and the namespace guard of
+  jobs, whose steps it reads from the workflow, and only the `scenes` job of a `ci.yml` run of that commit is awaited;
+  a job that already failed in the commit's push run still counts, until it is rerun. For the data module the run also holds the guard rules and the namespace guard of
   `src/Darkraise/Data/README.md` (data R1, data R2), the origin-header scan over data ports (data R6), and the
   `Category=Database` tests and the NativeAOT data test app against the same servers with matching counts (data R3 on
   linux-x64). For this programme the run also holds the native-reference ratchet test in the portable core suite

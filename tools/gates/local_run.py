@@ -14,7 +14,9 @@ shell file that puts such tools on PATH.
 
 The record is <git common dir>/darkraise-local-runs/<commit>.json: this machine's word, never committed. push is what a push
 run does on Linux, sweep what the nightly does on linux-x64; its campaigns' results are in the ledgers, so the fuzz floor
-stands for them.
+stands for them. It names the .NET SDK, which a runner may have in a newer patch. Not proven here: the native PostgreSQL
+round trip of test_data_servers.py, which needs an installed server and no root, and the two settings tests that skip for
+root and run on macOS.
 
 Exit 0 when every job asked for is green, 1 when one is red, 2 on a harness error.
 """
@@ -30,6 +32,7 @@ import subprocess
 import sys
 import threading
 import time
+import zlib
 from pathlib import Path
 
 WORKFLOW = ".github/workflows/portable-tests.yml"
@@ -69,6 +72,7 @@ SKIPPED = (
 SKIPPED_ACTIONS = ("actions/checkout@", "./.github/actions/setup-dotnet", "actions/cache@")
 STEP_MINUTES = 60
 MEMORY = "6G"
+FREE_GB = 10
 CPU = "800%"
 # What the caller of the reusable workflow passes on a push, and on a corpus run.
 INPUTS = {
@@ -110,13 +114,12 @@ def green(record, job):
 
 
 def missing(name, accepts, cwd=None):
-    """The jobs of a set that no recorded commit shows green, among those accepts() lets stand for HEAD."""
+    """The jobs of a set that no recorded commit shows green, where accepts(commit, job) lets it stand for HEAD."""
     left = list(SETS[name])
     folder = records(cwd)
     for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
         record = read_record(path.stem, cwd)
-        if any(green(record, job) for job in left) and accepts(path.stem):
-            left = [job for job in left if not green(record, job)]
+        left = [job for job in left if not (green(record, job) and accepts(path.stem, job))]
     return left
 
 
@@ -275,30 +278,43 @@ def instances(job, body):
     return {f"{job} ({next(iter(row.values()))})": row for row in matrix["include"]}
 
 
+def unit_prefix(work):
+    return f"darkraise-local-{zlib.crc32(str(work).encode()):08x}"
+
+
 class Lane:
     """One detached worktree, in which one job runs at a time."""
 
-    def __init__(self, number, commit, work, tools):
+    def __init__(self, number, commit, work, tools, name):
         self.root = work / f"lane-{number}" / "tree"
         self.temp = work / f"lane-{number}" / "temp"
-        self.commit = commit
+        self.unit = f"{unit_prefix(work)}-{number}"
         self.tools = tools
         self.job = None
-        if self.root.exists():
-            subprocess.run(["git", "worktree", "remove", "--force", str(self.root)], capture_output=True, timeout=600)
-        shutil.rmtree(self.temp.parent, ignore_errors=True)
+        self.remove()
         self.temp.mkdir(parents=True)
-        subprocess.run(
-            ["git", "worktree", "add", "--quiet", "--detach", str(self.root), commit],
-            check=True, timeout=600, env={**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"},
-        )
-        include = subprocess.run(
-            [sys.executable, "tools/lfs-include.py", "--all"], cwd=self.root, check=True, capture_output=True, text=True, timeout=120
-        ).stdout.strip()
-        if include:
-            git("lfs", "pull", "--include", include, cwd=self.root)
+        try:
+            # Forced, because a lane whose folder was deleted by hand is still in git's list.
+            subprocess.run(
+                ["git", "worktree", "add", "--force", "--quiet", "--detach", str(self.root), commit],
+                check=True, timeout=600, env={**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"},
+            )
+            # The files a runner fetches for the set, so a test that needs another fails here as it does there.
+            which = ["--all"] if name == "sweep" else ["--gate", "commit"]
+            include = subprocess.run(
+                [sys.executable, "tools/lfs-include.py", *which],
+                cwd=self.root, check=True, capture_output=True, text=True, timeout=120,
+            ).stdout.strip()
+            if include:
+                git("lfs", "pull", "--include", include, cwd=self.root)
+        except BaseException:
+            self.remove()
+            raise
 
     def prepare(self, job):
+        free = shutil.disk_usage(self.temp.parent).free / 1e9
+        if free < FREE_GB and os.environ.get("CI") != "true":
+            raise HarnessError(f"{free:.0f} GB are free, under the {FREE_GB} a job needs")
         # A job of CI starts from a clean checkout; the instances of one matrix build the same.
         if job != self.job:
             git("clean", "-xdfq", cwd=self.root)
@@ -316,6 +332,13 @@ class Lane:
             (self.temp / name).touch()
 
     def remove(self):
+        # A run that was killed leaves its database containers, which only the tree that started them names.
+        servers = self.root / "tools" / "data" / "servers.py"
+        if servers.is_file() and shutil.which("docker"):
+            subprocess.run(
+                [sys.executable, str(servers), "down", "--out", str(self.temp / "data-servers.json")],
+                cwd=self.root, capture_output=True, timeout=300,
+            )
         subprocess.run(["git", "worktree", "remove", "--force", str(self.root)], capture_output=True, timeout=600)
         shutil.rmtree(self.temp.parent, ignore_errors=True)
 
@@ -330,7 +353,7 @@ class Lane:
         command = ["bash", "-e", *(["-o", "pipefail"] if shell else []), str(path)]
         unit = None
         if shutil.which("systemd-run") and os.environ.get("CI") != "true":
-            unit = f"darkraise-local-{os.getpid()}-{threading.get_ident()}-{time.monotonic_ns()}.scope"
+            unit = f"{self.unit}-{time.monotonic_ns()}.scope"
             limits = ["-p", f"MemoryMax={MEMORY}", "-p", "MemorySwapMax=0", "-p", f"CPUQuota={CPU}"]
             command = ["systemd-run", "--scope", "-q", f"--unit={unit}", *limits, "--", "nice", "-n", "5", *command]
         process = subprocess.Popen(
@@ -351,6 +374,10 @@ class Lane:
         finally:
             if unit:
                 subprocess.run(["systemctl", "stop", unit], capture_output=True, timeout=120)
+                shown = subprocess.run(["systemctl", "show", "-p", "Result", unit], capture_output=True, text=True, timeout=60)
+                if "oom-kill" in shown.stdout:
+                    print(f"=== the step went over its {MEMORY} of memory", file=log, flush=True)
+                subprocess.run(["systemctl", "reset-failed", unit], capture_output=True, timeout=60)
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except (ProcessLookupError, PermissionError):
@@ -362,7 +389,8 @@ class Run:
     def __init__(self, commit, workflow, jobs, name_of, work, only_failed):
         self.commit, self.workflow, self.name_of, self.work = commit, workflow, name_of, work
         self.gate = threading.Condition()
-        self.record = read_record(commit) or {"commit": commit, "host": os.uname().nodename, "jobs": {}}
+        self.record = read_record(commit) or {"commit": commit, "jobs": {}}
+        self.sdk = subprocess.run(["dotnet", "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
         self.pending = []
         self.running = set()
         self.cancelled = False
@@ -393,9 +421,7 @@ class Run:
         self.save()
 
     def save(self):
-        folder = records()
-        folder.mkdir(exist_ok=True)
-        path = folder / f"{self.commit}.json"
+        path = records() / f"{self.commit}.json"
         temporary = path.with_suffix(".tmp")
         temporary.write_text(json.dumps(self.record, indent=1) + "\n", encoding="utf-8")
         temporary.replace(path)
@@ -454,6 +480,8 @@ class Run:
             "GITHUB_STEP_SUMMARY": str(lane.temp / "summary"),
             "GITHUB_OUTPUT": str(lane.temp / "output"),
             "GITHUB_ENV": str(lane.temp / "env"),
+            # A hosted runner's count: the tool tests start as many processes, and eight pass the memory cap.
+            "PYTHON_CPU_COUNT": "4",
             # A server that outlives its step would be killed with the scope while another step uses it.
             "MSBUILDDISABLENODEREUSE": "1",
             "UseSharedCompilation": "false",
@@ -496,6 +524,7 @@ class Run:
             "failed": failed,
             "startedAt": started.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "seconds": round(time.monotonic() - clock),
+            "sdk": self.sdk,
         }
 
     def artifact(self, step, context, lane):
@@ -526,25 +555,33 @@ def run(args):
     for job in jobs:
         if job not in known or job not in workflow["jobs"]:
             raise HarnessError(f"no job {job}: {', '.join(known)}")
+    names = {known[job] for job in jobs}
+    if len(names) > 1:
+        raise HarnessError("the jobs of push and of sweep fetch different files: run them apart")
     if args.tools and not Path(args.tools).is_file():
         raise HarnessError(f"no file {args.tools}")
-    work = Path(args.work).expanduser().resolve() if args.work else Path.home() / ".cache" / "darkraise-local-run"
+    # A folder of its own, because a run empties it.
+    work = (Path(args.work).expanduser().resolve() if args.work else Path.home() / ".cache") / "darkraise-local-run"
     work.mkdir(parents=True, exist_ok=True)
+    records().mkdir(exist_ok=True)
     import fcntl
 
-    with open(work / "lock", "w", encoding="utf-8") as lock:
+    with open(work / "lock", "w", encoding="utf-8") as lock, open(records() / "lock", "w", encoding="utf-8") as record_lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            for handle in (lock, record_lock):
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as error:
-            raise HarnessError(f"another local run uses {work}") from error
+            raise HarnessError(f"another local run uses {work} or writes this repository's records") from error
+        if shutil.which("systemctl"):
+            subprocess.run(["systemctl", "stop", f"{unit_prefix(work)}-*.scope"], capture_output=True, timeout=120)
         plan = Run(commit, workflow, jobs, known, work, args.failed)
-        signal.signal(signal.SIGTERM, plan.cancel)
-        signal.signal(signal.SIGINT, plan.cancel)
+        for stop in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            signal.signal(stop, plan.cancel)
         tools = str(Path(args.tools).resolve()) if args.tools else None
         lanes = []
         try:
             for number in range(1, min(args.lanes, max(len(plan.pending), 1)) + 1):
-                lanes.append(Lane(number, commit, work, tools))
+                lanes.append(Lane(number, commit, work, tools, names.copy().pop()))
             threads = [threading.Thread(target=plan.lane, args=(lane,)) for lane in lanes]
             for thread in threads:
                 thread.start()
@@ -570,7 +607,7 @@ def run(args):
 def show(args):
     commit = git("rev-parse", "--verify", f"{args.commit}^{{commit}}")
     for name in SETS:
-        left = missing(name, lambda sha: sha == commit)
+        left = missing(name, lambda sha, _: sha == commit)
         print(f"{name}: {'green' if not left else 'not green: ' + ', '.join(left)}")
     return 0
 

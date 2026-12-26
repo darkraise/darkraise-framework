@@ -118,6 +118,11 @@ class SweepGreenTests(unittest.TestCase):
         self.keep_local_run(git(self.repo, "rev-parse", "HEAD"), names=("fuzz-floor",))
         result = self.run_gate(runs)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        with open(os.path.join(path, "campaigns.jsonl"), "w") as handle:
+            handle.write("a finding\n")
+        git(self.repo, "commit", "-q", "-am", "a finding")
+        result = self.run_gate(runs)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
 
     def test_a_dispatch_without_every_leg_does_not_count(self):
         head = self.make_repo()

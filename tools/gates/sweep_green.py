@@ -52,14 +52,14 @@ def created(run):
     return datetime.datetime.strptime(run["createdAt"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp()
 
 
-def same_code(sha, head):
+def same_code(sha, head, ignored=NOT_SWEPT):
     """Whether everything a sweep runs is the same at both commits."""
     if sha == head:
         return True
     if not sha or git("merge-base", "--is-ancestor", sha, head).returncode != 0:
         return False
     changed = git("diff", "--name-only", "--no-renames", sha, head)
-    return changed.returncode == 0 and all(path.startswith(NOT_SWEPT) for path in changed.stdout.splitlines())
+    return changed.returncode == 0 and all(path.startswith(ignored) for path in changed.stdout.splitlines())
 
 
 def aot_run(branch, head):
@@ -85,7 +85,8 @@ def aot_run(branch, head):
 def by_parts(branch, head):
     """The verdict of a sweep whose parts ran apart, or None while its local part is not complete."""
     try:
-        if local_run.missing("sweep", lambda sha: same_code(sha, head)):
+        # The floor is read from the stored fuzz results themselves.
+        if local_run.missing("sweep", lambda sha, job: same_code(sha, head, "docs/" if job == "fuzz-floor" else NOT_SWEPT)):
             return None
     except local_run.HarnessError as error:
         print(f"sweep_green: {error}")

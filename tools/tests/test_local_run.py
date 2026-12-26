@@ -79,7 +79,7 @@ import json, sys
 data = json.load(open({data!r}))
 args = sys.argv[1:]
 if args[:2] == ["run", "list"]:
-    print(json.dumps([{{"databaseId": n, "url": f"https://example.test/runs/{{n}}"}} for n in data]))
+    print(json.dumps([{{"databaseId": n, "event": "push", "url": f"https://example.test/runs/{{n}}"}} for n in data]))
 elif args[:2] == ["run", "view"]:
     print(json.dumps({{"jobs": data[args[2]]}}))
 else:
@@ -141,6 +141,24 @@ class LocalRunTests(Fixture):
         self.assertTrue(self.record(sha)["jobs"]["tools"]["instances"]["tools"]["ok"])
         self.assertEqual(["after", "always"], self.made())
         self.assertEqual(1, len(git(self.repo, "worktree", "list").splitlines()))
+
+    def test_a_folder_given_for_the_work_keeps_what_it_holds(self):
+        self.commit()
+        kept = os.path.join(self.work, "artifacts", "kept")
+        os.makedirs(kept)
+        self.assertEqual(0, self.run_tool("run", "--job", "tools").returncode)
+        self.assertTrue(os.path.isdir(kept))
+
+    def test_a_lane_deleted_by_hand_does_not_stop_the_next_run(self):
+        self.commit()
+        lane = os.path.join(self.work, "darkraise-local-run", "lane-1", "tree")
+        git(self.repo, "worktree", "add", "-q", "--detach", lane)
+        shutil.rmtree(lane)
+        self.assertEqual(0, self.run_tool("run", "--job", "tools").returncode)
+
+    def test_jobs_of_two_sets_are_refused(self):
+        self.commit()
+        self.assertEqual(2, self.run_tool("run", "--job", "tools", "--job", "corpus").returncode)
 
     def test_a_failed_step_is_red_and_only_the_steps_for_a_failure_follow(self):
         sha = self.commit("exit 3")
@@ -283,25 +301,35 @@ class PushGreenTests(Fixture):
         env = dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"])
         return subprocess.run([sys.executable, PUSH_GREEN], cwd=self.repo, env=env, capture_output=True, text=True, timeout=60)
 
+    @staticmethod
+    def scenes(conclusion="success", budgets="success"):
+        return {"name": "scenes", "conclusion": conclusion, "steps": [{"name": "Scene budgets", "conclusion": budgets}]}
+
     def test_a_local_run_and_the_scenes_are_green(self):
         self.keep(self.commit())
-        result = self.gate({"4": [{"name": "portable / tools", "conclusion": None}, {"name": "scenes", "conclusion": "success"}]})
+        result = self.gate({"4": [{"name": "portable / tools", "conclusion": None}, self.scenes()]})
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("https://example.test/runs/4", result.stdout)
 
     def test_without_the_scenes_it_is_red(self):
         self.keep(self.commit())
-        for conclusion in ("failure", "skipped", None):
-            with self.subTest(conclusion):
-                result = self.gate({"4": [{"name": "scenes", "conclusion": conclusion}]})
+        for job in (self.scenes("failure"), self.scenes("skipped"), self.scenes(None), self.scenes(budgets="skipped")):
+            with self.subTest(job):
+                result = self.gate({"4": [job]})
                 self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+
+    def test_a_failed_job_of_the_push_run_is_red(self):
+        self.keep(self.commit())
+        result = self.gate({"4": [self.scenes(), {"name": "portable / test (3/6)", "conclusion": "failure"}]})
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("test (3/6)", result.stdout)
 
     def test_a_partial_or_older_local_run_falls_back_to_the_push_run(self):
         old = self.commit()
         self.keep(old)
         self.commit()
         # The stub answers no "gh repo view", so reaching ci-wait.sh shows as its exit code 2.
-        green = {"4": [{"name": "scenes", "conclusion": "success"}]}
+        green = {"4": [self.scenes()]}
         self.assertEqual(2, self.gate(green).returncode)
         self.keep(git(self.repo, "rev-parse", "HEAD"), leave_out=("webview",))
         self.assertEqual(2, self.gate(green).returncode)
