@@ -94,6 +94,16 @@ public sealed class PdfFileTests
     }
 
     [Fact]
+    public void A_root_that_is_no_catalog_gives_way_to_the_one_found()
+    {
+        string file = Encoding.Latin1.GetString(PdfFiles.Create("<</Title(none)>>"));
+
+        using PdfDocument document = PdfDocument.Open(Encoding.Latin1.GetBytes(file.Replace("/Root 1 0 R", "/Root 4 0 R")));
+
+        Assert.Single(document.Pages);
+    }
+
+    [Fact]
     public void An_object_that_is_not_where_the_table_says_is_searched_for()
     {
         string file = Encoding.Latin1.GetString(PdfFiles.Create("(first)", "(second)"));
@@ -123,6 +133,7 @@ public sealed class PdfFileTests
     [InlineData("<</Length 1>>stream\nabendc\nendstream", "abendc")]
     [InlineData("<<>>stream\nabc", "abc")]
     [InlineData("<</Length 0>>stream\nendstream", "")]
+    [InlineData("<</Length 99999>>stream\n(endstream) /endobj\nendstream", "(endstream) /endobj")]
     [InlineData("<</Length 4 0 R>>stream\nabc\nendstream", "abc")]
     public void A_stream_ends_where_its_length_or_the_word_says(string written, string expected)
     {

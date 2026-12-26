@@ -104,6 +104,8 @@ internal abstract class OutlineFont(PdfDictionary dictionary, PdfFile file, PdfW
 
     protected int[] Glyphs { get; } = [.. Enumerable.Repeat(NoGlyph, 256)];
 
+    internal override bool HasOtherWidths => !IsEmbedded && !_takesOwnWidths && StandardFonts.Find(Name) is null;
+
     internal override int GetGlyph(uint code) => code <= 0xFF && Glyphs[code] is var glyph and not NoGlyph ? glyph : -1;
 
     internal override int GetWidth(uint code)
@@ -158,7 +160,7 @@ internal abstract class OutlineFont(PdfDictionary dictionary, PdfFile file, PdfW
 
     private int GetSubstituteWeight() =>
         (
-            Weight > 0 ? Weight
+            Weight > 0 ? Math.Min(Weight, 800)
             : StemWidth < 140 ? StemWidth * 5L
             : (StemWidth * 4L) + 140
         )

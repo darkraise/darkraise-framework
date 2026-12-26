@@ -114,6 +114,29 @@ public sealed class PdfFontTests
     }
 
     [Fact]
+    public void Glyphs_that_lie_in_any_order_all_stay()
+    {
+        const int Count = 40;
+        byte[] font = new SfntBuilder()
+            .Glyphs([
+                [],
+                .. Enumerable.Range(1, Count).Select(size => Square(10 * size)),
+            ])
+            .Build();
+        Span<byte> places = FindTable(font, "loca");
+        int size = FindTable(font, "head")[51] == 1 ? 4 : 2;
+        // The first glyph of the table, the last, the second, the last but one, and so on.
+        byte[] ordered = places.ToArray();
+        for (int i = 1; i <= Count; i++)
+            ordered.AsSpan((i % 2 == 1 ? (i + 1) / 2 : Count + 1 - (i / 2)) * size, size).CopyTo(places[(i * size)..]);
+
+        FontProgram read = FontProgram.Load(FontRepair.Repair(font)!, new PdfWork(1 << 20, "fonts"), CancellationToken.None)!;
+
+        for (int i = 1; i <= Count; i++)
+            Assert.True(read.GetBox(i, default) is { Right: > 0 }, $"glyph {i}");
+    }
+
+    [Fact]
     public void A_font_that_is_cut_off_keeps_the_glyphs_it_has()
     {
         byte[] font = new SfntBuilder().Glyphs([], Square(10), Square(20)).Set("zzzz", new byte[64]).Build();

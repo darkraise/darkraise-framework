@@ -84,6 +84,8 @@ internal sealed class CompositeFont : PdfFont
 
     internal override bool IsVertical => _map.IsVertical;
 
+    internal override bool HasOtherWidths => !IsEmbedded && !IsVertical;
+
     internal static CompositeFont? CreateNamed(
         PdfDictionary dictionary,
         PdfFile file,

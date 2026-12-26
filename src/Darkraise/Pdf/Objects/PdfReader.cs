@@ -342,7 +342,15 @@ internal sealed class PdfReader(IByteSource source, PdfFile file, PdfWork? work 
                 rest.StartsWith("endstream"u8) ? 9
                 : rest.StartsWith("endobj"u8) ? 6
                 : 0;
-            if (word == 0 || (rest.Length > word && IsRegular(rest[word])))
+            // Texts and names hold these words too, so white space has to be on both sides.
+            bool isAlone = word > 0 && (rest.Length == word || IsBlank(rest[word]));
+            if (isAlone && at > 0)
+            {
+                Position = at - 1;
+                isAlone = IsBlank(Read());
+            }
+
+            if (!isAlone)
             {
                 at += 3;
                 continue;

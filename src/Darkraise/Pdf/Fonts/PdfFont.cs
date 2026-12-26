@@ -73,6 +73,9 @@ internal abstract class PdfFont
     /// <summary>Whether the file has the font.</summary>
     internal bool IsEmbedded { get; private set; }
 
+    /// <summary>Whether its glyphs are another font's and are to be made as wide as this one's were.</summary>
+    internal virtual bool HasOtherWidths => false;
+
     /// <summary>Whether texts run downwards.</summary>
     internal virtual bool IsVertical => false;
 

@@ -38,7 +38,7 @@ internal static class FontRepair
             // A format that is neither tells itself by the table's length.
             if (head[50] != 0 || head[51] > 1)
                 isLong = places.Length >= 4 * (count + 1);
-            tables[SfntTag.Loca] = WritePlaces(places, isLong, count, glyphs.Length);
+            (tables[SfntTag.Glyf], tables[SfntTag.Loca]) = Order(glyphs, places, isLong, count);
             BinaryPrimitives.WriteInt16BigEndian(head.AsSpan(50), 1);
         }
 
@@ -76,27 +76,51 @@ internal static class FontRepair
         return tables;
     }
 
-    // A glyph whose place is missing, or that ends before it begins, is empty.
-    private static byte[] WritePlaces(ReadOnlySpan<byte> places, bool isLong, int count, int end)
+    // Lays the glyphs one after the other. One whose place is missing is empty; every other ends where
+    // the next one in the table begins.
+    private static (byte[] Glyphs, byte[] Places) Order(byte[] glyphs, ReadOnlySpan<byte> places, bool isLong, int count)
     {
         int size = isLong ? 4 : 2,
             held = places.Length / size;
-        byte[] written = new byte[4 * (count + 1)];
-        long last = 0;
+        var starts = new long[count + 1];
         for (int i = 0; i <= count; i++)
         {
-            if (i < held)
-            {
-                long place = isLong
-                    ? BinaryPrimitives.ReadUInt32BigEndian(places[(i * size)..])
-                    : 2L * BinaryPrimitives.ReadUInt16BigEndian(places[(i * size)..]);
-                last = Math.Max(last, Math.Min(place, end));
-            }
-
-            BinaryPrimitives.WriteUInt32BigEndian(written.AsSpan(4 * i), (uint)last);
+            starts[i] =
+                i >= held ? glyphs.Length
+                : isLong ? BinaryPrimitives.ReadUInt32BigEndian(places[(i * size)..])
+                : 2L * BinaryPrimitives.ReadUInt16BigEndian(places[(i * size)..]);
         }
 
-        return written;
+        long[] sorted = [.. starts, glyphs.Length];
+        Array.Sort(sorted);
+        // Glyphs may share their bytes, but no font needs more than all of them twice.
+        var ordered = new MemoryStream(glyphs.Length);
+        byte[] written = new byte[4 * (count + 1)];
+        for (int i = 0; i < count; i++)
+        {
+            long start = starts[i],
+                end = Math.Min(starts[i + 1], glyphs.Length);
+            if (end != start && start < glyphs.Length)
+                end = GetNext(sorted, start);
+            if (start < end && ordered.Length + end - start <= 2L * glyphs.Length)
+            {
+                ordered.Write(glyphs, (int)start, (int)(end - start));
+                while (ordered.Length % 4 != 0)
+                    ordered.WriteByte(0);
+            }
+
+            BinaryPrimitives.WriteUInt32BigEndian(written.AsSpan(4 * (i + 1)), (uint)ordered.Length);
+        }
+
+        return (ordered.ToArray(), written);
+    }
+
+    private static long GetNext(long[] sorted, long start)
+    {
+        int at = Array.BinarySearch(sorted, start);
+        while (sorted[at] == start)
+            at++;
+        return sorted[at];
     }
 
     private static byte[] Write(uint signature, SortedDictionary<uint, byte[]> tables)

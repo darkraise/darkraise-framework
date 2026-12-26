@@ -13,6 +13,7 @@ internal sealed class ObjectSearch(IByteSource source, PdfFile file, long origin
 
     private readonly byte[] _window = ArrayPool<byte>.Shared.Rent(WindowSize);
     private readonly List<int> _containers = [];
+    private PdfReference? _catalog;
     private long _windowStart;
     private int _windowLength;
 
@@ -26,7 +27,6 @@ internal sealed class ObjectSearch(IByteSource source, PdfFile file, long origin
     {
         var found = new CrossReferences();
         var trailers = new Stack<PdfDictionary>();
-        PdfReference? catalog = null;
         using var reader = new PdfReader(source, file);
         for (long at = 0; FindWord(at) is { } word; )
         {
@@ -56,7 +56,7 @@ internal sealed class ObjectSearch(IByteSource source, PdfFile file, long origin
             PdfDictionary? dictionary = (value as PdfStream)?.Dictionary ?? value as PdfDictionary;
             string? type = (dictionary?.GetWritten("Type") as PdfName)?.Value;
             if (type == "Catalog")
-                catalog = new PdfReference(file, head.Number, head.Generation);
+                _catalog = new PdfReference(file, head.Number, head.Generation);
             if (value is not PdfStream)
                 continue;
             // What is in a stream is no object of the file.
@@ -70,8 +70,8 @@ internal sealed class ObjectSearch(IByteSource source, PdfFile file, long origin
 
         foreach (PdfDictionary trailer in trailers)
             found.AddOlder(trailer);
-        if (catalog is not null)
-            found.AddOlder(new PdfDictionary(new Dictionary<string, PdfObject> { ["Root"] = catalog }));
+        if (_catalog is not null)
+            found.AddOlder(new PdfDictionary(new Dictionary<string, PdfObject> { ["Root"] = _catalog }));
         return found;
     }
 
@@ -91,21 +91,26 @@ internal sealed class ObjectSearch(IByteSource source, PdfFile file, long origin
             }
         }
 
-        if (found.Trailer["Root"] is PdfDictionary)
+        if (found.Trailer["Root"] is PdfDictionary root && (_catalog is null || root["Pages"] is PdfDictionary))
             return;
+        if (_catalog is not null)
+        {
+            SetRoot(found, _catalog);
+            return;
+        }
+
         foreach (int number in found.Entries.Where(entry => entry.Value.Kind == PdfEntryKind.Packed).Select(entry => entry.Key))
         {
             if (file.Load(number) is PdfDictionary dictionary && dictionary.GetName("Type") == "Catalog")
             {
-                found.SetTrailer(
-                    new PdfDictionary(
-                        new Dictionary<string, PdfObject>(found.Trailer.Entries) { ["Root"] = new PdfReference(file, number, 0) }
-                    )
-                );
+                SetRoot(found, new PdfReference(file, number, 0));
                 return;
             }
         }
     }
+
+    private static void SetRoot(CrossReferences found, PdfReference root) =>
+        found.SetTrailer(new PdfDictionary(new Dictionary<string, PdfObject>(found.Trailer.Entries) { ["Root"] = root }));
 
     // The next "obj" or "trailer" that is a word, or ends one that begins with digits.
     private (long End, bool IsTrailer)? FindWord(long from)

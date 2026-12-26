@@ -24,11 +24,16 @@ internal static class InlineImage
     {
         long start = reader.Position;
         var entries = new Dictionary<string, PdfObject>();
+        var shortened = new HashSet<string>();
         PdfToken token;
         while ((token = reader.Next()) == PdfToken.Name)
         {
-            string key = GetFullKey(System.Text.Encoding.Latin1.GetString(reader.Text));
-            if (reader.ReadObject(null) is { } value)
+            string written = System.Text.Encoding.Latin1.GetString(reader.Text),
+                key = GetFullKey(written);
+            // Where a key is given twice, its short form counts.
+            if (key != written)
+                shortened.Add(key);
+            if (reader.ReadObject(null) is { } value && (key != written || !shortened.Contains(key)))
                 entries[key] = value;
         }
 
