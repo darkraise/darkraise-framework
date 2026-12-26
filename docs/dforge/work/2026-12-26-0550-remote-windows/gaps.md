@@ -1,0 +1,44 @@
+# Single clauses that no test holds, or one that proves too little
+
+One line, one test at least, in its phase; the phase writes its name under "Tests", `Class.Method`, divided by `;`. "Weak:" names a test of the draft that stays green when the clause is broken: it is made to fail first, then mended, under its own name or a new one.
+
+| Id | Rule | What has to be shown | Phase | Tests |
+|---|---|---|---|---|
+| N1 | 3 | The good open, call by call: the name `\\.\COM12`, share mode 0, overlapped, then `SetupComm(65536, 4096)`, the settings, the time-outs, one `ClearCommError` | 4 | |
+| N2 | 3 | Each call of `Apply` that fails closes the handle; a refused `SetupComm` does not, and is logged at Debug | 4 | |
+| N3 | 6 | Each row of the table with each of its numbers, its words and `IsTransient`; 22, 31, 995 and 1167 of `GetCommState` are transient | 4 | |
+| N4 | 7 | What was received is not left in the shared pool once it was read, and what nobody read never goes back there (as core's `What_was_received_is_not_left_in_the_pool`) | 5 | |
+| N5 | 7 | Weak: `SerialTerminalReadTests.A_loss_shows_with_1_MiB_unread_and_takes_nothing_of_it` lets seconds pass, so it is green without `CancelPendingFlush`: a loss and a disposal end while the clock stands | 5 | |
+| N6 | 14 | A value with a NUL in it is cut there; one that is empty then is left out | 4 | |
+| N7 | 9 | Weak: `SerialTerminalReadTests.What_comes_after_the_end_is_dropped` is green without the flag: what the driver gives after the end throws nowhere and is counted | 5 | |
+| N8 | 9 | A read and a probe fail together: one exception, one close | 5 | |
+| N9 | 9, 10 | A probe, or a read, that blocks in its call: writes go on, the end takes 2 s | 6 | |
+| N10 | 11 | A loss that nobody awaits leaves no unobserved exception | 6 | |
+| N11 | 13 | The four numbers of `EscapeCommFunction` and the two of a break, through `ISerialCalls` | 6 | |
+| N12 | 12, 13 | Weak: `SerialTerminalBreakTests.The_caller_does_not_wait_for_a_driver_that_blocks`, row `break`, is green after 30 s when `SetBreak` runs on the caller's thread | 6 | |
+| N13 | 11 | Weak: `SerialTerminalEndTests.The_trace_of_the_loss_does_not_grow_with_the_calls` counts frames that the JIT may inline, and tries writes alone: the length of the text, for every call, as core does | 6 | |
+| N14 | 3, 7, 9, 13 | `SerialHardwareTests` does all that "Tests" in `contract.md` says of it; it skips here, and compiles | 6 | |
+| N15 | 17 | `PageantPipes.Find(suffix)` on the real list of pipes gives the one that the test made with a suffix of its own, and none of another suffix | 7 | |
+| N16 | 17 | Weak: `PageantConnectorTests.Pipes_that_are_taken_do_not_hide_the_one_that_answers` is green when it waits with 0, and `.A_pipe_that_is_taken_is_tried_again_until_it_is_free` rests on 50 ms: with the clock of the test | 7 | |
+| N17 | 18 | Weak: `PageantWindowTests.A_walk_without_an_end_is_left` hangs when it is broken: the delegate throws after 200 | 7 | |
+| N18 | 18 | A stranger's window that closes in the middle of the walk does not hide ours: the walk is done once more, and not a third time | 7 | |
+| N19 | 19 | Weak: `PageantWindowTests.The_memory_belongs_to_the_user_and_is_open_to_nobody_else` is green without `O:` unless elevated: the descriptor itself is compared | 7 | |
+| N20 | 18 | The window is looked for anew at each exchange: Pageant ended and was started again between two requests of one stream | 8 | |
+| N21 | 20 | A second exchange waits for its turn, without a thread, and runs once the first has its answer | 8 | |
+| N22 | 20 | One that waits already when the caller of the running one leaves fails at once too, and the first after the thread is back works | 8 | |
+| N23 | 20 | The exchange has a thread of its own and not the pool's; a cancelled one keeps its mapping until the window lets go | 8 | |
+| N24 | 20 | Weak: `PageantStreamTests.What_an_abandoned_exchange_throws_is_looked_at` has a control beside it: the same without the observation is seen as unobserved | 8 | |
+| N25 | 17, 20 | After 100 connects and exchanges no handle and no thread is left | 8 | |
+| N26 | 20 | The words for refused, timed out, gone and a plain 0 | 8 | |
+| N27 | 36 | A segment `.` or `..`, by `/` and by `\`, in the constructor and in `IdentityAgent`; a name that only holds dots, as `a..b`, is let in | 9 | |
+| N28 | 21 | A window that gives 0 to the binding still logs in, unbound | 9 | |
+| N29 | 22 | The longest target, 64 + 1 + 512 characters, is written, listed and removed by Windows | 10 | |
+| N30 | 22 | Windows itself takes two cases of a name for one when it writes, also outside ASCII | 3 | |
+| N31 | 23 | `UserName` and `Comment` null, `Type` generic, `Persist` as asked for, read back from Windows, also when another program had written the entry with both | 10 | |
+| N32 | 23 | A store whose application is written in another case sees the same entries | 10 | |
+| N33 | 24 | Weak: `WindowsSecretStoreTests.A_message_escapes_what_would_reorder_it` asks `get` alone: `set` and `remove` too | 10 | |
+| N34 | 25 | The bytes in Windows' memory are cleared when making the `RemoteSecret` throws | 10 | |
+| N35 | 28, 29 | Weak: `SecretStoreSampleTests.A_login_that_fails_changes_nothing_in_the_store` takes the refused password that stays for right, and `.What_the_user_does_not_want_kept_is_not` begins with an empty store | 11 | |
+| N36 | 29 | A jump host's password typed at the last of `MaxAttempts` is not offered; one typed at the first is | 11 | |
+| N37 | 30 | The object clears every secret it holds when it is disposed, also after a login that failed and one that was cancelled | 11 | |
+| N38 | 28 | A store that throws at `RemoveAsync` costs neither the login nor the next reconnect | 11 | |

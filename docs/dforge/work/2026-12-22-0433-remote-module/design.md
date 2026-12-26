@@ -49,6 +49,15 @@ Asked for part 9, 2026-12-26:
 25. "It can be built by an auto run in fresh sessions at medium effort, phase by phase, each phase small enough for one session, committed and checked on its
     own." "A check at the end of a phase takes a minute at most on this PC, and nobody waits more than 30 minutes for CI."
 
+Asked for part 10, 2026-12-26 (26 to 29 are not used):
+
+30. "Every flow and use case of this part is tested, its good way and each way it can fail, on real Windows where that can be: this PC is one, and CI has a Windows runner. What
+    needs a device that is not there (a serial port) is tested against a stand-in, and the plan says what stays unproved."
+31. "It can be built by an auto run in fresh sessions at medium effort, phase by phase, each phase small enough for one session, committed and checked on its own. The plan names
+    every rule, use case, gap and planted fault a phase has to answer for. A check at the end of a phase takes a minute at most on this PC, and nobody waits more than 30 minutes
+    for CI."
+32. "no time limit of a step or job is raised anywhere: what does not fit is made faster or split" (said with the approval of part 10's plan)
+
 ## Ways
 
 - One plan holding every remaining epic as a phase, as the data and media programmes did under dforge 6.3: works, but
@@ -80,7 +89,8 @@ Asked for part 9, 2026-12-26:
   the images go into a registry (old row 32).
 - A part may be built as an auto run, which never pushes or merges. Its CI runs and its landing are attended.
   **Changed 2026-12-26** by the owner, for part 8: its auto run pushes its own branch, `feat/remote-certificates`, and no other,
-  as often as its plan's Approvals say. Its landing stays the owner's.
+  as often as its plan's Approvals say. Its landing stays the owner's. The same day for part 10 and its branch, `feat/remote-windows`.
+- Part 10's tests reach the Credential Manager only where `DARKRAISE_CREDENTIAL_TESTS` is `1`, which its CI job sets, and on no PC until its owner says yes — the owner, 2026-12-26.
 - Every part's panel takes the `risk` lens — the module handles keys, passwords and bytes from strangers.
 - The finished RM0 work is replayed onto the new `master` history, never merged from the old one (see Found).
 - ML-KEM-768's fallback brings a hand-written Keccak (SHA-3, SHAKE) with it, inside ask 3 — the spike found that macOS
@@ -170,7 +180,7 @@ Part 12's review of `src/Darkraise/Net` leaves these five out. No part of this p
 | 7 Telnet and raw TCP | 12 | `Telnet`, `RemoteLimits` | 3 | `docs/dforge/work/2026-12-23-1930-remote-telnet` |
 | 8 Modern authentication | 13, 22, 23 | `Ssh/Keys`, `Ssh/KnownHosts`, `Ssh/Agent`, `Ssh/Authentication`, `Ssh/Transport`, `Ssh/Configuration`, `Ssh`, `RemoteLimits`, `tools/remote` | 4, 6 | `docs/dforge/work/2026-12-25-2315-remote-certificates` |
 | 9 Legacy profile | 14, 24, 25 | `Ssh/Transport`, `Ssh/Keys`, `Ssh/Authentication`, `Cryptography`, the resolver in `Ssh`, `tools/remote` servers, the workflow, gate 19 | 4, 6, 8 | `docs/dforge/work/2026-12-26-0547-remote-legacy` |
-| 10 Windows half | 15, 16, 17 | `Darkraise.Win32UI/Remote`, `Darkraise.Win32UI/Platform/Windows/Remote`, `Core/NativeMethods`, the secret store's interface in core, gate 19 | 4 | |
+| 10 Windows half | 15, 16, 17, 30, 31, 32 | `Darkraise.Win32UI/Remote`, `Darkraise.Win32UI/Platform/Windows/Remote`, `Core/NativeMethods`, the secret store's interface in core, `Ssh/Agent`'s pipe connector, the job `remote-windows`, gate 19 | 4, 8 | `docs/dforge/work/2026-12-26-0550-remote-windows` |
 | 11 Performance, sample and stable API | 18, 19, 20 | benchmark rows, `tools/benchmarks`, `samples`, `tools/remote`, the workflow, the public API, the README, gate 19 | 5, 6, 7, 8, 9, 10 | |
 | 12 Review of `src/Darkraise/Net` | 21 | `src/Darkraise/Net` | 11 | |
 

@@ -1,0 +1,5 @@
+# The last commits of the parts that this one stands on; work_check.py reads the time limits there and lets none be higher. Phase 1 adds that of
+# part 8 once it is merged, phase 12 that of part 9 when it is merged. A commit of this part never stands here.
+1926cbb6eb936ab3d6770808f2efb25403c07e29 part 8, phase 10 of 12
+68842e8a28494cd8585e230305b9594fafd44ddd part 8, closed
+b126880bf13e869f4ae225ea3f1da07e0a4d811b part 9, closed; this branch was cut there
