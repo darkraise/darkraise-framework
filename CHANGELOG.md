@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Darkraise.Win32UI.Remote`, the Windows half of the Remote module (experimental, `DRREMOTE001`): `SerialTerminal`
+  opens a serial port as an `ITerminalChannel`, with breaks, the lines DTR and RTS, and a loss that shows when the
+  adapter is pulled out; `PageantConnector` lets an SSH login use the keys of PuTTY's agent, by its named pipe or its
+  window; and `WindowsSecretStore` keeps passwords and passphrases in the user's Credential Manager, behind the new
+  `Darkraise.Remote.IRemoteSecretStore` (`src/Darkraise.Win32UI/README.md`, "Serial ports", "Pageant" and "Secret
+  storage").
 - `Button.ShowsChevron`: draws a small ▾ in the icon's colour, right of the icon when it sits above the label or the
   button is icon-only, otherwise after the label, for a button that opens a menu. It has no hit area of its own and
   widens the measured button by its width, so an icon-only button with it is no longer square. Default false.

@@ -34,7 +34,7 @@ Every option, what it needs and what it leaves behind: `docs/guides/commands.md`
 - **Build:** `tools/build.sh [project|solution]`; each diagnostic once, errors never filtered.
 - **Test:** `tools/test.sh [--project core|win32ui|editor|all] [text]`, but never on the owner's Windows PC (owner rule 2026-12-25): there build the test project, then start the built test program with a filter, each through `tools/dq/dq --limit <seconds>`.
 - **One heavy command at a time on the Windows PC:** `tools/dq/dq [--limit SECONDS] COMMAND...`, from Git Bash; exit 75 means that nothing was run, so start it again.
-- **A change to the Remote module, while it is built:** `tools/remote-check.sh [text]...`, about 40 s.
+- **A change to the Remote module, while it is built:** `tools/remote-check.sh [text]...`, under a minute; its Windows half alone: `--windows [text]...`.
 - **Tool tests:** `python3 tools/tool-tests.py [FILE ...]`, one process for each `tools/tests/test*.py`.
 - **Warnings:** `tools/warnings.sh core|win32ui [path prefixes]` counts what a change adds under the strict analysis level.
 - **Format:** `csharpier format <files>`, the standalone CLI (printWidth 130). Not `dotnet csharpier`: it fails and silently skips.
@@ -154,7 +154,7 @@ In `tests/`:
 - `Darkraise.Imaging.Editor.Tests` - the editor; its drivers are `Darkraise.Imaging.Editor.Testing`
 - `Darkraise.Data.Testing`, `Darkraise.Remote.Testing`, `Darkraise.Imaging.Testing` - the modules' test support
 - `Darkraise.AotTests`, `Darkraise.Data.AotTests` - NativeAOT check apps
-- `Darkraise.Remote.Dev` - the quick build of the Remote module
+- `Darkraise.Remote.Dev`, `Darkraise.Win32UI.Remote.Dev` - the quick builds of the Remote module and its Windows half
 - `Darkraise.Win32UI.Scenes` - the fixed scenes with their budgets
 - `Darkraise.Benchmarks`, `Darkraise.Imaging.Benchmarks`, `Darkraise.Imaging.MemoryProbe` - measurements
 - `Darkraise.Fuzzing`, `Darkraise.Assets.Sweep` - fuzz targets; the asset readers over a corpus

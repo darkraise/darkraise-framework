@@ -16,6 +16,7 @@ public sealed class WindowsImagingAssemblyTests
     [
         "advapi32",
         "comdlg32",
+        "crypt32", // CryptProtectMemory, for the name of Pageant's pipe
         "d2d1",
         "d3d11", // Direct3DRenderer
         "d3dcompiler_47", // Direct3DRenderer's shaders; in System32 since Windows 8.1

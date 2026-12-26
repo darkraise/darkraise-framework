@@ -1,0 +1,69 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Windows half of the Remote module and its tests in one small program: the quick check of a change to it
+       (tools/remote-check.sh, which first builds what this one refers to). The core half comes from the program of
+       Darkraise.Remote.Dev, which holds the module and the scripted servers. It takes the place of nothing: the real projects are
+       Darkraise.Win32UI and Darkraise.Win32UI.Tests. It is not in the solution, because it needs that program before it builds. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- The name to which the program of Darkraise.Remote.Dev grants its internals. The surface rules want one that begins so. -->
+    <AssemblyName>Darkraise.Win32UI.Remote.Dev</AssemblyName>
+    <RootNamespace>Darkraise.Win32UI.Tests</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Darkraise.Win32UI/Remote/**/*.cs" LinkBase="half" />
+    <Compile Include="../../src/Darkraise.Win32UI/Platform/Windows/Remote/**/*.cs" LinkBase="half/platform" />
+    <NativeFile Include="Advapi32;Advapi32.Credentials;Crypt32;Kernel32;Kernel32.Comm;Kernel32.FileMapping;Kernel32.Processes" />
+    <NativeFile Include="Kernel32.ProcessMemory;User32.CopyData;User32.Windows" />
+    <Compile Include="@(NativeFile->'../../src/Darkraise.Win32UI/Core/NativeMethods.%(Identity).cs')" LinkBase="half/core" />
+    <Compile Include="../../src/Darkraise.Win32UI/Core/NativeConstants.cs;../../src/Darkraise.Win32UI/Core/NativeStructs.cs" LinkBase="half/core" />
+    <Compile Include="../../src/Darkraise.Win32UI/Core/NativeStructs.User32.cs" LinkBase="half/core" />
+  </ItemGroup>
+  <!-- No ProjectReference: tools/remote-check.sh builds these when a source of theirs is newer, and never otherwise. -->
+  <ItemGroup>
+    <Reference Include="Darkraise">
+      <HintPath>../../src/Darkraise/bin/without-remote/net10.0/Darkraise.dll</HintPath>
+    </Reference>
+    <Reference Include="darkraise-core-tests">
+      <HintPath>../Darkraise.Remote.Dev/bin/$(Configuration)/net10.0/darkraise-core-tests.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+  <!-- The check compiles twice side by side: the program that runs, without the analyzers, and once (RemoteCheckPart=analyzers) the
+       product's half alone, under a name that is nobody's friend. There a use of core's internals, a type without its mark and a
+       missing document are errors, as in Darkraise.Win32UI itself. -->
+  <PropertyGroup Condition="'$(RemoteCheckPart)' != 'analyzers'">
+    <RunAnalyzers>false</RunAnalyzers>
+    <!-- CS1591: the documents are checked in the other pass. CS0436: both this program and the one it refers to have the generated
+         DarkraiseTestRegistry and DarkraiseTestProgram, and the compiler takes this one's own. -->
+    <NoWarn>$(NoWarn);CA1707;CA1861;DRREMOTE001;CS1591;CS0436</NoWarn>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RemoteCheckPart)' != 'analyzers'">
+    <Using Include="Darkraise.Testing" />
+    <Compile Include="../Darkraise.Win32UI.Tests/Remote/**/*.cs" LinkBase="tests" />
+    <Compile Include="../Darkraise.Win32UI.Tests/Automation/Windows/PumpedTestWindow.cs" LinkBase="tests" />
+    <Compile Include="../Darkraise.Tests/Remote/Guards/RemoteSurfaceRules.cs" LinkBase="tests" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.0.0" />
+    <Reference Include="Darkraise.Testing">
+      <HintPath>../../src/Darkraise.Testing/bin/$(Configuration)/net10.0/Darkraise.Testing.dll</HintPath>
+    </Reference>
+    <Analyzer Include="../../src/Darkraise.Testing.Generators/bin/$(Configuration)/netstandard2.0/Darkraise.Testing.Generators.dll" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(RemoteCheckPart)' == 'analyzers'">
+    <OutputType>Library</OutputType>
+    <AssemblyName>Darkraise.Win32UI.Remote.Analyzed</AssemblyName>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IntermediateOutputPath>obj/analyzers/$(Configuration)/</IntermediateOutputPath>
+    <OutputPath>bin/analyzers/$(Configuration)/</OutputPath>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+</Project>

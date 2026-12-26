@@ -43,7 +43,7 @@ for it.
 
 | Namespace | Public types |
 |---|---|
-| `Darkraise.Remote` | `RemoteEndpoint` (a host and a port), `RemoteLimits`, `RemoteSecret`, `RemoteText`, `RemotePhase`, `RemoteProgress`; `ITerminalChannel`, `TerminalSize`, `TerminalExit`; `RemoteException`, `RemoteConnectionException`, `RemoteProtocolException`, `RemoteHostKeyException`, `RemoteAuthenticationException`, `RemoteTimeoutException` |
+| `Darkraise.Remote` | `RemoteEndpoint` (a host and a port), `RemoteLimits`, `RemoteSecret`, `IRemoteSecretStore`, `RemoteText`, `RemotePhase`, `RemoteProgress`; `ITerminalChannel`, `TerminalSize`, `TerminalExit`; `RemoteException`, `RemoteConnectionException`, `RemoteProtocolException`, `RemoteHostKeyException`, `RemoteAuthenticationException`, `RemoteTimeoutException` |
 | `Darkraise.Remote.Connections` | `ConnectionRoute` and `ConnectionRequest`; `DirectRoute`, `Socks5Route`, `HttpConnectRoute`; `ProxyCredentials` |
 | `Darkraise.Remote.Ssh` | `SshConnection`, `SshConnectionOptions`, `SshConnectionInfo`; `SshShell`, `SshShellOptions`, `SshTerminalOptions`, `SshTerminalMode`; `SshCommand`, `SshCommandOptions`, `SshCommandResult`; `SshSubsystem`; `SshJumpRoute`; `SshReconnectingConnection`, `SshReconnectPolicy`, `SshReconnectState`, `SshReconnectEventArgs`; `SshHostResolver`, `SshResolvedHost` |
 | `Darkraise.Remote.Ssh.Keys` | `SshPublicKey`, `SshPrivateKey`, `SshPassphraseRequest`, `SshSignatureAlgorithm`; `SshCertificate`, `SshCertificateRole`; `IHostKeyVerifier`, `HostKeyContext`, `HostKeyDecision`, `HostKeyStatus`, `HostCertificateProblem`; `SshKeyException`, `SshKeyError`, `SshHostKeyException` |
@@ -208,6 +208,85 @@ programs would ask, by `SSH_AUTH_SOCK` or on Windows by its pipe. `keyFiles` are
 
 What an application puts into the options stays its own: it may dispose a key or a secret once the connect has returned
 or thrown. What a callback returns belongs to the module, which disposes it.
+
+## Keeping secrets
+
+The module keeps no secret between two runs. `IRemoteSecretStore` is where an application can: `GetAsync`, `SetAsync`,
+`RemoveAsync` and `GetNamesAsync`, each secret under a name that the application chooses. No part of the module calls
+it. On Windows, `WindowsSecretStore` of `Darkraise.Win32UI` keeps them in the user's Credential Manager.
+
+```csharp
+// The module disposes what a callback returns, so what the user types is kept in a copy.
+RemoteSecret? typed = null;
+string entry = "";
+options.Authentication = [new SshPasswordAuthentication(FindPasswordAsync)];
+try
+{
+    await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
+    if (typed is not null && await AskWhetherToKeepAsync(entry, cancellationToken))
+    {
+        try
+        {
+            await store.SetAsync(entry, typed, cancellationToken);
+        }
+        catch (Exception e) when (e is RemoteException or ArgumentException)
+        {
+            // The store cannot be used, or does not take a name or a password this long. The session goes on without.
+            ShowWarning(e.Message);
+        }
+    }
+
+    typed?.Dispose();
+    await RunSessionAsync(connection, cancellationToken);
+}
+finally
+{
+    // For a login that failed, and for one that ended before the session began.
+    typed?.Dispose();
+}
+
+async ValueTask<RemoteSecret?> FindPasswordAsync(SshPasswordRequest request, CancellationToken cancellationToken)
+{
+    entry = $"{Uri.EscapeDataString(request.UserName)}@{request.Endpoint}";
+    if (request.Attempt == 1)
+    {
+        try
+        {
+            if (await store.GetAsync(entry, cancellationToken) is { } stored)
+            {
+                return stored;
+            }
+        }
+        catch (Exception e) when (e is RemoteException or ArgumentException)
+        {
+            // What leaves a callback ends the connect. A store that cannot be used, or does not take a name this
+            // long, counts as one with nothing in it.
+        }
+    }
+
+    typed?.Dispose();
+    typed = await AskForPasswordAsync(request, cancellationToken);
+    if (cancellationToken.IsCancellationRequested)
+    {
+        // The connect ended while the user was typing. Nobody waits for the password any more, nor clears it.
+        typed?.Dispose();
+        return null;
+    }
+
+    return typed is null ? null : new RemoteSecret(typed.Span);
+}
+```
+
+A stored password is tried first. Without one, or when the server has refused it, the user is asked; the stored one
+counts as one of the three attempts. What the user typed is kept only after it has let them in, and only when they
+agree. The user name is escaped, because it may hold characters that a store refuses in a name. Names that differ only
+in case are one name, so the users `Deploy` and `deploy` of one host share an entry, and the password kept last is tried
+for both. A store that cannot be used, or that does not take a name or a password of this length, costs neither the
+login nor the session.
+
+A program with nobody to ask returns null when `Attempt` is above 1. With other ways to log in beside the password,
+keep it only when `Info.AuthenticationMethod` is `password`; with `ChangePassword`, keep the new one. The passphrase
+of a key file is kept in the same way, through the callback of `SshPrivateKey.LoadAsync`.
 
 ## Reading a terminal channel
 
@@ -1433,7 +1512,7 @@ Everything is under `src/Darkraise/Remote`, namespace by folder.
 
 | Namespace | Holds | May reference, besides the BCL and `Darkraise.Logging` |
 |---|---|---|
-| `Darkraise.Remote` | what two or more protocols share: the terminal endpoint, `RemoteEndpoint`, the exception family, the limits, the secret type, the escaping of text, and internal helpers for bytes, deadlines and log lines | nothing |
+| `Darkraise.Remote` | what two or more protocols share: the terminal endpoint, `RemoteEndpoint`, the exception family, the limits, the secret type, `IRemoteSecretStore` (the contract of a store for secrets, which no part of the module calls), the escaping of text, and internal helpers for bytes, deadlines and log lines | nothing |
 | `Darkraise.Remote.Cryptography` | the internal kernels and their constant-time helpers; no public type | nothing, and not `Darkraise.Logging` |
 | `Darkraise.Remote.Connections` | resolving and connecting: name resolution, the TCP connect, the SOCKS5 and HTTP CONNECT clients, the abstract `ConnectionRoute` and its direct and proxy routes | root |
 | `Darkraise.Remote.Ssh.Transport` | packets, key exchange, ciphers, rekeying, keep-alive, the packet seam, `SshAlgorithms` and the members that name an algorithm | root, `Cryptography`, `Connections`, `Ssh.Keys` |

@@ -22,6 +22,10 @@
     <NoWarn>$(NoWarn);CA1707;CA1861;DRREMOTE001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The same for the Windows half, whose tests log in at the scripted servers. -->
+    <InternalsVisibleTo Include="Darkraise.Win32UI.Remote.Dev" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Darkraise.Testing" />
     <Compile Include="../../src/Darkraise/Remote/**/*.cs" LinkBase="module" />
     <Compile Include="../Darkraise.Remote.Testing/**/*.cs" Exclude="../Darkraise.Remote.Testing/bin/**;../Darkraise.Remote.Testing/obj/**" LinkBase="support" />

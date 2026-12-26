@@ -31,6 +31,9 @@ dotnet add package Darkraise.Win32UI
 - **Windows automation** — windows, UI elements, keyboard and mouse input, clipboard, screen capture and image search,
   OCR, triggers and dialogs (`Darkraise.Win32UI.Automation`), a script framework on top
   (`Darkraise.Win32UI.AutomationApp`), and local crash dumps (`Darkraise.Win32UI.Diagnostics.CrashDump`).
+- **Serial ports, Pageant and stored secrets** — the Windows half of the Remote module of `Darkraise`: a COM port as a
+  terminal, PuTTY's agent for SSH logins, and passwords and passphrases in the user's Credential Manager
+  (`Darkraise.Win32UI.Remote`).
 
 ## Quick start
 
@@ -198,6 +201,118 @@ the system).
 
 To measure the five fixed scenes, run `tools/scenes.sh` on Windows or the `scenes` dispatch of `ci.yml`
 (`tools/ci-dispatch.sh --expect-step "Fixed scenes" scenes=true`) from anywhere: `tests/Darkraise.Win32UI.Scenes/README.md`.
+
+## Serial ports
+
+```csharp
+var options = new SerialTerminalOptions(portName) { BaudRate = 115_200 };
+await using SerialTerminal terminal = await SerialTerminal.OpenAsync(options, cancellationToken);
+try
+{
+    // Many a console shows its prompt only when a key is pressed.
+    await terminal.WriteAsync("\r"u8.ToArray(), cancellationToken);
+    byte[] buffer = new byte[4096];
+    while (true)
+    {
+        int read = await terminal.ReadAsync(buffer, cancellationToken);
+        await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+    }
+}
+catch (RemoteConnectionException e)
+{
+    // The adapter was pulled out. Once it is back, the same name opens a new terminal.
+    ShowWarning(e.Message);
+}
+```
+
+**`SerialTerminal`** is a serial port as an `ITerminalChannel`, the contract of the Remote module of `Darkraise`: what
+shows an SSH shell shows the console of a router or a board too. `portName` is one of the names that
+`SerialTerminal.GetPortNames()` gives, `COM3` say, and `output` is any `Stream`. The list is empty when there is no
+port, and also when Windows does not let the program look. The types are in the namespace `Darkraise.Win32UI.Remote`
+and marked `[Experimental("DRREMOTE001")]`, so a project that uses them adds `DRREMOTE001` to its `NoWarn`.
+
+- **A port is opened, not connected.** Nobody answers, and nothing says whether a device is there. A port that is open
+  already, here or in another program, is a transient `RemoteConnectionException`, a name that no port has is one that
+  is not transient. The open has no time limit of its own, so pass a token that ends.
+- **To open a port may restart the board behind it.** The lines DTR and RTS are raised, because most devices want that
+  before they talk, and some boards, the Arduino Uno among them, take a rising DTR for a reset: what they were doing
+  is lost. `DtrActive = false` in the options lowers the line as soon as the port is open, and `SetDtrAsync` raises it
+  later. That is no promise: the driver may raise it at the open itself, and the board then restarts all the same.
+- **`ReadAsync` never returns 0,** because a line has no orderly end. The loop above ends when the port is lost, when
+  the token is cancelled or when the terminal is disposed. A loss shows within a few seconds, whether or not anyone
+  reads: what was received before it is read first, and then every call throws the same `RemoteConnectionException`.
+  The terminal does not open the port again by itself: await `Completion`, and then open the name again.
+- **What nobody reads is kept up to 1 MiB.** After that the flow control holds the device. Without flow control, the
+  default, what comes in then is lost, and the `Logger` of the options gets a warning when the driver reports it.
+- **`WriteAsync` ends when the driver has the bytes,** which is before the device has them. Disposing the terminal right
+  behind it can cut off the last ones without an error, so wait for the device's answer first. After a cancelled write
+  the device may have a part of the bytes.
+- **`SendBreakAsync` returns false** when the device has no break, as with some USB adapters, and the terminal goes
+  on. A resize does nothing, because a line carries no size.
+
+## Pageant
+
+```csharp
+options.Authentication =
+[
+    // The agent of OpenSSH, which comes with Windows, and then Pageant. One that does not run is passed over.
+    new SshAgentAuthentication(),
+    new SshAgentAuthentication(new PageantConnector()),
+];
+```
+
+**`PageantConnector`** is the way to Pageant, PuTTY's SSH agent, and to the programs that stand in for it, such as
+gpg-agent with its option `enable-putty-support`. `options` is the `SshConnectionOptions` of a login over SSH, which
+the [README of the Remote
+module](https://github.com/darkraise/darkraise-framework/blob/master/src/Darkraise/Remote/README.md) describes. The
+connector is in the namespace `Darkraise.Win32UI.Remote`, and experimental like the serial ports.
+
+- **What is checked:** only a pipe that belongs to the user of this program is asked, and only a window whose program
+  runs as that user. That keeps other users of the computer out and nothing else: any program of the same user can
+  stand in for Pageant.
+- Pageant is looked for anew at each connect: its named pipe first, which it has since version 0.75, then its window,
+  which every version has.
+- A server counts each key that it refuses, and OpenSSH closes the connection after six by default. Two agents may
+  hold more: `OnlyKeys` of `SshAgentAuthentication` names the keys to offer.
+
+## Secret storage
+
+```csharp
+await store.SetAsync("id_ed25519", passphrase, cancellationToken);
+
+foreach (string name in await store.GetNamesAsync(cancellationToken))
+{
+    // Another program of the user may have written this one.
+    ShowEntry(RemoteText.Escape(name));
+}
+
+// Null when the entry is gone, for the user can remove it at any time. Then ask for the passphrase again.
+using RemoteSecret? kept = await store.GetAsync("id_ed25519", cancellationToken);
+
+bool isRemoved = await store.RemoveAsync("id_ed25519", cancellationToken);
+```
+
+`var store = new WindowsSecretStore("Example");` makes the store of an application, and `passphrase` is a
+`RemoteSecret` that the user has typed. **`WindowsSecretStore`** is an `IRemoteSecretStore` of the Remote module over
+the Credential Manager of the Windows user: the entry above is the generic credential `Example/id_ed25519`, which the
+user finds in the Control Panel under Credential Manager and can delete there. Names that differ only in case are one
+name, and an application of the same name has the same entries. Nothing in the module calls a store: the section
+Keeping secrets of the [README of the Remote
+module](https://github.com/darkraise/darkraise-framework/blob/master/src/Darkraise/Remote/README.md) shows a login
+that does. The type is in the namespace `Darkraise.Win32UI.Remote`, and experimental like the serial ports.
+
+It keeps a secret out of the application's own files. It does not promise:
+
+- **Protection from other programs of the same user, or from an administrator.** They can read and write every entry.
+  So a name that `GetNamesAsync` returns may have been written by another program: pass it through `RemoteText.Escape`
+  before it is shown or logged.
+- **That an entry survives.** The user removes it, an administrator resets the user's password, or Windows is
+  installed anew. `GetAsync` then returns null, which is no error: ask the user.
+- **Another computer.** An entry stays on the one where it was written.
+- **A network logon,** such as an SSH session into Windows. It has no such store, and every call throws a
+  `RemoteException`.
+- **More than 2,560 bytes** (`MaxSecretLength`), the limit of Windows. So a private key stays a file, encrypted, and
+  its passphrase goes here.
 
 ## Requirements
 

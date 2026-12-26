@@ -14,6 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="darkraise-core-tests" />
+    <InternalsVisibleTo Include="Darkraise.Win32UI.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />

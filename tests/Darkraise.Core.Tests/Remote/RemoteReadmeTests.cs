@@ -20,7 +20,8 @@ using Darkraise.Tests.Remote.Ssh.KnownHosts;
 namespace Darkraise.Tests.Remote;
 
 // The samples of the module's README. Each is the text between the two markers of a test here, which runs it against the
-// scripted server; the one that reads a terminal runs in TerminalChannelSample. A block of the README has a heading of its own,
+// scripted server; the one that reads a terminal runs in TerminalChannelSample, and the one that keeps a password in
+// SecretStoreSampleTests. A block of the README has a heading of its own,
 // by which its row finds it. Those of Telnet and raw TCP run in TelnetSampleTests.
 // Those from "Forwarding ports" to "Reading ssh_config" run in the test classes whose files their rows name.
 public sealed class RemoteReadmeTests
@@ -29,6 +30,7 @@ public sealed class RemoteReadmeTests
     private const string Readme = "src/Darkraise/Remote/README.md";
     private const string Here = "tests/Darkraise.Core.Tests/Remote/RemoteReadmeTests.cs";
     private const string Terminal = "tests/Darkraise.Tests/Remote/TerminalChannelSample.cs";
+    private const string Secrets = "tests/Darkraise.Core.Tests/Remote/SecretStoreSampleTests.cs";
     private const string TelnetSamples = "tests/Darkraise.Core.Tests/Remote/Telnet/TelnetSampleTests.cs";
     private const string Forwards = "tests/Darkraise.Core.Tests/Remote/Ssh/Forwarding/SshForwardingSampleTests.cs";
     private const string JumpHosts = "tests/Darkraise.Core.Tests/Remote/Ssh/SshJumpRouteTests.cs";
@@ -46,6 +48,7 @@ public sealed class RemoteReadmeTests
             { "Through a proxy", Here, "proxy" },
             { "Host keys", Here, "host-keys" },
             { "Logging in", Here, "login" },
+            { "Keeping secrets", Secrets, "secret-login" },
             { "Reading a terminal channel", Terminal, "terminal-read" },
             { "Shells", Here, "shell" },
             { "Commands", Here, "command" },

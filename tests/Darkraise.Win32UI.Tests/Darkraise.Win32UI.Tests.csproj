@@ -10,8 +10,9 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- CA1707: xUnit's Method_Scenario_Result names; CA1861: literal arrays in assertions. -->
-    <NoWarn>$(NoWarn);CA1707;CA1861</NoWarn>
+    <!-- CA1707: xUnit's Method_Scenario_Result names; CA1861: literal arrays in assertions; DRREMOTE001: the Remote module's
+         types are marked experimental, and the tests name them. -->
+    <NoWarn>$(NoWarn);CA1707;CA1861;DRREMOTE001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -28,6 +29,7 @@
   <ItemGroup>
     <Compile Include="..\Darkraise.Core.Tests\Git\ReferenceLaneLayout.cs" Link="Git\ReferenceLaneLayout.cs" />
     <Compile Include="..\Darkraise.Core.Tests\Git\LaneFixtures.cs" Link="Git\LaneFixtures.cs" />
+    <Compile Include="..\Darkraise.Tests\Remote\Guards\RemoteSurfaceRules.cs" Link="Remote\RemoteSurfaceRules.cs" />
     <Compile Include="..\..\samples\Shared\WebViewer\WebViewerArguments.cs" Link="WebViewer\WebViewerArguments.cs" />
     <Compile Include="..\..\samples\Shared\WebViewer\WebViewerView.cs" Link="WebViewer\WebViewerView.cs" />
   </ItemGroup>
@@ -35,6 +37,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Darkraise.Win32UI\Darkraise.Win32UI.csproj" />
     <ProjectReference Include="..\Darkraise.Imaging.Testing\Darkraise.Imaging.Testing.csproj" />
+    <ProjectReference Include="..\Darkraise.Remote.Testing\Darkraise.Remote.Testing.csproj" />
     <ProjectReference Include="..\Darkraise.Imaging.Benchmarks\Darkraise.Imaging.Benchmarks.csproj" />
     <ProjectReference Include="..\..\samples\Darkraise.Win32UIShowcase.Core\Darkraise.Win32UIShowcase.Core.csproj" />
     <ProjectReference Include="..\..\samples\Darkraise.Win32UIShowcase\Darkraise.Win32UIShowcase.csproj" />
