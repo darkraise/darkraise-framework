@@ -271,7 +271,6 @@ public sealed class Cff2Tests
             "wide choice of a missing dictionary",
             Font(selection: "#04 #00000001 #00000000 #0100 #00000001").Build()
         );
-        yield return new("choice that leaves glyphs out", Font(selection: "#04 #00000001 #00000001 #0000 #00000002").Build());
         yield return new("choice cut short", Font(selection: "#04 #FFFFFFFF #00000000").Build());
         yield return new("variations past the end", Font(top: "30000 #18").Build());
         yield return new("variations of an unknown format", Font(store: [0, 2, .. Regions[2..]]).Build());

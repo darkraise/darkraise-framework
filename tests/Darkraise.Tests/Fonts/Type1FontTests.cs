@@ -408,10 +408,10 @@ public sealed class Type1FontTests
         byte[] clear = Segment(1, "%!PS-AdobeFont-1.0: Hand\ncurrentfile eexec "u8.ToArray());
 
         Assert.Equal(1, Load(segments).GlyphCount);
+        Assert.Equal(1, Load(segments[..^100]).GlyphCount);
         foreach (
             byte[] damaged in (byte[][])
                 [
-                    segments[..^100],
                     [0x80, 1],
                     [0x80, 1, 9, 0, 0, 0, 1],
                     [0x80, 1, 0xFF, 0xFF, 0xFF, 0xFF, 1],

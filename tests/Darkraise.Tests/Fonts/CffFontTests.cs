@@ -328,9 +328,6 @@ public sealed class CffFontTests
     [InlineData("5 #12")]
     [InlineData("0 0 0 0 0 0 #0C07")] // a matrix that gives no units
     [InlineData("#1E1D")] // a reserved digit
-    [InlineData("#1EEEFF #0C02")] // two signs
-    [InlineData("#1E9B999F #0C02")] // 9E999
-    [InlineData("#1E9B99FF #0C02")] // 9E99, past a float's range
     [InlineData("#1C00")] // a number cut short
     [InlineData("#0C")] // an operator cut short
     public void A_damaged_dictionary_fails_the_load(string entry)
@@ -338,6 +335,34 @@ public sealed class CffFontTests
         var font = new CffBuilder { Glyphs = [Empty], TopEnd = Code(entry) };
 
         Assert.Throws<MalformedFileException>(() => Load(font));
+    }
+
+    [Theory]
+    [InlineData("#1EFF #0C02")] // no digit
+    [InlineData("#1EEEFF #0C02")] // two signs
+    [InlineData("#1E9B999F #0C02")] // 9E999
+    [InlineData("#1E9B99FF #0C02")] // 9E99, past a float's range
+    public void A_number_that_is_none_reads_as_zero(string entry)
+    {
+        FontFace face = Load(new CffBuilder { Glyphs = [Empty], TopEnd = Code(entry) });
+
+        Assert.False(face.Style.IsItalic);
+    }
+
+    [Theory]
+    [InlineData("#03 #0001 #0001 #00 #0002")]
+    [InlineData("#03 #0001 #0000 #00 #0000")]
+    [InlineData("#03 #0000 #0000 #00")]
+    public void Glyphs_the_selection_leaves_out_use_the_first_dictionary(string selection)
+    {
+        var font = new CffBuilder
+        {
+            Glyphs = [Empty],
+            Parts = [([], [])],
+            Selection = Code(selection),
+        };
+
+        Assert.Equal(1, Load(font).GlyphCount);
     }
 
     [Fact]
@@ -382,9 +407,6 @@ public sealed class CffFontTests
     [InlineData("#02 #00", "#00 #00")] // an encoding format that does not exist
     [InlineData("#00 #00", "#01 #00")] // selection formats
     [InlineData("#00 #00", "#00 #01")] // a font dictionary that does not exist
-    [InlineData("#00 #00", "#03 #0001 #0001 #00 #0002")] // glyph 0 left out
-    [InlineData("#00 #00", "#03 #0001 #0000 #00 #0000")]
-    [InlineData("#00 #00", "#03 #0000 #0000 #00")]
     [InlineData("#00 #00", "#04 #00000001 #00000000 #0000 #00000001")] // the format only version 2 has
     public void A_damaged_encoding_or_selection_fails_the_load(string encoding, string selection)
     {

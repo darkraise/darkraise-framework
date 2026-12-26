@@ -452,10 +452,7 @@ internal sealed partial class CffFont
                 covered = first = next;
             }
 
-            if (covered < glyphCount)
-            {
-                throw new MalformedFileException($"The FDSelect covers {covered} of the font's {glyphCount} glyphs in order.");
-            }
+            // The glyphs that are left use the first font dictionary, as in other readers.
         }
 
         return selection.AsSpan().ContainsAnyExceptInRange((byte)0, (byte)(partCount - 1)) ? throw PastLastPart() : selection;
