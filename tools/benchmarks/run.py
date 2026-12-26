@@ -550,10 +550,7 @@ def side_command(row, side, natives, args):
     options = json.dumps(spec["options"], separators=(",", ":"))
     common = ["--warmup", str(args.warmup), "--passes", str(args.passes), "--options", options, *row["inputs"]]
     if side == "managed":
-        turn = len(row["results"]["managed"]) % 3
-        switched = ["env", "DOTNET_SYSTEM_NET_SOCKETS_INLINE_COMPLETIONS=1"] if turn == 1 else []
-        folder, name = os.path.split(args.managed)
-        return [*switched, os.path.join(folder + "-speed", name) if turn == 2 else args.managed, "run", spec["id"], *common]
+        return [args.managed, "run", spec["id"], *common]
     return [natives[spec["native"]], spec["operation"], *common]
 
 
@@ -749,7 +746,8 @@ def measure(row, natives, cpu, args, toolchain):
             if pending and side == "managed":
                 continue
             result, lines, message = run_side(row, side, natives, cpu, args)
-            row["stderr"][side] = row["stderr"][side] + lines
+            if number == 1:
+                row["stderr"][side] = lines
             if message is not None:
                 fail_row(row, side, message, lines)
                 return
