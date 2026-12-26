@@ -26,6 +26,12 @@ internal sealed class CrossReferences
 
     internal PdfDictionary Trailer => new(_trailer);
 
+    /// <summary>Where the newest section is, from the header; 0 when they were found by a search.</summary>
+    internal long Start { get; set; }
+
+    /// <summary>Whether the newest section is a stream.</summary>
+    internal bool IsStream { get; init; }
+
     internal IReadOnlyDictionary<int, PdfEntry> Entries => _entries;
 
     /// <summary>Adds a section that is older than what is there, which stays.</summary>

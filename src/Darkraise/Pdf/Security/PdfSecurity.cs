@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Pdf.Objects;
+using Darkraise.Pdf.Writing;
 
 namespace Darkraise.Pdf.Security;
 
@@ -38,6 +40,75 @@ internal sealed class PdfSecurity
         if (password.Length == 0 && settings.IsPlain(settings.StreamCipher) && settings.IsPlain(settings.StringCipher))
             return new PdfSecurity(settings, null, false);
         throw new PdfPasswordException(password.Length > 0);
+    }
+
+    /// <summary>Makes the key of a new file (ISO 32000-2, 7.6.4.4), whose data is encrypted with 256 bits of AES.</summary>
+    /// <param name="wanted">The passwords and permissions.</param>
+    /// <param name="dictionary">What the file keeps of them.</param>
+    internal static PdfSecurity Create(PdfEncryption wanted, out PdfDictionary dictionary)
+    {
+        const int Revision = 6;
+        const int ReservedBits = unchecked((int)0xFFFFF0C0);
+        byte[] key = RandomNumberGenerator.GetBytes(32);
+        byte[] user = GetPassword(wanted.UserPassword),
+            owner = wanted.OwnerPassword is { } own ? GetPassword(own) : RandomNumberGenerator.GetBytes(32);
+        (byte[] userHash, byte[] userKey) = Lock(user, []);
+        (byte[] ownerHash, byte[] ownerKey) = Lock(owner, userHash);
+        int permissions = (int)(wanted.Permissions & PdfPermissions.All) | ReservedBits;
+
+        // The permissions again, so that a reader sees whether someone changed them.
+        byte[] check = new byte[16];
+        RandomNumberGenerator.Fill(check.AsSpan(12));
+        BinaryPrimitives.WriteInt32LittleEndian(check, permissions);
+        BinaryPrimitives.WriteInt32LittleEndian(check.AsSpan(4), -1);
+        "Tadb"u8.CopyTo(check.AsSpan(8));
+        using Aes aes = Aes.Create();
+        aes.Key = key;
+        dictionary = Values.Dictionary(
+            ("Filter", Values.Name("Standard")),
+            ("V", Values.Integer(5)),
+            ("R", Values.Integer(Revision)),
+            ("Length", Values.Integer(256)),
+            ("P", Values.Integer(permissions)),
+            ("U", new PdfString(userHash, true)),
+            ("UE", new PdfString(userKey, true)),
+            ("O", new PdfString(ownerHash, true)),
+            ("OE", new PdfString(ownerKey, true)),
+            ("Perms", new PdfString(aes.EncryptEcb(check, PaddingMode.None), true)),
+            (
+                "CF",
+                Values.Dictionary(
+                    (
+                        "StdCF",
+                        Values.Dictionary(
+                            ("CFM", Values.Name("AESV3")),
+                            ("AuthEvent", Values.Name("DocOpen")),
+                            ("Length", Values.Integer(32))
+                        )
+                    )
+                )
+            ),
+            ("StmF", Values.Name("StdCF")),
+            ("StrF", Values.Name("StdCF"))
+        );
+        return new PdfSecurity(EncryptionSettings.Read(dictionary, []), key, true);
+
+        static byte[] GetPassword(string text)
+        {
+            const int Longest = 127;
+            byte[] bytes = Encoding.UTF8.GetBytes(text.Normalize(NormalizationForm.FormKC));
+            return bytes[..Math.Min(bytes.Length, Longest)];
+        }
+
+        // A hash that a password is known by, and the key encrypted with another hash of it.
+        (byte[] Hash, byte[] Key) Lock(byte[] password, byte[] added)
+        {
+            byte[] salts = RandomNumberGenerator.GetBytes(16);
+            byte[] hash = PasswordCheck.Hash(Revision, password, salts.AsSpan(0, 8), added);
+            using Aes locked = Aes.Create();
+            locked.Key = PasswordCheck.Hash(Revision, password, salts.AsSpan(8), added);
+            return ([.. hash, .. salts], locked.EncryptCbc(key, new byte[16], PaddingMode.None));
+        }
     }
 
     internal PdfCipher? ForStrings(int number, int generation) => Create(_settings.StringCipher, number, generation);

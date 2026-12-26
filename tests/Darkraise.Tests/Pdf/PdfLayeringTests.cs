@@ -5,8 +5,8 @@ using Xunit;
 
 namespace Darkraise.Tests.Pdf;
 
-/// <summary>The reader of PDF files needs nothing of the framework but bytes, their unpacking, fonts, the
-/// order of characters, colours, the codecs of pictures, the canvas and the failures of files.</summary>
+/// <summary>The reader of PDF files needs nothing of the framework but bytes, their unpacking, fonts, their
+/// shaping, the order of characters, colours, the codecs of pictures, the canvas and the failures of files.</summary>
 public sealed class PdfLayeringTests
 {
     private static readonly Type[] Failures =
@@ -46,6 +46,7 @@ public sealed class PdfLayeringTests
         || In(type, "Darkraise.IO")
         || In(type, "Darkraise.Text.Fonts")
         || In(type, "Darkraise.Text.Unicode")
+        || In(type, "Darkraise.Text.Shaping")
         || In(type, "Darkraise.Imaging.Color")
         || In(type, "Darkraise.Imaging.Pixels")
         || In(type, "Darkraise.Imaging.Primitives")

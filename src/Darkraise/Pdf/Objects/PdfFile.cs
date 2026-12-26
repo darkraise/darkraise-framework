@@ -40,6 +40,17 @@ internal sealed class PdfFile : IDisposable
 
     internal PdfLimits Limits { get; }
 
+    internal IByteSource Source => _source;
+
+    /// <summary>Where the header is, from which every place counts.</summary>
+    internal long Origin => _origin;
+
+    /// <summary>Where the newest cross-references are; 0 when the file was searched for its objects.</summary>
+    internal long LastSection => _places.Start;
+
+    /// <summary>Whether the newest cross-references are a stream.</summary>
+    internal bool EndsInStream => _places.IsStream;
+
     internal Fonts.FontCache Fonts { get; }
 
     internal Color.ColorSpaces Colors { get; }
@@ -99,6 +110,10 @@ internal sealed class PdfFile : IDisposable
         return s_isUnpacking ? value : _objects.GetOrAdd(number, value);
     }
 
+    /// <summary>The generation of an object, which is 0 of most.</summary>
+    internal int GetGeneration(int number) =>
+        _places.Entries.TryGetValue(number, out PdfEntry entry) && entry.Kind == PdfEntryKind.Plain ? entry.Index : 0;
+
     /// <summary>An object stream by its number; null when there is none.</summary>
     internal ObjectStream? GetObjectStream(int number)
     {
@@ -148,8 +163,9 @@ internal sealed class PdfFile : IDisposable
         CrossReferences found = search.Find(cancellationToken);
         Use(found, password);
         search.AddPacked(found, cancellationToken);
-        _objects.Clear();
+        PdfDictionary? encryption = Security is null ? null : Trailer.GetDictionary("Encrypt");
         Trailer = found.Trailer;
+        Forget(encryption);
         if (Root.GetDictionary("Pages") is null)
             throw new MalformedFileException("The PDF file has no pages.");
     }
@@ -182,9 +198,15 @@ internal sealed class PdfFile : IDisposable
 
         byte[] id = Trailer.GetArray("ID")?[0] is PdfString first ? first.Bytes.ToArray() : [];
         Security = PdfSecurity.Open(encryption, id, password);
+        Forget(encryption);
+    }
+
+    // Objects that were read before all was known are read again, but for the one that says how the others are encrypted:
+    // its strings are the only ones that are not.
+    private void Forget(PdfDictionary? encryption)
+    {
         _objects.Clear();
-        // Its strings are the only ones that are not encrypted.
-        if (Trailer.GetWritten("Encrypt") is PdfReference reference)
+        if (encryption is not null && Trailer.GetWritten("Encrypt") is PdfReference reference)
             _objects[reference.Number] = encryption;
     }
 

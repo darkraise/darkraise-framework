@@ -57,6 +57,13 @@ public sealed class ImagePaint : Paint
     /// <summary>How the picture is read between its pixels.</summary>
     public ImageSampling Sampling { get; }
 
+    /// <summary>A row of the picture, its colours multiplied by their alpha.</summary>
+    internal void ReadRow(int y, Span<Vector4> pixels)
+    {
+        for (int x = 0; x < Width; x++)
+            pixels[x] = _full[x, y];
+    }
+
     /// <inheritdoc/>
     public override void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels)
     {

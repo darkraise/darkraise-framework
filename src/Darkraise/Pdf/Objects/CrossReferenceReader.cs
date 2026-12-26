@@ -30,7 +30,10 @@ internal sealed class CrossReferenceReader(IByteSource source, PdfFile file, lon
                 return null;
             at = section.Trailer["Prev"] is PdfNumber before ? before.ToInt64() : 0;
             if (all is null)
+            {
                 all = section;
+                all.Start = start;
+            }
             else
                 all.AddOlder(section);
         }
@@ -128,7 +131,7 @@ internal sealed class CrossReferenceReader(IByteSource source, PdfFile file, lon
         if (total == 0)
             return null;
 
-        var section = new CrossReferences();
+        var section = new CrossReferences { IsStream = true };
         section.SetTrailer(dictionary);
         ReadOnlySpan<byte> data = stream.Decode(file.Structure, file.Limits.MaxStreamBytes).Bytes.Span;
         PdfArray index =

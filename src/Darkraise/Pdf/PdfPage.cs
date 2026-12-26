@@ -15,8 +15,9 @@ public sealed class PdfPage
 {
     private readonly PdfFile _file;
 
-    internal PdfPage(int index, PdfDictionary dictionary, PageAttributes attributes, PdfFile file)
+    internal PdfPage(int index, PdfDictionary dictionary, int number, PageAttributes attributes, PdfFile file)
     {
+        Number = number;
         _file = file;
         Index = index;
         Dictionary = dictionary;
@@ -47,7 +48,22 @@ public sealed class PdfPage
 
     internal PdfDictionary Dictionary { get; }
 
+    internal PdfFile File => _file;
+
+    /// <summary>The number of its object; 0 when it is a part of another.</summary>
+    internal int Number { get; }
+
     internal PdfDictionary Resources { get; }
+
+    /// <summary>From the coordinates of the page's content to those of its picture, a pixel a point.</summary>
+    internal Matrix3x2D ToView =>
+        Rotation switch
+        {
+            90 => new Matrix3x2D(0, 1, 1, 0, -CropBox.Bottom, -CropBox.Left),
+            180 => new Matrix3x2D(-1, 0, 0, 1, CropBox.Right, -CropBox.Bottom),
+            270 => new Matrix3x2D(0, -1, -1, 0, CropBox.Top, CropBox.Right),
+            _ => new Matrix3x2D(1, 0, 0, -1, -CropBox.Left, CropBox.Top),
+        };
 
     /// <summary>Reads the text of the page, which is not kept.</summary>
     /// <param name="cancellationToken">Stops the reading.</param>
@@ -95,14 +111,7 @@ public sealed class PdfPage
     {
         ArgumentNullException.ThrowIfNull(canvas);
         options ??= PdfRenderOptions.Default;
-        Matrix3x2D turn = Rotation switch
-        {
-            90 => new Matrix3x2D(0, 1, 1, 0, -CropBox.Bottom, -CropBox.Left),
-            180 => new Matrix3x2D(-1, 0, 0, 1, CropBox.Right, -CropBox.Bottom),
-            270 => new Matrix3x2D(0, -1, -1, 0, CropBox.Top, CropBox.Right),
-            _ => new Matrix3x2D(1, 0, 0, -1, -CropBox.Left, CropBox.Top),
-        };
-        Matrix3x2D m = canvas.Matrix * turn;
+        Matrix3x2D m = canvas.Matrix * ToView;
         var toPixels = new Matrix3x2((float)m.M11, (float)m.M21, (float)m.M12, (float)m.M22, (float)m.Tx, (float)m.Ty);
         CanvasMark mark = canvas.Mark();
         canvas.Save();

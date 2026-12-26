@@ -149,10 +149,14 @@ internal sealed class PasswordCheck(EncryptionSettings settings)
             isOwner = owner;
             ReadOnlySpan<byte> stored = owner ? settings.Owner : settings.User,
                 added = owner ? user : [];
-            if (!Hash(password, stored.Slice(HashSize, SaltSize), added).AsSpan().SequenceEqual(stored[..HashSize]))
+            if (
+                !Hash(settings.Revision, password, stored.Slice(HashSize, SaltSize), added)
+                    .AsSpan()
+                    .SequenceEqual(stored[..HashSize])
+            )
                 continue;
             using Aes aes = Aes.Create();
-            aes.Key = Hash(password, stored.Slice(HashSize + SaltSize, SaltSize), added);
+            aes.Key = Hash(settings.Revision, password, stored.Slice(HashSize + SaltSize, SaltSize), added);
             return aes.DecryptCbc(owner ? settings.OwnerKey : settings.UserKey, new byte[16], PaddingMode.None);
         }
 
@@ -161,11 +165,11 @@ internal sealed class PasswordCheck(EncryptionSettings settings)
     }
 
     // ISO 32000-2, algorithm 2.B; revision 5 stops after the first hash.
-    private byte[] Hash(ReadOnlySpan<byte> password, ReadOnlySpan<byte> salt, ReadOnlySpan<byte> added)
+    internal static byte[] Hash(int revision, ReadOnlySpan<byte> password, ReadOnlySpan<byte> salt, ReadOnlySpan<byte> added)
     {
         const int Rounds = 64;
         byte[] key = SHA256.HashData([.. password, .. salt, .. added]);
-        if (settings.Revision == 5)
+        if (revision == 5)
             return key;
         using Aes aes = Aes.Create();
         for (int round = 0, last = 0; round < Rounds || last > round - 32; round++)

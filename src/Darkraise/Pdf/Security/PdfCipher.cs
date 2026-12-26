@@ -9,10 +9,27 @@ internal enum PdfCipherKind
     Aes,
 }
 
-/// <summary>Decrypts the strings or the data of one object; without a key it asks for the password.</summary>
+/// <summary>Decrypts and encrypts the strings or the data of one object; without a key it asks for the password.</summary>
 internal sealed class PdfCipher(PdfCipherKind kind, byte[]? key)
 {
     private const int BlockSize = 16;
+
+    internal byte[] Encrypt(ReadOnlySpan<byte> data)
+    {
+        if (key is null)
+            throw new PdfPasswordException(false);
+        if (kind == PdfCipherKind.Rc4)
+        {
+            byte[] changed = data.ToArray();
+            Rc4.Apply(key, changed);
+            return changed;
+        }
+
+        using Aes aes = Aes.Create();
+        aes.Key = key;
+        byte[] first = RandomNumberGenerator.GetBytes(BlockSize);
+        return [.. first, .. aes.EncryptCbc(data, first)];
+    }
 
     internal byte[] Decrypt(byte[] data)
     {

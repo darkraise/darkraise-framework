@@ -120,11 +120,14 @@ internal sealed class PdfDictionary(Dictionary<string, PdfObject> entries) : Pdf
 }
 
 /// <summary>A reference to an indirect object, which is read when it is asked for.</summary>
-internal sealed class PdfReference(PdfFile file, int number, int generation) : PdfObject
+/// <param name="file">The file it is in; null in one that is being written.</param>
+/// <param name="number">The number of the object.</param>
+/// <param name="generation">How often the number was given to another object.</param>
+internal sealed class PdfReference(PdfFile? file, int number, int generation) : PdfObject
 {
     internal int Number => number;
 
     internal int Generation => generation;
 
-    internal override PdfObject Resolved => file.Load(number);
+    internal override PdfObject Resolved => file?.Load(number) ?? PdfNull.Instance;
 }

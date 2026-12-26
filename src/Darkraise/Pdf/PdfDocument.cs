@@ -124,11 +124,25 @@ public sealed class PdfDocument : IDisposable
     {
         var pages = new List<PdfPage>();
         if (_file.Root.GetDictionary("Pages") is { } root)
-            AddPages(root, new PageAttributes(PdfDictionary.Empty, null, null, 0), [], pages);
+            AddPages(
+                root,
+                GetNumber(_file.Root.GetWritten("Pages")),
+                new PageAttributes(PdfDictionary.Empty, null, null, 0),
+                [],
+                pages
+            );
         return pages;
     }
 
-    private void AddPages(PdfDictionary node, PageAttributes inherited, List<PdfDictionary> around, List<PdfPage> pages)
+    private static int GetNumber(PdfObject? written) => (written as PdfReference)?.Number ?? 0;
+
+    private void AddPages(
+        PdfDictionary node,
+        int number,
+        PageAttributes inherited,
+        List<PdfDictionary> around,
+        List<PdfPage> pages
+    )
     {
         const int MaxDepth = 256;
         const int NodeBytes = 64;
@@ -138,7 +152,7 @@ public sealed class PdfDocument : IDisposable
         {
             if (pages.Count == _file.Limits.MaxPages)
                 throw new ImageLimitExceededException($"The PDF file has more than {_file.Limits.MaxPages} pages.");
-            pages.Add(new PdfPage(pages.Count, node, attributes, _file));
+            pages.Add(new PdfPage(pages.Count, node, number, attributes, _file));
             return;
         }
 
@@ -150,7 +164,7 @@ public sealed class PdfDocument : IDisposable
             _file.Structure.Charge(1);
             // A node inside itself is left out.
             if (kids.GetDictionary(i) is { } kid && !around.Contains(kid))
-                AddPages(kid, attributes, around, pages);
+                AddPages(kid, GetNumber(kids.Items[i]), attributes, around, pages);
         }
 
         around.RemoveAt(around.Count - 1);
