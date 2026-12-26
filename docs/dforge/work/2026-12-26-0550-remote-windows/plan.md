@@ -212,7 +212,7 @@ Delivers: asked 15, 16, 17, 31, 32 · Needs: phases 4 to 11 · Changes: both REA
 
 ## Sessions
 
-Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: phase 5 · then a session of its own for phase 6 · Session 5: phases 7-8 · Session 6: phase 9 · Session 7: phase 10 · Session 8: phase 11 · Session 9: phase 12 · Session 10: Verify — each ends with a handoff note
+Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: phase 5 · Session 5: phase 6 · Session 6: phase 7 · Session 7: phase 8 · Session 8: phase 9 · Session 9: phase 10 · Session 10: phase 11 · Session 11: phase 12 · Session 12: Verify — each ends with a handoff note
 
 ## Acceptance
 
@@ -317,3 +317,5 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 - 2026-12-26 · phase 9 · Noticed, not explained: `LimitedProgramTests.A_program_that_hangs_is_ended_by_its_limit` was red in two of three whole checks, 10.2 s, then green in the third with nothing changed. It is core's, of an earlier part, and this phase does not touch it or its helper. Green alone, green in a run of all core tests without the half beside them, and 176 runs of its command `timeout -k 2 0.2 sleep …` outside the tests ended within 0.3 s, up to 12 at once. The test stays as it is
 - 2026-12-26 · phase 9 · The check: 59, 48 and then about 50 s, the third green, 5,904 and 375 passed, `work_check.py --phase 9` green; NOT RUN HERE: 8 tests of the Credential Manager and the other `Runner` classes
 - 2026-12-26 · phase 9 · `before_push.sh` on b4d9ca931: the real Win32UI project 381 passed, 31 skipped, and the known red of item 5 alone. Core's guards had one red of this branch's, `CoreTestsPartsTests` for the part `remote`: the helper of phase 4 used `LibraryImport`, whose generator that guard does not run. It uses `DllImport` now, the guard is unchanged; then 136 of 136 passed, and the 42 tests of `SftpTreeDownloadProblemTests` too
+- 2026-12-26 · phase 9 · Push 2 of 5: 3cd15b2f7, run 51922391618, in progress when the session ended. The first `windows=true` dispatch, run 51922390670, on the same commit. Both are unread: the first phase that finds them ended reads them
+- 2026-12-26 · phase 9 · `## Sessions` names each session by its number now, as they were in fact: phases 6, 7 and 8 had one each
