@@ -51,6 +51,9 @@ public sealed class GlyphPainter
     public GraphicsPath GetOutline(ushort glyphId, CancellationToken cancellationToken = default) =>
         _outlines.Get(glyphId, cancellationToken);
 
+    /// <summary>Whether a glyph is drawn in colours or as a picture, not as an outline in the text's paint.</summary>
+    internal bool IsPicture(ushort glyphId) => _colors?.Has(glyphId) == true || _bitmaps?.Has(glyphId) == true;
+
     /// <summary>Draws glyphs, one over the other in their order.</summary>
     /// <param name="canvas">The canvas.</param>
     /// <param name="glyphs">The glyphs.</param>

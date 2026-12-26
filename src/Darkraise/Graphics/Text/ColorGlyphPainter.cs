@@ -24,6 +24,8 @@ internal sealed class ColorGlyphPainter
     internal static ColorGlyphPainter? For(FontInstance font, int palette, GraphicsLimits limits) =>
         font.Face.Data.ColorGlyphs is { } table ? new ColorGlyphPainter(font, table, palette, limits) : null;
 
+    internal bool Has(ushort glyphId) => _reader.Has(glyphId);
+
     // False for a glyph without colours. The matrix takes font units to the canvas's.
     internal bool TryDraw(Canvas canvas, ushort glyphId, Matrix3x2D matrix, Paint text, CancellationToken cancellationToken)
     {

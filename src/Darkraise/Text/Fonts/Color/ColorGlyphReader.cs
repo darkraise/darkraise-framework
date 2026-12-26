@@ -55,6 +55,8 @@ internal sealed class ColorGlyphReader
         return new FontBounds(left, bottom, right, top);
     }
 
+    public bool Has(int glyphId) => _table.FindPaint(glyphId) is not null || _table.FindLayers(glyphId) is not null;
+
     // False for a glyph without colours. The sink is told of a damaged glyph up to the damage.
     public bool Send(int glyphId, IColorGlyphSink sink, CancellationToken cancellationToken)
     {

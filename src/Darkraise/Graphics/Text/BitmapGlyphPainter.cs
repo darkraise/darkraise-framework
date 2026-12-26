@@ -47,6 +47,8 @@ internal sealed class BitmapGlyphPainter
         return strikes is null ? null : new BitmapGlyphPainter(font, strikes);
     }
 
+    internal bool Has(ushort glyphId) => _strikes.Find(glyphId, 1) >= 0;
+
     // False for a glyph without a picture. The matrix takes ems, with y pointing down, to the canvas's coordinates.
     internal bool TryDraw(Canvas canvas, ushort glyphId, Matrix3x2D matrix, Paint text, CancellationToken cancellationToken)
     {
