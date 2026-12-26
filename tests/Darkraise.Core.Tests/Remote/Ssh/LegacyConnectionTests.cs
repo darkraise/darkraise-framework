@@ -768,6 +768,44 @@ public sealed class LegacyConnectionTests
         }
     }
 
+    // Without ChaCha20 such a policy has nothing in common with the server, so nobody is told that leaving it out would do.
+    [Theory(Timeout = Limit)]
+    [InlineData("diffie-hellman-group14-sha256", "")]
+    [InlineData("curve25519-sha256", " and nothing old")]
+    public async Task ChaCha20_that_is_refused_under_a_policy_without_counter_mode_is_not_advised_to_be_left_out(
+        string exchange,
+        string old
+    )
+    {
+        await using var peer = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                Time = _clock,
+                KeyExchanges = [exchange],
+                Ciphers = [ChaCha, "aes256-ctr"],
+                Macs = ["hmac-sha2-256-etm@openssh.com"],
+                Markers = [],
+            }
+        );
+        SshAlgorithms policy = SshAlgorithms.Legacy with
+        {
+            Ciphers = [SshCipherAlgorithm.Aes256Gcm, SshCipherAlgorithm.ChaCha20Poly1305],
+        };
+
+        SshAlgorithmException refused = await Assert.ThrowsAsync<SshAlgorithmException>(() =>
+            SshConnection.ConnectAsync(OptionsFor(peer, logger: null, policy), Token)
+        );
+
+        // Where ChaCha20 leads for want of AES instructions, the default policy reaches the second server, and nothing is added.
+        bool needsLegacy = old.Length == 0 || KernelAcceleration.Aes;
+        Assert.Equal((SshAlgorithmKind.Cipher, needsLegacy), (refused.Kind, refused.LegacyWouldHelp));
+        Assert.EndsWith(
+            needsLegacy ? $" SshAlgorithms.Legacy reaches it, with a cipher in counter mode{old}." : " unnoticed.",
+            refused.Message,
+            StringComparison.Ordinal
+        );
+    }
+
     // No correct server changes its lists in the middle of a connection, but nothing keeps one from it.
     [Fact(Timeout = Limit)]
     public async Task A_later_exchange_with_nothing_in_common_ends_the_connection()

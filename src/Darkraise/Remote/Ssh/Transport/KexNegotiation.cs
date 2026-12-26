@@ -174,12 +174,24 @@ internal static class KexNegotiation
             return (true, "");
         }
 
+        // To leave ChaCha20-Poly1305 out is advice only where the rest of the policy reaches the server.
+        string chaCha20 = SshAlgorithms.NameOf(SshCipherAlgorithm.ChaCha20Poly1305);
+        string advice =
+            client is not null && TryAgree(Without(client, chaCha20), server, out _, out _)
+                ? $"; a Ciphers line without {chaCha20} does the same."
+                : ".";
         return (
             true,
-            $" SshAlgorithms.Legacy reaches it, with a cipher in counter mode{(old.Count > 0 ? "" : " and nothing old")};"
-                + $" a Ciphers line without {SshAlgorithms.NameOf(SshCipherAlgorithm.ChaCha20Poly1305)} does the same."
+            $" SshAlgorithms.Legacy reaches it, with a cipher in counter mode{(old.Count > 0 ? "" : " and nothing old")}{advice}"
         );
     }
+
+    private static KexLists Without(KexLists lists, string cipher) =>
+        lists with
+        {
+            CiphersToServer = [.. lists.CiphersToServer.Where(name => name != cipher)],
+            CiphersToClient = [.. lists.CiphersToClient.Where(name => name != cipher)],
+        };
 
     private static bool Offers(KexLists client, string name) =>
         client.KeyExchanges.Contains(name)

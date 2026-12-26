@@ -66,9 +66,10 @@ public sealed class SshAlgorithmException : RemoteProtocolException
 
     /// <summary>
     /// Whether <see cref="SshAlgorithms.Legacy"/> has an algorithm of every kind in common with what the server has offered, and
-    /// <see cref="SshAlgorithms.Modern"/> has not. For a policy of the application's own that is narrower than
-    /// <see cref="SshAlgorithms.Modern"/> it is false where that one would do: <see cref="Kind"/> and the two lists say what is
-    /// missing then.
+    /// <see cref="SshAlgorithms.Modern"/> has not. When the connect failed for the size of the host's RSA key, it says whether
+    /// the key has 1,024 to 2,047 bits, which <see cref="SshAlgorithms.Legacy"/> alone takes. For a policy of the
+    /// application's own that is narrower than <see cref="SshAlgorithms.Modern"/> it is false where that one would do:
+    /// <see cref="Kind"/> and the two lists say what is missing then.
     /// </summary>
     /// <remarks>
     /// <para>

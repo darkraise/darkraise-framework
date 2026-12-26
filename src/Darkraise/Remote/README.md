@@ -811,7 +811,7 @@ say, because there the user makes the exception for that host. A pattern never s
 1,024 and is reported. In `CASignatureAlgorithms` the name `ssh-rsa` is one that the module does not have. Each line
 that allows such a name or a size below 2,048 is a warning to the resolver's `Logger`, with the file, the line and the
 names. Nothing more is read into the file: a host that also needs an algorithm that the file does not name ends in an
-`SshAlgorithmException` (Old servers).
+`SshAlgorithmException`, or, where the login needs `ssh-rsa`, in an `SshAuthenticationException` (Old servers).
 
 **The system's file allows no old algorithm**, because nobody who uses the application made that exception; `ssh` makes
 no such difference. A line of that file goes without the old names, a line that names nothing else leaves the module's
@@ -1158,7 +1158,8 @@ for display.
 A router, a switch or a server that nobody updates may have nothing that `Modern` allows, or an RSA host key that is too
 short for it. The connect then ends in an `SshAlgorithmException`: `Kind` says what was missing, `ClientAlgorithms` and
 `ServerAlgorithms` are the two lists, and `LegacyWouldHelp` says whether `SshAlgorithms.Legacy` has an algorithm of
-every kind in common with the server and `Modern` has not. It is no advice: whoever sits on the path can make it true.
+every kind in common with the server and `Modern` has not, or, for an RSA host key that is too short, whether it has the
+1,024 to 2,047 bits that `Legacy` alone takes. It is no advice: whoever sits on the path can make it true.
 The host key and the login can still fail then. The module never turns to that profile by itself.
 
 ```csharp
@@ -1197,8 +1198,8 @@ catch (SshAlgorithmException refused) when (refused.LegacyWouldHelp && refused.E
   behind it: the warning in the log names the jump host.
 - **The login may need the profile too.** `LegacyMightHelp` of an `SshAuthenticationException` is true when the server
   refused an RSA key and may be one that takes it with SHA-1 only. It is a guess, and the same question to the same
-  person. After a yes `options.Algorithms = options.Algorithms with { UserKeys = SshAlgorithms.Legacy.UserKeys }` allows
-  that and nothing else.
+  person. After a yes, set `options.Algorithms` to `options.Algorithms`
+  `with { UserKeys = [.. options.Algorithms.UserKeys, SshSignatureAlgorithm.RsaSha1] }`: that allows this and nothing else.
 - **Name the one RSA key, or put the password first.** A server that has no RSA host key and does not say which
   algorithms it takes from users shows nothing of its age. With `Legacy` each RSA key that it does not know then costs
   three of its tries, and many servers hang up at the sixth, some devices at the third.
@@ -1237,10 +1238,11 @@ Host old-switch
     RequiredRSASize 1024
 ```
 
-`ssh` needs fewer of these lines, because it has `hmac-sha1`, `hmac-sha2-256` and three of the key exchanges in lists of
-its own. Where the module needs a name that the file lacks, the message of the `SshAlgorithmException` has it. Leave out
-what the device does without: `PubkeyAcceptedAlgorithms` where the login is by password, and `RequiredRSASize` where its
-key has 2,048 bits.
+`ssh` needs fewer of these lines: OpenSSH's own lists have the four old MACs, and of the five old key exchanges all but
+`diffie-hellman-group14-sha1`. Some builds have less, that of Windows no `hmac-sha1`. Where the key exchange needs a name
+that the file lacks, the message of the `SshAlgorithmException` has it. A missing `PubkeyAcceptedAlgorithms` line ends in
+an `SshAuthenticationException` that does not name it: `LegacyMightHelp` is the hint there. Leave out what the device does
+without: `PubkeyAcceptedAlgorithms` where the login is by password, and `RequiredRSASize` where its key has 2,048 bits.
 
 ## Bounded input
 
@@ -1321,7 +1323,7 @@ is one.
 |---|---|---|
 | `RemoteConnectionException` | The host or the proxy could not be reached, refused, or the connection was lost. `Phase` says what the connect was doing, and is null for a connection that had been open. `DisconnectCode` and `DisconnectMessage` are the server's own words for its end. | yes for the network. For a server that ends the connection, by its code: no for 1, 2, 3, 5, 7, 8, 9, 13, 14 and 15. For a proxy's refusal, only when the proxy could not reach the host. |
 | `RemoteTimeoutException` | One of the times of Connecting ran out. `Phase` says which part it was. | yes |
-| `RemoteProtocolException` | The other side does not speak the protocol, broke it, passed a limit or has no algorithm in common. The last is an `SshAlgorithmException`: `Kind` and the two lists say what was missing, and `LegacyWouldHelp` whether `SshAlgorithms.Legacy` has an algorithm of every kind in common with the server and `Modern` has not (Old servers). Another try ends in the same way. | no |
+| `RemoteProtocolException` | The other side does not speak the protocol, broke it, passed a limit or has no algorithm in common. The last is an `SshAlgorithmException`: `Kind` and the two lists say what was missing, and `LegacyWouldHelp` whether `SshAlgorithms.Legacy` has an algorithm of every kind in common with the server and `Modern` has not, or alone takes a host key that short (Old servers). Another try ends in the same way. | no |
 | `RemoteHostKeyException` | The host may not be the one it says it is. It is always an `SshHostKeyException`, with the key in `Context` and in `Status` what was known about it, `Changed` also when it shows another key in the middle of a connection, or null when a `known_hosts` file could not be read, when the connection takes nothing but a certificate and the host showed none that counts, or when nothing says so. | no |
 | `RemoteAuthenticationException` | The user was not let in. An `SshAuthenticationException` is about the host, and has the `Attempts` and the `AcceptedMethods`; `LegacyMightHelp` is true when the server may be an old one that takes an RSA key with SHA-1 only. Any other one is about a proxy, which is its `Endpoint`. | no |
 | `SshChannelException` | One shell, command or tunnel was refused, or the server has closed it. The connection goes on. `Reason` says why it was not opened. | for `ConnectFailed` and `ResourceShortage` |

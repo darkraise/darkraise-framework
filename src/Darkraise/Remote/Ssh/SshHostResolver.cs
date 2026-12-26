@@ -30,8 +30,10 @@ namespace Darkraise.Remote.Ssh;
 /// <see cref="Transport.SshAlgorithms.Legacy"/> alone holds is allowed where such a line of the user's file writes its name out,
 /// as <c>HostKeyAlgorithms +ssh-rsa</c> does: there the user makes the exception for that host. A pattern never stands for one,
 /// and a line allows nothing that it does not name, so the connect to a host that needs more still ends in an
-/// <see cref="Transport.SshAlgorithmException"/>. A <c>RequiredRSASize</c> of the user's file counts from 1,024 on. Each line
-/// that allows such an algorithm, or an RSA key of less than 2,048 bits, is logged as a warning.
+/// <see cref="Transport.SshAlgorithmException"/>, or, where it is the login that needs <c>ssh-rsa</c>, in an
+/// <see cref="Authentication.SshAuthenticationException"/>, whose message does not name it. A
+/// <c>RequiredRSASize</c> of the user's file counts from 1,024 on. Each line that allows such an algorithm, or an RSA key of
+/// less than 2,048 bits, is logged as a warning.
 /// </para>
 /// <para>
 /// The system's file allows nothing of that, because nobody who uses the application made the exception. <c>ssh</c> makes no such
