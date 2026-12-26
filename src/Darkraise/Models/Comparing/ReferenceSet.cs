@@ -160,6 +160,12 @@ public sealed class ReferenceSet
         );
     }
 
+    /// <summary>The place of a point of a model in the measures of the pictures.</summary>
+    /// <param name="point">The point, in metres; the model stands at the origin, its up +Y and its front +Z.</param>
+    /// <returns>The place in dots.</returns>
+    public FigurePlace PlaceOf(Vector3 point) =>
+        new(point.X / MetresPerDot, -point.Z / MetresPerDot, GroundRow - (point.Y / MetresPerDot));
+
     /// <summary>Reads the value of <c>views</c>: the block itself, or the path of the file that holds it.</summary>
     internal static ReferenceSet Read(
         FileNode node,
@@ -444,6 +450,13 @@ public sealed class ReferenceSet
         public long Left { get; set; } = pixels;
     }
 }
+
+/// <summary>A place on a figure, measured as it is read off its pictures, in dots.</summary>
+/// <param name="X">How far from the figure's middle towards its own left.</param>
+/// <param name="Y">How far from its middle towards its back.</param>
+/// <param name="Row">The pictures' row, downwards.</param>
+[Experimental("DRMODEL001")]
+public readonly record struct FigurePlace(double X, double Y, double Row);
 
 /// <summary>A picture to make a <see cref="ReferenceSet"/> of.</summary>
 /// <param name="Name">The view's name, such as <c>front</c>.</param>
