@@ -26,6 +26,10 @@ public sealed class PortedFileHeaderTests
     private const string OptimizedRoutines =
         "https://github.com/ARM-software/optimized-routines/blob/" + OptimizedRoutinesTag + "/math/";
 
+    private const string FtGrays = "https://gitlab.freedesktop.org/freetype/freetype/-/blob/VER-2-15-0/src/smooth/ftgrays.c";
+
+    private const string TinySkiaPath = "https://github.com/linebender/tiny-skia/blob/v0.12.0/path/src/";
+
     private const string WuQuantizer =
         "https://github.com/erich666/GraphicsGems/blob/aed3c42de96bb34c6ed5d517040a86c93ff9e5f1/gemsii/quantizer.c";
 
@@ -272,6 +276,11 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlVarDctState.cs", Libjxl + "ac_context.h", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlVarDctWriter.cs", Libjxl + "enc_frame.cc", "libjxl 0.11.2"),
         ("Imaging/Codecs/JpegXl/Encoding/VarDct/JxlXybConverter.cs", Libjxl + "enc_xyb.cc", "libjxl 0.11.2"),
+        ("Graphics/Rasterization/CoverageRasterizer.cs", FtGrays, "FreeType 2.15.0"),
+        ("Graphics/Rasterization/EdgeList.cs", FtGrays, "FreeType 2.15.0"),
+        ("Graphics/Stroking/Curves.cs", TinySkiaPath + "path_geometry.rs", "tiny-skia-path 0.12.0"),
+        ("Graphics/Stroking/Dasher.cs", TinySkiaPath + "dash.rs", "tiny-skia-path 0.12.0"),
+        ("Graphics/Stroking/Stroker.cs", TinySkiaPath + "stroker.rs", "tiny-skia-path 0.12.0"),
         ("IO/Compression/BoolDecoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.LibWebP.cs", LibWebP + "utils/bit_writer_utils.c", "libwebp 1.6.0"),

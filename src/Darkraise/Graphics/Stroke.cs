@@ -126,9 +126,8 @@ public sealed record Stroke
     // The target rectangle as the path sees it, wide enough for a dash whose edge reaches into it.
     private RectD? InPathSpace(RectD rectangle, in Matrix3x2D matrix, double scale)
     {
-        if (Math.Abs(matrix.Determinant) < 1e-12)
+        if (!Matrices.TryInvert(matrix, out Matrix3x2D inverse))
             return null;
-        Matrix3x2D inverse = matrix.Invert();
         double right = rectangle.X + rectangle.Width,
             bottom = rectangle.Y + rectangle.Height;
         RectD around = new GraphicsPath(

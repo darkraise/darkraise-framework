@@ -22,7 +22,7 @@ public sealed record GraphicsLimits
             ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 1 << 27);
             field = value;
         }
-    } = 1 << 23;
+    } = 1 << 22;
 
     /// <summary>
     /// The most pixels the edges of one path may cross inside the clip, a pixel counted once for each edge. The interior of

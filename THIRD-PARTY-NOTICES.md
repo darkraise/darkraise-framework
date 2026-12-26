@@ -1810,7 +1810,9 @@ The ported files name these authors besides:
 ## FreeType
 
 The coverage rasterizer of `Darkraise` (`Graphics/Rasterization/EdgeList.cs` and `CoverageRasterizer.cs`) is ported from
-[FreeType](https://freetype.org) 2.15.0's `src/smooth/ftgrays.c`, taken from its release archive
+[FreeType](https://freetype.org) 2.15.0's
+[`src/smooth/ftgrays.c`](https://gitlab.freedesktop.org/freetype/freetype/-/blob/VER-2-15-0/src/smooth/ftgrays.c), taken
+from its release archive
 `https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.gz`
 (SHA-256 `9186627467a616d9a9e3e574748ac0c45fa77398e6364edef3041a8ba8d92f64`), and used under the FreeType Project License.
 Portions of this software are copyright © 1996-2026 The FreeType Project (www.freetype.org). All rights reserved.
