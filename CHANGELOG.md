@@ -568,6 +568,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - In `JsonRpcConnection`, text that is no text no longer ends the connection: a lone surrogate or broken UTF-8 in the
   parts that every message has is answered with `-32700`, and in the message of an error it counts as absent.
 - In `JsonRpcConnection`, a byte order mark before the first message is skipped, with both framings.
+- **Breaking:** `ReadServerSentEventsAsync` throws for a status that is no success: an `HttpRequestException` with the
+  `StatusCode`, when it is called, and the body can still be read. An error page read as a stream without events. A type
+  other than `text/event-stream` is read as before, but when such a stream ends without one event, the read throws and
+  names the type; `SseReader.ReadAsync` reads whatever there is.
+- In a server-sent event stream, a `retry` without data is given with the next event; it was lost.
 - **Breaking:** Swagger and its UI are mapped only in Development unless `WithSwagger()` is called; `EnableSwagger` is
   `bool?`.
 - **Breaking:** `RateLimiter.UseAsync` throws `ArgumentOutOfRangeException` for a negative count and "Rate limit

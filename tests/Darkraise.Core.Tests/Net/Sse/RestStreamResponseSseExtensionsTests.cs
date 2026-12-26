@@ -26,21 +26,33 @@ public sealed class RestStreamResponseSseExtensionsTests
         Assert.Equal(0, body.Reads);
     }
 
-    [Theory]
-    [InlineData("application/json")]
-    [InlineData("text/html; charset=utf-8")]
-    [InlineData("text/event-stream-not")]
-    public async Task ReadServerSentEventsAsync_RefusesAnotherContentTypeAndLeavesTheBody(string contentType)
+    [Fact]
+    public async Task ReadServerSentEventsAsync_NamesAnotherContentTypeAndNothingOfTheBody()
     {
-        using var body = new CountingStream("data: x\n\n");
-        await using var response = Response(200, contentType, body);
+        using var body = new CountingStream("{\"token\":\"s3cret\"}\n\n");
+        await using var response = Response(200, "application/problem+json; note=private", body);
+        var events = response.ReadServerSentEventsAsync(1024, TestTimeout.Token);
 
-        var refusal = Assert.Throws<HttpRequestException>(() => response.ReadServerSentEventsAsync(1024, TestTimeout.Token));
+        var failure = await Assert.ThrowsAsync<HttpRequestException>(() => ReadAllAsync(events));
 
-        Assert.Equal(HttpRequestError.InvalidResponse, refusal.HttpRequestError);
-        Assert.Equal(0, body.Reads);
-        // The response is still the caller's, and the reader below the check reads whatever is there.
-        Assert.Equal("x", Assert.Single(await ReadAllAsync(SseReader.ReadAsync(response.Content, TestTimeout.Token))).Data);
+        Assert.Equal(HttpRequestError.InvalidResponse, failure.HttpRequestError);
+        Assert.Equal(HttpStatusCode.OK, failure.StatusCode);
+        Assert.Contains("'application/problem+json'", failure.Message);
+        Assert.DoesNotContain("s3cret", failure.ToString());
+        Assert.DoesNotContain("token", failure.ToString());
+    }
+
+    [Theory]
+    [InlineData(200, "text/event-stream")]
+    [InlineData(200, null)]
+    [InlineData(204, null)]
+    [InlineData(204, "text/html")]
+    public async Task ReadServerSentEventsAsync_EndsInSilenceWithoutAnEvent(int status, string? contentType)
+    {
+        using var body = new CountingStream("");
+        await using var response = Response(status, contentType, body);
+
+        Assert.Empty(await ReadAllAsync(response.ReadServerSentEventsAsync(TestTimeout.Token)));
     }
 
     [Theory]

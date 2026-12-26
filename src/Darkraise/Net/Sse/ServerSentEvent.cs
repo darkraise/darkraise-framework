@@ -11,7 +11,7 @@ namespace Darkraise.Net.Sse;
 /// </param>
 /// <param name="Retry">
 /// The reconnection time in milliseconds when this event's block, or one without data between it and the event before,
-/// carried a valid <c>retry</c> field; the last such field counts.
+/// carried a valid <c>retry</c> field; the last such field counts. One that no event follows is not seen.
 /// </param>
 public sealed record ServerSentEvent(string Event, string Data, string? Id = null, int? Retry = null)
 {

@@ -193,4 +193,6 @@ internal sealed class HeldOutputStream(int passing = 0, bool deaf = false, bool 
 internal static class TestLimit
 {
     public static Task Limited(this Task task) => task.WaitAsync(TimeSpan.FromSeconds(30));
+
+    public static Task<T> Limited<T>(this Task<T> task) => task.WaitAsync(TimeSpan.FromSeconds(30));
 }

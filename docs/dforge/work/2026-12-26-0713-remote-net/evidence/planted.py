@@ -62,6 +62,8 @@ RPC = "JsonRpc/JsonRpcConnection.cs"
 READER = "JsonRpc/JsonRpcMessageReader.cs"
 MESSAGE = "JsonRpc/JsonRpcMessage.cs"
 LOG = "Http/Middleware/LoggingMiddleware.cs"
+EVENTS = "Sse/RestStreamResponseSseExtensions.cs"
+SSE = "Sse/SseReader.cs"
 FAULTS = [
     Fault(
         "F1",
@@ -546,6 +548,31 @@ FAULTS = [
             "JsonRpcConnectionTests.RunAsync_SkipsAByteOrderMarkBeforeTheFirstMessage",
             "JsonRpcMessageReaderTests.ReadAsync_SkipsOneByteOrderMarkAtTheStartAlone",
         ],
+    ),
+    Fault(
+        "F43",
+        EVENTS,
+        """if (status is < 200 or > 299)""",
+        """if (!Planted.On("F43") && status is (< 200 or > 299))""",
+        ["RestStreamResponseSseExtensionsTests.ReadServerSentEventsAsync_RefusesAStatusThatIsNoSuccessWhenItIsCalled"],
+    ),
+    Fault(
+        "F44",
+        EVENTS,
+        """if (!any)""",
+        """if (!any && !Planted.On("F44"))""",
+        ["ServerSentEventsSiteTests.Events_of_another_content_type_are_read_and_an_end_without_one_throws"],
+    ),
+    Fault(
+        "F45",
+        SSE,
+        """            _data.Clear();
+            _event = null;""",
+        """            _data.Clear();
+            if (Planted.On("F45"))
+                _retry = null;
+            _event = null;""",
+        ["SseReaderTests.ReadAsync_GivesTheRetryOfABlockWithoutDataToTheNextEventAlone"],
     ),
 ]
 

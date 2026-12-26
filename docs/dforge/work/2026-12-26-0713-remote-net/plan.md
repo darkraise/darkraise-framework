@@ -191,7 +191,7 @@ Delivers: asked 21, 44 · Needs: phase 2 · Changes: `N/JsonRpc/JsonRpcConnectio
 Delivers: asked 21, 44 · Needs: phase 7 · Changes: `N/JsonRpc/{JsonRpcConnection,JsonRpcMessageReader,JsonRpcMessage}.cs`, their tests · about 60 KB, a part of it known from phase 7
 - Rules J2, J4 to J10; the end of a wait at `Dispose`, a cancel that does not wait for the handler and the byte order mark are new. Rows K11 to K14, K16, K20; gaps N15, N16; faults F33 to F42. The full pipe of K13 is a real one, from which the test reads a part before the cancel and the rest after it: only then does a cancelled write leave a cut frame (`trial.md`)
 
-### Phase 9: MCP as a program, and server-sent events; push
+### Phase 9: MCP as a program, and server-sent events; push (done)
 Delivers: asked 21, 44 · Needs: phases 3, 8 · Changes: `T/ChildPeer.cs` (new), `tests/Darkraise.Tests.AskpassHost`, `N/Sse/{RestStreamResponseSseExtensions,ServerSentEvent}.cs`, `N/Mcp` only where a test finds a fault, `T/Mcp/McpServerProcessTests.cs` (new), `T/Sse` · about 67 KB
 - `ChildPeer` starts the helper from beside the test program, as `AskpassHostTests` does, gives its streams and kills it at the end; the helper's modes are `mcp` and `rpc`. V1 and N18 are the tests that show that it works
 - Rules M1, S1 to S3; `W/evidence/draft-protocols.md` 1 to 3, the lines of these rules. S1 is amended: another content type is read, and only a stream without an event throws, so `ReadServerSentEventsAsync_RefusesAnotherContentTypeAndLeavesTheBody` makes room for E3; a stream without a type and a 204 end in silence
@@ -324,3 +324,7 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phase 3 · Session 4: pha
 - 2026-12-27 · phase 8 · J9: the mark is skipped at the very start of the input alone, also when it comes in pieces; one before a later message is still a parse error. F41 has two entries, one for each test of N15
 - 2026-12-27 · phase 8 · The check: 923 tests, 22 s with 9 s of it compiling
 - 2026-12-27 · phase 8 · The faults of `planted.py` for this phase, F33 to F42, are found on 23a5f91, 96 s. In the same build, by a script outside the tree, three breaks more, for the tests that were not red before and that no fault names (K14, K16, N16): all found. 15 runs of the three classes with the new connection and pipe tests were green
+- 2026-12-27 · phase 9 · Built from fa05357. Owner's files: .superpowers/run/core-native.journal
+- 2026-12-27 · phase 8 · behind fa05357: green, the guards of `before_push.sh`
+- 2026-12-27 · phase 9 · Seen red first, 7 rows: another content type that is read, one that ends without an event, N17 and a 204 with a type. S2 and the check of the status stood from the draft. `ReadServerSentEventsAsync_RefusesAnotherContentTypeAndLeavesTheBody` went, because S1 is amended: `Events_of_another_content_type_are_read_and_an_end_without_one_throws` and N17's test are in its place
+- 2026-12-27 · phase 9 · No fault of `N/Mcp` showed, so nothing is changed there. The helper program ends itself after a minute whatever a test does. The sample on coming back with `Last-Event-ID` stands in the remarks of `RestStreamResponseSseExtensions`; E6's test runs the same lines

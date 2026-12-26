@@ -20,8 +20,8 @@ The draft and today's suite leave them open, and the rows of `flows.md` do not a
 | N14 | J3 | An error as an answer keeps its place too | 7 | JsonRpcConnectionOrderTests.The_notifications_before_an_answer_are_handled_when_the_caller_goes_on |
 | N15 | J6 | A header line over 8,192 bytes; a `Content-Length` above the bound takes no memory | 8 | JsonRpcMessageReaderTests.ReadAsync_RefusesALongHeaderLineWithoutTheMemoryForIt; JsonRpcMessageReaderTests.ReadAsync_TakesNoMemoryForAContentLengthAboveTheBound |
 | N16 | J7 | A message nested too deep and one with a member twice are answered, and reading goes on | 8 | JsonRpcConnectionTests.RunAsync_AnswersAMessageNestedTooDeepAndOneWithAMemberTwice |
-| N17 | S1 | The exception for another content type names the type and nothing of the body | 9 | |
-| N18 | J3 | Two programs with `Content-Length` framing, where a notification's handler asks back | 9 | |
+| N17 | S1 | The exception for another content type names the type and nothing of the body | 9 | RestStreamResponseSseExtensionsTests.ReadServerSentEventsAsync_NamesAnotherContentTypeAndNothingOfTheBody |
+| N18 | J3 | Two programs with `Content-Length` framing, where a notification's handler asks back | 9 | McpServerProcessTests.With_Content_Length_a_program_asks_back_while_it_handles_a_notification |
 | N19 | X1 | A provider of one proxy for each request is asked on after a dead one | 11 | |
 | N20 | C2 | `PollResultsAsync` of both classes reports on the caller's context | 10 | |
 | N21 | W1 | Tracer and watcher send through `ProbePayload` | 10 | |
