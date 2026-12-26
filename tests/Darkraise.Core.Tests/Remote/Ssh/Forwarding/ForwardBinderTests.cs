@@ -93,21 +93,6 @@ public sealed class ForwardBinderTests : IDisposable
         }
     }
 
-    // A program that tries the other family first would get to whoever has the port there.
-    [Fact]
-    public void A_port_that_is_in_use_on_one_address_is_used_on_none()
-    {
-        RequireIpv6();
-        List<Socket> first = Listen(BothLoopbacks, 0);
-        int port = ForwardBinder.PortOf(first[0]);
-        first[0].Dispose();
-
-        SocketException error = Assert.Throws<SocketException>(() => Listen(BothLoopbacks, port));
-
-        Assert.Equal(SocketError.AddressAlreadyInUse, error.SocketErrorCode);
-        Assert.Single(Listen([IPAddress.Loopback], port));
-    }
-
     // On Windows another program could take over a port of which its owner has not said that it is his alone.
     [Fact]
     public void A_port_belongs_to_the_forward_alone()
@@ -171,7 +156,7 @@ public sealed class ForwardBinderTests : IDisposable
         Assert.True(File.Exists(path));
     }
 
-    private static void RequireIpv6()
+    internal static void RequireIpv6()
     {
         bool hasIpv6 = false;
         try

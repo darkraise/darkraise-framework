@@ -6,9 +6,9 @@ using Darkraise.Remote.Ssh.Forwarding;
 
 namespace Darkraise.Tests.Remote.Ssh.Forwarding;
 
-// What needs the port of a forward again once it has closed it. No other test runs meanwhile: the system could give one of them the port, and on
-// Linux a program that one of them starts holds a copy of every open socket for a moment, which keeps the port taken although the
-// forward has closed it.
+// What needs a port again once a forward or the test has closed it. No other test runs meanwhile: the system could give one of
+// them the port, and on Linux a program that one of them starts holds a copy of every open socket for a moment, which keeps the
+// port taken although its socket is closed.
 [CollectionDefinition(nameof(ForwardPortTests), DisableParallelization = true)]
 [Collection(nameof(ForwardPortTests))]
 public sealed class ForwardPortTests
@@ -20,10 +20,8 @@ public sealed class ForwardPortTests
     private static readonly SshForwardAddress Nowhere = SshForwardAddress.Loopback(9);
     private static readonly SshForwardRequest Here = SshForwardRequest.Local(SshForwardAddress.Loopback(0), Nowhere);
 
-    private static readonly SshForwardRequest ToDatabase = SshForwardRequest.Local(
-        SshForwardAddress.Loopback(0),
-        SshForwardAddress.Tcp(Host, Port)
-    );
+    private static readonly SshForwardAddress Database = SshForwardAddress.Tcp(Host, Port);
+    private static readonly SshForwardRequest ToDatabase = SshForwardRequest.Local(SshForwardAddress.Loopback(0), Database);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -209,5 +207,57 @@ public sealed class ForwardPortTests
             Assert.Equal(expected, next);
             state = next;
         } while (state != "Stopped" || !events.IsEmpty);
+    }
+
+    // Whoever called hears of it there, so no event says it again. A port in use may be free a moment later, an address that this
+    // machine does not have stays so.
+    [Fact(Timeout = Limit)]
+    public async Task A_forward_that_cannot_listen_says_why_and_can_be_started_again()
+    {
+        await using var face = new ForwardFace();
+        using Socket holder = ForwardFace.Listen();
+        SshForward forward = face.Forwards.Add(
+            SshForwardRequest.Local(SshForwardAddress.Tcp("127.0.0.1", ForwardFace.PortOf(holder)), Database)
+        );
+        var events = new ForwardEvents(forward);
+
+        SshForwardException inUse = await Assert.ThrowsAsync<SshForwardException>(() => forward.StartAsync(Token));
+
+        Assert.Equal(SshForwardError.CannotListen, inUse.Reason);
+        Assert.True(inUse.IsTransient);
+        Assert.Null(inUse.Endpoint);
+        Assert.Contains($"{forward.Request.Listen}: the port is in use", inUse.Message, StringComparison.Ordinal);
+        Assert.Equal(SshForwardState.Failed, forward.State);
+        Assert.Same(inUse, forward.Failure);
+        Assert.Null(forward.BoundTo);
+
+        holder.Dispose();
+        await forward.StartAsync(Token);
+        Assert.Null(forward.Failure);
+        await events.ExpectAsync("Starting", "Failed", "Starting", $"Listening {forward.Request.Listen}");
+
+        SshForward elsewhere = face.Forwards.Add(SshForwardRequest.Local(SshForwardAddress.Tcp("192.0.2.1", 0), Database));
+        SshForwardException missing = await Assert.ThrowsAsync<SshForwardException>(() => elsewhere.StartAsync(Token));
+        Assert.Equal(SshForwardError.CannotListen, missing.Reason);
+        Assert.False(missing.IsTransient);
+        Assert.Contains("AddressNotAvailable", missing.Message, StringComparison.Ordinal);
+        await ForwardFace.UntilAsync(() => face.LinesOf(LogLevel.Warning).Length == 2);
+    }
+
+    // A program that tries the other family first would get to whoever has the port there.
+    [Fact]
+    public void A_port_that_is_in_use_on_one_address_is_used_on_none()
+    {
+        ForwardBinderTests.RequireIpv6();
+        IPAddress[] both = [IPAddress.Loopback, IPAddress.IPv6Loopback];
+        List<Socket> first = ForwardBinder.Listen(both, 0);
+        using Socket held = first[1];
+        int port = ForwardBinder.PortOf(first[0]);
+        first[0].Dispose();
+
+        SocketException error = Assert.Throws<SocketException>(() => ForwardBinder.Listen(both, port));
+
+        Assert.Equal(SocketError.AddressAlreadyInUse, error.SocketErrorCode);
+        using Socket only = Assert.Single(ForwardBinder.Listen([IPAddress.Loopback], port));
     }
 }

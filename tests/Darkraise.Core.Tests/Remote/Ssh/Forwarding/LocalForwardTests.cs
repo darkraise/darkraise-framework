@@ -263,41 +263,6 @@ public sealed class LocalForwardTests : IDisposable
         Assert.Contains("too long", error.Message, StringComparison.Ordinal);
     }
 
-    // Whoever called hears of it there, so no event says it again. A port in use may be free a moment later, an address that this
-    // machine does not have stays so.
-    [Fact(Timeout = Limit)]
-    public async Task A_forward_that_cannot_listen_says_why_and_can_be_started_again()
-    {
-        await using var face = new ForwardFace();
-        using Socket holder = ForwardFace.Listen();
-        SshForward forward = face.Forwards.Add(
-            SshForwardRequest.Local(SshForwardAddress.Tcp("127.0.0.1", ForwardFace.PortOf(holder)), Database)
-        );
-        var events = new ForwardEvents(forward);
-
-        SshForwardException inUse = await Assert.ThrowsAsync<SshForwardException>(() => forward.StartAsync(Token));
-
-        Assert.Equal(SshForwardError.CannotListen, inUse.Reason);
-        Assert.True(inUse.IsTransient);
-        Assert.Null(inUse.Endpoint);
-        Assert.Contains($"{forward.Request.Listen}: the port is in use", inUse.Message, StringComparison.Ordinal);
-        Assert.Equal(SshForwardState.Failed, forward.State);
-        Assert.Same(inUse, forward.Failure);
-        Assert.Null(forward.BoundTo);
-
-        holder.Dispose();
-        await forward.StartAsync(Token);
-        Assert.Null(forward.Failure);
-        await events.ExpectAsync("Starting", "Failed", "Starting", $"Listening {forward.Request.Listen}");
-
-        SshForward elsewhere = face.Forwards.Add(SshForwardRequest.Local(SshForwardAddress.Tcp("192.0.2.1", 0), Database));
-        SshForwardException missing = await Assert.ThrowsAsync<SshForwardException>(() => elsewhere.StartAsync(Token));
-        Assert.Equal(SshForwardError.CannotListen, missing.Reason);
-        Assert.False(missing.IsTransient);
-        Assert.Contains("AddressNotAvailable", missing.Message, StringComparison.Ordinal);
-        await ForwardFace.UntilAsync(() => face.LinesOf(LogLevel.Warning).Length == 2);
-    }
-
     // A program that looks up localhost may try either family first.
     [Fact(Timeout = Limit)]
     public async Task Loopback_is_both_families()
