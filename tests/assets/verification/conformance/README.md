@@ -862,6 +862,17 @@ To renew it after a change of the reader: run `PdfConformanceTests` with `DARKRA
 `python3 tools/conformance/pdf_generate.py cases <dir>`, which compares the dumps with both programs, writes `cases.json` and `texts.json`, and prints every
 difference. One of no known kind fails it.
 
+`pdf/cases/pages.zip` is for the drawing of pages. It holds the files that PDFium's `pixel` tests have as templates (`pdf/`),
+PDFium's picture of the first three pages of each file of both archives (`pdfium/`, a pixel a point, without the fonts of the
+system), and the framework's own picture of each page that differs from it in more than 0.5 % of the pixels (`approved/`), where
+a pixel differs when one of its colours is more than 48 of 255 away. `pages.json` names the reason of each approved picture. No
+page may differ from its picture by more than that share, so an approved one also notices a change.
+
+To renew it after a change of the drawing, look at the pages that fail, build `tests/Darkraise.Tests`, run `PdfPictureTests` with
+`DARKRAISE_PDF_PICTURES=<new dir>`, and then `python3 tools/conformance/pdf_pages.py approve <dir>`. A page that differs needs its
+reason in the script first, and one that no longer does must lose it. `pdf_pages.py pack <PDFium's testing/resources>` makes the
+archive anew. Scan it with a virus scanner before committing it.
+
 ## Serving corpus
 
 `serving` checks `ImageServer.Serve` (spec `docs/dforge/specs/2026-12-11-serving-pipeline-design.md` §8, acceptance
