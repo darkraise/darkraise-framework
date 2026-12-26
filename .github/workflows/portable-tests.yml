@@ -24,7 +24,7 @@ on:
         type: boolean
         default: false
       only:
-        description: "Run only this leg's jobs: corpus (the corpus job) or aot (aot-app); empty runs every job."
+        description: "Run only this leg's jobs: corpus (corpus, serving-memory), aot (aot-app) or macos (macos); empty runs every job."
         type: string
         default: ''
 
@@ -34,7 +34,7 @@ env:
 
 jobs:
   # The push run is these parallel Linux jobs, each bounded at 12 minutes except test, aot-framework, data-selection and tools (15) and
-  # serving-memory (60); the corpus job runs only from a corpus dispatch. Tool tests run with .NET installed: several
+  # serving-memory (90); the corpus job runs only from a corpus dispatch. Tool tests run with .NET installed: several
   # of them skip without it.
   tools:
     runs-on: ubuntu-24.04
@@ -229,14 +229,15 @@ jobs:
 
 
   # The serving memory measures (Category=ServingMemory) run one at a time, each over a process-wide meter or in
-  # probe child processes, for longer than a shard's 12 minutes allow: this job runs them alone, with its own bound.
+  # probe child processes, for longer than a shard's 12 minutes allow: this job runs them alone, with its own bound, in
+  # the nightly sweep and in a dispatch, never in a push run, which they would double in length.
   serving-memory:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.only == '' }}
+    if: ${{ github.event_name != 'push' && (inputs.only == '' || inputs.only == 'corpus') }}
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -272,14 +273,14 @@ jobs:
         run: dotnet build tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj -c Release -m:2
 
       - name: Serving memory tests
-        timeout-minutes: 52
+        timeout-minutes: 80
         env:
           DARKRAISE_CONFORMANCE_GATES: commit
         run: |
           rc=0
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
             --no-ansi --filter-trait "Category=ServingMemory" --filter-not-trait "Category=Timing" \
-            --minimum-expected-tests 100 --timeout 2400s --report-trx --report-trx-filename serving-memory.trx \
+            --minimum-expected-tests 100 --timeout 4200s --report-trx --report-trx-filename serving-memory.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/serving-memory" || rc=1
           dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
             --no-ansi --filter-trait "Category=ServingMemory" --filter-not-trait "Category=Timing" \

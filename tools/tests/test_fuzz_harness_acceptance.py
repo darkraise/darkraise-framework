@@ -37,7 +37,7 @@ CONCURRENCY_GROUP = (
 )
 PORTABLE_IF = (
     "github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes"
-    " && (inputs.captures == '' && !inputs.webview || inputs.windows || inputs.macos || inputs.aot))"
+    " && (inputs.corpus || inputs.aot || inputs.macos || inputs.captures == '' && !inputs.webview && !inputs.windows))"
 )
 BENCH_REFUSAL_IF = (
     "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot"

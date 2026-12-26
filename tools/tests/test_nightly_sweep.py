@@ -1,7 +1,5 @@
-import json
 import os
 import re
-import subprocess
 import sys
 import unittest
 
@@ -9,8 +7,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from test_workflows import jobs, read, top_level_block  # noqa: E402
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-REGISTER = os.path.join(ROOT, "tests", "assets", "verification", "register.json")
 DEFAULTS = {
     "windows": False, "macos": False, "references": "", "corpus": False, "bench": False, "bench_rows": "",
     "fuzz": "", "fuzz_minutes": 60, "aot": False, "scenes": False, "scenes_args": "", "captures": "", "captures_args": "",
@@ -57,11 +53,6 @@ def running(event, inputs):
     return sorted(job for job, body in ci.items() if job_field(body, "if") is None or evaluate(job_field(body, "if"), event, inputs))
 
 
-def fuzz_ids():
-    with open(REGISTER, encoding="utf-8") as handle:
-        return [asset["id"][len("fuzz.") :] for asset in json.load(handle)["assets"] if asset["id"].startswith("fuzz.")]
-
-
 class NightlySweepTests(unittest.TestCase):
     def test_nightly_triggers(self):
         lines = read("nightly.yml")
@@ -90,11 +81,11 @@ class NightlySweepTests(unittest.TestCase):
         body = "\n".join(nightly[fuzz[0]])
         # The account has 20 runners: the campaigns leave most of them to the push runs.
         self.assertLessEqual(int(re.search(r"max-parallel: (\d+)", body).group(1)), 8)
+        self.assertEqual("needs.targets.outputs.ids != '[]'", job_field(nightly[fuzz[0]], "if"))
         targets = "\n".join(nightly["targets"])
-        self.assertIn("tests/assets/verification/register.json", targets)
-        script = re.search(r"python3 -c '([^']+)'", targets).group(1)
-        printed = subprocess.run([sys.executable, "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=60, check=True).stdout
-        self.assertEqual(fuzz_ids(), json.loads(printed))
+        self.assertIn("python3 tools/fuzz/pick.py", targets)
+        self.assertIn("fetch-depth: 0", targets)
+        self.assertRegex(targets, r'GITHUB_EVENT_NAME" = schedule \]; then rotate=\(--rotate ')
 
     def test_called_ci_runs_only_the_asked_jobs(self):
         ci_on = "\n".join(top_level_block(read("ci.yml"), "on"))
@@ -126,13 +117,17 @@ class NightlySweepTests(unittest.TestCase):
             return sorted(running_jobs)
 
         for event in ("schedule", "workflow_dispatch"):
-            self.assertEqual(["corpus"], inner(event, {"corpus": True, "sweep": True}), event)
+            self.assertEqual(["corpus", "serving-memory"], inner(event, {"corpus": True, "sweep": True}), event)
             self.assertEqual(["aot-app"], inner(event, {"aot": True, "sweep": True}), event)
         push = inner("push", {})
         self.assertTrue({"tools", "test", "aot-app", "aot-framework", "data-jit", "data-aot", "data-agree", "data-selection", "data-sample", "sqlite-reference"} <= set(push))
-        self.assertNotIn("corpus", push)
-        self.assertEqual(sorted(push + ["corpus"]), inner("workflow_dispatch", {"corpus": True}))
-        self.assertEqual(push, inner("workflow_dispatch", {"aot": True}))
+        self.assertFalse({"corpus", "serving-memory"} & set(push))
+        self.assertEqual(sorted(push + ["serving-memory"]), inner("workflow_dispatch", {}))
+        self.assertEqual(["corpus", "serving-memory"], inner("workflow_dispatch", {"corpus": True}))
+        self.assertEqual(["aot-app"], inner("workflow_dispatch", {"aot": True}))
+        self.assertEqual([], inner("workflow_dispatch", {"macos": True}))
+        self.assertIn("portable", running("workflow_dispatch", {"macos": True}))
+        self.assertNotIn("portable", running("workflow_dispatch", {"windows": True}))
 
 
 if __name__ == "__main__":

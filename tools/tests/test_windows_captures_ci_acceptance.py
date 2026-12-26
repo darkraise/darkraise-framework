@@ -361,7 +361,8 @@ class WorkflowShapeTests(WorkflowFixture):
         self.assertFalse(self.condition("portable", "workflow_dispatch", captures="Card"))
         self.assertFalse(self.condition("portable", "workflow_dispatch", captures="--showcase"))
         self.assertFalse(self.condition("portable", "workflow_dispatch", captures="Card", captures_args="--size 1x1"))
-        for shared in ("windows", "macos", "aot"):
+        self.assertFalse(self.condition("portable", "workflow_dispatch", captures="Card", windows=True))
+        for shared in ("macos", "aot"):
             with self.subTest(shared):
                 self.assertTrue(self.condition("portable", "workflow_dispatch", captures="Card", **{shared: True}))
 
@@ -369,7 +370,7 @@ class WorkflowShapeTests(WorkflowFixture):
         self.assertTrue(self.condition("portable", "push"))
         self.assertTrue(self.condition("portable", "workflow_dispatch"))
         self.assertTrue(self.condition("portable", "workflow_dispatch", corpus=True))
-        self.assertTrue(self.condition("portable", "workflow_dispatch", windows=True))
+        self.assertFalse(self.condition("portable", "workflow_dispatch", windows=True))
         for name, value in (("references", "png"), ("bench", True), ("fuzz", "icc-profile"), ("scenes", True)):
             with self.subTest(name):
                 self.assertFalse(self.condition("portable", "workflow_dispatch", **{name: value}))
