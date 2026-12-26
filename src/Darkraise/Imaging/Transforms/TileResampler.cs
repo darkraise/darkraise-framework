@@ -50,9 +50,18 @@ internal enum ResampleStrategy : byte
     Auto,
     DirectSampling,
     SeparableTwoPass,
+}
 
-    // Two passes for a scale of a whole surface: what lies beyond it does not count as transparent.
-    KeepEdges,
+// The edges of a surface that are the picture's own, so that nothing, not transparency, lies beyond them.
+[Flags]
+internal enum PictureEdges : byte
+{
+    None = 0,
+    Left = 1,
+    Top = 2,
+    Right = 4,
+    Bottom = 8,
+    All = Left | Top | Right | Bottom,
 }
 
 // Inverse-mapping resampler: the shared CPU reference for every Stage 4 transform. Filters in
@@ -73,13 +82,14 @@ internal static class TileResampler
         CancellationToken ct = default
     ) => Resample(source, model, filter, destBounds, store, ResampleStrategy.Auto, out delta, progress, ct);
 
-    // A pure scale of the whole surface onto the whole of destBounds, whose edges stay as opaque as the source's.
+    // A pure scale of the whole surface onto the whole of destBounds; the given edges stay as opaque as the source's.
     internal static TileSurface Scale(
         TileSurface source,
         Matrix3x2D scale,
         ResampleFilter filter,
         RectI destBounds,
         TileStore store,
+        PictureEdges edges,
         out TileDeltaSet delta,
         IProgress<OperationProgress>? progress = null,
         CancellationToken ct = default
@@ -90,7 +100,8 @@ internal static class TileResampler
             filter,
             destBounds,
             store,
-            ResampleStrategy.KeepEdges,
+            ResampleStrategy.Auto,
+            edges,
             out delta,
             progress,
             ct
@@ -106,6 +117,19 @@ internal static class TileResampler
         out TileDeltaSet delta,
         IProgress<OperationProgress>? progress = null,
         CancellationToken ct = default
+    ) => Resample(source, model, filter, destBounds, store, strategy, PictureEdges.None, out delta, progress, ct);
+
+    private static TileSurface Resample(
+        TileSurface source,
+        TransformModel model,
+        ResampleFilter filter,
+        RectI destBounds,
+        TileStore store,
+        ResampleStrategy strategy,
+        PictureEdges edges,
+        out TileDeltaSet delta,
+        IProgress<OperationProgress>? progress,
+        CancellationToken ct
     )
     {
         var destSize = new SizeI(Math.Max(0, destBounds.Width), Math.Max(0, destBounds.Height));
@@ -145,7 +169,7 @@ internal static class TileResampler
                     dest,
                     writer,
                     maxVal,
-                    strategy == ResampleStrategy.KeepEdges,
+                    edges,
                     progress,
                     ct
                 );
@@ -219,7 +243,7 @@ internal static class TileResampler
         TileSurface dest,
         SurfaceWriter writer,
         int maxVal,
-        bool keepEdges,
+        PictureEdges edges,
         IProgress<OperationProgress>? progress,
         CancellationToken ct
     )
@@ -242,8 +266,13 @@ internal static class TileResampler
         {
             double cx = m.M11 * (destBounds.X + dx + 0.5) + m.Tx - 0.5;
             var (s0, c) = ResampleKernels.BuildWeights(filter, cx, scaleX, wxTmp);
-            if (keepEdges)
-                ResampleKernels.KeepInside(wxTmp.AsSpan(0, c), s0, source.Size.Width);
+            ResampleKernels.KeepInside(
+                wxTmp.AsSpan(0, c),
+                s0,
+                source.Size.Width,
+                edges.HasFlag(PictureEdges.Left),
+                edges.HasFlag(PictureEdges.Right)
+            );
             sxStart[dx] = s0;
             sxCount[dx] = c;
             for (int k = 0; k < c; k++)
@@ -291,8 +320,13 @@ internal static class TileResampler
         {
             double cy = m.M22 * (destBounds.Y + dy + 0.5) + m.Ty - 0.5;
             var (s0, c) = ResampleKernels.BuildWeights(filter, cy, scaleY, wyTmp);
-            if (keepEdges)
-                ResampleKernels.KeepInside(wyTmp.AsSpan(0, c), s0, srcH);
+            ResampleKernels.KeepInside(
+                wyTmp.AsSpan(0, c),
+                s0,
+                srcH,
+                edges.HasFlag(PictureEdges.Top),
+                edges.HasFlag(PictureEdges.Bottom)
+            );
             syStart[dy] = s0;
             syCount[dy] = c;
             for (int k = 0; k < c; k++)
