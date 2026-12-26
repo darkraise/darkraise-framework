@@ -1,0 +1,16 @@
+The red test of the rest of the suite, run 51867786917 on babccf70e, job test (1/4):
+RemoteFuzzTargetTests.The_dearest_input_passes_within_the_budgets(remote-ssh-transport-packets, LinesOfControlCharacters)
+HeapCeiling 4227776 > 3244032 bytes
+
+A probe over the built libraries, bytes on the oracle's thread, .NET 10 on Windows, the input run again and again in one process:
+                                            before 95bce7d3d           with it
+as it is                                    2,959,456 then 2,678,056   1,376,184 then 1,080,616
+DOTNET_ReadyToRun=0                         4,556,944 then 4,275,544   1,382,424 then 1,080,664
+DOTNET_ReadyToRun=0, tiering off            2,964,872 then 2,677,944   not measured
+tiering off alone                           2,964,984 then 2,677,944   not measured
+RemoteText.Escape alone, 1,024 lines        2,400,256; from round 32 on 3,948,544   not measured
+
+3,948,544 - 2,400,256 = 1,548,288 = 24 bytes x 64,512 escaped characters: one boxed int each.
+4,227,776 - 1,548,288 = 2,679,488: CI's figure without the boxes.
+
+The class RemoteFuzzTargetTests with DOTNET_ReadyToRun=0: before 1 of 60 red (4,276,472 bytes), with 95bce7d3d 60 of 60 pass.

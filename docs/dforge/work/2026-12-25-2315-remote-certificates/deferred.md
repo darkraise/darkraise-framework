@@ -27,3 +27,9 @@
 - Kind: later
 - Why: `python tools/gates/start_gate.py` names `src/Darkraise/Data/CLAUDE.md` and `src/Darkraise/Imaging/CLAUDE.md`, which commit 9a4ec0cf1 (plan 2026-12-25-2244-small-claude-md) added to folders of the data and media programmes. This part changed nothing there, and the gate says the same at its base. It takes the owner's word: a line for each programme in `tools/gates/finished-programmes.txt`, or that the gate passes over a guide
 - Affects: nothing here; the gate has to be green before the programme lands
+
+## 6. The database drivers escape a text through a formatter too
+
+- Kind: later
+- Why: `src/Darkraise/Data/Drivers/LogText.cs:55` writes each escaped character as `RemoteText` did until 95bce7d3d, so a server's text costs up to 24 bytes more a character in a process that has run long. It is the data programme's file and older than this part; no test is red for it
+- Affects: nothing
