@@ -160,7 +160,7 @@ Delivers: asked 18, 19, 42 · Needs: none · Changes: this folder, the programme
 - Back on `feat/remote-stable`, `W/evidence/trial.md`: each compile error, each analyzer finding, each red test with its cause and its phase, the time and the slowest ten tests. The trial branch is never pushed and stays for the owner to delete
 - Check: `python docs/dforge/work/2026-12-26-1046-remote-stable/evidence/work_check.py --trial`
 
-### Phase 2: The draft in whole, and green; the sample's job runs; push 1
+### Phase 2: The draft in whole, and green; the sample's job runs; push 1 (done)
 Delivers: asked 18, 19 · Needs: phase 1 · Changes: the draft's files, by the patch; `portable-tests.yml` and its pins, `tools/remote/sample.py`; what `trial.md` gives this phase · about 50 KB to read
 - `git merge --squash trial/remote-stable`, one commit with all that was red mended in it; no test is skipped or weakened
 - Rules 21 and 22, a commit of its own: C-1, C-3, C-4, C-7. `--legacy` is phase 13's, so `dropbear-2013.60` stays out until then
@@ -290,3 +290,6 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 1 · Rows 42, 43 and 46 and rule 23 hold against part 10 as built: the names, enum members and defaults are those of `left-over.md` section 3, `LoginSecrets` is a sample of 89 lines, no caller of `IRemoteSecretStore` stands in the module. What part 10's report adds for this part: `LoginSecrets` cannot see a refusal that ends a login or that of a jump host (its README says so; phase 15's `--remember` meets it), and its items 5 and 6 make each `windows=true` dispatch red with 15 tests known by name
 - 2026-12-26 · phase 1 · Part 9's report leaves nothing new to this part: its item 3 is rule 5, its item 1 is `connect`
 - 2026-12-26 · phase 1 · The whole draft compiles on part 10's commit and turns nothing red but the two workflow tests of C-1 and C-4 (`evidence/trial.md`); five files conflicted, not three
+- 2026-12-26 · phase 2 · Phase 1 left nothing red of the draft's own, so the first commit is the draft as it was tried, with the two workflow tests that the second mends (C-1, C-3, C-4, C-7). No test asks less; `test_remote_ci_scope.py` counts one job and one build more
+- 2026-12-26 · phase 2 · `sample.py` starts all servers at once and prints in their order; 150 s a server (rule 21), its agent 300 s in place of 900. Its five `SampleRunTests` need Linux: the push run is the first to run them, the new one of N1 among them; here its logic was tried with stand-ins alone
+- 2026-12-26 · phase 2 · Check: 51 s for `tools/remote-check.sh`, 1 s for the tables. Red in `WorkflowTests` here are 4 tests that `tool-tests-windows-baseline.txt` names

@@ -2802,11 +2802,11 @@ class RemoteSampleJobTests(unittest.TestCase):
 
     def test_its_steps_and_their_bounds(self):
         self.assertEqual(list(self.sample), self.ORDER)
-        self.assertEqual(job_value(self.body, "timeout-minutes"), "12")
+        self.assertEqual(job_value(self.body, "timeout-minutes"), "15")
         bounds = {name: RemoteServersTests.value(step, "timeout-minutes") for name, step in self.sample.items()}
         self.assertEqual(
             {name: bound for name, bound in bounds.items() if bound is not None},
-            {"Publish the Remote sample": "8", "Remote sample (linux-x64)": "5"},
+            {"Publish the Remote sample": "7", "Remote sample (linux-x64)": "4"},
         )
         # Checkout, the image's SDK, the host check, setup-dotnet.
         own, shared = steps(self.body)[:4], steps(self.remote_body)[:4]

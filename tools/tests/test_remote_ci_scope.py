@@ -16,7 +16,8 @@ from test_nightly_sweep import call_with, evaluate, job_field  # noqa: E402
 from test_workflows import ROOT, jobs, read, step_script, steps, top_level_block  # noqa: E402
 
 REMOTE_REF = "feat/remote-fixture"
-REMOTE = {"tools", "test-remote", "framework-jit", "framework-aot", "framework-agree", "aot-app", "remote", "remote-windows"}
+REMOTE = {"tools", "test-remote", "framework-jit", "framework-aot", "framework-agree", "aot-app"}
+REMOTE |= {"remote", "remote-sample", "remote-windows"}
 DATA = {"data-jit", "data-aot", "data-agree", "data-selection", "data-sample"}
 REST = {"tools", "test", "framework-coverage", "webview"} | DATA
 # Measured only on master: a Remote change cannot move it, and alone it takes up to 34 minutes.
@@ -117,8 +118,9 @@ class RemotePushTests(unittest.TestCase):
     def test_every_job_of_a_full_run_is_in_one_of_the_two(self):
         full = set(inner_jobs("push", {}, "feat/fixture"))
         self.assertEqual({"portable", "scenes"}, outer_jobs("push", {}, "feat/fixture"))
-        # test-remote runs a part of test, so a full run leaves it out; remote and remote-windows need a Remote ref.
-        self.assertEqual((REMOTE | REST | MASTER_ONLY) - {"test-remote", "remote", "remote-windows"}, full)
+        # test-remote runs a part of test, so a full run leaves it out; those named remote need a Remote ref.
+        alone = {"test-remote", "remote", "remote-sample", "remote-windows"}
+        self.assertEqual((REMOTE | REST | MASTER_ONLY) - alone, full)
         # master runs all of them: publish.yml names no part.
         self.assertNotIn("only", call_with(jobs(read("publish.yml"))["portable"]))
 
@@ -140,14 +142,14 @@ class RemotePushTests(unittest.TestCase):
 
     def test_the_builds_of_the_short_set_run_without_the_tiered_profile_and_the_tests_with_it(self):
         portable, without = jobs(read("portable-tests.yml")), []
-        for job in ("test-remote", "framework-jit", "remote", "framework-aot", "aot-app"):
+        for job in ("test-remote", "framework-jit", "remote", "remote-sample", "framework-aot", "aot-app"):
             for step in steps(portable[job]):
                 if "          DOTNET_TieredPGO: 0" in step:
                     without.append(job)
                     self.assertTrue(any(re.search(r"dotnet (build|publish) ", line) for line in step), step[0])
                     self.assertFalse(any(re.search(r"dotnet test|--minimum-expected", line) for line in step), step[0])
-        self.assertEqual(["test-remote", "framework-jit", "remote", "framework-aot", "aot-app", "aot-app"], without)
-        self.assertEqual(6, sum(line.count("TieredPGO") for line in read("portable-tests.yml")))
+        self.assertEqual(["test-remote", "framework-jit", "remote", "remote-sample", "framework-aot", "aot-app", "aot-app"], without)
+        self.assertEqual(7, sum(line.count("TieredPGO") for line in read("portable-tests.yml")))
 
     def test_only_the_native_publishes_skip_the_analyzers(self):
         # What they compile is analyzed in the same run, so these builds must not skip them too.
@@ -165,13 +167,15 @@ class RemotePushTests(unittest.TestCase):
                     skipping[job] = skipping.get(job, 0) + 1
             outside = [line for line in body[: next(i for i, line in enumerate(body) if line == "    steps:")] if "RunAnalyzers" in line]
             self.assertEqual([], outside, job)
-        self.assertEqual({"framework-aot": 1, "aot-app": 2}, skipping)
+        self.assertEqual({"framework-aot": 1, "aot-app": 2, "remote-sample": 1}, skipping)
         for job, build in analyzed.items():
             self.assertTrue(any(build in line for line in portable[job]), job)
         with open(os.path.join(ROOT, "tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj"), encoding="utf-8") as handle:
             self.assertIn("Darkraise.Tests.csproj", handle.read())
         with open(os.path.join(ROOT, "tests/Darkraise.Tests/Darkraise.Tests.csproj"), encoding="utf-8") as handle:
-            self.assertIn("Darkraise.AotTests.csproj", handle.read())
+            tests = handle.read()
+        self.assertIn("Darkraise.AotTests.csproj", tests)
+        self.assertIn("Darkraise.Remote.Sample.csproj", tests)
 
 
 class RemoteGuardTests(unittest.TestCase):

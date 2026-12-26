@@ -1,6 +1,6 @@
 """tools/remote/sample.py beside scripts that stand for the sample app, ssh-agent and ssh-add.
 
-The file starts at most 12 programs, one agent and one other at a time, each of them under a timeout(1) of 20 s or less.
+The file starts at most 16 programs, one agent and three others at a time, each of them under a timeout(1) of 20 s or less.
 """
 
 import contextlib
@@ -48,10 +48,19 @@ STUB = textwrap.dedent(
     behaviour = behaviours.get(name, {})
     with open(os.path.join(HOME, "calls.jsonl"), "a") as log:
         log.write(json.dumps(call) + "\\n")
+    # One that has to wait for another ends without a line when that one does not run beside it.
+    for _ in range(100):
+        if "after" not in behaviour or os.path.exists(os.path.join(HOME, "done-" + behaviour["after"])):
+            break
+        time.sleep(0.1)
+    else:
+        sys.exit(9)
     for line in behaviour.get("lines", []):
         print(line, flush=True)
     if behaviour.get("hang"):
         time.sleep(20)
+    if name.isdigit():
+        open(os.path.join(HOME, "done-" + name), "w").close()
     if name == "ssh-agent" and "exit" not in behaviour:
         with socket.socket(socket.AF_UNIX) as server:
             server.bind(args[args.index("-a") + 1])
@@ -139,7 +148,7 @@ class SampleOutputTests(unittest.TestCase):
                 self.assertEqual(self.problems(self.changed("command", line)), [line])
 
     def test_a_status_that_is_not_0(self):
-        reasons = {1: "it exited 1", 124: "it ran longer than 180 s", 137: "it was killed", 139: "it exited 139"}
+        reasons = {1: "it exited 1", 124: "it ran longer than 150 s", 137: "it was killed", 139: "it exited 139"}
         for status, reason in reasons.items():
             with self.subTest(status):
                 self.assertEqual(self.problems(PASSED, status), [reason])
@@ -300,6 +309,7 @@ class SampleRunTests(unittest.TestCase):
         )
 
         agent, add, *samples = calls
+        samples.sort(key=lambda call: call["args"][3])  # They run side by side.
         self.assertEqual((agent["name"], agent["args"][:-1]), ("ssh-agent", ["-D", "-a"]))
         self.assertEqual((add["name"], add["args"]), ("ssh-add", ["-q", "/keys/client_ed25519"]))
         self.assertEqual([call["agent"] for call in (add, *samples)], [agent["args"][-1]] * 3)
@@ -342,6 +352,16 @@ class SampleRunTests(unittest.TestCase):
         self.assertIn("### Remote sample (second)\n\n```\nok known-host\nok new-host\n```\n", summary)
         self.assertIn(f"== third\n{chr(10).join(PASSED)}\n", output)
         self.assertNotIn(PASSWORD, output + summary)
+
+    def test_the_servers_are_side_by_side_and_their_output_is_in_the_order_of_the_file(self):
+        # The first run writes only after the second has ended.
+        servers = [server("slow", "openssh", 40001), server("fast", "openssh", 40002)]
+        long = [*PASSED, *[f"line {number}" for number in range(5000)]]
+        code, output, calls = self.main(servers, {"40001": {"lines": long, "after": "40002"}, "40002": {"lines": long}})
+        self.assertEqual(code, 0, output[-2000:])
+        text = "\n".join(long)
+        self.assertEqual(output, f"== slow\n{text}\n== fast\n{text}\n")
+        self.assertEqual(len(calls), 4)
 
     def test_an_agent_without_the_key_runs_nothing(self):
         code, output, calls = self.main(

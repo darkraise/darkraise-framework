@@ -4,7 +4,7 @@ One row a gap. The phase fills **Tests** in its commit, several with `;`: `Class
 
 | Id | Rule | What has to be shown | Phase | Tests |
 |---|---|---|---|---|
-| N1 | 21 | Two servers run side by side, and their output comes whole and in the order of the list, the slower one first | 2 | |
+| N1 | 21 | Two servers run side by side, and their output comes whole and in the order of the list, the slower one first | 2 | test_remote_sample.SampleRunTests.test_the_servers_are_side_by_side_and_their_output_is_in_the_order_of_the_file |
 | N2 | 25 | A report of the `default` build is refused by `ledger` and leaves the file as it was; one without a build is refused too. In a file that runs on Windows | 3 | |
 | N3 | 25 | The default native build sees the processor's AES where the processor has it (`performance.md`, not settled) | 3 | |
 | N4 | 26 | The ratio without the connect, by hand-made medians; without a `connect-ed25519` row, or with a failed one, the report says that there is none and stays green; a row that holds by R7's ratio alone is said to have missed | 3 | |

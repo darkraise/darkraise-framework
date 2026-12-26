@@ -1598,18 +1598,19 @@ jobs:
   # name one image cache: whichever is second to save finds the key taken, which fails nothing.
   remote-sample:
     runs-on: ubuntu-24.04
-    if: ${{ inputs.remote && inputs.only == '' }}
+    if: ${{ inputs.remote && (inputs.only == '' || inputs.only == 'remote') }}
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
-      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs. Moving
+      # it takes no time; deleting it took up to 46 s.
       - name: Remove the image's .NET
         run: |
-          sudo rm -rf /usr/share/dotnet
+          if [ -d /usr/share/dotnet ]; then sudo mv /usr/share/dotnet /usr/share/image-dotnet; fi
           if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
           if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
 
@@ -1618,10 +1619,13 @@ jobs:
 
       - uses: ./.github/actions/setup-dotnet
 
-      # Before the servers start, so the native compiler never holds memory beside them.
+      # Before the servers start, so the native compiler never holds memory beside them. test-remote analyzes the sample.
       - name: Publish the Remote sample
         id: remote-sample
-        timeout-minutes: 8
+        timeout-minutes: 7
+        env:
+          DOTNET_TieredPGO: 0
+          RunAnalyzers: false
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
           dotnet publish samples/Darkraise.Remote.Sample/Darkraise.Remote.Sample.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/remote-sample" -m:2
@@ -1644,10 +1648,10 @@ jobs:
           path: ${{ runner.temp }}/remote-images
           key: remote-images-${{ hashFiles('tools/remote/images/**', 'tools/remote/compose.yml') }}
 
-      # The script starts an ssh-agent of its own and runs the sample once a server. The password reaches the sample
-      # through the environment, never its command line.
+      # The script starts an ssh-agent of its own and runs the sample once a server, side by side. The password reaches
+      # the sample through the environment, never its command line.
       - name: Remote sample (linux-x64)
-        timeout-minutes: 5
+        timeout-minutes: 4
         run: python3 tools/remote/sample.py --servers "$RUNNER_TEMP/remote-servers.json" --sample "$RUNNER_TEMP/remote-sample/darkraise-remote-sample" --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Stop remote servers

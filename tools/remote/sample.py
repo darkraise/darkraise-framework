@@ -4,8 +4,9 @@
     sample.py --servers FILE --sample BINARY [--summary FILE]
 
 FILE is the servers file of servers.py up; a server of the legacy profile is left out, because the sample offers no
-algorithm it knows. An ssh-agent of this script's own holds the client key while the sample runs, once for each server and
-one after another. Every program runs under timeout(1), so that it ends even when this script is gone.
+algorithm it knows. An ssh-agent of this script's own holds the client key while the sample runs, once for each server, all
+of them side by side: one that hangs costs the others nothing. What they wrote is printed one after another, in the order of
+the file. Every program runs under timeout(1), so that it ends even when this script is gone.
 
 Exit codes: 0 every run passed, 1 a run failed or the agent did not hold the key, 2 wrong arguments or no server.
 """
@@ -43,9 +44,9 @@ PASSWORD_VARIABLE = "DARKRAISE_REMOTE_SAMPLE_PASSWORD"
 # What the script reads of an entry of the servers file.
 FIELDS = ("id", "software", "host", "port", "user", "password", "keyFile", "hostKeys")
 # Seconds. The agent has to outlive every run of the sample.
-AGENT_LIMIT = 900
+AGENT_LIMIT = 300
 ADD_LIMIT = 10
-RUN_LIMIT = 180
+RUN_LIMIT = 150
 SOCKET_TRIES = 100
 TRY_PAUSE = 0.1
 REPORT = re.compile(r"^(ok|skip|FAIL) ([a-z-]+)(?:: .*)?$")
@@ -158,15 +159,37 @@ def problems(status, output, software, password):
     return found
 
 
-def run_sample(binary, server, directory, agent, summary):
-    """Runs the sample against one server and prints what it wrote; True when nothing is wrong with it."""
-    password = server["password"]
+def start_sample(binary, server, directory, agent, log):
+    """The sample against one server, with a known_hosts file of its own in the directory; it writes into the log."""
     known = os.path.join(directory, "known_hosts")
     with open(known, "w", encoding="utf-8", newline="\n") as file:
         file.write(known_hosts(server))
     command = [binary, "--host", server["host"], "--port", str(server["port"]), "--user", server["user"]]
     command += ["--key", server["keyFile"], "--known-hosts", known]
-    status, output = run(command, RUN_LIMIT, SSH_AUTH_SOCK=agent, **{PASSWORD_VARIABLE: password})
+    variables = dict(os.environ, SSH_AUTH_SOCK=agent, **{PASSWORD_VARIABLE: server["password"]})
+    return start(command, RUN_LIMIT, env=variables, stdout=log, stderr=subprocess.STDOUT)
+
+
+def run_samples(binary, servers, directory, agent):
+    """Runs the sample against all servers at once: each server with the status and the output of its run, in their order."""
+    with contextlib.ExitStack() as stack:
+        started = []
+        for index, server in enumerate(servers):
+            own = os.path.join(directory, str(index))
+            os.mkdir(own)
+            log = stack.enter_context(open(os.path.join(own, "output"), "w+b"))
+            process = start_sample(binary, server, own, agent, log)
+            stack.callback(end, process)
+            started.append((server, process, log))
+        for server, process, log in started:
+            status = process.wait()
+            log.seek(0)
+            yield server, status, log.read().decode("utf-8", "replace")
+
+
+def report(server, status, output, summary):
+    """Prints what the sample wrote against one server; True when nothing is wrong with it."""
+    password = server["password"]
 
     def hidden(text):
         return text.replace(password, "***")
@@ -202,7 +225,8 @@ def main(argv=None):
     try:
         with tempfile.TemporaryDirectory(prefix="darkraise-remote-sample-") as directory:
             with ssh_agent(directory, key_files) as agent:
-                passed = [run_sample(options.sample, server, directory, agent, options.summary) for server in servers]
+                with contextlib.closing(run_samples(options.sample, servers, directory, agent)) as runs:
+                    passed = [report(*done, options.summary) for done in runs]
     except (Failure, OSError) as reason:
         error(f"the Remote sample was not run: {reason}")
         return 1
