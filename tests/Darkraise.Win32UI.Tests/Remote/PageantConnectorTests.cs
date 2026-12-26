@@ -102,7 +102,7 @@ public sealed class PageantConnectorTests
     public async Task A_pipe_that_is_taken_is_tried_again_until_it_is_free()
     {
         using var taken = new TakenPipe(FakePageant.Serve);
-        var clock = new SearchClock();
+        using var clock = new SearchClock();
         var connector = new PageantConnector(() => [taken.Name], NoWindow, NoSend) { Time = clock };
         Task<Stream> connecting = connector.ConnectAsync(TestContext.Current.CancellationToken);
 
@@ -121,7 +121,7 @@ public sealed class PageantConnectorTests
     {
         using var one = new TakenPipe(FakePageant.Serve);
         using var other = new TakenPipe(FakePageant.Serve);
-        var clock = new SearchClock();
+        using var clock = new SearchClock();
         bool isWindowWanted = false;
         var connector = new PageantConnector(
             () => [one.Name, other.Name],
@@ -160,7 +160,7 @@ public sealed class PageantConnectorTests
     {
         using var one = new TakenPipe(FakePageant.Serve);
         using var other = new TakenPipe(FakePageant.Serve);
-        var clock = new SearchClock { Step = TimeSpan.FromSeconds(0.5) };
+        using var clock = new SearchClock { Step = TimeSpan.FromSeconds(0.5) };
         var connector = new PageantConnector(() => [one.Name, other.Name], () => Window, NoSend) { Time = clock };
 
         await using Stream stream = await connector.ConnectAsync(TestContext.Current.CancellationToken);
@@ -588,7 +588,7 @@ public sealed class PageantConnectorTests
     }
 
     // The connector asks it when its search begins and before each try of a pipe.
-    private sealed class SearchClock : FakeTimeProvider
+    private sealed class SearchClock : FakeTimeProvider, IDisposable
     {
         private readonly SemaphoreSlim _reads = new(0);
 
@@ -604,6 +604,8 @@ public sealed class PageantConnectorTests
             _reads.Release();
             return now;
         }
+
+        public void Dispose() => _reads.Dispose();
 
         public void ForgetReads()
         {
