@@ -184,6 +184,10 @@ number at its end.
 under tight limits (`PdfReadTarget.cs`). An encrypted file is tried without a password and with the one of the seeds. A page's
 crop box lies in its paper. `seeds/` holds small files of `conformance/pdf`: whole, damaged, packed and encrypted ones.
 
+`pdf-draw` takes the same input and draws the first two pages into at most 128 pixels a side (`PdfDrawTarget.cs`), so that a
+mutation of what a page draws costs little. Every picture has the page's size and, on a white sheet, no clear pixel. Its seeds
+are chosen by what they draw: every kind of shading, pattern, mask, colour space, function, picture filter and note.
+
 ## The SVG drawing target
 
 `svg-draw` takes the whole input as an SVG document and draws it on a picture of 40 by 40 pixels with one small font

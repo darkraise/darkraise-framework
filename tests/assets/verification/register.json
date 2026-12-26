@@ -2179,6 +2179,18 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.pdf-draw",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/pdf-draw/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.text-shaping",
       "kind": "corpus",
       "requirementIds": [
