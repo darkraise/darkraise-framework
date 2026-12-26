@@ -22,7 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `SvgDocument` reads documents that declare entities of their own. Fuzz target `svg-draw`.
 - `Darkraise.Pdf`: `PdfDocument` opens PDF files on any system, damaged and encrypted ones too (RC4 and AES, revisions 2 to
   6), and gives their pages with their boxes and rotation. It opens what PDFium opens; `PdfLimits` bounds what a file costs.
-  Drawing and text are to follow. Fuzz target `pdf-read`; README `src/Darkraise/Pdf/README.md`.
+  `PdfPage.GetText` gives a page's text as PDFium does, each character with its place, and the words, lines and blocks in the
+  order they are read; `Outline` and `Attachments` give the bookmarks and the files a document carries. Drawing is to follow. Fuzz target `pdf-read`; README `src/Darkraise/Pdf/README.md`.
 - `Darkraise.Imaging.Text.Portable`: text layers without an operating system. `EngineOptions.UsePortableText()` sets a text
   backend and a font list that lay out and draw paragraphs, runs, right-to-left text, colour emoji and fallback fonts with
   the framework's own shaper and canvas, by the rules of the DirectWrite backend. A run's own colour is honoured; tracking

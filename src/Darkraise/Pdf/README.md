@@ -1,12 +1,13 @@
 # Darkraise.Pdf
 
-Reads PDF files on any system, with .NET alone: their pages, objects and encryption. Drawing pages, their text and writing
-files are not in it yet.
+Reads PDF files on any system, with .NET alone: their pages, text, bookmarks, attachments and encryption. Drawing pages and
+writing files are not in it yet.
 
 ```csharp
 using PdfDocument document = PdfDocument.Open("report.pdf", new PdfOpenOptions { Password = "secret" });
 foreach (PdfPage page in document.Pages)
-    Console.WriteLine($"{page.Index}: {page.CropBox.Width} x {page.CropBox.Height} points, turned by {page.Rotation}");
+    foreach (PdfTextBlock block in page.GetText().Blocks)
+        Console.WriteLine(block.Text);
 ```
 
 - `PdfDocument.Open` takes a path, bytes or an `IByteSource`. Objects are read when they are asked for, so the source stays open
@@ -15,6 +16,30 @@ foreach (PdfPage page in document.Pages)
   its own or those of the page tree around it.
 - `PdfPasswordException` means that the file needs a password, or another one (`HadPassword`). `Permissions` is what the author
   allows whoever opened it; a host has to honour it itself.
+
+## Text
+
+`PdfPage.GetText` follows what the page shows, forms included, and gives a `PdfPageText`:
+
+- `Text` is the page's text as PDFium gives it, in the order the page shows it, with a line feed between lines and blanks where
+  the page only leaves a gap.
+- `Characters` has each character with its box, its place on the baseline, its size and its `Origin`: shown, a gap, a guess, a
+  hyphen that breaks a word (which is not in `Text`), or a replacement the file gives.
+- `Blocks` has the lines and words in the order they are read, columns one after the other. The page says nothing about that, so it
+  is found from where the words stand: from papers, books, forms and articles it is right as far as they were looked at, but
+  numbers in a margin join the line beside them, and tables come row by row.
+
+Characters come from `ActualText`, a font's `ToUnicode` map, its encoding and glyph names, Adobe's maps of Chinese, Japanese and
+Korean characters, or the font program itself. A font that is not in the file is measured with the stand-in PDFium uses, so its
+glyphs' boxes are only near. Text in pictures is not found.
+
+Each call reads the page again. `GetText` holds nothing of the document, so its result stays good after the document is disposed.
+
+## Bookmarks and attachments
+
+`PdfDocument.Outline` is the tree of bookmarks, each with its title and a `PdfDestination` (page, place and zoom) or an address.
+`Attachments` lists the files a document carries, and `PdfAttachment.Read` unpacks one. Names and addresses come from the file: a
+host checks them before it writes a file or opens a page. Files attached to an annotation of a page are not listed.
 
 ## Damaged files
 
@@ -35,7 +60,8 @@ in the other, because programs do not agree. Files encrypted for a certificate a
 ## Limits
 
 `PdfLimits` bounds a file that is not trusted: `MaxStructureBytes` counts what objects, cross-references and object streams take
-for as long as the document is open, `MaxStreamBytes` the data of one stream at each step of its unpacking, and `MaxPages`. Past
+for as long as the document is open, `MaxStreamBytes` the data of one stream at each step of its unpacking, `MaxContentBytes` what
+following the content of one page takes, and `MaxPages`. Past
 one, `ImageLimitExceededException` is thrown. Values nest up to 128 deep, page trees up to 256.
 
 ## Inside
@@ -45,7 +71,13 @@ one, `ImageLimitExceededException` is thrown. Values nest up to 128 deep, page t
 | `Objects` | `PdfReader` (words and values), `CrossReferenceReader`, `ObjectSearch` (damaged files), `ObjectStream`, `PdfFile` (objects by number) |
 | `Filters` | Flate, LZW, ASCII hex, ASCII 85, run length and predictors; `StreamDecoder` stops at a filter that makes a picture and names it |
 | `Security` | keys, passwords and ciphers |
+| `Navigation` | bookmarks, destinations, attachments and the trees of names |
+| `Content` | `ContentReader` follows a page's operators and gives its texts and what else tells where text belongs |
+| `Fonts` | the kinds of font, maps of codes (`CMap`, `ToUnicodeMap`), the 14 standard fonts, and `FontRepair` for damaged ones |
+| `Text` | `PageTextReader` (PDFium's order, gaps and hyphens) and `LayoutReader` (words, lines and blocks) |
 
-The module names nothing of the framework but `Darkraise.IO` and the exceptions of file formats (`PdfLayeringTests`). Its corpus is
-PDFium's test files (`tests/assets/verification/conformance/pdf`), checked against PDFium and qpdf; its fuzz target is
-`pdf-read`.
+`tools/pdf/fonts_generate.py` writes `Fonts/Data` and the `.g.cs` tables from PDFium's sources.
+
+The module names nothing of the framework but `Darkraise.IO`, `Darkraise.Text.Fonts`, `Darkraise.Text.Unicode` and the exceptions
+of file formats (`PdfLayeringTests`). Its corpus is PDFium's test files (`tests/assets/verification/conformance/pdf`), checked
+against PDFium and qpdf; its fuzz target is `pdf-read`.
