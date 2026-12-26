@@ -6,7 +6,6 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 
 // One line of a known_hosts file, `[marker] hosts keytype base64 [comment]` with blanks between the fields. The host list is
 // a hashed name or patterns with commas between them, a negated one behind a '!'.
-[Experimental("DRREMOTE001")]
 internal readonly ref struct KnownHostsFileLine
 {
     private readonly ReadOnlySpan<byte> _hosts;

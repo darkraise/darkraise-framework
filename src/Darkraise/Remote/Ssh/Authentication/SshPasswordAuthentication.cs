@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Authentication;
 
 /// <summary>Logs in with a password (RFC 4252 section 8).</summary>
@@ -9,7 +7,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 /// <see cref="SshKeyboardInteractiveAuthentication"/> instead. Some servers take the same password only through that method, so
 /// a program that asks a person for it gives both.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshPasswordAuthentication : SshAuthenticationMethod
 {
     private readonly RemoteSecret? _given;

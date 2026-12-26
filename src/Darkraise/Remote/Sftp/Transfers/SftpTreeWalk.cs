@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
 using Darkraise.Logging;
 using Darkraise.Remote.Sftp.Protocol;
@@ -12,7 +11,6 @@ namespace Darkraise.Remote.Sftp.Transfers;
 // What goes wrong with one entry is a problem in the report, and the walk goes on. Any other failure ends the tree: the first one
 // stops the walk and the files under way, and is thrown when the last of them has ended, so that nothing moves or cleans up
 // behind the caller's back.
-[Experimental("DRREMOTE001")]
 internal abstract class SftpTreeWalk : IDisposable
 {
     // The bits that say who may read, write and enter. The others of a directory come from the one it lies in, and stay.

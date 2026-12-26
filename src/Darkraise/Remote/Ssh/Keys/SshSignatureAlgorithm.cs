@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Keys;
 
 /// <summary>
@@ -7,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Keys;
 /// RSA key makes three, every other key one.
 /// </summary>
 /// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
-[Experimental("DRREMOTE001")]
 public enum SshSignatureAlgorithm
 {
     /// <summary><c>ssh-ed25519</c>: Ed25519 (RFC 8709).</summary>

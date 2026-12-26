@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Telnet;
 
 // The codec of a session without a protocol: every byte goes through as it is, both ways, and nothing is ever answered.
-[Experimental("DRREMOTE001")]
 internal sealed class PlainCodec : ITerminalCodec
 {
     public RemoteProtocolException? Breach => null;

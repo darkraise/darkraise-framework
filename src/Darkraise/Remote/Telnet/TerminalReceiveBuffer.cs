@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Threading.Tasks.Sources;
 
@@ -14,7 +13,6 @@ namespace Darkraise.Remote.Telnet;
 // Whatever ends the waiting read, be it text, an end, Dispose or the read's token, takes it out of the state under the lock and
 // completes it after leaving the lock, so it ends once. Its caller goes on on the thread pool, never inside the call that ended
 // it.
-[Experimental("DRREMOTE001")]
 internal sealed class TerminalReceiveBuffer : IValueTaskSource<int>, IDisposable
 {
     private const int SegmentSize = 16 * 1024;

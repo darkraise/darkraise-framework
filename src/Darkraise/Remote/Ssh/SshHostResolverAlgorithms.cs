@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Remote.Ssh.Configuration;
 using Darkraise.Remote.Ssh.Keys;
@@ -9,7 +8,6 @@ namespace Darkraise.Remote.Ssh;
 // The algorithms of a host: what the files say, worked on the module's own lists. What SshAlgorithms.Legacy alone holds comes in
 // where a line of the user's file writes its name out, and in no other way: there the user makes the exception for that host. The
 // system's file is not the user's word, so it allows nothing of the kind.
-[Experimental("DRREMOTE001")]
 internal static class SshHostResolverAlgorithms
 {
     // OpenSSH has no longer ones, and neither has the module.

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using Darkraise.Remote.Cryptography;
 
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // diffie-hellman-group14-sha256, -group14-sha1, -group16-sha512 and -group18-sha512 (RFC 4253 section 8, RFC 8268):
 // Diffie-Hellman in a group that both sides know. The client sends `mpint e`, the server answers with a DiffieHellmanReply, and
 // the hash takes `mpint e, mpint f`. Both numbers are encoded here, whatever zero bytes the server put in front of its own.
-[Experimental("DRREMOTE001")]
 internal sealed class DiffieHellmanExchange(DiffieHellmanGroup group, HashAlgorithmName hash) : KeyExchangeMethod
 {
     private readonly DiffieHellmanExchangeKey _key = new(group);

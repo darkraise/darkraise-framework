@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Testing;
 
 // A channel that the scripted server opens: what it is, what runs on it, and how it went.
-[Experimental("DRREMOTE001")]
 internal sealed class PeerOpening(string type, Func<PeerSession, Task> program)
 {
     private readonly TaskCompletionSource<bool> _over = new(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
 using System.Text;
 using Darkraise.Remote.Connections;
@@ -12,7 +11,6 @@ namespace Darkraise.Remote.Testing;
 // A test scripts it with its options, and moves it on with the methods here, from any thread.
 // The threads: one loop receives and answers, and whoever has something to send sends it (SshServerPeerSender). Each program
 // runs on the thread pool.
-[Experimental("DRREMOTE001")]
 internal sealed class SshServerPeer : IAsyncDisposable
 {
     private const int ReceiveBufferSize = 64 * 1024;

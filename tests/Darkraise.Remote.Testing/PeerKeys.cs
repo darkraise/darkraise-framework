@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Darkraise.Remote.Ssh.Keys;
 
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Testing;
 
 // The keys of the scripted server and of its user, the same in every run. ssh-keygen 10.6p2 made them for these tests; they
 // are in use nowhere else and are no secret. All tests of a process share the objects, so nobody disposes of one.
-[Experimental("DRREMOTE001")]
 internal static class PeerKeys
 {
     // The files of the user's keys, for a test that gives a client a key file.

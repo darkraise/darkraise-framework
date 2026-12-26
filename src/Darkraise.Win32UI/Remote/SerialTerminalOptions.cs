@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Logging;
 using Darkraise.Remote;
@@ -10,7 +9,6 @@ namespace Darkraise.Win32UI.Remote;
 /// <see cref="SerialTerminal.OpenAsync"/> copies the options before it checks them, so a later change does not reach a terminal
 /// that is open. Before that only the constructor checks something, that the name is not null.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SerialTerminalOptions
 {
     /// <summary>Creates options for a port: 9600 baud, 8 data bits, no parity, one stop bit and no flow control.</summary>

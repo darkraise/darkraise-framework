@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipes;
 using System.Security.Principal;
 using Darkraise.Remote;
@@ -32,7 +31,6 @@ namespace Darkraise.Win32UI.Remote;
 /// A connector keeps nothing between two connects, so one serves any number of them, also at once.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class PageantConnector : SshAgentConnector
 {
     // The name of the window and of its class.

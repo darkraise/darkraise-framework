@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Channels;
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Ssh.Channels;
 // holds none, and a busy one at most its window and two segments. It is not a Pipe, whose reader allocates whenever it waits.
 //
 // The lock is the channel's. Every member is called under it but those of the base, which hand a wait over to its reader.
-[Experimental("DRREMOTE001")]
 internal sealed class SshChannelReceiveBuffer(Lock gate) : SshChannelWait
 {
     private const int SegmentSize = 32 * 1024;

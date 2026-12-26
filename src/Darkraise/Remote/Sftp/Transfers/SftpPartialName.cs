@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Sftp.Transfers;
 // Names a file that stands beside another one while a transfer or a replacement is under way: "<name>.<16 hex digits>.part",
 // or ".old" for what was moved aside. The name is a name and no path, and stays legible, so that whoever finds such a file
 // knows what it belongs to.
-[Experimental("DRREMOTE001")]
 internal static class SftpPartialName
 {
     // What the file systems in use take for one name, of either side: so many bytes of UTF-8, or so many units of UTF-16.

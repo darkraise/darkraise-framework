@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Remote.Sftp.Protocol;
 
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Sftp.Transfers;
 //
 // Nothing may send a request for the handle once this is disposed: a server gives the number of a closed handle to the next file
 // that it opens.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpUploadTarget : IDisposable
 {
     // How far before the end of an unfinished file an upload goes on. A server that writes out of order may have left a gap up

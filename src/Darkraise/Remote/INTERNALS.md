@@ -34,7 +34,7 @@ Rules the table implies, each checked by a guard rule below:
   code from an application that uses only Telnet.
 - The module references nothing else in core but `Darkraise.Logging`, which every row but `Cryptography` may use
   (a kernel logs nothing): not `Darkraise.Net`, `Darkraise.IO` or `Darkraise.DependencyInjection`.
-- Every public type of the module carries `[Experimental("DRREMOTE001")]`.
+- Nothing of the module carries `[Experimental]`.
 
 `Ssh.Transport` hands decrypted packet payloads to the layers above it, and takes payloads from them, through one
 internal interface, the packet seam (`ISshPacketLink`). `Ssh.Authentication` and `Ssh.Channels` use only that interface,
@@ -179,7 +179,7 @@ close without breaking it.
 | RG2. The reflection invoke members (`PropertyInfo.GetValue` and `SetValue`, `FieldInfo.SetValue`, `MethodBase.Invoke`, `ConstructorInfo.Invoke`, `MethodInvoker.Invoke`, `ConstructorInvoker.Invoke`, `Delegate.DynamicInvoke`, `Type.InvokeMember`) only from the types on an allow list | `RemoteMemberRuleTests` |
 | RG3. `UnconditionalSuppressMessage` only on the members on an allow list | `RemoteMemberRuleTests` |
 | RG4. The layer table above, in every position metadata can hold a type | `RemoteLayerRuleTests` |
-| RG5. Every top-level public type carries `[Experimental("DRREMOTE001")]`; no public type is declared in `Darkraise.Remote.Cryptography` | `RemoteSurfaceRuleTests` |
+| RG5. No type, no member and not the assembly carries `[Experimental]`; no public type is declared in `Darkraise.Remote.Cryptography` | `RemoteSurfaceRuleTests` |
 | RG6. No reference to `DSA` and its subclasses, `MD5`, `HMACMD5`, `TripleDES`, `DES`, `RC2` or any type of `System.IO.Compression`, except from the types on an allow list, each with its reason | `RemoteSurfaceRuleTests` |
 | RG7. Every `.cs` file under `src/Darkraise/Remote` declares exactly one namespace, file-scoped, `Darkraise.Remote` or one that starts with `Darkraise.Remote.` | `RemoteNamespaceGuardTests` |
 | RG8. Each of the eleven parsing namespaces (`Connections`, `Ssh.Transport`, `Ssh.Keys`, `Ssh.KnownHosts`, `Ssh.Agent`, `Ssh.Authentication`, `Ssh.Channels`, `Ssh.Forwarding`, `Ssh.Configuration`, `Sftp`, `Telnet`) that holds a type, a type in a sub-namespace counting for its parent, has a fuzz target of its own in `FuzzTargets.All`, whose id starts with `remote-`, the namespace in lower case with its dots as hyphens, and `-` (`remote-ssh-transport-`), and that target's asset `fuzz.<id>` is in the verification register | `RemoteFuzzGuardTests` |

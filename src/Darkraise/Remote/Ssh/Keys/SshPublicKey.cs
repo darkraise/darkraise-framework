@@ -13,7 +13,6 @@ namespace Darkraise.Remote.Ssh.Keys;
 /// <see cref="IsSupported"/> false. A key of a type it does know has one encoding and no other: equal keys have equal blobs,
 /// equal fingerprints and one <c>known_hosts</c> entry.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshPublicKey : IEquatable<SshPublicKey>
 {
     private const int MaxKeyTypeLength = 64;

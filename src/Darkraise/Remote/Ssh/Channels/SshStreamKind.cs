@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Channels;
 
 // Which side of a channel an SshChannelStream shows, and so what disposing it does.
-[Experimental("DRREMOTE001")]
 internal enum SshStreamKind
 {
     // What this side writes. Disposing it sends EOF.

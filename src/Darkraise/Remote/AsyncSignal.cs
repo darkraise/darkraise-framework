@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Threading.Tasks.Sources;
 
 namespace Darkraise.Remote;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote;
 // everything it serves after each wait, so whatever was stored before a Set is seen after the wait that this Set ends.
 // Neither call allocates or takes a lock. The loop continues on the thread pool and never inside Set, whose caller may hold
 // a lock of its own.
-[Experimental("DRREMOTE001")]
 internal sealed class AsyncSignal : IValueTaskSource
 {
     private const int Idle = 0;

@@ -1,10 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
 
 namespace Darkraise.Remote.Ssh.Forwarding;
 
 // Takes the programs that connect to one listener of this machine, one after the other.
-[Experimental("DRREMOTE001")]
 internal static class ForwardAcceptLoop
 {
     // How long it waits when the system cannot give it a socket. Trying again at once would keep a processor busy until some

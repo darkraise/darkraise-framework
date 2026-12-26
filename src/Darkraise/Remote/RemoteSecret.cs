@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -18,7 +17,6 @@ namespace Darkraise.Remote;
 /// Any thread may read or dispose a secret. <see cref="object.ToString"/> gives the type's name, never the secret.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class RemoteSecret : IDisposable
 {
     // The replacement character would make one secret of two texts, and a password that no other client could type.

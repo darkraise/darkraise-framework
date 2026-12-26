@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Keys;
 
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 
 // What a transport is told. Whoever makes it has checked the values: a time is above zero and one that a timer takes, or
 // Timeout.InfiniteTimeSpan for none.
-[Experimental("DRREMOTE001")]
 internal sealed class SshTransportOptions
 {
     // The host the connection leads to, by the name the user gave. Every failure carries it, and the verifier is asked about it.

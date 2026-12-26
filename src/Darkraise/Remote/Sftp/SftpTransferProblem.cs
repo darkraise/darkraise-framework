@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp;
 
 /// <summary>One entry of a tree that was left out, or that was transferred with a flaw.</summary>
@@ -17,7 +15,6 @@ namespace Darkraise.Remote.Sftp;
 /// </param>
 /// <param name="Kind">What the problem is.</param>
 /// <exception cref="ArgumentNullException"><paramref name="Path"/> is null.</exception>
-[Experimental("DRREMOTE001")]
 public sealed record SftpTransferProblem(string Path, SftpProblemKind Kind)
 {
     /// <summary>

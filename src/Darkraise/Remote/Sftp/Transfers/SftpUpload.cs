@@ -1,10 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp.Protocol;
 
 namespace Darkraise.Remote.Sftp.Transfers;
 
 // Uploads one file, from a file of this machine or from a stream of the caller's.
-[Experimental("DRREMOTE001")]
 internal static class SftpUpload
 {
     // `isNew`: the directory was made by this call, so nothing can be there and nobody asks. Null: the target is there and is not

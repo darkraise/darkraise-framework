@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Transport;
 
 // SSH_MSG_KEXINIT (RFC 4253 section 7.1): 16 random bytes, ten name-lists, whether a guessed key exchange packet follows, and a
 // number reserved for the future, which is sent as 0 and not looked at.
-[Experimental("DRREMOTE001")]
 internal sealed class KexInit
 {
     private const int CookieSize = 16;

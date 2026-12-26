@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using Darkraise.Logging;
@@ -43,7 +42,6 @@ namespace Darkraise.Remote.Ssh.Channels;
 // all that the channel has to say that is not data, and then one packet of data. So a keystroke waits for one packet of each
 // other channel, and never for the rest of a transfer. A channel that has more data goes back into the queue only when the
 // link asks for the next packet: what became ready while the last one was on its way goes ahead of it.
-[Experimental("DRREMOTE001")]
 internal sealed class SshChannelMultiplexer : ISshPacketHandler
 {
     private readonly Lock _gate = new();

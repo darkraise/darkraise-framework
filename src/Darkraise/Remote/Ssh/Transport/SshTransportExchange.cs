@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Transport;
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // This side's part in one key exchange, from the two KEXINITs to the two ciphers (RFC 4253 sections 7 and 8). The first exchange
 // of a connection and every later one run through here. It belongs to the receive loop, waits for nothing, and Dispose clears its
 // secrets.
-[Experimental("DRREMOTE001")]
 internal sealed class SshTransportExchange : IDisposable
 {
     private readonly KexInit _client;

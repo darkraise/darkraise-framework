@@ -37,12 +37,16 @@ public sealed class RemoteMarkingTests
         );
 
     [Fact]
-    public void Each_type_is_marked_experimental_with_the_modules_id() =>
+    public void Nothing_is_marked_experimental()
+    {
+        Assert.False(WindowsHalf.IsDefined(typeof(ExperimentalAttribute)));
         Assert.Empty(
             Types
-                .Where(type => type.GetCustomAttribute<ExperimentalAttribute>(inherit: false)?.DiagnosticId != "DRREMOTE001")
-                .Select(type => type.Name)
+                .SelectMany(type => type.GetMembers(Declared).Prepend(type))
+                .Where(member => member.IsDefined(typeof(ExperimentalAttribute), inherit: false))
+                .Select(member => $"{member.DeclaringType?.Name}.{member.Name}")
         );
+    }
 
     // A program that is trimmed or published with NativeAOT may call all of it.
     [Fact]

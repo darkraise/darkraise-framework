@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using Darkraise.Remote.Cryptography;
 
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // mlkem768x25519-sha256 (draft-ietf-sshm-mlkem-hybrid-kex): ML-KEM-768 and X25519 side by side, the value of ML-KEM first in
 // both messages. K is the SHA-256 of the two secrets in the same order, and a string: the draft drops the mpint, whose length
 // depends on the secret.
-[Experimental("DRREMOTE001")]
 internal sealed class MlKemKeyExchange : KexRoundTrip
 {
     private readonly MlKem768KeyPair _kemKey = MlKem768KeyPair.Generate();

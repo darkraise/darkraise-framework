@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Authentication;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 /// <exception cref="ArgumentNullException"><paramref name="Method"/> is null.</exception>
 /// <exception cref="ArgumentException"><paramref name="Method"/> is empty.</exception>
 /// <exception cref="ArgumentOutOfRangeException"><paramref name="Outcome"/> is not defined.</exception>
-[Experimental("DRREMOTE001")]
 public sealed record SshAuthenticationAttempt(string Method, string? KeyFingerprint, SshAuthenticationOutcome Outcome)
 {
     /// <summary>

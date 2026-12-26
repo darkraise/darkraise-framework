@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Keys;
 
 // An ssh-ed25519 key (RFC 8709 section 4). Its 32 bytes need not be a point of the curve, and no signature holds under a key
 // whose bytes are none.
-[Experimental("DRREMOTE001")]
 internal sealed class SshPublicKeyEd25519 : SshPublicKeyMaterial
 {
     private readonly byte[] _key;

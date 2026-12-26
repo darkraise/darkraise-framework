@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Unicode;
 
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Sftp.Protocol;
 // A name is bytes to a server, and nearly every server writes UTF-8. A byte that belongs to no valid UTF-8 becomes a lone
 // surrogate, U+DC00 plus its value, so U+DC80 to U+DCFF, and that byte again on the way back. Valid UTF-8 never decodes to a
 // lone surrogate, so the two cannot be taken for each other, and every name a server lists goes back to it as it came.
-[Experimental("DRREMOTE001")]
 internal static class SftpText
 {
     private const int EscapeBase = 0xDC00;

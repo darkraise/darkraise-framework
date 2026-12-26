@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Keys;
 
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Testing;
 // An SSH agent in memory that holds one key or more, and certificates over them (RFC 9987). It lists them, signs with them, says
 // yes to every extension and no to anything else, and keeps what it was asked. It serves any number of connections at once and
 // is there for as long as the test is, so nobody disposes of it.
-[Experimental("DRREMOTE001")]
 internal sealed class ScriptedAgent(SshPrivateKey key) : SshAgentConnector
 {
     private const byte Failure = 5;

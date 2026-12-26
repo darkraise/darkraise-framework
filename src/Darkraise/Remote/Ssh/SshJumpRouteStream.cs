@@ -1,11 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh;
 
 // The tunnel through a jump host whose connection is the route's own. Its reads and writes are the tunnel's own tasks, so what
 // ends the connection to the jump host comes out of them unchanged. Disposing it closes the tunnel and then that connection,
 // which nobody else knows of. The synchronous members refuse, as those of the tunnel do.
-[Experimental("DRREMOTE001")]
 internal sealed class SshJumpRouteStream(Stream tunnel, SshConnection jump) : Stream
 {
     public override bool CanRead => tunnel.CanRead;

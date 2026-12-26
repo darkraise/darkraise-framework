@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Channels;
 
 // How many channels a connection holds and what their windows add up to, which is the most it can have to buffer. A window that
@@ -10,7 +8,6 @@ namespace Darkraise.Remote.Ssh.Channels;
 //
 // The numbers change by compare-exchange and not under a lock, because a window grows while its channel's lock is held. That
 // the limits fit together (MaxTotalWindow is at least MaxChannels times MaxChannelPacketLength) is checked before a connect.
-[Experimental("DRREMOTE001")]
 internal sealed class SshChannelBudget
 {
     private readonly int _packet;

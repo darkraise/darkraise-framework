@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
 
 namespace Darkraise.Remote.Telnet;
@@ -17,7 +16,6 @@ namespace Darkraise.Remote.Telnet;
 // this one.
 //
 // An AsyncSignal remembers a Set for which nobody waited, so whoever is woken looks again at what he waited for.
-[Experimental("DRREMOTE001")]
 internal sealed class TerminalPump : IAsyncDisposable
 {
     // What one read of the stream takes at most.

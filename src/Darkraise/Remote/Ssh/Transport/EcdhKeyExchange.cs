@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using Darkraise.Remote.Ssh.Keys;
 
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 
 // ecdh-sha2-nistp256, 384 and 521 (RFC 5656 section 4) over the platform's ECDH. The values are uncompressed points, and K is
 // the x coordinate of the shared point as an mpint.
-[Experimental("DRREMOTE001")]
 internal sealed class EcdhKeyExchange : KexRoundTrip
 {
     private readonly SshCurve _curve;

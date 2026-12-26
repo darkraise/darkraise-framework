@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Channels;
 
 // The smallest round trip of a connection. Each open and each request that was answered measures one. A server takes its time
 // over some answers, so only the smallest says something about the way there and back. Used from any thread, without a lock.
-[Experimental("DRREMOTE001")]
 internal sealed class SshChannelRoundTrip(TimeProvider time)
 {
     private const long Unknown = long.MaxValue;

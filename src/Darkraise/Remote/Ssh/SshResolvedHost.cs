@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Configuration;
 using Darkraise.Remote.Ssh.Forwarding;
 
@@ -18,7 +17,6 @@ namespace Darkraise.Remote.Ssh;
 /// <see cref="JumpHosts"/>, or to <see cref="Options"/> when there is none.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshResolvedHost
 {
     internal SshResolvedHost(

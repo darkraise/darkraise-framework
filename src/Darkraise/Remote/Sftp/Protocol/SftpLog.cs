@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Logging;
 
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Sftp.Protocol;
 
 // What the SFTP client logs. A line is built only when its level is on, paths and the server's words are escaped in it, and no
 // line holds a byte of a file. Nobody calls this while he holds a lock.
-[Experimental("DRREMOTE001")]
 internal static class SftpLog
 {
     public static void Opened(SftpSessionSettings settings, SftpHello hello)

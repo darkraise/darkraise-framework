@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Darkraise.Remote.Connections;
 
 // What a SOCKS5 proxy answers: which login it wants, whether it took the login, and whether it has connected (RFC 1928
 // sections 3 and 6, RFC 1929). A refusal is final at its code, so nothing behind the code is waited for.
-[Experimental("DRREMOTE001")]
 internal sealed class Socks5RouteAnswer : ProxyAnswer
 {
     // The logins of RFC 1928 section 3, and what stands in their place when none of those offered will do.

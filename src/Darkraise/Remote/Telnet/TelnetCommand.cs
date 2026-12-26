@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Telnet;
 
 /// <summary>What <see cref="TelnetTerminal.SendCommandAsync"/> asks of a server, beside the text it is sent (RFC 854).</summary>
@@ -7,7 +5,6 @@ namespace Darkraise.Remote.Telnet;
 /// What a server does with a command is its own choice, and the protocol has no answer to any: a server that leaves one out does
 /// not say so. A break is <see cref="TelnetTerminal.SendBreakAsync"/>.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public enum TelnetCommand
 {
     /// <summary>

@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp.Transfers;
 
 // The path of a local directory without any link in it, as realpath gives it on Unix. .NET resolves the last name of a path
 // alone, and a link that leads back to a directory of the tree can stand before it.
-[Experimental("DRREMOTE001")]
 internal static class SftpTreeRealPath
 {
     // As many as Linux follows in one path. Links that lead round in a circle end here too.

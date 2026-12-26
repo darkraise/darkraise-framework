@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Configuration;
 
 // Finds the files an Include names. Each part of its path may hold `*`, `?` and `[...]`, none of which matches a separator.
-[Experimental("DRREMOTE001")]
 internal static class ConfigurationGlob
 {
     private const string Wildcards = "*?[";

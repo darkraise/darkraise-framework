@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Configuration;
 
 /// <summary>What <c>ssh_config</c> files say of one host. It is plain data and does not change.</summary>
@@ -15,7 +13,6 @@ namespace Darkraise.Remote.Ssh.Configuration;
 /// itself looks first for lines of <see cref="NotApplied"/> whose <see cref="SshUnappliedDirective.IsSecurityRelevant"/> is true.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshHostConfiguration
 {
     internal SshHostConfiguration(

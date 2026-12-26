@@ -1,11 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Channels;
 
 // A channel that the server wants to open. It counts against RemoteLimits.MaxChannels and has its window reserved from its
 // arrival on: a window that was reserved only when somebody takes the channel could be empty by then, and such a channel would
 // never carry a byte. So whoever is handed one answers it, once, from any thread, now or later.
-[Experimental("DRREMOTE001")]
 internal sealed class SshChannelOffer(
     SshChannelMultiplexer multiplexer,
     string channelType,

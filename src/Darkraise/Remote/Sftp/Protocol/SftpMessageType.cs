@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp.Protocol;
 
 // The type byte of a message in version 3 of SFTP (draft-ietf-secsh-filexfer-02 section 3). Version and the types from Status
 // on, Extended aside, come from the server; the others are requests.
-[Experimental("DRREMOTE001")]
 internal enum SftpMessageType : byte
 {
     Init = 1,

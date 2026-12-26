@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Channels;
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Ssh.Forwarding;
 // One SSH connection as its forwards see it, and the channels that its server opens for them (RFC 4254 section 7.2, and section
 // 2.4 of OpenSSH's PROTOCOL for sockets). A channel that belongs to no forward which listens on the server is refused, whatever
 // else the server says of it: it leads to a program or a machine that only the application has a say about.
-[Experimental("DRREMOTE001")]
 internal sealed class ForwardOffers
 {
     private const string TcpIp = "forwarded-tcpip";

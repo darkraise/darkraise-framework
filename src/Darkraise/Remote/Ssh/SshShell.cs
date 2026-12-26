@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Channels;
 
 namespace Darkraise.Remote.Ssh;
@@ -18,7 +17,6 @@ namespace Darkraise.Remote.Ssh;
 /// <see cref="SshChannelException"/>. Once the connection has ended, they throw the <see cref="RemoteException"/> that ended it.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshShell : ITerminalChannel
 {
     private readonly SshChannel _channel;

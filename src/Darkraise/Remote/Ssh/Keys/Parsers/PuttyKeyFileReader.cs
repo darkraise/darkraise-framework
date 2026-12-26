@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Buffers.Text;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 
@@ -9,7 +8,6 @@ namespace Darkraise.Remote.Ssh.Keys.Parsers;
 // Goes through a PuTTY key file line by line. LF, CR LF, CR or the end of the file ends a line, and a header is a name, a colon,
 // a space and a value of any bytes. Each header is asked for by its name, in the order in which PuTTYgen writes them, so one that
 // is missing, stands twice or stands elsewhere is refused. The spans it returns are parts of the file.
-[Experimental("DRREMOTE001")]
 internal ref struct PuttyKeyFileReader
 {
     private const int MaxLineLength = 64;

@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Buffers.Text;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
@@ -12,7 +11,6 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 // A name that known_hosts lists a host under: `host` for port 22 and `[host]:port` for any other port, an address in its
 // canonical form, ASCII letters lowered. To OpenSSH a name is bytes, and a `?` in a pattern stands for one of them, so Text
 // has one character for each byte that the name has in UTF-8.
-[Experimental("DRREMOTE001")]
 internal sealed class KnownHostsFileName
 {
     // The length of the random bytes that a hashed name is hidden under, and of the hash.

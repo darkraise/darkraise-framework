@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO.Pipes;
 using System.Security.Principal;
@@ -6,7 +5,6 @@ using System.Security.Principal;
 namespace Darkraise.Remote.Ssh.Agent;
 
 // An agent behind a named pipe of this computer.
-[Experimental("DRREMOTE001")]
 internal sealed class SshAgentPipeConnector : SshAgentConnector
 {
     // Without a limit .NET waits for ever for a pipe that does not exist, which is every Windows host whose agent service is

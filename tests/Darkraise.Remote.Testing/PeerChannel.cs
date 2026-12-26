@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Testing;
@@ -9,7 +8,6 @@ namespace Darkraise.Remote.Testing;
 // a RemoteProtocolException.
 // What a channel sends is put in the sender's queue under the channel's lock, so it leaves in the order that was decided
 // there.
-[Experimental("DRREMOTE001")]
 internal sealed class PeerChannel
 {
     // What OpenSSH grants a session, and the largest packet it takes.

@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace Darkraise.Remote.Sftp;
 
 /// <summary>The file system on the server that holds a path, and the room in it, as the server says.</summary>
 /// <remarks>A number that is too large for a member is the largest one the member can hold.</remarks>
-[Experimental("DRREMOTE001")]
 public sealed record SftpVolume
 {
     /// <summary>Its size in bytes.</summary>

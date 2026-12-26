@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.ComponentModel;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -13,7 +12,6 @@ namespace Darkraise.Win32UI.Remote;
 
 // The window of Pageant, which every version has, and gpg-agent and others too. A request goes into shared memory whose name a
 // WM_COPYDATA message carries, and the answer takes its place there. Both have their length in front, as on a pipe.
-[Experimental("DRREMOTE001")]
 internal static class PageantWindow
 {
     // The size of the shared memory: a length and its message.

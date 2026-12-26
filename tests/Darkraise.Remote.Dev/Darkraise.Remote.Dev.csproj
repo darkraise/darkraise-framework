@@ -19,7 +19,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <!-- Those of the test projects. CS0436 stays an error: it says that the module is in Darkraise.dll too, where a type that its
          sources no longer declare would still be found. -->
-    <NoWarn>$(NoWarn);CA1707;CA1861;DRREMOTE001</NoWarn>
+    <NoWarn>$(NoWarn);CA1707;CA1861</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <!-- The same for the Windows half, whose tests log in at the scripted servers. -->

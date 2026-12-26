@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Keys;
@@ -11,7 +10,6 @@ namespace Darkraise.Remote.Ssh.Keys;
 // and flags, one byte, and counter, four, stand behind its signature in the blob, so that the other side can put this together.
 // They say whether somebody touched the device, and how often it has signed. Both are signed, so neither can be changed on the
 // way, and neither is judged here: a host's or an authority's signature without a touch holds, as in OpenSSH.
-[Experimental("DRREMOTE001")]
 internal sealed class SshPublicKeySecurityKey : SshPublicKeyMaterial
 {
     private const int FlagsAndCounterSize = 1 + sizeof(uint);

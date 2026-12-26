@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net.Sockets;
 using Darkraise.Logging;
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Ssh.Forwarding;
 // What the forwards log. At Information that one listens or was stopped; at Warning that one failed, that a server goes on
 // listening, and the first channel that a server opens for nobody; at Debug the connections and what would only repeat a warning.
 // No line holds a byte of the data, and what a server or a program has named is escaped. Nobody calls it under a lock.
-[Experimental("DRREMOTE001")]
 internal static class ForwardLog
 {
     // An address as a message or a line shows it: the path of a socket may hold anything.

@@ -6,7 +6,6 @@ namespace Darkraise.Remote;
 // The one door to the application's logger and progress. Both are code of the application that the module calls from its
 // own loops, so whatever they throw is caught here: a sink with a full disk ends no connection. Nothing calls this while
 // it holds a lock.
-[Experimental("DRREMOTE001")]
 internal static class RemoteDiagnostics
 {
     // For a caller whose message costs something to build.

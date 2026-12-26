@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
 using Darkraise.Remote.Cryptography;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // method, what stands in the exchange hash between K_S and K, and how K is encoded.
 // An instance makes one exchange, with keys of its own that nothing else uses. It serves one call at a time, and Dispose, which
 // clears the secrets, counts as one.
-[Experimental("DRREMOTE001")]
 internal abstract class KeyExchangeMethod : IDisposable
 {
     // SSH_DISCONNECT_KEY_EXCHANGE_FAILED (RFC 4253 section 11.1).

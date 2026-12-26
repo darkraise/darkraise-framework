@@ -1,11 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote;
 
 // One pattern of OpenSSH's files: '*' stands for any run of characters, none included, '?' for exactly one, everything
 // else for itself. There is no escape. An iterative walk that goes back to the last '*' alone, because a line may hold
 // 64 KiB of them: no recursion, no Regex.
-[Experimental("DRREMOTE001")]
 internal static class RemotePattern
 {
     // ignoreCase folds the ASCII letters and nothing else, as OpenSSH does: a wider folding would take two hosts for one.

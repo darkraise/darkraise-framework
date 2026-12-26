@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Forwarding;
 
 /// <summary>Whether a forward listens.</summary>
 /// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
-[Experimental("DRREMOTE001")]
 public enum SshForwardState
 {
     /// <summary>It does not listen, because nobody has started it or somebody has stopped it.</summary>

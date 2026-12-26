@@ -1,10 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Transport;
 
 // The name-lists of a KEXINIT, each in its order (RFC 4253 section 7.1). The languages are sent empty and not kept.
-[Experimental("DRREMOTE001")]
 internal sealed record KexLists
 {
     // The markers: names among the key exchanges that are none. They say of the whole connection that a side takes an EXT_INFO

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Connections;
 
 // Dials the addresses of one host as RFC 8305 has it, so that an address, or a whole family, that does not answer costs a
 // quarter of a second and not the system's timeout.
-[Experimental("DRREMOTE001")]
 internal static class DirectRouteDialer
 {
     private static readonly TimeSpan AttemptDelay = TimeSpan.FromMilliseconds(250);

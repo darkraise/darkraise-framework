@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Darkraise.Remote;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote;
 /// The far end broke the protocol, passed a member of <see cref="RemoteLimits"/>, or sent something this module does not
 /// accept. It is never transient.
 /// </summary>
-[Experimental("DRREMOTE001")]
 public class RemoteProtocolException : RemoteException
 {
     /// <summary>Creates the exception.</summary>

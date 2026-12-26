@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Testing;
 
 // What a program sends to a client on a channel: its data, or extended data of a type. A write that finds a window allocates
 // nothing.
-[Experimental("DRREMOTE001")]
 internal sealed class PeerOutputStream(PeerChannel channel, uint? type) : PeerStream
 {
     // Wakes the write that waits for a window.

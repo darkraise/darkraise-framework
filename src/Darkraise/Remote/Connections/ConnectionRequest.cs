@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Logging;
 
 namespace Darkraise.Remote.Connections;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Connections;
 /// </remarks>
 /// <param name="Target">The host and port the stream leads to.</param>
 /// <exception cref="ArgumentNullException"><paramref name="Target"/> is null.</exception>
-[Experimental("DRREMOTE001")]
 public sealed record ConnectionRequest(RemoteEndpoint Target)
 {
     /// <summary>The host and port the stream leads to.</summary>

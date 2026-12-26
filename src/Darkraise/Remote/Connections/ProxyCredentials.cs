@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Connections;
 
 /// <summary>The user name and the password a proxy asks for.</summary>
-[Experimental("DRREMOTE001")]
 public sealed class ProxyCredentials : IDisposable
 {
     /// <summary>Creates the credentials, which own the password from here on.</summary>

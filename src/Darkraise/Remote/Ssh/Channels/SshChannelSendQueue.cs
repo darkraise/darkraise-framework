@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Ssh.Channels;
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Channels;
 // What a channel still has to send of its data: the writes in the order in which they were made, the EOF behind them, and how
 // much of it the peer takes. EOF needs no window but keeps its place: sent ahead of a write that waits for one it would cut the
 // data off. Guarded by the channel's lock, but for Reuse.
-[Experimental("DRREMOTE001")]
 internal sealed class SshChannelSendQueue(SshChannel channel)
 {
     private readonly LinkedList<SshChannelWrite> _writes = new();

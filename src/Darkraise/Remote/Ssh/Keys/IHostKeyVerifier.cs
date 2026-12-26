@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Keys;
 
 /// <summary>
@@ -23,7 +21,6 @@ namespace Darkraise.Remote.Ssh.Keys;
 /// included.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public interface IHostKeyVerifier
 {
     /// <summary>

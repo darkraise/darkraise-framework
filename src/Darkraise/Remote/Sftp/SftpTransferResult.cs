@@ -1,10 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace Darkraise.Remote.Sftp;
 
 /// <summary>What the transfer of one file has done. The file is there under its name, complete.</summary>
-[Experimental("DRREMOTE001")]
 public sealed record SftpTransferResult
 {
     /// <summary>The bytes of the whole file, those that a resumed transfer found included.</summary>

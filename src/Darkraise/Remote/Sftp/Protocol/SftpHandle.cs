@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp.Protocol;
 
 // A file or a directory that is open on the server, which knows it by a few bytes of its own choice. The path is for messages
 // alone: by now it may lead to something else. CloseAsync and Leave close it once, however often they are called.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpHandle(SftpSession session, string path, byte[] value)
 {
     private int _isClosed;

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace Darkraise.Remote;
@@ -31,7 +30,6 @@ namespace Darkraise.Remote;
 /// client, and with <see cref="MaxDirectoryEntries"/> or <see cref="MaxDirectoryBytes"/> the one call that reads the directory.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed record RemoteLimits
 {
     private const int Largest = 1024 * 1024 * 1024;

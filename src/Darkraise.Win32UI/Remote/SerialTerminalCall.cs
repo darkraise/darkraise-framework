@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Win32UI.Remote;
 
 /// <summary>One call of the application on its way to the driver.</summary>
@@ -11,7 +9,6 @@ namespace Darkraise.Win32UI.Remote;
 /// What the call does. It answers null when the terminal has ended. What it throws is thrown to the caller.
 /// </param>
 /// <param name="left">Cancelled when the caller leaves. It has no timer and no handle, so nothing disposes it.</param>
-[Experimental("DRREMOTE001")]
 internal sealed class SerialTerminalCall(Func<SerialTerminalCall, Task<bool?>> work, CancellationTokenSource left)
 {
     // Guards the caller's memory: it is read under the lock that leaving takes.

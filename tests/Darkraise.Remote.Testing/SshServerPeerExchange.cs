@@ -11,7 +11,6 @@ namespace Darkraise.Remote.Testing;
 // begin one, or both at once, and it is over when both NEWKEYS have passed.
 // The receiving loop alone calls OnPacket and what is said to be its own. The lock guards what others see, and is never held
 // while something is sent.
-[Experimental("DRREMOTE001")]
 internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshServerPeerSender sender)
 {
     // SSH_MSG_KEX_DH_GEX_INIT, _REPLY and _REQUEST (RFC 4419 section 5). The group itself goes out as 31.

@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Keys.Parsers;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Keys.Parsers;
 // The cryptography of PuTTY's key files, which their format fixes: AES-256 in CBC mode without a padding of its own, and a MAC
 // over the public and the decrypted private part, HMAC-SHA-1 in version 2 and HMAC-SHA-256 in version 3. None of it is ever
 // negotiated: it opens a file, and no connection reaches it.
-[Experimental("DRREMOTE001")]
 internal static class PuttyKeyFileCipher
 {
     public const int MaxMacSize = 32;

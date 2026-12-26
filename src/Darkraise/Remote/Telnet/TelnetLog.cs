@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Logging;
 
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Telnet;
 // mode and each size, at Trace the commands that have no option, and as a warning a callback that threw. A line is built only
 // when its level is on. It names an option and says how long a sub-negotiation was; what stood in one, in the session or in a
 // variable is in no line.
-[Experimental("DRREMOTE001")]
 internal static class TelnetLog
 {
     public static void Exchanged(TerminalDialer dialer, List<TelnetEvent> events)

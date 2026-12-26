@@ -175,6 +175,36 @@ public sealed class RemoteSampleTests
         Assert.Contains(solution.Descendants("Project"), element => (string?)element.Attribute("Path") == SampleProject);
     }
 
+    // Both samples are what an application copies, so they need nothing that switches a warning off.
+    [Theory]
+    [InlineData("samples/Darkraise.Remote.Sample")]
+    [InlineData("samples/Darkraise.Remote.WindowsSample")]
+    public void Project_SuppressesNothing(string folder)
+    {
+        string root = CallSiteCensus.RepositoryRoot();
+        string[] files =
+        [
+            .. Directory
+                .EnumerateFiles(Path.Combine(root, folder), "*.cs*", SearchOption.AllDirectories)
+                .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/'))
+                .Where(file => !file.Split('/').Any(part => part is "bin" or "obj")),
+        ];
+
+        Assert.Contains(files, file => file.EndsWith(".csproj", StringComparison.Ordinal));
+        Assert.Contains(files, file => file.EndsWith("Program.cs", StringComparison.Ordinal));
+        Assert.All(
+            files,
+            file =>
+            {
+                string text = File.ReadAllText(Path.Combine(root, file));
+                foreach (string word in new[] { "NoWarn", "WarningsNotAsErrors", "#pragma warning", "SuppressMessage" })
+                {
+                    Assert.False(text.Contains(word, StringComparison.Ordinal), $"{file} has {word}");
+                }
+            }
+        );
+    }
+
     private static Task<LimitedProgramResult> RunAsync(string[] arguments, params (string Name, string? Value)[] environment) =>
         LimitedProgram.Require("dotnet", Limit).RunAsync([], [SampleAssembly, .. arguments], environment);
 }

@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.KnownHosts;
 
 // Walks the lines of a known_hosts file. It looks at the token once a line, and throws at a line that is longer than the
 // limit, whatever that line holds.
-[Experimental("DRREMOTE001")]
 internal ref struct KnownHostsFileLines(ReadOnlySpan<byte> content, KnownHostsFile file, CancellationToken cancellationToken)
 {
     private ReadOnlySpan<byte> _rest = content;

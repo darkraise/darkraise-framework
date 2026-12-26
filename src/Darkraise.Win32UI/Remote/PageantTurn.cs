@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote;
 
 namespace Darkraise.Win32UI.Remote;
@@ -9,7 +8,6 @@ namespace Darkraise.Win32UI.Remote;
 //
 // An exchange whose caller has left may go on until somebody comes to the screen. Nobody waits for that: until its thread is back
 // every other exchange fails at once, so that a login goes on with its next method.
-[Experimental("DRREMOTE001")]
 internal sealed class PageantTurn
 {
     private readonly Lock _gate = new();

@@ -1,13 +1,11 @@
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Remote.Sftp.Protocol;
 
 namespace Darkraise.Remote.Testing;
 
 // Cuts what the client sends into its messages. The caller guards it.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpServerPeerInbox(SftpServerPeerProgram program)
 {
     // The most that the length field of a message may say, which does not count itself.

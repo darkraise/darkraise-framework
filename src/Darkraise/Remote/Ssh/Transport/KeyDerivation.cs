@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Transport;
 
 // The keys of a connection, derived from K, H and the session id (RFC 4253 section 7.2). The secret is K as the method encodes
 // it, with its length.
-[Experimental("DRREMOTE001")]
 internal static class KeyDerivation
 {
     // Fills the key with HASH(K || H || letter || session id), and goes on with HASH(K || H || all bytes so far) where that

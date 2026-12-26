@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp;
 
 /// <summary>
@@ -9,7 +7,6 @@ namespace Darkraise.Remote.Sftp;
 /// <remarks>
 /// Use it in place of <see cref="Path"/>, which goes by the rules of the system the application runs on.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public static class SftpPath
 {
     /// <summary>Puts a name, or a path below it, behind a directory, with one <c>/</c> between the two.</summary>

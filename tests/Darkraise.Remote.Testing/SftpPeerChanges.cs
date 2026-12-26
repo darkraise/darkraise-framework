@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Testing;
 
 // The ATTRS of a request. Null is what it does not name.
-[Experimental("DRREMOTE001")]
 internal readonly record struct SftpPeerChanges(
     ulong? Size,
     (uint User, uint Group)? Owner,

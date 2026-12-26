@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp;
 
 /// <summary>
@@ -7,7 +5,6 @@ namespace Darkraise.Remote.Sftp;
 /// have some.
 /// </summary>
 /// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
-[Experimental("DRREMOTE001")]
 [Flags]
 public enum SftpExtensions
 {

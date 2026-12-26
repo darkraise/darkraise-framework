@@ -1,10 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Threading.Channels;
 
 namespace Darkraise.Remote.Testing;
 
 // The answers of a session on their way to a stream: the sink takes them without a wait, and a loop writes them in their order.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpServerPeerOutbox(Stream output) : IRemoteByteSink
 {
     // With more than this waiting for the client nothing new is read from it, much as sftp-server has it.

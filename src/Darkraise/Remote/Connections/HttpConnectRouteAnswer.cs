@@ -1,12 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Connections;
 
 // What an HTTP proxy answers to CONNECT: interim answers, which are skipped, then the one that counts (RFC 9110 section
 // 9.3.6, RFC 9112 section 4). It ends at the empty line behind its fields, for the answer that opens a tunnel has no body
 // whatever its fields say. A line may end in a bare LF (RFC 9112 section 2.2). It wants one byte at a time, because every
 // byte may be the last before the tunnel.
-[Experimental("DRREMOTE001")]
 internal sealed class HttpConnectRouteAnswer(RemoteEndpoint proxy, RemoteEndpoint target, RemoteLimits limits)
     : ProxyAnswer(proxy, target, limits, 1)
 {

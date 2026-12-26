@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote;
 
 /// <summary>
@@ -20,7 +18,6 @@ namespace Darkraise.Remote;
 /// An application may implement it, for a terminal of its own or a test. A member that is added later has a body.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public interface ITerminalChannel : IAsyncDisposable
 {
     /// <summary>Reads output the far end has sent.</summary>

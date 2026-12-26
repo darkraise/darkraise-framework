@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Connections;
 
 // Opens the route of a connect within the connect's deadline, which holds whatever the route does: a route may be the
 // application's own, look at no token and block its thread.
-[Experimental("DRREMOTE001")]
 internal static class ConnectionRouteOpener
 {
     // The caller owns the stream. Once the deadline's token is cancelled this throws what Translate makes of that, whatever the

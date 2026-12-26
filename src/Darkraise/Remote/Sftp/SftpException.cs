@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp;
 
 /// <summary>
@@ -10,7 +8,6 @@ namespace Darkraise.Remote.Sftp;
 /// <see cref="Reason"/> says what kind of refusal it is. Servers say <see cref="SftpError.Failure"/> to much that has a number
 /// of its own in later versions of the protocol, so a program that has to know why asks for the file's attributes.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SftpException : RemoteException
 {
     // `serverMessage` comes escaped, and `path` as it was sent.

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Darkraise.Remote.Ssh.Keys;
 
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 // Writes what a known_hosts file becomes when a host is taken out of lines of its own. No other host's answer changes: a line
 // about this host alone goes, a list loses the name, and a line that covers the host by a wildcard gets the name as an
 // exception. Every other line is written as it was, byte for byte.
-[Experimental("DRREMOTE001")]
 internal sealed class KnownHostsFileEditor(KnownHostsFile file, RemoteEndpoint endpoint, CancellationToken cancellationToken)
 {
     // Takes the host out of every line of its own. Returns how many those were.

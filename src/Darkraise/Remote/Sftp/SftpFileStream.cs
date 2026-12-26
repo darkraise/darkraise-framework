@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp.Protocol;
 using Darkraise.Remote.Sftp.Transfers;
 
@@ -42,7 +41,6 @@ namespace Darkraise.Remote.Sftp;
 /// The stream belongs to whoever opened it, and is disposed before its client.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SftpFileStream : Stream
 {
     // What one READ asks for and one WRITE brings, unless the server takes less.

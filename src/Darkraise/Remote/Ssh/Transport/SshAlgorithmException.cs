@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Remote.Ssh.Transport;
 
@@ -23,7 +22,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 /// then.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshAlgorithmException : RemoteProtocolException
 {
     // SSH_DISCONNECT_KEY_EXCHANGE_FAILED (RFC 4253 section 11.1).

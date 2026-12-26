@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Keys.Parsers;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Keys.Parsers;
 // of a private key. It is pinned, because a garbage collection that moved it would leave a copy that nobody can clear, and
 // Dispose clears it. It does not come from RemoteBuffers, whose pool gives arrays that move and are longer than asked for,
 // but it tells that class's hook its size, for the size comes from a file.
-[Experimental("DRREMOTE001")]
 internal sealed class SecretBuffer : IDisposable
 {
     // Sees the array of each buffer made on this thread, so that a test can look at all of them after they were disposed.

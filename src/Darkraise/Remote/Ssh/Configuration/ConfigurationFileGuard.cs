@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Configuration;
 
 // Opens the files of a configuration. Whoever can write to one decides where the user's connections go, so a file that others
 // can write is refused. It is judged on the open handle, or another file could take its place after the look.
-[Experimental("DRREMOTE001")]
 internal static class ConfigurationFileGuard
 {
     // Null when there is no file at the path. Every other failure is thrown: a file that went unread may hold what keeps a

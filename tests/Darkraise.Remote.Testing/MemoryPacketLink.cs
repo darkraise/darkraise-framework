@@ -8,7 +8,6 @@ namespace Darkraise.Remote.Testing;
 // The packet seam without cryptography, for the tests of a handler. It keeps the rules that stand at ISshPacketLink: OnPacket
 // and TakePacket run on two loops of its own and never inside RequestSend, Attach or Abort, and no lock of its own is held
 // during a call. The test is the server: it delivers payloads and receives those of the handler, or lets the link echo.
-[Experimental("DRREMOTE001")]
 internal sealed class MemoryPacketLink : ISshPacketLink, IAsyncDisposable
 {
     // A CHANNEL_DATA of 32 KiB with the 9 bytes in front of it, and the most that any other message may have (RFC 4253

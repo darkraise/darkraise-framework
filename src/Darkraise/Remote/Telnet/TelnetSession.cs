@@ -10,7 +10,6 @@ namespace Darkraise.Remote.Telnet;
 // An option has two sides, what the server does and what this side does, and each has a state of its own. This is the method
 // of RFC 1143 without the states of a client that asks to end an option, which this one never does. What holds already is not
 // answered, nor is the answer to an offer, so no exchange goes on without end.
-[Experimental("DRREMOTE001")]
 internal sealed class TelnetSession : ITerminalCodec
 {
     private const byte Nul = 0;

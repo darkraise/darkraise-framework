@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
 
@@ -25,7 +24,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 /// <see cref="SshAlgorithms.MinimumRsaKeySize"/>, is passed over.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshPublicKeyAuthentication : SshAuthenticationMethod
 {
     private readonly SshPrivateKey[] _keys = [];

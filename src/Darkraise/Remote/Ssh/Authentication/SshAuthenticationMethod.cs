@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Authentication;
 
 /// <summary>
@@ -31,7 +29,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 /// all, the application cancels the token of the connect, or the callback throws an <see cref="OperationCanceledException"/>.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public abstract class SshAuthenticationMethod
 {
     private protected SshAuthenticationMethod() { }

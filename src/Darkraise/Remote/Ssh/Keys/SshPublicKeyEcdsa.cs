@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 
 namespace Darkraise.Remote.Ssh.Keys;
 
 // An ECDSA key over one of the three NIST curves (RFC 5656 section 3.1).
-[Experimental("DRREMOTE001")]
 internal sealed class SshPublicKeyEcdsa : SshPublicKeyMaterial
 {
     private readonly Lock _gate = new();

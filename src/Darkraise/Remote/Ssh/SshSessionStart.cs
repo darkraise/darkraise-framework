@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using Darkraise.Remote.Ssh.Agent;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh;
 // reads each value of the application's options once, checks it and encodes it, so a later change to the options changes nothing
 // and every bad value is found before anything is sent. The text of a command and the value of a variable may hold a secret: no
 // message of an exception shows them.
-[Experimental("DRREMOTE001")]
 internal sealed class SshSessionStart
 {
     // The requests that carry the texts of an application.

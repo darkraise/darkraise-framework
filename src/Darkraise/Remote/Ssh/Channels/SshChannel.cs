@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Remote.Ssh.Transport;
 
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh.Channels;
 //
 // Whatever ends the channel, or a part of it, first changes the state under the lock and then ends those who wait, after
 // leaving it. A later call finds the state and gets the same answer, so nobody waits for something that has already happened.
-[Experimental("DRREMOTE001")]
 internal sealed class SshChannel : IAsyncDisposable
 {
     // SSH_EXTENDED_DATA_STDERR, the one type of extended data that RFC 4254 section 5.2 defines.

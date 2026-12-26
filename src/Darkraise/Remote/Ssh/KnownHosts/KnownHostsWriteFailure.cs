@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.KnownHosts;
@@ -12,7 +11,6 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 /// Why the key was not stored: what the file system threw, or a <see cref="RemoteException"/> that names a limit.
 /// </param>
 /// <exception cref="ArgumentNullException"><paramref name="Context"/> or <paramref name="Failure"/> is null.</exception>
-[Experimental("DRREMOTE001")]
 public sealed record KnownHostsWriteFailure(HostKeyContext Context, Exception Failure)
 {
     /// <summary>The host and its key.</summary>

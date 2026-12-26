@@ -715,11 +715,7 @@ public sealed class SshHostResolverLegacyTests
 
         Assert.Equal(SshAlgorithmKind.Mac, refused.Kind);
         Assert.True(refused.LegacyWouldHelp);
-        Assert.EndsWith(
-            " It needs what only SshAlgorithms.Legacy allows: hmac-sha1.",
-            refused.Message,
-            StringComparison.Ordinal
-        );
+        Assert.EndsWith(" It needs what only SshAlgorithms.Legacy allows: hmac-sha1.", refused.Message, StringComparison.Ordinal);
 
         folder.Write(enoughForSsh + "MACs +hmac-sha1\n", ".ssh", "config");
         await using var second = new SshServerPeer(OldPeer());

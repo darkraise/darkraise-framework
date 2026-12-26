@@ -23,11 +23,13 @@ public sealed class RemoteModuleAcceptanceTests
     private static readonly Assembly Core = typeof(ServiceContainer).Assembly;
     private static readonly Assembly Tests = typeof(RemoteGuardRules).Assembly;
 
+    // The module itself has no mark any more. The scanner still holds a module to an id of its own, which A5 asks of these types.
     private static GuardRules Rules(string root) =>
         RemoteGuardRules.Production with
         {
             Root = A + "." + root,
             Logging = LoggingStandIn,
+            ExperimentalId = "FIXTURE001",
         };
 
     private static IReadOnlyList<GuardViolation> ScanFixtures(string root) => GuardScanner.Scan(Tests, Rules(root));

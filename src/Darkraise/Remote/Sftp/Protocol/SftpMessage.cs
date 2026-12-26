@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace Darkraise.Remote.Sftp.Protocol;
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Sftp.Protocol;
 // returns the message. Seal comes last and fills in length and id, for the ids are given out as the messages leave. Whoever
 // holds the message gives its buffer back with Release, however it ends; from then on it takes nothing more. An array goes back
 // cleared, for it held paths or the bytes of a file. One thread at a time.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpMessage
 {
     // The length field counts what follows it.

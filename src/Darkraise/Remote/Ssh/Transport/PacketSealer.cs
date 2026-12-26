@@ -1,12 +1,10 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Transport;
 
 // The sending half of one direction (RFC 4253 section 6): makes a packet out of a payload, in place, and counts the packets. It
 // starts in the clear with sequence number 0. One loop uses it, for Dispose too.
-[Experimental("DRREMOTE001")]
 internal sealed class PacketSealer : IDisposable
 {
     // Where a payload stands in its packet: behind packet_length and padding_length.

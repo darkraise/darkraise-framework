@@ -1,10 +1,8 @@
 using System.Collections.Frozen;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Remote.Ssh.Configuration;
 
 // What becomes of an option that is in effect for a host. The README lists the options by these groups.
-[Experimental("DRREMOTE001")]
 internal enum ConfigurationGroup
 {
     // Applied, and passed over with a notice when that is impossible.
@@ -28,7 +26,6 @@ internal enum ConfigurationGroup
 
 // An option: its name as the manual spells it, its group, and how many arguments it takes. 0 for the most means any number, and
 // for the least that the module does not look.
-[Experimental("DRREMOTE001")]
 internal sealed record ConfigurationKeyword(string Name, ConfigurationGroup Group, int Least = 1, int Most = 1)
 {
     // Whether leaving a line out could send the connection elsewhere, offer an algorithm that the file excludes, or check the
@@ -40,7 +37,6 @@ internal sealed record ConfigurationKeyword(string Name, ConfigurationGroup Grou
 }
 
 // The options of OpenSSH 10.6's ssh_config, each with the group it is in here, and the older names some of them have.
-[Experimental("DRREMOTE001")]
 internal static class ConfigurationKeywords
 {
     private const int Any = 0;

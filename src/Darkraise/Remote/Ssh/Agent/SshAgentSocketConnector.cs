@@ -1,10 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
 
 namespace Darkraise.Remote.Ssh.Agent;
 
 // An agent behind a Unix socket. Windows has these too, since version 1803 of Windows 10.
-[Experimental("DRREMOTE001")]
 internal sealed class SshAgentSocketConnector : SshAgentConnector
 {
     private readonly UnixDomainSocketEndPoint _endPoint;

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
@@ -25,7 +24,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // Other people's code. The verifier runs on the flow of ConnectAsync, on the pool. The logger and the progress are called from
 // the loops and the timers too. Nothing that waits for a task or a value task of this class continues on a loop, where it could
 // wait for that very loop: every source of one continues asynchronously.
-[Experimental("DRREMOTE001")]
 internal sealed class SshTransport : ISshPacketLink, IAsyncDisposable
 {
     // What each loop starts with. For sending it is room for four full packets: room for two halves the throughput, and all that

@@ -63,8 +63,7 @@ GATE_19 = {
         " MD5, that nothing a connection negotiates has CBC, and that SHA-1 is there only for an algorithm that"
         " SshAlgorithms.Legacy holds and Modern does not; and for each type the change adds under"
         " src/Darkraise.Win32UI/Remote/ or src/Darkraise.Win32UI/Platform/Windows/Remote/, the core namespace that"
-        " declares the contract it implements, that it references no other Remote namespace but the root, and its"
-        ' [Experimental("DRREMOTE001")] attribute; a clause with nothing'
+        " declares the contract it implements, and that it references no other Remote namespace but the root; a clause with nothing"
         " to name in the change is satisfied by saying so"
     ),
     "Why": (
@@ -157,6 +156,14 @@ class GatesTests(unittest.TestCase):
         for field, expected in GATE_19.items():
             with self.subTest(field=field):
                 self.assertEqual(expected, plain(fields[field]))
+
+    def test_no_gate_and_no_guide_asks_for_the_mark_of_an_experiment(self):
+        """The Remote module is stable: a type that is added to it gets no mark."""
+        root = os.path.dirname(os.path.dirname(os.path.dirname(MANIFEST)))
+        guides = ["src/Darkraise/Remote/CLAUDE.md", "src/Darkraise/Remote/INTERNALS.md", "src/Darkraise.Win32UI/CLAUDE.md"]
+        for path in ["docs/dforge/gates.md", *guides]:
+            with self.subTest(path=path), open(os.path.join(root, path), encoding="utf-8") as handle:
+                self.assertNotIn("DRREMOTE001", handle.read())
 
     def test_the_amended_gates_keep_their_text(self):
         _, gates = read()

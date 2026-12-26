@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp;
 
 /// <summary>A file, directory or link in a directory of an SFTP server, as the server listed it.</summary>
@@ -9,7 +7,6 @@ namespace Darkraise.Remote.Sftp;
 /// or logged. A name can also be one that the local system reads in another way, such as <c>..\x</c>, <c>C:x</c> or <c>NUL</c>
 /// on Windows: never make a local path of it unchecked. The download of a tree checks each one.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SftpEntry
 {
     private readonly string _directory;

@@ -6,7 +6,6 @@ namespace Darkraise.Remote.Testing;
 
 // The server's side of a login (RFC 4252, RFC 4256), with the user and the methods of the options. The receiving loop alone
 // calls it, but for RefusedAlgorithms.
-[Experimental("DRREMOTE001")]
 internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServerPeerSender sender, SshServerPeerExchange exchange)
 {
     // OpenSSH's own way to log in with a key, which names the host key in front of the signature.

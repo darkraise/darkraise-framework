@@ -42,6 +42,7 @@ internal static class GuardScanner
         foreach ((Type type, Type outermost) in Selected(assembly, rules))
             new TypeScan(type, outermost.FullName!, rules, found).Run();
         GlobalSuppressions(assembly, rules, found);
+        GlobalMarks(assembly, rules, found);
 
         return
         [
@@ -110,6 +111,24 @@ internal static class GuardScanner
                 found.Add(new GuardViolation(Name(rules, "G4"), string.Empty, string.Empty, "attribute", CheckId(attribute)));
         }
     }
+
+    // Rule G6 where nothing may be marked: a mark on the assembly or its module marks each type in it.
+    private static void GlobalMarks(Assembly assembly, GuardRules rules, HashSet<GuardViolation> found)
+    {
+        if (rules.ExperimentalId.Length > 0)
+            return;
+        foreach (
+            CustomAttributeData attribute in (IEnumerable<CustomAttributeData>)
+                [.. assembly.GetCustomAttributesData(), .. assembly.ManifestModule.GetCustomAttributesData()]
+        )
+        {
+            if (attribute.AttributeType.FullName == ExperimentalAttribute)
+                found.Add(new GuardViolation(Name(rules, "G6"), string.Empty, string.Empty, "attribute", MarkId(attribute)));
+        }
+    }
+
+    private static string MarkId(CustomAttributeData? marking) =>
+        marking?.ConstructorArguments is [{ Value: string declared }, ..] ? declared : string.Empty;
 
     private static string CheckId(CustomAttributeData suppression) =>
         suppression.ConstructorArguments is [_, { Value: string checkId }, ..] ? checkId : string.Empty;
@@ -205,16 +224,16 @@ internal static class GuardScanner
             }
         }
 
-        // Rule G6: a public top-level type ships only under the module's experimental diagnostic id, and never in a
-        // namespace the rules keep internal.
+        // Rule G6: a public top-level type ships only under the module's experimental diagnostic id, where it has one, and
+        // never in a namespace the rules keep internal. Where it has none, Attributes reports each mark.
         private void Marking()
         {
             if (type.DeclaringType is not null || !type.IsPublic)
                 return;
             CustomAttributeData? marking = type.GetCustomAttributesData()
                 .FirstOrDefault(attribute => attribute.AttributeType.FullName == ExperimentalAttribute);
-            string id = marking?.ConstructorArguments is [{ Value: string declared }, ..] ? declared : string.Empty;
-            if (id != rules.ExperimentalId)
+            string id = MarkId(marking);
+            if (rules.ExperimentalId.Length > 0 && id != rules.ExperimentalId)
                 found.Add(new GuardViolation(Name(rules, "G6"), type.FullName!, string.Empty, string.Empty, id));
             if (rules.NoPublicTypeNamespaces.Any(entry => InRoot(type.Namespace, rules.Root + "." + entry)))
                 found.Add(new GuardViolation(Name(rules, "G6"), type.FullName!, string.Empty, "namespace", type.Namespace!));
@@ -303,6 +322,8 @@ internal static class GuardScanner
                     Argument(argument.TypedValue, member);
                 if (suppressible && attribute.AttributeType.FullName == SuppressAttribute)
                     Suppression(attribute, member);
+                if (rules.ExperimentalId.Length == 0 && attribute.AttributeType.FullName == ExperimentalAttribute)
+                    found.Add(new GuardViolation(Name(rules, "G6"), owner, member, "attribute", MarkId(attribute)));
             }
         }
 

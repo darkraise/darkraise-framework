@@ -6,7 +6,6 @@ namespace Darkraise.Remote.Sftp.Transfers;
 // Which names that a server sent may name something in a local folder. This is what stands between a hostile server and the rest
 // of the disk, so a name is refused rather than changed: one that was made to fit could meet another one. The rules are those of
 // the system the module runs on, because a name that Linux keeps as it is may be a path, a stream or a device on Windows.
-[Experimental("DRREMOTE001")]
 internal static class SftpLocalNames
 {
     // '/' and the control characters are refused on every system, so they are not here.

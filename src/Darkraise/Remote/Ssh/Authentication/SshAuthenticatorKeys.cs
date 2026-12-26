@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 // The public key method in one login (RFC 4252 section 7), whoever holds the keys. What goes to the server is an offer: the
 // public half of a key, or a certificate over it, and an algorithm. The server says first whether it would take it, and only then
 // is the key used, which may ask its owner for a passphrase or a touch.
-[Experimental("DRREMOTE001")]
 internal abstract class SshAuthenticatorKeys(SshAuthenticatorWalk walk, string name) : SshAuthenticatorMethod(walk, name)
 {
     // What the names of the RSA algorithms with SHA-2 start with (RFC 8332), those for certificates too.

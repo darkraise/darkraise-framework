@@ -1,11 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Channels;
 
 // The requests of one channel, or the global ones of a connection. An answer carries no name (RFC 4254 section 4), so it
 // belongs to the oldest request that wants one. That is the oldest on the wire: a request goes behind the others that wait for
 // their answer when it is written, not when it is made. The lock is the owner's, and is held for every member but Withdraw.
-[Experimental("DRREMOTE001")]
 internal sealed class SshChannelRequests<TAnswer>(Lock gate)
 {
     private readonly LinkedList<SshChannelRequest<TAnswer>> _unsent = new();

@@ -242,7 +242,7 @@ Delivers: asked 18, 20, 40 · Needs: phases 5 to 16 · Changes: README, `R/INTER
 - Rules 14 and 31 to 33; part 8's F11; *Inside the module* is moved by a script and not read
 - Phase 16's runs, before the commit: rule 29's judgement on each mend, rule 30's line and *Performance*. When a mend is reverted from the middle of the chain, one last run goes out, which Verify reads and enters
 
-### Phase 18: The mark goes; push 4
+### Phase 18: The mark goes; push 4 (building from 873ff44ab)
 Delivers: asked 20, 42, 43 · Needs: phases 1 to 17 · Changes: every marked file, by a script; gate 19's text and its pins · about 30 KB to read
 - The difference of each working paper against the table: every row is in it but those that A8 names, and nothing that is in no row
 - Rule 35, a commit of its own, by `W/evidence/unmark.py`, which prints what it changed and is run once
@@ -447,3 +447,10 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-27 · phase 17 · Rule 34 was done by phase 6. `planted.md` gives this phase no fault, so `planted.py` did not run; that the new checks can fail is N54's test
 - 2026-12-27 · phase 17 · Check: 32 s for `tools/remote-check.sh` with the module built (131 s once, because the changed `Darkraise.csproj` has the core library built first), 6,231 and 421 tests; the tool tests of the gates, the guides, the CI scope, the sample and the benchmark report are green
 - 2026-12-27 · phase 17 · `before_push.sh guards` on 6a32629e5 well: 36,782, 102 and 6,374 tests, none failed; one and 125 of the last two skipped. It ran the lists too
+- 2026-12-27 · phase 18 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-27 · phase 18 · A8, read row by row: the difference of `public-api.txt` has rows 1 to 18, 20 and 22 to 28, and every changed line is of one of them; row 25 changes two lines (`ToString` is declared at both types now), though A8 lists it among those that change none. Rows 19, 21, 29 to 31 and 39 change none. The Windows half has no difference
+- 2026-12-27 · phase 18 · Rule 35 by `evidence/unmark.py`, run once: 457 files, 440 marks, 418 usings that nothing else needed, 31 other places. What still names the id are three guards: `RemoteDocumentationTests`, `RemoteModuleGuardTests` and `test_remote_gates_acceptance.py`
+- 2026-12-27 · phase 18 · RG5 is turned round: with an empty `ExperimentalId` the scanner reports a mark on a type (nested and internal too), a member, the assembly or its module. Before the marks went it was red for the module, and `No_project_silences_the_mark` and `Project_SuppressesNothing` for the projects; the counterexamples were green (N55)
+- 2026-12-27 · phase 18 · Changed tests, none asks less but where the rule is the opposite now: `RemoteSurfaceRuleTests` with its fixtures, the pin in `AllowLists_StartEmpty`, and `RemoteMarkingTests`, which looks at members and the assembly too. The acceptance tests of A5 keep their assertions: their fixtures have an id of their own, `FIXTURE001`, because the scanner still holds the data module to one. Gate 19 no longer asks for the mark, in its three places
+- 2026-12-27 · phase 18 · For the report: the unmarking changes the sources of every Remote fuzz target, so it voids their lines in the fuzz ledger. The programme's last branch runs them anew (rule 35)
+- 2026-12-27 · phase 18 · `Without_a_password_two_scenarios_are_skipped_and_the_rest_runs` was red once in 23 s, while `csharpier` read 451 files that had just been written. **The cause is not known**: it said only that the exit code was 1. That fits phase 13's virus scanner, which holds a file for 10 s, but nothing shows it. Six rounds of the class under the same load were green. The five tests that ask for the code now show the lines of the scenarios when it is not 0, so the next time names the scenario

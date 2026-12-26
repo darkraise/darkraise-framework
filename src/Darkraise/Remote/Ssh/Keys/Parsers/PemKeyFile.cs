@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Formats.Asn1;
 
 namespace Darkraise.Remote.Ssh.Keys.Parsers;
 
 // The PEM forms of other programs, which ssh-keygen writes with -m PEM and -m PKCS8: PKCS#8, encrypted or not, PKCS#1 for RSA and
 // SEC 1 for ECDSA, the last two also in the traditional encrypted form. None of them has a comment.
-[Experimental("DRREMOTE001")]
 internal static class PemKeyFile
 {
     private enum Form

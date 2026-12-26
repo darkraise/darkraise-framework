@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Channels;
 
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh.Forwarding;
 // The set and all of its forwards have one lock. Under it they change their state and close what listens, so that a start, a
 // stop, a loss and the next connection never meet halfway. Whatever may run other code comes after it: cutting connections,
 // logging, and the handlers of the application, which run on the thread pool. A task that is ended under it goes on there too.
-[Experimental("DRREMOTE001")]
 internal sealed class ForwardSet(ISimpleLogger? logger, TimeProvider time, Func<int, TimeSpan>? retryDelay)
 {
     private readonly List<SshForward> _forwards = [];

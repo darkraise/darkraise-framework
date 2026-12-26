@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp.Transfers;
 
 // Tells the application how far a call is. The files of a tree move at the same time and all of them come here, so they are
 // counted without a lock and reported under one, by one call at a time.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpProgressMeter(IProgress<SftpProgress>? progress, TimeProvider time)
 {
     private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(100);

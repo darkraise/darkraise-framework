@@ -1,11 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Channels;
 
 // A message that a caller waits for: an open, a request of a channel or a global one, or a notification, which nobody answers
 // and which is done when it is in a packet. Unlike a write it is rare, so it is made anew each time. `withdraw` takes it back
 // when its token fires, under its owner's lock, and says whether the cancellation counts: false when the answer came first.
-[Experimental("DRREMOTE001")]
 internal sealed class SshChannelRequest<TAnswer>
 {
     private readonly TaskCompletionSource<TAnswer> _answer = new(TaskCreationOptions.RunContinuationsAsynchronously);

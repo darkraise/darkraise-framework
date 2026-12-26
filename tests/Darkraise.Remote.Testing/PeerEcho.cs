@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Testing;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Testing;
 // A client that names a channel which is not open, or sends more than its window, ends the link with a
 // RemoteProtocolException. The link's sending loop alone calls it, and nothing is allocated for a packet once the buffers
 // have grown.
-[Experimental("DRREMOTE001")]
 internal sealed class PeerEcho(MemoryPacketLink link)
 {
     private const int Window = 2 * 1024 * 1024;

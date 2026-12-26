@@ -30,7 +30,6 @@ namespace Darkraise.Remote.Ssh;
 /// they may be disposed only once its <see cref="SshReconnectingConnection.Closed"/> has ended.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshConnectionOptions
 {
     private const long SmallestRekeyBytes = 1024 * 1024;

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 
@@ -11,7 +10,6 @@ namespace Darkraise.Remote.Ssh.Configuration;
 /// What is given here wins over the files. The host and the user are checked, because the files may put them into paths and
 /// commands: neither is empty, starts with <c>-</c>, holds a control character, or is <c>.</c> or <c>..</c>.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed record SshConfigurationQuery
 {
     // Beside white space. Each means something of its own to a shell, a path or a list of patterns.

@@ -1,10 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp.Protocol;
 
 namespace Darkraise.Remote.Sftp.Transfers;
 
 // What a tree has done so far. The walk and the files that move beside it tell it at the same time.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpTreeReport(SftpSessionSettings settings)
 {
     // A server can have a problem for every name it lists, so the others are only counted.

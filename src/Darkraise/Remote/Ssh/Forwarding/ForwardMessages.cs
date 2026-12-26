@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Forwarding;
 
 // What a server sends about the forwards it listens for: the fields of the channels it opens for them (RFC 4254 section 7.2,
 // and section 2.4 of OpenSSH's PROTOCOL for sockets), and its answer to a request for port 0 (section 7.1).
-[Experimental("DRREMOTE001")]
 internal static class ForwardMessages
 {
     // The address and the port should be those that the request for the forward named. The address is the server's text as it

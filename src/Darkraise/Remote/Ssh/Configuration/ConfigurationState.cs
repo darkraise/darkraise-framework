@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net;
 
 namespace Darkraise.Remote.Ssh.Configuration;
 
 // What is in effect for a host at one point of the evaluation: the lines that have won so far, in the order they were read. It
 // decides which of two lines that say the same option wins, and at the end what becomes of each.
-[Experimental("DRREMOTE001")]
 internal sealed class ConfigurationState
 {
     private const int DefaultPort = 22;

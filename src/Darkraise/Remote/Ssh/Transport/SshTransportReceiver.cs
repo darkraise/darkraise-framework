@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using Darkraise.Remote.Ssh.Keys;
@@ -13,7 +12,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // written it (CVE-2023-46445). In a later exchange the same holds from its KEXINIT to its NEWKEYS. With strict key exchange
 // (draft-ietf-sshm-strict-kex section 3.2) not even the messages that mean nothing are allowed in the first exchange, because
 // they move the sequence numbers.
-[Experimental("DRREMOTE001")]
 internal sealed class SshTransportReceiver : IDisposable
 {
     private enum PeerStep

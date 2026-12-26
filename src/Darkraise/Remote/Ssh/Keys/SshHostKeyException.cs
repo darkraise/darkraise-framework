@@ -1,12 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Keys;
 
 /// <summary>
 /// The key a host has shown was not accepted, or the host showed another key or certificate when the keys of a connection were
 /// exchanged again. It is never transient.
 /// </summary>
-[Experimental("DRREMOTE001")]
 public sealed class SshHostKeyException : RemoteHostKeyException
 {
     internal SshHostKeyException(

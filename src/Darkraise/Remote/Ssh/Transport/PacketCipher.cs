@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
 
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // writes or checks the tag. PacketSealer and PacketOpener do the framing around it and count the packets.
 // An instance takes the packets of its direction one at a time and in their order, because AES-GCM has a counter of its own and
 // AES-CTR one keystream for all of them. No call allocates. Dispose counts as a call: it clears the keys.
-[Experimental("DRREMOTE001")]
 internal abstract class PacketCipher : IDisposable
 {
     // The size of packet_length, the field every packet starts with (RFC 4253 section 6).

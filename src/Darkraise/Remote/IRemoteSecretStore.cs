@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote;
 
 /// <summary>
@@ -29,7 +27,6 @@ namespace Darkraise.Remote;
 /// <see cref="SetAsync"/> for one name the older may be the one that stays, so an application awaits the first before the second.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public interface IRemoteSecretStore
 {
     /// <summary>Reads the secret of a name.</summary>

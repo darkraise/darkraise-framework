@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Remote.Ssh.Keys;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Testing;
 
 // A security key without the device (OpenSSH's PROTOCOL.u2f): the key of a host, of a user, of an authority or in an agent. The
 // two key pairs are the same in every run, one for each algorithm, and another application makes another key of a pair.
-[Experimental("DRREMOTE001")]
 internal static class SoftwareSecurityKey
 {
     // Every signature says `flags` and `counter` of itself. Bit 0 of the flags is a touch and bit 2 a PIN.

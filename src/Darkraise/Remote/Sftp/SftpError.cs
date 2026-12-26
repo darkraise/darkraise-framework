@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp;
 
 /// <summary>
@@ -7,7 +5,6 @@ namespace Darkraise.Remote.Sftp;
 /// as it is and has no name here.
 /// </summary>
 /// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
-[Experimental("DRREMOTE001")]
 public enum SftpError
 {
     /// <summary>No refusal.</summary>

@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Configuration;
 
 namespace Darkraise.Remote.Ssh;
 
 // The lines in effect for one host of a chain, as the parts of the resolver read them. The evaluation has checked only what it
 // needs itself, so a part refuses a value that is none, as ssh does, and reports a line that it cannot apply.
-[Experimental("DRREMOTE001")]
 internal sealed class SshHostResolverLines(
     SshHostConfiguration configuration,
     ConfigurationMachine machine,

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 
 // The walk of one login through its methods, and what the login has to remember for all of them: the server's latest list of
 // the methods it accepts, which keys and certificates it has judged, and the attempts. One flow uses it.
-[Experimental("DRREMOTE001")]
 internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshPacketLink link, SshAuthenticationOptions options)
 {
     // The method that asks for nothing. Its refusal tells which methods the server accepts (RFC 4252 section 5.2).

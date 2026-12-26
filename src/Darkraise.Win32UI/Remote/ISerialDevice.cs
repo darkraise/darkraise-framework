@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Win32UI.Remote;
 
@@ -14,7 +13,6 @@ namespace Darkraise.Win32UI.Remote;
 /// thread of a caller.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 internal interface ISerialDevice : IAsyncDisposable
 {
     /// <summary>Reads what the port has received, or waits for the first byte of it.</summary>

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace Darkraise.Remote.Sftp.Protocol;
@@ -9,7 +8,6 @@ namespace Darkraise.Remote.Sftp.Protocol;
 //
 // The lock is the session's. Attach, Enqueue and Stop are called under it. Flush is not, because a link may bring the answer on
 // the same stack.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpSessionSender
 {
     // A message up to the first length shares its write with others like it, and that write stays within the second one, which

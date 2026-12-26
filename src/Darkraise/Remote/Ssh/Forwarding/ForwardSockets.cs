@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Forwarding;
 // How a forward treats the sockets of the programs it serves, and above all how it ends them. A program that reads until its
 // connection ends takes whatever it got for all there is. So a connection that was cut is reset, which its read reports as an
 // error, and only one that has come to its own end is closed in order. A Unix socket knows no reset.
-[Experimental("DRREMOTE001")]
 internal static class ForwardSockets
 {
     // The most time that a program which was refused may take to read its answer and leave.

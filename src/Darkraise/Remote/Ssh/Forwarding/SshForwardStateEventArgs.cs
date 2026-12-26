@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Forwarding;
 
 /// <summary>A state that a forward has entered, or another reason for which it is <see cref="SshForwardState.Failed"/>.</summary>
@@ -7,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Forwarding;
 /// <param name="state">The state.</param>
 /// <param name="boundTo">Where the forward listens, or null unless it does.</param>
 /// <param name="failure">Why the forward has failed, or null unless it has.</param>
-[Experimental("DRREMOTE001")]
 public sealed class SshForwardStateEventArgs(SshForwardState state, SshForwardAddress? boundTo, RemoteException? failure)
     : EventArgs
 {

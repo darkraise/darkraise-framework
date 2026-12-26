@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Transport;
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // The connect's side of the first key exchange. The receive loop reads and opens; the flow of ConnectAsync, which runs RunAsync,
 // asks the application and decides. The two meet in the task sources below, each of which one side completes once and the other
 // waits for. When the connection ends first, whoever waits is woken by that.
-[Experimental("DRREMOTE001")]
 internal sealed class SshTransportHandshake(SshTransport transport)
 {
     // How long the server's KEXINIT is waited for where this side's depends on it.

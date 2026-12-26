@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Connections;
 
 namespace Darkraise.Remote.Testing;
 
 // The server's end of a Telnet or a raw TCP session in memory, for one connect. A test plays the server itself: what it says and
 // what it expects of the client are scripts in the notation of TelnetScript. One task at a time sends, and one receives.
-[Experimental("DRREMOTE001")]
 internal sealed class TelnetServerPeer
 {
     // The capacity is that of the duplex. With 1 each read of either side gets one byte.

@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Keys.Parsers;
 
 // AES in CBC mode with the padding of PKCS#7, as both encrypted PEM forms use it. Nothing vouches for the data: a wrong key
 // shows in the padding or, about once in 256 times, only when what came out does not parse.
-[Experimental("DRREMOTE001")]
 internal static class PemCipher
 {
     public const int BlockSize = 16;

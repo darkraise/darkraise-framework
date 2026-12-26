@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Configuration;
 
 namespace Darkraise.Remote.Ssh;
 
 // The SSH agents of a host: the one whose keys log in, and the one that a session on the host may use.
-[Experimental("DRREMOTE001")]
 internal static class SshHostResolverAgents
 {
     // What is left of the path of a pipe in a file, where two backslashes are one.

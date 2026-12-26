@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote;
 
 /// <summary>What a connection is doing, as a connect reports it and a timeout names it.</summary>
@@ -12,7 +10,6 @@ namespace Darkraise.Remote;
 /// </para>
 /// <para>A later version may add members, so a <c>switch</c> over them has a default arm.</para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public enum RemotePhase
 {
     /// <summary>The host's name is being looked up.</summary>

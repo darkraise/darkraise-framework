@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp.Protocol;
 
 // The pflags of an OPEN (draft-ietf-secsh-filexfer-02 section 6.3). Truncate and Exclusive mean something beside Create alone.
-[Experimental("DRREMOTE001")]
 [Flags]
 internal enum SftpOpenFlags : uint
 {

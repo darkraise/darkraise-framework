@@ -1,6 +1,3 @@
-// DRREMOTE001: the rules are about the module's public types and name some of them.
-#pragma warning disable DRREMOTE001
-
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Keys;
 
@@ -44,7 +43,6 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 /// the bare key and the certificate does not count: nobody is asked about the key then.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class KnownHostsVerifier : IHostKeyVerifier
 {
     private readonly KnownHostsFile? _file;

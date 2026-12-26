@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Transport;
 
 // The layer above a packet link: the login first, then the channels. The rules that hold for its calls stand at ISshPacketLink.
-[Experimental("DRREMOTE001")]
 internal interface ISshPacketHandler
 {
     // Takes one packet from the peer, on the receiving loop and one at a time. The loop serves the whole connection, so it

@@ -1,13 +1,11 @@
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp;
 using Darkraise.Remote.Sftp.Protocol;
 
 namespace Darkraise.Remote.Testing;
 
 // One message of the client, INIT included, read when it arrives.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpPeerRequest
 {
     private readonly SftpServerPeerProgram _program;

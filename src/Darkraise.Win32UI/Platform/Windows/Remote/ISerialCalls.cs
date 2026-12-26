@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Microsoft.Win32.SafeHandles;
 using static Darkraise.Win32UI.Core.NativeMethods;
 
@@ -6,7 +5,6 @@ namespace Darkraise.Win32UI.Remote;
 
 /// <summary>The calls of Windows that only a serial port answers, so that a test can answer them in its place.</summary>
 /// <remarks>Each member is the function of its name, and returns Windows' error, which is 0 when the call worked.</remarks>
-[Experimental("DRREMOTE001")]
 internal interface ISerialCalls
 {
     /// <summary><c>CreateFileW</c>, whose handle the caller owns. It is invalid when the call failed.</summary>

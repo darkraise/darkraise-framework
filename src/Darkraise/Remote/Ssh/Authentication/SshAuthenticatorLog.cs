@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Keys;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 // beside a key do on the way there, its success at Information, and a signature with SHA-1 or a short RSA key at Warning.
 // No line holds a word of the server or of a prompt, and none tells anything about a secret. The names in a certificate are its
 // author's, and are escaped.
-[Experimental("DRREMOTE001")]
 internal static class SshAuthenticatorLog
 {
     private const int MaxPathLength = 1024;

@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Agent;
 
 // Ties a connection to an agent to the SSH connection it is used for, with OpenSSH's extension session-bind@openssh.com
@@ -7,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Agent;
 // that knows the extension then holds a key to the hosts it was added for: OpenSSH's lists one that was added with a destination
 // and signs with it only over a connection that is bound. And it takes what comes over a forwarded connection for the words of a
 // stranger: without the binding it would load a provider library that a server names (CVE-2023-38408).
-[Experimental("DRREMOTE001")]
 internal static class SshAgentBinding
 {
     private const byte Success = 6;

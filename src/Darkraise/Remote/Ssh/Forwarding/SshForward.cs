@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Logging;
 
 namespace Darkraise.Remote.Ssh.Forwarding;
@@ -27,7 +26,6 @@ namespace Darkraise.Remote.Ssh.Forwarding;
 /// first when it must not be called any more.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshForward : IAsyncDisposable
 {
     private readonly ForwardSet _set;

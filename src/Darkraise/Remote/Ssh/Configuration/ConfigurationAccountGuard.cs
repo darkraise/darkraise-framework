@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Configuration;
 
 // ConfigurationFileGuard's judgement on Windows, where every user can create the system's folder of ssh_config before OpenSSH is
 // installed, and owns what is in it then.
-[Experimental("DRREMOTE001")]
 [SupportedOSPlatform("windows")]
 internal static class ConfigurationAccountGuard
 {

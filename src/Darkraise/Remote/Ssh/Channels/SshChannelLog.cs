@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Transport;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Channels;
 
 // What the channels log, all of it at Debug: that one was opened or closed, that the server asked for one, and that a window
 // was used up, which names the side that the other one waits for. No line holds a byte of the data.
-[Experimental("DRREMOTE001")]
 internal static class SshChannelLog
 {
     public static void Opened(ISshPacketLink link, uint id, string type)

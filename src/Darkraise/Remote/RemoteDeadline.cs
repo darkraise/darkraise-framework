@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Darkraise.Remote;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote;
 // A timer may call back early, late, or for a wait that a pause has ended, so OnTimer asks the clock and ends nothing
 // before the limit has run out. How the deadline ends is decided once, under the lock. No token is cancelled and no
 // registration is disposed under it: the first runs other code, the second waits for a callback that takes the lock.
-[Experimental("DRREMOTE001")]
 internal sealed class RemoteDeadline : IDisposable
 {
     private enum State

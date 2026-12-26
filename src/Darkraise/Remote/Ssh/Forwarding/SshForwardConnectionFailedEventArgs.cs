@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Channels;
 
 namespace Darkraise.Remote.Ssh.Forwarding;
 
 /// <summary>What went wrong with one connection through a forward. The forward goes on.</summary>
 /// <remarks>An application can make the arguments itself, to test its own handler.</remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshForwardConnectionFailedEventArgs : EventArgs
 {
     /// <summary>Creates the arguments.</summary>

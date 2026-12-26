@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Transport;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh;
 
 // What agent forwarding logs, at Debug but for one line. A line says what kind of request the server made of the agent, and
 // nothing of what was in it.
-[Experimental("DRREMOTE001")]
 internal static class SshAgentForwarderLog
 {
     // The type is one of the two that have a handler, so it is no text of the server.

@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp.Protocol;
 
 // One SFTP session: the requests of any number of callers, the answers in whatever order the server gives them, and one end for
@@ -9,7 +7,6 @@ namespace Darkraise.Remote.Sftp.Protocol;
 // wait for nothing, run no code of a caller and let no exception out. One of them may still come after the session has closed its
 // link, so both look for the end first. One lock guards who waits for what. Nobody holds it while he calls the link or the
 // logger, for a link may bring an answer on the same stack.
-[Experimental("DRREMOTE001")]
 internal sealed partial class SftpSession : IRemoteByteSink, IAsyncDisposable
 {
     // How long a link that has failed or ended gets to say why.

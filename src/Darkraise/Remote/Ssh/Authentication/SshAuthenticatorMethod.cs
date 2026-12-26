@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Authentication;
 
 // One method of the options in one login. What it remembers holds for this login alone, while the method's own object serves
 // many logins at once.
-[Experimental("DRREMOTE001")]
 internal abstract class SshAuthenticatorMethod(SshAuthenticatorWalk walk, string name)
 {
     public string Name { get; } = name;

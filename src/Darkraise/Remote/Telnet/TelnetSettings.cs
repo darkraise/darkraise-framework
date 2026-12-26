@@ -1,11 +1,9 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Remote.Telnet;
 
 // What a session needs of the options. The values were checked when the options were, so nothing here checks them again. The
 // endpoint is for the exception of a breach.
-[Experimental("DRREMOTE001")]
 internal sealed record TelnetSettings
 {
     public RemoteEndpoint? Endpoint { get; init; }

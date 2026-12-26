@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Channels;
 using Darkraise.Remote.Ssh.Forwarding;
@@ -11,7 +10,6 @@ namespace Darkraise.Remote.Ssh;
 //
 // The requests are read one at a time, and only what lists the keys, signs or binds goes on to the agent (AgentRequests). Any
 // other gets the agent's own word for no from here, so the server cannot tell the difference.
-[Experimental("DRREMOTE001")]
 internal static class SshAgentForwarderChannel
 {
     private const int LengthSize = sizeof(uint);

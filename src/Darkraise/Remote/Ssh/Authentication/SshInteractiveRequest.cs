@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Authentication;
 
 /// <summary>What a server asks in a keyboard-interactive login (RFC 4256): some words, and any number of questions.</summary>
@@ -14,7 +12,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 /// words and no prompts.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshInteractiveRequest
 {
     /// <summary>Creates the request.</summary>

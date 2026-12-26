@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Win32UI.Remote;
 
 /// <summary>How each end of a serial line tells the other one to pause.</summary>
-[Experimental("DRREMOTE001")]
 public enum SerialFlowControl
 {
     /// <summary>Not at all. What comes in while no program can take it is lost.</summary>

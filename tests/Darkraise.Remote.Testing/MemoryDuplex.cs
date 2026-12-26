@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Testing;
 
 // A connection in memory: two joined streams, what one writes the other reads. A read or a write allocates nothing once the
 // buffers have grown to what they hold at most, whether it waits or not.
-[Experimental("DRREMOTE001")]
 internal sealed class MemoryDuplex
 {
     // The capacity is that of each direction: so many bytes wait there to be read before a write waits. The delay passes on

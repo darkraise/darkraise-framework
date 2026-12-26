@@ -5,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Configuration;
 
 // CanonicalizeHostname and the options that go with it: a short name becomes the full one that DNS knows, so that blocks and keys
 // of the full name count for it.
-[Experimental("DRREMOTE001")]
 internal static class ConfigurationCanonicalizer
 {
     private const int DefaultMaxDots = 1;

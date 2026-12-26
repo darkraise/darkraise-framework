@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Testing;
 
 // The bytes of a file: blocks that were written, over ranges of the pattern of SftpPeerFiles, over zeros. The blocks alone take
 // memory, so a file may have holes and a length of many gigabytes.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpPeerContent
 {
     private const int BlockLength = 4096;

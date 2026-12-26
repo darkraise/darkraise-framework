@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Testing;
 
 // Bytes that leave in the order they came, in an array that is used round and round. It grows for the most it ever held at
 // once, and from there on it allocates nothing. One thread at a time.
-[Experimental("DRREMOTE001")]
 internal sealed class MemoryDuplexBuffer
 {
     private const int SmallestSize = 4096;

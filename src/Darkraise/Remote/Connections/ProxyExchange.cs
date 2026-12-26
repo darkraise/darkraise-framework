@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
 
 namespace Darkraise.Remote.Connections;
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Connections;
 // The talk with one proxy over the stream to it, until the tunnel stands. The stream itself is what the route returns, so it
 // is never wrapped, and no more is read from it than an answer wants. A RemoteException that it throws is that of another
 // connection of the module that it runs through, and passes unchanged.
-[Experimental("DRREMOTE001")]
 internal sealed class ProxyExchange
 {
     private readonly Stream _stream;

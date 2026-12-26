@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote;
 
 /// <summary>
@@ -11,7 +9,6 @@ namespace Darkraise.Remote;
 /// in place of the proxy's answer to them. That of a login at an SSH server is a <c>SshAuthenticationException</c>, which has what
 /// was tried, and its endpoint is that server, which may be a jump host.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public class RemoteAuthenticationException : RemoteException
 {
     /// <summary>Creates the exception. A <see cref="Connections.ConnectionRoute"/> of the application's own may throw it.</summary>

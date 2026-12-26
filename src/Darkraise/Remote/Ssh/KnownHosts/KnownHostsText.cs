@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Keys;
 
@@ -9,7 +8,6 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 // Everything in a certificate is a claim of whoever sent it until its authority is known and its signature is verified. So the
 // sentences say what a certificate names, never who issued it, and quote none of its texts. A key type and a fingerprint need no
 // escaping: a type is printable US-ASCII, or there is no SshPublicKey.
-[Experimental("DRREMOTE001")]
 internal static class KnownHostsText
 {
     public static string Unreadable(HostKeyContext context, KnownHostsFile file, Exception error) =>

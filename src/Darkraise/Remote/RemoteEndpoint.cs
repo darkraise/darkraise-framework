@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -29,7 +28,6 @@ namespace Darkraise.Remote;
 /// <exception cref="ArgumentNullException"><paramref name="Host"/> is null.</exception>
 /// <exception cref="ArgumentException"><paramref name="Host"/> is empty, or breaks a rule above.</exception>
 /// <exception cref="ArgumentOutOfRangeException"><paramref name="Port"/> is below 1 or above 65535.</exception>
-[Experimental("DRREMOTE001")]
 public sealed record RemoteEndpoint(string Host, int Port)
 {
     private const int MaxHostLength = 255;

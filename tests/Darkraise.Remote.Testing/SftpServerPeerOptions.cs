@@ -1,10 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp;
 
 namespace Darkraise.Remote.Testing;
 
 // What a scripted SFTP server is. What is not set makes OpenSSH's.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpServerPeerOptions
 {
     // What it announces. A request for another extension is answered with OperationUnsupported.

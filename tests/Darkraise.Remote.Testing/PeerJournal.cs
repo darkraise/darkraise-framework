@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Remote.Ssh.Transport;
 
@@ -9,7 +8,6 @@ namespace Darkraise.Remote.Testing;
 // CHANNEL_WINDOW_ADJUST, CHANNEL_DATA and CHANNEL_EXTENDED_DATA are kept in one array, whose size bounds what a transfer of
 // any length leaves here, and an echo allocates nothing for them. When it is full, a later one is kept only for a test that
 // waits for it by then.
-[Experimental("DRREMOTE001")]
 internal sealed class PeerJournal
 {
     private const int DataSize = 64 * 1024;

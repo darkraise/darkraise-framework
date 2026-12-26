@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Channels;
 
 namespace Darkraise.Remote.Ssh;
@@ -20,7 +19,6 @@ namespace Darkraise.Remote.Ssh;
 /// <see cref="SshCommandOptions.Terminal"/>.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshCommand : IAsyncDisposable
 {
     private const int FirstCapture = 4 * 1024;

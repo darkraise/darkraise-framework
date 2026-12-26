@@ -1,10 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp.Protocol;
 
 namespace Darkraise.Remote.Testing;
 
 // What a handle stands for: the node that an OPEN opened, or the names that an OPENDIR found.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpServerPeerHandle
 {
     private readonly string[] _names = [];

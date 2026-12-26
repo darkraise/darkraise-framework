@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Authentication;
@@ -9,7 +8,6 @@ namespace Darkraise.Remote.Ssh;
 
 // The ways to log in to a host, in the order in which they are tried. A server counts the keys it refuses, and hangs up after a
 // few: so the keys of the agent that the files name come before its others.
-[Experimental("DRREMOTE001")]
 internal static class SshHostResolverLogin
 {
     private const string DefaultOrder = "publickey,keyboard-interactive,password";

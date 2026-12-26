@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Agent;
 
 /// <summary>
@@ -9,7 +7,6 @@ namespace Darkraise.Remote.Ssh.Agent;
 /// Derive from this class to reach an agent in another way than the ones here. A connector serves any number of connects at
 /// once and stays its maker's: nothing in the module disposes it.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public abstract class SshAgentConnector
 {
     /// <summary>Creates the connector.</summary>

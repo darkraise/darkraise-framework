@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Keys;
 
 /// <summary>Asks the application for the passphrase of an encrypted key file.</summary>
@@ -8,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Keys;
 /// <exception cref="ArgumentNullException"><paramref name="Path"/> is null.</exception>
 /// <exception cref="ArgumentException"><paramref name="Path"/> is empty.</exception>
 /// <exception cref="ArgumentOutOfRangeException"><paramref name="Attempt"/> is below 1.</exception>
-[Experimental("DRREMOTE001")]
 public sealed record SshPassphraseRequest(string Path, int Attempt)
 {
     /// <summary>

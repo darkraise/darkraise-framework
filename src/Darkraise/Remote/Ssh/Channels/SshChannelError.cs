@@ -1,11 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Channels;
 
 /// <summary>Why a channel was not opened, or why something on an open one failed.</summary>
 /// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
 // The first four after Other have the reason codes of RFC 4254 section 5.1, as SshChannelOpenFailure has them.
-[Experimental("DRREMOTE001")]
 public enum SshChannelError
 {
     /// <summary>The server gave a reason of its own for not opening the channel. Its code is in the message.</summary>

@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Authentication;
 
 // What a login shows the server of a key: the key itself, or a certificate over it. Both are signed for with the same private
 // key, and the server judges each of them by itself.
-[Experimental("DRREMOTE001")]
 internal sealed class SshAuthenticatorOffer(SshPublicKey key, SshCertificate? certificate = null)
 {
     // The certified key when there is a certificate.

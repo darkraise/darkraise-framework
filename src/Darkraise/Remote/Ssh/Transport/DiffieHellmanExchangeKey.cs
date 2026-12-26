@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using Darkraise.Remote.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Transport;
 
 // The key pair of one exchange in a finite-field group, for the two methods that have one.
-[Experimental("DRREMOTE001")]
 internal sealed class DiffieHellmanExchangeKey : IDisposable
 {
     private readonly DiffieHellmanGroup _group;

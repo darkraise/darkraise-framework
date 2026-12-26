@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Threading.Channels;
 using Darkraise.Remote;
@@ -13,7 +12,6 @@ namespace Darkraise.Win32UI.Remote;
 // One read and one write may wait at once, a read also before the first write. After an exchange that failed or was cancelled the
 // two sides may be out of step, so the stream is over: a read gets what was answered before and then 0, a write throws an
 // ObjectDisposedException. Disposing it ends both at once, also while the transport still works on a request.
-[Experimental("DRREMOTE001")]
 internal sealed class PageantStream(Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>> exchange) : Stream
 {
     internal const int LengthSize = sizeof(uint);

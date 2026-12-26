@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Testing;
 
 // What servers in use do otherwise than OpenSSH's sftp-server.
 [Flags]
-[Experimental("DRREMOTE001")]
 internal enum SftpServerHabits
 {
     None = 0,

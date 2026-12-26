@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO.Enumeration;
 using Darkraise.Logging;
@@ -9,7 +8,6 @@ namespace Darkraise.Remote.Sftp.Transfers;
 
 // Uploads a tree. The names are this system's, so none of them has to be mistrusted, and one that a server cannot have is
 // reported. What is held of a folder has no limit here, since nobody but its owner decides how much lies in it.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpTreeUpload(SftpTransferContext context, CancellationToken cancellationToken)
     : SftpTreeWalk(context, cancellationToken)
 {

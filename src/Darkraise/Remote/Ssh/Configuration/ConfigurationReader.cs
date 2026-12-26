@@ -11,7 +11,6 @@ namespace Darkraise.Remote.Ssh.Configuration;
 // relative Includes start, null when the user has no home directory. IsGuarded: whether it is refused when others can write to
 // it. IsNamed: whether the application named it, so that it has to exist. IncludedBy: the line that named it, null for the first
 // file.
-[Experimental("DRREMOTE001")]
 internal sealed record ConfigurationFile(
     string Path,
     bool IsUserFile,
@@ -22,7 +21,6 @@ internal sealed record ConfigurationFile(
 );
 
 // Reads the files once, from the top, and puts the lines that hold for the host into effect. It is one pass and one use.
-[Experimental("DRREMOTE001")]
 internal sealed class ConfigurationReader(ConfigurationState state, bool isFinalPass, ISimpleLogger? logger)
 {
     private const int ChunkSize = 16 * 1024;

@@ -1,12 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Authentication;
 
 /// <summary>
 /// Logs in by answering the questions that the server asks (RFC 4256): a password, a one-time code, a new password, or whatever
 /// else the server was set up to ask for.
 /// </summary>
-[Experimental("DRREMOTE001")]
 public sealed class SshKeyboardInteractiveAuthentication : SshAuthenticationMethod
 {
     private readonly Func<SshInteractiveRequest, CancellationToken, ValueTask<IReadOnlyList<RemoteSecret>?>> _answer;

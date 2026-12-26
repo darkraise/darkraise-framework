@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Connections;
 
 // One answer of a proxy, read from its bytes as they come. Wanted counts only bytes that belong to the answer for certain,
 // so a route that reads no more than that leaves its stream at the first byte behind the answer, which is the tunnel's.
-[Experimental("DRREMOTE001")]
 internal abstract class ProxyAnswer(RemoteEndpoint proxy, RemoteEndpoint target, RemoteLimits limits, int wanted) : IDisposable
 {
     private int _length;

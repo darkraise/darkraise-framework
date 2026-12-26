@@ -1,11 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Agent;
 
 // The connection to an agent, for whoever opens one: the client, and the binding in front of it. A connector and its stream are
 // the application's as a rule, so nothing here relies on their looking at a token, and what they throw comes out as an
 // SshAgentException.
-[Experimental("DRREMOTE001")]
 internal static class SshAgentStreams
 {
     // Whatever goes wrong is an SshAgentException, but for a cancellation: of the caller's token, or of a connector that gave up

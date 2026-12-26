@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Connections;
 using Darkraise.Remote.Ssh.Channels;
 
@@ -38,7 +37,6 @@ namespace Darkraise.Remote.Ssh;
 /// ends with the same exception.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshJumpRoute : ConnectionRoute
 {
     // One of the two is set.

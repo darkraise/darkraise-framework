@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Darkraise.Remote.Sftp.Protocol;
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Sftp.Protocol;
 // Reads the bodies of a server's answers: what stands behind length, type and id. Nothing here keeps a span, or sizes
 // anything by a number of the server that the body has not borne out. A body that ends early, or counts more than it can hold,
 // is a RemoteProtocolException, which ends the client. What stands behind the last field is passed over, as in OpenSSH.
-[Experimental("DRREMOTE001")]
 internal static class SftpAnswers
 {
     public const uint ProtocolVersion = 3;

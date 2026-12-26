@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp;
 
 namespace Darkraise.Remote.Testing;
 
 // A file, a directory or a link of SftpPeerFiles, whose lock guards it. A file may stand under several names, and one that has
 // none left lives on in the handles that hold it. Times are seconds since 1970.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpPeerNode
 {
     // The type in st_mode: 0040000, 0100000 and 0120000 of 0170000.

@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Agent;
 
 /// <summary>Why an SSH agent did not do what it was asked.</summary>
 /// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
-[Experimental("DRREMOTE001")]
 public enum SshAgentError
 {
     /// <summary>

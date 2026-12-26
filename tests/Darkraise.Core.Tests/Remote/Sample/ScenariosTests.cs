@@ -83,7 +83,7 @@ public sealed class ScenariosTests
         (int code, string[] lines) = await CheckAsync(await server.ScenariosAsync());
 
         Assert.Equal([.. Names.Select(static name => $"ok {name}"), "13 scenarios passed"], lines);
-        Assert.Equal(0, code);
+        Assert.True(code == 0, string.Join("\n", lines));
         Assert.DoesNotContain(server.Files.Paths, IsOfSample);
         Assert.Equal(before, Folders);
     }
@@ -251,7 +251,7 @@ public sealed class ScenariosTests
         {
             (int code, string[] lines) = await CheckAsync(await server.ScenariosAsync());
 
-            Assert.Equal(0, code);
+            Assert.True(code == 0, string.Join("\n", lines));
             string folder = Assert.Single(Folders.Except(before));
             Assert.Equal(["ok new-host", $"left behind: {folder} on this machine", "ok refused-host-key"], lines[1..4]);
         }
@@ -345,7 +345,7 @@ public sealed class ScenariosTests
 
         (int code, string[] lines) = await CheckAsync(await server.ScenariosAsync(password: null));
 
-        Assert.Equal(0, code);
+        Assert.True(code == 0, string.Join("\n", lines));
         Assert.Equal(
             [
                 "skip password: no password in DARKRAISE_REMOTE_SAMPLE_PASSWORD",
@@ -363,7 +363,7 @@ public sealed class ScenariosTests
 
         (int code, string[] lines) = await CheckAsync(await server.ScenariosAsync());
 
-        Assert.Equal(0, code);
+        Assert.True(code == 0, string.Join("\n", lines));
         Assert.Equal(
             [
                 "skip password: the server has no login by password",
@@ -670,7 +670,7 @@ public sealed class ScenariosTests
         (int code, string[] lines) = await CheckAsync(await server.ScenariosAsync(agent: agent, isLegacy: true));
 
         Assert.Equal([.. Names.Select(static name => $"ok {name}"), "13 scenarios passed"], lines);
-        Assert.Equal(0, code);
+        Assert.True(code == 0, string.Join("\n", lines));
     }
 
     [Theory(Timeout = Limit)]

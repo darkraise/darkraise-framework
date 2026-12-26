@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
 using System.Text;
 
@@ -23,7 +22,6 @@ namespace Darkraise.Remote.Connections;
 /// proxy. A proxy that does not speak SOCKS5 is a <see cref="RemoteProtocolException"/>.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class Socks5Route : ConnectionRoute
 {
     // The longest message there is: a user name and a password of 255 bytes, a length before each, and the version.

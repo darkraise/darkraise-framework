@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Darkraise.Remote.Cryptography;
 
@@ -9,7 +8,6 @@ namespace Darkraise.Remote.Ssh.Keys.Parsers;
 // the clear stand the algorithm, the comment and the public half, or a certificate in its place, then how the passphrase makes
 // the keys. The private half, encrypted or not, is under a MAC over all of the file that counts, so nothing in it is looked at
 // before the MAC was found right, and a wrong one means a wrong passphrase. What follows the MAC is ignored, as PuTTY does.
-[Experimental("DRREMOTE001")]
 internal static class PuttyKeyFile
 {
     // What PuTTYgen makes and this module signs with, each plain or in a certificate.

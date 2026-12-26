@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Transport;
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // chacha20-poly1305@openssh.com. The length field is encrypted under a key of its own, so it can be read before the packet is
 // whole. Every packet stands by itself, with its sequence number as the nonce, which is why the cipher is safe only under strict
 // key exchange (CVE-2023-48795): nothing here notices a packet that was cut out while another one was slipped in.
-[Experimental("DRREMOTE001")]
 internal sealed class ChaChaPacketCipher(ReadOnlySpan<byte> key) : PacketCipher
 {
     private readonly OpenSshChaChaPoly _cipher = new(key);

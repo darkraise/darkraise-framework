@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using Darkraise.Remote.Cryptography;
 
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // the first block is decrypted before the length can be read, and the rest before the MAC can be checked. Until that has held,
 // nothing depends on the plaintext but the four bytes of the length: any other difference would tell whoever altered the packet
 // something about what it holds.
-[Experimental("DRREMOTE001")]
 internal sealed class CtrEncryptAndMacPacketCipher : PacketCipher
 {
     private readonly AesCtr _cipher;

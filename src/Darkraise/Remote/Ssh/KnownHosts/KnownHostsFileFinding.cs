@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Remote.Ssh.Keys;
 
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 
 // What known_hosts files, one or several, say about a host and about the key it has shown. Each file is read to its last line:
 // a line that revokes a key outweighs all those that trust it, wherever it stands.
-[Experimental("DRREMOTE001")]
 internal sealed class KnownHostsFileFinding(RemoteEndpoint endpoint, SshPublicKey? offered)
 {
     private readonly KnownHostsFileName _name = KnownHostsFileName.Of(endpoint);

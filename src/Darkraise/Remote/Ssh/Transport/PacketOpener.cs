@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Darkraise.Remote.Ssh.Transport;
@@ -9,7 +8,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // against the limit before the caller is asked for more than the header, so no buffer grows for a length that is refused. The tag
 // is checked before any byte behind the length is used, also where the packet had to be decrypted for that. The padding and the
 // message number come last.
-[Experimental("DRREMOTE001")]
 internal sealed class PacketOpener : IDisposable
 {
     // The least packet_length: the padding length, one byte of payload and four of padding. The 16 bytes that RFC 4253 section 6

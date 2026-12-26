@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace Darkraise.Remote.Ssh.Transport;
 
 // The sending half of a transport: takes payloads one after the other, seals them where they stand, and counts. The send loop
 // owns it and writes what a round has filled in one go. Nothing here waits.
-[Experimental("DRREMOTE001")]
 internal sealed class SshTransportSender(SshTransport transport) : IDisposable
 {
     // What the longest packet takes.

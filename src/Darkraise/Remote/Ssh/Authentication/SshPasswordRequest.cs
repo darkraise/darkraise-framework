@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Authentication;
 
 /// <summary>Asks the application for the password of a user.</summary>
@@ -15,7 +13,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 /// </exception>
 /// <exception cref="ArgumentException"><paramref name="UserName"/> is empty.</exception>
 /// <exception cref="ArgumentOutOfRangeException"><paramref name="Attempt"/> is below 1.</exception>
-[Experimental("DRREMOTE001")]
 public sealed record SshPasswordRequest(RemoteEndpoint Endpoint, string UserName, int Attempt)
 {
     /// <summary>The host the password is for, as the connect's options name it.</summary>

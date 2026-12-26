@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Darkraise.Remote;
@@ -8,7 +7,6 @@ namespace Darkraise.Win32UI.Remote;
 
 // The generic credentials of the user the calling thread runs as. An entry has neither a user name nor a comment: whatever
 // the Control Panel shows stands in its target.
-[Experimental("DRREMOTE001")]
 internal sealed class CredentialVault : ICredentialVault
 {
     private CredentialVault(uint persistence) => Persistence = persistence;

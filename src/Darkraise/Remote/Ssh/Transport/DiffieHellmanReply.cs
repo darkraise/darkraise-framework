@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Transport;
 
 // The server's last message in both finite-field methods, `string K_S, mpint f, string signature`: 31 in a fixed group
 // (RFC 4253 section 8) and 33 after a group exchange (RFC 4419 section 3). All of it is a part of the message.
-[Experimental("DRREMOTE001")]
 internal readonly ref struct DiffieHellmanReply
 {
     private DiffieHellmanReply(ReadOnlySpan<byte> hostKey, ReadOnlySpan<byte> publicValue, ReadOnlySpan<byte> signature)

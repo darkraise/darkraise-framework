@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Channels;
 
 namespace Darkraise.Remote.Ssh.Forwarding;
@@ -14,7 +13,6 @@ namespace Darkraise.Remote.Ssh.Forwarding;
 //
 // The order of the locks is: the forward's, which is that of its ForwardSet; then the one here; then that of a derived class.
 // Abort has one of its own, which nobody waits for who holds another.
-[Experimental("DRREMOTE001")]
 internal abstract class ForwardRun(SshForward forward, SshChannelMultiplexer channels, int lastPort) : IAsyncDisposable
 {
     private readonly Lock _gate = new();

@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Transport;
 
 // Where ChaCha20-Poly1305 stands among the ciphers of an offer. Without strict key exchange a packet could be cut out of a
 // connection under it unnoticed (CVE-2023-48795), so its place depends on what is known of the server.
-[Experimental("DRREMOTE001")]
 internal enum ChaChaPlace
 {
     // Where the policy has it.

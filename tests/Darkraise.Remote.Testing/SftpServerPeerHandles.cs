@@ -1,11 +1,9 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Remote.Testing;
 
 // The handles of one session. As sftp-server's they are four bytes with a number, and the number of the one closed last is the
 // next one given out: a client that goes on using a closed handle gets hold of another file.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpServerPeerHandles
 {
     // The 1,024 files that a process may have open on most systems, less five for the server itself.

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Configuration;
 
 // Readers of one value of a configuration each, for the evaluation and for whoever applies its result. False and null mean that
 // OpenSSH would not take the value either. The words are read in any case.
-[Experimental("DRREMOTE001")]
 internal static class ConfigurationValues
 {
     private const string UriScheme = "ssh://";

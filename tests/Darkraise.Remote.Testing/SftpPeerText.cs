@@ -1,12 +1,10 @@
 using System.Buffers;
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace Darkraise.Remote.Testing;
 
 // A name between its bytes and the text that the module makes of them: UTF-8, where a byte that is not becomes a lone
 // surrogate, U+DC80 to U+DCFF. The peer has its own copy, so that a mistake of the module does not cancel itself out.
-[Experimental("DRREMOTE001")]
 internal static class SftpPeerText
 {
     public static string Decode(ReadOnlySpan<byte> bytes)

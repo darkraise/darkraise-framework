@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Logging;
 
 namespace Darkraise.Remote.Ssh.Transport;
@@ -20,7 +19,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // A close and an Attach that meet are ordered by a lock, which is not held during the call, so exactly one of them delivers
 // OnClosed, to the handler that was attached last. A handler that was replaced gets nothing more, but a TakePacket that is
 // running on it may end after Attach has returned.
-[Experimental("DRREMOTE001")]
 internal interface ISshPacketLink
 {
     // The exchange hash of the first key exchange, for good. Its length depends on the method.

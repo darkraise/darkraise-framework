@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.KnownHosts;
@@ -34,7 +33,6 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 /// <paramref name="Context"/> or <paramref name="KnownKeys"/> is null.
 /// </exception>
 /// <exception cref="ArgumentOutOfRangeException"><paramref name="Status"/> is another one than the two.</exception>
-[Experimental("DRREMOTE001")]
 public sealed record HostKeyPrompt(HostKeyContext Context, HostKeyStatus Status, IReadOnlyList<SshPublicKey> KnownKeys)
 {
     /// <summary>The host and the key it has shown.</summary>

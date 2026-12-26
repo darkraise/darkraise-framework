@@ -1,12 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Transport;
 
 /// <summary>
 /// The kinds of algorithm that the two sides of an SSH connection agree on, in the order in which they are compared.
 /// </summary>
 /// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
-[Experimental("DRREMOTE001")]
 public enum SshAlgorithmKind
 {
     /// <summary>The key exchange method (<see cref="SshKeyExchangeAlgorithm"/>).</summary>

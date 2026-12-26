@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text;
 
@@ -13,7 +12,6 @@ namespace Darkraise.Remote.Ssh.Forwarding;
 /// </para>
 /// <para>SSH forwards TCP connections and Unix sockets. It has no way to forward UDP.</para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed record SshForwardRequest
 {
     // The longest path of any system that has Unix sockets. The path of a socket is far shorter, and the system that is given a

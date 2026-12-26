@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 using Darkraise.Remote.Ssh.Channels;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Forwarding;
 
 // A forward that listens on this machine: a local one, whose request names the target, or a dynamic one, where each program
 // does. The server connects to the target (RFC 4254 section 7.2, and section 2.4 of OpenSSH's PROTOCOL for sockets).
-[Experimental("DRREMOTE001")]
 internal sealed class LocalForwardRun(SshForward forward, SshChannelMultiplexer channels, int lastPort)
     : ForwardRun(forward, channels, lastPort)
 {

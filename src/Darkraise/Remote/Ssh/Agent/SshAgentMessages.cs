@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using Darkraise.Remote.Ssh.Keys;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh.Agent;
 // uint32 length, a type byte and fields, and the length counts what follows it. The requests are whole messages; the readers
 // take an answer without its length. Whatever is wrong with an answer is an SshAgentException, and an answer ends where its
 // fields end.
-[Experimental("DRREMOTE001")]
 internal static class SshAgentMessages
 {
     public const int LengthSize = sizeof(uint);

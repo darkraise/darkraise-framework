@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
 using Darkraise.Remote.Cryptography;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // DiffieHellmanReply. The hash takes the three sizes and p, g, e and f, each number encoded here.
 // A server that wants to give its session away can do so without a bad group, and nobody on the path can put in another one,
 // because the server signs p and g with the rest. So p is not tested for being a safe prime.
-[Experimental("DRREMOTE001")]
 internal sealed class GroupExchange(HashAlgorithmName hash) : KeyExchangeMethod
 {
     // What the client asks for and takes, in bits of the modulus. Less than was wanted is taken too, for some servers have one

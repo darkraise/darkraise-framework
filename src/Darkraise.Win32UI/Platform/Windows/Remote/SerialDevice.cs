@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Darkraise.Logging;
 using Darkraise.Remote;
@@ -9,7 +8,6 @@ using static Darkraise.Win32UI.Core.NativeMethods;
 namespace Darkraise.Win32UI.Remote;
 
 /// <summary>An open serial port of Windows.</summary>
-[Experimental("DRREMOTE001")]
 internal sealed class SerialDevice : ISerialDevice
 {
     // Windows' own driver opens with 4,096 bytes for what is received, which are full after 44 ms at 921,600 baud. A garbage

@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Keys.Parsers;
@@ -11,7 +10,6 @@ namespace Darkraise.Remote.Ssh.Keys.Parsers;
 // The cipher's key is MD5 over the passphrase and the first half of the IV, once, which slows nobody down who guesses. It is read
 // all the same, because every key that ssh-keygen made with a passphrase before 2018 is such a file, and only read. This class is
 // the one place of the module that may name MD5, by the allow list of guard rule RG6.
-[Experimental("DRREMOTE001")]
 internal static class TraditionalPemKey
 {
     private const int SaltSize = 8;

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Security.Principal;
@@ -13,7 +12,6 @@ namespace Darkraise.Win32UI.Remote;
 //
 // Every user of the computer can list the pipes, work the suffix out and make a pipe with it. So a name proves nothing about who
 // listens, only the pipe's owner does, and a name may be there to lead a client astray.
-[Experimental("DRREMOTE001")]
 internal static class PageantPipes
 {
     public const string NamePrefix = "pageant.";

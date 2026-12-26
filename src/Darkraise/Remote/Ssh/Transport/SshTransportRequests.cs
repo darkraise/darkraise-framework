@@ -1,12 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Transport;
 
 // The global requests that went out, want a reply and have none yet, the oldest first. A reply carries no name and comes in the
 // order of the requests (RFC 4254 section 4), so it is noted whose each one is. A server that knows no global requests says
 // UNIMPLEMENTED instead, which names the packet; that number starts again with strict key exchange, hence the oldest match.
 // SshTransport uses it under its lock.
-[Experimental("DRREMOTE001")]
 internal sealed class SshTransportRequests
 {
     private readonly List<(uint SequenceNumber, bool IsOwn)> _waiting = [];

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Remote.Sftp.Protocol;
 
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Sftp.Transfers;
 
 // The file on the server that a download or a copy reads: open, known to be a regular file, and looked at again behind its last
 // byte. Disposing closes it and waits for nothing.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpDownloadSource : IDisposable
 {
     private readonly SftpTransferContext _context;

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp.Protocol;
 using Darkraise.Remote.Sftp.Transfers;
 using Darkraise.Remote.Ssh;
@@ -43,7 +42,6 @@ namespace Darkraise.Remote.Sftp;
 /// The client belongs to whoever opened it, and so does the connection, which disposing the client leaves open.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed partial class SftpClient : IAsyncDisposable
 {
     private SftpClient(SftpSession session) => Session = session;

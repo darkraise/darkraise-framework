@@ -6,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 
 // Works out what two KEXINITs agree on (RFC 4253 section 7.1). Both sides come to the same answer, because the client's order
 // decides and nothing else counts: of each kind, the first name of the client's list that the server's has too.
-[Experimental("DRREMOTE001")]
 internal static class KexNegotiation
 {
     // The most characters of one list that a message quotes. The lists of a server in use fit; a hostile one may send more.

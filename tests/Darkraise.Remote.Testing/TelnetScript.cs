@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 
@@ -13,7 +12,6 @@ namespace Darkraise.Remote.Testing;
 //   #FF0D                  bytes as they stand, in hexadecimal digits
 //
 // Its numbers are those of the RFCs, written down here a second time, so that a wrong one in the module shows.
-[Experimental("DRREMOTE001")]
 internal static class TelnetScript
 {
     private const byte Se = 240;

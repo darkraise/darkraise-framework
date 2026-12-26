@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote;
 
 /// <summary>The connection to an endpoint could not be made, or was lost.</summary>
@@ -7,7 +5,6 @@ namespace Darkraise.Remote;
 /// One that an SFTP client throws may be about its session alone. Whether the SSH connection has ended too,
 /// <c>SshConnection.Closed</c> tells.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public class RemoteConnectionException : RemoteException
 {
     /// <summary>Creates the exception.</summary>

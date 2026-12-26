@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Logging;
 
 namespace Darkraise.Remote.Ssh.Configuration;
@@ -31,7 +30,6 @@ namespace Darkraise.Remote.Ssh.Configuration;
 /// told by its permissions alone, because .NET cannot read who owns it.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshConfiguration
 {
     private readonly string? _userFile;

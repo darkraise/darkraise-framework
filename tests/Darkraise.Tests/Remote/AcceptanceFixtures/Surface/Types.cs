@@ -7,7 +7,7 @@ public sealed class Unmarked;
 [Experimental("OTHER001")]
 public sealed class WrongId;
 
-[Experimental("DRREMOTE001")]
+[Experimental("FIXTURE001")]
 public sealed class Marked;
 
 [Experimental("DRDATA001")]
@@ -15,7 +15,7 @@ public sealed class DataId;
 
 internal sealed class InternalUnmarked;
 
-[Experimental("DRREMOTE001")]
+[Experimental("FIXTURE001")]
 public sealed class Outer
 {
     public sealed class PublicNested;

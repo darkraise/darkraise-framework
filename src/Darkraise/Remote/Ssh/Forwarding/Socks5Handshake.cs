@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -9,7 +8,6 @@ namespace Darkraise.Remote.Ssh.Forwarding;
 // The server's side of SOCKS5 (RFC 1928), for a program that connected to a dynamic forward. It takes a CONNECT without a
 // login and answers everything else itself. Every read asks for exactly the bytes a message still lacks, because behind the
 // request stands what the program already sends to its target.
-[Experimental("DRREMOTE001")]
 internal static class Socks5Handshake
 {
     public const int ReplyLength = 10;

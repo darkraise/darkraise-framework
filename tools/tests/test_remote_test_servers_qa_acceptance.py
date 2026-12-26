@@ -1630,7 +1630,7 @@ class A18Gates(unittest.TestCase):
             "called before the keys are used; for each hash, MAC or cipher the change names by value or by mode (HashAlgorithmName, CipherMode), that "
             "it is not MD5, that nothing a connection negotiates has CBC, and that SHA-1 is there only for an algorithm that SshAlgorithms.Legacy holds "
             "and Modern does not; and for each type the change adds under src/Darkraise.Win32UI/Remote/ or src/Darkraise.Win32UI/Platform/Windows/Remote/, "
-            "the core namespace that declares the contract it implements, that it references no other Remote namespace but the root, and its [Experimental(\"DRREMOTE001\")] attribute; a clause with nothing to "
+            "the core namespace that declares the contract it implements, and that it references no other Remote namespace but the root; a clause with nothing to "
             "name in the change is satisfied by saying so"), fields["Green"])  # fmt: skip
         self.assertEqual(plain(
             "remote R5 and the constant-time rule of the programme spec's §4.5 are not machine-checked; guard RG6 sees types and not an algorithm named by "

@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipes;
 using Darkraise.Remote;
 using Darkraise.Remote.Connections;
@@ -252,7 +251,6 @@ public sealed class PageantLoginTests
 
     // The way to a jump host that takes any number of connects, each to a new one with a new host behind it. A scripted server
     // takes one connection. All of them want the key.
-    [Experimental("DRREMOTE001")]
     private sealed class JumpWay : ConnectionRoute, IAsyncDisposable
     {
         private readonly ConcurrentStack<(SshServerPeer Jump, SshServerPeer Host)> _servers = new();

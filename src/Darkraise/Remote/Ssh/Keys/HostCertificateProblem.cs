@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Keys;
 
 /// <summary>
@@ -7,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Keys;
 /// several of these hold it is the first that the check meets.
 /// </summary>
 /// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
-[Experimental("DRREMOTE001")]
 public enum HostCertificateProblem
 {
     /// <summary>There is no problem: a trusted authority vouches for the key at this endpoint.</summary>

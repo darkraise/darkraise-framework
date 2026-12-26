@@ -160,8 +160,7 @@ public sealed partial class CoreTestsPartsTests
             new CSharpCompilationOptions(
                 OutputKind.DynamicallyLinkedLibrary,
                 allowUnsafe: true,
-                nullableContextOptions: NullableContextOptions.Enable,
-                specificDiagnosticOptions: [new("DRREMOTE001", ReportDiagnostic.Suppress)]
+                nullableContextOptions: NullableContextOptions.Enable
             )
         );
 

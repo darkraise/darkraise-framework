@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Forwarding;
 
 /// <summary>One connection that goes through a forward, from the program that made it to its target.</summary>
 /// <remarks>Its members may be read from any thread, and also when it has ended.</remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshForwardConnection
 {
     // Null for one that a test has made.

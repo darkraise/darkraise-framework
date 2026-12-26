@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp.Protocol;
 
 namespace Darkraise.Remote.Sftp.Transfers;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Sftp.Transfers;
 // One call at a time. Whoever gets an answer disposes it when its bytes are used, and always before the next call or any other
 // wait for room in the same window. The room comes back with the answer alone, so files that held one each while they waited
 // for more would wait for each other for good. For the same reason nothing here but a first piece waits for room.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpReadPipeline : IAsyncDisposable
 {
     // Pieces do not shrink below that: so few bytes come from the end of a file and say nothing of what the server can do.

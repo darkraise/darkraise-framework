@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 // The public key method over the keys and certificates of an SSH agent, and over certificates of the application for keys
 // that the agent holds. Whatever the agent does or fails to do ends no login: it is an attempt that was not made, and the
 // walk goes on.
-[Experimental("DRREMOTE001")]
 internal sealed class SshAuthenticatorAgent(
     SshAuthenticatorWalk walk,
     string name,

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Logging;
 using Darkraise.Remote.Connections;
 using Darkraise.Remote.Ssh.Authentication;
@@ -36,7 +35,6 @@ namespace Darkraise.Remote.Ssh;
 /// <see cref="SshChannelException"/> can the same call succeed on this connection.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshConnection : IAsyncDisposable
 {
     private readonly SshTransport _transport;

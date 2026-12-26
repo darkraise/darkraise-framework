@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Remote.Sftp.Protocol;
 
 namespace Darkraise.Remote.Sftp.Transfers;
 
 // What the files of one call share, a whole tree's included. Options is the call's own checked copy.
-[Experimental("DRREMOTE001")]
 internal sealed record SftpTransferContext(
     SftpClient Client,
     SftpTransferOptions Options,

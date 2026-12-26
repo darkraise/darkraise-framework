@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Microsoft.Win32.SafeHandles;
 
 namespace Darkraise.Remote.Sftp.Transfers;
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Sftp.Transfers;
 // The file on this machine that an upload reads: open, and looked at again behind its last byte.
 //
 // Local files block the thread that works on them, so nobody calls this on a thread of the application or on the receive loop.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpUploadFileSource : IDisposable
 {
     // 0777.

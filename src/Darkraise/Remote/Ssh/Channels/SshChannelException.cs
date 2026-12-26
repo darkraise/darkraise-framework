@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Channels;
 
 /// <summary>
@@ -11,7 +9,6 @@ namespace Darkraise.Remote.Ssh.Channels;
 /// It concerns one channel: the connection and its other channels go on. Where the message quotes the server, the control
 /// characters of the quoted text are escaped.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshChannelException : RemoteException
 {
     internal SshChannelException(

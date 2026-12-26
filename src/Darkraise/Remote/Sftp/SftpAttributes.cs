@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp;
 
 /// <summary>What an SFTP server says about a file, a directory or a link.</summary>
@@ -7,7 +5,6 @@ namespace Darkraise.Remote.Sftp;
 /// A server leaves out what it does not know or does not want to tell, and the member is null then. Nothing here is more than
 /// the server's word: the file can change at any time, and a length is no reason to make room for it beforehand.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed record SftpAttributes
 {
     // The read, write and execute bits of the three classes, the two set-id bits and the sticky bit.

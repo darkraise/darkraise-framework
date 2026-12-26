@@ -1,11 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Forwarding;
 
 // Why there will be no connection any more, for every start that waits for one and every start that comes after that. All of
 // them throw the one exception. The task is made once, because a new one for each call would add to the stack trace of the
 // exception each time.
-[Experimental("DRREMOTE001")]
 internal sealed class ForwardEnd
 {
     public ForwardEnd(Exception cause)

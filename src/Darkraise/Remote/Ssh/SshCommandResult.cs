@@ -1,11 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh;
 
 /// <summary>
 /// What a command that has run to its end left behind. A status other than 0 is a result like any other and no exception.
 /// </summary>
-[Experimental("DRREMOTE001")]
 public sealed class SshCommandResult
 {
     /// <summary>Creates the result.</summary>

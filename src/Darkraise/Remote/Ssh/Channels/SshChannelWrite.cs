@@ -1,11 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Channels;
 
 // One write in its channel's queue, or the EOF that stands behind the writes made before it. Everything here is used under the
 // channel's lock but for the members of the base. The caller's memory is read only while the write is in the queue, so once
 // WriteAsync has ended, in whatever way, the caller may use the memory again.
-[Experimental("DRREMOTE001")]
 internal sealed class SshChannelWrite : SshChannelWait
 {
     private readonly SshChannel _channel;

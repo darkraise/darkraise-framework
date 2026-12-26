@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Darkraise.Logging;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Sftp.Transfers;
 
 // Downloads a tree. Every name in it is the server's word: SftpLocalNames decides which of them become a local path, no local
 // link below the root is gone through, and all that is held of the listings, on every level together, stays under two limits.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpTreeDownload(SftpTransferContext context, CancellationToken cancellationToken)
     : SftpTreeWalk(context, cancellationToken)
 {

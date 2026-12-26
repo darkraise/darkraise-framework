@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote;
 
 /// <summary>
@@ -18,7 +16,6 @@ namespace Darkraise.Remote;
 /// The messages of the inner exceptions are the system's.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public class RemoteException : IOException
 {
     /// <summary>Creates the exception.</summary>

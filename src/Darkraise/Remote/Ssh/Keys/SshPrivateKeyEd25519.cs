@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Cryptography;
 using Darkraise.Remote.Ssh.Keys.Parsers;
 
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Keys;
 
 // An Ed25519 key: its seed, from which its public half is always derived. What a file says about the public half is compared with
 // that and never signed with, because one signature under each of two public halves gives the private one away.
-[Experimental("DRREMOTE001")]
 internal sealed class SshPrivateKeyEd25519 : SshPrivateKeyMaterial
 {
     private readonly SecretBuffer _seed;

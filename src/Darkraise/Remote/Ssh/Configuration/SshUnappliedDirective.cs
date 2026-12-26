@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Configuration;
 
 /// <summary>
@@ -10,7 +8,6 @@ namespace Darkraise.Remote.Ssh.Configuration;
 /// texts are not escaped.
 /// </param>
 /// <param name="Reason">Why it is not applied, or what of it is not. What it quotes of the file is escaped.</param>
-[Experimental("DRREMOTE001")]
 public sealed record SshUnappliedDirective(SshDirective Directive, string Reason)
 {
     /// <summary>The host the files were read for, which may be a jump host.</summary>

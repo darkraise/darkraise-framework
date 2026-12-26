@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp;
 using Darkraise.Remote.Sftp.Protocol;
 using Darkraise.Remote.Ssh.Channels;
@@ -11,7 +10,6 @@ namespace Darkraise.Remote.Testing;
 // One thread at a time does the work: it hands the sink what is on its way and serves the next request when nothing is. Without
 // a loop of the server's own that is the thread that brought the work, inside its call. A call that finds somebody at it, on
 // another thread or further up its own stack, leaves its work to him. Nobody holds the lock while the sink or the script runs.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpServerPeer : ISftpLink
 {
     // An answer of the server's own reaches the sink in pieces, as a channel's packets would cut it.

@@ -1,12 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh;
 
 /// <summary>
 /// What <see cref="SshReconnectingConnection.StateChanged"/> tells: which state was entered, and why.
 /// </summary>
 /// <remarks>An application can make the arguments itself, to test its own handler.</remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshReconnectEventArgs : EventArgs
 {
     /// <summary>Creates the arguments.</summary>

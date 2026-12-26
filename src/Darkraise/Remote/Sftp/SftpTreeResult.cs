@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace Darkraise.Remote.Sftp;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Sftp;
 /// What the transfer of a tree has done. What it left out is in <see cref="Problems"/>, but for a name that no file can have
 /// (empty, longer than 1,024 bytes, with <c>/</c> or U+0000), which every listing leaves out and the log counts.
 /// </summary>
-[Experimental("DRREMOTE001")]
 public sealed record SftpTreeResult
 {
     /// <summary>

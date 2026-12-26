@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp.Transfers;
 
 // How far one file is. Only the flow that moves the file touches it.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpFileMeter
 {
     private readonly SftpProgressMeter _meter;

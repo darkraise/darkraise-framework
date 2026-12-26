@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Ssh.Configuration;
 
 // What a Match line comes to. Reason: why it cannot be told whether the line holds, null when it can. WantsFinalPass: whether it
 // asks for the second pass.
-[Experimental("DRREMOTE001")]
 internal readonly record struct ConfigurationMatch(bool IsMatch, bool WantsFinalPass, string? Reason)
 {
     private static readonly SearchValues<char> AddressCharacters = SearchValues.Create("0123456789abcdefABCDEF.:");

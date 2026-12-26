@@ -1,12 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Telnet;
 
 /// <summary>
 /// What a Telnet client and its server have agreed on so far. The default value is how every session starts: the server does not
 /// echo, lines are sent whole, and both directions carry text.
 /// </summary>
-[Experimental("DRREMOTE001")]
 public readonly record struct TelnetMode
 {
     /// <summary>

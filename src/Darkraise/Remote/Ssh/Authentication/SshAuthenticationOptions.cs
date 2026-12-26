@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Authentication;
 
 // What a login needs besides the link, from which it has the endpoint, the limits, the algorithms, the logger and the clock.
-[Experimental("DRREMOTE001")]
 internal sealed class SshAuthenticationOptions
 {
     public required string UserName { get; init; }

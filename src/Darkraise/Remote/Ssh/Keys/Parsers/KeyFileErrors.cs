@@ -1,10 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Darkraise.Remote.Ssh.Keys.Parsers;
 
 // What the readers of key files refuse a file with. Names out of the file are escaped and cut, because they may be anything.
-[Experimental("DRREMOTE001")]
 internal static class KeyFileErrors
 {
     private const int MaxNameLength = 64;

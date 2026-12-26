@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net.Sockets;
 using Darkraise.Logging;
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Telnet;
 // The lines that both terminals write. A line is built only when its level is on. It says how much went through a session and
 // never what. Of an exception that a stream or the system threw it has the name of the code or of the type, and not the text,
 // which could hold anything in any language.
-[Experimental("DRREMOTE001")]
 internal static class TerminalLog
 {
     public static void Connected(TerminalDialer dialer)

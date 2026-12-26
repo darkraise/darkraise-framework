@@ -1,12 +1,10 @@
 using System.Buffers;
 using System.Buffers.Text;
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Keys.Parsers;
 
 // One block of a PEM file. All of it is a part of the file's own bytes: a key never becomes a string, which cannot be cleared.
-[Experimental("DRREMOTE001")]
 internal readonly ref struct PemBlock
 {
     // What stands between BEGIN and the dashes.

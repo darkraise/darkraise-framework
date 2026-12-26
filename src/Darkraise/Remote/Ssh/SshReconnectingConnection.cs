@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Forwarding;
@@ -39,7 +38,6 @@ namespace Darkraise.Remote.Ssh;
 /// </para>
 /// <para>Every member may be called from any thread, beside others.</para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshReconnectingConnection : IAsyncDisposable
 {
     private readonly SshConnectionOptions _options;

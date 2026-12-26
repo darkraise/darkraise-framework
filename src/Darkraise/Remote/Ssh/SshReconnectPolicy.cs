@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh;
 
 /// <summary>When an <see cref="SshReconnectingConnection"/> connects again, and how often it tries.</summary>
@@ -15,7 +13,6 @@ namespace Darkraise.Remote.Ssh;
 /// not asked again and again without a pause.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed record SshReconnectPolicy
 {
     // The most a timer takes.

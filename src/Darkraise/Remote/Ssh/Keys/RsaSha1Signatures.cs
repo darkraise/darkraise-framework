@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Keys;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh.Keys;
 // it. Some systems, RHEL 9 and Fedora among them, let no program use such signatures. .NET says so with the exception that it
 // also has for numbers that are no signature. After one of those the system is asked to sign with a key of its own, and only
 // when it refuses that too is its policy the reason: on a system that signs, no bytes of a peer earn that message.
-[Experimental("DRREMOTE001")]
 internal static class RsaSha1Signatures
 {
     // What a person is told on a system that makes no such signatures.

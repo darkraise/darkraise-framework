@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
 using Darkraise.Remote.Ssh.Channels;
 
@@ -13,7 +12,6 @@ namespace Darkraise.Remote.Ssh.Forwarding;
 //
 // Everything else is a cut: the program or the target resets, the SSH connection is lost, or the token is cancelled. It ends
 // both directions, and the program's TCP connection is then reset (ForwardSockets).
-[Experimental("DRREMOTE001")]
 internal static class ForwardRelay
 {
     private const int BufferSize = 32 * 1024;

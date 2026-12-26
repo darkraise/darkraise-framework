@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
 using Darkraise.Remote;
@@ -11,7 +10,6 @@ namespace Darkraise.Win32UI.Tests.Remote;
 
 // PuTTY's own Pageant with one key, started for a test on GitHub's runner and ended with it. A computer has one Pageant for each
 // user, so the tests that start it stand in one collection.
-[Experimental("DRREMOTE001")]
 internal sealed class RunningPageant : IAsyncDisposable
 {
     public const string Collection = "Pageant";

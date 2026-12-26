@@ -1,12 +1,10 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Remote.Ssh.Transport;
 
 // What the transport itself has to send, in the order in which it goes out: the messages of a key exchange, the DISCONNECT of a
 // connection that ends, the replies owed to the peer, and the keep-alive. All of it goes before what the handler has.
 // SshTransport uses it under its lock, and puts nothing into it once the connection ends.
-[Experimental("DRREMOTE001")]
 internal sealed class SshTransportOutbox(RemoteLimits limits, RemoteEndpoint endpoint)
 {
     // What the PONGs owed may hold together. A PING may be left without an answer, so a peer that pings without end and does not

@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Transport;
 
 /// <summary>
@@ -7,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 /// the others authenticate the packets themselves.
 /// </summary>
 /// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
-[Experimental("DRREMOTE001")]
 public enum SshMacAlgorithm
 {
     /// <summary>

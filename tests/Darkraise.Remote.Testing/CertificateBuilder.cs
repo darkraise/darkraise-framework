@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Darkraise.Remote.Ssh.Keys;
 
@@ -9,7 +8,6 @@ namespace Darkraise.Remote.Testing;
 // not set makes a certificate for the user "user" that is valid for ever. The format is written here after its description, and
 // SshCertificate is asked nothing about it, so that the two check each other. Every call signs anew, and an ECDSA authority signs
 // differently each time: a test that needs the same certificate twice keeps it.
-[Experimental("DRREMOTE001")]
 internal sealed class CertificateBuilder(SshPublicKey key, SshPrivateKey authority)
 {
     // 1 is a user's certificate and 2 a host's.

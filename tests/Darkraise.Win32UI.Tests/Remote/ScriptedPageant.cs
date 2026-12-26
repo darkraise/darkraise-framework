@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
 using System.IO.MemoryMappedFiles;
 using System.IO.Pipes;
 using Darkraise.Remote;
@@ -14,7 +13,6 @@ using Darkraise.Win32UI.Remote;
 namespace Darkraise.Win32UI.Tests.Remote;
 
 // Pageant with the keys of a scripted agent, reached by its window alone. The memory of an exchange is real, the window is not.
-[Experimental("DRREMOTE001")]
 internal sealed class ScriptedPageant
 {
     public const byte List = 11;
@@ -109,7 +107,6 @@ internal sealed class ScriptedPageant
 }
 
 // Logins at the scripted servers, whose user is "user" with the password "password".
-[Experimental("DRREMOTE001")]
 internal static class PeerLogin
 {
     public static SshConnectionOptions To(ConnectionRoute route, params SshAuthenticationMethod[] methods) =>

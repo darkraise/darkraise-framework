@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Testing;
 
 // What a call to the file system fails with, after the errors of Linux. The server makes its codes of them.
-[Experimental("DRREMOTE001")]
 internal enum SftpPeerErrno
 {
     None,

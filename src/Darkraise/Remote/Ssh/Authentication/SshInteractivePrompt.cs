@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Authentication;
 
 /// <summary>One question of a server in a keyboard-interactive login.</summary>
-[Experimental("DRREMOTE001")]
 public sealed class SshInteractivePrompt
 {
     /// <summary>Creates the prompt.</summary>

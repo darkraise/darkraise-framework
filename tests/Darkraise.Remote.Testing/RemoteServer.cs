@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Authentication;
@@ -19,7 +18,6 @@ namespace Darkraise.Remote.Testing;
 /// is too old for one.
 /// </param>
 /// <param name="HostKeys">The server's host keys, each as <c>&lt;type&gt; &lt;base64&gt;</c>.</param>
-[Experimental("DRREMOTE001")]
 public sealed record RemoteServer(
     string Id,
     string Software,

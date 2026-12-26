@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Configuration;
 
 /// <summary>What a connection is for, which <c>Match sessiontype</c> of an <c>ssh_config</c> file compares.</summary>
-[Experimental("DRREMOTE001")]
 public enum SshSessionType
 {
     /// <summary>A shell, <c>shell</c> in the file.</summary>

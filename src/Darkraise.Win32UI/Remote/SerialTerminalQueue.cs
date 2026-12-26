@@ -1,12 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Win32UI.Remote;
 
 /// <summary>The calls of one kind. They reach the driver one after the other, in the order they were made.</summary>
 /// <remarks>
 /// A call whose caller has left keeps its turn until the driver has let go of it. So the next one never runs beside it.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 internal sealed class SerialTerminalQueue
 {
     private readonly Lock _gate = new();

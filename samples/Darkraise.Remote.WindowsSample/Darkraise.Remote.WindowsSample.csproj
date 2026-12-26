@@ -11,7 +11,6 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <!-- Also where the build turns the analyzers off for what it refers to: no other build in CI analyzes this app. -->
     <RunAnalyzers>true</RunAnalyzers>
-    <NoWarn>$(NoWarn);DRREMOTE001</NoWarn>
     <IsAotCompatible>true</IsAotCompatible>
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Keys;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 
 // What a transport logs. A line is built only when its level is on. Text of the server is escaped, and of a payload no line says
 // more than its message number: the length of one could be that of a password.
-[Experimental("DRREMOTE001")]
 internal static class TransportLog
 {
     // The most characters of one list of a KEXINIT. The lists of a server in use fit; a hostile one may send more.

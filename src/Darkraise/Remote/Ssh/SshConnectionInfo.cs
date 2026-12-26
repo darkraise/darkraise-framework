@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh;
 /// exchange agreed on and does not change when the keys are replaced. <see cref="SshAlgorithms"/> has the names of the
 /// algorithms, <see cref="SshAlgorithms.NameOf(SshCipherAlgorithm)"/> and its siblings.
 /// </summary>
-[Experimental("DRREMOTE001")]
 public sealed class SshConnectionInfo
 {
     internal SshConnectionInfo(SshTransportInfo transport, SshAuthenticationResult login)

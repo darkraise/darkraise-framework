@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Configuration;
 
 /// <summary>
@@ -10,7 +8,6 @@ namespace Darkraise.Remote.Ssh.Configuration;
 /// The message names the file, and the line where one is to blame. What it quotes of the file is escaped. Where the system
 /// refused to read a file, its exception is the <see cref="Exception.InnerException"/>.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshConfigurationException : RemoteException
 {
     internal SshConfigurationException(

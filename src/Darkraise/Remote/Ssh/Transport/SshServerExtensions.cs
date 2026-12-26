@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Transport;
 
 // What a server announced in an EXT_INFO (RFC 8308). A later message replaces an earlier one as a whole, so this never changes.
-[Experimental("DRREMOTE001")]
 internal sealed record SshServerExtensions
 {
     // Nothing was announced.

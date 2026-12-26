@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Testing;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Testing;
 // and the programs. The receiving loop alone calls it, but for OpenSessions and OpenAsync.
 // A channel that is not open has no messages: a client that names one has broken the protocol, because it says nothing of a
 // channel once it has sent its CLOSE.
-[Experimental("DRREMOTE001")]
 internal sealed class SshServerPeerChannels(
     SshServerPeerOptions options,
     SshServerPeerSender sender,

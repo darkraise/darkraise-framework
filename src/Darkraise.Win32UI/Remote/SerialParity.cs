@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Win32UI.Remote;
 
 // The values are those of Windows.
 /// <summary>The parity bit that a serial port sends behind the data bits of each character.</summary>
-[Experimental("DRREMOTE001")]
 public enum SerialParity
 {
     /// <summary>There is no parity bit.</summary>

@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Agent;
 
 namespace Darkraise.Remote.Ssh;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh;
 /// <remarks>
 /// The call copies the options and checks the copy before it sends anything, so changing them afterwards changes nothing.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshCommandOptions
 {
     /// <summary>

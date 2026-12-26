@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
 
@@ -23,7 +22,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 /// attempts that have one.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshAuthenticationException : RemoteAuthenticationException
 {
     internal SshAuthenticationException(

@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Forwarding;
 
 /// <summary>Which side of the SSH connection a forward listens on, and who names the target.</summary>
 /// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
-[Experimental("DRREMOTE001")]
 public enum SshForwardKind
 {
     /// <summary>It listens on this machine, and the server connects to the target. This is <c>ssh -L</c>.</summary>

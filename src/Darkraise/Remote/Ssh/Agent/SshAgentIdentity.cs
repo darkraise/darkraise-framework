@@ -1,10 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Agent;
 
 /// <summary>A key that an SSH agent holds, or a certificate over one, as the agent listed it.</summary>
-[Experimental("DRREMOTE001")]
 public sealed class SshAgentIdentity
 {
     internal SshAgentIdentity(SshPublicKey key, string comment, SshCertificate? certificate = null)

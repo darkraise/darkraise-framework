@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Agent;
 
 // The agent that SSH_AUTH_SOCK names. A test gives the variable's value and the kind of system, because the environment is
 // the whole process's.
-[Experimental("DRREMOTE001")]
 internal sealed class SshAgentEnvironmentConnector(Func<string?> readSocket, bool isWindows) : SshAgentConnector
 {
     internal const string Variable = "SSH_AUTH_SOCK";

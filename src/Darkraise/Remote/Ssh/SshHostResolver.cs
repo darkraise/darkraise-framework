@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Agent;
@@ -50,7 +49,6 @@ namespace Darkraise.Remote.Ssh;
 /// is asked about its key once.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshHostResolver
 {
     private const string Refusal = "RefuseConnection";

@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Testing;
 
 // A payload in a buffer with room for the packet around it, so that it is sealed where it stands. The doubles use these again
 // and again: an echo allocates nothing.
-[Experimental("DRREMOTE001")]
 internal sealed class PeerPacket
 {
     private byte[] _buffer = new byte[256];

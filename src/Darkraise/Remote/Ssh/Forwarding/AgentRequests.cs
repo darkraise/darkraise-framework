@@ -1,12 +1,10 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Remote.Ssh.Forwarding;
 
 // What a server asks of the agent that is forwarded to it (RFC 9987). A message is a uint32 length and so many bytes, the
 // first of which is its type. Whoever controls the server may list the keys and have them sign for as long as the session is
 // open: that is what forwarding means. Nothing else reaches the agent, for it could add a key, remove one or lock them all.
-[Experimental("DRREMOTE001")]
 internal static class AgentRequests
 {
     private const int LengthSize = sizeof(uint);

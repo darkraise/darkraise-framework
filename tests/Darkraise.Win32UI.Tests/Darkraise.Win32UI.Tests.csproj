@@ -10,9 +10,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- CA1707: xUnit's Method_Scenario_Result names; CA1861: literal arrays in assertions; DRREMOTE001: the Remote module's
-         types are marked experimental, and the tests name them. -->
-    <NoWarn>$(NoWarn);CA1707;CA1861;DRREMOTE001</NoWarn>
+    <!-- CA1707: xUnit's Method_Scenario_Result names; CA1861: literal arrays in assertions. -->
+    <NoWarn>$(NoWarn);CA1707;CA1861</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
 using Darkraise.Remote.Ssh.Keys;
@@ -40,7 +39,6 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 /// </para>
 /// <para>All members may be called from any thread.</para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class KnownHostsFile
 {
     private readonly RemoteLimits _limits;

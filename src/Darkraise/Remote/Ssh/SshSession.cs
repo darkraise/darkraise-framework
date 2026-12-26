@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Channels;
 using Darkraise.Remote.Ssh.Transport;
@@ -6,7 +5,6 @@ using Darkraise.Remote.Ssh.Transport;
 namespace Darkraise.Remote.Ssh;
 
 // Session channels (RFC 4254 section 6): opening one with a program in it, and what shells and commands have in common.
-[Experimental("DRREMOTE001")]
 internal static class SshSession
 {
     // The longest name RFC 4251 section 6 allows.

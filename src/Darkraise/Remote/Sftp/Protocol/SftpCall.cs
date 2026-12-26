@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp.Protocol;
 
 // A request that the server has not answered yet. It is its own completion source, which spares every request of a transfer an
 // object. The receive loop completes it, so the caller goes on elsewhere.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpCall : TaskCompletionSource<SftpReply>
 {
     private readonly SftpSession _session;

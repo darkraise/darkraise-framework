@@ -6,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Keys;
 // The one table of the three NIST curves that SSH uses (RFC 5656), for keys and for the key exchange, each with the hash that
 // goes with it. A point is written as 04, x and y, both at the full length of the field (SEC 1 section 2.3.3). The compressed
 // form, which RFC 5656 allows, is refused as OpenSSH refuses it: a key would have a second encoding.
-[Experimental("DRREMOTE001")]
 internal sealed class SshCurve
 {
     private const byte Uncompressed = 4;

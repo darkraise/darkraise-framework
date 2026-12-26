@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Channels;
 
 // A channel, or one side of it, as a Stream. Its reads and writes are the channel's own tasks, so waiting allocates nothing
@@ -8,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Channels;
 //
 // What disposing it does depends on the kind: see SshStreamKind. Dispose only sets that in motion. DisposeAsync of an input
 // also waits until the EOF is in a packet. Neither throws: a channel that has ended has nobody left to tell.
-[Experimental("DRREMOTE001")]
 internal sealed class SshChannelStream(SshChannel channel, SshStreamKind kind) : Stream
 {
     private int _disposed;

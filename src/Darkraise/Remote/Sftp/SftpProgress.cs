@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 
@@ -14,7 +13,6 @@ namespace Darkraise.Remote.Sftp;
 /// the names in it, so it is untrusted text.
 /// </param>
 /// <exception cref="ArgumentNullException"><paramref name="Path"/> is null.</exception>
-[Experimental("DRREMOTE001")]
 public sealed record SftpProgress(string Path)
 {
     /// <summary>

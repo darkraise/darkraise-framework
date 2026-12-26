@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Darkraise.Remote.Ssh.Configuration;
 
 // Refuses the lines with a value that the evaluation reads itself and cannot read. The values of the other options are for
 // whoever applies them.
-[Experimental("DRREMOTE001")]
 internal static class ConfigurationCheck
 {
     private const int MaxDomainLength = 255;

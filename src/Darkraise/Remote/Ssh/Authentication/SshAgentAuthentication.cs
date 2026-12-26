@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Keys;
 
@@ -26,7 +25,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 /// be asking its user.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshAgentAuthentication : SshAuthenticationMethod
 {
     private readonly SshAgentConnector? _connector;

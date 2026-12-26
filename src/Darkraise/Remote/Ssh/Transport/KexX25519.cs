@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using Darkraise.Remote.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Transport;
 
 // The X25519 key pair of one exchange, for the two methods that use one.
-[Experimental("DRREMOTE001")]
 internal sealed class KexX25519 : IDisposable
 {
     // Pinned, because a garbage collection that moved it would leave a copy that Dispose cannot clear.

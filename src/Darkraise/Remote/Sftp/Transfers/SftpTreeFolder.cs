@@ -1,11 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp.Transfers;
 
 // A directory of a tree that the walk has come to. It lasts as long as anything in it is under way: whoever ends the last of it
 // gives it its own permissions and times, and only then does the directory above it have one thing less under way. So nothing is
 // written into a directory that is finished, which would give it a new time.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpTreeFolder(SftpTreeFolder? parent, SftpTreeEntry entry, string source, string target)
 {
     // The walk holds the directory itself until it has started everything that lies in it.

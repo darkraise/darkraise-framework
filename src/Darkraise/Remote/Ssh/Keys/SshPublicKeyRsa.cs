@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
 
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Keys;
 
 // An ssh-rsa key (RFC 4253 section 6.6), which signs with PKCS#1 v1.5 padding and either hash of RFC 8332, or with SHA-1 for a
 // server that knows neither.
-[Experimental("DRREMOTE001")]
 internal sealed class SshPublicKeyRsa : SshPublicKeyMaterial
 {
     // OpenSSH's bounds. SshAlgorithms.MinimumRsaKeySize raises the lower one for a connection.

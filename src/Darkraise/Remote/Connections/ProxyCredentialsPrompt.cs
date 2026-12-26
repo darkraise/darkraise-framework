@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Connections;
 
 // Runs the application's Credentials callback for a connect. The connect's clock stands meanwhile, and nothing the callback
 // does or fails to do holds the connect up once that has ended.
-[Experimental("DRREMOTE001")]
 internal static class ProxyCredentialsPrompt
 {
     // Returns what the callback gave, and throws what it threw, unchanged. `hangUp` completes when the connection the answer

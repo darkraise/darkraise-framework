@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Remote.Cryptography;
 
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Keys.Parsers;
 
 // How an encrypted file of version 3 makes its keys from the passphrase: its five header lines, whose numbers were held against
 // the limits, so that deriving with them takes no more memory and time than those allow.
-[Experimental("DRREMOTE001")]
 internal sealed class PuttyKeyFileArgon2
 {
     private const int MaxSaltSize = 64;

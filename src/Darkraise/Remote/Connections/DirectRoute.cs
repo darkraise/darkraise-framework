@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Connections;
 /// IPv6 and IPv4 in turn, another one every 250 milliseconds, and the first to connect is used (RFC 8305). The stream is a
 /// <see cref="NetworkStream"/> that owns its socket and sends each write at once.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class DirectRoute : ConnectionRoute
 {
     /// <summary>Creates a route that connects over both families, from any local address.</summary>

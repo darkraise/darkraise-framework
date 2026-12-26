@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Logging;
 using Darkraise.Remote.Ssh.Configuration;
 using Darkraise.Remote.Ssh.Keys;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh;
 // Who judges the host keys. A key that has changed is refused by every verifier here, and nobody is asked. A resolver keeps
 // one verifier for each set of files and rules, because the connects that share one ask once about a key: two hosts behind one
 // new jump host show the same.
-[Experimental("DRREMOTE001")]
 internal sealed class SshHostResolverTrust
 {
     private readonly ConcurrentDictionary<Rules, KnownHostsVerifier> _verifiers = new();

@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Testing;
 
 // What the streams of the doubles have in common: they read and write asynchronously alone and hold nothing back. Flushing is
 // written out, because the one of Stream itself goes to the thread pool and allocates.
-[Experimental("DRREMOTE001")]
 internal abstract class PeerStream : Stream
 {
     public override bool CanRead => false;

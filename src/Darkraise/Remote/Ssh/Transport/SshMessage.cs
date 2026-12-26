@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Transport;
 
 // The number that starts every payload and says what follows it (RFC 4250 section 4.1). 30 to 49 belong to the key exchange
 // method under way and 60 to 79 to the login method under way, so those numbers mean another message with another method.
-[Experimental("DRREMOTE001")]
 internal static class SshMessage
 {
     // RFC 4253 section 11, and RFC 8308 for ExtInfo.

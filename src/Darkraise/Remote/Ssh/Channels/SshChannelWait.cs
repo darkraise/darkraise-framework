@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Threading.Tasks.Sources;
 
 namespace Darkraise.Remote.Ssh.Channels;
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Channels;
 // What stands behind the ValueTask of a read or a write that has to wait. It is used again for the next one, so waiting
 // allocates nothing. Under the channel's lock somebody takes the wait out of the channel's state: whoever did so ends it, once,
 // after leaving the lock. The caller goes on on the thread pool, never inside Complete or Fail.
-[Experimental("DRREMOTE001")]
 internal abstract class SshChannelWait : IValueTaskSource<int>, IValueTaskSource
 {
     private ManualResetValueTaskSourceCore<int> _source = new() { RunContinuationsAsynchronously = true };

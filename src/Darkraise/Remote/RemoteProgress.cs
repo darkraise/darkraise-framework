@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote;
 
 /// <summary>A step of a connect in progress: it has entered <paramref name="Phase"/>.</summary>
@@ -8,5 +6,4 @@ namespace Darkraise.Remote;
 /// </remarks>
 /// <param name="Phase">The phase the connect has entered.</param>
 /// <param name="Endpoint">The host the phase is about, which on the way to the target may be a proxy.</param>
-[Experimental("DRREMOTE001")]
 public readonly record struct RemoteProgress(RemotePhase Phase, RemoteEndpoint Endpoint);

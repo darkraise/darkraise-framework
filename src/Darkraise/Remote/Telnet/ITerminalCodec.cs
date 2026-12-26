@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Telnet;
 
 // Turns the bytes of the wire into those of the terminal, and back. It does no I/O, takes no lock and logs nothing: the pump
 // calls it under its gate, and disposes it once both loops have ended.
-[Experimental("DRREMOTE001")]
 internal interface ITerminalCodec : IDisposable
 {
     // What the last Decode met that ends the session, else null. Decode is not called again after it.

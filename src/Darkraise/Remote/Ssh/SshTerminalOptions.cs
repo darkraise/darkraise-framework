@@ -1,10 +1,8 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Remote.Ssh;
 
 /// <summary>The terminal that the server makes for a shell or a command.</summary>
-[Experimental("DRREMOTE001")]
 public sealed class SshTerminalOptions
 {
     private static readonly ReadOnlyDictionary<SshTerminalMode, uint> DefaultModes = new(

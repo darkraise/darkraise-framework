@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.KnownHosts;
 
 /// <summary>What the application, or the person at it, answers a <see cref="HostKeyPrompt"/>.</summary>
-[Experimental("DRREMOTE001")]
 public enum HostKeyAnswer
 {
     /// <summary>The key is not the host's, or nobody can tell: the connect ends.</summary>

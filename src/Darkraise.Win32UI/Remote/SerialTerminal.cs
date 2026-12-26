@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.ComponentModel;
-using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipelines;
 using System.Runtime.InteropServices;
 using System.Security;
@@ -33,7 +32,6 @@ namespace Darkraise.Win32UI.Remote;
 /// other member may be called from any thread at any time, also while a write waits.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SerialTerminal : ITerminalChannel
 {
     // The most that one call of the driver reads or writes.

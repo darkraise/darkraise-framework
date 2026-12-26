@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Remote.Cryptography;
 
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Ssh.Keys.Parsers;
 // The format that ssh-keygen writes by itself (OpenSSH's PROTOCOL.key). In the clear stand the cipher, how the passphrase makes
 // its key, and the public half. The private section, encrypted or not, starts with a number written twice, which shows whether
 // the passphrase was right, and holds the public half once more, the private one and the comment.
-[Experimental("DRREMOTE001")]
 internal static class OpenSshKeyFile
 {
     public static ReadOnlySpan<byte> Label => "OPENSSH PRIVATE KEY"u8;

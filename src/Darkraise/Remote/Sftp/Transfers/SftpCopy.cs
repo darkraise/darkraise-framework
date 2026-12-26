@@ -1,10 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp.Protocol;
 
 namespace Darkraise.Remote.Sftp.Transfers;
 
 // Copies one file from a path on the server to another one: an upload of a file that the server has already.
-[Experimental("DRREMOTE001")]
 internal static class SftpCopy
 {
     // What the server copies in one request. It serves nobody else meanwhile, and nobody hears how far it is.

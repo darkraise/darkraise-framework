@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.KnownHosts;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh.KnownHosts;
 // speaks for it. A certificate counts next, and it needs no key to be known. One that does not count leaves the key to be judged
 // on its own, as though it had come without one. A key other than those the host is known by is refused then, unless the
 // application wants to be asked about it.
-[Experimental("DRREMOTE001")]
 internal sealed class KnownHostsJudgement
 {
     private readonly KnownHostsFileFinding _finding;

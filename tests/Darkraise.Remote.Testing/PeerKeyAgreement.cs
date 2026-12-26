@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using Darkraise.Remote.Cryptography;
 using Darkraise.Remote.Ssh.Transport;
@@ -9,7 +8,6 @@ namespace Darkraise.Remote.Testing;
 // The server's half of each key exchange method, straight over the kernels and .NET and not over the client's method classes,
 // so that a mistake of theirs does not meet its own mirror image here. A client value that no correct client sends is a
 // RemoteProtocolException.
-[Experimental("DRREMOTE001")]
 internal static class PeerKeyAgreement
 {
     private const int KemKeySize = 1184;

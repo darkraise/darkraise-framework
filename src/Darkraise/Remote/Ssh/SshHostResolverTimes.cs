@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Configuration;
 
 namespace Darkraise.Remote.Ssh;
 
 // The time limits and the counts of a connection. OpenSSH takes values that the options of a connection do not: such a one is
 // moved to the nearest that they take, or a file that ssh is content with would make the connect throw.
-[Experimental("DRREMOTE001")]
 internal static class SshHostResolverTimes
 {
     // OpenSSH refuses a RekeyLimit below it.

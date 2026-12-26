@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Transport;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // aes256-gcm@openssh.com and aes128-gcm@openssh.com: the packets of RFC 5647 section 7, whatever the size of the key. The length
 // field stays in the clear and is authenticated as associated data. The nonce is the derived IV, whose last eight bytes are a
 // big-endian number that goes up by one after each packet and wraps by itself; the sequence number has no part in it.
-[Experimental("DRREMOTE001")]
 internal sealed class GcmPacketCipher : PacketCipher
 {
     internal const int NonceSize = 12;

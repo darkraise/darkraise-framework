@@ -1,10 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Transport;
 
 // What two KEXINITs agree on. A MAC is null under a cipher that authenticates the packets itself.
-[Experimental("DRREMOTE001")]
 internal sealed record KexAgreement
 {
     public required SshKeyExchangeAlgorithm KeyExchange { get; init; }

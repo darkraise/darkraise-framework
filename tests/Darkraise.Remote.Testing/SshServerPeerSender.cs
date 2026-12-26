@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Testing;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Testing;
 // From our KEXINIT to our NEWKEYS only what belongs to the key exchange may leave (RFC 4253 section 7.1), so the rest waits
 // in a queue of its own. What a test sends itself leaves at any time.
 // Nothing is written and nothing is called back under the lock.
-[Experimental("DRREMOTE001")]
 internal sealed class SshServerPeerSender : IDisposable
 {
     private readonly Lock _gate = new();

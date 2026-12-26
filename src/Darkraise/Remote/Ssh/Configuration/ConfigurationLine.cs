@@ -1,10 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace Darkraise.Remote.Ssh.Configuration;
 
 // Parts a line of a configuration into its keyword and its arguments, as OpenSSH does.
-[Experimental("DRREMOTE001")]
 internal static class ConfigurationLine
 {
     // False for a line that says nothing: an empty one or a comment. The rest is what stands behind the keyword and the one `=`

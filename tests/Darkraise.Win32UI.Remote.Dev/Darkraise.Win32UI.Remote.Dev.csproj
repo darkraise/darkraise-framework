@@ -45,7 +45,7 @@
     <RunAnalyzers>false</RunAnalyzers>
     <!-- CS1591: the documents are checked in the other pass. CS0436: both this program and the one it refers to have the generated
          DarkraiseTestRegistry and DarkraiseTestProgram, and the compiler takes this one's own. -->
-    <NoWarn>$(NoWarn);CA1707;CA1861;DRREMOTE001;CS1591;CS0436</NoWarn>
+    <NoWarn>$(NoWarn);CA1707;CA1861;CS1591;CS0436</NoWarn>
   </PropertyGroup>
   <ItemGroup Condition="'$(RemoteCheckPart)' != 'analyzers'">
     <Using Include="Darkraise.Testing" />

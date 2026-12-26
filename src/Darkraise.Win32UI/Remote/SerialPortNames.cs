@@ -3,7 +3,6 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Win32UI.Remote;
 
-[Experimental("DRREMOTE001")]
 internal static class SerialPortNames
 {
     private const int MaxLength = 64;

@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp.Protocol;
 
 // A server's answer in a rented buffer. Whoever gets it disposes it once the bytes are used, and then the buffer and the
 // answer's share of a transfer window are free for the next one.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpReply : IDisposable
 {
     private readonly SftpWindow? _window;

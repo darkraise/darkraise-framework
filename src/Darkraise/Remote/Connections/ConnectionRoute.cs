@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Connections;
 
 /// <summary>A way to reach a host. It opens the stream that a connection runs over.</summary>
@@ -21,7 +19,6 @@ namespace Darkraise.Remote.Connections;
 /// stop that clock.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public abstract class ConnectionRoute
 {
     /// <summary>Creates the route.</summary>

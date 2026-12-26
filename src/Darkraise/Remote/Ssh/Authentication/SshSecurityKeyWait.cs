@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Authentication;
@@ -11,7 +10,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 /// It is given for every security key, because nothing says beforehand whether this one wants a touch, a PIN or neither. The
 /// agent asks for a PIN itself. The server closes the connection when it has waited too long, after two minutes with OpenSSH.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshSecurityKeyWait
 {
     /// <summary>Creates the message.</summary>

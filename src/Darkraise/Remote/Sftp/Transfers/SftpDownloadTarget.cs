@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.Versioning;
 using Microsoft.Win32.SafeHandles;
 
@@ -9,7 +8,6 @@ namespace Darkraise.Remote.Sftp.Transfers;
 // goes on with it.
 //
 // Local files block the thread that works on them, so nobody calls this on a thread of the application or on the receive loop.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpDownloadTarget : IDisposable
 {
     // 0777 and 0600.

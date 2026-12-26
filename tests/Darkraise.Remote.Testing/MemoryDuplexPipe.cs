@@ -1,12 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Testing;
 
 // One direction of two joined streams, for one reader and one writer. A write puts in what there is room for and waits with
 // the rest, as on a socket, so with a capacity of 1 the reader gets every byte by itself.
 // Everything is decided under the lock. Whoever takes a wait out of its place there ends it after leaving the lock, and
 // nobody looks at the memory of an operation whose wait was taken out.
-[Experimental("DRREMOTE001")]
 internal sealed class MemoryDuplexPipe
 {
     private readonly Lock _gate = new();

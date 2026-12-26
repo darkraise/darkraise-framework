@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Authentication;
 
 // The public key method over keys that the application has loaded, and keeps. In front of each key stand the certificates
 // over it: those that came with its file, and those of the method.
-[Experimental("DRREMOTE001")]
 internal sealed class SshAuthenticatorKeyList(
     SshAuthenticatorWalk walk,
     string name,

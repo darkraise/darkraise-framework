@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 
@@ -8,7 +7,6 @@ namespace Darkraise.Remote;
 // Reads the data types of RFC 4251 section 5 from a message, a key blob or a key file. It reads nothing past the end, and
 // every failure is a RemoteProtocolException that starts with `what`: a noun phrase for the thing that is read, such as
 // "KEXINIT" or "the key file". The spans it returns are parts of the data it was given.
-[Experimental("DRREMOTE001")]
 internal ref struct WireReader
 {
     private const int MaxNameLength = 64;

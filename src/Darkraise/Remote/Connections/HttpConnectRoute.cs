@@ -1,5 +1,4 @@
 using System.Buffers.Text;
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace Darkraise.Remote.Connections;
@@ -24,7 +23,6 @@ namespace Darkraise.Remote.Connections;
 /// speak HTTP/1.x is a <see cref="RemoteProtocolException"/>.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class HttpConnectRoute : ConnectionRoute
 {
     /// <summary>Creates a route through a proxy.</summary>

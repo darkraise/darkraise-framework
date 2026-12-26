@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security;
 using System.Text;
 using Darkraise.Logging;
@@ -13,7 +12,6 @@ namespace Darkraise.Remote.Ssh;
 // with a key of the agent before anybody is asked for a passphrase. That is done as the host is resolved, and again at each login.
 // AreCertificatesNamed says that the lines have a CertificateFile, be it `none`, and that nobody looks for a certificate beside a
 // key file then.
-[Experimental("DRREMOTE001")]
 internal sealed record SshHostResolverKeyFiles(
     IReadOnlyList<string> Paths,
     IReadOnlyList<SshPublicKey> PublicHalves,

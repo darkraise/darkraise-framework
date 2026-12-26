@@ -1,11 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Transport;
 
 // Reads the identification line of a peer, `SSH-protoversion-softwareversion comments` (RFC 4253 section 4.2), out of the
 // bytes that were received. A server may send lines of text before it: a refusal, usually. Lines end in LF, and a CR in front
 // of it is dropped. Each limit holds as soon as it is passed, whether or not the line has ended.
-[Experimental("DRREMOTE001")]
 internal sealed class SshIdentification(RemoteLimits limits, int maxLinesBefore, RemoteEndpoint? endpoint = null)
 {
     private int _linesBefore;

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp.Protocol;
 
 namespace Darkraise.Remote.Sftp.Transfers;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Sftp.Transfers;
 // order, so only the bytes below Acknowledged are known to be in the file. The first refusal ends the pipeline: it is thrown
 // by the call that meets it and by every later one, once the open answers have come, because a WRITE that is still under way
 // could spoil what the caller does next with the file.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpWritePipeline
 {
     private readonly SftpWindow _window;

@@ -1,12 +1,10 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp;
 using Darkraise.Remote.Sftp.Protocol;
 
 namespace Darkraise.Remote.Testing;
 
 // Whole messages of a server, with their length, for scripts and for the server itself (draft-ietf-secsh-filexfer-02).
-[Experimental("DRREMOTE001")]
 internal static class SftpPeerMessages
 {
     // The length, the type and the id.

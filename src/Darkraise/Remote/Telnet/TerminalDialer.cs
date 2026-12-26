@@ -10,7 +10,6 @@ namespace Darkraise.Remote.Telnet;
 
 // What the options of either terminal come to: the values that a connect goes by, and the pump after it. The checks that both
 // terminals share stand here, so that both say the same about a bad value: a message starts with the option and its value.
-[Experimental("DRREMOTE001")]
 internal sealed record TerminalDialer
 {
     // The largest number of a size (RFC 1073).

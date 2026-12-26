@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using Darkraise.Remote.Cryptography;
 
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // aes256-ctr and aes128-ctr (RFC 4344 section 4) with one of OpenSSH's encrypt-then-MAC codes. The length field stays in the
 // clear. The HMAC covers the sequence number, which is not sent, the length field and the ciphertext, so an altered packet is
 // refused before any of it is decrypted.
-[Experimental("DRREMOTE001")]
 internal sealed class CtrEtmPacketCipher : PacketCipher
 {
     private readonly AesCtr _cipher;

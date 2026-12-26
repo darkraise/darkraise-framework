@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Authentication;
 
 // The password method in one login (RFC 4252 section 8). It has either a password of the application or a callback that gives
 // one.
-[Experimental("DRREMOTE001")]
 internal sealed class SshAuthenticatorPassword(
     SshAuthenticatorWalk walk,
     string name,

@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Testing;
 
 // What a client sends on a channel. Disposing it drops what comes from then on, and the client gets its window back for that.
-[Experimental("DRREMOTE001")]
 internal sealed class PeerInputStream(MemoryDuplexPipe input) : PeerStream
 {
     public override bool CanRead => true;

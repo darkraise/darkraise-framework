@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Core;
 using Microsoft.Win32.SafeHandles;
@@ -7,7 +6,6 @@ using static Darkraise.Win32UI.Core.NativeMethods;
 namespace Darkraise.Win32UI.Remote;
 
 /// <summary>Windows itself. No test sees these calls work, for that takes a port, so there is no logic here.</summary>
-[Experimental("DRREMOTE001")]
 internal sealed class SerialCalls : ISerialCalls
 {
     public static readonly SerialCalls Windows = new();

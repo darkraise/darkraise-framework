@@ -14,7 +14,6 @@ namespace Darkraise.Remote.Ssh;
 //
 // Whether a session has closed is asked of its channel, whenever it matters. So whoever has disposed of a shell can forward
 // another agent at once.
-[Experimental("DRREMOTE001")]
 internal sealed class SshAgentForwarder
 {
     // The type that OpenSSH opens, and the one of RFC 9987.

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Remote.Ssh.Keys;
 
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh.Keys;
 // or RSA object. So the first signature that is checked makes that object, it stays with the key, and every use of it is under
 // a lock that belongs to the key alone. Nobody disposes of a public key: the platform's half of the object goes with its
 // finalizer.
-[Experimental("DRREMOTE001")]
 internal abstract class SshPublicKeyMaterial
 {
     // In bits.

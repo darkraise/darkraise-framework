@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Remote.Sftp;
 
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Sftp;
 /// The names are untrusted text and may hold control characters: escape them with <see cref="RemoteText"/> before they are shown
 /// or logged.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed record SftpOwnerNames
 {
     /// <summary>The names of users by their number. A number that has no name on the server is not in it.</summary>

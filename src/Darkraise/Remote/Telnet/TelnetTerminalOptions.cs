@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Logging;
 using Darkraise.Remote.Connections;
@@ -11,7 +10,6 @@ namespace Darkraise.Remote.Telnet;
 /// A connect copies the options and checks the copy before it does anything else. So one object serves any number of connects,
 /// also at the same time, and changing it changes nothing about those that have begun. The properties themselves check nothing.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class TelnetTerminalOptions
 {
     // RFC 1091 section 6.

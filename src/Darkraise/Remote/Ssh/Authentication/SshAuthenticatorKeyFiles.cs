@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Security;
 using System.Text;
 using Darkraise.Remote.Ssh.Keys;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 // for as late as can be: when the server has said that it would take the key or a certificate over it, or, for a file that does
 // not show its public half, when there is nothing to offer without it. A file is opened once in a turn, whatever is offered
 // of it, and one that does not open is not opened again in that turn.
-[Experimental("DRREMOTE001")]
 internal sealed class SshAuthenticatorKeyFiles(
     SshAuthenticatorWalk walk,
     string name,

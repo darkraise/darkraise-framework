@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Agent;
@@ -18,7 +17,6 @@ namespace Darkraise.Remote.Ssh.Agent;
 /// the way on. An agent that says no has answered, so the connection stays open after that.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshAgentClient : IAsyncDisposable
 {
     private readonly Stream _stream;

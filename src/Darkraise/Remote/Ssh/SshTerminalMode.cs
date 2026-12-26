@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh;
 
 /// <summary>
@@ -10,7 +8,6 @@ namespace Darkraise.Remote.Ssh;
 /// The names are those of POSIX's <c>termios</c>. A special character, from <see cref="VIntr"/> to <see cref="VDiscard"/>, takes
 /// the code of the character, or 255 for none. A speed takes bits per second. Every other setting takes 1 for on and 0 for off.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public enum SshTerminalMode : byte
 {
     /// <summary>The character that interrupts the program, usually Ctrl+C.</summary>

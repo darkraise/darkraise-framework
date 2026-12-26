@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Darkraise.Remote.Sftp.Protocol;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote.Sftp.Protocol;
 //
 // The numbers that size a buffer are checked before it is rented: the length of the message against the limit, and that of a
 // DATA's bytes against what was asked for.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpSessionReceiver(SftpSession session, bool isGreeted)
 {
     // Where a message has its type, and its id or, in INIT and VERSION, its version.

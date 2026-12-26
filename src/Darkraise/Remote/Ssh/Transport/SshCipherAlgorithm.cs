@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Transport;
 
 /// <summary>A cipher that protects the packets of one direction of an SSH connection. Each direction agrees on its own.</summary>
 /// <remarks>A later version may add members, so a <c>switch</c> over them has a default arm.</remarks>
-[Experimental("DRREMOTE001")]
 public enum SshCipherAlgorithm
 {
     /// <summary>

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Threading.Tasks.Sources;
 
 namespace Darkraise.Remote.Testing;
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Testing;
 // The wait of one operation at a time, used again and again, so that waiting allocates nothing. Its owner parks it and takes
 // it out under the lock that it gives; whoever took it out ends it, after leaving that lock. A token that is cancelled takes
 // it out too.
-[Experimental("DRREMOTE001")]
 internal sealed class MemoryDuplexWait(Lock gate) : IValueTaskSource<int>, IValueTaskSource
 {
     private ManualResetValueTaskSourceCore<int> _source = new() { RunContinuationsAsynchronously = true };

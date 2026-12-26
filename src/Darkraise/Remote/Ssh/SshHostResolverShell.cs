@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Configuration;
 
 namespace Darkraise.Remote.Ssh;
 
 // What runs on a host: its command, its terminal, its environment and the agent it may use.
-[Experimental("DRREMOTE001")]
 internal static class SshHostResolverShell
 {
     private const string TerminalVariable = "TERM";

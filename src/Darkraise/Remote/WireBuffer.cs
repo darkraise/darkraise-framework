@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -9,7 +8,6 @@ namespace Darkraise.Remote;
 // password or a shared secret, so nothing is left behind in the pool: what Reset drops, an array that is outgrown and the
 // whole array at Dispose are cleared. Span and Memory hold until the next write; what is written is never a part of the
 // buffer itself, for growing clears it before it is copied. One thread at a time.
-[Experimental("DRREMOTE001")]
 internal sealed class WireBuffer : IDisposable
 {
     private byte[] _buffer;

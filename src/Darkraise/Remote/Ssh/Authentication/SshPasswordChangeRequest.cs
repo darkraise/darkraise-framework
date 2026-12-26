@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Authentication;
 
 /// <summary>
@@ -11,7 +9,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 /// front of a prompt. They come from the connect's options, while <see cref="Prompt"/> says whatever the server likes, and on
 /// the way through a jump host two servers ask through the same code.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SshPasswordChangeRequest
 {
     /// <summary>Creates the request.</summary>

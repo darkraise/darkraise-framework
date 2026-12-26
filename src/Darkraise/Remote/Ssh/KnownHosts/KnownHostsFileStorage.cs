@@ -1,12 +1,10 @@
 using System.Buffers;
 using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Remote.Ssh.KnownHosts;
 
 // The half of KnownHostsFile that asks the file system. A file that does not exist reads as an empty one. Every other failure
 // to read is thrown, because a file that went unread must not pass for one that does not know the host.
-[Experimental("DRREMOTE001")]
 internal static class KnownHostsFileStorage
 {
     private const int ChunkSize = 16 * 1024;

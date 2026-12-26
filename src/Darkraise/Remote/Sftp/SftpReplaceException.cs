@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp;
 
 /// <summary>
@@ -22,7 +20,6 @@ namespace Darkraise.Remote.Sftp;
 /// shown or logged. In <see cref="Exception.Message"/> they are escaped.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SftpReplaceException : RemoteException
 {
     // The paths come as they were sent.

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Unicode;
@@ -10,7 +9,6 @@ namespace Darkraise.Remote;
 /// A banner, a prompt, a file name or the comment of a key is whatever its author chose. As it came it can forge a line of a
 /// log, drive a terminal, reorder what a reader sees or hide a part of it.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public static class RemoteText
 {
     private const int StackLength = 256;

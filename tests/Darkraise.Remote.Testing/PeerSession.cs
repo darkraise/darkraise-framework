@@ -1,12 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Testing;
 
 // A channel as the program on it sees it: what the client asked for, the program's three streams and how it ends. The program
 // runs on the thread pool, with one read of the input and one write of each output at a time. When it returns, the outputs
 // end and the channel closes. What it throws ends the connection as the server's own error; a stream that failed because the
 // client closed the channel is none.
-[Experimental("DRREMOTE001")]
 internal sealed class PeerSession
 {
     private readonly PeerChannel _channel;

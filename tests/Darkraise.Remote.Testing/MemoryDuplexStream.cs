@@ -1,12 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Testing;
 
 // One end of a MemoryDuplex. It takes one read and one write at a time, as the streams of connections do, and throws an
 // InvalidOperationException at a second one. Disposing it ends its direction behind what it wrote and fails the other end's
 // writes with an IOException, one that waits included; its own operations, under way and later, end with an
 // ObjectDisposedException.
-[Experimental("DRREMOTE001")]
 internal sealed class MemoryDuplexStream : PeerStream
 {
     private readonly MemoryDuplexPipe _incoming;

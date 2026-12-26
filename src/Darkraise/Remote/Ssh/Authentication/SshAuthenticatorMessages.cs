@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Ssh.Authentication;
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 // The messages of the login: 50 to 53 of RFC 4252, 60 and 61, which mean something else in each method, and the request for the
 // service that comes before them (RFC 4253 section 10). A reader takes a whole payload. What does not have the form of its
 // message, or goes on behind its last field, is a RemoteProtocolException, but for two forms that servers in use send.
-[Experimental("DRREMOTE001")]
 internal static class SshAuthenticatorMessages
 {
     public const string LoginService = "ssh-userauth";

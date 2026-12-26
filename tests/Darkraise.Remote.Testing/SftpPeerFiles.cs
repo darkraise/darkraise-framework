@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp;
 
 namespace Darkraise.Remote.Testing;
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Testing;
 // sessions work on them, from any thread. The one user, `user` with the ids 1000, owns what is added; `/` and `/home` are
 // root's, 0755. A path that does not start with a slash starts in /home/user, as a session does. The members here ask for no
 // permission, and make the missing directories on the way to what they add. What sessions do is in the other half.
-[Experimental("DRREMOTE001")]
 internal sealed partial class SftpPeerFiles
 {
     // Where a session starts.

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 
@@ -16,7 +15,6 @@ namespace Darkraise.Remote.Ssh.Keys;
 /// </param>
 /// <param name="Key">The key. The host has proved that it holds the private half.</param>
 /// <exception cref="ArgumentNullException"><paramref name="Endpoint"/> or <paramref name="Key"/> is null.</exception>
-[Experimental("DRREMOTE001")]
 public sealed record HostKeyContext(RemoteEndpoint Endpoint, SshPublicKey Key)
 {
     /// <summary>

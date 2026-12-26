@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Remote.Ssh.Transport;
 
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Ssh.Channels;
 // The messages of RFC 4254 that this side sends. Those that carry a caller's text and data are built when the caller makes
 // them, so that one that is too long is refused there and what the caller gave may change afterwards. The others are written
 // straight into the packet; they are short, and each of them returns its length.
-[Experimental("DRREMOTE001")]
 internal static class SshChannelMessages
 {
     // All that RFC 4253 section 6.1 lets a side send in a payload. A longer message would never fit a packet, and everything

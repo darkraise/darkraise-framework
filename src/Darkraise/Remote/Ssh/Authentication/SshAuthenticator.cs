@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Ssh.Authentication;
@@ -14,7 +13,6 @@ namespace Darkraise.Remote.Ssh.Authentication;
 // connection: a server that says "success" out of turn must not find a client that believes it.
 //
 // No code of the application runs under the lock or on a loop, and none holds up the end of the login: see RunBesideAsync.
-[Experimental("DRREMOTE001")]
 internal sealed class SshAuthenticator : ISshPacketHandler, IDisposable
 {
     // RFC 4253 section 6.1: the payload that every implementation takes. Only the data of a channel may be longer. Who offers a

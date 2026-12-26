@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Channels;
 
 // What the peer may send on one channel. Bytes are consumed when somebody has taken them, or when nobody ever will. A quarter
@@ -9,7 +7,6 @@ namespace Darkraise.Remote.Ssh.Channels;
 // One window in one round trip is all that a channel can carry. When half of it is consumed within two of the smallest round
 // trips, the window is what holds the channel back, and it doubles: as far as MaxChannelWindow and the budget let it, and only
 // for a reader that keeps up. One that lags has a full buffer to read from, which a larger window would only make longer.
-[Experimental("DRREMOTE001")]
 internal sealed class SshChannelReceiveWindow(SshChannelBudget budget, SshChannelRoundTrip roundTrip, int size, int largest)
 {
     // What the peer may still send, by what it has been told.

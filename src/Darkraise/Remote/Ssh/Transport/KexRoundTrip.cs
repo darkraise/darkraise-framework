@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
 
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh.Transport;
 // A method with one message each way, which is the shape of RFC 5656 section 4, RFC 8731 section 3 and the ML-KEM hybrid: the
 // client sends `string Q_C`, the server answers `string K_S, string Q_S, string signature`, and the hash takes Q_C and Q_S as
 // they were sent. Q_S has one length with each method; another one is refused before any of it is used.
-[Experimental("DRREMOTE001")]
 internal abstract class KexRoundTrip(HashAlgorithmName hash, int serverValueLength) : KeyExchangeMethod
 {
     // The reply is taken once, and not before the client's message was written.

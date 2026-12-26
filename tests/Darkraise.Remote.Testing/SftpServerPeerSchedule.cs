@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp.Protocol;
 
 namespace Darkraise.Remote.Testing;
 
 // Which request is carried out next, and which answer may leave: both in the order of arrival, but for two of the habits. The
 // peer's lock guards it.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpServerPeerSchedule(SftpServerHabits habits)
 {
     // With a seed of its own, so that every run has the same order.

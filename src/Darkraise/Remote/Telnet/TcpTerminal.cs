@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Telnet;
 
 /// <summary>
@@ -23,7 +21,6 @@ namespace Darkraise.Remote.Telnet;
 /// output, and then they and everything else throw the <see cref="RemoteException"/> that is the cause.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class TcpTerminal : ITerminalChannel
 {
     private readonly TerminalPump _pump;

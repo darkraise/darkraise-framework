@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Darkraise.Remote.Telnet;
 
 // The numbers of the protocol: the commands of RFC 854, which follow an IAC, and the options this side negotiates or can name
 // in a log line.
-[Experimental("DRREMOTE001")]
 internal static class TelnetCodes
 {
     public const byte Se = 240;

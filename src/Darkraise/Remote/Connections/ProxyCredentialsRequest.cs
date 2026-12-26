@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Connections;
 
 /// <summary>Asks the application for the user name and the password that a proxy wants.</summary>
@@ -9,7 +7,6 @@ namespace Darkraise.Remote.Connections;
 /// </remarks>
 /// <param name="Proxy">The proxy the login is for. It is not null.</param>
 /// <exception cref="ArgumentNullException"><paramref name="Proxy"/> is null.</exception>
-[Experimental("DRREMOTE001")]
 public sealed record ProxyCredentialsRequest(RemoteEndpoint Proxy)
 {
     /// <summary>The proxy the login is for, as the route names it.</summary>

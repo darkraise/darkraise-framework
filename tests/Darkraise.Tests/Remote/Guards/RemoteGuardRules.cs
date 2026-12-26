@@ -3,8 +3,8 @@ using Darkraise.Tests.Data.Guards;
 
 namespace Darkraise.Tests.Remote.Guards;
 
-// The Remote module's values for the shared scanner: its root, its experimental diagnostic id, its layer table and the
-// names RG1 to RG6 the scanner's rules are reported under.
+// The Remote module's values for the shared scanner: its root, that nothing in it is marked experimental, its layer table and
+// the names RG1 to RG6 the scanner's rules are reported under.
 internal static class RemoteGuardRules
 {
     public const string FixtureRoot = "Darkraise.Tests.Remote.Guards.Fixtures";
@@ -26,7 +26,7 @@ internal static class RemoteGuardRules
     public static GuardRules Production { get; } =
         new("Darkraise.Remote", "Darkraise.Logging", "Darkraise.DependencyInjection", None, None, None)
         {
-            ExperimentalId = "DRREMOTE001",
+            ExperimentalId = "",
             RuleNames = Names,
             Layers = RemoteLayerTable.Instance,
             NoPublicTypeNamespaces = ["Cryptography"],

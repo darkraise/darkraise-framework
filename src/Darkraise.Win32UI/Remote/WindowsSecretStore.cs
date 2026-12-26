@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
 using Darkraise.Remote;
@@ -34,7 +33,6 @@ namespace Darkraise.Win32UI.Remote;
 /// that it goes to. What Windows said is the <see cref="Win32Exception"/> inside.
 /// </para>
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class WindowsSecretStore : IRemoteSecretStore
 {
     private const int MaxApplicationLength = 64;

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Logging;
 
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh;
 // What a reconnecting connection logs, all of it at Information: each state as it is entered, which is the link that was lost,
 // each attempt, the reconnect and the end. A failure that is not the module's own is named by its type alone, because its words
 // are the application's and may hold what no line may.
-[Experimental("DRREMOTE001")]
 internal static class SshReconnectLog
 {
     public static void Entering(ISimpleLogger? logger, RemoteEndpoint endpoint, SshReconnectEventArgs change)

@@ -1,11 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp.Protocol;
 
 // How much one transfer may have under way: bytes asked for and not used yet, or sent and not acknowledged. A whole tree is one
 // transfer. It starts at 2 MiB and doubles for as long as that is what holds the transfer up, so that a long line is filled and
 // a slow one is not clogged.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpWindow
 {
     private const int InitialSize = 2 * 1024 * 1024;

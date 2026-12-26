@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Darkraise.Remote.Sftp;
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Sftp;
 /// A call copies the options and checks the copy before it does anything else. So one object serves any number of calls, also at
 /// the same time, and changing it changes nothing about those that have begun. The properties themselves check nothing.
 /// </remarks>
-[Experimental("DRREMOTE001")]
 public sealed class SftpTransferOptions
 {
     private const int MostConcurrentFiles = 64;

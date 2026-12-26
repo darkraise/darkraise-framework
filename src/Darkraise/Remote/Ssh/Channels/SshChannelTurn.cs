@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Channels;
 
 // What a channel has left after a packet was taken from it, which says whose packet is the next one.
-[Experimental("DRREMOTE001")]
 internal enum SshChannelTurn
 {
     // Nothing: the channel is no longer in the ready queue.

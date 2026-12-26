@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Sftp.Protocol;
 
 namespace Darkraise.Remote.Testing;
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Testing;
 // An SFTP server behind two streams: those of a process, or of a command on a server. It reads `fromServer` until its end,
 // also after it was disposed, so that the server never waits for a reader. Its own end closes `toServer`, behind the writes
 // that wait, and the server ends by that.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpStreamLink : ISftpLink
 {
     private readonly IRemoteByteSink _sink;

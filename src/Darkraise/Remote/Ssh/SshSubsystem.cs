@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Ssh.Channels;
 
 namespace Darkraise.Remote.Ssh;
@@ -7,7 +6,6 @@ namespace Darkraise.Remote.Ssh;
 /// A subsystem of the server, a program it knows by a name such as <c>sftp</c>, as
 /// <see cref="SshConnection.OpenSubsystemAsync(string, CancellationToken)"/> starts it.
 /// </summary>
-[Experimental("DRREMOTE001")]
 public sealed class SshSubsystem : IAsyncDisposable
 {
     private readonly SshChannel _channel;

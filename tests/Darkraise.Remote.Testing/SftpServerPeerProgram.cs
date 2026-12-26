@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Remote.Sftp;
 using Darkraise.Remote.Sftp.Protocol;
@@ -9,7 +8,6 @@ namespace Darkraise.Remote.Testing;
 
 // What OpenSSH's sftp-server does with each request, and what the habits make of it. Several checks may fail for one request, and
 // they stand in the order of the original, for the first one gives the code.
-[Experimental("DRREMOTE001")]
 internal sealed class SftpServerPeerProgram(SftpPeerFiles files, SftpServerPeerOptions options)
 {
     // The most that one READ brings, and what the server announces for a WRITE, although it takes any that fits a message.

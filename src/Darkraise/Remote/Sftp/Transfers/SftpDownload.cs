@@ -1,9 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Sftp.Transfers;
 
 // Downloads one file, into a file of this machine or into a stream of the caller's.
-[Experimental("DRREMOTE001")]
 internal static class SftpDownload
 {
     // `listed` is what a tree's listing has said about the file, in place of a STAT. `isFree`: nothing had the name when the tree

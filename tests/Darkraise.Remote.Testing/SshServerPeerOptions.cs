@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using Darkraise.Remote.Cryptography;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Testing;
 
 // What a scripted server is, offers and allows. What is not set makes a correct server that allows everything.
-[Experimental("DRREMOTE001")]
 internal sealed class SshServerPeerOptions
 {
     // The line without its end. The lines in front of it are text for a person, which RFC 4253 section 4.2 allows a server.

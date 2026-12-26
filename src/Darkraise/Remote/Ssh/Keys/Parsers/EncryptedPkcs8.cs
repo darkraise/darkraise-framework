@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Formats.Asn1;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -8,7 +7,6 @@ namespace Darkraise.Remote.Ssh.Keys.Parsers;
 // PKCS#8's encrypted form (RFC 5958 section 3) under PBES2 (RFC 8018 appendix A.4), with PBKDF2 and AES in CBC mode. The
 // platform has an import for it, which is not used: it runs any number of iterations that a file asks for, and it takes the older
 // schemes of MD5 with DES.
-[Experimental("DRREMOTE001")]
 internal static class EncryptedPkcs8
 {
     private const string Encryption = "The encryption of the key file";

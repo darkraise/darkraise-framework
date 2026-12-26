@@ -1,10 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Remote.Ssh.Authentication;
 
 // The keyboard-interactive method in one login (RFC 4256). Once it is started the server asks as often as it likes, within a
 // limit.
-[Experimental("DRREMOTE001")]
 internal sealed class SshAuthenticatorInteractive(
     SshAuthenticatorWalk walk,
     string name,

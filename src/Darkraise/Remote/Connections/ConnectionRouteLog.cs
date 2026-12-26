@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using Darkraise.Logging;
 
@@ -6,7 +5,6 @@ namespace Darkraise.Remote.Connections;
 
 // What the routes log, all of it at Debug: the start and the end of each step on the way to a host. A line names hosts and
 // addresses and, of a failure, the exception's message, in which a proxy's words are escaped already.
-[Experimental("DRREMOTE001")]
 internal static class ConnectionRouteLog
 {
     public static void Resolving(ConnectionRequest request)
