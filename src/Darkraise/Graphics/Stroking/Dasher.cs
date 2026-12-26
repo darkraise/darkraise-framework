@@ -136,6 +136,9 @@ internal static class Dasher
         private Vector _start;
         private Vector _end;
 
+        // Counts every piece of every contour, those of no length too, because each costs the same time.
+        private int _measured;
+
         internal double Length { get; private set; }
 
         internal bool IsClosed { get; private set; }
@@ -199,11 +202,11 @@ internal static class Dasher
                 }
             }
 
+            if (_measured++ >= maxPieces)
+                throw new ImageLimitExceededException($"The dashed path has more than {maxPieces} points.");
             double length = Math.Sqrt((p1 - p0).LengthSquared);
             if (!(Length + length > Length))
                 return;
-            if (_pieces.Count >= maxPieces)
-                throw new ImageLimitExceededException($"The dashed path has more than {maxPieces} points.");
             _pieces.Add(new Piece(Length, length, at, curve.Length, t0, t1));
             Length += length;
         }

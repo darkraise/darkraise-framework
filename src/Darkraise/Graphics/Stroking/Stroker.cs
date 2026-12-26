@@ -66,6 +66,10 @@ internal sealed class Stroker
         ReadOnlySpan<PointD> points = path.Points;
         bool lastIsLine = false;
         int next = 0;
+        // The run of segments that stay at one point is read once, however many there are.
+        PointD still = default;
+        int stillUntil = 0;
+        bool leaves = false;
         for (int i = 0; i < verbs.Length; i++)
         {
             int count = PointsOf(verbs[i]);
@@ -79,7 +83,14 @@ internal sealed class Stroker
                     MoveTo(p[0]);
                     break;
                 case PathVerb.Line when _segments >= 0:
-                    LineTo(p[0], HasDirectionLater(verbs[(i + 1)..], points[next..], p[0]));
+                    if (i >= stillUntil || p[0] != still)
+                    {
+                        still = p[0];
+                        stillUntil = i + 1 + CountStill(verbs[(i + 1)..], points[next..], still);
+                        leaves = stillUntil < verbs.Length && verbs[stillUntil] is not (PathVerb.Move or PathVerb.Close);
+                    }
+
+                    LineTo(p[0], leaves);
                     lastIsLine = true;
                     break;
                 case PathVerb.Quadratic when _segments >= 0:
@@ -120,20 +131,21 @@ internal sealed class Stroker
         return true;
     }
 
-    // Whether a later segment of the contour goes somewhere, so that a segment of no length can be left out.
-    private static bool HasDirectionLater(ReadOnlySpan<PathVerb> verbs, ReadOnlySpan<PointD> points, PointD from)
+    // How many of the contour's next segments stay at a point. When one that goes somewhere follows them, a segment of no
+    // length can be left out.
+    private static int CountStill(ReadOnlySpan<PathVerb> verbs, ReadOnlySpan<PointD> points, PointD at)
     {
-        foreach (PathVerb verb in verbs)
+        for (int i = 0; i < verbs.Length; i++)
         {
-            if (verb is PathVerb.Move or PathVerb.Close)
-                return false;
-            int count = PointsOf(verb);
-            if (points[..count].ContainsAnyExcept(from))
-                return true;
-            points = points[count..];
+            if (verbs[i] is PathVerb.Move or PathVerb.Close)
+                return i;
+            ReadOnlySpan<PointD> p = points[..PointsOf(verbs[i])];
+            if (AreFinite(p) && p.ContainsAnyExcept(at))
+                return i;
+            points = points[p.Length..];
         }
 
-        return false;
+        return verbs.Length;
     }
 
     private void MoveTo(Vector to)

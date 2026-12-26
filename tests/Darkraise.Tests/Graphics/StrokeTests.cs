@@ -144,6 +144,63 @@ public sealed class StrokeTests
         );
     }
 
+    [Fact]
+    public void Curves_too_short_to_measure_count_too()
+    {
+        // Beside a line this long the curves add nothing to the length, and each is still cut into many pieces.
+        var path = new PathBuilder().MoveTo(-1e25, 0).LineTo(0, 0);
+        for (int i = 0; i < 50; i++)
+            path.CubicTo(0, 1e5, 1e5, 1e5, 1e5, 0).CubicTo(1e5, -1e5, 0, -1e5, 0, 0);
+
+        Assert.Throws<ImageLimitExceededException>(() =>
+            new Stroke(1) { Dashes = [1e24, 1e24] }.GetOutline(
+                path.ToPath(),
+                Matrix3x2D.Identity,
+                new GraphicsLimits { MaxPathPoints = 5_000 }
+            )
+        );
+    }
+
+    [Fact]
+    public void The_pieces_of_all_contours_count()
+    {
+        var path = new PathBuilder();
+        for (int i = 0; i < 100; i++)
+            path.MoveTo(0, 0).CubicTo(0, 1e4, 1e4, 1e4, 1e4, 0);
+
+        Assert.Throws<ImageLimitExceededException>(() =>
+            new Stroke(1) { Dashes = [1e6, 1] }.GetOutline(
+                path.ToPath(),
+                Matrix3x2D.Identity,
+                new GraphicsLimits { MaxPathPoints = 5_000 }
+            )
+        );
+    }
+
+    // Reading the rest of the run at every point of it would take minutes.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_million_equal_points_are_one(bool leaves)
+    {
+        var many = new PathBuilder().MoveTo(5, 5);
+        for (int i = 0; i < 1_000_000; i++)
+            many.LineTo(5, 5);
+        var one = new PathBuilder().MoveTo(5, 5).LineTo(5, 5);
+        if (leaves)
+        {
+            many.LineTo(9, 5);
+            one.LineTo(9, 5);
+        }
+
+        var stroke = new Stroke(2) { Cap = LineCap.Square };
+
+        Assert.Equal(
+            Fill(stroke.GetOutline(one.ToPath(), Matrix3x2D.Identity), 16, 16),
+            Fill(stroke.GetOutline(many.ToPath(), Matrix3x2D.Identity), 16, 16)
+        );
+    }
+
     [Theory]
     [InlineData(0, 0, 0, 0)]
     [InlineData(double.NaN, 0, 0, 1)]
