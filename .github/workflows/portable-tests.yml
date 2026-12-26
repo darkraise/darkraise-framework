@@ -232,12 +232,29 @@ jobs:
 
   # The part of the test shards that a change to the Remote module can turn red: the guards over the module and over core, the
   # AOT and fuzz registries, and the root namespace's own guards. A push to a Remote branch runs it in place of the shards.
+  # Two parts, each with a build of its own: the replays of the fuzz stores keep every core busy for as long as the rest takes.
   test-remote:
     runs-on: ubuntu-24.04
     if: ${{ inputs.only == 'remote' }}
     permissions:
       contents: read
       actions: read
+    name: test-remote (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: fuzzing
+            namespaces: Darkraise.Imaging.Tests.Fuzzing
+            alone: ''
+            core-minimum: 32450
+            acceptance-minimum: 50
+          # alone: without the namespaces below it: guards that read every test file, the module's among them.
+          - part: guards
+            namespaces: Darkraise.Tests.Remote Darkraise.Tests.Aot Darkraise.Tests.Portability Darkraise.Tests.Benchmarks Darkraise.Imaging.Tests.Architecture
+            alone: Darkraise.Tests Darkraise.Tests.Testing Darkraise.Acceptance.Tests
+            core-minimum: 600
+            acceptance-minimum: 360
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -290,20 +307,24 @@ jobs:
         timeout-minutes: 11
         env:
           DARKRAISE_CONFORMANCE_GATES: commit
+          ALONE: ${{ matrix.alone }}
+          NAMESPACES: ${{ matrix.namespaces }}
+          CORE_MINIMUM: ${{ matrix.core-minimum }}
+          ACCEPTANCE_MINIMUM: ${{ matrix.acceptance-minimum }}
         run: |
-          # Each of these without the namespaces below it: guards that read every test file, the module's among them.
-          filters=(--filter-namespace Darkraise.Tests --filter-namespace Darkraise.Tests.Testing --filter-namespace Darkraise.Acceptance.Tests)
-          for name in Darkraise.Tests.Remote Darkraise.Tests.Aot Darkraise.Tests.Portability Darkraise.Tests.Benchmarks Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Architecture; do filters+=(--filter-namespace "$name" --filter-namespace "$name.*"); done
+          filters=()
+          for name in $ALONE; do filters+=(--filter-namespace "$name"); done
+          for name in $NAMESPACES; do filters+=(--filter-namespace "$name" --filter-namespace "$name.*"); done
           for trait in Timing Corpus ServingMemory Webview Database; do filters+=(--filter-not-trait "Category=$trait"); done
           results="$GITHUB_WORKSPACE/test-results/core"
           # Side by side: the longest class of the second assembly keeps one core busy for as long as the first needs the others.
           dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll --no-ansi "${filters[@]}" \
-            --minimum-expected-tests 400 --timeout 600s --report-trx --report-trx-filename core-acceptance-remote.trx \
+            --minimum-expected-tests "$ACCEPTANCE_MINIMUM" --timeout 600s --report-trx --report-trx-filename core-acceptance-remote.trx \
             --results-directory "$results" > "$RUNNER_TEMP/core-acceptance-remote.log" 2>&1 &
           acceptance=$!
           rc=0
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi "${filters[@]}" \
-            --minimum-expected-tests 33000 --timeout 600s --report-trx --report-trx-filename core-remote.trx \
+            --minimum-expected-tests "$CORE_MINIMUM" --timeout 600s --report-trx --report-trx-filename core-remote.trx \
             --results-directory "$results" || rc=1
           wait "$acceptance" || rc=1
           cat "$RUNNER_TEMP/core-acceptance-remote.log"

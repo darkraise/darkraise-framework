@@ -186,9 +186,13 @@ class RemoteGuardTests(unittest.TestCase):
     """test-remote runs every xUnit test that can turn red by a change to the Remote module."""
 
     def setUp(self):
-        self.script = step_script(named_step(jobs(read("portable-tests.yml"))["test-remote"], "Test (remote)"))
-        self.trees = re.search(r"for name in ([^;]+); do", self.script).group(1).split()
-        self.alone = re.findall(r"--filter-namespace (\S+)", re.search(r"(?m)^ *filters=\((.*)\)$", self.script).group(1))
+        body = jobs(read("portable-tests.yml"))["test-remote"]
+        self.step = named_step(body, "Test (remote)")
+        self.script = step_script(self.step)
+        legs = "\n".join(body).split("\n          - part: ")[1:]
+        self.parts = {leg.split("\n")[0]: dict(re.findall(r"(?m)^            ([\w-]+): (.+)$", leg)) for leg in legs}
+        self.trees = [name for part in self.parts.values() for name in part["namespaces"].split()]
+        self.alone = [name for part in self.parts.values() for name in part["alone"].strip("'").split()]
 
     def runs(self, namespace):
         return namespace in self.alone or any(namespace == tree or namespace.startswith(tree + ".") for tree in self.trees)
@@ -201,20 +205,30 @@ class RemoteGuardTests(unittest.TestCase):
             ),
             sorted(self.trees),
         )
-        self.assertIn('filters+=(--filter-namespace "$name" --filter-namespace "$name.*")', self.script)
+        self.assertEqual({"fuzzing", "guards"}, set(self.parts))
+        for name in ("alone", "namespaces", "core-minimum", "acceptance-minimum"):
+            self.assertIn(f"          {name.upper().replace('-', '_')}: ${{{{ matrix.{name} }}}}", self.step)
+        self.assertIn('for name in $ALONE; do filters+=(--filter-namespace "$name"); done', self.script)
+        self.assertIn('for name in $NAMESPACES; do filters+=(--filter-namespace "$name" --filter-namespace "$name.*"); done', self.script)
         # The guards in these namespaces, without the namespaces below them.
         self.assertEqual(["Darkraise.Tests", "Darkraise.Tests.Testing", "Darkraise.Acceptance.Tests"], self.alone)
         for assembly in ("Darkraise.Tests", "Darkraise.Acceptance.Tests"):
             self.assertIn(f"dotnet tests/{assembly}/bin/Release/net10.0/{assembly}.dll", self.script)
         self.assertEqual(2, self.script.count('"${filters[@]}"'))
-        self.assertEqual(2, len(re.findall(r"--minimum-expected-tests [1-9]\d+ ", self.script)))
+        self.assertEqual(["ACCEPTANCE_MINIMUM", "CORE_MINIMUM"], re.findall(r'--minimum-expected-tests "\$(\w+)" ', self.script))
+        # The two parts together ask for at least what the one job asked for before it was split.
+        for name, least in (("core-minimum", 33000), ("acceptance-minimum", 400)):
+            floors = [int(part[name]) for part in self.parts.values()]
+            self.assertGreater(min(floors), 0)
+            self.assertGreaterEqual(sum(floors), least)
 
     def test_the_step_is_red_when_either_program_is(self):
         # The acceptance program runs in the background, where its exit code is lost unless the step waits for it.
         for red, code in (("", 0), ("Darkraise.Tests.dll", 1), ("Darkraise.Acceptance.Tests.dll", 1)):
             with self.subTest(red=red), tempfile.TemporaryDirectory() as work:
                 stub = 'dotnet() { local name="${1##*/}"; echo "ran $name"; [ "$name" != "$RED" ]; }\n'
-                env = dict(os.environ, RED=red, GITHUB_WORKSPACE=work, RUNNER_TEMP=work)
+                env = dict(os.environ, RED=red, GITHUB_WORKSPACE=work, RUNNER_TEMP=work, ALONE="A", NAMESPACES="B C")
+                env |= {"CORE_MINIMUM": "1", "ACCEPTANCE_MINIMUM": "1"}
                 # Not plain "bash": from Python on Windows that is the launcher of WSL.
                 command = [shutil.which("bash"), "-e", "-c", stub + self.script]
                 run = subprocess.run(command, env=env, capture_output=True, text=True, timeout=30)
