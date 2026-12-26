@@ -14,6 +14,7 @@ namespace Darkraise.Tests.Graphics;
 public sealed class GraphicsLayeringTests
 {
     private const string Graphics = "Darkraise.Graphics";
+    private const string Text = "Darkraise.Graphics.Text";
 
     private static readonly Type[] Failures =
     [
@@ -26,11 +27,38 @@ public sealed class GraphicsLayeringTests
     [Fact]
     public void The_module_names_only_the_layers_below_it()
     {
-        Type[] types = [.. typeof(GraphicsPath).Assembly.GetTypes().Where(type => In(type.Namespace, Graphics))];
+        Type[] types =
+        [
+            .. typeof(GraphicsPath).Assembly.GetTypes().Where(type => In(type.Namespace, Graphics) && !In(type.Namespace, Text)),
+        ];
         Assert.Contains(typeof(GraphicsPath), types);
         Assert.Contains(types, type => type.Namespace == Graphics + ".Rasterization");
 
         string[] convictions = [.. types.SelectMany(Convictions).Distinct().Order(StringComparer.Ordinal)];
+
+        Assert.True(convictions.Length == 0, string.Join("\n", convictions));
+    }
+
+    // Text draws through the canvas, and the canvas knows nothing of fonts.
+    [Fact]
+    public void Text_names_the_canvas_the_fonts_and_the_shaper_besides()
+    {
+        Type[] types = [.. typeof(GraphicsPath).Assembly.GetTypes().Where(type => In(type.Namespace, Text))];
+        Assert.NotEmpty(types);
+
+        string[] convictions =
+        [
+            .. types
+                .SelectMany(type => IlTypeReferences.WithSignatures(type).Select(referenced => (type, referenced)))
+                .Where(pair =>
+                    !MayName(pair.referenced)
+                    && !In(pair.referenced.Namespace, Text)
+                    && !In(pair.referenced.Namespace, "Darkraise.Text.Fonts")
+                    && !In(pair.referenced.Namespace, "Darkraise.Text.Shaping")
+                )
+                .Select(pair => $"{pair.type.FullName} -> {pair.referenced.FullName}")
+                .Distinct(),
+        ];
 
         Assert.True(convictions.Length == 0, string.Join("\n", convictions));
     }
@@ -46,7 +74,7 @@ public sealed class GraphicsLayeringTests
 
     private static bool MayName(Type type) =>
         !In(type.Namespace, "Darkraise")
-        || In(type.Namespace, Graphics)
+        || (In(type.Namespace, Graphics) && !In(type.Namespace, Text))
         || type.Namespace is "Darkraise.IO" or "Darkraise.Imaging.Primitives"
         || type.Namespace == typeof(PixelBuffer).Namespace
         || Failures.Contains(type);

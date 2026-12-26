@@ -31,6 +31,23 @@ canvas.EndGroup();
 | `Canvas` | the drawing: matrix, clips, opacity, blends, groups, masks |
 | `GraphicsLimits` | what a drawing may cost |
 
+## Text
+
+`Darkraise.Graphics.Text` draws a font's glyphs on a canvas.
+
+```csharp
+FontFace face = FontFile.Load(File.ReadAllBytes("NotoSans-Regular.ttf")).Faces[0];
+GlyphRun run = TextShaper.Shape(ShapingFont.Create(face.DefaultInstance), "Hello", 0, 5, new ShapingOptions());
+var painter = new GlyphPainter(face.DefaultInstance);
+PointD end = painter.Draw(canvas, run, new PointD(20, 60), 32, new SolidPaint(new ColorRgba(0, 0, 0, 255)));
+```
+
+- A `GlyphPainter` keeps the outlines it has read; make one for each font and style and use it for all text in it.
+- Glyphs are not hinted and lie exactly where they are placed, between pixels too, so text keeps its spacing at every size.
+- `GlyphStyle` makes a bold or slanted face of a font that has none.
+- A paint's coordinates are the canvas's, so a gradient runs over the text and not over each letter.
+- The coverage is FreeType 2.15.0's within the rounding of its points (`graphics/glyphs`, `tools/graphics/glyph_reference.py`).
+
 ## Rules
 
 - **Coordinates.** One unit is one pixel, y goes down, and a pixel's centre is at a half. `Canvas.Matrix` moves the points of
@@ -59,5 +76,5 @@ canvas.EndGroup();
   paints an earlier circle where Skia paints none.
 - `Compositing` and `PathOperations` are written for this module.
 
-The references are written by `tools/graphics/coverage_reference.py`, `stroke_reference.py` and `paint_reference.py` (a C
-compiler and skia-python); each has a `--check`. The fuzz target is `graphics-canvas`.
+The references are written by `tools/graphics/coverage_reference.py`, `stroke_reference.py`, `paint_reference.py` and
+`glyph_reference.py` (a C compiler and skia-python); each has a `--check`. The fuzz target is `graphics-canvas`.

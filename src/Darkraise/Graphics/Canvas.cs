@@ -168,6 +168,9 @@ public sealed class Canvas
         Draw(path, Matrix, paint, rule);
     }
 
+    // Fills a path that another matrix places first; the paint stays in the canvas's coordinates.
+    internal void Fill(GraphicsPath path, Matrix3x2D place, Paint paint) => Draw(path, Matrix * place, paint, FillRule.NonZero);
+
     /// <summary>Draws a pen along a path.</summary>
     /// <param name="path">The path.</param>
     /// <param name="stroke">The pen.</param>

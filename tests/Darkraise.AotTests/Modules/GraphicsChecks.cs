@@ -1,7 +1,9 @@
 using System.Numerics;
 using Darkraise.Graphics;
+using Darkraise.Graphics.Text;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Text.Fonts;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -17,6 +19,7 @@ internal static class GraphicsChecks
         checks.Add(new("Graphics/Compositing", "Groups, clips, masks and blends mix by their formulas", Groups));
         checks.Add(new("Graphics/Compositing", "simd TargetSurface.Composite", CompositeBytes));
         checks.Add(new("Graphics/PathOperations", "Two squares combine into the outline of each operation", Combine));
+        checks.Add(new("Graphics/Text", "A glyph is drawn at its place, plain and bold", Glyphs));
     }
 
     private static void Paints(CheckContext context)
@@ -149,6 +152,20 @@ internal static class GraphicsChecks
         RectD shared = first.Combine(second, PathOperation.Intersection).GetControlBounds();
         context.Require(shared == new RectD(2, 2, 2, 2), $"the shared square is {shared}");
         context.Require(corners.All(count => count >= 3), string.Join(' ', corners));
+    }
+
+    private static void Glyphs(CheckContext context)
+    {
+        FontInstance font = FontFile.Load(FontSamples.TrueType).Faces[0].DefaultInstance;
+        RectD plain = new GlyphPainter(font).GetOutline(6).GetControlBounds(),
+            bold = new GlyphPainter(font, new GlyphStyle { Embolden = 0.1 }).GetOutline(6).GetControlBounds();
+        context.Require(Math.Abs(bold.Width - plain.Width - 0.1) < 1e-3, $"{plain} became {bold}");
+
+        // Its middle on the row, and then far to the right of it.
+        var middle = new PointD(4 - ((plain.X + (plain.Width / 2)) * 8), 0.5 - ((plain.Y + (plain.Height / 2)) * 8));
+        byte[] near = Draw(canvas => new GlyphPainter(font).Draw(canvas, [new(6, middle)], 8, Red)),
+            far = Draw(canvas => new GlyphPainter(font).Draw(canvas, [new(6, new PointD(middle.X + 100, middle.Y))], 8, Red));
+        context.Require(near.Any(value => value != 0) && far.All(value => value == 0), string.Join(' ', near));
     }
 
     private static byte[] Draw(Action<Canvas> draw)

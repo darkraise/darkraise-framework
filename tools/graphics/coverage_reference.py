@@ -132,7 +132,7 @@ def publish(folder, text, coverage, check):
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "scenes.txt").write_text(text)
     (folder / "coverage.bin.gz").write_bytes(gzip.compress(coverage, 9, mtime=0))
-    print(f"{text.count('scene ')} scenes, {len(coverage)} pixels")
+    print(f"{text.count('scene ') or text.count(chr(10))} scenes, {len(coverage)} pixels")
     return 0
 
 
