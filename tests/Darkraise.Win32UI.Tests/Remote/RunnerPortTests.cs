@@ -13,7 +13,7 @@ public sealed class RunnerPortTests
     public async Task A_port_of_the_runner_opens_and_keeps_its_settings()
     {
         Assert.SkipUnless(RunnerMachine.IsHere, RunnerMachine.Reason);
-        string? name = SerialTerminal.GetPortNames().FirstOrDefault();
+        string? name = SerialTerminal.GetPortNames() is [string first, ..] ? first : null;
         Assert.SkipUnless(name is not null, "This runner has no serial port.");
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
 
