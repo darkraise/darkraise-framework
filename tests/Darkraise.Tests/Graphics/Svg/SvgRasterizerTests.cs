@@ -1,0 +1,237 @@
+using System.IO.Compression;
+using System.Text;
+using Darkraise.Graphics.Svg;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Svg;
+using Darkraise.Text.FontCollections;
+using Xunit;
+
+namespace Darkraise.Tests.Graphics.Svg;
+
+/// <summary>What the corpus of <see cref="SvgConformanceTests"/> does not say: requests, limits, options and hostile documents.</summary>
+public sealed class SvgRasterizerTests
+{
+    private const string Open =
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"20\" height=\"20\">";
+    private const string Red = "ff0000ff";
+    private const string Clear = "00000000";
+
+    private static readonly SvgRasterizer NoFonts = new(new SvgOptions { Fonts = new FontCollectionBuilder().Build() });
+
+    [Fact]
+    public void A_request_draws_its_region_at_its_size()
+    {
+        byte[] document = Encoding.UTF8.GetBytes(Open + "<rect x=\"5\" y=\"5\" width=\"10\" height=\"5\" fill=\"red\"/></svg>");
+        SvgDocumentInfo info = SvgDocument.Read(document);
+
+        using PixelBuffer drawn = NoFonts.Rasterize(document, info, new SvgRasterRequest(new RectD(4, 4, 4, 4), 8, 16));
+
+        Assert.Equal((8, 16, SvgDocument.PixelFormat), (drawn.Width, drawn.Height, drawn.Format));
+        Assert.Equal([Clear, Clear, Red], [drawn.At(1, 8), drawn.At(4, 3), drawn.At(2, 4)]);
+    }
+
+    [Fact]
+    public void A_colour_is_premultiplied()
+    {
+        using PixelBuffer drawn = Draw("<rect width=\"20\" height=\"20\" fill=\"red\" opacity=\"0.5\"/>");
+
+        Assert.Equal("80000080", drawn.At(10, 10));
+    }
+
+    [Fact]
+    public void A_link_to_a_file_draws_nothing()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".svg");
+        File.WriteAllText(path, Open + "<rect id=\"a\" width=\"20\" height=\"20\" fill=\"red\"/></svg>");
+        try
+        {
+            string link = new Uri(path).AbsoluteUri;
+
+            using PixelBuffer drawn = Draw(
+                $"""
+                <style>@import url("{link}");</style>
+                <image width="20" height="20" xlink:href="{link}"/><image width="20" height="20" xlink:href="{path}"/>
+                <use xlink:href="{link}#a"/><rect width="20" height="20" fill="url({link}#a) none"/>
+                """
+            );
+
+            Assert.Equal(Clear, drawn.At(10, 10));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_document_inside_a_document_is_drawn_packed_or_not(bool isPacked)
+    {
+        using PixelBuffer drawn = Draw(Nest("<rect width=\"20\" height=\"20\" fill=\"red\"/>", isPacked));
+
+        Assert.Equal(Red, drawn.At(10, 10));
+    }
+
+    [Fact]
+    public void A_picture_inside_a_picture_is_left_out()
+    {
+        string inner = Nest("<rect width=\"20\" height=\"20\" fill=\"red\"/>", isPacked: false);
+
+        using PixelBuffer drawn = Draw(Nest(inner + "<rect width=\"5\" height=\"5\" fill=\"red\"/>", isPacked: false));
+
+        Assert.Equal((Red, Clear), (drawn.At(2, 2), drawn.At(10, 10)));
+    }
+
+    [Fact]
+    public void A_picture_that_cannot_be_read_is_left_out()
+    {
+        using PixelBuffer drawn = Draw(
+            "<image width=\"20\" height=\"20\" xlink:href=\"data:image/png;base64,iVBORw0KGgo=\"/><rect width=\"5\" height=\"5\" fill=\"red\"/>"
+        );
+
+        Assert.Equal((Red, Clear), (drawn.At(2, 2), drawn.At(10, 10)));
+    }
+
+    [Fact]
+    public void A_packed_document_that_grows_too_large_is_left_out()
+    {
+        using PixelBuffer drawn = Draw(
+            Nest(new string(' ', 20_000_000) + "<rect width=\"20\" height=\"20\" fill=\"red\"/>", isPacked: true)
+        );
+
+        Assert.Equal(Clear, drawn.At(10, 10));
+    }
+
+    [Fact]
+    public void Copies_that_copy_copies_are_refused()
+    {
+        var document = new StringBuilder("<defs><g id=\"g0\"><path d=\"M0 0h1v1\"/></g>");
+        for (int i = 1; i < 30; i++)
+            document.Append(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"<g id=\"g{i}\"><use href=\"#g{i - 1}\"/><use href=\"#g{i - 1}\"/></g>"
+            );
+
+        Assert.Throws<ImageLimitExceededException>(() => Draw(document + "</defs><use href=\"#g29\"/>"));
+    }
+
+    [Theory]
+    [InlineData("<g id=\"a\"><use href=\"#a\"/></g>")]
+    [InlineData("<g id=\"a\"><use href=\"#b\"/></g><g id=\"b\"><use href=\"#a\"/></g>")]
+    [InlineData(
+        "<pattern id=\"a\" width=\"1\" height=\"1\"><rect width=\"9\" height=\"9\" fill=\"url(#a)\"/></pattern><rect width=\"9\" height=\"9\" fill=\"url(#a)\"/>"
+    )]
+    [InlineData(
+        "<linearGradient id=\"a\" href=\"#b\"/><linearGradient id=\"b\" href=\"#a\"/><rect width=\"9\" height=\"9\" fill=\"url(#a)\"/>"
+    )]
+    [InlineData("<filter id=\"a\"><feImage href=\"#b\"/></filter><rect id=\"b\" width=\"9\" height=\"9\" filter=\"url(#a)\"/>")]
+    [InlineData(
+        "<marker id=\"a\"><path d=\"M0 0L9 9\" marker-end=\"url(#a)\"/></marker><path d=\"M0 0L9 9\" marker-end=\"url(#a)\"/>"
+    )]
+    public void An_element_that_names_itself_ends(string content)
+    {
+        using PixelBuffer drawn = Draw(content);
+
+        Assert.Equal(Clear, drawn.At(19, 0));
+    }
+
+    [Fact]
+    public void Elements_nested_too_deep_are_refused()
+    {
+        string content = string.Concat(Enumerable.Repeat("<g>", 5_000)) + string.Concat(Enumerable.Repeat("</g>", 5_000));
+
+        Assert.Throws<ImageLimitExceededException>(() => Draw(content));
+    }
+
+    [Theory]
+    [InlineData("<rect width=\"20\" height=\"20\"/><rect width=\"20\" height=\"20\"/><rect width=\"20\" height=\"20\"/>")]
+    [InlineData("<filter id=\"a\"><feFlood/></filter><rect width=\"20\" height=\"20\" filter=\"url(#a)\"/>")]
+    [InlineData("<g opacity=\"0.5\"><rect width=\"20\" height=\"20\"/><path d=\"M0 0h9v9\"/></g>")]
+    public void A_drawing_past_a_limit_is_refused(string content)
+    {
+        var rasterizer = new SvgRasterizer(
+            new SvgOptions
+            {
+                Fonts = new FontCollectionBuilder().Build(),
+                Limits = new SvgLimits
+                {
+                    MaxElements = 3,
+                    MaxFilterPixels = 100,
+                    MaxWork = 500,
+                },
+            }
+        );
+
+        Assert.Throws<ImageLimitExceededException>(() => SvgPictures.Draw(Open + content + "</svg>", rasterizer: rasterizer));
+    }
+
+    [Fact]
+    public void A_cancelled_drawing_stops()
+    {
+        byte[] document = Encoding.UTF8.GetBytes(Open + "<rect width=\"20\" height=\"20\"/></svg>");
+        SvgDocumentInfo info = SvgDocument.Read(document, TestContext.Current.CancellationToken);
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            NoFonts.Rasterize(document, info, SvgRasterRequest.Whole(info, 20), new CancellationToken(canceled: true))
+        );
+    }
+
+    [Fact]
+    public void A_text_without_a_font_draws_nothing()
+    {
+        using PixelBuffer drawn = Draw("<text y=\"15\">Text</text>");
+
+        Assert.All(Enumerable.Range(0, 20), x => Assert.Equal(Clear, drawn.At(x, 10)));
+    }
+
+    [Fact]
+    public void The_reader_s_language_chooses_in_a_switch()
+    {
+        const string Content =
+            "<switch><rect systemLanguage=\"de\" width=\"20\" height=\"20\" fill=\"red\"/><rect width=\"20\" height=\"20\" fill=\"blue\"/></switch>";
+        var german = new SvgRasterizer(new SvgOptions { Fonts = new FontCollectionBuilder().Build(), Languages = ["de"] });
+
+        using PixelBuffer usual = Draw(Content);
+        using PixelBuffer drawn = SvgPictures.Draw(Open + Content + "</svg>", rasterizer: german);
+
+        Assert.Equal(("0000ffff", Red), (usual.At(10, 10), drawn.At(10, 10)));
+    }
+
+    [Fact]
+    public void One_rasterizer_draws_on_many_threads()
+    {
+        using PixelBuffer once = Draw("<circle cx=\"10\" cy=\"10\" r=\"8\" fill=\"red\"/>");
+        string[] pictures = new string[64];
+
+        Parallel.For(
+            0,
+            pictures.Length,
+            i =>
+            {
+                using PixelBuffer drawn = Draw("<circle cx=\"10\" cy=\"10\" r=\"8\" fill=\"red\"/>");
+                pictures[i] = Convert.ToHexString(drawn.GetRow(0, 3));
+            }
+        );
+
+        Assert.All(pictures, picture => Assert.Equal(Convert.ToHexString(once.GetRow(0, 3)), picture));
+    }
+
+    private static PixelBuffer Draw(string content) => SvgPictures.Draw(Open + content + "</svg>", rasterizer: NoFonts);
+
+    private static string Nest(string content, bool isPacked)
+    {
+        byte[] document = Encoding.UTF8.GetBytes(Open + content + "</svg>");
+        if (isPacked)
+        {
+            var packed = new MemoryStream();
+            using (var stream = new GZipStream(packed, CompressionLevel.Fastest))
+                stream.Write(document);
+            document = packed.ToArray();
+        }
+
+        return $"<image width=\"20\" height=\"20\" xlink:href=\"data:image/svg+xml;base64,{Convert.ToBase64String(document)}\"/>";
+    }
+}

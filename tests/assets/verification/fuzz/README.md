@@ -178,6 +178,12 @@ colour graphs, palettes and bitmap strikes and their painter. A refused glyph is
 clip as they were. `seeds/` holds the test fonts of `graphics/bitmap-glyphs` and `graphics/color-glyphs`, each with a glyph's
 number at its end.
 
+## The SVG drawing target
+
+`svg-draw` takes the whole input as an SVG document and draws it on a picture of 40 by 40 pixels with one small font
+(`SvgDrawTarget.cs`, `svg-draw.ttf`: a subset of Noto Sans, OFL-1.1), under tight limits. No colour of the picture may be above
+its alpha. `seeds/` holds one short document of each folder of resvg's tests (`conformance/svg`).
+
 ## The text targets
 
 `text-shaping` takes the whole input as a font, with no selector byte, as HarfBuzz's `hb-shape-fuzzer.cc` does, and
@@ -414,7 +420,7 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    skinned Blender scenes). `svg-read` starts from its store's `seeds/` alone (the SVG fixture and a document sized in
    units, by a `viewBox` alone and without the SVG namespace), and `unity-meta` from its own (the texts of a sprite
    sheet's and a model's `.meta` files and of a `.mat` file, named `.yaml` since the repository ignores `*.meta`).
-   A `data-` target starts from its store's `seeds/` when it has one.
+   Every other target starts from its store's `seeds/` when it has one.
    `run.py` writes each seed of the six selector targets (`png-decode`, `gif-decode`, `dds-decode`, `webp-decode`,
    `ico-decode`, `avif-decode`) three times, behind selector bytes 3, 4 and 5; every other target's seeds are written unchanged.
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.

@@ -16,6 +16,9 @@
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Fuzzing/svg-draw.ttf" LogicalName="svg-draw.ttf" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Tests" />
     <InternalsVisibleTo Include="Darkraise.Acceptance.Tests" />
     <InternalsVisibleTo Include="Darkraise.Win32UI.Tests" />

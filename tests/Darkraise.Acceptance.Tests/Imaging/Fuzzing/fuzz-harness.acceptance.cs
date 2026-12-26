@@ -81,6 +81,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "web-layout",
         "graphics-canvas",
         "graphics-glyphs",
+        "svg-draw",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",
@@ -222,6 +223,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "svg-read")
             {
                 Assert.Equal(new[] { "Darkraise.Imaging.Svg" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // SvgDrawTargetTests pins the rest of it.
+            if (id is "svg-draw")
+            {
+                Assert.Equal(new[] { "Darkraise.Graphics.Svg" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

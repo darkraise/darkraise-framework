@@ -15,6 +15,19 @@ public sealed class GraphicsLayeringTests
 {
     private const string Graphics = "Darkraise.Graphics";
     private const string Text = "Darkraise.Graphics.Text";
+    private const string Svg = "Darkraise.Graphics.Svg";
+
+    // What the drawing of documents may name besides the canvas and its text.
+    private static readonly string[] BelowSvg =
+    [
+        "Darkraise.Css",
+        "Darkraise.Text.Fonts",
+        "Darkraise.Text.FontCollections",
+        "Darkraise.Text.Shaping",
+        "Darkraise.Text.Unicode",
+        "Darkraise.Imaging.Codecs",
+        "Darkraise.Imaging.Svg",
+    ];
 
     private static readonly Type[] Failures =
     [
@@ -27,10 +40,7 @@ public sealed class GraphicsLayeringTests
     [Fact]
     public void The_module_names_only_the_layers_below_it()
     {
-        Type[] types =
-        [
-            .. typeof(GraphicsPath).Assembly.GetTypes().Where(type => In(type.Namespace, Graphics) && !In(type.Namespace, Text)),
-        ];
+        Type[] types = [.. typeof(GraphicsPath).Assembly.GetTypes().Where(type => IsCanvas(type))];
         Assert.Contains(typeof(GraphicsPath), types);
         Assert.Contains(types, type => type.Namespace == Graphics + ".Rasterization");
 
@@ -65,6 +75,26 @@ public sealed class GraphicsLayeringTests
     }
 
     [Fact]
+    public void Svg_names_the_canvas_the_text_and_what_a_document_holds()
+    {
+        Type[] types = [.. typeof(GraphicsPath).Assembly.GetTypes().Where(type => In(type.Namespace, Svg))];
+        Assert.NotEmpty(types);
+
+        string[] convictions =
+        [
+            .. types
+                .SelectMany(Convictions)
+                .Where(line =>
+                    !BelowSvg.Append(Svg).Append(Text).Any(name => line.Contains($" -> {name}.", StringComparison.Ordinal))
+                )
+                .Distinct()
+                .Order(StringComparer.Ordinal),
+        ];
+
+        Assert.True(convictions.Length == 0, string.Join("\n", convictions));
+    }
+
+    [Fact]
     public void A_type_that_names_the_engine_is_convicted() => Assert.NotEmpty(Convictions(typeof(ImageServer)));
 
     private static IEnumerable<string> Convictions(Type type) =>
@@ -75,10 +105,13 @@ public sealed class GraphicsLayeringTests
 
     private static bool MayName(Type type) =>
         !In(type.Namespace, "Darkraise")
-        || (In(type.Namespace, Graphics) && !In(type.Namespace, Text))
+        || IsCanvas(type)
         || type.Namespace is "Darkraise.IO" or "Darkraise.Imaging.Primitives"
         || type.Namespace == typeof(PixelBuffer).Namespace
         || Failures.Contains(type);
+
+    private static bool IsCanvas(Type type) =>
+        In(type.Namespace, Graphics) && !In(type.Namespace, Text) && !In(type.Namespace, Svg);
 
     private static bool In(string? ns, string root) =>
         ns is not null && (ns == root || ns.StartsWith(root + ".", StringComparison.Ordinal));

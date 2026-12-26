@@ -1026,6 +1026,20 @@
       "passCriteriaRef": "conformance/unicode"
     },
     {
+      "id": "conformance.svg",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R41"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/svg/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "svg_generate.py: the 1,695 documents, pictures and fonts of resvg 0.45.1's tests, unchanged, in one archive (Apache-2.0 or MIT, each font under the licence beside it); approved/ holds the framework's own picture of each document it draws differently, and cases.json the reason",
+      "passCriteriaRef": "conformance/svg"
+    },
+    {
       "id": "conformance.shaping",
       "kind": "corpus",
       "requirementIds": [
@@ -2121,6 +2135,18 @@
       ],
       "owningDoc": "fuzz/README.md",
       "pathGlob": "fuzz/graphics-glyphs/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.svg-draw",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/svg-draw/**",
       "storage": "git",
       "gate": "commit"
     },
