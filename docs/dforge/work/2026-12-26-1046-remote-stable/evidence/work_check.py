@@ -24,7 +24,7 @@ from planted import HERE, PART_9, load, machinery  # noqa: E402
 
 WORK = HERE.parent
 # The highest time limits that may stand are those of this commit. Phase 1 sets it to the commit that it merged.
-BASE = "2947c50b7"
+BASE = "108f7fd20"
 # A job or step that was split or renamed, as part 9's work_check.py says.
 MOVED = {}
 # Decision 5 of the plan. On a no phase 15 sets it to False and strikes V1 to V4 and the gap of rule 23: nothing asks for that rule then.

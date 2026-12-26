@@ -3,6 +3,7 @@
 **Design:** docs/dforge/work/2026-12-22-0433-remote-module/design.md · part 11 of 12
 **Panel:** requirements, design, feasibility, verification, risk by judge-fable and judge-opus-xhigh; judge judge-opus; 22 confirmed and fixed, 6 refuted as duplicates; feasibility once more by a judge-opus, 8 found and fixed
 **Approved:** 2026-12-26, as recommended but questions 3 and 6: the option keeps the owner's name `AsksAboutChangedKeys`, and no listing of the public API is committed to the module or its tests; it is a working paper of this plan (rule 15, D5)
+**Branch:** feat/remote-stable
 **Closed:** -
 **Lands by:** keep
 
@@ -150,7 +151,7 @@ The build goes by the recommendations and waits for none of them but the approva
 **The check of every phase from 2 on:** `tools/remote-check.sh && python docs/dforge/work/2026-12-26-1046-remote-stable/evidence/work_check.py --phase <n>`; from phase 4 on with `tools/dq/dq dotnet run docs/dforge/work/2026-12-26-1046-remote-stable/evidence/public_api.cs` between the two, which writes the working paper from what the first has just built. Its time goes into the Log; over 60 s without the queue's wait the slowest new tests are made faster in the same phase. A phase answers for the rules it names and for every row of `flows.md`, `gaps.md` and `evidence/planted.md` that has its number:
 it writes those tests and entries. After the commit it runs `python W/evidence/planted.py --phase <n>`, where `planted.md` has a fault for it; what that finds is a second commit. `W/` is this folder, `R/`, `S/`, `T/`, `G/` as in `contract.md`. Of an evidence page a phase reads the entries it names.
 
-### Phase 1: Take in part 10, and try the whole draft once
+### Phase 1: Take in part 10, and try the whole draft once (building from c79c160a9)
 Delivers: asked 18, 19, 42 · Needs: none · Changes: this folder, the programme's `design.md`; the trial branch · about 30 KB to read
 - `git ls-remote origin HEAD` and `git cat-file -e feat/remote-windows:docs/dforge/work/2026-12-26-0550-remote-windows/verify.md` first: without GitHub or without part 10's report the run stops here and has changed nothing
 - Commit this folder and `design.md` as they were approved; new files need `git add -f`, because `.gitignore` leaves them out. Then `git merge --no-edit feat/remote-windows`; `design.md` takes both sides' asks and rows, and the status counts all plans
@@ -282,3 +283,9 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - Known: gates 1 and 14 are red until the programme lands; the start gate had two findings of other plans in part 9; gates 4, 6 and 13 run once, on part 12's branch, and the unmarking voids the fuzz ledger's lines of the Remote targets until then
 
 ## Log
+
+- 2026-12-26 · phase 1 · Built from c79c160a9, on the owner's branch feat/remote-stable
+- 2026-12-26 · phase 1 · Owner's files: .superpowers/run/core-native.journal
+- 2026-12-26 · phase 1 · The folder, `design.md` and part 10 were in this branch before the run: it was cut from feat/remote-windows at 108f7fd20, so `git merge` had nothing to do, and `BASE` of work_check.py is that commit
+- 2026-12-26 · phase 1 · Rows 42, 43 and 46 and rule 23 hold against part 10 as built: the names, enum members and defaults are those of `left-over.md` section 3, `LoginSecrets` is a sample of 89 lines, no caller of `IRemoteSecretStore` stands in the module. What part 10's report adds for this part: `LoginSecrets` cannot see a refusal that ends a login or that of a jump host (its README says so; phase 15's `--remember` meets it), and its items 5 and 6 make each `windows=true` dispatch red with 15 tests known by name
+- 2026-12-26 · phase 1 · Part 9's report leaves nothing new to this part: its item 3 is rule 5, its item 1 is `connect`
