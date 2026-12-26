@@ -56,10 +56,12 @@ public sealed class TiffMetadataTests
     [MemberData(nameof(CraftedFiles))]
     public void A_crafted_file_has_the_module_s_blocks(string name) => AssertSameAsModule(Crafted[name]());
 
-    [Fact]
-    public void The_exif_block_holds_page_0_s_photo_tags_and_its_three_directories()
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void The_exif_block_holds_page_0_s_photo_tags_and_its_three_directories(bool little, bool bigTiff)
     {
-        ImageInfo info = TiffIdentifyTests.Identify(ExifFile(little: true));
+        ImageInfo info = TiffIdentifyTests.Identify(ExifFile(little, bigTiff));
         ExifData exif = Parse(info.Exif)!;
 
         Assert.Equal([271, 272, 274, 282, 283, 296, 305, 34665, 34853], exif.Ifd0.Entries.Select(e => (int)e.Tag));
@@ -136,6 +138,7 @@ public sealed class TiffMetadataTests
         ["exif-gps-interop-le"] = () => ExifFile(little: true),
         ["exif-gps-interop-be"] = () => ExifFile(little: false),
         ["exif-gps-interop-bigtiff"] = () => ExifFile(little: true, bigTiff: true),
+        ["exif-gps-interop-bigtiff-be"] = () => ExifFile(little: false, bigTiff: true),
         ["xmp-icc-iptc"] = () =>
         {
             var tiff = new TiffTestFile();

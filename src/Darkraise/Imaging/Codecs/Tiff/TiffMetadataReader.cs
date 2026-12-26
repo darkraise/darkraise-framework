@@ -260,7 +260,7 @@ internal static class TiffMetadataReader
                 return null;
             }
 
-            long offset = (long)Math.Min(pointer.ValueOrOffset, long.MaxValue);
+            long offset = (long)Math.Min(reader.ReadUInt64s(pointer)[0], long.MaxValue);
             if (!visited.Add(offset))
             {
                 Ignore($"{what}: offset {offset} names a directory already read");

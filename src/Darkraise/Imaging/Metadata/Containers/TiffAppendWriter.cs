@@ -9,7 +9,10 @@ namespace Darkraise.Imaging.Metadata.Containers;
 // cannot keep, and the header's or the unchanged parent's pointer is repointed in the copy. An unchanged entry keeps
 // its value where it is, so strips, tiles, maker notes and raw data keep their offsets. Every byte range the rewrite
 // unreferences (an old IFD table, the old value of a changed or removed entry, a removed directory and its values) is
-// zeros in the copy unless an entry of the output still references it.
+// zeros in the copy. A damaged file is not mended. Everything the output keeps is walked before a byte is written, and
+// the edit is refused when a part of it runs past the source's end, where it would come to name the appended bytes, or
+// when a range the edit writes lies in a part that is kept. An edit that changes no directory appends nothing, so it
+// copies the source, unless a directory that may hold what it removes cannot be read.
 internal sealed class TiffAppendWriter
 {
     private const int CopyBuffer = 81_920;
@@ -31,13 +34,25 @@ internal sealed class TiffAppendWriter
     private readonly IByteSource _source;
     private readonly TiffReader _reader;
     private readonly MetadataLimits _limits;
-    private readonly List<MetadataWarning> _warnings;
     private readonly CancellationToken _cancellationToken;
+    private readonly List<MetadataWarning> _warnings;
+    private readonly TiffImageData _images;
     private readonly Dictionary<ExifIfdKind, TiffIfd> _stored = [];
     private readonly List<TiffIfd> _storedSubIfds = [];
     private readonly Dictionary<ExifIfdKind, long> _placed = [];
-    private readonly List<(long Start, long End)> _referenced = [];
+
+    // What the output keeps where it is: the header and the directories' tables, and the values outside them.
+    private readonly List<(long Start, long End)> _keptTables = [];
+    private readonly HashSet<(long Start, long End)> _keptValues = [];
+    private List<(long Start, long End)> _mergedValues = [];
     private readonly HashSet<long> _followed = [];
+    private long _outputLength;
+
+    // The pointer tags whose directories the edit removes, so that none may stay in another page or a SubIFD.
+    private readonly HashSet<ushort> _removed = [];
+
+    // Whether the walk looks for such a directory alone, because nothing is appended.
+    private bool _isSearch;
 
     private TiffAppendWriter(
         IByteSource source,
@@ -63,9 +78,12 @@ internal sealed class TiffAppendWriter
             Rules,
             cancellationToken
         );
+        _images = new TiffImageData(source, _reader, limits, warnings);
     }
 
     private bool Big => _reader.IsBigTiff;
+
+    private int HeaderSize => Big ? 16 : 8;
 
     private int FieldSize => Big ? 8 : 4;
 
@@ -74,11 +92,15 @@ internal sealed class TiffAppendWriter
     private int CountSize => Big ? 8 : 2;
 
     // Writes the source with its file EXIF changed from before (the model the scan read) to after. Everything is laid
-    // out and checked before the first byte is written.
+    // out and checked before the first byte is written. An edit of the EXIF block (exifAction) is refused when IFD0 or the
+    // Exif IFD points to a directory the scan could not read, which may hold what the edit removes. removedPointers holds
+    // the pointer tags whose directories the edit removes, found or not.
     public static void Write(
         IByteSource source,
         ExifData before,
         ExifData after,
+        BlockAction exifAction,
+        IReadOnlySet<ushort> removedPointers,
         Stream output,
         MetadataLimits limits,
         List<MetadataWarning> warnings,
@@ -86,10 +108,10 @@ internal sealed class TiffAppendWriter
     )
     {
         var writer = new TiffAppendWriter(source, limits, warnings, cancellationToken);
-        writer.Run(before, after, output);
+        writer.Run(before, after, exifAction, removedPointers, output);
     }
 
-    private void Run(ExifData before, ExifData after, Stream output)
+    private void Run(ExifData before, ExifData after, BlockAction exifAction, IReadOnlySet<ushort> removedPointers, Stream output)
     {
         ReadStored(before);
         var changed = new HashSet<ExifIfdKind>();
@@ -100,6 +122,43 @@ internal sealed class TiffAppendWriter
             {
                 changed.Add(kind);
             }
+        }
+
+        foreach (var (kind, stored) in _stored)
+        {
+            if (exifAction != BlockAction.Keep || changed.Contains(kind))
+            {
+                CheckPointersRead(stored, Directory(before, kind)!, removedPointers);
+            }
+        }
+
+        if (before.Ifd1 is null && after.Ifd1 is not null && _stored[ExifIfdKind.Ifd0].NextOffset is not 0 and var next)
+        {
+            throw new MalformedFileException(
+                $"IFD0 names a next directory at {next} that could not be read, so no other one can take its place."
+            );
+        }
+
+        if (exifAction == BlockAction.Remove)
+        {
+            _removed.UnionWith([ExifTags.ExifIfd, ExifTags.GpsIfd]);
+        }
+        else if (before.Gps is not null && after.Gps is null)
+        {
+            _removed.Add(ExifTags.GpsIfd);
+        }
+
+        if (changed.Count == 0)
+        {
+            if (_removed.Count > 0)
+            {
+                _isSearch = true;
+                _outputLength = _source.Length;
+                Keep(after, []);
+            }
+
+            RewriteCopy.Copy(_source, 0, _source.Length, output, _cancellationToken);
+            return;
         }
 
         // Pass 1: the new directories' entries, then their places after the source's end.
@@ -147,20 +206,25 @@ internal sealed class TiffAppendWriter
             );
         }
 
-        // Pass 2: the appended bytes, the pointer patches in the copy and the ranges to zero.
+        _outputLength = cursor;
+
+        // Pass 2: the pointer patches in the copy, the ranges to zero and the appended bytes.
+        Keep(after, built);
+        _images.Complete();
+        _mergedValues = Merge(_keptValues);
+        var overlays = Patches(changed);
+        foreach (var (start, stop) in Zeroed(before, after, built))
+        {
+            overlays.Add(new Overlay(start, stop - start, null));
+        }
+
+        overlays.Sort((a, b) => a.Offset.CompareTo(b.Offset));
         byte[] appended = new byte[cursor - end];
         foreach (var (kind, fields) in built)
         {
             Serialize(kind, fields, appended.AsSpan((int)(_placed[kind] - end)), after);
         }
 
-        var overlays = Patches(changed);
-        foreach (var (start, stop) in Zeroed(before, after, changed, built))
-        {
-            overlays.Add(new Overlay(start, stop - start, null));
-        }
-
-        overlays.Sort((a, b) => a.Offset.CompareTo(b.Offset));
         long position = 0;
         foreach (var overlay in overlays)
         {
@@ -183,7 +247,7 @@ internal sealed class TiffAppendWriter
     }
 
     // One entry of a new directory: an inline value field, or Data written at DataOffset; PointsTo names a directory
-    // whose place the field holds; Kept is the source range of an unchanged out-of-line value the field still names.
+    // whose place the field holds; Kept is the stored entry an unchanged field was copied from.
     private readonly record struct Field(
         ushort Tag,
         ushort Type,
@@ -231,12 +295,57 @@ internal sealed class TiffAppendWriter
         }
     }
 
+    private static bool IsPointerTag(ushort tag) => Array.IndexOf(PointerTags, tag) >= 0;
+
+    private static bool IsPointer(TiffEntry entry) => IsPointerTag(entry.Tag) && entry.Type is 4 or 13 or 16 or 18;
+
     private TiffIfd? Pointed(TiffIfd parent, ushort tag)
     {
         _cancellationToken.ThrowIfCancellationRequested();
-        return parent.Find(tag) is { Count: 1, Type: 4 or 13 or 16 or 18, ValueOrOffset: > 0 } pointer
-            ? _reader.ReadIfd((long)Math.Min(pointer.ValueOrOffset, long.MaxValue))
+        return parent.Find(tag) is { Count: 1 } pointer && IsPointer(pointer) && Offsets(pointer)[0] is > 0 and var offset
+            ? _reader.ReadIfd(offset)
             : null;
+    }
+
+    // The offsets a pointer entry holds.
+    private long[] Offsets(TiffEntry pointer)
+    {
+        if (pointer.Count > (ulong)_limits.MaxIfds)
+        {
+            throw new ImageLimitExceededException(
+                $"The pointer tag 0x{pointer.Tag:X4} at {pointer.EntryOffset} names {pointer.Count} IFDs, over the MaxIfds cap of {_limits.MaxIfds}."
+            );
+        }
+
+        return Array.ConvertAll(_reader.ReadUInt64s(pointer), offset => (long)Math.Min(offset, long.MaxValue));
+    }
+
+    // The reader leaves a pointer out of its model when it cannot read a directory the pointer names. A new directory
+    // without it would lose what the file holds there, and a removal would leave that in the file. A pointer of 0 names
+    // nothing to lose, but a directory it should name and the edit removes, whole or in part, may be anywhere in the file.
+    private static void CheckPointersRead(TiffIfd stored, ExifDirectory model, IReadOnlySet<ushort> removedPointers)
+    {
+        foreach (var entry in stored.Entries)
+        {
+            if (IsPointerTag(entry.Tag) && (model.Find(entry.Tag) is null || entry != stored.Find(entry.Tag)))
+            {
+                if (entry.IsInline && entry.ValueOrOffset == 0)
+                {
+                    if (removedPointers.Contains(entry.Tag))
+                    {
+                        throw new MalformedFileException(
+                            $"The pointer tag 0x{entry.Tag:X4} at {entry.EntryOffset} is 0, so the directory that the edit removes cannot be located."
+                        );
+                    }
+
+                    continue;
+                }
+
+                throw new MalformedFileException(
+                    $"The pointer tag 0x{entry.Tag:X4} at {entry.EntryOffset} names a directory that could not be read, so the file is not rewritten."
+                );
+            }
+        }
     }
 
     private static ExifDirectory? Directory(ExifData exif, ExifIfdKind kind) =>
@@ -262,6 +371,17 @@ internal sealed class TiffAppendWriter
     private List<Field> Fields(ExifIfdKind kind, ExifDirectory directory, ExifDirectory? old)
     {
         _stored.TryGetValue(kind, out var stored);
+        var tags = new HashSet<ushort>();
+        foreach (var entry in stored?.Entries ?? [])
+        {
+            if (!tags.Add(entry.Tag))
+            {
+                throw new MalformedFileException(
+                    $"The {kind} directory holds tag 0x{entry.Tag:X4} again at {entry.EntryOffset}, which a new one would lose, so the file is not rewritten."
+                );
+            }
+        }
+
         var fields = new List<Field>(directory.Entries.Count);
         foreach (var entry in directory.Entries)
         {
@@ -275,9 +395,7 @@ internal sealed class TiffAppendWriter
             // An entry the edit left alone is copied as stored, its value field verbatim (an unknown type included).
             if (ReferenceEquals(entry, old?.Find(entry.Tag)) && stored?.Find(entry.Tag) is { } raw)
             {
-                byte[] field = new byte[FieldSize];
-                RewriteCopy.Read(_source, raw.EntryOffset + 4 + (Big ? 8 : 4), FieldSize, _cancellationToken).CopyTo(field, 0);
-                fields.Add(new Field(entry.Tag, raw.Type, raw.Count, field, null, 0, null, raw.IsInline ? null : raw));
+                fields.Add(new Field(raw.Tag, raw.Type, raw.Count, RawField(raw), null, 0, null, raw));
                 continue;
             }
 
@@ -377,13 +495,11 @@ internal sealed class TiffAppendWriter
         var ifd0 = _stored[ExifIfdKind.Ifd0];
         if (changed.Contains(ExifIfdKind.Ifd0))
         {
-            patches.Add(Patch(Big ? 8 : 4, FieldSize, Place(ExifIfdKind.Ifd0)));
+            patches.Add(Patch(0, FieldSize, FieldSize, Place(ExifIfdKind.Ifd0)));
         }
         else if (changed.Contains(ExifIfdKind.Ifd1))
         {
-            patches.Add(
-                Patch(ifd0.Offset + CountSize + ((long)ifd0.Entries.Count * EntrySize), FieldSize, Place(ExifIfdKind.Ifd1))
-            );
+            patches.Add(Patch(ifd0.Offset, NextField(ifd0), FieldSize, Place(ExifIfdKind.Ifd1)));
         }
 
         foreach (
@@ -403,14 +519,25 @@ internal sealed class TiffAppendWriter
             var pointer =
                 _stored[parent].Find(tag)
                 ?? throw new MalformedFileException($"The stored {parent} directory has no pointer tag 0x{tag:X4} to repoint.");
-            patches.Add(Patch(pointer.EntryOffset + 4 + (Big ? 8 : 4), TiffEntry.TypeSize(pointer.Type), Place(kind)));
+            patches.Add(Patch(_stored[parent].Offset, ValueField(pointer), TiffEntry.TypeSize(pointer.Type), Place(kind)));
         }
 
         return patches;
     }
 
-    private Overlay Patch(long offset, int width, long value)
+    // A pointer in the header or in the directory at table, the only structure it may lie in.
+    private Overlay Patch(long table, long offset, int width, long value)
     {
+        long end = offset + width;
+        if (
+            _keptTables.Any(kept => kept.Start != table && kept.Start < end && offset < kept.End)
+            || Overlaps(_images.Ranges, offset, end)
+            || Overlaps(_mergedValues, offset, end)
+        )
+        {
+            throw Overlapping(offset);
+        }
+
         if (width < 8 && (ulong)value > uint.MaxValue)
         {
             throw new ImageLimitExceededException(
@@ -423,37 +550,17 @@ internal sealed class TiffAppendWriter
         return new Overlay(offset, width, bytes);
     }
 
-    // The source ranges the output no longer references: the tables and out-of-line values of every stored directory
-    // that changed or is gone, less every range a directory of the output (or a value it kept) still names.
-    private List<(long Start, long End)> Zeroed(
-        ExifData before,
-        ExifData after,
-        HashSet<ExifIfdKind> changed,
-        Dictionary<ExifIfdKind, List<Field>> built
-    )
+    // Walks everything the output keeps where it is: the unchanged directories, the values and directories that the
+    // new ones still name, and the later pages.
+    private void Keep(ExifData after, Dictionary<ExifIfdKind, List<Field>> built)
     {
-        var freed = new List<(long Start, long End)>();
+        _keptTables.Add((0, HeaderSize));
         foreach (var (kind, stored) in _stored)
         {
-            if (changed.Contains(kind) || Directory(after, kind) is null)
+            if (Directory(after, kind) is not null && !built.ContainsKey(kind))
             {
-                AddTable(freed, stored);
+                _followed.Add(stored.Offset);
             }
-        }
-
-        bool subIfdsGone = before.SubIfds.Count > 0 && after.Ifd0.Find(ExifTags.SubIfds) is null;
-        if (subIfdsGone)
-        {
-            foreach (var sub in _storedSubIfds)
-            {
-                AddTable(freed, sub);
-            }
-        }
-
-        _referenced.Add((0, Big ? 16 : 8));
-        foreach (var stored in _stored.Values)
-        {
-            _followed.Add(stored.Offset);
         }
 
         foreach (var kind in Kinds)
@@ -463,213 +570,358 @@ internal sealed class TiffAppendWriter
                 continue;
             }
 
+            _stored.TryGetValue(kind, out var stored);
             if (built.TryGetValue(kind, out var fields))
             {
+                if (stored is not null)
+                {
+                    _images.Add(stored, _outputLength);
+                }
+
                 foreach (var field in fields)
                 {
                     if (field.Kept is { } kept)
                     {
-                        AddValue(_referenced, kept);
-                        Follow(kind, kept, 1);
+                        KeepEntry(kept, 1);
                     }
-                    else if (
-                        field.PointsTo is null
-                        && _stored.TryGetValue(kind, out var stored)
-                        && stored.Find(field.Tag) is { } raw
+                }
+            }
+            else
+            {
+                KeepTable(stored!);
+                foreach (var entry in stored!.Entries)
+                {
+                    // The pointer to a directory of the model is that directory's, or is repointed.
+                    if (
+                        Managed(kind, entry.Tag) is not { } target
+                        || !_stored.ContainsKey(target)
+                        || entry != stored.Find(entry.Tag)
                     )
                     {
-                        // An unchanged inline pointer (SubIFDs, or a pointer of a directory this writer does not
-                        // place) still names its stored target.
-                        if (raw.IsInline && field.Inline.AsSpan().SequenceEqual(RawField(raw)))
-                        {
-                            Follow(kind, raw, 1);
-                        }
+                        KeepEntry(entry, 1);
                     }
                 }
             }
-            else if (_stored.TryGetValue(kind, out var stored))
+        }
+
+        var last = after.Ifd1 is null ? _stored[ExifIfdKind.Ifd0] : _stored.GetValueOrDefault(ExifIfdKind.Ifd1);
+        Follow(last?.NextOffset ?? 0, 0, isChain: true);
+    }
+
+    private void KeepTable(TiffIfd ifd)
+    {
+        if (_isSearch)
+        {
+            return;
+        }
+
+        if (ifd.NextOffsetMissing || (ifd.NextOffset >= _source.Length && ifd.NextOffset < _outputLength))
+        {
+            throw PastEnd($"The next pointer of the IFD at {ifd.Offset}");
+        }
+
+        _keptTables.Add(Table(ifd));
+        _images.Add(ifd, _outputLength);
+    }
+
+    // What starts past the output's end names nothing in the output either.
+    private void KeepEntry(TiffEntry entry, int depth)
+    {
+        if (!_isSearch && entry.HasKnownType && !entry.IsInline)
+        {
+            if (entry.ValueOrOffset >= (ulong)_outputLength)
             {
-                AddTable(_referenced, stored);
-                foreach (var entry in stored.Entries)
+                return;
+            }
+
+            if (entry.ValueOrOffset + entry.StoredSize > (ulong)_source.Length)
+            {
+                if (!IsUnreadPrivateTag(entry.Tag))
                 {
-                    Follow(kind, entry, 1);
+                    throw PastEnd($"The value of tag 0x{entry.Tag:X4} at {entry.EntryOffset}");
+                }
+
+                _warnings.Add(
+                    new MetadataWarning(
+                        MetadataWarningKind.Exif,
+                        entry.EntryOffset,
+                        nameof(MalformedFileException),
+                        $"The value of the private tag 0x{entry.Tag:X4} at {entry.EntryOffset} runs past the end of the {_source.Length}-byte file, where the metadata is appended; it is kept as stored."
+                    )
+                );
+            }
+
+            _keptValues.Add(Value(entry));
+        }
+
+        if (_removed.Contains(entry.Tag) && entry.ValueOrOffset != 0)
+        {
+            throw new MalformedFileException(
+                $"The pointer tag 0x{entry.Tag:X4} at {entry.EntryOffset} belongs to another page or a SubIFD, whose directory would stay in the file."
+            );
+        }
+
+        if (IsPointer(entry))
+        {
+            foreach (long offset in Offsets(entry))
+            {
+                Follow(offset, depth, isChain: entry.Tag == ExifTags.SubIfds);
+            }
+        }
+    }
+
+    // Keeps the stored directory at offset, what it names and, in a chain, the directories after it.
+    private void Follow(long offset, int depth, bool isChain)
+    {
+        while (offset != 0 && offset < _outputLength && _followed.Add(offset))
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (_followed.Count > _limits.MaxIfds)
+            {
+                throw new ImageLimitExceededException(
+                    $"The TIFF names more than {_limits.MaxIfds} IFDs, over the MaxIfds cap, at {offset}."
+                );
+            }
+
+            if (depth > _limits.MaxNestingDepth)
+            {
+                throw new ImageLimitExceededException(
+                    $"The IFD at {offset} nests deeper than the MaxNestingDepth cap of {_limits.MaxNestingDepth}."
+                );
+            }
+
+            var ifd = _reader.ReadIfd(offset);
+            KeepTable(ifd);
+            foreach (var entry in ifd.Entries)
+            {
+                KeepEntry(entry, depth + 1);
+            }
+
+            offset = isChain ? ifd.NextOffset : 0;
+        }
+    }
+
+    // The ranges the output no longer references: the tables and changed or removed values of the directories that are
+    // written anew or gone. Two entries may share a value; no other two ranges may share a byte, because one of them is
+    // then not what its pointer says.
+    private List<(long Start, long End)> Zeroed(ExifData before, ExifData after, Dictionary<ExifIfdKind, List<Field>> built)
+    {
+        var values = new HashSet<(long Start, long End)>();
+        var tables = new List<(long Start, long End)>();
+        foreach (var (kind, stored) in _stored)
+        {
+            var directory = Directory(after, kind);
+            if (directory is null || built.ContainsKey(kind))
+            {
+                Free(values, tables, stored, kind, directory, built.GetValueOrDefault(kind));
+            }
+        }
+
+        if (before.SubIfds.Count > 0 && after.Ifd0.Find(ExifTags.SubIfds) is null)
+        {
+            foreach (var sub in _storedSubIfds)
+            {
+                Free(values, tables, sub, null, null, null);
+            }
+        }
+
+        var zeroed = values.Concat(tables).Where(range => range.End > range.Start).OrderBy(range => range.Start).ToList();
+        for (int i = 1; i < zeroed.Count; i++)
+        {
+            if (zeroed[i].Start < zeroed[i - 1].End)
+            {
+                throw Overlapping(zeroed[i].Start);
+            }
+        }
+
+        return zeroed;
+    }
+
+    // Adds a stored directory's table and the values its new form (none when it is gone) does not keep. No such range may
+    // share a byte with a kept part of the file, with two exceptions that lose nothing: a value that a kept entry holds
+    // too is that entry's, and a table that a kept value overlaps (as in some Olympus files) stays when nothing was
+    // removed from it.
+    private void Free(
+        HashSet<(long Start, long End)> values,
+        List<(long Start, long End)> tables,
+        TiffIfd stored,
+        ExifIfdKind? kind,
+        ExifDirectory? directory,
+        List<Field>? fields
+    )
+    {
+        var kept = fields?.Select(field => field.Kept).OfType<TiffEntry>().ToHashSet() ?? [];
+        bool removes = directory is null;
+        if (removes && (stored.Entries.Count == 0 || stored.NextOffset != 0))
+        {
+            throw new MalformedFileException(
+                $"The directory at {stored.Offset} that the edit removes has no entries or names a next one, so a part of what it held could stay in the file."
+            );
+        }
+
+        foreach (var entry in stored.Entries)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (kept.Contains(entry))
+            {
+                continue;
+            }
+
+            if (directory?.Find(entry.Tag) is null)
+            {
+                removes = true;
+                if (IsPointerTag(entry.Tag) && entry.ValueOrOffset != 0 && !IsModelled(kind, entry.Tag))
+                {
+                    throw new MalformedFileException(
+                        $"The pointer tag 0x{entry.Tag:X4} at {entry.EntryOffset} names directories that removing it would leave in the file."
+                    );
+                }
+
+                if (!IsLocated(entry) || (kind == ExifIfdKind.Gps && entry.StoredSize < PositionSize(entry.Tag)))
+                {
+                    throw new MalformedFileException(
+                        $"The value of tag 0x{entry.Tag:X4} at {entry.EntryOffset} has an unknown type, runs past the end of the {_source.Length}-byte file or is too small for its tag, so removing the tag could leave the value in the file."
+                    );
                 }
             }
-        }
 
-        // The pages after the IFD that follows IFD0 are never read into the model and keep their places.
-        long next = _stored.TryGetValue(ExifIfdKind.Ifd1, out var ifd1) ? ifd1.NextOffset : 0;
-        while (next != 0 && _followed.Add(next))
-        {
-            if (Reference(next, 0) is not { } page)
+            if (!entry.HasKnownType || entry.IsInline)
             {
-                break;
+                continue;
             }
 
-            next = page.NextOffset;
-        }
-
-        return Subtract(freed, _referenced);
-    }
-
-    private byte[] RawField(TiffEntry raw) =>
-        RewriteCopy.Read(_source, raw.EntryOffset + 4 + (Big ? 8 : 4), FieldSize, _cancellationToken);
-
-    // Follows a pointer tag of a directory to the stored IFDs it names, unless this writer places that directory.
-    private void Follow(ExifIfdKind kind, TiffEntry entry, int depth)
-    {
-        if (Managed(kind, entry.Tag) is not null || Array.IndexOf(PointerTags, entry.Tag) < 0)
-        {
-            return;
-        }
-
-        FollowAll(entry, depth);
-    }
-
-    private void FollowAll(TiffEntry entry, int depth)
-    {
-        if (Array.IndexOf(PointerTags, entry.Tag) < 0 || entry.Type is not (4 or 13 or 16 or 18))
-        {
-            return;
-        }
-
-        if (entry.Count > (ulong)_limits.MaxIfds)
-        {
-            throw new ImageLimitExceededException(
-                $"The pointer tag 0x{entry.Tag:X4} at {entry.EntryOffset} names {entry.Count} IFDs, over the MaxIfds cap of {_limits.MaxIfds}."
-            );
-        }
-
-        ulong[] offsets;
-        try
-        {
-            offsets = _reader.ReadUInt64s(entry);
-        }
-        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
-        {
-            Unchecked(entry.EntryOffset, e);
-            return;
-        }
-
-        foreach (ulong offset in offsets)
-        {
-            long at = (long)Math.Min(offset, long.MaxValue);
-            if (at != 0 && _followed.Add(at))
+            var value = Value(entry);
+            if (directory is null || !_keptValues.Contains(value))
             {
-                Reference(at, depth);
+                CheckUnshared(value);
+                if (Overlaps(_mergedValues, value.Start, value.End))
+                {
+                    throw Overlapping(value.Start);
+                }
+
+                values.Add(value);
             }
         }
+
+        var table = Table(stored);
+        CheckUnshared(table);
+        if (!Overlaps(_mergedValues, table.Start, table.End))
+        {
+            tables.Add(table);
+        }
+        else if (removes)
+        {
+            throw Overlapping(table.Start);
+        }
     }
 
-    // Records a stored IFD that stays in the output, its values and the IFDs its pointers name. An IFD that does not
-    // read is a warning: what it references is not known, so nothing is kept for it.
-    private TiffIfd? Reference(long offset, int depth)
+    // Whether a tag is a private one that nothing here reads: none of EXIF, TIFF/EP and DNG, no metadata block's, and none
+    // that a raw decoder takes from a maker's file (Leaf's two, Hasselblad's 0xC51B, Fujifilm's 0xF000 on and Kodak's
+    // 0xFA00 on). Hasselblad's .fff files state more bytes for 0xC519 than they hold.
+    internal static bool IsUnreadPrivateTag(ushort tag) =>
+        tag >= 0x8000
+        && tag
+            is not (
+                (>= 0x828D and <= 0x829D)
+                or ExifTags.Iptc
+                or 0x85FF
+                or 0x8606
+                or ExifTags.PhotoshopResources
+                or ExifTags.ExifIfd
+                or ExifTags.IccProfile
+                or (>= 0x8822 and <= 0x8835)
+                or (>= 0x9000 and <= 0xA5FF)
+                or 0xC51B
+                or (>= ExifTags.DngVersion and <= 0xC7FF)
+                or (>= ExifTags.ProfileGainTableMap and <= 0xCDFF)
+                or (>= 0xF000 and <= 0xF0FF)
+                or >= 0xFA00
+            );
+
+    private bool IsLocated(TiffEntry entry) =>
+        entry.HasKnownType
+            ? entry.IsInline || entry.ValueOrOffset + entry.StoredSize <= (ulong)_source.Length
+            : entry.ValueOrOffset == 0;
+
+    // The bytes that EXIF gives a coordinate of the position or of its destination, the altitude or the time, all
+    // RATIONAL. An entry that states fewer hides the rest.
+    private static uint PositionSize(ushort tag) =>
+        tag switch
+        {
+            ExifTags.GpsLatitude
+            or ExifTags.GpsLongitude
+            or ExifTags.GpsTimeStamp
+            or ExifTags.GpsDestLatitude
+            or ExifTags.GpsDestLongitude => 24,
+            ExifTags.GpsAltitude => 8,
+            _ => 0,
+        };
+
+    // Whether the model holds the directories that a pointer tag of kind's directory names.
+    private static bool IsModelled(ExifIfdKind? kind, ushort tag) =>
+        kind is { } known && (Managed(known, tag) is not null || (known == ExifIfdKind.Ifd0 && tag == ExifTags.SubIfds));
+
+    private void CheckUnshared((long Start, long End) range)
     {
-        _cancellationToken.ThrowIfCancellationRequested();
-        if (_followed.Count > _limits.MaxIfds)
+        if (
+            _keptTables.Any(kept => kept.Start < range.End && range.Start < kept.End)
+            || Overlaps(_images.Ranges, range.Start, range.End)
+        )
         {
-            throw new ImageLimitExceededException(
-                $"The TIFF names more than {_limits.MaxIfds} IFDs, over the MaxIfds cap, at {offset}."
-            );
+            throw Overlapping(range.Start);
         }
-
-        if (depth > _limits.MaxNestingDepth)
-        {
-            Unchecked(
-                offset,
-                new ImageLimitExceededException($"The IFD at {offset} nests deeper than {_limits.MaxNestingDepth}.")
-            );
-            return null;
-        }
-
-        TiffIfd ifd;
-        try
-        {
-            ifd = _reader.ReadIfd(offset);
-        }
-        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
-        {
-            Unchecked(offset, e);
-            return null;
-        }
-
-        AddTable(_referenced, ifd);
-        foreach (var entry in ifd.Entries)
-        {
-            FollowAll(entry, depth + 1);
-        }
-
-        return ifd;
     }
 
-    private void Unchecked(long offset, Exception e) =>
-        _warnings.Add(
-            new MetadataWarning(
-                MetadataWarningKind.Exif,
-                offset,
-                e.GetType().Name,
-                $"An IFD the rewrite keeps could not be read, so ranges it may reference were not checked before zeroing: {e.Message}"
-            )
+    private static MalformedFileException Overlapping(long offset) =>
+        new(
+            $"The edit would change bytes at {offset} that another structure or the image data of the TIFF holds too, so the file is not rewritten."
         );
 
-    private void AddTable(List<(long Start, long End)> ranges, TiffIfd ifd)
+    private MalformedFileException PastEnd(string what) =>
+        new(
+            $"{what} runs past the end of the {_source.Length}-byte file, where the metadata would be appended, so the file is not rewritten."
+        );
+
+    private long NextField(TiffIfd ifd) => ifd.Offset + CountSize + ((long)ifd.Entries.Count * EntrySize);
+
+    private long ValueField(TiffEntry raw) => raw.EntryOffset + 4 + FieldSize;
+
+    private byte[] RawField(TiffEntry raw) => RewriteCopy.Read(_source, ValueField(raw), FieldSize, _cancellationToken);
+
+    // A directory's table and an out-of-line value, as far as the source holds them.
+    private (long Start, long End) Table(TiffIfd ifd) => (ifd.Offset, Math.Min(NextField(ifd) + FieldSize, _source.Length));
+
+    private (long Start, long End) Value(TiffEntry entry)
     {
-        ranges.Add((ifd.Offset, ifd.Offset + CountSize + ((long)ifd.Entries.Count * EntrySize) + FieldSize));
-        foreach (var entry in ifd.Entries)
-        {
-            AddValue(ranges, entry);
-        }
+        var length = (UInt128)(ulong)_source.Length;
+        return (
+            (long)UInt128.Min(entry.ValueOrOffset, length),
+            (long)UInt128.Min(entry.ValueOrOffset + entry.StoredSize, length)
+        );
     }
 
-    private void AddValue(List<(long Start, long End)> ranges, TiffEntry entry)
+    // Whether a sorted, disjoint list has a range that shares a byte with start to end.
+    private static bool Overlaps(IReadOnlyList<(long Start, long End)> ranges, long start, long end)
     {
-        if (!entry.HasKnownType || entry.IsInline)
+        int low = 0;
+        int high = ranges.Count;
+        while (low < high)
         {
-            return;
-        }
-
-        long start = (long)Math.Min(entry.ValueOrOffset, (ulong)_source.Length);
-        UInt128 stop = entry.ValueOrOffset + entry.StoredSize;
-        ranges.Add((start, stop > (ulong)_source.Length ? _source.Length : (long)(ulong)stop));
-    }
-
-    // The freed ranges, clamped to the source, with every referenced range taken out.
-    private List<(long Start, long End)> Subtract(List<(long Start, long End)> freed, List<(long Start, long End)> kept)
-    {
-        // Both lists are sorted and disjoint, so one sweep visits each kept range once.
-        var keep = Merge(kept);
-        var result = new List<(long Start, long End)>();
-        int first = 0;
-        foreach (var (start, end) in Merge(freed))
-        {
-            long from = Math.Max(start, 0);
-            long to = Math.Min(end, _source.Length);
-            while (first < keep.Count && keep[first].End <= from)
+            int middle = (low + high) / 2;
+            if (ranges[middle].End <= start)
             {
-                first++;
+                low = middle + 1;
             }
-
-            for (int k = first; k < keep.Count && keep[k].Start < to; k++)
+            else
             {
-                var (keepStart, keepEnd) = keep[k];
-                if (keepStart > from)
-                {
-                    result.Add((from, keepStart));
-                }
-
-                from = Math.Max(from, keepEnd);
-            }
-
-            if (from < to)
-            {
-                result.Add((from, to));
+                high = middle;
             }
         }
 
-        return result;
+        return low < ranges.Count && ranges[low].Start < end;
     }
 
-    private static List<(long Start, long End)> Merge(List<(long Start, long End)> ranges)
+    internal static List<(long Start, long End)> Merge(IEnumerable<(long Start, long End)> ranges)
     {
         var sorted = ranges.Where(r => r.End > r.Start).OrderBy(r => r.Start).ToList();
         var merged = new List<(long Start, long End)>(sorted.Count);

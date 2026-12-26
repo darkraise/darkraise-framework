@@ -45,8 +45,12 @@ public static class MetadataWriter
     /// <returns>What the rewrite wrote.</returns>
     /// <exception cref="UnsupportedFormatException">The file is not a container the module reads.</exception>
     /// <exception cref="MalformedFileException">
-    /// The file's structure is broken, or the edit touches a block that did not parse or is incomplete and
-    /// <see cref="MetadataWriteOptions.ReplaceUnreadableBlocks"/> is not set.
+    /// The file's structure is broken; the edit touches a block that did not parse or is incomplete and
+    /// <see cref="MetadataWriteOptions.ReplaceUnreadableBlocks"/> is not set; or, in a TIFF-family file, a directory, value
+    /// or image data that the output keeps runs past the end of the file (a few wrong sizes that cameras are known to write are
+    /// a warning instead), the image data cannot be located, a directory the edit concerns could not be read or holds a tag
+    /// twice, the edit would change bytes that the image data or another structure holds too, or something it removes cannot
+    /// be located or is in another page or a SubIFD too (refused before a byte is written).
     /// </exception>
     /// <exception cref="ImageLimitExceededException">A limit is passed.</exception>
     /// <exception cref="NotSupportedException">The container cannot hold a block the edit writes, or is read only.</exception>
@@ -235,6 +239,7 @@ public static class MetadataWriter
         private byte[]? _icc;
         private byte[]? _thumbnail;
         private MetadataKinds _replaced;
+        private readonly HashSet<ushort> _removedPointers = [];
 
         public void Apply(MetadataEdit.Operation operation, CancellationToken cancellationToken)
         {
@@ -251,6 +256,15 @@ public static class MetadataWriter
                     {
                         _exif = _exif.Without(o.Ifd, o.Tag);
                         Change(MetadataKinds.Exif, BlockAction.Replace);
+                    }
+
+                    if (o.Ifd == ExifIfdKind.Ifd0 && o.Tag is ExifTags.ExifIfd or ExifTags.GpsIfd)
+                    {
+                        _removedPointers.Add(o.Tag);
+                    }
+                    else if (o.Ifd is ExifIfdKind.Exif or ExifIfdKind.Gps)
+                    {
+                        _removedPointers.Add(o.Ifd == ExifIfdKind.Exif ? ExifTags.ExifIfd : ExifTags.GpsIfd);
                     }
 
                     break;
@@ -330,7 +344,8 @@ public static class MetadataWriter
                 Changed(MetadataKinds.Thumbnail, _thumbnail),
                 _replaced,
                 _unplaced,
-                _mapped
+                _mapped,
+                _removedPointers
             );
 
         private BlockChange<T> Changed<T>(MetadataKinds kind, T? value)
@@ -380,6 +395,11 @@ public static class MetadataWriter
 
             if ((kinds & MetadataKinds.Exif) != 0)
             {
+                if (o.Slot == MwgSlots.Gps && o.Value is null)
+                {
+                    _removedPointers.Add(ExifTags.GpsIfd);
+                }
+
                 var exif = _exif ?? new ExifData(ExifByteOrder.BigEndian, ExifDirectory.Empty);
                 var written = MwgWriter.WriteExif(exif, o.Slot, o.Value);
                 if (!ReferenceEquals(written, exif))
@@ -490,6 +510,7 @@ public static class MetadataWriter
                 {
                     case MetadataKinds.Exif:
                         _exif = null;
+                        _removedPointers.UnionWith([ExifTags.ExifIfd, ExifTags.GpsIfd]);
                         break;
                     case MetadataKinds.Xmp:
                         _xmp = null;
