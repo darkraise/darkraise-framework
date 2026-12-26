@@ -141,14 +141,14 @@ public sealed class CoverageRasterizerTests
                 FillRule.NonZero,
                 new RectI(0, 0, 9, 9),
                 GraphicsLimits.Default,
-                new Sink(new RectI(0, 0, 9, 9)),
+                new CoverageImage(new RectI(0, 0, 9, 9)),
                 new CancellationToken(true)
             )
         );
 
     private static byte[] Draw(GraphicsPath path, FillRule rule, RectI clip, GraphicsLimits? limits = null)
     {
-        var sink = new Sink(clip);
+        var sink = new CoverageImage(clip);
         CoverageRasterizer.Draw(
             path,
             Matrix3x2D.Identity,
@@ -168,19 +168,5 @@ public sealed class CoverageRasterizerTests
             at == expected.Length,
             at == expected.Length ? "" : $"({at % width}, {at / width}): expected {expected[at]}, found {actual[at]}"
         );
-    }
-
-    private sealed class Sink(RectI clip) : ICoverageSink
-    {
-        internal byte[] Pixels { get; } = new byte[clip.Width * clip.Height];
-
-        private int _lastRow = int.MinValue;
-
-        public void Row(int x, int y, ReadOnlySpan<byte> coverage)
-        {
-            Assert.True(y > _lastRow, "rows come from the top, each once");
-            _lastRow = y;
-            coverage.CopyTo(Pixels.AsSpan(((y - clip.Y) * clip.Width) + x - clip.X, clip.Width - (x - clip.X)));
-        }
     }
 }

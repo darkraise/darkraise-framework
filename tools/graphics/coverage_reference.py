@@ -108,32 +108,41 @@ def scenes():
     return "\n".join(out) + "\n"
 
 
+def render(freetype, text):
+    """FreeType's coverage of the scenes of a text, one byte a pixel."""
+    with tempfile.TemporaryDirectory() as folder:
+        driver = pathlib.Path(folder, "driver.c")
+        driver.write_text(DRIVER)
+        exe = pathlib.Path(folder, "driver")
+        source = freetype.resolve()
+        modules = pathlib.Path(folder, "modules.h")
+        modules.write_text("FT_USE_MODULE( FT_Renderer_Class, ft_smooth_renderer_class )\n")
+        units = [source / "src" / unit for unit in ("base/ftsystem.c", "base/ftinit.c", "base/ftdebug.c", "base/ftbase.c", "smooth/smooth.c")]
+        flags = ["-O2", "-w", "-DFT2_BUILD_LIBRARY", f'-DFT_CONFIG_MODULES_H="{modules}"', f"-I{source / 'include'}"]
+        subprocess.run(["cc", *flags, "-o", exe, driver, *units], check=True, timeout=300)
+        return subprocess.run([exe], input=text.encode(), stdout=subprocess.PIPE, check=True, timeout=120).stdout
+
+
+def publish(folder, text, coverage, check):
+    """Writes scenes.txt and coverage.bin.gz, or compares them with what the folder holds."""
+    if check:
+        same = (folder / "scenes.txt").read_text() == text and gzip.decompress((folder / "coverage.bin.gz").read_bytes()) == coverage
+        print("coverage reference:", "same" if same else "DIFFERENT")
+        return 0 if same else 1
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "scenes.txt").write_text(text)
+    (folder / "coverage.bin.gz").write_bytes(gzip.compress(coverage, 9, mtime=0))
+    print(f"{text.count('scene ')} scenes, {len(coverage)} pixels")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--freetype", type=pathlib.Path, required=True)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     text = scenes()
-    with tempfile.TemporaryDirectory() as folder:
-        driver = pathlib.Path(folder, "driver.c")
-        driver.write_text(DRIVER)
-        exe = pathlib.Path(folder, "driver")
-        source = args.freetype.resolve()
-        modules = pathlib.Path(folder, "modules.h")
-        modules.write_text("FT_USE_MODULE( FT_Renderer_Class, ft_smooth_renderer_class )\n")
-        units = [source / "src" / unit for unit in ("base/ftsystem.c", "base/ftinit.c", "base/ftdebug.c", "base/ftbase.c", "smooth/smooth.c")]
-        flags = ["-O2", "-w", "-DFT2_BUILD_LIBRARY", f'-DFT_CONFIG_MODULES_H="{modules}"', f"-I{source / 'include'}"]
-        subprocess.run(["cc", *flags, "-o", exe, driver, *units], check=True, timeout=300)
-        coverage = subprocess.run([exe], input=text.encode(), stdout=subprocess.PIPE, check=True, timeout=120).stdout
-    if args.check:
-        same = (OUT / "scenes.txt").read_text() == text and gzip.decompress((OUT / "coverage.bin.gz").read_bytes()) == coverage
-        print("coverage reference:", "same" if same else "DIFFERENT")
-        return 0 if same else 1
-    OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "scenes.txt").write_text(text)
-    (OUT / "coverage.bin.gz").write_bytes(gzip.compress(coverage, 9, mtime=0))
-    print(f"{text.count('scene ')} scenes, {len(coverage)} pixels")
-    return 0
+    return publish(OUT, text, render(args.freetype, text), args.check)
 
 
 if __name__ == "__main__":
