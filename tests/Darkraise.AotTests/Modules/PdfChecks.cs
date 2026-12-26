@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Pdf;
 using Darkraise.Pdf.Objects;
 using Darkraise.Pdf.Security;
@@ -25,6 +26,8 @@ internal static class PdfChecks
         checks.Add(new("Pdf/Content", "Contents and their forms are followed", Contents));
         checks.Add(new("Pdf/Fonts", "Fonts and Adobe's maps give characters", Fonts));
         checks.Add(new("Pdf/Text", "Lines and blocks are found", Text));
+        checks.Add(new("Pdf/Color", "Spaces and functions give colours", Colors));
+        checks.Add(new("Pdf/Rendering", "Paths, pictures, masks and glyphs are drawn", Rendering));
         checks.Add(new("Pdf/Security", "Encrypted texts are read", Security));
     }
 
@@ -85,6 +88,44 @@ internal static class PdfChecks
         IReadOnlyList<PdfTextBlock> blocks = text.GetBlocks();
         context.Require(blocks.Count == 1 && blocks[0].Lines.Count == 2, $"{blocks.Count} blocks");
         context.Require(blocks[0].Text == "One example.", blocks[0].Text);
+    }
+
+    private static void Colors(CheckContext context) =>
+        RequirePixels(
+            context,
+            "/S cs 1 scn 0 0 100 100 re f /L cs 100 0 0 sc 100 0 100 100 re f",
+            "/ColorSpace<</S[/Separation/Spot/DeviceRGB 5 0 R]" + "/L[/Lab<</WhitePoint[0.9505 1 1.089]>>]>>",
+            [(50, 50, 0x00FF33), (150, 50, 0xFFFFFF)],
+            Stream("/FunctionType 4/Domain[0 1]/Range[0 1 0 1 0 1]", "{0 exch 0.2}")
+        );
+
+    private static void Rendering(CheckContext context) =>
+        RequirePixels(
+            context,
+            "1 0 0 rg 0 0 50 100 re f q 50 0 0 100 50 0 cm /I Do Q q /M gs 0 0 1 rg 100 0 50 100 re f Q"
+                + " 0 g BT /F 200 Tf 150 0 Td (l) Tj ET",
+            "/XObject<</I 5 0 R>>/ExtGState<</M<</SMask<</S/Luminosity/G 6 0 R>>>>>>/Font<</F<</Subtype/Type1/BaseFont/Helvetica>>>>",
+            [(25, 50, 0xFF0000), (62, 50, 0x000000), (87, 50, 0xFFFFFF), (125, 25, 0x0000FF), (125, 75, 0xFFFFFF), (171, 50, 0)],
+            Stream("/Subtype/Image/Width 2/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/AHx", "00FF>"),
+            Stream("/Subtype/Form/BBox[0 0 200 100]/Group<</S/Transparency/CS/DeviceGray>>", "1 g 0 50 200 50 re f")
+        );
+
+    private static void RequirePixels(
+        CheckContext context,
+        string content,
+        string resources,
+        (int X, int Y, int Color)[] expected,
+        params string[] objects
+    )
+    {
+        using PdfDocument document = PdfDocument.Open(Show(content, resources, "", objects));
+        using PixelBuffer picture = document.Pages[0].Render();
+        foreach ((int x, int y, int color) in expected)
+        {
+            ReadOnlySpan<byte> pixel = picture.GetRow(0, y).Slice(x * 4, 4);
+            int found = (pixel[0] << 16) | (pixel[1] << 8) | pixel[2];
+            context.Require(found == color && pixel[3] == 255, $"{found:X6} at {x}, {y}");
+        }
     }
 
     private static void RequireText(
