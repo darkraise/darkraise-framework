@@ -1,0 +1,183 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text;
+using Darkraise.Models.Comparing;
+
+namespace Darkraise.Models.Building;
+
+/// <summary>
+/// The parts file explained: an overview, and a page for each shape and modifier. The texts are written from the tables
+/// <see cref="FigureFile"/> checks a file with.
+/// </summary>
+[Experimental("DRMODEL001")]
+public static class FigureFormat
+{
+    private const int Width = 116;
+
+    internal static readonly FormatKey Version = new("dlender", "1", "The version of the format. It has to be there.");
+    internal static readonly FormatKey Name = new(
+        "name",
+        "a text",
+        "The figure's name, which its files get; \"figure\" when missing."
+    );
+    internal static readonly FormatKey Views = new(
+        "views",
+        "an object, or the path of the file that holds it",
+        "The reference pictures with their scale, as the look command prints them. With only metresPerDot and groundRow in it the figure is built without pictures and no outline is compared."
+    );
+    internal static readonly FormatKey Colours = new(
+        "colours",
+        """{ "skin": "#E8C09A", … }""",
+        "Names for colours, for the parts to use."
+    );
+    internal static readonly FormatKey Parts = new("parts", "[{ … }, …]", "The parts, in the order they are built.");
+
+    internal static readonly FormatKey PartName = new(
+        "name",
+        "a text",
+        "Its name, no two the same. End it in .L on the figure's own left and in .R on its right."
+    );
+    internal static readonly FormatKey PartShape = new(
+        "shape",
+        "a shape's name",
+        "What it is made of. The shape brings its own keys."
+    );
+    internal static readonly FormatKey PartColour = new(
+        "colour",
+        "a name out of colours, or \"#RRGGBB\"",
+        "Its colour; light grey when missing."
+    );
+    internal static readonly FormatKey PartModifiers = new(
+        "modifiers",
+        """[{ "kind": "thickness", "by": 2 }, …]""",
+        "Changes made one after the other, each with its kind and that kind's keys."
+    );
+    internal static readonly FormatKey ModifierKindKey = new("kind", "a modifier's name", "Which modifier it is.");
+
+    internal static readonly FormatKey[] FileKeys = [Version, Name, Views, Colours, Parts];
+    internal static readonly FormatKey[] PartKeys = [PartName, PartShape, PartColour, PartModifiers];
+
+    /// <summary>Keys that later versions of the format will use.</summary>
+    internal static readonly string[] KeptKeys = ["paint", "rig", "walk"];
+
+    internal static readonly ShapeKind[] Shapes = [LoftShape.Kind, TubeShape.Kind, OutlinesShape.Kind, GridShape.Kind];
+    internal static readonly ModifierKind[] Modifiers = [ThicknessModifier.Kind, MirrorModifier.Kind];
+
+    /// <summary>A whole parts file: a doll of a head, a body, two arms and a skirt, 180 dots tall and without pictures.</summary>
+    public const string Doll = """
+        {
+          "dlender": 1,
+          "name": "doll",
+          "views": { "metresPerDot": 0.01, "groundRow": 200 },
+          "colours": { "skin": "#E8C09A", "cloth": "#5A78B8" },
+          "parts": [
+            { "name": "head", "shape": "loft", "colour": "skin", "steps": 14,
+              "rows": { "20": [-3, 3, -3, 3], "28": [-15, 15, -15, 15], "44": [-20, 20, -19, 20],
+                        "60": [-13, 13, -15, 13], "70": [-6, 6, -6, 7] } },
+            { "name": "body", "shape": "loft", "colour": "cloth", "steps": 10,
+              "rows": { "66": [-8, 8, -7, 8], "76": [-20, 20, -11, 12], "100": [-16, 16, -13, 11], "125": [-14, 14, -10, 11] } },
+            { "name": "arm.L", "shape": "tube", "colour": "skin", "columns": 10,
+              "path": [[12, 0, 78, 5], [29, 2, 92, 5], [36, 0, 116, 4], [38, -5, 134, 4], [39, -7, 140, 1]],
+              "modifiers": [{ "kind": "mirror" }] },
+            { "name": "skirt", "shape": "loft", "colour": "cloth", "columns": 32, "steps": 6, "lids": false,
+              "rows": { "118": [-17, 17, -13, 14], "200": [-46, 46, -40, 44] },
+              "modifiers": [{ "kind": "thickness", "by": 2 }] }
+          ]
+        }
+        """;
+
+    /// <summary>What there is a page for: the shapes, then the modifiers.</summary>
+    public static IReadOnlyList<string> Names { get; } = [.. Pages.Select(page => page.Name)];
+
+    /// <summary>What every parts file has in common, a list of the pages, and a whole small file.</summary>
+    public static string Overview { get; } = WriteOverview();
+
+    internal static IEnumerable<FormatPage> Pages =>
+        [.. Shapes.Select(kind => kind.Page), .. Modifiers.Select(kind => kind.Page)];
+
+    /// <summary>The page of one shape or modifier: what it is, its keys with their ranges, and an example that builds.</summary>
+    /// <param name="name">One of <see cref="Names"/>.</param>
+    /// <returns>The page.</returns>
+    /// <exception cref="ArgumentException">There is no such page; the message names the nearest.</exception>
+    public static string Page(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        FormatPage page =
+            Pages.FirstOrDefault(page => page.Name == name)
+            ?? throw new ArgumentException($"there is no page '{name}'; the nearest is '{FileNode.Nearest(name, [.. Names])}'");
+        bool isShape = Shapes.Any(kind => kind.Page == page);
+        var text = new StringBuilder();
+        text.Append(page.Name).Append(isShape ? " - a shape\n\n" : " - a modifier\n\n");
+        Wrap(text, page.Summary, "", "");
+        text.Append("\nKeys");
+        text.Append(isShape ? ", beside name, colour and modifiers:\n" : ", beside kind:\n");
+        Add(text, page.Keys);
+        text.Append("\nExample, a whole part:\n").Append(page.Example).Append('\n');
+        return text.ToString();
+    }
+
+    private static string WriteOverview()
+    {
+        var text = new StringBuilder(
+            """
+            The parts file: JSON that describes a figure as parts, each a shape with a few numbers and modifiers.
+
+            Measures are typed as they are read off the pictures, in dots:
+              x  from the figure's middle, towards its own left (right in the front picture)
+              y  from its middle towards its back; the front is below 0
+              r  the picture's row, downwards
+            Widths come from the front and back pictures, depths from the side pictures, rows from any.
+            Angles go round the figure: 0 is the front, 90 its own left side, 180 its back, 270 its right side.
+            Every part has to be closed: no open edge. Parts may stand in each other, and should where they meet.
+
+            The file's keys:
+
+            """
+        );
+        Add(text, FileKeys);
+        text.Append("\nThe keys of a part:\n");
+        Add(text, PartKeys);
+        text.Append("\nShapes, each with a page of its own:\n");
+        AddPages(text, Shapes.Select(kind => kind.Page));
+        text.Append("\nModifiers, each with a page of its own:\n");
+        AddPages(text, Modifiers.Select(kind => kind.Page));
+        text.Append("\nA whole file:\n").Append(Doll).Append('\n');
+        return text.ToString();
+    }
+
+    private static void AddPages(StringBuilder text, IEnumerable<FormatPage> pages)
+    {
+        foreach (FormatPage page in pages)
+            Wrap(text, page.Summary, "  " + page.Name.PadRight(12), new string(' ', 14));
+    }
+
+    private static void Add(StringBuilder text, IEnumerable<FormatKey> keys)
+    {
+        foreach (FormatKey key in keys)
+        {
+            text.Append("  ").Append(key.Name.PadRight(12)).Append(key.Value).Append('\n');
+            string indent = new(' ', 14);
+            Wrap(text, key.Text, indent, indent);
+        }
+    }
+
+    /// <summary>Adds a text in lines of at most <see cref="Width"/> characters.</summary>
+    private static void Wrap(StringBuilder text, string words, string first, string others)
+    {
+        var line = new StringBuilder(first);
+        bool isEmpty = true;
+        foreach (string word in words.Split(' '))
+        {
+            if (!isEmpty && line.Length + 1 + word.Length > Width)
+            {
+                text.Append(line).Append('\n');
+                line.Clear().Append(others);
+                isEmpty = true;
+            }
+
+            line.Append(isEmpty ? "" : " ").Append(word);
+            isEmpty = false;
+        }
+
+        text.Append(line).Append('\n');
+    }
+}

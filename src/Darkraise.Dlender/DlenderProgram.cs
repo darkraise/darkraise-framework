@@ -17,6 +17,7 @@ internal static class DlenderProgram
     private static readonly Dictionary<string, Func<Arguments, CancellationToken, Answer>> Commands = new()
     {
         ["look"] = LookCommand.Run,
+        ["build"] = BuildCommand.Run,
         ["compare"] = CompareCommand.Run,
     };
 
@@ -33,9 +34,15 @@ internal static class DlenderProgram
         {
             if (args.Count == 0)
                 throw new ArgumentsException("a command is missing");
+            if (args[0] == "format")
+            {
+                output.WriteLine(HelpText.Format(args.Skip(1).ToArray()));
+                return Done;
+            }
+
             if (!Commands.TryGetValue(args[0], out Func<Arguments, CancellationToken, Answer>? command))
                 throw new ArgumentsException(
-                    $"'{args[0]}' is no command; the nearest is '{Arguments.Nearest(args[0], Commands.Keys)}'"
+                    $"'{args[0]}' is no command; the nearest is '{Arguments.Nearest(args[0], [.. Commands.Keys, "format"])}'"
                 );
             Answer answer = command(Arguments.Parse(args.Skip(1)), cancellationToken);
             answer.Seconds = Math.Round(Stopwatch.GetElapsedTime(started).TotalSeconds, 2);

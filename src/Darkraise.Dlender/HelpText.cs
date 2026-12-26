@@ -1,3 +1,6 @@
+using System.Globalization;
+using Darkraise.Models.Building;
+
 namespace Darkraise.Dlender;
 
 internal static class HelpText
@@ -14,13 +17,24 @@ internal static class HelpText
                                  an enlarged piece with the picture's columns above it, its rows beside it and the dots
                                  from the figure's middle below it; what is no figure is pink; may be given often
 
+        dlender format [<shape or modifier>]
+            Explains the parts file: an overview with a whole small figure, or the page of one shape or modifier.
+
+        dlender build <parts file>
+            Makes the figure of a parts file: a GLB, its faults, a picture of it from five sides, and when the file names
+            pictures its outlines and the sheet of compare. Counts the round in the folder of --out, keeps its parts file
+            in rounds/, and says whether it is better or worse than the best round before.
+            --only <part>        one part alone, counted by itself and without a bar for the outlines
+            --over <mean>        the bar for the mean of the outlines in percent (95); "ok" needs more than it
+            --strict             also: at most 5 % of the triangles from raw points, 300 numbers a part, 4000 in the file
+
         dlender compare <model> --views <views file> | front=<picture> …
             Holds a model (GLB, glTF, OBJ, FBX) against the pictures: the outline of each view, where it is too wide or
             too narrow, faults of the mesh, and a sheet with reference, model and difference.
             --over <mean>        the bar for the mean of the outlines in percent (95); "ok" needs more than it
             --part <name>        only the parts of this name, without a bar for the outlines
 
-        Both: --out <folder>     where pictures are written (dlender-out)
+        All: --out <folder>      where files are written (dlender-out)
 
         Measures: x in dots from the figure's middle towards its own left, y towards its back, r the picture's row,
         downwards. A turn is how far the viewer has walked round the figure: 0 front, 90 its own left side, 180 back,
@@ -36,4 +50,33 @@ internal static class HelpText
         The answer is JSON. Exit code 0: the work was done, and "ok" says whether every gate holds. 1: a file is wrong.
         2: the arguments are wrong. "errors" says what.
         """;
+
+    /// <summary>The text of <c>dlender format</c>: the overview, or the page named.</summary>
+    public static string Format(IReadOnlyList<string> names)
+    {
+        if (names.Count > 1)
+            throw new ArgumentsException("dlender format takes one name at a time");
+        if (names.Count == 1)
+        {
+            if (!FigureFormat.Names.Contains(names[0]))
+                throw new ArgumentsException(
+                    $"there is no page '{names[0]}'; the nearest is '{Arguments.Nearest(names[0], FigureFormat.Names)}'"
+                );
+            return FigureFormat.Page(names[0]);
+        }
+
+        return FigureFormat.Overview
+            + string.Create(
+                CultureInfo.InvariantCulture,
+                $"""
+
+                "ok" of dlender build needs all of these; the answer gives each with its number:
+                  no bad edge, at most {Gates.MostTriangles} triangles, and with pictures a mean of the outlines over {Gates.UsualBar} %
+                  (--over <mean> sets another bar).
+                  With --strict also: at most {Gates.MostRawPercent} % of the triangles from raw points, at most {Gates.MostPartNumbers} numbers
+                  a part and {Gates.MostFileNumbers} in the file.
+                dlender format <name> prints the page of a shape or modifier.
+                """
+            );
+    }
 }

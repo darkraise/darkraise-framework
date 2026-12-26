@@ -3,6 +3,7 @@ using Darkraise.Dlender;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
+using Darkraise.Models.Building;
 using Darkraise.Models.Gltf;
 using Darkraise.Tests.Models.Comparing;
 
@@ -27,6 +28,11 @@ public sealed class DlenderProgramTests : IDisposable
     [InlineData("look", "views.json", "--ovr", "3")]
     [InlineData("look", "views.json", "--zoom", "front:1,2,3")]
     [InlineData("look", "side@far=a.png")]
+    [InlineData("build")]
+    [InlineData("build", "doll.json", "--strict=yes")]
+    [InlineData("build", "front=a.png")]
+    [InlineData("format", "lofd")]
+    [InlineData("format", "loft", "tube")]
     public void Wrong_arguments_give_2_and_a_sentence(params string[] arguments)
     {
         (int code, JsonElement answer) = Run(arguments);
@@ -194,6 +200,110 @@ public sealed class DlenderProgramTests : IDisposable
     }
 
     [Fact]
+    public void Build_makes_the_doll_of_the_format_and_counts_the_rounds()
+    {
+        string doll = Write("doll.json", FigureFormat.Doll);
+
+        (int code, JsonElement answer) = Run("build", doll, "--strict", "--out", In("out"));
+        (_, JsonElement again) = Run("build", doll, "--out", In("out"));
+
+        Assert.Equal(0, code);
+        Assert.True(answer.GetProperty("ok").GetBoolean(), answer.ToString());
+        Assert.False(answer.TryGetProperty("mean", out _));
+        JsonElement gates = answer.GetProperty("gates");
+        Assert.Equal(
+            ["badEdges", "triangles", "rawPercent", "partNumbers", "fileNumbers"],
+            gates.EnumerateObject().Select(g => g.Name)
+        );
+        Assert.Equal(
+            ["head", "body", "arm.L", "arm.R", "skirt"],
+            answer.GetProperty("parts").EnumerateObject().Select(p => p.Name)
+        );
+        Assert.Equal(21, answer.GetProperty("parts").GetProperty("arm.R").GetProperty("numbers").GetInt32());
+        Assert.StartsWith("the first", answer.GetProperty("round").GetProperty("verdict").GetString(), StringComparison.Ordinal);
+        Assert.Equal(2, again.GetProperty("round").GetProperty("tries").GetInt32());
+        Assert.StartsWith(
+            "as good as round 1",
+            again.GetProperty("round").GetProperty("verdict").GetString(),
+            StringComparison.Ordinal
+        );
+        foreach (string file in new[] { "doll.glb", "figure.png", "rounds.jsonl", "rounds/0002.json" })
+            Assert.True(File.Exists(Path.Combine(In("out"), file)), file);
+        Assert.Empty(Directory.GetFiles(In("out"), "*.new", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void Build_measures_against_the_pictures_its_file_names()
+    {
+        WriteViews();
+        string parts = Write("parts.json", Parts(20));
+        string wide = Write("wide.json", Parts(30));
+
+        (_, JsonElement fits) = Run("build", parts, "--out", In("out"));
+        (int code, JsonElement misses) = Run("build", wide, "--out", In("out"));
+        (_, JsonElement part) = Run("build", wide, "--only", "head", "--out", In("out"));
+
+        Assert.True(fits.GetProperty("ok").GetBoolean(), fits.ToString());
+        Assert.Equal(0, code);
+        Assert.False(misses.GetProperty("ok").GetBoolean());
+        Assert.StartsWith(
+            "worse than round 1",
+            misses.GetProperty("round").GetProperty("verdict").GetString(),
+            StringComparison.Ordinal
+        );
+        Assert.Contains("body", misses.GetProperty("views")[0].GetProperty("faults")[0].GetString(), StringComparison.Ordinal);
+        Assert.False(part.GetProperty("gates").TryGetProperty("outlineMean", out _));
+        Assert.Equal(1, part.GetProperty("round").GetProperty("tries").GetInt32());
+        Assert.EndsWith("figure.head.glb", part.GetProperty("files").GetProperty("model").GetString(), StringComparison.Ordinal);
+        Assert.Contains("'head'", Refused("build", parts, "--only", "haed"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_round_that_fails_leaves_the_last_one_whole()
+    {
+        string doll = Write("doll.json", FigureFormat.Doll);
+        Run("build", doll, "--out", In("out"));
+        Dictionary<string, byte[]> before = Files();
+
+        string misspelt = Write(
+            "doll.json",
+            FigureFormat.Doll.Replace("\"steps\": 14", "\"stesp\": 14", StringComparison.Ordinal)
+        );
+        (int code, JsonElement wrong) = Run("build", misspelt, "--out", In("out"));
+        Write("doll.json", FigureFormat.Doll);
+        using var output = new StringWriter();
+        int stopped = DlenderProgram.Run(["build", doll, "--out", In("out")], output, new CancellationToken(true));
+
+        Assert.Equal((1, 1), (code, stopped));
+        Assert.StartsWith(
+            "parts[0].stesp: this key is not known; the nearest is 'steps'",
+            wrong.GetProperty("errors")[0].GetString(),
+            StringComparison.Ordinal
+        );
+        Dictionary<string, byte[]> after = Files();
+        Assert.Equal(before.Keys.Order(), after.Keys.Order());
+        foreach ((string name, byte[] content) in before)
+            Assert.Equal(content, after[name]);
+
+        Dictionary<string, byte[]> Files() =>
+            Directory.GetFiles(In("out"), "*", SearchOption.AllDirectories).ToDictionary(path => path, File.ReadAllBytes);
+    }
+
+    [Fact]
+    public void Format_prints_the_overview_and_every_page()
+    {
+        using var output = new StringWriter();
+
+        Assert.Equal(0, DlenderProgram.Run(["format"], output, CancellationToken.None));
+        foreach (string name in FigureFormat.Names)
+            Assert.Equal(0, DlenderProgram.Run(["format", name], output, CancellationToken.None));
+
+        Assert.Contains(FigureFormat.Doll, output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("over 95 %", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("--over", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Help_is_no_mistake()
     {
         using var output = new StringWriter();
@@ -201,6 +311,7 @@ public sealed class DlenderProgramTests : IDisposable
         Assert.Equal(0, DlenderProgram.Run(["--help"], output, CancellationToken.None));
 
         Assert.Contains("dlender look", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("dlender build", output.ToString(), StringComparison.Ordinal);
         Assert.Contains("dlender compare", output.ToString(), StringComparison.Ordinal);
     }
 
@@ -250,6 +361,16 @@ public sealed class DlenderProgramTests : IDisposable
         GlbWriter.Write(figure.Build(), file);
         return path;
     }
+
+    /// <summary>The figure of <see cref="WriteModel"/> as parts, nearly boxes.</summary>
+    private static string Parts(int halfWidth) =>
+        $$"""
+            { "dlender": 1, "views": "views.json", "parts": [
+              { "name": "body", "shape": "loft", "round": 20, "columns": 48, "rows": {
+                "60": [-{{halfWidth}}, {{halfWidth}}, -10, 10], "220": [-{{halfWidth}}, {{halfWidth}}, -10, 10] } },
+              { "name": "head", "shape": "loft", "round": 20, "columns": 48, "rows": {
+                "20": [-12, 12, -10, 10], "62": [-12, 12, -10, 10] } } ] }
+            """;
 
     private string WriteViews()
     {

@@ -84,30 +84,67 @@ internal sealed class PictureAnswer
     public required IReadOnlyDictionary<string, Raw> Rows { get; init; }
 }
 
-internal sealed class CompareAnswer : Answer
+/// <summary>What is said of a model, whether it was built here or not.</summary>
+internal abstract class FigureAnswer : Answer
 {
+    [JsonPropertyOrder(-7)]
     public required Gates Gates { get; init; }
 
-    /// <summary>The mean of the views' outline agreement, in percent.</summary>
-    public required double Mean { get; init; }
+    /// <summary>The mean of the views' outline agreement, in percent; missing without pictures, as all that needs them.</summary>
+    [JsonPropertyOrder(-5)]
+    public required double? Mean { get; init; }
 
-    public required double Ceiling { get; init; }
+    [JsonPropertyOrder(-5)]
+    public required double? Ceiling { get; init; }
 
-    public required string ViewsHash { get; init; }
+    [JsonPropertyOrder(-5)]
+    public required string? ViewsHash { get; init; }
 
-    public required IReadOnlyList<ViewAnswer> Views { get; init; }
+    [JsonPropertyOrder(-5)]
+    public required IReadOnlyList<ViewAnswer>? Views { get; init; }
 
+    [JsonPropertyOrder(-5)]
     public required IReadOnlyList<string> MeshFaults { get; init; }
 
+    [JsonPropertyOrder(-5)]
     public required int EmptyTriangles { get; init; }
 
+    [JsonPropertyOrder(8)]
+    public required IReadOnlyDictionary<string, string> Files { get; init; }
+}
+
+internal sealed class CompareAnswer : FigureAnswer
+{
     /// <summary>The triangles of each part.</summary>
     public required IReadOnlyDictionary<string, int> Parts { get; init; }
 
-    public required IReadOnlyDictionary<string, string> Files { get; init; }
-
     public override string ToJson() => JsonSerializer.Serialize(this, AnswerJson.Plain.CompareAnswer);
 }
+
+internal sealed class BuildAnswer : FigureAnswer
+{
+    [JsonPropertyOrder(-6)]
+    public required RoundAnswer Round { get; init; }
+
+    [JsonPropertyOrder(-6)]
+    public required InputAnswer Input { get; init; }
+
+    /// <summary>The triangles of each part and the numbers typed for it.</summary>
+    public required IReadOnlyDictionary<string, Raw> Parts { get; init; }
+
+    public override string ToJson() => JsonSerializer.Serialize(this, AnswerJson.Plain.BuildAnswer);
+}
+
+/// <param name="Number">The round's number in its folder.</param>
+/// <param name="Tries">How many rounds of the whole figure, or of this part alone, the folder holds.</param>
+/// <param name="Verdict">Better or worse than the best round before, and in what.</param>
+internal sealed record RoundAnswer(int Number, int Tries, string Verdict);
+
+/// <param name="RawPercent">The share of the triangles that come from raw points.</param>
+/// <param name="RawParts">The parts made of raw points.</param>
+/// <param name="Numbers">The numbers typed in the file.</param>
+/// <param name="MostNumbers">The part with the most numbers, and how many.</param>
+internal sealed record InputAnswer(double RawPercent, IReadOnlyList<string> RawParts, int Numbers, string MostNumbers);
 
 internal sealed record ViewAnswer(string View, double Agreement, long Extra, long Missing, IReadOnlyList<string> Faults);
 
@@ -138,6 +175,7 @@ internal sealed class RawConverter : JsonConverter<Raw>
 [JsonSerializable(typeof(Refusal))]
 [JsonSerializable(typeof(LookAnswer))]
 [JsonSerializable(typeof(CompareAnswer))]
+[JsonSerializable(typeof(BuildAnswer))]
 internal sealed partial class AnswerJson : JsonSerializerContext
 {
     /// <summary>Indented, and with quotes and letters of any language as they are: it is read in a terminal, never in a page.</summary>

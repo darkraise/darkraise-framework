@@ -28,6 +28,11 @@ internal readonly struct FileNode
 
     public bool IsText => _element.ValueKind == JsonValueKind.String;
 
+    public bool IsNull => _element.ValueKind == JsonValueKind.Null;
+
+    /// <summary>The key of the member this value belongs to, or the last part of its place.</summary>
+    public string Key => Place[(Place.LastIndexOf('.') + 1)..];
+
     /// <summary>Parses a file; the document must outlive the nodes.</summary>
     public static JsonDocument Parse(ReadOnlyMemory<byte> utf8)
     {
@@ -102,6 +107,29 @@ internal readonly struct FileNode
         return value + 0.0; // -0 becomes 0, so equal files stay equal
     }
 
+    /// <summary>The key of a member that has to be a number, such as the row <c>"225"</c> of a table.</summary>
+    /// <param name="key">The key as <see cref="Members"/> gave it.</param>
+    /// <param name="what">What the number is, for the refusal.</param>
+    /// <param name="least">The least allowed.</param>
+    /// <param name="most">The most allowed.</param>
+    public double KeyNumber(string key, string what, double least, double most) =>
+        ParseKey(key) is double number && number >= least && number <= most
+            ? number + 0.0
+            : throw Refuse(
+                $"the key has to be {what}, a number from {Text(least)} to {Text(most)}, such as \"{Text(Math.Clamp(100, least, most))}\""
+            );
+
+    public bool Flag() =>
+        _element.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => throw Refuse("true or false is expected here"),
+        };
+
+    /// <summary>How many numbers were typed in this value, keys that are numbers included.</summary>
+    public int CountNumbers() => Count(_element);
+
     public string String()
     {
         if (!IsText)
@@ -118,20 +146,45 @@ internal readonly struct FileNode
     }
 
     /// <summary>The refusal of this member's key.</summary>
-    public MalformedFileException UnknownKey(ReadOnlySpan<string> known)
+    public MalformedFileException UnknownKey(ReadOnlySpan<string> known) =>
+        Refuse($"this key is not known; the nearest is '{Nearest(Key, known)}'");
+
+    /// <summary>The candidate that takes the fewest changed letters.</summary>
+    public static string Nearest(string word, ReadOnlySpan<string> candidates)
     {
-        string key = Place[(Place.LastIndexOf('.') + 1)..];
         string nearest = "";
         int best = int.MaxValue;
-        foreach (string candidate in known)
+        foreach (string candidate in candidates)
         {
-            int distance = Distance(Cut(key), candidate);
+            int distance = Distance(Cut(word), candidate);
             if (distance < best)
                 (best, nearest) = (distance, candidate);
         }
 
-        return Refuse($"this key is not known; the nearest is '{nearest}'");
+        return nearest;
     }
+
+    private static int Count(JsonElement element)
+    {
+        int count = element.ValueKind == JsonValueKind.Number ? 1 : 0;
+        if (element.ValueKind == JsonValueKind.Array)
+            foreach (JsonElement item in element.EnumerateArray())
+                count += Count(item);
+        if (element.ValueKind == JsonValueKind.Object)
+            foreach (JsonProperty member in element.EnumerateObject())
+                count += Count(member.Value) + (ParseKey(member.Name) is null ? 0 : 1);
+        return count;
+    }
+
+    private static double? ParseKey(string key) =>
+        double.TryParse(
+            key,
+            NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture,
+            out double value
+        )
+            ? value
+            : null;
 
     private static string Text(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
 

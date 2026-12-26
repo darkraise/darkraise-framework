@@ -18,7 +18,7 @@ internal static class LookCommand
         int step = (int)(arguments.Number("--rows", 1, 10_000) ?? UsualStep);
         (string View, RectI Area)[] zooms = [.. arguments.All("--zoom").Select(ZoomOf)];
         string? views = arguments.Text("--views");
-        var files = new OutputFiles(arguments.Text("--out"));
+        using var files = new OutputFiles(OutputFiles.FolderOf(arguments.Text("--out")));
         arguments.RefuseOthers();
         if (arguments.Files.Count > (views is null ? 1 : 0))
             throw new ArgumentsException("one file with the views is expected: dlender look <file>");
@@ -55,6 +55,7 @@ internal static class LookCommand
             files.WritePicture($"zoom.{name}{number}", $"zoom.{OutputFiles.NameOf(name)}{number}.png", piece);
         }
 
+        files.Commit();
         return new LookAnswer
         {
             Ok = true,

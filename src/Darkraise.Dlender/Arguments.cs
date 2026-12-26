@@ -5,6 +5,9 @@ namespace Darkraise.Dlender;
 /// <summary>What stands behind a command: files, pictures (<c>front=a.png</c>) and options, each with a value.</summary>
 internal sealed class Arguments
 {
+    /// <summary>The options that stand alone.</summary>
+    private static readonly string[] Flags = ["--strict"];
+
     private readonly Dictionary<string, List<string>> _options = [];
     private readonly HashSet<string> _known = [];
 
@@ -33,7 +36,9 @@ internal sealed class Arguments
 
             string name = equals < 0 ? arg : arg[..equals];
             string value;
-            if (equals >= 0)
+            if (Flags.Contains(name))
+                value = equals < 0 ? "" : throw new ArgumentsException($"{name} takes no value");
+            else if (equals >= 0)
                 value = arg[(equals + 1)..];
             else if (all.MoveNext() && !all.Current.StartsWith("--", StringComparison.Ordinal))
                 value = all.Current;
@@ -57,6 +62,9 @@ internal sealed class Arguments
         _known.Add(option);
         return _options.TryGetValue(option, out List<string>? values) ? values : [];
     }
+
+    /// <summary>Whether an option that takes no value is given.</summary>
+    public bool Flag(string option) => All(option).Count > 0;
 
     public string? Text(string option)
     {

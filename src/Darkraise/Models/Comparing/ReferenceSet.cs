@@ -27,7 +27,7 @@ public sealed class ReferenceSet
     /// <summary>The distance of the viewer in dots when none is given.</summary>
     public const double UsualDistance = 8000;
 
-    private const double FarthestDot = 100_000;
+    internal const double FarthestDot = 100_000;
     private const int LongestSide = 16_384;
     private static readonly string[] Keys = ["metresPerDot", "groundRow", "distance", "eyeRow"];
     private static readonly string[] ViewKeys = ["picture", "centre", "turn", "fill", "cut", "leaveOut"];
@@ -165,8 +165,7 @@ public sealed class ReferenceSet
     /// <summary>The place of a point of a model in the measures of the pictures.</summary>
     /// <param name="point">The point, in metres; the model stands at the origin, its up +Y and its front +Z.</param>
     /// <returns>The place in dots.</returns>
-    public FigurePlace PlaceOf(Vector3 point) =>
-        new(point.X / MetresPerDot, -point.Z / MetresPerDot, GroundRow - (point.Y / MetresPerDot));
+    public FigurePlace PlaceOf(Vector3 point) => FigurePlace.Of(point, MetresPerDot, GroundRow);
 
     /// <summary>The set as the block a file's <c>views</c> holds, one view a line; read again it has the same <see cref="Hash"/>.</summary>
     /// <returns>The block, JSON with <c>\n</c> at its line ends.</returns>
@@ -227,6 +226,17 @@ public sealed class ReferenceSet
         return ReadBlock(FileNode.Root(document), name => open(Path.Combine(folder, name)), limits, cancellationToken);
     }
 
+    /// <summary>The scale and the ground row of a block that names no picture; null when it names one.</summary>
+    internal static (double MetresPerDot, double GroundRow)? ReadScaleAlone(FileNode node)
+    {
+        if (!node.IsObject || node.Members().Any(member => !Keys.Contains(member.Key)))
+            return null;
+        return ReadScale(node);
+    }
+
+    private static (double MetresPerDot, double GroundRow) ReadScale(FileNode node) =>
+        (node.Need("metresPerDot").Number(1e-6, 10), node.Need("groundRow").Number(-FarthestDot, FarthestDot));
+
     private static ReferenceSet ReadBlock(
         FileNode node,
         Func<string, IByteSource> open,
@@ -234,8 +244,7 @@ public sealed class ReferenceSet
         CancellationToken cancellationToken
     )
     {
-        double metresPerDot = node.Need("metresPerDot").Number(1e-6, 10);
-        double groundRow = node.Need("groundRow").Number(-FarthestDot, FarthestDot);
+        (double metresPerDot, double groundRow) = ReadScale(node);
         double distance = node.Find("distance")?.Number(100, 1e7) ?? UsualDistance;
         double? eyeRow = node.Find("eyeRow")?.Number(-FarthestDot, FarthestDot);
 
@@ -352,7 +361,7 @@ public sealed class ReferenceSet
         }
     }
 
-    private static byte[] ReadAll(IByteSource source, long most, string place)
+    internal static byte[] ReadAll(IByteSource source, long most, string place)
     {
         if (source.Length > most)
             throw new ModelLimitExceededException($"{place}: {source.Length} bytes, allowed are {most}");
@@ -497,7 +506,16 @@ public sealed class ReferenceSet
 /// <param name="Y">How far from its middle towards its back.</param>
 /// <param name="Row">The pictures' row, downwards.</param>
 [Experimental("DRMODEL001")]
-public readonly record struct FigurePlace(double X, double Y, double Row);
+public readonly record struct FigurePlace(double X, double Y, double Row)
+{
+    /// <summary>The place of a point of a model.</summary>
+    /// <param name="point">The point, in metres; the model stands at the origin, its up +Y and its front +Z.</param>
+    /// <param name="metresPerDot">The length of one dot, in metres.</param>
+    /// <param name="groundRow">The row of height 0.</param>
+    /// <returns>The place in dots.</returns>
+    public static FigurePlace Of(Vector3 point, double metresPerDot, double groundRow) =>
+        new(point.X / metresPerDot, -point.Z / metresPerDot, groundRow - (point.Y / metresPerDot));
+}
 
 /// <summary>A picture to make a <see cref="ReferenceSet"/> of.</summary>
 /// <param name="Name">The view's name, such as <c>front</c>.</param>

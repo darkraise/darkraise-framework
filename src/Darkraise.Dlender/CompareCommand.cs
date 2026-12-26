@@ -1,6 +1,4 @@
-using System.Globalization;
 using Darkraise.Imaging;
-using Darkraise.Imaging.Pixels;
 using Darkraise.Models;
 using Darkraise.Models.Comparing;
 
@@ -14,7 +12,7 @@ internal static class CompareCommand
         double over = arguments.Number("--over", 0, 100) ?? Gates.UsualBar;
         string? only = arguments.Text("--part");
         string? views = arguments.Text("--views");
-        var files = new OutputFiles(arguments.Text("--out"));
+        using var files = new OutputFiles(OutputFiles.FolderOf(arguments.Text("--out")));
         arguments.RefuseOthers();
         if (arguments.Files.Count != 1)
             throw new ArgumentsException("one model is expected: dlender compare <model> --views <file>");
@@ -36,56 +34,22 @@ internal static class CompareCommand
         }
 
         ReferenceSet references = pictures.Read(height, cancellationToken);
-        OutlineComparison comparison = OutlineComparison.Compare(model, references, cancellationToken);
-        MeshFaults faults = MeshFaults.Find(model, cancellationToken);
-        Gates gates = Gates.Of(parts, faults, comparison, only is null ? over : null);
-        using (PixelBuffer sheet = ComparisonSheet.Draw(model, references, comparison, cancellationToken: cancellationToken))
-            files.WritePicture("sheet", "compare.png", sheet);
-
+        Measured measured = Measured.Of(model, references, files, "", cancellationToken);
+        Gates gates = Gates.Of(measured, only is null ? over : null);
+        files.Commit();
         return new CompareAnswer
         {
             Ok = gates.Hold(),
             Gates = gates,
-            Mean = Math.Round(comparison.Mean, 2),
-            Ceiling = Math.Round(comparison.Ceiling, 2),
+            Mean = measured.Mean,
+            Ceiling = measured.Ceiling,
             ViewsHash = references.Hash,
-            Views =
-            [
-                .. comparison.Views.Select(view => new ViewAnswer(
-                    view.Name,
-                    Math.Round(view.Agreement, 2),
-                    view.Extra,
-                    view.Missing,
-                    [.. view.Faults.Select(fault => fault.ToString())]
-                )),
-            ],
-            MeshFaults = [.. Describe(faults, references)],
-            EmptyTriangles = faults.EmptyTriangles,
+            Views = measured.Views,
+            MeshFaults = measured.DescribeFaults(references.MetresPerDot, references.GroundRow),
+            EmptyTriangles = measured.Faults.EmptyTriangles,
             Parts = parts.GroupBy(part => part.Name).ToDictionary(same => same.Key, same => same.Sum(part => part.Triangles)),
             Files = files.Written,
         };
-    }
-
-    /// <summary>One line for each part and kind of fault, with the place of the first.</summary>
-    private static IEnumerable<string> Describe(MeshFaults faults, ReferenceSet references)
-    {
-        foreach (IGrouping<(string, MeshFaultKind), MeshFault> same in faults.All.GroupBy(fault => (fault.Part, fault.Kind)))
-        {
-            (string part, MeshFaultKind kind) = same.Key;
-            int count = same.Count();
-            string what = kind switch
-            {
-                MeshFaultKind.OpenEdge => "open edges",
-                MeshFaultKind.CrowdedEdge => "edges of more than two triangles",
-                MeshFaultKind.TurnedNeighbours => "edges between triangles turned against each other",
-                _ => "triangles without area",
-            };
-            FigurePlace place = references.PlaceOf(same.First().Place);
-            yield return string.Create(
-                CultureInfo.InvariantCulture,
-                $"{part}: {count} {what}, the first at x {place.X:0.#}, y {place.Y:0.#}, row {place.Row:0.#}"
-            );
-        }
     }
 
     private static double HeightOf(Model model, string path, CancellationToken cancellationToken)
