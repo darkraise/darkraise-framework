@@ -41,3 +41,22 @@ Order: A, B, then C and E's plain fill, then D, the rest of E, F, G, H. The orac
 ## Log
 
 - 2026-12-26: plan written. Sources in the scratch folder's `ref/canvas`, SHA-256: freetype-2.15.0 `9186627467a6…`, tiny-skia 0.12.0 `47ffee5eaaf5…`, tiny-skia-path 0.12.0 `edca365c3fac…`; path-bool 1.0.5 comes from npm, compiled JavaScript only.
+- 2026-12-26: A to H built, except the benchmark rows. What differs from the plan:
+  - Boolean operations use an algorithm of our own, not a port: path-bool ships compiled JavaScript only.
+  - Tiling is `ImagePaint` with `TileMode.Repeat`. Meshes are checked by their own mathematics instead of PDFium.
+  - The 230 reference scenes run as tests on every push, so there are no separate conformance rows.
+  - No benchmark rows: the harness compares with native C references and has none for a canvas. Best of 25 on the dev host,
+    1024 × 1024 Rgba8, under the JIT, against Skia 144's CPU rasterizer (multiplied target, called from Python):
+
+| Work | Canvas | Skia |
+|---|---|---|
+| ellipse of 1000 px, opaque | 0.27 ms | 0.14 ms |
+| the same, half clear | 3.7 ms | 1.9 ms |
+| the same, multiply | 12.7 ms | 1.0 ms |
+| linear gradient over everything | 8.7 ms | 10.8 ms |
+| 2,000 ellipses of 20 px | 8.0 ms | 6.2 ms |
+| stroke of 100 cubics | 4.5 ms | 3.5 ms |
+| the same, dashed | 4.9 ms | 8.9 ms |
+| group at half opacity | 5.3 ms | 0.5 ms |
+
+  Blends other than normal and groups are the slow parts: both work pixel by pixel in floats.
