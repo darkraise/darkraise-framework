@@ -50,6 +50,9 @@ internal enum ResampleStrategy : byte
     Auto,
     DirectSampling,
     SeparableTwoPass,
+
+    // Two passes for a scale of a whole surface: what lies beyond it does not count as transparent.
+    KeepEdges,
 }
 
 // Inverse-mapping resampler: the shared CPU reference for every Stage 4 transform. Filters in
@@ -69,6 +72,29 @@ internal static class TileResampler
         IProgress<OperationProgress>? progress = null,
         CancellationToken ct = default
     ) => Resample(source, model, filter, destBounds, store, ResampleStrategy.Auto, out delta, progress, ct);
+
+    // A pure scale of the whole surface onto the whole of destBounds, whose edges stay as opaque as the source's.
+    internal static TileSurface Scale(
+        TileSurface source,
+        Matrix3x2D scale,
+        ResampleFilter filter,
+        RectI destBounds,
+        TileStore store,
+        out TileDeltaSet delta,
+        IProgress<OperationProgress>? progress = null,
+        CancellationToken ct = default
+    ) =>
+        Resample(
+            source,
+            TransformModel.Affine(scale),
+            filter,
+            destBounds,
+            store,
+            ResampleStrategy.KeepEdges,
+            out delta,
+            progress,
+            ct
+        );
 
     internal static TileSurface Resample(
         TileSurface source,
@@ -110,7 +136,19 @@ internal static class TileResampler
                     ct
                 );
             else if (separable)
-                ResampleSeparable(source, src, (AffineTransform)inv, filter, destBounds, dest, writer, maxVal, progress, ct);
+                ResampleSeparable(
+                    source,
+                    src,
+                    (AffineTransform)inv,
+                    filter,
+                    destBounds,
+                    dest,
+                    writer,
+                    maxVal,
+                    strategy == ResampleStrategy.KeepEdges,
+                    progress,
+                    ct
+                );
             else
                 ResampleDirect(src, inv, filter, destBounds, dest, writer, maxVal, progress, ct);
         }
@@ -181,6 +219,7 @@ internal static class TileResampler
         TileSurface dest,
         SurfaceWriter writer,
         int maxVal,
+        bool keepEdges,
         IProgress<OperationProgress>? progress,
         CancellationToken ct
     )
@@ -203,6 +242,8 @@ internal static class TileResampler
         {
             double cx = m.M11 * (destBounds.X + dx + 0.5) + m.Tx - 0.5;
             var (s0, c) = ResampleKernels.BuildWeights(filter, cx, scaleX, wxTmp);
+            if (keepEdges)
+                ResampleKernels.KeepInside(wxTmp.AsSpan(0, c), s0, source.Size.Width);
             sxStart[dx] = s0;
             sxCount[dx] = c;
             for (int k = 0; k < c; k++)
@@ -250,6 +291,8 @@ internal static class TileResampler
         {
             double cy = m.M22 * (destBounds.Y + dy + 0.5) + m.Ty - 0.5;
             var (s0, c) = ResampleKernels.BuildWeights(filter, cy, scaleY, wyTmp);
+            if (keepEdges)
+                ResampleKernels.KeepInside(wyTmp.AsSpan(0, c), s0, srcH);
             syStart[dy] = s0;
             syCount[dy] = c;
             for (int k = 0; k < c; k++)

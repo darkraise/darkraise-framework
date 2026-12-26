@@ -68,6 +68,33 @@ public sealed class ImageSizeTests
             0
         );
 
+    [Theory]
+    [InlineData(ResampleFilter.Bilinear, 0.4)]
+    [InlineData(ResampleFilter.Bilinear, 2.5)]
+    [InlineData(ResampleFilter.Bicubic, 0.4)]
+    [InlineData(ResampleFilter.Bicubic, 2.5)]
+    [InlineData(ResampleFilter.Lanczos3, 0.4)]
+    [InlineData(ResampleFilter.Lanczos3, 2.5)]
+    public async Task An_opaque_layer_keeps_its_edges_opaque(ResampleFilter filter, double scale)
+    {
+        await using var rt = NewRuntime();
+        var canvas = new SizeI(100, 60);
+        var surface = TileSurface.CreateUniform(canvas, TileFormat.Bgra8, 0xFF_30_90_C0ul, rt.Store);
+        var doc = DocFromRevision(rt, Rev(canvas, ColorDepth.Bpc8, Raster(2, surface, default)));
+
+        await doc.ExecuteAsync(
+            new ResizeImageCommand(new SizeI((int)(100 * scale), (int)(60 * scale)), filter),
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var scaled = Assert.IsType<RasterLayer>(Assert.Single(doc.CurrentRevision.Root.Children)).Surface;
+        using var tile = scaled.ReadTile(new TileIndex(0, 0));
+        for (int y = 0; y < scaled.Size.Height; y++)
+        for (int x = 0; x < scaled.Size.Width; x++)
+            Assert.Equal(0xFF3090C0u, BitConverter.ToUInt32(tile.Pixels.Slice(((y * TileFormat.TileSize) + x) * 4, 4)));
+    }
+
     // ---- procedural, aliasing-prone corpus (deterministic; no RNG) -------------------------------
 
     private static PixelBuffer Checkerboard()

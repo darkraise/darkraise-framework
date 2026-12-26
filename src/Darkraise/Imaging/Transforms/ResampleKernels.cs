@@ -36,4 +36,26 @@ internal static class ResampleKernels
                 weights[i] /= sum;
         return (start, count);
     }
+
+    // A picture's pixels are not surrounded by transparent ones: the weights that fall outside it are dropped and the
+    // others share their part, or an opaque picture would get a see-through border.
+    internal static void KeepInside(Span<double> weights, int start, int length)
+    {
+        double kept = 0;
+        bool dropped = false;
+        for (int i = 0; i < weights.Length; i++)
+        {
+            if ((uint)(start + i) < (uint)length)
+                kept += weights[i];
+            else
+            {
+                weights[i] = 0;
+                dropped = true;
+            }
+        }
+        if (!dropped || kept <= 0)
+            return;
+        for (int i = 0; i < weights.Length; i++)
+            weights[i] /= kept;
+    }
 }

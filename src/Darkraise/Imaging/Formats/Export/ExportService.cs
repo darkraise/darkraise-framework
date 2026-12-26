@@ -652,6 +652,7 @@ public sealed class ExportService
         {
             double cx = (invScaleX * (dx + 0.5)) - 0.5;
             var (s0, c) = ResampleKernels.BuildWeights(filter, cx, scaleX, wxTmp);
+            ResampleKernels.KeepInside(wxTmp.AsSpan(0, c), s0, srcSize.Width);
             sxStart[dx] = s0;
             sxCount[dx] = c;
             for (int k = 0; k < c; k++)
@@ -702,6 +703,7 @@ public sealed class ExportService
         {
             double cy = (invScaleY * (dy + 0.5)) - 0.5;
             var (s0, c) = ResampleKernels.BuildWeights(filter, cy, scaleY, wyTmp);
+            ResampleKernels.KeepInside(wyTmp.AsSpan(0, c), s0, srcSize.Height);
             syStart[dy] = s0;
             syCount[dy] = c;
             for (int k = 0; k < c; k++)

@@ -238,14 +238,14 @@ public sealed class ExportPresetStoreTests
         }
     }
 
-    // The bytes each filter's resize exported before the engine's kernels moved onto the shared table, recorded with
-    // the kernels as they then were.
+    // The bytes each filter's resize exports. Moving the kernels onto the shared table changed none of them; keeping an
+    // opaque picture's border opaque changed all but Nearest.
     private static readonly (string Filter, string Sha256)[] PinnedResizes =
     [
         ("Nearest", "73b028f2d479cf143ab4c6ac54b151299c74e4c7554ca44200420219ee984c7f"),
-        ("Bilinear", "eeb580be4572fb38568343df87ed8b35bb10806c398d1a71083e4496e3285ca1"),
-        ("Bicubic", "852147c8d2e47ac45277285a5c09e3d4b34a72a528a96894423b6ad6f4f03076"),
-        ("Lanczos3", "1e8af205829fab2a33beab0dbf0d0bd9128174ad7d79722f1c64d909ba6bd446"),
+        ("Bilinear", "8784762dd82edbcdb888093eb138995219a033ec2d298b4bd1e77d305daa1d11"),
+        ("Bicubic", "43fe1cac5e81cb5c46b9651f06916dcf177090e7664131ecddda5f50a54d2509"),
+        ("Lanczos3", "e73b294f88e6ed25c7a84f6d8055879e932fbaccc32b78b08fe5ca36d214d92a"),
     ];
 
     // Lanczos3 is the one kernel that calls the platform's sine, whose last bit differs between C runtimes and moves

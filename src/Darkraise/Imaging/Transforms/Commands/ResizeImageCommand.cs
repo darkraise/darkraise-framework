@@ -200,11 +200,10 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
         {
             int newW = Math.Max(1, RoundScaled(src.Size.Width, sx));
             int newH = Math.Max(1, RoundScaled(src.Size.Height, sy));
-            var model = TransformModel.Affine(Matrix3x2D.Scale(sx, sy));
             var progress = new SliceProgress(ctx.Progress, _done, total);
-            var scaled = TileResampler.Resample(
+            var scaled = TileResampler.Scale(
                 src,
-                model,
+                Matrix3x2D.Scale(sx, sy),
                 f,
                 new RectI(0, 0, newW, newH),
                 ctx.Store,
