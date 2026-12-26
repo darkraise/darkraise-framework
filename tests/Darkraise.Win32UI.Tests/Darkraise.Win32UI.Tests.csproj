@@ -30,6 +30,11 @@
     <Compile Include="..\Darkraise.Core.Tests\Git\ReferenceLaneLayout.cs" Link="Git\ReferenceLaneLayout.cs" />
     <Compile Include="..\Darkraise.Core.Tests\Git\LaneFixtures.cs" Link="Git\LaneFixtures.cs" />
     <Compile Include="..\Darkraise.Core.Tests\Remote\Surface\RemoteSurfaceRules.cs" Link="Remote\RemoteSurfaceRules.cs" />
+    <!-- The Windows sample of the Remote module with what it takes of the other one, but their Main and the real terminal, and the
+         scripted server and terminal of that one's tests. -->
+    <Compile Include="..\..\samples\Darkraise.Remote.Sample\*.cs" Exclude="..\..\samples\Darkraise.Remote.Sample\Program.cs" LinkBase="Remote\Sample\Shared" />
+    <Compile Include="..\..\samples\Darkraise.Remote.WindowsSample\*.cs" Exclude="..\..\samples\Darkraise.Remote.WindowsSample\Program.cs" LinkBase="Remote\Sample\App" />
+    <Compile Include="..\Darkraise.Core.Tests\Remote\Sample\SampleServer.cs;..\Darkraise.Core.Tests\Remote\Sample\ScriptedTerminal.cs" LinkBase="Remote\Sample\Support" />
     <Compile Include="..\..\samples\Shared\WebViewer\WebViewerArguments.cs" Link="WebViewer\WebViewerArguments.cs" />
     <Compile Include="..\..\samples\Shared\WebViewer\WebViewerView.cs" Link="WebViewer\WebViewerView.cs" />
   </ItemGroup>

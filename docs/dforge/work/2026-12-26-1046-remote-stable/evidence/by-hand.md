@@ -52,3 +52,25 @@ In Windows Terminal and once in the old console window (`conhost.exe`), with Pow
 ## 6. A terminal of macOS
 
 Nothing here ran on macOS: numbers 4.1 to 4.5 there, in Terminal.
+
+## 7. The Windows sample
+
+From PowerShell in Windows Terminal. The program is the native one:
+
+    dotnet publish samples/Darkraise.Remote.WindowsSample/Darkraise.Remote.WindowsSample.csproj -c Release -r win-x64 -o artifacts/by-hand-windows
+    artifacts/by-hand-windows/darkraise-remote-windows-sample <command>
+
+1. Pageant with a key of a server: `connect <server> --agent pageant`. Expected: the shell, and `login by  publickey`. With a key that
+   Pageant asks about before each use: its question comes first, and the button "no" ends that way to log in.
+2. Close Pageant, and again. Expected: another way to log in, or `No Pageant answers for this user.`
+3. `connect <server> --remember` at a server that takes a password. Expected: the question, the shell, and that the password is
+   remembered. Again: no question. The Control Panel's Credential Manager shows `Darkraise.Remote.WindowsSample/…` under the generic
+   credentials.
+4. Change the password there to a wrong one, and connect again. Expected: the question, once, behind `That was refused.`
+5. `forget <server>`. Expected: `… is forgotten`, and the entry is gone from the Control Panel.
+6. A serial adapter: `serial` lists it, and `serial COM<n>` shows the console of a device with 9600 baud. Expected: Ctrl+C reaches the
+   device, Ctrl+] ends the session, and the console is as before.
+7. The same port a second time in another window. Expected: `it is open already`, and 255.
+8. Pull the adapter out in a session. Expected: `was lost`, 255, and the console as before.
+9. The port of a Bluetooth device that is off. Expected: `did not open within 20 seconds`, or Windows' own error before that. Ctrl+C
+   ends the wait at once.

@@ -10,17 +10,24 @@ namespace Darkraise.Remote.Sample;
 /// <param name="Configuration">The <c>ssh_config</c> file, or null for those that <c>ssh</c> reads.</param>
 /// <param name="KnownHosts">The <c>known_hosts</c> file, or null for those that the configuration names.</param>
 /// <param name="IsLegacy">Whether the host may use weak algorithms without a question.</param>
+/// <param name="Remembers">
+/// Whether the password of the host is remembered. This sample cannot, and never sets it. The one for Windows can.
+/// </param>
 internal sealed record ConnectArguments(
     SshConfigurationQuery Host,
     string? KeyFile,
     SshAgentConnector? Agent,
     string? Configuration,
     string? KnownHosts,
-    bool IsLegacy
+    bool IsLegacy,
+    bool Remembers = false
 )
 {
     /// <summary>The command that opens a shell.</summary>
     public const string Command = "connect";
+
+    /// <summary>The flag of a program that can remember passwords.</summary>
+    public const string Remember = "--remember";
 
     public const string Usage =
         $"darkraise-remote-sample {Command} <host> [--user <name>] [--port <number>] [--key <file>] [--agent <socket or pipe>] "
@@ -31,20 +38,73 @@ internal sealed record ConnectArguments(
     /// <summary>Reads the command line.</summary>
     /// <param name="args">The command, the host, then the options.</param>
     /// <param name="reason">What is wrong, or empty. It never repeats an argument.</param>
+    /// <param name="pageant">The agent that <c>--agent pageant</c> means, or null where that is a path like any other.</param>
+    /// <param name="canRemember">Whether <see cref="Remember"/> is one of the options.</param>
     /// <returns>The arguments, or null when something is wrong.</returns>
-    public static ConnectArguments? Parse(IReadOnlyList<string> args, out string reason)
+    public static ConnectArguments? Parse(
+        IReadOnlyList<string> args,
+        out string reason,
+        SshAgentConnector? pageant = null,
+        bool canRemember = false
+    )
     {
+        string[] flags = canRemember ? [CommandLine.Legacy, Remember] : [CommandLine.Legacy];
+        if (ReadHost(args, Options, flags, out CommandLine line, out reason) is not { } host)
+        {
+            return null;
+        }
+
+        SshAgentConnector? agent = line["--agent"] switch
+        {
+            null => null,
+            "pageant" when pageant is not null => pageant,
+            string path => Try(() => ReadAgent(path)),
+        };
+        if (line["--agent"] is not null && agent is null)
+        {
+            reason = "--agent is not the path of a socket or a pipe";
+            return null;
+        }
+
+        return new ConnectArguments(
+            host,
+            line["--key"],
+            agent,
+            line["--config"],
+            line["--known-hosts"],
+            line.Has(CommandLine.Legacy),
+            line.Has(Remember)
+        );
+    }
+
+    /// <summary>Reads a command line that begins with a command and a host, which <c>--user</c> and <c>--port</c> may complete.</summary>
+    /// <param name="args">The command, the host, then the options.</param>
+    /// <param name="options">The options with a value that it may have.</param>
+    /// <param name="flags">The flags that it may have.</param>
+    /// <param name="line">All its options, when nothing is wrong.</param>
+    /// <param name="reason">What is wrong, or empty.</param>
+    /// <returns>The host, or null when something is wrong.</returns>
+    public static SshConfigurationQuery? ReadHost(
+        IReadOnlyList<string> args,
+        IReadOnlyList<string> options,
+        IReadOnlyList<string> flags,
+        out CommandLine line,
+        out string reason
+    )
+    {
+        line = CommandLine.Empty;
         if (args.Count < 2)
         {
             reason = "the host is missing";
             return null;
         }
 
-        if (CommandLine.Read(args, 2, Options, out reason) is not { } line)
+        if (CommandLine.Read(args, 2, options, flags, out reason) is not { } read)
         {
             return null;
         }
 
+        line = read;
         int? port = line["--port"] is { } number ? CommandLine.ReadPort(number) : null;
         if (line["--port"] is not null && port is null)
         {
@@ -69,14 +129,7 @@ internal sealed record ConnectArguments(
             host = named;
         }
 
-        SshAgentConnector? agent = line["--agent"] is { } path ? Try(() => ReadAgent(path)) : null;
-        if (line["--agent"] is not null && agent is null)
-        {
-            reason = "--agent is not the path of a socket or a pipe";
-            return null;
-        }
-
-        return new ConnectArguments(host, line["--key"], agent, line["--config"], line["--known-hosts"], line.IsLegacy);
+        return host;
     }
 
     // Agents on Windows listen on a pipe, and some of them on a socket.

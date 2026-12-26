@@ -5,6 +5,9 @@ has two commands: `connect` opens a shell on a host, with the questions that an 
 thirteen scenarios against a server that you name and checks every result. It references `src/Darkraise` only, calls nothing
 but its public API and publishes with NativeAOT without a trim or AOT warning.
 
+What needs Windows, which is Pageant, remembered passwords and serial ports, is in
+[`Darkraise.Remote.WindowsSample`](../Darkraise.Remote.WindowsSample/README.md), over this one's `connect`.
+
 The code to copy from:
 
 - `Connect.cs` goes from the name of a host to the end of its shell: `ssh_config`, an old server, and what a failure says.

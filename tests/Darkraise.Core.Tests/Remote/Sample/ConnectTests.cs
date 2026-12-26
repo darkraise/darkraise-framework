@@ -599,8 +599,6 @@ public sealed class ConnectTests
         Assert.DoesNotContain("\u202E", other.Shown, StringComparison.Ordinal);
     }
 
-    // The host `web` is the server. The known_hosts file has its key under the port of the server and under 22, where it is behind
-    // itself.
     private static async Task<int> RunAsync(
         SampleServer server,
         ScriptedTerminal terminal,
@@ -610,33 +608,7 @@ public sealed class ConnectTests
         CancellationToken? cancel = null
     )
     {
-        string knownHosts = server.PathOf("known_hosts");
-        if (!File.Exists(knownHosts))
-        {
-            string shown = server.ShownKey.PublicKey.ToString();
-            string content = server.KnownHosts ?? $"HOST {shown}\n127.0.0.1 {shown}\n";
-            await File.WriteAllTextAsync(knownHosts, content.Replace("HOST", $"[127.0.0.1]:{server.Endpoint.Port}"), Token);
-        }
-
-        // The user's agent and keys are ruled out by name, for the files would else take them.
-        string key = SampleServer.KeyFileOf(server.KeyFile ?? (server.IsOld ? PeerKeys.RsaUserFile : PeerKeys.Ed25519UserFile));
-        string config = server.PathOf("config");
-        string rest = $"""
-            Host web
-              HostName 127.0.0.1
-              Port {server.Endpoint.Port}
-            Host *
-              User user
-              IdentityAgent none
-              IdentityFile "{key.Replace('\\', '/')}"
-              UserKnownHostsFile "{knownHosts.Replace('\\', '/')}"
-              GlobalKnownHostsFile none
-            """;
-        await File.WriteAllTextAsync(config, configuration + rest, Token);
-        ConnectArguments? arguments = ConnectArguments.Parse(
-            ["connect", host, "--config", config, "--known-hosts", knownHosts],
-            out _
-        );
+        ConnectArguments? arguments = ConnectArguments.Parse(await server.CommandLineAsync(configuration, host), out _);
         Assert.NotNull(arguments);
         return await new Connect(change?.Invoke(arguments) ?? arguments, terminal, NoFiles).RunAsync(cancel ?? Token);
     }

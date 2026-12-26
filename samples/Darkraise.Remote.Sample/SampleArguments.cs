@@ -55,7 +55,7 @@ internal sealed record SampleArguments(
             return Refuse($"argument 1 is no command, and there are two: {Command} and {ConnectArguments.Command}", out reason);
         }
 
-        if (CommandLine.Read(args, 1, Options, out reason) is not { } line)
+        if (CommandLine.Read(args, 1, Options, [Legacy], out reason) is not { } line)
         {
             return null;
         }
@@ -88,7 +88,7 @@ internal sealed record SampleArguments(
             return Refuse("--known-hosts is missing, and the user has no home directory", out reason);
         }
 
-        return new SampleArguments(server, line["--user"]!, line["--key"]!, knownHosts, inner, line.IsLegacy);
+        return new SampleArguments(server, line["--user"]!, line["--key"]!, knownHosts, inner, line.Has(Legacy));
     }
 
     private static SampleArguments? Refuse(string why, out string reason)

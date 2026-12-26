@@ -15,7 +15,8 @@ namespace Darkraise.Remote.Sample;
 /// <param name="arguments">The command line.</param>
 /// <param name="terminal">The terminal that the shell and the questions share.</param>
 /// <param name="files">The files of the user, for what the command line does not name.</param>
-internal sealed class Connect(ConnectArguments arguments, ITerminal terminal, UserFiles files)
+/// <param name="passwords">What remembers the password of the host, or null, for which every password is asked for.</param>
+internal sealed class Connect(ConnectArguments arguments, ITerminal terminal, UserFiles files, IPasswordMemory? passwords = null)
 {
     /// <summary>The exit code of <c>ssh</c> for everything but the end of the shell itself.</summary>
     private const int NoStatus = 255;
@@ -41,12 +42,18 @@ internal sealed class Connect(ConnectArguments arguments, ITerminal terminal, Us
         // Ctrl+C at a question cancels it too.
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var questions = new Questions(terminal, cancel);
+        SshResolvedHost? host = null;
         try
         {
-            SshResolvedHost host = await ResolveAsync(questions, cancel.Token);
+            host = await ResolveAsync(questions, cancel.Token);
             // They are disposed in the other order: the shell, then its connection and those to the jump hosts.
             await using SshConnection connection = await ConnectAsync(host.Options, questions, cancel.Token);
             Describe(connection.Info, questions);
+            if (passwords is not null)
+            {
+                await passwords.KeepAsync(host, connection.Info.AuthenticationAttempts, questions, cancel.Token);
+            }
+
             host.ShellOptions.Terminal.Size = terminal.Size;
             await using SshShell shell = await connection.OpenShellAsync(host.ShellOptions, cancel.Token);
             TerminalExit exit = await RunShellAsync(shell, host.ShellOptions.Terminal.Size, cancel.Token);
@@ -71,6 +78,10 @@ internal sealed class Connect(ConnectArguments arguments, ITerminal terminal, Us
         {
             await questions.EndAsync();
             Describe(failure, questions);
+            if (passwords is not null && host is not null && failure is SshAuthenticationException refused)
+            {
+                await passwords.DropRefusedAsync(host, refused, questions);
+            }
         }
 
         return NoStatus;
@@ -79,19 +90,23 @@ internal sealed class Connect(ConnectArguments arguments, ITerminal terminal, Us
     private async Task<SshResolvedHost> ResolveAsync(Questions questions, CancellationToken cancellationToken)
     {
         SshConfiguration configuration = arguments.Configuration is { } file ? new SshConfiguration(file) : files.Configuration();
+        SshResolvedHost? host = null;
         // An application has one resolver for all its connects. This program makes one connect.
         var resolver = new SshHostResolver(configuration)
         {
             ConfirmHostKey = questions.ConfirmHostKeyAsync,
             KnownHostsWriteFailed = questions.ShowWriteFailure,
             AskPassphrase = questions.AskPassphraseAsync,
-            AskPassword = questions.AskPasswordAsync,
+            AskPassword = (request, token) =>
+                passwords is not null && host is not null && IsOfTarget(request, host)
+                    ? passwords.AskAsync(host, request, questions, token)
+                    : questions.AskPasswordAsync(request, token),
             AnswerPrompts = questions.AnswerPromptsAsync,
             SecurityKeyWait = questions.ShowSecurityKeyWait,
         };
 
         // It throws at a line that must not be passed over. The others that are not applied are only named.
-        SshResolvedHost host = await resolver.ResolveAsync(arguments.Host, cancellationToken);
+        host = await resolver.ResolveAsync(arguments.Host, cancellationToken);
         foreach (SshUnappliedDirective line in host.NotApplied)
         {
             questions.Say(Describe(line));
@@ -198,6 +213,16 @@ internal sealed class Connect(ConnectArguments arguments, ITerminal terminal, Us
     // The exception of a jump host names that one, and a yes would weaken the wrong connection.
     private static bool IsTarget(RemoteException refused, SshConnectionOptions options) =>
         refused.Endpoint == new RemoteEndpoint(options.Host, options.Port);
+
+    // Nobody says what became of a password at a jump host, so only that of the target is remembered. A jump host that looks like
+    // the target, by the same private address in two networks, would get the target's: nothing is remembered then.
+    private static bool IsOfTarget(SshPasswordRequest request, SshResolvedHost host)
+    {
+        return IsAt(host.Options) && !host.JumpHosts.Any(IsAt);
+
+        bool IsAt(SshConnectionOptions options) =>
+            request.UserName == options.UserName && request.Endpoint == new RemoteEndpoint(options.Host, options.Port);
+    }
 
     private static void Describe(SshConnectionInfo info, Questions questions)
     {

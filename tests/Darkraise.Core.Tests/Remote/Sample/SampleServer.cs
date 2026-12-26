@@ -53,6 +53,12 @@ internal sealed class SampleServer : IAsyncDisposable
     // The key that opens the account. Null: the one of the server's age.
     public SshPrivateKey? User { get; init; }
 
+    // The keys that open it in the place of that one, where a test has no private key for the server's files.
+    public IReadOnlyList<SshPublicKey>? UserKeys { get; init; }
+
+    // Behind so many refused passwords it names the method no more. Null names it for ever.
+    public int? PasswordTries { get; init; }
+
     // The algorithms that a login may use. Null: those of the server's age.
     public IReadOnlyList<string>? LoginAlgorithms { get; init; }
 
@@ -126,6 +132,36 @@ internal sealed class SampleServer : IAsyncDisposable
         {
             Agent = agent ?? new ScriptedAgent(UserKey),
         };
+    }
+
+    // The command line of a connect, with an ssh_config and a known_hosts file of the test's own. The host `web` is the server. The
+    // known_hosts file has its key under the port of the server and under 22, where it is behind itself.
+    public async Task<string[]> CommandLineAsync(string configuration = "", string host = "web")
+    {
+        string knownHosts = PathOf("known_hosts");
+        if (!File.Exists(knownHosts))
+        {
+            string shown = ShownKey.PublicKey.ToString();
+            string content = KnownHosts ?? $"HOST {shown}\n127.0.0.1 {shown}\n";
+            await File.WriteAllTextAsync(knownHosts, content.Replace("HOST", $"[127.0.0.1]:{Endpoint.Port}"), _stop.Token);
+        }
+
+        // The user's agent and keys are ruled out by name, for the files would else take them.
+        string key = KeyFileOf(KeyFile ?? (IsOld ? PeerKeys.RsaUserFile : PeerKeys.Ed25519UserFile));
+        string config = PathOf("config");
+        string rest = $"""
+            Host web
+              HostName 127.0.0.1
+              Port {Endpoint.Port}
+            Host *
+              User user
+              IdentityAgent none
+              IdentityFile "{key.Replace('\\', '/')}"
+              UserKnownHostsFile "{knownHosts.Replace('\\', '/')}"
+              GlobalKnownHostsFile none
+            """;
+        await File.WriteAllTextAsync(config, configuration + rest, _stop.Token);
+        return ["connect", host, "--config", config, "--known-hosts", knownHosts];
     }
 
     // A file of this server's test, which goes with the server.
@@ -272,8 +308,9 @@ internal sealed class SampleServer : IAsyncDisposable
                     Macs = IsOld ? ["hmac-sha1"] : null,
                     LoginAlgorithms = LoginAlgorithms ?? (IsOld ? ["ssh-rsa"] : null),
                     Banner = Banner,
-                    UserKeys = KnowsUser ? [UserKey.PublicKey] : [],
+                    UserKeys = UserKeys ?? (KnowsUser ? [UserKey.PublicKey] : []),
                     Refuses = Refuses,
+                    PasswordTries = PasswordTries,
                     Methods = Methods,
                     Code = Code,
                     Outgoing = Outgoing,

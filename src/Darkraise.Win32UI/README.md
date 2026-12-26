@@ -230,6 +230,7 @@ shows an SSH shell shows the console of a router or a board too. `portName` is o
 `SerialTerminal.GetPortNames()` gives, `COM3` say, and `output` is any `Stream`. The list is empty when there is no
 port, and also when Windows does not let the program look. The types are in the namespace `Darkraise.Win32UI.Remote`
 and marked `[Experimental("DRREMOTE001")]`, so a project that uses them adds `DRREMOTE001` to its `NoWarn`.
+`samples/Darkraise.Remote.WindowsSample` is a console program over this section and the next two.
 
 - **A port is opened, not connected.** Nobody answers, and nothing says whether a device is there. A failed open is a
   `RemoteConnectionException`. It is transient when the same call may succeed later: the port is open already, here or in

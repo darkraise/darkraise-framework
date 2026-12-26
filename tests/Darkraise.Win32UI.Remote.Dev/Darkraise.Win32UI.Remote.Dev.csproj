@@ -52,6 +52,9 @@
     <Compile Include="../Darkraise.Win32UI.Tests/Remote/**/*.cs" LinkBase="tests" />
     <Compile Include="../Darkraise.Win32UI.Tests/Automation/Windows/PumpedTestWindow.cs" LinkBase="tests" />
     <Compile Include="../Darkraise.Core.Tests/Remote/Surface/RemoteSurfaceRules.cs" LinkBase="tests" />
+    <!-- The Windows sample but its Main. What it takes of the other one, and that one's test support, are in the program of
+         Darkraise.Remote.Dev. -->
+    <Compile Include="../../samples/Darkraise.Remote.WindowsSample/*.cs" Exclude="../../samples/Darkraise.Remote.WindowsSample/Program.cs" LinkBase="sample" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.0.0" />
     <Reference Include="Darkraise.Testing">
       <HintPath>../../src/Darkraise.Testing/bin/$(Configuration)/net10.0/Darkraise.Testing.dll</HintPath>
@@ -75,6 +78,8 @@
     <Compile Remove="../Darkraise.Core.Tests/Remote/Surface/RemoteSurfaceRules.cs" />
     <Compile Include="../../src/Darkraise/Remote/**/*.cs" LinkBase="module" />
     <Compile Include="../Darkraise.Remote.Testing/**/*.cs" Exclude="../Darkraise.Remote.Testing/bin/**;../Darkraise.Remote.Testing/obj/**" LinkBase="support" />
+    <Compile Include="../../samples/Darkraise.Remote.Sample/*.cs" Exclude="../../samples/Darkraise.Remote.Sample/Program.cs" LinkBase="sample/shared" />
+    <Compile Include="../Darkraise.Core.Tests/Remote/Sample/SampleServer.cs;../Darkraise.Core.Tests/Remote/Sample/ScriptedTerminal.cs" LinkBase="tests/support" />
   </ItemGroup>
   <PropertyGroup Condition="'$(RemoteCheckPart)' == 'analyzers'">
     <OutputType>Library</OutputType>

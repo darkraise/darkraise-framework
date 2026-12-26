@@ -16,8 +16,9 @@ from test_nightly_sweep import call_with, evaluate, job_field  # noqa: E402
 from test_workflows import ROOT, jobs, read, step_script, steps, top_level_block  # noqa: E402
 
 REMOTE_REF = "feat/remote-fixture"
+WINDOWS_SAMPLE = "samples/Darkraise.Remote.WindowsSample/Darkraise.Remote.WindowsSample.csproj"
 REMOTE = {"tools", "test-remote", "framework-jit", "framework-aot", "framework-agree", "aot-app"}
-REMOTE |= {"remote", "remote-sample", "remote-windows"}
+REMOTE |= {"remote", "remote-sample", "remote-windows", "remote-sample-windows"}
 DATA = {"data-jit", "data-aot", "data-agree", "data-selection", "data-sample"}
 REST = {"tools", "test", "framework-coverage", "webview"} | DATA
 # Measured only on master: a Remote change cannot move it, and alone it takes up to 34 minutes.
@@ -119,7 +120,7 @@ class RemotePushTests(unittest.TestCase):
         full = set(inner_jobs("push", {}, "feat/fixture"))
         self.assertEqual({"portable", "scenes"}, outer_jobs("push", {}, "feat/fixture"))
         # test-remote runs a part of test, so a full run leaves it out; those named remote need a Remote ref.
-        alone = {"test-remote", "remote", "remote-sample", "remote-windows"}
+        alone = {"test-remote", "remote", "remote-sample", "remote-windows", "remote-sample-windows"}
         self.assertEqual((REMOTE | REST | MASTER_ONLY) - alone, full)
         # master runs all of them: publish.yml names no part.
         self.assertNotIn("only", call_with(jobs(read("publish.yml"))["portable"]))
@@ -142,14 +143,15 @@ class RemotePushTests(unittest.TestCase):
 
     def test_the_builds_of_the_short_set_run_without_the_tiered_profile_and_the_tests_with_it(self):
         portable, without = jobs(read("portable-tests.yml")), []
-        for job in ("test-remote", "framework-jit", "remote", "remote-sample", "framework-aot", "aot-app"):
+        builders = ["test-remote", "framework-jit", "remote", "remote-sample", "framework-aot", "aot-app", "remote-sample-windows"]
+        for job in builders:
             for step in steps(portable[job]):
                 if "          DOTNET_TieredPGO: 0" in step:
                     without.append(job)
                     self.assertTrue(any(re.search(r"dotnet (build|publish) ", line) for line in step), step[0])
                     self.assertFalse(any(re.search(r"dotnet test|--minimum-expected", line) for line in step), step[0])
-        self.assertEqual(["test-remote", "framework-jit", "remote", "remote-sample", "framework-aot", "aot-app", "aot-app"], without)
-        self.assertEqual(7, sum(line.count("TieredPGO") for line in read("portable-tests.yml")))
+        self.assertEqual(sorted([*builders, "aot-app"]), sorted(without))
+        self.assertEqual(8, sum(line.count("TieredPGO") for line in read("portable-tests.yml")))
 
     def test_only_the_native_publishes_skip_the_analyzers(self):
         # What they compile is analyzed in the same run, so these builds must not skip them too.
@@ -167,7 +169,7 @@ class RemotePushTests(unittest.TestCase):
                     skipping[job] = skipping.get(job, 0) + 1
             outside = [line for line in body[: next(i for i, line in enumerate(body) if line == "    steps:")] if "RunAnalyzers" in line]
             self.assertEqual([], outside, job)
-        self.assertEqual({"framework-aot": 1, "aot-app": 2, "remote-sample": 1}, skipping)
+        self.assertEqual({"framework-aot": 1, "aot-app": 2, "remote-sample": 1, "remote-sample-windows": 1}, skipping)
         for job, build in analyzed.items():
             self.assertTrue(any(build in line for line in portable[job]), job)
         with open(os.path.join(ROOT, "tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj"), encoding="utf-8") as handle:
@@ -176,6 +178,8 @@ class RemotePushTests(unittest.TestCase):
             tests = handle.read()
         self.assertIn("Darkraise.AotTests.csproj", tests)
         self.assertIn("Darkraise.Remote.Sample.csproj", tests)
+        # No other build of the run has the Windows sample, so its project wins over the variable, for itself alone.
+        self.assertIn("<RunAnalyzers>true</RunAnalyzers>", read_file(os.path.join(ROOT, WINDOWS_SAMPLE)))
 
 
 class RemoteGuardTests(unittest.TestCase):
@@ -361,6 +365,31 @@ class RemoteWindowsTests(unittest.TestCase):
         self.assertIn("--not-trait Category=Timing", step_script(self.steps["Windows half (win-x64)"]))
         for name in ("Build what it refers to", "Publish the Windows half", "Windows half (win-x64)"):
             self.assertIn("matrix.leg == 'native'", "\n".join(self.steps[name]))
+
+
+class RemoteSampleWindowsTests(unittest.TestCase):
+    """The job of the Windows sample: one native publish and one script, each with a limit of its own."""
+
+    def setUp(self):
+        portable = jobs(read("portable-tests.yml"))
+        self.body, self.half = portable["remote-sample-windows"], portable["remote-windows"]
+        self.steps = {step[0].split("name: ")[1]: step for step in steps(self.body) if "- name: " in step[0]}
+
+    def test_it_runs_where_the_half_does_and_leaves_room_for_the_setup(self):
+        for key in ("runs-on", "if"):
+            self.assertEqual(job_field(self.half, key), job_field(self.body, key), key)
+        self.assertEqual(["Publish the Windows sample", "Windows sample (win-x64)"], list(self.steps))
+        self.assertEqual([7, 3], [limit(step, 8) for step in self.steps.values()])
+        self.assertEqual(15, limit(self.body, 4))
+
+    def test_it_publishes_and_starts_the_program_of_the_project(self):
+        publish = "\n".join(self.steps["Publish the Windows sample"])
+        self.assertIn(f"dotnet publish {WINDOWS_SAMPLE} -c Release -r win-x64", publish)
+        self.assertIn("        shell: pwsh", publish)
+        self.assertIn("-o artifacts/windows-sample ", publish)
+        name = re.search("<AssemblyName>(.+)</AssemblyName>", read_file(os.path.join(ROOT, WINDOWS_SAMPLE))).group(1)
+        run = "\n".join(self.steps["Windows sample (win-x64)"])
+        self.assertIn(f"run: python tools/remote/windows_sample.py --sample artifacts/windows-sample/{name}.exe", run)
 
 
 class ToolTestSplitTests(unittest.TestCase):

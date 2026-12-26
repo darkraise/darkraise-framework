@@ -9,8 +9,8 @@ name: Portable tests
 # publish.yml inherits the same fetch and gate. The Linux run is the gate; the dev host runs only filtered checks. With
 # database, the Linux leg then starts the database servers and runs the Category=Database tests as the suite data. With
 # remote, the remote job starts the SSH test servers and runs the Category=RemoteServer tests, the remote-sample job
-# runs the Remote sample against the same servers, and remote-windows checks the module and its Windows half on
-# windows-latest; publish.yml never passes it. With only, the caller asks for a part: a push to a feat/remote* branch runs
+# runs the Remote sample against the same servers, and on windows-latest remote-windows checks the module and its Windows
+# half and remote-sample-windows its Windows sample; publish.yml never passes it. With only, the caller asks for a part: a push to a feat/remote* branch runs
 # remote, the jobs that a change to the Remote module can turn red, and a dispatch with rest=true runs rest, all others but
 # serving-memory, which runs in a full run alone. tools/tests/test_remote_ci_scope.py holds that nothing falls between the
 # two.
@@ -43,9 +43,9 @@ env:
   DATA_CALL: ${{ inputs.only || 'all' }}${{ inputs.corpus && '-corpus' || '' }}${{ inputs.macos && '-macos' || '' }}
 
 jobs:
-  # The push run is these parallel jobs, on Linux but for remote-windows, each bounded at 15 minutes except
+  # The push run is these parallel jobs, on Linux but for the two whose names end in windows, each bounded at 15 minutes except
   # framework-coverage, webview and data-sample (12), the two agree jobs (5), remote (20) and serving-memory (60); remote,
-  # remote-sample and remote-windows run only on the Remote programme's refs, test-remote only in their push run, and the
+  # remote-sample, remote-windows and remote-sample-windows run only on the Remote programme's refs, test-remote only in their push run, and the
   # corpus job only from a corpus dispatch. Tool tests run with .NET installed: several of them skip without it.
   tools:
     runs-on: ubuntu-24.04
@@ -1751,7 +1751,7 @@ jobs:
         run: |
           log=artifacts/remote-check/runner
           timeout -k 10 240 dotnet tests/Darkraise.Win32UI.Remote.Dev/bin/Release/net10.0-windows/Darkraise.Win32UI.Remote.Dev.dll \
-            --filter .Runner --filter .CredentialManagerTests --not-trait Agent=off --minimum-expected-tests 37 --verbose \
+            --filter .Runner --filter .CredentialManagerTests --not-trait Agent=off --minimum-expected-tests 39 --verbose \
             --journal "$log.journal" | tee "$log.log"
           # Only a test that needs a serial port may skip.
           if grep '^skip ' "$log.log" | grep -v '\.RunnerPortTests\.'; then echo "::error::a runner test skipped"; exit 1; fi
@@ -1795,6 +1795,38 @@ jobs:
             artifacts/remote-check/*.journal
           if-no-files-found: ignore
           retention-days: 7
+
+
+  # The Windows sample of the Remote module, published with NativeAOT and started without a server, a device or a stored
+  # password: what needs one of those is held by the tests of remote-windows, which has no room for this publish.
+  remote-sample-windows:
+    runs-on: windows-latest
+    if: ${{ inputs.remote && (inputs.only == '' || inputs.only == 'remote') }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-dotnet
+
+      # Not in bash, which hands the linker's search for Visual Studio a PATH without it. The sample's own project keeps its
+      # analyzers on; what it refers to is analyzed elsewhere.
+      - name: Publish the Windows sample
+        timeout-minutes: 7
+        shell: pwsh
+        env:
+          DOTNET_TieredPGO: 0
+          RunAnalyzers: false
+        run: >-
+          dotnet publish samples/Darkraise.Remote.WindowsSample/Darkraise.Remote.WindowsSample.csproj -c Release -r win-x64
+          -o artifacts/windows-sample -m:2 -nologo
+
+      - name: Windows sample (win-x64)
+        timeout-minutes: 3
+        shell: bash
+        run: python tools/remote/windows_sample.py --sample artifacts/windows-sample/darkraise-remote-windows-sample.exe
 
 
   # A corpus dispatch's own job: every LFS asset, the generated corpora, the corpus tests and the conformance theory
