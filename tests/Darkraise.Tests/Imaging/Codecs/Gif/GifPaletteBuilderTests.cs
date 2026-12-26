@@ -34,7 +34,7 @@ public sealed class GifPaletteBuilderTests
         int height,
         bool needsTransparent,
         GifEncoderOptions options,
-        GifReduction? shared = null,
+        GifSharedTable? shared = null,
         int originX = 0,
         int originY = 0,
         CancellationToken cancellationToken = default
@@ -201,11 +201,10 @@ public sealed class GifPaletteBuilderTests
                 expected[(y * 8) + x] = (byte)(c >= 128 ? 1 : 0);
             }
         }
-        var blackAndWhite = new GifReduction(
-            [0, 0, 0, 255, 255, 255],
-            2,
-            new Dictionary<uint, byte> { [Opaque(0, 0, 0)] = 0, [Opaque(255, 255, 255)] = 1 }
-        );
+        var colours = new GifColourTable(2);
+        colours.Add(Opaque(0, 0, 0));
+        colours.Add(Opaque(255, 255, 255));
+        GifSharedTable blackAndWhite = GifSharedTable.Exact(colours);
 
         GifIndexedFrame frame = Build(
             pixels,

@@ -13,7 +13,8 @@ internal static class ServingFormatLimits
             "gif" => 65_535,
             "avif" => 65_536,
             "heic" => 1_048_576,
-            "jpeg" => 65_535,
+            "jpeg" or "tga" => 65_535,
+            "ico" or "cur" => 256,
             "png" => int.MaxValue,
             _ => null,
         };

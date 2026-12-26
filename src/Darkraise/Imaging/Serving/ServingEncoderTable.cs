@@ -91,7 +91,7 @@ internal static class ServingEncoderTable
             "webp" => WebP(options as WebPEncoderOptions ?? new WebPEncoderOptions()),
             "jpeg" => Jpeg(options as JpegEncoderOptions ?? new JpegEncoderOptions()),
             "png" => new(21.25, 8.5),
-            "gif" => new(112.5, 1),
+            "gif" => new(48, 1),
             "avif" => Avif(options as AvifEncoderOptions ?? new AvifEncoderOptions()),
             "heic" => Heic(options as HeicEncoderOptions ?? new HeicEncoderOptions()),
             "bmp" => new(4.25, 4.2),

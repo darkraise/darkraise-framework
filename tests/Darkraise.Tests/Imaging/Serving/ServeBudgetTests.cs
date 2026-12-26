@@ -101,6 +101,58 @@ public sealed class ServeBudgetTests
         Assert.Equal(0, codec.Decodes);
     }
 
+    [Fact]
+    public void A_gif_of_2048_pixels_a_side_fits_the_default_budget()
+    {
+        ImageInfo info = new()
+        {
+            FormatId = "jpeg",
+            Width = 4000,
+            Height = 4000,
+            PixelFormat = PixelFormat.Rgb8,
+            BitsPerSample = 8,
+        };
+        var gif = new ServeOutput
+        {
+            Destination = Stream.Null,
+            FormatId = "gif",
+            Size = new SizeI(2048, 2048),
+        };
+        var request = new ServeRequest { Outputs = [gif] };
+        ServePlan plan = ServePlanner.Plan(info, request, CodecRegistry.CreateDefault());
+
+        BudgetReservation reservation = ServeBudget.Reserve(plan, info, 3_000_000, request);
+
+        Assert.Equal(256L * 1024 * 1024, request.MemoryBudget);
+        Assert.True(reservation.DecoderShare > 0);
+    }
+
+    // The fake above counts calls; this counts the bytes the framework's own codecs read before the refusal.
+    [Theory]
+    [InlineData("png")]
+    [InlineData("jpeg")]
+    [InlineData("webp")]
+    [InlineData("tiff")]
+    public void A_refusal_reads_no_pixel_data(string formatId)
+    {
+        CodecRegistry codecs = CodecRegistry.CreateDefault();
+        using var picture = Darkraise.Imaging.Pixels.PixelBuffer.Allocate(
+            1024,
+            1024,
+            formatId == "webp" ? PixelFormat.Rgba8 : PixelFormat.Rgb8
+        );
+        new Random(5).NextBytes(picture.GetPlane(0).Span);
+        using var file = new MemoryStream();
+        codecs.Find(formatId, CodecCapabilities.Encode)!.Encode([new EncodeFrame(picture)], file, new EncoderOptions(), default);
+        using var source = new RecordingByteSource(ByteSource.FromMemory(file.ToArray()));
+        var request = new ServeRequest { Outputs = [WebP(1024)], MemoryBudget = 1_048_576 };
+
+        Assert.Throws<ImageLimitExceededException>(() => ImageServer.Serve(source, request, codecs));
+
+        long read = source.Reads.Sum(r => (long)r.Count);
+        Assert.True(read < file.Length / 4, $"{read} bytes were asked for of the file's {file.Length}");
+    }
+
     [Theory]
     [InlineData(2_000_000_000, 2_000_000_000, ResampleFilter.Nearest)]
     [InlineData(1, 59_000_000, ResampleFilter.Lanczos3)]
@@ -408,11 +460,12 @@ public sealed class ServeBudgetTests
     }
 
     // The heap is the test host's too: what the host keeps during a measure, up to about 110 KiB, adds to the peak and
-    // never takes from it, so a peak over the bound is measured again and the least of five judges the bound.
+    // never takes from it: the median of five judges the bound, with that much slack.
     private static void AssertCovers(long bound, Func<LiveBytesMeter, long> measure)
     {
-        long least = long.MaxValue;
-        for (int attempt = 0; attempt < 5 && least > bound; attempt++)
+        const long hostSlack = 128 * 1024;
+        long[] peaks = new long[5];
+        for (int attempt = 0; attempt < peaks.Length; attempt++)
         {
             // A tick of bound / 32 samples while the sink's buffers are live; the suite's 256 MiB budget ticked every
             // 8 MiB, coarser than the buffers checked, so whether a sample landed depended on timing.
@@ -420,10 +473,12 @@ public sealed class ServeBudgetTests
             long peak = measure(meter);
             Assert.Null(meter.UnknownPoolOn(Environment.CurrentManagedThreadId));
             Assert.True(peak > 0, "the meter saw nothing");
-            least = Math.Min(least, peak);
+            peaks[attempt] = peak;
         }
 
-        Assert.True(bound >= least, $"bound {bound} is below the least of five measures, {least}");
+        Array.Sort(peaks);
+        long median = peaks[peaks.Length / 2];
+        Assert.True(bound + hostSlack >= median, $"bound {bound} is below the median of five measures, {median}");
     }
 
     private static long RoundUpToChunk(long bytes) =>

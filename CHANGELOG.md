@@ -1284,6 +1284,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   A raw source path that names a device or a pipe is reported as changed and never read. A damaged zip directory, and a
   manifest that lacks a part or holds a null where one belongs, throw `MalformedFileException`; they used to escape as
   .NET's `InvalidDataException` and `NullReferenceException`.
+- GIF: the encoder holds at most 42 bytes a pixel where it held up to 112, its output is the same byte for byte, and serving
+  now fits a GIF of 2,048 pixels a side in its default 256 MiB budget.
+- Serving: an output over 256 pixels a side for an icon or cursor, or over 65,535 for a TGA, is refused before decoding.
 - Camera profiles: a tag that a directory repeats is read once, from its last entry, and reading can be cancelled.
 - Image engine: work still queued when its document closes or its engine is disposed (saves, recovery snapshots,
   commands, undo, previews) ends with `ObjectDisposedException`, and queued work whose token is cancelled ends as

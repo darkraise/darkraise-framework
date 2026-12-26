@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Codecs.Gif;
@@ -5,13 +6,29 @@ namespace Darkraise.Imaging.Codecs.Gif;
 /// <summary>One opaque colour of a histogram and the number of pixels holding it.</summary>
 /// <param name="Rgb">The colour, <c>0xFF_RR_GG_BB</c>; the top byte is ignored.</param>
 /// <param name="Count">The number of pixels.</param>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal readonly record struct GifColorCount(uint Rgb, long Count);
 
 /// <summary>A histogram reduced to a palette.</summary>
 /// <param name="Palette">Red, green and blue per entry, in the quantizer's box order.</param>
 /// <param name="Count">The number of entries.</param>
-/// <param name="Assignment">The entry each input colour maps to, keyed by <see cref="GifColorCount.Rgb"/>.</param>
-internal sealed record GifReduction(byte[] Palette, int Count, IReadOnlyDictionary<uint, byte> Assignment);
+/// <param name="Entries">The entry each input colour maps to, in the order of the input.</param>
+internal sealed record GifReduction(byte[] Palette, int Count, byte[] Entries);
+
+/// <summary>One palette for every frame, with the colours it was made from.</summary>
+/// <param name="Reduction">The palette, and the entry of each of <paramref name="Colours"/>.</param>
+/// <param name="Colours">The colours of every frame.</param>
+internal sealed record GifSharedTable(GifReduction Reduction, GifColourTable Colours)
+{
+    public byte[] Palette => Reduction.Palette;
+
+    public int Count => Reduction.Count;
+
+    public byte[] Entries => Reduction.Entries;
+
+    /// <summary>Every colour its own entry, in order of first appearance.</summary>
+    public static GifSharedTable Exact(GifColourTable colours) => new(GifQuantizer.Keep(colours.Colours), colours);
+}
 
 /// <summary>Median cut over a colour histogram, and Floyd-Steinberg diffusion against any palette.</summary>
 internal static class GifQuantizer
@@ -32,14 +49,10 @@ internal static class GifQuantizer
             return Keep(colours);
 
         var rgb = new int[colours.Length];
-        var counts = new long[colours.Length];
         for (int i = 0; i < colours.Length; i++)
-        {
             rgb[i] = (int)(colours[i].Rgb & 0xFF_FF_FF);
-            counts[i] = colours[i].Count;
-        }
 
-        var (palette, entryOfSlot) = MedianCut(rgb, counts, entries, cancellationToken);
+        var (palette, entryOfSlot) = MedianCut(rgb, colours, entries, cancellationToken);
         var bytes = new byte[palette.Length * 3];
         for (int e = 0; e < palette.Length; e++)
         {
@@ -48,10 +61,7 @@ internal static class GifQuantizer
             bytes[(e * 3) + 2] = (byte)palette[e];
         }
 
-        var assignment = new Dictionary<uint, byte>(colours.Length);
-        for (int i = 0; i < colours.Length; i++)
-            assignment[colours[i].Rgb] = (byte)entryOfSlot[i];
-        return new GifReduction(bytes, palette.Length, assignment);
+        return new GifReduction(bytes, palette.Length, entryOfSlot);
     }
 
     internal static void CheckEntries(int entries)
@@ -63,23 +73,23 @@ internal static class GifQuantizer
     internal static GifReduction Keep(ReadOnlySpan<GifColorCount> colours)
     {
         var bytes = new byte[colours.Length * 3];
-        var assignment = new Dictionary<uint, byte>(colours.Length);
+        var entries = new byte[colours.Length];
         for (int i = 0; i < colours.Length; i++)
         {
             uint rgb = colours[i].Rgb;
             bytes[i * 3] = (byte)(rgb >> 16);
             bytes[(i * 3) + 1] = (byte)(rgb >> 8);
             bytes[(i * 3) + 2] = (byte)rgb;
-            assignment[rgb] = (byte)i;
+            entries[i] = (byte)i;
         }
-        return new GifReduction(bytes, colours.Length, assignment);
+        return new GifReduction(bytes, colours.Length, entries);
     }
 
     private static int Channel(int rgb, int channel) => (rgb >> (16 - (8 * channel))) & 0xFF;
 
-    private static (int[] Palette, int[] EntryOfSlot) MedianCut(
+    private static (int[] Palette, byte[] EntryOfSlot) MedianCut(
         int[] colours,
-        long[] counts,
+        ReadOnlySpan<GifColorCount> counts,
         int entries,
         CancellationToken cancellationToken
     )
@@ -118,12 +128,12 @@ internal static class GifQuantizer
             );
             long total = 0;
             for (int j = start; j < start + length; j++)
-                total += counts[order[j]];
+                total += counts[order[j]].Count;
             long running = 0;
             int cut = length - 1;
             for (int j = 0; j < length; j++)
             {
-                running += counts[order[start + j]];
+                running += counts[order[start + j]].Count;
                 if (running * 2 >= total)
                 {
                     cut = j + 1;
@@ -136,7 +146,7 @@ internal static class GifQuantizer
         }
 
         var palette = new int[boxes.Count];
-        var entryOfSlot = new int[colours.Length];
+        var entryOfSlot = new byte[colours.Length];
         for (int b = 0; b < boxes.Count; b++)
         {
             long r = 0,
@@ -146,12 +156,12 @@ internal static class GifQuantizer
             foreach (int slot in order.AsSpan(boxes[b].Start, boxes[b].Length))
             {
                 int c = colours[slot];
-                long k = counts[slot];
+                long k = counts[slot].Count;
                 r += (long)Channel(c, 0) * k;
                 g += (long)Channel(c, 1) * k;
                 bl += (long)Channel(c, 2) * k;
                 n += k;
-                entryOfSlot[slot] = b;
+                entryOfSlot[slot] = (byte)b;
             }
             palette[b] = (Mean(r, n) << 16) | (Mean(g, n) << 8) | Mean(bl, n);
         }
@@ -203,7 +213,7 @@ internal static class GifQuantizer
         // One row of carried error per channel, padded by one pixel on each side.
         var thisRow = new float[(width + 2) * 3];
         var nextRow = new float[(width + 2) * 3];
-        var nearest = new Dictionary<int, int>();
+        var nearest = new GifNearestCache(palette, count, pixels.Length);
         for (int y = 0; y < height; y++)
         {
             if (y % 256 == 0)
@@ -222,12 +232,8 @@ internal static class GifQuantizer
                     g = Math.Clamp(((pixel >> 8) & 0xFF) + thisRow[e + 1], 0f, 255f),
                     b = Math.Clamp((pixel & 0xFF) + thisRow[e + 2], 0f, 255f);
                 int key = ((int)MathF.Round(r) << 16) | ((int)MathF.Round(g) << 8) | (int)MathF.Round(b);
-                if (!nearest.TryGetValue(key, out int entry))
-                {
-                    entry = Nearest(palette, count, key);
-                    nearest.Add(key, entry);
-                }
-                indices[i] = (byte)entry;
+                byte entry = nearest.Of(key);
+                indices[i] = entry;
 
                 float er = r - palette[entry * 3],
                     eg = g - palette[(entry * 3) + 1],
