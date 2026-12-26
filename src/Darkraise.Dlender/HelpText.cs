@@ -26,7 +26,9 @@ internal static class HelpText
             pictures its outlines and the sheet of compare. Counts the round in the folder of --out, keeps its parts file
             in rounds/, and says whether it is better or worse than the best round before. In the answer "number" counts
             every build in the folder and names its file in rounds/; "tries" counts the rounds of the whole figure alone, or
-            with --only those of this part.
+            with --only those of this part. A round is better with no bad edge, then with more that is measured, then with
+            fewer gates missed, then when all numbers together are nearer to their bars: one that looks better may be told
+            worse, so look at the sheets too.
             --only <part>        one part alone, counted by itself and without a bar for the outlines
             --zoom <view>:<left>,<top>,<right>,<bottom>
                                  a piece of the picture and beside it the same piece of the figure, enlarged and in

@@ -90,7 +90,7 @@ public static class FigureFormat
         0,
         1,
         0.62,
-        "How dull it is: 1 has no gloss at all, at 0.3 it shines like silk."
+        "How dull it is: 1 has no gloss at all, at 0.3 it shines like silk. Colours are compared as the light shows them, and gloss makes a dark one paler than it was typed: 0.8 to 1 keeps dark hair and leather dark."
     );
     internal static readonly NumberKey PartOpacity = new(
         "opacity",
@@ -229,7 +229,8 @@ public static class FigureFormat
             The pictures are drawn from "distance" dots away, level with "eyeRow". So what is nearer to the viewer than the
             figure's middle looks larger there, and lower when it is below eyeRow: a toe at y -100 and r 1370, seen from the
             front with eyeRow 700 and distance 8000, is drawn 8 rows lower, at 700 + 670 * 8000 / 7900. Type such a part that
-            much smaller and higher. Soles then stand a little above groundRow, which is right.
+            much smaller and higher. Soles then stand a little above groundRow, which is right. Above eyeRow it is the other way
+            round: a brow is drawn higher than it was typed, so type it lower.
             Every part has to be closed: no open edge. Parts may stand in each other, and should where they meet.
             Triangles: a loft or a tube has about 2 x columns x its rows of faces, and thickness doubles that.
 

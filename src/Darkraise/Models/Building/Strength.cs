@@ -15,7 +15,7 @@ internal sealed class Strength
     private static readonly FormatKey Along = new(
         "along",
         "{ \"<share>\": strength, … }",
-        "The same by the place along the shape: 0 at its first row or the path's beginning, 1 at its last."
+        "The same by the place along the shape: 0 at its first row or the path's beginning, 1 at its last. A loft counts it by its rows' height, a tube by the points of its path and outlines by their lines: each stretch between two of them alike, however long it is."
     );
     private static readonly FormatKey Across = new(
         "across",

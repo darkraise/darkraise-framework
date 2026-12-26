@@ -17,7 +17,7 @@ internal sealed record PaintSpec(int Sheet, FaceBox? Face, ShadeSpec Shade)
         512,
         4096,
         "2048",
-        "The side of the one picture all parts have their colours from, in texels; a multiple of 4."
+        "The side of the one picture all parts have their colours from, in texels; a multiple of 4. 4096 has four times the texels, and painting them takes that much longer."
     );
     private static readonly FormatKey FaceKey = new(
         "face",

@@ -25,7 +25,7 @@ internal readonly record struct ShadeSpec(ShadeSpec.Tint Wide, ShadeSpec.Tint Ti
     public static readonly FormatKey PartKey = new(
         "shade",
         """{ "wide": ["#B0B8D8", 1] }""",
-        "Its own corner shade, written as shade in the file's paint: what is given here counts instead of the one there; with a strength of 0 there is none."
+        "Its own corner shade, written as shade in the file's paint: what is given here counts instead of the one there; with a strength of 0 there is none. Skin beside hair or a collar soon turns orange or grey: give it a paler one."
     );
 
     /// <summary>Whether nothing gets darker by it.</summary>
