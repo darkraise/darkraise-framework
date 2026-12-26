@@ -32,16 +32,26 @@ internal sealed class FontCache(PdfFile file)
         PdfFont? Create(PdfDictionary key)
         {
             long before = work.Done;
-            PdfFont? font = PdfFont.Create(key, file, work, cancellationToken);
-            if (Interlocked.Add(ref _bytes, work.Done - before) > MaxBytes)
+            try
             {
-                Interlocked.Exchange(ref _bytes, 0);
-                _fonts.Clear();
-                _programs.Clear();
+                return PdfFont.Create(key, file, work, cancellationToken);
             }
-
-            return font;
+            finally
+            {
+                // A font that fails may have read its program, which is kept.
+                Count(work.Done - before);
+            }
         }
+    }
+
+    /// <summary>Counts what fonts keep, and forgets them all when that is too much.</summary>
+    internal void Count(long bytes)
+    {
+        if (Interlocked.Add(ref _bytes, bytes) <= MaxBytes)
+            return;
+        Interlocked.Exchange(ref _bytes, 0);
+        _fonts.Clear();
+        _programs.Clear();
     }
 
     internal FontProgram? GetProgram(PdfStream data, Func<PdfStream, FontProgram?> load, CancellationToken cancellationToken) =>

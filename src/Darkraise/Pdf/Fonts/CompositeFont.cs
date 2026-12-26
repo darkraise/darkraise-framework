@@ -30,6 +30,7 @@ internal sealed class CompositeFont : PdfFont
     private readonly Metrics _widths;
     private readonly Metrics _verticals;
     private readonly ConcurrentDictionary<int, GlyphBox> _boxes = new();
+    private readonly FontCache _fonts;
 
     private CompositeFont(
         PdfDictionary dictionary,
@@ -41,6 +42,7 @@ internal sealed class CompositeFont : PdfFont
     )
         : base(dictionary, file, work, cancellationToken)
     {
+        _fonts = file.Fonts;
         _map = map;
         _descendant = descendant;
         _hasFixedLatin = ReferenceEquals(dictionary, descendant);
@@ -162,15 +164,19 @@ internal sealed class CompositeFont : PdfFont
     }
 
     internal override GlyphBox GetBox(uint code) =>
-        GetGlyph(code) is var glyph and >= 0 ? _boxes.GetOrAdd(glyph, MeasureBox) : default;
+        GetGlyph(code) is var glyph and >= 0 and <= ushort.MaxValue ? _boxes.GetOrAdd(glyph, MeasureBox) : default;
 
-    private GlyphBox MeasureBox(int glyph) =>
-        Program?.GetBox(glyph, CancellationToken.None) is { } box
+    private GlyphBox MeasureBox(int glyph)
+    {
+        const int BytesPerBox = 64;
+        _fonts.Count(BytesPerBox);
+        return Program?.GetBox(glyph, CancellationToken.None) is { } box
             ? box with
             {
                 Top = (int)Math.Min(box.Top + (box.Top / 64L), int.MaxValue),
             }
             : default;
+    }
 
     internal override int GetGlyph(uint code)
     {
