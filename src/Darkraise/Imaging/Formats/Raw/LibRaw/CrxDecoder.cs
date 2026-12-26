@@ -19,6 +19,11 @@ internal static partial class CrxDecoder
 {
     private const int LinesPerTransform = 64;
 
+    /// <summary>Checks the header, and the table of tiles and bands against the file, as <see cref="Decode"/> does.</summary>
+    /// <exception cref="FileFormatException">The stream is damaged, or of a form no camera is known to write.</exception>
+    public static void Check(IByteSource source, RawStream stream, ReadOnlySpan<byte> payload, RawDecodeContext context) =>
+        ReadLayout(source, stream, Header.Read(payload), context);
+
     /// <summary>Fills a frame of the size its header states.</summary>
     /// <param name="source">The file.</param>
     /// <param name="stream">The track's sample.</param>
@@ -26,6 +31,7 @@ internal static partial class CrxDecoder
     /// <param name="frame">A frame of one channel.</param>
     /// <param name="context">The decode.</param>
     /// <exception cref="FileFormatException">The stream is damaged, or of a form no camera is known to write.</exception>
+    /// <exception cref="ImageLimitExceededException">MaxDecompressedBytes does not hold the frame and one worker.</exception>
     public static void Decode(
         IByteSource source,
         RawStream stream,
@@ -42,14 +48,17 @@ internal static partial class CrxDecoder
             );
         }
 
+        context.WorkersBeside(frame, 0, Math.Clamp(header.TableBytes, 1, MostTableBytes), 1);
         Tile[] tiles = ReadLayout(source, stream, header, context);
         int units = tiles.Length * header.Planes;
+        long steps = tiles.Where(tile => tile.StepsLength != 0).Sum(tile => StepTable.Bytes(tile, header.Levels));
+        int count = context.WorkersBeside(frame, steps, PlaneDecoder.HeldBytes(header, tiles), units);
         var workers = new List<PlaneDecoder>();
         try
         {
             if (header.Version == Header.QuantizerVersion)
                 ReadSteps(source, header, tiles, context);
-            for (int worker = Math.Min(context.Workers, units); worker > 0; worker--)
+            while (workers.Count < count)
                 workers.Add(new PlaneDecoder(source, header, tiles));
 
             var runner = new BandRunner(units, context.CancellationToken);
@@ -83,9 +92,7 @@ internal static partial class CrxDecoder
         if (header.TableBytes > stream.Length)
             throw new MalformedFileException($"The table of a CRX stream takes {header.TableBytes} bytes of {stream.Length}.");
 
-        // What the most tiles can fill; a longer table ends in zeros nobody reads.
-        const int MostBytes = MostTiles * (20 + 4 * (12 + 10 * 20));
-        int length = (int)Math.Min(header.TableBytes, MostBytes);
+        int length = (int)Math.Min(header.TableBytes, MostTableBytes);
         byte[] table = CodecBuffers.Rent(length);
         try
         {

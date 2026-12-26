@@ -2,7 +2,10 @@ using System.Buffers.Binary;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Formats.Raw;
+using Darkraise.Imaging.Formats.Raw.Canon;
 using Darkraise.IO;
+using Darkraise.Tests.Imaging.Formats.Raw.Cameras;
+using Darkraise.Tests.Imaging.Formats.Raw.Canon;
 
 namespace Darkraise.Tests.Imaging.Formats.Raw.LibRaw;
 
@@ -53,6 +56,29 @@ public class CrxCorpusTests
         {
             CodecBuffers.AcquiredForTests = null;
         }
+    }
+
+    [Fact]
+    public void A_CR3_larger_than_its_table_rents_no_frame()
+    {
+        using IByteSource inner = s_cases.Single(each => each.Id == "canon-powershot-sx70-hs").Open();
+        byte[] head = new byte[64 * 1024];
+        inner.ReadAt(0, head);
+        int header = head.AsSpan().LastIndexOf("CMP1"u8) + 4;
+        byte[] side = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(side, 16384);
+        (long, byte)[] changes =
+        [
+            .. side.Select((value, i) => ((long)(header + 8 + i), value)),
+            .. side.Select((value, i) => ((long)(header + 12 + i), value)),
+        ];
+        using var source = new CanonFiles.Damaged(inner, inner.Length, changes);
+
+        long requested = CompactMakers.Requested(() =>
+            Assert.Throws<MalformedFileException>(() => new CanonCr3Reader().ReadFrame(source, CameraStream.Context()))
+        );
+
+        Assert.InRange(requested, 0, 1 << 20);
     }
 
     [Fact]

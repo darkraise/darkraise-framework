@@ -57,18 +57,19 @@ internal static class PanasonicBlocks
         }
 
         BufferedRows.Run(
-            frame.Height,
+            frame,
             rowBytes * BufferedRows.RowsPerBand,
             context,
             (buffer, first, end) =>
             {
                 Span<byte> bytes = buffer.AsSpan(0, rowBytes * (end - first));
                 if (format == 5)
-                    ReadTurned(source, stream, (long)rowBytes * first, bytes);
+                    ReadTurned(source, stream, (long)rowBytes * first, bytes, context.CancellationToken);
                 else
-                    Read(source, stream, (long)rowBytes * first, bytes);
+                    Read(source, stream, (long)rowBytes * first, bytes, context.CancellationToken);
                 for (int y = first; y < end; y++)
                 {
+                    context.CancellationToken.ThrowIfCancellationRequested();
                     ReadOnlySpan<byte> blocks = bytes.Slice((y - first) * rowBytes, rowBytes);
                     if (isPlain)
                         Unpack(blocks, frame.Row(y), stream.Bits, samples);
@@ -151,7 +152,13 @@ internal static class PanasonicBlocks
     }
 
     // In each 16 KB the first stored byte belongs at Turn, and the bytes past the end at the start.
-    private static void ReadTurned(IByteSource source, RawStream stream, long offset, Span<byte> bytes)
+    private static void ReadTurned(
+        IByteSource source,
+        RawStream stream,
+        long offset,
+        Span<byte> bytes,
+        CancellationToken cancellationToken
+    )
     {
         const int Turned = 0x4000;
         const int Turn = 0x2008;
@@ -160,14 +167,21 @@ internal static class PanasonicBlocks
             int at = (int)(offset % Turned);
             (int stored, int end) = at < Turn ? (at + Turned - Turn, Turn) : (at - Turn, Turned);
             int count = Math.Min(end - at, bytes.Length);
-            Read(source, stream, offset - at + stored, bytes[..count]);
+            Read(source, stream, offset - at + stored, bytes[..count], cancellationToken);
             offset += count;
             bytes = bytes[count..];
         }
     }
 
-    private static void Read(IByteSource source, RawStream stream, long offset, Span<byte> bytes)
+    private static void Read(
+        IByteSource source,
+        RawStream stream,
+        long offset,
+        Span<byte> bytes,
+        CancellationToken cancellationToken
+    )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (offset + bytes.Length > stream.Length || source.ReadAt(stream.Offset + offset, bytes) != bytes.Length)
             throw new MalformedFileException("The Panasonic file ends before its samples do.");
     }

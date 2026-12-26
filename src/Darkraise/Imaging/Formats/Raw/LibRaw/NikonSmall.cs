@@ -45,7 +45,7 @@ internal static class NikonSmall
         }
 
         BufferedRows.Run(
-            frame.Height,
+            frame,
             rowBytes * BufferedRows.RowsPerBand,
             context,
             (buffer, first, end) =>
@@ -54,7 +54,10 @@ internal static class NikonSmall
                 if (source.ReadAt(stream.Offset + (long)rowBytes * first, bytes) != bytes.Length)
                     throw new MalformedFileException("The Nikon file ends before its samples do.");
                 for (int y = first; y < end; y++)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
                     DecodeRow(bytes.Slice((y - first) * rowBytes, rowBytes), frame.Row(y));
+                }
             }
         );
     }

@@ -31,8 +31,8 @@ internal static partial class CrxDecoder
         public PlaneDecoder(IByteSource source, Header header, Tile[] tiles)
         {
             _header = header;
-            _integers = tiles.Max(tile => tile.Planes[0].Bands.Sum(BandSpace) + LevelSpace(header, tile));
-            _buffer = CodecBuffers.Rent(_integers * sizeof(int) + header.Bands * WindowBytes);
+            _integers = Integers(header, tiles);
+            _buffer = CodecBuffers.Rent(HeldBytes(header, tiles));
             _bands = new BandState[header.Bands];
             for (int band = 0; band < _bands.Length; band++)
                 _bands[band] = new BandState(new BitStream(source, _buffer, _integers * sizeof(int) + band * WindowBytes));
@@ -73,6 +73,13 @@ internal static partial class CrxDecoder
             CodecBuffers.Return(_buffer);
             _buffer = null;
         }
+
+        /// <summary>The bytes that a worker rents for these tiles.</summary>
+        public static int HeldBytes(Header header, Tile[] tiles) =>
+            Integers(header, tiles) * sizeof(int) + header.Bands * WindowBytes;
+
+        private static int Integers(Header header, Tile[] tiles) =>
+            tiles.Max(tile => tile.Planes[0].Bands.Sum(BandSpace) + LevelSpace(header, tile));
 
         private static int BandSpace(Band band) => LineDecoder.Space(band.Width) + band.Width;
 

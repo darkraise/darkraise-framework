@@ -39,6 +39,8 @@ internal sealed unsafe class FujifilmCompressedStripe : IDisposable
     private const int OddPairs = 2;
     private const int All = EvenPairs | OddPairs;
 
+    private static int ContextBytes => 2 * Phases * ContextsPerPhase * sizeof(Context);
+
     private readonly FujifilmCompressed _file;
     private readonly IByteSource _source;
     private readonly RawFrame _frame;
@@ -61,7 +63,7 @@ internal sealed unsafe class FujifilmCompressedStripe : IDisposable
         _source = source;
         _frame = frame;
         _period = mosaic.Columns;
-        _width = file.IsXTrans ? FujifilmCompressed.StripeWidth * 2 / 3 : FujifilmCompressed.StripeWidth / 2;
+        _width = LineWidth(file);
         _max = (1 << file.Bits) - 1;
         _lineOf = new int[FujifilmCompressed.RowsPerGroup * _period];
         for (int i = 0; i < _lineOf.Length; i++)
@@ -76,10 +78,14 @@ internal sealed unsafe class FujifilmCompressedStripe : IDisposable
         }
 
         _window = CodecBuffers.Rent(WindowBits.WindowBytes);
-        _lines = CodecBuffers.Rent(Lines * (_width + 2) * sizeof(ushort));
-        _classes = CodecBuffers.Rent((1 + FineSets) * FujifilmCompressedLevels.ClassCount(file.Bits));
-        _contexts = CodecBuffers.Rent(2 * Phases * ContextsPerPhase * sizeof(Context));
+        _lines = CodecBuffers.Rent(LineBytes(file));
+        _classes = CodecBuffers.Rent(ClassBytes(file));
+        _contexts = CodecBuffers.Rent(ContextBytes);
     }
+
+    /// <summary>The bytes that one of them rents.</summary>
+    public static long HeldBytes(FujifilmCompressed file) =>
+        WindowBits.WindowBytes + LineBytes(file) + ClassBytes(file) + ContextBytes;
 
     public void Dispose()
     {
@@ -140,6 +146,13 @@ internal sealed unsafe class FujifilmCompressedStripe : IDisposable
 
         return true;
     }
+
+    private static int LineWidth(FujifilmCompressed file) =>
+        file.IsXTrans ? FujifilmCompressed.StripeWidth * 2 / 3 : FujifilmCompressed.StripeWidth / 2;
+
+    private static int LineBytes(FujifilmCompressed file) => Lines * (LineWidth(file) + 2) * sizeof(ushort);
+
+    private static int ClassBytes(FujifilmCompressed file) => (1 + FineSets) * FujifilmCompressedLevels.ClassCount(file.Bits);
 
     private static void Reset(Context* contexts, int first, int count, int levels)
     {

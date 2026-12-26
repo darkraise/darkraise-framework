@@ -108,6 +108,7 @@ public class LaterDecodersFormTests
     // bytes and 4 bits. The last 12 bits are zeros, like those a decoder reads after the end.
     [Theory]
     [InlineData(690, false)]
+    [InlineData(689, true)]
     [InlineData(688, true)]
     public void A_compressed_RAF_stripe_that_ends_before_its_samples_do_is_refused(int length, bool isRefused)
     {
@@ -236,6 +237,44 @@ public class LaterDecodersFormTests
         LaterDecoders.NikonSmall(source, new RawStream(0, source.Length, 12), frame, CameraStream.Context());
 
         Assert.Equal<ushort>([16287, 16287, 16287, 0, 0, 0], frame.Row(0).ToArray());
+    }
+
+    // The rows that follow the read in which the token is cancelled are not decoded: none of a band read at once, and the first
+    // one of a Phase One's, which are read one by one.
+    [Theory]
+    [InlineData("Nikon", 0)]
+    [InlineData("Panasonic", 0)]
+    [InlineData("Phase One", 1)]
+    public void Rows_are_not_decoded_once_the_decode_is_cancelled(string maker, int decoded)
+    {
+        const ushort Untouched = 0x7777;
+        const int Rows = 16;
+        VendorTiff tiff = Tiff();
+        using RawFrame frame = maker switch
+        {
+            "Nikon" => Small(1368),
+            "Panasonic" => CameraStream.Frame(352, Rows),
+            _ => CameraStream.Frame(1368, Rows),
+        };
+        for (int y = 0; y < frame.Height; y++)
+            frame.Row(y).Fill(Untouched);
+        using var cancellation = new CancellationTokenSource();
+        using var source = new CancellingSource(CameraStream.Source(new byte[0x8000]), cancellation);
+        var stream = new RawStream(0, source.Length, 14);
+        RawDecodeContext context = CameraStream.Context(token: cancellation.Token);
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+        {
+            if (maker == "Nikon")
+                LaterDecoders.NikonSmall(source, stream, frame, context);
+            else if (maker == "Panasonic")
+                LaterDecoders.Panasonic(source, stream, 6, tiff.Reader, tiff.Directories[0], frame, context);
+            else
+                LaterDecoders.PhaseOneSv2(source, stream, 0, frame, context);
+        });
+
+        for (int y = decoded; y < frame.Height; y++)
+            Assert.Equal(-1, frame.Row(y).IndexOfAnyExcept(Untouched));
     }
 
     [Fact]

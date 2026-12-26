@@ -66,7 +66,7 @@ internal sealed class FujifilmCompressed
     /// <param name="frame">A frame of one channel.</param>
     /// <param name="context">The decode.</param>
     /// <exception cref="MalformedFileException">The stream is damaged or not that of the frame.</exception>
-    /// <exception cref="ImageLimitExceededException">The stream is longer than MaxInputBytes.</exception>
+    /// <exception cref="ImageLimitExceededException">The stream or the memory of the decode passes a limit.</exception>
     public static void Decode(IByteSource source, RawStream stream, RawMosaic mosaic, RawFrame frame, RawDecodeContext context)
     {
         FujifilmCompressed file = Read(source, stream, frame, context);
@@ -74,7 +74,9 @@ internal sealed class FujifilmCompressed
         if ((mosaic.Columns, mosaic.Rows) != (period, period))
             throw new MalformedFileException("The compressed RAF stream is of another sensor than its file states.");
 
-        var stripes = new FujifilmCompressedStripe[Math.Clamp(context.Workers, 1, file._stripes.Length)];
+        long each = FujifilmCompressedStripe.HeldBytes(file);
+        int workers = context.WorkersBeside(frame, file._steps.Length, each, file._stripes.Length);
+        var stripes = new FujifilmCompressedStripe[workers];
         try
         {
             for (int i = 0; i < stripes.Length; i++)
@@ -151,7 +153,7 @@ internal sealed class FujifilmCompressed
         Span<byte> sizes = stackalloc byte[count * sizeof(uint)];
         ReadExactly(source, stream, HeaderBytes, sizes);
         long place = HeaderBytes + Rounded(sizes.Length);
-        byte[] steps = isLossless ? [] : new byte[count * Rounded(groups)];
+        byte[] steps = isLossless ? [] : CodecBuffers.Allocate(count * Rounded(groups));
         ReadExactly(source, stream, place, steps);
         place += steps.Length;
 

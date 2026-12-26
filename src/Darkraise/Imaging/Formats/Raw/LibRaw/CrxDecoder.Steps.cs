@@ -37,11 +37,11 @@ internal static partial class CrxDecoder
         private readonly int _size;
         private byte[]? _buffer;
 
-        private StepTable(int width, int height, int levels)
+        private StepTable(Tile tile, int levels)
         {
-            Width = width;
+            Width = WidthOf(tile);
             _finest = levels - 1;
-            _size = width * RowsBefore(height, levels);
+            _size = Width * RowsBefore(tile.Height, levels);
             _buffer = CodecBuffers.Rent(_size * sizeof(int));
         }
 
@@ -58,7 +58,7 @@ internal static partial class CrxDecoder
         /// <param name="cancellationToken">Checked for every line.</param>
         public static StepTable Read(BitStream stream, Tile tile, int levels, CancellationToken cancellationToken)
         {
-            var table = new StepTable((tile.Width + 7) >> 3, tile.Height, levels);
+            var table = new StepTable(tile, levels);
             try
             {
                 table.ReadQuantizers(stream, (tile.Height + 1) >> 1, cancellationToken);
@@ -85,6 +85,11 @@ internal static partial class CrxDecoder
         }
 
         private Span<int> Values => MemoryMarshal.Cast<byte, int>(_buffer.AsSpan())[.._size];
+
+        /// <summary>The bytes that the table of a tile rents.</summary>
+        public static long Bytes(Tile tile, int levels) => (long)WidthOf(tile) * RowsBefore(tile.Height, levels) * sizeof(int);
+
+        private static int WidthOf(Tile tile) => (tile.Width + 7) >> 3;
 
         // The rows of so many levels, the finest first.
         private static int RowsBefore(int tileHeight, int levels)

@@ -39,7 +39,7 @@ internal static class PhaseOneSv2
         // At most 17 bytes for eight samples, after two of the row's own.
         int rowBytes = frame.Width * 3 + 2;
         BufferedRows.Run(
-            frame.Height,
+            frame,
             rowBytes,
             context,
             (buffer, first, end) =>
@@ -51,6 +51,7 @@ internal static class PhaseOneSv2
 
                 for (int y = first; y < end; y++)
                 {
+                    context.CancellationToken.ThrowIfCancellationRequested();
                     long start = BinaryPrimitives.ReadUInt32LittleEndian(starts[((y - first) * sizeof(uint))..]);
                     int length = (int)Math.Clamp(stream.Length - start, 0, rowBytes);
                     Span<byte> bytes = buffer.AsSpan(0, length);

@@ -55,10 +55,8 @@ internal unsafe struct WindowBits
         _stop = window;
     }
 
-    /// <summary>
-    /// Whether the bits read are the range's. They may end up to seven bits into the byte after its last one.
-    /// </summary>
-    public readonly bool IsWithinRange => (_next + _zeros - (_stop - _at)) * 8 - _count < (_end + 1) * 8;
+    /// <summary>Whether the bits read are the range's, and not the zeros that follow it.</summary>
+    public readonly bool IsWithinRange => (_next + _zeros - (_stop - _at)) * 8 - _count <= _end * 8;
 
     /// <summary>The zeros before the next one, which is taken too.</summary>
     /// <exception cref="MalformedFileException">The range ends before a one, or the zeros are more than a code has.</exception>

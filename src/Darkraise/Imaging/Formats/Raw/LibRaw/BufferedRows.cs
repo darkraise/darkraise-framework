@@ -16,13 +16,15 @@ internal static class BufferedRows
     public const int RowsPerBand = 16;
 
     /// <summary>
-    /// Calls <paramref name="decode"/> with a buffer, a first row and the row after the last one until every row was in one
-    /// call, on up to the context's workers, each with a buffer of its own. The token is checked before each call.
+    /// Calls <paramref name="decode"/> with a buffer, a first row and the row after the last one until every row of the frame was
+    /// in one call, on as many of the context's workers as the limit feeds, each with a buffer of its own. The token is checked
+    /// before each call.
     /// </summary>
-    public static void Run(int rows, int bufferBytes, RawDecodeContext context, Action<byte[], int, int> decode)
+    public static void Run(RawFrame frame, int bufferBytes, RawDecodeContext context, Action<byte[], int, int> decode)
     {
+        int rows = frame.Height;
         int bands = (rows + RowsPerBand - 1) / RowsPerBand;
-        byte[][] buffers = new byte[Math.Clamp(context.Workers, 1, bands)][];
+        byte[][] buffers = new byte[context.WorkersBeside(frame, 0, bufferBytes, bands)][];
         int ready = 0;
         try
         {

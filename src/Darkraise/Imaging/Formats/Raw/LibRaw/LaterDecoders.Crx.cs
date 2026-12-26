@@ -11,6 +11,18 @@ namespace Darkraise.Imaging.Formats.Raw.Cameras;
 
 internal static partial class LaterDecoders
 {
+    static partial void CheckCrxCore(
+        IByteSource source,
+        RawStream stream,
+        ReadOnlySpan<byte> header,
+        RawDecodeContext context,
+        ref bool done
+    )
+    {
+        CrxDecoder.Check(source, stream, header, context);
+        done = true;
+    }
+
     static partial void CrxCore(
         IByteSource source,
         RawStream stream,

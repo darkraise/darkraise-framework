@@ -20,9 +20,11 @@ namespace Darkraise.Imaging.Formats.Raw.LibRaw;
 internal sealed unsafe class PanasonicStrips
 {
     private const int MostStrips = 5;
+    private const int CurveLength = 1 << 16;
     private const int Symbols = 17;
     private const int CodeBits = 16;
     private const int Cell = 4;
+    private const int TableBytes = CurveLength * sizeof(ushort) + (1 << CodeBits);
 
     // By the next 16 bits: the number of the code they start with, or that of the last one, which has no bits, for none.
     private readonly byte[] _numberOf = AllocationHook.Allocate<byte>(1 << CodeBits);
@@ -49,9 +51,10 @@ internal sealed unsafe class PanasonicStrips
     /// <param name="frame">A frame of one channel.</param>
     /// <param name="context">The decode.</param>
     /// <exception cref="MalformedFileException">A table or a strip is damaged.</exception>
-    /// <exception cref="ImageLimitExceededException">The strips take more than MaxInputBytes.</exception>
+    /// <exception cref="ImageLimitExceededException">The strips or the memory of the decode pass a limit.</exception>
     public static void Decode(IByteSource source, TiffReader reader, TiffIfd directory, RawFrame frame, RawDecodeContext context)
     {
+        int workers = context.WorkersBeside(frame, TableBytes, WindowBits.WindowBytes, MostStrips);
         var file = new PanasonicStrips(source, new Tags(reader, directory), frame);
         long stored = file._strips.Sum(strip => strip.Length);
         if (stored > context.Limits.MaxInputBytes)
@@ -61,7 +64,7 @@ internal sealed unsafe class PanasonicStrips
             );
         }
 
-        byte[][] windows = new byte[Math.Clamp(context.Workers, 1, file._strips.Length)][];
+        byte[][] windows = new byte[Math.Min(workers, file._strips.Length)][];
         int ready = 0;
         try
         {
@@ -196,7 +199,7 @@ internal sealed unsafe class PanasonicStrips
                 starts[i] = tags.U16(startTable, 4 + i * 4);
         }
 
-        ushort[] curve = AllocationHook.Allocate<ushort>(1 << 16);
+        ushort[] curve = AllocationHook.Allocate<ushort>(CurveLength);
         bool isChanged = false;
         for (int value = 0; value < curve.Length; value++)
         {

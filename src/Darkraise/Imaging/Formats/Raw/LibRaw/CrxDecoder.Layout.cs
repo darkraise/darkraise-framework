@@ -14,6 +14,9 @@ internal static partial class CrxDecoder
 {
     // LibRaw takes 255 by 255; a camera writes one or two. Every tile costs a few kilobytes of tables.
     private const int MostTiles = 1024;
+
+    // What the most tiles can fill; a longer table ends in zeros nobody reads.
+    private const int MostTableBytes = MostTiles * (20 + 4 * (12 + 10 * 20));
     private const int SmallestTile = 22;
 
     /// <summary>The sides on which a tile has a neighbour. There its bands hold samples of the neighbour's edge too.</summary>

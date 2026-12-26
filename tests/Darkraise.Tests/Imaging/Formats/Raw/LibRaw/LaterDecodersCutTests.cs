@@ -157,16 +157,12 @@ public class LaterDecodersCutTests
         );
     }
 
-    // On one worker nothing is read any more but the rest of the rows taken at once, 16 of them: a Phase One's one by one, and
+    // On one worker nothing is read any more, not even the rest of the 16 rows taken at once: a Phase One's one by one, and
     // Panasonic's turned blocks in ten pieces.
     [Theory]
     [MemberData(nameof(Cuts))]
     public void A_decode_cancelled_during_a_read_of_its_samples_stops(string id)
     {
-        int most =
-            id == "phase-one-iq180" ? 15
-            : id.StartsWith("panasonic-dc-gh5s", StringComparison.Ordinal) ? 9
-            : 0;
         VendorCase item = Case(id);
         using var cancellation = new CancellationTokenSource();
         using var source = new CancellingSource(item.Open(), cancellation);
@@ -176,7 +172,7 @@ public class LaterDecodersCutTests
         );
 
         Assert.True(cancellation.IsCancellationRequested);
-        Assert.InRange(source.ReadsAfter, 0, most);
+        Assert.Equal(0, source.ReadsAfter);
     }
 
     // The head is a number of the length the maker note states, and no part of the samples.

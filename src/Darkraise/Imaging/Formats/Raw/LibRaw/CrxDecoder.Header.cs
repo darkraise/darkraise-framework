@@ -57,8 +57,8 @@ internal static partial class CrxDecoder
         public int Bands => 3 * Levels + 1;
 
         /// <summary>Reads the payload of a CMP1 box and checks what the decoder relies on.</summary>
-        /// <exception cref="Darkraise.IO.UnsupportedFormatException">A form no camera is known to write.</exception>
-        /// <exception cref="Darkraise.IO.MalformedFileException">Sizes that contradict each other.</exception>
+        /// <exception cref="UnsupportedFormatException">A form no camera is known to write.</exception>
+        /// <exception cref="MalformedFileException">Sizes that contradict each other.</exception>
         public static Header Read(ReadOnlySpan<byte> payload)
         {
             if (payload.Length < Size)
