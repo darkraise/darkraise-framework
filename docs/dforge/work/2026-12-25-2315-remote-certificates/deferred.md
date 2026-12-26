@@ -33,3 +33,10 @@
 - Kind: later
 - Why: `src/Darkraise/Data/Drivers/LogText.cs:55` writes each escaped character as `RemoteText` did until 95bce7d3d, so a server's text costs up to 24 bytes more a character in a process that has run long. It is the data programme's file and older than this part; no test is red for it
 - Affects: nothing
+
+## 7. Push the mended head and start its runs
+
+- Kind: push or release
+- Why: the owner approved one more push in the session, but line 1 of the plan's Approvals is used up and the plugin's guard refuses it. The pushed head is babccf70e; 95bce7d3d (the mend of the red heap budget) and the commits behind it are only here
+- Affects: no asked item and no later phase; the gates Push run, Rest of the suite and On CI
+- Closing it takes: `ALLOW_PUSH=1 git push -u origin feat/remote-certificates`, which starts the push run and cancels the rerun of 51867696816. Then `gh workflow run ci.yml --ref feat/remote-certificates -f rest=true`, which does not need this checkout on the branch; both runs green, `Data runs agree` and `Webview tests (JIT)` among the steps. Worth it beside them, as `RemoteText.cs` is a source of all three targets: the campaigns of Approvals 4 to 6, once more each. `tools/ci-wait.sh --event push` cancels a push run after 30 minutes, also one that only waits in the queue

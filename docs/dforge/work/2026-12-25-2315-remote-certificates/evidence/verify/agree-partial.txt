@@ -1,0 +1,5 @@
+Push 5's run 51867696816 (babccf70e): JIT and native Remote half; the native other half is push 4's, run 51863335903 (1cb8447b0). Not the gate: CI compares the three of one run.
+13362 uids agree
+uids exit 0
+12231 test outcomes agree
+outcomes exit 0

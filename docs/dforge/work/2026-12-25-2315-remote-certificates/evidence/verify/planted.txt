@@ -1,4 +1,4 @@
-57 faults in one build after 20 s
+57 faults in one build after 23 s
 F1: found, 0 s
 F2: found, 0 s
 F3: found, 0 s
@@ -56,4 +56,4 @@ F48: found, 1 s
 F53: found, 0 s
 F49: found, 1 s
 F50: found, 1 s
-every fault was found after 56 s
+every fault was found after 58 s
