@@ -22,6 +22,16 @@
   "trailer_unterminated.pdf": "PDFium refuses a trailer without its end.",
   "unsupported_feature.pdf": "PDFium takes the number of pages the tree states."
  },
+ "boxes": {
+  "pixel/bug_1308.pdf": "The font is not in the file, and PDFium's stand-in for it is another.",
+  "bug_1591.pdf": "The font is not in the file, and PDFium's stand-in for it is another.",
+  "bug_601362.pdf": "The font is not in the file, and PDFium's stand-in for it is another.",
+  "bug_650.pdf": "The font is not in the file, and PDFium's stand-in for it is another.",
+  "bug_921.pdf": "The font is not in the file, and PDFium's stand-in for it is another.",
+  "embedded_attachments.pdf": "The font is not in the file, and PDFium's stand-in for it is another.",
+  "embedded_images.pdf": "The font is not in the file, and PDFium's stand-in for it is another.",
+  "feature_linearized_loading.pdf": "The font is not in the file, and PDFium's stand-in for it is another."
+ },
  "files": {
   "344775293.pdf": {
    "pages": "100x100@0",

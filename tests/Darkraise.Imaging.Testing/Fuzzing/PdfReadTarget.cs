@@ -1,16 +1,22 @@
+using System.Text;
 using Darkraise.Pdf;
 using Darkraise.Pdf.Objects;
+using Darkraise.Pdf.Text;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
 
 /// <summary>
-/// The <c>pdf-read</c> target: the whole input is a PDF file. Its pages are looked up, and every object is read and every
-/// stream unpacked, as far as filters that make no pictures go.
+/// The <c>pdf-read</c> target: the whole input is a PDF file. Its pages are looked up, every object is read and every
+/// stream unpacked, as far as filters that make no pictures go, and the text of its first pages, its bookmarks and its
+/// attachments are read.
 /// </summary>
 public static class PdfReadTarget
 {
     /// <summary>A larger file returns before the reader.</summary>
     public const int MaxFileBytes = 65_536;
+
+    // Pages of one small file mostly share what they show.
+    private const int MaxTextPages = 4;
 
     // The user's password of the encrypted seeds that need one.
     private const string Password = "h\u00f4tel";
@@ -21,6 +27,7 @@ public static class PdfReadTarget
         {
             MaxStructureBytes = 1 << 23,
             MaxStreamBytes = 1 << 20,
+            MaxContentBytes = 1 << 23,
             MaxPages = 1_000,
         }
     );
@@ -71,6 +78,61 @@ public static class PdfReadTarget
 
         for (int i = 0; i < document.Pages.Count; i++)
             CheckPage(document.Pages[i], i);
+        for (int i = 0; i < Math.Min(document.Pages.Count, MaxTextPages); i++)
+            CheckText(document.Pages[i], context.CancellationToken);
+        CheckOutline(document.Outline, document.Pages.Count);
+        foreach (PdfAttachment attachment in document.Attachments)
+        {
+            try
+            {
+                attachment.Read(context.CancellationToken);
+            }
+            catch (FileFormatException) { }
+        }
+    }
+
+    private static void CheckText(PdfPage page, CancellationToken cancellationToken)
+    {
+        PdfPageText text;
+        IReadOnlyList<PdfTextBlock> blocks;
+        try
+        {
+            text = page.GetText(cancellationToken);
+            blocks = text.Blocks;
+        }
+        catch (FileFormatException)
+        {
+            return;
+        }
+
+        int at = 0;
+        foreach (PdfCharacter character in text.Characters)
+        {
+            // A hyphen at the end of a line is no part of the text.
+            int length = character.Origin == PdfCharacterOrigin.LineEndHyphen ? 0 : character.Value.Utf16SequenceLength;
+            if (character.TextIndex < at || character.TextIndex + length > text.Text.Length)
+                throw new InvalidOperationException($"A character lies at {character.TextIndex} of the text, after {at}.");
+            at = character.TextIndex + length;
+        }
+
+        // Reading order moves text, and must not lose or repeat any.
+        int shown = text.Characters.Count(character => !Rune.IsWhiteSpace(character.Value)),
+            laidOut = blocks
+                .SelectMany(block => block.Lines)
+                .SelectMany(line => line.Words)
+                .Sum(word => word.Text.EnumerateRunes().Count(rune => !Rune.IsWhiteSpace(rune)));
+        if (shown != laidOut)
+            throw new InvalidOperationException($"The page shows {shown} characters, and its blocks have {laidOut}.");
+    }
+
+    private static void CheckOutline(IReadOnlyList<PdfOutlineItem> items, int pages)
+    {
+        foreach (PdfOutlineItem item in items)
+        {
+            if (item.Destination is { } destination && (uint)destination.PageIndex >= (uint)pages)
+                throw new InvalidOperationException($"A bookmark leads to page {destination.PageIndex} of {pages}.");
+            CheckOutline(item.Items, pages);
+        }
     }
 
     private static PdfDocument Open(ReadOnlyMemory<byte> input, CancellationToken cancellationToken)

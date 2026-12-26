@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Packs the PDF corpus: tests/assets/verification/conformance/pdf (cases/pdfium.zip, cases.json).
+"""Packs the PDF corpus: tests/assets/verification/conformance/pdf (cases/pdfium.zip, cases.json,
+texts.json).
 
 The archive holds the PDF files of PDFium's testing/resources, unchanged, and under made/ a few that qpdf writes for the kinds
 of encryption and packing PDFium's lack. cases.json holds what the framework reads of each: its pages, and a hash of a dump of
 its objects. Both are compared here, the pages with PDFium's and the objects with qpdf's, and every difference must be of a
-kind that REASONS names, or the run fails.
+kind that REASONS names, or the run fails. texts.json holds the characters each file shows, its bookmarks and its attachments,
+which must be PDFium's; the glyphs' boxes are compared too, but for the fonts BOXES names.
 
 Usage, after building tests/Darkraise.Tests, with pikepdf 10 and pypdfium2 5 in the interpreter:
   pdf_generate.py pack RESOURCES                         packs the files, keeping made/ of the old archive
   DARKRAISE_PDF_DUMPS=DIR <run PdfConformanceTests>       writes the dumps into DIR; the tests fail
-  pdf_generate.py cases DIR                              compares the dumps and writes cases.json
+  pdf_generate.py cases DIR                              compares the dumps and writes cases.json and texts.json
 """
 
 import collections
@@ -55,6 +57,18 @@ PAGES = {
     "trailer_as_hexstring.pdf": "PDFium refuses a file without a trailer.",
     "trailer_unterminated.pdf": "PDFium refuses a trailer without its end.",
     "unsupported_feature.pdf": "PDFium takes the number of pages the tree states.",
+}
+# The glyphs of these have other boxes than PDFium's, and other widths where the file gives none.
+STAND_IN = "The font is not in the file, and PDFium's stand-in for it is another."
+BOXES = {
+    "pixel/bug_1308.pdf": STAND_IN,
+    "bug_1591.pdf": STAND_IN,
+    "bug_601362.pdf": STAND_IN,
+    "bug_650.pdf": STAND_IN,
+    "bug_921.pdf": STAND_IN,
+    "embedded_attachments.pdf": STAND_IN,
+    "embedded_images.pdf": STAND_IN,
+    "feature_linearized_loading.pdf": STAND_IN,
 }
 
 
@@ -239,6 +253,120 @@ def same_pages(ours, theirs):
     )
 
 
+def start_pdfium():
+    """PDFium without the fonts of this system, which it would take for those a file lacks."""
+    import ctypes
+
+    import pypdfium2.raw as raw
+
+    raw.FPDF_DestroyLibrary()
+    text = ctypes.POINTER(ctypes.c_char)
+    paths = (text * 2)(ctypes.cast(ctypes.c_char_p(b"/nonexistent"), text), None)
+    config = raw.FPDF_LIBRARY_CONFIG(version=2)
+    config.m_pUserFontPaths = ctypes.cast(paths, type(config.m_pUserFontPaths))
+    raw.FPDF_InitLibraryWithConfig(config)
+
+
+def texts_pdfium(data, password):
+    """What PDFium finds in a file, as PdfTextDump has it; each character with its kind, place, box and size."""
+    import ctypes
+    import math
+
+    import pypdfium2
+    import pypdfium2.raw as raw
+
+    # What PDFium gives for characters that are none.
+    nothing = {0, 2, 3, 0x93, 0x94, 0x96, 0x97, 0x98, 0xFFFE}
+    document = pypdfium2.PdfDocument(data, password=password or None)
+    outline = []
+    for item in document.get_toc(max_depth=64):
+        target = item.get_dest()
+        page = target.get_index() if target else None
+        outline.append({"depth": item.level, "title": item.get_title(), "page": -1 if page is None else page})
+    attachments = {}
+    for index in range(document.count_attachments()):
+        attachment = document.get_attachment(index)
+        try:
+            content = bytes(attachment.get_data())
+        except pypdfium2.PdfiumError:
+            content = b""
+        attachments[attachment.get_name()] = hashlib.sha256(content).hexdigest()[:16]
+    pages = {}
+    for number in range(len(document)):
+        page = raw.FPDF_LoadPage(document.raw, number)
+        if not page:
+            continue
+        text = raw.FPDFText_LoadPage(page)
+        characters = []
+        for i in range(max(raw.FPDFText_CountChars(text), 0)):
+            value = raw.FPDFText_GetUnicode(text, i)
+            kind = (
+                1 if raw.FPDFText_IsGenerated(text, i)
+                else 3 if raw.FPDFText_IsHyphen(text, i) == 1
+                else 2 if raw.FPDFText_HasUnicodeMapError(text, i) == 1
+                else 0
+            )
+            if value == 13 and kind == 1 or kind not in (1, 3) and value in nothing:
+                continue
+            left, right, bottom, top, x, y = (ctypes.c_double() for _ in range(6))
+            raw.FPDFText_GetCharBox(text, i, left, right, bottom, top)
+            raw.FPDFText_GetCharOrigin(text, i, x, y)
+            matrix = raw.FS_MATRIX()
+            raw.FPDFText_GetMatrix(text, i, matrix)
+            size = abs(raw.FPDFText_GetFontSize(text, i)) * math.hypot(matrix.c, matrix.d)
+            shown = (x.value, y.value, left.value, bottom.value, right.value, top.value, size)
+            if 0xDC00 <= value < 0xE000 and characters and 0xD800 <= characters[-1][0] < 0xDC00:
+                characters[-1] = (0x10000 + (characters[-1][0] - 0xD800 << 10) + value - 0xDC00, *characters[-1][1:])
+            else:
+                characters.append((45 if kind == 3 else value, kind, shown))
+        if characters:
+            pages[str(number)] = characters
+    return outline, attachments, pages
+
+
+def compare_texts(name, ours, theirs):
+    outline, attachments, pages = theirs
+    if ours["outline"] != outline or ours["attachments"] != attachments:
+        sys.exit(f"{name}: {ours['outline']} {ours['attachments']}, PDFium's {outline} {attachments}")
+    if ours["pages"].keys() != pages.keys():
+        sys.exit(f"{name}: the pages {list(ours['pages'])} have text, PDFium's {list(pages)}")
+    others = 0
+    for number, page in ours["pages"].items():
+        known = pages[number]
+        # Kind 4 is text the file gives in place of what it shows; PDFium does not say so, nor of every blank it adds.
+        found = [(ord(c), 0 if kind == "4" or c == " " else int(kind)) for c, kind in zip(page["text"], page["kinds"], strict=True)]
+        if found != [(value, 0 if value == 32 else kind) for value, kind, _ in known]:
+            sys.exit(f"{name}: page {number} says {found}, PDFium's {known}")
+        for i, (value, kind, shown) in enumerate(known):
+            place = [float(v) / 10 for v in page["places"][2 * i : 2 * i + 2]]
+            box = [float(v) for v in page["boxes"][5 * i : 5 * i + 5]]
+            if kind == 1 or page["kinds"][i] == "1":
+                continue
+            near = [abs(a - b) <= max(0.02, abs(b) * 2e-5) for a, b in zip([*place, *box], shown, strict=True)]
+            if not (near[0] or name in BOXES) or not near[1] or not near[6]:
+                sys.exit(f"{name}: page {number} has {chr(value)} at {place} {box}, PDFium's {shown}")
+            others += value != 32 and not all(near)
+    if bool(others) != (name in BOXES):
+        sys.exit(f"{name}: {others} glyphs have other boxes than PDFium's")
+
+
+def texts(archive, dumps):
+    start_pdfium()
+    result, count = {}, 0
+    for name in archive.namelist():
+        ours = json.loads((dumps / f"{name}.json").read_text())
+        if name not in PAGES and (dumps / f"{name}.txt").read_text().strip().endswith("Exception") is False:
+            compare_texts(name, ours, texts_pdfium(archive.read(name), PASSWORDS.get(name, "")))
+        for page in ours["pages"].values():
+            count += len(page["text"])
+            page["places"] = [round(float(value)) for value in page["places"]]
+            del page["boxes"]
+        if any(ours.values()):
+            result[name] = {key: value for key, value in ours.items() if value}
+    (ROOT / "texts.json").write_text(json.dumps(result, ensure_ascii=True, separators=(",", ":")).replace('},"', '},\n"') + "\n")
+    print(f"{len(result)} files with text, bookmarks or attachments, {count} characters")
+
+
 def cases(dumps):
     import pikepdf
 
@@ -266,10 +394,12 @@ def cases(dumps):
                             print(f"{name} {number}: {reason}\n  {ours.get(number)}\n  {theirs.get(number)}", file=sys.stderr)
             count.update(reasons)
             files[name] = case(name, pages, dump, reasons)
+        texts(archive, dumps)
     result = {
         "schemaVersion": 1,
         "reasons": {key: REASONS[key] for key in REASONS if count[key]},
         "pages": PAGES,
+        "boxes": BOXES,
         "files": files,
     }
     (ROOT / "cases.json").write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n")

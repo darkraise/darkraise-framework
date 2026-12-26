@@ -854,8 +854,12 @@ are qpdf's, streams unpacked. Where they are not, `pages` and `differs` name the
 there (8 files) or refuses a file that can be read (4), and qpdf keeps a line break that is not data, writes null for a missing
 object, adds what a damaged object lacks, or refuses the file.
 
+`texts.json` has the characters of each page with their kinds and places (tenths of a point), the bookmarks and the attachments of
+the 149 files that have any. They are PDFium's, run without the fonts of the system, in every file whose pages are; the glyphs'
+boxes were compared too, and differ only where the font is not in the file (`boxes`, 8 files).
+
 To renew it after a change of the reader: run `PdfConformanceTests` with `DARKRAISE_PDF_DUMPS=<new dir>` and then
-`python3 tools/conformance/pdf_generate.py cases <dir>`, which compares the dumps with both programs and prints every
+`python3 tools/conformance/pdf_generate.py cases <dir>`, which compares the dumps with both programs, writes `cases.json` and `texts.json`, and prints every
 difference. One of no known kind fails it.
 
 ## Serving corpus

@@ -3,6 +3,7 @@ using System.Text;
 using Darkraise.Pdf;
 using Darkraise.Pdf.Objects;
 using Darkraise.Pdf.Security;
+using Darkraise.Pdf.Text;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -20,6 +21,10 @@ internal static class PdfChecks
         checks.Add(new("Pdf", "A file's pages are found", Pages));
         checks.Add(new("Pdf/Objects", "A file without references is searched", Search));
         checks.Add(new("Pdf/Filters", "Filters and predictors are undone", Filters));
+        checks.Add(new("Pdf/Navigation", "Bookmarks and attachments are found", Navigation));
+        checks.Add(new("Pdf/Content", "Contents and their forms are followed", Contents));
+        checks.Add(new("Pdf/Fonts", "Fonts and Adobe's maps give characters", Fonts));
+        checks.Add(new("Pdf/Text", "Lines and blocks are found", Text));
         checks.Add(new("Pdf/Security", "Encrypted texts are read", Security));
     }
 
@@ -32,6 +37,66 @@ internal static class PdfChecks
             $"{document.Pages[0].CropBox}, {document.Pages[0].Rotation}"
         );
         context.Require(document.Version == "1.7", document.Version);
+    }
+
+    private static void Navigation(CheckContext context)
+    {
+        using PdfDocument document = PdfDocument.Open(
+            Show(
+                "",
+                "",
+                "/Outlines<</First<</Title(One)/Dest[3 0 R/XYZ 1 2 0]>>>>/Names<</EmbeddedFiles<</Names[(a)<</F(b.txt)/EF<</F 4 0 R>>>>]>>>>"
+            )
+        );
+        PdfOutlineItem? item = document.Outline.SingleOrDefault();
+        context.Require(
+            item is { Title: "One" } && item.Destination == new PdfDestination(0, 1, 2, null),
+            $"{item?.Title}, {item?.Destination}"
+        );
+        context.Require(document.Attachments.SingleOrDefault()?.Name == "b.txt", "the attachment is not found");
+    }
+
+    private static void Contents(CheckContext context) =>
+        RequireText(
+            context,
+            "q 2 0 0 2 0 0 cm /X Do Q BI/W 1/H 1/BPC 8/CS/G ID a EI",
+            "/XObject<</X 5 0 R>>",
+            "in",
+            Stream("/Subtype/Form/Resources<</Font<</F<</Subtype/Type1/BaseFont/Courier>>>>>>", "BT/F 9 Tf 9 9 Td(in)Tj ET")
+        );
+
+    private static void Fonts(CheckContext context) =>
+        RequireText(
+            context,
+            "BT/F 9 Tf 9 9 Td<82A0>Tj/G 9 Tf(\\341)Tj ET",
+            "/Font<</F<</Subtype/Type0/BaseFont/A/Encoding/90ms-RKSJ-H/DescendantFonts[<</Subtype/CIDFontType0/BaseFont/A"
+                + "/CIDSystemInfo<</Registry(Adobe)/Ordering(Japan1)/Supplement 2>>>>]>>/G<</Subtype/Type1/BaseFont/Times-Roman"
+                + "/Encoding/WinAnsiEncoding>>>>",
+            "\u3042\u00E1"
+        );
+
+    private static void Text(CheckContext context)
+    {
+        using PdfDocument document = PdfDocument.Open(
+            Show("BT/F 9 Tf 9 80 Td(One exam-)Tj 0 -10 Td(ple.)Tj ET", "/Font<</F<</Subtype/Type1/BaseFont/Helvetica>>>>")
+        );
+        PdfPageText text = document.Pages[0].GetText();
+        context.Require(text.Text == "One example.", text.Text);
+        context.Require(text.Blocks.Count == 1 && text.Blocks[0].Lines.Count == 2, $"{text.Blocks.Count} blocks");
+        context.Require(text.Blocks[0].Text == "One example.", text.Blocks[0].Text);
+    }
+
+    private static void RequireText(
+        CheckContext context,
+        string content,
+        string resources,
+        string expected,
+        params string[] objects
+    )
+    {
+        using PdfDocument document = PdfDocument.Open(Show(content, resources, "", objects));
+        string found = document.Pages[0].GetText().Text;
+        context.Require(found == expected, found);
     }
 
     private static void Search(CheckContext context)
@@ -81,6 +146,15 @@ internal static class PdfChecks
         using PdfDocument document = PdfDocument.Open(Write(text));
         return (PdfDictionary)document.File.Load(4);
     }
+
+    private static byte[] Show(string content, string resources, string catalog = "", params string[] objects) =>
+        Encoding.Latin1.GetBytes(
+            $"%PDF-1.7\n1 0 obj<</Type/Catalog/Pages 2 0 R{catalog}>>endobj\n2 0 obj<</Kids[3 0 R]/MediaBox[0 0 200 100]>>endobj\n"
+                + $"3 0 obj<</Type/Page/Contents 4 0 R/Resources<<{resources}>>>>endobj\n4 0 obj {Stream("", content)} endobj\n"
+                + string.Concat(objects.Select((value, index) => $"{index + 5} 0 obj {value} endobj\n"))
+        );
+
+    private static string Stream(string entries, string data) => $"<<{entries}/Length {data.Length}>>stream\n{data}\nendstream";
 
     // Without cross-references, which the file is searched for.
     private static byte[] Write(string last) =>

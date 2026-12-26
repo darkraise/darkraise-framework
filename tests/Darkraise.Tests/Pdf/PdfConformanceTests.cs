@@ -11,14 +11,21 @@ using Xunit;
 namespace Darkraise.Tests.Pdf;
 
 /// <summary>
-/// Reads PDFium's test files. Their pages are PDFium's and their objects qpdf's, but for the differences cases.json gives a
-/// reason for (tests/assets/verification/conformance/README.md, "PDF corpus").
+/// Reads PDFium's test files. Their pages, texts, bookmarks and attachments are PDFium's, and their objects qpdf's, but for the
+/// differences cases.json gives a reason for (tests/assets/verification/conformance/README.md, "PDF corpus").
 /// </summary>
 [Trait("Category", "Conformance")]
 public sealed class PdfConformanceTests
 {
     private const string Asset = "conformance.pdf";
     private static readonly string Folder = VerificationAssets.Path("conformance/pdf");
+
+    private static readonly Lazy<Dictionary<string, PdfTextDump>> s_texts = new(() =>
+        JsonSerializer.Deserialize<Dictionary<string, PdfTextDump>>(
+            File.ReadAllBytes(Path.Combine(Folder, "texts.json")),
+            PdfTextDump.Json
+        )!
+    );
 
     public static TheoryData<string> Files
     {
@@ -64,6 +71,50 @@ public sealed class PdfConformanceTests
 
         Assert.Equal(expected.GetProperty("pages").GetString(), pages);
         Assert.Equal(expected.GetProperty("objects").GetString(), hash);
+    }
+
+    [Theory]
+    [MemberData(nameof(Files))]
+    public void A_file_says_what_pdfium_finds_in_it(string name)
+    {
+        CorpusGate.SkipOrFail(Asset, file => Path.Combine(Folder, file), "cases/pdfium.zip");
+        using JsonDocument cases = ReadCases();
+        cases.RootElement.GetProperty("files").GetProperty(name).TryGetProperty("password", out JsonElement password);
+        string? word = password.ValueKind == JsonValueKind.String ? password.GetString() : null;
+        PdfTextDump actual;
+        try
+        {
+            using PdfDocument document = PdfDocument.Open(
+                ReadFile(name),
+                new PdfOpenOptions { Password = word ?? "" },
+                TestContext.Current.CancellationToken
+            );
+            actual = PdfTextDump.Read(document, TestContext.Current.CancellationToken);
+        }
+        catch (FileFormatException)
+        {
+            actual = new PdfTextDump();
+        }
+
+        if (Environment.GetEnvironmentVariable("DARKRAISE_PDF_DUMPS") is { Length: > 0 } folder)
+        {
+            string path = Path.Combine(folder, name + ".json");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, JsonSerializer.Serialize(actual, PdfTextDump.Json));
+        }
+
+        PdfTextDump expected = s_texts.Value.GetValueOrDefault(name) ?? new PdfTextDump();
+        Assert.Equal(expected.Outline, actual.Outline);
+        Assert.Equal(expected.Attachments, actual.Attachments);
+        Assert.Equal(expected.Pages.Keys, actual.Pages.Keys);
+        foreach ((int index, PdfTextDump.PageEntry page) in expected.Pages)
+        {
+            Assert.Equal(page.Text, actual.Pages[index].Text);
+            Assert.Equal(page.Kinds, actual.Pages[index].Kinds);
+            Assert.Equal(page.Places.Length, actual.Pages[index].Places.Length);
+            for (int i = 0; i < page.Places.Length; i++)
+                Assert.Equal(page.Places[i], actual.Pages[index].Places[i], tolerance: 0.75);
+        }
     }
 
     [Fact]

@@ -1030,13 +1030,14 @@
       "kind": "corpus",
       "requirementIds": [
         "R5",
-        "R42"
+        "R42",
+        "R43"
       ],
       "owningDoc": "conformance/README.md",
       "pathGlob": "conformance/pdf/**",
       "storage": "lfs",
       "gate": "commit",
-      "provenance": "pdf_generate.py: the PDF files of PDFium's tests at 5f9b5daac0, unchanged but for one left out as an exploit (BSD 3-Clause and Apache-2.0), and six that qpdf 12 wrote for the kinds of encryption and packing they lack, in one archive; cases.json holds each file's pages, compared with PDFium's, and a hash of its objects, compared with qpdf's, with the reasons for differences",
+      "provenance": "pdf_generate.py: the PDF files of PDFium's tests at 5f9b5daac0, unchanged but for one left out as an exploit (BSD 3-Clause and Apache-2.0), and six that qpdf 12 wrote for the kinds of encryption and packing they lack, in one archive; cases.json holds each file's pages, compared with PDFium's, and a hash of its objects, compared with qpdf's, with the reasons for differences; texts.json holds the characters, bookmarks and attachments, compared with PDFium's",
       "passCriteriaRef": "conformance/pdf"
     },
     {
