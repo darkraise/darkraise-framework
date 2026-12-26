@@ -109,19 +109,27 @@ internal sealed partial class PageRenderer
         if (count > 0 && isNear && count * ObjectCost < int.MaxValue)
         {
             _work.Charge((long)count * ObjectCost);
-            bool isWhole = !_canvas.IsPlain;
-            if (isWhole)
-                BeginGroup(_canvas.ClipBounds, true, false);
             RectI bounds = _canvas.ClipBounds;
             double width = Math.Max(1, Math.Ceiling(cell.Width)),
                 height = Math.Max(1, Math.Ceiling(cell.Height));
             var steps = new Tiling(matrix, stepX, stepY, (int)firstColumn, (int)lastColumn, (int)firstRow, (int)lastRow);
-            if (count == 1 || width > bounds.Width || height > bounds.Height)
+            // A tile larger than what is seen of it is drawn there alone, unless it is small and there are many.
+            const int Many = 256,
+                Small = 1 << 20;
+            bool isLarge = width > bounds.Width || height > bounds.Height;
+            if (count == 1 || (isLarge && (count < Many || width * height > Small)))
+            {
+                bool isWhole = !_canvas.IsPlain;
+                if (isWhole)
+                    BeginGroup(bounds, true, false);
                 DrawEach(content, steps, toPixels);
+                if (isWhole)
+                    _canvas.EndGroup();
+            }
             else
+            {
                 DrawCopies(content, steps, cell, (int)width, (int)height, IsSeamless(box, stepX, stepY, matrix), toPixels);
-            if (isWhole)
-                _canvas.EndGroup();
+            }
         }
 
         (_ink, _transfer) = (ink, outer);
@@ -164,8 +172,10 @@ internal sealed partial class PageRenderer
         in Matrix3x2 toPixels
     )
     {
-        Vector4[] pixels = DrawTile(content, cell, width, height, toPixels);
+        byte[] pixels = DrawTile(content, cell, width, height, toPixels);
         RectI bounds = _canvas.ClipBounds;
+        _work.Charge(4L * bounds.Width * bounds.Height);
+        var copies = new TilePaint(bounds);
         if (isSeamless)
         {
             long left = Round(tiling.Matrix.M31),
@@ -177,18 +187,20 @@ internal sealed partial class PageRenderer
                 for (long x = left + (column * width); x < bounds.Right; x += width)
                     Copy((int)x, (int)y);
             }
-
-            return;
         }
-
-        for (int column = tiling.FirstColumn; column <= tiling.LastColumn; column++)
+        else
         {
-            for (int row = tiling.FirstRow; row <= tiling.LastRow; row++)
+            for (int column = tiling.FirstColumn; column <= tiling.LastColumn; column++)
             {
-                Vector2 move = tiling.GetMove(column, row);
-                Copy(Round(cell.Left + move.X), Round(cell.Bottom + move.Y));
+                for (int row = tiling.FirstRow; row <= tiling.LastRow; row++)
+                {
+                    Vector2 move = tiling.GetMove(column, row);
+                    Copy(Round(cell.Left + move.X), Round(cell.Bottom + move.Y));
+                }
             }
         }
+
+        _canvas.FillClip(copies);
 
         void Copy(int x, int y)
         {
@@ -197,12 +209,12 @@ internal sealed partial class PageRenderer
             RectI shown = RectI.Intersect(place, bounds);
             if (shown.IsEmpty)
                 return;
-            _work.Charge(ObjectCost + ((long)shown.Width * shown.Height));
-            _canvas.Fill(GraphicsPath.Rectangle(ToRectangle(shown)), new TilePaint(pixels, place));
+            _work.Charge((long)shown.Width * shown.Height);
+            copies.Add(pixels, place, shown);
         }
     }
 
-    private Vector4[] DrawTile(DrawnContent content, ContentBox cell, int width, int height, in Matrix3x2 toPixels)
+    private byte[] DrawTile(DrawnContent content, ContentBox cell, int width, int height, in Matrix3x2 toPixels)
     {
         // A tile of few pixels is drawn larger, since rectangles in it would grow to whole ones.
         const int FewPixels = 16,
@@ -240,7 +252,10 @@ internal sealed partial class PageRenderer
                 pixels[i] /= Math.Max(1, counts[i]);
         }
 
-        return pixels;
+        var bytes = new byte[4 * pixels.Length];
+        for (int i = 0; i < bytes.Length; i++)
+            bytes[i] = (byte)Math.Round(pixels[i / 4][i % 4] * 255);
+        return bytes;
     }
 
     // Draws on another canvas with what this one has read.

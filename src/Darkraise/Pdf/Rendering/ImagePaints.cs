@@ -64,9 +64,37 @@ internal sealed class InkPaint(IPlacedMask mask, Vector4 color) : Paint
     }
 }
 
-/// <summary>Pixels that are ready, laid at a place of the page.</summary>
-internal sealed class TilePaint(Vector4[] tile, RectI place) : Paint
+/// <summary>The copies of a tile that cover a part of the page, each over those before it.</summary>
+internal sealed class TilePaint(RectI area) : Paint
 {
-    public override void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels) =>
-        tile.AsSpan(((y - place.Y) * place.Width) + x - place.X, pixels.Length).CopyTo(pixels);
+    private const int Full = 255;
+
+    // Four bytes a pixel, the colours already multiplied by how opaque they are.
+    private readonly byte[] _pixels = new byte[4L * area.Width * area.Height];
+
+    /// <summary>Lays a copy down, as far as it is in the area.</summary>
+    /// <param name="tile">Its pixels, as this has them.</param>
+    /// <param name="place">Where it lies.</param>
+    /// <param name="shown">The part of that which is in the area.</param>
+    internal void Add(ReadOnlySpan<byte> tile, RectI place, RectI shown)
+    {
+        for (int y = shown.Y; y < shown.Bottom; y++)
+        {
+            ReadOnlySpan<byte> from = tile.Slice(4 * (((y - place.Y) * place.Width) + shown.X - place.X), 4 * shown.Width);
+            Span<byte> to = _pixels.AsSpan(4 * (((y - area.Y) * area.Width) + shown.X - area.X), from.Length);
+            for (int i = 0; i < from.Length; i += 4)
+            {
+                int left = Full - from[i + 3];
+                for (int part = i; part < i + 4; part++)
+                    to[part] = (byte)(from[part] + (((to[part] * left) + (Full / 2)) / Full));
+            }
+        }
+    }
+
+    public override void Fill(in Matrix3x2D toPaint, int x, int y, Span<Vector4> pixels)
+    {
+        ReadOnlySpan<byte> from = _pixels.AsSpan(4 * (((y - area.Y) * area.Width) + x - area.X), 4 * pixels.Length);
+        for (int i = 0; i < pixels.Length; i++)
+            pixels[i] = new Vector4(from[4 * i], from[(4 * i) + 1], from[(4 * i) + 2], from[(4 * i) + 3]) / Full;
+    }
 }
