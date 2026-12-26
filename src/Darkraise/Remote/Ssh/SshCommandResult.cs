@@ -10,14 +10,19 @@ public sealed class SshCommandResult
 {
     /// <summary>Creates the result.</summary>
     /// <param name="exit">How the command ended.</param>
-    /// <param name="output">What it wrote to its standard output.</param>
-    /// <param name="error">What it wrote to its standard error.</param>
+    /// <param name="standardOutput">What it wrote to its standard output.</param>
+    /// <param name="standardError">What it wrote to its standard error.</param>
     /// <param name="isTruncated">Whether one of the two is only the beginning of what the command wrote.</param>
-    public SshCommandResult(TerminalExit exit, ReadOnlyMemory<byte> output, ReadOnlyMemory<byte> error, bool isTruncated = false)
+    public SshCommandResult(
+        TerminalExit exit,
+        ReadOnlyMemory<byte> standardOutput,
+        ReadOnlyMemory<byte> standardError,
+        bool isTruncated = false
+    )
     {
         Exit = exit;
-        Output = output;
-        Error = error;
+        StandardOutput = standardOutput;
+        StandardError = standardError;
         IsTruncated = isTruncated;
     }
 
@@ -30,14 +35,14 @@ public sealed class SshCommandResult
     /// What the command wrote to its standard output, in the encoding it chose. It is the host's text: whoever shows it in a
     /// terminal lets the host write there.
     /// </summary>
-    public ReadOnlyMemory<byte> Output { get; }
+    public ReadOnlyMemory<byte> StandardOutput { get; }
 
     /// <summary>What the command wrote to its standard error. It is the host's text as well.</summary>
-    public ReadOnlyMemory<byte> Error { get; }
+    public ReadOnlyMemory<byte> StandardError { get; }
 
     /// <summary>
-    /// Whether <see cref="SshCommandOptions.MaxOutputLength"/> cut <see cref="Output"/> or <see cref="Error"/>. The command
-    /// itself ran to its end.
+    /// Whether <see cref="SshCommandOptions.MaxOutputLength"/> cut <see cref="StandardOutput"/> or
+    /// <see cref="StandardError"/>. The command itself ran to its end.
     /// </summary>
     public bool IsTruncated { get; }
 }

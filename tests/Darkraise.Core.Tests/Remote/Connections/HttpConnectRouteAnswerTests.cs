@@ -83,7 +83,7 @@ public sealed class HttpConnectRouteAnswerTests
 
             Assert.Equal(RemotePhase.ProxyHandshake, refusal.Phase);
             Assert.Equal(isTransient, refusal.IsTransient);
-            AssertQuotes(refusal, statusLine);
+            AssertQuotes(refusal, isTransient ? Target : Proxy, statusLine);
         }
     }
 
@@ -97,7 +97,7 @@ public sealed class HttpConnectRouteAnswerTests
         {
             using HttpConnectRouteAnswer answer = Answer();
 
-            AssertQuotes(Assert.Throws<RemoteAuthenticationException>(() => Feed(answer, bytes, chunk)), StatusLine);
+            AssertQuotes(Assert.Throws<RemoteAuthenticationException>(() => Feed(answer, bytes, chunk)), Proxy, StatusLine);
         }
     }
 
@@ -219,9 +219,9 @@ public sealed class HttpConnectRouteAnswerTests
     private static HttpConnectRouteAnswer Answer(int limit = 16 * 1024) =>
         new(Proxy, Target, new RemoteLimits { MaxProxyResponseLength = limit });
 
-    private static void AssertQuotes(RemoteException refusal, string statusLine)
+    private static void AssertQuotes(RemoteException refusal, RemoteEndpoint about, string statusLine)
     {
-        Assert.Equal(Proxy, refusal.Endpoint);
+        Assert.Equal(about, refusal.Endpoint);
         Assert.EndsWith(": " + statusLine + ".", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("proxy.example:3128", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("host.example:22", refusal.Message, StringComparison.Ordinal);

@@ -1,7 +1,9 @@
 using System.Runtime.InteropServices;
 using Darkraise.Remote;
+using Darkraise.Tests.Remote.Sample;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Remote;
+using Darkraise.Win32UI.Tests.Remote.Sample;
 
 namespace Darkraise.Win32UI.Tests.Remote;
 
@@ -51,6 +53,35 @@ public sealed class CredentialManagerTests
             Assert.Equal(NotFound, vault.Read(target, out _));
             Assert.Equal(NotFound, vault.List(target + "*", out targets));
             Assert.Empty(targets);
+        }
+        finally
+        {
+            vault.Delete(target);
+        }
+    }
+
+    // connect --remember of darkraise-remote-windows-sample, then without a person, then forget.
+    [Fact(Timeout = 30_000)]
+    public async Task The_sample_remembers_a_password_there_and_forgets_it()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        Assert.SkipUnless(IsSwitchedOn, Reason);
+        await using SampleServer server = RememberedPasswordTests.NewServer();
+        string target = $"Darkraise.Tests/user@127.0.0.1:{server.Endpoint.Port}";
+        CredentialVault vault = CredentialVault.Session;
+        string[] line = [.. await server.CommandLineAsync(), "--remember"];
+        try
+        {
+            ScriptedTerminal first = new ScriptedTerminal().When("Password of ", "password\r");
+            Assert.True(await WindowsSample.RunAsync(first, line, token, vault) == 0, first.Shown);
+            Assert.Equal("password"u8.ToArray(), Read(vault, target));
+
+            var second = new ScriptedTerminal(isInteractive: false);
+            Assert.True(await WindowsSample.RunAsync(second, line, token, vault) == 0, second.Shown);
+
+            string[] forget = ["forget", "web", "--config", server.PathOf("config")];
+            Assert.Equal(0, await WindowsSample.RunAsync(new ScriptedTerminal(), forget, token, vault));
+            Assert.Equal(NotFound, vault.Read(target, out _));
         }
         finally
         {

@@ -287,7 +287,7 @@ public sealed class SshChannelOfferTests
 
         await server.ExpectAsync("REFUSE 7 4 '' ''");
         SshChannelException full = await Assert.ThrowsAsync<SshChannelException>(() => server.StartOpening());
-        Assert.Equal(SshChannelOpenFailure.ResourceShortage, full.Reason);
+        Assert.Equal(SshChannelError.ResourceShortage, full.Reason);
         (SshChannelOffer first, _) = await offers.NextAsync();
         (SshChannelOffer second, _) = await offers.NextAsync();
         Assert.True(offers.IsEmpty);

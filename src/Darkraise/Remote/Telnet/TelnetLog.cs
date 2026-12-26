@@ -69,7 +69,7 @@ internal static class TelnetLog
             RemoteDiagnostics.Log(
                 dialer.Logger,
                 LogLevel.Warning,
-                $"The callback {nameof(TelnetTerminalOptions.ModeChanged)} of the session with {dialer.Endpoint} threw."
+                $"A handler of {nameof(TelnetTerminal.ModeChanged)} for the session with {dialer.Endpoint} has thrown."
                     + " The session goes on.",
                 error
             );

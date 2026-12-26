@@ -358,7 +358,7 @@ internal sealed class SftpDownloadTarget : IDisposable
             // When the file itself has gone meanwhile nothing is kept, and that exception says so.
             string message =
                 $"{SftpTransferContext.Quote(Path)} could not get its new content, which was downloaded whole and is kept as"
-                + $" {SftpTransferContext.Quote(_partialPath)}. {RemoteText.Escape(e.Message, e.Message.Length)}";
+                + $" {SftpTransferContext.Quote(_partialPath)}. {RemoteText.Escape(e.Message)}";
             Exception failure =
                 e is IOException
                     ? new IOException(message, e) { HResult = e.HResult }

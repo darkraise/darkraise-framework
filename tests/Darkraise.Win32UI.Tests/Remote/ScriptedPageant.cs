@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.MemoryMappedFiles;
 using System.IO.Pipes;
+using Darkraise.Remote;
 using Darkraise.Remote.Connections;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Authentication;
@@ -112,12 +113,7 @@ internal sealed class ScriptedPageant
 internal static class PeerLogin
 {
     public static SshConnectionOptions To(ConnectionRoute route, params SshAuthenticationMethod[] methods) =>
-        new("host.example", "user")
-        {
-            Route = route,
-            HostKeyVerifier = new AcceptAll(),
-            Authentication = [.. methods],
-        };
+        new("host.example", "user", new AcceptAll()) { Route = route, Authentication = [.. methods] };
 
     // A program on the server that asks the forwarded agent for its keys and then for a signature with `key`. It returns the two
     // answers, each from its type byte on.
@@ -161,5 +157,10 @@ internal static class PeerLogin
     {
         public ValueTask<HostKeyDecision> VerifyAsync(HostKeyContext context, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(HostKeyDecision.Accept);
+
+        public ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(
+            RemoteEndpoint endpoint,
+            CancellationToken cancellationToken
+        ) => ValueTask.FromResult<IReadOnlyList<string>>([]);
     }
 }

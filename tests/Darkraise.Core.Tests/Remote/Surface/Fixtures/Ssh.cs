@@ -1,6 +1,6 @@
 using Darkraise.Remote.Connections;
 
-namespace Darkraise.Tests.Remote.Guards.Fixtures.Api.Ssh;
+namespace Darkraise.Tests.Remote.Surface.Fixtures.Ssh;
 
 // The names of S11 under Ssh. The first three break it.
 public sealed class Connection;

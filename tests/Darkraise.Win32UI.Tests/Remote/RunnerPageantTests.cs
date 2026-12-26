@@ -4,7 +4,9 @@ using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Configuration;
 using Darkraise.Remote.Testing;
+using Darkraise.Tests.Remote.Sample;
 using Darkraise.Win32UI.Remote;
+using Darkraise.Win32UI.Tests.Remote.Sample;
 
 namespace Darkraise.Win32UI.Tests.Remote;
 
@@ -125,6 +127,35 @@ public sealed class RunnerPageantTests
         await Assert.ThrowsAsync<SshAuthenticationException>(() =>
             RunnerLogin.RunAsync(PeerKeys.Ed25519User.PublicKey, cancellationToken, method)
         );
+    }
+
+    // connect --agent pageant of darkraise-remote-windows-sample, by the connector that the program itself makes.
+    [Fact(Timeout = RunnerMachine.Limit)]
+    public async Task The_sample_logs_in_with_a_key_of_Pageant()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        Assert.SkipUnless(RunnerMachine.IsHere, RunnerMachine.Reason);
+        await using RunningPageant pageant = await RunningPageant.StartAsync(
+            RunningPageant.PlainKey,
+            TestContext.Current.CancellationToken
+        );
+        await using var server = new SampleServer
+        {
+            Methods = ["publickey"],
+            UserKeys = [pageant.Key],
+            Program = static async session =>
+            {
+                await session.ExitAsync(7);
+                return true;
+            },
+        };
+        var terminal = new ScriptedTerminal();
+
+        string[] line = [.. await server.CommandLineAsync(), "--agent", "pageant"];
+        int code = await WindowsSample.RunAsync(terminal, line, token, pageant: new PageantConnector());
+
+        Assert.True(code == 7, terminal.Shown);
+        Assert.Contains("login by  publickey", terminal.Shown);
     }
 
     // SSH_AGENT_FAILURE is what Pageant says to an extension that it does not know.

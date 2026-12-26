@@ -196,7 +196,7 @@ public sealed class SshShellTests
         SshChannelException error = await Assert.ThrowsAsync<SshChannelException>(() =>
             connection.OpenShellAsync(new SshShellOptions { Command = command }, Token)
         );
-        Assert.Null(error.Reason);
+        Assert.Equal(SshChannelError.RequestRefused, error.Reason);
         Assert.False(error.IsTransient);
         Assert.Equal(new RemoteEndpoint(SshFace.Host, 22), error.Endpoint);
         await peer.ReceivedAsync(SshMessage.ChannelClose, Token);
@@ -426,6 +426,41 @@ public sealed class SshShellTests
             );
             Assert.Equal("duration", error.ParamName);
         }
+    }
+
+    // As ITerminalChannel has it: writes that run at once go out in their order, and a disposal ends a shell that was open with an
+    // empty exit.
+    [Fact(Timeout = Limit)]
+    public async Task What_the_interface_promises_holds()
+    {
+        var typed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var leaving = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var peer = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                Program = async session =>
+                {
+                    byte[] input = new byte[6];
+                    await session.Input.ReadExactlyAsync(input);
+                    typed.SetResult(Encoding.ASCII.GetString(input));
+
+                    // A program that returns closes the shell from its side.
+                    await leaving.Task;
+                },
+            }
+        );
+        await using SshConnection connection = await SshFace.ConnectAsync(peer);
+        SshShell shell = await connection.OpenShellAsync(cancellationToken: Token);
+        await Task.WhenAll(
+            shell.WriteAsync("one"u8.ToArray(), Token).AsTask(),
+            shell.WriteAsync("two"u8.ToArray(), Token).AsTask()
+        );
+        Assert.Equal("onetwo", await typed.Task.WaitAsync(Token));
+
+        Assert.False(shell.Completion.IsCompleted);
+        await shell.DisposeAsync();
+        Assert.Equal(new TerminalExit(), await shell.Completion.WaitAsync(Token));
+        leaving.SetResult();
     }
 
     // A terminal has one screen: what the program writes to its two outputs arrives in the order in which it came.

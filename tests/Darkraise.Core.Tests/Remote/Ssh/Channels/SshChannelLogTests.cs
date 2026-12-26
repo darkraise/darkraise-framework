@@ -41,6 +41,26 @@ public sealed class SshChannelLogTests
         Assert.Equal(4, lines.Length);
     }
 
+    // The type is the server's, and may be nearly as long as a packet.
+    [Fact(Timeout = ChannelServer.Limit)]
+    public async Task A_long_type_of_the_server_makes_no_long_line()
+    {
+        var logger = new KeepingLogger();
+        await using var server = new ChannelServer(logger: logger);
+        SshChannel probe = await server.OpenAsync();
+        logger.Take();
+
+        server.Send(SshMessage.ChannelOpen, new string('x', 20_000), 1, 10, 10);
+        await server.ReceiveAsync();
+        await server.SettleAsync(probe);
+
+        string line = Assert.Single(logger.Take());
+        Assert.Equal(
+            $"Debug: peer.test:22 asked for a channel of the type {new string('x', 256)}…(+19744 chars) and was refused.",
+            line
+        );
+    }
+
     // A channel of the server is one like any other once it is accepted. Whoever refuses one knows why and says so himself, but for
     // the limit, of which only the multiplexer knows.
     [Fact(Timeout = ChannelServer.Limit)]

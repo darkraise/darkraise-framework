@@ -169,7 +169,7 @@ class WorkflowTests(unittest.TestCase):
                 self.assertNotIn(label, text, name)
         for job, body in jobs(read("portable-tests.yml")).items():
             if job != "macos":
-                self.assertEqual(job_value(body, "runs-on"), "windows-latest" if job == "remote-windows" else LINUX_RUNNER, job)
+                self.assertEqual(job_value(body, "runs-on"), "windows-latest" if job in ("remote-windows", "remote-sample-windows") else LINUX_RUNNER, job)
 
     def test_windows_and_macos_run_only_from_their_dispatch_inputs(self):
         ci = jobs(read("ci.yml"))
@@ -425,8 +425,8 @@ class WorkflowTests(unittest.TestCase):
                 texts = ["\n".join(step) for step in job_steps]
                 checkout = next(text for text in texts if "actions/checkout" in text)
                 self.assertNotRegex(checkout, r"lfs:\s*true")
-                if job in ("webview", "remote", "remote-sample", "remote-windows"):
-                    # The renderer's and the Remote tests read only assets committed to git, the Remote sample none.
+                if job in ("webview", "remote", "remote-sample", "remote-windows", "remote-sample-windows"):
+                    # The renderer's and the Remote tests read only assets committed to git, the Remote samples none.
                     text = "\n".join(texts)
                     for absent in ("git lfs", "lfs-include"):
                         self.assertNotIn(absent, text)
@@ -2598,6 +2598,9 @@ class RemoteServersTests(unittest.TestCase):
                     # On the same refs; of that folder it reads the pin of the programs that it starts.
                     self.assertEqual(job_value(body, "if"), self.JOB_IF)
                     self.assertEqual(["tools/remote/windows.json"], re.findall(r"tools/remote/[\w./-]*", "\n".join(body)))
+                elif (name, job) == ("portable-tests.yml", "remote-sample-windows"):
+                    self.assertEqual(job_value(body, "if"), self.JOB_IF)
+                    self.assertEqual(["tools/remote/windows_sample.py"], re.findall(r"tools/remote/[\w./-]*", "\n".join(body)))
                 elif (name, job) not in (("portable-tests.yml", "remote"), ("portable-tests.yml", "remote-sample")):
                     self.assertNotIn("tools/remote/", "\n".join(body), f"{name} {job}")
 

@@ -118,7 +118,7 @@ internal sealed class ForwardOffers
             wasStopped = _stopped.Any(stopped => stopped.Path == path);
         }
 
-        Pass(offer, run, originator: "", wasStopped, $"the socket {RemoteText.Escape(path)}");
+        Pass(offer, run, originator: "", wasStopped, $"the socket {RemoteText.EscapeShort(path)}");
     }
 
     private void Pass(SshChannelOffer offer, RemoteForwardRun? run, string originator, bool wasStopped, string place)

@@ -896,7 +896,7 @@ public sealed class SshAgentForwardingTests
         // you trust that far. `agent` is SshAgentConnector.Default in most applications.
         var options = new SshCommandOptions { ForwardAgent = agent };
         SshCommandResult result = await connection.RunCommandAsync("git -C /srv/app pull", options, cancellationToken);
-        string output = Encoding.UTF8.GetString(result.Output.Span);
+        string output = Encoding.UTF8.GetString(result.StandardOutput.Span);
         // README:end
 
         Assert.Equal("ran git -C /srv/app pull", output);

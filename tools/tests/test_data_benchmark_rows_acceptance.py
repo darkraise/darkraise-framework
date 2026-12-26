@@ -309,7 +309,9 @@ class Sandbox:
 
 def ledger(test, sandbox, results=None):
     results = results or os.path.join(sandbox.dir, "results.jsonl")
-    proc = subprocess.run([sys.executable, RUN, "ledger", sandbox.out, results], capture_output=True, text=True, timeout=60)
+    # By the script that wrote the report: today's refuses one that does not name its build.
+    command = [sys.executable, sandbox.script, "ledger", sandbox.out, results]
+    proc = subprocess.run(command, capture_output=True, text=True, timeout=60)
     return proc, results
 
 
@@ -452,14 +454,18 @@ class PngRowsUnchanged(unittest.TestCase):
         before = self.png_run(self.base_script(self))
         after = self.png_run(RUN)
         report = after.report()
-        self.assertEqual(shape(report), shape(before.report()))
+        # The name of the managed build is the one field that every report has got since.
+        self.assertEqual(report["build"], "v3")
+        self.assertEqual(shape(report), {**shape(before.report()), "build": "str"})
         self.assertEqual([r["id"] for r in report["rows"]], ["png.decode", "png.encode"])
         for forbidden in FORBIDDEN_PNG_KEYS:
             self.assertNotIn(forbidden, set(all_keys(report)))
         self.assertNotIn("servers", report["host"])
         self.assertEqual(list(after.row("png.decode")), list(before.row("png.decode")))
         with open(before.summary) as f, open(after.summary) as g:
-            self.assertEqual(g.read(), f.read())
+            text = g.read()
+            self.assertEqual(text.count("Managed build: v3\n\n"), 1)
+            self.assertEqual(text.replace("Managed build: v3\n\n", ""), f.read())
         old_proc, old_results = ledger(self, before)
         new_proc, new_results = ledger(self, after)
         self.assertEqual((old_proc.returncode, new_proc.returncode), (0, 0), old_proc.stderr + new_proc.stderr)

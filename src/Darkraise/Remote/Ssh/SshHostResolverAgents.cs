@@ -55,7 +55,7 @@ internal static class SshHostResolverAgents
             string name = value[1..];
             if (machine.Variable(name) is not { Length: > 0 } path)
             {
-                lines.Report(directive, $"The variable {RemoteText.Escape(name)} is not set.");
+                lines.Report(directive, $"The variable {RemoteText.EscapeShort(name)} is not set.");
                 return null;
             }
 

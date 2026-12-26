@@ -224,7 +224,7 @@ internal static class PuttyKeyFile
         {
             return SshCertificate.FromBlob(blob, limits);
         }
-        catch (SshKeyException e) when (e.Reason != SshKeyError.TooLarge)
+        catch (SshKeyException e) when (e.Reason is not (SshKeyError.TooLarge or SshKeyError.TooSmall))
         {
             throw KeyFileErrors.Malformed($"The certificate in the PuTTY key file does not load. {e.Message}", e);
         }

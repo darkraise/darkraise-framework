@@ -8,6 +8,7 @@ using Darkraise.Remote.Sftp.Protocol;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Agent;
 using Darkraise.Remote.Ssh.Authentication;
+using Darkraise.Remote.Ssh.Channels;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.KnownHosts;
 using Darkraise.Remote.Ssh.Transport;
@@ -47,6 +48,7 @@ public sealed class RemoteReadmeTests
             { "Getting started", Here, "connect" },
             { "Through a proxy", Here, "proxy" },
             { "Host keys", Here, "host-keys" },
+            { "When a host has a new key", Here, "new-host-key" },
             { "Logging in", Here, "login" },
             { "Keeping secrets", Secrets, "secret-login" },
             { "A login that keeps its password", Secrets, "secret-login-use" },
@@ -111,16 +113,15 @@ public sealed class RemoteReadmeTests
         // One verifier for all connections. It keeps the keys that the user accepts in a file of the application.
         var verifier = new KnownHostsVerifier(new KnownHostsFile(knownHosts), AskAboutKeyAsync) { ReadOnlyFiles = [] };
 
-        var options = new SshConnectionOptions(host, "deploy")
+        var options = new SshConnectionOptions(host, "deploy", verifier)
         {
             Port = port,
-            HostKeyVerifier = verifier,
             Authentication = [new SshPasswordAuthentication(AskForPasswordAsync)],
         };
         await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
 
         SshCommandResult result = await connection.RunCommandAsync("uname -a", cancellationToken: cancellationToken);
-        string text = Encoding.UTF8.GetString(result.Output.Span);
+        string text = Encoding.UTF8.GetString(result.StandardOutput.Span);
         // README:end
 
         Assert.Equal("Linux build 6.12.0\n", text);
@@ -138,9 +139,8 @@ public sealed class RemoteReadmeTests
         var verifier = new StubVerifier();
 
         // README:proxy
-        var options = new SshConnectionOptions("build.internal", "deploy")
+        var options = new SshConnectionOptions("build.internal", "deploy", verifier)
         {
-            HostKeyVerifier = verifier,
             Authentication = [new SshPasswordAuthentication(AskForPasswordAsync)],
             Route = new Socks5Route(proxy) { Credentials = AskForProxyLoginAsync },
         };
@@ -173,22 +173,14 @@ public sealed class RemoteReadmeTests
     public async Task A_new_host_is_asked_about_and_a_changed_one_is_refused()
     {
         var questions = new List<string>();
-        var warnings = new List<string>();
         using var folder = new KnownHostsFolder();
 
         // README:host-keys
         async ValueTask<HostKeyAnswer> AskAboutKeyAsync(HostKeyPrompt prompt, CancellationToken cancellationToken)
         {
-            RemoteEndpoint host = prompt.Context.Endpoint;
-            string fingerprint = prompt.Context.Fingerprint;
-            if (prompt.Status == HostKeyStatus.Changed)
-            {
-                // This is what an attack looks like, so there is no button for it.
-                await WarnUserAsync($"{host} shows another key than before: {fingerprint}", cancellationToken);
-                return HostKeyAnswer.Reject;
-            }
-
-            bool isRight = await AskUserAsync($"{host} is new. Is this its key? {fingerprint}", cancellationToken);
+            // Only a host that is not known gets here. One that shows another key than before is refused without a question.
+            string question = $"{prompt.Context.Endpoint} is new. Is this its key? {prompt.Context.Fingerprint}";
+            bool isRight = await AskUserAsync(question, cancellationToken);
             return isRight ? HostKeyAnswer.AcceptAndRemember : HostKeyAnswer.Reject;
         }
         // README:end
@@ -197,13 +189,12 @@ public sealed class RemoteReadmeTests
         await ConnectAsync(PeerKeys.Ed25519Host);
         await ConnectAsync(PeerKeys.Ed25519Host);
         Assert.Contains(PeerKeys.Ed25519Host.PublicKey.Fingerprint, Assert.Single(questions));
-        Assert.Empty(warnings);
 
         SshHostKeyException refused = await Assert.ThrowsAsync<SshHostKeyException>(() =>
             ConnectAsync(PeerKeys.OtherEd25519Host)
         );
         Assert.Equal(HostKeyStatus.Changed, refused.Status);
-        Assert.Contains(PeerKeys.OtherEd25519Host.PublicKey.Fingerprint, Assert.Single(warnings));
+        Assert.Equal(PeerKeys.OtherEd25519Host.PublicKey, refused.Context.Key);
         Assert.Single(questions);
 
         async Task ConnectAsync(SshPrivateKey hostKey)
@@ -214,10 +205,73 @@ public sealed class RemoteReadmeTests
             await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
         }
 
-        Task WarnUserAsync(string text, CancellationToken cancellationToken)
+        Task<bool> AskUserAsync(string text, CancellationToken cancellationToken)
         {
-            warnings.Add(text);
-            return Task.CompletedTask;
+            questions.Add(text);
+            return Task.FromResult(true);
+        }
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task A_new_key_is_taken_after_a_refused_connect_and_never_in_the_middle_of_a_connection()
+    {
+        var questions = new List<string>();
+        using var folder = new KnownHostsFolder();
+
+        // README:new-host-key
+        // After a connect that was refused. True when the new key is stored: the next connect goes through.
+        async Task<bool> TakeNewKeyAsync(KnownHostsFile file, SshHostKeyException refused, CancellationToken cancellationToken)
+        {
+            // Nobody has installed the host again while this side was connected to it.
+            if (refused.Status != HostKeyStatus.Changed || refused.IsDuringConnection)
+            {
+                return false;
+            }
+
+            // The message has the fingerprints of the old keys, with the files and lines that hold them.
+            string question =
+                $"{refused.Message} Was the host installed again, and is this its key now? {refused.Context.Fingerprint}";
+            if (!await AskUserAsync(question, cancellationToken))
+            {
+                return false;
+            }
+
+            // First all old keys go, of the other types too, and at once the key that the person has seen takes their place.
+            await file.RemoveAsync(refused.Context.Endpoint, cancellationToken);
+            await file.AddAsync(refused.Context.Endpoint, refused.Context.Key, cancellationToken: CancellationToken.None);
+            return true;
+        }
+        // README:end
+
+        SshPublicKey shown = PeerKeys.Ed25519Host.PublicKey;
+        KnownHostsFile known = folder.Write(
+            $"{SshFace.Host} {PeerKeys.OtherEd25519Host.PublicKey}\n{SshFace.Host} {PeerKeys.RsaHost.PublicKey}\n"
+        );
+        var verifier = new KnownHostsVerifier(known) { ReadOnlyFiles = [] };
+        await using var peer = new SshServerPeer(new SshServerPeerOptions { HostKeys = [PeerKeys.Ed25519Host] });
+        SshHostKeyException atConnect = await Assert.ThrowsAsync<SshHostKeyException>(() => ConnectAsync(peer));
+        Assert.True(await TakeNewKeyAsync(known, atConnect, Token));
+        string question = Assert.Single(questions);
+        Assert.Contains(PeerKeys.RsaHost.PublicKey.Fingerprint, question, StringComparison.Ordinal);
+        Assert.EndsWith(shown.Fingerprint, question, StringComparison.Ordinal);
+        string stored = $"{SshFace.Host} {shown}\n";
+        Assert.Equal(stored, folder.Read());
+
+        await using var later = new SshServerPeer(new SshServerPeerOptions { HostKeys = [PeerKeys.Ed25519Host] });
+        await using SshConnection connection = await ConnectAsync(later);
+        later.HostKeys = [PeerKeys.OtherEd25519Host];
+        await Assert.ThrowsAnyAsync<IOException>(() => later.RekeyAsync());
+        SshHostKeyException inBetween = await Assert.ThrowsAsync<SshHostKeyException>(() => connection.Closed);
+        Assert.Equal(HostKeyStatus.Changed, inBetween.Status);
+        Assert.False(await TakeNewKeyAsync(known, inBetween, Token));
+        Assert.Single(questions);
+        Assert.Equal(stored, folder.Read());
+
+        Task<SshConnection> ConnectAsync(SshServerPeer host)
+        {
+            SshConnectionOptions options = SshFace.OptionsFor(host.Route);
+            options.HostKeyVerifier = verifier;
+            return SshConnection.ConnectAsync(options, Token);
         }
 
         Task<bool> AskUserAsync(string text, CancellationToken cancellationToken)
@@ -302,10 +356,50 @@ public sealed class RemoteReadmeTests
     [Fact(Timeout = Limit)]
     public async Task A_command_that_reads_its_input()
     {
+        (string sorted, string complaints, TerminalExit exit) = await SortAsync("pear\napple\n"u8.ToArray(), RunAsync);
+
+        Assert.Equal("apple\npear\n", sorted);
+        Assert.Empty(complaints);
+        Assert.Equal(new TerminalExit(0), exit);
+
+        static async Task RunAsync(PeerSession session)
+        {
+            using var input = new MemoryStream();
+            await session.Input.CopyToAsync(input);
+            string[] lines = Encoding.UTF8.GetString(input.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            string sorted = string.Concat(lines.Order(StringComparer.Ordinal).Select(line => line + "\n"));
+            await session.Output.WriteAsync(Encoding.UTF8.GetBytes(sorted));
+            await session.ExitAsync(0);
+        }
+    }
+
+    // The input is larger than what may be under way, so it cannot have left when the program ends.
+    [Fact(Timeout = Limit)]
+    public async Task A_command_that_ends_before_it_has_read_its_input()
+    {
+        (string sorted, string complaints, TerminalExit exit) = await SortAsync(new byte[32 * 1024 * 1024], RunAsync);
+
+        Assert.Empty(sorted);
+        Assert.Equal("sort: no space left\n", complaints);
+        Assert.Equal(new TerminalExit(2), exit);
+
+        static async Task RunAsync(PeerSession session)
+        {
+            await session.Error.WriteAsync("sort: no space left\n"u8.ToArray());
+            await session.ExitAsync(2);
+        }
+    }
+
+    // The sample, against a server that runs `program` as its sort.
+    private static async Task<(string Sorted, string Complaints, TerminalExit Exit)> SortAsync(
+        byte[] input,
+        Func<PeerSession, Task> program
+    )
+    {
         CancellationToken cancellationToken = Token;
-        await using var peer = new SshServerPeer(new SshServerPeerOptions { Program = SortAsync });
+        await using var peer = new SshServerPeer(new SshServerPeerOptions { Program = program });
         await using SshConnection connection = await SshFace.ConnectAsync(peer);
-        using var lines = new MemoryStream("pear\napple\n"u8.ToArray());
+        using var lines = new MemoryStream(input);
         using var sorted = new MemoryStream();
         using var complaints = new MemoryStream();
 
@@ -315,7 +409,14 @@ public sealed class RemoteReadmeTests
         // Both outputs are read while the input is written: one that nobody reads would hold up the other.
         Task output = command.StandardOutput.CopyToAsync(sorted, cancellationToken);
         Task error = command.StandardError.CopyToAsync(complaints, cancellationToken);
-        await lines.CopyToAsync(command.StandardInput, cancellationToken);
+        try
+        {
+            await lines.CopyToAsync(command.StandardInput, cancellationToken);
+        }
+        catch (SshChannelException e) when (e.Reason == SshChannelError.Closed)
+        {
+            // The command has ended before it had read everything. Its error output and its status say why.
+        }
 
         // This ends the input, which sort waits for.
         await command.StandardInput.DisposeAsync();
@@ -323,19 +424,7 @@ public sealed class RemoteReadmeTests
         TerminalExit exit = await command.Completion;
         // README:end
 
-        Assert.Equal("apple\npear\n", Encoding.UTF8.GetString(sorted.ToArray()));
-        Assert.Empty(complaints.ToArray());
-        Assert.Equal(new TerminalExit(0), exit);
-
-        static async Task SortAsync(PeerSession session)
-        {
-            using var input = new MemoryStream();
-            await session.Input.CopyToAsync(input);
-            string[] lines = Encoding.UTF8.GetString(input.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-            string sorted = string.Concat(lines.Order(StringComparer.Ordinal).Select(line => line + "\n"));
-            await session.Output.WriteAsync(Encoding.UTF8.GetBytes(sorted));
-            await session.ExitAsync(0);
-        }
+        return (Encoding.UTF8.GetString(sorted.ToArray()), Encoding.UTF8.GetString(complaints.ToArray()), exit);
     }
 
     [Fact(Timeout = Limit)]
@@ -499,13 +588,13 @@ public sealed class RemoteReadmeTests
         var problems = new List<string>();
 
         SftpTreeResult first = await DownloadAsync();
-        Assert.Equal((2, 0), (first.Files, first.FilesUnchanged));
+        Assert.Equal((2, 0), (first.FileCount, first.UnchangedFileCount));
         Assert.Equal(["LinkSkipped: site/latest"], problems);
         string logo = Path.Combine(localFolder, "images", "logo.svg");
         Assert.Equal("<svg/>", await File.ReadAllTextAsync(logo, cancellationToken));
 
         SftpTreeResult second = await DownloadAsync();
-        Assert.Equal((0, 2), (second.Files, second.FilesUnchanged));
+        Assert.Equal((0, 2), (second.FileCount, second.UnchangedFileCount));
 
         async Task<SftpTreeResult> DownloadAsync()
         {
@@ -590,6 +679,10 @@ public sealed class RemoteReadmeTests
         Assert.Contains($"{SshFace.Host}:22 did not answer in time", timedOut);
         Assert.True(timedOutAgain);
 
+        var unsaid = new RemoteTimeoutException("The tunnel took too long.");
+        (string late, _) = await FailAsync(options => options.Route = new RecordingRoute((_, _) => throw unsaid));
+        Assert.Equal("The tunnel took too long.", late);
+
         var gone = new RemoteConnectionException("Nobody is at home.", isTransient: true);
         (string lost, bool lostAgain) = await FailAsync(options => options.Route = new RecordingRoute((_, _) => throw gone));
         Assert.Equal("Nobody is at home.", lost);
@@ -622,7 +715,7 @@ public sealed class RemoteReadmeTests
                     $"{failure.Message} The server may be so old that it takes this key with the broken hash SHA-1 alone.",
                 SshAuthenticationException => failure.Message,
                 RemoteAuthenticationException => $"The proxy {failure.Endpoint} did not take the login.",
-                RemoteTimeoutException late => $"{failure.Endpoint} did not answer in time ({late.Phase}).",
+                RemoteTimeoutException { Phase: { } phase } => $"{failure.Endpoint} did not answer in time ({phase}).",
                 _ => failure.Message,
             };
             bool mayTryAgain = failure.IsTransient;
@@ -640,8 +733,10 @@ public sealed class RemoteReadmeTests
         CancellationToken cancellationToken
     ) => ValueTask.FromResult<RemoteSecret?>(RemoteSecret.FromText("password"));
 
-    private static ValueTask<ProxyCredentials?> AskForProxyLoginAsync(CancellationToken cancellationToken) =>
-        ValueTask.FromResult<ProxyCredentials?>(TestLogin.Create("guest", "letmein"));
+    private static ValueTask<ProxyCredentials?> AskForProxyLoginAsync(
+        ProxyCredentialsRequest request,
+        CancellationToken cancellationToken
+    ) => ValueTask.FromResult<ProxyCredentials?>(TestLogin.Create("guest", "letmein"));
 
     // A host whose SFTP server is the scripted one, with these files.
     private static SshServerPeer HostWith(SftpPeerFiles files, SftpServerPeerOptions? options = null) =>

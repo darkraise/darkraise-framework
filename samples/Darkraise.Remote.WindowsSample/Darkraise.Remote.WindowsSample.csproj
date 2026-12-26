@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>darkraise-remote-windows-sample</AssemblyName>
+    <RootNamespace>Darkraise.Remote.WindowsSample</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- Also where the build turns the analyzers off for what it refers to: no other build in CI analyzes this app. -->
+    <RunAnalyzers>true</RunAnalyzers>
+    <NoWarn>$(NoWarn);DRREMOTE001</NoWarn>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- For the calls of the terminal in Terminal/ of the other sample. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- All of the other sample but its Main and `check`, which is for servers and not for Windows. -->
+    <Compile Include="../Darkraise.Remote.Sample/*.cs;../Darkraise.Remote.Sample/Terminal/*.cs" LinkBase="Shared" />
+    <Compile Remove="../Darkraise.Remote.Sample/Program.cs;../Darkraise.Remote.Sample/Answers.cs;../Darkraise.Remote.Sample/Check.cs" />
+    <Compile Remove="../Darkraise.Remote.Sample/SampleArguments.cs;../Darkraise.Remote.Sample/Scenarios.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
+    <ProjectReference Include="../../src/Darkraise.Win32UI/Darkraise.Win32UI.csproj" />
+  </ItemGroup>
+</Project>

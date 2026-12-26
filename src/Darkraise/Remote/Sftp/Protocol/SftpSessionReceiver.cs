@@ -269,7 +269,7 @@ internal sealed class SftpSessionReceiver(SftpSession session, bool isGreeted)
         int more = Math.Min(behind.Length, MaxShownBytes - _headerLength);
         byte[] shown = [.. _header.AsSpan(0, _headerLength), .. behind[..more]];
         return Malformed(
-            $"The server did not answer with SFTP but with \"{RemoteText.Escape(shown)}\". The usual cause is a login script of"
+            $"The server did not answer with SFTP but with \"{RemoteText.EscapeShort(shown)}\". The usual cause is a login script of"
                 + " the user that prints something. It must print nothing when no terminal is there."
         );
     }

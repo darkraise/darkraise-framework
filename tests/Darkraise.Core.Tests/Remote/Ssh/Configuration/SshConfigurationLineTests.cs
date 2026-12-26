@@ -145,7 +145,7 @@ public sealed class SshConfigurationLineTests
         {
             Exception? error = await Record.ExceptionAsync(() => new FakeMachine($"\n{line}\nCompression yes").EvaluateAsync());
             if (
-                error is not SshConfigurationException { IsTransient: false, Directives.Count: 0 }
+                error is not SshConfigurationException { IsTransient: false, NotApplied.Count: 0 }
                 || !error.Message.StartsWith($"{UserFile} line 2: ", StringComparison.Ordinal)
             )
             {

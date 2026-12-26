@@ -59,8 +59,11 @@ public abstract class SftpBehaviourTests : IAsyncDisposable
             $"set -e; cd {RemoteFolder}; {commands}",
             cancellationToken: TestContext.Current.CancellationToken
         );
-        Assert.True(result.Exit.ExitCode == 0, $"The host failed at {commands}: {Encoding.UTF8.GetString(result.Error.Span)}");
-        return Encoding.UTF8.GetString(result.Output.Span).TrimEnd('\n');
+        Assert.True(
+            result.Exit.ExitCode == 0,
+            $"The host failed at {commands}: {Encoding.UTF8.GetString(result.StandardError.Span)}"
+        );
+        return Encoding.UTF8.GetString(result.StandardOutput.Span).TrimEnd('\n');
     }
 
     // Writes a file of which no part repeats, so that bytes in the wrong place show.

@@ -145,8 +145,9 @@ public sealed class SshReconnectingConnection : IAsyncDisposable
     /// or a password that is wrong shows at once.
     /// </remarks>
     /// <param name="options">
-    /// Where to connect to, as whom, and how. They are copied, and every later attempt goes by the same copy. The keys, secrets
-    /// and other objects in them are not copied, and have to be there until <see cref="Closed"/> has ended.
+    /// Where to connect to, as whom, and how. They are copied with the options of the jump hosts on the way, and every later
+    /// attempt goes by the same copy. The keys, secrets and other objects in them are not copied, and have to be there until
+    /// <see cref="Closed"/> has ended.
     /// </param>
     /// <param name="policy">When to connect again, or null for the defaults.</param>
     /// <param name="cancellationToken">
@@ -160,8 +161,7 @@ public sealed class SshReconnectingConnection : IAsyncDisposable
     /// starts with <c>Route</c>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// The options, or those of a jump host, have no <see cref="SshConnectionOptions.HostKeyVerifier"/>; or a callback gave
-    /// another number of answers than the server asked for.
+    /// A callback gave another number of answers than the server asked for.
     /// </exception>
     /// <exception cref="RemoteConnectionException">
     /// The host, a proxy or a jump host could not be reached, or the connection was lost, in the login too when the server had

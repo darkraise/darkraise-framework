@@ -37,16 +37,46 @@ public sealed class RemoteTextTests
     public void Escapes_line_breaks_controls_and_bidi_marks(string value, string expected)
     {
         Assert.Equal(expected, RemoteText.Escape(value));
-        Assert.Equal(expected, RemoteText.Escape(Encoding.UTF8.GetBytes(value)));
+        Assert.Equal(expected, RemoteText.EscapeShort(Encoding.UTF8.GetBytes(value)));
     }
 
     [Fact]
     public void Caps_without_splitting_a_surrogate_pair()
     {
-        Assert.Equal(new string('x', 256) + "…(+9744 chars)", RemoteText.Escape(new string('x', 10_000)));
-        Assert.Equal(new string('x', 255) + "…(+2 chars)", RemoteText.Escape(new string('x', 255) + "😀"));
-        Assert.Equal(new string('x', 254) + "😀", RemoteText.Escape(new string('x', 254) + "😀"));
+        Assert.Equal(new string('x', 256) + "…(+9744 chars)", RemoteText.Escape(new string('x', 10_000), 256));
+        Assert.Equal(new string('x', 255) + "…(+2 chars)", RemoteText.Escape(new string('x', 255) + "😀", 256));
+        Assert.Equal(new string('x', 254) + "😀", RemoteText.Escape(new string('x', 254) + "😀", 256));
         Assert.Equal(@"a\n…(+3 chars)", RemoteText.Escape("a\nbcd", 2));
+    }
+
+    // The end of a path is the name of its file, and deep paths look alike without it.
+    [Fact]
+    public void A_text_is_whole_when_no_length_is_given()
+    {
+        string folders = string.Concat(Enumerable.Repeat("folder/", 1_000));
+
+        Assert.Equal(folders + @"report\u202Efdp.exe", RemoteText.Escape(folders + "report\u202Efdp.exe"));
+        Assert.Equal(folders + "report.pdf", RemoteText.Escape(folders + "report.pdf"));
+        Assert.Equal(folders + "\n" + @"\u0001", RemoteText.Escape(folders + "\n\u0001", keepLineBreaks: true));
+    }
+
+    // What the module puts into its own lines and messages.
+    [Fact]
+    public void The_modules_own_quotes_are_cut_at_256_characters_and_split_none()
+    {
+        (string Text, string Expected)[] rows =
+        [
+            (new string('x', 256), new string('x', 256)),
+            (new string('x', 257), new string('x', 256) + "…(+1 chars)"),
+            (new string('x', 255) + "😀", new string('x', 255) + "…(+2 chars)"),
+            (new string('x', 254) + "😀", new string('x', 254) + "😀"),
+            (new string('\n', 300), string.Concat(Enumerable.Repeat(@"\n", 256)) + "…(+44 chars)"),
+        ];
+        foreach ((string text, string expected) in rows)
+        {
+            Assert.Equal(expected, RemoteText.EscapeShort(text));
+            Assert.Equal(expected, RemoteText.EscapeShort(Encoding.UTF8.GetBytes(text)));
+        }
     }
 
     // For a text that is shown in lines. A carriage return stays only as a part of a line break: alone it takes a terminal back
@@ -131,7 +161,7 @@ public sealed class RemoteTextTests
     [InlineData("c29b33316d", @"\u009B31m")]
     [InlineData("c0af", "\uFFFD\uFFFD")]
     public void Bytes_that_are_not_utf_8_are_replaced(string bytes, string expected) =>
-        Assert.Equal(expected, RemoteText.Escape(Convert.FromHexString(bytes)));
+        Assert.Equal(expected, RemoteText.EscapeShort(Convert.FromHexString(bytes)));
 
     [Fact]
     public void Text_and_its_bytes_give_the_same_at_every_cap()
@@ -151,10 +181,10 @@ public sealed class RemoteTextTests
     {
         byte[] flood = new byte[1024 * 1024];
         flood.AsSpan().Fill((byte)'x');
-        RemoteText.Escape(flood.AsSpan(0, 1000));
+        RemoteText.EscapeShort(flood.AsSpan(0, 1000));
 
         long before = GC.GetAllocatedBytesForCurrentThread();
-        string escaped = RemoteText.Escape(flood);
+        string escaped = RemoteText.EscapeShort(flood);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.Equal(new string('x', 256) + "…(+1048320 chars)", escaped);
@@ -172,7 +202,7 @@ public sealed class RemoteTextTests
         long text = AllocatedBytes.Of(() => _ = new string('x', 6 * 63));
 
         Assert.Equal(text, AllocatedBytes.Of(() => RemoteText.Escape(controls)));
-        Assert.Equal(text, AllocatedBytes.Of(() => RemoteText.Escape(utf8)));
+        Assert.Equal(text, AllocatedBytes.Of(() => RemoteText.EscapeShort(utf8)));
     }
 
     [Fact]

@@ -139,7 +139,7 @@ public sealed class SerialTerminalOptions
     private static string Shown(string? text) =>
         text is null ? "null"
         : text.Length == 0 ? "empty"
-        : RemoteText.Escape(text);
+        : RemoteText.Escape(text, maxLength: 256);
 
     private static ArgumentException Invalid(string property, object value, string rule) =>
         new(string.Create(CultureInfo.InvariantCulture, $"{property} is {value}; it must be {rule}."));

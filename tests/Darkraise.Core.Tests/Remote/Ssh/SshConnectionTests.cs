@@ -8,9 +8,11 @@ using Darkraise.Remote.Connections;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
+using Darkraise.Remote.Ssh.KnownHosts;
 using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
 using Darkraise.Tests.Remote.Connections;
+using Darkraise.Tests.Remote.Ssh.KnownHosts;
 using Darkraise.Tests.Remote.Ssh.Transport;
 
 namespace Darkraise.Tests.Remote.Ssh;
@@ -38,12 +40,13 @@ public sealed class SshConnectionTests
     [Fact]
     public void Options_begin_with_their_defaults()
     {
-        var options = new SshConnectionOptions("example.org", "user");
+        var verifier = new StubVerifier();
+        var options = new SshConnectionOptions("example.org", "user", verifier);
 
         Assert.Equal("example.org", options.Host);
         Assert.Equal("user", options.UserName);
         Assert.Equal(22, options.Port);
-        Assert.Null(options.HostKeyVerifier);
+        Assert.Same(verifier, options.HostKeyVerifier);
         Assert.Empty(options.Authentication);
         Assert.Same(SshAlgorithms.Modern, options.Algorithms);
         Assert.Same(ConnectionRoute.Direct, options.Route);
@@ -60,9 +63,23 @@ public sealed class SshConnectionTests
         Assert.Null(options.Banner);
         Assert.Equal(16_777_216, new SshCommandOptions().MaxOutputLength);
 
-        Assert.Equal("host", Assert.Throws<ArgumentNullException>(() => new SshConnectionOptions(null!, "user")).ParamName);
-        Assert.Equal("userName", Assert.Throws<ArgumentNullException>(() => new SshConnectionOptions("host", null!)).ParamName);
+        Assert.Equal(
+            "host",
+            Assert.Throws<ArgumentNullException>(() => new SshConnectionOptions(null!, "user", verifier)).ParamName
+        );
+        Assert.Equal(
+            "userName",
+            Assert.Throws<ArgumentNullException>(() => new SshConnectionOptions("host", null!, verifier)).ParamName
+        );
     }
+
+    // Without the argument it does not compile.
+    [Fact]
+    public void Options_cannot_be_made_without_a_verifier() =>
+        Assert.Equal(
+            "hostKeyVerifier",
+            Assert.Throws<ArgumentNullException>(() => new SshConnectionOptions("host", "user", null!)).ParamName
+        );
 
     // The message starts with the property and its value, and the route was never asked for anything.
     [Fact(Timeout = Limit)]
@@ -187,11 +204,9 @@ public sealed class SshConnectionTests
     {
         var route = new RecordingRoute((_, _) => throw new InvalidOperationException("The route was opened."));
         SshConnectionOptions options = SshFace.OptionsFor(route);
-        options.HostKeyVerifier = null;
+        options.HostKeyVerifier = null!;
 
-        InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            SshConnection.ConnectAsync(options, Token)
-        );
+        ArgumentException refused = await Assert.ThrowsAsync<ArgumentException>(() => SshConnection.ConnectAsync(options, Token));
         Assert.StartsWith("HostKeyVerifier ", refused.Message, StringComparison.Ordinal);
         Assert.Null(route.Request);
 
@@ -214,7 +229,7 @@ public sealed class SshConnectionTests
                 options.Host = "other.test";
                 options.Port = 1;
                 options.UserName = "nobody";
-                options.HostKeyVerifier = null;
+                options.HostKeyVerifier = null!;
                 options.Limits = null!;
                 options.Algorithms = null!;
                 methods.Clear();
@@ -263,9 +278,101 @@ public sealed class SshConnectionTests
         Assert.Equal(SshAlgorithms.Modern.Ciphers[0], info.CipherToClient);
         Assert.Null(info.MacToServer);
         Assert.Null(info.MacToClient);
-        Assert.True(info.StrictKeyExchange);
+        Assert.True(info.UsesStrictKeyExchange);
         Assert.Equal("password", info.AuthenticationMethod);
         Assert.False(connection.Closed.IsCompleted);
+    }
+
+    // The first connect stores the key by the one form and the second one finds it by the other.
+    [Theory(Timeout = Limit)]
+    [InlineData("::1", "[::1]", 22)]
+    [InlineData("[::1]", "::1", 2222)]
+    public async Task An_address_that_is_known_is_known_in_brackets_and_without(string first, string second, int port)
+    {
+        using var folder = new KnownHostsFolder();
+        var asked = new ConcurrentQueue<RemoteEndpoint>();
+        var verifier = new KnownHostsVerifier(
+            folder.Write(""),
+            (prompt, _) =>
+            {
+                asked.Enqueue(prompt.Context.Endpoint);
+                return ValueTask.FromResult(HostKeyAnswer.AcceptAndRemember);
+            }
+        )
+        {
+            ReadOnlyFiles = [],
+        };
+
+        foreach (string host in new[] { first, second })
+        {
+            await using var peer = new SshServerPeer();
+            SshConnectionOptions options = SshFace.OptionsFor(peer.Route);
+            options.Host = host;
+            options.Port = port;
+            options.HostKeyVerifier = verifier;
+            await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+
+            Assert.Equal(new RemoteEndpoint("::1", port), connection.Endpoint);
+            Assert.Equal($"[::1]:{port}", connection.Endpoint.ToString());
+        }
+
+        Assert.Equal([new RemoteEndpoint("::1", port)], asked);
+    }
+
+    // The verifier's prompt would say yes. With the server's own key in the file the same connect
+    // goes through.
+    [Fact(Timeout = Limit)]
+    public async Task A_host_that_shows_another_key_is_refused_unasked_and_before_the_login()
+    {
+        using var folder = new KnownHostsFolder();
+        int asked = 0;
+        var verifier = new KnownHostsVerifier(
+            folder.Write($"{SshFace.Host} {PeerKeys.OtherEd25519Host.PublicKey}\n"),
+            (_, _) =>
+            {
+                Interlocked.Increment(ref asked);
+                return ValueTask.FromResult(HostKeyAnswer.AcceptAndRemember);
+            }
+        )
+        {
+            ReadOnlyFiles = [],
+        };
+
+        await using (var peer = new SshServerPeer())
+        {
+            var progress = new RecordingProgress();
+            SshHostKeyException refused = await Assert.ThrowsAsync<SshHostKeyException>(() =>
+                SshConnection.ConnectAsync(OptionsOver(peer, progress), Token)
+            );
+            Assert.Equal(HostKeyStatus.Changed, refused.Status);
+            Assert.Equal(PeerKeys.Ed25519Host.PublicKey, refused.Context.Key);
+            Assert.Equal([PeerKeys.OtherEd25519Host.PublicKey], refused.KnownKeys.ToArray());
+            Assert.False(refused.IsDuringConnection);
+            Assert.Contains(
+                $"{PeerKeys.OtherEd25519Host.PublicKey.Fingerprint} ({folder.FilePath}:1)",
+                refused.Message,
+                StringComparison.Ordinal
+            );
+            Assert.Equal(RemotePhase.HostKeyVerification, progress.Steps.Last().Phase);
+        }
+
+        folder.Write($"{SshFace.Host} {PeerKeys.Ed25519Host.PublicKey}\n");
+        await using (var peer = new SshServerPeer())
+        {
+            var progress = new RecordingProgress();
+            await using SshConnection connection = await SshConnection.ConnectAsync(OptionsOver(peer, progress), Token);
+            Assert.Equal(RemotePhase.Authentication, progress.Steps.Last().Phase);
+        }
+
+        Assert.Equal(0, asked);
+
+        SshConnectionOptions OptionsOver(SshServerPeer peer, RecordingProgress progress)
+        {
+            SshConnectionOptions options = SshFace.OptionsFor(peer.Route);
+            options.HostKeyVerifier = verifier;
+            options.Progress = progress;
+            return options;
+        }
     }
 
     // The policy of the options reaches the negotiation, and under counter mode each direction has a MAC of its own.
@@ -293,7 +400,7 @@ public sealed class SshConnectionTests
         Assert.Equal(SshCipherAlgorithm.Aes128Ctr, info.CipherToClient);
         Assert.Equal(SshMacAlgorithm.HmacSha256Etm, info.MacToServer);
         Assert.Equal(SshMacAlgorithm.HmacSha256Etm, info.MacToClient);
-        Assert.False(info.StrictKeyExchange);
+        Assert.False(info.UsesStrictKeyExchange);
     }
 
     [Fact]
@@ -316,10 +423,9 @@ public sealed class SshConnectionTests
         await using var peer = new SshServerPeer();
         Task serving = ServeAsync();
         var progress = new RecordingProgress();
-        var options = new SshConnectionOptions("127.0.0.1", "user")
+        var options = new SshConnectionOptions("127.0.0.1", "user", new StubVerifier())
         {
             Port = ((IPEndPoint)listener.LocalEndpoint).Port,
-            HostKeyVerifier = new StubVerifier(),
             Authentication = [new SshPasswordAuthentication(SshFace.Password)],
             Progress = progress,
         };
@@ -913,6 +1019,7 @@ public sealed class SshConnectionTests
         [
             new OperationCanceledException("The application's own."),
             new RemoteConnectionException("The proxy said no.", isTransient: false, Proxy),
+            new RemoteTimeoutException("The proxy was slow.", Proxy),
             new TestFailure(),
         ];
         foreach (Exception expected in thrown)
@@ -920,6 +1027,7 @@ public sealed class SshConnectionTests
             var route = new RecordingRoute((_, _) => Task.FromException<Stream>(expected));
             Exception? error = await Record.ExceptionAsync(() => SshConnection.ConnectAsync(SshFace.OptionsFor(route), Token));
             Assert.Same(expected, error);
+            Assert.Null((error as RemoteTimeoutException)?.Phase);
         }
 
         var empty = new RecordingRoute((_, _) => Task.FromResult<Stream>(null!));
@@ -927,6 +1035,24 @@ public sealed class SshConnectionTests
             SshConnection.ConnectAsync(SshFace.OptionsFor(empty), Token)
         );
         Assert.Equal("The route gave no stream.", nothing.Message);
+    }
+
+    // A route of the application's own can say that its proxy did not take the login, as those of the module do.
+    [Fact(Timeout = Limit)]
+    public async Task A_login_that_a_route_was_refused_comes_out_with_the_proxy()
+    {
+        var cause = new TestFailure();
+        var refused = new RemoteAuthenticationException("The proxy did not take the login.", Proxy, cause);
+        var route = new RecordingRoute((_, _) => Task.FromException<Stream>(refused));
+
+        RemoteAuthenticationException error = await Assert.ThrowsAsync<RemoteAuthenticationException>(() =>
+            SshConnection.ConnectAsync(SshFace.OptionsFor(route), Token)
+        );
+
+        Assert.Same(refused, error);
+        Assert.Equal(Proxy, error.Endpoint);
+        Assert.Same(cause, error.InnerException);
+        Assert.False(error.IsTransient);
     }
 
     // What the options say of the open connection reaches it: how long a server may be silent, and how often it is asked.

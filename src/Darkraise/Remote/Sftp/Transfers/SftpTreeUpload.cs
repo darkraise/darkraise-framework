@@ -133,8 +133,8 @@ internal sealed class SftpTreeUpload(SftpTransferContext context, CancellationTo
 
         string message = string.Create(
             CultureInfo.InvariantCulture,
-            $"Names in \"{RemoteText.Escape(source)}\" cannot be sent to the SFTP server and were passed over:"
-                + $" {names.Count}, the first of them \"{RemoteText.Escape(first)}\"."
+            $"Names in \"{RemoteText.EscapeShort(source)}\" cannot be sent to the SFTP server and were passed over:"
+                + $" {names.Count}, the first of them \"{RemoteText.EscapeShort(first)}\"."
         );
         RemoteDiagnostics.Log(logger, LogLevel.Warning, message);
     }

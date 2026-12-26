@@ -144,6 +144,7 @@ public sealed class KnownHostsFile
     /// <param name="hashHost">
     /// Whether the new line hides the host's name under a hash, as OpenSSH's option <c>HashKnownHosts</c> does. An exception in a
     /// line with a wildcard names the host in the clear all the same, because the format has no hashed one.
+    /// The default is false.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels the call as long as the file is not replaced. A call that is cancelled has changed nothing.
@@ -159,7 +160,12 @@ public sealed class KnownHostsFile
     /// </exception>
     /// <exception cref="UnauthorizedAccessException">The file may not be read or not be replaced. It is as it was.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
-    public Task AddAsync(RemoteEndpoint endpoint, SshPublicKey key, bool hashHost, CancellationToken cancellationToken = default)
+    public Task AddAsync(
+        RemoteEndpoint endpoint,
+        SshPublicKey key,
+        bool hashHost = false,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentNullException.ThrowIfNull(key);

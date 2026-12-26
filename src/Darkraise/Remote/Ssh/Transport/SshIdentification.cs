@@ -69,7 +69,7 @@ internal sealed class SshIdentification(RemoteLimits limits, int maxLinesBefore,
                 return true;
             }
 
-            LastLine = RemoteText.Escape(text);
+            LastLine = RemoteText.EscapeShort(text);
             _linesBefore++;
         }
     }
@@ -98,7 +98,7 @@ internal sealed class SshIdentification(RemoteLimits limits, int maxLinesBefore,
         if (!text.StartsWith("SSH-2.0-"u8) && !text.StartsWith("SSH-1.99-"u8))
         {
             throw new RemoteProtocolException(
-                $"The peer does not have version 2.0 of SSH: it identifies itself as \"{RemoteText.Escape(text)}\".",
+                $"The peer does not have version 2.0 of SSH: it identifies itself as \"{RemoteText.EscapeShort(text)}\".",
                 endpoint
             );
         }

@@ -85,8 +85,8 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
     /// <param name="blob">The key as it stands in an SSH message.</param>
     /// <returns>The key.</returns>
     /// <exception cref="SshKeyException">
-    /// The bytes are no key, or an RSA key of less than 1,024 bits (<see cref="SshKeyError.Malformed"/>), or an RSA key of more
-    /// than 16,384 bits (<see cref="SshKeyError.TooLarge"/>).
+    /// The bytes are no key (<see cref="SshKeyError.Malformed"/>), or an RSA key of fewer than 1,024 bits
+    /// (<see cref="SshKeyError.TooSmall"/>) or of more than 16,384 (<see cref="SshKeyError.TooLarge"/>).
     /// </exception>
     public static SshPublicKey FromBlob(ReadOnlySpan<byte> blob)
     {

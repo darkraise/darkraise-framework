@@ -232,7 +232,7 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
 
         DateTimeOffset now = options.Time.GetUtcNow();
         bool isIssued =
-            certificate.IsVerified
+            certificate.IsSignatureVerified
             && certificate.Role == SshCertificateRole.User
             && options.UserAuthorities.Contains(certificate.Authority);
         bool isValid =

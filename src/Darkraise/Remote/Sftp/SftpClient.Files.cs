@@ -41,10 +41,11 @@ public sealed partial class SftpClient
     /// <paramref name="overwrite"/> is false. When only the last step was refused the copy is whole, and the message says under
     /// which name it was kept.
     /// </exception>
-    /// <exception cref="RemoteException">
-    /// The session has ended. Or the server has no way to replace a file in one step and the replacement stopped half way: then
-    /// the message names the files that are left.
+    /// <exception cref="SftpReplaceException">
+    /// The server has no way to replace a file in one step, and the replacement stopped half way. It names the files that are
+    /// left.
     /// </exception>
+    /// <exception cref="RemoteException">The session has ended.</exception>
     /// <exception cref="ObjectDisposedException">The client is disposed.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public Task<SftpTransferResult> CopyFileAsync(
@@ -343,10 +344,11 @@ public sealed partial class SftpClient
     /// <see cref="SftpTransferOptions.Overwrite"/> is false. When only the last step was refused the upload is whole, and the
     /// message says under which name it was kept.
     /// </exception>
-    /// <exception cref="RemoteException">
-    /// The session has ended. Or the server has no way to replace a file in one step and the replacement stopped half way: then
-    /// the message names the files that are left.
+    /// <exception cref="SftpReplaceException">
+    /// The server has no way to replace a file in one step, and the replacement stopped half way. It names the files that are
+    /// left.
     /// </exception>
+    /// <exception cref="RemoteException">The session has ended.</exception>
     /// <exception cref="ObjectDisposedException">The client is disposed.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public Task<SftpTransferResult> UploadFileAsync(
@@ -406,10 +408,11 @@ public sealed partial class SftpClient
     /// <see cref="SftpTransferOptions.Overwrite"/> is false. When only the last step was refused the upload is whole, and the
     /// message says under which name it was kept.
     /// </exception>
-    /// <exception cref="RemoteException">
-    /// The session has ended. Or the server has no way to replace a file in one step and the replacement stopped half way: then
-    /// the message names the files that are left.
+    /// <exception cref="SftpReplaceException">
+    /// The server has no way to replace a file in one step, and the replacement stopped half way. It names the files that are
+    /// left.
     /// </exception>
+    /// <exception cref="RemoteException">The session has ended.</exception>
     /// <exception cref="ObjectDisposedException">The client is disposed.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public Task<SftpTransferResult> UploadFileAsync(

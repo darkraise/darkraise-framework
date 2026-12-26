@@ -15,11 +15,11 @@ public sealed class SshConfigurationException : RemoteException
 {
     internal SshConfigurationException(
         string message,
-        IReadOnlyList<SshUnappliedDirective> directives,
+        IReadOnlyList<SshUnappliedDirective> notApplied,
         Exception? innerException = null
     )
-        : base(message, isTransient: false, endpoint: null, innerException) => Directives = directives;
+        : base(message, isTransient: false, endpoint: null, innerException) => NotApplied = notApplied;
 
     /// <summary>The lines that are not applied and must not be passed over. It is empty for every other failure.</summary>
-    public IReadOnlyList<SshUnappliedDirective> Directives { get; }
+    public IReadOnlyList<SshUnappliedDirective> NotApplied { get; }
 }

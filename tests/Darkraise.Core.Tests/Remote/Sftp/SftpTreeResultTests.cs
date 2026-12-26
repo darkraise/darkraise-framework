@@ -13,6 +13,16 @@ public sealed class SftpTreeResultTests
         Assert.Empty(result.Problems);
     }
 
+    // A server chose the name. What a log gets of it is one line that moves no cursor.
+    [Fact]
+    public void A_problem_and_a_progress_are_one_line_whatever_the_name_is()
+    {
+        const string Name = "up/a\n\u001B[2Jroot logged in";
+        const string Shown = @"up/a\n\u001B[2Jroot logged in";
+        Assert.Equal($"Failed: {Shown}", new SftpTransferProblem(Name, SftpProblemKind.Failed).ToString());
+        Assert.Equal($"{Shown}: 1234567 bytes", new SftpProgress(Name) { FileBytes = 1_234_567 }.ToString());
+    }
+
     [Fact]
     public void A_result_keeps_what_it_is_given()
     {
@@ -24,9 +34,9 @@ public sealed class SftpTreeResultTests
         ];
         var result = new SftpTreeResult
         {
-            Files = 1,
-            FilesUnchanged = 2,
-            Directories = 3,
+            FileCount = 1,
+            UnchangedFileCount = 2,
+            DirectoryCount = 3,
             BytesTransferred = long.MaxValue,
             ProblemCount = 1_001,
             Problems = problems,
@@ -56,9 +66,9 @@ public sealed class SftpTreeResultTests
     [Fact]
     public void What_cannot_be_is_refused_by_its_name()
     {
-        Assert.Equal("Files", NameOf(static () => new SftpTreeResult { Files = -1 }));
-        Assert.Equal("FilesUnchanged", NameOf(static () => new SftpTreeResult { FilesUnchanged = -1 }));
-        Assert.Equal("Directories", NameOf(static () => new SftpTreeResult { Directories = -1 }));
+        Assert.Equal("FileCount", NameOf(static () => new SftpTreeResult { FileCount = -1 }));
+        Assert.Equal("UnchangedFileCount", NameOf(static () => new SftpTreeResult { UnchangedFileCount = -1 }));
+        Assert.Equal("DirectoryCount", NameOf(static () => new SftpTreeResult { DirectoryCount = -1 }));
         Assert.Equal("BytesTransferred", NameOf(static () => new SftpTreeResult { BytesTransferred = -1 }));
         Assert.Equal("ProblemCount", NameOf(static () => new SftpTreeResult { ProblemCount = -1 }));
         Assert.Equal("Problems", NameOf(static () => new SftpTreeResult { Problems = null! }));
@@ -67,7 +77,7 @@ public sealed class SftpTreeResultTests
     }
 
     private static (int Files, int Unchanged, int Directories, long Bytes, int Problems) CountsOf(SftpTreeResult result) =>
-        (result.Files, result.FilesUnchanged, result.Directories, result.BytesTransferred, result.ProblemCount);
+        (result.FileCount, result.UnchangedFileCount, result.DirectoryCount, result.BytesTransferred, result.ProblemCount);
 
     private static string? NameOf(Func<object> make) => Assert.ThrowsAny<ArgumentException>(make).ParamName;
 }

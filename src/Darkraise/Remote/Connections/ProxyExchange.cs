@@ -122,13 +122,13 @@ internal sealed class ProxyExchange
     // begun here ends the connect at once when the proxy hangs up or breaks the protocol, and else it is the first of the
     // next answer.
     public async Task<ProxyCredentials?> AskAsync(
-        Func<CancellationToken, ValueTask<ProxyCredentials?>> credentials,
+        Func<ProxyCredentialsRequest, CancellationToken, ValueTask<ProxyCredentials?>> credentials,
         RemoteDeadline? deadline
     )
     {
         _read = ReadAsync(1);
         ProxyCredentials? given = await ProxyCredentialsPrompt
-            .AskAsync(credentials, deadline, _read, _cancellationToken)
+            .AskAsync(credentials, _proxy, deadline, _read, _cancellationToken)
             .ConfigureAwait(false);
         if (!_read.IsCompleted)
         {

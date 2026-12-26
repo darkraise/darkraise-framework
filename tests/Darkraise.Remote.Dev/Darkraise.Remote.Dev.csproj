@@ -31,6 +31,8 @@
     <Compile Include="../Darkraise.Remote.Testing/**/*.cs" Exclude="../Darkraise.Remote.Testing/bin/**;../Darkraise.Remote.Testing/obj/**" LinkBase="support" />
     <Compile Include="../Darkraise.Core.Tests/Remote/**/*.cs" LinkBase="tests" />
     <Compile Include="../Darkraise.Core.Tests/ManualClock.cs;../Darkraise.Core.Tests/PlatformReport.cs;../Darkraise.Core.Tests/RepositoryFiles.cs" LinkBase="tests" />
+    <!-- The module's sample app but its Main, for the tests below Remote/Sample. -->
+    <Compile Include="../../samples/Darkraise.Remote.Sample/*.cs" Exclude="../../samples/Darkraise.Remote.Sample/Program.cs" LinkBase="sample" />
   </ItemGroup>
   <!-- No ProjectReference: tools/remote-check.sh builds these when a source of theirs is newer, and never otherwise. -->
   <ItemGroup>

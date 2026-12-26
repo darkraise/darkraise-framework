@@ -7,23 +7,21 @@ using Darkraise.Remote.Ssh.KnownHosts;
 
 namespace Darkraise.Remote.Ssh;
 
-// Who judges the host keys. A resolver keeps one verifier for each set of files and rules, because the connects that share one
-// ask once about a key: two hosts behind one new jump host show the same.
+// Who judges the host keys. A key that has changed is refused by every verifier here, and nobody is asked. A resolver keeps
+// one verifier for each set of files and rules, because the connects that share one ask once about a key: two hosts behind one
+// new jump host show the same.
 [Experimental("DRREMOTE001")]
 internal sealed class SshHostResolverTrust
 {
     private readonly ConcurrentDictionary<Rules, KnownHostsVerifier> _verifiers = new();
 
-    // What becomes of a key that the files do not trust.
+    // What becomes of the key of a host that the files do not know.
     private enum Answers
     {
-        // The application is asked about each.
+        // The application is asked.
         Ask,
 
-        // It is asked about that of a new host. That of a known host has changed, and is rejected.
-        AskAboutNew,
-
-        // That of a new host is stored. A host that an authority covers should have shown a certificate that counts, so it is
+        // It is stored. A host that an authority covers should have shown a certificate that counts, so it is
         // not simply new: the application is asked about it.
         StoreNew,
 
@@ -106,8 +104,7 @@ internal sealed class SshHostResolverTrust
 
         Answers answers = strict switch
         {
-            null => Answers.Ask,
-            "ask" => Answers.AskAboutNew,
+            null or "ask" => Answers.Ask,
             "yes" or "true" => Answers.Reject,
             _ => Answers.StoreNew,
         };
@@ -126,10 +123,6 @@ internal sealed class SshHostResolverTrust
         answers switch
         {
             Answers.Ask => confirm,
-            Answers.AskAboutNew when confirm is not null => (prompt, cancellationToken) =>
-                prompt.Status == HostKeyStatus.Unknown
-                    ? confirm(prompt, cancellationToken)
-                    : ValueTask.FromResult(HostKeyAnswer.Reject),
             Answers.StoreNew => (prompt, cancellationToken) => StoreNewAsync(prompt, confirm, cancellationToken),
             Answers.StoreNewUnasked => static (prompt, cancellationToken) =>
                 StoreNewAsync(prompt, confirm: null, cancellationToken),

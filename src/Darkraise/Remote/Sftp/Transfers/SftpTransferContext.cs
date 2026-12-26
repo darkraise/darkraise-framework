@@ -23,7 +23,7 @@ internal sealed record SftpTransferContext(
 
     public SftpSessionSettings Settings => Client.Session.Settings;
 
-    public static string Quote(string path) => $"\"{RemoteText.Escape(path, path.Length)}\"";
+    public static string Quote(string path) => $"\"{RemoteText.Escape(path)}\"";
 
     // A refusal of this side's own. `fault` goes on behind the path.
     public SftpException Refusal(string path, string fault, SftpError reason = SftpError.Failure) =>

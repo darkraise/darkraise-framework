@@ -662,7 +662,7 @@ public sealed class SftpFileStream : Stream
     }
 
     private static SftpException Unusable(SftpHandle handle, string fault, SftpError reason) =>
-        new($"\"{RemoteText.Escape(handle.Path)}\" {fault}.", reason, handle.Path, handle.Session.Settings.Endpoint);
+        new($"\"{RemoteText.EscapeShort(handle.Path)}\" {fault}.", reason, handle.Path, handle.Session.Settings.Endpoint);
 
     private static NotSupportedException NotSynchronous(string instead) =>
         new($"This stream works asynchronously alone. Use {instead}.");

@@ -13,6 +13,10 @@ namespace Darkraise.Remote;
 [Experimental("DRREMOTE001")]
 public class RemoteAuthenticationException : RemoteException
 {
-    internal RemoteAuthenticationException(string message, RemoteEndpoint? endpoint = null, Exception? innerException = null)
+    /// <summary>Creates the exception. A <see cref="Connections.ConnectionRoute"/> of the application's own may throw it.</summary>
+    /// <param name="message">What was refused. Text of the far end in it is escaped by whoever writes it.</param>
+    /// <param name="endpoint">The endpoint that did not accept the identity, such as a proxy, if it is known.</param>
+    /// <param name="innerException">The cause, if any.</param>
+    public RemoteAuthenticationException(string message, RemoteEndpoint? endpoint = null, Exception? innerException = null)
         : base(message, false, endpoint, innerException) { }
 }

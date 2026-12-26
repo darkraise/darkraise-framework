@@ -45,7 +45,7 @@ PAPERS = {"public-api": 4, "public-api-windows": 15}
 IN_OTHER_WORDS = {"Socks5Route": 17, "HttpConnectRoute": 17}
 # Where the name of a `job` entry has to stand, in quotes: files or patterns below the root.
 SAMPLES = ["samples/Darkraise.Remote.*/**/*.cs", "tools/remote/sample.py"]
-JOBS = {"remote-sample": SAMPLES, "remote-sample-windows": SAMPLES, "bench": ["tests/Darkraise.Benchmarks/rows.json"]}
+JOBS = {"remote-sample": SAMPLES, "remote-sample-windows": ["tools/remote/windows_sample.py"], "bench": ["tests/Darkraise.Benchmarks/rows.json"]}
 
 part_9 = load("work_check", PART_9)  # it takes HERE and load from the planted.py beside this file, so it looks at this folder
 part_9.BASE = BASE

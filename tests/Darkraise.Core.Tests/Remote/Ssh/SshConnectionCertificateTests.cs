@@ -64,11 +64,6 @@ public sealed class SshConnectionCertificateTests
 
         async ValueTask<HostKeyAnswer> AskAboutKeyAsync(HostKeyPrompt prompt, CancellationToken cancellationToken)
         {
-            if (prompt.Status == HostKeyStatus.Changed)
-            {
-                return HostKeyAnswer.Reject;
-            }
-
             string question = $"{prompt.Context.Endpoint} is new. Is this its key? {prompt.Context.Fingerprint}";
             if (prompt.CertificateProblem is { } problem)
             {
@@ -444,12 +439,7 @@ public sealed class SshConnectionCertificateTests
         }
 
         SshConnectionOptions OptionsOf(string host, ConnectionRoute route) =>
-            new(host, "user")
-            {
-                HostKeyVerifier = verifier,
-                Authentication = [new SshPasswordAuthentication(SshFace.Password)],
-                Route = route,
-            };
+            new(host, "user", verifier) { Authentication = [new SshPasswordAuthentication(SshFace.Password)], Route = route };
     }
 
     // The host has a new certificate when the connection comes back, and at last none, so that somebody accepts its key.

@@ -43,11 +43,10 @@ public sealed record RemoteServer(
     /// </summary>
     /// <returns>Options of the caller's own on every call, which a test changes as it needs.</returns>
     public SshConnectionOptions ConnectOptions() =>
-        new(Endpoint.Host, User)
+        new(Endpoint.Host, User, new AnnouncedHostKeys(HostKeys))
         {
             Port = Endpoint.Port,
             Algorithms = IsLegacy ? SshAlgorithms.Legacy : SshAlgorithms.Modern,
-            HostKeyVerifier = new AnnouncedHostKeys(HostKeys),
             Authentication = [new SshPublicKeyAuthentication(keyFiles: [KeyFile])],
         };
 
@@ -59,5 +58,11 @@ public sealed record RemoteServer(
             bool isAnnounced = announced.Any(line => SshPublicKey.Parse(line).Equals(context.Key));
             return ValueTask.FromResult(isAnnounced ? HostKeyDecision.Accept : HostKeyDecision.Reject);
         }
+
+        // None, so that a test sees what the server shows by itself: naming the types would change the order of the offer.
+        public ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(
+            RemoteEndpoint endpoint,
+            CancellationToken cancellationToken
+        ) => ValueTask.FromResult<IReadOnlyList<string>>([]);
     }
 }

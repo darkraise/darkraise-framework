@@ -14,19 +14,19 @@ internal static class KnownHostsText
 {
     public static string Unreadable(HostKeyContext context, KnownHostsFile file, Exception error) =>
         $"The host key of {context.Endpoint}, {Describe(context)}, was refused: "
-        + $"{file.Path} could not be read ({error.GetType().Name}).";
+        + $"{RemoteText.EscapePath(file.Path)} could not be read ({error.GetType().Name}).";
 
     // Null when nothing is revoked, neither the host's key nor that of the authority its certificate names.
     public static string? Revoked(HostKeyContext context, KnownHostsFileFinding finding)
     {
         if (finding.RevokedAt is { } keyAt)
         {
-            return $"The host key of {context.Endpoint}, {Describe(context)}, is revoked by {keyAt}.";
+            return $"The host key of {context.Endpoint}, {Describe(context)}, is revoked by {keyAt}.{KnownBy(finding)}";
         }
 
         return context.Certificate is { } certificate && finding.WhereRevoked(certificate.Authority) is { } authorityAt
             ? $"The host key of {context.Endpoint}, {Describe(context)}, was refused: its certificate names the authority "
-                + $"{Describe(certificate.Authority)}, which is revoked by {authorityAt}."
+                + $"{Describe(certificate.Authority)}, which is revoked by {authorityAt}.{KnownBy(finding)}"
             : null;
     }
 
@@ -43,9 +43,9 @@ internal static class KnownHostsText
             + $"this connection takes only a certificate from the host, and {reason}.";
     }
 
-    public static string NotAccepted(HostKeyContext context, HostKeyStatus status, HostCertificateProblem? problem)
+    public static string NotAccepted(HostKeyContext context, KnownHostsFileFinding finding, HostCertificateProblem? problem)
     {
-        string known = status == HostKeyStatus.Changed ? "known by other keys" : "not known";
+        string known = finding.Status == HostKeyStatus.Changed ? "known by other keys" : "not known";
         string certificate = problem switch
         {
             null => "",
@@ -53,14 +53,16 @@ internal static class KnownHostsText
             { } other =>
                 $" An authority covers the host, but the certificate it has shown does not count: {context.Explain(other)}.",
         };
-        return $"The host {context.Endpoint} is {known} and has shown {Describe(context)}, which was not accepted.{certificate}";
+        return $"The host {context.Endpoint} is {known} and has shown {Describe(context)}, which was not accepted."
+            + $"{KnownBy(finding)}{certificate}";
     }
 
     public static void LogNotStored(ISimpleLogger? logger, HostKeyContext context, KnownHostsFile file, Exception error) =>
         RemoteDiagnostics.Log(
             logger,
             LogLevel.Warning,
-            $"The host key of {context.Endpoint}, {Describe(context)}, is accepted once: {file.Path} could not be written.",
+            $"The host key of {context.Endpoint}, {Describe(context)}, is accepted once: "
+                + $"{RemoteText.EscapePath(file.Path)} could not be written.",
             error
         );
 
@@ -112,6 +114,14 @@ internal static class KnownHostsText
             );
         }
     }
+
+    // Every key the host is known by, with every place that holds it. Empty when there is none.
+    private static string KnownBy(KnownHostsFileFinding finding) =>
+        finding.Keys.Count == 0
+            ? ""
+            : " It is known by "
+                + string.Join(", ", finding.Keys.Select(key => $"{Describe(key)} ({string.Join(", ", finding.WhereKnown(key))})"))
+                + ".";
 
     private static string Describe(HostKeyContext context) => Describe(context.Key);
 

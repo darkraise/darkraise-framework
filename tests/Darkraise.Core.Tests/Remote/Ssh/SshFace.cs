@@ -22,12 +22,7 @@ internal static class SshFace
     public static RemoteSecret WrongPassword { get; } = RemoteSecret.FromText("wrong");
 
     public static SshConnectionOptions OptionsFor(ConnectionRoute route) =>
-        new(Host, "user")
-        {
-            HostKeyVerifier = new StubVerifier(),
-            Authentication = [new SshPasswordAuthentication(Password)],
-            Route = route,
-        };
+        new(Host, "user", new StubVerifier()) { Authentication = [new SshPasswordAuthentication(Password)], Route = route };
 
     public static Task<SshConnection> ConnectAsync(SshServerPeer peer) =>
         SshConnection.ConnectAsync(OptionsFor(peer.Route), TestContext.Current.CancellationToken);
@@ -113,6 +108,9 @@ internal sealed class StubVerifier(Func<HostKeyContext, CancellationToken, Value
         _asked.Enqueue(context);
         return answer is null ? ValueTask.FromResult(HostKeyDecision.Accept) : answer(context, cancellationToken);
     }
+
+    public ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<IReadOnlyList<string>>([]);
 }
 
 // Keeps back what the server answers to the client's opens, or to its requests, as long as the test wants.

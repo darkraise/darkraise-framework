@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 
 namespace Darkraise.Remote.Sftp;
@@ -73,6 +74,11 @@ public sealed record SftpProgress(string Path)
         get;
         init => field = Checked(value);
     }
+
+    /// <summary>The path and how much of the file is there, for a log.</summary>
+    /// <returns>One line of text. The path in it is escaped.</returns>
+    public override string ToString() =>
+        string.Create(CultureInfo.InvariantCulture, $"{RemoteText.Escape(Path)}: {FileBytes} bytes");
 
     // In an init accessor the caller's name is the property's, which is the name the exception has to carry.
     private static long Checked(long value, [CallerMemberName] string property = "")

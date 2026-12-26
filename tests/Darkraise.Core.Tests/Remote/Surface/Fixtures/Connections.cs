@@ -1,6 +1,6 @@
 using Darkraise.Remote.Connections;
 
-namespace Darkraise.Tests.Remote.Guards.Fixtures.Api.Connections;
+namespace Darkraise.Tests.Remote.Surface.Fixtures.Connections;
 
 // A namespace without a rule for its names, but for that of a route: none of these may be reported.
 public sealed class Request;

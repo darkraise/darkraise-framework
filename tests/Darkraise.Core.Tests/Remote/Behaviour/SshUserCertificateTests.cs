@@ -251,7 +251,7 @@ public sealed class SshUserCertificateTests
             SshCertificate certificate = SshCertificate.Parse(files[$"{type}-cert.pub"]);
             SshCertificate other = SshCertificate.Parse(files[$"{type}-other.pub"]);
             string[] printed = [.. files[$"{type}.printed"].Split('\n').Select(static line => line.Trim())];
-            Assert.True(certificate.IsVerified);
+            Assert.True(certificate.IsSignatureVerified);
             Assert.Equal(key.PublicKey, certificate.Key);
             Assert.Equal(42ul, certificate.Serial);
             Assert.Equal([announced.User, "somebody"], certificate.Principals);

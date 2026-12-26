@@ -132,7 +132,7 @@ public sealed class RsaSha1Tests
         SshKeyException error = Assert.Throws<SshKeyException>(() =>
             SshPublicKey.FromBlob(KeyWire.Rsa(65_537, (BigInteger.One << 1022) + 1))
         );
-        Assert.Equal(SshKeyError.Malformed, error.Reason);
+        Assert.Equal(SshKeyError.TooSmall, error.Reason);
     }
 
     // The signature is right, and still says nothing: a certificate of another content with the same hash may exist.
@@ -148,7 +148,7 @@ public sealed class RsaSha1Tests
         ReadOnlySpan<byte> blob = certificate.Blob.Span;
         int length = HeadSize + 256;
         Assert.True(authority.PublicKey.Verify(SshSignatureAlgorithm.RsaSha1, blob[..^(4 + length)], blob[^length..]));
-        Assert.False(certificate.IsVerified);
+        Assert.False(certificate.IsSignatureVerified);
         Assert.DoesNotContain(SshSignatureAlgorithm.RsaSha1, SshSignatureAlgorithms.ForCertificates);
     }
 

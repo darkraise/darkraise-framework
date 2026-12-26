@@ -311,8 +311,8 @@ public sealed partial class SftpClient
     /// name in one step. Without the extension it takes several, and the replacement is not atomic: what has the new name is
     /// moved to a name of its own beside it, <c>&lt;name&gt;.&lt;16 hex digits&gt;.old</c>, the file takes its place, and the
     /// old one is deleted. From the first of these steps on the token no longer counts. A call that stops between two of them
-    /// throws a <see cref="RemoteException"/> that names the files that are left, with the cause as its inner exception. The new
-    /// content is always under one of these names, and so is the old one until it is deleted.
+    /// throws an <see cref="SftpReplaceException"/> that names the files that are left, with the cause as its inner exception. The
+    /// new content is always under one of these names, and so is the old one until it is deleted.
     /// </para>
     /// <para>
     /// Without <paramref name="overwrite"/> the server is asked first what has the new name, and anything there ends the call.
@@ -335,9 +335,10 @@ public sealed partial class SftpClient
     /// taken and <paramref name="overwrite"/> is false, and <see cref="SftpError.NoSuchFile"/> when there is nothing to rename or
     /// the directory it goes into is missing.
     /// </exception>
-    /// <exception cref="RemoteException">
-    /// The session has ended, or a replacement in several steps stopped between two of them. The message then names the files.
+    /// <exception cref="SftpReplaceException">
+    /// A replacement in several steps stopped between two of them, because the session has ended or the server refused one.
     /// </exception>
+    /// <exception cref="RemoteException">The session has ended, and nothing was moved aside.</exception>
     /// <exception cref="ObjectDisposedException">The client is disposed.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public Task RenameAsync(string path, string newPath, bool overwrite = false, CancellationToken cancellationToken = default) =>
@@ -493,8 +494,8 @@ public sealed partial class SftpClient
     /// off, and a time outside becomes the nearest one inside.
     /// </summary>
     /// <param name="path">The file or directory.</param>
-    /// <param name="lastAccess">When it was last read.</param>
-    /// <param name="lastWrite">When its content last changed.</param>
+    /// <param name="lastAccessTime">When it was last read.</param>
+    /// <param name="lastWriteTime">When its content last changed.</param>
     /// <param name="followLinks">
     /// True for what a link leads to, false for the link itself, which needs <see cref="SftpExtensions.LSetStat"/>.
     /// </param>
@@ -511,13 +512,13 @@ public sealed partial class SftpClient
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public Task SetTimesAsync(
         string path,
-        DateTimeOffset lastAccess,
-        DateTimeOffset lastWrite,
+        DateTimeOffset lastAccessTime,
+        DateTimeOffset lastWriteTime,
         bool followLinks = true,
         CancellationToken cancellationToken = default
     )
     {
-        var attributes = new SftpAttributes { LastAccessTime = lastAccess, LastWriteTime = lastWrite };
+        var attributes = new SftpAttributes { LastAccessTime = lastAccessTime, LastWriteTime = lastWriteTime };
         return SetAttributesAsync(path, attributes, followLinks, "set the times of", cancellationToken);
     }
 

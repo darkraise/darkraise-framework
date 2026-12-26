@@ -18,7 +18,7 @@ SOURCES = ["Directory.Build.props", "global.json", ".editorconfig", "src/Darkrai
            "src/Darkraise/Remote/Ssh/Shell.cs", "src/Darkraise.Testing/Assert.cs", "src/Darkraise.Testing.Generators/Generator.cs",
            "tests/Darkraise.Remote.Dev/Darkraise.Remote.Dev.csproj", "tests/Darkraise.Remote.Testing/Peer.cs",
            "tests/Darkraise.Core.Tests/ManualClock.cs", "tests/Darkraise.Core.Tests/Remote/ShellTests.cs",
-           "tests/Darkraise.Win32UI.Remote.Dev/Darkraise.Win32UI.Remote.Dev.csproj"]
+           "tests/Darkraise.Win32UI.Remote.Dev/Darkraise.Win32UI.Remote.Dev.csproj", "samples/Darkraise.Remote.Sample/Connect.cs"]
 HALF = "Darkraise.Win32UI.Remote.Dev"
 # FAIL names the step that goes wrong; KEEP makes a build leave its library as it is, as MSBuild does when nothing has changed.
 DOTNET = r"""#!/usr/bin/env bash
@@ -58,7 +58,7 @@ class RemoteCheckTests(unittest.TestCase):
             self.write(library, "old", age=500)
         for project in ("Darkraise.Remote.Dev", HALF):
             self.write(f"tests/{project}/obj/project.assets.json", "{}", age=500)
-        for top in ("src", "tests"):
+        for top in ("src", "tests", "samples"):
             for folder, _, _ in os.walk(os.path.join(self.root, top)):
                 self.age(folder, 1000)
         self.write("tools/remote-check.sh", read(os.path.join(ROOT, "tools", "remote-check.sh")))

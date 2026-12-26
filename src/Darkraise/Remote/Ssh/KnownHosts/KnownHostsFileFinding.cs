@@ -11,8 +11,10 @@ internal sealed class KnownHostsFileFinding(RemoteEndpoint endpoint, SshPublicKe
 {
     private readonly KnownHostsFileName _name = KnownHostsFileName.Of(endpoint);
     private readonly KnownHostsFileName _nameWithoutPort = KnownHostsFileName.WithoutPort(endpoint);
-    private readonly HashSet<SshPublicKey> _known = [];
     private readonly List<SshPublicKey> _keys = [];
+
+    // The same keys, each with the places of all lines that hold it: whoever takes a key out has to find every one.
+    private readonly Dictionary<SshPublicKey, List<(string Path, int Line)>> _known = [];
 
     // The keys of the lines with a marker, each with the place of the first line that holds it.
     private readonly Dictionary<SshPublicKey, (string Path, int Line)> _revoked = [];
@@ -35,7 +37,7 @@ internal sealed class KnownHostsFileFinding(RemoteEndpoint endpoint, SshPublicKe
     public IReadOnlyList<string> UnreadRevocations => _unreadRevocations;
 
     // Whether one of the host's own lines holds the offered key, be it revoked or not.
-    public bool IsKnown => offered is not null && _known.Contains(offered);
+    public bool IsKnown => offered is not null && _known.ContainsKey(offered);
 
     // File and line of the first line that revokes the offered key, null when none does.
     public string? RevokedAt => offered is null ? null : WhereRevoked(offered);
@@ -47,6 +49,12 @@ internal sealed class KnownHostsFileFinding(RemoteEndpoint endpoint, SshPublicKe
         : IsKnown ? HostKeyStatus.Trusted
         : _keys.Count > 0 ? HostKeyStatus.Changed
         : HostKeyStatus.Unknown;
+
+    // File and line of each of the host's own lines that holds the key.
+    public IEnumerable<string> WhereKnown(SshPublicKey key) =>
+        _known.TryGetValue(key, out List<(string Path, int Line)>? places)
+            ? places.Select(static place => TextOf(place.Path, place.Line))
+            : [];
 
     // File and line of the first line that revokes a key for the host, null when none does.
     public string? WhereRevoked(SshPublicKey key) => PlaceOf(_revoked, key);
@@ -68,9 +76,15 @@ internal sealed class KnownHostsFileFinding(RemoteEndpoint endpoint, SshPublicKe
             {
                 ReadMarked(line, file, lines.Number);
             }
-            else if (line.TryReadOwn(_name, out SshPublicKey? key) && _known.Add(key))
+            else if (line.TryReadOwn(_name, out SshPublicKey? key))
             {
-                _keys.Add(key);
+                if (!_known.TryGetValue(key, out List<(string Path, int Line)>? places))
+                {
+                    _known.Add(key, places = []);
+                    _keys.Add(key);
+                }
+
+                places.Add((file.Path, lines.Number));
             }
         }
     }
@@ -132,5 +146,6 @@ internal sealed class KnownHostsFileFinding(RemoteEndpoint endpoint, SshPublicKe
     private static string? PlaceOf(Dictionary<SshPublicKey, (string Path, int Line)> places, SshPublicKey key) =>
         places.TryGetValue(key, out (string Path, int Line) place) ? TextOf(place.Path, place.Line) : null;
 
-    private static string TextOf(string path, int line) => string.Create(CultureInfo.InvariantCulture, $"{path}:{line}");
+    private static string TextOf(string path, int line) =>
+        string.Create(CultureInfo.InvariantCulture, $"{RemoteText.EscapePath(path)}:{line}");
 }

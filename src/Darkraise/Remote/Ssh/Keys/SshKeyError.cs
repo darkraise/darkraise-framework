@@ -22,4 +22,7 @@ public enum SshKeyError
 
     /// <summary>It passes a limit: of <see cref="RemoteLimits"/>, or the longest RSA key this module takes.</summary>
     TooLarge,
+
+    /// <summary>It is a sound RSA key of fewer than 1,024 bits. Nothing here takes one: a longer key has to be made.</summary>
+    TooSmall,
 }

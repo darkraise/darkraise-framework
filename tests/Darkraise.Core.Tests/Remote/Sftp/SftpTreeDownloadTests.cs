@@ -188,7 +188,7 @@ public sealed class SftpTreeDownloadTests : IDisposable
         };
         await using SftpPair pair = await SftpPair.OpenAsync(_files, options);
         SftpTreeResult result = await DownloadAsync(pair);
-        Assert.Equal((1, 2), (result.Files, result.Directories));
+        Assert.Equal((1, 2), (result.FileCount, result.DirectoryCount));
         Assert.Equal(
             ["LinkLoop tree/up/tree"],
             result.Lines()[1..].Where(static line => !line.StartsWith("SourceChanged ", StringComparison.Ordinal))
@@ -224,7 +224,7 @@ public sealed class SftpTreeDownloadTests : IDisposable
                 SftpTreeResult result = await DownloadAsync(pair, new SftpTransferOptions { FollowLinks = true });
                 string done = string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{result.Files} files, {result.Directories} directories, {result.ProblemCount} problems"
+                    $"{result.FileCount} files, {result.DirectoryCount} directories, {result.ProblemCount} problems"
                 );
                 string row = $"{done}: {string.Join(' ', _folder.Paths)}";
                 if (row != Expected)

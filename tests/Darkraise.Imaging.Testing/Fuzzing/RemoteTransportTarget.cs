@@ -388,6 +388,11 @@ public static class RemoteTransportTarget
         public ValueTask<HostKeyDecision> VerifyAsync(HostKeyContext context, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Nobody asks the verifier here.");
 
+        public ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(
+            RemoteEndpoint endpoint,
+            CancellationToken cancellationToken
+        ) => throw new InvalidOperationException("Nobody asks the verifier here.");
+
         public void Dispose()
         {
             _transport.Receiver.Dispose();

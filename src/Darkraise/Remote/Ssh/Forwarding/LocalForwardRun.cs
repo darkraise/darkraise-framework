@@ -76,14 +76,14 @@ internal sealed class LocalForwardRun(SshForward forward, SshChannelMultiplexer 
     }
 
     // The code of a SOCKS5 reply to a program whose target the server did not connect to (RFC 1928 section 6).
-    private static byte ReplyTo(SshChannelOpenFailure? refusal) =>
+    private static byte ReplyTo(SshChannelError refusal) =>
         refusal switch
         {
             // Not allowed by the ruleset.
-            SshChannelOpenFailure.AdministrativelyProhibited => 2,
+            SshChannelError.AdministrativelyProhibited => 2,
 
             // Host unreachable.
-            SshChannelOpenFailure.ConnectFailed => 4,
+            SshChannelError.ConnectFailed => 4,
 
             // General failure.
             _ => 1,

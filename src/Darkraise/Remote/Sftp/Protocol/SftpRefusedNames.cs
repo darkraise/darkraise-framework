@@ -34,8 +34,8 @@ internal sealed class SftpRefusedNames
 
         string message = string.Create(
             CultureInfo.InvariantCulture,
-            $"Names that the SFTP server listed in \"{RemoteText.Escape(directory)}\" cannot be used here and were passed over:"
-                + $" {Count}, the first of them \"{RemoteText.Escape(First)}\"."
+            $"Names that the SFTP server listed in \"{RemoteText.EscapeShort(directory)}\" cannot be used here and were passed over:"
+                + $" {Count}, the first of them \"{RemoteText.EscapeShort(First)}\"."
         );
         RemoteDiagnostics.Log(logger, LogLevel.Warning, message);
     }

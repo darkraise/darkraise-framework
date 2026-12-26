@@ -7,9 +7,18 @@ namespace Darkraise.Remote;
 /// session, a serial port) is used through this one interface.
 /// </summary>
 /// <remarks>
+/// <para>
+/// One read at a time may run, and any number of writes, whose bytes go out one write after the other in the order of the calls.
+/// Everything else may be called from any thread at any time, beside a read and beside writes.
+/// </para>
+/// <para>
 /// Disposing the channel closes it: a call that waits then, and every later one, throws an
 /// <see cref="ObjectDisposedException"/>. Cancellation is never a failure of the channel: a cancelled operation throws
 /// <see cref="OperationCanceledException"/>.
+/// </para>
+/// <para>
+/// An application may implement it, for a terminal of its own or a test. A member that is added later has a body.
+/// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
 public interface ITerminalChannel : IAsyncDisposable
@@ -37,7 +46,7 @@ public interface ITerminalChannel : IAsyncDisposable
     ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default);
 
     /// <summary>Sends input to the far end.</summary>
-    /// <param name="data">The bytes to send.</param>
+    /// <param name="data">The bytes to send. The memory must not change until the call has ended.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns>A task that completes when the channel has accepted every byte.</returns>
     /// <exception cref="RemoteException">The channel has ended or failed.</exception>
@@ -58,7 +67,10 @@ public interface ITerminalChannel : IAsyncDisposable
     ValueTask ResizeAsync(TerminalSize size, CancellationToken cancellationToken = default);
 
     /// <summary>Asks the far end to signal a break.</summary>
-    /// <param name="duration">How long the break lasts, for an endpoint that takes a length.</param>
+    /// <param name="duration">
+    /// How long the break lasts, for an endpoint that takes a length. <see cref="TimeSpan.Zero"/> is a break of the length that is
+    /// usual there, and not one without a length.
+    /// </param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>True when the break was sent, false when the endpoint has no break.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -73,5 +85,9 @@ public interface ITerminalChannel : IAsyncDisposable
     /// Completes when the channel has ended, with how the far end ended. It faults with a
     /// <see cref="RemoteException"/> when the channel failed.
     /// </summary>
+    /// <remarks>
+    /// It ends once and stays as it ended. A disposal of a channel that has not ended completes it with an empty
+    /// <see cref="TerminalExit"/>, and one that comes later changes nothing.
+    /// </remarks>
     Task<TerminalExit> Completion { get; }
 }

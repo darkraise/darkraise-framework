@@ -121,7 +121,7 @@ public sealed class SftpTreeUploadProblemTests : IDisposable
         await using SftpPair pair = await SftpPair.OpenAsync(_files, options, SftpFace.Settings(logger));
         SftpTreeResult result = await UploadAsync(pair);
         Assert.Equal(
-            ["2 files, 0 unchanged, 2 directories, 2 bytes, 1 problems", "Failed tree/a (RemoteException)"],
+            ["2 files, 0 unchanged, 2 directories, 2 bytes, 1 problems", "Failed tree/a (SftpReplaceException)"],
             result.Lines(_folder)
         );
         string aside = Assert.Single(Arrived, static name => name.StartsWith("a.", StringComparison.Ordinal));
@@ -154,7 +154,7 @@ public sealed class SftpTreeUploadProblemTests : IDisposable
         };
         await using SftpPair pair = await SftpPair.OpenAsync(_files, options);
         SftpTreeResult result = await UploadAsync(pair);
-        Assert.Equal(2, result.Files);
+        Assert.Equal(2, result.FileCount);
         SftpTransferProblem problem = Assert.Single(result.Problems);
         Assert.Equal((log, SftpProblemKind.SourceChanged), (problem.Path, problem.Kind));
         Assert.Equal(["a", "log"], Arrived);
@@ -297,7 +297,7 @@ public sealed class SftpTreeUploadProblemTests : IDisposable
         var logger = new RecordingLogger();
         await using SftpPair pair = await SftpPair.OpenAsync(_files, options, SftpFace.Settings(logger));
         peer = pair.Peer;
-        RemoteException thrown = await Assert.ThrowsAsync<RemoteException>(() => UploadAsync(pair).WaitAsync(Token));
+        SftpReplaceException thrown = await Assert.ThrowsAsync<SftpReplaceException>(() => UploadAsync(pair).WaitAsync(Token));
         string[] told = [thrown.Message, Assert.Single(logger.Warnings())];
         Assert.Single(told, static text => text.Contains("up/a.", StringComparison.Ordinal));
         Assert.Single(told, static text => text.Contains("up/b.", StringComparison.Ordinal));

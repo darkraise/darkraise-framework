@@ -48,7 +48,7 @@ public sealed class ConfiguredHostKeyVerifierTests : IDisposable
     [Fact]
     public async Task The_alias_is_what_a_person_is_asked_about_and_what_is_stored()
     {
-        ConfiguredHostKeyVerifier verifier = Over($"cluster {Old}\n", HostKeyAnswer.AcceptAndRemember);
+        ConfiguredHostKeyVerifier verifier = Over($"cluster {Old}\n", HostKeyAnswer.AcceptAndRemember, asksAboutChanged: true);
 
         await verifier.VerifyAsync(new HostKeyContext(Address, Key(New)), Token);
 
@@ -56,6 +56,27 @@ public sealed class ConfiguredHostKeyVerifierTests : IDisposable
         Assert.Equal(HostKeyStatus.Changed, prompt.Status);
         Assert.Equal(new HostKeyContext(Alias, Key(New)), prompt.Context);
         Assert.Equal($"cluster {New}\n", _folder.Read());
+    }
+
+    // The refusal has the name that the two steps after a real change need.
+    [Fact]
+    public async Task After_a_real_change_both_steps_take_the_alias_of_the_refusal()
+    {
+        ConfiguredHostKeyVerifier verifier = Over($"cluster {Old}\ncluster {Rsa}\n");
+        var file = new KnownHostsFile(_folder.FilePath);
+        SshHostKeyException refused = await RefusedAsync(verifier, New);
+        Assert.Equal([Key(Old), Key(Rsa)], refused.KnownKeys.ToArray());
+
+        await file.RemoveAsync(refused.Context.Endpoint, Token);
+        await file.AddAsync(refused.Context.Endpoint, refused.Context.Key, cancellationToken: Token);
+
+        Assert.Equal(HostKeyDecision.Accept, await verifier.VerifyAsync(new HostKeyContext(Address, Key(New)), Token));
+        foreach (string old in new[] { Old, Rsa })
+        {
+            Assert.Equal(HostKeyStatus.Changed, (await RefusedAsync(verifier, old)).Status);
+        }
+
+        Assert.Empty(_prompts);
     }
 
     // OpenSSH compares the principals of a certificate with the alias too.
@@ -120,7 +141,11 @@ public sealed class ConfiguredHostKeyVerifierTests : IDisposable
             verifier.VerifyAsync(new HostKeyContext(Address, Key(key)), Token).AsTask()
         );
 
-    private ConfiguredHostKeyVerifier Over(string content, HostKeyAnswer answer = HostKeyAnswer.Reject)
+    private ConfiguredHostKeyVerifier Over(
+        string content,
+        HostKeyAnswer answer = HostKeyAnswer.Reject,
+        bool asksAboutChanged = false
+    )
     {
         var files = new KnownHostsVerifier(
             _folder.Write(content),
@@ -131,6 +156,7 @@ public sealed class ConfiguredHostKeyVerifierTests : IDisposable
             }
         )
         {
+            AsksAboutChangedKeys = asksAboutChanged,
             ReadOnlyFiles = [],
         };
         return new ConfiguredHostKeyVerifier(files, Alias);

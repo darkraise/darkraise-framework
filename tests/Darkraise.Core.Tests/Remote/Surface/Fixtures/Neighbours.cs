@@ -4,7 +4,7 @@
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Keys;
 
-namespace Darkraise.Tests.Remote.Guards.Fixtures.Api;
+namespace Darkraise.Tests.Remote.Surface.Fixtures;
 
 // Public types that come close to a fault and keep the rules S1 to S10: none of these may be reported.
 public abstract class AbstractClass;
@@ -16,7 +16,7 @@ public static class Logins
     public static void LogIn(
         RemoteSecret password,
         int maxPasswordLength,
-        Func<string, CancellationToken, ValueTask<RemoteSecret?>>? passphrase = null
+        Func<Found, CancellationToken, ValueTask<RemoteSecret?>>? passphrase = null
     ) { }
 }
 
@@ -56,7 +56,7 @@ public sealed class ListOptions(string path)
 
     public Action<string>? Skipped { get; set; }
 
-    public Func<CancellationToken, ValueTask<bool>>? Confirm { get; set; }
+    public Func<Found, CancellationToken, ValueTask<bool>>? Confirm { get; set; }
 }
 
 public sealed class LookupException(string name) : RemoteException("Nothing was found.", isTransient: false)

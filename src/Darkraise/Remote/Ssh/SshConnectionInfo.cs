@@ -25,7 +25,7 @@ public sealed class SshConnectionInfo
         CipherToClient = agreement.CipherToClient;
         MacToServer = agreement.MacToServer;
         MacToClient = agreement.MacToClient;
-        StrictKeyExchange = transport.StrictKeyExchange;
+        UsesStrictKeyExchange = transport.StrictKeyExchange;
         IReadOnlyList<string> legacy = agreement.LegacyAlgorithms;
         string sha1 = SshAlgorithms.NameOf(SshSignatureAlgorithm.RsaSha1);
         LegacyAlgorithms = login.UsedSha1 && !legacy.Contains(sha1) ? [.. legacy, sha1] : legacy;
@@ -83,7 +83,7 @@ public sealed class SshConnectionInfo
     /// Whether both sides had strict key exchange, with which nobody on the path can remove packets from the beginning of the
     /// connection unnoticed (CVE-2023-48795).
     /// </summary>
-    public bool StrictKeyExchange { get; }
+    public bool UsesStrictKeyExchange { get; }
 
     /// <summary>
     /// The names of the algorithms in use that only <see cref="SshAlgorithms.Legacy"/> holds, such as <c>ssh-rsa</c>: the key

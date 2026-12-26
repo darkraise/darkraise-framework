@@ -419,8 +419,8 @@ public sealed class SshConnectionLifetimeTests
         for (int number = 0; number < results.Length; number++)
         {
             Assert.Equal(number, results[number].Exit.ExitCode);
-            Assert.Equal(BytesOf(number, number * 1_500), results[number].Output.ToArray());
-            Assert.Equal(BytesOf(number + 100, number * 700), results[number].Error.ToArray());
+            Assert.Equal(BytesOf(number, number * 1_500), results[number].StandardOutput.ToArray());
+            Assert.Equal(BytesOf(number + 100, number * 700), results[number].StandardError.ToArray());
         }
 
         await peer.CatchUpAsync();

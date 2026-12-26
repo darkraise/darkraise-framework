@@ -20,45 +20,44 @@ module, at the end, is for whoever changes it.
 // One verifier for all connections. It keeps the keys that the user accepts in a file of the application.
 var verifier = new KnownHostsVerifier(new KnownHostsFile(knownHosts), AskAboutKeyAsync) { ReadOnlyFiles = [] };
 
-var options = new SshConnectionOptions(host, "deploy")
+var options = new SshConnectionOptions(host, "deploy", verifier)
 {
     Port = port,
-    HostKeyVerifier = verifier,
     Authentication = [new SshPasswordAuthentication(AskForPasswordAsync)],
 };
 await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
 
 SshCommandResult result = await connection.RunCommandAsync("uname -a", cancellationToken: cancellationToken);
-string text = Encoding.UTF8.GetString(result.Output.Span);
+string text = Encoding.UTF8.GetString(result.StandardOutput.Span);
 ```
 
 `host`, `port` and `knownHosts`, the path of a file, are the application's. `AskAboutKeyAsync` and `AskForPasswordAsync`
 are its callbacks: Host keys shows the first one, and Logging in says what holds for the second.
 
 `ConnectAsync` returns a connection whose host key was accepted and whose user is logged in, or throws and leaves
-nothing open. A connect without a `HostKeyVerifier` is an `InvalidOperationException`, because there is no safe default
-for it.
+nothing open. The verifier is an argument of the constructor, because there is no safe default for it.
 
-`samples/Darkraise.Remote.Sample` is a complete program over the public types: eleven scenarios, each of which checks
-itself against a server.
+`samples/Darkraise.Remote.Sample` is a complete program over the public types: `connect` opens a shell as `ssh` does, with
+every question to its user, and `check` runs thirteen scenarios, each of which checks itself against a server.
+`samples/Darkraise.Remote.WindowsSample` adds Pageant, remembered passwords and serial ports.
 
 ## Namespaces
 
 | Namespace | Public types |
 |---|---|
 | `Darkraise.Remote` | `RemoteEndpoint` (a host and a port), `RemoteLimits`, `RemoteSecret`, `IRemoteSecretStore`, `RemoteText`, `RemotePhase`, `RemoteProgress`; `ITerminalChannel`, `TerminalSize`, `TerminalExit`; `RemoteException`, `RemoteConnectionException`, `RemoteProtocolException`, `RemoteHostKeyException`, `RemoteAuthenticationException`, `RemoteTimeoutException` |
-| `Darkraise.Remote.Connections` | `ConnectionRoute` and `ConnectionRequest`; `DirectRoute`, `Socks5Route`, `HttpConnectRoute`; `ProxyCredentials` |
+| `Darkraise.Remote.Connections` | `ConnectionRoute` and `ConnectionRequest`; `DirectRoute`, `Socks5Route`, `HttpConnectRoute`; `ProxyCredentialsRequest`, `ProxyCredentials` |
 | `Darkraise.Remote.Ssh` | `SshConnection`, `SshConnectionOptions`, `SshConnectionInfo`; `SshShell`, `SshShellOptions`, `SshTerminalOptions`, `SshTerminalMode`; `SshCommand`, `SshCommandOptions`, `SshCommandResult`; `SshSubsystem`; `SshJumpRoute`; `SshReconnectingConnection`, `SshReconnectPolicy`, `SshReconnectState`, `SshReconnectEventArgs`; `SshHostResolver`, `SshResolvedHost` |
 | `Darkraise.Remote.Ssh.Keys` | `SshPublicKey`, `SshPrivateKey`, `SshPassphraseRequest`, `SshSignatureAlgorithm`; `SshCertificate`, `SshCertificateRole`; `IHostKeyVerifier`, `HostKeyContext`, `HostKeyDecision`, `HostKeyStatus`, `HostCertificateProblem`; `SshKeyException`, `SshKeyError`, `SshHostKeyException` |
 | `Darkraise.Remote.Ssh.KnownHosts` | `KnownHostsFile`, `KnownHostsVerifier`, `HostKeyPrompt`, `HostKeyAnswer`, `KnownHostsWriteFailure` |
 | `Darkraise.Remote.Ssh.Authentication` | `SshAuthenticationMethod`; `SshPasswordAuthentication`, `SshPasswordRequest`, `SshPasswordChangeRequest`; `SshPublicKeyAuthentication`; `SshAgentAuthentication`, `SshSecurityKeyWait`; `SshKeyboardInteractiveAuthentication`, `SshInteractiveRequest`, `SshInteractivePrompt`; `SshAuthenticationException`, `SshAuthenticationAttempt`, `SshAuthenticationOutcome` |
 | `Darkraise.Remote.Ssh.Agent` | `SshAgentConnector`, `SshAgentClient`, `SshAgentIdentity`, `SshAgentException`, `SshAgentError` |
 | `Darkraise.Remote.Ssh.Transport` | `SshAlgorithms`, `SshKeyExchangeAlgorithm`, `SshCipherAlgorithm`, `SshMacAlgorithm`; `SshAlgorithmException`, `SshAlgorithmKind` |
-| `Darkraise.Remote.Ssh.Channels` | `SshChannelException`, `SshChannelOpenFailure` |
-| `Darkraise.Remote.Ssh.Forwarding` | `SshForward`, `SshForwardRequest`, `SshForwardKind`, `SshForwardAddress`, `SshForwardState`, `SshForwardConnection`; `SshForwardStateEventArgs`, `SshForwardFailedEventArgs`; `SshForwardException`, `SshForwardError` |
+| `Darkraise.Remote.Ssh.Channels` | `SshChannelException`, `SshChannelError` |
+| `Darkraise.Remote.Ssh.Forwarding` | `SshForward`, `SshForwardRequest`, `SshForwardKind`, `SshForwardAddress`, `SshForwardState`, `SshForwardConnection`; `SshForwardStateEventArgs`, `SshForwardConnectionFailedEventArgs`; `SshForwardException`, `SshForwardError` |
 | `Darkraise.Remote.Ssh.Configuration` | `SshConfiguration`, `SshConfigurationQuery`, `SshSessionType`, `SshHostConfiguration`, `SshDirective`, `SshUnappliedDirective`, `SshConfigurationException` |
-| `Darkraise.Remote.Sftp` | `SftpClient`, `SftpExtensions`; `SftpEntry`, `SftpAttributes`, `SftpFileType`, `SftpOwnerNames`, `SftpVolume`, `SftpPath`; `SftpFileStream`; `SftpTransferOptions`, `SftpTransferResult`, `SftpProgress`; `SftpTreeResult`, `SftpTransferProblem`, `SftpProblemKind`; `SftpException`, `SftpError` |
-| `Darkraise.Remote.Telnet` | `TelnetTerminal`, `TelnetTerminalOptions`, `TelnetMode`, `TelnetCommand`; `TcpTerminal`, `TcpTerminalOptions` |
+| `Darkraise.Remote.Sftp` | `SftpClient`, `SftpExtensions`; `SftpEntry`, `SftpAttributes`, `SftpFileType`, `SftpOwnerNames`, `SftpVolume`, `SftpPath`; `SftpFileStream`; `SftpTransferOptions`, `SftpTransferResult`, `SftpProgress`; `SftpTreeResult`, `SftpTransferProblem`, `SftpProblemKind`; `SftpException`, `SftpError`, `SftpReplaceException` |
+| `Darkraise.Remote.Telnet` | `TelnetTerminal`, `TelnetTerminalOptions`, `TelnetMode`, `TelnetModeEventArgs`, `TelnetCommand`; `TcpTerminal`, `TcpTerminalOptions` |
 
 ## Connecting
 
@@ -96,14 +95,14 @@ user is.
 A `ConnectionRoute` makes the way to the host. `DirectRoute`, the default, resolves the name and tries the addresses,
 IPv6 and IPv4 in turn, another one every 250 milliseconds; it can be held to one address family or to a local address.
 `SshJumpRoute` leads through another SSH server (Connecting through a jump host). An application's own route derives
-from `ConnectionRoute` and returns a stream that carries bytes both ways.
+from `ConnectionRoute` and returns a stream that carries bytes both ways, or throws: a `RemoteConnectionException` when
+the way is not there, a `RemoteAuthenticationException` with the proxy as its endpoint when that did not take the login.
 
 ### Through a proxy
 
 ```csharp
-var options = new SshConnectionOptions("build.internal", "deploy")
+var options = new SshConnectionOptions("build.internal", "deploy", verifier)
 {
-    HostKeyVerifier = verifier,
     Authentication = [new SshPasswordAuthentication(AskForPasswordAsync)],
     Route = new Socks5Route(proxy) { Credentials = AskForProxyLoginAsync },
 };
@@ -118,45 +117,46 @@ Host keys are checked for the host and never for the proxy. Nothing on the way t
 read that traffic reads the host's name and the proxy's user name and password.
 
 `Credentials` returns a new `ProxyCredentials` at each call, because the route disposes it, or null when there is none
-to give. `Socks5Route` asks for it when the proxy wants a login, `HttpConnectRoute` before it connects.
+to give. `Socks5Route` asks for it when the proxy wants a login, `HttpConnectRoute` before it connects. `Proxy` of the
+`ProxyCredentialsRequest` that it is given says which proxy the login is for: show it, and look a stored login up by it,
+because two proxies on one way may ask through the same callback.
 
 ## Host keys
 
 The host proves with its key that it is the one the user means. `KnownHostsVerifier` judges the key by files in the
-format of OpenSSH's `known_hosts`, and asks a prompt about a key that they do not list:
+format of OpenSSH's `known_hosts`, and asks a prompt about the key of a host that they do not know:
 
 ```csharp
 async ValueTask<HostKeyAnswer> AskAboutKeyAsync(HostKeyPrompt prompt, CancellationToken cancellationToken)
 {
-    RemoteEndpoint host = prompt.Context.Endpoint;
-    string fingerprint = prompt.Context.Fingerprint;
-    if (prompt.Status == HostKeyStatus.Changed)
-    {
-        // This is what an attack looks like, so there is no button for it.
-        await WarnUserAsync($"{host} shows another key than before: {fingerprint}", cancellationToken);
-        return HostKeyAnswer.Reject;
-    }
-
-    bool isRight = await AskUserAsync($"{host} is new. Is this its key? {fingerprint}", cancellationToken);
+    // Only a host that is not known gets here. One that shows another key than before is refused without a question.
+    string question = $"{prompt.Context.Endpoint} is new. Is this its key? {prompt.Context.Fingerprint}";
+    bool isRight = await AskUserAsync(question, cancellationToken);
     return isRight ? HostKeyAnswer.AcceptAndRemember : HostKeyAnswer.Reject;
 }
 ```
 
-`WarnUserAsync` and `AskUserAsync` stand for the application's own dialogs.
+`AskUserAsync` stands for a dialog of the application, in which a person compares the fingerprint with one they have from
+somewhere else.
 
-- **The two questions are not alike.** `Unknown` is a first contact, at which a person compares the fingerprint with one
-  they have from somewhere else. `Changed` means that a known host shows another key now. It happens when a host is
-  installed again, and it is also what somebody who sits between the two sides looks like. Never present it as a first
-  contact.
+- **A changed key is refused without a question.** The connect throws an `SshHostKeyException` whose `Status` is
+  `Changed`, and nothing of the login was sent. It happens when a host is installed again, and it is also what somebody
+  who sits between the two sides looks like. That holds too when the host has come to be known by another key while a
+  question about it was open. `KnownKeys` has the keys that the host is known by, and the message names each of them
+  with its files and lines.
+- **`HostKeyAlgorithm` of the prompt's `Context` says how the host signed.** `RsaSha1`, which only an old server needs
+  (Old servers), is broken: tell the person. A yes to a host that signs well does not answer for one that signs so.
+- **`AsksAboutChangedKeys`** is for an application that wants to ask a person about such a key all the same: its prompt
+  is then told `Changed` in place of `Unknown`, with the `KnownKeys` of the host. Never present that as a first contact.
 - **Make one verifier for all connections.** When several connects meet the same new key at once, one of them asks and
   the others take its answer. With a verifier for each connect, each would ask.
-- **Without a prompt** the verifier rejects both, which is right for a program without a person at it.
+- **Without a prompt** the verifier rejects new hosts too, which is right for a program without a person at it.
 - **To share OpenSSH's files,** give the verifier `new KnownHostsFile(KnownHostsFile.DefaultPath)`, the user's
   `~/.ssh/known_hosts`, and leave `ReadOnlyFiles` at its default: the system's `/etc/ssh/ssh_known_hosts` and
   `ssh_known_hosts2` on Linux and macOS, and none on Windows. Those are read and never written.
 - `HashNewHosts` stores the names of new hosts as hashes. When a key cannot be stored, it is accepted once and
   `WriteFailed` is told.
-- A key on a `@revoked` line is refused without a question. A certificate on such a line stands for the key in it,
+- A key on a `@revoked` line is refused without a question, with `AsksAboutChangedKeys` too. A certificate on such a line stands for the key in it,
   whoever signed it. A `@cert-authority` line names an authority whose certificates are trusted (Certificates below). A
   file that cannot be read refuses every host, because it might have known the key. A `@revoked` line that cannot be
   read revokes nothing, and a warning in the log names it.
@@ -168,6 +168,44 @@ async ValueTask<HostKeyAnswer> AskAboutKeyAsync(HostKeyPrompt prompt, Cancellati
 An application that keeps host keys elsewhere implements `IHostKeyVerifier`. It is asked once for each connection, after
 the host has proved that it holds the key and before anything is sent to it under the new keys. When the keys of the
 connection are replaced later, the host has to show the same key or the same certificate again.
+
+### When a host has a new key
+
+A host that was installed again shows a new key, and every connect to it is refused. When a person says that this is so,
+the application replaces the old keys by the one that was refused:
+
+```csharp
+// After a connect that was refused. True when the new key is stored: the next connect goes through.
+async Task<bool> TakeNewKeyAsync(KnownHostsFile file, SshHostKeyException refused, CancellationToken cancellationToken)
+{
+    // Nobody has installed the host again while this side was connected to it.
+    if (refused.Status != HostKeyStatus.Changed || refused.IsDuringConnection)
+    {
+        return false;
+    }
+
+    // The message has the fingerprints of the old keys, with the files and lines that hold them.
+    string question =
+        $"{refused.Message} Was the host installed again, and is this its key now? {refused.Context.Fingerprint}";
+    if (!await AskUserAsync(question, cancellationToken))
+    {
+        return false;
+    }
+
+    // First all old keys go, of the other types too, and at once the key that the person has seen takes their place.
+    await file.RemoveAsync(refused.Context.Endpoint, cancellationToken);
+    await file.AddAsync(refused.Context.Endpoint, refused.Context.Key, cancellationToken: CancellationToken.None);
+    return true;
+}
+```
+
+- **Both steps, one right after the other.** `AddAsync` alone replaces only the key of the same type: whoever has stolen
+  an old key of another type is still let in. `RemoveAsync` alone makes the next connect a first contact, with whoever
+  answers then.
+- **A key that comes in the middle of a connection is never stored.** `IsDuringConnection` is true then, and the
+  connection has ended: the host itself goes on with the key it began with.
+- **What a read-only file holds stays,** and the host goes on being trusted by it. The message names the file and the
+  line, for the person or the administrator to remove it.
 
 ## Logging in
 
@@ -185,7 +223,8 @@ options.Authentication =
 
 `agent` is an `SshAgentConnector`: `Default`, which is also meant when none is given, is the agent that OpenSSH's
 programs would ask, by `SSH_AUTH_SOCK` or on Windows by its pipe. For PuTTY's agent there is a connector of its own (On
-Windows). `keyFiles` are paths, in which `~` has no meaning.
+Windows). `keyFiles` are paths, in which `~` has no meaning. A relative one starts in the directory that is the current
+one when the object is made, and names the same file at each reconnect.
 
 - **An agent never ends a login.** Where none runs, or where it does not sign, the login goes on with the next way.
   OpenSSH closes the connection after six refused keys by default, and an agent may hold more: `OnlyKeys` names those to
@@ -211,7 +250,8 @@ Windows). `keyFiles` are paths, in which `~` has no meaning.
   without letting the user in, the login goes on with what the server still wants.
 
 What an application puts into the options stays its own: it may dispose a key or a secret once the connect has returned
-or thrown. What a callback returns belongs to the module, which disposes it.
+or thrown. With an `SshReconnectingConnection` it may do so only once `Closed` has ended, because every attempt uses them
+again. What a callback returns belongs to the module, which disposes it.
 
 ## Keeping secrets
 
@@ -368,7 +408,8 @@ false. It must not answer a later request or a second prompt with it, for these 
 
 The `Credentials` of a proxy are asked for without a number of the attempt, so a stored password that is wrong would
 fail each connect. When a `RemoteAuthenticationException` has the proxy as its `Endpoint`, remember that the entry was
-refused and ask the user at the next connect. Put the user name into the entry's name there too.
+refused and ask the user at the next connect. Put `Proxy` of the request and the user name into the entry's name there
+too.
 
 ### The passphrase of a key file
 
@@ -439,8 +480,15 @@ buffer costs those of this module no allocation per read. The rules every implem
   and every later one, and `Completion` faults with the same exception.
 - Output received before the end stays readable after `Completion` has completed: a reader drains until 0 or an
   exception, and does not stop at `Completion`.
+- One read at a time may run, and any number of writes, which go out in the order of the calls. The memory of a write must
+  not change until it has ended. Everything else may be called from any thread, beside them.
+- `Completion` ends once and stays as it ended: a disposal completes it with an empty `TerminalExit`, and changes nothing
+  about a channel that had ended before.
 - A break is a serial line condition, the Telnet break command and SSH's `break` channel request; a raw TCP session
   has none and `SendBreakAsync` returns false. `TimeSpan.Zero` is the usual length where the endpoint has one.
+
+An application may implement the interface itself, for a terminal of its own or a test. A member that a later version
+adds has a body.
 
 A reader therefore drains the channel first and asks how the session ended afterwards:
 
@@ -496,7 +544,14 @@ await using SshCommand command = await connection.StartCommandAsync("sort", canc
 // Both outputs are read while the input is written: one that nobody reads would hold up the other.
 Task output = command.StandardOutput.CopyToAsync(sorted, cancellationToken);
 Task error = command.StandardError.CopyToAsync(complaints, cancellationToken);
-await lines.CopyToAsync(command.StandardInput, cancellationToken);
+try
+{
+    await lines.CopyToAsync(command.StandardInput, cancellationToken);
+}
+catch (SshChannelException e) when (e.Reason == SshChannelError.Closed)
+{
+    // The command has ended before it had read everything. Its error output and its status say why.
+}
 
 // This ends the input, which sort waits for.
 await command.StandardInput.DisposeAsync();
@@ -507,6 +562,8 @@ TerminalExit exit = await command.Completion;
 `lines`, `sorted` and `complaints` are streams. A program that does not want one of the outputs disposes it, which drops
 what is there and what still comes.
 
+- A command may end before it has read its input, as one does that fails at once. Writing on is then an
+  `SshChannelException` with the `Reason` `Closed`. Its outputs and its status are there all the same.
 - The server hands the command line to the user's shell, which splits it into words. What comes from elsewhere has to be
   quoted for that shell.
 - Cancelling the call, or disposing the command, closes its channel. The program on the host may go on until it writes
@@ -537,7 +594,8 @@ string page = await client.GetStringAsync(new Uri("http://wiki.internal/"), canc
 
 The way to the server is encrypted, the way from the server to the target is not. A tunnel that the server refuses is an
 `SshChannelException` whose message names the target, `The server did not open a tunnel to db.internal:5432, because it
-could not reach it.` say, and whose `Endpoint` is still the server.
+could not reach it.` say, and whose `Endpoint` is still the server. `Reason` tells the cases apart, `ConnectFailed` from
+`AdministrativelyProhibited` for one.
 
 Disposing the stream is the only way to end this side of it, and it ends the other side too: a protocol in which one
 side closes its half and reads on cannot be spoken through it. The same holds for a subsystem. All streams of the module
@@ -651,8 +709,10 @@ whole and stays, and the message names it.
 refuse to give a file a name that is taken. Then an upload, a copy and `RenameAsync` with `overwrite` take three steps:
 the old file is renamed to `<name>.<16 hex digits>.old`, the new one takes its place, and the old one is deleted. For a
 moment nothing is at the target. From the first of these steps on the token no longer counts. A call that stops between
-two of them throws a `RemoteException` whose message names the files that are left, with the cause inside. The new
-content is always under one of these names, and so is the old one until it is deleted.
+two of them throws an `SftpReplaceException`, with the cause inside. Its `OldContentPath` and `NewContentPath` name the
+files that are left, the second null once the new content is in place; when a request was lost with its answer, a content
+that is not under its name is still or already at `Path`. The same call may then be made again without a loss, and what
+is at `OldContentPath` stays there until somebody moves or deletes it.
 
 **Resume.** With `Resume` a transfer that is cut off keeps its `.part` file, and the next one goes on from there. The 16
 digits stand for the server, both paths and the length and time of the source, so a call finds what an earlier one of
@@ -700,7 +760,7 @@ what has no counterpart on the other side. A file that is there already is repla
 unless `Overwrite` is false. An upload follows a link that has the name of a file too, and the file that it leads to is
 replaced, also when that lies outside the remote directory. With both options of the sample a second call brings the
 copy up to date: it passes over each file whose target has the length and the time of its source, and counts it in
-`FilesUnchanged`. `MaxConcurrentFiles` files move at a time, 8 by default, which speeds up many small ones and does
+`UnchangedFileCount`. `MaxConcurrentFiles` files move at a time, 8 by default, which speeds up many small ones and does
 nothing for large ones.
 
 **What was left out is in `Problems`,** the first 1,000 of them, and `ProblemCount` has the number of all. An entry that
@@ -724,8 +784,8 @@ made of the server's names: escape it too.
 
 The entry can be a directory. With every kind but `AttributesRefused` nothing in it was transferred then, and what lies
 in it has no problem of its own. Only with `SourceChanged` and `AttributesRefused` is the entry there, and in one case of
-`Failed`: a `Failure` that is a `RemoteException` and of no type below it is a replacement in steps that stopped between
-two of them, and its message says which file is where.
+`Failed`: a `Failure` that is an `SftpReplaceException` is a replacement in steps that stopped between two of them, and
+says which file is where.
 
 ## Forwarding ports
 
@@ -739,9 +799,18 @@ await using SshForward database = connection.AddForward(
     SshForwardRequest.Local(SshForwardAddress.Loopback(0), SshForwardAddress.Tcp("db.internal", 5432))
 );
 
-// One connection that cannot be passed on, such as when the database is down. The forward goes on. The handler runs on the
+// One connection that cannot be passed on, such as when the database is down. The forward goes on. The handlers run on the
 // thread pool.
-database.Failed += (_, failed) => statusBar.Show(failed.Failure.Message);
+database.ConnectionFailed += (_, failed) => statusBar.Show(failed.Failure.Message);
+
+// The forward itself does not listen any more, such as when the SSH connection is lost.
+database.StateChanged += (_, change) =>
+{
+    if (change.Failure is { } failure)
+    {
+        statusBar.Show(failure.Message);
+    }
+};
 await database.StartAsync(cancellationToken);
 string connectionString = $"Host=127.0.0.1;Port={database.BoundTo!.Port};Database=shop";
 
@@ -778,9 +847,11 @@ string page = await http.GetStringAsync("http://wiki.internal/", cancellationTok
   allows more. No server says so.
 - **`StartAsync` returns when the forward listens.** When it cannot, it throws an `SshForwardException` with the
   reason `CannotListen` for this machine or `RefusedByServer` for the server, which never says why.
-- **`Failed` is told of what goes wrong later:** a connection that could not be passed on, after which the forward
-  goes on, and a forward that no longer listens. It is not told of what `StartAsync` throws. `State`, `BoundTo`,
-  `Connections` and the counts of bytes say how the forward stands.
+- **Two events tell what goes wrong later.** `ConnectionFailed` is one connection that could not be passed on, after
+  which the forward goes on. `StateChanged` with the state `Failed` is the forward itself: it does not listen, and
+  `Failure` says why. It is raised for a start that fails too, and again when a forward that has failed does so for
+  another reason, but not for each try that fails like the last one. `State`, `Failure`, `BoundTo`, `Connections` and
+  the counts of bytes say how the forward stands.
 - **A TCP connection that is cut short is reset** and never ended in order, so no program takes a part of the data
   for all of it. A Unix socket knows no reset, and its program sees an end.
 - **A `Dynamic` forward** serves the CONNECT of SOCKS5 and nothing else of it, and asks for no login. SSH has no way
@@ -803,15 +874,13 @@ string page = await http.GetStringAsync("http://wiki.internal/", cancellationTok
 ```csharp
 // Each host is checked and logged in to from here, so the jump host sees neither the key nor what is said to the database
 // host. The connection to it is made for this one and ends with it.
-var jumpHost = new SshConnectionOptions(JumpHostName, "deploy")
+var jumpHost = new SshConnectionOptions(JumpHostName, "deploy", verifier)
 {
     Port = jumpHostPort,
-    HostKeyVerifier = verifier,
     Authentication = [new SshPublicKeyAuthentication(key)],
 };
-var options = new SshConnectionOptions("db.internal", "deploy")
+var options = new SshConnectionOptions("db.internal", "deploy", verifier)
 {
-    HostKeyVerifier = verifier,
     Authentication = [new SshPublicKeyAuthentication(key)],
     Route = new SshJumpRoute(jumpHost),
 };
@@ -846,7 +915,7 @@ here, as `ssh -A` has it. `SshCommandOptions` and `SshShellOptions` have it both
 // you trust that far. `agent` is SshAgentConnector.Default in most applications.
 var options = new SshCommandOptions { ForwardAgent = agent };
 SshCommandResult result = await connection.RunCommandAsync("git -C /srv/app pull", options, cancellationToken);
-string output = Encoding.UTF8.GetString(result.Output.Span);
+string output = Encoding.UTF8.GetString(result.StandardOutput.Span);
 ```
 
 - **Whoever controls the server can sign with the keys** while a session that forwards the agent is open, though
@@ -870,9 +939,8 @@ string output = Encoding.UTF8.GetString(result.Output.Span);
 ```csharp
 // Every attempt signs with the key. Its using stands in front of that of the connection, which therefore ends first.
 using SshPrivateKey key = await SshPrivateKey.LoadAsync(keyFile, cancellationToken: cancellationToken);
-var options = new SshConnectionOptions("server.example.org", "deploy")
+var options = new SshConnectionOptions("server.example.org", "deploy", verifier)
 {
-    HostKeyVerifier = verifier,
     Authentication = [new SshPublicKeyAuthentication(key)],
     Route = route,
 };
@@ -922,6 +990,9 @@ shows a shell until it ends and throws what reading it throws.
   `ConnectAsync` throws as that of `SshConnection` does.
 - **A jump host on the way is given to `SshJumpRoute` by its options.** A route over an open `SshConnection` cannot
   make that connection again: once it is lost, the next attempt fails for good and the object stops.
+- **The options are those of the first connect,** the target's and those of every jump host, behind a proxy too. To
+  change the objects afterwards changes nothing here. A route of the application's own is used as it is, with what is
+  in it.
 - **The wait before attempt n** is a random part, between a half and the whole, of `FirstDelay` times 2ⁿ⁻¹ and at
   most of `LongestDelay`: one second and 60 seconds by default. The count begins again only after a connection that
   has lasted `LongestDelay`. `MaxAttempts` ends it, and is null, for no limit, by default.
@@ -971,15 +1042,15 @@ foreach (SshForwardRequest request in host.Forwards)
     }
 }
 
-await using SshShell shell = await connection.OpenShellAsync(host.Shell, cancellationToken);
+await using SshShell shell = await connection.OpenShellAsync(host.ShellOptions, cancellationToken);
 await window.RunAsync(shell, cancellationToken);
 ```
 
 `configuration` is an `SshConfiguration` over other files than OpenSSH's, `proxy` a `ConnectionRoute`, and `window`
 the application's window, with its questions and its terminal. Beside the callbacks of the sample the resolver has
 `AnswerPrompts`, which answers what a server asks at a keyboard-interactive login, `ChangePassword`, which gives a
-new password in place of one that has expired, and `WriteFailed`, which is told of a host key that could not be
-stored. `Progress`, `Banner` and `Limits` are set on each host, those of `JumpHosts` and `Options`.
+new password in place of one that has expired, and `KnownHostsWriteFailed`, which is told of a host key that
+could not be stored. `Progress`, `Banner` and `Limits` are set on each host, those of `JumpHosts` and `Options`.
 
 - **The files** are `~/.ssh/config` and then `/etc/ssh/ssh_config`, on Windows `.ssh\config` in the user's profile
   and `%ProgramData%\ssh\ssh_config`. They are read again for each host. What they do not set keeps the module's
@@ -989,13 +1060,13 @@ stored. `Progress`, `Banner` and `Limits` are set on each host, those of `JumpHo
   names itself is not checked.
 - **No command of a file is ever run.** A `ProxyCommand` or a `Match exec` stops the resolver.
 - **A line stops the resolver** when leaving it out could send the connection elsewhere, offer an algorithm that the
-  file excludes, or check the host's key less. The `SshConfigurationException` has all such lines in `Directives`.
+  file excludes, or check the host's key less. The `SshConfigurationException` has all such lines in `NotApplied`.
   With `AllowUnapplied` each of them is a warning in the log, and the module's default takes its place: with a
   `ProxyCommand` the connection goes straight to the host. A `RefuseConnection` alone stops the resolver all the same.
   `NotApplied` has every line that is not applied and asks for something; `IsSecurityRelevant` marks the ones that
   `AllowUnapplied` let pass.
-- **`StrictHostKeyChecking no` never accepts a changed key.** It is taken for `accept-new`: the key of a new host is
-  stored without a question, and one that has changed is rejected.
+- **A key that has changed is refused,** whatever the files say, and `ConfirmHostKey` is not asked about it.
+  `StrictHostKeyChecking no` is taken for `accept-new`: the key of a new host is stored without a question.
 - **A `HostKeyAlias` stands for the host** where its key is looked up and stored. It is then the `Endpoint` of a
   prompt and of an `SshHostKeyException`, with port 22.
 - **A `ProxyJump` belongs under a `Host` line.** One that holds for every host holds for the jump host too, and the
@@ -1121,13 +1192,13 @@ that is not transient. Disposing a terminal gives what was written a second to l
 ### A Telnet session
 
 ```csharp
-var options = new TelnetTerminalOptions("switch.example.org")
-{
-    Route = route,
-    Size = new TerminalSize(120, 40),
-    ModeChanged = mode => screen.ShowTyping(!mode.ServerEchoes),
-};
+var options = new TelnetTerminalOptions("switch.example.org") { Route = route, Size = new TerminalSize(120, 40) };
 await using TelnetTerminal terminal = await TelnetTerminal.ConnectAsync(options, cancellationToken);
+
+// The server may have changed the mode before the handler was there, so it is also read once.
+terminal.ModeChanged += (_, _) => screen.Post(ShowMode);
+screen.Post(ShowMode);
+void ShowMode() => screen.ShowTyping(!terminal.Mode.ServerEchoes);
 
 // The return goes out as a line end, CR LF.
 await terminal.WriteAsync("show version\r"u8.ToArray(), cancellationToken);
@@ -1136,14 +1207,16 @@ await terminal.WriteAsync("show version\r"u8.ToArray(), cancellationToken);
 await terminal.ResizeAsync(new TerminalSize(132, 40), cancellationToken);
 ```
 
-`route` is the `ConnectionRoute` to the server, and `screen.ShowTyping` a method of the application.
+`route` is the `ConnectionRoute` to the server. `screen.Post` and `screen.ShowTyping` are methods of the application: the
+first runs a call on its own thread, one after the other.
 
-- **`Mode` says what the server expects of the application,** and `ModeChanged` is told of each new one. While
+- **`Mode` says what the server expects of the application,** and `ModeChanged` tells of each new one. While
   `ServerEchoes` is false, the application shows what is typed. While it is true the application never does, not even
   when nothing comes back, as at a password prompt. While `CharacterAtATime` is true, each key is sent as it is typed;
   while it is false, the user edits a line and the application sends it whole.
-- **`ModeChanged` is called on the loop that receives,** for the first time perhaps before `ConnectAsync` has
-  returned. It must return at once, so an application with a user interface moves to its own thread.
+- **`ModeChanged` is raised on the loop that receives,** so a handler must return at once, and an application with a user
+  interface moves to its own thread. It is an event of the session, so two sessions with the same options do not hear
+  each other's. What was agreed on before a handler was added is not told again: read `Mode` after adding it.
 - **A return is a line end** and goes out as CR LF. Some console servers hand the line feed on to the serial line,
   where each return then counts twice. For them `LineFeedAfterReturn = false` sends CR NUL. A return and a line feed
   that belong together go into one write.
@@ -1223,11 +1296,6 @@ SshCertificate? shown = connection.Info.HostCertificate;
 
 async ValueTask<HostKeyAnswer> AskAboutKeyAsync(HostKeyPrompt prompt, CancellationToken cancellationToken)
 {
-    if (prompt.Status == HostKeyStatus.Changed)
-    {
-        return HostKeyAnswer.Reject;
-    }
-
     string question = $"{prompt.Context.Endpoint} is new. Is this its key? {prompt.Context.Fingerprint}";
     if (prompt.CertificateProblem is { } problem)
     {
@@ -1264,7 +1332,8 @@ For hosts:
   certificate only then. In `VerifyAsync` it answers `AcceptCertificate` when `HostKeyContext.CheckCertificate` finds
   no problem, and `Accept` when it trusts the key itself. The connection checks the certificate once more, but not
   whether the authority is trusted for the host or whether the certificate names it: that look is the verifier's. One
-  that leaves it out takes any host of the authority for any other.
+  that leaves it out takes any host of the authority for any other. When a certificate that it has accepted names
+  another host, a line of the log says so.
 - **Whoever listens learns that an authority covers the host,** because the client then names the certificates first
   among the algorithms it offers, before anything is encrypted. The order can tell as much about a host whose key is
   known.
@@ -1288,7 +1357,7 @@ For users:
   servers allow only a few: remove it.
 
 What a certificate says is text of the other side: pass `KeyId`, `Principals` and `CriticalOptions` through
-`RemoteText.Escape`. While `IsVerified` is false nobody vouches for any of it, the name of the authority included.
+`RemoteText.Escape`. While `IsSignatureVerified` is false nobody vouches for any of it, the name of the authority included.
 That is so where the module cannot check the authority's signature: of a type that it does not know, or made with
 SHA-1, as before OpenSSH 8.2.
 
@@ -1560,22 +1629,24 @@ is one.
 
 | Type | What it means for a user | `IsTransient` |
 |---|---|---|
-| `RemoteConnectionException` | The host or the proxy could not be reached, refused, or the connection was lost. `Phase` says what the connect was doing, and is null for a connection that had been open. `DisconnectCode` and `DisconnectMessage` are the server's own words for its end. A serial port that could not be opened or was lost is one too, without an `Endpoint`. | yes for the network. For a server that ends the connection, by its code: no for 1, 2, 3, 5, 7, 8, 9, 13, 14 and 15. For a proxy's refusal, only when the proxy could not reach the host. |
-| `RemoteTimeoutException` | One of the times of Connecting ran out. `Phase` says which part it was. | yes |
+| `RemoteConnectionException` | The host or the proxy could not be reached, refused, or the connection was lost. `Phase` says what the connect was doing, and is null for a connection that had been open, and also when only an SFTP session on it has ended. `DisconnectCode` and `DisconnectMessage` are the server's own words for its end. A serial port that could not be opened or was lost is one too, without an `Endpoint`. | yes for the network and for a name that was not found, but no for a name that no host can have and for an address of the other family than the one that a `DirectRoute` is held to. For a server that ends the connection, by its code: no for 1, 2, 3, 5, 7, 8, 9, 13, 14 and 15. For a proxy's refusal, yes for the SOCKS5 replies 1 and 3 to 6 and for every HTTP status of 500 to 599, which say that the proxy could not reach the host or did not say why, and no for any other. |
+| `RemoteTimeoutException` | One of the times of Connecting ran out. `Phase` says which part it was, and is null only when a route of the application's own did not say it. | yes |
 | `RemoteProtocolException` | The other side does not speak the protocol, broke it, passed a limit or has no algorithm in common. The last is an `SshAlgorithmException`: `Kind` and the two lists say what was missing, and `LegacyWouldHelp` whether `SshAlgorithms.Legacy` has an algorithm of every kind in common with the server and `Modern` has not, or alone takes a host key that short (Old servers). Another try ends in the same way. | no |
-| `RemoteHostKeyException` | The host may not be the one it says it is. It is always an `SshHostKeyException`, with the key in `Context` and in `Status` what was known about it, `Changed` also when it shows another key in the middle of a connection, or null when a `known_hosts` file could not be read, when the connection takes nothing but a certificate and the host showed none that counts, or when nothing says so. | no |
+| `RemoteHostKeyException` | The host may not be the one it says it is. It is always an `SshHostKeyException`, with the key in `Context`, in `KnownKeys` those the host is known by and in `Status` what was known about it, `Changed` also when it shows another key in the middle of a connection, which `IsDuringConnection` tells, or null when a `known_hosts` file could not be read, when the connection takes nothing but a certificate and the host showed none that counts, or when nothing says so. | no |
 | `RemoteAuthenticationException` | The user was not let in. An `SshAuthenticationException` is about the host, and has the `Attempts` and the `AcceptedMethods`; `LegacyMightHelp` is true when the server may be an old one that takes an RSA key with SHA-1 only. Any other one is about a proxy, which is its `Endpoint`. | no |
-| `SshChannelException` | One shell, command or tunnel was refused, or the server has closed it. The connection goes on. `Reason` says why it was not opened. | for `ConnectFailed` and `ResourceShortage` |
+| `SshChannelException` | One shell, command or tunnel was refused, or the server has closed it. The connection goes on. `Reason` says why: `AdministrativelyProhibited`, `ConnectFailed`, `UnknownChannelType` or `ResourceShortage` when it was not opened, `RequestRefused` when the server refused the terminal, the command or the subsystem, `Closed`, or `Other` for a code of the server's own, which is in the message. | for `ConnectFailed` and `ResourceShortage` |
 | `SshForwardException` | A forward does not listen, on this machine (`CannotListen`) or on the server (`RefusedByServer`), or a program asked a dynamic one for what it does not do (`UnusableRequest`). `Reason` says which. The connection goes on. | for a port of this machine that is in use |
 | `SftpException` | The SFTP server refused a request, or a request cannot be made of this server or this file. The client and the connection go on. `Reason` says what kind of refusal it is, `Path` what was refused, and `ServerMessage` what the server said about it. | no |
-| `SshKeyException` | A key or a certificate could not be read. `Reason` is `Malformed`, `Unsupported`, `PassphraseRequired`, `WrongPassphrase` or `TooLarge`. Only a program that loads keys itself meets it. | no |
+| `SftpReplaceException` | A file on the server was being replaced in steps, and the call stopped between two of them. `OldContentPath` and `NewContentPath` say where the two contents are (Transfers). | when the connection was lost before the server had said that the new content is in place |
+| `SshKeyException` | A key or a certificate could not be read. `Reason` is `Malformed`, `Unsupported`, `PassphraseRequired`, `WrongPassphrase`, `TooLarge`, or `TooSmall` for an RSA key of fewer than 1,024 bits. Only a program that loads keys itself meets it. | no |
 | `SshAgentException` | An agent could not be reached (`Unavailable`), said no (`Refused`) or made no sense (`Malformed`). Only a program that uses `SshAgentClient` itself meets it. | for `Unavailable` |
-| `SshConfigurationException` | An `ssh_config` file could not be read, holds what no such file may hold, or has lines that are not applied and must not be passed over, which are in `Directives`. The message names the file and the line. | no |
+| `SshConfigurationException` | An `ssh_config` file could not be read, holds what no such file may hold, or has lines that are not applied and must not be passed over, which are in `NotApplied`. The message names the file and the line. | no |
 
 **A proxy** has the same types, and `Endpoint` is the proxy where the failure is the proxy's own. A login that it does
 not take, or wants and does not get, is a `RemoteAuthenticationException`, and so is a connection that ends in place of
-the proxy's answer to the user name and the password. A refusal is a `RemoteConnectionException`
-with the proxy's reason. An answer that is not of its protocol is a `RemoteProtocolException`.
+the proxy's answer to the user name and the password. A refusal is a `RemoteConnectionException` with the proxy's
+reason. It has the host as its `Endpoint` when it is transient, because the proxy did not reach the host then, and else
+the proxy. An answer that is not of its protocol is a `RemoteProtocolException`.
 
 **A login that ends with the connection** is an `SshAuthenticationException` when the server had refused something
 before, or ended the connection for a reason that will not go away: OpenSSH hangs up after too many keys. It is one
@@ -1584,13 +1655,13 @@ servers hang up on a wrong one without a word: so no reconnect sends it again. A
 then does not answer in time ends the login in the same way. A connection that is lost earlier, while
 the user types the first password say, stays a `RemoteConnectionException` with the phase `Authentication`.
 
-What is no `RemoteException`: `OperationCanceledException` for a cancelled call, `ArgumentException` and
-`InvalidOperationException` for options that cannot work, before anything is sent, `ObjectDisposedException` for an
-object that the caller has disposed, what the file system throws when a program uses `KnownHostsFile` or `SshPrivateKey`
-itself or a transfer over SFTP reads or writes a local file, and whatever a callback of the application throws. An
-`ArgumentException` also ends a login whose user name, password or answer is longer than a message, 32,768 bytes. What
-is no exception at all: a command that ends with another status than 0, and a login method that is refused while another
-one is left.
+What is no `RemoteException`: `OperationCanceledException` for a cancelled call, `ArgumentException` for options that
+cannot work, before anything is sent, `InvalidOperationException` for a call that the object cannot take now,
+`ObjectDisposedException` for an object that the caller has disposed, what the file system throws when a program uses
+`KnownHostsFile` or `SshPrivateKey` itself or a transfer over SFTP reads or writes a local file, and whatever a callback
+of the application throws. An `ArgumentException` also ends a login whose user name, password or answer is longer than a
+message, 32,768 bytes. What is no exception at all: a command that ends with another status than 0, and a login method
+that is refused while another one is left.
 
 ### What to tell the user
 
@@ -1608,7 +1679,7 @@ string text = failure switch
         $"{failure.Message} The server may be so old that it takes this key with the broken hash SHA-1 alone.",
     SshAuthenticationException => failure.Message,
     RemoteAuthenticationException => $"The proxy {failure.Endpoint} did not take the login.",
-    RemoteTimeoutException late => $"{failure.Endpoint} did not answer in time ({late.Phase}).",
+    RemoteTimeoutException { Phase: { } phase } => $"{failure.Endpoint} did not answer in time ({phase}).",
     _ => failure.Message,
 };
 bool mayTryAgain = failure.IsTransient;
@@ -1641,9 +1712,9 @@ was tried and which key file did not open.
 
 - **Text from the other side is data.** A banner, a prompt, a server's identification, the comment of a key or a name
   in a certificate can forge a line of a log, drive a terminal or hide a part of itself. The members that give it as it
-  came say so. Pass it through `RemoteText.Escape` before it is shown or logged. That keeps 256 characters by default,
-  which is less than most banners have: `RemoteText.Escape(banner, int.MaxValue, keepLineBreaks: true)` keeps all of
-  one, in its lines.
+  came say so. Pass it through `RemoteText.Escape` before it is shown or logged. That keeps all of
+  it: `RemoteText.Escape(banner, keepLineBreaks: true)` keeps a banner in its lines, and with a number, as in
+  `RemoteText.Escape(name, 256)`, the text is cut there and says how much is missing.
 - **A secret is a `RemoteSecret`,** never a `string`: a password, a passphrase or an answer to a prompt. It owns a
   buffer that it clears when it is disposed. A private key is an `SshPrivateKey`, which signs inside the module and
   never gives its private half away.
@@ -1652,8 +1723,8 @@ was tried and which key file did not open.
 
 | Level | Lines |
 |---|---|
-| Information | connected, with the server's identification and the algorithms; logged in, with the method; closed, with the cause; a Telnet or raw TCP session connected, with the words that it is not encrypted, and ended, with the cause; a forward that listens or was stopped, with its address and its target; a link that was lost, each attempt to connect again, and the connection that is there again |
-| Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a `ModeChanged` that threw; names of an SFTP listing that were left out, their number and the first of them; writes that failed after the `Dispose` of an SFTP stream; a replacement in steps that stopped between two of them inside a tree; a forward that failed; an address on which a server may go on listening; the first channel of each type that a server opens for no forward; a line of an `ssh_config` file that was let pass although it says how safe the connection has to be; what a connection to an old server uses, its algorithms and an RSA host key of fewer than 2,048 bits, or such a key of the authority that certified the host, once more when a later key exchange agrees on another such algorithm; a login signed with `ssh-rsa`, with the key's fingerprint; a login signed by an RSA key of fewer than 2,048 bits, with its fingerprint and its size; a line of the user's `ssh_config` that allows such an algorithm or such a size; a line of the system's file that was meant to allow one and does not |
+| Information | connected, with the server's identification and the algorithms; a certificate that the verifier has accepted although it names another host, with the names in it; logged in, with the method; closed, with the cause; a Telnet or raw TCP session connected, with the words that it is not encrypted, and ended, with the cause; a forward that listens or was stopped, with its address and its target; a link that was lost, each attempt to connect again, and the connection that is there again |
+| Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a handler of `ModeChanged` that threw; names of an SFTP listing that were left out, their number and the first of them; writes that failed after the `Dispose` of an SFTP stream; a replacement in steps that stopped between two of them inside a tree; a forward that failed; an address on which a server may go on listening; the first channel of each type that a server opens for no forward; a line of an `ssh_config` file that was let pass although it says how safe the connection has to be; what a connection to an old server uses, its algorithms and an RSA host key of fewer than 2,048 bits, or such a key of the authority that certified the host, once more when a later key exchange agrees on another such algorithm; a login signed with `ssh-rsa`, with the key's fingerprint; a login signed by an RSA key of fewer than 2,048 bits, with its fingerprint and its size; a line of the user's `ssh_config` that allows such an algorithm or such a size; a line of the system's file that was meant to allow one and does not |
 | Debug | each step of the route, of the identification and of a key exchange with the lists of both sides; the wait for the verifier; each attempt of a login, with the key's fingerprint, the certificate's key id and the outcome; new keys; a message that the server did not know; a channel opened, closed or refused; a window that is used up, with the side that waits; a variable that the server refused; each option and each sub-negotiation of a Telnet session, sent or received, by name and length, each change of its mode and each new size; an option of the TCP connection that the system does not take; a Telnet or raw TCP connection that failed as it was closed; an SFTP session opened, with its lengths and extensions, and closed, with the cause; the end of each transfer, with both paths, the bytes and the time; a `.part` file that was of no use; a refusal that nobody waited for; each connection of a forward, with its end and its bytes; each connection to a forwarded agent, and each request of it, with whether the agent got it; each `ssh_config` file that is read; a channel of the server that is one too many; the certificate that a host showed, with the type and the fingerprint of its authority, its key id, serial number and validity; whether the agent knows which host it signs for; the wait for a security key, begun and ended; a certificate file that is passed over, or at a login any file of a host's lines, with the reason |
 | Trace | the number and the size of each packet; the length of each read and each write of a Telnet or raw TCP session, and the Telnet commands without an option; the type, the id and the length of each SFTP message |
 
@@ -1870,8 +1941,8 @@ negotiation hold what a connection offers, and a review holds the rest.
 
 ### The public face
 
-`RemoteSurfaceTests` holds every public type to these rules, which `RemoteSurfaceRules` in the same folder reads from
-the metadata:
+`RemoteSurfaceTests` (`tests/Darkraise.Core.Tests/Remote/Surface`) holds every public type to these rules, which
+`RemoteSurfaceRules` in the same folder reads from the metadata:
 
 | Rule |
 |---|
@@ -1884,7 +1955,7 @@ the metadata:
 | S7. The zero of an enum named `…Decision`, `…Answer`, `…Status`, `…State` or `…Outcome` is the harmless member, such as `Reject`. |
 | S8. There is no public field and no nested public type. An event is an `EventHandler<T>` on an object with a life of its own. |
 | S9. What holds a connection is `IAsyncDisposable`, what holds memory alone `IDisposable`, and nothing is both but a `Stream`. |
-| S10. A question to the application is a `Func<…, CancellationToken, ValueTask<T>>`, progress an `IProgress<T>`, any other notice an `Action<T>`. There is no public delegate type. |
+| S10. A question to the application is a `Func<TRequest, CancellationToken, ValueTask<T>>`, where the request is one type of the module's own that says who asks, progress an `IProgress<T>`, any other notice an `Action<T>`. There is no public delegate type. |
 | S11. Under `Ssh` a name starts with `Ssh`, `HostKey`, `HostCertificate` or `KnownHosts`, under `Sftp` with `Sftp` or `Remote`, under `Telnet` with `Telnet` or `Tcp`. The name of a route ends in `Route`. |
 
 A review holds what no metadata shows. One word stands for one thing: `ConnectAsync` makes a connection, `Open…`

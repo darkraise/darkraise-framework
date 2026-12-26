@@ -62,7 +62,7 @@ public sealed class ServerProgramsTests
         );
 
         SshCertificate certificate = SshCertificate.Parse(line);
-        Assert.True(certificate.IsVerified);
+        Assert.True(certificate.IsSignatureVerified);
         Assert.Equal("signed here", certificate.KeyId);
         Assert.Equal(7ul, certificate.Serial);
         Assert.Equal(["darkraise"], certificate.Principals);

@@ -17,8 +17,9 @@ public sealed class SshPasswordAuthentication : SshAuthenticationMethod
 
     /// <summary>Logs in with a password that is known.</summary>
     /// <param name="password">
-    /// The password. It stays the caller's, who keeps it until the connect has ended, and is offered once, and once more when the
-    /// server has accepted another method in between and wants more.
+    /// The password. It stays the caller's, who keeps it until the connect has ended, or with an
+    /// <see cref="SshReconnectingConnection"/> until its <see cref="SshReconnectingConnection.Closed"/> has. It is offered once,
+    /// and once more when the server has accepted another method in between and wants more.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="password"/> is null.</exception>
     public SshPasswordAuthentication(RemoteSecret password)

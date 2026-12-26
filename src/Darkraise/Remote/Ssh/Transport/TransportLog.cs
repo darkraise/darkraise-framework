@@ -26,7 +26,7 @@ internal static class TransportLog
         RemoteDiagnostics.Log(
             logger,
             LogLevel.Information,
-            $"Connected to {endpoint}, which is \"{RemoteText.Escape(info.ServerIdentification)}\":"
+            $"Connected to {endpoint}, which is \"{RemoteText.EscapeShort(info.ServerIdentification)}\":"
                 + $" {SshAlgorithms.NameOf(agreement.KeyExchange)}{(info.StrictKeyExchange ? " (strict)" : "")},"
                 + $" {HostKeyNameOf(agreement)}, {toServer} to the server, {toClient} to the client."
         );
@@ -114,7 +114,7 @@ internal static class TransportLog
     {
         if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Debug))
         {
-            RemoteDiagnostics.Log(logger, LogLevel.Debug, $"{endpoint} identifies itself as \"{RemoteText.Escape(line)}\".");
+            RemoteDiagnostics.Log(logger, LogLevel.Debug, $"{endpoint} identifies itself as \"{RemoteText.EscapeShort(line)}\".");
         }
     }
 
@@ -155,7 +155,9 @@ internal static class TransportLog
             return;
         }
 
-        string origin = certificate.IsVerified ? "signed by" : "with a signature that could not be verified, which names";
+        string origin = certificate.IsSignatureVerified
+            ? "signed by"
+            : "with a signature that could not be verified, which names";
         string serial = certificate.Serial.ToString(CultureInfo.InvariantCulture);
         string validAfter = certificate.ValidAfter?.ToString("u", CultureInfo.InvariantCulture) ?? "always";
         string validBefore = certificate.ValidBefore?.ToString("u", CultureInfo.InvariantCulture) ?? "forever";
@@ -163,7 +165,7 @@ internal static class TransportLog
             logger,
             LogLevel.Debug,
             $"The host key of {context.Endpoint} came in a certificate {origin} {certificate.Authority.KeyType}"
-                + $" {certificate.Authority.Fingerprint}: key id \"{RemoteText.Escape(certificate.KeyId)}\", serial {serial},"
+                + $" {certificate.Authority.Fingerprint}: key id \"{RemoteText.EscapeShort(certificate.KeyId)}\", serial {serial},"
                 + $" valid from {validAfter} to {validBefore}."
         );
     }
@@ -186,6 +188,28 @@ internal static class TransportLog
         if (RemoteDiagnostics.IsEnabled(logger, LogLevel.Debug))
         {
             RemoteDiagnostics.Log(logger, LogLevel.Debug, $"The host key of {context.Endpoint} was accepted.");
+        }
+    }
+
+    // Only the verifier knows whether the host may have another name, an alias say. One that has forgotten to look takes any host
+    // of the authority for this one. The names are the authority's text, and there may be many.
+    public static void TrustedUnderAnotherName(ISimpleLogger? logger, HostKeyContext context)
+    {
+        if (
+            context.Certificate is { } certificate
+            && !context.NamesHost(certificate)
+            && RemoteDiagnostics.IsEnabled(logger, LogLevel.Information)
+        )
+        {
+            string names =
+                certificate.Principals.Count == 0
+                    ? "no host"
+                    : $"\"{RemoteText.EscapeShort(string.Join(", ", certificate.Principals))}\"";
+            RemoteDiagnostics.Log(
+                logger,
+                LogLevel.Information,
+                $"The verifier has accepted a certificate for {context.Endpoint} that does not name it: it names {names}."
+            );
         }
     }
 

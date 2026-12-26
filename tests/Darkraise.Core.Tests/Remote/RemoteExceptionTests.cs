@@ -88,6 +88,9 @@ public class RemoteExceptionTests
     public void ATimeoutException_CarriesThePhase() =>
         Assert.Equal(RemotePhase.Rekeying, new RemoteTimeoutException("m") { Phase = RemotePhase.Rekeying }.Phase);
 
+    [Fact]
+    public void ATimeoutException_WithoutAPhaseSaysNone() => Assert.Null(new RemoteTimeoutException("m").Phase);
+
     // RFC 4253 section 11.1: 2 is SSH_DISCONNECT_PROTOCOL_ERROR, 5 SSH_DISCONNECT_MAC_ERROR.
     [Fact]
     public void AProtocolException_IsAProtocolErrorUnlessItSaysOtherwise()

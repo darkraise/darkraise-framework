@@ -85,7 +85,7 @@ internal static class SshHostResolverShell
                 {
                     lines.Report(
                         line,
-                        $"The variable {RemoteText.Escape(name)} is longer than a message of SSH and is not sent."
+                        $"The variable {RemoteText.EscapeShort(name)} is longer than a message of SSH and is not sent."
                     );
                 }
             }
@@ -107,7 +107,7 @@ internal static class SshHostResolverShell
                     : SshSessionStart.Fits(SshSessionStart.SetVariable, 0, name, value);
             if (!fits)
             {
-                throw TooLong(set, $"The variable {RemoteText.Escape(name)}");
+                throw TooLong(set, $"The variable {RemoteText.EscapeShort(name)}");
             }
 
             if (name != TerminalVariable)

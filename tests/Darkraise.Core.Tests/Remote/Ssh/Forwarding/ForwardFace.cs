@@ -273,23 +273,22 @@ internal sealed class ForwardFace : IAsyncDisposable
     }
 }
 
-// What a forward tells its handlers, in one line each: the states with where it listens, and the failures.
+// What a forward tells its handlers, in one line each: the states with where it listens, and the connections that failed.
 internal sealed class ForwardEvents
 {
-    private readonly Channel<(string Line, SshForwardFailedEventArgs? Failure)> _events = Channel.CreateUnbounded<(
-        string Line,
-        SshForwardFailedEventArgs? Failure
-    )>();
+    private readonly Channel<(string Line, EventArgs Told)> _events = Channel.CreateUnbounded<(string Line, EventArgs Told)>();
 
     public ForwardEvents(SshForward forward)
     {
         forward.StateChanged += (_, change) =>
-            _events.Writer.TryWrite((change.BoundTo is null ? $"{change.State}" : $"{change.State} {change.BoundTo}", null));
-        forward.Failed += (_, failed) =>
         {
-            string what = failed.Connection is null ? "forward" : "connection";
-            _events.Writer.TryWrite(($"the {what} failed: {failed.Failure.GetType().Name}", failed));
+            // A failed state always has its reason, and no other one has any.
+            bool isWrong = change.State == SshForwardState.Failed == change.Failure is null;
+            string line = change.BoundTo is null ? $"{change.State}" : $"{change.State} {change.BoundTo}";
+            _events.Writer.TryWrite((isWrong ? $"{line} with the failure {change.Failure?.Message ?? "none"}" : line, change));
         };
+        forward.ConnectionFailed += (_, failed) =>
+            _events.Writer.TryWrite(($"a connection failed: {failed.Failure.GetType().Name}", failed));
     }
 
     // Whether everything that has come was looked at.
@@ -305,11 +304,19 @@ internal sealed class ForwardEvents
         }
     }
 
-    // The next one, which has to be a failure.
-    public async Task<SshForwardFailedEventArgs> FailureAsync()
+    // The next one, which has to be a connection that failed.
+    public async Task<SshForwardConnectionFailedEventArgs> FailureAsync()
     {
-        (string line, SshForwardFailedEventArgs? failure) = await _events.Reader.ReadAsync(TestContext.Current.CancellationToken);
-        Assert.True(failure is not null, line);
-        return failure;
+        (string line, EventArgs told) = await _events.Reader.ReadAsync(TestContext.Current.CancellationToken);
+        Assert.True(told is SshForwardConnectionFailedEventArgs, line);
+        return (SshForwardConnectionFailedEventArgs)told;
+    }
+
+    // The next one, which has to be the end of the forward itself. Returns the reason.
+    public async Task<RemoteException> EndAsync()
+    {
+        (string line, EventArgs told) = await _events.Reader.ReadAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("Failed", line);
+        return Assert.IsType<SshForwardStateEventArgs>(told).Failure!;
     }
 }

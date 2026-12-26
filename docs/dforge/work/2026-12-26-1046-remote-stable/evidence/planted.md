@@ -15,21 +15,21 @@ puts the names of the right ones here instead. A phase that changes such a rule,
 | F4 | 13 | `Ssh/Configuration/SshConfigurationQuery.cs`, `ToString`: the command is printed | O4 | 4 |
 | F5 | 2 | `H/KnownHostsVerifier.cs`, `VerifyAsync`: a changed key is asked about without the option | N10 | 5 |
 | F6 | 2 | The same, `AskUntilItHoldsAsync`: a yes counts although the host became `Changed` meanwhile | N11 | 5 |
-| F7 | 2 | The same, `VerifyAsync`: one that waits takes the other's yes and reads no file again | N12 | 5 |
+| F7 | 2 | The same, `VerifyAsync`: one that waits takes the other's yes and reads no file again | KnownHostsVerifierTests.A_yes_that_held_for_one_connect_is_none_for_those_that_find_another_key | 5 |
 | F8 | 2 | `H/KnownHostsJudgement.cs`: with the option a revoked key is a question | N14 | 5 |
 | F9 | 2 | `Ssh/SshHostResolverTrust.cs`: the resolver sets the option | N15 | 5 |
 | F10 | 2 | The same: `accept-new` says yes to whatever it hears, and hears `Changed` | SshHostResolverTrustTests.A_key_that_has_changed_is_rejected_where_new_ones_are_stored | 5 |
 | F11 | 3 | `H/KnownHostsJudgement.cs`: the refusal has no `KnownKeys` | N17 | 6 |
-| F12 | 3 | `H/KnownHostsText.cs`: the path stands unescaped in the message | N17 | 6 |
-| F13 | 3 | `H/KnownHostsFile.cs`, `RemoveAsync`: the keys of the other types stay | N18 | 6 |
-| F14 | 3 | `Ssh/Transport/SshTransportReceiver.cs`: a key at new keys is refused as one of a connect, `IsDuringConnection` false | N19 | 6 |
-| F15 | 5 | The same, `ContextOf`: the algorithm is left out | N20 | 6 |
+| F12 | 3 | `H/KnownHostsFileFinding.cs`, `TextOf`: the path stands unescaped in the message | N17 | 6 |
+| F13 | 3 | `H/KnownHostsFileEditor.cs`, `Remove`: the keys of the other types stay | N18 | 6 |
+| F14 | 3 | `Ssh/Transport/SshTransportReceiver.cs`: a key at new keys is refused as one of a connect, `IsDuringConnection` false | SshTransportCertificateTests.Another_key_at_new_keys_is_a_changed_one_with_a_certificate_or_without, SshTransportCertificateTests.Anything_else_than_what_was_accepted_ends_the_connection_at_new_keys, RemoteReadmeTests.A_new_key_is_taken_after_a_refused_connect_and_never_in_the_middle_of_a_connection | 6 |
+| F15 | 5 | The same, `ContextOf`: the algorithm is left out | LegacyConnectionTests.The_question_about_a_host_and_its_refusal_say_how_it_signed, SshTransportCertificateTests.Another_key_at_new_keys_is_a_changed_one_with_a_certificate_or_without | 6 |
 | F16 | 5 | `H/KnownHostsVerifier.cs`, `Question`: the algorithm is no part of it | N21 | 6 |
 | F17 | 6 | `Ssh/Forwarding/SshForward.cs`, `Enter`: `Failed` for a new reason is told to nobody | N23 | 7 |
 | F18 | 6 | The same: the end of a forward is raised as `ConnectionFailed` | N24 | 7 |
-| F19 | 7 | `Ssh/Channels/SshChannel.cs`: a refused request is `Other` | N25 | 8 |
-| F20 | 12 | `Ssh/SshConnectionOptions.cs`, `Copy`: a jump host behind the `Via` of a proxy stays the caller's object | N27 | 8 |
-| F21 | 9 | `Connections/ProxyExchange.cs`: the request names the target in place of the proxy | N29 | 9 |
+| F19 | 7 | `Ssh/SshSession.cs`, `ExpectAsync`: a refused request is `Other` | SshCommandTests.The_reason_tells_a_refusal_from_an_end; SshCommandTests.A_command_or_a_subsystem_that_is_refused_closes_its_channel; SshShellTests.A_shell_that_is_refused_closes_its_channel; SftpClientTests.A_host_without_SFTP_refuses_the_client_alone | 8 |
+| F20 | 12 | `Ssh/SshConnectionOptions.cs`, `Copy`: a jump host behind the `Via` of a proxy stays the caller's object | SshReconnectingConnectionTests.Every_attempt_goes_by_the_jump_hosts_of_the_first_connect | 8 |
+| F21 | 9 | `Connections/ProxyExchange.cs` and `HttpConnectRoute.cs`: the request names the target in place of the proxy | N29 | 9 |
 | F22 | 13 | `Connections/ProxyAnswer.cs`, `Refused`: a host that was not reached is reported as the proxy | N30 | 9 |
 | F23 | 10 | `RemoteEndpoint.cs`: the brackets stay on | N31 | 10 |
 | F24 | 13 | `RemoteText.cs`, `Escape`: the escape character passes | RemoteTextTests.Escapes_these_characters_and_no_other | 10 |
@@ -37,9 +37,9 @@ puts the names of the right ones here instead. A phase that changes such a rule,
 | F26 | 8 | The same: the old file is deleted although the second step was refused | SftpClientRenameTests.A_replacement_that_is_refused_changes_nothing | 11 |
 | F27 | 11 | `Telnet/TelnetTerminal.cs`: the event comes after the disposal too | TelnetTerminalTests.No_new_mode_is_told_of_once_a_disposal_has_ended | 11 |
 | F28 | 13 | `Sftp/SftpTransferProblem.cs`, `ToString`: the path is raw | N37 | 11 |
-| F29 | 19 | `S:Scenarios.cs`: the prompt accepts whatever it hears | N39 | 12 |
+| F29 | 19 | `S:Answers.cs`: the prompt accepts whatever it hears | N39 | 12 |
 | F30 | 19 | The same: the password answers every prompt | N40 | 12 |
-| F31 | 19 | The same: after a cancel nothing is cleaned up | N41 | 12 |
+| F31 | 19 | `S:Scenarios.cs`: after a cancel nothing is cleaned up | N41 | 12 |
 | F32 | 17 | `S:`, the runner of the scenarios, not `Program.cs`, whose `Main` is not linked: the others run although `known-host` failed | N44 | 13 |
 | F33 | 17 | `S:Scenarios.cs`: `refused-host-key` does not look at the progress | K14 | 13 |
 | F34 | 17 | The same: an agent that answers nonsense is a `skip` | N43 | 13 |

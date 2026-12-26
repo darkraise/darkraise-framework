@@ -292,7 +292,7 @@ public sealed class SftpTreeUploadTests : IDisposable
 
         await using SftpPair again = await SftpPair.OpenAsync(_files);
         SftpTreeResult result = await UploadAsync(again, options);
-        Assert.Equal((1, 1), (result.Files, result.FilesUnchanged));
+        Assert.Equal((1, 1), (result.FileCount, result.UnchangedFileCount));
         Assert.Empty(result.Problems);
         Assert.InRange(result.BytesTransferred, 1, Length - 1);
         Assert.Equal(_folder.ContentsOf("tree"), _files.ContentsOf("up"));

@@ -73,9 +73,8 @@ public sealed record SshForwardAddress
     {
         ArgumentNullException.ThrowIfNull(host);
 
-        // An endpoint has the rules for the host. It has no port 0, so the port is checked apart.
-        string allowed = new RemoteEndpoint(host, IPEndPoint.MaxPort).Host;
-        return new SshForwardAddress(allowed is ['[', .., ']'] ? allowed[1..^1] : allowed, RequirePort(port), path: null);
+        // An endpoint has the rules for the host, and takes the brackets off. It has no port 0, so the port is checked apart.
+        return new SshForwardAddress(new RemoteEndpoint(host, IPEndPoint.MaxPort).Host, RequirePort(port), path: null);
     }
 
     /// <summary>A Unix socket, by its path on the machine that has it.</summary>

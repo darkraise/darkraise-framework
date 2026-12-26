@@ -173,7 +173,8 @@ internal sealed class SftpServerPeer : ISftpLink
             if (_isEnding)
             {
                 return ValueTask.FromException(
-                    _cause ?? new SshChannelException("The server has closed the channel.", reason: null, endpoint: null)
+                    _cause
+                        ?? new SshChannelException("The server has closed the channel.", SshChannelError.Closed, endpoint: null)
                 );
             }
 

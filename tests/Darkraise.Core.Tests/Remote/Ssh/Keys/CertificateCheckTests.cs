@@ -197,7 +197,7 @@ public sealed class CertificateCheckTests
         }.Certificate();
         HostKeyContext context = Context(certificate);
 
-        Assert.True(certificate.IsVerified);
+        Assert.True(certificate.IsSignatureVerified);
         Assert.Equal(HostCertificateProblem.AlgorithmNotAllowed, context.CheckCertificate([small], Now));
         Assert.Equal(
             HostCertificateProblem.None,
@@ -251,7 +251,7 @@ public sealed class CertificateCheckTests
             Principals = ["*"],
             Field = (name, value) => name == "signature" ? withSha1 : value,
         }.Certificate();
-        Assert.False(forged.IsVerified);
+        Assert.False(forged.IsSignatureVerified);
         Assert.Equal(
             HostCertificateProblem.AlgorithmNotAllowed,
             Context(forged).CheckCertificate([PeerKeys.RsaHost.PublicKey], Now)

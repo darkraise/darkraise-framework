@@ -175,7 +175,7 @@ public sealed class SshHostResolverLoginTests : IDisposable
     {
         SshResolvedHost host = await MakeAgentMachine(isWindows, lines).ResolveAsync();
 
-        Assert.Equal(expected, Describe(host.Shell.ForwardAgent));
+        Assert.Equal(expected, Describe(host.ShellOptions.ForwardAgent));
         Assert.Empty(host.NotApplied);
     }
 
@@ -210,7 +210,7 @@ public sealed class SshHostResolverLoginTests : IDisposable
 
         SshResolvedHost host = await machine.ResolveAsync();
 
-        Assert.Equal($"pipe {pipe}", Describe(host.Shell.ForwardAgent));
+        Assert.Equal($"pipe {pipe}", Describe(host.ShellOptions.ForwardAgent));
         Assert.Equal("jane", host.Options.UserName);
         Assert.Empty(host.NotApplied);
     }
@@ -231,7 +231,7 @@ public sealed class SshHostResolverLoginTests : IDisposable
         SshResolvedHost host = await machine.ResolveAsync();
 
         Assert.Contains((PageantFile, true), machine.Opened);
-        Assert.Equal("default /run/default", Describe(host.Shell.ForwardAgent));
+        Assert.Equal("default /run/default", Describe(host.ShellOptions.ForwardAgent));
         Assert.Empty(host.NotApplied);
     }
 
@@ -254,9 +254,9 @@ public sealed class SshHostResolverLoginTests : IDisposable
         SshResolvedHost own = await MakeAgentMachine(false, "ForwardAgent yes|IdentityAgent $UNSET").ResolveAsync();
         SshResolvedHost forwarded = await MakeAgentMachine(false, "ForwardAgent $EMPTY").ResolveAsync();
 
-        Assert.Null(own.Shell.ForwardAgent);
+        Assert.Null(own.ShellOptions.ForwardAgent);
         Assert.Equal(["web IdentityAgent $UNSET"], ShowLines(own.NotApplied));
-        Assert.Null(forwarded.Shell.ForwardAgent);
+        Assert.Null(forwarded.ShellOptions.ForwardAgent);
         Assert.Equal(["web ForwardAgent $EMPTY"], ShowLines(forwarded.NotApplied));
         Assert.Contains("EMPTY", forwarded.NotApplied[0].Reason, StringComparison.Ordinal);
     }

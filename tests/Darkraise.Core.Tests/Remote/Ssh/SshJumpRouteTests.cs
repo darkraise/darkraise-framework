@@ -152,6 +152,39 @@ public sealed class SshJumpRouteTests
         await AssertLivesAsync(second);
     }
 
+    // The first jump host is asked about while the second is still to be connected to: too late to send the connect elsewhere.
+    [Fact(Timeout = Limit)]
+    public async Task What_the_options_of_a_jump_host_held_when_the_connect_began_counts()
+    {
+        await using var target = new SshServerPeer();
+        await using var second = new SshServerPeer(
+            new SshServerPeerOptions { UserName = "somebody else", Program = session => LeadAsync(session, target) }
+        );
+        RemoteEndpoint? led = null;
+        await using SshServerPeer first = JumpHost(session =>
+        {
+            led = session.Target;
+            return LeadAsync(session, second);
+        });
+        SshConnectionOptions firstOptions = OptionsFor(Jump, first.Route);
+        SshConnectionOptions secondOptions = OptionsFor(SecondJump, new SshJumpRoute(firstOptions));
+        SshConnectionOptions options = OptionsFor(Target, new SshJumpRoute(secondOptions));
+        firstOptions.HostKeyVerifier = new StubVerifier(
+            (_, _) =>
+            {
+                (secondOptions.Host, secondOptions.UserName) = ("elsewhere.test", "nobody");
+                return ValueTask.FromResult(HostKeyDecision.Accept);
+            }
+        );
+        secondOptions.UserName = "somebody else";
+
+        await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+
+        await AssertLivesAsync(connection);
+        Assert.Equal(SecondJump, led);
+        Assert.Equal("elsewhere.test", secondOptions.Host);
+    }
+
     // Two jump hosts, and a SOCKS5 proxy in front of the first. Each host's options have a progress of their own.
     [Fact(Timeout = Limit)]
     public async Task Jump_hosts_nest_and_each_reports_to_the_progress_of_its_own_options()
@@ -312,7 +345,7 @@ public sealed class SshJumpRouteTests
         Assert.Contains("db.internal:2222", error.Message, StringComparison.Ordinal);
         Assert.Contains("jump.test:22", error.Message, StringComparison.Ordinal);
         SshChannelException refusal = Assert.IsType<SshChannelException>(error.InnerException);
-        Assert.Equal((SshChannelOpenFailure)reason, refusal.Reason);
+        Assert.Equal((SshChannelError)reason, refusal.Reason);
         if (shared is null)
         {
             await jump.Completion.WaitAsync(Token);
@@ -526,11 +559,7 @@ public sealed class SshJumpRouteTests
     [InlineData(true)]
     public async Task A_way_that_leads_back_to_itself_is_not_begun(bool hasProxies)
     {
-        SshConnectionOptions jumpOptions = OptionsFor(Jump, ConnectionRoute.Direct);
-        var toItself = new SshJumpRoute(jumpOptions);
-        jumpOptions.Route = hasProxies
-            ? new HttpConnectRoute(Proxy) { Via = new Socks5Route(Proxy) { Via = toItself } }
-            : toItself;
+        SshJumpRoute toItself = RouteToItself(hasProxies);
 
         ArgumentException error = await Assert.ThrowsAsync<ArgumentException>(() =>
             SshConnection.ConnectAsync(OptionsFor(Target, toItself), Token)
@@ -539,21 +568,45 @@ public sealed class SshJumpRouteTests
         Assert.StartsWith("Route ", error.Message, StringComparison.Ordinal);
     }
 
+    // The copy that a connect makes of the options comes to an end on such a way too, wherever it gets onto it.
+    [Theory(Timeout = Limit)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Options_that_lead_back_to_themselves_are_copied_and_then_refused(bool hasProxies)
+    {
+        SshJumpRoute toItself = RouteToItself(hasProxies);
+        Func<SshConnectionOptions, Task>[] connects =
+        [
+            static options => SshConnection.ConnectAsync(options, Token),
+            static options => SshReconnectingConnection.ConnectAsync(options, cancellationToken: Token),
+        ];
+        foreach (Func<SshConnectionOptions, Task> connect in connects)
+        {
+            // From the host behind it, and from the one that is on the circle itself.
+            foreach (SshConnectionOptions options in new[] { OptionsFor(Target, toItself), toItself.JumpHost! })
+            {
+                ArgumentException error = await Assert.ThrowsAsync<ArgumentException>(() => connect(options));
+                Assert.StartsWith("Route is a way through more than ", error.Message, StringComparison.Ordinal);
+                Assert.Contains("in a circle", error.Message, StringComparison.Ordinal);
+            }
+        }
+    }
+
     // Whatever the jump host's own connect would refuse is refused before the first byte, and says whose options are meant.
     [Theory(Timeout = Limit)]
     [InlineData(false)]
     [InlineData(true)]
     public async Task The_options_of_every_jump_host_are_checked_first(bool isBehindAnother)
     {
-        (string Name, Action<SshConnectionOptions> Break, Type Error)[] cases =
+        (string Name, Action<SshConnectionOptions> Break)[] cases =
         [
-            ("HostKeyVerifier", static options => options.HostKeyVerifier = null, typeof(InvalidOperationException)),
-            ("Port", static options => options.Port = 0, typeof(ArgumentException)),
-            ("UserName", static options => options.UserName = "", typeof(ArgumentException)),
-            ("ConnectTimeout", static options => options.ConnectTimeout = TimeSpan.Zero, typeof(ArgumentException)),
-            ("Route", static options => options.Route = null!, typeof(ArgumentException)),
+            ("HostKeyVerifier", static options => options.HostKeyVerifier = null!),
+            ("Port", static options => options.Port = 0),
+            ("UserName", static options => options.UserName = ""),
+            ("ConnectTimeout", static options => options.ConnectTimeout = TimeSpan.Zero),
+            ("Route", static options => options.Route = null!),
         ];
-        foreach ((string name, Action<SshConnectionOptions> breakIt, Type type) in cases)
+        foreach ((string name, Action<SshConnectionOptions> breakIt) in cases)
         {
             var untouched = new RecordingRoute();
             SshConnectionOptions broken = OptionsFor(SecondJump, untouched);
@@ -564,10 +617,10 @@ public sealed class SshJumpRouteTests
                 route = new Socks5Route(Proxy) { Via = new SshJumpRoute(OptionsFor(Jump, route)) };
             }
 
-            Exception? error = await Record.ExceptionAsync(() => SshConnection.ConnectAsync(OptionsFor(Target, route), Token));
+            ArgumentException error = await Assert.ThrowsAsync<ArgumentException>(() =>
+                SshConnection.ConnectAsync(OptionsFor(Target, route), Token)
+            );
 
-            Assert.NotNull(error);
-            Assert.Equal(type, error.GetType());
             Assert.StartsWith(
                 $"Route leads through the jump host second-jump.test, whose {name} ",
                 error.Message,
@@ -575,6 +628,26 @@ public sealed class SshJumpRouteTests
             );
             Assert.Null(untouched.Request);
         }
+    }
+
+    // The constructor takes no null, but the property can be set to one after the route was made.
+    [Theory(Timeout = Limit)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_jump_host_behind_a_proxy_that_lost_its_verifier_is_refused_before_anything_is_sent(bool isHttp)
+    {
+        var untouched = new RecordingRoute();
+        SshConnectionOptions jumpOptions = OptionsFor(Jump, untouched);
+        var jump = new SshJumpRoute(jumpOptions);
+        ConnectionRoute route = isHttp ? new HttpConnectRoute(Proxy) { Via = jump } : new Socks5Route(Proxy) { Via = jump };
+        jumpOptions.HostKeyVerifier = null!;
+
+        ArgumentException error = await Assert.ThrowsAsync<ArgumentException>(() =>
+            SshConnection.ConnectAsync(OptionsFor(Target, route), Token)
+        );
+
+        Assert.Contains("whose HostKeyVerifier ", error.Message, StringComparison.Ordinal);
+        Assert.Null(untouched.Request);
     }
 
     // An application may use the tunnel for something else than SSH.
@@ -672,15 +745,13 @@ public sealed class SshJumpRouteTests
         // README:ssh-jump-host
         // Each host is checked and logged in to from here, so the jump host sees neither the key nor what is said to the database
         // host. The connection to it is made for this one and ends with it.
-        var jumpHost = new SshConnectionOptions(JumpHostName, "deploy")
+        var jumpHost = new SshConnectionOptions(JumpHostName, "deploy", verifier)
         {
             Port = jumpHostPort,
-            HostKeyVerifier = verifier,
             Authentication = [new SshPublicKeyAuthentication(key)],
         };
-        var options = new SshConnectionOptions("db.internal", "deploy")
+        var options = new SshConnectionOptions("db.internal", "deploy", verifier)
         {
-            HostKeyVerifier = verifier,
             Authentication = [new SshPublicKeyAuthentication(key)],
             Route = new SshJumpRoute(jumpHost),
         };
@@ -700,11 +771,21 @@ public sealed class SshJumpRouteTests
         }
     }
 
+    // A route to a jump host that is reached by the same route, with two proxies on the way or none.
+    private static SshJumpRoute RouteToItself(bool hasProxies)
+    {
+        SshConnectionOptions jumpOptions = OptionsFor(Jump, ConnectionRoute.Direct);
+        var toItself = new SshJumpRoute(jumpOptions);
+        jumpOptions.Route = hasProxies
+            ? new HttpConnectRoute(Proxy) { Via = new Socks5Route(Proxy) { Via = toItself } }
+            : toItself;
+        return toItself;
+    }
+
     private static SshConnectionOptions OptionsFor(RemoteEndpoint host, ConnectionRoute route) =>
-        new(host.Host, "user")
+        new(host.Host, "user", new StubVerifier())
         {
             Port = host.Port,
-            HostKeyVerifier = new StubVerifier(),
             Authentication = [new SshPasswordAuthentication(SshFace.Password)],
             Route = route,
         };

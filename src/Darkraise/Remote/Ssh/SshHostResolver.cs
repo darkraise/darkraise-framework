@@ -73,15 +73,14 @@ public sealed class SshHostResolver
     public ISimpleLogger? Logger { get; init; }
 
     /// <summary>
-    /// Asked about a host key that the <c>known_hosts</c> files do not trust, as <see cref="KnownHostsVerifier"/> asks. Null, the
-    /// default, rejects such a key.
+    /// Asked about the key of a host that the <c>known_hosts</c> files do not know, as <see cref="KnownHostsVerifier"/> asks. Null,
+    /// the default, rejects such a key. It is never asked about a key that has changed: that one is rejected, whatever the
+    /// <c>ssh_config</c> files say.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Without <c>StrictHostKeyChecking</c> it is asked about the key of a new host and about one that has changed. With
-    /// <c>ask</c> a key that has changed is rejected without a question, and with <c>yes</c> or <c>BatchMode yes</c> nobody is
-    /// asked at all. With <c>accept-new</c>, <c>no</c> and <c>off</c> the key of a new host is stored without a question, and one
-    /// that has changed is rejected.
+    /// It is asked without <c>StrictHostKeyChecking</c> and with <c>ask</c>. With <c>yes</c> or <c>BatchMode yes</c> nobody is asked,
+    /// and the key of a new host is rejected. With <c>accept-new</c>, <c>no</c> and <c>off</c> it is stored without a question.
     /// </para>
     /// <para>
     /// Those three words have an exception, which <c>ssh</c> does not make. Where a <c>@cert-authority</c> line covers a new
@@ -101,7 +100,7 @@ public sealed class SshHostResolver
     /// Told when a key that was to be remembered could not be stored, as for <see cref="KnownHostsVerifier.WriteFailed"/>. Null,
     /// the default, tells nobody.
     /// </summary>
-    public Action<KnownHostsWriteFailure>? WriteFailed { get; init; }
+    public Action<KnownHostsWriteFailure>? KnownHostsWriteFailed { get; init; }
 
     /// <summary>
     /// Gives the passphrase of a key file, as for <see cref="SshPublicKeyAuthentication"/>. Null, the default, passes over a
@@ -174,7 +173,7 @@ public sealed class SshHostResolver
     /// a circle, or are more than <see cref="RemoteLimits.MaxJumpHosts"/>.
     /// </para>
     /// <para>
-    /// Or lines that must not be passed over are not applied: they are in <see cref="SshConfigurationException.Directives"/>, all
+    /// Or lines that must not be passed over are not applied: they are in <see cref="SshConfigurationException.NotApplied"/>, all
     /// of them. <see cref="AllowUnapplied"/> lets them pass, but for a <c>RefuseConnection</c>, whose text is in the message.
     /// </para>
     /// </exception>
@@ -301,7 +300,7 @@ public sealed class SshHostResolver
                     jump,
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"the jump hosts go in a circle: {RemoteText.Escape(one.HostName)} port {one.Port} is on the way twice."
+                        $"the jump hosts go in a circle: {RemoteText.EscapeShort(one.HostName)} port {one.Port} is on the way twice."
                     )
                 );
             }
@@ -317,10 +316,13 @@ public sealed class SshHostResolver
     {
         SshHostConfiguration read = lines.Configuration;
         RequireTarget(read);
-        var options = new SshConnectionOptions(read.HostName, read.UserName)
+        var options = new SshConnectionOptions(
+            read.HostName,
+            read.UserName,
+            _trust.Read(lines, ConfirmHostKey, KnownHostsWriteFailed, Logger)
+        )
         {
             Port = read.Port,
-            HostKeyVerifier = _trust.Read(lines, ConfirmHostKey, WriteFailed, Logger),
             Authentication = await SshHostResolverLogin.ReadAsync(this, lines, agent, cancellationToken).ConfigureAwait(false),
             Algorithms = SshHostResolverAlgorithms.Read(lines),
             Route = SshHostResolverRoute.Read(lines, jumpHost),
@@ -335,7 +337,7 @@ public sealed class SshHostResolver
     // and the name of the local user.
     private static void RequireTarget(SshHostConfiguration read)
     {
-        string host = RemoteText.Escape(read.HostName);
+        string host = RemoteText.EscapeShort(read.HostName);
         try
         {
             _ = new RemoteEndpoint(read.HostName, read.Port);
@@ -379,6 +381,6 @@ public sealed class SshHostResolver
         string line = ConfigurationText.At(one.Directive.File, one.Directive.Line);
         return one.Directive.Keyword == Refusal
             ? $"{line}: {one.Reason}"
-            : $"{line}: {RemoteText.Escape(one.Directive.Keyword)} is not applied to {RemoteText.Escape(one.Host)}. {one.Reason}";
+            : $"{line}: {RemoteText.EscapeShort(one.Directive.Keyword)} is not applied to {RemoteText.EscapeShort(one.Host)}. {one.Reason}";
     }
 }

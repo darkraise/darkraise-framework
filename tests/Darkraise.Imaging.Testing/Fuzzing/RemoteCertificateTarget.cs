@@ -94,7 +94,7 @@ public static class RemoteCertificateTarget
     {
         SshCertificate certificate = SshCertificate.ReadUnverified(blob, RemoteLimits.Default);
         RequireSame(certificate, blob);
-        Require(!certificate.IsVerified, "A certificate is verified whose signature nobody has looked at.");
+        Require(!certificate.IsSignatureVerified, "A certificate is verified whose signature nobody has looked at.");
         Require(
             Check(certificate) == HostCertificateProblem.AlgorithmNotAllowed,
             "A certificate whose signature nobody has looked at has another problem first."
@@ -108,7 +108,7 @@ public static class RemoteCertificateTarget
         HostCertificateProblem problem = Check(certificate);
         if (certificate.AuthorityAlgorithm is { } algorithm)
         {
-            Require(certificate.IsVerified, "A certificate was verified and says that it was not.");
+            Require(certificate.IsSignatureVerified, "A certificate was verified and says that it was not.");
             Require(certificate.Authority.SignatureAlgorithms.Contains(algorithm), "An authority signed as another type of key.");
         }
         else
@@ -127,7 +127,12 @@ public static class RemoteCertificateTarget
         Require(
             problem != HostCertificateProblem.None
                 || certificate
-                    is { IsVerified: true, Role: SshCertificateRole.Host, Principals.Count: > 0, CriticalOptions.Count: 0 },
+                    is {
+                        IsSignatureVerified: true,
+                        Role: SshCertificateRole.Host,
+                        Principals.Count: > 0,
+                        CriticalOptions.Count: 0
+                    },
             "A certificate vouches for a host that it cannot name."
         );
     }
@@ -138,7 +143,10 @@ public static class RemoteCertificateTarget
         string type = SshSignatureAlgorithms.CertificateTypeOf(certificate.Key.KeyType);
         SshCertificate again = SshCertificate.Parse($"{type} {Convert.ToBase64String(certificate.Blob.Span)}");
         Require(again.Blob.Span.SequenceEqual(certificate.Blob.Span), "A certificate does not come back from its own text.");
-        Require(again.IsVerified == certificate.IsVerified, "A signature holds at one time and not at another.");
+        Require(
+            again.IsSignatureVerified == certificate.IsSignatureVerified,
+            "A signature holds at one time and not at another."
+        );
     }
 
     // What holds of every certificate that was read, whoever signed it.

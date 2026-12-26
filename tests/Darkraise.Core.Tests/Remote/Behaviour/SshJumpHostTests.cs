@@ -27,7 +27,7 @@ public sealed class SshJumpHostTests
     public async Task A_host_is_reached_over_two_others(string server)
     {
         RemoteServer announced = AnnouncedServers.Get(server);
-        var verifier = new AskedVerifier(announced.ConnectOptions().HostKeyVerifier!);
+        var verifier = new AskedVerifier(announced.ConnectOptions().HostKeyVerifier);
         SshConnectionOptions first = announced.ConnectOptions();
         first.HostKeyVerifier = verifier;
         SshConnectionOptions second = Behind(first, announced, ItselfByName);
@@ -64,7 +64,7 @@ public sealed class SshJumpHostTests
 
         Assert.Equal(new RemoteEndpoint(Itself.Host, ClosedPort), failed.Endpoint);
         SshChannelException refused = Assert.IsType<SshChannelException>(failed.InnerException);
-        Assert.Equal(SshChannelOpenFailure.ConnectFailed, refused.Reason);
+        Assert.Equal(SshChannelError.ConnectFailed, refused.Reason);
         Assert.Equal(announced.User, await jumpHost.AskAsync("whoami"));
     }
 
@@ -89,5 +89,10 @@ public sealed class SshJumpHostTests
             _asked.Enqueue(context.Endpoint);
             return verifier.VerifyAsync(context, cancellationToken);
         }
+
+        public ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(
+            RemoteEndpoint endpoint,
+            CancellationToken cancellationToken
+        ) => verifier.GetKnownKeyTypesAsync(endpoint, cancellationToken);
     }
 }

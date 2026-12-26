@@ -48,7 +48,8 @@ public interface IHostKeyVerifier
     /// Names the types of the keys that are known for a host. This is asked once for each connection, before the key exchange,
     /// and the host is asked for a key of these types first: a host with several keys then shows the one that is known. A host
     /// that has a key as well shows its certificate only when a type of certificate is named here. The answer decides nothing
-    /// about trust. Without an implementation it is empty.
+    /// about trust. A verifier that knows no types gives an empty list. One that wraps another passes the question on: without
+    /// the types a host with several keys may show one that is not known, and looks changed.
     /// </summary>
     /// <param name="endpoint">The host and port the connect is about.</param>
     /// <param name="cancellationToken">Cancelled when the connect ends before there is an answer.</param>
@@ -57,6 +58,5 @@ public interface IHostKeyVerifier
     /// algorithm such as <c>rsa-sha2-512</c>, and in front of them, for a host that a trusted authority covers,
     /// <see cref="SshCertificate.KeyTypes"/>. Types the connection does not allow are ignored.
     /// </returns>
-    ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken) =>
-        ValueTask.FromResult<IReadOnlyList<string>>([]);
+    ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken);
 }

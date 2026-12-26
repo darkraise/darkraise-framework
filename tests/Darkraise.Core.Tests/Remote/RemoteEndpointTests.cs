@@ -146,6 +146,24 @@ public class RemoteEndpointTests
         Assert.Equal(text, endpoint.ToString());
     }
 
+    // Uri.Host has the brackets and a person types none: whoever compares endpoints or keeps something by one has a host once.
+    [Theory]
+    [InlineData("[::1]", "::1")]
+    [InlineData("[2001:DB8::1]", "2001:DB8::1")]
+    [InlineData("[fe80::1%eth0]", "fe80::1%eth0")]
+    public void An_address_with_and_without_brackets_is_one_endpoint(string inBrackets, string bare)
+    {
+        var first = new RemoteEndpoint(inBrackets, 22);
+        var second = new RemoteEndpoint(bare, 22);
+
+        Assert.Equal(bare, first.Host);
+        Assert.Equal(second, first);
+        Assert.Equal(second.GetHashCode(), first.GetHashCode());
+        Assert.Equal(second.ToString(), first.ToString());
+        Assert.Equal($"[{bare}]:22", first.ToString());
+        Assert.True(new Dictionary<RemoteEndpoint, int> { [first] = 1 }.ContainsKey(second));
+    }
+
     // The zone is the name of an interface, which this system need not have.
     [Fact]
     public void Address_IsThereForALiteralWithANamedZone()
@@ -173,7 +191,7 @@ public class RemoteEndpointTests
     }
 
     [Fact]
-    public void ToString_KeepsAHostAlreadyInBrackets()
+    public void ToString_PutsOnePairOfBracketsAroundAHostGivenInBrackets()
     {
         Assert.Equal("[::1]:22", new RemoteEndpoint("[::1]", 22).ToString());
     }

@@ -34,7 +34,7 @@ public sealed class SshResolvedHost
         Options = options;
         JumpHosts = jumpHosts;
         Forwards = forwards;
-        Shell = shell;
+        ShellOptions = shell;
         CommandOptions = commandOptions;
         RemoteCommand = remoteCommand;
         NotApplied = notApplied;
@@ -60,7 +60,7 @@ public sealed class SshResolvedHost
     /// What <see cref="SshConnection.OpenShellAsync"/> opens a terminal with. Its <see cref="SshShellOptions.Command"/> is
     /// <see cref="RemoteCommand"/> when the files ask for a terminal with <c>RequestTTY yes</c> or <c>force</c>.
     /// </summary>
-    public SshShellOptions Shell { get; }
+    public SshShellOptions ShellOptions { get; }
 
     /// <summary>
     /// What <see cref="RemoteCommand"/> is run with when the files ask for no terminal: the environment and the forwarded agent

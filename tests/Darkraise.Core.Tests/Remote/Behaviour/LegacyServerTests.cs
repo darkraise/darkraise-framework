@@ -210,9 +210,9 @@ public sealed class LegacyServerTests(ITestOutputHelper output)
         var asked = new ConcurrentQueue<HostKeyPrompt>();
         var asking = new KnownHostsVerifier(
             new KnownHostsFile(folder.FilePath),
-            (prompt, _) =>
+            (question, _) =>
             {
-                asked.Enqueue(prompt);
+                asked.Enqueue(question);
                 return ValueTask.FromResult(HostKeyAnswer.AcceptAndRemember);
             }
         )
@@ -221,7 +221,9 @@ public sealed class LegacyServerTests(ITestOutputHelper output)
         };
 
         await LogInAsync(announced, OptionsWith(asking));
-        Assert.Equal(HostKeyStatus.Unknown, Assert.Single(asked).Status);
+        HostKeyPrompt prompt = Assert.Single(asked);
+        Assert.Equal(HostKeyStatus.Unknown, prompt.Status);
+        Assert.Equal(SshSignatureAlgorithm.RsaSha1, prompt.Context.HostKeyAlgorithm);
         Assert.Equal($"{name} {Assert.Single(announced.HostKeys)}\n", folder.Read());
 
         await LogInAsync(announced, OptionsWith(HostTrust.Silent(new KnownHostsFile(folder.FilePath))));
@@ -231,6 +233,8 @@ public sealed class LegacyServerTests(ITestOutputHelper output)
             SshConnection.ConnectAsync(OptionsWith(HostTrust.Silent(changed)), Token)
         );
         Assert.Equal(HostKeyStatus.Changed, refused.Status);
+        Assert.Equal([PeerKeys.RsaHost.PublicKey], refused.KnownKeys.ToArray());
+        Assert.Contains($"({changed.Path}:1)", refused.Message, StringComparison.Ordinal);
 
         SshConnectionOptions OptionsWith(IHostKeyVerifier verifier)
         {
@@ -368,7 +372,7 @@ public sealed class LegacyServerTests(ITestOutputHelper output)
         // This side asks for new keys while these come. It opens no session before it has them, so that the last answer is one
         // under the new keys.
         SshCommandResult bulk = await connection.RunCommandAsync($"head -c {Bulk} /dev/zero", cancellationToken: Token);
-        Assert.Equal(Bulk, bulk.Output.Length);
+        Assert.Equal(Bulk, bulk.StandardOutput.Length);
         Assert.Equal("works still", await connection.AskAsync("printf 'works still'"));
 
         // The first keys count too.
@@ -394,7 +398,7 @@ public sealed class LegacyServerTests(ITestOutputHelper output)
         Assert.Equal(SshMacAlgorithm.HmacSha1, info.MacToClient);
         Assert.Equal(["diffie-hellman-group14-sha1", "ssh-rsa", "hmac-sha1"], info.LegacyAlgorithms);
         Assert.InRange(info.HostKey.KeySize, 1039, 1040);
-        Assert.False(info.StrictKeyExchange);
+        Assert.False(info.UsesStrictKeyExchange);
         Assert.Equal(announced.User, await connection.AskAsync("whoami"));
 
         Assert.True(info.UsesLegacy);

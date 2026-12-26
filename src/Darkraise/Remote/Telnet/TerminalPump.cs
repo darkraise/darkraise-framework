@@ -516,7 +516,7 @@ internal sealed class TerminalPump : IAsyncDisposable
         _closed.SetResult();
     }
 
-    private bool IsOver()
+    public bool IsOver()
     {
         lock (_gate)
         {

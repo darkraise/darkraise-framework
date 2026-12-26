@@ -37,7 +37,7 @@ internal static class ConfigurationCheck
                 {
                     "SetEnv" => "SetEnv has an argument that is not a name, a = and a value.",
                     "SendEnv" => $"SendEnv takes names alone, and {NameWithValue(arguments)} has a = and a value.",
-                    _ => $"{RemoteText.Escape(string.Join(' ', arguments))} is not a value of {directive.Keyword}.",
+                    _ => $"{RemoteText.EscapeShort(string.Join(' ', arguments))} is not a value of {directive.Keyword}.",
                 }
             );
         }
@@ -86,7 +86,7 @@ internal static class ConfigurationCheck
     {
         string argument = arguments.First(static one => one.Contains('='));
         string name = argument[..argument.IndexOf('=')];
-        return name.Length > 0 ? RemoteText.Escape(name) : "one of them";
+        return name.Length > 0 ? RemoteText.EscapeShort(name) : "one of them";
     }
 
     private static bool IsNoneAlone(IReadOnlyList<string> arguments) => arguments.Count == 1 || !arguments.Any(IsNone);

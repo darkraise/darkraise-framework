@@ -75,7 +75,7 @@ public class SftpTreeTests : SftpBehaviourTests
 
         options.Resume = true;
         SftpTreeResult again = await client.UploadTreeAsync(source, RemotePath("tree"), options, cancellationToken: cancellation);
-        Assert.Equal((0, files.Length), (again.Files, again.FilesUnchanged));
+        Assert.Equal((0, files.Length), (again.FileCount, again.UnchangedFileCount));
     }
 
     // Writes files of different lengths and times and gives their paths, one of which is in each folder for every name.
@@ -106,8 +106,8 @@ public class SftpTreeTests : SftpBehaviourTests
 
     private static void AssertMoved(string[] files, SftpTreeResult result)
     {
-        Assert.Equal(files.Length, result.Files);
-        Assert.Equal(Folders.Length + 1, result.Directories);
+        Assert.Equal(files.Length, result.FileCount);
+        Assert.Equal(Folders.Length + 1, result.DirectoryCount);
         Assert.Equal(Enumerable.Range(0, files.Length).Sum(index => index * index), result.BytesTransferred);
     }
 

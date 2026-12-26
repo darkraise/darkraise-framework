@@ -2,12 +2,13 @@
 #pragma warning disable DRREMOTE001
 
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Darkraise.Remote;
 using Darkraise.Remote.Connections;
 using Darkraise.Remote.Ssh.Keys;
 
-namespace Darkraise.Tests.Remote.Guards;
+namespace Darkraise.Tests.Remote.Surface;
 
 // What metadata shows of the rules for the module's public face:
 // S1  a class is sealed, static or abstract, but for the module's six open exceptions;
@@ -19,13 +20,20 @@ namespace Darkraise.Tests.Remote.Guards;
 // S7  the zero of a decision, an answer, a status, a state or an outcome is the harmless one;
 // S8  no field and no nested type, and an event is an EventHandler of sealed arguments on an object with a life of its own;
 // S9  a type is IDisposable or IAsyncDisposable, never both;
-// S10 a question is a Func<..., CancellationToken, ValueTask<T>>, a notice an Action<T>, progress an IProgress<T>;
+// S10 a question is a Func<TRequest, CancellationToken, ValueTask<T>> with a request of the module's own, a notice an Action<T>, progress an IProgress<T>;
 // S11 a name starts as its namespace says, and a route ends in Route.
 // A fault is "S6 Ssh.SshConnectionInfo.HostKey: <why>", the type without the root namespace. A second test project links this
-// file, so it names nothing of this one and no test framework.
+// file, so it names nothing of this one and no test framework. A trimmed program has not every member: its callers ask nothing there.
+[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = Untrimmed)]
+[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = Untrimmed)]
 internal static class RemoteSurfaceRules
 {
+    private const string Untrimmed = "Read where no member is trimmed.";
+
     private const string ModuleRoot = "Darkraise.Remote";
+
+    // The test support, which the quick build compiles into one assembly with the module.
+    private const string SupportRoot = "Darkraise.Remote.Testing";
 
     // On what an init accessor returns. By its name, because a test project may see a second type of it, a source generator's.
     private const string InitMark = "System.Runtime.CompilerServices.IsExternalInit";
@@ -59,7 +67,7 @@ internal static class RemoteSurfaceRules
         [
             .. assembly
                 .GetExportedTypes()
-                .Where(type => type.Namespace == root || type.Namespace?.StartsWith(root + ".", StringComparison.Ordinal) == true)
+                .Where(type => IsIn(type, root) && !IsIn(type, SupportRoot))
                 .OrderBy(type => type.FullName, StringComparer.Ordinal),
         ];
 
@@ -73,6 +81,9 @@ internal static class RemoteSurfaceRules
                 .Distinct()
                 .Order(StringComparer.Ordinal),
         ];
+
+    private static bool IsIn(Type type, string root) =>
+        type.Namespace == root || type.Namespace?.StartsWith(root + ".", StringComparison.Ordinal) == true;
 
     private static string NameOf(Type type, string root) => type.FullName![(root.Length + 1)..].Replace('+', '.');
 
@@ -272,6 +283,8 @@ internal static class RemoteSurfaceRules
                 yield return new Fault("S10", member, $"progress as {part.Name}");
             else if (!IsNotice(part) && !IsQuestion(part))
                 yield return new Fault("S10", member, $"{part.Name} is neither a question nor a notice");
+            else if (IsQuestion(part) && !HasRequest(part))
+                yield return new Fault("S10", member, "a question without a request of the module's own");
         }
     }
 
@@ -314,6 +327,9 @@ internal static class RemoteSurfaceRules
         && token == typeof(CancellationToken)
         && Is(answer, typeof(ValueTask<>));
 
+    // One request, which says who asks and can get more properties later; an argument more would break every callback.
+    private static bool HasRequest(Type question) => question.GetGenericArguments() is [Type request, _, _] && IsOurs(request);
+
     private static bool IsFunc(Type type) =>
         type is { HasElementType: false, IsGenericType: true, Namespace: "System" }
         && type.Name.StartsWith("Func`", StringComparison.Ordinal);
@@ -350,8 +366,9 @@ internal static class RemoteSurfaceRules
         !type.IsInterface
         && type.GetInterfaceMap(face).TargetMethods.Any(target => target?.HasSameMetadataDefinitionAs(method) == true);
 
+    // In any case of the letters: the quick build has the module in darkraise-core-tests.
     private static bool IsOurs(Type type) =>
-        type.Assembly.GetName().Name?.StartsWith("Darkraise", StringComparison.Ordinal) == true;
+        type.Assembly.GetName().Name?.StartsWith("Darkraise", StringComparison.OrdinalIgnoreCase) == true;
 
     private readonly record struct Fault(string Rule, string Member, string Why);
 }

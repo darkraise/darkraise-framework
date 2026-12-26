@@ -44,18 +44,9 @@ internal sealed class SshPublicKeyRsa : SshPublicKeyMaterial
             );
         }
 
-        if (bits < MinModulusBits || !IsOdd(modulus))
+        if (!IsOdd(modulus))
         {
-            throw new SshKeyException(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"An ssh-rsa key has an odd modulus of at least {MinModulusBits} bits."
-                ),
-                SshKeyError.Malformed
-            )
-            {
-                ShortRsaKeySize = bits < MinModulusBits ? bits : null,
-            };
+            throw new SshKeyException("An ssh-rsa key has an odd modulus.", SshKeyError.Malformed);
         }
 
         if (exponent.Length > MaxExponentSize || !IsOdd(exponent) || exponent is [1])
@@ -64,6 +55,21 @@ internal sealed class SshPublicKeyRsa : SshPublicKeyMaterial
                 "An ssh-rsa key has an odd exponent of at least 3 and at most 64 bits.",
                 SshKeyError.Malformed
             );
+        }
+
+        // Last, because it says that nothing else is wrong with the key.
+        if (bits < MinModulusBits)
+        {
+            throw new SshKeyException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The ssh-rsa key has {bits} bits, and at least {MinModulusBits} are needed."
+                ),
+                SshKeyError.TooSmall
+            )
+            {
+                ShortRsaKeySize = bits,
+            };
         }
 
         return new SshPublicKeyRsa(exponent.ToArray(), modulus.ToArray());

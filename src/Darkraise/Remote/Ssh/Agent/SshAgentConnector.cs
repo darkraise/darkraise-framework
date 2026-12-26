@@ -44,6 +44,10 @@ public abstract class SshAgentConnector
     /// The pipe has a quarter of a second to answer, because one that does not exist would otherwise be waited for without
     /// end. The program that made the pipe can learn which user connects, and cannot act as that user. Nobody checks whose
     /// program that is: while the agent does not run, another user of the computer can stand in for it.
+    /// <para>
+    /// This is for Windows. Elsewhere .NET makes a named pipe of a Unix socket in the folder for temporary files, which any user
+    /// may have made: use <see cref="UnixSocket"/> there, with a path in a folder that only the user can write to.
+    /// </para>
     /// </remarks>
     /// <param name="name">The name of the pipe, or its whole path, which starts with <c>\\.\pipe\</c>.</param>
     /// <returns>The connector.</returns>

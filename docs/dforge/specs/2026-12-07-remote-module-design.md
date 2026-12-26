@@ -349,9 +349,9 @@ public sealed class SshConnection : IAsyncDisposable
 - `SshShell` is an `ITerminalChannel`. `SshCommand` exposes standard input, output and error as streams and the
   exit status. `OpenTcpAsync` is what a jump host is built on; a local forward opens the same `direct-tcpip`
   channel through `Ssh.Channels`, the row `Ssh.Forwarding` may reference.
-- `SshConnectionOptions` is a plain options class: host, port, user name, `HostKeyVerifier`, an ordered list of
-  authentication methods, `Algorithms` (default `SshAlgorithms.Modern`), `Route` (default direct), `Limits`,
-  keep-alive interval, the deadlines below, logger.
+- `SshConnectionOptions` is an options class, whose constructor takes what has no default: host, user name,
+  `HostKeyVerifier`. The rest are properties: port, an ordered list of authentication methods, `Algorithms`
+  (default `SshAlgorithms.Modern`), `Route` (default direct), `Limits`, keep-alive interval, the deadlines below, logger.
 - Deadlines are per phase, because a connect includes the time a person spends answering. The connect timeout
   bounds the network connect, the identification exchange and the whole key exchange, its clock stopped while the
   verifier runs; each server round trip of authentication has its own deadline; a rekey has one too. Time spent
@@ -369,6 +369,7 @@ public sealed class SshConnection : IAsyncDisposable
 public interface IHostKeyVerifier
 {
     ValueTask<HostKeyDecision> VerifyAsync(HostKeyContext context, CancellationToken cancellationToken);
+    ValueTask<IReadOnlyList<string>> GetKnownKeyTypesAsync(RemoteEndpoint endpoint, CancellationToken cancellationToken);
 }
 
 public enum HostKeyDecision { Reject, Accept, AcceptCertificate }
@@ -376,11 +377,13 @@ public enum HostKeyDecision { Reject, Accept, AcceptCertificate }
 
   The transport asks only whether to go on, so the verifier answers accept or reject; remembering a key is the
   business of a store, not of the interface. `HostKeyContext` carries the endpoint, the offered key and its SHA-256
-  fingerprint. The module ships one verifier, over `known_hosts` (`Ssh.KnownHosts`). It accepts a key the store
-  holds, rejects a revoked key without asking, and for an unknown or a changed key asks the application through a
-  prompt callback of its own, which is told which of the two it is and answers reject, accept once, or accept and
-  remember. It never stores a changed key without that explicit answer, and then replaces the host's old entry for
-  that key type. Its rules for the file, which the user's own OpenSSH shares:
+  fingerprint, and in `HostKeyAlgorithm` how the host signed. The module ships one verifier, over `known_hosts`
+  (`Ssh.KnownHosts`). It accepts a key the store holds. It rejects without asking a revoked key and, unless the
+  application sets `AsksAboutChangedKeys`, the changed key of a known host; about an unknown key, and with that option
+  a changed one, it asks the application through a prompt callback of its own, which is told which of the two it is
+  and answers reject, accept once, or accept and remember. The refusal, an `SshHostKeyException`, has in `KnownKeys`
+  the keys the host is known by, and its message names the file and line of each. The verifier never stores a
+  changed key without that explicit answer, and then replaces the host's old entry for that key type. Its rules for the file, which the user's own OpenSSH shares:
   - a write re-reads the file and replaces it atomically, keeping every line it does not understand;
   - a failed write does not fail a connection the user accepted: the connection goes on as accepted once, a
     warning is logged, and the verifier reports the failed write through a member of its own;
@@ -389,8 +392,8 @@ public enum HostKeyDecision { Reject, Accept, AcceptCertificate }
   - a `@cert-authority` line names an authority whose certificates are trusted for the hosts it covers. Such a host
     whose certificate does not count is unknown, and the prompt is told what was wrong with the certificate.
 
-  No built-in verifier accepts every key. `ConnectAsync` with no verifier throws `InvalidOperationException` before
-  any I/O.
+  No built-in verifier accepts every key. Options cannot be made without a verifier
+  (`ArgumentNullException`); one set to null later is an `ArgumentException` before any I/O.
 - Authentication methods are tried in the order given. A method the server refuses is not an error; when every
   method is exhausted the connect fails with `RemoteAuthenticationException`, which lists the methods tried and the
   methods the server still accepts.

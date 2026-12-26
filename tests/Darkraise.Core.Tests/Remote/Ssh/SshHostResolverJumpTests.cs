@@ -140,8 +140,8 @@ public sealed class SshHostResolverJumpTests : IDisposable
         SshResolvedHost host = await machine.ResolveAsync();
 
         Assert.Empty(host.Forwards);
-        Assert.Empty(host.Shell.Environment);
-        Assert.Null(host.Shell.ForwardAgent);
+        Assert.Empty(host.ShellOptions.Environment);
+        Assert.Null(host.ShellOptions.ForwardAgent);
         Assert.Empty(host.CommandOptions.Environment);
         Assert.Null(host.CommandOptions.ForwardAgent);
         Assert.Null(host.RemoteCommand);
@@ -158,7 +158,7 @@ public sealed class SshHostResolverJumpTests : IDisposable
         SshConfigurationException error = await new FakeMachine($"Host web\nProxyJump a\nHost a\n{line}\n").StopAsync();
 
         Assert.StartsWith($"{FakeMachine.UserFile} line 4: ", error.Message, StringComparison.Ordinal);
-        Assert.Empty(error.Directives);
+        Assert.Empty(error.NotApplied);
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public sealed class SshHostResolverJumpTests : IDisposable
 
         SshConfigurationException error = await machine.StopAsync();
 
-        Assert.Equal(["!a ProxyCommand nc %h %p", "!web RevokedHostKeys /k"], ShowLines(error.Directives));
+        Assert.Equal(["!a ProxyCommand nc %h %p", "!web RevokedHostKeys /k"], ShowLines(error.NotApplied));
     }
 
     // The jump host looks up the name of the next one and connects to it.

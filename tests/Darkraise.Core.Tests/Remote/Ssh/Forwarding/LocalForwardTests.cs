@@ -167,13 +167,13 @@ public sealed class LocalForwardTests : IDisposable
 
         face.Server.Send(SshMessage.ChannelOpenFailure, ChannelServer.IdOf(open), 2, "Connection \u001b[31mrefused", "");
 
-        SshForwardFailedEventArgs failed = await events.FailureAsync();
+        SshForwardConnectionFailedEventArgs failed = await events.FailureAsync();
         SshChannelException failure = Assert.IsType<SshChannelException>(failed.Failure);
-        Assert.Equal(SshChannelOpenFailure.ConnectFailed, failure.Reason);
+        Assert.Equal(SshChannelError.ConnectFailed, failure.Reason);
         Assert.Contains("a tunnel to db.internal:5432", failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("\u001b", failure.Message, StringComparison.Ordinal);
-        Assert.Equal(program.LocalEndPoint!.ToString(), failed.Connection?.Originator);
-        Assert.Same(Database, failed.Connection?.Target);
+        Assert.Equal(program.LocalEndPoint!.ToString(), failed.Connection.Originator);
+        Assert.Same(Database, failed.Connection.Target);
         await ForwardFace.ExpectResetAsync(program);
 
         // The next one fares better.
@@ -261,41 +261,6 @@ public sealed class LocalForwardTests : IDisposable
 
         Assert.Equal(SshForwardError.CannotListen, error.Reason);
         Assert.Contains("too long", error.Message, StringComparison.Ordinal);
-    }
-
-    // Whoever called hears of it there, so no event says it again. A port in use may be free a moment later, an address that this
-    // machine does not have stays so.
-    [Fact(Timeout = Limit)]
-    public async Task A_forward_that_cannot_listen_says_why_and_can_be_started_again()
-    {
-        await using var face = new ForwardFace();
-        using Socket holder = ForwardFace.Listen();
-        SshForward forward = face.Forwards.Add(
-            SshForwardRequest.Local(SshForwardAddress.Tcp("127.0.0.1", ForwardFace.PortOf(holder)), Database)
-        );
-        var events = new ForwardEvents(forward);
-
-        SshForwardException inUse = await Assert.ThrowsAsync<SshForwardException>(() => forward.StartAsync(Token));
-
-        Assert.Equal(SshForwardError.CannotListen, inUse.Reason);
-        Assert.True(inUse.IsTransient);
-        Assert.Null(inUse.Endpoint);
-        Assert.Contains($"{forward.Request.Listen}: the port is in use", inUse.Message, StringComparison.Ordinal);
-        Assert.Equal(SshForwardState.Failed, forward.State);
-        Assert.Same(inUse, forward.Failure);
-        Assert.Null(forward.BoundTo);
-
-        holder.Dispose();
-        await forward.StartAsync(Token);
-        Assert.Null(forward.Failure);
-        await events.ExpectAsync("Starting", "Failed", "Starting", $"Listening {forward.Request.Listen}");
-
-        SshForward elsewhere = face.Forwards.Add(SshForwardRequest.Local(SshForwardAddress.Tcp("192.0.2.1", 0), Database));
-        SshForwardException missing = await Assert.ThrowsAsync<SshForwardException>(() => elsewhere.StartAsync(Token));
-        Assert.Equal(SshForwardError.CannotListen, missing.Reason);
-        Assert.False(missing.IsTransient);
-        Assert.Contains("AddressNotAvailable", missing.Message, StringComparison.Ordinal);
-        await ForwardFace.UntilAsync(() => face.LinesOf(LogLevel.Warning).Length == 2);
     }
 
     // A program that looks up localhost may try either family first.

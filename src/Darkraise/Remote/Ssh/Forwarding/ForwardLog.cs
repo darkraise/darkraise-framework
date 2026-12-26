@@ -12,7 +12,7 @@ namespace Darkraise.Remote.Ssh.Forwarding;
 internal static class ForwardLog
 {
     // An address as a message or a line shows it: the path of a socket may hold anything.
-    public static string Show(SshForwardAddress address) => RemoteText.Escape(address.ToString());
+    public static string Show(SshForwardAddress address) => RemoteText.EscapeShort(address.ToString());
 
     public static void Listens(SshForward forward, SshForwardAddress boundTo) =>
         Write(forward.Logger, LogLevel.Information, $"{Name(forward.Request)} listens on {Show(boundTo)}.");

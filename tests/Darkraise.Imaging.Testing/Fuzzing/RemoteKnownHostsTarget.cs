@@ -181,6 +181,12 @@ public static class RemoteKnownHostsTarget
     // What a verifier makes of the lines about a host that has shown the certificate.
     private static void Judge(HostKeyContext context, KnownHostsFileFinding finding)
     {
+        Judge(context, finding, asksAboutChangedKeys: false);
+        Judge(context, finding, asksAboutChangedKeys: true);
+    }
+
+    private static void Judge(HostKeyContext context, KnownHostsFileFinding finding, bool asksAboutChangedKeys)
+    {
         SshPublicKey authority = context.Certificate!.Authority;
         bool isRevoked = finding.WhereRevoked(context.Key) is not null || finding.WhereRevoked(authority) is not null;
         bool isVouchedFor = finding.Authorities.Contains(authority);
@@ -188,11 +194,12 @@ public static class RemoteKnownHostsTarget
             isRevoked ? HostKeyDecision.Reject
             : isVouchedFor ? HostKeyDecision.AcceptCertificate
             : finding.IsKnown ? HostKeyDecision.Accept
+            : finding.Keys.Count > 0 && !asksAboutChangedKeys ? HostKeyDecision.Reject
             : null;
         HostCertificateProblem? problem =
             isVouchedFor || finding.CoveredAt is null ? null : HostCertificateProblem.UntrustedAuthority;
 
-        var judgement = new KnownHostsJudgement(context, finding, DateTimeOffset.UnixEpoch);
+        var judgement = new KnownHostsJudgement(context, finding, asksAboutChangedKeys, DateTimeOffset.UnixEpoch);
         HostKeyDecision? decision;
         try
         {
