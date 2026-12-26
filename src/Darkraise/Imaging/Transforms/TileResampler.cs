@@ -102,6 +102,7 @@ internal static class TileResampler
             store,
             ResampleStrategy.Auto,
             edges,
+            wholeSurface: true,
             out delta,
             progress,
             ct
@@ -117,7 +118,7 @@ internal static class TileResampler
         out TileDeltaSet delta,
         IProgress<OperationProgress>? progress = null,
         CancellationToken ct = default
-    ) => Resample(source, model, filter, destBounds, store, strategy, PictureEdges.None, out delta, progress, ct);
+    ) => Resample(source, model, filter, destBounds, store, strategy, PictureEdges.None, false, out delta, progress, ct);
 
     private static TileSurface Resample(
         TileSurface source,
@@ -127,6 +128,7 @@ internal static class TileResampler
         TileStore store,
         ResampleStrategy strategy,
         PictureEdges edges,
+        bool wholeSurface,
         out TileDeltaSet delta,
         IProgress<OperationProgress>? progress,
         CancellationToken ct
@@ -174,10 +176,24 @@ internal static class TileResampler
                     ct
                 );
             else
-                ResampleDirect(src, inv, filter, destBounds, dest, writer, maxVal, progress, ct);
+                ResampleDirect(
+                    src,
+                    inv,
+                    filter,
+                    destBounds,
+                    dest,
+                    writer,
+                    maxVal,
+                    wholeSurface ? source.Size : null,
+                    progress,
+                    ct
+                );
         }
         return writer.Complete(out delta);
     }
+
+    // An odd side at half size is rounded up, and the centre of its last pixel then falls exactly on the surface's edge.
+    private static bool OnFarEdge(double position, int length) => Math.Abs(position - length) < 1e-6;
 
     private static void ResampleDirect(
         SourceTileCache src,
@@ -187,6 +203,7 @@ internal static class TileResampler
         TileSurface dest,
         SurfaceWriter writer,
         int maxVal,
+        SizeI? scaled,
         IProgress<OperationProgress>? progress,
         CancellationToken ct
     )
@@ -205,6 +222,11 @@ internal static class TileResampler
             {
                 int nx = (int)Math.Floor(sp.X),
                     ny = (int)Math.Floor(sp.Y);
+                if (scaled is { } size)
+                {
+                    nx = OnFarEdge(sp.X, size.Width) ? size.Width - 1 : nx;
+                    ny = OnFarEdge(sp.Y, size.Height) ? size.Height - 1 : ny;
+                }
                 return src.TryRead(nx, ny, out int r, out int g, out int b, out int a) ? (r, g, b, a) : (0, 0, 0, 0);
             }
             var (sx0, cntX) = ResampleKernels.BuildWeights(filter, sp.X - 0.5, scaleX, wx);

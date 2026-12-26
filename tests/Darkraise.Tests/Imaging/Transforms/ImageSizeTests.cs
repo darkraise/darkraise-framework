@@ -116,6 +116,27 @@ public sealed class ImageSizeTests
         Assert.Single(alpha.Distinct());
     }
 
+    [Fact]
+    public async Task Nearest_fills_the_last_row_and_column_of_an_odd_layer()
+    {
+        await using var rt = NewRuntime();
+        var surface = TileSurface.CreateUniform(new SizeI(3, 5), TileFormat.Bgra8, 0xFF_30_90_C0ul, rt.Store);
+        var doc = DocFromRevision(rt, Rev(new SizeI(100, 60), ColorDepth.Bpc8, Raster(2, surface, new PointI(10, 10))));
+
+        await doc.ExecuteAsync(
+            new ResizeImageCommand(new SizeI(50, 30), ResampleFilter.Nearest),
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var scaled = Assert.IsType<RasterLayer>(Assert.Single(doc.CurrentRevision.Root.Children)).Surface;
+        Assert.Equal(new SizeI(2, 3), scaled.Size);
+        using var tile = scaled.ReadTile(new TileIndex(0, 0));
+        for (int y = 0; y < 3; y++)
+        for (int x = 0; x < 2; x++)
+            Assert.Equal(0xFF3090C0u, BitConverter.ToUInt32(tile.Pixels.Slice(((y * TileFormat.TileSize) + x) * 4, 4)));
+    }
+
     // ---- procedural, aliasing-prone corpus (deterministic; no RNG) -------------------------------
 
     private static PixelBuffer Checkerboard()
