@@ -163,6 +163,14 @@ borders, flex and grid, positioned, sticky and scrolled content, form fields wit
 past the depth cap; `WebLayoutTargetTests` passes them and the peak inputs through the oracle. Until the first campaign `corpus/`
 holds a copy of `seeds/`, so the replay theory has rows for the target.
 
+## The glyph target
+
+`graphics-glyphs` takes the whole input as a font, loads it under the font targets' limits and draws six glyphs, from the one
+the input's last two bytes name, on a canvas of 48 by 40 pixels, upright and turned (`GraphicsGlyphsTarget.cs`). It watches the
+colour graphs, palettes and bitmap strikes and their painter. A refused glyph is left out and must leave the canvas's matrix and
+clip as they were. `seeds/` holds the test fonts of `graphics/bitmap-glyphs` and `graphics/color-glyphs`, each with a glyph's
+number at its end.
+
 ## The text targets
 
 `text-shaping` takes the whole input as a font, with no selector byte, as HarfBuzz's `hb-shape-fuzzer.cc` does, and

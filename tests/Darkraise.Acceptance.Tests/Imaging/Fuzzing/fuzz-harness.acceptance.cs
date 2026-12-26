@@ -79,6 +79,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "css-parse",
         "web-layout",
         "graphics-canvas",
+        "graphics-glyphs",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",
@@ -348,6 +349,17 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id == "graphics-canvas")
             {
                 Assert.Equal(new[] { "Darkraise.Graphics" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // GlyphsTargetTests pins the rest of it.
+            if (id == "graphics-glyphs")
+            {
+                Assert.Equal(
+                    new[] { "Darkraise.Graphics.Text", "Darkraise.Text.Fonts.Bitmaps", "Darkraise.Text.Fonts.Color" },
+                    prefixes
+                );
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
