@@ -28,6 +28,11 @@ internal sealed class TiffSampleRows
     private readonly ushort[]? _scale16;
     private readonly byte[]? _palette;
     private readonly bool _copy;
+
+    // For rows of one sample packed into bytes: the pixels of every stored byte, _packedPixels of _packedBytes in all.
+    private readonly byte[]? _packed;
+    private readonly int _packedPixels;
+    private readonly int _packedBytes;
     private readonly bool _planar;
     private readonly int _indexShift;
     private readonly TiffYCbCr? _ycbcr;
@@ -139,6 +144,19 @@ internal sealed class TiffSampleRows
             && (!_invert || _colours == 0)
             && identity
             && BitConverter.IsLittleEndian;
+
+        if (_samples == 1 && _bits is (1 or 2 or 4) && _outBytes == 1 && _kind is (Kind.Integer or Kind.Palette))
+        {
+            _packedPixels = 8 / _bits;
+            _packedBytes = _packedPixels * output.BytesPerPixel(0);
+            byte[] packed = new byte[256 * _packedBytes];
+            for (int stored = 0; stored < 256; stored++)
+            {
+                ConvertSamples([(byte)stored], packed.AsSpan(stored * _packedBytes, _packedBytes), _packedPixels, 0);
+            }
+
+            _packed = packed;
+        }
     }
 
     private enum Kind
@@ -174,6 +192,54 @@ internal sealed class TiffSampleRows
             return;
         }
 
+        if (_packed is not null)
+        {
+            int whole = width / _packedPixels;
+            ExpandPacked(stored[..whole], output);
+            stored = stored[whole..];
+            output = output[(whole * _packedBytes)..];
+            width -= whole * _packedPixels;
+        }
+
+        ConvertSamples(stored, output, width, subRow);
+    }
+
+    private void ExpandPacked(ReadOnlySpan<byte> stored, Span<byte> output)
+    {
+        output = output[..(stored.Length * _packedBytes)];
+        switch (_packedBytes)
+        {
+            case sizeof(ulong):
+                LookUp(stored, MemoryMarshal.Cast<byte, ulong>(_packed), output);
+                break;
+            case sizeof(uint):
+                LookUp(stored, MemoryMarshal.Cast<byte, uint>(_packed), output);
+                break;
+            case sizeof(ushort):
+                LookUp(stored, MemoryMarshal.Cast<byte, ushort>(_packed), output);
+                break;
+            default:
+                for (int i = 0; i < stored.Length; i++)
+                {
+                    _packed.AsSpan(stored[i] * _packedBytes, _packedBytes).CopyTo(output[(i * _packedBytes)..]);
+                }
+
+                break;
+        }
+    }
+
+    private static void LookUp<T>(ReadOnlySpan<byte> stored, ReadOnlySpan<T> table, Span<byte> output)
+        where T : unmanaged
+    {
+        Span<T> pixels = MemoryMarshal.Cast<byte, T>(output);
+        for (int i = 0; i < stored.Length; i++)
+        {
+            pixels[i] = table[stored[i]];
+        }
+    }
+
+    private void ConvertSamples(ReadOnlySpan<byte> stored, Span<byte> output, int width, int subRow)
+    {
         switch (_kind)
         {
             case Kind.Palette:

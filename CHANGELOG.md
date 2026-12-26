@@ -548,6 +548,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- TIFF pages of 1, 2 or 4 bits a sample decode many times as fast (a 35-megapixel one-bit page in 12 ms instead of
+  165 on the development host), and LZW data, in TIFF and GIF, about twice as fast.
 - Resizing is three to four times as fast at 8 and 16 bits. The horizontal filter now adds its taps in four partial
   sums, so a sample can differ by one level where the exact value lies halfway between two.
 - Colour conversion: 8-bit matrix conversions are about four times as fast, 8-bit CMYK about seven times and 16-bit
