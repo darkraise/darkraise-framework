@@ -31,6 +31,9 @@ public static class SvgDocument
     /// <summary>The largest document read: 32 MB.</summary>
     public const int MaxBytes = 32 * 1024 * 1024;
 
+    // What a document's entities may grow to.
+    private const int MaxEntityCharacters = 1 << 20;
+
     /// <summary>The size of a document that states none, as for any replaced element in CSS.</summary>
     public const double DefaultWidth = 300;
 
@@ -49,12 +52,29 @@ public static class SvgDocument
         Path.GetExtension(path.AsSpan()).Equals(".svg", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Reads the root's size and the names of the elements. A document type declaration is skipped and its entities
-    /// are never expanded, so a document that refers to one fails as malformed.
+    /// Reads the root's size and the names of the elements. Nothing a document type declaration names outside the
+    /// document is read: when it declares an external entity, a document that refers to any entity fails as malformed.
     /// </summary>
     /// <exception cref="MalformedFileException">The bytes are not well-formed XML, or the root is not an <c>svg</c> element.</exception>
     /// <exception cref="ImageLimitExceededException">The document is larger than <see cref="MaxBytes"/>.</exception>
     public static SvgDocumentInfo Read(ReadOnlyMemory<byte> document, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using XmlReader reader = OpenXml(document);
+            return ReadElements(reader, cancellationToken);
+        }
+        catch (XmlException exception)
+        {
+            throw new MalformedFileException($"The SVG document is not well-formed XML: {exception.Message}", exception);
+        }
+    }
+
+    // XmlReader is given text, never bytes: its own byte decoding switches encoding at the XML declaration and
+    // throws ArgumentOutOfRangeException on invalid bytes there (svg-read crash-36e17195d4da). A byte-order mark
+    // still selects UTF-16 or UTF-32; anything else is read as UTF-8, invalid bytes as U+FFFD, which changes no
+    // element name or size attribute, all of which are ASCII.
+    private static StreamReader OpenText(ReadOnlyMemory<byte> document)
     {
         if (document.Length > MaxBytes)
             throw new ImageLimitExceededException(
@@ -67,34 +87,54 @@ public static class SvgDocument
             (array, offset) = (segment.Array!, segment.Offset);
         else
             (array, offset) = (document.ToArray(), 0);
+        return new StreamReader(
+            new MemoryStream(array, offset, document.Length, writable: false),
+            Encoding.UTF8,
+            detectEncodingFromByteOrderMarks: true
+        );
+    }
 
-        var settings = new XmlReaderSettings
-        {
-            DtdProcessing = DtdProcessing.Ignore,
-            XmlResolver = null,
-            IgnoreComments = true,
-            IgnoreProcessingInstructions = true,
-            MaxCharactersInDocument = MaxBytes,
-        };
+    /// <summary>
+    /// A reader that has not passed the root yet. It expands the entities a document declares with a text of its own,
+    /// as editors write their namespaces, and refuses every entity of a document that declares an external one: another
+    /// drawing engine given the same bytes might fetch it.
+    /// </summary>
+    internal static XmlReader OpenXml(ReadOnlyMemory<byte> document)
+    {
+        XmlReader reader = Open(DtdProcessing.Parse);
         try
         {
-            // XmlReader is given text, never bytes: its own byte decoding switches encoding at the XML declaration and
-            // throws ArgumentOutOfRangeException on invalid bytes there (svg-read crash-36e17195d4da). A byte-order mark
-            // still selects UTF-16 or UTF-32; anything else is read as UTF-8, invalid bytes as U+FFFD, which changes no
-            // element name or size attribute, all of which are ASCII.
-            using var text = new StreamReader(
-                new MemoryStream(array, offset, document.Length, writable: false),
-                Encoding.UTF8,
-                detectEncodingFromByteOrderMarks: true
-            );
-            using var reader = XmlReader.Create(text, settings);
-            return ReadElements(reader, cancellationToken);
+            while (reader.Read() && reader.NodeType is not (XmlNodeType.Element or XmlNodeType.DocumentType)) { }
+            if (reader.NodeType != XmlNodeType.DocumentType || !DeclaresExternal(reader.Value))
+                return reader;
         }
-        catch (XmlException exception)
+        catch
         {
-            throw new MalformedFileException($"The SVG document is not well-formed XML: {exception.Message}", exception);
+            reader.Dispose();
+            throw;
         }
+
+        reader.Dispose();
+        return Open(DtdProcessing.Ignore);
+
+        XmlReader Open(DtdProcessing processing) =>
+            XmlReader.Create(
+                OpenText(document),
+                new XmlReaderSettings
+                {
+                    CloseInput = true,
+                    DtdProcessing = processing,
+                    XmlResolver = null,
+                    IgnoreComments = true,
+                    IgnoreProcessingInstructions = true,
+                    MaxCharactersInDocument = MaxBytes,
+                    MaxCharactersFromEntities = MaxEntityCharacters,
+                }
+            );
     }
+
+    private static bool DeclaresExternal(string subset) =>
+        subset.Contains("SYSTEM", StringComparison.Ordinal) || subset.Contains("PUBLIC", StringComparison.Ordinal);
 
     private static SvgDocumentInfo ReadElements(XmlReader reader, CancellationToken cancellationToken)
     {
