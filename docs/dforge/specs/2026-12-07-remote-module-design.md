@@ -273,8 +273,10 @@ never-implemented list).
 Namespace `Darkraise.Win32UI.Remote`, in `Darkraise.Win32UI`: the serial endpoint (configuring a COM port needs
 Win32 calls), Pageant's window-message transport, and the Windows-protected secret store. Each implements a contract
 of the core module (`ITerminalChannel`, the agent connection, the secret store interface) and references only the
-core namespaces that declare it. Row 18 fixes the namespace of the secret store interface and adds its row to
-§4.1's table. The reference rule and the `[Experimental("DRREMOTE001")]` marking of this half's public types are
+core namespace that declares it and the root, whose exceptions it throws. A type that calls Windows itself is in
+`src/Darkraise.Win32UI/Platform/Windows/Remote/`, in the same namespace and under the same rules; the others are in
+`src/Darkraise.Win32UI/Remote/`. The secret store interface, `IRemoteSecretStore`, is in the root namespace, so §4.1's
+table needs no row for it. The reference rule and the `[Experimental("DRREMOTE001")]` marking of this half's public types are
 held by review, since §4.11 scans `Darkraise.dll` only. The OpenSSH agent on Windows is a named pipe and stays in
 core (`NamedPipeClientStream`).
 

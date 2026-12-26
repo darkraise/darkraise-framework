@@ -45,8 +45,11 @@ GATE_19 = {
     "Evidence": "review",
     "Tier": "branch",
     "Budget": "1s",
-    "Paths": "src/Darkraise/Remote/* src/Darkraise.Win32UI/Remote/*",
-    "Applies": "changes under src/Darkraise/Remote/ or src/Darkraise.Win32UI/Remote/",
+    "Paths": "src/Darkraise/Remote/* src/Darkraise.Win32UI/Remote/* src/Darkraise.Win32UI/Platform/Windows/Remote/*",
+    "Applies": (
+        "changes under src/Darkraise/Remote/, src/Darkraise.Win32UI/Remote/ or"
+        " src/Darkraise.Win32UI/Platform/Windows/Remote/"
+    ),
     "Green": (
         "the reviewer names, for each kernel of Darkraise.Remote.Cryptography the change touches, every line where a"
         " secret could reach a branch, a table index, a division or another variable-time instruction, or that there"
@@ -59,8 +62,9 @@ GATE_19 = {
         " hash, MAC or cipher the change names by value or by mode (HashAlgorithmName, CipherMode), that it is not"
         " MD5, that nothing a connection negotiates has CBC, and that SHA-1 is there only for an algorithm that"
         " SshAlgorithms.Legacy holds and Modern does not; and for each type the change adds under"
-        " src/Darkraise.Win32UI/Remote/, the core namespace that declares the contract it implements, that it"
-        ' references no other Remote namespace, and its [Experimental("DRREMOTE001")] attribute; a clause with nothing'
+        " src/Darkraise.Win32UI/Remote/ or src/Darkraise.Win32UI/Platform/Windows/Remote/, the core namespace that"
+        " declares the contract it implements, that it references no other Remote namespace but the root, and its"
+        ' [Experimental("DRREMOTE001")] attribute; a clause with nothing'
         " to name in the change is satisfied by saying so"
     ),
     "Why": (

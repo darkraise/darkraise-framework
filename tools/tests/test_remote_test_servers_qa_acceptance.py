@@ -1618,8 +1618,8 @@ class A18Gates(unittest.TestCase):
         self.assertEqual("review", fields["Evidence"])
         self.assertEqual("branch", fields["Tier"])
         self.assertEqual("1s", fields["Budget"])
-        self.assertEqual("src/Darkraise/Remote/* src/Darkraise.Win32UI/Remote/*", fields["Paths"])
-        self.assertEqual("changes under src/Darkraise/Remote/ or src/Darkraise.Win32UI/Remote/", fields["Applies"])
+        self.assertEqual("src/Darkraise/Remote/* src/Darkraise.Win32UI/Remote/* src/Darkraise.Win32UI/Platform/Windows/Remote/*", fields["Paths"])
+        self.assertEqual("changes under src/Darkraise/Remote/, src/Darkraise.Win32UI/Remote/ or src/Darkraise.Win32UI/Platform/Windows/Remote/", fields["Applies"])
         self.assertEqual(plain(
             "the reviewer names, for each kernel of Darkraise.Remote.Cryptography the change touches, every line where a secret could reach a branch, "
             "a table index, a division or another variable-time instruction, or that there is none, the line that compares a tag or MAC with "
@@ -1629,8 +1629,8 @@ class A18Gates(unittest.TestCase):
             "secret is logged at any level; for each path the change adds that can complete a key exchange, the line where the host key verifier is "
             "called before the keys are used; for each hash, MAC or cipher the change names by value or by mode (HashAlgorithmName, CipherMode), that "
             "it is not MD5, that nothing a connection negotiates has CBC, and that SHA-1 is there only for an algorithm that SshAlgorithms.Legacy holds "
-            "and Modern does not; and for each type the change adds under src/Darkraise.Win32UI/Remote/, the core namespace that declares the contract "
-            "it implements, that it references no other Remote namespace, and its [Experimental(\"DRREMOTE001\")] attribute; a clause with nothing to "
+            "and Modern does not; and for each type the change adds under src/Darkraise.Win32UI/Remote/ or src/Darkraise.Win32UI/Platform/Windows/Remote/, "
+            "the core namespace that declares the contract it implements, that it references no other Remote namespace but the root, and its [Experimental(\"DRREMOTE001\")] attribute; a clause with nothing to "
             "name in the change is satisfied by saying so"), fields["Green"])  # fmt: skip
         self.assertEqual(plain(
             "remote R5 and the constant-time rule of the programme spec's §4.5 are not machine-checked; guard RG6 sees types and not an algorithm named by "

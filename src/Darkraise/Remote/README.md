@@ -181,7 +181,8 @@ options.Authentication =
 ```
 
 `agent` is an `SshAgentConnector`: `Default`, which is also meant when none is given, is the agent that OpenSSH's
-programs would ask, by `SSH_AUTH_SOCK` or on Windows by its pipe. `keyFiles` are paths, in which `~` has no meaning.
+programs would ask, by `SSH_AUTH_SOCK` or on Windows by its pipe. For PuTTY's agent there is a connector of its own (On
+Windows). `keyFiles` are paths, in which `~` has no meaning.
 
 - **An agent never ends a login.** Where none runs, or where it does not sign, the login goes on with the next way.
   OpenSSH closes the connection after six refused keys by default, and an agent may hold more: `OnlyKeys` names those to
@@ -421,8 +422,8 @@ of `\\?\`.
 ## Reading a terminal channel
 
 `ITerminalChannel` is what a terminal emulator drives. It names no protocol: `SshShell`, `TelnetTerminal` and
-`TcpTerminal` are each one, and a serial port has the same shape. Reading into the caller's buffer costs no allocation
-per read. The rules every implementer keeps:
+`TcpTerminal` are each one, and so is `SerialTerminal` of `Darkraise.Win32UI` (On Windows). Reading into the caller's
+buffer costs those of this module no allocation per read. The rules every implementer keeps:
 
 - `ReadAsync` returns 0 only at an orderly end of output. When the link fails, output already received is
   returned first; once it is drained `ReadAsync` throws the `RemoteException` that names the cause, on that call
@@ -430,7 +431,7 @@ per read. The rules every implementer keeps:
 - Output received before the end stays readable after `Completion` has completed: a reader drains until 0 or an
   exception, and does not stop at `Completion`.
 - A break is a serial line condition, the Telnet break command and SSH's `break` channel request; a raw TCP session
-  has none and `SendBreakAsync` returns false.
+  has none and `SendBreakAsync` returns false. `TimeSpan.Zero` is the usual length where the endpoint has one.
 
 A reader therefore drains the channel first and asks how the session ended afterwards:
 
@@ -444,7 +445,11 @@ return await channel.Completion;
 
 `channel` is the `ITerminalChannel`, `output` any `Stream`; the method returns the `TerminalExit`. When the link
 fails, the loop has written everything that arrived before the failure and the `RemoteException` leaves through
-`ReadAsync`.
+`ReadAsync`. A serial port has no orderly end, so there the loop ends in no other way than by an exception.
+
+What was written just before `DisposeAsync` is not certain to arrive. `TelnetTerminal` and `TcpTerminal` give it a
+second to leave. A `SerialTerminal` cannot know when the line has it and gives it none, so wait for the device's answer
+first.
 
 ## Shells
 
@@ -991,6 +996,11 @@ stored. `Progress`, `Banner` and `Limits` are set on each host, those of `JumpHo
 - **The forwards and the command are for the application to start.** `Shell.Command` has the `RemoteCommand` when
   the files ask for a terminal with `RequestTTY`. Without one it is run with
   `RunCommandAsync(host.RemoteCommand, host.CommandOptions)`, as `ssh` does it.
+- **Nobody checks who owns the pipe of an `IdentityAgent` line** on Windows, nor that of the default agent, as Windows'
+  own `ssh.exe` does not. When the agent is not running, another user of the computer can stand in for it and learn
+  which hosts and users are logged in to; no key goes there. That holds for the line that Pageant writes too:
+  `PageantConnector` of `Darkraise.Win32UI` is the way that checks the owner (On Windows). A pipe's name with a part
+  that is `.` or `..`, which could lead to another computer, is refused.
 - **The name that is resolved never works as a pattern.** Where it, or a user's, holds a `*`, `?` or `[`, an
   `Include` that would put it into a path is left out. The comparisons of names with patterns are bounded as well:
   files that need more than 2²⁸ steps, about a second, are refused.
@@ -1170,6 +1180,17 @@ A proxy or a jump host may also drop a session in which nothing is sent for a wh
 a Telnet session there sends `SendCommandAsync(TelnetCommand.NoOperation)` on a timer of its own. The module does not
 do it unasked, because not every console takes it well: that of QEMU loses the key that is typed next. A raw TCP
 session has nothing that it could send.
+
+## On Windows
+
+What needs Windows is in `Darkraise.Win32UI`, in the namespace `Darkraise.Win32UI.Remote`. Its README has a section for
+each:
+
+- [Serial ports](../../Darkraise.Win32UI/README.md#serial-ports): `SerialTerminal`, a COM port as an `ITerminalChannel`.
+- [Pageant](../../Darkraise.Win32UI/README.md#pageant): `PageantConnector`, the `SshAgentConnector` for PuTTY's agent.
+  It asks only an agent that runs as the user of the program.
+- [Secret storage](../../Darkraise.Win32UI/README.md#secret-storage): `WindowsSecretStore`, an `IRemoteSecretStore` over
+  the user's Credential Manager.
 
 ## Certificates
 
@@ -1530,7 +1551,7 @@ is one.
 
 | Type | What it means for a user | `IsTransient` |
 |---|---|---|
-| `RemoteConnectionException` | The host or the proxy could not be reached, refused, or the connection was lost. `Phase` says what the connect was doing, and is null for a connection that had been open. `DisconnectCode` and `DisconnectMessage` are the server's own words for its end. | yes for the network. For a server that ends the connection, by its code: no for 1, 2, 3, 5, 7, 8, 9, 13, 14 and 15. For a proxy's refusal, only when the proxy could not reach the host. |
+| `RemoteConnectionException` | The host or the proxy could not be reached, refused, or the connection was lost. `Phase` says what the connect was doing, and is null for a connection that had been open. `DisconnectCode` and `DisconnectMessage` are the server's own words for its end. A serial port that could not be opened or was lost is one too, without an `Endpoint`. | yes for the network. For a server that ends the connection, by its code: no for 1, 2, 3, 5, 7, 8, 9, 13, 14 and 15. For a proxy's refusal, only when the proxy could not reach the host. |
 | `RemoteTimeoutException` | One of the times of Connecting ran out. `Phase` says which part it was. | yes |
 | `RemoteProtocolException` | The other side does not speak the protocol, broke it, passed a limit or has no algorithm in common. The last is an `SshAlgorithmException`: `Kind` and the two lists say what was missing, and `LegacyWouldHelp` whether `SshAlgorithms.Legacy` has an algorithm of every kind in common with the server and `Modern` has not, or alone takes a host key that short (Old servers). Another try ends in the same way. | no |
 | `RemoteHostKeyException` | The host may not be the one it says it is. It is always an `SshHostKeyException`, with the key in `Context` and in `Status` what was known about it, `Changed` also when it shows another key in the middle of a connection, or null when a `known_hosts` file could not be read, when the connection takes nothing but a certificate and the host showed none that counts, or when nothing says so. | no |
@@ -1872,7 +1893,8 @@ Where each kind of test goes:
   `Telnet/TelnetTranscriptTests.cs` has what servers in use send, and what a session has to answer.
 - **The samples of this file** are the bodies of tests in `tests/Darkraise.Core.Tests/Remote/RemoteReadmeTests.cs`,
   between `// README:<name>` and `// README:end`, run against the scripted server. The one that reads a terminal is in
-  `tests/Darkraise.Tests/Remote/TerminalChannelSample.cs`. A test fails when a block here and its body differ, and when
+  `tests/Darkraise.Tests/Remote/TerminalChannelSample.cs`, and the three of Keeping secrets are in
+  `SecretStoreSampleTests.cs` beside the first file. A test fails when a block here and its body differ, and when
   a C# block has none. Each block has a heading of its own. The body of Old servers is in
   `tests/Darkraise.Core.Tests/Remote/Ssh/OldServersSampleTests.cs`. The bodies of Certificates and Security keys are in
   `tests/Darkraise.Core.Tests/Remote/Ssh/SshConnectionCertificateTests.cs`. The bodies of the five from Forwarding
@@ -1919,6 +1941,9 @@ Where each kind of test goes:
   announced host keys and no other. For a server of the legacy profile (`IsLegacy`) they name `SshAlgorithms.Legacy`.
   Such a server has no row in `AnnouncedServers.Ids`; a theory that it can take part in has its rows from `AllIds`.
 - **Guards** stay in `tests/Darkraise.Tests/Remote` (Guard rules above).
+- **The Windows half** has its tests in `tests/Darkraise.Win32UI.Tests/Remote`. The guards here read `Darkraise.dll`
+  alone; `RemoteMarkingTests` and `RemoteSurfaceTests` there hold that half to its marks and to the rules of the public
+  face.
 - **The time to connect** is measured beside OpenSSH's own client by the rows `remote.connect-ed25519`, whose bar of
   1.25 is reported and not gated, and `remote.connect-mlkem` (`tests/Darkraise.Benchmarks/README.md`, Remote rows).
 

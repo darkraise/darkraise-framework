@@ -331,14 +331,15 @@ Green: the reviewer names, for each kernel of `Darkraise.Remote.Cryptography` th
   verifier is called before the keys are used; for each hash, MAC or cipher the change names by value or by mode
   (`HashAlgorithmName`, `CipherMode`), that it is not MD5, that nothing a connection negotiates has CBC, and that
   SHA-1 is there only for an algorithm that `SshAlgorithms.Legacy` holds and `Modern` does not; and for each type the
-  change adds under `src/Darkraise.Win32UI/Remote/`, the core namespace that declares the contract it implements, that
-  it references no other Remote namespace, and its `[Experimental("DRREMOTE001")]` attribute; a clause with nothing to
-  name in the change is satisfied by saying so
+  change adds under `src/Darkraise.Win32UI/Remote/` or `src/Darkraise.Win32UI/Platform/Windows/Remote/`, the core
+  namespace that declares the contract it implements, that it references no other Remote namespace but the root, and
+  its `[Experimental("DRREMOTE001")]` attribute; a clause with nothing to name in the change is satisfied by saying so
 Evidence: review
 Tier: branch
 Budget: 1s
-Paths: src/Darkraise/Remote/* src/Darkraise.Win32UI/Remote/*
-Applies: changes under `src/Darkraise/Remote/` or `src/Darkraise.Win32UI/Remote/`
+Paths: src/Darkraise/Remote/* src/Darkraise.Win32UI/Remote/* src/Darkraise.Win32UI/Platform/Windows/Remote/*
+Applies: changes under `src/Darkraise/Remote/`, `src/Darkraise.Win32UI/Remote/` or
+  `src/Darkraise.Win32UI/Platform/Windows/Remote/`
 Why: remote R5 and the constant-time rule of the programme spec's §4.5 are not machine-checked; guard RG6 sees types
   and not an algorithm named by value or a cipher's mode; and the guards scan `Darkraise.dll` only, so the Windows
   half's rules (§4.2) are seen only by a reviewer.
