@@ -209,6 +209,107 @@ public sealed class ServerProgramsTests
         );
     }
 
+    // What the tests of the Legacy profile need of a server's own words when one of the set-ups below does not start.
+    [Theory(Timeout = 60000)]
+    [MemberData(nameof(AnnouncedServers.OpenSshIds), MemberType = typeof(AnnouncedServers))]
+    public async Task A_server_of_the_users_own_ends_by_itself_and_says_why_it_did_not_start(string server)
+    {
+        await using SshConnection connection = await ConnectAsync(server);
+        await using HostFolder folder = await HostFolder.MakeAsync(connection);
+
+        string answers = await folder.RunAsync(
+            HostScripts.Serve
+                + """
+                ssh-keygen -q -t ed25519 -N '' -f key
+                LIMIT=3 serve 2201 key
+                code=0; wait $! || code=$?
+                echo "ended with $code"
+                ! (serve 2202 key "Ciphers no-such-cipher") 2>refused
+                grep -o 'the server on port 2202 did not start' refused
+                grep -o 'Bad SSH2 cipher spec' refused
+                """
+        );
+
+        // 124 is what `timeout` ends with when the time was up.
+        Assert.Equal("ended with 124\nthe server on port 2202 did not start\nBad SSH2 cipher spec", answers);
+    }
+
+    [Theory(Timeout = 60000)]
+    [MemberData(nameof(AnnouncedServers.SettledOpenSshIds), MemberType = typeof(AnnouncedServers))]
+    public async Task A_server_that_takes_a_login_with_SHA1_alone_starts(string server)
+    {
+        string answers = await AskOldAsync(
+            server,
+            """
+            old_login 2201
+            echo "old $(cut -d' ' -f1,2 old_login.pub)" >> known
+            export KIND=ecdsa-sha2-nistp256
+            enter -o PubkeyAcceptedAlgorithms=ssh-rsa 127.0.0.1 echo "in with SHA-1"
+            ! enter 127.0.0.1 echo "in with SHA-2" 2>refused
+            grep -o 'Permission denied' refused
+            """
+        );
+
+        Assert.Equal("in with SHA-1\nPermission denied", answers);
+    }
+
+    [Theory(Timeout = 60000)]
+    [MemberData(nameof(AnnouncedServers.OpenSshIds), MemberType = typeof(AnnouncedServers))]
+    public async Task A_server_with_nothing_but_a_cipher_in_CBC_mode_starts(string server)
+    {
+        string answers = await AskOldAsync(
+            server,
+            """
+            old_cipher 2201
+            echo "old $(cut -d' ' -f1,2 old_cipher.pub)" >> known
+            enter -c aes256-cbc 127.0.0.1 echo "in with CBC"
+            ! enter 127.0.0.1 echo "in without" 2>refused
+            grep -o 'no matching cipher found. Their offer: aes256-cbc' refused
+            """
+        );
+
+        Assert.Equal("in with CBC\nno matching cipher found. Their offer: aes256-cbc", answers);
+    }
+
+    // It signs with SHA-2 and is not asked for more: only the size of its key is old.
+    [Theory(Timeout = 60000)]
+    [MemberData(nameof(AnnouncedServers.OpenSshIds), MemberType = typeof(AnnouncedServers))]
+    public async Task A_server_with_a_host_key_of_1024_bits_starts(string server)
+    {
+        string answers = await AskOldAsync(
+            server,
+            """
+            short_key 2201
+            echo "old $(cut -d' ' -f1,2 short_key.pub)" >> known
+            ssh-keygen -l -f short_key.pub | cut -d' ' -f1
+            KIND=rsa-sha2-512 enter 127.0.0.1 echo "in with SHA-2"
+            ! KIND=ssh-rsa enter 127.0.0.1 echo "in with SHA-1" 2>refused
+            grep -o 'no matching host key type found' refused
+            """
+        );
+
+        Assert.Equal("1024\nin with SHA-2\nno matching host key type found", answers);
+    }
+
+    // Runs a script that starts one of the set-ups on port 2201 and names it `old` in `known`. `enter` logs in to it with an RSA
+    // key that it takes.
+    private static async Task<string> AskOldAsync(string server, string script)
+    {
+        await using SshConnection connection = await ConnectAsync(server);
+        await using HostFolder folder = await HostFolder.MakeAsync(connection);
+        return await folder.RunAsync(
+            HostScripts.Here
+                + HostScripts.ServeOld
+                + """
+                ssh-keygen -q -t rsa -b 2048 -N '' -C "" -f key
+                cp key.pub authorized
+                enter() { hop old 2201 -o IdentityFile=$PWD/key "$@"; }
+
+                """
+                + script
+        );
+    }
+
     private static Task<SshConnection> ConnectAsync(string server) =>
         SshConnection.ConnectAsync(AnnouncedServers.Get(server).ConnectOptions(), Token);
 }

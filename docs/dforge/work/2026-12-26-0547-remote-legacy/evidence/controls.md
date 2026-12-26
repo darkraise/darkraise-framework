@@ -15,3 +15,7 @@ A test at a server or on Linux cannot be seen to fail on this PC, so it holds it
 - SshTransferTests.Both_ways_stay_whole_while_the_keys_are_replaced: each block that comes back is compared with the one that was sent, and the keys have to have been replaced at least four times
 - SftpBrowsingTests.Lists_what_the_host_has: the entries were made by commands on the host itself, and names, kinds, sizes, rights and times are held to those
 - SftpTreeTests.Moves_a_tree_of_odd_names_each_way: the tree that came back is compared with the one that was sent, name by name and byte by byte
+- ServerProgramsTests.A_server_that_takes_a_login_with_SHA1_alone_starts: the same login of the container's own client without the line that allows `ssh-rsa` is refused with "Permission denied"
+- ServerProgramsTests.A_server_with_nothing_but_a_cipher_in_CBC_mode_starts: the same login without `-c aes256-cbc` is refused, and the client names that cipher as all that the server offers
+- ServerProgramsTests.A_server_with_a_host_key_of_1024_bits_starts: the same login that wants the host to sign with `ssh-rsa` is refused for the type of the host key, so the good one was signed with SHA-2; `ssh-keygen -l` says the size
+- ServerProgramsTests.A_server_of_the_users_own_ends_by_itself_and_says_why_it_did_not_start: the same server without the broken line starts, and ends by the limit, whose code 124 is compared

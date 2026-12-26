@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Darkraise.Logging;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh;
@@ -12,7 +13,7 @@ namespace Darkraise.Tests.Remote.Behaviour;
 // The Legacy profile: against a server that needs it, and what it adds to Modern against every server that still knows it.
 [Trait("Category", "RemoteServer")]
 [Collection("RemoteServers")]
-public sealed class LegacyServerTests
+public sealed class LegacyServerTests(ITestOutputHelper output)
 {
     // The least after which new keys can be asked for, and an output that is longer.
     private const int LeastRekeyBytes = 1024 * 1024;
@@ -66,7 +67,22 @@ public sealed class LegacyServerTests
         string[] shared = [.. policies.Keys.Where(name => offered.Contains(name))];
         Assert.NotEmpty(shared);
 
-        await EachOf.CheckAsync(shared, name => UseAsync(announced, name, policies[name]));
+        await EachOf.CheckAsync(shared, name => TimeAsync(server, name, () => UseAsync(announced, name, policies[name])));
+    }
+
+    // The name comes first, so that a test whose time runs out names the connection that it hung on.
+    private async Task TimeAsync(string server, string name, Func<Task> use)
+    {
+        output.WriteLine($"{server}: {name} begins.");
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            await use();
+        }
+        finally
+        {
+            output.WriteLine($"{server}: {name} took {watch.ElapsedMilliseconds} ms.");
+        }
     }
 
     // By the name of the member. A MAC is agreed on only where the cipher needs one.

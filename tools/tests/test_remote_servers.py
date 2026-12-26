@@ -658,6 +658,16 @@ class UpTests(ServersScriptTest):
             self.assert_cleaned_up(code)
             self.assertIn("Permission denied (password).", output)
             self.assertIn("password proof", output)
+            self.assertNotIn("SHA-1", output)
+
+        with self.subTest("proof of an old server"):
+            self.setUp()
+            self.host.password_proof_code = 255
+            code, output = self.up(OLD)
+            self.assert_cleaned_up(code)
+            self.assertIn(f"{OLD}: the password proof failed", output)
+            self.assertIn("this system may refuse SHA-1 signatures", output)
+            self.assertIn(f"without it: up {' '.join(name for name in SERVICES if name != OLD)}\n", output)
 
     def test_refusals_exit_2_before_docker(self):
         broken = copy.deepcopy(self.servers.load_compose())

@@ -551,6 +551,14 @@ def _ssh_base(service_id, known_hosts, port):
     ]  # fmt: skip
 
 
+def _old_server_hint(document):
+    modern = [service_id for service_id, service in document["services"].items() if _profile(service["labels"]) != "legacy"]
+    return (
+        "\nIt is an old server, whose logins need SHA-1, and this system may refuse SHA-1 signatures, as RHEL 9 and Fedora do."
+        f"\nThe servers that start without it: up {' '.join(modern)}"
+    )
+
+
 def up(options):
     options.services = list(dict.fromkeys(options.services))
     missing = [tool for tool in REQUIRED_TOOLS if which(tool) is None]
@@ -674,6 +682,7 @@ def up(options):
                     raise UpFailure(
                         f"{service_id}: the {name} proof failed (ssh exited {code}); the client's output:\n{_tail(output)}\n"
                         + session.diagnose([service_id])
+                        + (_old_server_hint(document) if server["profile"] == "legacy" else "")
                     )
 
         entries = [

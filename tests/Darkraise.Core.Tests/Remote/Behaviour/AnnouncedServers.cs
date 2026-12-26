@@ -28,6 +28,13 @@ public static class AnnouncedServers
     /// <summary>The rows of a theory about what only OpenSSH has: Dropbear knows no certificates.</summary>
     public static TheoryData<string> OpenSshIds => [.. Rows(Announcement, static server => server.Software == "openssh")];
 
+    /// <summary>
+    /// The rows of a theory about a server that announces the signature algorithms its settings leave. OpenSSH 8.9 announces all
+    /// that it has.
+    /// </summary>
+    public static TheoryData<string> SettledOpenSshIds =>
+        [.. Rows(Announcement, static server => server.Software == "openssh" && server.Id != "openssh-8.9")];
+
     /// <summary>The announced servers that <paramref name="which"/> takes, or all without it.</summary>
     public static IReadOnlyList<string> Rows(RemoteAnnouncement announcement, Func<RemoteServer, bool>? which = null)
     {
