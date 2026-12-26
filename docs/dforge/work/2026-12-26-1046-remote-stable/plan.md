@@ -335,3 +335,4 @@ The report names two questions as open to the owner until the tag 2.0.0: the opt
 - 2026-12-26 · phase 6 · README has a new sample, *When a host has a new key* (`new-host-key`), held by a test that also shows a key from the middle of a connection to it. The second of its two steps takes no token: a cancel between them would leave the host new
 - 2026-12-26 · phase 6 · The faults F12 and F13 are planted where the code is, in `KnownHostsFileFinding.cs` and `KnownHostsFileEditor.cs`; `planted.md` says so. H8 at Dropbear 2013.60 is an assertion more in `LegacyServerTests.The_key_of_an_old_server_…`, unproved until push 2
 - 2026-12-26 · phase 6 · Check: 48 s and 46 s for `tools/remote-check.sh`, 5,975 and 381 tests. The paper has three lines more: `HostKeyAlgorithm`, `KnownKeys`, `IsDuringConnection`
+- 2026-12-26 · phase 6 · F11 to F16 found, 30 s. `before_push.sh guards` on 27e86e536 all well: 36,812, 102 and 6,117 tests, none failed
