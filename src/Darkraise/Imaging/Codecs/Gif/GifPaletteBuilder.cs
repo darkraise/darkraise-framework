@@ -74,7 +74,7 @@ internal static class GifPaletteBuilder
         if (colours.Length + reserved <= options.MaxColors)
         {
             GifReduction exact = GifQuantizer.Keep(colours);
-            Assign(pixels, draw, table, exact.Entries, (byte)exact.Count, indices);
+            Assign(pixels, draw, table, exact.Entries, (byte)exact.Count, indices, cancellationToken);
             return Frame(exact.Palette, exact.Count, transparent, indices, exact: true);
         }
 
@@ -115,7 +115,7 @@ internal static class GifPaletteBuilder
                 );
                 break;
             default:
-                Assign(pixels, draw, table, reduction.Entries, transparentIndex, indices);
+                Assign(pixels, draw, table, reduction.Entries, transparentIndex, indices, cancellationToken);
                 break;
         }
         return Frame(reduction.Palette, reduction.Count, transparent, indices, exact: false);
@@ -249,11 +249,17 @@ internal static class GifPaletteBuilder
         GifColourTable table,
         byte[] entries,
         byte transparentIndex,
-        Span<byte> indices
+        Span<byte> indices,
+        CancellationToken cancellationToken
     )
     {
+        const int Stretch = 1 << 18;
         for (int i = 0; i < pixels.Length; i++)
+        {
+            if (i % Stretch == 0)
+                cancellationToken.ThrowIfCancellationRequested();
             indices[i] = GifQuantizer.Skipped(pixels, draw, i) ? transparentIndex : entries[table.Find(pixels[i])];
+        }
     }
 
     private static GifIndexedFrame Frame(byte[] palette, int count, bool transparent, byte[] indices, bool exact)

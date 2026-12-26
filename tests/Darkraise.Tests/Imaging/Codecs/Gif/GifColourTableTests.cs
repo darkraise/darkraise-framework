@@ -43,4 +43,22 @@ public sealed class GifColourTableTests
 
     // An odd multiplier modulo 2^24, so distinct numbers are distinct colours.
     private static uint Colour(int i) => 0xFF00_0000 | ((uint)i * 0x9E_3779 & 0xFF_FF_FF);
+
+    // The first quarter million colours that a multiplication by the golden ratio alone puts into a sixteenth of the slots:
+    // one run of taken slots, which each lookup would walk.
+    [Fact]
+    public async Task Colours_chosen_to_crowd_a_known_hash_cost_no_more_than_others()
+    {
+        uint[] colours =
+        [
+            .. Enumerable.Range(0, 1 << 24).Select(c => (uint)c).Where(c => c * 2_654_435_769u < 1u << 28).Take(1 << 18),
+        ];
+        var table = new GifColourTable(colours.Length);
+
+        await Task.Run(() => Array.ForEach(colours, c => table.Add(c)), TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(colours.Length, table.Count);
+        Assert.Equal(colours, table.Colours.ToArray().Select(c => c.Rgb));
+    }
 }

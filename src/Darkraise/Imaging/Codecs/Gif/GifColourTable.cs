@@ -8,6 +8,10 @@ internal sealed class GifColourTable(int most)
 {
     private const int FirstCapacity = 256;
 
+    // Drawn once a process, so that no picture can be made whose colours crowd one run of slots. The slots' order never
+    // reaches the output.
+    private static readonly uint Seed = (uint)Random.Shared.NextInt64(1L << 32);
+
     // Each slot holds a colour's number plus one, or zero; at most three in four are taken.
     private int[] _slots = new int[FirstCapacity * 2];
     private GifColorCount[] _colours = new GifColorCount[Math.Min(FirstCapacity, most)];
@@ -42,7 +46,9 @@ internal sealed class GifColourTable(int most)
 
     private int SlotOf(uint rgb)
     {
-        int slot = (int)((rgb * 2_654_435_769u) >> (32 - BitOperations.Log2((uint)_slots.Length)));
+        uint hash = (rgb ^ Seed) * 2_654_435_769u;
+        hash = (hash ^ (hash >> 15) ^ Seed) * 2_246_822_519u;
+        int slot = (int)(hash >> (32 - BitOperations.Log2((uint)_slots.Length)));
         while (_slots[slot] is var taken and not 0 && _colours[taken - 1].Rgb != rgb)
             slot = (slot + 1) & (_slots.Length - 1);
         return slot;
