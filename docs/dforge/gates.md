@@ -6,7 +6,8 @@ must merge `master` and push again. A milestone close runs the gates from a `fea
 commit, with `GATES_BASE=all`.
 
 Gates 5, 15 and 16 are proven by one push run of `ci.yml`, and gate 13 reads the same run's jobs, so they wait together,
-not in turn. `Tier: sweep` gates (4, 6 and 10) run in the nightly sweep (`nightly.yml`), not at a merge; gate 14 holds a
+not in turn. A full local run counts in place of the Linux jobs (owner 2026-12-26): `python3 tools/gates/local_run.py run
+--set push` for gates 5, 15 and 16 at the same commit, `--set sweep` for gate 14. Windows, macOS and Arm stay with GitHub. `Tier: sweep` gates (4, 6 and 10) run in the nightly sweep (`nightly.yml`), not at a merge; gate 14 holds a
 merge while the last sweep is red or stale. `Evidence: review` gates (7, 8 and 9) are judged by the final reviewer
 beside the review, not in the serial pass. Each `Budget` of a script gate is at most twice its time measured in
 `docs/dforge/records/2026-12-13-build-server-sharing.md`, and at least 1 s.
@@ -71,7 +72,7 @@ Why: R2 and R3, each target's current code has had at least one clean hour; the 
   then reads.
 
 ## 5. Push run green
-Command: `tools/ci-wait.sh --event push`
+Command: `python3 tools/gates/push_green.py`
 Green: exit 0
 Evidence: exit
 Tier: branch
@@ -85,7 +86,9 @@ Applies: changes under the programme paths: `src/Darkraise/`, `src/Darkraise.Win
 Why: the push run enforces the core build at zero warnings with CS1591 an error in the documented folders (R1, R7),
   `CorePortabilityTests` (R1), the fuzz replay rows (R2, R3), the commit-gate conformance rows (R5) and the
   origin-header scan (R6); a push that got no run is remedied by pushing an empty commit; a red run prints its failed
-  log. For the data module the run also holds the guard rules and the namespace guard of
+  log. While hosted runners queue, a green `local_run.py run --set push` of the same commit stands for the run's Linux
+  jobs, whose steps it reads from the workflow, and only the `scenes` job of a `ci.yml` run of that commit is awaited;
+  a job that already failed in the commit's push run still counts, until it is rerun. For the data module the run also holds the guard rules and the namespace guard of
   `src/Darkraise/Data/README.md` (data R1, data R2), the origin-header scan over data ports (data R6), and the
   `Category=Database` tests and the NativeAOT data test app against the same servers with matching counts (data R3 on
   linux-x64). For this programme the run also holds the native-reference ratchet test in the portable core suite
@@ -236,7 +239,9 @@ Why: gates 4, 6 and 10 run in the nightly sweep, not at a merge, so a merge wait
   when the newest `nightly.yml` run on `master` succeeded within 36 hours, or when a `nightly.yml` run dispatched on
   the branch at its head succeeded (`gh workflow run nightly.yml --ref <branch>`; later commits that change only `docs/`
   and `tests/assets/verification/fuzz/` keep it valid), so the merge that fixes a red sweep
-  can prove itself; until `nightly.yml` is on `master` it is green by its bootstrap rule. Deleted once the dforge
+  can prove itself; or when the sweep's parts are green each on its own under the same rule: a local `local_run.py run
+  --set sweep` (the corpus job, the serving memory tests and the fuzz floor of gate 4 from the ledgers) and a `ci.yml`
+  dispatch with `aot=true`; until `nightly.yml` is on `master` it is green by its bootstrap rule. Deleted once the dforge
   verification-timing release checks sweep gates itself.
 
 ## 15. Core suite
@@ -251,7 +256,7 @@ CI: ci.yml
 Applies: changes under gate 5's programme paths
 Why: the portable core suite (`Darkraise.Tests`, `Darkraise.Acceptance.Tests` and `darkraise-core-tests`) runs in the
   push run's `test` shards and `aot-framework` job, the run gate 5 waits for; a plan whose `**Integration check:**` is
-  this command and whose `**CI:**` line names `ci.yml` has it covered by that run and does not run it on the dev host.
+  this command and whose `**CI:**` line names `ci.yml` has it covered by that run and does not run it on the dev host. A local run that gate 5 accepts covers it too.
 
 ## 16. Tool tests
 Command: `python3 tools/tool-tests.py`
@@ -263,7 +268,7 @@ CI: ci.yml
 Applies: always
 Why: the Python tool tests (`tools/tests`, the gate scripts' own tests and the manifest's checks included) run in the
   push run's `tools` job, the run gate 5 waits for, so a plan whose `**CI:**` line names `ci.yml` has them covered by
-  that run.
+  that run. A local run that gate 5 accepts covers them too.
 
 ## 17. Asset sweep
 Command: `tools/assets-sweep.sh sweep`
