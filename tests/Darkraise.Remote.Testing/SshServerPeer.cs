@@ -45,6 +45,7 @@ internal sealed class SshServerPeer : IAsyncDisposable
         _sender = new SshServerPeerSender
         {
             Outgoing = _options.Outgoing,
+            Sealed = _options.Sealed,
             NewKeysSealed = () => _exchange!.OnNewKeysSealed(),
             PacketWritten = OnPacketWritten,
             StreamFailed = () => Cut(),
@@ -86,6 +87,13 @@ internal sealed class SshServerPeer : IAsyncDisposable
 
     // The hash of the first key exchange, which is what the host proves itself with there. It is set before the KEXREPLY leaves.
     public ReadOnlyMemory<byte> SessionId => _exchange.SessionId;
+
+    // What the client asked for in its last group exchange, in bits of the modulus. Null before the first.
+    public (uint Least, uint Wanted, uint Most)? GroupRequest => _exchange.GroupRequest;
+
+    // The algorithms of the requests to log in with a key that were refused, for whatever reason and with or without a signature,
+    // by the names the client gave, in their order. A copy.
+    public IReadOnlyList<string> RefusedAlgorithms => _login.RefusedAlgorithms;
 
     // In place of Route: serves the client on this stream, which it disposes of, and returns as Completion does. A token that
     // is cancelled cuts the connection.

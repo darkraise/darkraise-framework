@@ -82,33 +82,101 @@ public sealed class SshHostResolverAlgorithmsTests
         ("PubkeyAcceptedAlgorithms *", $"{Keys} / {Certificates}", ""),
         ("PubkeyAcceptedAlgorithms rsa-sha2-?56", "rsa-sha2-256 / none", ""),
         ("CASignatureAlgorithms *", Keys, ""),
+        // An algorithm of old servers comes in by its name, in the place that the line gives it.
+        ("KexAlgorithms diffie-hellman-group14-sha1", "diffie-hellman-group14-sha1", ""),
+        ("KexAlgorithms +diffie-hellman-group14-sha1", $"{Kex} diffie-hellman-group14-sha1", ""),
+        ("MACs ^hmac-sha2-256,hmac-sha1", $"hmac-sha2-256 hmac-sha1 {Macs}", ""),
+        ("HostKeyAlgorithms ssh-rsa", "ssh-rsa / none", ""),
+        ("HostKeyAlgorithms +ssh-rsa", $"{Keys} ssh-rsa / {Certificates}", ""),
+        ("PubkeyAcceptedAlgorithms rsa-*,ssh-rsa", $"{Rsa} ssh-rsa / {RsaCertificates}", ""),
+        ("PubkeyAcceptedKeyTypes +ssh-rsa", $"{Keys} ssh-rsa / {Certificates}", ""),
+        // A pattern does not stand for one.
+        ("HostKeyAlgorithms *", $"{Keys} / {Certificates}", ""),
+        ("HostKeyAlgorithms ssh-*", $"ssh-ed25519 / {Ed25519Certificates}", ""),
+        ("PubkeyAcceptedAlgorithms +ssh-*", $"{Keys} / {Certificates}", ""),
+        ("PubkeyAcceptedAlgorithms ^*-rsa,ssh-ed25519", $"{Keys} / {Certificates}", ""),
         // What the module does not have only makes the list shorter.
-        ("KexAlgorithms diffie-hellman-group14-sha1,curve25519-sha256", "curve25519-sha256", "web KexAlgorithms"),
-        ("KexAlgorithms +diffie-hellman-group14-sha1", Kex, "web KexAlgorithms"),
-        ("MACs +hmac-sha1,hmac-md5", Macs, "web MACs"),
+        ("KexAlgorithms diffie-hellman-group1-sha1,curve25519-sha256", "curve25519-sha256", "web KexAlgorithms"),
+        ("KexAlgorithms +diffie-hellman-group1-sha1", Kex, "web KexAlgorithms"),
+        ("KexAlgorithms +diffie-hellman-group*", Kex, "web KexAlgorithms"),
+        ("MACs +hmac-md5,hmac-sha1-96", Macs, "web MACs"),
         ("HostKeyAlgorithms +ssh-dss", $"{Keys} / {Certificates}", "web HostKeyAlgorithms"),
         ("HostKeyAlgorithms ssh-dss-cert-v01@openssh.com,ssh-ed25519", "ssh-ed25519 / none", "web HostKeyAlgorithms"),
         // An authority signs with a key, not with a certificate.
         ("CASignatureAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com", "ssh-ed25519", "web CASignatureAlgorithms"),
+        // No authority signs with SHA-1, whatever the line says.
+        ("CASignatureAlgorithms +ssh-rsa", Keys, "web CASignatureAlgorithms"),
         // Names are written in one case, and these three lists take no wildcard.
         ("Ciphers AES128-CTR,aes256-ctr", "aes256-ctr", "web Ciphers"),
         ("Ciphers aes256-*,aes256-ctr", "aes256-ctr", "web Ciphers"),
         // One without anything in it would offer what the file excludes.
-        ("KexAlgorithms diffie-hellman-group14-sha1", Kex, "!web KexAlgorithms"),
+        ("KexAlgorithms diffie-hellman-group1-sha1", Kex, "!web KexAlgorithms"),
         ("KexAlgorithms -*", Kex, "!web KexAlgorithms"),
-        ("MACs hmac-sha2-256", Macs, "!web MACs"),
+        ("MACs hmac-md5", Macs, "!web MACs"),
+        ("HostKeyAlgorithms ssh-rsa*", Keys, "!web HostKeyAlgorithms"),
+        ("CASignatureAlgorithms ssh-rsa", Keys, "!web CASignatureAlgorithms"),
         ("HostKeyAlgorithms ssh-dss*", Keys, "!web HostKeyAlgorithms"),
         ("PubkeyAcceptedAlgorithms -*", Keys, "!web PubkeyAcceptedAlgorithms"),
         ("CASignatureAlgorithms ssh-dss", Keys, "!web CASignatureAlgorithms"),
     ];
 
+    // The same for a line of the system's file, in which a name of old servers counts as one that the module does not have.
+    private static readonly (string Line, string Expected, string Reported)[] SystemRows =
+    [
+        // The other names stay in the order of the line.
+        (
+            "MACs hmac-sha2-256-etm@openssh.com,hmac-sha1-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha2-256,hmac-sha1",
+            "hmac-sha2-256-etm@openssh.com hmac-sha2-512-etm@openssh.com",
+            "web MACs"
+        ),
+        ("KexAlgorithms diffie-hellman-group14-sha256,ecdh-sha2-nistp256", "ecdh-sha2-nistp256", "web KexAlgorithms"),
+        ("HostKeyAlgorithms ssh-rsa,rsa-*", $"{Rsa} / {RsaCertificates}", "web HostKeyAlgorithms"),
+        ("HostKeyAlgorithms ssh-*,ssh-rsa", $"ssh-ed25519 / {Ed25519Certificates}", "web HostKeyAlgorithms"),
+        ("PubkeyAcceptedAlgorithms ssh-rsa,ssh-ed25519", "ssh-ed25519 / none", "web PubkeyAcceptedAlgorithms"),
+        // Certificates alone are a list too.
+        ("HostKeyAlgorithms ssh-rsa,ssh-ed25519-cert-v01@openssh.com", $"none / {Ed25519Certificates}", "web HostKeyAlgorithms"),
+        // `+` and `^` add nothing old, and what else they name keeps its place.
+        ("KexAlgorithms +diffie-hellman-group14-sha256", Kex, "web KexAlgorithms"),
+        (
+            "MACs ^hmac-sha1,hmac-sha2-256-etm@openssh.com",
+            "hmac-sha2-256-etm@openssh.com hmac-sha2-512-etm@openssh.com",
+            "web MACs"
+        ),
+        ("HostKeyAlgorithms +ssh-rsa", $"{Keys} / {Certificates}", "web HostKeyAlgorithms"),
+        ("PubkeyAcceptedKeyTypes ^ssh-rsa", $"{Keys} / {Certificates}", "web PubkeyAcceptedAlgorithms"),
+        // `-` and a pattern do not ask for one, so nothing is left out.
+        ("KexAlgorithms -diffie-hellman-*,mlkem*,curve*", "ecdh-sha2-nistp256 ecdh-sha2-nistp384 ecdh-sha2-nistp521", ""),
+        ("HostKeyAlgorithms -ssh-rsa", $"{Keys} / {Certificates}", ""),
+        ("HostKeyAlgorithms ssh-*", $"ssh-ed25519 / {Ed25519Certificates}", ""),
+        ("PubkeyAcceptedAlgorithms +*-rsa", $"{Keys} / {Certificates}", ""),
+        // With nothing else in the line the module's own list stays, and the resolver goes on.
+        ("KexAlgorithms diffie-hellman-group14-sha1", Kex, "web KexAlgorithms"),
+        ("MACs hmac-sha2-512,hmac-sha2-256", Macs, "web MACs"),
+        ("MACs hmac-sha1,hmac-md5", Macs, "web MACs"),
+        ("HostKeyAlgorithms ssh-rsa", Keys, "web HostKeyAlgorithms"),
+        ("PubkeyAcceptedAlgorithms ssh-rsa", Keys, "web PubkeyAcceptedAlgorithms"),
+        // Without a name of old servers the line is taken as one of the user is.
+        ("Ciphers aes256-ctr,aes128-ctr", "aes256-ctr aes128-ctr", ""),
+        ("KexAlgorithms diffie-hellman-group1-sha1,curve25519-sha256", "curve25519-sha256", "web KexAlgorithms"),
+        ("KexAlgorithms diffie-hellman-group1-sha1", Kex, "!web KexAlgorithms"),
+        ("MACs -*", Macs, "!web MACs"),
+        ("CASignatureAlgorithms +ssh-rsa", Keys, "web CASignatureAlgorithms"),
+        ("CASignatureAlgorithms ssh-rsa", Keys, "!web CASignatureAlgorithms"),
+    ];
+
     [Fact]
-    public async Task Each_list_works_on_the_one_of_the_module()
+    public Task Each_list_works_on_the_one_of_the_module() => CheckAsync(Rows, static line => new FakeMachine(line));
+
+    [Fact]
+    public Task A_list_of_the_system_goes_without_what_only_an_old_server_needs() =>
+        CheckAsync(SystemRows, static line => new FakeMachine("", line));
+
+    private static async Task CheckAsync((string Line, string Expected, string Reported)[] rows, Func<string, FakeMachine> make)
     {
         List<string> wrong = [];
-        foreach ((string line, string expected, string reported) in Rows)
+        foreach ((string line, string expected, string reported) in rows)
         {
-            SshResolvedHost host = await new FakeMachine(line)
+            SshResolvedHost host = await make(line)
                 .MakeResolver(allowsUnapplied: true)
                 .ResolveAsync("web", TestContext.Current.CancellationToken);
 
@@ -176,8 +244,10 @@ public sealed class SshHostResolverAlgorithmsTests
     }
 
     [Theory]
-    [InlineData("1024", 2_048, true)]
-    [InlineData("0", 2_048, true)]
+    [InlineData("0", 1_024, true)]
+    [InlineData("1023", 1_024, true)]
+    [InlineData("1024", 1_024, false)]
+    [InlineData("2047", 2_047, false)]
     [InlineData("2048", 2_048, false)]
     [InlineData("3072", 3_072, false)]
     [InlineData("16384", 16_384, false)]

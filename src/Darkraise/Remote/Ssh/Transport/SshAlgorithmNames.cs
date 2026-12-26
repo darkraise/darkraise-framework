@@ -15,6 +15,11 @@ internal static class SshAlgorithmNames
         (SshKeyExchangeAlgorithm.EcdhNistP256, "ecdh-sha2-nistp256"),
         (SshKeyExchangeAlgorithm.EcdhNistP384, "ecdh-sha2-nistp384"),
         (SshKeyExchangeAlgorithm.EcdhNistP521, "ecdh-sha2-nistp521"),
+        (SshKeyExchangeAlgorithm.DiffieHellmanGroup16Sha512, "diffie-hellman-group16-sha512"),
+        (SshKeyExchangeAlgorithm.DiffieHellmanGroup18Sha512, "diffie-hellman-group18-sha512"),
+        (SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha256, "diffie-hellman-group14-sha256"),
+        (SshKeyExchangeAlgorithm.DiffieHellmanGroupExchangeSha256, "diffie-hellman-group-exchange-sha256"),
+        (SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha1, "diffie-hellman-group14-sha1"),
     ];
 
     private static readonly (SshCipherAlgorithm Algorithm, string Name)[] Ciphers =
@@ -30,6 +35,10 @@ internal static class SshAlgorithmNames
     [
         (SshMacAlgorithm.HmacSha512Etm, "hmac-sha2-512-etm@openssh.com"),
         (SshMacAlgorithm.HmacSha256Etm, "hmac-sha2-256-etm@openssh.com"),
+        (SshMacAlgorithm.HmacSha1Etm, "hmac-sha1-etm@openssh.com"),
+        (SshMacAlgorithm.HmacSha512, "hmac-sha2-512"),
+        (SshMacAlgorithm.HmacSha256, "hmac-sha2-256"),
+        (SshMacAlgorithm.HmacSha1, "hmac-sha1"),
     ];
 
     public static string NameOf(SshKeyExchangeAlgorithm algorithm) => NameIn(KeyExchanges, algorithm);

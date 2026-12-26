@@ -29,6 +29,7 @@ public sealed class RemoteFuzzTargetTests
         ("remote-ssh-transport-packets", LinesOfControlCharacters),
         ("remote-ssh-transport-packets", ListsOfManyNames),
         ("remote-ssh-transport-packets", MessagesAnsweredOneByOne),
+        ("remote-ssh-transport-packets", SmallestPacketsOfAnOldServer),
         ("remote-ssh-agent-messages", ListOfBrokenKeys),
         ("remote-ssh-agent-messages", LongestSignatures),
         ("remote-ssh-agent-messages", ListOfBrokenCertificates),
@@ -251,6 +252,10 @@ public sealed class RemoteFuzzTargetTests
     // Each message has a number that no layer knows, and the answer leaves before the next one is read.
     private static byte[] MessagesAnsweredOneByOne() =>
         Filled(2 + RemoteTransportTarget.MaxInputBytes, [0x0B, 1], Announced(200));
+
+    // One block each, a MAC behind each of them, and a read for each byte.
+    private static byte[] SmallestPacketsOfAnOldServer() =>
+        Filled(2 + RemoteTransportTarget.MaxInputBytes, [0x10, 253], [0, 0, 0, 12, 10, 2, .. new byte[10]]);
 
     // As many keys as the client takes, each of a known type and with a negative number.
     private static byte[] ListOfBrokenKeys() => ListOf([.. Text("ssh-rsa"u8), .. Text([1, 0, 1]), .. Text([0x80])]);

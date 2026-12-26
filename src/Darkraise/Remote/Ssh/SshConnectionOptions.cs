@@ -80,7 +80,12 @@ public sealed class SshConnectionOptions
     /// </summary>
     public IReadOnlyList<SshAuthenticationMethod> Authentication { get; set; } = [];
 
-    /// <summary>The algorithms the connection may use. The default is <see cref="SshAlgorithms.Modern"/>.</summary>
+    /// <summary>
+    /// The algorithms the connection may use. The default is <see cref="SshAlgorithms.Modern"/>.
+    /// <see cref="SshAlgorithms.Legacy"/> is for an old server that ended a connect in an <see cref="SshAlgorithmException"/>,
+    /// and only this property chooses it: the module has no switch for all connections, and never connects again with other
+    /// algorithms by itself.
+    /// </summary>
     public SshAlgorithms Algorithms { get; set; } = SshAlgorithms.Modern;
 
     /// <summary>

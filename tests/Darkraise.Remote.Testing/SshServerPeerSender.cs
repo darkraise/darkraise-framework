@@ -33,6 +33,9 @@ internal sealed class SshServerPeerSender : IDisposable
     // SshServerPeerOptions.Outgoing.
     public Func<ReadOnlyMemory<byte>, IReadOnlyList<ReadOnlyMemory<byte>>>? Outgoing { get; init; }
 
+    // SshServerPeerOptions.Sealed.
+    public Action<Memory<byte>>? Sealed { get; init; }
+
     // Our NEWKEYS is sealed and about to be written.
     public required Action NewKeysSealed { get; init; }
 
@@ -42,7 +45,7 @@ internal sealed class SshServerPeerSender : IDisposable
     // The stream takes no more, because the client has gone.
     public required Action StreamFailed { get; init; }
 
-    // The test's hook threw.
+    // A hook of the test threw.
     public required Action<Exception> HookFailed { get; init; }
 
     // Nothing leaves before this is called, so that the identification comes first.
@@ -259,6 +262,7 @@ internal sealed class SshServerPeerSender : IDisposable
             NewKeysSealed();
         }
 
+        Sealed?.Invoke(packet.Buffer[..size]);
         try
         {
             // A packet that was begun is written whole: only the end of the stream ends the write.

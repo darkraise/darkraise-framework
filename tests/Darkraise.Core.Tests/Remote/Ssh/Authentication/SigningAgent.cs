@@ -45,6 +45,8 @@ internal sealed class SigningAgent(params SshPrivateKey[] keys)
         SshPrivateKey key = keys.Single(held => held.PublicKey.Blob.Span.SequenceEqual(blob));
         SshSignatureAlgorithm algorithm = flags switch
         {
+            // An RSA key has three algorithms, and without a flag an agent takes the oldest.
+            0 when key.PublicKey.SignatureAlgorithms.Contains(SshSignatureAlgorithm.RsaSha1) => SshSignatureAlgorithm.RsaSha1,
             0 => key.PublicKey.SignatureAlgorithms.Single(),
             2 => SshSignatureAlgorithm.RsaSha256,
             _ => SshSignatureAlgorithm.RsaSha512,

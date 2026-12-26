@@ -10,6 +10,9 @@ namespace Darkraise.Remote.Ssh.Transport;
 [Experimental("DRREMOTE001")]
 internal sealed class SshTransportExchange : IDisposable
 {
+    // The type of an RSA key, whatever it signs with.
+    internal const string RsaKeyType = "ssh-rsa";
+
     private readonly KexInit _client;
     private readonly KexInit _server;
     private readonly KeyExchangeMethod _method;
@@ -23,17 +26,16 @@ internal sealed class SshTransportExchange : IDisposable
     public SshTransportExchange(KexInit client, KexInit server, bool isStrict, RemoteEndpoint endpoint)
     {
         Agreement = KexNegotiation.Negotiate(client.Lists, server.Lists, endpoint);
-        if (
-            !isStrict
-            && (
-                Agreement.CipherToServer == SshCipherAlgorithm.ChaCha20Poly1305
-                || Agreement.CipherToClient == SshCipherAlgorithm.ChaCha20Poly1305
-            )
-        )
+        bool isToServer = Agreement.CipherToServer == SshCipherAlgorithm.ChaCha20Poly1305;
+        if (!isStrict && (isToServer || Agreement.CipherToClient == SshCipherAlgorithm.ChaCha20Poly1305))
         {
-            throw KeyExchangeMethod.Failure(
+            throw new SshAlgorithmException(
                 "ChaCha20-Poly1305 was agreed on with a server that has no strict key exchange, so packets could be cut out"
                     + " unnoticed.",
+                SshAlgorithmKind.Cipher,
+                isToServer ? client.Lists.CiphersToServer : client.Lists.CiphersToClient,
+                isToServer ? server.Lists.CiphersToServer : server.Lists.CiphersToClient,
+                KexNegotiation.NeedsLegacy(server.Lists),
                 endpoint
             );
         }
@@ -81,16 +83,18 @@ internal sealed class SshTransportExchange : IDisposable
     )
     {
         (SshPublicKey key, SshCertificate? certificate) = ReadHostKey(limits);
-        if (
-            Agreement.HostKey is SshSignatureAlgorithm.RsaSha512 or SshSignatureAlgorithm.RsaSha256
-            && key.KeySize < minimumRsaKeySize
-        )
+        if (key.KeyType == RsaKeyType && key.KeySize < minimumRsaKeySize)
         {
-            throw KeyExchangeMethod.Failure(
+            // Nobody gets here with a key that is too short for the profile for old servers as well: it cannot even be read.
+            throw new SshAlgorithmException(
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"The server's RSA host key has {key.KeySize} bits; at least {minimumRsaKeySize} are asked for."
                 ),
+                SshAlgorithmKind.HostKey,
+                _client.Lists.HostKeys,
+                _server.Lists.HostKeys,
+                legacyWouldHelp: key.KeySize < SshAlgorithms.Modern.MinimumRsaKeySize,
                 _endpoint
             );
         }
@@ -105,7 +109,7 @@ internal sealed class SshTransportExchange : IDisposable
             _method.HashFields,
             _method.Secret
         );
-        return key.Verify(Agreement.HostKey, _hash, _method.Signature.Span)
+        return IsSigned(key)
             ? (key, certificate)
             : throw KeyExchangeMethod.Failure("The server's signature over the key exchange does not hold.", _endpoint);
     }
@@ -115,6 +119,20 @@ internal sealed class SshTransportExchange : IDisposable
         KeyDerivation.CreateCipher(Agreement, toServer, _method.Hash, _method.Secret, _hash, sessionId);
 
     public void Dispose() => _method.Dispose();
+
+    // Whether the server's signature over H is the key's. The one key that cannot be asked is an RSA key that signs with SHA-1,
+    // on a system that lets nobody use such signatures.
+    private bool IsSigned(SshPublicKey key)
+    {
+        try
+        {
+            return key.Verify(Agreement.HostKey, _hash, _method.Signature.Span);
+        }
+        catch (SshKeyException e)
+        {
+            throw KeyExchangeMethod.Failure($"The server's signature could not be checked. {e.Message}", _endpoint, e);
+        }
+    }
 
     // K_S, which has to be of the type that was agreed on. A certificate reads as a key of a type that cannot do anything, which
     // is enough to see its type, and is then read again as what it is.

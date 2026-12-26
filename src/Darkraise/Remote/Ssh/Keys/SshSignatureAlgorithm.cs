@@ -4,7 +4,7 @@ namespace Darkraise.Remote.Ssh.Keys;
 
 /// <summary>
 /// How an SSH key signs, when a host proves itself or a user logs in. The type of a key decides which of these it can make: an
-/// RSA key makes two, every other key one.
+/// RSA key makes three, every other key one.
 /// </summary>
 [Experimental("DRREMOTE001")]
 public enum SshSignatureAlgorithm
@@ -39,4 +39,12 @@ public enum SshSignatureAlgorithm
     /// <see cref="SecurityKeyEd25519"/> says.
     /// </summary>
     SecurityKeyEcdsaNistP256,
+
+    /// <summary>
+    /// <c>ssh-rsa</c>: RSA with SHA-1 and PKCS#1 v1.5 padding (RFC 4253). It is for the oldest servers that this module reaches,
+    /// network devices most of all, and only <see cref="Transport.SshAlgorithms.Legacy"/> holds it. SHA-1 is broken: two texts
+    /// with the same hash can be computed, and a signature over one of them is good for the other. It never signs a
+    /// certificate, and a system may refuse to make or to check it at all, as Red Hat Enterprise Linux 9 does.
+    /// </summary>
+    RsaSha1,
 }

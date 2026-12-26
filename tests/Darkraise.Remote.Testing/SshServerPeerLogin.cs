@@ -5,14 +5,22 @@ using Darkraise.Remote.Ssh.Transport;
 namespace Darkraise.Remote.Testing;
 
 // The server's side of a login (RFC 4252, RFC 4256), with the user and the methods of the options. The receiving loop alone
-// calls it.
+// calls it, but for RefusedAlgorithms.
 [Experimental("DRREMOTE001")]
 internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServerPeerSender sender, SshServerPeerExchange exchange)
 {
     // OpenSSH's own way to log in with a key, which names the host key in front of the signature.
     private const string HostBound = "publickey-hostbound-v00@openssh.com";
 
+    private readonly IReadOnlyList<string> _algorithms =
+        options.LoginAlgorithms ?? [.. SshAlgorithms.Modern.UserKeys.Select(static algorithm => SshAlgorithms.NameOf(algorithm))];
+
     private readonly HashSet<string> _passed = [];
+
+    // The lock is for this list alone.
+    private readonly Lock _gate = new();
+    private readonly List<string> _refused = [];
+
     private bool _hasService;
     private bool _hasSaidBanner;
 
@@ -20,6 +28,18 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
     private string? _promptedUser;
 
     public bool IsDone { get; private set; }
+
+    // The names in the refused requests to log in with a key, in their order. A copy.
+    public IReadOnlyList<string> RefusedAlgorithms
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _refused];
+            }
+        }
+    }
 
     // SERVICE_REQUEST, USERAUTH_REQUEST or USERAUTH_INFO_RESPONSE.
     public void OnPacket(ReadOnlySpan<byte> payload)
@@ -137,7 +157,9 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
         reader.ExpectEnd();
 
         // A certificate goes under a name of its own, and its signature names the plain algorithm.
-        bool isNamed = SshSignatureAlgorithms.TryParse(name, out SshSignatureAlgorithm algorithm, out bool isCertificate);
+        bool isNamed =
+            SshSignatureAlgorithms.TryParse(name, out SshSignatureAlgorithm algorithm, out bool isCertificate)
+            && _algorithms.Contains(SshAlgorithms.NameOf(algorithm));
         SshPublicKey? key =
             !mayPass || !isNamed ? null
             : isCertificate ? FindCertifiedKey(blob)
@@ -156,7 +178,16 @@ internal sealed class SshServerPeerLogin(SshServerPeerOptions options, SshServer
         using var signed = new WireBuffer();
         signed.WriteString(exchange.SessionId.Span);
         signed.WriteBytes(request);
-        Judge(method, isKnown && key!.Verify(algorithm, signed.Span, signature));
+        bool isAccepted = isKnown && key!.Verify(algorithm, signed.Span, signature);
+        if (!isAccepted)
+        {
+            lock (_gate)
+            {
+                _refused.Add(name);
+            }
+        }
+
+        Judge(method, isAccepted);
     }
 
     private SshPublicKey? FindUserKey(ReadOnlySpan<byte> blob)

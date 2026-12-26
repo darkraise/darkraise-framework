@@ -7,6 +7,10 @@ push runs in fixtures/remote/qa-run-<id>.json, captured with gh on 2026-12-09.
 Two of the spec's sections were amended on 2026-12-22, when the module landed on a master whose Linux job had become
 many: the steps of §3.7 are the job `remote`, and "Remote review" of §3.9 is gate 19. A16 and A18 state the amended text;
 the recorded runs keep the old job's name, since that is what ran.
+
+A fourth server, the old release dropbear-2013.60 with the label darkraise.profile=legacy, joined with the module's Legacy
+profile (R20 of the programme spec). It has one host key and one kind of client key, both RSA, and nothing of Modern but the
+counter mode; A1, A2 and A10 state that. The recorded runs hold the three servers of their time.
 """
 
 import contextlib
@@ -36,12 +40,18 @@ SERVICES = {
     "openssh-10.6": ("openssh", "10.6p2"),
     "openssh-8.9": ("openssh", "8.9p1"),
     "dropbear-2026.94": ("dropbear", "2026.94"),
+    "dropbear-2013.60": ("dropbear", "2013.60"),
 }
+LEGACY = ("dropbear-2013.60",)
+# The servers of the recorded runs.
+RECORDED = ("openssh-10.6", "openssh-8.9", "dropbear-2026.94")
 UPSTREAM = {
     "openssh": "https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/",
     "dropbear": "https://matt.ucc.asn.au/dropbear/releases/",
 }
 HOST_KEY_TYPES = ("ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa")
+# What OpenSSH's client is told on top of its defaults to reach a legacy release.
+LEGACY_OPTIONS = {"KexAlgorithms=+diffie-hellman-group14-sha1", "HostKeyAlgorithms=+ssh-rsa", "PubkeyAcceptedAlgorithms=+ssh-rsa"}
 FIRST_PUSH_RUN = 48244738848
 LAST_PUSH_RUN = 48264318298
 
@@ -76,6 +86,15 @@ MODERN_AEAD = {"aes256-gcm@openssh.com", "aes128-gcm@openssh.com", "chacha20-pol
 MODERN_CTR = {"aes256-ctr", "aes128-ctr"}
 MODERN_MACS = {"hmac-sha2-512-etm@openssh.com", "hmac-sha2-256-etm@openssh.com"}
 STRICT_KEX_SERVER = "kex-strict-s-v00@openssh.com"
+
+
+def host_key_types(service):
+    return ("ssh-rsa",) if service in LEGACY else HOST_KEY_TYPES
+
+
+def client_key(service):
+    """The type of the client key that a server takes, as ssh-keygen -t names it."""
+    return "rsa" if service in LEGACY else "ed25519"
 
 
 def load(path, name):
@@ -220,7 +239,7 @@ class FakeHost:
             with open(key, "w", encoding="utf-8") as f:
                 f.write("qa private key\n")
             with open(key + ".pub", "w", encoding="utf-8") as f:
-                f.write("ssh-ed25519 AAAAqaclientkey darkraise-remote\n")
+                f.write(f"ssh-{command[command.index('-t') + 1]} AAAAqaclientkey darkraise-remote\n")
             return 0, ""
         if command == ["ssh", "-V"]:
             return 0, "OpenSSH_9.6p1, OpenSSL 3.0.13\n"
@@ -242,7 +261,8 @@ class FakeHost:
             service = arguments[1]
             if options.get("input"):
                 return 0, ""
-            return 0, "".join(f"{kind} AAAA{kind.replace('-', '')}{service.replace('.', '').replace('-', '')} root@qa\n" for kind in HOST_KEY_TYPES)
+            name = service.replace(".", "").replace("-", "")
+            return 0, "".join(f"{kind} AAAA{kind.replace('-', '')}{name} root@qa\n" for kind in host_key_types(service))
         if verb == "port":
             return 0, f"127.0.0.1:{self.peers[arguments[0]].port}\n"
         if verb == "ps":
@@ -319,7 +339,7 @@ class A1ServerRules(ServersCase):
         return found
 
     def test_a1_every_external_from_is_pinned_and_the_same_image(self):
-        """A1: every external FROM is pinned by digest and is the same image for the three services."""
+        """A1: every external FROM is pinned by digest and is the same image for every service."""
         compose = read_json(os.path.join(REMOTE, "compose.yml"))
         bases = set()
         for name, text in self.dockerfiles(os.path.join(REMOTE, "images")).items():
@@ -360,7 +380,7 @@ class A1ServerRules(ServersCase):
                 self.assertIn("ARG SHA256", text)
 
     def test_a1_ports_memory_labels_health_and_volumes(self):
-        """A1: loopback ports with no host port, 128 MB, the three labels, a TCP health check of the identification line with start_period >= 120 s, no named volume."""
+        """A1: loopback ports with no host port, 128 MB, the three labels and on a legacy release the profile, a TCP health check of the identification line with start_period >= 120 s, no named volume."""
         compose = read_json(os.path.join(REMOTE, "compose.yml"))
         self.assertEqual(set(SERVICES), set(compose["services"]))
         self.assertFalse(compose.get("volumes"), "a named volume is declared")
@@ -368,7 +388,10 @@ class A1ServerRules(ServersCase):
             with self.subTest(service):
                 entry = compose["services"][service]
                 port = entry["labels"]["darkraise.port"]
-                self.assertEqual({"darkraise.software": software, "darkraise.version": version, "darkraise.port": port}, entry["labels"])
+                labels = {"darkraise.software": software, "darkraise.version": version, "darkraise.port": port}
+                if service in LEGACY:
+                    labels["darkraise.profile"] = "legacy"
+                self.assertEqual(labels, entry["labels"])
                 self.assertTrue(entry["ports"])
                 for published in entry["ports"]:
                     self.assertIsInstance(published, str)
@@ -449,6 +472,7 @@ class A1ServerRules(ServersCase):
             "a host port": self.edit_compose(lambda d: d["services"]["openssh-10.6"].update(ports=["127.0.0.1:2222:22"])),
             "256 MB": self.edit_compose(lambda d: d["services"]["dropbear-2026.94"].update(mem_limit="256m")),
             "no label": self.edit_compose(lambda d: d["services"]["dropbear-2026.94"]["labels"].pop("darkraise.version")),
+            "an unknown profile": self.edit_compose(lambda d: d["services"]["dropbear-2013.60"]["labels"].update({"darkraise.profile": "old"})),
             "health check on another host": self.edit_compose(
                 lambda d: d["services"]["openssh-10.6"]["healthcheck"].update(
                     test=["CMD", "bash", "-c", "exec 3<>/dev/tcp/10.0.0.1/22 && head -c 8 <&3 | grep -q '^SSH-2.0-'"]
@@ -473,7 +497,7 @@ class A1ServerRules(ServersCase):
 
 class A2Up(ServersCase):
     def test_a2_up_builds_starts_installs_reads_proves_and_writes_the_servers_file(self):
-        """A2: up loads or builds the tag's images, makes the client key, starts the project, installs the key, writes known_hosts, proves each server twice and writes F."""
+        """A2: up loads or builds the tag's images, makes a client key for each profile, starts the project, installs each server's key, writes known_hosts, proves each server twice and writes F."""
         code, output = self.up()
         self.assertEqual(0, code, output)
         commands = self.host.commands()
@@ -492,22 +516,25 @@ class A2Up(ServersCase):
         self.assertEqual(120, self.host.calls[start][1])
 
         keygen = [c for c in commands if c[0] == "ssh-keygen"]
-        self.assertEqual(1, len(keygen))
-        self.assertEqual("ed25519", keygen[0][keygen[0].index("-t") + 1])
-        self.assertEqual("", keygen[0][keygen[0].index("-N") + 1])
-        key_file = keygen[0][keygen[0].index("-f") + 1]
-        self.assertEqual(os.path.abspath(self.keys), os.path.dirname(key_file))
-        self.assertLess(commands.index(keygen[0]), start)
+        self.assertEqual(2, len(keygen))
+        key_files = {}
+        for command in keygen:
+            self.assertEqual("", command[command.index("-N") + 1])
+            self.assertLess(commands.index(command), start)
+            key_files[command[command.index("-t") + 1]] = command[command.index("-f") + 1]
+        self.assertEqual({kind: os.path.join(os.path.abspath(self.keys), f"client_{kind}") for kind in ("ed25519", "rsa")}, key_files)
+        rsa = next(c for c in keygen if "rsa" in c)
+        self.assertEqual("2048", rsa[rsa.index("-b") + 1])
 
         known_hosts = os.path.join(self.keys, "known_hosts")
         entries = [line.split() for line in read_text(known_hosts).splitlines() if line.strip()]
         for service in SERVICES:
             with self.subTest(service):
                 execs = [(c, o) for c, _, o in self.host.compose_commands("exec") if service in c]
-                installs = [o for c, o in execs if "ssh-ed25519 AAAAqaclientkey" in (o.get("input") or "")]
-                self.assertEqual(1, len(installs), "the client's public key is not installed once")
+                installs = [o["input"] for _, o in execs if o.get("input")]
+                self.assertEqual([f"ssh-{client_key(service)} AAAAqaclientkey darkraise-remote\n"], installs)
                 self.assertTrue(all(commands.index(c) > start for c, _ in execs))
-                self.assertEqual(sorted(HOST_KEY_TYPES), sorted(e[1] for e in entries if e[0] == service))
+                self.assertEqual(sorted(host_key_types(service)), sorted(e[1] for e in entries if e[0] == service))
 
         servers = read_json(self.out)
         self.assertEqual(list(SERVICES), [entry["id"] for entry in servers])
@@ -516,17 +543,18 @@ class A2Up(ServersCase):
             with self.subTest(entry["id"]):
                 self.assertEqual(software, entry["software"])
                 self.assertEqual(version, entry["version"])
+                self.assertEqual("legacy" if entry["id"] in LEGACY else "modern", entry["profile"])
                 self.assertEqual("127.0.0.1", entry["host"])
                 self.assertEqual(self.host.peers[entry["id"]].port, entry["port"])
                 self.assertEqual("darkraise", entry["user"])
                 self.assertEqual("Darkraise_remote_1", entry["password"])
-                self.assertEqual(os.path.abspath(key_file), os.path.abspath(entry["keyFile"]))
-                self.assertEqual(sorted(HOST_KEY_TYPES), sorted(key.split()[0] for key in entry["hostKeys"]))
+                self.assertEqual(key_files[client_key(entry["id"])], os.path.abspath(entry["keyFile"]))
+                self.assertEqual(sorted(host_key_types(entry["id"])), sorted(key.split()[0] for key in entry["hostKeys"]))
                 for key in entry["hostKeys"]:
                     self.assertIn([entry["id"], *key.split()[:2]], [e[:3] for e in entries])
 
     def test_a2_each_server_is_proved_by_key_and_by_password_with_exactly_the_option_lists(self):
-        """A2: two proofs per server under -F none, HostKeyAlias=<id> and StrictHostKeyChecking=yes, batch mode on for the key and off for the password."""
+        """A2: two proofs per server under -F none, HostKeyAlias=<id> and StrictHostKeyChecking=yes, batch mode on for the key and off for the password; old algorithms for a legacy release alone."""
         code, output = self.up()
         self.assertEqual(0, code, output)
         known_hosts = os.path.join(os.path.abspath(self.keys), "known_hosts")
@@ -542,6 +570,7 @@ class A2Up(ServersCase):
             for command, options in mine:
                 listed = FakeHost.options(command)
                 self.assertEqual(["-F", "none"], command[command.index("-F") : command.index("-F") + 2])
+                self.assertEqual(LEGACY_OPTIONS if service in LEGACY else set(), {o for o in listed if "Algorithms=" in o})
                 self.assertIn("StrictHostKeyChecking=yes", listed)
                 self.assertIn(f"UserKnownHostsFile={known_hosts}", [o.replace("\\\\", "\\") for o in listed])
                 self.assertEqual("true", command[-1])
@@ -554,7 +583,7 @@ class A2Up(ServersCase):
             self.assertEqual({"key", "password"}, set(by_kind))
             command, options, chosen = by_kind["key"]
             self.assertEqual(key_list, chosen)
-            self.assertEqual(os.path.join(os.path.abspath(self.keys), "client_ed25519"), command[command.index("-i") + 1])
+            self.assertEqual(os.path.join(os.path.abspath(self.keys), f"client_{client_key(service)}"), command[command.index("-i") + 1])
             command, options, chosen = by_kind["password"]
             self.assertEqual(password_list, chosen)
             self.assertNotIn("-i", command)
@@ -876,7 +905,7 @@ class A7ServersOnThePushRuns(unittest.TestCase):
         self.assertEqual("success", steps["Save remote images"])
         self.assertTrue(any("Cache not found" in line and "remote-images-" in line for line in run["linuxLog"]))
         self.assertFalse(any("loaded the images" in line for line in run["linuxLog"]))
-        for service in SERVICES:
+        for service in RECORDED:
             self.assertTrue(any(re.search(rf"\b{re.escape(service)} 127\.0\.0\.1:\d+ started in", line) for line in run["linuxLog"]), service)
 
     def test_a7_the_last_push_run_started_the_three_servers(self):
@@ -885,7 +914,7 @@ class A7ServersOnThePushRuns(unittest.TestCase):
         self.assertEqual("push", run["event"])
         self.assertTrue(run["headSha"].startswith("34133ce"))
         self.assertEqual("success", linux_steps(run)["Start remote servers"])
-        for service in SERVICES:
+        for service in RECORDED:
             self.assertTrue(any(re.search(rf"\b{re.escape(service)} 127\.0\.0\.1:\d+ started in", line) for line in run["linuxLog"]), service)
 
 
@@ -1111,7 +1140,7 @@ class A10Record(unittest.TestCase):
         self.assertEqual(set(read_json(os.path.join(REMOTE, "compose.yml"))["services"]), set(self.record()))
 
     def test_a10_what_each_server_offers(self):
-        """A10: 10.6 offers mlkem768x25519-sha256 and strict kex; 8.9 no strict kex, no ML-KEM, no post-quantum first; Dropbear strict kex."""
+        """A10: 10.6 offers mlkem768x25519-sha256 and strict kex; 8.9 no strict kex, no ML-KEM, no post-quantum first; Dropbear strict kex, but not the legacy release."""
         record = self.record()
         newest = record["openssh-10.6"]
         self.assertIn("mlkem768x25519-sha256", newest["kex"])
@@ -1121,10 +1150,24 @@ class A10Record(unittest.TestCase):
         self.assertFalse([k for k in old["kex"] if "mlkem" in k.lower() or "ml-kem" in k.lower()])
         self.assertFalse(post_quantum(old["kex"][0]), old["kex"][0])
         self.assertTrue(strict(record["dropbear-2026.94"]))
+        self.assertFalse(strict(record["dropbear-2013.60"]))
 
-    def test_a10_every_server_shares_a_kex_a_host_key_and_a_usable_cipher_with_modern(self):
-        """A10: every server shares with Modern at least one key exchange, one host key algorithm and one usable cipher."""
+    def test_a10_a_legacy_release_shares_nothing_with_modern_but_the_counter_mode(self):
+        """A10: a server of the legacy profile has no key exchange, no host key algorithm, no AEAD cipher and no MAC of Modern, and has its counter mode."""
+        for service in LEGACY:
+            with self.subTest(service):
+                entry = self.record()[service]
+                self.assertEqual(set(), MODERN_KEX & set(entry["kex"]))
+                self.assertEqual(set(), MODERN_HOST_KEYS & set(entry["hostKeys"]))
+                self.assertEqual(set(), MODERN_AEAD & set(entry["ciphers"]))
+                self.assertEqual(set(), MODERN_MACS & set(entry["macs"]))
+                self.assertTrue(MODERN_CTR & set(entry["ciphers"]))
+
+    def test_a10_every_other_server_shares_a_kex_a_host_key_and_a_usable_cipher_with_modern(self):
+        """A10: every server that is no legacy release shares with Modern at least one key exchange, one host key algorithm and one usable cipher."""
         for service, entry in self.record().items():
+            if service in LEGACY:
+                continue
             with self.subTest(service):
                 self.assertTrue(MODERN_KEX & set(entry["kex"]), "no key exchange of Modern")
                 self.assertTrue(MODERN_HOST_KEYS & set(entry["hostKeys"]), "no host key algorithm of Modern")
@@ -1580,14 +1623,15 @@ class A18Gates(unittest.TestCase):
         self.assertEqual(plain(
             "the reviewer names, for each kernel of Darkraise.Remote.Cryptography the change touches, every line where a secret could reach a branch, "
             "a table index, a division or another variable-time instruction, or that there is none, the line that compares a tag or MAC with "
-            "CryptographicOperations.FixedTimeEquals before the payload is touched, and the line that clears each key and intermediate secret; for each "
-            "public member the change adds that carries a password, a passphrase or a private key, its type, which is not string; for each log call and "
-            "exception message the change adds that carries text a peer supplied, the call that escapes it, and that no payload byte and no secret is "
-            "logged at any level; for each path the change adds that can complete a key exchange, the line where the host key verifier is called before "
-            "the keys are used; for each hash, MAC or cipher the change names by value or by mode (HashAlgorithmName, CipherMode), that it is not MD5, "
-            "and not SHA-1 or CBC in anything a connection negotiates; and for each type the change adds under src/Darkraise.Win32UI/Remote/, the core "
-            "namespace that declares the contract it implements, that it references no other Remote namespace, and its [Experimental(\"DRREMOTE001\")] "
-            "attribute; a clause with nothing to name in the change is satisfied by saying so"), fields["Green"])  # fmt: skip
+            "CryptographicOperations.FixedTimeEquals before a byte of the payload is used, and the line that clears each key and intermediate secret; "
+            "for each public member the change adds that carries a password, a passphrase or a private key, its type, which is not string; for each log "
+            "call and exception message the change adds that carries text a peer supplied, the call that escapes it, and that no payload byte and no "
+            "secret is logged at any level; for each path the change adds that can complete a key exchange, the line where the host key verifier is "
+            "called before the keys are used; for each hash, MAC or cipher the change names by value or by mode (HashAlgorithmName, CipherMode), that "
+            "it is not MD5, that nothing a connection negotiates has CBC, and that SHA-1 is there only for an algorithm that SshAlgorithms.Legacy holds "
+            "and Modern does not; and for each type the change adds under src/Darkraise.Win32UI/Remote/, the core namespace that declares the contract "
+            "it implements, that it references no other Remote namespace, and its [Experimental(\"DRREMOTE001\")] attribute; a clause with nothing to "
+            "name in the change is satisfied by saying so"), fields["Green"])  # fmt: skip
         self.assertEqual(plain(
             "remote R5 and the constant-time rule of the programme spec's §4.5 are not machine-checked; guard RG6 sees types and not an algorithm named by "
             "value or a cipher's mode; and the guards scan Darkraise.dll only, so the Windows half's rules (§4.2) are seen only by a reviewer."), fields["Why"])  # fmt: skip
@@ -1677,7 +1721,7 @@ class A17RemoteTestsOnThePushRun(unittest.TestCase):
         required = [line for line in run["linuxLog"] if "DARKRAISE_REMOTE_REQUIRE:" in line]
         self.assertEqual(2, len(required))
         for line in required:
-            self.assertEqual(sorted(SERVICES), sorted(line.split("DARKRAISE_REMOTE_REQUIRE:", 1)[1].strip().split(",")))
+            self.assertEqual(sorted(RECORDED), sorted(line.split("DARKRAISE_REMOTE_REQUIRE:", 1)[1].strip().split(",")))
 
     def test_a17_the_client_audit_is_green_with_both_verdicts_good(self):
         """A17: the Remote client audit step is green with OpenSSH's client as the stand-in, both tools reached and both verdicts good."""

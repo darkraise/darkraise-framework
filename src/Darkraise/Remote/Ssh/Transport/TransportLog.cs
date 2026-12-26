@@ -32,6 +32,28 @@ internal static class TransportLog
         );
     }
 
+    // Nothing for a connection without anything that only the profile for old servers allows. What the policy allows beyond that
+    // and this connection does not use is not said.
+    public static void UsesOldAlgorithms(ISimpleLogger? logger, RemoteEndpoint endpoint, SshTransportInfo info)
+    {
+        if (!RemoteDiagnostics.IsEnabled(logger, LogLevel.Warning))
+        {
+            return;
+        }
+
+        List<string> inUse = [.. info.Agreement.LegacyAlgorithms];
+        SshPublicKey key = info.HostKey;
+        if (key.KeyType == SshTransportExchange.RsaKeyType && key.KeySize < SshAlgorithms.Modern.MinimumRsaKeySize)
+        {
+            inUse.Add(string.Create(CultureInfo.InvariantCulture, $"an RSA host key of {key.KeySize} bits"));
+        }
+
+        if (inUse.Count > 0)
+        {
+            RemoteDiagnostics.Log(logger, LogLevel.Warning, $"{endpoint}: in use for an old server: {string.Join(", ", inUse)}");
+        }
+    }
+
     // A null cause: this side closed the connection.
     public static void Closed(ISimpleLogger? logger, RemoteEndpoint endpoint, RemoteException? cause)
     {

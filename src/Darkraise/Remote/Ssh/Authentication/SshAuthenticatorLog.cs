@@ -7,8 +7,9 @@ using Darkraise.Remote.Ssh.Transport;
 namespace Darkraise.Remote.Ssh.Authentication;
 
 // What a login logs: each attempt at Debug, with the reason when the server has not judged it, what the agent and the files
-// beside a key do on the way there, and its success at Information. No line holds a word of the server or of a prompt, and
-// none tells anything about a secret. The names in a certificate are its author's, and are escaped.
+// beside a key do on the way there, its success at Information, and a signature with SHA-1 at Warning. No line holds a word of
+// the server or of a prompt, and none tells anything about a secret. The names in a certificate are its author's, and are
+// escaped.
 [Experimental("DRREMOTE001")]
 internal static class SshAuthenticatorLog
 {
@@ -55,6 +56,19 @@ internal static class SshAuthenticatorLog
 
     public static void CertificateFilePassedOver(ISshPacketLink link, string path, string why) =>
         Write(link, $"the certificate file {RemoteText.Escape(path, MaxPathLength)} is passed over. {why}");
+
+    // Written as the signed request leaves, whatever the server makes of it.
+    public static void SignedWithSha1(ISshPacketLink link, SshPublicKey key)
+    {
+        if (RemoteDiagnostics.IsEnabled(link.Logger, LogLevel.Warning))
+        {
+            RemoteDiagnostics.Log(
+                link.Logger,
+                LogLevel.Warning,
+                $"Login to {link.Endpoint}: the key {key.Fingerprint} signs with ssh-rsa, which is RSA with the broken hash SHA-1."
+            );
+        }
+    }
 
     public static void Authenticated(ISimpleLogger? logger, RemoteEndpoint endpoint, string method)
     {

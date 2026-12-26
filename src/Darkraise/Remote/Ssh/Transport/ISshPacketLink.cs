@@ -46,6 +46,11 @@ internal interface ISshPacketLink
     // What the server has announced so far. The object is replaced as a whole and never changed.
     SshServerExtensions Extensions { get; }
 
+    // The names of the host key algorithms in the server's first KEXINIT, in its order. They tell the login how old a server is
+    // that announces no signature algorithms. They stand here and not in Extensions, which an EXT_INFO replaces. Empty on a link
+    // that had no key exchange.
+    IReadOnlyList<string> HostKeyAlgorithms => [];
+
     // The length of the span that TakePacket is given: 32,777 bytes, a CHANNEL_DATA of 32 KiB with its 9 bytes in front.
     int MaxPayloadLength { get; }
 

@@ -25,6 +25,10 @@ public class RemoteProtocolException : RemoteException
     internal int CodeToSend { get; init; } = 2;
 
     // `limit` is the name of a member of RemoteLimits and `value` what that member holds, never the number the peer sent.
-    internal static RemoteProtocolException Exceeds(string limit, long value, RemoteEndpoint? endpoint) =>
-        new(string.Create(CultureInfo.InvariantCulture, $"A limit was passed: {limit} is {value}."), endpoint) { Limit = limit };
+    internal static RemoteProtocolException Exceeds(string limit, long value, RemoteEndpoint? endpoint, int codeToSend = 2) =>
+        new(string.Create(CultureInfo.InvariantCulture, $"A limit was passed: {limit} is {value}."), endpoint)
+        {
+            Limit = limit,
+            CodeToSend = codeToSend,
+        };
 }

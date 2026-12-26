@@ -22,6 +22,7 @@ public sealed class SshPublicKeyTests
             "sk-ecdsa-sha2-nistp256@openssh.com",
             "sk-ecdsa-sha2-nistp256@openssh.com"
         ),
+        (SshSignatureAlgorithm.RsaSha1, "ssh-rsa", "ssh-rsa"),
     ];
 
     // Those of PROTOCOL.certkeys and PROTOCOL.u2f of OpenSSH: the name that is negotiated and requested, the type of the key
@@ -82,7 +83,7 @@ public sealed class SshPublicKeyTests
     }
 
     [Fact]
-    public void An_rsa_key_signs_in_two_ways_the_stronger_first_and_any_other_key_in_one()
+    public void An_rsa_key_signs_in_three_ways_the_strongest_first_and_any_other_key_in_one()
     {
         SshSignatureAlgorithm[] AlgorithmsOf(OpenSshKey sample) => [.. SshPublicKey.FromBlob(sample.Blob).SignatureAlgorithms];
 
@@ -90,7 +91,10 @@ public sealed class SshPublicKeyTests
         Assert.Equal([SshSignatureAlgorithm.EcdsaNistP256], AlgorithmsOf(OpenSshKey.P256));
         Assert.Equal([SshSignatureAlgorithm.EcdsaNistP384], AlgorithmsOf(OpenSshKey.P384));
         Assert.Equal([SshSignatureAlgorithm.EcdsaNistP521], AlgorithmsOf(OpenSshKey.P521));
-        Assert.Equal([SshSignatureAlgorithm.RsaSha512, SshSignatureAlgorithm.RsaSha256], AlgorithmsOf(OpenSshKey.Rsa));
+        Assert.Equal(
+            [SshSignatureAlgorithm.RsaSha512, SshSignatureAlgorithm.RsaSha256, SshSignatureAlgorithm.RsaSha1],
+            AlgorithmsOf(OpenSshKey.Rsa)
+        );
         Assert.Equal([SshSignatureAlgorithm.SecurityKeyEd25519], AlgorithmsOf(OpenSshKey.SecurityKeyEd25519));
         Assert.Equal([SshSignatureAlgorithm.SecurityKeyEcdsaNistP256], AlgorithmsOf(OpenSshKey.SecurityKeyP256));
     }
@@ -109,8 +113,7 @@ public sealed class SshPublicKeyTests
             Assert.Equal((name, algorithm, false), (name, parsed, isCertificate));
         }
 
-        // ssh-rsa is the name of a key type, and of a signature with SHA-1 that this table does not have.
-        string[] unknown = ["ssh-rsa", "ssh-dss", "SSH-ED25519", "rsa-sha2-256 ", "rsa-sha2-256-cert-v01@openssh.com", ""];
+        string[] unknown = ["ssh-dss", "SSH-RSA", "SSH-ED25519", "rsa-sha2-256 ", "rsa-sha2-256-cert-v01@openssh.com", ""];
         Assert.All(unknown, name => Assert.False(SshSignatureAlgorithms.TryParse(name, out _), name));
 
         const SshSignatureAlgorithm Undefined = (SshSignatureAlgorithm)99;
@@ -134,12 +137,11 @@ public sealed class SshPublicKeyTests
             Assert.False(SshSignatureAlgorithms.TryParse(name, out _), name);
         }
 
-        // The second is the type of an RSA certificate, which as an algorithm stands for a signature with SHA-1. The third comes
-        // from a draft of the IETF, the fourth from agents that sign through a web browser, and the fifth from the certificates
+        // The first is the type of an RSA certificate, which as an algorithm stands for a signature with SHA-1. The second comes
+        // from a draft of the IETF, the third from agents that sign through a web browser, and the fourth from the certificates
         // before version 01.
         string[] unknown =
         [
-            "ssh-rsa",
             "ssh-rsa-cert-v01@openssh.com",
             "ssh-ed25519-cert",
             "webauthn-sk-ecdsa-sha2-nistp256@openssh.com",
@@ -161,6 +163,7 @@ public sealed class SshPublicKeyTests
 
         const SshSignatureAlgorithm Undefined = (SshSignatureAlgorithm)99;
         Assert.Throws<ArgumentOutOfRangeException>(() => SshSignatureAlgorithms.CertificateNameOf(Undefined));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SshSignatureAlgorithms.CertificateNameOf(SshSignatureAlgorithm.RsaSha1));
         string[] typesWithoutCertificates = ["rsa-sha2-512", "ssh-ed25519-cert-v01@openssh.com", "ssh-mldsa44-ed25519", ""];
         Assert.All(
             typesWithoutCertificates,

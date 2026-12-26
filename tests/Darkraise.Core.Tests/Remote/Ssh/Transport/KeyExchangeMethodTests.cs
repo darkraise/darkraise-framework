@@ -10,7 +10,7 @@ using Darkraise.Remote.Ssh.Transport;
 namespace Darkraise.Tests.Remote.Ssh.Transport;
 
 // The other side of each exchange is made here from the protocol's text, over the platform's ECDH and the module's kernels, and
-// shares nothing with the methods but those.
+// shares nothing with the methods but those. The methods in a finite field have tests of their own.
 public sealed class KeyExchangeMethodTests
 {
     private const byte KexReply = 31;
@@ -274,6 +274,48 @@ public sealed class KeyExchangeMethodTests
         );
         Assert.Throws<ObjectDisposedException>(() => kemKey.TryDecapsulate(new byte[1088], new byte[32]));
         Assert.Throws<ObjectDisposedException>(() => platformKey.ExportParameters(includePrivateParameters: false));
+    }
+
+    // The hash of each method, and the number of its first message: 30 is `string Q_C` with the curves and ML-KEM and `mpint e`
+    // in a finite field (RFC 4253 section 8), and 34 asks for a group (RFC 4419 section 5). A finite field is for old servers
+    // alone.
+    [Fact]
+    public void Every_member_has_its_method()
+    {
+        Dictionary<SshKeyExchangeAlgorithm, (byte First, string Hash, bool IsFiniteField)> expected = new()
+        {
+            [SshKeyExchangeAlgorithm.MLKem768X25519Sha256] = (30, "SHA256", false),
+            [SshKeyExchangeAlgorithm.Curve25519Sha256] = (30, "SHA256", false),
+            [SshKeyExchangeAlgorithm.Curve25519Sha256LibSsh] = (30, "SHA256", false),
+            [SshKeyExchangeAlgorithm.EcdhNistP256] = (30, "SHA256", false),
+            [SshKeyExchangeAlgorithm.EcdhNistP384] = (30, "SHA384", false),
+            [SshKeyExchangeAlgorithm.EcdhNistP521] = (30, "SHA512", false),
+            [SshKeyExchangeAlgorithm.DiffieHellmanGroup16Sha512] = (30, "SHA512", true),
+            [SshKeyExchangeAlgorithm.DiffieHellmanGroup18Sha512] = (30, "SHA512", true),
+            [SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha256] = (30, "SHA256", true),
+            [SshKeyExchangeAlgorithm.DiffieHellmanGroupExchangeSha256] = (34, "SHA256", true),
+            [SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha1] = (30, "SHA1", true),
+        };
+        List<string> failing = [];
+        foreach (SshKeyExchangeAlgorithm algorithm in Enum.GetValues<SshKeyExchangeAlgorithm>())
+        {
+            using KeyExchangeMethod method = KeyExchangeMethod.Create(algorithm);
+            using var output = new WireBuffer();
+            method.Start(output);
+
+            bool isFiniteField = method is DiffieHellmanExchange or GroupExchange;
+            if ((output.Span[0], method.Hash.Name, isFiniteField) != expected[algorithm])
+            {
+                failing.Add($"{algorithm}: {output.Span[0]} {method.Hash.Name} {method.GetType().Name}");
+            }
+
+            if (isFiniteField == SshAlgorithms.Modern.KeyExchanges.Contains(algorithm))
+            {
+                failing.Add($"{algorithm}: under the wrong policy");
+            }
+        }
+
+        Assert.True(failing.Count == 0, string.Join("\n", failing));
     }
 
     [Fact]

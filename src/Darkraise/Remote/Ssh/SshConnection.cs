@@ -131,9 +131,12 @@ public sealed class SshConnection : IAsyncDisposable
     /// exception names the phase and the endpoint, which may be a proxy. When the server had refused a way to log in before the
     /// second of them ran out, it is an <see cref="SshAuthenticationException"/> instead.
     /// </exception>
-    /// <exception cref="RemoteProtocolException">
-    /// The server has no algorithm in common with this side, broke the protocol or passed a limit.
+    /// <exception cref="SshAlgorithmException">
+    /// The two sides have no algorithm in common that both may use, or the host's RSA key is too short.
+    /// <see cref="SshAlgorithmException.LegacyWouldHelp"/> says whether <see cref="SshAlgorithms.Legacy"/> holds what the server
+    /// needs. The connect does not try that by itself.
     /// </exception>
+    /// <exception cref="RemoteProtocolException">The server broke the protocol or passed a limit.</exception>
     /// <exception cref="SshHostKeyException">The host's key was not accepted.</exception>
     /// <exception cref="SshAuthenticationException">
     /// The user could not be logged in, or the connection or the time ran out after the server had refused something. The

@@ -42,7 +42,8 @@ public sealed class SshUserCertificateTests
         ];
 
         await EachOf.CheckAsync(
-            keys.SelectMany(static key => key.PublicKey.SignatureAlgorithms),
+            keys.SelectMany(static key => key.PublicKey.SignatureAlgorithms)
+                .Where(static algorithm => SshSignatureAlgorithms.ForCertificates.Contains(algorithm)),
             algorithm => LogInAsync(algorithm, keys.First(key => key.PublicKey.SignatureAlgorithms.Contains(algorithm)))
         );
 

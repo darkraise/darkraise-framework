@@ -211,7 +211,8 @@ public sealed class SshPrivateKey : IDisposable
         string comment
     ) => Proved(SshPrivateKeyRsa.Create(modulus, exponent, d, p, q, inverseQ), comment);
 
-    // A signature blob: the name of the algorithm, which is one that PublicKey can check, and the signature.
+    // A signature blob: the name of the algorithm, which is one that PublicKey can check, and the signature. An SshKeyException
+    // says that this system lets nobody sign with SHA-1, and comes for RsaSha1 alone.
     internal byte[] Sign(SshSignatureAlgorithm algorithm, ReadOnlySpan<byte> data)
     {
         if (!PublicKey.SignatureAlgorithms.Contains(algorithm))

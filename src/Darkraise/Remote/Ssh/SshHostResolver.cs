@@ -26,6 +26,21 @@ namespace Darkraise.Remote.Ssh;
 /// applied is in <see cref="SshResolvedHost.NotApplied"/>. The README of the module lists the options.
 /// </para>
 /// <para>
+/// The algorithms are those of <see cref="Transport.SshAlgorithms.Modern"/>, changed by the lines that name some. One that
+/// <see cref="Transport.SshAlgorithms.Legacy"/> alone holds is allowed where such a line of the user's file writes its name out,
+/// as <c>HostKeyAlgorithms +ssh-rsa</c> does: there the user makes the exception for that host. A pattern never stands for one,
+/// and a line allows nothing that it does not name, so the connect to a host that needs more still ends in an
+/// <see cref="Transport.SshAlgorithmException"/>. A <c>RequiredRSASize</c> of the user's file counts from 1,024 on. Each line
+/// that allows such an algorithm, or an RSA key of less than 2,048 bits, is logged as a warning.
+/// </para>
+/// <para>
+/// The system's file allows nothing of that, because nobody who uses the application made the exception. <c>ssh</c> makes no such
+/// difference, so it may reach an old server that is refused here. The names of such algorithms are left out of a line of that
+/// file, a line that names nothing else leaves the module's own list in force, and a <c>RequiredRSASize</c> of less than 2,048
+/// counts as 2,048. The line is in <see cref="SshResolvedHost.NotApplied"/>, and a warning says how the user or the application
+/// gets the same. <see cref="SshConfiguration"/> says which file is whose.
+/// </para>
+/// <para>
 /// One resolver serves the whole application, from any thread and with any number of calls at once. Make one, because the hosts
 /// that it resolves share what is asked about a host key: when several connections go through one new jump host, the application
 /// is asked about its key once.
@@ -47,8 +62,9 @@ public sealed class SshHostResolver
     public SshHostResolver(SshConfiguration? configuration = null) => _configuration = configuration ?? new SshConfiguration();
 
     /// <summary>
-    /// The logger for the lines that <see cref="AllowUnapplied"/> lets pass, for the certificates beside key files that are of
-    /// no use, for the <c>known_hosts</c> files and for the connections, or null, the default, for none. It must not block.
+    /// The logger for the lines that <see cref="AllowUnapplied"/> lets pass, for those that name what only an old server needs,
+    /// for the certificates beside key files that are of no use, for the <c>known_hosts</c> files and for the connections, or
+    /// null, the default, for none. It must not block.
     /// </summary>
     public ISimpleLogger? Logger { get; init; }
 
@@ -190,6 +206,11 @@ public sealed class SshHostResolver
 
         List<SshUnappliedDirective> notApplied = [.. chain.SelectMany(static lines => lines.NotApplied)];
         Judge(notApplied);
+        foreach (string warning in chain.SelectMany(static lines => lines.Warnings).Distinct())
+        {
+            RemoteDiagnostics.Log(Logger, LogLevel.Warning, warning);
+        }
+
         return new SshResolvedHost(
             options[^1],
             options[..^1].AsReadOnly(),

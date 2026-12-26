@@ -196,7 +196,9 @@ public sealed class SshPublicKey : IEquatable<SshPublicKey>
 
     // Whether `signature`, a signature blob as it stands in a message, is this key's over `data`, made with `algorithm`.
     // Whatever a peer sends, it answers and does not throw. The name in the blob has to be that of the algorithm asked about,
-    // so that a peer does not get away with a weaker one than was agreed on, and nothing may follow the signature.
+    // so that a peer does not get away with a weaker one than was agreed on, and nothing may follow the signature. The one
+    // exception is the system's: where it lets nobody use RSA with SHA-1, a question about that algorithm ends in the
+    // SshKeyException of RsaSha1Signatures, because an answer would blame the peer.
     internal bool Verify(SshSignatureAlgorithm algorithm, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature)
     {
         if (_material is null || !SignatureAlgorithms.Contains(algorithm))

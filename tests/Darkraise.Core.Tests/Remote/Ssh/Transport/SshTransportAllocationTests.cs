@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Darkraise.Remote;
 using Darkraise.Remote.Ssh.Transport;
+using Darkraise.Remote.Testing;
 
 namespace Darkraise.Tests.Remote.Ssh.Transport;
 
@@ -15,13 +16,18 @@ public sealed class SshTransportAllocationTests(ITestOutputHelper output)
 
     // One byte goes to the server and comes back, as a keystroke does: a packet each way, and four waits that suspend. The
     // counter is that of the process, so the scripted server allocates nothing either. The JIT compiles while this runs, which
-    // allocates; there the test only shows that it runs.
+    // allocates; there the test only shows that it runs. The MAC counts in the last row alone: the other ciphers have none.
     [Theory(Timeout = 60_000)]
-    [InlineData(SshCipherAlgorithm.Aes256Gcm)]
-    [InlineData(SshCipherAlgorithm.ChaCha20Poly1305)]
-    public async Task One_packet_each_way_allocates_nothing(SshCipherAlgorithm cipher)
+    [InlineData(SshCipherAlgorithm.Aes256Gcm, SshMacAlgorithm.HmacSha512Etm)]
+    [InlineData(SshCipherAlgorithm.ChaCha20Poly1305, SshMacAlgorithm.HmacSha512Etm)]
+    [InlineData(SshCipherAlgorithm.Aes256Ctr, SshMacAlgorithm.HmacSha1)]
+    public async Task One_packet_each_way_allocates_nothing(SshCipherAlgorithm cipher, SshMacAlgorithm mac)
     {
-        await using var run = new TransportRun(_clock) { Algorithms = TransportRun.Policy with { Ciphers = [cipher] } };
+        var server = new SshServerPeerOptions { Time = _clock, Macs = [SshAlgorithms.NameOf(mac)] };
+        await using var run = new TransportRun(_clock, server)
+        {
+            Algorithms = TransportRun.Policy with { Ciphers = [cipher], Macs = [mac] },
+        };
         SshTransport transport = await run.ConnectAsync(run.Peer.Wire.First);
         await run.LogInAsync();
         uint channel = await run.OpenEchoAsync();
@@ -45,7 +51,7 @@ public sealed class SshTransportAllocationTests(ITestOutputHelper output)
             best = turn == 0 ? best : Math.Min(best, GC.GetTotalAllocatedBytes(precise: true) - before);
         }
 
-        output.WriteLine($"{cipher}, best of five: {best} bytes");
+        output.WriteLine($"{cipher} with {mac}, best of five: {best} bytes");
         if (!RuntimeFeature.IsDynamicCodeSupported)
         {
             Assert.Equal(0, best);

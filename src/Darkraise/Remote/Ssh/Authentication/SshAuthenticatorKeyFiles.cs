@@ -185,7 +185,7 @@ internal sealed class SshAuthenticatorKeyFiles(
                 return (null, $"The key file {path} holds another key than {other}.", false);
             }
 
-            return (loaded.Sign(algorithm, data), null, false);
+            return SignWith(loaded, algorithm, data);
         }
     }
 

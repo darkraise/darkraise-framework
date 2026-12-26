@@ -56,21 +56,24 @@ internal abstract class PacketCipher : IDisposable
         RequireSize(iv, ivSize, nameof(iv));
         RequireSize(macKey, macKeySize, nameof(macKey));
 
-        // SizesOf has refused every other pair, so a MAC means counter mode.
-        return (cipher, mac) switch
+        if (mac is not { } hmac)
         {
-            (_, { } hmac) => new CtrEtmPacketCipher(key, iv, HmacOf(hmac).Hash, macKey),
-            (SshCipherAlgorithm.ChaCha20Poly1305, _) => new ChaChaPacketCipher(key),
-            _ => new GcmPacketCipher(key, iv),
-        };
+            return cipher == SshCipherAlgorithm.ChaCha20Poly1305 ? new ChaChaPacketCipher(key) : new GcmPacketCipher(key, iv);
+        }
+
+        // SizesOf has refused every other pair, so a MAC means counter mode.
+        (HashAlgorithmName hash, _, bool isEncryptThenMac) = HmacOf(hmac);
+        return isEncryptThenMac
+            ? new CtrEtmPacketCipher(key, iv, hash, macKey)
+            : new CtrEncryptAndMacPacketCipher(key, iv, hash, macKey);
     }
 
     // The packet_length in the header, once a packet and before anything vouches for it. A cipher that encrypts more than the
     // length field with it decrypts the header in place, and does not touch it again.
     internal abstract uint ReadLength(uint sequenceNumber, Span<byte> header);
 
-    // Checks the tag and decrypts. The packet is whole, from packet_length to the end of the tag. False: the tag does not hold,
-    // and nothing in the packet may be used.
+    // Checks the tag and decrypts. The packet is whole, from packet_length to the end of the tag, and its header is as ReadLength
+    // left it. False: the tag does not hold, and nothing in the packet may be used.
     internal abstract bool TryOpen(uint sequenceNumber, Span<byte> packet);
 
     // Encrypts a packet whose last TagSize bytes are free, and writes the tag there.
@@ -78,12 +81,16 @@ internal abstract class PacketCipher : IDisposable
 
     public abstract void Dispose();
 
-    // An HMAC of SSH has a key as long as its hash (RFC 6668 section 2).
-    private static (HashAlgorithmName Hash, int KeySize) HmacOf(SshMacAlgorithm mac) =>
+    // An HMAC of SSH has a key as long as its hash (RFC 4253 section 6.4, RFC 6668 section 2).
+    private static (HashAlgorithmName Hash, int KeySize, bool IsEncryptThenMac) HmacOf(SshMacAlgorithm mac) =>
         mac switch
         {
-            SshMacAlgorithm.HmacSha512Etm => (HashAlgorithmName.SHA512, HMACSHA512.HashSizeInBytes),
-            SshMacAlgorithm.HmacSha256Etm => (HashAlgorithmName.SHA256, HMACSHA256.HashSizeInBytes),
+            SshMacAlgorithm.HmacSha512Etm => (HashAlgorithmName.SHA512, HMACSHA512.HashSizeInBytes, true),
+            SshMacAlgorithm.HmacSha256Etm => (HashAlgorithmName.SHA256, HMACSHA256.HashSizeInBytes, true),
+            SshMacAlgorithm.HmacSha1Etm => (HashAlgorithmName.SHA1, HMACSHA1.HashSizeInBytes, true),
+            SshMacAlgorithm.HmacSha512 => (HashAlgorithmName.SHA512, HMACSHA512.HashSizeInBytes, false),
+            SshMacAlgorithm.HmacSha256 => (HashAlgorithmName.SHA256, HMACSHA256.HashSizeInBytes, false),
+            SshMacAlgorithm.HmacSha1 => (HashAlgorithmName.SHA1, HMACSHA1.HashSizeInBytes, false),
             _ => throw new ArgumentOutOfRangeException(nameof(mac), mac, "The module has no such MAC."),
         };
 

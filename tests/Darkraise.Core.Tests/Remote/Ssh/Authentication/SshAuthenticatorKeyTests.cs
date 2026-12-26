@@ -63,6 +63,12 @@ public sealed class SshAuthenticatorKeyTests
     [InlineData("rsa-sha2-256", "-", "rsa-sha2-256")]
     [InlineData("rsa-sha2-256", "rsa-sha2-512,rsa-sha2-256", "rsa-sha2-256")]
     [InlineData("rsa-sha2-512", "rsa-sha2-256", "-")]
+    [InlineData("rsa-sha2-512,rsa-sha2-256,ssh-rsa", "-", "rsa-sha2-512,rsa-sha2-256,ssh-rsa")]
+    [InlineData("ssh-rsa,rsa-sha2-256", "ssh-ed25519,ssh-rsa", "rsa-sha2-256,ssh-rsa")]
+    [InlineData("rsa-sha2-512,rsa-sha2-256,ssh-rsa", "ssh-rsa,rsa-sha2-256", "rsa-sha2-256")]
+    [InlineData("rsa-sha2-512,ssh-rsa", "ssh-rsa,rsa-sha2-256", "ssh-rsa")]
+    [InlineData("ssh-rsa", "-", "ssh-rsa")]
+    [InlineData("ssh-rsa", "rsa-sha2-256", "-")]
     [InlineData("ssh-ed25519", "-", "-")]
     public async Task An_rsa_key_is_offered_as_the_policy_and_the_server_allow(string policy, string announced, string offered)
     {

@@ -30,6 +30,7 @@ public sealed class SshPrivateKeyTests
     ];
 
     // Its signature over a file covers "SSHSIG", what the signature is for, and the hash of the file (OpenSSH's PROTOCOL.sshsig).
+    // RSA with SHA-1 is left out, because this format does not allow it.
     [Fact(Timeout = 60_000)]
     public async Task Ssh_keygen_verifies_the_signatures_of_every_algorithm()
     {
@@ -46,7 +47,9 @@ public sealed class SshPrivateKeyTests
                 using SshPrivateKey key = Read(file);
                 string signers = Path.Combine(folder.FullName, "signers");
                 await File.WriteAllTextAsync(signers, $"tester {key.PublicKey}\n", TestContext.Current.CancellationToken);
-                foreach (SshSignatureAlgorithm algorithm in key.PublicKey.SignatureAlgorithms)
+                foreach (
+                    SshSignatureAlgorithm algorithm in key.PublicKey.SignatureAlgorithms.Except([SshSignatureAlgorithm.RsaSha1])
+                )
                 {
                     byte[] blob =
                     [
@@ -85,6 +88,8 @@ public sealed class SshPrivateKeyTests
         using SshPrivateKey rsa = Read(OpenSshKeyFileTests.Rsa1024);
         byte[] rsaStart = [.. Text("rsa-sha2-256"), .. Number(128)];
         Assert.Equal(rsaStart, rsa.Sign(SshSignatureAlgorithm.RsaSha256, "data"u8)[..^128]);
+        byte[] sha1Start = [.. Text("ssh-rsa"), .. Number(128)];
+        Assert.Equal(sha1Start, rsa.Sign(SshSignatureAlgorithm.RsaSha1, "data"u8)[..^128]);
 
         using SshPrivateKey ed25519 = Read(OpenSshKeyFileTests.Ed25519);
         byte[] ed25519Start = [.. Text("ssh-ed25519"), .. Number(64)];
@@ -94,6 +99,7 @@ public sealed class SshPrivateKeyTests
         [
             (rsa, SshSignatureAlgorithm.Ed25519),
             (ed25519, SshSignatureAlgorithm.RsaSha512),
+            (ed25519, SshSignatureAlgorithm.RsaSha1),
             (ed25519, SshSignatureAlgorithm.EcdsaNistP256),
         ];
         foreach ((SshPrivateKey key, SshSignatureAlgorithm algorithm) in refused)

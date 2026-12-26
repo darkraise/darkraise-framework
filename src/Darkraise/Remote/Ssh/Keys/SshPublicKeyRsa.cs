@@ -4,7 +4,8 @@ using System.Security.Cryptography;
 
 namespace Darkraise.Remote.Ssh.Keys;
 
-// An ssh-rsa key (RFC 4253 section 6.6), which signs with PKCS#1 v1.5 padding and either hash of RFC 8332.
+// An ssh-rsa key (RFC 4253 section 6.6), which signs with PKCS#1 v1.5 padding and either hash of RFC 8332, or with SHA-1 for a
+// server that knows neither.
 [Experimental("DRREMOTE001")]
 internal sealed class SshPublicKeyRsa : SshPublicKeyMaterial
 {
@@ -65,7 +66,7 @@ internal sealed class SshPublicKeyRsa : SshPublicKeyMaterial
         return new SshPublicKeyRsa(exponent.ToArray(), modulus.ToArray());
     }
 
-    // The hash of an algorithm that signs with an RSA key.
+    // The hash of an algorithm that signs with an RSA key. RsaSha1Signatures has the one that is not here.
     public static HashAlgorithmName HashOf(SshSignatureAlgorithm algorithm) =>
         algorithm switch
         {
@@ -88,7 +89,9 @@ internal sealed class SshPublicKeyRsa : SshPublicKeyMaterial
         number.CopyTo(padded.AsSpan(size - number.Length));
         lock (_gate)
         {
-            return _key.Value.VerifyData(data, padded, HashOf(algorithm), RSASignaturePadding.Pkcs1);
+            return algorithm == SshSignatureAlgorithm.RsaSha1
+                ? RsaSha1Signatures.Verify(_key.Value, data, padded)
+                : _key.Value.VerifyData(data, padded, HashOf(algorithm), RSASignaturePadding.Pkcs1);
         }
     }
 

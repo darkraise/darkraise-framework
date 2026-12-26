@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Remote.Cryptography;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Testing;
@@ -22,9 +23,10 @@ internal sealed class SshServerPeerOptions
     // What the server reads within.
     public RemoteLimits Limits { get; init; } = RemoteLimits.Default;
 
-    // The lists of the KEXINIT, by their names on the wire, each cipher and MAC in both directions. Null: those of
-    // SshAlgorithms.Modern, and for the host key algorithms the certificate names of HostCertificates and then the plain names of
-    // what HostKeys can make. When a client agrees on one that none of them can, the first key proves the host with an algorithm
+    // The lists of the KEXINIT, by their names on the wire, each cipher and MAC in both directions. The server speaks all that
+    // the module has, and offers what only SshAlgorithms.Legacy holds where a list names it. Null: those of SshAlgorithms.Modern,
+    // and for the host key algorithms the certificate names of HostCertificates and then the plain names of what HostKeys can
+    // make, ssh-rsa left out. When a client agrees on one that none of them can, the first key proves the host with an algorithm
     // of its own, and when it agrees on a certificate that there is none of, the bare key does.
     public IReadOnlyList<string>? KeyExchanges { get; init; }
 
@@ -33,6 +35,10 @@ internal sealed class SshServerPeerOptions
     public IReadOnlyList<string>? Ciphers { get; init; }
 
     public IReadOnlyList<string>? Macs { get; init; }
+
+    // The group that the server names in a group exchange, whatever the client asked for (RFC 4419 section 3). Group 14, so that
+    // no test waits for a long power: in a group of a test's own making the exponent is as long as the modulus.
+    public DiffieHellmanGroup ExchangeGroup { get; init; } = DiffieHellmanGroup.Group14;
 
     // What stands behind the key exchanges in the first KEXINIT, and in the later ones, where it means nothing.
     public IReadOnlyList<string> Markers { get; init; } = ["ext-info-s", "kex-strict-s", "kex-strict-s-v00@openssh.com"];
@@ -43,14 +49,14 @@ internal sealed class SshServerPeerOptions
     // server that has nothing to announce sends no EXT_INFO.
     public IReadOnlyList<string>? SignatureAlgorithms { get; init; }
 
-    // agent-forward with the value "0", in the same EXT_INFO: the client may ask for agent forwarding by the names without
-    // "@openssh.com". Without it the server takes both names all the same.
-    public bool AnnouncesAgentForward { get; init; }
-
     // publickey-hostbound@openssh.com with the value "0", in the same EXT_INFO: a login with a key may name the host key it goes
     // to (OpenSSH's PROTOCOL section 3.1), and one that names another than this server has shown ends the connection. Without it
     // that way to log in is an unknown method.
     public bool AnnouncesHostBound { get; init; }
+
+    // agent-forward with the value "0", in the same EXT_INFO: the client may ask for agent forwarding by the names without
+    // "@openssh.com". Without it the server takes both names all the same.
+    public bool AnnouncesAgentForward { get; init; }
 
     // From the client's identification to the first KEXINIT, on Time.
     public TimeSpan KexInitDelay { get; init; }
@@ -67,6 +73,11 @@ internal sealed class SshServerPeerOptions
     public string Password { get; init; } = "password";
 
     public IReadOnlyList<SshPublicKey> UserKeys { get; init; } = [PeerKeys.Ed25519User.PublicKey];
+
+    // The signature algorithms that the login knows, by their plain names, which hold for a certificate too. A request to log in
+    // with a key by another one is refused like an unknown key. Null: those of SshAlgorithms.Modern. It says nothing to the
+    // client; SignatureAlgorithms does that.
+    public IReadOnlyList<string>? LoginAlgorithms { get; init; }
 
     // Whose certificates let the user in, by the method "publickey" too: a user's certificate that one of these signed, that is
     // valid on Time, names UserName among its principals and has no critical option, which this server knows none of.
@@ -104,4 +115,9 @@ internal sealed class SshServerPeerOptions
     // sent. It runs on whatever flow sends, one call at a time, and what it throws ends the connection as the server's own
     // error.
     public Func<ReadOnlyMemory<byte>, IReadOnlyList<ReadOnlyMemory<byte>>>? Outgoing { get; init; }
+
+    // Gets each packet as it leaves, whole and with its tag: what Outgoing returned and what SendAsync sends too. What it changes
+    // in place is what the client gets, for the packet is sealed by then and counted. It runs as Outgoing does, and what it
+    // throws ends the connection the same way.
+    public Action<Memory<byte>>? Sealed { get; init; }
 }

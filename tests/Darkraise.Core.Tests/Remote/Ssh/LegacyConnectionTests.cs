@@ -1,0 +1,872 @@
+using System.Security.Cryptography;
+using Darkraise.Logging;
+using Darkraise.Remote;
+using Darkraise.Remote.Ssh;
+using Darkraise.Remote.Ssh.Authentication;
+using Darkraise.Remote.Ssh.Keys;
+using Darkraise.Remote.Ssh.Transport;
+using Darkraise.Remote.Testing;
+using Darkraise.Tests.Remote.Connections;
+using Darkraise.Tests.Remote.Ssh.Transport;
+
+namespace Darkraise.Tests.Remote.Ssh;
+
+// Connections to servers that are as old as a test wants them, with SshAlgorithms.Legacy, and what the default policy makes of
+// the same servers.
+public sealed class LegacyConnectionTests
+{
+    private const int Limit = 60_000;
+
+    private const string ChaCha = "chacha20-poly1305@openssh.com";
+    private const string Curve = "curve25519-sha256";
+    private const string OldestExchange = "diffie-hellman-group1-sha1";
+    private const string Rsa = "ssh-rsa";
+
+    private const string ModernKeyExchanges =
+        "mlkem768x25519-sha256,curve25519-sha256,curve25519-sha256@libssh.org,"
+        + "ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521";
+
+    private static readonly RemoteEndpoint Peer = new(SshFace.Host, 22);
+
+    private readonly ManualClock _clock = new();
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    // Everything but the one algorithm is up to date. The keys are replaced once, which uses each of them again, and says nothing
+    // of it again.
+    [Theory(Timeout = Limit)]
+    [InlineData("diffie-hellman-group16-sha512")]
+    [InlineData("diffie-hellman-group18-sha512")]
+    [InlineData("diffie-hellman-group14-sha256")]
+    [InlineData("diffie-hellman-group-exchange-sha256")]
+    [InlineData("diffie-hellman-group14-sha1")]
+    [InlineData("hmac-sha1-etm@openssh.com")]
+    [InlineData("hmac-sha2-512")]
+    [InlineData("hmac-sha2-256")]
+    [InlineData("hmac-sha1")]
+    [InlineData("ssh-rsa")]
+    public async Task Each_old_algorithm_carries_a_connection_that_names_it(string name)
+    {
+        bool isExchange = name.StartsWith("diffie-hellman-", StringComparison.Ordinal);
+        bool isMac = name.StartsWith("hmac-", StringComparison.Ordinal);
+        await using var peer = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                Time = _clock,
+                KeyExchanges = [isExchange ? name : Curve],
+                HostKeys = [name == Rsa ? PeerKeys.RsaHost : PeerKeys.Ed25519Host],
+                HostKeyAlgorithms = [name == Rsa ? name : "ssh-ed25519"],
+                Ciphers = ["aes128-ctr"],
+                Macs = [isMac ? name : "hmac-sha2-256-etm@openssh.com"],
+            }
+        );
+        var logger = new TransportLogger(LogLevel.Warning);
+
+        await using SshConnection connection = await SshConnection.ConnectAsync(OptionsFor(peer, logger), Token);
+        await peer.RekeyAsync().WaitAsync(Token);
+        SshCommandResult result = await connection.RunCommandAsync("true", cancellationToken: Token);
+
+        Assert.Equal(0, result.Exit.ExitCode);
+        Assert.Equal(name, Join(connection.Info.LegacyAlgorithms));
+        (uint Least, uint Wanted, uint Most)? group = name.Contains("-exchange-", StringComparison.Ordinal)
+            ? (2048, 3072, 8192)
+            : null;
+        Assert.Equal(group, peer.GroupRequest);
+        Assert.Equal($"{Peer}: in use for an old server: {name}", Assert.Single(logger.LinesAt(LogLevel.Warning)));
+    }
+
+    // The lists of Dropbear 2013.60, whose keys often have 1,024 bits. It has no strict key exchange, so the sequence numbers go
+    // on when the keys are replaced, and the MACs would show it if they did not. The warning stands right behind the line that
+    // says what was agreed on.
+    [Fact(Timeout = Limit)]
+    public async Task A_server_of_2013_is_reached_and_everything_that_is_old_about_it_is_said()
+    {
+        await using var peer = new SshServerPeer(ServerOf2013());
+        var logger = new RecordingLogger();
+
+        await using SshConnection connection = await SshConnection.ConnectAsync(OptionsFor(peer, logger), Token);
+        await peer.RekeyAsync().WaitAsync(Token);
+        SshCommandResult result = await connection.RunCommandAsync("true", cancellationToken: Token);
+
+        Assert.Equal(0, result.Exit.ExitCode);
+        SshConnectionInfo info = connection.Info;
+        Assert.Equal(SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha1, info.KeyExchange);
+        Assert.Equal(SshSignatureAlgorithm.RsaSha1, info.HostKeyAlgorithm);
+        Assert.Equal(PeerKeys.Rsa1024Host.PublicKey, info.HostKey);
+        Assert.Equal(SshCipherAlgorithm.Aes256Ctr, info.CipherToServer);
+        Assert.Equal(SshCipherAlgorithm.Aes256Ctr, info.CipherToClient);
+        Assert.Equal(SshMacAlgorithm.HmacSha1, info.MacToServer);
+        Assert.Equal(SshMacAlgorithm.HmacSha1, info.MacToClient);
+        Assert.False(info.StrictKeyExchange);
+        Assert.Equal("diffie-hellman-group14-sha1,ssh-rsa,hmac-sha1", Join(info.LegacyAlgorithms));
+
+        // Those of the two higher levels, in the order in which they were written.
+        string[] lines =
+        [
+            .. logger.Lines.Where(static line =>
+                line.StartsWith("Information: ", StringComparison.Ordinal)
+                || line.StartsWith("Warning: ", StringComparison.Ordinal)
+            ),
+        ];
+        Assert.StartsWith($"Information: Connected to {Peer}, ", lines[0], StringComparison.Ordinal);
+        Assert.Equal(
+            $"Warning: {Peer}: in use for an old server:"
+                + " diffie-hellman-group14-sha1, ssh-rsa, hmac-sha1, an RSA host key of 1024 bits",
+            lines[1]
+        );
+        Assert.Single(lines, static line => line.StartsWith("Warning: ", StringComparison.Ordinal));
+    }
+
+    // 31 answers one method and names the group of another. Here a server has guessed the first, so its 31 is dropped, and the
+    // next one is the group. What means nothing may stand between the messages of an exchange without strict key exchange, and
+    // counts all the same, which the MACs would show (RFC 4253 sections 6.4, 7.1 and 11). Then both sides ask for new keys.
+    [Fact(Timeout = Limit)]
+    public async Task A_group_exchange_drops_a_wrong_guess_and_passes_over_what_means_nothing()
+    {
+        // SSH_MSG_KEX_DH_GEX_REPLY (RFC 4419 section 5).
+        const byte GroupReply = 33;
+        ReadOnlyMemory<byte> nothing = TransportMessage.Data(SshMessage.Ignore, 4);
+        var server = new SshServerPeerOptions
+        {
+            Time = _clock,
+            Markers = [],
+            KeyExchanges = [OldestExchange, "diffie-hellman-group-exchange-sha256"],
+            Ciphers = ["aes128-ctr"],
+            Macs = ["hmac-sha1"],
+            Guesses = true,
+            Outgoing = payload => (payload.Span[0] is GroupReply or SshMessage.NewKeys) ? [nothing, payload] : [payload],
+        };
+        await using var run = new TransportRun(_clock, server) { Algorithms = SshAlgorithms.Legacy };
+
+        await run.LogInAsync();
+        await run.RoundTripAsync();
+        Task theirs = run.Peer.RekeyAsync();
+        run.Transport.RequestRekey();
+        await theirs.WaitAsync(Token);
+        await run.RoundTripAsync();
+
+        Assert.Equal(SshKeyExchangeAlgorithm.DiffieHellmanGroupExchangeSha256, run.Transport.Info.Agreement.KeyExchange);
+        Assert.False(run.Transport.Info.StrictKeyExchange);
+        await run.EndAsync();
+    }
+
+    // At that moment nobody has vouched for the server, so nothing is tried with it by itself. What the application does then is
+    // a connect of its own with other options.
+    [Fact(Timeout = Limit)]
+    public async Task An_old_server_is_refused_until_the_application_asks_for_the_old_algorithms()
+    {
+        await using var peer = new SshServerPeer(ServerOf2013());
+        int opened = 0;
+        var verifier = new StubVerifier();
+        SshConnectionOptions options = SshFace.OptionsFor(
+            new RecordingRoute(
+                (request, token) =>
+                {
+                    opened++;
+                    return peer.Route.OpenAsync(request, token);
+                }
+            )
+        );
+        options.HostKeyVerifier = verifier;
+        options.Time = _clock;
+
+        SshAlgorithmException refused = await Assert.ThrowsAsync<SshAlgorithmException>(() =>
+            SshConnection.ConnectAsync(options, Token)
+        );
+
+        Assert.Equal(1, opened);
+        Assert.Empty(verifier.Asked);
+        Assert.Same(SshAlgorithms.Modern, options.Algorithms);
+        Assert.Equal(SshAlgorithmKind.KeyExchange, refused.Kind);
+        Assert.Equal(ModernKeyExchanges, Join(refused.ClientAlgorithms));
+        Assert.Equal(
+            "diffie-hellman-group1-sha1,diffie-hellman-group14-sha1,kexguess2@matt.ucc.asn.au",
+            Join(refused.ServerAlgorithms)
+        );
+        Assert.True(refused.LegacyWouldHelp);
+        Assert.False(refused.IsTransient);
+        Assert.Equal(Peer, refused.Endpoint);
+
+        await using var again = new SshServerPeer(ServerOf2013());
+        options.Route = again.Route;
+        options.Algorithms = SshAlgorithms.Legacy;
+        await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+        Assert.Equal(PeerKeys.Rsa1024Host.PublicKey, Assert.Single(verifier.Asked).Key);
+    }
+
+    // The names are text here, so that an algorithm for old servers shows if it gets into this policy too.
+    [Fact(Timeout = Limit)]
+    public async Task What_the_default_policy_offers_is_what_it_was()
+    {
+        const string Signatures =
+            "ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256,"
+            + "sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com";
+        const string Certificates =
+            "ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,"
+            + "ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,"
+            + "rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,"
+            + "sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com";
+        const string Macs = "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com";
+        await using var peer = new SshServerPeer();
+
+        await using SshConnection connection = await SshFace.ConnectAsync(peer);
+
+        KexLists offer = KexInit.Read(await peer.ReceivedAsync(SshMessage.KexInit, Token), RemoteLimits.Default).Lists;
+        Assert.Equal(ModernKeyExchanges + ",ext-info-c,kex-strict-c,kex-strict-c-v00@openssh.com", Join(offer.KeyExchanges));
+        Assert.Equal(Signatures + "," + Certificates, Join(offer.HostKeys));
+        Assert.Equal(Macs, Join(offer.MacsToServer));
+        Assert.Equal(Macs, Join(offer.MacsToClient));
+
+        // Their order depends on the processor.
+        Assert.Equal(
+            "aes128-ctr,aes128-gcm@openssh.com,aes256-ctr,aes256-gcm@openssh.com,chacha20-poly1305@openssh.com",
+            Join(offer.CiphersToServer.Order(StringComparer.Ordinal))
+        );
+        Assert.Equal(offer.CiphersToServer.AsEnumerable(), offer.CiphersToClient.AsEnumerable());
+    }
+
+    // The server names what is old first, and the client's order decides.
+    [Fact(Timeout = Limit)]
+    public async Task A_server_that_has_both_gets_the_same_connection_with_either_policy()
+    {
+        foreach (SshAlgorithms policy in new[] { SshAlgorithms.Modern, SshAlgorithms.Legacy })
+        {
+            await using var peer = new SshServerPeer(
+                new SshServerPeerOptions
+                {
+                    Time = _clock,
+                    KeyExchanges = ["diffie-hellman-group14-sha1", "diffie-hellman-group-exchange-sha256", Curve],
+                    HostKeys = [PeerKeys.RsaHost, PeerKeys.Ed25519Host],
+                    HostKeyAlgorithms = [Rsa, "rsa-sha2-256", "ssh-ed25519"],
+                    Ciphers = ["aes128-ctr"],
+                    Macs = ["hmac-sha1", "hmac-sha2-256", "hmac-sha2-256-etm@openssh.com"],
+                }
+            );
+            var logger = new TransportLogger(LogLevel.Warning);
+
+            await using SshConnection connection = await SshConnection.ConnectAsync(OptionsFor(peer, logger, policy), Token);
+
+            SshConnectionInfo info = connection.Info;
+            Assert.Equal(SshKeyExchangeAlgorithm.Curve25519Sha256, info.KeyExchange);
+            Assert.Equal(PeerKeys.Ed25519Host.PublicKey, info.HostKey);
+            Assert.Equal(SshMacAlgorithm.HmacSha256Etm, info.MacToServer);
+            Assert.Equal(SshMacAlgorithm.HmacSha256Etm, info.MacToClient);
+            Assert.Empty(info.LegacyAlgorithms);
+            Assert.Empty(logger.LinesAt(LogLevel.Warning));
+        }
+    }
+
+    // A person has accepted the RSA key of this host once. With the old algorithms allowed that key is worth more than a new one
+    // that nobody knows, also when the server can sign with it by SHA-1 only.
+    [Theory(Timeout = Limit)]
+    [InlineData(true, "", "ssh-ed25519")]
+    [InlineData(true, "ssh-rsa", "ssh-rsa")]
+    [InlineData(false, "ssh-rsa", "ssh-ed25519")]
+    public async Task A_host_that_is_known_by_its_RSA_key_shows_that_one(bool isLegacy, string known, string agreed)
+    {
+        string[] knownKeyTypes = known.Length == 0 ? [] : [known];
+        await using var peer = new SshServerPeer(
+            new SshServerPeerOptions
+            {
+                Time = _clock,
+                HostKeys = [PeerKeys.Ed25519Host, PeerKeys.RsaHost],
+                HostKeyAlgorithms = ["ssh-ed25519", Rsa],
+            }
+        );
+        SshConnectionOptions options = OptionsFor(peer, logger: null, isLegacy ? SshAlgorithms.Legacy : SshAlgorithms.Modern);
+        options.HostKeyVerifier = new TransportVerifier
+        {
+            KeyTypes = _ => ValueTask.FromResult<IReadOnlyList<string>>(knownKeyTypes),
+        };
+
+        await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+
+        Assert.Equal(agreed, SshAlgorithms.NameOf(connection.Info.HostKeyAlgorithm));
+        Assert.Equal(agreed, connection.Info.HostKey.KeyType);
+    }
+
+    // Every Dropbear from 2020.79 to 2022.83 has ChaCha20 and counter mode, but neither GCM nor strict key exchange. It would
+    // take ChaCha20 where it stands in front of counter mode, and be refused. A server that is late is offered ChaCha20 all the
+    // same, behind what an old one takes.
+    [Theory(Timeout = Limit)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task A_server_of_2022_gets_counter_mode_and_not_ChaCha20(bool hasAesInstructions, bool isLate)
+    {
+        SshServerPeerOptions server = ServerOf2022(isLate ? TimeSpan.FromMilliseconds(600) : TimeSpan.Zero);
+        await using var run = new TransportRun(_clock, server)
+        {
+            Algorithms = WithCiphers(SshAlgorithms.Legacy, hasAesInstructions),
+        };
+        Task<SshTransport> connect = run.ConnectAsync();
+        if (isLate)
+        {
+            // This side waits for 500 of the 600 ms: on the deadline's timer, the server's own, and the one of that wait.
+            await TransportRun.UntilAsync(() => _clock.Armed >= 3);
+            _clock.Advance(TimeSpan.FromMilliseconds(499));
+            Assert.Single(run.Wire.Writes);
+            _clock.Advance(TimeSpan.FromMilliseconds(1));
+            await TransportRun.UntilAsync(() => run.Wire.Writes.Length == 2);
+            _clock.Advance(TimeSpan.FromMilliseconds(100));
+        }
+
+        SshTransport transport = await connect;
+
+        KexAgreement agreement = transport.Info.Agreement;
+        Assert.Equal(SshCipherAlgorithm.Aes256Ctr, agreement.CipherToServer);
+        Assert.Equal(SshCipherAlgorithm.Aes256Ctr, agreement.CipherToClient);
+        Assert.Equal(SshMacAlgorithm.HmacSha256, agreement.MacToServer);
+        Assert.Equal(SshMacAlgorithm.HmacSha256, agreement.MacToClient);
+        Assert.False(transport.Info.StrictKeyExchange);
+        KexLists offer = KexInit.Read(await run.Peer.ReceivedAsync(SshMessage.KexInit, Token), RemoteLimits.Default).Lists;
+        string offered = Join(offer.CiphersToServer);
+        Assert.Equal(isLate, offered.EndsWith(",aes128-ctr," + ChaCha, StringComparison.Ordinal));
+        Assert.Equal(isLate, offered.Contains(ChaCha, StringComparison.Ordinal));
+        await run.LogInAsync();
+        await run.RoundTripAsync();
+        await run.EndAsync();
+    }
+
+    // Dropbear has strict key exchange since 2024.84, and gets what it gets from the default policy.
+    [Theory(Timeout = Limit)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_new_server_of_that_family_gets_ChaCha20(bool hasAesInstructions)
+    {
+        SshServerPeerOptions server = SshTransportConnectTests.RecordedServer("dropbear-2026.94", _clock, TimeSpan.Zero);
+        await using var run = new TransportRun(_clock, server)
+        {
+            Algorithms = WithCiphers(SshAlgorithms.Legacy, hasAesInstructions),
+        };
+
+        SshTransport transport = await run.ConnectAsync();
+
+        Assert.Equal(SshCipherAlgorithm.ChaCha20Poly1305, transport.Info.Agreement.CipherToServer);
+        Assert.Equal(SshCipherAlgorithm.ChaCha20Poly1305, transport.Info.Agreement.CipherToClient);
+        Assert.True(transport.Info.StrictKeyExchange);
+        Assert.Empty(transport.Info.Agreement.LegacyAlgorithms);
+        await run.LogInAsync();
+        await run.EndAsync();
+    }
+
+    // Where the default policy fails with such a server depends on which cipher leads: with GCM in front the offer goes out
+    // before the server's, and ChaCha20 is agreed on; with ChaCha20 in front it is left out, and what is missing is a MAC.
+    [Theory(Timeout = Limit)]
+    [InlineData(true, SshAlgorithmKind.Cipher, "chacha20-poly1305@openssh.com,aes128-ctr,aes256-ctr")]
+    [InlineData(false, SshAlgorithmKind.Mac, "hmac-sha1,hmac-sha2-256")]
+    public async Task The_default_policy_refuses_a_server_of_2022_and_says_that_the_other_one_would_help(
+        bool hasAesInstructions,
+        SshAlgorithmKind kind,
+        string serverAlgorithms
+    )
+    {
+        var verifier = new TransportVerifier();
+        await using var run = new TransportRun(_clock, ServerOf2022())
+        {
+            Verifier = verifier,
+            Algorithms = WithCiphers(SshAlgorithms.Modern, hasAesInstructions),
+        };
+
+        SshAlgorithmException refused = await Assert.ThrowsAsync<SshAlgorithmException>(() => run.ConnectAsync());
+
+        Assert.Equal(kind, refused.Kind);
+        Assert.Equal(serverAlgorithms, Join(refused.ServerAlgorithms));
+        Assert.True(refused.LegacyWouldHelp);
+        Assert.Equal(TransportRun.Endpoint, refused.Endpoint);
+        Assert.Equal(3u, run.GoodbyeInTheClear());
+        Assert.Empty(verifier.Asked);
+    }
+
+    // Neither policy has anything for these servers, so nobody need be asked about the other one.
+    [Fact(Timeout = Limit)]
+    public async Task A_server_that_the_old_algorithms_do_not_reach_either_is_not_said_to_need_them()
+    {
+        var chaChaAlone = new SshServerPeerOptions
+        {
+            Time = _clock,
+            Markers = [],
+            Ciphers = [ChaCha],
+        };
+        var oldestExchange = new SshServerPeerOptions
+        {
+            Time = _clock,
+            Markers = [],
+            KeyExchanges = [OldestExchange],
+        };
+        (SshServerPeerOptions Server, SshAlgorithmKind Kind)[] rows =
+        [
+            (chaChaAlone, SshAlgorithmKind.Cipher),
+            (oldestExchange, SshAlgorithmKind.KeyExchange),
+        ];
+        foreach ((SshServerPeerOptions server, SshAlgorithmKind kind) in rows)
+        {
+            foreach (SshAlgorithms policy in new[] { SshAlgorithms.Modern, SshAlgorithms.Legacy })
+            {
+                foreach (bool hasAesInstructions in new[] { true, false })
+                {
+                    await using var run = new TransportRun(_clock, server)
+                    {
+                        Algorithms = WithCiphers(policy, hasAesInstructions),
+                    };
+
+                    SshAlgorithmException refused = await Assert.ThrowsAsync<SshAlgorithmException>(() => run.ConnectAsync());
+
+                    Assert.Equal(kind, refused.Kind);
+                    Assert.False(refused.LegacyWouldHelp);
+                }
+            }
+        }
+    }
+
+    // Whatever the key signs with. The least size is the policy's own, so whoever wants the old algorithms and no short keys says
+    // so.
+    [Theory(Timeout = Limit)]
+    [InlineData(false, "rsa-sha2-512")]
+    [InlineData(false, "rsa-sha2-256")]
+    [InlineData(true, "rsa-sha2-512")]
+    [InlineData(true, "ssh-rsa")]
+    public async Task A_short_RSA_key_is_refused_before_anybody_is_asked_about_it(bool isLegacy, string algorithm)
+    {
+        SshAlgorithms policy = isLegacy ? SshAlgorithms.Legacy with { MinimumRsaKeySize = 2048 } : SshAlgorithms.Modern;
+        var verifier = new StubVerifier();
+        await using var peer = new SshServerPeer(ServerWithShortKey(algorithm));
+        SshConnectionOptions options = OptionsFor(peer, logger: null, policy);
+        options.HostKeyVerifier = verifier;
+
+        SshAlgorithmException refused = await Assert.ThrowsAsync<SshAlgorithmException>(() =>
+            SshConnection.ConnectAsync(options, Token)
+        );
+
+        Assert.Equal(SshAlgorithmKind.HostKey, refused.Kind);
+        Assert.Contains("has 1024 bits; at least 2048", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(algorithm, refused.ClientAlgorithms);
+        Assert.Equal(algorithm, Join(refused.ServerAlgorithms));
+        Assert.True(refused.LegacyWouldHelp);
+        Assert.Equal(Peer, refused.Endpoint);
+        Assert.Empty(verifier.Asked);
+    }
+
+    // The default policy would take the key, so the application's own is what stands in the way.
+    [Fact(Timeout = Limit)]
+    public async Task A_key_that_is_too_short_for_a_stricter_policy_alone_does_not_ask_for_the_old_algorithms()
+    {
+        var server = new SshServerPeerOptions { Time = _clock, HostKeys = [PeerKeys.RsaHost] };
+        await using var peer = new SshServerPeer(server);
+        SshAlgorithms policy = SshAlgorithms.Modern with { MinimumRsaKeySize = 3072 };
+
+        SshAlgorithmException refused = await Assert.ThrowsAsync<SshAlgorithmException>(() =>
+            SshConnection.ConnectAsync(OptionsFor(peer, logger: null, policy), Token)
+        );
+
+        Assert.Equal(SshAlgorithmKind.HostKey, refused.Kind);
+        Assert.Contains("has 2048 bits; at least 3072", refused.Message, StringComparison.Ordinal);
+        Assert.False(refused.LegacyWouldHelp);
+    }
+
+    // Its size alone is old about it, and that is no algorithm.
+    [Fact(Timeout = Limit)]
+    public async Task A_short_RSA_key_that_signs_with_SHA_512_is_a_warning_and_no_old_algorithm()
+    {
+        await using var peer = new SshServerPeer(ServerWithShortKey("rsa-sha2-512"));
+        var logger = new TransportLogger(LogLevel.Warning);
+
+        await using SshConnection connection = await SshConnection.ConnectAsync(OptionsFor(peer, logger), Token);
+
+        Assert.Empty(connection.Info.LegacyAlgorithms);
+        Assert.Equal(1024, connection.Info.HostKey.KeySize);
+        Assert.Equal(
+            $"{Peer}: in use for an old server: an RSA host key of 1024 bits",
+            Assert.Single(logger.LinesAt(LogLevel.Warning))
+        );
+    }
+
+    // No correct server changes its lists in the middle of a connection, but nothing keeps one from it.
+    [Fact(Timeout = Limit)]
+    public async Task A_later_exchange_with_nothing_in_common_ends_the_connection()
+    {
+        bool hasLoggedIn = false;
+        var server = new SshServerPeerOptions
+        {
+            Time = _clock,
+            KeyExchanges = ["diffie-hellman-group14-sha256"],
+            Outgoing = payload =>
+                payload.Span[0] == SshMessage.KexInit && Volatile.Read(ref hasLoggedIn)
+                    ? [WithKeyExchange(payload, OldestExchange)]
+                    : [payload],
+        };
+        await using var run = new TransportRun(_clock, server) { Algorithms = SshAlgorithms.Legacy };
+        TransportHandler handler = await run.LogInAsync();
+        Volatile.Write(ref hasLoggedIn, true);
+
+        Task rekey = run.Peer.RekeyAsync();
+
+        SshAlgorithmException ended = await Assert.ThrowsAsync<SshAlgorithmException>(() => run.Transport.Closed);
+        Assert.Same(ended, await handler.Closed);
+        Assert.Equal(SshAlgorithmKind.KeyExchange, ended.Kind);
+        Assert.Equal(OldestExchange, Join(ended.ServerAlgorithms));
+        Assert.False(ended.LegacyWouldHelp);
+        Assert.False(ended.IsTransient);
+        Assert.Equal(3u, TransportMessage.DisconnectCode(await run.Peer.ReceivedAsync(SshMessage.Disconnect, Token)));
+        await Assert.ThrowsAnyAsync<IOException>(() => rekey);
+    }
+
+    // The login looks at them to tell an old server. A later KEXINIT does not change them, and neither does what the server
+    // announces.
+    [Fact(Timeout = Limit)]
+    public async Task The_host_key_names_of_the_first_KEXINIT_stay_with_the_connection()
+    {
+        // The server reads the list anew for each KEXINIT.
+        List<string> names = [Rsa, "ssh-ed25519"];
+        var server = new SshServerPeerOptions
+        {
+            Time = _clock,
+            HostKeyAlgorithms = names,
+            SignatureAlgorithms = ["rsa-sha2-256"],
+        };
+        await using var run = new TransportRun(_clock, server);
+
+        await run.LogInAsync();
+        Assert.Equal("ssh-rsa,ssh-ed25519", NamesOn(run.Transport));
+        Assert.Equal(["rsa-sha2-256"], run.Transport.Extensions.SignatureAlgorithms!.AsEnumerable());
+
+        names.Remove(Rsa);
+        await run.Peer.RekeyAsync().WaitAsync(Token);
+        await run.RoundTripAsync();
+
+        Assert.Equal("ssh-rsa,ssh-ed25519", NamesOn(run.Transport));
+        await run.EndAsync();
+
+        // Through the seam, as the login sees them.
+        static string NamesOn(ISshPacketLink link) => Join(link.HostKeyAlgorithms);
+    }
+
+    // With encrypt-and-MAC the length of a packet comes out of a block that was decrypted before its MAC could be checked.
+    // Whoever sits on the path can change it bit by bit, and must not learn from the end of the connection what became of it.
+    // What the application is told may say more.
+    [Fact(Timeout = Limit)]
+    public async Task A_packet_that_was_changed_on_its_way_ends_the_connection_the_same_way_wherever_it_was_changed()
+    {
+        (string? Limit, Action<Memory<byte>> Change)[] rows =
+        [
+            // The length over the cap and off the block, then a byte behind it, and the last one of the MAC.
+            (nameof(RemoteLimits.MaxPacketLength), static packet => packet.Span[0] ^= 0x40),
+            (null, static packet => packet.Span[3] ^= 0x01),
+            (null, static packet => packet.Span[20] ^= 0x01),
+            (null, static packet => packet.Span[^1] ^= 0x01),
+        ];
+        List<byte[]> goodbyes = [];
+        HashSet<string> messages = [];
+        foreach ((string? limit, Action<Memory<byte>> change) in rows)
+        {
+            bool isOnPath = false;
+            var server = new SshServerPeerOptions
+            {
+                Time = _clock,
+                Ciphers = ["aes256-ctr"],
+                Macs = ["hmac-sha1"],
+                Sealed = packet =>
+                {
+                    if (Volatile.Read(ref isOnPath))
+                    {
+                        change(packet);
+                    }
+                },
+            };
+            await using var run = new TransportRun(_clock, server)
+            {
+                Algorithms = TransportRun.Policy with
+                {
+                    Ciphers = [SshCipherAlgorithm.Aes256Ctr],
+                    Macs = [SshMacAlgorithm.HmacSha1],
+                },
+            };
+            await run.LogInAsync();
+            await run.RoundTripAsync();
+            Volatile.Write(ref isOnPath, true);
+
+            await run.Peer.SendAsync(TransportMessage.Data(SshMessage.Ignore, 100));
+
+            RemoteProtocolException ended = await Assert.ThrowsAsync<RemoteProtocolException>(() => run.Transport.Closed);
+            Assert.Equal(5, ended.CodeToSend);
+            Assert.Equal(limit, ended.Limit);
+            messages.Add(ended.Message);
+            goodbyes.Add(await run.Peer.ReceivedAsync(SshMessage.Disconnect, Token));
+        }
+
+        Assert.Equal(3, messages.Count);
+        Assert.Equal(5u, TransportMessage.DisconnectCode(goodbyes[0]));
+        Assert.All(goodbyes, goodbye => Assert.Equal(goodbyes[0], goodbye));
+    }
+
+    // Each direction is agreed on by itself (RFC 4253 section 7.1), so the two may have MACs of different kinds and lengths, and
+    // one of them none.
+    [Theory(Timeout = Limit)]
+    [InlineData(
+        "aes256-ctr",
+        "hmac-sha2-256",
+        "aes128-ctr",
+        "hmac-sha1-etm@openssh.com",
+        "hmac-sha2-256,hmac-sha1-etm@openssh.com"
+    )]
+    [InlineData("aes128-ctr", "hmac-sha1", "aes256-gcm@openssh.com", "hmac-sha2-512", "hmac-sha1")]
+    [InlineData("aes256-gcm@openssh.com", "hmac-sha1", "aes256-ctr", "hmac-sha2-512", "hmac-sha2-512")]
+    public async Task The_two_directions_may_differ_in_everything(
+        string cipherToServer,
+        string macToServer,
+        string cipherToClient,
+        string macToClient,
+        string old
+    )
+    {
+        var lists = new KexLists
+        {
+            KeyExchanges = [Curve],
+            HostKeys = ["ssh-ed25519"],
+            CiphersToServer = [cipherToServer],
+            CiphersToClient = [cipherToClient],
+            MacsToServer = [macToServer],
+            MacsToClient = [macToClient],
+        };
+        var wire = new MemoryDuplex();
+        await using var run = new TransportRun(_clock) { Algorithms = SshAlgorithms.Legacy };
+        Task serving = ServeAsync(wire.Second, lists);
+
+        SshTransport transport = await run.ConnectAsync(wire.First);
+        TransportHandler handler = await run.AttachAsync();
+        handler.Send(TransportMessage.ServiceRequest);
+        await handler.ReceiveAsync(SshMessage.ServiceAccept);
+        await serving;
+
+        Assert.Equal(cipherToServer, SshAlgorithms.NameOf(transport.Info.Agreement.CipherToServer));
+        Assert.Equal(cipherToClient, SshAlgorithms.NameOf(transport.Info.Agreement.CipherToClient));
+        Assert.Equal(old, Join(transport.Info.Agreement.LegacyAlgorithms));
+    }
+
+    // That the user's key signed with SHA-1 is a warning of its own, with the key it is about: another key or a certificate would
+    // mend it, whatever the host does. A server that shows no sign of its age is asked with SHA-2 first.
+    [Theory(Timeout = Limit)]
+    [InlineData(true, "", "ssh-rsa")]
+    [InlineData(false, "rsa-sha2-512,rsa-sha2-256", "")]
+    public async Task A_login_that_is_signed_with_SHA_1_is_a_warning_of_its_own(bool looksOld, string refused, string inUse)
+    {
+        await using var peer = new SshServerPeer(ServerWithOldLogin(looksOld));
+        var logger = new TransportLogger(LogLevel.Warning);
+        SshConnectionOptions options = OptionsFor(peer, logger);
+        options.Authentication = [new SshPublicKeyAuthentication(PeerKeys.RsaUser)];
+
+        await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+
+        Assert.Equal("publickey", connection.Info.AuthenticationMethod);
+        Assert.Equal(refused, Join(peer.RefusedAlgorithms));
+        Assert.Equal(inUse, Join(connection.Info.LegacyAlgorithms));
+        string fingerprint = PeerKeys.RsaUser.PublicKey.Fingerprint;
+        string[] warnings = logger.LinesAt(LogLevel.Warning);
+        Assert.Equal(
+            $"Login to {Peer}: the key {fingerprint} signs with ssh-rsa, which is RSA with the broken hash SHA-1.",
+            warnings[^1]
+        );
+        Assert.Equal(looksOld ? 2 : 1, warnings.Length);
+    }
+
+    [Fact(Timeout = Limit)]
+    public async Task The_default_policy_signs_no_login_with_SHA_1_and_says_that_the_other_one_might()
+    {
+        await using var peer = new SshServerPeer(ServerWithOldLogin(looksOld: false));
+        var logger = new TransportLogger(LogLevel.Warning);
+        SshConnectionOptions options = OptionsFor(peer, logger, SshAlgorithms.Modern);
+        options.Authentication = [new SshPublicKeyAuthentication(PeerKeys.RsaUser)];
+
+        SshAuthenticationException refused = await Assert.ThrowsAsync<SshAuthenticationException>(() =>
+            SshConnection.ConnectAsync(options, Token)
+        );
+
+        Assert.True(refused.LegacyMightHelp);
+        Assert.Equal("rsa-sha2-512,rsa-sha2-256", Join(peer.RefusedAlgorithms));
+        Assert.Empty(logger.LinesAt(LogLevel.Warning));
+    }
+
+    private static string Join(IEnumerable<string> names) => string.Join(',', names);
+
+    private static SshAlgorithms WithCiphers(SshAlgorithms policy, bool hasAesInstructions) =>
+        policy with
+        {
+            Ciphers = SshAlgorithms.CiphersFor(hasAesInstructions),
+        };
+
+    // The same KEXINIT with one key exchange alone.
+    private static ReadOnlyMemory<byte> WithKeyExchange(ReadOnlyMemory<byte> offer, string name)
+    {
+        KexLists lists = KexInit.Read(offer.Span, RemoteLimits.Default).Lists;
+        return KexInit.Create(lists with { KeyExchanges = [name] }).Payload;
+    }
+
+    // Plays a server up to its answer to the first request of the login. The scripted one has the same lists for both directions,
+    // which this one need not have; its host key and its half of the method are those of the scripted one.
+    private static async Task ServeAsync(MemoryDuplexStream wire, KexLists lists)
+    {
+        // A server that has failed hangs up, or the client would wait for it.
+        await using MemoryDuplexStream stream = wire;
+        using var sealer = new PacketSealer();
+        using var opener = new PacketOpener(RemoteLimits.Default);
+        byte[] received = new byte[64 * 1024];
+        int start = 0;
+        int end = 0;
+        byte[] serverLine = "SSH-2.0-TwoWays_1.0"u8.ToArray();
+        KexInit own = KexInit.Create(lists);
+        byte[] greeting = [.. serverLine, (byte)'\n'];
+        await stream.WriteAsync(greeting, Token);
+        await SendAsync(own.Payload.ToArray());
+
+        while (!received.AsSpan(0, end).Contains((byte)'\n'))
+        {
+            await ReadMoreAsync();
+        }
+
+        start = received.AsSpan(0, end).IndexOf((byte)'\n') + 1;
+        byte[] clientLine = received[..(start - 2)];
+        KexInit client = KexInit.Read(await ReceiveAsync(), RemoteLimits.Default);
+        KexAgreement agreement = KexNegotiation.Negotiate(client.Lists, own.Lists);
+        byte[] clientValue = ReadValue(await ReceiveAsync());
+
+        (HashAlgorithmName hash, byte[] serverValue, byte[] secret) = PeerKeyAgreement.Answer(
+            agreement.KeyExchange,
+            group: null,
+            clientValue
+        );
+        byte[] hostKey = PeerKeys.Ed25519Host.PublicKey.Blob.ToArray();
+        byte[] exchangeHash = ExchangeHash.Compute(
+            hash,
+            clientLine,
+            serverLine,
+            client.Payload.Span,
+            own.Payload.Span,
+            hostKey,
+            Strings(clientValue, serverValue),
+            secret
+        );
+        byte[] signature = PeerKeys.Ed25519Host.Sign(SshSignatureAlgorithm.Ed25519, exchangeHash);
+        await SendAsync([SshMessage.KexReply, .. Strings(hostKey, serverValue, signature)]);
+        await SendAsync([SshMessage.NewKeys]);
+        sealer.ChangeKeys(CipherOf(toServer: false), restartSequence: false);
+
+        Assert.Equal(new byte[] { SshMessage.NewKeys }, await ReceiveAsync());
+        opener.ChangeKeys(CipherOf(toServer: true), restartSequence: false);
+        Assert.Equal(TransportMessage.ServiceRequest, await ReceiveAsync());
+        await SendAsync(TransportMessage.Text(SshMessage.ServiceAccept, "ssh-userauth"));
+
+        PacketCipher CipherOf(bool toServer) =>
+            KeyDerivation.CreateCipher(agreement, toServer, hash, secret, exchangeHash, exchangeHash);
+
+        async Task SendAsync(byte[] payload)
+        {
+            byte[] packet = new byte[payload.Length + PacketSealer.MaxOverhead];
+            payload.CopyTo(packet, PacketSealer.PayloadOffset);
+            await stream.WriteAsync(packet.AsMemory(0, sealer.Seal(packet, payload.Length)), Token);
+        }
+
+        async Task<byte[]> ReceiveAsync()
+        {
+            byte[]? payload;
+            while ((payload = TryTake()) is null)
+            {
+                await ReadMoreAsync();
+            }
+
+            return payload;
+        }
+
+        byte[]? TryTake()
+        {
+            if (!opener.TryOpen(received.AsSpan(start, end - start), out ReadOnlySpan<byte> payload, out int size))
+            {
+                return null;
+            }
+
+            start += size;
+            return payload.ToArray();
+        }
+
+        async Task ReadMoreAsync()
+        {
+            int read = await stream.ReadAsync(received.AsMemory(end), Token);
+            Assert.True(read > 0, "The client has gone.");
+            end += read;
+        }
+    }
+
+    // The one string behind the number of a message.
+    private static byte[] ReadValue(byte[] payload)
+    {
+        var reader = new WireReader(payload, "The client's value");
+        Assert.Equal(SshMessage.KexFirst, reader.ReadByte());
+        return reader.ReadString().ToArray();
+    }
+
+    private static byte[] Strings(params ReadOnlySpan<byte[]> values)
+    {
+        using var buffer = new WireBuffer();
+        foreach (byte[] value in values)
+        {
+            buffer.WriteString(value);
+        }
+
+        return buffer.Span.ToArray();
+    }
+
+    private SshConnectionOptions OptionsFor(SshServerPeer peer, ISimpleLogger? logger, SshAlgorithms? policy = null)
+    {
+        SshConnectionOptions options = SshFace.OptionsFor(peer.Route);
+        options.Algorithms = policy ?? SshAlgorithms.Legacy;
+        options.Logger = logger;
+        options.Time = _clock;
+        return options;
+    }
+
+    // From common-algo.c and options.h of Dropbear 2013.60, without its Twofish. The scripted server has no code for most of
+    // these names, and is never asked for it.
+    private SshServerPeerOptions ServerOf2013() =>
+        new()
+        {
+            Time = _clock,
+            Identification = "SSH-2.0-dropbear_2013.60",
+            KeyExchanges = [OldestExchange, "diffie-hellman-group14-sha1", "kexguess2@matt.ucc.asn.au"],
+            Markers = [],
+            HostKeys = [PeerKeys.Rsa1024Host],
+            HostKeyAlgorithms = [Rsa],
+            Ciphers = ["aes128-ctr", "3des-ctr", "aes256-ctr", "aes128-cbc", "3des-cbc", "aes256-cbc"],
+            Macs = ["hmac-sha1-96", "hmac-sha1", "hmac-md5"],
+        };
+
+    private SshServerPeerOptions ServerOf2022(TimeSpan kexInitDelay = default) =>
+        new()
+        {
+            Time = _clock,
+            KexInitDelay = kexInitDelay,
+            KeyExchanges = [Curve],
+            Markers = [],
+            HostKeyAlgorithms = ["ssh-ed25519"],
+            Ciphers = [ChaCha, "aes128-ctr", "aes256-ctr"],
+            Macs = ["hmac-sha1", "hmac-sha2-256"],
+        };
+
+    private SshServerPeerOptions ServerWithShortKey(string algorithm) =>
+        new()
+        {
+            Time = _clock,
+            HostKeys = [PeerKeys.Rsa1024Host],
+            HostKeyAlgorithms = [algorithm],
+        };
+
+    // One that takes the user's RSA key by ssh-rsa alone. Whether that shows before the login depends on its host key.
+    private SshServerPeerOptions ServerWithOldLogin(bool looksOld) =>
+        new()
+        {
+            Time = _clock,
+            HostKeys = [looksOld ? PeerKeys.RsaHost : PeerKeys.Ed25519Host],
+            HostKeyAlgorithms = [looksOld ? Rsa : "ssh-ed25519"],
+            UserKeys = [PeerKeys.RsaUser.PublicKey],
+            LoginAlgorithms = [Rsa],
+        };
+}

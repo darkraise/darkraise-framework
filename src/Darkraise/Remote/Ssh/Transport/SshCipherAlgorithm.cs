@@ -22,8 +22,9 @@ public enum SshCipherAlgorithm
     ChaCha20Poly1305,
 
     /// <summary>
-    /// <c>aes256-ctr</c>: AES in counter mode with a key of 256 bits. It needs a MAC (<see cref="SshMacAlgorithm"/>), with which
-    /// the packet length is sent in the clear.
+    /// <c>aes256-ctr</c>: AES in counter mode with a key of 256 bits. It needs a MAC (<see cref="SshMacAlgorithm"/>). With one
+    /// over the encrypted packet the packet length is sent in the clear; with one over the plain text, which only
+    /// <see cref="SshAlgorithms.Legacy"/> has, it is encrypted with the rest.
     /// </summary>
     Aes256Ctr,
 

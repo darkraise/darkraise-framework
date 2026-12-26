@@ -54,18 +54,18 @@ public class AnnouncedServersTests
     [Fact]
     public void Rows_of_one_kind_leave_the_other_servers_out()
     {
-        var announcement = new RemoteAnnouncement(true, [Server("a"), Server("b") with { Software = "dropbear" }], []);
+        var both = new RemoteAnnouncement(true, [Server("new"), Server("old") with { IsLegacy = true }], []);
+        var single = new RemoteAnnouncement(true, [Server("new")], []);
 
-        Assert.Equal(["a"], AnnouncedServers.Rows(announcement, static server => server.Software == "openssh"));
-        Assert.Equal(
-            [AnnouncedServers.Placeholder],
-            AnnouncedServers.Rows(announcement, static server => server.Software == "other")
-        );
+        Assert.Equal(["new", "old"], AnnouncedServers.Rows(both));
+        Assert.Equal(["new"], AnnouncedServers.Rows(both, static server => !server.IsLegacy));
+        Assert.Equal(["old"], AnnouncedServers.Rows(both, static server => server.IsLegacy));
+        Assert.Equal([AnnouncedServers.Placeholder], AnnouncedServers.Rows(single, static server => server.IsLegacy));
 
         string? skipped = null;
         try
         {
-            AnnouncedServers.Get(AnnouncedServers.Placeholder, announcement);
+            AnnouncedServers.Get(AnnouncedServers.Placeholder, single);
         }
         catch (SkipException exception)
         {

@@ -4,7 +4,9 @@
 The servers are the services of compose.yml, the file beside this script. It is
 JSON, which Docker Compose reads as YAML and this script reads with json.load.
 Each image is built from a pinned upstream tarball on one pinned Debian base
-(images/openssh, images/dropbear) and runs the release's defaults.
+(images/openssh, images/dropbear) and runs the release's defaults. A service with
+the label darkraise.profile=legacy is an old release, which the module reaches
+under SshAlgorithms.Legacy alone.
 
 The pins were read without starting Docker, each download in its own new empty
 directory outside the repository:
@@ -55,12 +57,25 @@ HOST = "127.0.0.1"
 PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 HOST_KEY_TYPES = ("ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa")
 HOST_KEY_LINE = re.compile(r"^(ssh-ed25519|ecdsa-sha2-nistp256|ssh-rsa) ([A-Za-z0-9+/=]+)")
-# What prints each software's three public host keys inside its container (images/*/entrypoint.sh writes the keys).
-HOST_KEY_COMMANDS = {
-    "openssh": "cat /opt/openssh/etc/ssh_host_ed25519_key.pub /opt/openssh/etc/ssh_host_ecdsa_key.pub"
-    " /opt/openssh/etc/ssh_host_rsa_key.pub",
-    "dropbear": "for t in ed25519 ecdsa rsa; do /opt/dropbear/bin/dropbearkey -y -f /etc/dropbear/dropbear_${t}_host_key; done",
-}
+# What the file of each host key type is called inside a container (images/*/entrypoint.sh writes the keys).
+HOST_KEY_NAMES = {"ssh-ed25519": "ed25519", "ecdsa-sha2-nistp256": "ecdsa", "ssh-rsa": "rsa"}
+PROFILE_LABEL = "darkraise.profile"
+DEFAULT_PROFILE = "modern"
+# Per value of the profile label: the client key and what makes it, the host keys, and what OpenSSH's client needs on top.
+# An old server knows RSA alone, with SHA-1, which today's client offers only when it is told to.
+PROFILES = {
+    "modern": {"key": "client_ed25519", "keygen": ["-t", "ed25519"], "host_keys": HOST_KEY_TYPES, "options": []},
+    "legacy": {
+        "key": "client_rsa",
+        "keygen": ["-t", "rsa", "-b", "2048"],
+        "host_keys": ("ssh-rsa",),
+        "options": [
+            "-o", "KexAlgorithms=+diffie-hellman-group14-sha1",
+            "-o", "HostKeyAlgorithms=+ssh-rsa",
+            "-o", "PubkeyAcceptedAlgorithms=+ssh-rsa",
+        ],
+    },
+}  # fmt: skip
 INSTALL_CLIENT_KEY = (
     "umask 077 && cat > /home/darkraise/.ssh/authorized_keys"
     " && chown darkraise:darkraise /home/darkraise/.ssh/authorized_keys"
@@ -113,6 +128,8 @@ def _check_service(service_id, service, images_dir):
     port = labels.get("darkraise.port")
     if software is not None and software not in UPSTREAM_HOSTS:
         problems.append(f"unknown software {software}")
+    if _profile(labels) not in PROFILES:
+        problems.append(f"unknown {PROFILE_LABEL} {_profile(labels)}")
 
     build = service.get("build") or {}
     args = build.get("args") or {}
@@ -151,6 +168,10 @@ def _check_service(service_id, service, images_dir):
         if _seconds(healthcheck.get("start_period")) < MINIMUM_START_PERIOD_SECONDS:
             problems.append(f"health check start_period is under {MINIMUM_START_PERIOD_SECONDS} s")
     return problems
+
+
+def _profile(labels):
+    return labels.get(PROFILE_LABEL, DEFAULT_PROFILE)
 
 
 def _check_ports(ports, port):
@@ -490,13 +511,21 @@ def _ensure_images(session, document, tag, cache):
             print(f"servers.py: the images were not saved to {archive}:\n{_tail(output)}")
 
 
-def _host_keys(output):
+def _host_key_command(software, kinds):
+    """What prints the public host keys of these types inside a container of the software."""
+    names = [HOST_KEY_NAMES[kind] for kind in kinds]
+    if software == "openssh":
+        return "cat " + " ".join(f"/opt/openssh/etc/ssh_host_{name}_key.pub" for name in names)
+    return f"for t in {' '.join(names)}; do /opt/dropbear/bin/dropbearkey -y -f /etc/dropbear/dropbear_${{t}}_host_key; done"
+
+
+def _host_keys(output, kinds):
     found = {}
     for line in output.splitlines():
         match = HOST_KEY_LINE.match(line.strip())
         if match:
             found.setdefault(match.group(1), f"{match.group(1)} {match.group(2)}")
-    return [found[kind] for kind in HOST_KEY_TYPES if kind in found]
+    return [found[kind] for kind in kinds if kind in found]
 
 
 def _write_askpass(path, password):
@@ -539,6 +568,7 @@ def up(options):
         return _refuse(f"--project {project} is not a compose project name (a-z, 0-9, - and _, from a letter or digit)")
     service_ids = options.services or list(document["services"])
     labels = {service_id: document["services"][service_id]["labels"] for service_id in service_ids}
+    profiles = {service_id: _profile(labels[service_id]) for service_id in service_ids}
     passwords = {_environment(document["services"][service_id])[PASSWORD_VARIABLE] for service_id in service_ids}
     if len(passwords) != 1:
         return _refuse("the services do not share one DARKRAISE_PASSWORD, which the one askpass helper prints")
@@ -553,12 +583,17 @@ def up(options):
 
         _remove_outputs(out)
         os.makedirs(keys)
-        key_file = os.path.join(keys, "client_ed25519")
-        code, output = _call(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "darkraise-remote", "-f", key_file], STEP_SECONDS)
-        if code != 0:
-            raise UpFailure(f"ssh-keygen failed:\n{_tail(output)}")
-        with open(key_file + ".pub", encoding="utf-8") as f:
-            public_key = f.read()
+        key_files = {}
+        public_keys = {}
+        for profile in dict.fromkeys(profiles.values()):
+            key_file = os.path.join(keys, PROFILES[profile]["key"])
+            command = ["ssh-keygen", "-q", *PROFILES[profile]["keygen"], "-N", "", "-C", "darkraise-remote", "-f", key_file]
+            code, output = _call(command, STEP_SECONDS)
+            if code != 0:
+                raise UpFailure(f"ssh-keygen failed:\n{_tail(output)}")
+            key_files[profile] = key_file
+            with open(key_file + ".pub", encoding="utf-8") as f:
+                public_keys[profile] = f.read()
         askpass = os.path.join(keys, "askpass")
         _write_askpass(askpass, password)
 
@@ -583,15 +618,20 @@ def up(options):
         host_key_lines = []
         for service_id in service_ids:
             software = labels[service_id]["darkraise.software"]
-            code, output = session.call(["exec", "-T", service_id, "sh", "-c", INSTALL_CLIENT_KEY], STEP_SECONDS, input=public_key)
+            profile = profiles[service_id]
+            code, output = session.call(["exec", "-T", service_id, "sh", "-c", INSTALL_CLIENT_KEY], STEP_SECONDS, input=public_keys[profile])
             if code != 0:
                 raise UpFailure(f"{service_id}: the client key was not installed:\n{_tail(output)}\n" + session.diagnose([service_id]))
-            code, output = session.call(["exec", "-T", service_id, "sh", "-c", HOST_KEY_COMMANDS[software]], STEP_SECONDS)
-            host_keys = _host_keys(output)
-            if code != 0 or len(host_keys) != len(HOST_KEY_TYPES):
-                raise UpFailure(f"{service_id}: its three host keys were not read:\n{_tail(output)}\n" + session.diagnose([service_id]))
+            kinds = PROFILES[profile]["host_keys"]
+            code, output = session.call(["exec", "-T", service_id, "sh", "-c", _host_key_command(software, kinds)], STEP_SECONDS)
+            host_keys = _host_keys(output, kinds)
+            if code != 0 or len(host_keys) != len(kinds):
+                raise UpFailure(
+                    f"{service_id}: its host keys ({', '.join(kinds)}) were not read:\n{_tail(output)}\n" + session.diagnose([service_id])
+                )
             host_key_lines.extend(f"{service_id} {key}" for key in host_keys)
-            servers.append({"id": service_id, "software": software, "version": labels[service_id]["darkraise.version"], "hostKeys": host_keys})
+            version = labels[service_id]["darkraise.version"]
+            servers.append({"id": service_id, "software": software, "version": version, "profile": profile, "hostKeys": host_keys})
         with open(known_hosts, "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(host_key_lines) + "\n")
 
@@ -617,7 +657,8 @@ def up(options):
 
         for server in servers:
             service_id = server["id"]
-            base = _ssh_base(service_id, known_hosts, server["port"])
+            base = _ssh_base(service_id, known_hosts, server["port"]) + PROFILES[server["profile"]]["options"]
+            key_file = key_files[server["profile"]]
             target = [f"{USER}@{HOST}", "true"]
             proofs = [
                 ("public key", base + ["-o", "BatchMode=yes", "-o", "PreferredAuthentications=publickey", "-o", "IdentitiesOnly=yes", "-i", key_file] + target, None),
@@ -640,11 +681,12 @@ def up(options):
                 "id": server["id"],
                 "software": server["software"],
                 "version": server["version"],
+                "profile": server["profile"],
                 "host": HOST,
                 "port": server["port"],
                 "user": USER,
                 "password": password,
-                "keyFile": key_file,
+                "keyFile": key_files[server["profile"]],
                 "hostKeys": server["hostKeys"],
             }
             for server in servers

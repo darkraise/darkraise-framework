@@ -279,6 +279,7 @@ internal sealed class SshTransportReceiver : IDisposable
             return;
         }
 
+        _transport.HostKeyAlgorithms = server.Lists.HostKeys;
         SshTransportHandshake handshake = _transport.Handshake;
         handshake.ServerOffered.TrySetResult(server);
         Await(

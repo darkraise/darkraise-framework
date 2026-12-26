@@ -1,23 +1,34 @@
 using System.Buffers.Binary;
+using System.Numerics;
 using Darkraise.Remote;
+using Darkraise.Remote.Cryptography;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Imaging.Testing.Fuzzing;
 
 /// <summary>
-/// The <c>remote-ssh-transport-packets</c> target: two selector bytes, then what an SSH server sends (RFC 4253). The second byte
-/// picks this side's one key exchange method, <c>byte % 6</c> of those the module has. With an even first byte the rest is the
-/// server's stream from its first byte on: lines, its identification, and packets in the clear, each with its length and its
-/// padding; <c>byte / 16</c> is the most bytes that one read returns, 0 for no limit. With an odd one both sides have their first
-/// keys, and the rest is payloads, each behind its length in two bytes, so that no framing hides them. There bit 2 says that
-/// the user is logged in, bit 4 that this side wants new keys, and bit 8 that what it owes leaves after each payload.
+/// The <c>remote-ssh-transport-packets</c> target: two selector bytes, then what an SSH server sends (RFC 4253). A second byte
+/// below 252 picks this side's one key exchange method, <c>byte % 6</c> of those of the default policy. With an even first byte
+/// the rest is the server's stream from its first byte on: lines, its identification, and packets in the clear, each with its
+/// length and its padding; <c>byte / 16</c> is the most bytes that one read returns, 0 for no limit. With an odd one both sides
+/// have their first keys, and the rest is payloads, each behind its length in two bytes, so that no framing hides them. There bit
+/// 2 says that the user is logged in, bit 4 that this side wants new keys, and bit 8 that what it owes leaves after each payload.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The other second bytes are what only an old server sends. 252 and 253: the rest is packets in the clear, which the target
+/// itself encrypts and authenticates with <c>hmac-sha1</c> or <c>hmac-sha2-256</c>, so that a MAC hides nothing from the input;
+/// they come in reads like those above. 254 and 255: the rest is one message, the group that the server names, or its reply in a
+/// finite field. None of them raises a number to a power, for one power costs more than an input may.
+/// </para>
+/// <para>
 /// The keys and the cookie of an exchange are random, and the verdict does not depend on them: no input holds a signature over
 /// them, so an exchange ends at the server's reply at the latest. These are findings too: a message that reaches the layer above
 /// although it is the transport's, an answer to a request that nobody made, an EXT_INFO that counts behind the login, anything
-/// but the exchange between this side's KEXINIT and its NEWKEYS, and anything at all behind the server's goodbye.
+/// but the exchange between this side's KEXINIT and its NEWKEYS, anything at all behind the server's goodbye, a packet that is
+/// opened although it breaks the framing, and one that keeps it and is not.
+/// </para>
 /// </remarks>
 public static class RemoteTransportTarget
 {
@@ -26,6 +37,12 @@ public static class RemoteTransportTarget
 
     // Each of the two buffers of a transport. No packet here may be so long that one would have to grow.
     private const long MaxRequest = 135_168;
+
+    // The least that a client has to take (RFC 4253 section 6.1).
+    private const int MaxPacketLength = 35_000;
+
+    // Of AES, whose multiple a whole packet is, its length field included.
+    private const int BlockSize = 16;
 
     /// <summary>The target.</summary>
     public static FuzzTarget Target { get; } =
@@ -60,16 +77,161 @@ public static class RemoteTransportTarget
         RemoteRun.Counted(() =>
         {
             byte selector = input.Span[0];
-            using var scene = new Scene((SshKeyExchangeAlgorithm)(input.Span[1] % 6));
-            if (selector % 2 == 0)
+            int readSize = selector < 16 ? int.MaxValue : selector / 16;
+            ReadOnlySpan<byte> rest = input.Span[2..];
+            switch (input.Span[1])
             {
-                scene.Connect(input.Span[2..], readSize: selector < 16 ? int.MaxValue : selector / 16);
-            }
-            else
-            {
-                scene.Play(input.Span[2..], (selector & 2) != 0, (selector & 4) != 0, (selector & 8) != 0);
+                case 252:
+                    OpenOld(rest, readSize, SshMacAlgorithm.HmacSha1);
+                    break;
+                case 253:
+                    OpenOld(rest, readSize, SshMacAlgorithm.HmacSha256);
+                    break;
+                case 254:
+                    ReadGroup(rest);
+                    break;
+                case 255:
+                    ReadReply(rest);
+                    break;
+                case byte method:
+                    using (var scene = new Scene((SshKeyExchangeAlgorithm)(method % 6)))
+                    {
+                        if (selector % 2 == 0)
+                        {
+                            scene.Connect(rest, readSize);
+                        }
+                        else
+                        {
+                            scene.Play(rest, (selector & 2) != 0, (selector & 4) != 0, (selector & 8) != 0);
+                        }
+                    }
+
+                    break;
             }
         });
+    }
+
+    // Encrypt-and-MAC, where the opener has to believe a length before it can check anything. The input is what stands behind a
+    // MAC that holds.
+    private static void OpenOld(ReadOnlySpan<byte> packets, int readSize, SshMacAlgorithm mac)
+    {
+        Span<byte> wire = Seal(packets, mac, out int tagSize);
+        using var opener = new PacketOpener(RemoteLimits.Default with { MaxPacketLength = MaxPacketLength });
+        opener.ChangeKeys(OldCipher(mac), restartSequence: false);
+        int needed = 0;
+        for (int arrived = 0; arrived < wire.Length; )
+        {
+            arrived += Math.Min(readSize, wire.Length - arrived);
+            while (arrived >= needed && arrived > 0)
+            {
+                ReadOnlySpan<byte> packet = packets[..SizeOf(packets)];
+                if (!TryOpen(opener, wire[..arrived], packet, out needed))
+                {
+                    break;
+                }
+
+                packets = packets[packet.Length..];
+                wire = wire[needed..];
+                arrived -= needed;
+                needed = 0;
+            }
+        }
+
+        // What is left is a packet that was cut, or a rest that is none.
+        Promise(
+            wire.IsEmpty
+                || needed == PacketCipher.LengthFieldSize + (long)BinaryPrimitives.ReadUInt32BigEndian(packets) + tagSize,
+            "The opener waits for other bytes than the length in front promised."
+        );
+    }
+
+    private static bool TryOpen(PacketOpener opener, Span<byte> wire, ReadOnlySpan<byte> packet, out int size)
+    {
+        bool isRight = KeepsFraming(packet);
+        ReadOnlySpan<byte> payload;
+        try
+        {
+            if (!opener.TryOpen(wire, out payload, out size))
+            {
+                Promise(size > wire.Length, "The opener waits although everything is there.");
+                return false;
+            }
+        }
+        catch (RemoteProtocolException e) when (isRight)
+        {
+            throw new InvalidOperationException("A packet that keeps the framing was refused.", e);
+        }
+
+        Promise(isRight, "A packet that breaks the framing was opened.");
+        Promise(payload.SequenceEqual(packet[PacketSealer.PayloadOffset..^packet[4]]), "A payload has changed on its way.");
+        return true;
+    }
+
+    // The packets one behind another as the server sends them, each with its MAC.
+    private static Span<byte> Seal(ReadOnlySpan<byte> packets, SshMacAlgorithm mac, out int tagSize)
+    {
+        using PacketCipher cipher = OldCipher(mac);
+        tagSize = cipher.TagSize;
+        byte[] wire = new byte[packets.Length + (packets.Length / BlockSize * tagSize)];
+        int end = 0;
+        for (uint sequenceNumber = 0; packets.Length >= BlockSize; sequenceNumber++)
+        {
+            int size = SizeOf(packets);
+            Span<byte> packet = wire.AsSpan(end, size + tagSize);
+            packets[..size].CopyTo(packet);
+            cipher.Seal(sequenceNumber, packet);
+            packets = packets[size..];
+            end += packet.Length;
+        }
+
+        return wire.AsSpan(0, end);
+    }
+
+    // Under keys that never change, so that an input means the same each time.
+    private static PacketCipher OldCipher(SshMacAlgorithm mac)
+    {
+        (int key, int iv, int macKey) = PacketCipher.SizesOf(SshCipherAlgorithm.Aes256Ctr, mac);
+        return PacketCipher.Create(SshCipherAlgorithm.Aes256Ctr, mac, new byte[key], new byte[iv], new byte[macKey]);
+    }
+
+    // How much of the input is the packet in front: what its length says, as far as it is there, in whole blocks, and one at
+    // least. A cipher takes nothing else.
+    private static int SizeOf(ReadOnlySpan<byte> packets)
+    {
+        long promised = PacketCipher.LengthFieldSize + (long)BinaryPrimitives.ReadUInt32BigEndian(packets);
+        int size = (int)Math.Min(promised, packets.Length);
+        return Math.Max(size - (size % BlockSize), BlockSize);
+    }
+
+    // RFC 4253 section 6: the length is that of the packet, there are four bytes of padding at least, and a payload, which starts
+    // with the number of a message.
+    private static bool KeepsFraming(ReadOnlySpan<byte> packet)
+    {
+        uint length = BinaryPrimitives.ReadUInt32BigEndian(packet);
+        byte padding = packet[4];
+        return length == packet.Length - PacketCipher.LengthFieldSize
+            && length <= MaxPacketLength
+            && padding >= 4
+            && padding + 2 <= length
+            && packet[PacketSealer.PayloadOffset] != 0;
+    }
+
+    private static void ReadGroup(ReadOnlySpan<byte> message)
+    {
+        DiffieHellmanGroup group = GroupExchange.ReadGroup(message);
+        var modulus = new BigInteger(group.Modulus, isUnsigned: true, isBigEndian: true);
+        var generator = new BigInteger(group.Generator, isUnsigned: true, isBigEndian: true);
+        Promise(modulus.GetBitLength() is >= 2_048 and <= 8_192 && !modulus.IsEven, "A modulus was taken that is none.");
+        Promise(generator > 1 && generator < modulus - 1, "A generator was taken that generates nothing.");
+    }
+
+    // The number of the message and three lengths of four bytes stand around the fields.
+    private static void ReadReply(ReadOnlySpan<byte> message)
+    {
+        DiffieHellmanReply reply = DiffieHellmanReply.Read(message);
+        int length = reply.HostKey.Length + reply.PublicValue.Length + reply.Signature.Length;
+        Promise(reply.PublicValue is not [0, ..], "The server's value has kept a zero in front.");
+        Promise(length <= message.Length - 13, "The fields of a reply are longer than the reply.");
     }
 
     private static void Promise(bool holds, string broken)
@@ -108,7 +270,7 @@ public static class RemoteTransportTarget
                         KeyExchanges = [method],
                         Ciphers = SshAlgorithms.CiphersFor(hasAesInstructions: true),
                     },
-                    Limits = RemoteLimits.Default with { MaxPacketLength = 35_000 },
+                    Limits = RemoteLimits.Default with { MaxPacketLength = MaxPacketLength },
                     RekeyAfterBytes = long.MaxValue,
                     RekeyAfter = Timeout.InfiniteTimeSpan,
                     RekeyTimeout = Timeout.InfiniteTimeSpan,

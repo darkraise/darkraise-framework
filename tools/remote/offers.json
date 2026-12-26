@@ -120,5 +120,33 @@
       "hmac-sha2-256"
     ],
     "strictKex": true
+  },
+  "dropbear-2013.60": {
+    "identification": "SSH-2.0-dropbear_2013.60",
+    "kex": [
+      "diffie-hellman-group1-sha1",
+      "diffie-hellman-group14-sha1",
+      "kexguess2@matt.ucc.asn.au"
+    ],
+    "hostKeys": [
+      "ssh-rsa"
+    ],
+    "ciphers": [
+      "aes128-ctr",
+      "3des-ctr",
+      "aes256-ctr",
+      "aes128-cbc",
+      "3des-cbc",
+      "aes256-cbc",
+      "twofish256-cbc",
+      "twofish-cbc",
+      "twofish128-cbc"
+    ],
+    "macs": [
+      "hmac-sha1-96",
+      "hmac-sha1",
+      "hmac-md5"
+    ],
+    "strictKex": false
   }
 }

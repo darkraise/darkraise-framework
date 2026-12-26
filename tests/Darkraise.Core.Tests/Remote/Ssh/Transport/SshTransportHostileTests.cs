@@ -40,6 +40,7 @@ public sealed class SshTransportHostileTests
             new("No key exchange method could be agreed on", static reply => [reply], 3)
             {
                 KeyExchanges = ["diffie-hellman-group14-sha256"],
+                Kind = SshAlgorithmKind.KeyExchange,
             },
         ["a point off its curve"] = static () =>
             new("no point of nistp256", static reply => [Replace(reply, value: LastBitFlipped)], 3)
@@ -63,11 +64,13 @@ public sealed class SshTransportHostileTests
         ["an RSA key of 1,024 bits"] = static () =>
             InReply("has 1024 bits; at least 2048") with
             {
+                Kind = SshAlgorithmKind.HostKey,
                 HostKeys = static () => [PeerKeys.Rsa1024Host],
             },
         ["an RSA key of 1,024 bits that signs with SHA-256"] = static () =>
             InReply("has 1024 bits; at least 2048") with
             {
+                Kind = SshAlgorithmKind.HostKey,
                 HostKeys = static () => [PeerKeys.Rsa1024Host],
                 HostKeyAlgorithms = ["rsa-sha2-256"],
             },
@@ -121,8 +124,10 @@ public sealed class SshTransportHostileTests
         };
         await using var run = new TransportRun(_clock, server) { Verifier = verifier };
 
-        RemoteProtocolException breach = await Assert.ThrowsAsync<RemoteProtocolException>(() => run.ConnectAsync());
+        RemoteProtocolException breach = await Assert.ThrowsAnyAsync<RemoteProtocolException>(() => run.ConnectAsync());
 
+        // Algorithms that do not fit have an exception of their own, which nothing else that a server does wrong gets.
+        Assert.Equal(row.Kind, (breach as SshAlgorithmException)?.Kind);
         Assert.Contains(row.Says, breach.Message, StringComparison.Ordinal);
         Assert.Equal(TransportRun.Endpoint, breach.Endpoint);
         Assert.Equal(row.Limit, breach.Limit);
@@ -200,9 +205,11 @@ public sealed class SshTransportHostileTests
         };
         await using var run = new TransportRun(_clock, server);
 
-        RemoteProtocolException breach = await Assert.ThrowsAsync<RemoteProtocolException>(() => run.ConnectAsync());
+        SshAlgorithmException refused = await Assert.ThrowsAsync<SshAlgorithmException>(() => run.ConnectAsync());
 
-        Assert.Contains("ChaCha20-Poly1305", breach.Message, StringComparison.Ordinal);
+        Assert.Contains("ChaCha20-Poly1305", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(SshAlgorithmKind.Cipher, refused.Kind);
+        Assert.Equal(TransportRun.Endpoint, refused.Endpoint);
         Assert.Equal(3u, run.GoodbyeInTheClear());
     }
 
@@ -493,6 +500,9 @@ public sealed class SshTransportHostileTests
         public byte Number { get; init; } = SshMessage.KexReply;
 
         public string? Limit { get; init; }
+
+        // The algorithms that do not fit, null where something else is wrong.
+        public SshAlgorithmKind? Kind { get; init; }
 
         public string[]? KeyExchanges { get; init; }
 

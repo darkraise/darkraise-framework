@@ -1523,7 +1523,7 @@ jobs:
         timeout-minutes: 10
         env:
           DARKRAISE_REMOTE_SERVERS: ${{ runner.temp }}/remote-servers.json
-          DARKRAISE_REMOTE_REQUIRE: openssh-10.6,openssh-8.9,dropbear-2026.94
+          DARKRAISE_REMOTE_REQUIRE: openssh-10.6,openssh-8.9,dropbear-2026.94,dropbear-2013.60
         run: |
           dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build \
             --trait Category=RemoteServer --minimum-expected-tests 203 \
@@ -1535,7 +1535,7 @@ jobs:
         timeout-minutes: 10
         env:
           DARKRAISE_REMOTE_SERVERS: ${{ runner.temp }}/remote-servers.json
-          DARKRAISE_REMOTE_REQUIRE: openssh-10.6,openssh-8.9,dropbear-2026.94
+          DARKRAISE_REMOTE_REQUIRE: openssh-10.6,openssh-8.9,dropbear-2026.94,dropbear-2013.60
         run: |
           "$RUNNER_TEMP/core-tests-aot/darkraise-core-tests" \
             --trait Category=RemoteServer --minimum-expected-tests 203 \

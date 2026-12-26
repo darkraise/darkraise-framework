@@ -58,9 +58,11 @@ public sealed class SshAlgorithmTests
         }
 
         Assert.True(failures.Count == 0, string.Join('\n', failures));
-        await Assert.ThrowsAsync<RemoteProtocolException>(() =>
+        SshAlgorithmException refused = await Assert.ThrowsAsync<SshAlgorithmException>(() =>
             UseAsync(announced, policy with { HostKeys = [SshSignatureAlgorithm.SecurityKeyEd25519] })
         );
+        Assert.Equal(SshAlgorithmKind.HostKey, refused.Kind);
+        Assert.False(refused.LegacyWouldHelp);
         if (!offer.IsStrict)
         {
             await RefuseChaChaAsync(announced);
@@ -96,10 +98,11 @@ public sealed class SshAlgorithmTests
         SshConnectionOptions options = announced.ConnectOptions();
         options.Algorithms = SshAlgorithms.Modern with { Ciphers = [SshCipherAlgorithm.ChaCha20Poly1305] };
 
-        RemoteProtocolException refused = await Assert.ThrowsAsync<RemoteProtocolException>(() =>
+        SshAlgorithmException refused = await Assert.ThrowsAsync<SshAlgorithmException>(() =>
             SshConnection.ConnectAsync(options, Token)
         );
 
+        Assert.Equal(SshAlgorithmKind.Cipher, refused.Kind);
         Assert.Contains("strict key exchange", refused.Message, StringComparison.Ordinal);
     }
 

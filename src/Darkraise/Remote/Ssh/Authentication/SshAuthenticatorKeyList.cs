@@ -28,10 +28,7 @@ internal sealed class SshAuthenticatorKeyList(
                 break;
             }
 
-            outcome = await OfferAsync(
-                    offer,
-                    (algorithm, data) => Task.FromResult<(byte[]?, string?, bool)>((key.Sign(algorithm, data), null, false))
-                )
+            outcome = await OfferAsync(offer, (algorithm, data) => Task.FromResult(SignWith(key, algorithm, data)))
                 .ConfigureAwait(false);
             if (IsAccepted(outcome))
             {

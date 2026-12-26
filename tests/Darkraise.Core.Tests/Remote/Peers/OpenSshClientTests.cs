@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -13,14 +14,18 @@ using Darkraise.Remote.Testing;
 namespace Darkraise.Tests.Remote.Peers;
 
 // The scripted server is a correct one because OpenSSH's own client says so, over a loopback socket. It logs in with
-// every algorithm and method of the module that this client knows, checks the host key against a known_hosts file, sends its
-// input to a command and gets the same back. A name that it does not know is written to the test's output and left out.
+// every algorithm and method of the module that this client knows, the old ones of SshAlgorithms.Legacy included, checks the host
+// key against a known_hosts file, sends its input to a command and gets the same back. A name that it does not know is written to
+// the test's output and left out.
 // The client sees nothing of the user who runs the tests: no configuration, no known_hosts, no key and no agent.
 public sealed class OpenSshClientTests : IDisposable
 {
     // How long a server may go on behind the end of its client, which a socket reports at once. The client itself, and its wait
     // for a turn, are LimitedProgram's to limit.
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
+
+    // What `ssh -Q` answered to each question, which is asked once a process.
+    private static readonly ConcurrentDictionary<string, string[]> Listed = new();
 
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("dr-ssh-");
     private readonly ITestOutputHelper _output;
@@ -40,10 +45,11 @@ public sealed class OpenSshClientTests : IDisposable
     {
         string[] names = await KnownAsync(
             "kex",
-            SshAlgorithms.Modern.KeyExchanges.Select(static item => SshAlgorithms.NameOf(item))
+            SshAlgorithms.Legacy.KeyExchanges.Select(static item => SshAlgorithms.NameOf(item))
         );
         await CheckAsync(
-            names.Select(static name => new Row(name, With(keyExchanges: [name]), [.. Quiet, "-o", $"KexAlgorithms={name}"]))
+            names.Select(static name => new Row(name, With(keyExchanges: [name]), [.. Quiet, "-o", $"KexAlgorithms={name}"])),
+            oneByOne: true
         );
     }
 
@@ -52,7 +58,7 @@ public sealed class OpenSshClientTests : IDisposable
     {
         string[] names = await KnownAsync(
             "cipher",
-            SshAlgorithms.Modern.Ciphers.Select(static item => SshAlgorithms.NameOf(item))
+            SshAlgorithms.Legacy.Ciphers.Select(static item => SshAlgorithms.NameOf(item))
         );
         await CheckAsync(names.Select(static name => new Row(name, With(ciphers: [name]), [.. Quiet, "-o", $"Ciphers={name}"])));
     }
@@ -61,21 +67,26 @@ public sealed class OpenSshClientTests : IDisposable
     [Fact(Timeout = 120_000)]
     public async Task It_talks_under_every_mac()
     {
-        string[] names = await KnownAsync("mac", SshAlgorithms.Modern.Macs.Select(static item => SshAlgorithms.NameOf(item)));
+        string[] names = await KnownAsync("mac", SshAlgorithms.Legacy.Macs.Select(static item => SshAlgorithms.NameOf(item)));
         await CheckAsync(
             names.Select(static name => new Row(
                 name,
                 With(ciphers: ["aes256-ctr"], macs: [name]),
                 [.. Quiet, "-o", "Ciphers=aes256-ctr", "-o", $"MACs={name}"]
-            ))
+            )),
+            oneByOne: true
         );
     }
 
-    // StrictHostKeyChecking lets it connect only to the key that known_hosts has.
+    // StrictHostKeyChecking lets it connect only to the key that known_hosts has. The server offers an old algorithm only where
+    // it is told to.
     [Fact(Timeout = 120_000)]
     public async Task It_accepts_a_host_key_of_every_type()
     {
-        RequireSsh();
+        string[] names = await KnownAsync(
+            "HostKeyAlgorithms",
+            SshAlgorithms.Legacy.HostKeys.Select(static item => SshAlgorithms.NameOf(item))
+        );
         SshPrivateKey[] keys =
         [
             PeerKeys.Ed25519Host,
@@ -88,11 +99,18 @@ public sealed class OpenSshClientTests : IDisposable
             from key in keys
             from algorithm in key.PublicKey.SignatureAlgorithms
             let name = SshAlgorithms.NameOf(algorithm)
+            where names.Contains(name)
             select new Row(
                 name,
-                new SshServerPeerOptions { Methods = ["none"], HostKeys = [key] },
+                new SshServerPeerOptions
+                {
+                    Methods = ["none"],
+                    HostKeys = [key],
+                    HostKeyAlgorithms = SshAlgorithms.IsLegacy(algorithm) ? [name] : null,
+                },
                 [.. Quiet, "-o", $"HostKeyAlgorithms={name}"]
-            )
+            ),
+            oneByOne: true
         );
     }
 
@@ -161,6 +179,7 @@ public sealed class OpenSshClientTests : IDisposable
         await CheckAsync(
             from key in keys
             from algorithm in key.PublicKey.SignatureAlgorithms
+            where SshSignatureAlgorithms.ForCertificates.Contains(algorithm)
             let name = SshSignatureAlgorithms.CertificateNameOf(algorithm)
             where names.Contains(name)
             select new Row(
@@ -299,9 +318,14 @@ public sealed class OpenSshClientTests : IDisposable
     private async Task<string[]> KnownAsync(string kind, IEnumerable<string> names)
     {
         RequireSsh();
-        LimitedProgramResult listed = await _ssh!.RunAsync([], ["-Q", kind]);
-        Assert.True(listed.ExitCode == 0, listed.Text);
-        string[] known = Encoding.ASCII.GetString(listed.Output).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        if (!Listed.TryGetValue(kind, out string[]? known))
+        {
+            LimitedProgramResult listed = await _ssh!.RunAsync([], ["-Q", kind]);
+            Assert.True(listed.ExitCode == 0, listed.Text);
+            known = Encoding.ASCII.GetString(listed.Output).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+            Listed[kind] = known;
+        }
+
         foreach (string name in names.Except(known))
         {
             _output.WriteLine($"This ssh does not know {name}.");
@@ -312,10 +336,23 @@ public sealed class OpenSshClientTests : IDisposable
         return common;
     }
 
-    // Every row that fails is reported. The clients wait for each other in LimitedProgram.
-    private async Task CheckAsync(IEnumerable<Row> rows)
+    // Every row that fails is reported. The clients wait for each other in LimitedProgram. One by one they leave the rest of its
+    // places to the other tests that start a program, which is for the facts with many rows.
+    private async Task CheckAsync(IEnumerable<Row> rows, bool oneByOne = false)
     {
-        string?[] faults = await Task.WhenAll(rows.Select(ConnectAsync));
+        List<string?> faults = [];
+        if (oneByOne)
+        {
+            foreach (Row row in rows)
+            {
+                faults.Add(await ConnectAsync(row));
+            }
+        }
+        else
+        {
+            faults.AddRange(await Task.WhenAll(rows.Select(ConnectAsync)));
+        }
+
         string[] wrong = [.. faults.OfType<string>()];
         Assert.True(wrong.Length == 0, string.Join("\n\n", wrong));
     }

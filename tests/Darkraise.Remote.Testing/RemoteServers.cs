@@ -147,6 +147,17 @@ public static class RemoteServers
             return missing;
         if (!Software.Contains(software))
             return $"the unknown software {software}";
+        bool isLegacy = false;
+        if (entry.TryGetProperty("profile", out JsonElement profile))
+        {
+            isLegacy = profile.ValueKind == JsonValueKind.String && profile.ValueEquals("legacy");
+            bool isModern = profile.ValueKind == JsonValueKind.String && profile.ValueEquals("modern");
+            if (!isLegacy && !isModern)
+            {
+                return $"the unknown profile {profile.GetRawText()}";
+            }
+        }
+
         if (
             !entry.TryGetProperty("port", out JsonElement portValue)
             || portValue.ValueKind != JsonValueKind.Number
@@ -167,7 +178,10 @@ public static class RemoteServers
             return $"the key file {keyFile} does not exist";
 
         string[] hostKeys = [.. keysValue.EnumerateArray().Select(key => key.GetString()!)];
-        server = new RemoteServer(id, software, version, new RemoteEndpoint(host, port), user, password, keyFile, hostKeys);
+        server = new RemoteServer(id, software, version, new RemoteEndpoint(host, port), user, password, keyFile, hostKeys)
+        {
+            IsLegacy = isLegacy,
+        };
         return null;
     }
 }

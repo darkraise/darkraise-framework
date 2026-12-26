@@ -117,12 +117,10 @@ internal sealed class SshTransportHandshake(SshTransport transport)
     }
 
     // Only the server's KEXINIT says whether it has strict key exchange, without which ChaCha20 must not be used
-    // (CVE-2023-48795). That matters where ChaCha20 leads the offer, for the server would take it. A server that has said nothing
-    // in time is offered AES-GCM first, which one that is too old for strict key exchange has.
+    // (CVE-2023-48795). KexLists knows where that matters and what a server is offered that has said nothing in time.
     private async Task<ChaChaPlace> PlaceChaChaAsync()
     {
-        IReadOnlyList<SshCipherAlgorithm> ciphers = transport.Algorithms.Ciphers;
-        if (ciphers[0] != SshCipherAlgorithm.ChaCha20Poly1305 || ciphers.Count == 1)
+        if (!KexLists.WaitsForServer(transport.Algorithms))
         {
             return ChaChaPlace.AsListed;
         }
@@ -130,14 +128,8 @@ internal sealed class SshTransportHandshake(SshTransport transport)
         Task first = Task.WhenAny(ServerOffered.Task, transport.Ending);
         await first.WaitAsync(ServerOfferTimeout, transport.Time).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         transport.ThrowIfEnded();
-        if (!ServerOffered.Task.IsCompleted)
-        {
-            return ChaChaPlace.BehindGcm;
-        }
-
-        KexInit server = await ServerOffered.Task.ConfigureAwait(false);
-        KexLists offer = KexLists.Offer(transport.Algorithms, [], ChaChaPlace.AsListed);
-        return KexNegotiation.IsStrict(offer, server.Lists) ? ChaChaPlace.AsListed : ChaChaPlace.Absent;
+        KexInit? server = ServerOffered.Task.IsCompleted ? await ServerOffered.Task.ConfigureAwait(false) : null;
+        return KexLists.PlaceFor(transport.Algorithms, server?.Lists);
     }
 
     // Asks the application something. The deadline stands still, for a person may have to answer, and the loop reads on, so that

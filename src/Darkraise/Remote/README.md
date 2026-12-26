@@ -50,7 +50,7 @@ for it.
 | `Darkraise.Remote.Ssh.KnownHosts` | `KnownHostsFile`, `KnownHostsVerifier`, `HostKeyPrompt`, `HostKeyAnswer`, `KnownHostsWriteFailure` |
 | `Darkraise.Remote.Ssh.Authentication` | `SshAuthenticationMethod`; `SshPasswordAuthentication`, `SshPasswordRequest`, `SshPasswordChangeRequest`; `SshPublicKeyAuthentication`; `SshAgentAuthentication`, `SshSecurityKeyWait`; `SshKeyboardInteractiveAuthentication`, `SshInteractiveRequest`, `SshInteractivePrompt`; `SshAuthenticationException`, `SshAuthenticationAttempt`, `SshAuthenticationOutcome` |
 | `Darkraise.Remote.Ssh.Agent` | `SshAgentConnector`, `SshAgentClient`, `SshAgentIdentity`, `SshAgentException`, `SshAgentError` |
-| `Darkraise.Remote.Ssh.Transport` | `SshAlgorithms`, `SshKeyExchangeAlgorithm`, `SshCipherAlgorithm`, `SshMacAlgorithm` |
+| `Darkraise.Remote.Ssh.Transport` | `SshAlgorithms`, `SshKeyExchangeAlgorithm`, `SshCipherAlgorithm`, `SshMacAlgorithm`; `SshAlgorithmException`, `SshAlgorithmKind` |
 | `Darkraise.Remote.Ssh.Channels` | `SshChannelException`, `SshChannelOpenFailure` |
 | `Darkraise.Remote.Ssh.Forwarding` | `SshForward`, `SshForwardRequest`, `SshForwardKind`, `SshForwardAddress`, `SshForwardState`, `SshForwardConnection`; `SshForwardStateEventArgs`, `SshForwardFailedEventArgs`; `SshForwardException`, `SshForwardError` |
 | `Darkraise.Remote.Ssh.Configuration` | `SshConfiguration`, `SshConfigurationQuery`, `SshSessionType`, `SshHostConfiguration`, `SshDirective`, `SshUnappliedDirective`, `SshConfigurationException` |
@@ -805,6 +805,21 @@ ways to log in there are is settled when the host is resolved: a key file that w
 **With a `CertificateFile` line an encrypted PEM file without its `.pub` is opened first,** and its passphrase asked
 for, because nothing says which key it holds. Without such a line the certificate beside the file says it.
 
+**Old algorithms** are allowed where a line of the user's file writes their names out, `HostKeyAlgorithms +ssh-rsa`
+say, because there the user makes the exception for that host. A pattern never stands for one: `HostKeyAlgorithms *` and
+`PubkeyAcceptedAlgorithms +ssh-*` bring none in. `RequiredRSASize` may go down to 1,024; a smaller number counts as
+1,024 and is reported. In `CASignatureAlgorithms` the name `ssh-rsa` is one that the module does not have. Each line
+that allows such a name or a size below 2,048 is a warning to the resolver's `Logger`, with the file, the line and the
+names. Nothing more is read into the file: a host that also needs an algorithm that the file does not name ends in an
+`SshAlgorithmException` (Old servers).
+
+**The system's file allows no old algorithm**, because nobody who uses the application made that exception; `ssh` makes
+no such difference. A line of that file goes without the old names, a line that names nothing else leaves the module's
+own list in force, and a `RequiredRSASize` below 2,048 counts as 2,048. The line is in `NotApplied`, and a warning says
+how to get the same: users write it into their own file, or the application chooses `SshAlgorithms.Legacy`. An included
+file is the user's or the system's as the one that includes it is, wherever it lies. Of two files that an application
+hands to `SshConfiguration` the first is the user's.
+
 ### What it applies
 
 These are the options of OpenSSH 10.6. A line of an option that is never applied is reported only when it asks for
@@ -1103,6 +1118,13 @@ for display.
   `aes128-ctr`. The two in counter mode go with `hmac-sha2-512-etm@openssh.com` or `hmac-sha2-256-etm@openssh.com`.
   On a processor without AES instructions ChaCha20-Poly1305 is the first cipher. RSA keys have at least 2,048 bits
   (`MinimumRsaKeySize`).
+- **`Legacy`** is for one old server that `Modern` does not reach, and nothing but the program's own choice brings it
+  into play (Old servers below). It holds what `Modern` holds, in the same order, and behind that, for servers that have
+  nothing better: `diffie-hellman-group16-sha512`, `diffie-hellman-group18-sha512`, `diffie-hellman-group14-sha256`,
+  `diffie-hellman-group-exchange-sha256` and `diffie-hellman-group14-sha1` for the key exchange;
+  `hmac-sha1-etm@openssh.com`, `hmac-sha2-512`, `hmac-sha2-256` and `hmac-sha1`; and `ssh-rsa`, which is RSA with SHA-1,
+  for host keys and login keys, and never for a certificate. RSA keys have at least 1,024 bits. The ciphers are those of
+  `Modern`.
 - **A list of one's own** starts from `Modern`: `new SshAlgorithms { Ciphers = [SshCipherAlgorithm.Aes256Gcm] }` changes
   the ciphers and leaves the rest.
 - **Certificates have lists of their own,** which follow the others while they are null. `HostCertificates` is then
@@ -1112,22 +1134,71 @@ for display.
   certificates. The offer to a host has three groups: the certificates whose types the verifier has named, the keys,
   and the other certificates. This is why a host that has both shows its certificate only to a verifier that asks for
   one.
-- **No algorithm in common** is a `RemoteProtocolException` that names both lists. `Modern` is narrower than OpenSSH's
-  lists, and the module has no wider one for old servers. It does not negotiate finite-field Diffie-Hellman, `ssh-rsa`
-  with SHA-1, a MAC over the plain text or `hmac-sha1-etm@openssh.com`. Nor does it have `sntrup761x25519-sha512`, a
-  second lattice method that OpenSSH ranks below ML-KEM; `aes192-ctr`, which every server that has it offers with 128 or
-  256 bits too; or the UMAC MACs. `ssh-mldsa44-ed25519` is left out as well: a login of today cannot be forged with a
-  machine of tomorrow, so unlike a key exchange it needs no protection yet, and OpenSSH gives a host the older keys
-  beside that one.
+- **No algorithm in common** is an `SshAlgorithmException`, a `RemoteProtocolException` that names both lists. `Modern`
+  is narrower than OpenSSH's lists: finite-field Diffie-Hellman, `ssh-rsa` with SHA-1, a MAC over the plain text and
+  `hmac-sha1-etm@openssh.com` are in `Legacy` alone. No profile has `sntrup761x25519-sha512`, a second lattice method
+  that OpenSSH ranks below ML-KEM; `aes192-ctr`, which every server that has it offers with 128 or 256 bits too; or the
+  UMAC MACs. `ssh-mldsa44-ed25519` is left out as well: a login of today cannot be forged with a machine of tomorrow,
+  so unlike a key exchange it needs no protection yet, and OpenSSH gives a host the older keys beside that one.
 - **Strict key exchange** is always offered, and enforced whenever the server offers it. Without it
   `chacha20-poly1305@openssh.com` is not negotiated, because a connection under it could lose packets unnoticed (the
   Terrapin attack, CVE-2023-48795).
-- **Never offered or negotiated:** SSH protocol 1; the `none` cipher and MAC; CBC ciphers; RC4; 3DES; DSA; MACs with
-  MD5; compression; GSSAPI; host-based authentication. Recent weaknesses of SSH clients cluster in exactly these, and
-  OpenSSH has removed or disabled most of them. Decrypting a key file is not negotiation: a PuTTY file uses
-  AES-256-CBC, and a version 2 file also SHA-1 and HMAC-SHA-1, because its format says so; these uses are in the key
-  file readers alone, and no connection reaches them. The older encrypted PEM files, whose key derivation is MD5, are
-  read there too.
+- **Never offered or negotiated, by `Legacy` either:** SSH protocol 1; the `none` cipher and MAC; CBC ciphers; RC4;
+  3DES; DSA; `diffie-hellman-group1-sha1`, whose group has 1,024 bits; MACs with MD5; compression; GSSAPI; host-based
+  authentication. Recent weaknesses of SSH clients cluster in exactly these, and OpenSSH has removed or disabled most
+  of them. Decrypting a key file is not negotiation: a PuTTY file uses AES-256-CBC, and a version 2 file also SHA-1
+  and HMAC-SHA-1, because its format says so; these uses are in the key file readers alone, and no connection reaches
+  them. The older encrypted PEM files, whose key derivation is MD5, are read there too.
+
+### Old servers
+
+A router, a switch or a server that nobody updates may have nothing that `Modern` allows, or an RSA host key that is too
+short for it. The connect then ends in an `SshAlgorithmException`: `Kind` says what was missing, `ClientAlgorithms` and
+`ServerAlgorithms` are the two lists, and `LegacyWouldHelp` says whether `SshAlgorithms.Legacy` has an algorithm of
+every kind in common with the server and `Modern` has not. It is no advice: whoever sits on the path can make it true.
+The host key and the login can still fail then. The module never turns to that profile by itself.
+
+```csharp
+var host = new RemoteEndpoint(options.Host, options.Port);
+SshConnection connection;
+try
+{
+    connection = await SshConnection.ConnectAsync(options, cancellationToken);
+}
+catch (SshAlgorithmException refused) when (refused.LegacyWouldHelp && refused.Endpoint == host)
+{
+    // It may be an old device, or somebody on the path: a person decides, once for each host.
+    if (!await askUser(refused, cancellationToken))
+    {
+        throw;
+    }
+
+    options.Algorithms = SshAlgorithms.Legacy;
+    connection = await SshConnection.ConnectAsync(options, cancellationToken);
+}
+```
+
+- **A person decides, once for each host.** When the exception comes, the server has proved nothing. Anybody on the path
+  can send the lists of an old server and hope that the user gives in to weaker algorithms. So keep the answer with the
+  host, and use `Legacy` for that host alone. A host that has connected with `Modern` before and seems to need `Legacy`
+  now is to be treated like one that shows another key than before.
+- **A jump host that is too old** is refused in the same call, and `Endpoint` names it. Change the options of that hop,
+  never those of the target: a yes would weaken the wrong connection, and the connect would fail as before. This is why
+  the sample compares `Endpoint`.
+- **What is in use** on a connection and is in `Legacy` alone stands in `Info.LegacyAlgorithms`, and in a warning in the
+  log.
+- **The login may need the profile too.** `LegacyMightHelp` of an `SshAuthenticationException` is true when the server
+  refused an RSA key and may be one that takes it with SHA-1 only. It is a guess, and the same question to the same
+  person.
+- **A slow device** may take longer for one key exchange than `ConnectTimeout` allows: raise it.
+- **A server that cannot exchange keys twice** hangs, or hangs up, after an hour or after 1 GiB in one direction. Set
+  `RekeyAfter` to `Timeout.InfiniteTimeSpan` and `RekeyAfterBytes` to 64 GiB, its largest value.
+- **What `Legacy` does not reach:** a server that has CBC ciphers alone, such as Cisco IOS before 15.4(2)T and
+  15.2(1)SY; one that has `diffie-hellman-group1-sha1` alone; and one whose RSA host key has fewer than 1,024 bits. A
+  newer firmware or a new key is the way out.
+- **A system may refuse SHA-1 itself.** RHEL 9 and Fedora do, for signatures. `ssh-rsa` does not work there: a connect
+  that agreed on it fails, and a login passes the key over, both with a message that names the system's cryptographic
+  policy. `hmac-sha1` and `diffie-hellman-group14-sha1` are not signatures and work.
 
 ## Bounded input
 
@@ -1208,9 +1279,9 @@ is one.
 |---|---|---|
 | `RemoteConnectionException` | The host or the proxy could not be reached, refused, or the connection was lost. `Phase` says what the connect was doing, and is null for a connection that had been open. `DisconnectCode` and `DisconnectMessage` are the server's own words for its end. | yes for the network. For a server that ends the connection, by its code: no for 1, 2, 3, 5, 7, 8, 9, 13, 14 and 15. For a proxy's refusal, only when the proxy could not reach the host. |
 | `RemoteTimeoutException` | One of the times of Connecting ran out. `Phase` says which part it was. | yes |
-| `RemoteProtocolException` | The other side does not speak the protocol, broke it, passed a limit or has no algorithm in common. Another try ends in the same way. | no |
+| `RemoteProtocolException` | The other side does not speak the protocol, broke it, passed a limit or has no algorithm in common. The last is an `SshAlgorithmException`: `Kind` and the two lists say what was missing, and `LegacyWouldHelp` whether `SshAlgorithms.Legacy` has an algorithm of every kind in common with the server and `Modern` has not (Old servers). Another try ends in the same way. | no |
 | `RemoteHostKeyException` | The host may not be the one it says it is. It is always an `SshHostKeyException`, with the key in `Context` and in `Status` what was known about it, `Changed` also when it shows another key in the middle of a connection, or null when a `known_hosts` file could not be read, when the connection takes nothing but a certificate and the host showed none that counts, or when nothing says so. | no |
-| `RemoteAuthenticationException` | The user was not let in. An `SshAuthenticationException` is about the host, and has the `Attempts` and the `AcceptedMethods`. Any other one is about a proxy, which is its `Endpoint`. | no |
+| `RemoteAuthenticationException` | The user was not let in. An `SshAuthenticationException` is about the host, and has the `Attempts` and the `AcceptedMethods`; `LegacyMightHelp` is true when the server may be an old one that takes an RSA key with SHA-1 only. Any other one is about a proxy, which is its `Endpoint`. | no |
 | `SshChannelException` | One shell, command or tunnel was refused, or the server has closed it. The connection goes on. `Reason` says why it was not opened. | for `ConnectFailed` and `ResourceShortage` |
 | `SshForwardException` | A forward does not listen, on this machine (`CannotListen`) or on the server (`RefusedByServer`), or a program asked a dynamic one for what it does not do (`UnusableRequest`). `Reason` says which. The connection goes on. | for a port of this machine that is in use |
 | `SftpException` | The SFTP server refused a request, or a request cannot be made of this server or this file. The client and the connection go on. `Reason` says what kind of refusal it is, `Path` what was refused, and `ServerMessage` what the server said about it. | no |
@@ -1293,7 +1364,7 @@ was tried and which key file did not open.
 | Level | Lines |
 |---|---|
 | Information | connected, with the server's identification and the algorithms; logged in, with the method; closed, with the cause; a Telnet or raw TCP session connected, with the words that it is not encrypted, and ended, with the cause; a forward that listens or was stopped, with its address and its target; a link that was lost, each attempt to connect again, and the connection that is there again |
-| Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a `ModeChanged` that threw; names of an SFTP listing that were left out, their number and the first of them; writes that failed after the `Dispose` of an SFTP stream; a replacement in steps that stopped between two of them inside a tree; a forward that failed; an address on which a server may go on listening; the first channel of each type that a server opens for no forward; a line of an `ssh_config` file that was let pass although it says how safe the connection has to be |
+| Warning | an unanswered keep-alive question; a limit that was passed; a host key that could not be stored; a `ModeChanged` that threw; names of an SFTP listing that were left out, their number and the first of them; writes that failed after the `Dispose` of an SFTP stream; a replacement in steps that stopped between two of them inside a tree; a forward that failed; an address on which a server may go on listening; the first channel of each type that a server opens for no forward; a line of an `ssh_config` file that was let pass although it says how safe the connection has to be; the algorithms, or the RSA host key of fewer than 2,048 bits, that a connection to an old server uses; a login signed with `ssh-rsa`; a line of an `ssh_config` file that names such an algorithm or such a size, which only the user's file can allow |
 | Debug | each step of the route, of the identification and of a key exchange with the lists of both sides; the wait for the verifier; each attempt of a login, with the key's fingerprint, the certificate's key id and the outcome; new keys; a message that the server did not know; a channel opened, closed or refused; a window that is used up, with the side that waits; a variable that the server refused; each option and each sub-negotiation of a Telnet session, sent or received, by name and length, each change of its mode and each new size; an option of the TCP connection that the system does not take; a Telnet or raw TCP connection that failed as it was closed; an SFTP session opened, with its lengths and extensions, and closed, with the cause; the end of each transfer, with both paths, the bytes and the time; a `.part` file that was of no use; a refusal that nobody waited for; each connection of a forward, with its end and its bytes; each connection to a forwarded agent, and each request of it, with whether the agent got it; each `ssh_config` file that is read; a channel of the server that is one too many; the certificate that a host showed, with the type and the fingerprint of its authority, its key id, serial number and validity; whether the agent knows which host it signs for; the wait for a security key, begun and ended; a certificate file that is passed over, or at a login any file of a host's lines, with the reason |
 | Trace | the number and the size of each packet; the length of each read and each write of a Telnet or raw TCP session, and the Telnet commands without an option; the type, the id and the length of each SFTP message |
 
@@ -1357,15 +1428,17 @@ writes throws them too. The other two have internal ones.
 - **Hand-written, internal, in `Darkraise.Remote.Cryptography`:** X25519, Ed25519, ChaCha20, Poly1305, AES-CTR as
   a wrapper over the built-in AES, ML-KEM-768 with the SHA-3 and SHAKE functions under it (macOS has none of them,
   and OpenSSL before 3.3 cannot read SHAKE in pieces), finite-field Diffie-Hellman in groups 14, 16 and 18
-  (RFC 3526) over a modular exponentiation that takes any odd modulus of 1,024 to 8,192 bits, bcrypt-pbkdf for
-  OpenSSH key files, and Argon2 with BLAKE2b for PuTTY's. Only the tests use the finite-field groups. When a runtime
-  gains one of these (X25519 is announced for .NET 11), the kernel defers to it where it is supported.
+  (RFC 3526) or in a group of 2,048 to 8,192 bits that the server names (RFC 4419), over a modular exponentiation
+  that takes any odd modulus of 1,024 to 8,192 bits, bcrypt-pbkdf for OpenSSH key files, and Argon2 with BLAKE2b for
+  PuTTY's. When a runtime gains one of these (X25519 is announced for .NET 11), the kernel defers to it where it is
+  supported.
 - **Constant time.** No branch and no table index depends on a secret in the curve arithmetic, ChaCha20, Poly1305,
   ML-KEM or the modular exponentiation. The key derivations cannot promise that: bcrypt indexes Blowfish's S-boxes
   with secret values, and Argon2d, and Argon2id after the first half of its first pass, choose the blocks they read
   by what the memory holds. These two run on the passphrase of a key file, on the machine that holds the file, and
-  nothing else may use them. Tags and MACs are compared with `CryptographicOperations.FixedTimeEquals` before the
-  payload is touched.
+  nothing else may use them. Tags and MACs are compared with `CryptographicOperations.FixedTimeEquals` before a byte
+  of the payload is used. With encrypt-and-MAC, which `Legacy` alone has, the packet has been decrypted by then, and
+  only its length read.
 - **Secrets are cleared.** Keys and intermediate secrets are cleared with `CryptographicOperations.ZeroMemory`, and an
   array in which a kernel keeps one is pinned, because a garbage collection that moved it would leave a copy. One key
   is out of reach: on Windows `MLKem.Dispose` leaves the native key to the finalizer, so `MlKem768KeyPair.Dispose`
@@ -1374,7 +1447,7 @@ writes throws them too. The other two have internal ones.
   verifier that accepts a malformed signature passes every test against an honest server:
   - known-answer tests from its specification (RFC 7748, RFC 8032, RFC 8439, FIPS 197 with SP 800-38A, FIPS 202,
     FIPS 203 with the vectors of NIST's ACVP server, RFC 7693, RFC 9106, and OpenBSD's test suite for bcrypt-pbkdf),
-    and for the finite-field groups the primes computed from RFC 3526's formulas;
+    and for the finite-field groups the primes computed from RFC 3526's formulas and the test data of RFC 5114;
   - the Project Wycheproof vector sets for X25519, Ed25519, ChaCha20-Poly1305 and ML-KEM, which hold the cases the
     specifications' own vectors lack (low-order and non-canonical points, a non-canonical `S`, carry edges), kept
     as test assets with their notice. An all-zero X25519 result and an Ed25519 signature whose `S` is not below the
@@ -1541,7 +1614,8 @@ Where each kind of test goes:
 - **The samples of this file** are the bodies of tests in `tests/Darkraise.Core.Tests/Remote/RemoteReadmeTests.cs`,
   between `// README:<name>` and `// README:end`, run against the scripted server. The one that reads a terminal is in
   `tests/Darkraise.Tests/Remote/TerminalChannelSample.cs`. A test fails when a block here and its body differ, and when
-  a C# block has none. Each block has a heading of its own. The bodies of Certificates and Security keys are in
+  a C# block has none. Each block has a heading of its own. The body of Old servers is in
+  `tests/Darkraise.Core.Tests/Remote/Ssh/OldServersSampleTests.cs`. The bodies of Certificates and Security keys are in
   `tests/Darkraise.Core.Tests/Remote/Ssh/SshConnectionCertificateTests.cs`. The bodies of the five from Forwarding
   ports to Reading ssh_config are in the test files that the rows of `RemoteReadmeTests` name, and `ReadmeOptionsTests`
   holds the lists of options to the module's own table. The bodies of the two in Telnet and raw TCP are in
@@ -1573,7 +1647,7 @@ Where each kind of test goes:
   question, by a certificate over each type of key, by the files that PuTTYgen writes and by a security key, in a
   scripted agent and in OpenSSH's own; what a server refuses of these, by the reason in its log; a host that is trusted
   by the authority of its certificate, and one whose certificate does not count; every algorithm that a server shares
-  with `Modern`; commands with their status and both outputs, signals and the size of a terminal; many channels at once
+  with `Modern`, and each one that `Legacy` adds; commands with their status and both outputs, signals and the size of a terminal; many channels at once
   and one after another; a tunnel; forwards of every kind, both ways; a login over one jump host and over two; a
   forwarded agent; a connection that is cut and made again, with its forwards; a host that is known from an `ssh_config`
   file; large transfers both ways while the keys are replaced; keep-alive questions; and over SFTP listings, links,
@@ -1583,16 +1657,20 @@ Where each kind of test goes:
   per announced server; with no server announced it has the one placeholder row `(none)`, which skips. A theory about
   certificates has rows for the OpenSSH servers alone (`AnnouncedServers.OpenSshIds`), because Dropbear knows none.
   `RemoteServer.ConnectOptions()` gives the options for one: a login with its key file, and a verifier that takes the
-  announced host keys and no other.
+  announced host keys and no other. For a server of the legacy profile
+  (`IsLegacy`) they name `SshAlgorithms.Legacy`. Such a server has no row in `AnnouncedServers.Ids`; a theory that it can
+  take part in has its rows from `AllIds`.
 - **Guards** stay in `tests/Darkraise.Tests/Remote` (Guard rules above).
 - **The time to connect** is measured beside OpenSSH's own client by the rows `remote.connect-ed25519`, whose bar of
   1.25 is reported and not gated, and `remote.connect-mlkem` (`tests/Darkraise.Benchmarks/README.md`, Remote rows).
 
-The servers are three SSH daemons in containers, defined by `tools/remote/compose.yml` and built from pinned upstream
+The servers are four SSH daemons in containers, defined by `tools/remote/compose.yml` and built from pinned upstream
 tarballs on one pinned Debian base, each with its release's default algorithm lists: OpenSSH 10.6p2 (`openssh-10.6`),
-OpenSSH 8.9p1 (`openssh-8.9`, before the post-quantum default and strict key exchange) and Dropbear 2026.94
-(`dropbear-2026.94`). `python3 tools/remote/servers.py up` builds and starts them, proves each with OpenSSH's own client
-by key and by password, and writes the servers file. Both OpenSSH servers are built with PAM, so that they ask by
+OpenSSH 8.9p1 (`openssh-8.9`, before the post-quantum default and strict key exchange), Dropbear 2026.94
+(`dropbear-2026.94`) and Dropbear 2013.60 (`dropbear-2013.60`, of the profile `legacy`: it offers what old network
+devices offer, with an RSA host key of 1,039 or 1,040 bits, and `Modern` does not reach it). `python3
+tools/remote/servers.py up` builds and starts them, proves each with OpenSSH's own client by key and by password, and
+writes the servers file. Both OpenSSH servers are built with PAM, so that they ask by
 keyboard-interactive, and `openssh-10.6` exempts every address from its connection penalties, which refused logins would
 earn the tests. Their start script also makes an authority of hosts and its certificate over each host key, for the
 address 127.0.0.1. Their image has the programs that tests run on the server over a connection of their own:

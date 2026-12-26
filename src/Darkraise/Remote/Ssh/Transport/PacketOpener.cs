@@ -7,7 +7,8 @@ namespace Darkraise.Remote.Ssh.Transport;
 // counts the packets. It starts in the clear with sequence number 0. One loop uses it, for Dispose too.
 // A packet is judged in a fixed order, and each breach is a RemoteProtocolException that ends the connection. The length is held
 // against the limit before the caller is asked for more than the header, so no buffer grows for a length that is refused. The tag
-// is checked before any byte behind the length is used. The padding and the message number come last.
+// is checked before any byte behind the length is used, also where the packet had to be decrypted for that. The padding and the
+// message number come last.
 [Experimental("DRREMOTE001")]
 internal sealed class PacketOpener : IDisposable
 {
@@ -15,7 +16,8 @@ internal sealed class PacketOpener : IDisposable
     // asks of a whole packet are not demanded, because OpenSSH sends packets of 12 under ChaCha20.
     private const int MinPacketLength = 6;
 
-    // SSH_DISCONNECT_MAC_ERROR (RFC 4253 section 11.1).
+    // SSH_DISCONNECT_PROTOCOL_ERROR and SSH_DISCONNECT_MAC_ERROR (RFC 4253 section 11.1).
+    private const int ProtocolError = 2;
     private const int MacError = 5;
 
     private readonly int _maxPacketLength;
@@ -108,11 +110,16 @@ internal sealed class PacketOpener : IDisposable
 
     public void Dispose() => _cipher.Dispose();
 
+    // The code for a length that is refused. Where the length comes out of a block that was decrypted before its MAC could be
+    // checked, a code of its own would tell whoever altered the block something about its plaintext. So there a length that
+    // cannot be ends the connection like a MAC that does not hold.
+    private int LengthError => _cipher.HeaderSize > PacketCipher.LengthFieldSize ? MacError : ProtocolError;
+
     private int RequireLength(uint length)
     {
         if (length > _maxPacketLength)
         {
-            throw RemoteProtocolException.Exceeds(nameof(RemoteLimits.MaxPacketLength), _maxPacketLength, _endpoint);
+            throw RemoteProtocolException.Exceeds(nameof(RemoteLimits.MaxPacketLength), _maxPacketLength, _endpoint, LengthError);
         }
 
         long counted = _cipher.CountsLengthField ? PacketCipher.LengthFieldSize + length : length;
@@ -124,7 +131,10 @@ internal sealed class PacketOpener : IDisposable
                     $"A packet has the length {length}, below {MinPacketLength} or not padded to blocks of {_cipher.BlockSize}."
                 ),
                 _endpoint
-            );
+            )
+            {
+                CodeToSend = LengthError,
+            };
         }
 
         return (int)length;

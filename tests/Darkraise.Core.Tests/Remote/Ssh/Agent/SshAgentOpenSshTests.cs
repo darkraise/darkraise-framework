@@ -112,6 +112,7 @@ public sealed class SshAgentOpenSshTests : IDisposable
             SshSignatureAlgorithm.EcdsaNistP256,
             SshSignatureAlgorithm.RsaSha512,
             SshSignatureAlgorithm.RsaSha256,
+            SshSignatureAlgorithm.RsaSha1,
         ];
         Assert.Equal(all, signed);
 

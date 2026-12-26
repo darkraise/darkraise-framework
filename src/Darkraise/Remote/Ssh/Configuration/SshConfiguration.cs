@@ -22,7 +22,9 @@ namespace Darkraise.Remote.Ssh.Configuration;
 /// A file is the user's when it is read as the user's, or when a file of the user includes it. It is the system's when it is
 /// read as the system's, or when a file of the system includes it. That goes for every depth, and a file that both include is
 /// the user's one time and the system's the other. Where a file lies, who owns it and what a link leads to make no difference.
-/// Whose a file is decides where a relative <c>Include</c> in it starts and whether one may begin with a <c>~</c>.
+/// Whose a file is decides where a relative <c>Include</c> in it starts, whether one may begin with a <c>~</c>, and, for an
+/// <c>SshHostResolver</c>, whether a line may allow an algorithm that <c>SshAlgorithms.Legacy</c> alone holds or an RSA key below
+/// 2,048 bits: only one of the user's may.
 /// </para>
 /// <para>
 /// A default file, or one that an <c>Include</c> names, is refused when other users can write to it. On Linux and macOS that is
@@ -44,11 +46,13 @@ public sealed class SshConfiguration
     /// <summary>Takes a file in place of the user's, as <c>ssh -F</c> does.</summary>
     /// <param name="userFile">
     /// The path of the file, which has to exist when a host is evaluated. It counts as the user's, wherever it lies. An
-    /// <c>Include</c> in it means what it means in the user's own file, so a relative one starts in <c>~/.ssh</c>.
+    /// <c>Include</c> in it means what it means in the user's own file, so a relative one starts in <c>~/.ssh</c>. Who can write
+    /// to it is not checked, so name only a file that nobody else can change.
     /// </param>
     /// <param name="systemFile">
     /// The path of a file that is read after it in place of the system's, or null for none. It has to exist too. It counts as
-    /// the system's, wherever it lies. A relative <c>Include</c> in it starts in its own folder.
+    /// the system's, wherever it lies. A relative <c>Include</c> in it starts in its own folder. Who can write to it is not
+    /// checked, so name only a file that nobody else can change.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="userFile"/> is null.</exception>
     /// <exception cref="ArgumentException">

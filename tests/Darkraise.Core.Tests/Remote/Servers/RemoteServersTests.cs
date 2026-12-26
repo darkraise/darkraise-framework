@@ -1,3 +1,4 @@
+using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
 
 namespace Darkraise.Tests.Remote.Servers;
@@ -16,6 +17,9 @@ public class RemoteServersTests
             "no server",
             "an id twice",
             "unknown software",
+            "unknown profile",
+            "a profile in capitals",
+            "a profile that is no text",
             "port 0",
             "port 65536",
             "missing key file",
@@ -64,6 +68,24 @@ public class RemoteServersTests
         Assert.Equal(3, second.HostKeys.Count);
     }
 
+    // An entry that does not name a profile is of a server of today.
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("\"modern\"", false)]
+    [InlineData("\"legacy\"", true)]
+    public void The_profile_decides_with_which_algorithms_a_test_connects(string? profile, bool isLegacy)
+    {
+        RemoteAnnouncement announcement = Read(
+            $"[{Entry("dropbear-2013.60", "dropbear", "2013.60", 49183, profile: profile)}]",
+            null
+        );
+
+        Assert.Empty(announcement.Problems);
+        RemoteServer server = Assert.Single(announcement.Servers);
+        Assert.Equal(isLegacy, server.IsLegacy);
+        Assert.Same(isLegacy ? SshAlgorithms.Legacy : SshAlgorithms.Modern, server.ConnectOptions().Algorithms);
+    }
+
     [Theory]
     [MemberData(nameof(BrokenAnnouncements))]
     public void Each_broken_announcement_is_a_problem(string name)
@@ -84,6 +106,21 @@ public class RemoteServersTests
             "unknown software" => (
                 Read($"[{good}, {Entry("putty-0.81", "putty", "0.81", 49183)}]", null),
                 ["putty-0.81", "putty"],
+                ["openssh-10.6"]
+            ),
+            "unknown profile" => (
+                Read($"[{good}, {Entry("dropbear-2026.94", "dropbear", "2026.94", 49182, profile: "\"ancient\"")}]", null),
+                ["dropbear-2026.94", "profile", "ancient"],
+                ["openssh-10.6"]
+            ),
+            "a profile in capitals" => (
+                Read($"[{good}, {Entry("dropbear-2026.94", "dropbear", "2026.94", 49182, profile: "\"LEGACY\"")}]", null),
+                ["dropbear-2026.94", "profile", "LEGACY"],
+                ["openssh-10.6"]
+            ),
+            "a profile that is no text" => (
+                Read($"[{good}, {Entry("dropbear-2026.94", "dropbear", "2026.94", 49182, profile: "true")}]", null),
+                ["dropbear-2026.94", "profile", "true"],
                 ["openssh-10.6"]
             ),
             "port 0" => (
@@ -138,8 +175,19 @@ public class RemoteServersTests
         Assert.Equal(servers, announcement.Servers.Select(server => server.Id));
     }
 
-    private static string Entry(string id, string software, string version, int port, string keyFile = KeyA) =>
-        $$"""{"id": "{{id}}", "software": "{{software}}", "version": "{{version}}", "host": "127.0.0.1", "port": {{port}}, "user": "darkraise", "password": "throwaway", "keyFile": "{{keyFile}}", "hostKeys": {{HostKeys}}}""";
+    // profile: the value as it stands in the file, or null for an entry without the field.
+    private static string Entry(
+        string id,
+        string software,
+        string version,
+        int port,
+        string keyFile = KeyA,
+        string? profile = null
+    )
+    {
+        string field = profile is null ? "" : $"\"profile\": {profile}, ";
+        return $$"""{"id": "{{id}}", "software": "{{software}}", "version": "{{version}}", {{field}}"host": "127.0.0.1", "port": {{port}}, "user": "darkraise", "password": "throwaway", "keyFile": "{{keyFile}}", "hostKeys": {{HostKeys}}}""";
+    }
 
     // text null: the file exists but reading it fails.
     private static RemoteAnnouncement Read(string? text, string? require, bool exists = true) =>

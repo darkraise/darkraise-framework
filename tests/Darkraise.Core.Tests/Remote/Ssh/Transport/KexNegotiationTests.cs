@@ -93,8 +93,9 @@ public sealed class KexNegotiationTests
     {
         KexLists both = Lists(hostKeys: $"{name},ssh-ed25519");
 
-        RemoteProtocolException refused = Assert.Throws<RemoteProtocolException>(() => KexNegotiation.Negotiate(both, both));
+        SshAlgorithmException refused = Assert.Throws<SshAlgorithmException>(() => KexNegotiation.Negotiate(both, both));
 
+        Assert.Equal(SshAlgorithmKind.HostKey, refused.Kind);
         Assert.Contains("host key algorithm", refused.Message, StringComparison.Ordinal);
     }
 
@@ -173,8 +174,9 @@ public sealed class KexNegotiationTests
         Assert.Empty(modern.MacsToServer.Intersect(server.MacsToServer));
         KexLists client = modern with { CiphersToServer = ["aes256-ctr"], CiphersToClient = ["aes256-ctr"] };
 
-        RemoteProtocolException refused = Assert.Throws<RemoteProtocolException>(() => KexNegotiation.Negotiate(client, server));
+        SshAlgorithmException refused = Assert.Throws<SshAlgorithmException>(() => KexNegotiation.Negotiate(client, server));
 
+        Assert.Equal(SshAlgorithmKind.Mac, refused.Kind);
         Assert.Contains("MAC to the server", refused.Message, StringComparison.Ordinal);
         Assert.Contains($"{Etm512}, {Etm256}", refused.Message, StringComparison.Ordinal);
         Assert.Contains("hmac-sha2-256.", refused.Message, StringComparison.Ordinal);
@@ -185,34 +187,121 @@ public sealed class KexNegotiationTests
     {
         KexLists good = Lists(ciphers: "aes256-ctr");
         string[] others = ["other-a", "other-b"];
-        (string Kind, IReadOnlyList<string> Offered, KexLists Server)[] cases =
+        (SshAlgorithmKind Kind, string What, IReadOnlyList<string> Offered, KexLists Server)[] cases =
         [
-            ("key exchange method", good.KeyExchanges, good with { KeyExchanges = others }),
-            ("host key algorithm", good.HostKeys, good with { HostKeys = others }),
-            ("cipher to the server", good.CiphersToServer, good with { CiphersToServer = others }),
-            ("cipher to the client", good.CiphersToClient, good with { CiphersToClient = others }),
-            ("MAC to the server", good.MacsToServer, good with { MacsToServer = others }),
-            ("MAC to the client", good.MacsToClient, good with { MacsToClient = others }),
-            ("compression to the server", good.CompressionToServer, good with { CompressionToServer = others }),
-            ("compression to the client", good.CompressionToClient, good with { CompressionToClient = others }),
+            (SshAlgorithmKind.KeyExchange, "key exchange method", good.KeyExchanges, good with { KeyExchanges = others }),
+            (SshAlgorithmKind.HostKey, "host key algorithm", good.HostKeys, good with { HostKeys = others }),
+            (SshAlgorithmKind.Cipher, "cipher to the server", good.CiphersToServer, good with { CiphersToServer = others }),
+            (SshAlgorithmKind.Cipher, "cipher to the client", good.CiphersToClient, good with { CiphersToClient = others }),
+            (SshAlgorithmKind.Mac, "MAC to the server", good.MacsToServer, good with { MacsToServer = others }),
+            (SshAlgorithmKind.Mac, "MAC to the client", good.MacsToClient, good with { MacsToClient = others }),
+            (
+                SshAlgorithmKind.Compression,
+                "compression to the server",
+                good.CompressionToServer,
+                good with
+                {
+                    CompressionToServer = others,
+                }
+            ),
+            (
+                SshAlgorithmKind.Compression,
+                "compression to the client",
+                good.CompressionToClient,
+                good with
+                {
+                    CompressionToClient = others,
+                }
+            ),
         ];
         var endpoint = new RemoteEndpoint("host.test", 22);
         Assert.NotNull(KexNegotiation.Negotiate(good, good));
-        foreach ((string kind, IReadOnlyList<string> offered, KexLists server) in cases)
+        foreach ((SshAlgorithmKind kind, string what, IReadOnlyList<string> offered, KexLists server) in cases)
         {
-            RemoteProtocolException refused = Assert.Throws<RemoteProtocolException>(() =>
+            SshAlgorithmException refused = Assert.Throws<SshAlgorithmException>(() =>
                 KexNegotiation.Negotiate(good, server, endpoint)
             );
 
-            Assert.Contains(kind, refused.Message, StringComparison.Ordinal);
-            Assert.Contains(string.Join(", ", offered), refused.Message, StringComparison.Ordinal);
-            Assert.Contains("other-a, other-b", refused.Message, StringComparison.Ordinal);
+            Assert.Equal(
+                $"No {what} could be agreed on. The client offers {string.Join(", ", offered)};"
+                    + " the server offers other-a, other-b.",
+                refused.Message
+            );
+            Assert.Equal((what, kind), (what, refused.Kind));
+            Assert.Equal(offered, refused.ClientAlgorithms);
+            Assert.Equal(others, refused.ServerAlgorithms);
             Assert.Equal(endpoint, refused.Endpoint);
+            Assert.False(refused.IsTransient);
+            Assert.False(refused.LegacyWouldHelp);
 
             // SSH_DISCONNECT_KEY_EXCHANGE_FAILED, RFC 4253 section 11.1.
             Assert.Equal(3, refused.CodeToSend);
             Assert.Null(refused.Limit);
         }
+    }
+
+    // The kinds are compared in the order of the enum, and of the two directions the one to the server comes first.
+    [Fact]
+    public void Of_several_kinds_that_fail_the_first_is_named()
+    {
+        KexLists good = Lists(ciphers: "aes256-ctr");
+        string[] up = ["other-up"];
+        string[] down = ["other-down"];
+        KexLists server = new()
+        {
+            KeyExchanges = up,
+            HostKeys = up,
+            CiphersToServer = up,
+            CiphersToClient = down,
+            MacsToServer = up,
+            MacsToClient = down,
+            CompressionToServer = up,
+            CompressionToClient = down,
+        };
+
+        Assert.Equal((SshAlgorithmKind.KeyExchange, "other-up"), Refusal(server));
+        server = server with { KeyExchanges = good.KeyExchanges };
+        Assert.Equal((SshAlgorithmKind.HostKey, "other-up"), Refusal(server));
+        server = server with { HostKeys = good.HostKeys };
+        Assert.Equal((SshAlgorithmKind.Cipher, "other-up"), Refusal(server));
+        server = server with { CiphersToServer = good.CiphersToServer };
+        Assert.Equal((SshAlgorithmKind.Cipher, "other-down"), Refusal(server));
+        server = server with { CiphersToClient = good.CiphersToClient };
+        Assert.Equal((SshAlgorithmKind.Mac, "other-up"), Refusal(server));
+        server = server with { MacsToServer = good.MacsToServer };
+        Assert.Equal((SshAlgorithmKind.Mac, "other-down"), Refusal(server));
+        server = server with { MacsToClient = good.MacsToClient };
+        Assert.Equal((SshAlgorithmKind.Compression, "other-up"), Refusal(server));
+        server = server with { CompressionToServer = good.CompressionToServer };
+        Assert.Equal((SshAlgorithmKind.Compression, "other-down"), Refusal(server));
+        server = server with { CompressionToClient = good.CompressionToClient };
+        Assert.NotNull(KexNegotiation.Negotiate(good, server));
+
+        (SshAlgorithmKind Kind, string Server) Refusal(KexLists lists)
+        {
+            SshAlgorithmException refused = Assert.Throws<SshAlgorithmException>(() => KexNegotiation.Negotiate(good, lists));
+            return (refused.Kind, string.Join(',', refused.ServerAlgorithms));
+        }
+    }
+
+    // The lists are for a program that shows them, which has no use for the markers. The message quotes what went over the wire.
+    [Fact]
+    public void The_lists_of_a_refusal_are_copies_without_the_markers()
+    {
+        List<string> offered = ["ecdh-sha2-nistp256", "ext-info-c", "kex-strict-c", "kex-strict-c-v00@openssh.com"];
+        List<string> sent = ["ext-info-s", "other-a", "kex-strict-s", "other-b", "kex-strict-s-v00@openssh.com"];
+
+        SshAlgorithmException refused = Assert.Throws<SshAlgorithmException>(() =>
+            KexNegotiation.Negotiate(Lists() with { KeyExchanges = offered }, Lists() with { KeyExchanges = sent })
+        );
+        offered.Clear();
+        sent.Clear();
+
+        Assert.Equal("ecdh-sha2-nistp256", string.Join(',', refused.ClientAlgorithms));
+        Assert.Equal("other-a,other-b", string.Join(',', refused.ServerAlgorithms));
+        Assert.Contains("ext-info-s, other-a, kex-strict-s, other-b", refused.Message, StringComparison.Ordinal);
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)refused.ClientAlgorithms).Clear());
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)refused.ServerAlgorithms).Clear());
     }
 
     // A peer goes by the first name in common, so one that this module cannot use must end the exchange, although a later one
@@ -221,30 +310,18 @@ public sealed class KexNegotiationTests
     public void A_name_in_common_that_is_no_algorithm_here_is_not_passed_over()
     {
         KexLists good = Lists();
-        KexLists[] lists =
+        (SshAlgorithmKind Kind, KexLists Both)[] rows =
         [
-            good with
-            {
-                KeyExchanges = ["ext-info-c", "curve25519-sha256"],
-            },
-            good with
-            {
-                HostKeys = ["ssh-dss", "ssh-ed25519"],
-            },
-            good with
-            {
-                CiphersToServer = ["aes256-cbc", "aes256-gcm@openssh.com"],
-            },
-            good with
-            {
-                CompressionToServer = ["zlib", "none"],
-            },
-            good with
-            {
-                CompressionToClient = ["zlib@openssh.com", "none"],
-            },
+            (SshAlgorithmKind.KeyExchange, good with { KeyExchanges = ["ext-info-c", "curve25519-sha256"] }),
+            (SshAlgorithmKind.HostKey, good with { HostKeys = ["ssh-dss", "ssh-ed25519"] }),
+            (SshAlgorithmKind.Cipher, good with { CiphersToServer = ["aes256-cbc", "aes256-gcm@openssh.com"] }),
+            (SshAlgorithmKind.Compression, good with { CompressionToServer = ["zlib", "none"] }),
+            (SshAlgorithmKind.Compression, good with { CompressionToClient = ["zlib@openssh.com", "none"] }),
         ];
-        Assert.All(lists, both => Assert.Throws<RemoteProtocolException>(() => KexNegotiation.Negotiate(both, both)));
+        foreach ((SshAlgorithmKind kind, KexLists both) in rows)
+        {
+            Assert.Equal(kind, Assert.Throws<SshAlgorithmException>(() => KexNegotiation.Negotiate(both, both)).Kind);
+        }
     }
 
     [Fact]
@@ -253,14 +330,16 @@ public sealed class KexNegotiationTests
         KexLists good = Lists();
         KexLists server = good with { HostKeys = [.. Enumerable.Range(1000, 5000).Select(i => $"other-{i}")] };
 
-        RemoteProtocolException refused = Assert.Throws<RemoteProtocolException>(() => KexNegotiation.Negotiate(good, server));
+        SshAlgorithmException refused = Assert.Throws<SshAlgorithmException>(() => KexNegotiation.Negotiate(good, server));
 
         Assert.Contains("other-1000, other-1001", refused.Message, StringComparison.Ordinal);
         Assert.InRange(refused.Message.Length, 1000, 1500);
-        RemoteProtocolException empty = Assert.Throws<RemoteProtocolException>(() =>
+        Assert.Equal(server.HostKeys, refused.ServerAlgorithms);
+        SshAlgorithmException empty = Assert.Throws<SshAlgorithmException>(() =>
             KexNegotiation.Negotiate(good, good with { HostKeys = [] })
         );
         Assert.Contains("the server offers nothing", empty.Message, StringComparison.Ordinal);
+        Assert.Empty(empty.ServerAlgorithms);
     }
 
     // RFC 4253 section 7: a guess is wrong when the favourites differ, even if the guessed method is the one agreed on. The

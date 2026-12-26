@@ -449,12 +449,13 @@ public sealed class SshConfigurationOpenSshTests(ITestOutputHelper output) : IDi
     }
 
     // The lists that name certificates. What ssh has and this module does not is left out, and the order of its own lists is
-    // another one, so each list is held to the same names.
+    // another one, so each list is held to the same names. Before 8.8 ssh had ssh-rsa in its own lists, which this module takes only
+    // where a line writes it out.
     [Fact(Timeout = 120_000)]
     public async Task Ssh_makes_the_same_lists_of_algorithms_with_certificates()
     {
         OpenSshClient client = await StartAsync();
-        Assert.SkipWhen(client.Version.CompareTo((8, 5)) < 0, "This ssh is too old for the names of these options.");
+        Assert.SkipWhen(client.Version.CompareTo((8, 8)) < 0, "This ssh has ssh-rsa in its own lists.");
         string?[] differences = await Task.WhenAll(
             AlgorithmLines.Select((line, index) => CompareAlgorithmsAsync(client, line, $"algorithms-{index}"))
         );

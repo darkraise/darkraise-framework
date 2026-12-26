@@ -36,7 +36,7 @@ public sealed class RemoteRowsTests : IDisposable
     [InlineData("""{"kex":5,"connections":1}""", "option kex must be the wire name of a key exchange method")]
     [InlineData("""{"kex":"Curve25519Sha256","connections":1}""", "option kex must be the wire name of a key exchange method")]
     [InlineData(
-        """{"kex":"diffie-hellman-group14-sha256","connections":1}""",
+        """{"kex":"diffie-hellman-group1-sha1","connections":1}""",
         "option kex must be the wire name of a key exchange method"
     )]
     public void A_wrong_option_is_named_before_the_connection_file_is_read(string options, string message)

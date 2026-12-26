@@ -55,8 +55,9 @@ public sealed class SshTransportTests
         await run.EndAsync();
     }
 
-    // Each key exchange, host key type, cipher and MAC once: a login goes through both ways under the first keys, and a request
-    // under the second ones. The key exchanges with SHA-384 and SHA-512 have a longer session id.
+    // Each key exchange, host key type, cipher and MAC that SshAlgorithms.Modern has, once: a login goes through both ways under
+    // the first keys, and a request under the second ones. The key exchanges with SHA-384 and SHA-512 have a longer session id.
+    // What SshAlgorithms.Legacy has beyond that is in LegacyConnectionTests.
     [Fact(Timeout = 60_000)]
     public async Task Both_sides_have_the_same_keys_with_every_algorithm()
     {

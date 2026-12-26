@@ -14,6 +14,7 @@ internal sealed class SshHostResolverLines(
 )
 {
     private readonly List<SshUnappliedDirective> _notApplied = [.. configuration.NotApplied];
+    private readonly List<string> _warnings = [];
 
     public SshHostConfiguration Configuration { get; } = configuration;
 
@@ -26,6 +27,10 @@ internal sealed class SshHostResolverLines(
 
     // Those of the evaluation, and those reported here.
     public IReadOnlyList<SshUnappliedDirective> NotApplied => _notApplied;
+
+    // What is to be logged of lines that name what only an old server needs, once nothing stops the resolver any more. A text
+    // names its line and not the host, so a line that holds for several hosts of a chain has the same text for each.
+    public IReadOnlyList<string> Warnings => _warnings;
 
     public SshDirective? Find(string keyword) => FindAll(keyword).FirstOrDefault();
 
@@ -93,6 +98,9 @@ internal sealed class SshHostResolverLines(
                 IsSecurityRelevant = !isStricter && ConfigurationKeywords.Find(directive.Keyword).IsSecurityRelevant,
             }
         );
+
+    public void Warn(SshDirective directive, string what) =>
+        _warnings.Add($"{ConfigurationText.At(directive.File, directive.Line)}: {directive.Keyword} {what}");
 
     // Makes something of a value that a type of the module holds to its own rules, and a path to those of the system.
     public static T Require<T>(SshDirective directive, Func<T> make)

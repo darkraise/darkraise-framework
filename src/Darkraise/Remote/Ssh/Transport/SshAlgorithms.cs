@@ -7,8 +7,7 @@ namespace Darkraise.Remote.Ssh.Transport;
 
 /// <summary>
 /// The algorithms an SSH connection may use, each kind in the order of preference. Of each list the first one that the server
-/// has too is used; a server that has none of them is refused with a <see cref="RemoteProtocolException"/> that names both
-/// lists.
+/// has too is used; a server that has none of them is refused with an <see cref="SshAlgorithmException"/> that names both lists.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,6 +23,16 @@ namespace Darkraise.Remote.Ssh.Transport;
 /// <para>
 /// <see cref="HostCertificates"/>, <see cref="AuthoritySignatures"/> and <see cref="UserCertificates"/> are null unless they are
 /// set, and follow the lists of keys then: whoever narrows <see cref="HostKeys"/> narrows what is taken in a certificate too.
+/// <see cref="SshSignatureAlgorithm.RsaSha1"/> goes with no certificate, whichever list names it.
+/// </para>
+/// <para>
+/// The enumerations also have the algorithms that <see cref="Legacy"/> alone holds, and a later version may add some. So name
+/// the members of a list one by one, or start from those of <see cref="Modern"/>, and never fill it with all values of an
+/// enumeration.
+/// </para>
+/// <para>
+/// Two are equal only when they share the same list objects: lists that hold the same are not equal. Compare the lists
+/// themselves.
 /// </para>
 /// </remarks>
 [Experimental("DRREMOTE001")]
@@ -85,6 +94,56 @@ public sealed record SshAlgorithms
     /// same signature algorithms hold for certificates, those of hosts, of users and of the authorities behind them.
     /// </summary>
     public static SshAlgorithms Modern { get; } = new();
+
+    /// <summary>
+    /// For one old server, a network device say, that <see cref="Modern"/> does not reach. It holds what <see cref="Modern"/>
+    /// holds, in the same order, and behind that, for servers that have nothing better:
+    /// <c>diffie-hellman-group16-sha512</c>, <c>diffie-hellman-group18-sha512</c>, <c>diffie-hellman-group14-sha256</c>,
+    /// <c>diffie-hellman-group-exchange-sha256</c> and <c>diffie-hellman-group14-sha1</c>;
+    /// <c>hmac-sha1-etm@openssh.com</c>, <c>hmac-sha2-512</c>, <c>hmac-sha2-256</c> and <c>hmac-sha1</c>; and
+    /// <c>ssh-rsa</c>, which is RSA with SHA-1, for host keys and login keys. RSA keys may have 1,024 bits. The ciphers are
+    /// those of <see cref="Modern"/>, and so are the signature algorithms for certificates.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The module never turns to this profile by itself. A connect that needs it ends in an <see cref="SshAlgorithmException"/>
+    /// whose <see cref="SshAlgorithmException.LegacyWouldHelp"/> is true. At that moment the server has proved nothing: whoever
+    /// sits on the path can send the lists of an old server, and hope that the user gives in to weaker algorithms.
+    /// </para>
+    /// <para>
+    /// So an application asks a person, connects again with this profile only after a yes, and keeps the answer with the host. A
+    /// host that has connected with <see cref="Modern"/> before and seems to need this profile now is to be treated like one that
+    /// shows another key than before.
+    /// </para>
+    /// <para>
+    /// A server that <see cref="Modern"/> reaches too gets, as a rule, the same connection with either. But a host that is known
+    /// by its RSA key alone shows that key with this profile, also when it can sign with it by SHA-1 only.
+    /// </para>
+    /// </remarks>
+    public static SshAlgorithms Legacy { get; } =
+        new()
+        {
+            KeyExchanges =
+            [
+                .. ModernKeyExchanges,
+                SshKeyExchangeAlgorithm.DiffieHellmanGroup16Sha512,
+                SshKeyExchangeAlgorithm.DiffieHellmanGroup18Sha512,
+                SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha256,
+                SshKeyExchangeAlgorithm.DiffieHellmanGroupExchangeSha256,
+                SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha1,
+            ],
+            Macs =
+            [
+                .. ModernMacs,
+                SshMacAlgorithm.HmacSha1Etm,
+                SshMacAlgorithm.HmacSha512,
+                SshMacAlgorithm.HmacSha256,
+                SshMacAlgorithm.HmacSha1,
+            ],
+            HostKeys = [.. ModernHostKeys, SshSignatureAlgorithm.RsaSha1],
+            UserKeys = [.. ModernUserKeys, SshSignatureAlgorithm.RsaSha1],
+            MinimumRsaKeySize = SmallestRsaKeySize,
+        };
 
     /// <summary>The key exchange methods.</summary>
     /// <exception cref="ArgumentNullException">The list is null.</exception>
@@ -192,9 +251,9 @@ public sealed record SshAlgorithms
     }
 
     /// <summary>
-    /// The least size of an RSA key in bits, from 1,024 to 16,384. The default is 2,048. A host with a smaller key is
-    /// refused, with a certificate too, and a smaller key of the user is not offered. The certificate of an authority with a
-    /// smaller key does not count.
+    /// The least size of an RSA key in bits, from 1,024 to 16,384. The default is 2,048, and <see cref="Legacy"/> has 1,024. A
+    /// host with a smaller key is refused, with a certificate too, and a smaller key of the user is not offered. The certificate
+    /// of an authority with a smaller key does not count.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 1,024 or above 16,384.</exception>
     public int MinimumRsaKeySize
@@ -243,6 +302,17 @@ public sealed record SshAlgorithms
     /// <returns>The name, such as <c>hmac-sha2-256-etm@openssh.com</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="algorithm"/> is not defined.</exception>
     public static string NameOf(SshMacAlgorithm algorithm) => SshAlgorithmNames.NameOf(algorithm);
+
+    // Whether Legacy holds the algorithm and Modern does not. A connection that uses such a one says so.
+    internal static bool IsLegacy(SshKeyExchangeAlgorithm algorithm) =>
+        Legacy.KeyExchanges.Contains(algorithm) && !Modern.KeyExchanges.Contains(algorithm);
+
+    internal static bool IsLegacy(SshMacAlgorithm algorithm) =>
+        Legacy.Macs.Contains(algorithm) && !Modern.Macs.Contains(algorithm);
+
+    // The lists for hosts and for users have the same members, in both profiles.
+    internal static bool IsLegacy(SshSignatureAlgorithm algorithm) =>
+        Legacy.HostKeys.Contains(algorithm) && !Modern.HostKeys.Contains(algorithm);
 
     // Modern's ciphers on a processor with or without AES instructions: with them AES-GCM outruns ChaCha20-Poly1305, without
     // them it is far slower.

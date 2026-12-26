@@ -1,5 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Security.Cryptography;
+using Darkraise.Remote.Cryptography;
 using Darkraise.Remote.Ssh.Keys;
 
 namespace Darkraise.Remote.Ssh.Transport;
@@ -25,7 +27,8 @@ internal abstract class KeyExchangeMethod : IDisposable
 
     public ReadOnlyMemory<byte> Signature { get; private set; }
 
-    // What the hash takes between K_S and K, encoded: `string Q_C, string Q_S` where the method sends one message each way.
+    // What the hash takes between K_S and K, encoded: `string Q_C, string Q_S` with the curves and ML-KEM, `mpint e, mpint f` in
+    // a finite field, and in front of these two the sizes and the group where the server named the group.
     public ReadOnlySpan<byte> HashFields => Fields.Span;
 
     // K, encoded as the hash and the derivation take it.
@@ -42,6 +45,23 @@ internal abstract class KeyExchangeMethod : IDisposable
             SshKeyExchangeAlgorithm.EcdhNistP256 => new EcdhKeyExchange(SshCurve.NistP256),
             SshKeyExchangeAlgorithm.EcdhNistP384 => new EcdhKeyExchange(SshCurve.NistP384),
             SshKeyExchangeAlgorithm.EcdhNistP521 => new EcdhKeyExchange(SshCurve.NistP521),
+            SshKeyExchangeAlgorithm.DiffieHellmanGroup16Sha512 => new DiffieHellmanExchange(
+                DiffieHellmanGroup.Group16,
+                HashAlgorithmName.SHA512
+            ),
+            SshKeyExchangeAlgorithm.DiffieHellmanGroup18Sha512 => new DiffieHellmanExchange(
+                DiffieHellmanGroup.Group18,
+                HashAlgorithmName.SHA512
+            ),
+            SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha256 => new DiffieHellmanExchange(
+                DiffieHellmanGroup.Group14,
+                HashAlgorithmName.SHA256
+            ),
+            SshKeyExchangeAlgorithm.DiffieHellmanGroupExchangeSha256 => new GroupExchange(HashAlgorithmName.SHA256),
+            SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha1 => new DiffieHellmanExchange(
+                DiffieHellmanGroup.Group14,
+                HashAlgorithmName.SHA1
+            ),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(algorithm),
                 algorithm,
@@ -65,6 +85,23 @@ internal abstract class KeyExchangeMethod : IDisposable
         CryptographicOperations.ZeroMemory(_secret);
         _secret = null;
         Fields.Dispose();
+    }
+
+    // Refuses a message whose turn it is not: one that comes too early or a second time, or that the method does not have. Zero,
+    // which no message has for its number, says that nothing is awaited.
+    protected static void RequireTurn(ReadOnlySpan<byte> payload, byte awaited, RemoteEndpoint? endpoint)
+    {
+        byte number = payload.IsEmpty ? (byte)0 : payload[0];
+        if (number == 0 || number != awaited)
+        {
+            throw Failure(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The server sent the key exchange message {number} out of its order."
+                ),
+                endpoint
+            );
+        }
     }
 
     // Keeps what the last message brought, which stands in a buffer of the caller.

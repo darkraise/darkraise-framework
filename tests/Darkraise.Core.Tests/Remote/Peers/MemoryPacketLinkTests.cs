@@ -39,11 +39,14 @@ public sealed class MemoryPacketLinkTests
         // No key exchange has made these.
         Assert.True(link.HostKeyBlob.IsEmpty);
         Assert.True(link.HostKeySignature.IsEmpty);
+        Assert.Empty(link.HostKeyAlgorithms);
         link.HostKeyBlob = new byte[] { 1, 2 };
         link.HostKeySignature = new byte[] { 3 };
+        link.HostKeyAlgorithms = ["ssh-rsa"];
         ISshPacketLink seam = link;
         Assert.Equal(new byte[] { 1, 2 }, seam.HostKeyBlob.ToArray());
         Assert.Equal(new byte[] { 3 }, seam.HostKeySignature.ToArray());
+        Assert.Equal(["ssh-rsa"], seam.HostKeyAlgorithms.AsEnumerable());
     }
 
     [Fact(Timeout = 30_000)]

@@ -106,7 +106,7 @@ public sealed class SshTransportConnectTests
     [InlineData("dropbear-2026.94", ChaCha)]
     public async Task A_server_that_says_nothing_in_time_is_offered_what_it_can_take(string server, string agreed)
     {
-        await using var run = new TransportRun(_clock, RecordedServer(server, TimeSpan.FromMilliseconds(600)))
+        await using var run = new TransportRun(_clock, RecordedServer(server, _clock, TimeSpan.FromMilliseconds(600)))
         {
             Algorithms = WithoutAesInstructions,
         };
@@ -269,10 +269,9 @@ public sealed class SshTransportConnectTests
             var wire = new MemoryDuplex();
             Task server = RefuseAsync(wire.Second, saysWhy);
 
-            RemoteProtocolException refused = await Assert.ThrowsAsync<RemoteProtocolException>(() =>
-                run.ConnectAsync(wire.First)
-            );
+            SshAlgorithmException refused = await Assert.ThrowsAsync<SshAlgorithmException>(() => run.ConnectAsync(wire.First));
 
+            Assert.Equal(SshAlgorithmKind.Cipher, refused.Kind);
             Assert.Contains("aes192-ctr", refused.Message, StringComparison.Ordinal);
             await server;
         }
@@ -563,13 +562,13 @@ public sealed class SshTransportConnectTests
 
     // A server with the lists that tools/remote/offers.json records of one of the test servers. The scripted server has no code
     // for what the module does not have, and is never asked for it.
-    private SshServerPeerOptions RecordedServer(string name, TimeSpan kexInitDelay)
+    internal static SshServerPeerOptions RecordedServer(string name, TimeProvider time, TimeSpan kexInitDelay)
     {
         using JsonDocument offers = JsonDocument.Parse(File.ReadAllBytes(RepositoryFiles.Path("tools/remote/offers.json")));
         JsonElement offer = offers.RootElement.GetProperty(name);
         return new SshServerPeerOptions
         {
-            Time = _clock,
+            Time = time,
             KexInitDelay = kexInitDelay,
             KeyExchanges = Names("kex"),
             Markers = [],

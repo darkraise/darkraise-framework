@@ -1,22 +1,32 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace Darkraise.Remote.Cryptography;
 
-// Finite-field Diffie-Hellman in three of the MODP groups of RFC 3526, whose generator is 2. Every number is big-endian. A
-// public key and a shared secret fill the modulus's size whatever their value, so their length tells nothing.
+// Finite-field Diffie-Hellman in three of the MODP groups of RFC 3526, whose generator is 2, or in a group that a server
+// names (RFC 4419). Every number is big-endian. A public key and a shared secret fill the modulus's size whatever their
+// value, so their length tells nothing.
 internal sealed class DiffieHellmanGroup
 {
-    private const int Generator = 2;
+    // OpenSSH's least, as 8,192 is its most. The work of breaking one modulus opens every exchange that used it, and at 1,024
+    // bits some can afford it.
+    private const int MinModulusBits = 2048;
 
     private readonly byte[] _modulus;
+    private readonly byte[] _generator;
 
     // p - 1, the first number too large for a public key.
     private readonly byte[] _limit;
 
     private DiffieHellmanGroup(string modulus, int privateKeySize)
+        : this(Convert.FromHexString(modulus), [2], privateKeySize) { }
+
+    // The modulus is odd, and neither number starts with a zero byte. The group keeps both arrays.
+    private DiffieHellmanGroup(byte[] modulus, byte[] generator, int privateKeySize)
     {
-        _modulus = Convert.FromHexString(modulus);
-        _limit = [.. _modulus];
+        _modulus = modulus;
+        _generator = generator;
+        _limit = [.. modulus];
         _limit[^1]--;
         PrivateKeySize = privateKeySize;
     }
@@ -75,13 +85,50 @@ internal sealed class DiffieHellmanGroup
             privateKeySize: 64
         );
 
+    // Neither number has a leading zero byte.
     public ReadOnlySpan<byte> Modulus => _modulus;
+
+    public ReadOnlySpan<byte> Generator => _generator;
 
     public int ModulusSize => _modulus.Length;
 
-    // More than twice the bits of strength NIST SP 800-56A gives the groups (112, 152 and 200), because an exponent is found
-    // in the square root of the number of exponents. A longer one would cost time and add nothing.
+    // In the fixed groups more than twice the bits of strength NIST SP 800-56A gives them (112, 152 and 200), because an
+    // exponent is found in the square root of the number of exponents. A longer one would cost time and add nothing. In a
+    // group that a server names it is as long as the modulus: a public key gives the exponent away modulo every small factor
+    // of p - 1, and where the prime is not a safe one these may be enough for the whole of a short exponent (RFC 4419
+    // section 7).
     public int PrivateKeySize { get; }
+
+    // Makes the group of two numbers that a server named, each of any length, because an SSH mpint may have a zero byte in
+    // front. Returns false unless the modulus p is odd and has 2,048 to 8,192 bits and the generator g is in
+    // 1 < g < p - 1. Whether p is a safe prime is not asked: the test takes seconds, and a server that wants to give its own
+    // session away needs no bad prime for it.
+    public static bool TryCreate(
+        ReadOnlySpan<byte> modulus,
+        ReadOnlySpan<byte> generator,
+        [NotNullWhen(true)] out DiffieHellmanGroup? group
+    )
+    {
+        group = null;
+        ReadOnlySpan<byte> p = modulus.TrimStart((byte)0);
+        ReadOnlySpan<byte> g = generator.TrimStart((byte)0);
+
+        // The length is checked before it is multiplied: eight times 2^29 bytes is 0 in 32 bits.
+        int bits = p.Length is 0 or > ModularExponentiation.MaxModulusBits / 8 ? 0 : (8 * p.Length) - byte.LeadingZeroCount(p[0]);
+        if (bits < MinModulusBits || (p[^1] & 1) == 0)
+        {
+            return false;
+        }
+
+        var named = new DiffieHellmanGroup(p.ToArray(), g.ToArray(), privateKeySize: p.Length);
+        if (!named.IsInRange(g))
+        {
+            return false;
+        }
+
+        group = named;
+        return true;
+    }
 
     public void GeneratePrivateKey(Span<byte> privateKey)
     {
@@ -93,28 +140,52 @@ internal sealed class DiffieHellmanGroup
     {
         RequireSize(privateKey, PrivateKeySize, nameof(privateKey));
         RequireSize(publicKey, ModulusSize, nameof(publicKey));
-        ModularExponentiation.Compute([Generator], privateKey, _modulus, publicKey);
+        ModularExponentiation.Compute(_generator, privateKey, _modulus, publicKey);
     }
 
-    // Returns false and clears the secret unless the peer's key y is in 1 < y < p - 1, as RFC 8268 section 4 demands: for 0,
-    // 1 and p - 1 the secret is known in advance. No other check is needed, because (p - 1) / 2 is prime and so no other
-    // number has a small order. The key is a number of any length, since an SSH mpint drops leading zero bytes or adds one.
-    // It is public, so comparing it may take any time.
+    // Returns false and clears the secret unless the peer's key y is in 1 < y < p - 1, as RFC 8268 section 4 demands, and the
+    // secret K in 1 < K < p - 1, as RFC 4419 section 3 does: for a key of 0, 1 or p - 1 the secret is known in advance. In the
+    // fixed groups no other key leads to such a secret, because (p - 1) / 2 is prime there; in a group that a server names one
+    // may. The key is a number of any length, since an SSH mpint drops leading zero bytes or adds one. It is public, so
+    // comparing it may take any time.
     public bool TryAgree(ReadOnlySpan<byte> privateKey, ReadOnlySpan<byte> peerPublicKey, Span<byte> sharedSecret)
     {
         RequireSize(privateKey, PrivateKeySize, nameof(privateKey));
         RequireSize(sharedSecret, ModulusSize, nameof(sharedSecret));
         ReadOnlySpan<byte> key = peerPublicKey.TrimStart((byte)0);
-        bool aboveOne = key.Length > 1 || (key.Length == 1 && key[0] > 1);
-        bool belowLimit = key.Length < _limit.Length || (key.Length == _limit.Length && key.SequenceCompareTo(_limit) < 0);
-        if (!aboveOne || !belowLimit)
+        if (IsInRange(key))
         {
-            sharedSecret.Clear();
-            return false;
+            ModularExponentiation.Compute(key, privateKey, _modulus, sharedSecret);
+            if (!IsKnownInAdvance(sharedSecret))
+            {
+                return true;
+            }
         }
 
-        ModularExponentiation.Compute(key, privateKey, _modulus, sharedSecret);
-        return true;
+        CryptographicOperations.ZeroMemory(sharedSecret);
+        return false;
+    }
+
+    // Whether 1 < number < p - 1, for a public number without a leading zero byte.
+    private bool IsInRange(ReadOnlySpan<byte> number)
+    {
+        bool isAboveOne = number.Length > 1 || (number.Length == 1 && number[0] > 1);
+        bool isBelowLimit =
+            number.Length < _limit.Length || (number.Length == _limit.Length && number.SequenceCompareTo(_limit) < 0);
+        return isAboveOne && isBelowLimit;
+    }
+
+    // Whether the secret, which is below p, is 0, 1 or p - 1. Each comparison reads all of it, and the three answers are
+    // joined without a branch, so the time tells neither which of them it is nor how much it has in common with one.
+    private bool IsKnownInAdvance(ReadOnlySpan<byte> secret)
+    {
+        Span<byte> number = stackalloc byte[ModulusSize];
+        number.Clear();
+        bool isZero = CryptographicOperations.FixedTimeEquals(secret, number);
+        number[^1] = 1;
+        bool isOne = CryptographicOperations.FixedTimeEquals(secret, number);
+        bool isLimit = CryptographicOperations.FixedTimeEquals(secret, _limit);
+        return isZero | isOne | isLimit;
     }
 
     private static void RequireSize(ReadOnlySpan<byte> buffer, int size, string name)

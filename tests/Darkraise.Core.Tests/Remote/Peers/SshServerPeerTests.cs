@@ -1,19 +1,22 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Remote;
 using Darkraise.Remote.Connections;
+using Darkraise.Remote.Cryptography;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
 using Darkraise.Remote.Testing;
 using static Darkraise.Tests.Remote.Peers.PeerClient;
+using FiniteFieldServer = Darkraise.Tests.Remote.Ssh.Transport.FiniteFieldServer;
 
 namespace Darkraise.Tests.Remote.Peers;
 
-// The scripted server as a client sees it, message by message, after RFC 4252 to 4254, RFC 4256 and RFC 8308. What only another
-// implementation can say about it OpenSshClientTests asks.
+// The scripted server as a client sees it, message by message, after RFC 4252 to 4254, RFC 4256, RFC 4419 and RFC 8308. What only
+// another implementation can say about it OpenSshClientTests asks.
 public sealed class SshServerPeerTests
 {
     private const uint Kilobyte = 1024;
@@ -21,18 +24,23 @@ public sealed class SshServerPeerTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     // The client's half is the module's and the server's is the server's own, so the two agree on a signature, on the first
-    // keys and on those of a second exchange only when both are right.
+    // keys and on those of a second exchange only when both are right. An old method is one that only Legacy offers.
     [Theory(Timeout = 30_000)]
-    [InlineData("mlkem768x25519-sha256")]
-    [InlineData("curve25519-sha256")]
-    [InlineData("curve25519-sha256@libssh.org")]
-    [InlineData("ecdh-sha2-nistp256")]
-    [InlineData("ecdh-sha2-nistp384")]
-    [InlineData("ecdh-sha2-nistp521")]
-    public async Task Each_key_exchange_works_twice(string name)
+    [InlineData("mlkem768x25519-sha256", false)]
+    [InlineData("curve25519-sha256", false)]
+    [InlineData("curve25519-sha256@libssh.org", false)]
+    [InlineData("ecdh-sha2-nistp256", false)]
+    [InlineData("ecdh-sha2-nistp384", false)]
+    [InlineData("ecdh-sha2-nistp521", false)]
+    [InlineData("diffie-hellman-group16-sha512", true)]
+    [InlineData("diffie-hellman-group18-sha512", true)]
+    [InlineData("diffie-hellman-group14-sha256", true)]
+    [InlineData("diffie-hellman-group-exchange-sha256", true)]
+    [InlineData("diffie-hellman-group14-sha1", true)]
+    public async Task Each_key_exchange_works_twice(string name, bool isOld)
     {
         await using var peer = new SshServerPeer(new SshServerPeerOptions { KeyExchanges = [name] });
-        await using PeerClient client = await LogInAsync(peer);
+        await using PeerClient client = await LogInAsync(peer, isOld ? SshAlgorithms.Legacy : SshAlgorithms.Modern);
         byte[] session = client.SessionId;
         Assert.Equal(name, SshAlgorithms.NameOf(client.Agreement!.KeyExchange));
         await client.ExchangeAsync();
@@ -43,17 +51,88 @@ public sealed class SshServerPeerTests
         await client.SendAsync(DataOn(channel, "ping"u8));
         Assert.Equal(DataOn(3, "ping"u8), await client.ReceiveAsync());
         Assert.Equal(session, client.SessionId);
+
+        // The sizes that the module asks for, where it asks at all.
+        (uint, uint, uint)? sizes = name == "diffie-hellman-group-exchange-sha256" ? (2048, 3072, 8192) : null;
+        Assert.Equal(sizes, peer.GroupRequest);
     }
 
+    // RFC 4419 section 3 by hand, without the module's half: 34 with three sizes, 31 with p and g, 32 with e, and 33 with K_S, f
+    // and the signature over H = HASH(V_C || V_S || I_C || I_S || K_S || min || n || max || p || g || e || f || K). The group is
+    // the test's, although the client asked for one of another size.
+    [Fact(Timeout = 30_000)]
+    public async Task A_group_exchange_goes_by_the_group_of_the_test()
+    {
+        var options = new SshServerPeerOptions
+        {
+            KeyExchanges = ["diffie-hellman-group-exchange-sha256"],
+            ExchangeGroup = DiffieHellmanGroup.Group16,
+        };
+        BigInteger prime = FiniteFieldServer.Number(DiffieHellmanGroup.Group16.Modulus);
+        BigInteger exponent = 0xB0B5;
+        await using var peer = new SshServerPeer(options);
+        await using PeerClient client = await ConnectAsync(peer);
+        KexInit own = KexInit.Create(KexLists.Offer(SshAlgorithms.Legacy, [], ChaChaPlace.AsListed));
+        await client.SendAsync(own.Payload.ToArray());
+        byte[] theirs = await client.ReceiveAsync(20);
+        Assert.Null(peer.GroupRequest);
+
+        // 1,024, 2,048 and 3,072 bits.
+        byte[] sizes = [0, 0, 4, 0, 0, 0, 8, 0, 0, 0, 12, 0];
+        await client.SendAsync([34, .. sizes]);
+        byte[] group = [.. FiniteFieldServer.Mpint(prime), .. FiniteFieldServer.Mpint(2)];
+        byte[] named = [31, .. group];
+        Assert.Equal(named, await client.ReceiveAsync(31));
+        (uint, uint, uint)? asked = (1024, 2048, 3072);
+        Assert.Equal(asked, peer.GroupRequest);
+
+        byte[] clientValue = FiniteFieldServer.Mpint(BigInteger.ModPow(2, exponent, prime));
+        await client.SendAsync([32, .. clientValue]);
+        (byte[] hostKey, BigInteger number, byte[] signature) = TakeApart(await client.ReceiveAsync(33));
+        Assert.Equal(PeerKeys.Ed25519Host.PublicKey.Blob.ToArray(), hostKey);
+        byte[] everything =
+        [
+            .. Field(Encoding.ASCII.GetBytes(ClientLine)),
+            .. Field(Encoding.ASCII.GetBytes(client.ServerLine)),
+            .. Field(own.Payload.Span),
+            .. Field(theirs),
+            .. Field(hostKey),
+            .. sizes,
+            .. group,
+            .. clientValue,
+            .. FiniteFieldServer.Mpint(number),
+            .. FiniteFieldServer.Mpint(BigInteger.ModPow(number, exponent, prime)),
+        ];
+        byte[] hash = SHA256.HashData(everything);
+        Assert.True(PeerKeys.Ed25519Host.PublicKey.Verify(SshSignatureAlgorithm.Ed25519, hash, signature));
+        Assert.Equal(new byte[] { 21 }, await client.ReceiveAsync());
+
+        // `string K_S, mpint f, string signature`, and f in as few bytes as it takes.
+        static (byte[] HostKey, BigInteger Number, byte[] Signature) TakeApart(byte[] reply)
+        {
+            var reader = new WireReader(reply.AsSpan(1), "The reply");
+            byte[] hostKey = reader.ReadString().ToArray();
+            BigInteger number = FiniteFieldServer.Number(reader.ReadUnsignedMpint(strict: true));
+            byte[] signature = reader.ReadString().ToArray();
+            reader.ExpectEnd();
+            return (hostKey, number, signature);
+        }
+    }
+
+    // An old MAC is one that only Legacy offers.
     [Theory(Timeout = 30_000)]
-    [InlineData("aes256-gcm@openssh.com", null)]
-    [InlineData("aes128-gcm@openssh.com", null)]
-    [InlineData("chacha20-poly1305@openssh.com", null)]
-    [InlineData("aes256-ctr", "hmac-sha2-512-etm@openssh.com")]
-    [InlineData("aes256-ctr", "hmac-sha2-256-etm@openssh.com")]
-    [InlineData("aes128-ctr", "hmac-sha2-512-etm@openssh.com")]
-    [InlineData("aes128-ctr", "hmac-sha2-256-etm@openssh.com")]
-    public async Task Each_cipher_carries_packets_with_and_without_strict_key_exchange(string cipher, string? mac)
+    [InlineData("aes256-gcm@openssh.com", null, false)]
+    [InlineData("aes128-gcm@openssh.com", null, false)]
+    [InlineData("chacha20-poly1305@openssh.com", null, false)]
+    [InlineData("aes256-ctr", "hmac-sha2-512-etm@openssh.com", false)]
+    [InlineData("aes256-ctr", "hmac-sha2-256-etm@openssh.com", false)]
+    [InlineData("aes128-ctr", "hmac-sha2-512-etm@openssh.com", false)]
+    [InlineData("aes128-ctr", "hmac-sha2-256-etm@openssh.com", false)]
+    [InlineData("aes256-ctr", "hmac-sha1-etm@openssh.com", true)]
+    [InlineData("aes128-ctr", "hmac-sha2-512", true)]
+    [InlineData("aes256-ctr", "hmac-sha2-256", true)]
+    [InlineData("aes128-ctr", "hmac-sha1", true)]
+    public async Task Each_cipher_carries_packets_with_and_without_strict_key_exchange(string cipher, string? mac, bool isOld)
     {
         foreach (string[] markers in new string[][] { ["kex-strict-s"], ["kex-strict-s-v00@openssh.com"], [] })
         {
@@ -64,9 +143,10 @@ public sealed class SshServerPeerTests
                 Markers = markers,
             };
             await using var peer = new SshServerPeer(options);
-            await using PeerClient client = await LogInAsync(peer);
+            await using PeerClient client = await LogInAsync(peer, isOld ? SshAlgorithms.Legacy : SshAlgorithms.Modern);
             Assert.Equal(markers.Length > 0, client.IsStrict);
             Assert.Equal(cipher, SshAlgorithms.NameOf(client.Agreement!.CipherToServer));
+            Assert.Equal(mac, client.Agreement.MacToServer is { } agreed ? SshAlgorithms.NameOf(agreed) : null);
             await peer.SendAsync(Say(2, w => w.WriteString(new byte[30_000]))).WaitAsync(Token);
             Assert.Equal(30_005, (await client.ReceiveAsync(2)).Length);
 
@@ -78,7 +158,8 @@ public sealed class SshServerPeerTests
         }
     }
 
-    // PeerClient checks the signature of every exchange, with the algorithm that was agreed on.
+    // PeerClient checks the signature of every exchange, with the algorithm that was agreed on. A server offers ssh-rsa, which is
+    // RSA with SHA-1, only where its test names it.
     [Theory(Timeout = 30_000)]
     [InlineData("ssh-ed25519", 0)]
     [InlineData("ecdsa-sha2-nistp256", 1)]
@@ -87,6 +168,8 @@ public sealed class SshServerPeerTests
     [InlineData("rsa-sha2-512", 4)]
     [InlineData("rsa-sha2-256", 4)]
     [InlineData("rsa-sha2-256", 5)]
+    [InlineData("ssh-rsa", 4)]
+    [InlineData("ssh-rsa", 5)]
     public async Task A_host_proves_itself_with_the_key_that_was_agreed_on(string algorithm, int key)
     {
         SshPrivateKey[] keys =
@@ -99,7 +182,12 @@ public sealed class SshServerPeerTests
             PeerKeys.Rsa1024Host,
         ];
         SshPrivateKey other = key == 0 ? PeerKeys.EcdsaP256Host : PeerKeys.Ed25519Host;
-        await using var peer = new SshServerPeer(new SshServerPeerOptions { HostKeys = [other, keys[key]] });
+        var options = new SshServerPeerOptions
+        {
+            HostKeys = [other, keys[key]],
+            HostKeyAlgorithms = algorithm == "ssh-rsa" ? [algorithm] : null,
+        };
+        await using var peer = new SshServerPeer(options);
         await using PeerClient client = await ConnectAsync(peer);
         client.Lists = client.Lists with { HostKeys = [algorithm] };
         await client.ExchangeAsync();
@@ -184,6 +272,39 @@ public sealed class SshServerPeerTests
         Assert.Equal(["none"], first.Lists.CompressionToServer);
         Assert.False(first.FirstPacketFollows);
 
+        // The whole message (RFC 4253 section 7.1): a cookie, ten lists, of which the last two are for languages, no guess and a
+        // zero.
+        string allCiphers = string.Join(',', first.Lists.CiphersToServer);
+        string allMacs = string.Join(',', macs);
+        string[] lists =
+        [
+            $"{string.Join(',', exchanges)},ext-info-s,kex-strict-s,kex-strict-s-v00@openssh.com",
+            "ssh-ed25519",
+            allCiphers,
+            allCiphers,
+            allMacs,
+            allMacs,
+            "none",
+            "none",
+            "",
+            "",
+        ];
+        byte[] whole = Say(
+            20,
+            w =>
+            {
+                w.WriteBytes(first.Payload.Span[1..17]);
+                foreach (string list in lists)
+                {
+                    w.WriteText(list);
+                }
+
+                w.WriteBoolean(false);
+                w.WriteUInt32(0);
+            }
+        );
+        Assert.Equal(whole, first.Payload.ToArray());
+
         // The markers belong to the first exchange alone, and the keys are those that are set by then.
         await client.ExchangeAsync(first);
         peer.HostKeys = [PeerKeys.RsaHost, PeerKeys.Ed25519Host];
@@ -194,6 +315,18 @@ public sealed class SshServerPeerTests
         Assert.NotEqual(first.Payload[1..17].ToArray(), second.Payload[1..17].ToArray());
         await client.ExchangeAsync(second);
         await rekey.WaitAsync(Token);
+    }
+
+    // The old algorithms stand behind the others in the client's lists, and a server names none of its own accord.
+    [Fact(Timeout = 30_000)]
+    public async Task A_client_with_the_old_algorithms_gets_a_modern_connection_from_a_modern_server()
+    {
+        await using var peer = new SshServerPeer(new SshServerPeerOptions { HostKeys = [PeerKeys.RsaHost] });
+        await using PeerClient client = await LogInAsync(peer, SshAlgorithms.Legacy);
+        Assert.Equal("mlkem768x25519-sha256", SshAlgorithms.NameOf(client.Agreement!.KeyExchange));
+        Assert.Equal("rsa-sha2-512", client.SignatureName);
+        Assert.Empty(client.Agreement.LegacyAlgorithms);
+        Assert.Null(peer.GroupRequest);
     }
 
     [Fact(Timeout = 30_000)]
@@ -533,6 +666,88 @@ public sealed class SshServerPeerTests
             await client.SendAsync([.. request, .. Field(right)]);
             Assert.Equal(new byte[] { 52 }, await client.ReceiveAsync());
         }
+    }
+
+    // RFC 4252 section 7 has a server simply reject such a request, as it does one with an unknown key. ssh-rsa, which is RSA
+    // with SHA-1, is known where the test names it.
+    [Fact(Timeout = 30_000)]
+    public async Task A_login_by_an_algorithm_that_the_server_does_not_know_is_refused_and_noted()
+    {
+        (string[]? Known, (string Name, bool IsTaken)[] Asked)[] rows =
+        [
+            (null, [("ssh-rsa", false), ("rsa-sha2-256", true), ("no-such@peer.test", false), ("rsa-sha2-512", true)]),
+            (["ssh-rsa"], [("rsa-sha2-512", false), ("ssh-rsa", true), ("rsa-sha2-256", false)]),
+        ];
+        foreach ((string[]? known, (string Name, bool IsTaken)[] asked) in rows)
+        {
+            var options = new SshServerPeerOptions { UserKeys = [PeerKeys.RsaUser.PublicKey], LoginAlgorithms = known };
+            await using var peer = new SshServerPeer(options);
+            await using PeerClient client = await ConnectAsync(peer);
+            await client.ExchangeAsync();
+            await client.AskForServiceAsync();
+            Assert.Empty(peer.RefusedAlgorithms);
+            foreach ((string name, bool isTaken) in asked)
+            {
+                await client.SendAsync(Login("publickey", Key(PeerKeys.RsaUser, name, isSigned: false)));
+                _ = await client.ReceiveAsync(isTaken ? (byte)60 : (byte)51);
+            }
+
+            string[] refused = [.. asked.Where(static row => !row.IsTaken).Select(static row => row.Name)];
+            Assert.Equal(refused, peer.RefusedAlgorithms);
+        }
+    }
+
+    // A wrong signature is noted as well, and what is no login with a key is not.
+    [Fact(Timeout = 30_000)]
+    public async Task A_key_logs_in_with_ssh_rsa_where_the_test_says_so()
+    {
+        var options = new SshServerPeerOptions { UserKeys = [PeerKeys.RsaUser.PublicKey], LoginAlgorithms = ["ssh-rsa"] };
+        await using var peer = new SshServerPeer(options);
+        await using PeerClient client = await ConnectAsync(peer);
+        await client.ExchangeAsync();
+        await client.AskForServiceAsync();
+        await client.SendAsync(Login("password", Password("wrong")));
+        _ = await client.ReceiveAsync(51);
+
+        byte[] request = Login("publickey", Key(PeerKeys.RsaUser, "ssh-rsa", isSigned: true));
+        byte[] signed = [.. Field(client.SessionId), .. request];
+        byte[] wrong = PeerKeys.RsaUser.Sign(SshSignatureAlgorithm.RsaSha256, signed);
+        await client.SendAsync([.. request, .. Field(wrong)]);
+        _ = await client.ReceiveAsync(51);
+        byte[] right = PeerKeys.RsaUser.Sign(SshSignatureAlgorithm.RsaSha1, signed);
+        await client.SendAsync([.. request, .. Field(right)]);
+        Assert.Equal(new byte[] { 52 }, await client.ReceiveAsync());
+        Assert.Equal(["ssh-rsa"], peer.RefusedAlgorithms);
+    }
+
+    // The login knows a certificate by the algorithm that its key signs with, and notes the name that the client gave.
+    [Fact(Timeout = 30_000)]
+    public async Task What_a_login_knows_holds_for_certificates_too()
+    {
+        SshPrivateKey authority = PeerKeys.OtherEd25519Host;
+        byte[] certificate = new CertificateBuilder(PeerKeys.RsaUser.PublicKey, authority).Blob();
+        var options = new SshServerPeerOptions { UserAuthorities = [authority.PublicKey], LoginAlgorithms = ["rsa-sha2-256"] };
+        await using var peer = new SshServerPeer(options);
+        await using PeerClient client = await ConnectAsync(peer);
+        await client.ExchangeAsync();
+        await client.AskForServiceAsync();
+
+        await client.SendAsync(Question("rsa-sha2-512-cert-v01@openssh.com"));
+        _ = await client.ReceiveAsync(51);
+        await client.SendAsync(Question("rsa-sha2-256-cert-v01@openssh.com"));
+        _ = await client.ReceiveAsync(60);
+        Assert.Equal(["rsa-sha2-512-cert-v01@openssh.com"], peer.RefusedAlgorithms);
+
+        byte[] Question(string name) =>
+            Login(
+                "publickey",
+                w =>
+                {
+                    w.WriteBoolean(false);
+                    w.WriteText(name);
+                    w.WriteString(certificate);
+                }
+            );
     }
 
     // RFC 4256: one prompt whose answer is not echoed. Another number of answers than prompts is a refusal.
@@ -1217,16 +1432,81 @@ public sealed class SshServerPeerTests
         await client.LogInAsync();
     }
 
+    // Every packet passes by as it stands on the wire, one that the other hook made and one that the test sends too.
+    [Fact(Timeout = 30_000)]
+    public async Task Each_packet_is_shown_as_it_leaves()
+    {
+        var seen = new List<byte[]>();
+        var options = new SshServerPeerOptions
+        {
+            Ciphers = ["aes256-gcm@openssh.com"],
+            Outgoing = static payload => payload.Span[0] == 81 ? [payload, payload] : [payload],
+            Sealed = packet => seen.Add(packet.ToArray()),
+        };
+        await using var peer = new SshServerPeer(options);
+        await using PeerClient client = await LogInAsync(peer);
+        await client.SendAsync(Global("a", wantsReply: true));
+        Assert.Equal(new byte[] { 81 }, await client.ReceiveAsync());
+        Assert.Equal(new byte[] { 81 }, await client.ReceiveAsync());
+        await peer.SendAsync(new byte[] { 82 }).WaitAsync(Token);
+        Assert.Equal(new byte[] { 82 }, await client.ReceiveAsync());
+        await peer.SendAsync(ReadOnlyMemory<byte>.Empty).WaitAsync(Token);
+
+        // KEXINIT, KEXREPLY and NEWKEYS in the clear, then SERVICE_ACCEPT, USERAUTH_SUCCESS and the four above, each with its tag
+        // of 16 bytes. AES-GCM leaves the length of a packet to be read.
+        Assert.Equal(9, seen.Count);
+        Assert.Equal(new byte[] { 20, 31, 21 }, seen.Take(3).Select(static packet => packet[5]).ToArray());
+        for (int i = 0; i < seen.Count; i++)
+        {
+            int tag = i < 3 ? 0 : 16;
+            Assert.Equal(4 + BinaryPrimitives.ReadInt32BigEndian(seen[i]) + tag, seen[i].Length);
+        }
+    }
+
+    // Under each order of encryption and MAC. The server has counted the packet as a good one and goes on.
+    [Theory(Timeout = 30_000)]
+    [InlineData("aes256-gcm@openssh.com", null)]
+    [InlineData("aes256-ctr", "hmac-sha2-256-etm@openssh.com")]
+    [InlineData("aes256-ctr", "hmac-sha2-256")]
+    public async Task What_a_hook_changes_in_a_packet_is_what_the_client_gets(string cipher, string? mac)
+    {
+        bool spoils = false;
+        var options = new SshServerPeerOptions
+        {
+            Ciphers = [cipher],
+            Macs = mac is null ? null : [mac],
+            Sealed = packet =>
+            {
+                if (Volatile.Read(ref spoils))
+                {
+                    packet.Span[^1] ^= 1;
+                }
+            },
+        };
+        await using var peer = new SshServerPeer(options);
+        await using PeerClient client = await LogInAsync(peer, SshAlgorithms.Legacy);
+        Volatile.Write(ref spoils, true);
+        await peer.SendAsync(new byte[] { 82 }).WaitAsync(Token);
+
+        RemoteProtocolException refused = await Assert.ThrowsAsync<RemoteProtocolException>(client.ReceiveAsync);
+
+        // SSH_DISCONNECT_MAC_ERROR.
+        Assert.Equal(5, refused.CodeToSend);
+        Assert.False(peer.Completion.IsCompleted);
+    }
+
     // The client's opener refuses it, under each framing of a cipher and in the clear.
     [Theory(Timeout = 30_000)]
-    [InlineData("none yet")]
-    [InlineData("aes256-gcm@openssh.com")]
-    [InlineData("chacha20-poly1305@openssh.com")]
-    [InlineData("aes128-ctr")]
-    public async Task An_empty_payload_makes_a_packet_without_one(string cipher)
+    [InlineData("none yet", null)]
+    [InlineData("aes256-gcm@openssh.com", null)]
+    [InlineData("chacha20-poly1305@openssh.com", null)]
+    [InlineData("aes128-ctr", null)]
+    [InlineData("aes128-ctr", "hmac-sha1")]
+    public async Task An_empty_payload_makes_a_packet_without_one(string cipher, string? mac)
     {
-        await using var peer = new SshServerPeer(new SshServerPeerOptions { Ciphers = [cipher] });
-        await using PeerClient client = await ConnectAsync(peer);
+        var options = new SshServerPeerOptions { Ciphers = [cipher], Macs = mac is null ? null : [mac] };
+        await using var peer = new SshServerPeer(options);
+        await using PeerClient client = await ConnectAsync(peer, mac is null ? SshAlgorithms.Modern : SshAlgorithms.Legacy);
         if (cipher == "none yet")
         {
             _ = await client.ReceiveAsync(20);
@@ -1437,11 +1717,13 @@ public sealed class SshServerPeerTests
     [Theory(Timeout = 30_000)]
     [InlineData("program")]
     [InlineData("hook")]
+    [InlineData("packet")]
     [InlineData("answer")]
     [InlineData("program of its own channel")]
     public async Task What_the_tests_own_code_throws_is_the_servers_error(string where)
     {
         var thrown = new FormatException("a mistake in the test");
+        bool throwsNow = false;
         var options = new SshServerPeerOptions
         {
             Program = _ => where == "program" ? throw thrown : Task.CompletedTask,
@@ -1454,11 +1736,19 @@ public sealed class SshServerPeerTests
 
                 return [payload];
             },
+            Sealed = _ =>
+            {
+                if (Volatile.Read(ref throwsNow))
+                {
+                    throw thrown;
+                }
+            },
             GlobalRequest = (_, _) => throw thrown,
         };
         await using var peer = new SshServerPeer(options);
         await using PeerClient client = await LogInAsync(peer);
         uint channel = await client.OpenAsync(3);
+        Volatile.Write(ref throwsNow, where == "packet");
         Task<bool>? opening = null;
         if (where == "answer")
         {
@@ -1526,7 +1816,70 @@ public sealed class SshServerPeerTests
         await using var peer = new SshServerPeer(options);
         await using PeerClient client = await ConnectAsync(peer);
         await BreakAsync(client, breach);
+        await RequireEndAsync(peer, client, code);
+    }
 
+    // The same in a finite field. RFC 8268 section 4 has every e refused that is not in 1 < e < p - 1, and RFC 4419 section 3 has
+    // an order of its own, in which 30 is the request of the clients before it.
+    [Theory(Timeout = 30_000)]
+    [InlineData("an e of 0", 3)]
+    [InlineData("an e of 1", 3)]
+    [InlineData("an e of p - 1", 3)]
+    [InlineData("an e of p", 3)]
+    [InlineData("an e below 0", 2)]
+    [InlineData("an e that goes on", 2)]
+    [InlineData("a request for a group where the method has one", 3)]
+    [InlineData("the e of a group exchange where the method has a group", 3)]
+    [InlineData("an e before the group is named", 3)]
+    [InlineData("a request for one size", 3)]
+    [InlineData("a second request for a group", 3)]
+    [InlineData("a request whose sizes contradict each other", 3)]
+    [InlineData("a request that goes on", 2)]
+    [InlineData("an e of p - 1 in a group that was named", 3)]
+    public async Task A_client_that_breaks_a_finite_field_exchange_is_told_and_cut(string breach, int code)
+    {
+        const string Fixed = "diffie-hellman-group14-sha256";
+        const string Named = "diffie-hellman-group-exchange-sha256";
+        BigInteger prime = FiniteFieldServer.Number(DiffieHellmanGroup.Group14.Modulus);
+        byte[] request = [34, 0, 0, 8, 0, 0, 0, 12, 0, 0, 0, 32, 0];
+        byte[] negative = [30, 0, 0, 0, 1, 0x80];
+        byte[] oneSize = [30, 0, 0, 8, 0];
+        byte[] contradiction = [34, 0, 0, 16, 0, 0, 0, 12, 0, 0, 0, 32, 0];
+        (string Exchange, byte[][] Messages) row = breach switch
+        {
+            "an e of 0" => (Fixed, [Value(30, 0)]),
+            "an e of 1" => (Fixed, [Value(30, 1)]),
+            "an e of p - 1" => (Fixed, [Value(30, prime - 1)]),
+            "an e of p" => (Fixed, [Value(30, prime)]),
+            "an e below 0" => (Fixed, [negative]),
+            "an e that goes on" => (Fixed, [WithMore(Value(30, 4))]),
+            "a request for a group where the method has one" => (Fixed, [request]),
+            "the e of a group exchange where the method has a group" => (Fixed, [Value(32, 4)]),
+            "an e before the group is named" => (Named, [Value(32, 4)]),
+            "a request for one size" => (Named, [oneSize]),
+            "a second request for a group" => (Named, [request, request]),
+            "a request whose sizes contradict each other" => (Named, [contradiction]),
+            "a request that goes on" => (Named, [WithMore(request)]),
+            "an e of p - 1 in a group that was named" => (Named, [request, Value(32, prime - 1)]),
+            _ => throw new ArgumentException($"There is no breach '{breach}'.", nameof(breach)),
+        };
+        await using var peer = new SshServerPeer(new SshServerPeerOptions { KeyExchanges = [row.Exchange] });
+        await using PeerClient client = await ConnectAsync(peer, SshAlgorithms.Legacy);
+        await client.SendAsync(KexInit.Create(client.Lists).Payload.ToArray());
+        foreach (byte[] message in row.Messages)
+        {
+            await client.SendAsync(message);
+        }
+
+        await RequireEndAsync(peer, client, code);
+
+        static byte[] Value(byte number, BigInteger value) => [number, .. FiniteFieldServer.Mpint(value)];
+
+        static byte[] WithMore(byte[] message) => [.. message, 0];
+    }
+
+    private static async Task RequireEndAsync(SshServerPeer peer, PeerClient client, int code)
+    {
         byte[] goodbye;
         do
         {
@@ -1773,7 +2126,8 @@ public sealed class SshServerPeerTests
 // common with it.
 internal sealed class PeerClient(Stream stream) : IAsyncDisposable
 {
-    private const string Identification = "SSH-2.0-Tester_1";
+    // How it introduces itself, without the end of the line.
+    public const string ClientLine = "SSH-2.0-Tester_1";
 
     private readonly PacketSealer _sealer = new();
     private readonly PacketOpener _opener = new(RemoteLimits.Default);
@@ -1826,18 +2180,23 @@ internal sealed class PeerClient(Stream stream) : IAsyncDisposable
     public static async Task<Stream> ReachAsync(ConnectionRoute route) =>
         await route.OpenAsync(new ConnectionRequest(new RemoteEndpoint("peer.test", 22)), Token);
 
-    // Both sides have said who they are.
-    public static async Task<PeerClient> ConnectAsync(SshServerPeer peer)
+    // Both sides have said who they are. The client offers what the policy has, which is Modern's when there is none.
+    public static async Task<PeerClient> ConnectAsync(SshServerPeer peer, SshAlgorithms? policy = null)
     {
         var client = new PeerClient(await ReachAsync(peer.Route));
+        if (policy is not null)
+        {
+            client.Lists = KexLists.Offer(policy, [], ChaChaPlace.AsListed);
+        }
+
         await client.SayIdentificationAsync();
         await client.ReadIdentificationAsync();
         return client;
     }
 
-    public static async Task<PeerClient> LogInAsync(SshServerPeer peer)
+    public static async Task<PeerClient> LogInAsync(SshServerPeer peer, SshAlgorithms? policy = null)
     {
-        PeerClient client = await ConnectAsync(peer);
+        PeerClient client = await ConnectAsync(peer, policy);
         await client.ExchangeAsync();
         await client.LogInAsync();
         return client;
@@ -2020,8 +2379,7 @@ internal sealed class PeerClient(Stream stream) : IAsyncDisposable
         return payload;
     }
 
-    public async Task SayIdentificationAsync() =>
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(Identification + "\r\n"), Token);
+    public async Task SayIdentificationAsync() => await stream.WriteAsync(Encoding.ASCII.GetBytes(ClientLine + "\r\n"), Token);
 
     // Lines end in CR LF, and the first that starts with SSH- is the server's name (RFC 4253 section 4.2).
     public async Task ReadIdentificationAsync()
@@ -2122,10 +2480,17 @@ internal sealed class PeerClient(Stream stream) : IAsyncDisposable
             DroppedGuesses++;
         }
 
-        Assert.True(method.Receive(await ReceiveAsync(31), message, null));
+        if (!method.Receive(await ReceiveAsync(31), message, null))
+        {
+            // The server has named a group, and gets the client's value in it.
+            await SendAsync(message.Span.ToArray());
+            message.Reset();
+            Assert.True(method.Receive(await ReceiveAsync(33), message, null));
+        }
+
         byte[] hash = ExchangeHash.Compute(
             method.Hash,
-            Encoding.ASCII.GetBytes(Identification),
+            Encoding.ASCII.GetBytes(ClientLine),
             Encoding.UTF8.GetBytes(ServerLine),
             own.Payload.Span,
             theirs.Payload.Span,

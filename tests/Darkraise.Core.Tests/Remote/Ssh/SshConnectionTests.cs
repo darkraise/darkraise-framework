@@ -781,7 +781,7 @@ public sealed class SshConnectionTests
                 expected = typeof(RemoteTimeoutException);
                 break;
             case "nothing is in common":
-                expected = typeof(RemoteProtocolException);
+                expected = typeof(SshAlgorithmException);
                 break;
         }
 

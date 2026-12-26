@@ -89,6 +89,59 @@ public sealed class SshTransportLogTests
         );
     }
 
+    // One line for everything that is in use for the sake of an old server, with each name once. The algorithms and the size of
+    // the host's key are looked at each by itself: a key of 1,024 bits may sign with SHA-512.
+    [Fact]
+    public void What_is_in_use_for_an_old_server_is_one_warning()
+    {
+        KexAgreement modern = TwoWays.Agreement;
+        KexAgreement old = modern with
+        {
+            KeyExchange = SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha1,
+            HostKey = SshSignatureAlgorithm.RsaSha1,
+            MacToServer = SshMacAlgorithm.HmacSha1,
+            MacToClient = SshMacAlgorithm.HmacSha1,
+        };
+        KexAgreement twoMacs = modern with
+        {
+            MacToServer = SshMacAlgorithm.HmacSha256,
+            MacToClient = SshMacAlgorithm.HmacSha1Etm,
+        };
+        KexAgreement gcm = modern with
+        {
+            KeyExchange = SshKeyExchangeAlgorithm.DiffieHellmanGroupExchangeSha256,
+            CipherToServer = SshCipherAlgorithm.Aes256Gcm,
+            CipherToClient = SshCipherAlgorithm.Aes256Gcm,
+            MacToServer = null,
+            MacToClient = null,
+        };
+        KexAgreement rsa = modern with { HostKey = SshSignatureAlgorithm.RsaSha512 };
+        SshPublicKey ed25519 = PeerKeys.Ed25519Host.PublicKey;
+        SshPublicKey rsa1024 = PeerKeys.Rsa1024Host.PublicKey;
+        SshPublicKey rsa2048 = PeerKeys.RsaHost.PublicKey;
+        (KexAgreement Agreement, SshPublicKey Key, string? InUse)[] rows =
+        [
+            (modern, ed25519, null),
+            (rsa, rsa2048, null),
+            (old, rsa1024, "diffie-hellman-group14-sha1, ssh-rsa, hmac-sha1, an RSA host key of 1024 bits"),
+            (old, rsa2048, "diffie-hellman-group14-sha1, ssh-rsa, hmac-sha1"),
+            (twoMacs, ed25519, "hmac-sha2-256, hmac-sha1-etm@openssh.com"),
+            (gcm, ed25519, "diffie-hellman-group-exchange-sha256"),
+            (rsa, rsa1024, "an RSA host key of 1024 bits"),
+        ];
+
+        foreach ((KexAgreement agreement, SshPublicKey key, string? inUse) in rows)
+        {
+            var logger = new TransportLogger(LogLevel.Trace);
+
+            TransportLog.UsesOldAlgorithms(logger, TransportRun.Endpoint, TwoWays with { Agreement = agreement, HostKey = key });
+
+            string? line = logger.LinesAt(LogLevel.Warning).SingleOrDefault();
+            Assert.Equal(inUse is null ? null : $"{Host}: in use for an old server: {inUse}", line);
+            Assert.Empty(logger.LinesAt(LogLevel.Information));
+        }
+    }
+
     // The size of a packet is on the wire for all to see, while that of its payload would say how long the password is. This
     // login has 52 bytes of payload, and one with a password of any length up to 15 bytes fills the same packet.
     [Fact(Timeout = 30_000)]

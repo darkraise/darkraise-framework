@@ -65,7 +65,11 @@ internal sealed class SshPrivateKeyRsa : SshPrivateKeyMaterial
     }
 
     public override void Sign(SshSignatureAlgorithm algorithm, ReadOnlySpan<byte> data, WireBuffer blob) =>
-        blob.WriteString(_key.SignData(data, SshPublicKeyRsa.HashOf(algorithm), RSASignaturePadding.Pkcs1));
+        blob.WriteString(
+            algorithm == SshSignatureAlgorithm.RsaSha1
+                ? RsaSha1Signatures.Sign(_key, data)
+                : _key.SignData(data, SshPublicKeyRsa.HashOf(algorithm), RSASignaturePadding.Pkcs1)
+        );
 
     public override void Dispose() => _key.Dispose();
 

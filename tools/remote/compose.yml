@@ -82,6 +82,36 @@
         "retries": 5,
         "start_period": "120s"
       }
+    },
+    "dropbear-2013.60": {
+      "image": "darkraise-remote/dropbear-2013.60:${DARKRAISE_REMOTE_TAG}",
+      "build": {
+        "context": "images/dropbear",
+        "args": {
+          "VERSION": "2013.60",
+          "SHA256": "4c0c52453b4dd96ef79e5968ed3676de008ee0cf133632acae12bbad588681bb"
+        }
+      },
+      "labels": {
+        "darkraise.software": "dropbear",
+        "darkraise.version": "2013.60",
+        "darkraise.port": "22",
+        "darkraise.profile": "legacy"
+      },
+      "environment": {
+        "DARKRAISE_PASSWORD": "Darkraise_remote_1",
+        "DARKRAISE_HOST_KEYS": "rsa",
+        "DARKRAISE_RSA_BITS": "1024"
+      },
+      "ports": ["127.0.0.1::22"],
+      "mem_limit": "128m",
+      "healthcheck": {
+        "test": ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22 && head -c 8 <&3 | grep -q '^SSH-2.0-'"],
+        "interval": "5s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "120s"
+      }
     }
   }
 }

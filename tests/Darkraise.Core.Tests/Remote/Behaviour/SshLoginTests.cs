@@ -15,7 +15,7 @@ public sealed class SshLoginTests
 
     // Behind the port is the release that was announced, with a host key that was announced, and the key file is enough.
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task A_key_file_logs_in_to_the_server_that_was_announced(string server)
     {
         RemoteServer announced = AnnouncedServers.Get(server);
@@ -32,7 +32,7 @@ public sealed class SshLoginTests
     }
 
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task A_password_logs_in(string server)
     {
         RemoteServer announced = AnnouncedServers.Get(server);
@@ -48,7 +48,7 @@ public sealed class SshLoginTests
 
     // It is offered once, because servers count refusals, and the failure names what the server would have taken as well.
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task A_wrong_password_is_refused(string server)
     {
         RemoteServer announced = AnnouncedServers.Get(server);

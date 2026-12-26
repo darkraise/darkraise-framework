@@ -16,4 +16,8 @@ internal enum ChaChaPlace
 
     // Left out, for a server without strict key exchange.
     Absent,
+
+    // Behind the last cipher in counter mode, for a server that has not said yet what it has and a policy with a MAC for old
+    // servers. One that is too old for strict key exchange takes counter mode then, and not this, with which it would be refused.
+    BehindCtr,
 }

@@ -17,13 +17,33 @@ internal static class PeerKeyAgreement
     private const int KemSecretSize = 32;
     private const int CurveKeySize = 32;
 
-    // The hash of the method, Q_S, and K as the exchange hash and the derivation take it, encoded.
+    // The group that a method in a finite field computes in, which is `named` where the server names it. Null: the method is none
+    // of these.
+    public static DiffieHellmanGroup? GroupOf(SshKeyExchangeAlgorithm algorithm, DiffieHellmanGroup named) =>
+        algorithm switch
+        {
+            SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha1 or SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha256 =>
+                DiffieHellmanGroup.Group14,
+            SshKeyExchangeAlgorithm.DiffieHellmanGroup16Sha512 => DiffieHellmanGroup.Group16,
+            SshKeyExchangeAlgorithm.DiffieHellmanGroup18Sha512 => DiffieHellmanGroup.Group18,
+            SshKeyExchangeAlgorithm.DiffieHellmanGroupExchangeSha256 => named,
+            _ => null,
+        };
+
+    // The hash of the method, Q_S or f, and K as the exchange hash and the derivation take it, encoded. The group is what GroupOf
+    // says of the method, and e and f are numbers of it, the most significant byte first.
     public static (HashAlgorithmName Hash, byte[] ServerValue, byte[] Secret) Answer(
         SshKeyExchangeAlgorithm algorithm,
+        DiffieHellmanGroup? group,
         ReadOnlySpan<byte> clientValue
     ) =>
         algorithm switch
         {
+            SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha1 => AnswerInField(group!, HashAlgorithmName.SHA1, clientValue),
+            SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha256 or SshKeyExchangeAlgorithm.DiffieHellmanGroupExchangeSha256 =>
+                AnswerInField(group!, HashAlgorithmName.SHA256, clientValue),
+            SshKeyExchangeAlgorithm.DiffieHellmanGroup16Sha512 or SshKeyExchangeAlgorithm.DiffieHellmanGroup18Sha512 =>
+                AnswerInField(group!, HashAlgorithmName.SHA512, clientValue),
             SshKeyExchangeAlgorithm.MLKem768X25519Sha256 => AnswerHybrid(clientValue),
             SshKeyExchangeAlgorithm.Curve25519Sha256 or SshKeyExchangeAlgorithm.Curve25519Sha256LibSsh => AnswerCurve(
                 clientValue
@@ -123,6 +143,25 @@ internal static class PeerKeyAgreement
         }
 
         return (hash, [4, .. ownPoint.X!, .. ownPoint.Y!], secret.Span.ToArray());
+    }
+
+    // RFC 4253 section 8: f = g^y mod p and K = e^y mod p, an mpint. The kernel refuses an e outside of 1 < e < p - 1, as
+    // RFC 8268 section 4 demands, and a K that anybody could name.
+    private static (HashAlgorithmName, byte[], byte[]) AnswerInField(
+        DiffieHellmanGroup group,
+        HashAlgorithmName hash,
+        ReadOnlySpan<byte> clientValue
+    )
+    {
+        byte[] privateKey = new byte[group.PrivateKeySize];
+        byte[] serverValue = new byte[group.ModulusSize];
+        byte[] shared = new byte[group.ModulusSize];
+        group.GeneratePrivateKey(privateKey);
+        Require(group.TryAgree(privateKey, clientValue, shared), "the Diffie-Hellman value is outside of its group or of no use");
+        group.PublicKey(privateKey, serverValue);
+        using var secret = new WireBuffer();
+        secret.WriteUnsignedMpint(shared);
+        return (hash, serverValue, secret.Span.ToArray());
     }
 
     private static void Require(bool isRight, string fault)

@@ -18,7 +18,7 @@ public sealed class SshChannelTests(ITestOutputHelper output)
     // All are open before the first byte is sent, and each gets its own bytes back. The sessions that OpenSSH has no room for are
     // refused in a way that says that a later try may do, and the others go on.
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task Many_commands_run_at_once(string server)
     {
         const int Count = 20;
@@ -57,7 +57,7 @@ public sealed class SshChannelTests(ITestOutputHelper output)
     // OpenSSH has the place of a session free again only some time after both sides have closed it, so the next one may come too
     // early. Whoever tries again what is transient gets through.
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task Commands_follow_each_other_without_a_gap(string server)
     {
         const int Count = 40;

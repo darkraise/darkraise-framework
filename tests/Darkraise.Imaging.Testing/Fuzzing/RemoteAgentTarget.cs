@@ -157,7 +157,7 @@ public static class RemoteAgentTarget
         && BinaryPrimitives.ReadInt32BigEndian(signature) == name.Length
         && signature.Slice(sizeof(int), name.Length).SequenceEqual(Encoding.ASCII.GetBytes(name));
 
-    // An RSA key makes two kinds of signature. The number is no modulus of a real key, which nothing here notices.
+    // An RSA key makes three kinds of signature. The number is no modulus of a real key, which nothing here notices.
     private static SshAgentIdentity RsaIdentity()
     {
         byte[] modulus = new byte[128];

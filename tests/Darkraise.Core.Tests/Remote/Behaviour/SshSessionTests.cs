@@ -14,7 +14,7 @@ public sealed class SshSessionTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task A_command_gives_its_status_and_both_outputs(string server)
     {
         RemoteServer announced = AnnouncedServers.Get(server);
@@ -33,7 +33,7 @@ public sealed class SshSessionTests
 
     // The command says that it runs, and is one process, so that nothing is left of it. If the signal is lost it ends by itself.
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task A_signal_ends_a_command(string server)
     {
         RemoteServer announced = AnnouncedServers.Get(server);
@@ -54,7 +54,7 @@ public sealed class SshSessionTests
     // What runs in the terminal sees its size, and sees it change. The terminal shows each line that is typed as well, in which
     // the size does not stand yet.
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task A_shell_sees_how_large_its_terminal_is(string server)
     {
         RemoteServer announced = AnnouncedServers.Get(server);

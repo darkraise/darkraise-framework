@@ -223,6 +223,7 @@ public sealed class PacketOpenerTests
             {
                 RemoteProtocolException refusal = Refused(opener, header);
                 Assert.Equal(nameof(RemoteLimits.MaxPacketLength), refusal.Limit);
+                Assert.Equal(ProtocolError, refusal.CodeToSend);
                 Assert.Contains(nameof(RemoteLimits.MaxPacketLength), refusal.Message, StringComparison.Ordinal);
                 Assert.Contains(most.ToString(CultureInfo.InvariantCulture), refusal.Message, StringComparison.Ordinal);
             }
@@ -368,6 +369,25 @@ public sealed class PacketOpenerTests
         }
 
         Assert.Equal([FirstBlockCipher.Header, FirstBlockCipher.Header], cipher.Headers);
+    }
+
+    // Such a length was decrypted before anything vouched for it. A code of its own would tell whoever altered the block
+    // something about its plaintext, so it is refused like a tag that does not hold, and only the exception says what was wrong.
+    [Fact]
+    public void A_length_out_of_a_decrypted_block_is_refused_like_a_tag()
+    {
+        foreach (uint length in new uint[] { 0, 6, 11, 13, 27, MaxPacketLength + 1, 1u << 31, uint.MaxValue })
+        {
+            byte[] block = new byte[FirstBlockCipher.Header];
+            BinaryPrimitives.WriteUInt32BigEndian(block, length);
+            byte[] header = FirstBlockCipher.Encrypt(block)[..^FirstBlockCipher.Tag];
+            using PacketOpener opener = Opener(new FirstBlockCipher());
+
+            RemoteProtocolException refusal = Refused(opener, header);
+
+            Assert.Equal(MacError, refusal.CodeToSend);
+            Assert.Equal(length > MaxPacketLength ? nameof(RemoteLimits.MaxPacketLength) : null, refusal.Limit);
+        }
     }
 
     [Fact]

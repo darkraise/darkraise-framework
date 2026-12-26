@@ -10,7 +10,7 @@ internal abstract class SshPrivateKeyMaterial(SshPublicKey publicKey) : IDisposa
     public SshPublicKey PublicKey { get; } = publicKey;
 
     // Writes what stands behind the algorithm's name in a signature blob, the signature as an SSH string. `algorithm` is one that
-    // the key can make.
+    // the key can make. It throws the SshKeyException of RsaSha1Signatures on a system that lets nobody sign with SHA-1.
     public abstract void Sign(SshSignatureAlgorithm algorithm, ReadOnlySpan<byte> data, WireBuffer blob);
 
     // Clears the private half.

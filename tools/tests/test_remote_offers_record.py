@@ -47,6 +47,11 @@ def read_json(path):
         return json.load(f)
 
 
+def is_legacy(service):
+    """Whether a service of the compose file is an old release, which has nothing of Modern's but the counter mode."""
+    return service["labels"].get("darkraise.profile", "modern") == "legacy"
+
+
 def shared_with_modern(entry):
     """What a server's record entry shares with Modern, per kind; ChaCha20 counts only under strict key exchange."""
     aead = [c for c in entry["ciphers"] if c in MODERN_AEAD and (c != CHACHA or entry["strictKex"])]
@@ -80,6 +85,7 @@ class RecordTests(unittest.TestCase):
         self.assertNotIn("sntrup", older["kex"][0])
 
         self.assertIs(record["dropbear-2026.94"]["strictKex"], True)
+        self.assertIs(record["dropbear-2013.60"]["strictKex"], False)
 
     def test_both_openssh_servers_offer_a_certificate_over_each_host_key(self):
         for server_id, entry in self.record().items():
@@ -87,6 +93,17 @@ class RecordTests(unittest.TestCase):
             certified = {name.partition("-cert-v01@")[0] for name in entry["hostKeys"] if "-cert-v01@" in name}
             with self.subTest(server_id):
                 self.assertEqual(plain if server_id.startswith("openssh") else set(), certified)
+
+    def test_a_legacy_server_shares_nothing_with_modern_but_counter_mode(self):
+        old = [server_id for server_id, service in read_json(COMPOSE)["services"].items() if is_legacy(service)]
+        self.assertEqual(["dropbear-2013.60"], old)
+        for server_id in old:
+            entry = self.record()[server_id]
+            with self.subTest(server_id):
+                self.assertEqual({"kex": [], "hostKeys": [], "ciphers": []}, shared_with_modern(entry))
+                self.assertEqual(set(), MODERN_MACS & set(entry["macs"]))
+                self.assertEqual(set(), MODERN_AEAD & set(entry["ciphers"]))
+                self.assertEqual(MODERN_CTR, MODERN_CTR & set(entry["ciphers"]))
 
     def assert_shares_modern(self, server_id):
         shared = shared_with_modern(self.record()[server_id])

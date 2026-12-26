@@ -22,7 +22,7 @@ public class SftpBrowsingTests : SftpBehaviourTests
         ExtensionsOf89 | SftpExtensions.CopyData | SftpExtensions.HomeDirectory | SftpExtensions.UsersGroupsById;
 
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task Knows_the_extensions_of_the_release(string server)
     {
         await using SftpClient client = await OpenAsync(server);
@@ -31,7 +31,7 @@ public class SftpBrowsingTests : SftpBehaviourTests
     }
 
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task Lists_what_the_host_has(string server)
     {
         await using SftpClient client = await OpenAsync(server);
@@ -60,7 +60,7 @@ public class SftpBrowsingTests : SftpBehaviourTests
 
     // A server puts 100 names into one answer.
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task Lists_a_folder_of_several_answers(string server)
     {
         await using SftpClient client = await OpenAsync(server);
@@ -74,7 +74,7 @@ public class SftpBrowsingTests : SftpBehaviourTests
     }
 
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task Opens_and_renames_a_file_whose_name_is_no_text(string server)
     {
         await using SftpClient client = await OpenAsync(server);
@@ -92,7 +92,7 @@ public class SftpBrowsingTests : SftpBehaviourTests
     }
 
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task Says_what_is_not_there(string server)
     {
         await using SftpClient client = await OpenAsync(server);
@@ -113,7 +113,7 @@ public class SftpBrowsingTests : SftpBehaviourTests
 
     // SYMLINK has its two paths in OpenSSH's order, which is not that of the protocol, so the host says which way a link leads.
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task Makes_links_and_reads_them(string server)
     {
         await using SftpClient client = await OpenAsync(server);
@@ -145,7 +145,7 @@ public class SftpBrowsingTests : SftpBehaviourTests
     }
 
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task Renames_onto_another_file_only_when_told_to(string server)
     {
         await using SftpClient client = await OpenAsync(server);
@@ -169,7 +169,7 @@ public class SftpBrowsingTests : SftpBehaviourTests
     }
 
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task Sets_and_reads_attributes(string server)
     {
         await using SftpClient client = await OpenAsync(server);
@@ -195,7 +195,7 @@ public class SftpBrowsingTests : SftpBehaviourTests
     }
 
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task Knows_owners_and_gives_no_file_away(string server)
     {
         await using SftpClient client = await OpenAsync(server);
@@ -227,7 +227,7 @@ public class SftpBrowsingTests : SftpBehaviourTests
     }
 
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task Measures_the_volume(string server)
     {
         await using SftpClient client = await OpenAsync(server);
@@ -246,7 +246,7 @@ public class SftpBrowsingTests : SftpBehaviourTests
 
     // The SFTP server that Dropbear runs has an extension for home directories that gives the caller's own, whoever is asked for.
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task Finds_home_directories(string server)
     {
         await using SftpClient client = await OpenAsync(server);

@@ -31,6 +31,9 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
     // said no, so no agent is asked again. A file that holds such a key may still offer it.
     private readonly HashSet<SshPublicKey> _declinedKeys = [];
 
+    // RSA keys that were refused and might have been taken with a signature that the policy does not make.
+    private readonly HashSet<SshPublicKey> _keysWithoutSha1 = [];
+
     private string[] _acceptedMethods = [];
 
     // Whether a password or an answer of the user is on its way, and the server has said nothing to it yet.
@@ -71,6 +74,9 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
     // an agent offers a security key, so for such a key it says that an agent has it.
     public bool HasOffered(SshPublicKey key) =>
         HasAccepted(key) || HasDeclined(key) || _refused.Exists(refused => refused.Key.Equals(key));
+
+    // Notes that the server refused an RSA key with SHA-2 and may be one that has RSA with SHA-1 alone.
+    public void NoteKeyWithoutSha1(SshPublicKey key) => _keysWithoutSha1.Add(key);
 
     // Starts a request of the method. Its own fields follow, and then SendAsync.
     public WireBuffer NewRequest(string method)
@@ -241,6 +247,10 @@ internal sealed class SshAuthenticatorWalk(SshAuthenticator authenticator, ISshP
             _acceptedMethods,
             Link.Endpoint,
             cause
-        );
+        )
+        {
+            // A key that was accepted in the end, with the other hash or as a later step, was not refused.
+            LegacyMightHelp = !_keysWithoutSha1.IsSubsetOf(_acceptedKeys),
+        };
     }
 }

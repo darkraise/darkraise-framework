@@ -214,8 +214,9 @@ public sealed class SshTransportCertificateTests
             Algorithms = TransportRun.Policy with { HostCertificates = [] },
         };
 
-        RemoteProtocolException refused = await Assert.ThrowsAsync<RemoteProtocolException>(() => without.ConnectAsync());
+        SshAlgorithmException refused = await Assert.ThrowsAsync<SshAlgorithmException>(() => without.ConnectAsync());
 
+        Assert.Equal(SshAlgorithmKind.HostKey, refused.Kind);
         Assert.Contains("No host key algorithm could be agreed on", refused.Message, StringComparison.Ordinal);
         Assert.Contains($"the server offers {Ed25519Certificate}.", refused.Message, StringComparison.Ordinal);
     }
@@ -237,8 +238,9 @@ public sealed class SshTransportCertificateTests
             Algorithms = TransportRun.Policy with { HostKeys = [] },
         };
 
-        RemoteProtocolException refused = await Assert.ThrowsAsync<RemoteProtocolException>(() => run.ConnectAsync());
+        SshAlgorithmException refused = await Assert.ThrowsAsync<SshAlgorithmException>(() => run.ConnectAsync());
 
+        Assert.Equal(SshAlgorithmKind.HostKey, refused.Kind);
         Assert.Contains("The client offers nothing", refused.Message, StringComparison.Ordinal);
         Assert.Empty(verifier.Asked);
     }
@@ -514,9 +516,11 @@ public sealed class SshTransportCertificateTests
                 Verifier = verifier,
             };
 
-            RemoteProtocolException breach = await Assert.ThrowsAsync<RemoteProtocolException>(() => run.ConnectAsync());
+            SshAlgorithmException refused = await Assert.ThrowsAsync<SshAlgorithmException>(() => run.ConnectAsync());
 
-            Assert.Contains("has 1024 bits; at least 2048", breach.Message, StringComparison.Ordinal);
+            Assert.Equal(SshAlgorithmKind.HostKey, refused.Kind);
+            Assert.Equal([name], refused.ServerAlgorithms.AsEnumerable());
+            Assert.Contains("has 1024 bits; at least 2048", refused.Message, StringComparison.Ordinal);
             Assert.Equal(3u, run.GoodbyeInTheClear());
             Assert.Empty(verifier.Asked);
         }

@@ -2,7 +2,9 @@ using Darkraise.Remote.Testing;
 
 namespace Darkraise.Tests.Remote.Behaviour;
 
-/// <summary>The rows of every behaviour theory: one per announced server, or the placeholder when there is none.</summary>
+/// <summary>
+/// The rows of every behaviour theory: one per announced server of the kind it is about, or the placeholder when there is none.
+/// </summary>
 public static class AnnouncedServers
 {
     public const string Placeholder = "(none)";
@@ -11,9 +13,17 @@ public static class AnnouncedServers
 
     public static RemoteAnnouncement Announcement => Environment.Value;
 
-    // Built when the registry is, so it never throws: a broken announcement becomes the placeholder row, and
+    // All of them are built when the registry is, so they never throw: a broken announcement becomes the placeholder row, and
     // AnnouncementTests reports what is wrong with it.
-    public static TheoryData<string> Ids => [.. Rows(Announcement)];
+
+    /// <summary>The rows of a theory about what a server of today has: every server but the old ones.</summary>
+    public static TheoryData<string> Ids => [.. Rows(Announcement, static server => !server.IsLegacy)];
+
+    /// <summary>The rows of a theory that holds for the old servers too, each under the profile that it needs.</summary>
+    public static TheoryData<string> AllIds => [.. Rows(Announcement)];
+
+    /// <summary>The rows of a theory about the old servers.</summary>
+    public static TheoryData<string> LegacyIds => [.. Rows(Announcement, static server => server.IsLegacy)];
 
     /// <summary>The rows of a theory about what only OpenSSH has: Dropbear knows no certificates.</summary>
     public static TheoryData<string> OpenSshIds => [.. Rows(Announcement, static server => server.Software == "openssh")];

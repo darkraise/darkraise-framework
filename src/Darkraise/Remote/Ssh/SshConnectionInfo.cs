@@ -26,6 +26,7 @@ public sealed class SshConnectionInfo
         MacToServer = agreement.MacToServer;
         MacToClient = agreement.MacToClient;
         StrictKeyExchange = transport.StrictKeyExchange;
+        LegacyAlgorithms = agreement.LegacyAlgorithms;
         AuthenticationMethod = login.Method;
         AuthenticationAttempts = [.. login.Attempts];
     }
@@ -76,6 +77,18 @@ public sealed class SshConnectionInfo
     /// connection unnoticed (CVE-2023-48795).
     /// </summary>
     public bool StrictKeyExchange { get; }
+
+    /// <summary>
+    /// The names of the algorithms in use that only <see cref="SshAlgorithms.Legacy"/> holds, such as <c>ssh-rsa</c>: the key
+    /// exchange, what the host signed with, and the message authentication codes. Empty when <see cref="SshAlgorithms.Modern"/>
+    /// has all of them.
+    /// </summary>
+    /// <remarks>
+    /// An application can show it with the connection, so that a person sees what a host still needs. An RSA key of the host with
+    /// fewer than 2,048 bits is not named here: <see cref="HostKey"/> has its size. Nor is the algorithm the user's key signed
+    /// with.
+    /// </remarks>
+    public IReadOnlyList<string> LegacyAlgorithms { get; }
 
     /// <summary>
     /// The method whose request the server accepted: <c>publickey</c> for a key file or an agent, <c>password</c>,

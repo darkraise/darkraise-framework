@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using Darkraise.Remote.Ssh.Keys;
+using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Ssh.Authentication;
 
@@ -52,4 +54,16 @@ public sealed class SshAuthenticationException : RemoteAuthenticationException
     /// as it is.
     /// </summary>
     public IReadOnlyList<string> AcceptedMethods { get; }
+
+    /// <summary>
+    /// Whether the server may be an old one that takes an RSA key only with <see cref="SshSignatureAlgorithm.RsaSha1"/>. True
+    /// when it refused an RSA key, <see cref="SshAlgorithms.UserKeys"/> of the connect does not have that algorithm, and the
+    /// server names RSA with SHA-2 neither for its host key nor among the algorithms that it takes from users.
+    /// </summary>
+    /// <remarks>
+    /// It is a guess: a server that knows the algorithms and not the key can look the same. A program may tell its user that
+    /// <see cref="SshAlgorithms.Legacy"/> could be the way in, and connect with it when the user says so. It never does that by
+    /// itself, because SHA-1 is broken and an attacker in the server's place can bring this answer about.
+    /// </remarks>
+    public bool LegacyMightHelp { get; internal init; }
 }

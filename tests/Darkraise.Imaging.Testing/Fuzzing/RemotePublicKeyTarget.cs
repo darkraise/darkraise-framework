@@ -157,7 +157,7 @@ public static class RemotePublicKeyTarget
             case SshSignatureAlgorithm.Ed25519 or SshSignatureAlgorithm.SecurityKeyEd25519:
                 value.WriteBytes([.. Enumerable.Repeat((byte)1, 64)]);
                 break;
-            case SshSignatureAlgorithm.RsaSha512 or SshSignatureAlgorithm.RsaSha256:
+            case SshSignatureAlgorithm.RsaSha512 or SshSignatureAlgorithm.RsaSha256 or SshSignatureAlgorithm.RsaSha1:
                 value.WriteByte(2);
                 break;
             default:

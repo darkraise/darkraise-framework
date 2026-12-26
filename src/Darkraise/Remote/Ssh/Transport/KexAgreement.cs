@@ -23,6 +23,37 @@ internal sealed record KexAgreement
 
     public SshMacAlgorithm? MacToClient { get; init; }
 
+    // The names of those that only SshAlgorithms.Legacy holds, each once: the key exchange, what the host signs with, and the
+    // MACs. No cipher is among them, for that profile has none of its own.
+    public IReadOnlyList<string> LegacyAlgorithms
+    {
+        get
+        {
+            List<string> names = [];
+            if (SshAlgorithms.IsLegacy(KeyExchange))
+            {
+                names.Add(SshAlgorithms.NameOf(KeyExchange));
+            }
+
+            if (SshAlgorithms.IsLegacy(HostKey))
+            {
+                names.Add(SshAlgorithms.NameOf(HostKey));
+            }
+
+            if (MacToServer is { } toServer && SshAlgorithms.IsLegacy(toServer))
+            {
+                names.Add(SshAlgorithms.NameOf(toServer));
+            }
+
+            if (MacToClient is { } toClient && toClient != MacToServer && SshAlgorithms.IsLegacy(toClient))
+            {
+                names.Add(SshAlgorithms.NameOf(toClient));
+            }
+
+            return names.AsReadOnly();
+        }
+    }
+
     // Whether a side that sent a first packet along with its KEXINIT guessed wrong: the first names of the two key exchange
     // lists differ, or those of the two host key lists. That packet is then dropped, although the method may be the guessed
     // one (RFC 4253 section 7).

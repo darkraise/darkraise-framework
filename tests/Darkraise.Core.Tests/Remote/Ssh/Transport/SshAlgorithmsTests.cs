@@ -60,6 +60,11 @@ public sealed class SshAlgorithmsTests
     [InlineData(SshKeyExchangeAlgorithm.EcdhNistP256, "ecdh-sha2-nistp256")]
     [InlineData(SshKeyExchangeAlgorithm.EcdhNistP384, "ecdh-sha2-nistp384")]
     [InlineData(SshKeyExchangeAlgorithm.EcdhNistP521, "ecdh-sha2-nistp521")]
+    [InlineData(SshKeyExchangeAlgorithm.DiffieHellmanGroup16Sha512, "diffie-hellman-group16-sha512")]
+    [InlineData(SshKeyExchangeAlgorithm.DiffieHellmanGroup18Sha512, "diffie-hellman-group18-sha512")]
+    [InlineData(SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha256, "diffie-hellman-group14-sha256")]
+    [InlineData(SshKeyExchangeAlgorithm.DiffieHellmanGroupExchangeSha256, "diffie-hellman-group-exchange-sha256")]
+    [InlineData(SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha1, "diffie-hellman-group14-sha1")]
     public void A_key_exchange_method_has_its_registered_name(SshKeyExchangeAlgorithm algorithm, string name)
     {
         Assert.Equal(name, SshAlgorithms.NameOf(algorithm));
@@ -83,6 +88,10 @@ public sealed class SshAlgorithmsTests
     [Theory]
     [InlineData(SshMacAlgorithm.HmacSha512Etm, "hmac-sha2-512-etm@openssh.com")]
     [InlineData(SshMacAlgorithm.HmacSha256Etm, "hmac-sha2-256-etm@openssh.com")]
+    [InlineData(SshMacAlgorithm.HmacSha1Etm, "hmac-sha1-etm@openssh.com")]
+    [InlineData(SshMacAlgorithm.HmacSha512, "hmac-sha2-512")]
+    [InlineData(SshMacAlgorithm.HmacSha256, "hmac-sha2-256")]
+    [InlineData(SshMacAlgorithm.HmacSha1, "hmac-sha1")]
     public void A_mac_has_its_registered_name(SshMacAlgorithm algorithm, string name)
     {
         Assert.Equal(name, SshAlgorithms.NameOf(algorithm));
@@ -114,8 +123,8 @@ public sealed class SshAlgorithmsTests
     [InlineData("aes256-ctr ")]
     [InlineData("aes192-ctr")]
     [InlineData("aes256-cbc")]
-    [InlineData("hmac-sha2-256")]
-    [InlineData("diffie-hellman-group14-sha256")]
+    [InlineData("hmac-md5")]
+    [InlineData("diffie-hellman-group1-sha1")]
     [InlineData("ext-info-c")]
     [InlineData("kex-strict-c")]
     public void A_name_the_module_does_not_have_is_not_read(string name)

@@ -22,7 +22,16 @@ SERVICES = {
     "openssh-10.6": {"darkraise.software": "openssh", "darkraise.version": "10.6p2", "darkraise.port": "22"},
     "openssh-8.9": {"darkraise.software": "openssh", "darkraise.version": "8.9p1", "darkraise.port": "22"},
     "dropbear-2026.94": {"darkraise.software": "dropbear", "darkraise.version": "2026.94", "darkraise.port": "22"},
+    "dropbear-2013.60": {
+        "darkraise.software": "dropbear",
+        "darkraise.version": "2013.60",
+        "darkraise.port": "22",
+        "darkraise.profile": "legacy",
+    },
 }
+# The old server: it has one host key, it takes one kind of client key, and OpenSSH's client offers it nothing by default.
+OLD = "dropbear-2013.60"
+OLD_OPTIONS = ["KexAlgorithms=+diffie-hellman-group14-sha1", "HostKeyAlgorithms=+ssh-rsa", "PubkeyAcceptedAlgorithms=+ssh-rsa"]
 OTHER_DIGEST = "0" * 64
 
 
@@ -59,6 +68,8 @@ class ComposeRulesTests(unittest.TestCase):
             ("no memory limit", self.edit_service("openssh-8.9", mem_limit=None), "openssh-8.9", "128m"),
             ("other memory limit", self.edit_service("openssh-8.9", mem_limit="256m"), "openssh-8.9", "128m"),
             ("missing label", self.drop_label("dropbear-2026.94", "darkraise.port"), "dropbear-2026.94", "darkraise.port"),
+            ("unknown profile", self.set_label(OLD, "darkraise.profile", "ancient"), OLD, "darkraise.profile ancient"),
+            ("empty profile", self.set_label("openssh-8.9", "darkraise.profile", ""), "openssh-8.9", "darkraise.profile"),
             ("health without SSH-2.0-", self.edit_health("openssh-10.6", "^SSH-2.0-", "SSH"), "openssh-10.6", "SSH-2.0-"),
             ("health without 127.0.0.1", self.edit_health("openssh-10.6", "127.0.0.1", "localhost"), "openssh-10.6", "127.0.0.1"),
             ("short start period", self.edit_start_period("openssh-10.6", "60s"), "openssh-10.6", "start_period"),
@@ -77,6 +88,15 @@ class ComposeRulesTests(unittest.TestCase):
                 self.assertEqual(1, len(problems), problems)
                 self.assertIn(where, problems[0])
                 self.assertIn(rule, problems[0])
+
+    def test_the_profile_may_be_named_or_left_out(self):
+        for name, alter in (
+            ("modern", self.set_label("openssh-8.9", "darkraise.profile", "modern")),
+            ("legacy", self.set_label("openssh-8.9", "darkraise.profile", "legacy")),
+            ("left out", self.drop_label(OLD, "darkraise.profile")),
+        ):
+            with self.subTest(name):
+                self.assertEqual([], self.problems_after(alter))
 
     def problems_after(self, alter):
         images = os.path.join(self.directory, "images")
@@ -138,6 +158,13 @@ class ComposeRulesTests(unittest.TestCase):
     def drop_label(service_id, label):
         def alter(document, images):
             del document["services"][service_id]["labels"][label]
+
+        return alter
+
+    @staticmethod
+    def set_label(service_id, label, value):
+        def alter(document, images):
+            document["services"][service_id]["labels"][label] = value
 
         return alter
 
@@ -218,13 +245,22 @@ class ListTests(unittest.TestCase):
 
 
 ROOT = os.path.dirname(TOOLS)
-PORTS = {"openssh-10.6": 49180, "openssh-8.9": 49181, "dropbear-2026.94": 49182}
+PORTS = {"openssh-10.6": 49180, "openssh-8.9": 49181, "dropbear-2026.94": 49182, OLD: 49183}
+HOST_KEY_NAMES = {"ed25519": "ssh-ed25519", "ecdsa": "ecdsa-sha2-nistp256", "rsa": "ssh-rsa"}
 COMPOSE_PREFIX = ["docker", "compose", "-p"]
 HOST_PORT = re.compile(r"^((\d{1,3}\.){3}\d{1,3}:)?\d+:\d+$")
 
 
 def fake_host_key(service_id, kind):
     return base64.b64encode(f"{service_id} {kind}".encode("utf-8")).decode("ascii")
+
+
+def fake_client_key(kind):
+    return f"ssh-{kind} AAAAclient{kind} darkraise-remote\n"
+
+
+def host_key_types(service_id):
+    return ["ssh-rsa"] if service_id == OLD else ["ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa"]
 
 
 def identification(service_id):
@@ -250,6 +286,7 @@ class FakeHost:
         self.save_code = 0
         self.down_output = ""
         self.password_proof_code = 0
+        self.without_host_keys = set()
         self.identifications = {PORTS[service_id]: identification(service_id) for service_id in SERVICES}
         self.missing_tools = set()
         self.unhealthy = set()
@@ -282,7 +319,8 @@ class FakeHost:
             return self.compose(command[6:], options)
         if command[0] == "ssh-keygen":
             key = command[command.index("-f") + 1]
-            for path, text in ((key, "private\n"), (key + ".pub", "ssh-ed25519 AAAAclient darkraise-remote\n")):
+            public = fake_client_key(command[command.index("-t") + 1])
+            for path, text in ((key, "private\n"), (key + ".pub", public)):
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(text)
             return 0, ""
@@ -308,12 +346,7 @@ class FakeHost:
             service_id = arguments[2]
             if "authorized_keys" in arguments[-1]:
                 return 0, ""
-            if SERVICES[service_id]["darkraise.software"] == "openssh":
-                return 0, "".join(f"{kind} {fake_host_key(service_id, kind)} root@host\n" for kind in self.servers.HOST_KEY_TYPES)
-            return 0, "".join(
-                f"Public key portion is:\n{kind} {fake_host_key(service_id, kind)} root@host\nFingerprint: sha256:xyz\n"
-                for kind in self.servers.HOST_KEY_TYPES
-            )
+            return self.host_keys(service_id, arguments[-1])
         if verb == "port":
             return 0, f"127.0.0.1:{PORTS[arguments[1]]}\n"
         if verb == "ps":
@@ -325,6 +358,21 @@ class FakeHost:
         if verb == "down":
             return 0, self.down_output
         raise AssertionError(f"unexpected compose call {arguments}")
+
+    def host_keys(self, service_id, command):
+        """The keys that the command names, in the words of the software; one that the server has not got is an error."""
+        is_openssh = SERVICES[service_id]["darkraise.software"] == "openssh"
+        listed = re.findall(r"ssh_host_(\w+?)_key\.pub", command) if is_openssh else re.search(r"for t in ([\w ]+);", command)[1].split()
+        code, lines = 0, []
+        for kind in (HOST_KEY_NAMES[name] for name in listed):
+            if kind not in host_key_types(service_id) or service_id in self.without_host_keys:
+                code = 1
+                lines.append("Failed reading the key")
+                continue
+            code = 0
+            key = f"{kind} {fake_host_key(service_id, kind)} root@host"
+            lines += [key] if is_openssh else ["Public key portion is:", key, "Fingerprint: sha256:xyz"]
+        return code, "".join(line + "\n" for line in lines)
 
     def state(self, name):
         service_id = name[len("container-") :]
@@ -402,15 +450,20 @@ class UpTests(ServersScriptTest):
         lookup = self.host.first(lambda c: c[:3] == ["docker", "image", "inspect"])
         self.assertEqual({f"darkraise-remote/{s}:{self.tag}" for s in SERVICES}, set(commands[lookup][5:]))
         keygen = [c for c in commands if c[0] == "ssh-keygen"]
-        self.assertEqual(1, len(keygen))
-        self.assertIn("ed25519", keygen[0][keygen[0].index("-t") + 1])
-        self.assertEqual(os.path.join(self.keys, "client_ed25519"), keygen[0][keygen[0].index("-f") + 1])
+        end = ["-N", "", "-C", "darkraise-remote", "-f"]
+        self.assertEqual(
+            [
+                ["ssh-keygen", "-q", "-t", "ed25519", *end, os.path.join(self.keys, "client_ed25519")],
+                ["ssh-keygen", "-q", "-t", "rsa", "-b", "2048", *end, os.path.join(self.keys, "client_rsa")],
+            ],
+            keygen,
+        )
         start = commands.index(compose + ["up", "-d", "--wait"])
         first_exec = self.host.first(lambda c: c[:3] == COMPOSE_PREFIX and c[6] == "exec")
         first_port = self.host.first(lambda c: c[:3] == COMPOSE_PREFIX and c[6] == "port")
         first_proof = self.host.first(lambda c: c[0] == "ssh" and c[-1] == "true")
         self.assertLess(lookup, commands.index(keygen[0]))
-        self.assertLess(commands.index(keygen[0]), start)
+        self.assertLess(commands.index(keygen[-1]), start)
         self.assertLess(start, first_exec)
         self.assertLess(first_exec, first_port)
         self.assertLess(first_port, first_proof)
@@ -419,13 +472,17 @@ class UpTests(ServersScriptTest):
         with open(known_hosts, encoding="utf-8") as f:
             entries = f.read().splitlines()
         for service_id in SERVICES:
+            client_key = "rsa" if service_id == OLD else "ed25519"
             execs = [c for c, _, o in self.host.compose_calls("exec") if c[8] == service_id]
             installs = [c for c, _, o in self.host.compose_calls("exec") if c[8] == service_id and "authorized_keys" in c[-1]]
             self.assertEqual(2, len(execs))
             self.assertEqual(1, len(installs))
             install_input = next(o["input"] for c, _, o in self.host.compose_calls("exec") if c == installs[0])
-            self.assertIn("ssh-ed25519 AAAAclient", install_input)
-            self.assertEqual(3, len([e for e in entries if e.split()[0] == service_id]))
+            self.assertEqual(fake_client_key(client_key), install_input)
+            self.assertEqual(
+                [f"{service_id} {kind} {fake_host_key(service_id, kind)}" for kind in host_key_types(service_id)],
+                [e for e in entries if e.split()[0] == service_id],
+            )
             self.assertEqual(1, len([c for c in commands if c[:3] == COMPOSE_PREFIX and c[6:8] == ["port", service_id]]))
 
             proofs = [(c, o) for c, _, o in self.host.calls if c[0] == "ssh" and c[-1] == "true" and f"HostKeyAlias={service_id}" in c]
@@ -434,12 +491,14 @@ class UpTests(ServersScriptTest):
                 for option in ("StrictHostKeyChecking=yes", f"UserKnownHostsFile={known_hosts}"):
                     self.assertIn(option, command)
                 self.assertEqual(["-F", "none"], command[1:3])
+                algorithms = [command[i + 1] for i, word in enumerate(command) if word == "-o" and "Algorithms=" in command[i + 1]]
+                self.assertEqual(OLD_OPTIONS if service_id == OLD else [], algorithms)
                 self.assertEqual(str(PORTS[service_id]), command[command.index("-p") + 1])
                 self.assertEqual(subprocess.DEVNULL, options.get("stdin"))
             by_key = next(c for c, _ in proofs if "PreferredAuthentications=publickey" in c)
             for option in ("BatchMode=yes", "IdentitiesOnly=yes"):
                 self.assertIn(option, by_key)
-            self.assertEqual(os.path.join(self.keys, "client_ed25519"), by_key[by_key.index("-i") + 1])
+            self.assertEqual(os.path.join(self.keys, f"client_{client_key}"), by_key[by_key.index("-i") + 1])
             by_password, password_options = next((c, o) for c, o in proofs if "PreferredAuthentications=password" in c)
             for option in ("BatchMode=no", "PubkeyAuthentication=no", "NumberOfPasswordPrompts=1"):
                 self.assertIn(option, by_password)
@@ -452,14 +511,17 @@ class UpTests(ServersScriptTest):
         for entry in announced:
             labels = SERVICES[entry["id"]]
             self.assertEqual(
-                {"id", "software", "version", "host", "port", "user", "password", "keyFile", "hostKeys"}, set(entry)
+                {"id", "software", "version", "profile", "host", "port", "user", "password", "keyFile", "hostKeys"}, set(entry)
             )
+            self.assertEqual("legacy" if entry["id"] == OLD else "modern", entry["profile"])
             self.assertEqual(labels["darkraise.software"], entry["software"])
             self.assertEqual(labels["darkraise.version"], entry["version"])
             self.assertEqual(("127.0.0.1", PORTS[entry["id"]], "darkraise"), (entry["host"], entry["port"], entry["user"]))
             self.assertEqual("Darkraise_remote_1", entry["password"])
-            self.assertEqual(os.path.join(self.keys, "client_ed25519"), entry["keyFile"])
-            self.assertEqual([f"{kind} {fake_host_key(entry['id'], kind)}" for kind in self.servers.HOST_KEY_TYPES], entry["hostKeys"])
+            self.assertEqual(os.path.join(self.keys, "client_rsa" if entry["id"] == OLD else "client_ed25519"), entry["keyFile"])
+            self.assertEqual(
+                [f"{kind} {fake_host_key(entry['id'], kind)}" for kind in host_key_types(entry["id"])], entry["hostKeys"]
+            )
         with open(os.path.join(self.keys, "askpass"), encoding="utf-8") as f:
             self.assertIn("Darkraise_remote_1", f.read())
 
@@ -470,6 +532,38 @@ class UpTests(ServersScriptTest):
         self.assertIn("OpenSSH_9.6p1", output)
         for service_id in SERVICES:
             self.assertIn(f"{service_id} 127.0.0.1:{PORTS[service_id]} started in 7.3 s", output)
+
+    def test_the_host_keys_are_asked_for_by_type(self):
+        # An old Dropbear ends with an error at a type that it does not know, so it is not asked for one.
+        self.up()
+        asked = {c[8]: c[-1] for c, _, _ in self.host.compose_calls("exec") if "authorized_keys" not in c[-1]}
+        openssh = "cat " + " ".join(f"/opt/openssh/etc/ssh_host_{name}_key.pub" for name in ("ed25519", "ecdsa", "rsa"))
+        dropbear = "for t in {}; do /opt/dropbear/bin/dropbearkey -y -f /etc/dropbear/dropbear_${{t}}_host_key; done"
+        self.assertEqual(
+            {
+                "openssh-10.6": openssh,
+                "openssh-8.9": openssh,
+                "dropbear-2026.94": dropbear.format("ed25519 ecdsa rsa"),
+                OLD: dropbear.format("rsa"),
+            },
+            asked,
+        )
+
+    def test_up_makes_only_the_client_keys_that_the_started_services_take(self):
+        for services, kinds in (
+            (["dropbear-2026.94"], ["ed25519"]),
+            ([OLD], ["rsa"]),
+            (["openssh-8.9", OLD, "openssh-10.6"], ["ed25519", "rsa"]),
+        ):
+            with self.subTest(services=services):
+                self.setUp()
+                code, output = self.up(*services)
+                self.assertEqual(0, code, output)
+                self.assertEqual(kinds, [c[c.index("-t") + 1] for c in self.host.commands() if c[0] == "ssh-keygen"])
+                self.assertEqual(
+                    {f"client_{kind}{end}" for kind in kinds for end in ("", ".pub")},
+                    {name for name in os.listdir(self.keys) if name.startswith("client_")},
+                )
 
     def test_up_bounds_the_build_and_the_wait(self):
         self.up()
@@ -547,6 +641,15 @@ class UpTests(ServersScriptTest):
             self.assert_cleaned_up(code)
             self.assertIn("openssh-8.9", output)
             self.assertIn("SSH-2.0-OpenSSH_9.9", output)
+
+        for service_id in ("openssh-8.9", OLD):
+            with self.subTest(f"host keys of {service_id}"):
+                self.setUp()
+                self.host.without_host_keys = {service_id}
+                code, output = self.up()
+                self.assert_cleaned_up(code)
+                self.assertIn(f"{service_id}: its host keys ({', '.join(host_key_types(service_id))}) were not read", output)
+                self.assertIn("Failed reading the key", output)
 
         with self.subTest("password proof"):
             self.setUp()
@@ -709,6 +812,7 @@ class IdentificationTests(unittest.TestCase):
             ("openssh", "10.6p2", "SSH-2.0-OpenSSH_10.6", True),
             ("openssh", "8.9p1", "SSH-2.0-OpenSSH_8.9", True),
             ("dropbear", "2026.94", "SSH-2.0-dropbear_2026.94", True),
+            ("dropbear", "2013.60", "SSH-2.0-dropbear_2013.60", True),
             # Portable OpenSSH sends its full release; another portable release is another server.
             ("openssh", "10.6p2", "SSH-2.0-OpenSSH_10.6p2", True),
             ("openssh", "8.9p1", "SSH-2.0-OpenSSH_8.9p1 Debian-3", True),
@@ -716,6 +820,7 @@ class IdentificationTests(unittest.TestCase):
             ("openssh", "8.9p1", "SSH-1.99-OpenSSH_8.9", False),
             ("openssh", "8.9p1", "SSH-2.0-OpenSSH_9.9", False),
             ("dropbear", "2026.94", "SSH-2.0-OpenSSH_10.6", False),
+            ("dropbear", "2013.60", "SSH-2.0-dropbear_2026.94", False),
         ]
         for software, version, line, expected in rows:
             with self.subTest(line=line, version=version):

@@ -3,6 +3,7 @@ using Darkraise.Remote;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Keys;
+using Darkraise.Remote.Ssh.Transport;
 
 namespace Darkraise.Remote.Testing;
 
@@ -13,7 +14,10 @@ namespace Darkraise.Remote.Testing;
 /// <param name="Endpoint">Where the server listens.</param>
 /// <param name="User">The account a test logs in as.</param>
 /// <param name="Password">The account's throwaway password.</param>
-/// <param name="KeyFile">The path of the client's Ed25519 private key, which the server accepts for the account.</param>
+/// <param name="KeyFile">
+/// The path of the client's private key, which the server accepts for the account: an Ed25519 key, or an RSA key where the server
+/// is too old for one.
+/// </param>
 /// <param name="HostKeys">The server's host keys, each as <c>&lt;type&gt; &lt;base64&gt;</c>.</param>
 [Experimental("DRREMOTE001")]
 public sealed record RemoteServer(
@@ -28,13 +32,21 @@ public sealed record RemoteServer(
 )
 {
     /// <summary>
-    /// Options that log in to the server with the key file and accept one of the announced host keys, and no other key.
+    /// Whether the server is an old release that only <see cref="SshAlgorithms.Legacy"/> reaches; the <c>profile</c> of the
+    /// servers file says so.
+    /// </summary>
+    public bool IsLegacy { get; init; }
+
+    /// <summary>
+    /// Options that log in to the server with the key file and accept one of the announced host keys, and no other key. They use
+    /// <see cref="SshAlgorithms.Legacy"/> for an old server alone.
     /// </summary>
     /// <returns>Options of the caller's own on every call, which a test changes as it needs.</returns>
     public SshConnectionOptions ConnectOptions() =>
         new(Endpoint.Host, User)
         {
             Port = Endpoint.Port,
+            Algorithms = IsLegacy ? SshAlgorithms.Legacy : SshAlgorithms.Modern,
             HostKeyVerifier = new AnnouncedHostKeys(HostKeys),
             Authentication = [new SshPublicKeyAuthentication(keyFiles: [KeyFile])],
         };

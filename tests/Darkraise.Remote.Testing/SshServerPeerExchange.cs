@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
+using Darkraise.Remote.Cryptography;
 using Darkraise.Remote.Ssh.Keys;
 using Darkraise.Remote.Ssh.Transport;
 
@@ -13,6 +14,11 @@ namespace Darkraise.Remote.Testing;
 [Experimental("DRREMOTE001")]
 internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshServerPeerSender sender)
 {
+    // SSH_MSG_KEX_DH_GEX_INIT, _REPLY and _REQUEST (RFC 4419 section 5). The group itself goes out as 31.
+    private const byte GroupInit = 32;
+    private const byte GroupReply = 33;
+    private const byte GroupAsk = 34;
+
     private readonly Lock _gate = new();
     private readonly byte[] _serverLine = Encoding.UTF8.GetBytes(options.Identification);
 
@@ -23,11 +29,14 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
     private TaskCompletionSource _over = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _hasSession;
     private bool _hasEnded;
+    private (uint Least, uint Wanted, uint Most)? _groupRequest;
 
     // The receiving loop's: the client's KEXINIT, from its arrival to its NEWKEYS; what the two agree on, until the client's
-    // value came; the cipher of what follows its NEWKEYS.
+    // value came; in a group exchange what the hash takes of the group, from its naming to that value; the cipher of what follows
+    // the client's NEWKEYS.
     private KexInit? _client;
     private KexAgreement? _agreement;
+    private byte[]? _groupFields;
     private PacketCipher? _next;
     private bool _dropsGuess;
 
@@ -58,6 +67,18 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
 
     // What the first exchange has shown as the host key: the whole certificate where it was one.
     public ReadOnlyMemory<byte> HostKeyBlob { get; private set; }
+
+    // The sizes in the client's last message 34.
+    public (uint Least, uint Wanted, uint Most)? GroupRequest
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _groupRequest;
+            }
+        }
+    }
 
     // From the client's KEXINIT to its NEWKEYS, in which it may send nothing but the exchange, and before the first of them.
     public bool IsClientInExchange => _client is not null || SessionId.IsEmpty;
@@ -146,7 +167,7 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
                 }
                 else
                 {
-                    Answer(payload, _agreement);
+                    OnMethodMessage(payload, _agreement);
                 }
 
                 break;
@@ -217,8 +238,11 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
             .. AlgorithmsOf(HostKeys).Select(static algorithm => SshAlgorithms.NameOf(algorithm)),
         ];
 
+    // What the keys can make, but for what no modern server offers.
     private static IEnumerable<SshSignatureAlgorithm> AlgorithmsOf(IEnumerable<SshPrivateKey> keys) =>
-        keys.SelectMany(static key => key.PublicKey.SignatureAlgorithms).Distinct();
+        keys.SelectMany(static key => key.PublicKey.SignatureAlgorithms)
+            .Where(static algorithm => !SshAlgorithms.IsLegacy(algorithm))
+            .Distinct();
 
     // The certificates, each with the key that proves it.
     private IEnumerable<(SshCertificate Certificate, SshPrivateKey Key)> Certified() =>
@@ -261,12 +285,64 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
         _dropsGuess = client.FirstPacketFollows && _agreement.GuessIsWrong;
     }
 
-    // Q_C came: answers with KEXREPLY and NEWKEYS, and knows from here on what the client's NEWKEYS will change to.
-    private void Answer(ReadOnlySpan<byte> payload, KexAgreement agreement)
+    // The client's value, in 30, or in 32 once the server has named the group that 34 asked for.
+    private void OnMethodMessage(ReadOnlySpan<byte> payload, KexAgreement agreement)
     {
         var reader = new WireReader(payload, "The client's key exchange message");
-        Require(reader.ReadByte() == SshMessage.KexFirst, "a key exchange message that its method does not have");
-        ReadOnlySpan<byte> clientValue = reader.ReadString();
+        byte number = reader.ReadByte();
+        bool isGroupExchange = agreement.KeyExchange == SshKeyExchangeAlgorithm.DiffieHellmanGroupExchangeSha256;
+        byte awaited =
+            !isGroupExchange ? SshMessage.KexFirst
+            : _groupFields is null ? GroupAsk
+            : GroupInit;
+        Require(number == awaited, "a key exchange message out of its order, or one that its method does not have");
+        if (number == GroupAsk)
+        {
+            NameGroup(ref reader);
+        }
+        else
+        {
+            Answer(ref reader, agreement);
+        }
+    }
+
+    // Names the group of the options, whatever was asked for: a server may have one alone. The three sizes and the group stand in
+    // the hash in front of the values.
+    private void NameGroup(ref WireReader reader)
+    {
+        uint least = reader.ReadUInt32();
+        uint wanted = reader.ReadUInt32();
+        uint most = reader.ReadUInt32();
+        reader.ExpectEnd();
+        lock (_gate)
+        {
+            _groupRequest = (least, wanted, most);
+        }
+
+        Require(least <= wanted && wanted <= most, "a request for a group whose sizes contradict each other");
+        DiffieHellmanGroup group = options.ExchangeGroup;
+        using var fields = new WireBuffer();
+        fields.WriteUInt32(least);
+        fields.WriteUInt32(wanted);
+        fields.WriteUInt32(most);
+        fields.WriteUnsignedMpint(group.Modulus);
+        fields.WriteUnsignedMpint(group.Generator);
+        _groupFields = fields.Span.ToArray();
+
+        using var message = new WireBuffer();
+        message.WriteByte(SshMessage.KexReply);
+        message.WriteUnsignedMpint(group.Modulus);
+        message.WriteUnsignedMpint(group.Generator);
+        sender.EnqueueInExchange(message.Span);
+        sender.Flush();
+    }
+
+    // Q_C or e came: answers with the reply of the method and NEWKEYS, and knows from here on what the client's NEWKEYS will
+    // change to.
+    private void Answer(ref WireReader reader, KexAgreement agreement)
+    {
+        DiffieHellmanGroup? group = PeerKeyAgreement.GroupOf(agreement.KeyExchange, options.ExchangeGroup);
+        ReadOnlySpan<byte> clientValue = group is null ? reader.ReadString() : reader.ReadUnsignedMpint();
         reader.ExpectEnd();
 
         KexInit client = _client!;
@@ -276,12 +352,17 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
             own = _own!;
         }
 
-        (HashAlgorithmName hash, byte[] serverValue, byte[] secret) = PeerKeyAgreement.Answer(agreement.KeyExchange, clientValue);
+        (HashAlgorithmName hash, byte[] serverValue, byte[] secret) = PeerKeyAgreement.Answer(
+            agreement.KeyExchange,
+            group,
+            clientValue
+        );
         (ReadOnlyMemory<byte> blob, SshPrivateKey key, SshSignatureAlgorithm algorithm) = HostKeyFor(agreement);
         ReadOnlySpan<byte> hostKey = blob.Span;
         using var hashFields = new WireBuffer();
-        hashFields.WriteString(clientValue);
-        hashFields.WriteString(serverValue);
+        hashFields.WriteBytes(_groupFields ?? []);
+        WriteValue(hashFields, clientValue, isNumber: group is not null);
+        WriteValue(hashFields, serverValue, isNumber: group is not null);
         byte[] exchangeHash = ExchangeHash.Compute(
             hash,
             ClientLine.Span,
@@ -304,12 +385,13 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
         PacketCipher toClient = KeyDerivation.CreateCipher(agreement, toServer: false, hash, secret, exchangeHash, sessionId);
 
         using var reply = new WireBuffer();
-        reply.WriteByte(SshMessage.KexReply);
+        reply.WriteByte(_groupFields is null ? SshMessage.KexReply : GroupReply);
         reply.WriteString(hostKey);
-        reply.WriteString(serverValue);
+        WriteValue(reply, serverValue, isNumber: group is not null);
         reply.WriteString(key.Sign(algorithm, exchangeHash));
         sender.EnqueueInExchange(reply.Span);
         sender.EnqueueInExchange([SshMessage.NewKeys], toClient, IsStrict);
+        _groupFields = null;
 
         // RFC 8308 section 2.4: right behind the first NEWKEYS, to a client that said it takes one.
         if (IsFirst && client.Lists.KeyExchanges.Contains(KexLists.ExtInfoClient))
@@ -318,6 +400,19 @@ internal sealed class SshServerPeerExchange(SshServerPeerOptions options, SshSer
         }
 
         sender.Flush();
+    }
+
+    // A curve's value and ML-KEM's are strings, and one of a finite field is a number (RFC 5656 section 4, RFC 4253 section 8).
+    private static void WriteValue(WireBuffer buffer, ReadOnlySpan<byte> value, bool isNumber)
+    {
+        if (isNumber)
+        {
+            buffer.WriteUnsignedMpint(value);
+        }
+        else
+        {
+            buffer.WriteString(value);
+        }
     }
 
     // EXT_INFO, if there is something to say.

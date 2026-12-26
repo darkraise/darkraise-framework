@@ -71,6 +71,8 @@ internal sealed class MemoryPacketLink : ISshPacketLink, IAsyncDisposable
 
     public ReadOnlyMemory<byte> HostKeySignature { get; set; }
 
+    public IReadOnlyList<string> HostKeyAlgorithms { get; set; } = [];
+
     public RemoteEndpoint Endpoint { get; } = new("peer.test", 22);
 
     public RemoteLimits Limits { get; }

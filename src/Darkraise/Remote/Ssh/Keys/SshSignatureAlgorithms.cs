@@ -3,8 +3,8 @@ using System.Diagnostics.CodeAnalysis;
 namespace Darkraise.Remote.Ssh.Keys;
 
 // The one place for the names that signature algorithms, key types and certificates have on the wire. A key type has the name
-// of its one algorithm. RSA is the exception (RFC 8332 section 3): its key type stays ssh-rsa, and only the signature says
-// which hash it was made with.
+// of its one algorithm. RSA is the exception (RFC 8332 section 3): its key type stays ssh-rsa, which is the name of the oldest of
+// its algorithms too, and only the signature says which hash it was made with.
 [Experimental("DRREMOTE001")]
 internal static class SshSignatureAlgorithms
 {
@@ -23,14 +23,15 @@ internal static class SshSignatureAlgorithms
             "sk-ecdsa-sha2-nistp256@openssh.com",
             "sk-ecdsa-sha2-nistp256@openssh.com"
         ),
+        (SshSignatureAlgorithm.RsaSha1, "ssh-rsa", "ssh-rsa"),
     ];
 
     // The names of certificates (PROTOCOL.certkeys of OpenSSH): the one that is negotiated and requested, and the one inside the
     // blob, in which the two differ for RSA alone. No signature carries either: it has the plain name also when a certificate
     // stands in the key's place.
     //
-    // A table of its own, because it says which algorithms may touch a certificate. One that is added above for the keys of old
-    // servers stays out of certificates until it has a row here.
+    // A table of its own, because it says which algorithms may touch a certificate. RsaSha1 has no row, and so no certificate is
+    // shown, asked for or trusted by it, whichever list names it.
     private static readonly (SshSignatureAlgorithm Algorithm, string Name, string Type)[] Certificates =
     [
         (SshSignatureAlgorithm.Ed25519, "ssh-ed25519-cert-v01@openssh.com", "ssh-ed25519-cert-v01@openssh.com"),

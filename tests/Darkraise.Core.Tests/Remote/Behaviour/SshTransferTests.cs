@@ -19,14 +19,18 @@ public sealed class SshTransferTests(ITestOutputHelper output)
 
     // A byte that is lost, doubled or out of place while the keys change shows, because no part of the stream repeats. The keys
     // come from P-521: about every second shared secret of it starts with a zero byte, which has no place in the exchange hash.
+    // An old server has no curves, and a group of 2,048 bits takes their place there.
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task Both_ways_stay_whole_while_the_keys_are_replaced(string server)
     {
         RemoteServer announced = AnnouncedServers.Get(server);
         var newKeys = new MatchingLines(LogLevel.Debug, "has new keys.");
         SshConnectionOptions options = announced.ConnectOptions();
-        options.Algorithms = SshAlgorithms.Modern with { KeyExchanges = [SshKeyExchangeAlgorithm.EcdhNistP521] };
+        SshKeyExchangeAlgorithm keyExchange = announced.IsLegacy
+            ? SshKeyExchangeAlgorithm.DiffieHellmanGroup14Sha1
+            : SshKeyExchangeAlgorithm.EcdhNistP521;
+        options.Algorithms = options.Algorithms with { KeyExchanges = [keyExchange] };
         options.RekeyAfterBytes = 4 * 1024 * 1024;
         options.Logger = newKeys;
         await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);

@@ -47,7 +47,7 @@ public class SftpTreeTests : SftpBehaviourTests
     ];
 
     [Theory(Timeout = 60000)]
-    [MemberData(nameof(AnnouncedServers.Ids), MemberType = typeof(AnnouncedServers))]
+    [MemberData(nameof(AnnouncedServers.AllIds), MemberType = typeof(AnnouncedServers))]
     public async Task Moves_a_tree_of_odd_names_each_way(string server)
     {
         await using SftpClient client = await OpenAsync(server);

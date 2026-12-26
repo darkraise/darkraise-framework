@@ -179,9 +179,11 @@ public sealed class KexListsTests
     [InlineData(nameof(ChaChaPlace.AsListed), true, "aes256-gcm,aes128-gcm,chacha20-poly1305,aes256-ctr,aes128-ctr")]
     [InlineData(nameof(ChaChaPlace.BehindGcm), true, "aes256-gcm,aes128-gcm,chacha20-poly1305,aes256-ctr,aes128-ctr")]
     [InlineData(nameof(ChaChaPlace.Absent), true, "aes256-gcm,aes128-gcm,aes256-ctr,aes128-ctr")]
+    [InlineData(nameof(ChaChaPlace.BehindCtr), true, "aes256-gcm,aes128-gcm,aes256-ctr,aes128-ctr,chacha20-poly1305")]
     [InlineData(nameof(ChaChaPlace.AsListed), false, "chacha20-poly1305,aes256-gcm,aes128-gcm,aes256-ctr,aes128-ctr")]
     [InlineData(nameof(ChaChaPlace.BehindGcm), false, "aes256-gcm,aes128-gcm,chacha20-poly1305,aes256-ctr,aes128-ctr")]
     [InlineData(nameof(ChaChaPlace.Absent), false, "aes256-gcm,aes128-gcm,aes256-ctr,aes128-ctr")]
+    [InlineData(nameof(ChaChaPlace.BehindCtr), false, "aes256-gcm,aes128-gcm,aes256-ctr,aes128-ctr,chacha20-poly1305")]
     public void Chacha20_stands_where_it_is_put(string place, bool hasAesInstructions, string expected)
     {
         SshAlgorithms policy = Policy with { Ciphers = SshAlgorithms.CiphersFor(hasAesInstructions) };
@@ -193,7 +195,7 @@ public sealed class KexListsTests
     }
 
     [Fact]
-    public void Chacha20_moves_behind_gcm_alone_and_the_others_keep_their_order()
+    public void Chacha20_moves_behind_the_ciphers_it_is_put_behind_and_the_others_keep_their_order()
     {
         SshAlgorithms policy = Policy with
         {
@@ -214,6 +216,20 @@ public sealed class KexListsTests
         Assert.Equal(
             "chacha20-poly1305@openssh.com,aes256-ctr",
             Join(KexLists.Offer(withoutGcm, [], ChaChaPlace.BehindGcm).CiphersToServer)
+        );
+        Assert.Equal(
+            "aes128-ctr,aes256-gcm@openssh.com,aes256-ctr,chacha20-poly1305@openssh.com",
+            Join(KexLists.Offer(policy, [], ChaChaPlace.BehindCtr).CiphersToServer)
+        );
+
+        // Behind the last cipher in counter mode, and no further.
+        SshAlgorithms gcmLast = Policy with
+        {
+            Ciphers = [SshCipherAlgorithm.Aes256Ctr, SshCipherAlgorithm.ChaCha20Poly1305, SshCipherAlgorithm.Aes128Gcm],
+        };
+        Assert.Equal(
+            "aes256-ctr,chacha20-poly1305@openssh.com,aes128-gcm@openssh.com",
+            Join(KexLists.Offer(gcmLast, [], ChaChaPlace.BehindCtr).CiphersToServer)
         );
     }
 
@@ -244,6 +260,20 @@ public sealed class KexListsTests
         };
         Assert.Equal("curve25519-sha256", Join(servers.ForRekey().KeyExchanges));
     }
+
+    [Theory]
+    [InlineData("ext-info-c", true)]
+    [InlineData("ext-info-s", true)]
+    [InlineData("kex-strict-c", true)]
+    [InlineData("kex-strict-s", true)]
+    [InlineData("kex-strict-c-v00@openssh.com", true)]
+    [InlineData("kex-strict-s-v00@openssh.com", true)]
+    [InlineData("curve25519-sha256", false)]
+    [InlineData("diffie-hellman-group14-sha1", false)]
+    [InlineData("EXT-INFO-C", false)]
+    [InlineData("", false)]
+    public void A_marker_is_known_by_its_whole_name(string name, bool isMarker) =>
+        Assert.Equal(isMarker, KexLists.IsMarker(name));
 
     private static string Join(IReadOnlyList<string> names) => string.Join(',', names);
 }

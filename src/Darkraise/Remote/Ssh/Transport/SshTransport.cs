@@ -128,12 +128,14 @@ internal sealed class SshTransport : ISshPacketLink, IAsyncDisposable
     // What the first exchange settled.
     public SshTransportInfo Info => _info ?? throw new InvalidOperationException("The first key exchange is not over.");
 
-    // The receive loop sets these three in the first exchange, before ConnectAsync returns, and nobody changes them later.
+    // The receive loop sets these four in the first exchange, before ConnectAsync returns, and nobody changes them later.
     public ReadOnlyMemory<byte> SessionId { get; internal set; }
 
     public ReadOnlyMemory<byte> HostKeyBlob { get; internal set; }
 
     public ReadOnlyMemory<byte> HostKeySignature { get; internal set; }
+
+    public IReadOnlyList<string> HostKeyAlgorithms { get; internal set; } = [];
 
     public RemoteEndpoint Endpoint => _options.Endpoint;
 
@@ -213,6 +215,7 @@ internal sealed class SshTransport : ISshPacketLink, IAsyncDisposable
         }
 
         TransportLog.Connected(options.Logger, options.Endpoint, transport.Info);
+        TransportLog.UsesOldAlgorithms(options.Logger, options.Endpoint, transport.Info);
         return transport;
     }
 
