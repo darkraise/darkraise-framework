@@ -99,34 +99,56 @@ internal static class Dasher
         double dot = 0.001 / scale;
         bool wraps = contour.IsClosed && startsOn && firstLength > 0;
         bool lastReachesEnd = false;
-        double at = wraps ? firstLength : 0;
-        int index = wraps ? (first + 1) % pattern.Length : first;
-        double length = wraps ? pattern[index] : firstLength;
-        while (at < contour.Length)
+
+        // Every dash is placed from the start of the contour, so that leaving out hidden ones moves none of the others.
+        double[] starts = new double[pattern.Length + 1];
+        starts[0] = firstLength;
+        for (int i = first; i >= 0; i--)
+            starts[0] -= pattern[i];
+        for (int i = 0; i < pattern.Length; i++)
+            starts[i + 1] = starts[i] + pattern[i];
+        double round = 0;
+        int index = first;
+        if (wraps)
+            Advance();
+        while (true)
         {
+            double at = Math.Max(0, starts[index] + (round * period));
+            if (at >= contour.Length)
+                break;
             if (index == 0 && visible is { } rectangle)
             {
-                double hidden = contour.HiddenFrom(at, rectangle);
-                if (hidden > period)
-                    at += Math.Floor(hidden / period) * period;
+                double hidden = Math.Floor(contour.HiddenFrom(at, rectangle) / period);
+                if (hidden >= 1)
+                {
+                    round += hidden;
+                    continue;
+                }
             }
 
-            double end = at + length;
             if (index % 2 == 0)
             {
+                double end = starts[index + 1] + (round * period);
                 contour.Write(at, Math.Max(end, at + dot), true, result);
                 lastReachesEnd = end >= contour.Length;
             }
 
-            if (!(end > at) && !(length == 0))
+            if (index == 0 && !(at + period > at))
                 throw new ImageLimitExceededException("The dashes are too short for the path's length.");
-            at = end;
-            index = (index + 1) % pattern.Length;
-            length = pattern[index];
+            Advance();
         }
 
         if (wraps)
             contour.Write(0, firstLength, !lastReachesEnd, result);
+
+        void Advance()
+        {
+            index++;
+            if (index < pattern.Length)
+                return;
+            index = 0;
+            round++;
+        }
     }
 
     private sealed class Contour(double tolerance, int maxPieces)

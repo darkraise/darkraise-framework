@@ -81,6 +81,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "html-parse",
         "css-parse",
         "web-layout",
+        "graphics-canvas",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",

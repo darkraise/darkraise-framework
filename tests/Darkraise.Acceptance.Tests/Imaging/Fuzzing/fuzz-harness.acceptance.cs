@@ -78,6 +78,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "html-parse",
         "css-parse",
         "web-layout",
+        "graphics-canvas",
         "text-shaping",
         "text-paragraph",
         "tiff-decode",
@@ -339,6 +340,14 @@ public sealed class FuzzHarnessAcceptanceTests
                         : new[] { "Darkraise.Games.SpaceRanger", "Darkraise.Helpers.InflateBuffer" },
                     prefixes
                 );
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // CanvasTargetTests pins the rest of it.
+            if (id == "graphics-canvas")
+            {
+                Assert.Equal(new[] { "Darkraise.Graphics" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
