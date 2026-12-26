@@ -10,7 +10,7 @@ public sealed class PsdCancellationTests
 {
     private static readonly CancellationToken Cancelled = new(canceled: true);
 
-    private static byte[] Corpus() => File.ReadAllBytes(VerificationAssets.Path("corpus/psd/layered-adjustment-rgb8.psd"));
+    private static byte[] Corpus() => File.ReadAllBytes(VerificationAssets.Path("fuzz/psd-read/seeds/groups-mask-blend.psd"));
 
     [Fact]
     public void Every_reader_stops_on_a_cancelled_token()
