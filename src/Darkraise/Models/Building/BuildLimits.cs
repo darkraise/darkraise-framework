@@ -25,6 +25,9 @@ public sealed record BuildLimits
     /// <summary>The most points of all parts together.</summary>
     public long MaxPoints { get; init; } = 2_000_000;
 
+    /// <summary>The most cells of the space a <c>melt</c> joins its pieces in; each takes four bytes, and four more while a piece is added.</summary>
+    public long MaxMeltCells { get; init; } = 64_000_000;
+
     /// <summary>The limits of the reference pictures.</summary>
     public ReferenceLimits References { get; init; } = ReferenceLimits.Default;
 }

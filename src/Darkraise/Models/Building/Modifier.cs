@@ -99,5 +99,8 @@ internal sealed class MirrorModifier : Modifier
         };
     }
 
+    /// <summary>The refusal of a mirror where there can be none.</summary>
+    public Exception Refuse(string message) => _node.Refuse(message);
+
     public override Surface Change(Surface surface, CancellationToken cancellationToken) => surface.Mirror();
 }

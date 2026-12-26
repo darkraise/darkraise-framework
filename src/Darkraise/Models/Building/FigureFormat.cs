@@ -59,7 +59,14 @@ public static class FigureFormat
     /// <summary>Keys that later versions of the format will use.</summary>
     internal static readonly string[] KeptKeys = ["paint", "rig", "walk"];
 
-    internal static readonly ShapeKind[] Shapes = [LoftShape.Kind, TubeShape.Kind, OutlinesShape.Kind, GridShape.Kind];
+    internal static readonly ShapeKind[] Shapes =
+    [
+        LoftShape.Kind,
+        TubeShape.Kind,
+        OutlinesShape.Kind,
+        MeltShape.Kind,
+        GridShape.Kind,
+    ];
     internal static readonly ModifierKind[] Modifiers = [ThicknessModifier.Kind, MirrorModifier.Kind];
 
     /// <summary>A whole parts file: a doll of a head, a body, two arms and a skirt, 180 dots tall and without pictures.</summary>

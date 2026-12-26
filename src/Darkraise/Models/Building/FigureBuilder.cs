@@ -12,6 +12,7 @@ public static class FigureBuilder
     /// <param name="only">The name of one part to build alone, or null for all.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>The figure's model, in metres, its up +Y and its front +Z, with what each part is made of.</returns>
+    /// <exception cref="ModelLimitExceededException">A melted skin came out past <see cref="BuildLimits.MaxPoints"/>.</exception>
     /// <exception cref="ArgumentException">The figure has no part <paramref name="only"/>; the message names the nearest.</exception>
     public static BuiltFigure Build(FigureFile file, string? only = null, CancellationToken cancellationToken = default)
     {
@@ -37,9 +38,7 @@ public static class FigureBuilder
                 materials.Add(part.Material);
             }
 
-            Surface surface = part.Shape.Make(cancellationToken);
-            foreach (Modifier modifier in part.Modifiers)
-                surface = modifier.Change(surface, cancellationToken);
+            Surface surface = part.Skin.Make(cancellationToken);
             for (int side = 0; side < part.Names.Count; side++)
             {
                 string name = part.Names[side];
@@ -52,7 +51,7 @@ public static class FigureBuilder
                     material,
                     cancellationToken
                 );
-                parts.Add(new BuiltPart(name, nodes.Count + 1, mesh.Indices.Length / 3, part.Numbers, part.Shape.IsRaw));
+                parts.Add(new BuiltPart(name, nodes.Count + 1, mesh.Indices.Length / 3, part.Numbers, part.Skin.Shape.IsRaw));
                 nodes.Add(
                     new ModelNode
                     {

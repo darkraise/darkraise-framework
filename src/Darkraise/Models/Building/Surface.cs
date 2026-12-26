@@ -9,7 +9,7 @@ namespace Darkraise.Models.Building;
 [Experimental("DRMODEL001")]
 internal sealed class Surface
 {
-    private Surface(Spot[] places, double[] along, double[] across, List<Face> faces, bool isRing)
+    public Surface(Spot[] places, double[] along, double[] across, List<Face> faces, bool isRing)
     {
         Places = places;
         Along = along;

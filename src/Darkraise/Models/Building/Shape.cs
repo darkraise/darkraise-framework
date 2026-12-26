@@ -24,6 +24,9 @@ internal abstract class Shape
 
     public abstract Surface Make(CancellationToken cancellationToken);
 
+    /// <summary>Refuses what only its pieces can tell to be too much; called once, after <see cref="Points"/> was held.</summary>
+    public virtual void Hold(BuildLimits limits, CancellationToken cancellationToken) { }
+
     /// <summary>A point: <c>[x, y, r]</c>.</summary>
     protected static Spot ReadSpot(FileNode node)
     {

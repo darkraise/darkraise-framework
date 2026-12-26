@@ -140,6 +140,7 @@ public sealed class FigureFile
                 throw new ModelLimitExceededException(
                     $"{node.Place}: with '{part.Names[0]}' the figure would have {points} points, allowed are {limits.MaxPoints}"
                 );
+            part.Skin.Shape.Hold(limits, cancellationToken);
             parts.Add(part);
         }
 
@@ -149,14 +150,28 @@ public sealed class FigureFile
     private static PartSpec ReadPart(FileNode node, Dictionary<string, ModelMaterial> colours)
     {
         string name = ReadName(FigureFormat.PartName.Need(node));
+        SkinSpec skin = ReadSkin(node, FigureFormat.PartKeys);
+        return new PartSpec(
+            skin.Mirror is null ? [name] : [name, skin.Mirror.NameFor(name)],
+            FigureFormat.PartColour.Find(node) is FileNode colour ? ReadColour(colour, colours) : MaterialOf(UsualColour)!,
+            skin,
+            node.CountNumbers()
+        );
+    }
+
+    /// <summary>Reads a shape with its modifiers: what a part has beside its name, and all a piece of a melt has.</summary>
+    /// <param name="node">The part or the piece.</param>
+    /// <param name="owners">The keys it may have beside those of its shape.</param>
+    internal static SkinSpec ReadSkin(FileNode node, IReadOnlyList<FormatKey> owners)
+    {
         ShapeKind kind = KindOf(FigureFormat.PartShape.Need(node), FigureFormat.Shapes, shape => shape.Page.Name);
-        node.Allow([.. FigureFormat.PartKeys.Concat(kind.Page.Keys).Select(key => key.Name)]);
+        node.Allow([.. owners.Concat(kind.Page.Keys).Select(key => key.Name)]);
         Shape shape = kind.Read(node);
 
         var modifiers = new List<Modifier>();
         bool isClosed = shape.IsClosed;
         long points = shape.Points;
-        string? twin = null;
+        MirrorModifier? mirror = null;
         if (FigureFormat.PartModifiers.Find(node) is FileNode list)
         {
             foreach (FileNode item in list.Items(1000))
@@ -168,7 +183,7 @@ public sealed class FigureFile
                 );
                 item.Allow([FigureFormat.ModifierKindKey.Name, .. change.Page.Keys.Select(key => key.Name)]);
                 Modifier modifier = change.Read(item);
-                if (twin is not null)
+                if (mirror is not null)
                     throw item.Refuse("mirror has to be the last modifier");
                 if (modifier is ThicknessModifier)
                 {
@@ -178,21 +193,14 @@ public sealed class FigureFile
                     points *= 2;
                 }
 
-                if (modifier is MirrorModifier mirror)
-                    twin = mirror.NameFor(name);
+                if (modifier is MirrorModifier last)
+                    mirror = last;
                 else
                     modifiers.Add(modifier);
             }
         }
 
-        return new PartSpec(
-            twin is null ? [name] : [name, twin],
-            FigureFormat.PartColour.Find(node) is FileNode colour ? ReadColour(colour, colours) : MaterialOf(UsualColour)!,
-            shape,
-            modifiers,
-            points,
-            node.CountNumbers()
-        );
+        return new SkinSpec(shape, modifiers, mirror, points, isClosed);
     }
 
     private static T KindOf<T>(FileNode node, T[] kinds, Func<T, string> nameOf)
@@ -270,16 +278,36 @@ public sealed class FigureFile
 /// <summary>A part as its file says it.</summary>
 /// <param name="Names">Its name, and the name of the part a mirror makes of it.</param>
 /// <param name="Material">Its colour.</param>
-/// <param name="Shape">What it is made of.</param>
-/// <param name="Modifiers">What changes it, without the mirror.</param>
-/// <param name="Points">The points each of the named parts has.</param>
+/// <param name="Skin">What it is made of.</param>
 /// <param name="Numbers">The numbers typed for it.</param>
 [Experimental("DRMODEL001")]
-internal sealed record PartSpec(
-    IReadOnlyList<string> Names,
-    ModelMaterial Material,
+internal sealed record PartSpec(IReadOnlyList<string> Names, ModelMaterial Material, SkinSpec Skin, int Numbers)
+{
+    /// <summary>The points each of the named parts has.</summary>
+    public long Points => Skin.Points;
+}
+
+/// <summary>A shape and what changes it.</summary>
+/// <param name="Shape">The shape.</param>
+/// <param name="Modifiers">What changes it, without the mirror.</param>
+/// <param name="Mirror">The mirror behind them, or null.</param>
+/// <param name="Points">The points it has in the end.</param>
+/// <param name="IsClosed">Whether it has no open edge in the end.</param>
+[Experimental("DRMODEL001")]
+internal sealed record SkinSpec(
     Shape Shape,
     IReadOnlyList<Modifier> Modifiers,
+    MirrorModifier? Mirror,
     long Points,
-    int Numbers
-);
+    bool IsClosed
+)
+{
+    /// <summary>Makes its surface, without the mirror.</summary>
+    public Surface Make(CancellationToken cancellationToken)
+    {
+        Surface surface = Shape.Make(cancellationToken);
+        foreach (Modifier modifier in Modifiers)
+            surface = modifier.Change(surface, cancellationToken);
+        return surface;
+    }
+}
