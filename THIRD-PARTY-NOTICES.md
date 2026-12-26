@@ -385,9 +385,11 @@ are relative to `lib/jxl/`: `JxlEncoderParameters.cs` (`enc_frame.cc`, `enc_cach
 (`enc_xyb.cc`, `base/fast_math-inl.h`, `image_ops.cc`). The test support's SSIMULACRA 2 metric is ported too:
 `tests/Darkraise.Imaging.Testing/Quality/Ssimulacra2.cs` (`tools/ssimulacra2.cc`, `lib/jxl/enc_xyb.cc`,
 `lib/jxl/base/fast_math-inl.h`, `lib/jxl/cms/transfer_functions-inl.h`) and `RecursiveGaussian.cs`
-(`tools/gauss_blur.cc`, `lib/jxl/base/matrix_ops.h`). `tools/conformance/jxl_encode_patches/` holds a patch to libjxl,
-which carries its lines as context and changes some of them, and `tests/assets/verification/conformance/jpeg-xl-encode/`
-the files and traces that the patched and the released programs wrote.
+(`tools/gauss_blur.cc`, `lib/jxl/base/matrix_ops.h`). `tools/conformance/jxl_encode_patches/` holds a patch to libjxl
+and one to the copy of [Highway](https://github.com/google/highway) that libjxl builds with, which carry their lines as
+context and change some of them, and `tests/assets/verification/conformance/jpeg-xl-encode/` the files and traces that the
+patched and the released programs wrote. Highway's patched files are Copyright 2019 Google LLC, licensed under the Apache
+License, Version 2.0 (`tests/assets/verification/conformance/shaping/cases/licences/apache-2.0.txt`).
 
 libjxl is distributed under this licence (its `LICENSE` file):
 

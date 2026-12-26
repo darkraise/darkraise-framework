@@ -735,6 +735,8 @@ public sealed class JobsReliabilityAcceptanceTests : IDisposable
         Assert.True(await client.CancelAsync(id));
         await _gates.Cancelled(1).WaitAsync(Bound);
         Assert.True(await _hook.UpdateReturned(id, JobState.Cancelled).WaitAsync(Bound));
+        // The executor writes the Cancelled history entry after the update, and the only worker fetches again after both.
+        await _hook.FetchStartedAfterReturns(id, 1).WaitAsync(Bound);
 
         var stored = await _store.GetJobAsync(id);
         Assert.Equal(JobState.Cancelled, stored!.State);

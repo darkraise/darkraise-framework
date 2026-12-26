@@ -57,16 +57,26 @@ public sealed partial class Document : IDisposable
     }
 
     // Serialises the failed-commit revival, which runs with NO write gate held, against CloseAsync,
-    // which runs inside it. NOT the write gate itself: CloseAsync disposes that gate while still
-    // holding it, and SemaphoreSlim drops pending async waiters on Dispose rather than faulting them —
-    // so a revival that queued on the gate behind the close would simply never be released, trading a
-    // livelock for a silent permanent one. Held only across a handful of field writes and never across
-    // an await, so nothing waits behind it for long.
+    // which runs inside it. Held only across a handful of field writes and never across an await, so
+    // nothing waits behind it for long.
     private readonly Lock _interactiveStateGate = new();
 
-    // Set under _interactiveStateGate by CloseAsync. Past it there is no revision left to pin and no
-    // compositor left to install onto, so a revival must stand down rather than resurrect either.
+    // Set by CloseAsync, holding both _interactiveStateGate and the write gate, so either is enough to
+    // read it. Past it there is no revision left to pin and no compositor left to install onto, so a
+    // revival must stand down rather than resurrect either.
     private bool _closed;
+
+    // The only way into the write gate. A caller that was already waiting when the document closed gets
+    // the gate once the close is through with it, and has to learn that here: the revision it would
+    // write on is gone.
+    private async Task EnterWriteGateAsync(CancellationToken ct)
+    {
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        if (!_closed)
+            return;
+        _writeGate.Release();
+        throw new ObjectDisposedException(nameof(Document), "The document is closed.");
+    }
 
     // Test seam: stalls the failed-commit revival at the exact close race point — before the pin it
     // takes with no write gate held — so a test can interleave a document close there deterministically.
@@ -407,10 +417,9 @@ public sealed partial class Document : IDisposable
         // says the gate is held precisely "so releasing the current revision cannot race a command's
         // Publish (double-free)". Asynchronous and cancellable rather than a blocking Wait(), because
         // this is a UI-thread action behind a menu command and the gate is held for a whole command's
-        // worker execution: a blocking acquisition would freeze the shell for that long. WaitAsync on
-        // a disposed gate throws, so entry on a closed document fails loudly, exactly as ExecuteAsync
-        // does, rather than seeding into a torn-down chain and installing onto a disposed compositor.
-        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        // worker execution: a blocking acquisition would freeze the shell for that long. A closed
+        // document refuses the gate, so entry on one fails loudly, exactly as ExecuteAsync does, rather than seeding into a torn-down chain and installing onto a disposed compositor.
+        await EnterWriteGateAsync(ct).ConfigureAwait(false);
         try
         {
             var revision = _revisions.Current;
@@ -576,7 +585,7 @@ public sealed partial class Document : IDisposable
     {
         ArgumentNullException.ThrowIfNull(parameters);
         var command = new CommitDevelopCommand(new DevelopSessionValue(parameters, crop));
-        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        await EnterWriteGateAsync(ct).ConfigureAwait(false);
         try
         {
             // Inside a session the current revision is the preview, whose develop state and canvas are the preview's
@@ -589,7 +598,15 @@ public sealed partial class Document : IDisposable
                 // No token on the enqueue: WorkerPool skips a cancelled entry without running it, and this job is the
                 // only thing that releases the source pin and completes the task.
                 _runtime.Workers.Enqueue(
-                    EngineJob.FromAction(JobLane.Refine, _ => BakeDetached(command, source, tcs, ct)),
+                    EngineJob.FromAction(
+                        JobLane.Refine,
+                        _ => BakeDetached(command, source, tcs, ct),
+                        ex =>
+                        {
+                            source.Release();
+                            tcs.TrySetException(ex);
+                        }
+                    ),
                     CancellationToken.None
                 );
             }
@@ -675,7 +692,7 @@ public sealed partial class Document : IDisposable
     {
         if (ReadOnlyReason is { } reason)
             return CommandResult.Fail(new CommandFailure(ReadOnlyFailureCode, reason));
-        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        await EnterWriteGateAsync(ct).ConfigureAwait(false);
         try
         {
             var current = _revisions.Current;
@@ -704,6 +721,7 @@ public sealed partial class Document : IDisposable
                         var cancelled = false;
                         try
                         {
+                            ct.ThrowIfCancellationRequested();
                             var next = command.Apply(ctx);
                             if (ReferenceEquals(next, ctx.Revision))
                             {
@@ -815,9 +833,10 @@ public sealed partial class Document : IDisposable
                                     tcs.TrySetException(ex);
                             }
                         }
-                    }
+                    },
+                    ex => tcs.TrySetException(ex)
                 ),
-                ct
+                CancellationToken.None // WorkerPool skips a cancelled entry, which would keep the write gate for ever
             );
             return await tcs.Task.ConfigureAwait(false);
         }
@@ -901,7 +920,7 @@ public sealed partial class Document : IDisposable
     // gate; cleanup inside the action happens-before any awaiter observes completion.
     internal async Task<CommandResult> RunHistoryActionAsync(Func<CommandResult> action, CancellationToken ct)
     {
-        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        await EnterWriteGateAsync(ct).ConfigureAwait(false);
         try
         {
             var tcs = new TaskCompletionSource<CommandResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -912,6 +931,7 @@ public sealed partial class Document : IDisposable
                     {
                         try
                         {
+                            ct.ThrowIfCancellationRequested();
                             tcs.TrySetResult(action());
                         }
                         catch (OperationCanceledException)
@@ -922,9 +942,10 @@ public sealed partial class Document : IDisposable
                         {
                             tcs.TrySetException(ex);
                         }
-                    }
+                    },
+                    ex => tcs.TrySetException(ex)
                 ),
-                ct
+                CancellationToken.None // WorkerPool skips a cancelled entry, which would keep the write gate for ever
             );
             return await tcs.Task.ConfigureAwait(false);
         }
@@ -1057,7 +1078,7 @@ public sealed partial class Document : IDisposable
             {
                 // CancellationToken.None, exactly as RollbackInteractiveAsync passes below, and NOT the
                 // caller's token. This job is the only thing that releases the session pin, and
-                // RunOnWriterLaneAsync's very first act is _writeGate.WaitAsync(ct): handed an
+                // RunOnWriterLaneAsync's very first act is to wait for the write gate on ct: handed an
                 // already-cancelled token it throws before the job runs, so the pin is never released
                 // while the finally below still clears _interactiveBaseline — stranding the baseline
                 // revision's extra reference for the document's life (its tiles never return to the
@@ -1134,9 +1155,8 @@ public sealed partial class Document : IDisposable
         // Everything below runs with the write gate ALREADY RELEASED — ExecuteCoreAsync drops it in its
         // finally, before the caller reaches here — so a CloseAsync that was parked on that gate is
         // through it and tearing the document down concurrently. Racing it loses both ways round: pin
-        // after the close's revision release and RevisionChain.Pin spins forever on a refcount-zero
-        // Current that no Publish will ever advance, pin just before its pin release and the fresh pin
-        // is one nothing will ever drop. Under _interactiveStateGate the two are exclusive instead, and
+        // after the close's revision release and RevisionChain.Pin throws, replacing the commit's own
+        // outcome, pin just before its pin release and the fresh pin is one nothing will ever drop. Under _interactiveStateGate the two are exclusive instead, and
         // _closed is what tells this side to stand down. `claim` is invoked inside the lock: it is one
         // interlocked CAS on the session's own state word and re-enters nothing here.
         lock (_interactiveStateGate)
@@ -1232,32 +1252,40 @@ public sealed partial class Document : IDisposable
             CancellationToken.None
         );
 
-    internal Task RollbackInteractiveAsync()
+    internal async Task RollbackInteractiveAsync()
     {
         if (_interactiveBaseline is not { } baseline)
         {
             Volatile.Write(ref _interactiveActive, 0);
-            return Task.CompletedTask;
+            return;
         }
-        return RunOnWriterLaneAsync(
-            () =>
-            {
-                try
-                {
-                    RestoreBaselineOnLane(baseline);
-                    ReleaseInteractivePin(); // exactly once, AFTER the republish took the chain's ref
-                }
-                finally
-                {
-                    // Clear even if the publish above throws: otherwise a hypothetical failure would
-                    // strand _interactiveActive at 1 and permanently wedge every future BeginInteractive
-                    // call.
-                    _interactiveBaseline = null;
-                    Volatile.Write(ref _interactiveActive, 0);
-                }
-            },
-            CancellationToken.None
-        );
+        try
+        {
+            await RunOnWriterLaneAsync(
+                    () =>
+                    {
+                        try
+                        {
+                            RestoreBaselineOnLane(baseline);
+                            ReleaseInteractivePin(); // exactly once, AFTER the republish took the chain's ref
+                        }
+                        finally
+                        {
+                            // Clear even if the publish above throws: otherwise a hypothetical failure would
+                            // strand _interactiveActive at 1 and permanently wedge every future BeginInteractive
+                            // call.
+                            _interactiveBaseline = null;
+                            Volatile.Write(ref _interactiveActive, 0);
+                        }
+                    },
+                    CancellationToken.None
+                )
+                .ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException) when (_closed)
+        {
+            // The document closed while this waited, and the close dropped the pin: nothing is left to roll back.
+        }
     }
 
     private void ReleaseInteractivePin()
@@ -1276,7 +1304,7 @@ public sealed partial class Document : IDisposable
     // job returns or faults (cleanup inside the job happens-before any awaiter observes completion).
     private async Task RunOnWriterLaneAsync(Action job, CancellationToken ct)
     {
-        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        await EnterWriteGateAsync(ct).ConfigureAwait(false);
         try
         {
             var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1289,6 +1317,7 @@ public sealed partial class Document : IDisposable
                         var cancelled = false;
                         try
                         {
+                            ct.ThrowIfCancellationRequested();
                             job();
                         }
                         catch (OperationCanceledException)
@@ -1308,9 +1337,10 @@ public sealed partial class Document : IDisposable
                             else
                                 tcs.TrySetResult();
                         }
-                    }
+                    },
+                    ex => tcs.TrySetException(ex)
                 ),
-                ct
+                CancellationToken.None // WorkerPool skips a cancelled entry, which would keep the write gate for ever
             );
             await tcs.Task.ConfigureAwait(false);
         }
@@ -1324,40 +1354,47 @@ public sealed partial class Document : IDisposable
     {
         _director?.Dispose(); // unsubscribe from Changed + cancel in-flight renders before releasing tiles
         // Drain: hold the write gate so no command is in flight and none can start, so releasing the
-        // current revision cannot race a command's Publish (double-free) and disposing the gate cannot
-        // race a command's finally-Release (ObjectDisposedException). In-flight renders hold their own
+        // current revision cannot race a command's Publish (double-free). In-flight renders hold their own
         // revision pins (see RenderDirector), so releasing the publishing reference here is safe.
-        await _writeGate.WaitAsync().ConfigureAwait(false);
-        // A session still live at close holds a baseline pin nothing below would drop: the releases
-        // there cover the publishing reference and the history anchors, and the pin is neither. That
-        // was always true and merely unreachable in practice, because every session terminal released
-        // it first. Two things reach it now: closing the document part-way through developing, and a
-        // commit that fails, which leaves a re-armed pin behind for a session the person may then close
-        // rather than terminate. Clearing the fields as well as releasing is what makes a later
-        // rollback from that dispose a no-op rather than a wait on a disposed gate.
-        // Under _interactiveStateGate, and _closed set FIRST inside it: a failed commit's revival runs
-        // with no write gate held, so holding this one is the only thing that stops it pinning the
-        // revision the release below is about to zero. See RearmInteractive.
-        lock (_interactiveStateGate)
+        await EnterWriteGateAsync(CancellationToken.None).ConfigureAwait(false);
+        try
         {
-            _closed = true;
-            ReleaseInteractivePin(); // idempotent; also swaps the develop composite off, before the dispose
-            _interactiveBaseline = null;
-            Volatile.Write(ref _interactiveActive, 0);
+            // A session still live at close holds a baseline pin nothing below would drop: the releases
+            // there cover the publishing reference and the history anchors, and the pin is neither. That
+            // was always true and merely unreachable in practice, because every session terminal released
+            // it first. Two things reach it now: closing the document part-way through developing, and a
+            // commit that fails, which leaves a re-armed pin behind for a session the person may then close
+            // rather than terminate. Clearing the fields as well as releasing is what makes a later
+            // rollback from that dispose a no-op rather than an error.
+            // Under _interactiveStateGate, and _closed set FIRST inside it: a failed commit's revival runs
+            // with no write gate held, so holding this one is the only thing that stops it pinning the
+            // revision the release below is about to zero. See RearmInteractive.
+            lock (_interactiveStateGate)
+            {
+                _closed = true;
+                ReleaseInteractivePin(); // idempotent; also swaps the develop composite off, before the dispose
+                _interactiveBaseline = null;
+                Volatile.Write(ref _interactiveActive, 0);
+            }
+            // Dispose the compositor (if a composite was ever materialized) BEFORE releasing the revision:
+            // it drops the composite cache's AddRef'd Regenerable tiles and unregisters its eviction
+            // participant, neither of which the revision release covers (I1).
+            _compositor?.Dispose();
+            _developProvider?.Dispose(); // drops the develop source pyramid's cached levels (same I1 rule)
+            foreach (var retired in _retiredDevelopProviders ?? [])
+                retired.Dispose();
+            _revisions.Close();
+            // Release every history anchor + dispose every bundle: the current revision (still held by its
+            // tail anchor after the publishing-ref release above) and all older/redo anchors free here, so
+            // the pool returns to baseline (the Stage-3 C1 close-path leak class).
+            History.Dispose();
         }
-        // Dispose the compositor (if a composite was ever materialized) BEFORE releasing the revision:
-        // it drops the composite cache's AddRef'd Regenerable tiles and unregisters its eviction
-        // participant, neither of which the revision release covers (I1).
-        _compositor?.Dispose();
-        _developProvider?.Dispose(); // drops the develop source pyramid's cached levels (same I1 rule)
-        foreach (var retired in _retiredDevelopProviders ?? [])
-            retired.Dispose();
-        _revisions.Current.Release();
-        // Release every history anchor + dispose every bundle: the current revision (still held by its
-        // tail anchor after the publishing-ref release above) and all older/redo anchors free here, so
-        // the pool returns to baseline (the Stage-3 C1 close-path leak class).
-        History.Dispose();
-        ((IDisposable)this).Dispose(); // dispose the gate while held; we own teardown, no further Release
+        finally
+        {
+            // Released, not disposed: disposing a SemaphoreSlim strands whoever waits on it, while each waiter
+            // that gets the gate finds the document closed and passes it on.
+            _writeGate.Release();
+        }
     }
 
     // Explicit implementation: satisfies CA1001 (the type owns _writeGate) without exposing a

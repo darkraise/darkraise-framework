@@ -63,8 +63,8 @@ Paths: src/Darkraise/* tests/* tools/* .github/* Directory.Build.props Directory
 CI: nightly.yml
 Applies: changes under the programme paths: `src/Darkraise/`, `tests/`, `tools/`, `.github/`,
   `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `.editorconfig`, `Darkraise Framework.slnx`
-Why: R2 and R3, each target's current code has had at least one clean hour; the nightly sweep runs every registered
-  target's 61-minute campaign, and the push run keeps the fuzz replay rows (gate 5); one target is also satisfied by
+Why: R2 and R3, each target's current code has had at least one clean hour; the nightly sweep runs the
+  61-minute campaign of every target whose current code has none and of one seventh of the others (`tools/fuzz/pick.py`), and the push run keeps the fuzz replay rows (gate 5); one target is also satisfied by
   hand with `gh workflow run ci.yml --ref <branch> -f fuzz=<id> -f fuzz_minutes=61`,
   `python3 tools/fuzz/run.py take <artifact dir>` and a commit of the ledger line; the full 24 hours belong to M13.
   data R4 gives every database parser a fuzz target; a driver epic registers it as a `fuzz.` asset, which this gate
@@ -109,7 +109,8 @@ Applies: changes under the corpus paths: `src/Darkraise/Imaging/`, `src/Darkrais
   `tests/Darkraise.Acceptance.Tests/Imaging/`, `tests/Darkraise.Acceptance.Tests/Games/DontStarve/`,
   `tools/conformance/`, `tools/lfs-include.py`, `.github/workflows/`
 Why: R5, the `Category=Corpus` tests and every conformance gate run only in the nightly sweep's corpus leg and in this
-  dispatch.
+  dispatch, as do the serving memory measures (`Category=ServingMemory`); a change to the image engine's memory use is
+  measured before its merge by a nightly dispatched on the branch.
 
 ## 7. Untrusted-input contract
 Command: `true`
@@ -233,7 +234,8 @@ Budget: 5s
 Applies: always
 Why: gates 4, 6 and 10 run in the nightly sweep, not at a merge, so a merge waits on the sweep's last result: green
   when the newest `nightly.yml` run on `master` succeeded within 36 hours, or when a `nightly.yml` run dispatched on
-  the branch at its head succeeded (`gh workflow run nightly.yml --ref <branch>`), so the merge that fixes a red sweep
+  the branch at its head succeeded (`gh workflow run nightly.yml --ref <branch>`; later commits that change only `docs/`
+  and `tests/assets/verification/fuzz/` keep it valid), so the merge that fixes a red sweep
   can prove itself; until `nightly.yml` is on `master` it is green by its bootstrap rule. Deleted once the dforge
   verification-timing release checks sweep gates itself.
 

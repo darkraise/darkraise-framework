@@ -445,14 +445,19 @@ class WorkflowsAcceptance(unittest.TestCase):
         registered = [a["id"] for a in register["assets"] if a["id"].startswith("fuzz.")]
         self.assertGreater(len(registered), 0)
         targets_job = nightly["jobs"][job["needs"] if isinstance(job["needs"], str) else job["needs"][0]]
-        step = next(s for s in targets_job["steps"] if "run" in s and "fuzz." in s["run"])
-        output = os.path.join(scratch_dir(self, "vspeed-nightly-"), "out")
-        result = run(["bash", "-ec", step["run"]], ROOT, dict(os.environ, GITHUB_OUTPUT=output), timeout=60)
+        step = next(s for s in targets_job["steps"] if "pick.py" in s.get("run", ""))
+        folder = scratch_dir(self, "vspeed-nightly-")
+        output, gh = os.path.join(folder, "out"), os.path.join(folder, "gh")
+        with open(gh, "w", encoding="utf-8") as handle:
+            handle.write("#!/bin/sh\nexit 1\n")
+        os.chmod(gh, 0o755)
+        env = dict(os.environ, GITHUB_OUTPUT=output, GITHUB_STEP_SUMMARY=os.devnull, GITHUB_EVENT_NAME="schedule", PATH=folder + os.pathsep + os.environ["PATH"])
+        result = run(["bash", "-ec", step["run"]], ROOT, env, timeout=60)
         self.assertEqual(0, result.returncode, result.stderr)
         with open(output, encoding="utf-8") as handle:
             ids = json.loads(re.search(r"^\w+=(\[.*\])$", handle.read(), re.M).group(1))
-        self.assertEqual(len(registered), len(ids))
-        self.assertEqual({r.removeprefix("fuzz.") for r in registered}, set(ids))
+        self.assertGreaterEqual(len(ids), len(registered) // 7)
+        self.assertLessEqual(set(ids), {r.removeprefix("fuzz.") for r in registered})
 
         for event in ("push",):
             self.assertNotIn("push", events(nightly))

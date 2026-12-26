@@ -46,6 +46,10 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool UpdateWindow(IntPtr hWnd);
@@ -363,6 +367,24 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SystemParametersInfo(uint uiAction, uint uiParam, ref int pvParam, uint fWinIni);
 
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool SystemParametersInfoForDpi(
+        uint uiAction,
+        uint uiParam,
+        ref NONCLIENTMETRICSW pvParam,
+        uint fWinIni,
+        uint dpi
+    );
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsDialogMessageW(nint hDlg, in MSG lpMsg);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsChild(nint hWndParent, nint hWnd);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     internal static extern bool DrawIconEx(
         nint hdc,
@@ -375,36 +397,4 @@ internal static partial class NativeMethods
         nint hbrFlickerFreeDraw = default,
         uint diFlags = 3u
     );
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern unsafe int DrawTextExW(
-        nint hdc,
-        char* lpchText,
-        int cchText,
-        ref RECT lprc,
-        TFFlags format,
-        void* lpdtp
-    );
-
-    internal static unsafe int DrawText(nint hdc, ReadOnlySpan<char> s, ref RECT lprc, TFFlags format)
-    {
-        if (format.HasFlag(TFFlags.MODIFYSTRING))
-            throw new NotSupportedException("MODIFYSTRING");
-
-        fixed (char* lpchText = s)
-        {
-            return DrawTextExW(hdc, lpchText, s.Length, ref lprc, format, null);
-        }
-    }
-
-    // The callback form keeps runtime delegate marshalling; the caller keeps the delegate alive.
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    internal static extern nint SetTimer(nint hWnd, nint nIDEvent, uint uElapse, TimerProc lpTimerFunc);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    internal static extern bool DrawEdge(IntPtr hdc, ref RECT qrc, uint edge, uint grfFlags);
-
-    [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static partial bool SystemParametersInfo(uint uiAction, uint uiParam, nint pvParam, uint fWinIni);
 }

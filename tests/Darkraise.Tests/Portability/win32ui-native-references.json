@@ -56,7 +56,7 @@
       "pinvoke": 1
     },
     "Controls/CodeHighlighting/CodeClipboard.cs": {
-      "pinvoke": 15
+      "pinvoke": 1
     },
     "Controls/ComboBox.cs": {
       "constant": 1
@@ -283,9 +283,9 @@
       "type": 6
     },
     "Controls/Window.cs": {
-      "constant": 187,
+      "constant": 184,
       "direct2d": 32,
-      "pinvoke": 82,
+      "pinvoke": 81,
       "type": 27
     },
     "Controls/WindowDialog.cs": {

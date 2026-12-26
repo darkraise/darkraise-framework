@@ -111,6 +111,21 @@ public sealed class DocumentRevisionTests
         Assert.True(chain.Current.RefCount >= 1);
     }
 
+    [Fact]
+    public void Pin_OfAClosedChain_Throws_EvenWhileSomethingElseHoldsTheRevision()
+    {
+        var (_, rev0) = Rev0(512);
+        var chain = new RevisionChain(rev0);
+        var held = chain.Pin();
+        chain.Close();
+        Assert.Equal(1, held.RefCount);
+
+        Assert.Throws<ObjectDisposedException>(() => chain.Pin());
+
+        held.Release();
+        Assert.Throws<ObjectDisposedException>(() => chain.Pin());
+    }
+
     // Raw Threads (not Tasks) drive a real writer-vs-readers race against Pin/Publish, so xUnit1031
     // (blocking task operations) does not apply here — Thread.Join is not a Task op — but the analyzer
     // still flags the manual Thread usage pattern; suppressed for the same reason as WorkerPoolTests.

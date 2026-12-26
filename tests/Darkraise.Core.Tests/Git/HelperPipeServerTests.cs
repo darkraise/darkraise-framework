@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Net.Sockets;
 using Darkraise.Git.Credentials;
 using Darkraise.Git.Execution;
 
@@ -138,5 +139,65 @@ public sealed class HelperPipeServerTests
                 line.Contains(throwingName, StringComparison.Ordinal) && line.Contains("handler broke", StringComparison.Ordinal)
         );
         Assert.DoesNotContain(listener.Messages, line => line.Contains(quietName, StringComparison.Ordinal));
+    }
+
+    private static Task AnswerAsync(Stream connection, HelperRequest request, CancellationToken stop) =>
+        HelperPipeServer.ReplyAsync(
+            connection,
+            (stream, token) => AskpassProtocol.WriteStringAsync(stream, "answer for " + request.OperationId, token),
+            HelperPipeServer.ReplyWriteTimeout
+        );
+
+    private static async Task<string> AskAsync(Stream helper, string operationId)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await AskpassProtocol.WriteStringAsync(helper, operationId, timeout.Token);
+        await AskpassProtocol.WriteStringAsync(helper, "request", timeout.Token);
+        return await AskpassProtocol.ReadStringAsync(helper, timeout.Token);
+    }
+
+    [Fact]
+    public async Task A_helper_that_waits_while_another_connection_ends_is_answered()
+    {
+        await using var server = new HelperPipeServer(
+            $"dr-queue-{Guid.NewGuid().ToString("N")[..16]}",
+            new object(),
+            AnswerAsync
+        );
+        // Leaves the server without a listening instance while the first connection ends.
+        server.FailInstanceCreationForTest(5);
+        server.Start();
+
+        await using var broken = await ConnectAsync(server.PipeName);
+        await using var waiting = await ConnectAsync(server.PipeName);
+        await broken.WriteAsync(new byte[] { 0xFF, 0xFF, 0xFF, 0x7F });
+        await WaitForCloseAsync(broken);
+
+        Assert.Equal("answer for op-waiting", await AskAsync(waiting, "op-waiting"));
+    }
+
+    [Fact]
+    public async Task A_failing_accept_does_not_stop_the_server()
+    {
+        Exception[] failures =
+        [
+            new UnauthorizedAccessException("A process of another user connected."),
+            new SocketException((int)SocketError.TooManyOpenSockets),
+            new IOException("The helper vanished."),
+        ];
+        var server = new HelperPipeServer($"dr-accept-{Guid.NewGuid().ToString("N")[..16]}", new object(), AnswerAsync);
+        foreach (var failure in failures)
+            server.FailAcceptForTest(failure);
+        server.Start();
+
+        foreach (var _ in failures)
+        {
+            await using var refused = await ConnectAsync(server.PipeName);
+            await WaitForCloseAsync(refused);
+        }
+        await using (var helper = await ConnectAsync(server.PipeName))
+            Assert.Equal("answer for op-1", await AskAsync(helper, "op-1"));
+
+        await server.DisposeAsync();
     }
 }

@@ -13,7 +13,9 @@ what jxl_trace writes for the case, checked with the released djxl: a lossless c
 for byte. references/<case>.trace.gz holds the stages of that encode, the records jxl_encode_patches/0001-trace.patch
 describes; a record of type '=' has the same value as the record of that name in the case's "base". encode.json lists
 the cases, under "photographs" the sizes and scores of the benchmark photographs and under "recompressed" the sizes of
-conformance/jpeg's files (null: libjxl refuses the file), whose encoded files are not kept.
+conformance/jpeg's files (null: libjxl refuses the file), whose encoded files are not kept. A score is the released
+ssimulacra2's for the pixels jxl_trace decodes, because the released djxl picks its vector code by the processor and
+gives a lossy file other pixels on another one.
 
 DIR holds, by kind, what the tests write into the folder DARKRAISE_JXL_ENCODE_DIR names:
     lossless    <case>.jxl per lossless case, <photograph>-d0-e<effort>.jxl per row, and per entry of the codec's
@@ -270,8 +272,9 @@ def alpha_samples(path):
 
 
 def score(tools, source_png, encoded, work):
-    decoded = os.path.join(work, "decoded.png")
-    tool(tools, "djxl", encoded, decoded, "--num_threads=0", "--quiet")
+    """The score of a file, the same on every machine."""
+    decoded = os.path.join(work, "decoded.ppm")
+    tool(tools, "jxl_trace", "--decode", encoded, decoded)
     return round(float(tool(tools, "ssimulacra2", source_png, decoded).split()[0]), 3)
 
 
@@ -320,6 +323,12 @@ def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as f:
         f.write(data)
+
+
+def reference(pins):
+    """What encode.json says of the build its references come from."""
+    return {"libjxl": pins["libjxl"]["version"], "flags": pins["flags"],
+            "patches": [os.path.basename(patch["file"]) for patch in pins["patches"]]}
 
 
 def build(target):
@@ -377,7 +386,7 @@ def build(target):
                     listed.append({"file": f"{folder}/{name}", "contentSha256": hashlib.sha256(f.read()).hexdigest()})
             else:
                 listed.append({"file": f"{folder}/{name}", "sha256": generate.file_sha256(path)})
-    document = {"schemaVersion": 1, "reference": {"libjxl": pins["libjxl"]["version"], "flags": pins["flags"]},
+    document = {"schemaVersion": 1, "reference": reference(pins),
                 "files": listed, "cases": entries, "photographs": measured, "recompressed": recompressed}
     lines = json.dumps(document, indent=1)
     write(os.path.join(target, "encode.json"), (lines + "\n").encode())
@@ -528,6 +537,8 @@ def check_directory(directory, kinds, report):
             source = os.path.join(PHOTOGRAPHS, row["image"] + ".png")
             change = 0
             if row["distance"]:
+                if not checker.decoded(name, path, ".ppm"):
+                    continue
                 change = score(tools, source, path, work) - row["ssimulacra2"]
                 checker.rows[-1]["score"] = change
                 if change < LOSSY_PICTURE_SCORE:

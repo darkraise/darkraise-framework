@@ -139,15 +139,10 @@ public sealed class ImageSource : IDisposable
     /// <summary>
     /// Decodes the image currently on the Windows clipboard (CF_DIB; Windows synthesises it from
     /// CF_BITMAP automatically). Straight-alpha clipboard pixels are premultiplied during conversion.
-    /// Returns null when the clipboard holds no image or the data cannot be converted.
+    /// Returns null when the clipboard holds no image, when it stays busy, or when the data cannot be converted.
     /// </summary>
-    public static ImageSource? FromClipboard(int maxDim = DefaultMaxDimension)
-    {
-        if (maxDim <= 0 || !AutomationClipboard.ContainsImage())
-            return null;
-        byte[]? dib = AutomationClipboard.GetImageBytes();
-        return dib is null ? null : FromDib(dib, maxDim);
-    }
+    public static ImageSource? FromClipboard(int maxDim = DefaultMaxDimension) =>
+        AutomationClipboard.GetImageBytes() is { } dib ? FromDib(dib, maxDim) : null;
 
     /// <summary>Conversion core of <see cref="FromClipboard"/>, split out so it is testable without touching the real clipboard.</summary>
     internal static ImageSource? FromDib(ReadOnlySpan<byte> dib, int maxDim)

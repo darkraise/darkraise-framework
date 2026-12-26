@@ -95,7 +95,12 @@ public class ScreenCaptureVirtualTests
     [Fact]
     public void CaptureViaPrintWindow_WhenTheCopyOutFails_IsEmpty()
     {
-        var gdi = new ScreenCapture.GdiCalls { PrintWindow = (_, _, _) => true, BitBlt = (_, _, _, _, _, _, _, _, _) => false };
+        var gdi = new ScreenCapture.GdiCalls
+        {
+            IsScaled = _ => false,
+            PrintWindow = (_, _, _) => true,
+            BitBlt = (_, _, _, _, _, _, _, _, _) => false,
+        };
         Assert.Same(
             ImageData.Empty,
             ScreenCapture.CaptureViaPrintWindow(WindowHandle.Desktop, AutoRect.FromXYWH(0, 0, 8, 8), gdi)

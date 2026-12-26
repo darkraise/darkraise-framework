@@ -224,7 +224,12 @@ internal static class ExifReader
                 return null;
             }
 
-            var ifd = ReadPointed((long)Math.Min(pointer.ValueOrOffset, long.MaxValue), depth, pointerTag, pointer.EntryOffset);
+            var ifd = ReadPointed(
+                (long)Math.Min(_reader.ReadUInt64s(pointer)[0], long.MaxValue),
+                depth,
+                pointerTag,
+                pointer.EntryOffset
+            );
             if (ifd is null)
             {
                 dropped.Add(pointerTag);

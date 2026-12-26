@@ -12,13 +12,18 @@ namespace Darkraise.Win32UI.Tests;
 public sealed class TextareaImeCollectionDefinition;
 
 // Textarea computes its caret from a live EDIT, so these give it one: a multi-line EDIT under a message-only window
-// (no visible window and no message pump needed, as CodeClipboardTests does for the clipboard), driven synchronously.
+// (no visible window and no message pump needed), driven synchronously.
 [Collection("TextareaIme")]
 public sealed class TextareaImeTests
 {
     private const float LineHeight = 20f;
+    private const uint WmChar = 0x0102;
+    private const uint WmSysKeyDown = 0x0104;
+    private const uint WmUndo = 0x0304;
+    private const uint EmUndo = 0x00C7;
     private const uint WsChild = 0x40000000;
     private const uint EsMultiline = 0x0004;
+    private const uint EsAutoHScroll = 0x0080;
     private const uint EsAutoVScroll = 0x0040;
     private const uint EmSetSel = 0x00B1;
     private const uint EmLineIndex = 0x00BB;
@@ -350,6 +355,91 @@ public sealed class TextareaImeTests
             textarea?.AttachEditForTest(IntPtr.Zero);
             DestroyAndAssert(parent, edit);
         }
+    }
+
+    // The EDIT is only made read-only by its style when it is created, so a live one has to be told of a change.
+    [Fact]
+    public void Turning_read_only_keeps_typing_out_of_a_live_edit_until_it_is_turned_back()
+    {
+        var parent = IntPtr.Zero;
+        var edit = IntPtr.Zero;
+        Textarea? textarea = null;
+        try
+        {
+            parent = CreateParent();
+            Assert.NotEqual(IntPtr.Zero, parent);
+            edit = CreateEdit(parent, "alpha");
+            Assert.NotEqual(IntPtr.Zero, edit);
+            textarea = Attach(edit);
+
+            textarea.IsReadOnly = true;
+            Assert.Equal("alpha", TextAfterTyping(textarea, edit, 'x'));
+
+            textarea.IsReadOnly = false;
+            Assert.Equal("xalpha", TextAfterTyping(textarea, edit, 'x'));
+        }
+        finally
+        {
+            textarea?.AttachEditForTest(IntPtr.Zero);
+            DestroyAndAssert(parent, edit);
+        }
+    }
+
+    // Unlike a multi-line EDIT, a single-line one still carries out an undo while it is read-only.
+    [Theory]
+    [InlineData(WmSysKeyDown, 0x08, 0x20000001)] // Alt+Backspace
+    [InlineData(WmUndo, 0, 0)]
+    [InlineData(EmUndo, 0, 0)]
+    public void Turning_read_only_keeps_an_undo_from_changing_a_single_line_edit(uint message, int wParam, int lParam)
+    {
+        var parent = IntPtr.Zero;
+        var edit = IntPtr.Zero;
+        TextBox? box = null;
+        try
+        {
+            parent = CreateParent();
+            Assert.NotEqual(IntPtr.Zero, parent);
+            edit = CreateWindowExW(
+                0,
+                "EDIT",
+                "alpha",
+                WsChild | EsAutoHScroll,
+                0,
+                0,
+                300,
+                20,
+                parent,
+                IntPtr.Zero,
+                IntPtr.Zero,
+                IntPtr.Zero
+            );
+            Assert.NotEqual(IntPtr.Zero, edit);
+            box = new TextBox();
+            box.AttachEditForTest(edit);
+            Assert.Equal("xalpha", TextAfterTyping(box, edit, 'x'));
+            SendMessageW(edit, message, wParam, lParam);
+            box.SyncAndInvalidate();
+            Assert.Equal("alpha", box.Text); // the undo that a field open for typing does
+
+            Assert.Equal("yalpha", TextAfterTyping(box, edit, 'y'));
+            box.IsReadOnly = true;
+            SendMessageW(edit, message, wParam, lParam);
+            box.SyncAndInvalidate();
+
+            Assert.Equal("yalpha", box.Text);
+        }
+        finally
+        {
+            box?.AttachEditForTest(IntPtr.Zero);
+            DestroyAndAssert(parent, edit);
+        }
+    }
+
+    private static string TextAfterTyping(TextBox box, IntPtr edit, char character)
+    {
+        SendMessageW(edit, WmChar, character, 0);
+        box.SyncAndInvalidate();
+        return box.Text;
     }
 
     private readonly record struct SizeF(float Width, float Height);

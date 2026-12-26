@@ -455,7 +455,11 @@ ESET had deleted `b357b90351aa6607ee689a72e3aab7d3f54b6bea` and `ded426676cded9d
 ## Triaging an `unconfirmed` finding
 
 libFuzzer saved a `crash-`, `timeout-` or `oom-` input, but the uninstrumented replay passed. The report carries the
-libFuzzer log's last exception or timeout line as the message, and the job fails as for any finding. To triage it:
+libFuzzer log's last exception or timeout line as the message, and the job fails as for any finding. A `deadly signal`
+in the log is no native crash by itself: the driver traps on every finding the managed side reports, and the exception
+stands above it. An `OutOfMemoryException` there comes from the campaign's 1 GiB heap limit, which `replay`
+does not reproduce alone, because it takes many inputs to fill the heap: look at the sizes the input's header declares.
+To triage it:
 
 1. Run `darkraise-fuzz replay <target> <file>` again, locally or in a dispatch. A verdict other than `pass` is an
    ordinary finding.

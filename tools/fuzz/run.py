@@ -45,6 +45,9 @@ CORPUS_CAP = 8 * 1024 * 1024
 TARGET_ID = re.compile(r"[a-z0-9-]+")
 FINDING_KINDS = ("crash", "hang", "overcap", "contract", "unconfirmed")
 EXCEPTION_LINE = re.compile(r"exception|ERROR: libFuzzer|timeout after", re.IGNORECASE)
+# The driver traps on every finding the managed side reports, so this line follows the one that names the cause.
+TRAP_LINE = re.compile(r"ERROR: libFuzzer: deadly signal")
+STACK_FRAME = re.compile(r"\s+at ")
 
 Result = collections.namedtuple("Result", "status stdout stderr timed_out")
 ACTIVE = set()
@@ -390,8 +393,9 @@ def parse_log(text):
 
 
 def last_exception_line(text):
-    lines = [line.strip() for line in text.splitlines() if EXCEPTION_LINE.search(line)]
-    return lines[-1] if lines else None
+    lines = [line.strip() for line in text.splitlines() if EXCEPTION_LINE.search(line) and not STACK_FRAME.match(line)]
+    causes = [line for line in lines if not TRAP_LINE.search(line)]
+    return (causes or lines or [None])[-1]
 
 
 def status_text(status):

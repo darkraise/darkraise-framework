@@ -32,7 +32,7 @@ public static class AutomationSettings
 
     /// <summary>
     /// Refuses every real mouse, keyboard and foreground injection for the rest of the process: such calls on
-    /// <see cref="Input.Mouse"/>, <see cref="Input.Keyboard"/> and <see cref="Windows.WindowHandle.Activate"/> or
+    /// <see cref="Input.Mouse"/>, <see cref="Input.Keyboard"/> and <see cref="Windows.WindowHandle.Activate()"/> or
     /// <see cref="Windows.WindowHandle.SetForeground"/> throw <see cref="InvalidOperationException"/> with
     /// <paramref name="message"/>. Reading the cursor or key state stays allowed. It cannot be undone.
     /// </summary>
@@ -45,6 +45,17 @@ public static class AutomationSettings
 
     /// <summary>The refusal message while real input is refused, else null. Process-wide, not per context.</summary>
     internal static string? RealInputRefusal { get; set; }
+
+    /// <summary>
+    /// Makes a call that sends real mouse or keyboard input throw <see cref="Input.InputBlockedException"/> when Windows
+    /// does not take all of it, as on a locked desktop; false, the default, loses that input silently. Autotext triggers
+    /// report it to <see cref="AutomationFaults"/> instead of throwing. Process-wide, not per context, so
+    /// <see cref="Reset"/> leaves it as it is.
+    /// </summary>
+    /// <remarks>
+    /// It goes by the count that Windows answers, so input counted as taken and dropped later is not noticed.
+    /// </remarks>
+    public static bool ThrowOnBlockedInput { get; set; }
 
     /// <summary>Reset all options to defaults for the current context.</summary>
     public static void Reset()
@@ -87,7 +98,11 @@ public sealed class KeyboardOptions
     /// <summary>Method for sending text. Default SendInput.</summary>
     public TextSendMethod TextSendMethod { get; set; } = TextSendMethod.SendInput;
 
-    /// <summary>Whether to restore clipboard after paste operations. Default true.</summary>
+    /// <summary>
+    /// Whether <see cref="Input.Clipboard.Copy"/> and <see cref="Input.Clipboard.Paste"/> put the text back that was on the
+    /// clipboard before. Default true. Switched off, it does not cancel a restore that an earlier call left pending; the next
+    /// call takes that over.
+    /// </summary>
     public bool RestoreClipboard { get; set; } = true;
 }
 

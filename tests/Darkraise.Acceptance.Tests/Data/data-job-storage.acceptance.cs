@@ -1557,17 +1557,13 @@ public sealed class DataJobStorageAcceptanceHosts
             IJobStorage storage = one.GetRequiredService<IJobStorage>();
             IJobClient client = one.GetRequiredService<IJobClient>();
 
-            // One server, one job, to Succeeded with its history.
+            // One server, one job, to Succeeded.
             IJobServer first = one.GetRequiredService<IJobServer>();
             string single = await client.EnqueueAsync<QaCountJob>();
             await first.StartAsync(Ct);
             JobRecord? job = await WaitAsync(storage, single);
             Assert.Equal(JobState.Succeeded, job!.State);
             Assert.Null(job.ClaimId);
-            IReadOnlyList<JobHistoryEntry> history = await storage.GetJobHistoryAsync(single, Ct);
-            Assert.Contains(history, h => h.State == JobState.Enqueued);
-            Assert.Contains(history, h => h.State == JobState.Processing);
-            Assert.Equal(JobState.Succeeded, history[^1].State);
 
             // Two servers, 50 jobs, each run once.
             IJobServer second = two.GetRequiredService<IJobServer>();
@@ -1579,6 +1575,12 @@ public sealed class DataJobStorageAcceptanceHosts
                 Assert.Equal(JobState.Succeeded, (await WaitAsync(storage, id))!.State);
             await second.StopAsync();
             await first.StopAsync();
+
+            // The executor writes the Succeeded history entry after the state: the stop waits for it.
+            IReadOnlyList<JobHistoryEntry> history = await storage.GetJobHistoryAsync(single, Ct);
+            Assert.Contains(history, h => h.State == JobState.Enqueued);
+            Assert.Contains(history, h => h.State == JobState.Processing);
+            Assert.Equal(JobState.Succeeded, history[^1].State);
 
             foreach (string id in ids.Append(single))
                 Assert.Equal(1, QaCountJob.Runs.GetValueOrDefault(id));

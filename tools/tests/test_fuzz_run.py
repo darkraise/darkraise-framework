@@ -552,7 +552,8 @@ class ClassifyTests(FixtureTest):
             json.dump(self.PLANS, handle)
         with open(os.path.join(self.fixture.dir, "canned.txt"), "w", encoding="utf-8") as handle:
             handle.write(CANNED.replace("Done ", "Unhandled exception. System.InvalidOperationException: first\n"
-                                                 "Unhandled exception. System.InvalidOperationException: second\nDone "))
+                                                 "Unhandled exception. System.InvalidOperationException: second\n"
+                                                 "==3123== ERROR: libFuzzer: deadly signal\nDone "))
         code, _, stderr = self.fixture.run(env={"FAKE_FINDINGS": ",".join(self.PLANS)})
         self.assertEqual(1, code, stderr)
         report = self.fixture.report()
@@ -585,6 +586,26 @@ class ClassifyTests(FixtureTest):
             report = self.fixture.report()
             self.assertEqual([], report["findings"])
             self.assertEqual(["findings/slow-unit-e"], [unit["file"] for unit in report["slowUnits"]])
+
+
+class LastExceptionLineTests(unittest.TestCase):
+    FRAME = "   at SharpFuzz.Fuzzer.LibFuzzer.Run(ReadOnlySpanAction action, Boolean ignoreExceptions)"
+    TRAP = "==3123== ERROR: libFuzzer: deadly signal"
+
+    def test_the_cause_and_not_the_trap_that_follows_it(self):
+        for line in ("FuzzFindingException: crash: System.OutOfMemoryException: thrown.",
+                     "==9== ERROR: libFuzzer: timeout after 25 seconds",
+                     "==9== ERROR: libFuzzer: out-of-memory (used: 2100Mb; limit: 2048Mb)"):
+            with self.subTest(line):
+                log = f"#1 NEW\n{line}\n{self.FRAME}\n{self.TRAP}\n"
+                self.assertEqual(line, load_run().last_exception_line(log))
+
+    def test_the_trap_when_the_log_holds_no_cause(self):
+        log = f"#1 NEW\n{self.TRAP}\nSUMMARY: libFuzzer: deadly signal\n"
+        self.assertEqual(self.TRAP, load_run().last_exception_line(log))
+
+    def test_none_when_the_log_holds_neither(self):
+        self.assertIsNone(load_run().last_exception_line("#1 NEW\nDone 1 runs in 1 second(s)\n"))
 
 
 class MergeTests(FixtureTest):

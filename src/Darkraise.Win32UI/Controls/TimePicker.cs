@@ -266,7 +266,7 @@ public class TimePicker : Panel
         InvalidateBoxStyle();
         Invalidate();
         var router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
-        router?.SetFocus(_field, focusVisible: true);
+        router?.RestoreFocus(_field, focusVisible: true);
     }
 
     private static ListBox NewColumn() =>

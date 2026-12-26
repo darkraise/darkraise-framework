@@ -56,6 +56,10 @@
     {
       "file": "tools/conformance/jxl_encode_patches/0001-trace.patch",
       "sha256": "649c0eaac37bd30c1b4c397623cba887384b4b95ab3c0486ac9f9813eab1af2c"
+    },
+    {
+      "file": "tools/conformance/jxl_encode_patches/0002-exact-reciprocal.patch",
+      "sha256": "5d635994f73b8e16bf82a12f78ac4cdfe777e6f1a17303fe9428103b65484e8d"
     }
   ],
   "flags": "-DHWY_COMPILE_ONLY_STATIC -DHWY_DISABLE_BMI2_FMA -march=haswell -mno-fma -maes -mpclmul -ffp-contract=off",

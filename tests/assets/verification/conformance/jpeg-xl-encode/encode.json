@@ -2,7 +2,11 @@
  "schemaVersion": 1,
  "reference": {
   "libjxl": "0.11.2",
-  "flags": "-DHWY_COMPILE_ONLY_STATIC -DHWY_DISABLE_BMI2_FMA -march=haswell -mno-fma -maes -mpclmul -ffp-contract=off"
+  "flags": "-DHWY_COMPILE_ONLY_STATIC -DHWY_DISABLE_BMI2_FMA -march=haswell -mno-fma -maes -mpclmul -ffp-contract=off",
+  "patches": [
+   "0001-trace.patch",
+   "0002-exact-reciprocal.patch"
+  ]
  },
  "files": [
   {
@@ -929,28 +933,28 @@
    "distance": 0.5,
    "effort": 3,
    "bytes": 189902,
-   "ssimulacra2": 91.76
+   "ssimulacra2": 91.798
   },
   {
    "image": "kodim01",
    "distance": 1,
    "effort": 3,
    "bytes": 130648,
-   "ssimulacra2": 86.649
+   "ssimulacra2": 86.64
   },
   {
    "image": "kodim01",
    "distance": 2,
    "effort": 3,
    "bytes": 80858,
-   "ssimulacra2": 76.755
+   "ssimulacra2": 76.801
   },
   {
    "image": "kodim01",
    "distance": 4,
    "effort": 3,
    "bytes": 49441,
-   "ssimulacra2": 61.723
+   "ssimulacra2": 61.735
   },
   {
    "image": "kodim01",
@@ -963,28 +967,28 @@
    "distance": 0.5,
    "effort": 5,
    "bytes": 180312,
-   "ssimulacra2": 91.021
+   "ssimulacra2": 91.015
   },
   {
    "image": "kodim01",
    "distance": 1,
    "effort": 5,
    "bytes": 125429,
-   "ssimulacra2": 85.464
+   "ssimulacra2": 85.447
   },
   {
    "image": "kodim01",
    "distance": 2,
    "effort": 5,
    "bytes": 76106,
-   "ssimulacra2": 73.558
+   "ssimulacra2": 73.559
   },
   {
    "image": "kodim01",
    "distance": 4,
    "effort": 5,
    "bytes": 38347,
-   "ssimulacra2": 51.115
+   "ssimulacra2": 51.112
   },
   {
    "image": "kodim01",
@@ -997,28 +1001,28 @@
    "distance": 0.5,
    "effort": 7,
    "bytes": 179931,
-   "ssimulacra2": 91.07
+   "ssimulacra2": 91.108
   },
   {
    "image": "kodim01",
    "distance": 1,
    "effort": 7,
    "bytes": 124173,
-   "ssimulacra2": 85.392
+   "ssimulacra2": 85.423
   },
   {
    "image": "kodim01",
    "distance": 2,
    "effort": 7,
    "bytes": 74996,
-   "ssimulacra2": 73.585
+   "ssimulacra2": 73.601
   },
   {
    "image": "kodim01",
    "distance": 4,
    "effort": 7,
    "bytes": 39271,
-   "ssimulacra2": 53.649
+   "ssimulacra2": 53.652
   },
   {
    "image": "kodim05",
@@ -1031,28 +1035,28 @@
    "distance": 0.5,
    "effort": 3,
    "bytes": 202282,
-   "ssimulacra2": 92.097
+   "ssimulacra2": 92.083
   },
   {
    "image": "kodim05",
    "distance": 1,
    "effort": 3,
    "bytes": 140789,
-   "ssimulacra2": 87.594
+   "ssimulacra2": 87.573
   },
   {
    "image": "kodim05",
    "distance": 2,
    "effort": 3,
    "bytes": 90510,
-   "ssimulacra2": 78.916
+   "ssimulacra2": 78.907
   },
   {
    "image": "kodim05",
    "distance": 4,
    "effort": 3,
    "bytes": 58545,
-   "ssimulacra2": 66.24
+   "ssimulacra2": 66.242
   },
   {
    "image": "kodim05",
@@ -1065,28 +1069,28 @@
    "distance": 0.5,
    "effort": 5,
    "bytes": 192793,
-   "ssimulacra2": 90.86
+   "ssimulacra2": 90.854
   },
   {
    "image": "kodim05",
    "distance": 1,
    "effort": 5,
    "bytes": 130419,
-   "ssimulacra2": 85.375
+   "ssimulacra2": 85.388
   },
   {
    "image": "kodim05",
    "distance": 2,
    "effort": 5,
    "bytes": 82856,
-   "ssimulacra2": 75.749
+   "ssimulacra2": 75.746
   },
   {
    "image": "kodim05",
    "distance": 4,
    "effort": 5,
    "bytes": 47495,
-   "ssimulacra2": 56.361
+   "ssimulacra2": 56.362
   },
   {
    "image": "kodim05",
@@ -1099,28 +1103,28 @@
    "distance": 0.5,
    "effort": 7,
    "bytes": 192377,
-   "ssimulacra2": 91.152
+   "ssimulacra2": 91.114
   },
   {
    "image": "kodim05",
    "distance": 1,
    "effort": 7,
    "bytes": 130007,
-   "ssimulacra2": 85.772
+   "ssimulacra2": 85.764
   },
   {
    "image": "kodim05",
    "distance": 2,
    "effort": 7,
    "bytes": 82570,
-   "ssimulacra2": 75.814
+   "ssimulacra2": 75.804
   },
   {
    "image": "kodim05",
    "distance": 4,
    "effort": 7,
    "bytes": 48678,
-   "ssimulacra2": 59.389
+   "ssimulacra2": 59.386
   },
   {
    "image": "kodim09",
@@ -1133,28 +1137,28 @@
    "distance": 0.5,
    "effort": 3,
    "bytes": 109836,
-   "ssimulacra2": 90.203
+   "ssimulacra2": 90.225
   },
   {
    "image": "kodim09",
    "distance": 1,
    "effort": 3,
    "bytes": 61004,
-   "ssimulacra2": 84.827
+   "ssimulacra2": 84.838
   },
   {
    "image": "kodim09",
    "distance": 2,
    "effort": 3,
    "bytes": 34714,
-   "ssimulacra2": 77.085
+   "ssimulacra2": 77.079
   },
   {
    "image": "kodim09",
    "distance": 4,
    "effort": 3,
    "bytes": 21826,
-   "ssimulacra2": 66.173
+   "ssimulacra2": 66.175
   },
   {
    "image": "kodim09",
@@ -1167,28 +1171,28 @@
    "distance": 0.5,
    "effort": 5,
    "bytes": 124115,
-   "ssimulacra2": 90.886
+   "ssimulacra2": 90.887
   },
   {
    "image": "kodim09",
    "distance": 1,
    "effort": 5,
    "bytes": 68726,
-   "ssimulacra2": 86.176
+   "ssimulacra2": 86.16
   },
   {
    "image": "kodim09",
    "distance": 2,
    "effort": 5,
    "bytes": 36329,
-   "ssimulacra2": 77.806
+   "ssimulacra2": 77.793
   },
   {
    "image": "kodim09",
    "distance": 4,
    "effort": 5,
    "bytes": 19718,
-   "ssimulacra2": 63.243
+   "ssimulacra2": 63.24
   },
   {
    "image": "kodim09",
@@ -1201,28 +1205,28 @@
    "distance": 0.5,
    "effort": 7,
    "bytes": 121995,
-   "ssimulacra2": 90.858
+   "ssimulacra2": 90.833
   },
   {
    "image": "kodim09",
    "distance": 1,
    "effort": 7,
    "bytes": 68896,
-   "ssimulacra2": 86.281
+   "ssimulacra2": 86.292
   },
   {
    "image": "kodim09",
    "distance": 2,
    "effort": 7,
    "bytes": 36726,
-   "ssimulacra2": 78.106
+   "ssimulacra2": 78.103
   },
   {
    "image": "kodim09",
    "distance": 4,
    "effort": 7,
    "bytes": 20288,
-   "ssimulacra2": 65.341
+   "ssimulacra2": 65.359
   },
   {
    "image": "kodim13",
@@ -1235,28 +1239,28 @@
    "distance": 0.5,
    "effort": 3,
    "bytes": 229811,
-   "ssimulacra2": 91.716
+   "ssimulacra2": 91.72
   },
   {
    "image": "kodim13",
    "distance": 1,
    "effort": 3,
    "bytes": 162112,
-   "ssimulacra2": 86.551
+   "ssimulacra2": 86.562
   },
   {
    "image": "kodim13",
    "distance": 2,
    "effort": 3,
    "bytes": 103005,
-   "ssimulacra2": 76.38
+   "ssimulacra2": 76.385
   },
   {
    "image": "kodim13",
    "distance": 4,
    "effort": 3,
    "bytes": 63273,
-   "ssimulacra2": 60.927
+   "ssimulacra2": 60.918
   },
   {
    "image": "kodim13",
@@ -1269,28 +1273,28 @@
    "distance": 0.5,
    "effort": 5,
    "bytes": 203175,
-   "ssimulacra2": 89.117
+   "ssimulacra2": 89.114
   },
   {
    "image": "kodim13",
    "distance": 1,
    "effort": 5,
    "bytes": 145433,
-   "ssimulacra2": 83.421
+   "ssimulacra2": 83.424
   },
   {
    "image": "kodim13",
    "distance": 2,
    "effort": 5,
    "bytes": 89545,
-   "ssimulacra2": 70.184
+   "ssimulacra2": 70.177
   },
   {
    "image": "kodim13",
    "distance": 4,
    "effort": 5,
    "bytes": 47345,
-   "ssimulacra2": 44.336
+   "ssimulacra2": 44.332
   },
   {
    "image": "kodim13",
@@ -1303,28 +1307,28 @@
    "distance": 0.5,
    "effort": 7,
    "bytes": 203066,
-   "ssimulacra2": 89.7
+   "ssimulacra2": 89.715
   },
   {
    "image": "kodim13",
    "distance": 1,
    "effort": 7,
    "bytes": 145221,
-   "ssimulacra2": 83.747
+   "ssimulacra2": 83.759
   },
   {
    "image": "kodim13",
    "distance": 2,
    "effort": 7,
    "bytes": 89345,
-   "ssimulacra2": 70.818
+   "ssimulacra2": 70.812
   },
   {
    "image": "kodim13",
    "distance": 4,
    "effort": 7,
    "bytes": 47979,
-   "ssimulacra2": 49.29
+   "ssimulacra2": 49.295
   },
   {
    "image": "kodim17",
@@ -1337,14 +1341,14 @@
    "distance": 0.5,
    "effort": 3,
    "bytes": 123055,
-   "ssimulacra2": 91.374
+   "ssimulacra2": 91.371
   },
   {
    "image": "kodim17",
    "distance": 1,
    "effort": 3,
    "bytes": 74915,
-   "ssimulacra2": 86.261
+   "ssimulacra2": 86.246
   },
   {
    "image": "kodim17",
@@ -1358,7 +1362,7 @@
    "distance": 4,
    "effort": 3,
    "bytes": 26930,
-   "ssimulacra2": 63.741
+   "ssimulacra2": 63.735
   },
   {
    "image": "kodim17",
@@ -1371,28 +1375,28 @@
    "distance": 0.5,
    "effort": 5,
    "bytes": 129193,
-   "ssimulacra2": 90.317
+   "ssimulacra2": 90.269
   },
   {
    "image": "kodim17",
    "distance": 1,
    "effort": 5,
    "bytes": 78251,
-   "ssimulacra2": 85.532
+   "ssimulacra2": 85.528
   },
   {
    "image": "kodim17",
    "distance": 2,
    "effort": 5,
    "bytes": 44853,
-   "ssimulacra2": 76.931
+   "ssimulacra2": 76.928
   },
   {
    "image": "kodim17",
    "distance": 4,
    "effort": 5,
    "bytes": 24200,
-   "ssimulacra2": 60.878
+   "ssimulacra2": 60.877
   },
   {
    "image": "kodim17",
@@ -1405,28 +1409,28 @@
    "distance": 0.5,
    "effort": 7,
    "bytes": 129385,
-   "ssimulacra2": 90.387
+   "ssimulacra2": 90.375
   },
   {
    "image": "kodim17",
    "distance": 1,
    "effort": 7,
    "bytes": 78103,
-   "ssimulacra2": 85.733
+   "ssimulacra2": 85.718
   },
   {
    "image": "kodim17",
    "distance": 2,
    "effort": 7,
    "bytes": 45151,
-   "ssimulacra2": 77.425
+   "ssimulacra2": 77.423
   },
   {
    "image": "kodim17",
    "distance": 4,
    "effort": 7,
    "bytes": 25130,
-   "ssimulacra2": 63.323
+   "ssimulacra2": 63.325
   },
   {
    "image": "kodim21",
@@ -1439,28 +1443,28 @@
    "distance": 0.5,
    "effort": 3,
    "bytes": 141841,
-   "ssimulacra2": 90.445
+   "ssimulacra2": 90.448
   },
   {
    "image": "kodim21",
    "distance": 1,
    "effort": 3,
    "bytes": 88469,
-   "ssimulacra2": 85.16
+   "ssimulacra2": 85.167
   },
   {
    "image": "kodim21",
    "distance": 2,
    "effort": 3,
    "bytes": 53211,
-   "ssimulacra2": 77.187
+   "ssimulacra2": 77.204
   },
   {
    "image": "kodim21",
    "distance": 4,
    "effort": 3,
    "bytes": 32924,
-   "ssimulacra2": 65.45
+   "ssimulacra2": 65.432
   },
   {
    "image": "kodim21",
@@ -1473,28 +1477,28 @@
    "distance": 0.5,
    "effort": 5,
    "bytes": 145966,
-   "ssimulacra2": 90.374
+   "ssimulacra2": 90.389
   },
   {
    "image": "kodim21",
    "distance": 1,
    "effort": 5,
    "bytes": 90018,
-   "ssimulacra2": 85.462
+   "ssimulacra2": 85.488
   },
   {
    "image": "kodim21",
    "distance": 2,
    "effort": 5,
    "bytes": 51544,
-   "ssimulacra2": 76.722
+   "ssimulacra2": 76.728
   },
   {
    "image": "kodim21",
    "distance": 4,
    "effort": 5,
    "bytes": 26631,
-   "ssimulacra2": 58.734
+   "ssimulacra2": 58.741
   },
   {
    "image": "kodim21",
@@ -1506,29 +1510,29 @@
    "image": "kodim21",
    "distance": 0.5,
    "effort": 7,
-   "bytes": 142991,
-   "ssimulacra2": 90.212
+   "bytes": 142992,
+   "ssimulacra2": 90.232
   },
   {
    "image": "kodim21",
    "distance": 1,
    "effort": 7,
    "bytes": 90174,
-   "ssimulacra2": 85.609
+   "ssimulacra2": 85.582
   },
   {
    "image": "kodim21",
    "distance": 2,
    "effort": 7,
    "bytes": 51683,
-   "ssimulacra2": 76.757
+   "ssimulacra2": 76.732
   },
   {
    "image": "kodim21",
    "distance": 4,
    "effort": 7,
    "bytes": 27183,
-   "ssimulacra2": 60.971
+   "ssimulacra2": 60.973
   }
  ],
  "recompressed": [

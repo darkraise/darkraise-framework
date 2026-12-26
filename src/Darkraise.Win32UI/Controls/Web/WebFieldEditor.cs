@@ -34,9 +34,15 @@ public sealed partial class WebView
         InputRouter? router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
         bool focused = router?.FocusedControl is { } control && ReferenceEquals(control, editor);
         Remove(editor);
-        // Removing the focused editor leaves the window without a focus; the page's keys go on.
+        // Removing the focused editor leaves the window without a focus; the page's keys go on. Only a press asks for the
+        // keyboard: a scroll or a new layout closes the editor too, whichever window the user is in.
         if (focused && !IsDisposed)
-            router!.SetFocus(this, focusVisible: false);
+        {
+            if (router!.IsDispatchingPress)
+                router.SetFocus(this, focusVisible: false);
+            else
+                router.RestoreFocus(this, focusVisible: false);
+        }
         Invalidate();
     }
 
