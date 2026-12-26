@@ -36,6 +36,24 @@ machinery = load("planted")
 Fault = machinery.Fault
 
 FAULTS = [
+    Fault(
+        "F15",
+        "Ssh/Transport/SshAlgorithms.cs",
+        """    public static SshAlgorithms Modern { get; } = new();""",
+        """    public static SshAlgorithms Modern { get; } =
+        Planted.On("F15") ? new() { Macs = [.. ModernMacs, SshMacAlgorithm.HmacSha256] } : new();""",
+        [
+            "LegacyPolicyTests.What_modern_sends_is_not_changed_by_a_byte",
+            "LegacyConnectionTests.What_the_default_policy_offers_is_what_it_was",
+        ],
+    ),
+    Fault(
+        "F20",
+        "Ssh/Transport/KexNegotiation.cs",
+        """        Reaches(SshAlgorithms.Legacy, server) && !Reaches(SshAlgorithms.Modern, server);""",
+        """        Reaches(SshAlgorithms.Legacy, server) && (Planted.On("F20") || !Reaches(SshAlgorithms.Modern, server));""",
+        ["LegacyPolicyTests.A_policy_that_is_narrower_than_modern_is_not_sent_to_legacy"],
+    ),
 ]
 
 if __name__ == "__main__":
