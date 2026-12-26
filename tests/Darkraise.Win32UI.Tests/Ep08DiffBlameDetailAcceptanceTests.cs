@@ -309,6 +309,7 @@ public sealed class Ep08DiffViewAcceptanceTests
     {
         internal readonly ConcurrentQueue<Action> Marshalled = new();
         internal readonly ManualResetEventSlim Gate = new(false);
+        internal readonly ManualResetEventSlim Started = new(false);
         internal int BuildThread = -1;
         internal int Changes;
         internal int CallerThread = Environment.CurrentManagedThreadId;
@@ -319,6 +320,7 @@ public sealed class Ep08DiffViewAcceptanceTests
             view.BuildForTest = (diff, mode) =>
             {
                 BuildThread = Environment.CurrentManagedThreadId;
+                Started.Set();
                 if (gated)
                     Gate.Wait();
                 return DiffLayout.Build(diff, mode);
@@ -327,7 +329,11 @@ public sealed class Ep08DiffViewAcceptanceTests
             return view;
         }
 
-        public void Dispose() => Gate.Dispose();
+        public void Dispose()
+        {
+            Gate.Dispose();
+            Started.Dispose();
+        }
 
         internal void RunMarshalled()
         {
@@ -347,9 +353,10 @@ public sealed class Ep08DiffViewAcceptanceTests
         Assert.Contains("Preparing diff…", Ep08Diffs.Texts(Ep08Diffs.Paint(view)));
         Assert.Equal(0, probe.Changes);
         Assert.Empty(view.Rows);
+        // Waited for before the first await, so the pool cannot run the build on this thread.
+        Assert.True(probe.Started.Wait(TimeSpan.FromSeconds(30)), "the build did not start while its caller was busy");
         probe.Gate.Set();
         await view.LayoutBuildForTest;
-        Assert.NotEqual(-1, probe.BuildThread);
         Assert.NotEqual(probe.CallerThread, probe.BuildThread);
         Assert.Equal(0, probe.Changes);
         probe.RunMarshalled();

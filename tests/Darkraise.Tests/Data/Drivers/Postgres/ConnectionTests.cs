@@ -307,9 +307,9 @@ public sealed class ConnectionTests
                 accepted();
             }
         }
-        catch (Exception e) when (e is SocketException or ObjectDisposedException)
+        catch (Exception e) when (e is SocketException or InvalidOperationException)
         {
-            // The listener was stopped.
+            // The listener was stopped: disposed during an accept, or not listening any more between two of them.
         }
     }
 

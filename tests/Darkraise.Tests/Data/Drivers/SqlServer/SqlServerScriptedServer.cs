@@ -136,6 +136,11 @@ internal sealed class SqlServerScriptedServer : IAsyncDisposable
             {
                 return;
             }
+            // A listener stopped between two accepts refuses the next one as not listening before it looks at the token.
+            catch (InvalidOperationException) when (_stop.IsCancellationRequested)
+            {
+                return;
+            }
 
             if (_options.SocketBufferSize is int size)
             {
