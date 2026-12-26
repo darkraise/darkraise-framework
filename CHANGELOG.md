@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Darkraise.Graphics.Text`: `GlyphPainter` draws a font's glyphs or a shaped `GlyphRun` on a `Canvas`, unhinted, at any size
   and any place between pixels, with colour glyphs (`COLR` versions 0 and 1) and bitmap strikes (`sbix`, `CBDT`, and `EBDT`
   in a font without outlines); `GlyphStyle` makes them bold or slanted and picks a palette. Fuzz target `graphics-glyphs`.
+- `Darkraise.Graphics.Svg`: `SvgRasterizer` draws SVG on any system, with text, filters, masks, patterns and markers, from
+  resvg 0.45.1. It reads nothing outside the document, and `SvgLimits` bounds what one costs. Asset previews, the PNG export
+  and web pages use it when the host names no rasterizer; the Win32UI `WebView` keeps Direct2D and falls back to it.
+  `SvgDocument` reads documents that declare entities of their own. Fuzz target `svg-draw`.
 - `Darkraise.Imaging.Text.Portable`: text layers without an operating system. `EngineOptions.UsePortableText()` sets a text
   backend and a font list that lay out and draw paragraphs, runs, right-to-left text, colour emoji and fallback fonts with
   the framework's own shaper and canvas, by the rules of the DirectWrite backend. A run's own colour is honoured; tracking

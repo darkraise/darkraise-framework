@@ -55,6 +55,30 @@ PointD end = painter.Draw(canvas, run, new PointD(20, 60), 32, new SolidPaint(ne
 - A paint's coordinates are the canvas's, so a gradient runs over the text and not over each letter.
 - The coverage is FreeType 2.15.0's within the rounding of its points (`graphics/glyphs`, `tools/graphics/glyph_reference.py`).
 
+## SVG
+
+`Darkraise.Graphics.Svg.SvgRasterizer` draws SVG files on any system: the shapes, text, gradients, patterns, markers, clips,
+masks and filters of SVG 1.1, with the parts of SVG 2 that resvg 0.45.1 draws. It is an `ISvgRasterizer`
+(`Darkraise.Imaging.Svg`), and what the asset previews and web pages use where the host names no other.
+
+```csharp
+byte[] file = File.ReadAllBytes("icon.svg");
+SvgDocumentInfo info = SvgDocument.Read(file);
+using PixelBuffer icon = SvgRasterizer.Default.Rasterize(file, info, SvgRasterRequest.Whole(info, 256));
+```
+
+- `SvgOptions` names the fonts (the system's unless set), the family of a text that names none, the codecs of the pictures in a
+  document, the languages `systemLanguage` is compared with, and the limits.
+- A document reaches nothing outside itself: a picture is drawn only from a `data:` address, and a link to another file or
+  to the network counts as missing. Scripts, animations and `foreignObject` are not run or drawn.
+- `SvgLimits` bounds the elements with their copies, the pixels of pictures and filters, and the steps of the whole drawing;
+  past one, or nested too deep for the thread's stack, a document is refused with `ImageLimitExceededException`.
+- The `SVG ` glyphs of an OpenType font are drawn in a document's text. `GlyphPainter` does not draw them.
+- Not supported: documents in a one-byte encoding .NET has no table for, such as Windows-1251; `direction="rtl"` as the
+  direction of a whole text (right-to-left words are set right).
+- All 1,695 pictures of resvg's tests are drawn in the tests; `conformance/README.md` (SVG) says where they differ.
+- A rasterizer never changes and may be used by many threads at once; it keeps the fonts it has read.
+
 ## Rules
 
 - **Coordinates.** One unit is one pixel, y goes down, and a pixel's centre is at a half. `Canvas.Matrix` moves the points of
@@ -82,7 +106,9 @@ PointD end = painter.Draw(canvas, run, new PointD(20, 60), 32, new SolidPaint(ne
 - Paints and blends agree with Skia 144 on `graphics/paints`. A radial gradient without a spread follows PDF 1.7, which
   paints an earlier circle where Skia paints none.
 - `Compositing` and `PathOperations` are written for this module.
+- `Svg` follows resvg and usvg 0.45.1; its filters, its style sheets and parts of its text layout are ported from them, and
+  each such file names its origin.
 
 The references are written by `coverage_reference.py`, `stroke_reference.py`, `paint_reference.py`, `glyph_reference.py`,
 `color_glyph_reference.py` and `bitmap_glyph_reference.py` of `tools/graphics` (a C compiler, skia-python and freetype-py); each
-has a `--check`. The fuzz targets are `graphics-canvas` and, for colour glyphs and bitmaps, `graphics-glyphs`.
+has a `--check`. The fuzz targets are `graphics-canvas`, for colour glyphs and bitmaps `graphics-glyphs`, and for SVG `svg-draw`.

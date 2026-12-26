@@ -829,6 +829,22 @@ replace the directory's files; the shaping sets need the pinned fontTools enviro
 `python3 tools/conformance/generate.py shaping-nightly --materialize tests/assets/verification/conformance/shaping-nightly`
 copies the nightly fonts.
 
+## SVG corpus
+
+`svg/cases/resvg.zip` holds the tests of resvg 0.45.1 unchanged (`source.json` names the archive and its licence): 1,695
+documents with resvg's picture of each, the fonts and the pictures they use. `SvgConformanceTests` draws every one with those
+fonts and counts the pixels whose colour differs by more than 24 of 255 in a channel; up to 0.2 % of a picture may.
+
+250 pictures differ by more. For each, `approved/` in the archive holds the framework's own picture, which is then what the
+drawing is compared with, and `cases.json` one of thirteen reasons. Most are smoothing of edges (134) and of enlarged pictures
+(33), and files linked from the document, which the framework never reads (22). Where the two differ in more than smoothing the
+pictures were compared with Chrome's, and the framework's is as near to it or nearer, but for three: the fonts of the generic
+families, the picture size chosen for a colour glyph, and one shift in a text with letter spacing.
+
+To approve a picture that changed for a good reason: run the tests with `DARKRAISE_SVG_PICTURES=<new dir>`, look at the
+pictures written there, and pack them with `python3 tools/conformance/svg_generate.py ARCHIVE <dir>`. A picture that no rule in
+the tool gives a reason fails the run.
+
 ## Serving corpus
 
 `serving` checks `ImageServer.Serve` (spec `docs/dforge/specs/2026-12-11-serving-pipeline-design.md` §8, acceptance
