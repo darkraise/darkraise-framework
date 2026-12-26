@@ -127,7 +127,7 @@ public sealed class PageantWindowTests
             mapping =>
             {
                 asked.Add(FakePageant.Answer(mapping, answer));
-                return true;
+                return 0;
             }
         );
 
@@ -150,7 +150,7 @@ public sealed class PageantWindowTests
             mapping =>
             {
                 asked.Add(FakePageant.Answer(mapping, answer));
-                return true;
+                return 0;
             }
         );
 
@@ -187,7 +187,7 @@ public sealed class PageantWindowTests
                 }
 
                 _ = FakePageant.Answer(name, FakePageant.WithLength([12]));
-                return true;
+                return 0;
             }
         );
 
@@ -214,7 +214,7 @@ public sealed class PageantWindowTests
                 {
                     isSent = true;
                     _ = FakePageant.Answer(mapping, FakePageant.WithLength([12]));
-                    return true;
+                    return 0;
                 },
                 name
             )
@@ -239,7 +239,7 @@ public sealed class PageantWindowTests
                 {
                     names.Add(mapping);
                     _ = FakePageant.Answer(mapping, FakePageant.WithLength([12]));
-                    return true;
+                    return 0;
                 }
             );
         }
@@ -266,7 +266,7 @@ public sealed class PageantWindowTests
                 mapping =>
                 {
                     names.Add(mapping);
-                    return false;
+                    return -1;
                 }
             )
         );
@@ -294,7 +294,7 @@ public sealed class PageantWindowTests
                 {
                     names.Add(mapping);
                     _ = FakePageant.Answer(mapping, answer);
-                    return true;
+                    return 0;
                 }
             )
         );

@@ -86,7 +86,7 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | G19 | A stranger's window | 18 | fake PageantWindowTests.A_window_of_somebody_else_does_not_hide_ours | real 7 | real PageantWindowMessageTests.A_window_is_its_users_and_nobody_elses |
 | G20 | Endless windows | 18 | fake PageantWindowTests.A_walk_without_an_end_is_left | - | |
 | G21 | A stranger made the mapping | 19 | - | real 7 | real PageantWindowTests.Memory_that_somebody_else_has_made_is_not_used |
-| G22 | Window gives 0, or is gone: its number | 20 | real PageantConnectorTests.A_window_that_does_not_answer_is_named_by_the_client | real 8 | |
+| G22 | Window gives 0, or is gone: its number | 20 | real PageantConnectorTests.A_window_that_does_not_answer_is_named_by_the_client | real 8 | real PageantWindowMessageTests.A_window_that_is_gone_is_named_with_the_number_of_Windows; real PageantWindowMessageTests.A_window_that_does_not_know_the_message_has_not_answered |
 | G23 | Binding refused | 21 | core SshAgentBindingTests.Only_the_word_for_success_is_a_binding | runner 9 | |
 | G24 | Binding unanswered or hung up on, over the window | 21 | core SshAgentBindingTests.An_agent_that_has_no_answer_is_connected_to_once_more_and_not_bound | fake 9 | |
 | G25 | Answer empty or too long | 21 | real PageantWindowTests.An_answer_of_a_length_that_no_message_has_is_refused | - | |
@@ -96,7 +96,7 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | G29 | Cancelled before the search | 16 | fake PageantConnectorTests.A_connect_that_was_cancelled_before_it_began_looks_for_nothing | - | |
 | G30 | Cancelled at a pipe | 16 | real PageantConnectorTests.A_connect_that_is_cancelled_at_a_pipe_does_not_go_on_to_the_window | - | |
 | G31 | Cancelled in an exchange | 20 | fake PageantStreamTests.A_cancelled_write_returns_although_the_exchange_goes_on | - | |
-| G32 | Question left open, new login: the next method at once | 20 | - | fake 8, runner 9 | |
+| G32 | Question left open, new login: the next method at once | 20 | - | fake 8, runner 9 | fake PageantLoginTests.A_login_behind_an_open_question_goes_on_with_its_next_method_at_once |
 | G33 | Disposed in an exchange | 21 | real PageantConnectorTests.A_client_that_is_disposed_does_not_wait_for_the_window | - | |
 | G34 | Disposed, answer unread | 21 | fake PageantStreamTests.A_disposed_stream_gives_away_no_answer | - | |
 | G35 | A given-up exchange fails late | 20 | fake PageantStreamTests.What_an_abandoned_exchange_throws_is_looked_at | - | |
@@ -104,7 +104,7 @@ phase writes under "Written" the tests it made, `level Class.Method`, divided by
 | G37 | Certificate | 21 | core SshAgentCertificateTests.A_signature_is_asked_for_with_the_blob_that_the_agent_listed | - | |
 | G38 | Security key in Windows' agent (the touch: not proved) | 37 | core SshAuthenticatorSecurityKeyTests.The_application_is_told_when_the_server_would_take_the_key | - | |
 | G39 | Forwarding: list, sign | 21 | core SshAgentForwardingTests.A_program_on_the_server_lists_the_keys_and_signs_with_one | fake 9 | |
-| G40 | 100 channels given up during one question | 20 | - | fake 8 | |
+| G40 | 100 channels given up during one question | 20 | - | fake 8 | fake PageantConnectorTests.A_hundred_channels_that_are_given_up_during_one_question_cost_one_thread_and_one_mapping |
 | G41 | A channel closes in a prompt | 21 | core SshAgentForwardingTests.A_channel_that_the_server_closes_lets_go_of_the_agent | - | |
 | G42 | Two shells forward Pageant | 35 | core SshAgentForwardingTests.Sessions_that_are_open_together_forward_one_agent | - | |
 | G43 | Forwarding, no Pageant | 16 | core SshAgentForwardingTests.An_agent_that_cannot_be_reached_is_a_channel_that_cannot_connect | - | |

@@ -24,7 +24,9 @@ namespace Darkraise.Win32UI.Remote;
 /// </para>
 /// <para>
 /// Over the window a request waits for ten minutes at most, because Pageant may be asking its user for a passphrase. One that is
-/// cancelled returns at once, and Pageant's question stays on the screen until the user has answered it.
+/// cancelled returns at once, and Pageant's question stays on the screen until the user has answered it. The window takes one
+/// request of this program at a time. The others wait for their turn, and fail at once while such a question is left over from a
+/// request that was cancelled.
 /// </para>
 /// <para>
 /// A connector keeps nothing between two connects, so one serves any number of them, also at once.
@@ -44,15 +46,15 @@ public sealed class PageantConnector : SshAgentConnector
 
     private readonly Func<IReadOnlyList<string>> _findPipes;
     private readonly Func<nint> _findWindow;
-    private readonly Func<nint, string, bool> _send;
+    private readonly Func<nint, string, int> _send;
 
     /// <summary>Creates the connector. It looks for nothing before a connect.</summary>
     public PageantConnector()
         : this(PageantPipes.Find, static () => PageantWindow.Find(WindowName, WindowName), PageantWindow.Send) { }
 
     // For a test, which passes all three, so that it never meets the user's own agent: the names of the pipes to try, the window
-    // or 0, and what tells the window that a request stands in the mapping of that name.
-    internal PageantConnector(Func<IReadOnlyList<string>> findPipes, Func<nint> findWindow, Func<nint, string, bool> send)
+    // or 0, and what tells the window that a request stands in the mapping of that name, with the results of PageantWindow.Send.
+    internal PageantConnector(Func<IReadOnlyList<string>> findPipes, Func<nint> findWindow, Func<nint, string, int> send)
     {
         _findPipes = findPipes;
         _findWindow = findWindow;
@@ -61,6 +63,9 @@ public sealed class PageantConnector : SshAgentConnector
 
     // Whose pipe is asked. Null is the user of this process at the time of a connect.
     internal SecurityIdentifier? User { get; init; }
+
+    // Whose exchanges over the window wait for one another.
+    internal PageantTurn Turn { get; init; } = PageantTurn.OfThisProcess;
 
     // The clock of the pipes' limit.
     internal TimeProvider Time { get; init; } = TimeProvider.System;
@@ -100,6 +105,15 @@ public sealed class PageantConnector : SshAgentConnector
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+
+        // Only whether there is one: each exchange looks for it again.
+        _ = FindWindow(failure);
+        return new PageantStream(ExchangeAsync);
+    }
+
+    // The window, or a RemoteConnectionException. `failure` is what went wrong before.
+    private nint FindWindow(Exception? failure = null)
+    {
         nint window = 0;
         try
         {
@@ -118,7 +132,7 @@ public sealed class PageantConnector : SshAgentConnector
             };
         }
 
-        return new PageantStream((request, token) => ExchangeAsync(window, request, token));
+        return window;
     }
 
     // Null when no pipe is the user's. Each is tried once, the one with the user's name first, before any is tried a second time:
@@ -194,12 +208,15 @@ public sealed class PageantConnector : SshAgentConnector
     }
 
     // On a thread of its own, which waits for as long as Pageant does, for its user to type a passphrase say. Nothing can call it
-    // back: a cancelled exchange leaves it to the thread, which cleans up behind Pageant.
-    private Task<byte[]> ExchangeAsync(nint window, ReadOnlyMemory<byte> request, CancellationToken cancellationToken) =>
-        Task.Factory.StartNew(
-            () => PageantWindow.Exchange(request.Span, mapping => _send(window, mapping)),
-            cancellationToken,
-            TaskCreationOptions.LongRunning | TaskCreationOptions.DenyChildAttach,
-            TaskScheduler.Default
+    // back: a cancelled exchange leaves it to the thread, which cleans up behind Pageant. Pageant may have been started again
+    // since the last exchange, so its window is looked for each time.
+    private Task<byte[]> ExchangeAsync(ReadOnlyMemory<byte> request, CancellationToken cancellationToken) =>
+        Turn.RunAsync(
+            () =>
+            {
+                nint window = FindWindow();
+                return PageantWindow.Exchange(request.Span, mapping => _send(window, mapping));
+            },
+            cancellationToken
         );
 }

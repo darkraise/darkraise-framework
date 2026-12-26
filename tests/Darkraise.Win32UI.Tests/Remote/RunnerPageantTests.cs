@@ -82,10 +82,19 @@ public sealed class RunnerPageantTests
             login = RunnerLogin.RunAsync(pageant.Key, cancellationToken, new SshAgentAuthentication(connector));
             await asked.Task.WaitAsync(cancellationToken);
 
-            // The message may still be on its way, so the window is asked until it is silent, or the test's limit is over.
+            // With a turn of its own, or it would wait for the login's and prove nothing about the window. The message may still
+            // be on its way, so the window is asked until it is silent, or the test's limit is over.
+            var beside = new PageantConnector(
+                static () => [],
+                static () => PageantWindow.Find("Pageant", "Pageant"),
+                PageantWindow.Send
+            )
+            {
+                Turn = new PageantTurn(),
+            };
             do
             {
-                waiting = RunningPageant.ListAsync(RunningPageant.Window, cancellationToken);
+                waiting = RunningPageant.ListAsync(beside, cancellationToken);
             } while (await Task.WhenAny(waiting, Task.Delay(Silence, cancellationToken)) == waiting);
 
             Assert.Single(await RunningPageant.ListAsync(RunningPageant.Pipe, cancellationToken).WaitAsync(cancellationToken));

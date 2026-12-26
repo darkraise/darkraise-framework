@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO.MemoryMappedFiles;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
@@ -17,7 +19,8 @@ using Microsoft.Win32.SafeHandles;
 namespace Darkraise.Win32UI.Tests.Remote;
 
 // Every connector here gets its pipes and its window from the test, so none meets the Pageant of the user. Where there is a pipe,
-// the clock of the 2 seconds is the test's and stands still: a slow machine changes nothing.
+// the clock of the 2 seconds is the test's and stands still: a slow machine changes nothing. Where there is a window, the turn is
+// the test's too, because one that leaves an exchange behind makes the next ones of its turn fail.
 public sealed class PageantConnectorTests
 {
     // Milliseconds; far more than a test here takes, so that a connect that hangs fails its test.
@@ -259,9 +262,12 @@ public sealed class PageantConnectorTests
             static (_, mapping) =>
             {
                 FakePageant.Answer(mapping, FakePageant.WithLength([12, 7]));
-                return true;
+                return 0;
             }
-        );
+        )
+        {
+            Turn = new PageantTurn(),
+        };
 
         await using Stream stream = await connector.ConnectAsync(TestContext.Current.CancellationToken);
         await stream.WriteAsync(FakePageant.ListRequest, TestContext.Current.CancellationToken);
@@ -299,10 +305,11 @@ public sealed class PageantConnectorTests
             static (_, mapping) =>
             {
                 FakePageant.Answer(mapping, FakePageant.ListAnswer("behind the window"));
-                return true;
+                return 0;
             }
         )
         {
+            Turn = new PageantTurn(),
             Time = new FakeTimeProvider(),
         };
         await Assert.ThrowsAsync<RemoteConnectionException>(() => connector.ConnectAsync(token));
@@ -468,9 +475,12 @@ public sealed class PageantConnectorTests
             {
                 windows.Add(window);
                 requests.Add(FakePageant.Answer(mapping, FakePageant.ListAnswer("behind the window")));
-                return true;
+                return 0;
             }
-        );
+        )
+        {
+            Turn = new PageantTurn(),
+        };
 
         await AssertListsAsync(connector, "behind the window").WaitAsync(TestContext.Current.CancellationToken);
 
@@ -479,10 +489,15 @@ public sealed class PageantConnectorTests
     }
 
     // The client shows the text of the module's own exceptions, and of any other only the type.
-    [Fact(Timeout = Limit)]
-    public async Task A_window_that_does_not_answer_is_named_by_the_client()
+    [Theory(Timeout = Limit)]
+    [InlineData(-1, "Pageant did not answer the request.")]
+    [InlineData(5, "Pageant's window refused the request (Windows error 5).")]
+    [InlineData(1400, "Pageant's window is gone (Windows error 1400).")]
+    [InlineData(1460, "Pageant did not answer the request in 10 minutes (Windows error 1460).")]
+    [InlineData(8, "Pageant did not answer the request (Windows error 8).")]
+    public async Task A_window_that_does_not_answer_is_named_by_the_client(int result, string words)
     {
-        var connector = new PageantConnector(static () => [], static () => Window, static (_, _) => false);
+        var connector = new PageantConnector(static () => [], static () => Window, (_, _) => result) { Turn = new PageantTurn() };
         await using SshAgentClient client = await SshAgentClient.ConnectAsync(
             connector,
             cancellationToken: TestContext.Current.CancellationToken
@@ -493,7 +508,7 @@ public sealed class PageantConnectorTests
         );
 
         Assert.Equal(SshAgentError.Unavailable, error.Reason);
-        Assert.Contains("Pageant did not answer the request.", error.Message, StringComparison.Ordinal);
+        Assert.Contains(words, error.Message, StringComparison.Ordinal);
     }
 
     // Pageant's user may take minutes to type a passphrase, and nothing can call the message back meanwhile. Pageant may still
@@ -521,9 +536,12 @@ public sealed class PageantConnectorTests
                     left.SetException(error);
                 }
 
-                return true;
+                return 0;
             }
-        );
+        )
+        {
+            Turn = new PageantTurn(),
+        };
         await using SshAgentClient client = await SshAgentClient.ConnectAsync(connector, cancellationToken: token);
         Task listing = client.GetIdentitiesAsync(token);
         await asked.Task;
@@ -543,9 +561,214 @@ public sealed class PageantConnectorTests
         Assert.Equal(FakePageant.ListRequest, await left.Task);
     }
 
+    // Pageant may be ended and started again while a connection to it is open, and its new window has another handle.
+    [Fact(Timeout = Limit)]
+    public async Task The_window_is_looked_for_at_each_exchange()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        nint window = 42;
+        List<nint> asked = [];
+        var connector = new PageantConnector(
+            static () => [],
+            () => window,
+            (to, mapping) =>
+            {
+                asked.Add(to);
+                FakePageant.Answer(mapping, FakePageant.WithLength([12]));
+                return 0;
+            }
+        )
+        {
+            Turn = new PageantTurn(),
+        };
+        await using Stream stream = await connector.ConnectAsync(token);
+        await stream.WriteAsync(FakePageant.ListRequest, token);
+
+        window = 43;
+        await stream.WriteAsync(FakePageant.ListRequest, token);
+        window = 0;
+        RemoteConnectionException error = await Assert.ThrowsAsync<RemoteConnectionException>(() =>
+            stream.WriteAsync(FakePageant.ListRequest, token).AsTask()
+        );
+
+        Assert.Equal([42, 43], asked);
+        Assert.Equal("No Pageant answers for this user.", error.Message);
+        Assert.True(error.IsTransient);
+    }
+
+    // The window waits for its user, for minutes maybe, and may write into the memory until it lets go.
+    [Fact(Timeout = Limit)]
+    public async Task A_cancelled_exchange_has_its_own_thread_and_keeps_its_memory_until_the_window_lets_go()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        using var held = new HeldExchange(token);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+        Thread? thread = null;
+        string? name = null;
+        var connector = new PageantConnector(
+            static () => [],
+            static () => Window,
+            (_, mapping) =>
+            {
+                thread = Thread.CurrentThread;
+                name = mapping;
+                held.Hold();
+                FakePageant.Answer(mapping, FakePageant.WithLength([12]));
+                return 0;
+            }
+        )
+        {
+            Turn = new PageantTurn(),
+        };
+        await using Stream stream = await connector.ConnectAsync(token);
+        Task writing = stream.WriteAsync(FakePageant.ListRequest, cancel.Token).AsTask();
+        await held.Begun;
+
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writing);
+
+        Assert.False(thread!.IsThreadPoolThread);
+        Assert.True(thread.IsAlive);
+        MemoryMappedFile.OpenExisting(name!).Dispose();
+        held.Release();
+        await SerialTestPort.EventuallyAsync(() => !thread.IsAlive);
+        Assert.Throws<FileNotFoundException>(() => MemoryMappedFile.OpenExisting(name!));
+    }
+
+    // A server that has the agent forwarded opens as many channels as it likes, also while Pageant asks its user.
+    [Fact(Timeout = Limit)]
+    public async Task A_hundred_channels_that_are_given_up_during_one_question_cost_one_thread_and_one_mapping()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        using var held = new HeldExchange(token);
+        var asked = new ConcurrentQueue<string>();
+        var connector = new PageantConnector(
+            static () => [],
+            static () => Window,
+            (_, mapping) =>
+            {
+                asked.Enqueue(mapping);
+                held.Hold();
+                FakePageant.Answer(mapping, FakePageant.WithLength([12]));
+                return 0;
+            }
+        )
+        {
+            Turn = new PageantTurn(),
+        };
+        Stream first = await connector.ConnectAsync(token);
+        Task question = first.WriteAsync(FakePageant.ListRequest, token).AsTask();
+        await held.Begun;
+
+        // Half of them wait when the first one closes, and half come after it.
+        List<Stream> streams = [];
+        List<Task> writes = [];
+        for (int i = 0; i < 99; i++)
+        {
+            if (i == 50)
+            {
+                Assert.Single(asked);
+                Assert.All(writes, static write => Assert.False(write.IsCompleted));
+                await first.DisposeAsync();
+                await Assert.ThrowsAsync<ObjectDisposedException>(() => question);
+            }
+
+            Stream stream = await connector.ConnectAsync(token);
+            streams.Add(stream);
+            writes.Add(stream.WriteAsync(FakePageant.ListRequest, token).AsTask());
+        }
+
+        foreach (Task write in writes)
+        {
+            RemoteConnectionException error = await Assert.ThrowsAsync<RemoteConnectionException>(() =>
+                write.WaitAsync(TimeSpan.FromSeconds(5), token)
+            );
+            Assert.Equal("Pageant still waits for its user.", error.Message);
+        }
+
+        foreach (Stream stream in streams)
+        {
+            await stream.DisposeAsync();
+        }
+
+        Assert.Single(asked);
+        held.Release();
+
+        // The first one after the thread is back is asked, and it alone.
+        await SerialTestPort.EventuallyAsync(() => IsGone(asked.First()));
+        await using Stream last = await connector.ConnectAsync(token);
+        await last.WriteAsync(FakePageant.ListRequest, token);
+        Assert.Equal(2, asked.Count);
+    }
+
+    [Fact]
+    public void All_connectors_of_the_process_share_one_turn()
+    {
+        Assert.Same(PageantTurn.OfThisProcess, new PageantConnector().Turn);
+        Assert.Same(new PageantConnector().Turn, new PageantConnector(static () => [], NoWindow, NoSend).Turn);
+    }
+
+    // Nothing of a connect or an exchange is left to the end of the program.
+    [Fact(Timeout = Limit)]
+    public async Task Nothing_is_left_of_a_hundred_connects_and_exchanges()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        List<Thread> threads = [];
+        List<string> mappings = [];
+        string name = FakePageant.NewPipeName();
+        await using NamedPipeServerStream server = FakePageant.Serve(name);
+        var piped = new PageantConnector(() => [name], NoWindow, NoSend) { Time = new FakeTimeProvider() };
+        var windowed = new PageantConnector(
+            static () => [],
+            static () => Window,
+            (_, mapping) =>
+            {
+                threads.Add(Thread.CurrentThread);
+                mappings.Add(mapping);
+                FakePageant.Answer(mapping, FakePageant.WithLength([12]));
+                return 0;
+            }
+        )
+        {
+            Turn = new PageantTurn(),
+        };
+        int handles = FakePageant.CountHandles();
+        for (int i = 0; i < 100; i++)
+        {
+            Task arriving = server.WaitForConnectionAsync(token);
+            await using (Stream stream = await piped.ConnectAsync(token))
+            {
+                await arriving;
+            }
+
+            server.Disconnect();
+            await using Stream other = await windowed.ConnectAsync(token);
+            await other.WriteAsync(FakePageant.ListRequest, token);
+        }
+
+        Assert.Equal(100, mappings.Count);
+        Assert.All(mappings, static mapping => Assert.True(IsGone(mapping)));
+        await SerialTestPort.EventuallyAsync(() => !threads.Exists(static thread => thread.IsAlive));
+        threads.Clear();
+        await FakePageant.AssertNoMoreHandlesAsync(handles);
+    }
+
+    private static bool IsGone(string mapping)
+    {
+        try
+        {
+            MemoryMappedFile.OpenExisting(mapping).Dispose();
+            return false;
+        }
+        catch (FileNotFoundException)
+        {
+            return true;
+        }
+    }
+
     private static nint NoWindow() => 0;
 
-    private static bool NoSend(nint window, string mapping) =>
+    private static int NoSend(nint window, string mapping) =>
         throw new InvalidOperationException("Nothing was to be sent to a window.");
 
     // What goes in at one end comes out at the other.
@@ -738,6 +961,22 @@ internal static class FakePageant
         view.WriteArray(0, answer, 0, answer.Length);
         return request;
     }
+
+    public static int CountHandles()
+    {
+        using var process = Process.GetCurrentProcess();
+        return process.HandleCount;
+    }
+
+    // Fails when a hundred calls since that count have each left one. Other tests may hold up to half as many meanwhile.
+    public static Task AssertNoMoreHandlesAsync(int before) =>
+        SerialTestPort.EventuallyAsync(() =>
+        {
+            // The handle of a thread goes with its object.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            return CountHandles() < before + 50;
+        });
 
     private static SecurityIdentifier ReadUser()
     {

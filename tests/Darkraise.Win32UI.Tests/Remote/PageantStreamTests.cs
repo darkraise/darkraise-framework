@@ -372,15 +372,27 @@ public sealed class PageantStreamTests
 
     // An exception that no code looks at ends up in TaskScheduler.UnobservedTaskException, where many applications end their
     // process.
-    [Fact(Timeout = Limit)]
-    public async Task What_an_abandoned_exchange_throws_is_looked_at()
+    [Theory(Timeout = Limit)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task What_an_abandoned_exchange_throws_is_looked_at(bool overTurn)
+    {
+        // The control: the same exception in a task that nobody looks at is reported here.
+        Assert.Equal(1, await CountUnobservedAsync(static late => Task.FromResult(new WeakReference(Task.FromException(late)))));
+
+        CancellationToken token = TestContext.Current.CancellationToken;
+        Assert.Equal(0, await CountUnobservedAsync(late => AbandonAsync(late, overTurn, token)));
+    }
+
+    // How often an exception is reported as unobserved, once the task that `abandon` leaves behind is gone.
+    private static async Task<int> CountUnobservedAsync(Func<Exception, Task<WeakReference>> abandon)
     {
         var late = new InvalidOperationException("late");
         int unobserved = 0;
         EventHandler<UnobservedTaskExceptionEventArgs> handler = (_, failed) =>
         {
             // Those of other tests come here too.
-            if (failed.Exception.InnerExceptions.Contains(late))
+            if (failed.Exception.Flatten().InnerExceptions.Contains(late))
             {
                 Interlocked.Increment(ref unobserved);
             }
@@ -388,15 +400,14 @@ public sealed class PageantStreamTests
         TaskScheduler.UnobservedTaskException += handler;
         try
         {
-            await AbandonAsync(late, TestContext.Current.CancellationToken);
-            for (int i = 0; i < 100; i++)
-            {
-                await Task.Yield();
-            }
+            WeakReference exchange = await abandon(late);
 
-            // The finalizer of the task that holds the exception is what reports it. The task is young, so the old generation,
-            // which holds what all the other tests have made, is left alone.
-            GC.Collect(1);
+            // The finalizer of the task that holds the exception is what reports it, so the task has to be gone first.
+            await SerialTestPort.EventuallyAsync(() =>
+            {
+                GC.Collect();
+                return !exchange.IsAlive;
+            });
             GC.WaitForPendingFinalizers();
         }
         finally
@@ -404,19 +415,26 @@ public sealed class PageantStreamTests
             TaskScheduler.UnobservedTaskException -= handler;
         }
 
-        Assert.Equal(0, unobserved);
+        return unobserved;
     }
 
+    // Returns the task of an exchange that has failed after its caller had left. On its own, so that nothing holds the task.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task AbandonAsync(Exception late, CancellationToken token)
+    private static async Task<WeakReference> AbandonAsync(Exception late, bool overTurn, CancellationToken token)
     {
-        var exchange = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var stream = new PageantStream((_, _) => exchange.Task);
+        var failing = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<byte[]>? exchange = null;
+        var turn = new PageantTurn();
+        await using var stream = new PageantStream(
+            (_, given) => exchange = overTurn ? turn.RunAsync(() => failing.Task.GetAwaiter().GetResult(), given) : failing.Task
+        );
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
         Task writing = stream.WriteAsync(FakePageant.WithLength([11]), cancel.Token).AsTask();
         await cancel.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writing);
-        exchange.SetException(late);
+        failing.SetException(late);
+        await SerialTestPort.EventuallyAsync(() => exchange!.IsCompleted);
+        return new WeakReference(exchange);
     }
 
     // The two sides may be out of step, so nothing more goes either way.

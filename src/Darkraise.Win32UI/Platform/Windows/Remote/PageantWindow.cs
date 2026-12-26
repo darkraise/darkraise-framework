@@ -25,6 +25,9 @@ internal static class PageantWindow
     // Pageant's thread answers only once its user has typed a passphrase it may be asking for.
     private const uint AnswerMilliseconds = 10 * 60 * 1000;
 
+    // The window gave 0, and Windows knows of no error.
+    private const int NoError = -1;
+
     // Of each kind in one walk. Any program can make windows with this name, also while the walk goes on.
     private const int MaxWindows = 64;
 
@@ -47,9 +50,10 @@ internal static class PageantWindow
         return found != 0 ? found : WalkOnce(next, isOurs);
     }
 
-    // Whether the window has answered. The time is limited, but not by SMTO_ABORTIFHUNG: a thread that waits for a passphrase
-    // looks hung.
-    public static unsafe bool Send(nint window, string mappingName)
+    // Returns 0 when the window has answered, else the error of Windows, and NoError when there is none: a window that does not
+    // know the message, or refuses the request, says no more than that. The time is limited, but not by SMTO_ABORTIFHUNG: a
+    // thread that waits for a passphrase looks hung.
+    public static unsafe int Send(nint window, string mappingName)
     {
         byte[] name = Encoding.ASCII.GetBytes(mappingName + "\0");
         fixed (byte* start = name)
@@ -69,7 +73,10 @@ internal static class PageantWindow
                 AnswerMilliseconds,
                 out nint result
             );
-            return sent != 0 && result > 0;
+            int error = Marshal.GetLastPInvokeError();
+            return sent != 0 && result > 0 ? 0
+                : sent == 0 && error != 0 ? error
+                : NoError;
         }
     }
 
@@ -111,8 +118,9 @@ internal static class PageantWindow
     }
 
     // Puts the request, a length and its message, into shared memory, has `send` tell Pageant the memory's name, and takes the
-    // answer out, which has the same form. The memory has a new name each time; a test gives one that somebody has taken.
-    public static unsafe byte[] Exchange(ReadOnlySpan<byte> request, Func<string, bool> send, string? mappingName = null)
+    // answer out, which has the same form. `send` has the results of Send. The memory has a new name each time; a test gives one
+    // that somebody has taken.
+    public static unsafe byte[] Exchange(ReadOnlySpan<byte> request, Func<string, int> send, string? mappingName = null)
     {
         nint descriptor = 0;
         nint mapping = 0;
@@ -161,9 +169,10 @@ internal static class PageantWindow
 
             var memory = new Span<byte>((void*)view, MaxMessage);
             request.CopyTo(memory);
-            if (!send(name))
+            int result = send(name);
+            if (result != 0)
             {
-                throw new RemoteConnectionException("Pageant did not answer the request.", isTransient: true);
+                throw NotAnswered(result);
             }
 
             return TakeAnswer(memory);
@@ -219,6 +228,25 @@ internal static class PageantWindow
         byte[] answer = memory[..(PageantStream.LengthSize + length)].ToArray();
         BinaryPrimitives.WriteInt32BigEndian(answer, length);
         return answer;
+    }
+
+    private static RemoteConnectionException NotAnswered(int error)
+    {
+        string what = error switch
+        {
+            // A program with fewer rights than Pageant's may not send to its window.
+            NativeMethods.ERROR_ACCESS_DENIED => "Pageant's window refused the request",
+            NativeMethods.ERROR_INVALID_WINDOW_HANDLE => "Pageant's window is gone",
+            NativeMethods.ERROR_TIMEOUT => $"Pageant did not answer the request in {AnswerMilliseconds / 60_000} minutes",
+            _ => "Pageant did not answer the request",
+        };
+        return error == NoError
+            ? new RemoteConnectionException(what + ".", isTransient: true)
+            : new RemoteConnectionException(
+                string.Create(CultureInfo.InvariantCulture, $"{what} (Windows error {error})."),
+                isTransient: true,
+                innerException: new Win32Exception(error)
+            );
     }
 
     private static RemoteConnectionException NotHandedOver(int error) =>

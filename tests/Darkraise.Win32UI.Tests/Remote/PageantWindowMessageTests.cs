@@ -1,4 +1,5 @@
 using System.Security.Principal;
+using Darkraise.Remote;
 using Darkraise.Win32UI.Remote;
 using Darkraise.Win32UI.Tests.Automation.Windows;
 
@@ -32,12 +33,44 @@ public sealed class PageantWindowMessageTests
         );
     }
 
+    [Fact]
+    public async Task A_hundred_looks_at_the_owner_of_a_window_leave_no_handle()
+    {
+        using var window = new PumpedTestWindow($"darkraise pageant test {Guid.NewGuid()}");
+        int handles = FakePageant.CountHandles();
+
+        for (int i = 0; i < 100; i++)
+        {
+            Assert.True(PageantWindow.IsOwnedBy(window.Handle, FakePageant.User));
+        }
+
+        await FakePageant.AssertNoMoreHandlesAsync(handles);
+    }
+
     // STATIC does not know the message and answers 0, as a window does that is no Pageant.
     [Fact]
     public void A_window_that_does_not_know_the_message_has_not_answered()
     {
         using var window = new PumpedTestWindow($"darkraise pageant test {Guid.NewGuid()}");
 
-        Assert.False(PageantWindow.Send(window.Handle, "PageantRequest" + Guid.NewGuid().ToString("N")));
+        Assert.Equal(-1, PageantWindow.Send(window.Handle, "PageantRequest" + Guid.NewGuid().ToString("N")));
+    }
+
+    // Pageant ended between the search and the message.
+    [Fact]
+    public void A_window_that_is_gone_is_named_with_the_number_of_Windows()
+    {
+        nint closed;
+        using (var window = new PumpedTestWindow($"darkraise pageant test {Guid.NewGuid()}"))
+        {
+            closed = window.Handle;
+        }
+
+        RemoteConnectionException error = Assert.Throws<RemoteConnectionException>(() =>
+            PageantWindow.Exchange(FakePageant.ListRequest, mapping => PageantWindow.Send(closed, mapping))
+        );
+
+        Assert.Equal("Pageant's window is gone (Windows error 1400).", error.Message);
+        Assert.True(error.IsTransient);
     }
 }

@@ -179,7 +179,7 @@ Delivers: asked 16, 30 · Needs: phase 2 · Changes: `P/{PageantPipes,PageantWin
 - Rules 16 to 19, the notes P10 and P11; flows G5, G6, G9, G10, G12 to G21, G26, G29, G30 and G45, gaps N15 to N19, faults F18 to F24
 - A test plays the stranger by giving the connector or `IsOwnedBy` another user's SID; none makes another account or needs to be elevated
 
-### Phase 8: Pageant: the exchange over its window
+### Phase 8: Pageant: the exchange over its window (building from 12bff06)
 Delivers: asked 16, 30 · Needs: phase 7 · Changes: `U/{PageantConnector,PageantStream}.cs`, `U/PageantTurn.cs` (new), `P/PageantWindow.cs`, their tests · about 55 KB to read on top of phase 7, in the same session
 - Rules 20 and 21, the notes P1, P2, P4 and P9; flows G22, G25, G27, G31 to G35 and G40, gaps N20 to N26, faults F25 to F29
 
@@ -299,3 +299,4 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: phase 4 · Session 4: 
 - 2026-12-26 · phase 7 · The check: the half alone 8 s with `work_check.py --phase 7`, 349 passed; NOT RUN HERE: 8 tests of the Credential Manager and the other `Runner` classes
 - 2026-12-26 · phase 7 · `planted.py --phase 7` on bbeb746fa: F18 to F24 found in 16 s. F18 names the new test alone, for the draft's `A_pipe_of_another_owner_is_passed_over` skips unless elevated
 - 2026-12-26 · phase 7 · `before_push.sh win32ui` did not build at first: CA1001, the test clock owns a semaphore. Mended by making it disposable; then 355 passed, 24 skipped, and the known red of item 5 alone. Handed off before phase 8, for the context is near its budget: phase 8 gets a session of its own
+- 2026-12-26 · Owner's files: .superpowers/run/core-native.journal

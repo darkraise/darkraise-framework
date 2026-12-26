@@ -10,6 +10,9 @@ internal static partial class NativeMethods
     // SendMessageTimeoutW: do not wait on when the receiving window or its thread ends meanwhile
     internal const uint SMTO_ERRORONEXIT = 0x0020;
 
+    // SendMessageTimeoutW: the time is over
+    internal const int ERROR_TIMEOUT = 1460;
+
     /// <summary>
     /// What <c>WM_COPYDATA</c> carries: <c>lParam</c> points to it, and Windows copies the bytes for the receiver.
     /// </summary>

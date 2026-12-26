@@ -23,13 +23,13 @@ One line, one test at least, in its phase; the phase writes its name under "Test
 | N17 | 18 | Weak: `PageantWindowTests.A_walk_without_an_end_is_left` hangs when it is broken: the delegate throws after 200 | 7 | PageantWindowTests.A_walk_without_an_end_is_left |
 | N18 | 18 | A stranger's window that closes in the middle of the walk does not hide ours: the walk is done once more, and not a third time | 7 | PageantWindowTests.A_window_that_closes_in_the_middle_of_the_walk_does_not_hide_ours; PageantWindowTests.A_walk_that_finds_nothing_is_done_once_more_and_not_a_third_time |
 | N19 | 19 | Weak: `PageantWindowTests.The_memory_belongs_to_the_user_and_is_open_to_nobody_else` is green without `O:` unless elevated: the descriptor itself is compared | 7 | PageantWindowTests.The_memory_belongs_to_the_user_and_is_open_to_nobody_else |
-| N20 | 18 | The window is looked for anew at each exchange: Pageant ended and was started again between two requests of one stream | 8 | |
-| N21 | 20 | A second exchange waits for its turn, without a thread, and runs once the first has its answer | 8 | |
-| N22 | 20 | One that waits already when the caller of the running one leaves fails at once too, and the first after the thread is back works | 8 | |
-| N23 | 20 | The exchange has a thread of its own and not the pool's; a cancelled one keeps its mapping until the window lets go | 8 | |
-| N24 | 20 | Weak: `PageantStreamTests.What_an_abandoned_exchange_throws_is_looked_at` has a control beside it: the same without the observation is seen as unobserved | 8 | |
-| N25 | 17, 20 | After 100 connects and exchanges no handle and no thread is left | 8 | |
-| N26 | 20 | The words for refused, timed out, gone and a plain 0 | 8 | |
+| N20 | 18 | The window is looked for anew at each exchange: Pageant ended and was started again between two requests of one stream | 8 | PageantConnectorTests.The_window_is_looked_for_at_each_exchange |
+| N21 | 20 | A second exchange waits for its turn, without a thread, and runs once the first has its answer | 8 | PageantTurnTests.A_second_exchange_waits_for_its_turn_without_a_thread |
+| N22 | 20 | One that waits already when the caller of the running one leaves fails at once too, and the first after the thread is back works | 8 | PageantTurnTests.Whoever_waits_or_comes_fails_at_once_when_the_caller_of_the_running_one_has_left |
+| N23 | 20 | The exchange has a thread of its own and not the pool's; a cancelled one keeps its mapping until the window lets go | 8 | PageantConnectorTests.A_cancelled_exchange_has_its_own_thread_and_keeps_its_memory_until_the_window_lets_go |
+| N24 | 20 | Weak: `PageantStreamTests.What_an_abandoned_exchange_throws_is_looked_at` has a control beside it: the same without the observation is seen as unobserved | 8 | PageantStreamTests.What_an_abandoned_exchange_throws_is_looked_at |
+| N25 | 17, 20 | After 100 connects and exchanges no handle and no thread is left | 8 | PageantConnectorTests.Nothing_is_left_of_a_hundred_connects_and_exchanges; PageantWindowMessageTests.A_hundred_looks_at_the_owner_of_a_window_leave_no_handle |
+| N26 | 20 | The words for refused, timed out, gone and a plain 0 | 8 | PageantConnectorTests.A_window_that_does_not_answer_is_named_by_the_client |
 | N27 | 36 | A segment `.` or `..`, by `/` and by `\`, in the constructor and in `IdentityAgent`; a name that only holds dots, as `a..b`, is let in | 9 | |
 | N28 | 21 | A window that gives 0 to the binding still logs in, unbound | 9 | |
 | N29 | 22 | The longest target, 64 + 1 + 512 characters, is written, listed and removed by Windows | 10 | |

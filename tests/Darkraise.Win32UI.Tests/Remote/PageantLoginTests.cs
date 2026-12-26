@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.IO.MemoryMappedFiles;
+using Darkraise.Remote;
 using Darkraise.Remote.Connections;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Agent;
@@ -21,7 +22,10 @@ public sealed class PageantLoginTests
     {
         var agent = new ScriptedAgent(PeerKeys.Ed25519User);
         await using var peer = new SshServerPeer();
-        var pageant = new PageantConnector(static () => [], static () => 42, (_, mapping) => Answer(agent, mapping));
+        var pageant = new PageantConnector(static () => [], static () => 42, (_, mapping) => Answer(agent, mapping))
+        {
+            Turn = new PageantTurn(),
+        };
         var options = new SshConnectionOptions("host.example", "user")
         {
             Route = peer.Route,
@@ -37,8 +41,65 @@ public sealed class PageantLoginTests
         Assert.Contains(agent.Requests, static request => request[0] == 13);
     }
 
+    // The question of a login that was given up stays on the screen. The next login is not to wait for it, for the server gives
+    // it no more time than the agent would have.
+    [Fact(Timeout = Limit)]
+    public async Task A_login_behind_an_open_question_goes_on_with_its_next_method_at_once()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        var agent = new ScriptedAgent(PeerKeys.Ed25519User);
+        await using var firstPeer = new SshServerPeer();
+        await using var secondPeer = new SshServerPeer();
+        using var question = new HeldExchange(token);
+        var pageant = new PageantConnector(
+            static () => [],
+            static () => 42,
+            (_, mapping) =>
+            {
+                int result = Answer(agent, mapping);
+                if (agent.Requests[^1][0] == 13)
+                {
+                    question.Hold();
+                }
+
+                return result;
+            }
+        )
+        {
+            Turn = new PageantTurn(),
+        };
+        using var password = RemoteSecret.FromText("password");
+        SshConnectionOptions To(SshServerPeer peer) =>
+            new("host.example", "user")
+            {
+                Route = peer.Route,
+                HostKeyVerifier = new AcceptAll(),
+                Authentication = [new SshAgentAuthentication(pageant), new SshPasswordAuthentication(password)],
+            };
+        using var leaving = CancellationTokenSource.CreateLinkedTokenSource(token);
+        Task<SshConnection> givenUp = SshConnection.ConnectAsync(To(firstPeer), leaving.Token);
+        await question.Begun;
+        await leaving.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => givenUp);
+
+        await using SshConnection connection = await SshConnection
+            .ConnectAsync(To(secondPeer), token)
+            .WaitAsync(TimeSpan.FromSeconds(10), token);
+
+        Assert.False(question.IsReleased);
+        Assert.Equal(
+            [SshAuthenticationOutcome.NotTried, SshAuthenticationOutcome.Accepted],
+            connection.Info.AuthenticationAttempts.Select(static attempt => attempt.Outcome)
+        );
+        Assert.Contains(
+            "Pageant still waits for its user.",
+            connection.Info.AuthenticationAttempts[0].WhyNotTried,
+            StringComparison.Ordinal
+        );
+    }
+
     // What Pageant does with a request in the shared memory of that name, with the answer of the scripted agent.
-    private static bool Answer(ScriptedAgent agent, string mappingName)
+    private static int Answer(ScriptedAgent agent, string mappingName)
     {
         using MemoryMappedFile mapping = MemoryMappedFile.OpenExisting(mappingName, MemoryMappedFileRights.ReadWrite);
         using MemoryMappedViewStream view = mapping.CreateViewStream(0, 0, MemoryMappedFileAccess.ReadWrite);
@@ -48,7 +109,7 @@ public sealed class PageantLoginTests
         byte[] answer = ReadMessage(wire);
         view.Position = 0;
         view.Write(answer);
-        return true;
+        return 0;
     }
 
     private static byte[] ReadMessage(Stream stream)

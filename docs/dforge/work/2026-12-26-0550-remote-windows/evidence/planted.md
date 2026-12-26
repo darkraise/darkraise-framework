@@ -30,8 +30,8 @@ a mend has changed it, the phase that owns the fault picks the clause. That a su
 | F23 | 19 | everybody may open the memory: `PageantWindow.cs`, `O:{user}D:P(A;;GA;;;{user})` | PageantWindowTests.The_memory_belongs_to_the_user_and_is_open_to_nobody_else | 7 |
 | F24 | 19 | a stranger's mapping is used: `PageantWindow.cs`, `error == NativeMethods.ERROR_ALREADY_EXISTS` | G21 | 7 |
 | F25 | 20 | a late failure is not observed: `PageantStream.cs`, `ObserveLater(exchanging);` | PageantStreamTests.What_an_abandoned_exchange_throws_is_looked_at | 8 |
-| F26 | 20 | two exchanges run at once: `PageantTurn.cs` | G40, N21 | 8 |
-| F27 | 20 | a new one waits behind one that was given up: `PageantTurn.cs` | G32, N22 | 8 |
+| F26 | 20 | two exchanges run at once: `PageantTurn.cs`, `if (_holder is null)` | G40, N21 | 8 |
+| F27 | 20 | a new one waits behind one that was given up: `PageantTurn.cs`, `if (_isLeftBehind)` | G32, N22 | 8 |
 | F28 | 21 | any length is taken: `PageantStream.cs`, `length is 0 or > MaxLength` | PageantStreamTests.A_request_of_a_length_that_no_message_has_ends_the_stream | 8 |
 | F29 | 21 | a disposal ends nothing: `PageantStream.cs`, `_ = _closing.CancelAsync();` | PageantConnectorTests.A_client_that_is_disposed_does_not_wait_for_the_window | 8 |
 | F30 | 36 | `..` is let into a pipe's name in core: `SshAgentPipeConnector.cs` | N27, G52 | 9 |

@@ -285,6 +285,10 @@ connector is in the namespace `Darkraise.Win32UI.Remote`, and experimental like 
   stand in for Pageant.
 - Pageant is looked for anew at each connect: its named pipe first, which it has since version 0.75, then its window,
   which every version has.
+- **Over the window, one request of this program at a time.** Pageant answers none while it asks its user for a
+  passphrase, and the question stays on the screen when the login that caused it is cancelled. Until it is answered, or
+  for ten minutes, every other request over the window fails at once with `Pageant still waits for its user.`, and a
+  login goes on with its next method.
 - A server counts each key that it refuses, and OpenSSH closes the connection after six by default. Two agents may
   hold more: `OnlyKeys` of `SshAgentAuthentication` names the keys to offer.
 

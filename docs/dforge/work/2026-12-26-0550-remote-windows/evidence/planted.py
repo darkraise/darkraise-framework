@@ -279,6 +279,53 @@ FAULTS = [
         ["PageantWindowTests.Memory_that_somebody_else_has_made_is_not_used"],
     ),
     Fault(
+        "F25",
+        HALF + "PageantStream.cs",
+        """ObserveLater(exchanging);""",
+        """if (!Planted.On("F25")) { ObserveLater(exchanging); }""",
+        [
+            "PageantStreamTests.What_an_abandoned_exchange_throws_is_looked_at",
+        ],
+    ),
+    Fault(
+        "F26",
+        HALF + "PageantTurn.cs",
+        """if (_holder is null)""",
+        """if (_holder is null || Planted.On("F26"))""",
+        [
+            "PageantConnectorTests.A_hundred_channels_that_are_given_up_during_one_question_cost_one_thread_and_one_mapping",
+            "PageantTurnTests.A_second_exchange_waits_for_its_turn_without_a_thread",
+        ],
+    ),
+    Fault(
+        "F27",
+        HALF + "PageantTurn.cs",
+        """if (_isLeftBehind)""",
+        """if (_isLeftBehind && !Planted.On("F27"))""",
+        [
+            "PageantLoginTests.A_login_behind_an_open_question_goes_on_with_its_next_method_at_once",
+            "PageantTurnTests.Whoever_waits_or_comes_fails_at_once_when_the_caller_of_the_running_one_has_left",
+        ],
+    ),
+    Fault(
+        "F28",
+        HALF + "PageantStream.cs",
+        """length is 0 or > MaxLength""",
+        """!Planted.On("F28") && length is (0 or > MaxLength)""",
+        [
+            "PageantStreamTests.A_request_of_a_length_that_no_message_has_ends_the_stream",
+        ],
+    ),
+    Fault(
+        "F29",
+        HALF + "PageantStream.cs",
+        """_ = _closing.CancelAsync();""",
+        """if (!Planted.On("F29")) { _ = _closing.CancelAsync(); }""",
+        [
+            "PageantConnectorTests.A_client_that_is_disposed_does_not_wait_for_the_window",
+        ],
+    ),
+    Fault(
         "F36",
         HALF + "WindowsSecretStore.cs",
         """            NotFound => null,
