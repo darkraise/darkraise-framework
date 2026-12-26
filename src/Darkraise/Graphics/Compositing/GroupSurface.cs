@@ -50,6 +50,14 @@ internal sealed class GroupSurface : Surface
         {
             int at = first + i;
             Vector4 color = colors[i];
+            // Where nothing was drawn nothing may change, not even by rounding: a band has other such pixels than the whole.
+            if (_knockout ? shape[i] == 0 : color == Vector4.Zero)
+            {
+                if (_shape is not null)
+                    _shape[at] = shape[i] + (_shape[at] * (1 - shape[i]));
+                continue;
+            }
+
             if (_knockout)
             {
                 // The object replaces, as far as its shape goes, what the group had here by itself over the backdrop.
