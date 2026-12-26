@@ -60,7 +60,8 @@ internal static class SurfaceMesh
             int point = corners[i];
             double across = surface.Across[point];
             // The face that closes a ring reaches from its last point to 1, not back to 0.
-            bool behind = surface.IsRing && across < 0.5 && ClosesTheRing(i - (i % 3));
+            int first = i - (i % 3);
+            bool behind = across == 0 && surface.ClosesTheRing(corners[first], corners[first + 1], corners[first + 2]);
             int group = Root(groups, i);
             if (!numbers.TryGetValue((group, behind), out uint number))
             {
@@ -71,7 +72,7 @@ internal static class SurfaceMesh
                 directions.Add(
                     normal == default ? Vector3.UnitY : new Vector3((float)normal.X, (float)-normal.R, (float)-normal.Y)
                 );
-                places.Add(new Vector2((float)Math.Min(1, across + (behind ? 1 : 0)), (float)surface.Along[point]));
+                places.Add(new Vector2((float)(behind ? 1 : across), (float)surface.Along[point]));
             }
 
             indices[i] = number;
@@ -87,16 +88,6 @@ internal static class SurfaceMesh
         };
 
         Spot Corner(int i) => surface.Places[corners[i]];
-
-        bool ClosesTheRing(int first)
-        {
-            (double a, double b, double c) = (
-                surface.Across[corners[first]],
-                surface.Across[corners[first + 1]],
-                surface.Across[corners[first + 2]]
-            );
-            return Math.Max(a, Math.Max(b, c)) - Math.Min(a, Math.Min(b, c)) > 0.5;
-        }
     }
 
     /// <summary>For every corner of every triangle, the corner whose normal it shares, found with <see cref="Root"/>.</summary>

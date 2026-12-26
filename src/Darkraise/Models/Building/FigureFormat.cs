@@ -6,7 +6,7 @@ using Darkraise.Models.Painting;
 namespace Darkraise.Models.Building;
 
 /// <summary>
-/// The parts file explained: an overview, and a page for each shape and modifier. The texts are written from the tables
+/// The parts file explained: an overview, and a page for each shape, modifier and layer of paint. The texts are written from the tables
 /// <see cref="FigureFile"/> checks a file with.
 /// </summary>
 [Experimental("DRMODEL001")]
@@ -62,10 +62,48 @@ public static class FigureFormat
         false,
         "Whether it is there only for other parts to lie on: it is left out of the figure, and built when asked for alone."
     );
+    internal static readonly FormatKey PartPaintKey = new(
+        "paint",
+        """[{ "kind": "spot", "colour": "#E08070", … }, …]""",
+        "Layers of paint over its colour, one after the other, at most 64, each with its kind and that kind's keys. Colours are mixed as they are typed. It needs the file's own paint, and so does detail."
+    );
+    internal static readonly NumberKey PartDetail = new(
+        "detail",
+        0.1,
+        10,
+        1,
+        "How many times its usual length it gets on the sheet: 2 makes a head twice as sharp, and leaves less room for the other parts."
+    );
+    internal static readonly NumberKey PartRough = new(
+        "rough",
+        0,
+        1,
+        0.62,
+        "How dull it is: 1 has no gloss at all, at 0.3 it shines like silk."
+    );
+    internal static readonly NumberKey PartOpacity = new(
+        "opacity",
+        0.01,
+        1,
+        1,
+        "How much of what lies behind it hides: 0.4 is a veil."
+    );
     internal static readonly FormatKey ModifierKindKey = new("kind", "a modifier's name", "Which modifier it is.");
+    internal static readonly FormatKey LayerKindKey = new("kind", "a layer's name", "Which layer it is.");
 
     internal static readonly FormatKey[] FileKeys = [Version, Name, Views, Colours, Paint, Parts];
-    internal static readonly FormatKey[] PartKeys = [PartName, PartShape, PartColour, PartModifiers, PartGuide];
+    internal static readonly FormatKey[] PartKeys =
+    [
+        PartName,
+        PartShape,
+        PartColour,
+        PartModifiers,
+        PartGuide,
+        PartPaintKey,
+        PartDetail,
+        PartRough,
+        PartOpacity,
+    ];
 
     /// <summary>Keys that later versions of the format will use.</summary>
     internal static readonly string[] KeptKeys = ["rig", "walk"];
@@ -90,6 +128,7 @@ public static class FigureFormat
         ThicknessModifier.Kind,
         MirrorModifier.Kind,
     ];
+    internal static readonly LayerKind[] Layers = [RampLayer.Kind, SpotLayer.Kind, TableLayer.Kind];
 
     /// <summary>A whole parts file: a doll of a head, a body, two arms and a skirt, 180 dots tall and without pictures.</summary>
     public const string Doll = """
@@ -114,16 +153,16 @@ public static class FigureFormat
         }
         """;
 
-    /// <summary>What there is a page for: the shapes, then the modifiers.</summary>
+    /// <summary>What there is a page for: the shapes, then the modifiers, then the layers of paint.</summary>
     public static IReadOnlyList<string> Names { get; } = [.. Pages.Select(page => page.Name)];
 
     /// <summary>What every parts file has in common, a list of the pages, and a whole small file.</summary>
     public static string Overview { get; } = WriteOverview();
 
     internal static IEnumerable<FormatPage> Pages =>
-        [.. Shapes.Select(kind => kind.Page), .. Modifiers.Select(kind => kind.Page)];
+        [.. Shapes.Select(kind => kind.Page), .. Modifiers.Select(kind => kind.Page), .. Layers.Select(kind => kind.Page)];
 
-    /// <summary>The page of one shape or modifier: what it is, its keys with their ranges, and an example that builds.</summary>
+    /// <summary>The page of one shape, modifier or layer: what it is, its keys with their ranges, and an example that builds.</summary>
     /// <param name="name">One of <see cref="Names"/>.</param>
     /// <returns>The page.</returns>
     /// <exception cref="ArgumentException">There is no such page; the message names the nearest.</exception>
@@ -135,10 +174,11 @@ public static class FigureFormat
             ?? throw new ArgumentException($"there is no page '{name}'; the nearest is '{FileNode.Nearest(name, [.. Names])}'");
         bool isShape = Shapes.Any(kind => kind.Page == page);
         var text = new StringBuilder();
-        text.Append(page.Name).Append(isShape ? " - a shape\n\n" : " - a modifier\n\n");
+        bool isLayer = Layers.Any(kind => kind.Page == page);
+        text.Append(page.Name).Append(isShape ? " - a shape\n\n" : (isLayer ? " - a layer of paint\n\n" : " - a modifier\n\n"));
         Wrap(text, page.Summary, "", "");
         text.Append("\nKeys");
-        text.Append(isShape ? ", beside name, colour, modifiers and guide:\n" : ", beside kind:\n");
+        text.Append(isShape ? ", beside those of every part:\n" : ", beside kind:\n");
         Add(text, page.Keys);
         text.Append("\nExample, as it stands in parts:\n").Append(page.Example).Append('\n');
         return text.ToString();
@@ -176,6 +216,8 @@ public static class FigureFormat
         AddPages(text, Shapes.Select(kind => kind.Page));
         text.Append("\nModifiers, each with a page of its own:\n");
         AddPages(text, Modifiers.Select(kind => kind.Page));
+        text.Append("\nLayers of paint, each with a page of its own:\n");
+        AddPages(text, Layers.Select(kind => kind.Page));
         text.Append("\nA whole file:\n").Append(Doll).Append('\n');
         return text.ToString();
     }

@@ -78,7 +78,8 @@ internal abstract class RowModifier : Modifier
                 double strength = _strength.At(surface, first + j);
                 if (strength == 0)
                     continue;
-                double across = surface.Across[first + j];
+                // The folds share the points of a row evenly, however wide the angle between two is.
+                double across = (double)j / (surface.IsRing ? columns : columns - 1);
                 bool isSecond = IsPaired && across > 0.5;
                 double way = (IsPaired ? 2 * (isSecond ? 1 - across : across) : across) * folds;
                 int fold = Math.Min((int)way, folds - 1);

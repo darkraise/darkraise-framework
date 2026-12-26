@@ -20,7 +20,15 @@ public sealed class RoundLog
     private const string BadEdges = "badEdges";
 
     /// <summary>What a figure may spend: to spend less makes it no better, to spend too much is a missed gate.</summary>
-    private static readonly string[] Budgets = ["triangles", "rawPercent", "partNumbers", "fileNumbers"];
+    private static readonly string[] Budgets =
+    [
+        "triangles",
+        "rawPercent",
+        "partNumbers",
+        "fileNumbers",
+        "copiedPercent",
+        "paintRigNumbers",
+    ];
 
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
     private readonly string _folder;

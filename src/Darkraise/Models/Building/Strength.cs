@@ -3,7 +3,7 @@ using Darkraise.Models.Comparing;
 
 namespace Darkraise.Models.Building;
 
-/// <summary>How strongly a modifier works at each point: up to three tables whose numbers are multiplied.</summary>
+/// <summary>How strongly something works at each point: up to three tables and a way between two points, whose numbers are multiplied.</summary>
 [Experimental("DRMODEL001")]
 internal sealed class Strength
 {
@@ -20,16 +20,30 @@ internal sealed class Strength
     private static readonly FormatKey Across = new(
         "across",
         "{ \"<share>\": strength, … }",
-        "The same by the place in a row, from 0 to 1. In a loft 0 and 1 are the front, 0.25 the own left side, 0.5 the back."
+        "The same by the place in a row, from 0 to 1. In a loft that goes all round it is the angle: 0 and 1 are the front, 0.25 the own left side, 0.5 the back; with an arc 0 is its first angle and 1 its last."
+    );
+    private static readonly FormatKey Between = new(
+        "between",
+        "[[x, y, r], [x, y, r]]",
+        "The same by the way from one point to another: nothing at the first and before it, full at the second and beyond, evenly in between."
     );
 
+    /// <summary>The keys of a modifier.</summary>
     public static readonly FormatKey[] Keys = [Rows, Along, Across];
+
+    /// <summary>The keys of a layer of paint.</summary>
+    public static readonly FormatKey[] PlaceKeys = [.. Keys, Between];
+
+    /// <summary>Why along and across cannot be used on a melt, and what can.</summary>
+    public const string NoPlaces =
+        "along and across begin anew at each of its pieces; say where with 'rows' or 'between' instead";
 
     private readonly SoftCurve? _rows;
     private readonly SoftCurve? _along;
     private readonly SoftCurve? _across;
+    private readonly (Spot From, Spot Way)? _between;
 
-    /// <param name="node">The modifier.</param>
+    /// <param name="node">What works so strongly.</param>
     /// <param name="grows">Whether it grows from nothing at the beginning to full at the end when no table says otherwise.</param>
     public Strength(FileNode node, bool grows = false)
     {
@@ -38,13 +52,36 @@ internal sealed class Strength
         _across = Read(Across, node, "a share of the row", 0, 1);
         if (grows && _rows is null && _along is null)
             _along = new SoftCurve([0, 1], [0, 1]);
+        if (Between.Find(node) is not FileNode between)
+            return;
+        FileNode[] ends = between.Items(2, 2);
+        Spot from = Shape.ReadSpot(ends[0]);
+        Spot way = Shape.ReadSpot(ends[1]) - from;
+        double length = way.Length;
+        _between =
+            length > 1e-6 ? (from, way * (1 / (length * length))) : throw ends[1].Refuse("this is the same point as the first");
+    }
+
+    /// <summary>Refuses along and across, on a melt.</summary>
+    public static void RefusePlaces(FileNode node)
+    {
+        foreach (FormatKey key in (FormatKey[])[Along, Across])
+            if (key.Find(node) is FileNode table)
+                throw table.Refuse("this is not for a melt: " + NoPlaces);
     }
 
     /// <summary>The strength at a point of a surface, from 0 to 1.</summary>
-    public double At(Surface surface, int point) =>
-        (_rows?.At(surface.Places[point].R) ?? 1)
-        * (_along?.At(surface.Along[point]) ?? 1)
-        * (_across?.At(surface.Across[point]) ?? 1);
+    public double At(Surface surface, int point) => At(surface.Places[point], surface.Along[point], surface.Across[point]);
+
+    /// <summary>The strength at a place, from 0 to 1.</summary>
+    /// <param name="place">Where it lies on the figure.</param>
+    /// <param name="along">How far down its shape it lies.</param>
+    /// <param name="across">How far through its row it lies.</param>
+    public double At(Spot place, double along, double across)
+    {
+        double strength = (_rows?.At(place.R) ?? 1) * (_along?.At(along) ?? 1) * (_across?.At(across) ?? 1);
+        return _between is (Spot from, Spot way) ? strength * Math.Clamp(Spot.Dot(place - from, way), 0, 1) : strength;
+    }
 
     private static SoftCurve? Read(FormatKey key, FileNode owner, string what, double least, double most)
     {

@@ -88,6 +88,11 @@ internal static class BuildCommand
             gates["rawPercent"] = FigureGate.AtMost(bars.RawPercent, figure.RawShare * 100);
             gates["partNumbers"] = FigureGate.AtMost(bars.PartNumbers, most.Numbers);
             gates["fileNumbers"] = FigureGate.AtMost(bars.FileNumbers, figure.Numbers);
+            if (figure.Sheet is PaintedSheet painted)
+            {
+                gates["copiedPercent"] = FigureGate.AtMost(bars.CopiedPercent, painted.CopiedShare * 100);
+                gates["paintRigNumbers"] = FigureGate.AtMost(bars.PaintRigNumbers, figure.PaintNumbers);
+            }
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -134,7 +139,7 @@ internal static class BuildCommand
                 ? new Raw(
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"{{ \"sheet\": {sheet.Size}, \"pieces\": {sheet.Pieces}, \"usedPercent\": {sheet.Used * 100:0.#}, \"texelsPerDot\": {sheet.TexelsPerDot:0.###} }}"
+                        $"{{ \"sheet\": {sheet.Size}, \"pieces\": {sheet.Pieces}, \"usedPercent\": {sheet.Used * 100:0.#}, \"texelsPerDot\": {sheet.TexelsPerDot:0.###}, \"copiedPercent\": {sheet.CopiedShare * 100:0.##}, \"numbers\": {figure.PaintNumbers} }}"
                     )
                 )
                 : null,

@@ -26,7 +26,7 @@ internal sealed class Surface
     /// <summary>How far down the shape a point lies, from 0 at its first row to 1 at its last.</summary>
     public double[] Along { get; }
 
-    /// <summary>How far through its row a point lies, from 0 to 1; in a ring 1 is the first point again.</summary>
+    /// <summary>How far through its row a point lies, from 0 to 1; in a ring its first point is at 0, and 1 is that point again.</summary>
     public double[] Across { get; }
 
     public List<Face> Faces { get; }
@@ -49,6 +49,7 @@ internal sealed class Surface
     /// <param name="isRing">Whether the last point of a row meets the first.</param>
     /// <param name="lids">Whether a ring's two ends are closed.</param>
     /// <param name="along">How far down each row lies, from 0 to 1; even steps when null.</param>
+    /// <param name="across">How far through a row each of its points lies; even steps when null.</param>
     /// <param name="cancellationToken">Stops the work.</param>
     public static Surface OfGrid(
         Spot[] places,
@@ -56,6 +57,7 @@ internal sealed class Surface
         bool isRing,
         bool lids,
         double[]? along,
+        double[]? across,
         CancellationToken cancellationToken
     )
     {
@@ -74,7 +76,7 @@ internal sealed class Surface
             {
                 int at = (row * columns) + column;
                 alongs[at] = along?[row] ?? (double)row / (rows - 1);
-                acrosses[at] = (double)column / steps;
+                acrosses[at] = across?[column] ?? (double)column / steps;
                 if (row + 1 == rows || column == steps)
                     continue;
                 int next = (row * columns) + ((column + 1) % columns);
@@ -105,6 +107,14 @@ internal sealed class Surface
             surface.Turn();
         return surface;
     }
+
+    /// <summary>
+    /// Whether a triangle closes the ring: of its points at 0 then counts that they are the first ones again, at 1.
+    /// </summary>
+    public bool ClosesTheRing(int a, int b, int c) =>
+        IsRing
+        && Math.Min(Across[a], Math.Min(Across[b], Across[c])) == 0
+        && Math.Max(Across[a], Math.Max(Across[b], Across[c])) > 0.5;
 
     /// <summary>The same faces between other places.</summary>
     public Surface With(Spot[] places) => new(places, Along, Across, Faces, IsRing, RowPoints);

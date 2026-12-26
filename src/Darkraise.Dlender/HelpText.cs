@@ -17,8 +17,9 @@ internal static class HelpText
                                  an enlarged piece with the picture's columns above it, its rows beside it and the dots
                                  from the figure's middle below it; what is no figure is pink; may be given often
 
-        dlender format [<shape or modifier>]
-            Explains the parts file: an overview with a whole small figure, or the page of one shape or modifier.
+        dlender format [<shape, modifier or layer>]
+            Explains the parts file: an overview with a whole small figure, or the page of one shape, modifier
+            or layer of paint.
 
         dlender build <parts file>
             Makes the figure of a parts file: a GLB, its faults, a picture of it from five sides, and when the file names
@@ -31,7 +32,9 @@ internal static class HelpText
                                  a piece of the picture and beside it the same piece of the figure, enlarged and in
                                  colour, in columns and rows of the picture; may be given often
             --over <mean>        the bar for the mean of the outlines in percent (95); "ok" needs more than it
-            --strict             also: at most 5 % of the triangles from raw points, 300 numbers a part, 4000 in the file
+            --strict             also: at most 5 % of the triangles from raw points, 300 numbers for the shape of a part, 4000
+                                 for all shapes; of a painted figure at most 5 % of its surface in copied colours, and
+                                 1000 numbers for paint
 
         dlender compare <model> --views <views file> | front=<picture> …
             Holds a model (GLB, glTF, OBJ, FBX) against the pictures: the outline of each view, where it is too wide or
@@ -96,8 +99,9 @@ internal static class HelpText
                   no bad edge, at most {bars.Triangles} triangles, and with pictures a mean of the outlines over {bars.OutlineMean} %
                   (--over <mean> sets another bar).
                   With --strict also: at most {bars.RawPercent} % of the triangles from raw points, at most {bars.PartNumbers} numbers
-                  a part and {bars.FileNumbers} in the file.
-                dlender format <name> prints the page of a shape or modifier.
+                  for the shape of a part and {bars.FileNumbers} for all shapes; and of a painted figure at most {bars.CopiedPercent} % of the
+                  surface in copied colours and {bars.PaintRigNumbers} numbers for paint.
+                dlender format <name> prints the page of a shape, modifier or layer.
                 """
             );
     }

@@ -42,33 +42,19 @@ internal abstract class PushModifier : Modifier
 
         return surface.With(places);
     }
-
-    /// <summary>A soft hill: 1 in its middle, 0.37 at a distance of 1, nothing beyond 2.5.</summary>
-    protected static double Hill(double squaredDistance) => Math.Exp(-squaredDistance);
 }
 
 /// <summary>A soft bump or hollow at one place.</summary>
 [Experimental("DRMODEL001")]
 internal sealed class BumpModifier : PushModifier
 {
-    private static readonly FormatKey At = new("at", "[x, y, r]", "Its middle.");
-    private static readonly FormatKey Size = new(
-        "size",
-        "[x, y, r]",
-        "How far it reaches from its middle each way, in dots; there it still has a third of its height. A great number takes in all of that way."
-    );
     private static readonly NumberKey By = new("by", -1000, 1000, null, "Its height, in dots; below 0 it is a hollow.");
-    private static readonly FlagKey Both = new(
-        "both",
-        false,
-        "Whether there is one at the same place on the figure's other side too."
-    );
 
     public static readonly ModifierKind Kind = new(
         new FormatPage(
             "bump",
             "Pushes the skin out, or in, softly round one place: a nose, cheeks, an eye socket, a chest.",
-            [At, Size, By, Both, .. Shared],
+            [.. SoftSpot.Keys, By, .. Shared],
             """
             { "name": "head", "shape": "loft", "columns": 40, "steps": 24, "crowd": 1.4,
               "rows": { "20": [-3, 3, -3, 3], "28": [-15, 15, -15, 15], "44": [-20, 20, -19, 20], "60": [-13, 13, -15, 13], "70": [-6, 6, -6, 7] },
@@ -79,37 +65,17 @@ internal sealed class BumpModifier : PushModifier
         node => new BumpModifier(node)
     );
 
-    private readonly Spot _at;
-    private readonly Spot _size;
+    private readonly SoftSpot _spot;
     private readonly double _by;
-    private readonly bool _both;
 
     private BumpModifier(FileNode node)
         : base(node)
     {
-        _at = Shape.ReadSpot(At.Need(node));
-        FileNode[] size = Size.Need(node).Items(3, 3);
-        _size = new Spot(Reach(size[0]), Reach(size[1]), Reach(size[2]));
+        _spot = new SoftSpot(node);
         _by = By.Read(node);
-        _both = Both.Read(node);
-
-        static double Reach(FileNode number) => number.Number(0.1, ReferenceSet.FarthestDot);
     }
 
-    protected override double DepthAt(Spot place)
-    {
-        double hill = HillAt(place, _at);
-        if (_both)
-            hill = Math.Max(hill, HillAt(place, _at with { X = -_at.X }));
-        return _by * hill;
-    }
-
-    private double HillAt(Spot place, Spot middle)
-    {
-        Spot off = place - middle;
-        (double x, double y, double r) = (off.X / _size.X, off.Y / _size.Y, off.R / _size.R);
-        return Hill((x * x) + (y * y) + (r * r));
-    }
+    protected override double DepthAt(Spot place) => _by * _spot.At(place);
 }
 
 /// <summary>A line pressed in or raised.</summary>
@@ -193,7 +159,7 @@ internal sealed class CreaseModifier : PushModifier
             nearest = Math.Min(nearest, Spot.Dot(off, off));
         }
 
-        return _by * Hill(nearest / (_width * _width));
+        return _by * SoftSpot.Hill(nearest / (_width * _width));
     }
 }
 

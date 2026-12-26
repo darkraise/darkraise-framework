@@ -151,7 +151,15 @@ internal sealed class LoftShape : Shape
             }
         }
 
-        var surface = Surface.OfGrid(places, _columns, _arc is null, _lids, _shares, cancellationToken);
+        var surface = Surface.OfGrid(
+            places,
+            _columns,
+            _arc is null,
+            _lids,
+            _shares,
+            _arc is null ? [.. angles.Select(angle => angle / 360)] : null,
+            cancellationToken
+        );
         if (_arc is not null && FacesInwards(surface))
             surface.Turn();
         return surface;

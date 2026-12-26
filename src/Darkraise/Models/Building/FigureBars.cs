@@ -32,4 +32,10 @@ public sealed record FigureBars
 
     /// <summary>The same: the most numbers typed for all shapes.</summary>
     public int FileNumbers { get; init; } = 4_000;
+
+    /// <summary>The same: the most of the surface whose colours were copied, <see cref="Painting.PaintedSheet.CopiedShare"/>, in percent.</summary>
+    public double CopiedPercent { get; init; } = 5;
+
+    /// <summary>The same: the most numbers typed for paint, rig and walk together.</summary>
+    public int PaintRigNumbers { get; init; } = 1_000;
 }

@@ -333,6 +333,40 @@ public sealed class DlenderProgramTests : IDisposable
     }
 
     [Fact]
+    public void Strict_holds_the_copied_paint_and_its_numbers()
+    {
+        string many = string.Join(", ", Enumerable.Range(0, 501).Select(i => $"\"{i}\": 0.5"));
+        string said = Painted("""{ "kind": "spot", "colour": "#E08070", "at": [9, -14, 53], "size": [5, 6, 4] }""");
+        string copied = Painted("""{ "kind": "table", "colours": { "0": ["#E08070"] } }""");
+        string typed = Painted($$"""{ "kind": "ramp", "colour": "#E08070", "rows": { {{many}} } }""");
+
+        (_, JsonElement first) = Run("build", Write("said.json", said), "--strict", "--out", In("said"));
+        (_, JsonElement second) = Run("build", Write("copied.json", copied), "--strict", "--out", In("copied"));
+        (_, JsonElement third) = Run("build", Write("typed.json", typed), "--strict", "--out", In("typed"));
+
+        Assert.True(first.GetProperty("ok").GetBoolean(), first.ToString());
+        Assert.Equal(0, first.GetProperty("paint").GetProperty("copiedPercent").GetDouble());
+        Assert.Equal(["copiedPercent"], Missed(second));
+        Assert.InRange(second.GetProperty("gates").GetProperty("copiedPercent").GetProperty("is").GetDouble(), 10, 40);
+        Assert.Equal(["paintRigNumbers"], Missed(third));
+        Assert.Equal(1003, third.GetProperty("paint").GetProperty("numbers").GetInt32());
+
+        static string Painted(string layer) =>
+            FigureFormat
+                .Doll.Replace("\"dlender\": 1,", "\"dlender\": 1, \"paint\": { \"sheet\": 512 },", StringComparison.Ordinal)
+                .Replace("\"name\": \"head\",", $"\"name\": \"head\", \"paint\": [{layer}],", StringComparison.Ordinal);
+
+        static string[] Missed(JsonElement answer) =>
+            [
+                .. answer
+                    .GetProperty("gates")
+                    .EnumerateObject()
+                    .Where(gate => !gate.Value.GetProperty("ok").GetBoolean())
+                    .Select(gate => gate.Name),
+            ];
+    }
+
+    [Fact]
     public void Build_measures_against_the_pictures_its_file_names()
     {
         WriteViews();

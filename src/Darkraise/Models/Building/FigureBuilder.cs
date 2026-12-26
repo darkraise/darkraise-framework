@@ -39,7 +39,7 @@ public static class FigureBuilder
             if (only is null ? part.IsGuide : !part.Names.Contains(only))
                 continue;
             cancellationToken.ThrowIfCancellationRequested();
-            int material = materials.FindIndex(known => known.BaseColorFactor == part.Material.BaseColorFactor);
+            int material = materials.FindIndex(known => known with { Name = part.Material.Name } == part.Material);
             if (material < 0)
             {
                 material = materials.Count;
@@ -95,6 +95,7 @@ public static class FigureBuilder
                     ),
             ],
             Numbers = file.Numbers,
+            PaintNumbers = file.PaintNumbers,
         };
     }
 
@@ -152,8 +153,11 @@ public sealed record BuiltFigure
     /// </summary>
     public required IReadOnlyList<BuiltPart> Guides { get; init; }
 
-    /// <summary>The numbers typed in the whole file.</summary>
+    /// <summary>The numbers typed in the whole file, <see cref="PaintNumbers"/> left out.</summary>
     public required int Numbers { get; init; }
+
+    /// <summary>The numbers typed for paint.</summary>
+    public required int PaintNumbers { get; init; }
 
     /// <summary>The triangles of all parts.</summary>
     public int Triangles => Parts.Sum(part => part.Triangles);
@@ -166,7 +170,7 @@ public sealed record BuiltFigure
 /// <param name="Name">Its name.</param>
 /// <param name="Node">Its node's index in the model.</param>
 /// <param name="Triangles">Its triangles.</param>
-/// <param name="Numbers">The numbers typed for it; the two parts of a mirror share theirs.</param>
+/// <param name="Numbers">The numbers typed for its shape; the two parts of a mirror share theirs.</param>
 /// <param name="IsRaw">
 /// Whether it is raw input: a grid, outlines that have hardly more points than were typed, or what lies on a raw guide.
 /// </param>

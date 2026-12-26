@@ -135,7 +135,7 @@ internal sealed class TubeShape : Shape
             }
         }
 
-        return Surface.OfGrid(places, _columns, isRing: true, _lids, null, cancellationToken);
+        return Surface.OfGrid(places, _columns, isRing: true, _lids, null, null, cancellationToken);
     }
 
     /// <summary>The path as it lies on the other parts, if there are any, and the directions of its thickness.</summary>

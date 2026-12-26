@@ -19,6 +19,7 @@ public sealed class FigureFile
 {
     private const string UsualColour = "#C8C8C8";
     private const int LongestName = 100;
+    private const int MostLayers = 64;
 
     private FigureFile() { }
 
@@ -34,8 +35,14 @@ public sealed class FigureFile
     /// <summary>The reference pictures, or null when the file names none.</summary>
     public required ReferenceSet? References { get; init; }
 
-    /// <summary>The numbers typed in the file, keys that are numbers included; a file of views it only names does not count.</summary>
+    /// <summary>
+    /// The numbers typed in the file, keys that are numbers included and <see cref="PaintNumbers"/> left out; a file of views
+    /// it only names does not count.
+    /// </summary>
     public required int Numbers { get; init; }
+
+    /// <summary>The numbers typed for the paint of the figure and of its parts.</summary>
+    public required int PaintNumbers { get; init; }
 
     /// <summary>Its parts, those of a mirror and those that are guides included, in their order.</summary>
     public IReadOnlyList<string> PartNames => [.. Parts.SelectMany(part => part.Names)];
@@ -107,7 +114,7 @@ public sealed class FigureFile
         (double MetresPerDot, double GroundRow)? scale = ReferenceSet.ReadScaleAlone(views);
 
         // The parts are checked before the pictures are read, which takes the time.
-        List<PartSpec> parts = ReadParts(root, colours, limits, cancellationToken);
+        List<PartSpec> parts = ReadParts(root, colours, isPainted: paint is not null, limits, cancellationToken);
         ReferenceSet? references = scale is null ? ReferenceSet.Read(views, open, limits.References, cancellationToken) : null;
         if (painting.Face is FaceBox face && references?.Views.Any(view => view.Name == face.View) == false)
             throw paint!
@@ -116,13 +123,15 @@ public sealed class FigureFile
                 .Refuse(
                     $"there is no view '{face.View}'; the nearest is '{FileNode.Nearest(face.View, [.. references.Views.Select(view => view.Name)])}'"
                 );
+        int paintNumbers = (paint?.CountNumbers() ?? 0) + parts.Sum(part => part.Paint.Numbers);
         return new FigureFile
         {
             Name = name,
             MetresPerDot = references?.MetresPerDot ?? scale!.Value.MetresPerDot,
             GroundRow = references?.GroundRow ?? scale!.Value.GroundRow,
             References = references,
-            Numbers = root.CountNumbers(),
+            Numbers = root.CountNumbers() - paintNumbers,
+            PaintNumbers = paintNumbers,
             Parts = parts,
             IsPainted = paint is not null,
             Paint = painting,
@@ -132,6 +141,7 @@ public sealed class FigureFile
     private static List<PartSpec> ReadParts(
         FileNode root,
         Dictionary<string, ModelMaterial> colours,
+        bool isPainted,
         BuildLimits limits,
         CancellationToken cancellationToken
     )
@@ -146,7 +156,7 @@ public sealed class FigureFile
         foreach (FileNode node in nodes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            PartSpec part = ReadPart(node, colours);
+            PartSpec part = ReadPart(node, colours, isPainted);
             foreach (PartRef other in part.Skin.Needs)
                 CheckNeed(other, parts, nodes);
             foreach (string name in part.Names)
@@ -193,18 +203,56 @@ public sealed class FigureFile
         );
     }
 
-    private static PartSpec ReadPart(FileNode node, Dictionary<string, ModelMaterial> colours)
+    private static PartSpec ReadPart(FileNode node, Dictionary<string, ModelMaterial> colours, bool isPainted)
     {
         string name = ReadName(FigureFormat.PartName.Need(node));
         SkinSpec skin = ReadSkin(node, FigureFormat.PartKeys);
+        ModelMaterial colour = FigureFormat.PartColour.Find(node) is FileNode given
+            ? ReadColour(given, colours)
+            : MaterialOf(UsualColour)!;
+        float opacity = (float)FigureFormat.PartOpacity.Read(node);
+        PartPaint paint = ReadPaint(node, new PaintedPart(Typed, skin.Shape is not MeltShape), isPainted);
         return new PartSpec(
             skin.Mirror is null ? [name] : [name, skin.Mirror.NameFor(name)],
-            FigureFormat.PartColour.Find(node) is FileNode colour ? ReadColour(colour, colours) : MaterialOf(UsualColour)!,
+            colour with
+            {
+                BaseColorFactor = colour.BaseColorFactor with { W = opacity },
+                RoughnessFactor = (float)FigureFormat.PartRough.Read(node),
+                AlphaMode = opacity < 1 ? AlphaMode.Blend : AlphaMode.Opaque,
+            },
             skin,
-            node.CountNumbers(),
+            paint,
+            node.CountNumbers() - paint.Numbers,
             FigureFormat.PartGuide.Read(node),
             node.Place
         );
+
+        // Layers are mixed in the colours as they are typed, not in linear light.
+        Vector3 Typed(FileNode word)
+        {
+            Vector4 linear = ReadColour(word, colours).BaseColorFactor;
+            return new Vector3(SrgbEncoding.Encode(linear.X), SrgbEncoding.Encode(linear.Y), SrgbEncoding.Encode(linear.Z)) / 255;
+        }
+    }
+
+    private static PartPaint ReadPaint(FileNode node, PaintedPart part, bool isPainted)
+    {
+        FileNode? list = FigureFormat.PartPaintKey.Find(node);
+        FileNode? detail = FigureFormat.PartDetail.Find(node);
+        if (!isPainted && (list ?? detail) is FileNode alone)
+            throw alone.Refuse("the figure is not painted: give the file itself \"paint\": {} too");
+        var layers = new List<PaintLayer>();
+        foreach (FileNode item in list?.Items(MostLayers) ?? [])
+        {
+            LayerKind layer = KindOf(FigureFormat.LayerKindKey.Need(item), FigureFormat.Layers, kind => kind.Page.Name);
+            item.Allow([FigureFormat.LayerKindKey.Name, .. layer.Page.Keys.Select(key => key.Name)]);
+            layers.Add(layer.Read(item, part));
+        }
+
+        int numbers = new[] { list, detail, FigureFormat.PartRough.Find(node), FigureFormat.PartOpacity.Find(node) }.Sum(typed =>
+            typed?.CountNumbers() ?? 0
+        );
+        return new PartPaint(layers, FigureFormat.PartDetail.Read(node), numbers);
     }
 
     /// <summary>Reads a shape with its modifiers: what a part has beside its name, and all a piece of a melt has.</summary>
@@ -347,9 +395,10 @@ public sealed class FigureFile
 
 /// <summary>A part as its file says it.</summary>
 /// <param name="Names">Its name, and the name of the part a mirror makes of it.</param>
-/// <param name="Material">Its colour.</param>
+/// <param name="Material">Its colour, and how it shines and lets through.</param>
 /// <param name="Skin">What it is made of.</param>
-/// <param name="Numbers">The numbers typed for it.</param>
+/// <param name="Paint">What lies over its colour.</param>
+/// <param name="Numbers">The numbers typed for it, those of its paint left out.</param>
 /// <param name="IsGuide">Whether it is there for other parts alone.</param>
 /// <param name="Place">Where it stands in the file.</param>
 [Experimental("DRMODEL001")]
@@ -357,6 +406,7 @@ internal sealed record PartSpec(
     IReadOnlyList<string> Names,
     ModelMaterial Material,
     SkinSpec Skin,
+    PartPaint Paint,
     int Numbers,
     bool IsGuide,
     string Place

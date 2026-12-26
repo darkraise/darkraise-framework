@@ -63,5 +63,5 @@ internal sealed class GridShape : Shape
     public override bool IsRaw => true;
 
     public override Surface Make(Others others, CancellationToken cancellationToken) =>
-        Surface.OfGrid(_places, _columns, _ring, _lids, null, cancellationToken);
+        Surface.OfGrid(_places, _columns, _ring, _lids, null, null, cancellationToken);
 }

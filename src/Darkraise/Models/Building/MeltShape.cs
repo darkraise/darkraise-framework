@@ -155,13 +155,8 @@ internal sealed class MeltShape : Shape
             Surface piece = pieces[hit.Primitive];
             ReadOnlySpan<uint> at = sources[hit.Primitive].AsSpan(3 * hit.Triangle, 3);
             (double a, double b, double c) = (piece.Across[at[0]], piece.Across[at[1]], piece.Across[at[2]]);
-            if (piece.IsRing && Math.Max(a, Math.Max(b, c)) - Math.Min(a, Math.Min(b, c)) > 0.5)
-            {
-                // The face that closes the ring: what lies at its beginning counts as its end.
-                a += a < 0.5 ? 1 : 0;
-                b += b < 0.5 ? 1 : 0;
-                c += c < 0.5 ? 1 : 0;
-            }
+            if (piece.ClosesTheRing((int)at[0], (int)at[1], (int)at[2]))
+                (a, b, c) = (a == 0 ? 1 : a, b == 0 ? 1 : b, c == 0 ? 1 : c);
 
             across[i] = Weigh(a, b, c, hit.Barycentric);
             if (across[i] >= 1 && piece.IsRing)

@@ -36,6 +36,24 @@ public sealed class ModifierTests
         Assert.Equal(paired, Row(figure, "a", 1).All(p => Row(figure, "a", 1).Any(q => Near(q, p with { X = -p.X }))));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(""", "crowd": 2""")]
+    public void Across_IsTheAngleHoweverCloseTheColumnsStand(string more)
+    {
+        BuiltFigure figure = Figures.Build(
+            $$"""
+            { "name": "a", {{Tin}}{{more}}, "modifiers": [
+              { "kind": "bump", "at": [0, 0, 130], "size": [1000, 1000, 1000], "by": 10, "across": { "0.2": 0, "0.25": 1, "0.3": 0 } }] }
+            """
+        );
+
+        Vector3 farthest = figure.Dots("a").MaxBy(p => new Vector2(p.X, p.Y).Length());
+        Assert.Equal(30, farthest.X, 0.7);
+        // The nearest column stands up to half a step off, 3.5 degrees.
+        Assert.Equal(0, farthest.Y, 1.9);
+    }
+
     [Fact]
     public void Pleats_AreIrregularByTheirSeed()
     {

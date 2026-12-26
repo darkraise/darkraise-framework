@@ -30,8 +30,12 @@ public static class FigurePainter
             throw new ArgumentException("the figure is painted already", nameof(figure));
         Model model = figure.Model;
         int size = file.Paint.Sheet;
-        TextureLayout layout = TextureLayout.Of(model, size, null, cancellationToken);
-        byte[] colours = Colours(model, layout, cancellationToken);
+        var details = new Dictionary<int, double>();
+        foreach (BuiltPart built in figure.Parts)
+            details[model.Nodes[built.Node].Mesh!.Value] = file.Parts.First(part => part.Names.Contains(built.Name)).Paint.Detail;
+        TextureLayout layout = TextureLayout.Of(model, size, details, cancellationToken);
+        var painted = new SheetColours(file, figure, layout);
+        byte[] colours = painted.Paint(cancellationToken);
         SheetEdges.Run(colours, layout.Owners, size, cancellationToken);
 
         // A colour is on the sheet now, so materials that differed by it alone are one.
@@ -40,16 +44,16 @@ public static class FigurePainter
         [
             .. model.Materials.Select(old =>
             {
-                ModelMaterial painted = old with
+                ModelMaterial sheet = old with
                 {
                     Name = "painted",
                     BaseColorFactor = new Vector4(1, 1, 1, old.BaseColorFactor.W),
                     BaseColorTexture = new TextureSlot(0, 0),
                 };
-                int known = materials.IndexOf(painted);
+                int known = materials.IndexOf(sheet);
                 if (known >= 0)
                     return known;
-                materials.Add(painted);
+                materials.Add(sheet);
                 return materials.Count - 1;
             }),
         ];
@@ -96,37 +100,14 @@ public static class FigurePainter
                 ],
             }.Build(),
             Places = places,
-            Sheet = new PaintedSheet(size, layout.Pieces, layout.Used, layout.TexelsPerMetre * file.MetresPerDot),
+            Sheet = new PaintedSheet(
+                size,
+                layout.Pieces,
+                layout.Used,
+                layout.TexelsPerMetre * file.MetresPerDot,
+                painted.CopiedShare()
+            ),
         };
-    }
-
-    /// <summary>The colour of every texel that belongs to a triangle: red, green and blue, row by row.</summary>
-    private static byte[] Colours(Model model, TextureLayout layout, CancellationToken cancellationToken)
-    {
-        int size = layout.Size;
-        var meshOf = new int[model.Meshes.Sum(mesh => mesh.Primitives[0].Indices.Length / 3)];
-        var plain = new (byte R, byte G, byte B)[model.Meshes.Count];
-        for (int m = 0; m < plain.Length; m++)
-        {
-            MeshPrimitive primitive = model.Meshes[m].Primitives[0];
-            meshOf.AsSpan(layout.FirstTriangles[m][0], primitive.Indices.Length / 3).Fill(m);
-            Vector4 colour = model.Materials[primitive.Material!.Value].BaseColorFactor;
-            plain[m] = (SrgbEncoding.Encode(colour.X), SrgbEncoding.Encode(colour.Y), SrgbEncoding.Encode(colour.Z));
-        }
-
-        var colours = new byte[size * size * 3];
-        Parallel.For(
-            0,
-            size,
-            new ParallelOptions { CancellationToken = cancellationToken },
-            y =>
-            {
-                for (int at = y * size; at < (y + 1) * size; at++)
-                    if (layout.Owners[at] is >= 0 and int triangle)
-                        (colours[at * 3], colours[(at * 3) + 1], colours[(at * 3) + 2]) = plain[meshOf[triangle]];
-            }
-        );
-        return colours;
     }
 
     private static byte[] Encode(byte[] colours, int size, CancellationToken cancellationToken)
@@ -143,5 +124,9 @@ public static class FigurePainter
 /// <param name="Pieces">The pieces the surface was taken apart into.</param>
 /// <param name="Used">The share of it that triangles cover, 0 to 1.</param>
 /// <param name="TexelsPerDot">How many texels a length of one dot has, where a part has no more detail than usual.</param>
+/// <param name="CopiedShare">
+/// The share of the figure's surface, 0 to 1, whose colours were copied from a table instead of being said by layers. Paint
+/// laid over a copy takes its share away.
+/// </param>
 [Experimental("DRMODEL001")]
-public sealed record PaintedSheet(int Size, int Pieces, double Used, double TexelsPerDot);
+public sealed record PaintedSheet(int Size, int Pieces, double Used, double TexelsPerDot, double CopiedShare);

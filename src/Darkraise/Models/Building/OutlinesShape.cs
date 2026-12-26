@@ -98,6 +98,6 @@ internal sealed class OutlinesShape : Shape
                 places[(row * _columns) + column] = down[row];
         }
 
-        return Surface.OfGrid(places, _columns, _ring, _lids, null, cancellationToken);
+        return Surface.OfGrid(places, _columns, _ring, _lids, null, null, cancellationToken);
     }
 }

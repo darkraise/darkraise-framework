@@ -1,6 +1,7 @@
 using Darkraise.Imaging;
 using Darkraise.Models.Building;
 using Darkraise.Models.Comparing;
+using Darkraise.Tests.Models.Painting;
 
 namespace Darkraise.Tests.Models.Building;
 
@@ -15,8 +16,7 @@ public sealed class FigureFormatTests
         foreach (FormatPage page in FigureFormat.Pages)
         {
             Assert.Contains(page.Example, FigureFormat.Page(page.Name), StringComparison.Ordinal);
-            BuiltFigure figure = Figures.Build(page.Example);
-            Assert.Empty(MeshFaults.Find(figure.Model).All);
+            Assert.Empty(MeshFaults.Find(PaintedFigure.Of(page.Example).Figure.Model).All);
         }
     }
 

@@ -193,7 +193,7 @@ internal sealed class HairShape : Shape
                 );
             }
 
-        return Surface.OfGrid([.. places], count, isRing: true, lids: true, null, cancellationToken);
+        return Surface.OfGrid([.. places], count, isRing: true, lids: true, null, null, cancellationToken);
     }
 
     /// <summary>The angle, the depth in its groove (0 on the hull, below 0 inside) and the hem's row of each point of a row.</summary>

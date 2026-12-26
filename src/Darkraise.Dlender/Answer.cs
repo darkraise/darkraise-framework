@@ -147,7 +147,7 @@ internal sealed class BuildAnswer : FigureAnswer
     [JsonPropertyOrder(-6)]
     public required InputAnswer Input { get; init; }
 
-    /// <summary>How a figure is painted: the sheet all its colours are on.</summary>
+    /// <summary>How a figure is painted: the sheet all its colours are on, and what was typed and copied for it.</summary>
     [JsonPropertyOrder(-5)]
     public required Raw? Paint { get; init; }
 
@@ -164,7 +164,7 @@ internal sealed record RoundAnswer(int Number, int Tries, string Verdict);
 
 /// <param name="RawPercent">The share of the triangles that come from raw points.</param>
 /// <param name="RawParts">The parts made of raw points.</param>
-/// <param name="Numbers">The numbers typed in the file.</param>
+/// <param name="Numbers">The numbers typed for the shapes.</param>
 /// <param name="MostNumbers">The part with the most numbers, and how many.</param>
 internal sealed record InputAnswer(double RawPercent, IReadOnlyList<string> RawParts, int Numbers, string MostNumbers);
 
