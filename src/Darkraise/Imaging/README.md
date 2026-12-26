@@ -803,6 +803,35 @@ management above the codec module, which references none of them.
   and zeroes the ranges it no longer references; a HEIF or AVIF rewrite rebuilds `meta` and puts the new items in an
   `mdat` at the end, zeroing the old extents. Zeroed ranges are not reused, so each rewrite grows the file by what it
   writes.
+- **Damaged TIFF files:** a rewrite does not mend. When a pointer, value, strip, tile or preview that the output keeps
+  runs past the end of the file, so that it would come to name the appended bytes, when a pointer names a directory
+  that could not be read, when a directory to rewrite holds a tag twice, when a tag that describes the image data has
+  another type than an unsigned integer one, or when a range the edit writes lies in the image data or in another
+  structure, the edit is refused with `MalformedFileException` before a byte is written, `ReplaceUnreadableBlocks` or
+  not. An edit that changes no directory, such as a removal of EXIF the file does not hold, appends nothing and copies
+  the file even where image data or a value runs past its end. `Remove(MetadataKinds.Exif)` is refused there too when a
+  directory that could hold another Exif or GPS pointer cannot be read.
+- **Wrong sizes that cameras write:** these give a warning instead of a refusal. Lossless JPEG raw data that states its
+  uncompressed size (Hasselblad 3FR); an uncompressed preview strip (reduced resolution, or in a CR2) whose stored size
+  is inside the file but smaller than its picture; an RW2 whose raw data, named by its raw data offset (tag 0x0118),
+  states two bytes for each photosite of the sensor (Panasonic FX150, FZ28 and LX3, Leica D-LUX 4); a subsampled YCbCr
+  strip that ends the file and states its size without subsampling (the DNGs of Samsung's Galaxy S9 and S10); and the
+  value of a private tag that nothing in the engine reads (0xC519 in a Hasselblad .fff), which is copied as it stands. In
+  the last three cases the rewrite does not work out where the data really ends: it counts everything from the data's
+  start to the end of the file as that data and refuses an edit that would change bytes there. What an earlier edit
+  appended is part of that, and the YCbCr strip no longer ends the file, so an edited file of these three refuses most
+  later edits: make all changes in one `MetadataEdit` of the original file. The Panasonic L10 states the same size but
+  names its raw data with `StripOffsets` alone. Decoders then choose the packing by the length of the file, and appended
+  metadata can make them decode noise, so an edit that would append to it is refused.
+- **Pointers of 0:** an EXIF, GPS, Interop or SubIFDs pointer of 0, as the FIMI X8SE writes, names nothing. It marks
+  the EXIF block as incomplete, so an edit of EXIF needs `ReplaceUnreadableBlocks`; other edits go on. An edit that
+  removes the Exif or the GPS directory such a pointer should name, or an entry of that directory, is always refused.
+- **Removals from TIFF files:** a removal zeroes what it removes or is refused. It is refused where a value cannot be
+  located (an entry of an unknown type, a value that runs past the end, or a GPS coordinate, altitude or time stated
+  smaller than EXIF defines it) and where a removed directory has no entries or names a next one. Another tag's count or
+  type that is wrong but valid cannot be told from a right one: only the bytes it states are zeroed. The EXIF model holds
+  IFD0's Exif and GPS directories only. `Remove(MetadataKinds.Exif)` is refused where a later page or a SubIFD has either,
+  and `RemoveGps` where one has a GPS directory beside IFD0's; `RemoveGps` leaves a position that only those have.
 - **Orientation:** `Properties.Orientation` is the transform from the stored image to the displayed one, as the EXIF
   values 1 to 8. In HEIF and AVIF it comes from the primary item's `irot` and `imir`, which decoders apply themselves,
   and in JPEG XL from the codestream header; an EXIF `Orientation` that disagrees there is a warning, and

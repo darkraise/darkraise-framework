@@ -26,6 +26,10 @@ public sealed class MetadataEdit
     /// <param name="ifd">The directory.</param>
     /// <param name="tag">The tag.</param>
     /// <returns>This edit.</returns>
+    /// <remarks>
+    /// In a TIFF-family file whose pointer to the Exif or the GPS directory is 0, removing that pointer or an entry of that
+    /// directory is refused with <see cref="MalformedFileException"/>, because the directory cannot be located.
+    /// </remarks>
     public MetadataEdit RemoveExifEntry(ExifIfdKind ifd, ushort tag) => Add(new RemoveExifEntryOperation(ifd, tag));
 
     /// <summary>Sets an XMP property, creating the packet when the file has none.</summary>
@@ -96,6 +100,12 @@ public sealed class MetadataEdit
     /// <summary>Removes whole blocks; a kind the file does not hold is ignored, and an unreadable block may be removed.</summary>
     /// <param name="kinds">The kinds of block to remove.</param>
     /// <returns>This edit.</returns>
+    /// <remarks>
+    /// In a TIFF-family file the EXIF block is IFD0's Exif, GPS and Interop directories (a maker note stays) and its
+    /// descriptive text tags. Where the pointer to the Exif or the GPS directory is 0, or another page or a SubIFD has an
+    /// Exif or a GPS directory too, the rewrite is refused with <see cref="MalformedFileException"/>; the text tags of another
+    /// page stay.
+    /// </remarks>
     public MetadataEdit Remove(MetadataKinds kinds) => Add(new RemoveOperation(kinds));
 
     /// <summary>Removes the embedded EXIF thumbnail.</summary>
@@ -228,6 +238,10 @@ public sealed class MetadataEdit
 
     /// <summary>Removes <see cref="MetadataProperties.Gps"/> from every block that holds it.</summary>
     /// <returns>This edit.</returns>
+    /// <remarks>
+    /// In a TIFF-family file the EXIF position is IFD0's GPS directory. Where another page or a SubIFD has one too, the
+    /// rewrite is refused with <see cref="MalformedFileException"/>; where only they have one, it is neither read nor removed.
+    /// </remarks>
     public MetadataEdit RemoveGps() => Typed(MwgSlots.Gps, null);
 
     /// <summary>Sets <see cref="MetadataProperties.Rating"/>.</summary>
