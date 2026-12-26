@@ -1,9 +1,3 @@
-// Origin: https://pdfium.googlesource.com/pdfium/ (core/fpdfapi/edit/cpdf_creator.cpp)
-// Version: 5f9b5daac01fad24c0d6604d120922ce10a7b910, the order of a file's parts, in C#.
-// Licence: BSD-3-Clause (THIRD-PARTY-NOTICES.md).
-// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
-// and public NuGet distribution.
-
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Darkraise.Graphics;
@@ -364,7 +358,7 @@ public sealed class PdfWriter : IDisposable
     // Writes a new value of an object, or a new object where the value was a part of another.
     private PdfReference Rewrite(PdfObject before, PdfDictionary value)
     {
-        PdfReference reference = before as PdfReference ?? File.Reserve();
+        PdfReference reference = Values.AsReference(before) ?? File.Reserve();
         File.Write(reference.Number, value);
         return reference;
     }

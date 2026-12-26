@@ -57,11 +57,14 @@ internal sealed class PdfFileWriter : IDisposable
         _usesStream = !canAppend || source.EndsInStream;
         _packs = _usesStream;
         _largest = numbers.LastOrDefault();
+        int size = source.Trailer.GetInt32("Size");
         // A file that comes near the limit gets the numbers that it left out.
         if (_largest > LargestNumber / 2)
-            (_taken, _count) = ([.. numbers], 0);
+            _taken = [.. numbers];
+        // The size may be any number, but no file has more objects than bytes.
         else
-            _count = Math.Max(Math.Min(source.Trailer.GetInt32("Size") - 1, LargestNumber / 2), _largest);
+            _count =
+                canAppend && size <= Math.Min(source.Source.Length, LargestNumber / 2) ? Math.Max(size - 1, _largest) : _largest;
         MoveOn();
         _work = new PdfWork(checked(source.Limits.MaxStructureBytes + (4 * source.Source.Length)), "streams");
         IsAppended = canAppend;

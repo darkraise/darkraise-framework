@@ -22,6 +22,9 @@ internal static class Values
     internal static PdfArray Matrix(in Matrix3x2D m) =>
         Numbers(((double[])[m.M11, m.M21, m.M12, m.M22, m.Tx, m.Ty]).Select(value => Math.Round(value, 8)));
 
+    /// <summary>The reference that a value is, when there is an object it leads to.</summary>
+    internal static PdfReference? AsReference(PdfObject? value) => value is PdfReference { IsMissing: false } held ? held : null;
+
     /// <summary>A dictionary without the entries whose value is null.</summary>
     internal static PdfDictionary Dictionary(params ReadOnlySpan<(string Key, PdfObject? Value)> entries)
     {

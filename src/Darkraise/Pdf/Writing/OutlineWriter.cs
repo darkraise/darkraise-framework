@@ -11,8 +11,8 @@ internal static class OutlineWriter
     {
         PdfFileWriter file = writer.File;
         PdfDictionary before = catalog.GetDictionary("Outlines") ?? PdfDictionary.Empty;
-        PdfReference root = catalog.GetWritten("Outlines") as PdfReference ?? file.Reserve();
-        var last = before.GetWritten("Last") as PdfReference;
+        PdfReference root = Values.AsReference(catalog.GetWritten("Outlines")) ?? file.Reserve();
+        PdfReference? last = Values.AsReference(before.GetWritten("Last"));
         (PdfReference first, PdfReference end, int count) = WriteItems(writer, bookmarks, root, last);
         if (last?.Resolved is PdfDictionary item)
             file.Write(last.Number, item.With(("Next", first)));
@@ -20,7 +20,7 @@ internal static class OutlineWriter
             root.Number,
             before.With(
                 ("Type", Values.Name("Outlines")),
-                ("First", before.GetWritten("First") is PdfReference old ? old : first),
+                ("First", Values.AsReference(before.GetWritten("First")) ?? first),
                 ("Last", end),
                 ("Count", Values.Integer((long)Math.Max(before.GetInt32("Count"), 0) + count))
             )

@@ -110,6 +110,8 @@ internal sealed class PdfFile : IDisposable
         return s_isUnpacking ? value : _objects.GetOrAdd(number, value);
     }
 
+    internal bool Has(int number) => _places.Entries.TryGetValue(number, out PdfEntry entry) && entry.Kind != PdfEntryKind.Free;
+
     /// <summary>The generation of an object, which is 0 of most.</summary>
     internal int GetGeneration(int number) =>
         _places.Entries.TryGetValue(number, out PdfEntry entry) && entry.Kind == PdfEntryKind.Plain ? entry.Index : 0;

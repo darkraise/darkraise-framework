@@ -99,6 +99,8 @@ internal sealed class SyntaxWriter
                 return cipher is null && !text.IsHex
                     ? Literal(text.Bytes)
                     : Hex(cipher is null ? text.Bytes : cipher.Encrypt(text.Bytes));
+            case PdfReference { IsMissing: true }:
+                return Raw("null ");
             case PdfReference reference:
                 return Integer(reference.Number).Integer(keepsGenerations ? reference.Generation : 0).Raw("R ");
             case PdfArray array:

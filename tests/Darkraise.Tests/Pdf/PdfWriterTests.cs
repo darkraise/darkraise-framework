@@ -354,6 +354,34 @@ public sealed class PdfWriterTests
     }
 
     [Fact]
+    public void What_leads_nowhere_does_not_lead_to_new_objects()
+    {
+        // Without cross-references, so that the numbers from 5 on are free.
+        byte[] file = Encoding.Latin1.GetBytes(
+            "%PDF-1.7\n1 0 obj<</Type/Catalog/Pages 2 0 R/Outlines 5 0 R/Metadata 6 0 R>>endobj\n"
+                + "2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 200 100]>>endobj\n"
+                + "3 0 obj<</Type/Page/Parent 2 0 R/Contents 4 0 R/Thumb 7 0 R>>endobj\n4 0 obj<</Next 8 0 R>>endobj\n"
+        );
+
+        byte[] written = PdfWritten.Append(
+            "nowhere",
+            file,
+            (writer, _) =>
+            {
+                AddText(writer, "new");
+                writer.Bookmarks.Add(new PdfBookmark("One", 1));
+            }
+        );
+
+        using PdfDocument document = PdfDocument.Open(written);
+        Assert.Equal(2, document.Pages.Count);
+        Assert.Equal("One", Assert.Single(document.GetOutline()).Title);
+        Assert.IsType<PdfNull>(document.File.Root["Metadata"]);
+        Assert.IsType<PdfNull>(((PdfDictionary)document.File.Load(3))["Thumb"]);
+        Assert.IsType<PdfNull>(((PdfDictionary)document.File.Load(4))["Next"]);
+    }
+
+    [Fact]
     public void Names_that_mean_nothing_are_kept()
     {
         byte[] file = PdfFiles.Write(

@@ -1,9 +1,3 @@
-// Origin: https://pdfium.googlesource.com/pdfium/ (core/fpdfapi/edit/cpdf_fontsubsetter.cpp, fpdfsdk/fpdf_edittext.cpp)
-// Version: 5f9b5daac01fad24c0d6604d120922ce10a7b910, the entries a font needs, in C#.
-// Licence: BSD-3-Clause (THIRD-PARTY-NOTICES.md).
-// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
-// and public NuGet distribution.
-
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using Darkraise.Pdf.Objects;
