@@ -548,6 +548,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Resizing is three to four times as fast at 8 and 16 bits. The horizontal filter now adds its taps in four partial
+  sums, so a sample can differ by one level where the exact value lies halfway between two.
 - Colour conversion: 8-bit matrix conversions are about four times as fast, 8-bit CMYK about seven times and 16-bit
   conversions from an RGB table profile about eight times. A table's interpolation now sums in another order, so an
   8-bit sample can move by one level.

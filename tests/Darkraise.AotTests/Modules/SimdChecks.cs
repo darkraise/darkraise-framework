@@ -181,7 +181,15 @@ internal static partial class SimdChecks
                 "PyramidMath.Downsample8Bgra",
                 "PyramidMath.Downsample8Bgra128",
             ],
-            ["simd ResamplePasses.Horizontal"] = ["ResamplePasses.Lanes", "ResamplePasses.Store"],
+            ["simd ResamplePasses.Horizontal"] =
+            [
+                "ResamplePasses.Finish",
+                "ResamplePasses.HorizontalOne",
+                "ResamplePasses.Lanes",
+                "ResamplePasses.Pair",
+                "ResamplePasses.Store",
+            ],
+            ["simd ResampleRows.ToBytes"] = ["ResampleRows.LevelsV128", "ResampleRows.LevelsV256"],
             ["simd RestorationSimd.SelfGuided"] =
             [
                 "RestorationSimd.CoefficientsV128",

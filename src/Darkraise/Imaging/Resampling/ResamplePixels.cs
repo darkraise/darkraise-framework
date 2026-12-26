@@ -38,16 +38,18 @@ internal readonly struct ResamplePixels
     internal void Decode(ReadOnlySpan<byte> pixels, Span<float> values, int pixelCount)
     {
         values = values[..(pixelCount * Channels)];
+        bool linear = _linear;
         switch (_sample)
         {
+            case SampleType.UInt8 when linear:
+                DecodeLinear(pixels, values);
+                linear = false;
+                break;
             case SampleType.UInt8:
-                for (int i = 0; i < values.Length; i++)
-                    values[i] = pixels[i] / 255f;
+                ResampleRows.FromBytes(pixels[..values.Length], values);
                 break;
             case SampleType.UInt16:
-                ReadOnlySpan<ushort> words = MemoryMarshal.Cast<byte, ushort>(pixels);
-                for (int i = 0; i < values.Length; i++)
-                    values[i] = words[i] / 65535f;
+                ResampleRows.FromWords(MemoryMarshal.Cast<byte, ushort>(pixels)[..values.Length], values);
                 break;
             case SampleType.Float16:
                 ReadOnlySpan<Half> halves = MemoryMarshal.Cast<byte, Half>(pixels);
@@ -59,49 +61,67 @@ internal readonly struct ResamplePixels
                 break;
         }
 
-        if (!_linear && !_straight)
+        if (linear)
         {
+            for (int offset = 0; offset < values.Length; offset += Channels)
+            {
+                Span<float> pixel = values.Slice(offset, Channels);
+                for (int c = 0; c < pixel.Length; c++)
+                {
+                    if (c != _alpha)
+                        pixel[c] = ToLinear(pixel[c]);
+                }
+            }
+        }
+
+        if (_straight)
+            ResampleRows.Premultiply(values, Channels, _alpha);
+    }
+
+    // The linear light of every 8-bit sample.
+    private static readonly float[] LinearBytes = [.. Enumerable.Range(0, 256).Select(level => ToLinear(level / 255f))];
+
+    private static readonly float[] UnitBytes = [.. Enumerable.Range(0, 256).Select(level => level / 255f)];
+
+    private void DecodeLinear(ReadOnlySpan<byte> pixels, Span<float> values)
+    {
+        ReadOnlySpan<float> linear = LinearBytes;
+        ReadOnlySpan<float> unit = UnitBytes;
+        pixels = pixels[..values.Length];
+        if (Channels == 4 && _alpha is 0 or 3)
+        {
+            ReadOnlySpan<float> first = _alpha == 0 ? unit : linear;
+            ReadOnlySpan<float> last = _alpha == 0 ? linear : unit;
+            for (; values.Length >= 4 && pixels.Length >= 4; values = values[4..], pixels = pixels[4..])
+            {
+                values[0] = first[pixels[0]];
+                values[1] = linear[pixels[1]];
+                values[2] = linear[pixels[2]];
+                values[3] = last[pixels[3]];
+            }
+
             return;
         }
 
-        for (int offset = 0; offset < values.Length; offset += Channels)
-        {
-            Span<float> pixel = values.Slice(offset, Channels);
-            float alpha = _straight ? pixel[_alpha] : 1f;
-            for (int c = 0; c < pixel.Length; c++)
-            {
-                if (c == _alpha)
-                    continue;
-                float value = pixel[c];
-                if (_linear)
-                    value = ToLinear(value);
-                if (_straight)
-                    value *= alpha;
-                pixel[c] = value;
-            }
-        }
+        for (int i = 0; i < values.Length; i++)
+            values[i] = (i % Channels == _alpha ? unit : linear)[pixels[i]];
     }
 
     // The values are overwritten on the way.
     internal void Encode(Span<float> values, Span<byte> pixels, int pixelCount)
     {
         values = values[..(pixelCount * Channels)];
-        if (_linear || _straight)
+        if (_straight)
+            ResampleRows.Unpremultiply(values, Channels, _alpha);
+        if (_linear)
         {
             for (int offset = 0; offset < values.Length; offset += Channels)
             {
                 Span<float> pixel = values.Slice(offset, Channels);
-                float alpha = _straight ? pixel[_alpha] : 1f;
                 for (int c = 0; c < pixel.Length; c++)
                 {
-                    if (c == _alpha)
-                        continue;
-                    float value = pixel[c];
-                    if (_straight)
-                        value = alpha != 0f ? value / alpha : 0f;
-                    if (_linear)
-                        value = FromLinear(value);
-                    pixel[c] = value;
+                    if (c != _alpha)
+                        pixel[c] = FromLinear(pixel[c]);
                 }
             }
         }
@@ -109,13 +129,10 @@ internal readonly struct ResamplePixels
         switch (_sample)
         {
             case SampleType.UInt8:
-                for (int i = 0; i < values.Length; i++)
-                    pixels[i] = (byte)MathF.Round(Unit(values[i]) * 255f);
+                ResampleRows.ToBytes(values, pixels[..values.Length]);
                 break;
             case SampleType.UInt16:
-                Span<ushort> words = MemoryMarshal.Cast<byte, ushort>(pixels);
-                for (int i = 0; i < values.Length; i++)
-                    words[i] = (ushort)MathF.Round(Unit(values[i]) * 65535f);
+                ResampleRows.ToWords(values, MemoryMarshal.Cast<byte, ushort>(pixels)[..values.Length]);
                 break;
             case SampleType.Float16:
                 Span<Half> halves = MemoryMarshal.Cast<byte, Half>(pixels);
@@ -127,11 +144,6 @@ internal readonly struct ResamplePixels
                 break;
         }
     }
-
-    private static float Unit(float value) =>
-        value >= 1f ? 1f
-        : value > 0f ? value
-        : 0f;
 
     // The table stops at zero, where the curve goes on along its linear segment: a float sample below zero, and the
     // undershoot of a filter with negative lobes, keep their sign.
