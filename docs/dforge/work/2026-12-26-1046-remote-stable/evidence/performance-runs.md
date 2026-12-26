@@ -57,3 +57,7 @@ Run 51946045197, wide build, Xeon 6973P-C, six rounds: 1 and 4 as built, 2 and 5
 - **Cause 2, small reads:** a download reads 36 to 42 KiB at a time as built, of the 132 it has room for; 20 to 39 % of the reads complete at once.
 - **Cause 5, bytes moved to the front:** under 1 % of what is read in a transfer.
 - **Cause 4, sealing and writing in series:** a ChaCha20 upload seals for about 0.81 s and writes for about 0.17 s of a pass of 1.65 s; with GCM 0.21 and 0.20 of 1.06. It is the largest share that a mend could take, if a later row misses.
+
+## The runs that count, 2026-12-27, commit c7d2a95c7 of `trial/remote-speed`
+
+Its tree is that of `feat/remote-stable` at 04a44c462: the counters are reverted. Started, not read: `rows` 51983592469, `sftp` 51983649349, `default` 51983706799. `measure.sh --collect` fetches them; phase 17 enters them here, in the README and, with `run.py ledger`, in `results.jsonl`.
