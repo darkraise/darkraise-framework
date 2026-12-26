@@ -639,6 +639,7 @@ jobs:
           options=()
           if [ "$BENCH_BUILD" = default ]; then options=(-p:IlcInstructionSet=); fi
           dotnet publish tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/bench" "${options[@]}"
+          dotnet publish tests/Darkraise.Benchmarks/Darkraise.Benchmarks.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/bench-speed" -p:OptimizationPreference=Speed "${options[@]}"
 
       # servers.py names a Compose project per run and job, so no --project is passed.
       - name: Start the database servers
@@ -655,7 +656,7 @@ jobs:
           BENCH_ROWS: ${{ inputs.bench_rows }}
           BENCH_BUILD: ${{ inputs.bench_build }}
         run: |
-          python3 tools/benchmarks/run.py --managed "$RUNNER_TEMP/bench/darkraise-bench" --out "$RUNNER_TEMP/bench-report.json" --summary "$GITHUB_STEP_SUMMARY" --rows "$BENCH_ROWS" --servers "$RUNNER_TEMP/servers.json" --build "$BENCH_BUILD"
+          python3 tools/benchmarks/run.py --managed "$RUNNER_TEMP/bench/darkraise-bench" --out "$RUNNER_TEMP/bench-report.json" --summary "$GITHUB_STEP_SUMMARY" --rows "$BENCH_ROWS" --servers "$RUNNER_TEMP/servers.json" --build "$BENCH_BUILD" --rounds 6
 
       - uses: actions/upload-artifact@v4
         if: always()

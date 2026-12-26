@@ -295,6 +295,7 @@ internal static class BenchCommand
             return 1;
         }
 
+        stderr.WriteLine(Darkraise.Remote.Ssh.Transport.SpeedCounters.Text);
         stdout.WriteLine(ToJson(row, result));
         return 0;
     }

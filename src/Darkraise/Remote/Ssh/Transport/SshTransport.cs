@@ -617,9 +617,18 @@ internal sealed class SshTransport : ISshPacketLink, IAsyncDisposable
                 int read;
                 try
                 {
-                    read = pending is null
-                        ? await _stream.ReadAsync(receiver.MakeRoom(needed), CancellationToken.None).ConfigureAwait(false)
-                        : await pending.ConfigureAwait(false);
+                    if (pending is null)
+                    {
+                        ValueTask<int> reading = _stream.ReadAsync(receiver.MakeRoom(needed), CancellationToken.None);
+                        SpeedCounters.Reads++;
+                        SpeedCounters.ReadsAtOnce += reading.IsCompleted ? 1 : 0;
+                        read = await reading.ConfigureAwait(false);
+                        SpeedCounters.ReadBytes += read;
+                    }
+                    else
+                    {
+                        read = await pending.ConfigureAwait(false);
+                    }
                 }
                 catch (Exception e) when (e is not RemoteException)
                 {
@@ -674,8 +683,11 @@ internal sealed class SshTransport : ISshPacketLink, IAsyncDisposable
                 {
                     try
                     {
+                        long writing = System.Diagnostics.Stopwatch.GetTimestamp();
                         await _stream.WriteAsync(sender.Output(length), CancellationToken.None).ConfigureAwait(false);
                         await _stream.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+                        SpeedCounters.WriteTicks += System.Diagnostics.Stopwatch.GetTimestamp() - writing;
+                        SpeedCounters.WrittenBytes += length;
                     }
                     catch (Exception e)
                     {
@@ -690,7 +702,10 @@ internal sealed class SshTransport : ISshPacketLink, IAsyncDisposable
 
                 // Read before the round: what End has left to send is then in this round, or the signal is set for another one.
                 bool hasEnded = _hasEnded;
+                long filling = System.Diagnostics.Stopwatch.GetTimestamp();
                 length = sender.Fill();
+                SpeedCounters.FillTicks += System.Diagnostics.Stopwatch.GetTimestamp() - filling;
+                SpeedCounters.Fills++;
                 if (length == 0)
                 {
                     if (hasEnded)

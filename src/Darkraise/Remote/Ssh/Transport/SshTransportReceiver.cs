@@ -92,6 +92,7 @@ internal sealed class SshTransportReceiver : IDisposable
         else if (_start > 0)
         {
             _buffer.AsSpan(_start, held).CopyTo(_buffer);
+            SpeedCounters.MovedBytes += held;
         }
 
         _start = 0;
