@@ -1,5 +1,6 @@
 using System.Numerics;
 using Darkraise.Models;
+using Darkraise.Models.Rendering;
 
 namespace Darkraise.Tests.Models.Comparing;
 
@@ -12,6 +13,7 @@ internal sealed class MadeFigure(double groundRow = 200)
     public const double MetresPerDot = 0.01;
 
     private readonly List<(string Name, Vector3[] Positions, uint[] Indices)> _parts = [];
+    private readonly Dictionary<int, RenderColor> _colours = [];
 
     /// <summary>A box with four points of its own for every side, as a model with sharp edges has them.</summary>
     public MadeFigure Box(string name, double right, double left, double front, double back, double top, double bottom)
@@ -85,6 +87,40 @@ internal sealed class MadeFigure(double groundRow = 200)
         return this;
     }
 
+    /// <summary>Gives the last part a dull colour; a figure without any has the default material.</summary>
+    public MadeFigure Coloured(byte red, byte green, byte blue)
+    {
+        _colours[_parts.Count - 1] = new RenderColor(red, green, blue, 255);
+        return this;
+    }
+
+    /// <summary>The same figure as one node with one mesh, as many programs write it; a primitive for each part.</summary>
+    public Model BuildAsOne() =>
+        new()
+        {
+            Nodes = [new ModelNode { Name = "figure", Mesh = 0 }],
+            SceneRoots = [0],
+            Meshes =
+            [
+                new ModelMesh
+                {
+                    Primitives =
+                    [
+                        .. _parts.Select(
+                            (part, i) =>
+                                new MeshPrimitive
+                                {
+                                    Positions = part.Positions,
+                                    Indices = part.Indices,
+                                    Material = MaterialOf(i),
+                                }
+                        ),
+                    ],
+                },
+            ],
+            Materials = Materials(),
+        };
+
     /// <summary>The model: a node per part under one root, each part's points counted from its own middle.</summary>
     public Model Build()
     {
@@ -110,7 +146,12 @@ internal sealed class MadeFigure(double groundRow = 200)
                 {
                     Primitives =
                     [
-                        new MeshPrimitive { Positions = positions.Select(p => p - middle).ToArray(), Indices = indices },
+                        new MeshPrimitive
+                        {
+                            Positions = positions.Select(p => p - middle).ToArray(),
+                            Indices = indices,
+                            Material = MaterialOf(meshes.Count),
+                        },
                     ],
                 }
             );
@@ -121,8 +162,32 @@ internal sealed class MadeFigure(double groundRow = 200)
             Nodes = nodes,
             SceneRoots = [0],
             Meshes = meshes,
+            Materials = Materials(),
         };
     }
+
+    private int? MaterialOf(int part) => _colours.ContainsKey(part) ? part : null;
+
+    private ModelMaterial[] Materials() =>
+        _colours.Count == 0
+            ? []
+            :
+            [
+                .. Enumerable
+                    .Range(0, _parts.Count)
+                    .Select(part => _colours.GetValueOrDefault(part))
+                    .Select(colour => new ModelMaterial
+                    {
+                        BaseColorFactor = new Vector4(
+                            SrgbEncoding.Decode(colour.R),
+                            SrgbEncoding.Decode(colour.G),
+                            SrgbEncoding.Decode(colour.B),
+                            1
+                        ),
+                        MetallicFactor = 0,
+                        RoughnessFactor = 0.8f,
+                    }),
+            ];
 
     private Vector3 Place(double x, double y, double row) =>
         new((float)(x * MetresPerDot), (float)((groundRow - row) * MetresPerDot), (float)(-y * MetresPerDot));
