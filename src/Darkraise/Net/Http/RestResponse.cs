@@ -24,7 +24,7 @@ public class RestResponse
 
     /// <summary>
     /// True when the status code is 2xx AND nothing went wrong locally. The error check
-    /// matters for the typed overload: a 200 whose body fails to deserialize leaves Data
+    /// matters for the typed overload: a 200 whose body is empty or fails to deserialize leaves Data
     /// null, and reporting that as a success sends callers straight into a null reference.
     /// </summary>
     public bool IsSuccessful => (int)StatusCode >= 200 && (int)StatusCode < 300 && ErrorException is null;
@@ -32,6 +32,7 @@ public class RestResponse
 
     /// <summary>
     /// What went wrong, or null. A timeout is a <see cref="TaskCanceledException"/> with a <see cref="TimeoutException"/> inside.
+    /// A body that does not decompress is an <see cref="HttpRequestException"/> with <see cref="HttpRequestError.InvalidResponse"/>.
     /// </summary>
     public Exception? ErrorException { get; init; }
     public Uri? ResponseUri { get; init; }

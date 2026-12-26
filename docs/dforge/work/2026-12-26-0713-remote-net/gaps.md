@@ -12,10 +12,10 @@ The draft and today's suite leave them open, and the rows of `flows.md` do not a
 | N6 | H24 | After a redirect a GET, and a POST marked as idempotent, are still sent again | 5 | RestClientReplayTests.What_is_safe_to_repeat_is_sent_again_after_a_redirect |
 | N7 | H23 | The wait before a retry counts against no attempt's timeout | 5 | RestClientDeadlineTests.The_wait_before_a_retry_counts_against_no_timeout |
 | N8 | H22 | A `Retry-After` in the past or with nonsense in it leaves the back-off | 5 | RetryWaitTests.A_longer_back_off_wins |
-| N9 | H1 | The exception holds the header's name and not its value, also for a name with a line break, which .NET would drop | 6 | |
-| N10 | H10 | A damaged body that is read as a stream throws what the documentation says | 6 | |
-| N11 | H13 | UTF-16 by its charset with a byte order mark | 6 | |
-| N12 | H6 | A value type: `Data` of a 204 is its default, and the documentation says so | 6 | |
+| N9 | H1 | The exception holds the header's name and not its value, also for a name with a line break, which .NET would drop | 6 | RestClientHeaderTests.A_value_that_leaves_its_line_is_refused_before_the_send; RestClientHeaderTests.A_name_that_leaves_its_line_is_refused_before_the_send |
+| N10 | H10 | A damaged body that is read as a stream throws what the documentation says | 6 | RestClientAnswerSiteTests.A_damaged_body_that_is_read_as_a_stream_throws_at_the_read; RestClientAnswerSiteTests.A_stream_that_is_no_brotli_throws_at_the_read |
+| N11 | H13 | UTF-16 by its charset with a byte order mark | 6 | RestClientContentTests.The_text_follows_the_charset_and_leaves_out_a_byte_order_mark; RestClientContentTests.A_byte_order_mark_does_not_spoil_JSON |
+| N12 | H6 | A value type: `Data` of a 204 is its default, and the documentation says so | 6 | RestClientContentTests.A_value_type_has_its_default_without_a_body |
 | N13 | J3 | The answer to a request whose caller has given up, met in the queue, is dropped and nothing else | 7 | |
 | N14 | J3 | An error as an answer keeps its place too | 7 | |
 | N15 | J6 | A header line over 8,192 bytes; a `Content-Length` above the bound takes no memory | 8 | |

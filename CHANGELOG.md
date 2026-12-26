@@ -515,6 +515,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and answers with 300, 301, 302 or 303 got it twice when the page behind it said 429 or could not be reached, and so did
   one whose answer a response middleware failed on. Behind a 307 or 308, which asks for the same POST elsewhere, it is
   still sent again. Mark a request with `WithSafeToRetry()` to repeat it all the same.
+- **Breaking:** `RestClient` throws `ArgumentException` for a header with a line break or a NUL character in its name or
+  value, from the request, an authenticator, a middleware or a body's type, and its constructor does so for one in
+  `DefaultHeaders`. Such a value was sent as it stood and made a second header of its rest. Trim a key that is read from
+  a file.
+- **Breaking:** In the REST client, a content header given with `AddHeader` reaches the body and replaces the body's
+  own; `Content-Type`, `Content-Language` and the others were dropped. The type of `WithMultipartBody`, which holds the
+  boundary, is never replaced, `Content-Length` is left out, and those in `DefaultHeaders` are still ignored.
+- **Breaking:** In the REST client, a body without a content type is sent: `RestRequest.BodyBytes` was lost when
+  `BodyContentType` was null.
+- **Breaking:** In the REST client, a `User-Agent` in `DefaultHeaders` replaces the client's own, to which it was
+  appended before.
+- In the REST client, the header names of a request compare without case, so `AddHeader("accept", …)` and `AcceptJson()`
+  give one header, the later; and the header names of a response compare without case.
+- **Breaking:** In `ExecuteAsync<T>`, a 204 or 205 answer and one to HEAD is a success without `Data`; it was a failed
+  deserialization. An empty 200 or 201 still fails. `RawBytes` is kept when the JSON is malformed.
+- **Breaking:** In the REST client, a body that does not decompress is a failed response with status 0 and an
+  `HttpRequestException` with `HttpRequestError.InvalidResponse`, and a retry policy sends the request again when that
+  is safe; it was an exception out of `ExecuteAsync`.
+- In the REST client, a charset in quotes is read, a charset that .NET refuses falls back to UTF-8 where `utf-7` threw,
+  and a byte order mark is not part of `Content`, so JSON behind one is read; `RawBytes` has it.
+- In the REST client, the exception of `DownloadStreamAsync` carries the status in its `StatusCode`.
 - A `RestClient` closes a pooled connection two minutes after it was opened, when the request on it ends.
 - The `LoggingMiddleware` of the REST client masks more names of credentials: a parameter whose name contains `token`,
   `secret`, `password`, `signature`, `credential` or `apikey`, or is `auth`, `key`, `sig` or `pwd`, whatever its case,

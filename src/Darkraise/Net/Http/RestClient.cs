@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -184,8 +185,9 @@ public sealed class RestClient : IRestClient
 
     /// <summary>Executes the request and deserializes a successful response body as <typeparamref name="T"/>.</summary>
     /// <remarks>
-    /// A malformed body becomes a failed <see cref="RestResponse{T}"/>. A successful response without a body stays one, and its
-    /// <see cref="RestResponse{T}.Data"/> is the default. A <typeparamref name="T"/> that
+    /// A malformed body becomes a failed <see cref="RestResponse{T}"/>, and so does an empty one. Only a 204, a 205 and a
+    /// successful answer to HEAD, which have none, stay successful with <see cref="RestResponse{T}.Data"/> at its default. A
+    /// <typeparamref name="T"/> that
     /// <see cref="RestClientOptions.TypeInfoResolver"/> does not list, where reflection is off (NativeAOT), throws
     /// <see cref="NotSupportedException"/>.
     /// </remarks>
@@ -196,11 +198,11 @@ public sealed class RestClient : IRestClient
         var response = await ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
 
         T? data = default;
-        if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+        if (response.IsSuccessful && response.Content is { } text && !(text.Length == 0 && MayBeEmpty(response, request.Method)))
         {
             try
             {
-                data = _serializer.Deserialize<T>(response.Content);
+                data = _serializer.Deserialize<T>(text);
             }
             catch (JsonException ex)
             {
@@ -208,6 +210,7 @@ public sealed class RestClient : IRestClient
                 {
                     StatusCode = response.StatusCode,
                     Content = response.Content,
+                    RawBytes = response.RawBytes,
                     Headers = response.Headers,
                     ContentType = response.ContentType,
                     ResponseUri = response.ResponseUri,
@@ -230,6 +233,10 @@ public sealed class RestClient : IRestClient
             Data = data,
         };
     }
+
+    /// <summary>Whether a successful response has no body by definition, so that a missing one is no failure.</summary>
+    private static bool MayBeEmpty(RestResponse response, HttpMethod method) =>
+        method == HttpMethod.Head || response.StatusCode is HttpStatusCode.NoContent or HttpStatusCode.ResetContent;
 
     public async Task<RestStreamResponse> OpenResponseAsync(RestRequest request, CancellationToken cancellationToken = default)
     {
@@ -534,6 +541,10 @@ public sealed class RestClient : IRestClient
 
     private HttpRequestMessage BuildHttpRequest(RestRequest request)
     {
+        // Before they are added: .NET drops a name with a line break without a word.
+        foreach (var (key, value) in request.Headers)
+            HeaderLines.ThrowIfBroken(key, value, nameof(request));
+
         var uri = BuildUri(request);
         var httpRequest = new HttpRequestMessage(request.Method, uri);
 
@@ -547,28 +558,40 @@ public sealed class RestClient : IRestClient
 
         foreach (var (key, value) in request.Headers)
         {
-            if (!httpRequest.Headers.TryAddWithoutValidation(key, value))
-                SetContentHeader(httpRequest.Content, key, value, nameof(request));
+            if (!httpRequest.Headers.TryAddWithoutValidation(key, value) && httpRequest.Content is { } body)
+                SetContentHeader(body, key, value, keepType: HasBoundary(request.BodyContentType));
         }
 
         return httpRequest;
     }
 
-    /// <summary>Gives the body a header that a request can not have, in place of the body's own of that name.</summary>
-    private static void SetContentHeader(HttpContent? content, string name, string value, string paramName)
+    /// <summary>
+    /// Gives the body a header that a request can not have, in place of the body's own of that name. A name that is no header
+    /// name is dropped.
+    /// </summary>
+    private static void SetContentHeader(HttpContent content, string name, string value, bool keepType)
     {
-        // The headers of a body are asked even when there is none, so that a wrong name is found either way.
-        using var probe = new ByteArrayContent([]);
-        if (!probe.Headers.TryAddWithoutValidation(name, value))
-            throw new ArgumentException($"'{HeaderLines.Printable(name)}' is not a header name.", paramName);
+        // The body gives its own length, and the type of one that is made of parts says where they end.
+        if (
+            name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase)
+            || (keepType && name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))
+        )
+            return;
 
-        // The body gives its own length.
-        if (content is null || name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+        if (!content.Headers.TryAddWithoutValidation(name, value))
             return;
 
         content.Headers.Remove(name);
         content.Headers.TryAddWithoutValidation(name, value);
     }
+
+    private static bool HasBoundary(string? contentType) =>
+        MediaTypeHeaderValue.TryParse(contentType, out var type)
+        && type.MediaType!.StartsWith("multipart/", StringComparison.OrdinalIgnoreCase)
+        && type.Parameters.Any(parameter =>
+            parameter.Name.Equals("boundary", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrEmpty(parameter.Value?.Trim('"'))
+        );
 
     private Uri BuildUri(RestRequest request)
     {

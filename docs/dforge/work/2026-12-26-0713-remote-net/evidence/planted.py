@@ -57,6 +57,7 @@ CLIENT = "Http/RestClient.cs"
 REDIRECT = "Http/Internal/RedirectHandler.cs"
 ORIGIN = "Http/Internal/UriOrigin.cs"
 RETRY = "Http/Retry/RetryPolicy.cs"
+LINES = "Http/Internal/HeaderLines.cs"
 LOG = "Http/Middleware/LoggingMiddleware.cs"
 FAULTS = [
     Fault(
@@ -232,6 +233,84 @@ FAULTS = [
             "RestClientReplayTests.What_one_step_says_holds_for_the_steps_behind_it",
             "RestClientReplayTests.A_post_whose_answer_a_middleware_fails_on_is_not_sent_again",
             "RestClientReplayTests.A_post_whose_429_stands_behind_a_redirect_and_a_middleware_fails_on_is_not_sent_again",
+        ],
+    ),
+    Fault(
+        "F16",
+        CLIENT,
+        """            HeaderLines.ThrowIfBroken(key, value, nameof(request));""",
+        """            if (!Planted.On("F16"))
+                HeaderLines.ThrowIfBroken(key, value, nameof(request));""",
+        [
+            "RestClientHeaderTests.A_value_that_leaves_its_line_is_refused_before_the_send",
+            "RestClientHeaderSiteTests.A_header_with_a_line_break_reaches_no_server",
+        ],
+    ),
+    Fault(
+        "F16",
+        CLIENT,
+        """            HeaderLines.ThrowIfBroken(httpRequest, nameof(request));""",
+        """            if (!Planted.On("F16"))
+                HeaderLines.ThrowIfBroken(httpRequest, nameof(request));""",
+        [
+            "RestClientHeaderTests.A_value_that_leaves_its_line_is_refused_before_the_send",
+            "RestClientHeaderSiteTests.A_header_with_a_line_break_reaches_no_server",
+        ],
+    ),
+    Fault(
+        "F17",
+        LINES,
+        """if (request.Content is { } content)""",
+        """if (!Planted.On("F17") && request.Content is { } content)""",
+        [
+            "RestClientHeaderTests.The_type_of_a_body_is_checked_too",
+        ],
+    ),
+    Fault(
+        "F18",
+        CLIENT,
+        """                HeaderLines.ThrowIfBroken(key, value, nameof(options));""",
+        """                if (!Planted.On("F18"))
+                    HeaderLines.ThrowIfBroken(key, value, nameof(options));""",
+        [
+            "RestClientHeaderTests.A_default_header_that_leaves_its_line_is_refused_by_the_constructor",
+        ],
+    ),
+    Fault(
+        "F19",
+        LINES,
+        """in its name or value.",""",
+        """in its name or value.{(Planted.On("F19") ? value : "")}",""",
+        [
+            "RestClientHeaderTests.A_value_that_leaves_its_line_is_refused_before_the_send",
+            "RestClientHeaderTests.A_name_that_leaves_its_line_is_refused_before_the_send",
+        ],
+    ),
+    Fault(
+        "F20",
+        CLIENT,
+        """keepType: HasBoundary(""",
+        """keepType: !Planted.On("F20") && HasBoundary(""",
+        [
+            "RestClientHeaderSiteTests.An_upload_of_several_parts_can_be_taken_apart_whatever_type_is_given",
+        ],
+    ),
+    Fault(
+        "F21",
+        CLIENT,
+        """if (request.BodyBytes is not null)""",
+        """if (request.BodyBytes is not null && !(Planted.On("F21") && request.BodyContentType is null))""",
+        [
+            "RestClientHeaderTests.A_body_without_a_type_is_sent_without_one",
+        ],
+    ),
+    Fault(
+        "F22",
+        CLIENT,
+        """when (ex is InvalidDataException or (InvalidOperationException and not ObjectDisposedException))""",
+        """when (!Planted.On("F22") && ex is InvalidDataException or (InvalidOperationException and not ObjectDisposedException))""",
+        [
+            "RestClientContentTests.A_body_that_does_not_decompress_is_a_failed_response",
         ],
     ),
     Fault(

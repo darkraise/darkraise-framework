@@ -171,7 +171,7 @@ Delivers: asked 21, 44, 46 · Needs: phase 4 · Changes: `N/Http/RestClient.cs`,
   has two ways to the policy, on the message of a response and in the `Data` of an exception, 307 and 308 set none, and neither does a 429 whose middleware fails
 - Rows T2, T3, T5, T9 to T11, T16; gaps N5 to N8, N23; faults F12 to F15, F50
 
-### Phase 6: HTTP: headers, bodies and answers; push
+### Phase 6: HTTP: headers, bodies and answers; push (done)
 Delivers: asked 21, 44, 46 · Needs: phase 5 · Changes: `N/Http/{RestClient,RestRequest,RestRequestBuilder,RestResponse,RestResponseOfT}.cs`, `N/Http/Internal/HeaderLines.cs`, `RestClientHeaderTests`, `RestClientContentTests` · about 70 KB
 - Rules H1, H6, H10 to H17, H21, H25, A2; `W/evidence/draft-http.md` as in phase 4. Of `RestClient.cs`: the constructor, `ExecuteAsync<T>`, `DownloadStreamAsync`, `BufferBodyAsync`, `BuildHttpRequest`, `SetContentHeader`, `HasNoBody` to `GetEncoding`. The amended ones: only 204, 205 and HEAD succeed without a body, so
   `A_successful_response_without_a_body_stays_successful` loses its rows 200 and 201; no given type replaces that of a multipart body that has its boundary; `A_name_that_is_no_header_name_is_refused` goes, because the name is dropped as today, and H1 looks at the request's own list, where a broken name still stands
@@ -298,3 +298,9 @@ Session 1: phase 1 · Session 2: phase 2 · Session 3: phase 3 · Session 4: pha
 - 2026-12-27 · phase 5 · The mark of H24 in an exception stays with it: when an authenticator or a middleware that uses a `RestClient` of its own lets a marked exception out, the outer POST is not sent again either, though it may not have been sent. That errs to the safe side, and nothing is built for it
 - 2026-12-27 · phase 5 · The check: 839 tests, 15 s with the compile
 - 2026-12-27 · phase 5 · `planted.py`'s F12 to F15 and F50 are found on d17149f, 54 s. By a script outside the tree, on the same commit, each new test that was not red before was seen red against a break of its own: 11 breaks, all found, 100 s
+- 2026-12-27 · phase 6 · Built from 40e24c1. Owner's files: .superpowers/run/core-native.journal
+- 2026-12-27 · phase 5 · behind 40e24c1: green, `before_push.sh guards`: 37,229, 127 (3 skipped) and 948 tests
+- 2026-12-27 · phase 6 · Tests of the draft that changed because their rules are amended: `A_successful_response_without_a_body_stays_successful` has 204, 205 and HEAD in place of 200, 201 and 204 (H6), and `A_name_that_is_no_header_name_is_refused` is `A_name_that_is_no_header_name_is_dropped`, with the same rows and one more (H16). An empty 200 and 201 fail in `An_empty_answer_where_JSON_was_promised_fails`
+- 2026-12-27 · phase 6 · Seen red first, 12 rows: the empty 200 and 201, malformed JSON without its bytes, the name that is none, and the upload under each type that is given
+- 2026-12-27 · phase 6 · A 205 that has a body against the rules is still read, as today: only an empty one is taken as "no value". H6 speaks of answers without a body
+- 2026-12-27 · phase 6 · The check: 889 tests, 14 s with nothing to compile, 18 s with it

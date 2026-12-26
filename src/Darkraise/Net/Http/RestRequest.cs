@@ -11,8 +11,9 @@ public sealed class RestRequest
     /// <remarks>
     /// A header that belongs to a body, such as <c>Content-Type</c> or <c>Content-Language</c>, goes to the body and replaces what
     /// the body has of that name; without a body it is left out. <c>Content-Length</c> is always left out, since the body gives
-    /// it. A name that is no header name, and a name or value with a line break or a NUL character, makes the call throw
-    /// <see cref="ArgumentException"/>. When a redirect leads to another origin, only <c>Authorization</c>,
+    /// it, and so is a <c>Content-Type</c> beside a <see cref="BodyContentType"/> that is a <c>multipart</c> one with a boundary,
+    /// since only that one says where the parts end. A name that is no header name is dropped; a name or value with a line break
+    /// or a NUL character makes the call throw <see cref="ArgumentException"/>, which names the header and not its value. When a redirect leads to another origin, only <c>Authorization</c>,
     /// <c>Proxy-Authorization</c>, <c>Cookie</c> and <c>Host</c> are dropped, and every other header set
     /// here travels on: a credential in one belongs into an <see cref="Authenticator"/>, whose headers are dropped too.
     /// </remarks>

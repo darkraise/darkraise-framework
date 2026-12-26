@@ -28,7 +28,8 @@ public sealed class RestRequestBuilder
 
     /// <summary>
     /// Sets a header, in place of one of the same name in any case. One that belongs to a body, such as <c>Content-Type</c>,
-    /// replaces what the body has of that name and is left out when there is no body; <c>Content-Length</c> is always left out.
+    /// replaces what the body has of that name and is left out when there is no body; <c>Content-Length</c> is always left out,
+    /// and a <c>Content-Type</c> never replaces that of <see cref="WithMultipartBody"/>, which holds the boundary of the parts.
     /// A key given here follows a redirect to another host, one of <see cref="WithAuthenticator"/> does not; see
     /// <see cref="RestRequest.Headers"/>.
     /// </summary>
@@ -97,6 +98,10 @@ public sealed class RestRequestBuilder
         return WithFormBody(data);
     }
 
+    /// <summary>
+    /// Makes a body of several parts. Its <c>Content-Type</c> comes with it and holds the boundary, so one given with
+    /// <see cref="AddHeader"/> is left out.
+    /// </summary>
     public RestRequestBuilder WithMultipartBody(Action<MultipartFormDataContent> configure)
     {
         using var content = new MultipartFormDataContent();

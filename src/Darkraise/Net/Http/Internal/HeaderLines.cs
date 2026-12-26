@@ -32,7 +32,7 @@ internal static class HeaderLines
     }
 
     /// <summary>A header's name for a message: control characters become question marks.</summary>
-    public static string Printable(string name) => string.Concat(name.Select(c => char.IsControl(c) ? '?' : c));
+    private static string Printable(string name) => string.Concat(name.Select(c => char.IsControl(c) ? '?' : c));
 
     private static void ThrowIfBroken(HttpHeaders headers, string paramName)
     {

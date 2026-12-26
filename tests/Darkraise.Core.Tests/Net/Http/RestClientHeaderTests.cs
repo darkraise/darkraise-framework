@@ -176,22 +176,39 @@ public sealed class RestClientHeaderTests
     [InlineData("bad name", true)]
     [InlineData("bad name", false)]
     [InlineData("bad:name", true)]
+    [InlineData("", true)]
     [InlineData("", false)]
-    public async Task A_name_that_is_no_header_name_is_refused(string name, bool hasBody)
+    public async Task A_name_that_is_no_header_name_is_dropped(string name, bool hasBody)
     {
-        var handler = new ScriptedHandler();
-        using var client = ScriptedHandler.Client(handler);
+        var sent = new SentRequests();
+        using var client = ScriptedHandler.Client(new ScriptedHandler(sent.Answer(HttpStatusCode.OK)));
         var request = new RestRequest(HttpMethod.Post, "x")
         {
-            Headers = new Dictionary<string, string> { [name] = "S3CRET" },
+            Headers = new Dictionary<string, string> { [name] = "dropped", ["X-Good"] = "kept" },
             BodyBytes = hasBody ? "body"u8.ToArray() : null,
         };
 
-        var error = await Assert.ThrowsAsync<ArgumentException>(() => client.ExecuteAsync(request));
+        var response = await client.ExecuteAsync(request);
 
-        Assert.Contains($"'{name}'", error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("S3CRET", error.Message, StringComparison.Ordinal);
-        Assert.Equal(0, handler.Calls);
+        Assert.True(response.IsSuccessful);
+        var arrived = Assert.Single(sent.All);
+        Assert.Equal("kept", arrived.Headers["X-Good"]);
+        Assert.DoesNotContain("dropped", arrived.Headers.Values);
+        Assert.Equal(hasBody ? "body" : null, arrived.Body);
+    }
+
+    [Theory]
+    [InlineData("multipart/mixed", "multipart/mixed; boundary=given")]
+    [InlineData("multipart/mixed; boundary=\"\"", "multipart/mixed; boundary=given")]
+    [InlineData("text/plain; boundary=own", "multipart/mixed; boundary=given")]
+    public async Task A_given_type_replaces_one_that_has_no_boundary_of_parts(string own, string given)
+    {
+        var sent = new SentRequests();
+        using var client = ScriptedHandler.Client(new ScriptedHandler(sent.Answer(HttpStatusCode.OK)));
+
+        await client.Post("x").WithStringBody("body", own).AddHeader("Content-Type", given).ExecuteAsync();
+
+        Assert.Equal(given, Assert.Single(sent.All).Headers["Content-Type"]);
     }
 
     [Fact]

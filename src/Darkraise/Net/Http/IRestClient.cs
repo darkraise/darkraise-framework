@@ -22,14 +22,14 @@ public interface IRestClient : IDisposable
     /// of each attempt together, and with them the authenticator. The time of a middleware counts too, but the client waits until
     /// it has ended.
     /// </remarks>
-    /// <exception cref="ArgumentException">A header of the request is none, or holds a line break or a NUL character.</exception>
+    /// <exception cref="ArgumentException">A header of the request holds a line break or a NUL character.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The request's timeout is neither infinite nor above zero.</exception>
     /// <exception cref="UriFormatException">The resource does not give a URL.</exception>
     Task<RestResponse> ExecuteAsync(RestRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Sends the request as the other overload does, and reads a successful body as <typeparamref name="T"/>. A successful
-    /// response without a body leaves <see cref="RestResponse{T}.Data"/> at its default.
+    /// Sends the request as the other overload does, and reads a successful body as <typeparamref name="T"/>. A 204, a 205 and a
+    /// successful answer to HEAD have none and leave <see cref="RestResponse{T}.Data"/> at its default; any other empty body fails.
     /// </summary>
     Task<RestResponse<T>> ExecuteAsync<T>(RestRequest request, CancellationToken cancellationToken = default);
 
@@ -40,10 +40,15 @@ public interface IRestClient : IDisposable
     /// that keeps making progress is not cut off. A timeout before the headers throws
     /// <see cref="TaskCanceledException"/> with a <see cref="TimeoutException"/> inside.
     /// </summary>
+    /// <remarks>
+    /// A body that breaks off or does not decompress shows at the read: the first throws an <see cref="IOException"/>, the second
+    /// an <see cref="InvalidDataException"/> for gzip and deflate and an <see cref="InvalidOperationException"/> for Brotli.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A header of the request holds a line break or a NUL character.</exception>
     Task<RestStreamResponse> OpenResponseAsync(RestRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Streams a successful response body with the timeout behaviour of <see cref="OpenResponseAsync"/>. A status outside 200 to
+    /// Streams a successful response body with the timeouts and the failures of <see cref="OpenResponseAsync"/>. A status outside 200 to
     /// 299 throws an <see cref="HttpRequestException"/> that carries it.
     /// </summary>
     Task<Stream> DownloadStreamAsync(RestRequest request, CancellationToken cancellationToken = default);

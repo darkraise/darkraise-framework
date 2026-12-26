@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Darkraise.Net.Http;
 using Darkraise.Net.Http.Middleware;
 
@@ -8,22 +9,55 @@ namespace Darkraise.Tests.Net.Http;
 public sealed class RestClientContentTests
 {
     [Theory]
-    [InlineData(200)]
-    [InlineData(201)]
-    [InlineData(204)]
-    public async Task A_successful_response_without_a_body_stays_successful(int status)
+    [InlineData("GET", 204)]
+    [InlineData("GET", 205)]
+    [InlineData("HEAD", 200)]
+    public async Task A_successful_response_without_a_body_stays_successful(string method, int status)
     {
         using var client = ScriptedHandler.Client(
             new ScriptedHandler(ScriptedHandler.Respond((HttpStatusCode)status)),
             o => o.TypeInfoResolver = NetPayloadContext.Default
         );
 
-        var response = await client.Get("x").ExecuteAsync<NetPayload>();
+        var response = await client.ExecuteAsync<NetPayload>(new RestRequest(HttpMethod.Parse(method), "x"));
 
         Assert.True(response.IsSuccessful);
         Assert.Null(response.ErrorException);
         Assert.Null(response.Data);
         Assert.Equal((HttpStatusCode)status, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_value_type_has_its_default_without_a_body()
+    {
+        using var client = ScriptedHandler.Client(new ScriptedHandler(ScriptedHandler.Respond(HttpStatusCode.NoContent)));
+
+        var response = await client.Get("x").ExecuteAsync<int>();
+
+        Assert.True(response.IsSuccessful);
+        Assert.Equal(0, response.Data);
+    }
+
+    [Theory]
+    [InlineData("{\"value\":")]
+    [InlineData("<html>not JSON</html>")]
+    public async Task Malformed_JSON_keeps_the_status_the_text_and_the_bytes(string text)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        using var client = ScriptedHandler.Client(
+            new ScriptedHandler(ScriptedHandler.Respond(HttpStatusCode.Accepted, Body(bytes, "application/json"))),
+            o => o.TypeInfoResolver = NetPayloadContext.Default
+        );
+
+        var response = await client.Get("x").ExecuteAsync<NetPayload>();
+
+        Assert.False(response.IsSuccessful);
+        Assert.IsAssignableFrom<JsonException>(response.ErrorException);
+        Assert.Null(response.Data);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Equal(text, response.Content);
+        Assert.Equal(bytes, response.RawBytes);
+        Assert.Equal("application/json", response.ContentType);
     }
 
     [Theory]
@@ -107,12 +141,16 @@ public sealed class RestClientContentTests
         Assert.Equal(bytes, response.RawBytes);
     }
 
-    [Fact]
-    public async Task A_byte_order_mark_does_not_spoil_JSON()
+    [Theory]
+    [InlineData("utf-8")]
+    [InlineData("utf-16")]
+    [InlineData("utf-16BE")]
+    public async Task A_byte_order_mark_does_not_spoil_JSON(string charset)
     {
-        byte[] bytes = [0xEF, 0xBB, 0xBF, .. Encoding.ASCII.GetBytes("{\"value\":4}")];
+        var encoding = Encoding.GetEncoding(charset);
+        byte[] bytes = [.. encoding.GetPreamble(), .. encoding.GetBytes("{\"value\":4}")];
         using var client = ScriptedHandler.Client(
-            new ScriptedHandler(ScriptedHandler.Respond(HttpStatusCode.OK, Body(bytes, "application/json"))),
+            new ScriptedHandler(ScriptedHandler.Respond(HttpStatusCode.OK, Body(bytes, $"application/json; charset={charset}"))),
             o => o.TypeInfoResolver = NetPayloadContext.Default
         );
 
