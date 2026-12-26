@@ -8,9 +8,9 @@ namespace Darkraise.Pdf.Security;
 internal sealed class PdfSecurity
 {
     private readonly EncryptionSettings _settings;
-    private readonly byte[] _key;
+    private readonly byte[]? _key;
 
-    private PdfSecurity(EncryptionSettings settings, byte[] key, bool isOwner)
+    private PdfSecurity(EncryptionSettings settings, byte[]? key, bool isOwner)
     {
         _settings = settings;
         _key = key;
@@ -34,6 +34,9 @@ internal sealed class PdfSecurity
                 return new PdfSecurity(settings, key, isOwner);
         }
 
+        // Of a file whose attachments alone are encrypted, the rest is there for everyone.
+        if (password.Length == 0 && settings.IsPlain(settings.StreamCipher) && settings.IsPlain(settings.StringCipher))
+            return new PdfSecurity(settings, null, false);
         throw new PdfPasswordException(password.Length > 0);
     }
 
@@ -58,10 +61,10 @@ internal sealed class PdfSecurity
 
     private PdfCipher? Create(string name, int number, int generation)
     {
-        PdfCipherKind kind = _settings.Ciphers.GetValueOrDefault(name, PdfCipherKind.None);
+        PdfCipherKind kind = _settings.GetCipher(name);
         if (kind == PdfCipherKind.None)
             return null;
-        if (_settings.Revision >= 5)
+        if (_key is null || _settings.Revision >= 5)
             return new PdfCipher(kind, _key);
 
         // ISO 32000-2, algorithm 1: three bytes of the object's number and two of its generation change the key.

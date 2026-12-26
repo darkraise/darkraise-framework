@@ -47,7 +47,7 @@ internal sealed record EncryptionSettings
         {
             1 => 40,
             2 => dictionary.GetInt32("Length", 40),
-            4 => 128,
+            4 => GetFilterLength(),
             _ => 256,
         };
         // Some files say bytes.
@@ -79,6 +79,16 @@ internal sealed record EncryptionSettings
             FileCipher = hasFilters ? dictionary.GetName("EFF") ?? streams : All,
         };
 
+        // The filter says bytes or bits, and most say nothing of use for a cipher that knows only one length.
+        int GetFilterLength() =>
+            dictionary.GetDictionary("CF")?.GetDictionary(dictionary.GetName("StmF") ?? "") is { } filter
+            && filter.GetName("CFM") == "V2"
+            && filter.GetInt32("Length") is >= 5 and <= 128 and var length
+                ? length < 40
+                    ? length * 8
+                    : length
+                : 128;
+
         // Longer values are common, and shorter ones cannot be right.
         byte[] GetBytes(string name, int size)
         {
@@ -89,6 +99,10 @@ internal sealed record EncryptionSettings
             return value.Bytes[..size].ToArray();
         }
     }
+
+    internal PdfCipherKind GetCipher(string name) => Ciphers.GetValueOrDefault(name, PdfCipherKind.None);
+
+    internal bool IsPlain(string name) => GetCipher(name) == PdfCipherKind.None;
 
     private static Dictionary<string, PdfCipherKind> ReadFilters(PdfDictionary? filters)
     {

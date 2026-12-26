@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Testing;
@@ -91,12 +90,32 @@ public sealed class PdfSecurityTests
         Assert.Throws(error, () => PdfDocument.Open(Encoding.Latin1.GetBytes(file)));
     }
 
+    [Theory]
+    [InlineData("/V2/Length 5", 5)]
+    [InlineData("/V2/Length 16", 16)]
+    [InlineData("/V2/Length 48", 6)]
+    [InlineData("/V2/Length 128", 16)]
+    [InlineData("/V2", 16)]
+    [InlineData("/AESV2/Length 5", 16)]
+    public void A_filter_gives_the_length_of_its_key_in_bytes_or_bits(string filter, int length)
+    {
+        string key = new('0', 64);
+        using PdfDocument document = PdfDocument.Open(
+            PdfFiles.Create($"<</V 4/R 4/O<{key}>/U<{key}>/CF<</A<</CFM{filter}>>>>/StmF/A>>")
+        );
+
+        EncryptionSettings settings = EncryptionSettings.Read((PdfDictionary)document.File.Load(4), []);
+
+        Assert.Equal(length, settings.KeyLength);
+        Assert.Equal(PdfCipherKind.None, settings.GetCipher(settings.StringCipher));
+    }
+
     [Fact]
     public void Aes_with_an_old_revision_has_a_key_of_its_length()
     {
         byte[] padding = Convert.FromHexString("28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A");
         byte[] owner = new byte[32];
-        byte[] key = MD5.HashData([.. padding, .. owner, 0, 0, 0, 0]);
+        byte[] key = PasswordCheck.Md5([.. padding, .. owner, 0, 0, 0, 0]);
         Rc4.Apply(key, padding);
         string entries =
             $"/Filter/Standard/V 4/R 2/P 0/O<{Convert.ToHexString(owner)}>/U<{Convert.ToHexString(padding)}>/CF<</A<</CFM/AESV2>>>>/StmF/A/StrF/A";
