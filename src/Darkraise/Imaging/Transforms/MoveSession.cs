@@ -147,11 +147,32 @@ internal sealed class MoveSession : IInteractiveSession
     {
         if (Interlocked.Exchange(ref _terminal, 1) != 0)
             throw new InvalidOperationException("the move session is already closed");
-        await DrainToQuiescenceAsync(ct).ConfigureAwait(false);
-        var delta = _hasDelta ? _latestDelta : default;
+        bool committing = false;
         try
         {
-            return await _doc.CommitInteractiveAsync(_handler.BuildCommand(delta), ct).ConfigureAwait(false);
+            await DrainToQuiescenceAsync(ct).ConfigureAwait(false);
+            var command = _handler.BuildCommand(_hasDelta ? _latestDelta : default);
+            committing = true;
+            var result = await _doc.CommitInteractiveAsync(command, ct).ConfigureAwait(false);
+            // A refused commit republishes the baseline without announcing it, over a canvas still showing the move.
+            if (!result.Succeeded)
+                await _doc.RepaintWholeCanvasAsync().ConfigureAwait(false);
+            return result;
+        }
+        catch
+        {
+            if (committing)
+            {
+                await _doc.RepaintWholeCanvasAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                // A cancelled wait can leave a preview in flight; it must land before the rollback, or it
+                // would publish the move over the restored baseline from a handler about to be disposed.
+                await DrainToQuiescenceAsync(CancellationToken.None).ConfigureAwait(false);
+                await _doc.RollbackInteractiveAsync().ConfigureAwait(false);
+            }
+            throw;
         }
         finally
         {

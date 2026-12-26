@@ -11,6 +11,14 @@ namespace Darkraise.Imaging.Documents
     // command's Publish must not free the tiles DfpWriter is still reading (use-after-free).
     public sealed partial class DocumentManager
     {
+        /// <summary>
+        /// Writes the document as a .dfp file off the calling thread, replacing <paramref name="path"/> only once the
+        /// whole file is written. Await it before closing the document or disposing the engine: a save that has not
+        /// started by then writes nothing.
+        /// </summary>
+        /// <exception cref="ObjectDisposedException">
+        /// The document was closed, or the engine disposed, before the save started.
+        /// </exception>
         public Task<SaveResult> SaveAsync(
             Document document,
             string path,
@@ -29,14 +37,17 @@ namespace Darkraise.Imaging.Documents
                     JobLane.Background,
                     _ =>
                     {
-                        var pinned = document.Revisions.Pin(); // editing continues while this writes
-                        // Captured now, not after the write: the store's head can only move forward from
-                        // here on, so a generation this call later stamps clean is never one a concurrent
-                        // autosave advanced to AFTER this save's content was already fixed by the pin.
-                        int generation = _runtime.Recovery.HeadGeneration(document.Id);
+                        DocumentRevision? pinned = null;
+                        SaveResult result = default;
+                        Exception? failure = null;
                         try
                         {
-                            SaveResult result;
+                            ct.ThrowIfCancellationRequested();
+                            pinned = document.Revisions.Pin(); // editing continues while this writes
+                            // Captured now, not after the write: the store's head can only move forward from
+                            // here on, so a generation this call later stamps clean is never one a concurrent
+                            // autosave advanced to AFTER this save's content was already fixed by the pin.
+                            int generation = _runtime.Recovery.HeadGeneration(document.Id);
                             using (var ms = new MemoryStream())
                             {
                                 // The host's flattened copy goes first (modder-adoption spec §3.2,
@@ -64,23 +75,34 @@ namespace Darkraise.Imaging.Documents
                             }
                             document.History.MarkSaved(pinned);
                             _runtime.Recovery.NotifySaved(document.Id, generation);
-                            tcs.TrySetResult(result);
-                        }
-                        catch (OperationCanceledException)
-                        {
-                            tcs.TrySetCanceled(ct);
                         }
                         catch (Exception ex)
                         {
-                            tcs.TrySetException(ex);
+                            failure = ex;
                         }
                         finally
                         {
-                            pinned.Release();
+                            // The release happens-before the awaiter observes completion, as in
+                            // Document.ExecuteCoreAsync: a caller that closes the document once the save
+                            // has ended must not find its tiles still pinned here.
+                            try
+                            {
+                                pinned?.Release();
+                            }
+                            finally
+                            {
+                                if (failure is OperationCanceledException)
+                                    tcs.TrySetCanceled(ct);
+                                else if (failure is not null)
+                                    tcs.TrySetException(failure);
+                                else
+                                    tcs.TrySetResult(result);
+                            }
                         }
-                    }
+                    },
+                    ex => tcs.TrySetException(ex)
                 ),
-                ct
+                CancellationToken.None // WorkerPool skips a cancelled entry, and this job alone completes the task
             );
             return tcs.Task;
         }

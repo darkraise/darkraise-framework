@@ -80,6 +80,11 @@ public static class TileJobs
                                 return true;
                             }
                         }
+                    },
+                    reason =>
+                    {
+                        errors.Enqueue(reason);
+                        done.Signal();
                     }
                 ),
                 // Enqueue with None: the pool cancel-skips a cancelled entry without signaling,

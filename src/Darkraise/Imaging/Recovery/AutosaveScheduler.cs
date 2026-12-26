@@ -31,7 +31,19 @@ internal sealed class AutosaveScheduler : IDisposable
     {
         if (Volatile.Read(ref _disposed) != 0)
             return;
-        _ = TickAsync();
+        _ = TickUntilDisposedAsync();
+    }
+
+    private async Task TickUntilDisposedAsync()
+    {
+        try
+        {
+            await TickAsync().ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The engine was disposed under this tick, which nobody awaits: there is no document left to snapshot.
+        }
     }
 
     // Exposed for tests and production alike (the timer above is the only production caller): drives one
