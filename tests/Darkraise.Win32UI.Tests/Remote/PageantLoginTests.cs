@@ -16,8 +16,6 @@ public sealed class PageantLoginTests
     // Milliseconds; far more than a login takes, so that one that hangs fails its test.
     private const int Limit = 30_000;
 
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     [Fact(Timeout = Limit)]
     public async Task A_key_of_Pageants_window_logs_in()
     {
@@ -31,7 +29,7 @@ public sealed class PageantLoginTests
             Authentication = [new SshAgentAuthentication(pageant)],
         };
 
-        await using SshConnection connection = await SshConnection.ConnectAsync(options, Token);
+        await using SshConnection connection = await SshConnection.ConnectAsync(options, TestContext.Current.CancellationToken);
 
         SshAuthenticationAttempt attempt = Assert.Single(connection.Info.AuthenticationAttempts);
         Assert.Equal(SshAuthenticationOutcome.Accepted, attempt.Outcome);
@@ -44,9 +42,9 @@ public sealed class PageantLoginTests
     {
         using MemoryMappedFile mapping = MemoryMappedFile.OpenExisting(mappingName, MemoryMappedFileRights.ReadWrite);
         using MemoryMappedViewStream view = mapping.CreateViewStream(0, 0, MemoryMappedFileAccess.ReadWrite);
-        using Stream wire = agent.ConnectAsync(Token).GetAwaiter().GetResult();
+        using Stream wire = agent.ConnectAsync(TestContext.Current.CancellationToken).GetAwaiter().GetResult();
         byte[] request = ReadMessage(view);
-        wire.WriteAsync(request, Token).AsTask().GetAwaiter().GetResult();
+        wire.WriteAsync(request, TestContext.Current.CancellationToken).AsTask().GetAwaiter().GetResult();
         byte[] answer = ReadMessage(wire);
         view.Position = 0;
         view.Write(answer);
@@ -56,9 +54,9 @@ public sealed class PageantLoginTests
     private static byte[] ReadMessage(Stream stream)
     {
         byte[] prefix = new byte[4];
-        stream.ReadExactlyAsync(prefix, Token).AsTask().GetAwaiter().GetResult();
+        stream.ReadExactlyAsync(prefix, TestContext.Current.CancellationToken).AsTask().GetAwaiter().GetResult();
         byte[] body = new byte[System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(prefix)];
-        stream.ReadExactlyAsync(body, Token).AsTask().GetAwaiter().GetResult();
+        stream.ReadExactlyAsync(body, TestContext.Current.CancellationToken).AsTask().GetAwaiter().GetResult();
         return [.. prefix, .. body];
     }
 

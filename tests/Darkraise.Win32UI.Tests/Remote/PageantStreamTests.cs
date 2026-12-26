@@ -13,8 +13,6 @@ public sealed class PageantStreamTests
     // Milliseconds; far more than a test here takes, so that a stream that hangs fails its test.
     private const int Limit = 30_000;
 
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     [Fact(Timeout = Limit)]
     public async Task A_request_goes_out_whole_however_it_was_written()
     {
@@ -31,12 +29,12 @@ public sealed class PageantStreamTests
 
         // The reader is there first.
         byte[] received = new byte[answer.Length];
-        Task reading = stream.ReadExactlyAsync(received, Token).AsTask();
+        Task reading = stream.ReadExactlyAsync(received, TestContext.Current.CancellationToken).AsTask();
         for (int i = 0; i < request.Length; i++)
         {
             Assert.Empty(asked);
             Assert.False(reading.IsCompleted);
-            await stream.WriteAsync(request.AsMemory(i, 1), Token);
+            await stream.WriteAsync(request.AsMemory(i, 1), TestContext.Current.CancellationToken);
         }
 
         await reading;
@@ -66,13 +64,13 @@ public sealed class PageantStreamTests
         );
 
         int split = all.Length - 1;
-        await stream.WriteAsync(all.AsMemory(0, split), Token);
+        await stream.WriteAsync(all.AsMemory(0, split), TestContext.Current.CancellationToken);
         Assert.Equal(2, asked.Count);
-        await stream.WriteAsync(all.AsMemory(split), Token);
+        await stream.WriteAsync(all.AsMemory(split), TestContext.Current.CancellationToken);
 
         Assert.Equal([first, second, third], asked);
         byte[] received = new byte[all.Length];
-        await stream.ReadExactlyAsync(received, Token);
+        await stream.ReadExactlyAsync(received, TestContext.Current.CancellationToken);
         Assert.Equal(all, received);
     }
 
@@ -85,13 +83,13 @@ public sealed class PageantStreamTests
     {
         byte[] answer = FakePageant.WithLength([12, 1, 2, 3, 4, 5]);
         await using var stream = new PageantStream((_, _) => Task.FromResult(answer));
-        await stream.WriteAsync(FakePageant.WithLength([11]), Token);
+        await stream.WriteAsync(FakePageant.WithLength([11]), TestContext.Current.CancellationToken);
 
         List<byte> received = [];
         byte[] piece = new byte[size];
         while (received.Count < answer.Length)
         {
-            int count = await stream.ReadAsync(piece, Token);
+            int count = await stream.ReadAsync(piece, TestContext.Current.CancellationToken);
             Assert.InRange(count, 1, size);
             received.AddRange(piece.AsSpan(0, count));
         }
@@ -104,8 +102,8 @@ public sealed class PageantStreamTests
     {
         await using var stream = new PageantStream(static (_, _) => throw new InvalidOperationException("Nothing was asked."));
 
-        Assert.Equal(0, await stream.ReadAsync(Memory<byte>.Empty, Token));
-        await stream.WriteAsync(ReadOnlyMemory<byte>.Empty, Token);
+        Assert.Equal(0, await stream.ReadAsync(Memory<byte>.Empty, TestContext.Current.CancellationToken));
+        await stream.WriteAsync(ReadOnlyMemory<byte>.Empty, TestContext.Current.CancellationToken);
     }
 
     [Theory(Timeout = Limit)]
@@ -128,7 +126,7 @@ public sealed class PageantStreamTests
 
         // The length alone is enough: nothing waits for a body.
         RemoteProtocolException refusal = await Assert.ThrowsAsync<RemoteProtocolException>(() =>
-            stream.WriteAsync(prefix, Token).AsTask()
+            stream.WriteAsync(prefix, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Contains("request", refusal.Message, StringComparison.Ordinal);
@@ -153,7 +151,7 @@ public sealed class PageantStreamTests
             }
         );
 
-        await stream.WriteAsync(request, Token);
+        await stream.WriteAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(request, Assert.Single(asked));
     }
@@ -175,10 +173,10 @@ public sealed class PageantStreamTests
                 throw failure;
             }
         );
-        Task<int> reading = stream.ReadAsync(new byte[4], Token).AsTask();
+        Task<int> reading = stream.ReadAsync(new byte[4], TestContext.Current.CancellationToken).AsTask();
 
         RemoteConnectionException thrown = await Assert.ThrowsAsync<RemoteConnectionException>(() =>
-            stream.WriteAsync(FakePageant.WithLength([11]), Token).AsTask()
+            stream.WriteAsync(FakePageant.WithLength([11]), TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Same(failure, thrown);
@@ -196,10 +194,12 @@ public sealed class PageantStreamTests
         );
         byte[] both = [.. FakePageant.WithLength([11]), .. FakePageant.WithLength([11])];
 
-        await Assert.ThrowsAsync<RemoteConnectionException>(() => stream.WriteAsync(both, Token).AsTask());
+        await Assert.ThrowsAsync<RemoteConnectionException>(() =>
+            stream.WriteAsync(both, TestContext.Current.CancellationToken).AsTask()
+        );
 
         byte[] received = new byte[answer.Length];
-        await stream.ReadExactlyAsync(received, Token);
+        await stream.ReadExactlyAsync(received, TestContext.Current.CancellationToken);
         Assert.Equal(answer, received);
         await AssertIsOverAsync(stream);
     }
@@ -217,9 +217,9 @@ public sealed class PageantStreamTests
                 return exchange.Task;
             }
         );
-        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         Task writing = stream.WriteAsync(FakePageant.WithLength([11]), cancel.Token).AsTask();
-        Task<int> reading = stream.ReadAsync(new byte[4], Token).AsTask();
+        Task<int> reading = stream.ReadAsync(new byte[4], TestContext.Current.CancellationToken).AsTask();
         Assert.False(writing.IsCompleted);
 
         await cancel.CancelAsync();
@@ -249,7 +249,7 @@ public sealed class PageantStreamTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             stream.WriteAsync(request, new CancellationToken(canceled: true)).AsTask()
         );
-        await stream.WriteAsync(request, Token);
+        await stream.WriteAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(request, Assert.Single(asked));
     }
@@ -259,14 +259,14 @@ public sealed class PageantStreamTests
     {
         byte[] answer = FakePageant.WithLength([12, 5]);
         await using var stream = new PageantStream((_, _) => Task.FromResult(answer));
-        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         Task<int> reading = stream.ReadAsync(new byte[4], cancel.Token).AsTask();
         await cancel.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading);
 
-        await stream.WriteAsync(FakePageant.WithLength([11]), Token);
+        await stream.WriteAsync(FakePageant.WithLength([11]), TestContext.Current.CancellationToken);
         byte[] received = new byte[answer.Length];
-        await stream.ReadExactlyAsync(received, Token);
+        await stream.ReadExactlyAsync(received, TestContext.Current.CancellationToken);
 
         Assert.Equal(answer, received);
     }
@@ -278,8 +278,8 @@ public sealed class PageantStreamTests
     {
         var exchange = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
         var stream = new PageantStream((_, _) => exchange.Task);
-        Task<int> reading = stream.ReadAsync(new byte[4], Token).AsTask();
-        Task writing = stream.WriteAsync(FakePageant.WithLength([11]), Token).AsTask();
+        Task<int> reading = stream.ReadAsync(new byte[4], TestContext.Current.CancellationToken).AsTask();
+        Task writing = stream.WriteAsync(FakePageant.WithLength([11]), TestContext.Current.CancellationToken).AsTask();
         Assert.False(reading.IsCompleted);
         Assert.False(writing.IsCompleted);
 
@@ -298,7 +298,7 @@ public sealed class PageantStreamTests
     public async Task A_disposed_stream_gives_away_no_answer()
     {
         var stream = new PageantStream((_, _) => Task.FromResult(FakePageant.WithLength([12])));
-        await stream.WriteAsync(FakePageant.WithLength([11]), Token);
+        await stream.WriteAsync(FakePageant.WithLength([11]), TestContext.Current.CancellationToken);
 
         await stream.DisposeAsync();
 
@@ -321,9 +321,9 @@ public sealed class PageantStreamTests
         byte[] second = FakePageant.WithLength([2, 2, 2]);
         byte[] written = [.. first];
 
-        await stream.WriteAsync(written, Token);
+        await stream.WriteAsync(written, TestContext.Current.CancellationToken);
         second.CopyTo(written, 0);
-        await stream.WriteAsync(written, Token);
+        await stream.WriteAsync(written, TestContext.Current.CancellationToken);
 
         Assert.Equal(first, asked[0].ToArray());
         Assert.Equal(second, asked[1].ToArray());
@@ -344,7 +344,7 @@ public sealed class PageantStreamTests
         Assert.Throws<NotSupportedException>(() => stream.SetLength(0));
         Assert.Throws<NotSupportedException>(() => stream.Read(new byte[1], 0, 1));
         Assert.Throws<NotSupportedException>(() => stream.Write(new byte[1], 0, 1));
-        Assert.True(stream.FlushAsync(Token).IsCompletedSuccessfully);
+        Assert.True(stream.FlushAsync(TestContext.Current.CancellationToken).IsCompletedSuccessfully);
     }
 
     [Fact(Timeout = Limit)]
@@ -356,14 +356,18 @@ public sealed class PageantStreamTests
         byte[] received = new byte[answer.Length + 2];
         byte[] expected = [0, .. answer, 0];
 
-        Task write = stream.WriteAsync(request, 1, request.Length - 2, Token);
+        Task write = stream.WriteAsync(request, 1, request.Length - 2, TestContext.Current.CancellationToken);
         await write;
-        Task<int> read = stream.ReadAsync(received, 1, answer.Length, Token);
+        Task<int> read = stream.ReadAsync(received, 1, answer.Length, TestContext.Current.CancellationToken);
 
         Assert.Equal(answer.Length, await read);
         Assert.Equal(expected, received);
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => stream.WriteAsync(request, 1, request.Length, Token));
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => stream.ReadAsync(received, -1, 1, Token));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() =>
+            stream.WriteAsync(request, 1, request.Length, TestContext.Current.CancellationToken)
+        );
+        await Assert.ThrowsAnyAsync<ArgumentException>(() =>
+            stream.ReadAsync(received, -1, 1, TestContext.Current.CancellationToken)
+        );
     }
 
     // An exception that no code looks at ends up in TaskScheduler.UnobservedTaskException, where many applications end their
@@ -384,7 +388,7 @@ public sealed class PageantStreamTests
         TaskScheduler.UnobservedTaskException += handler;
         try
         {
-            await AbandonAsync(late, Token);
+            await AbandonAsync(late, TestContext.Current.CancellationToken);
             for (int i = 0; i < 100; i++)
             {
                 await Task.Yield();
@@ -418,16 +422,22 @@ public sealed class PageantStreamTests
     // The two sides may be out of step, so nothing more goes either way.
     private static async Task AssertIsOverAsync(PageantStream stream)
     {
-        Assert.Equal(0, await stream.ReadAsync(new byte[4], Token).AsTask());
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => stream.WriteAsync(FakePageant.WithLength([11]), Token).AsTask());
+        Assert.Equal(0, await stream.ReadAsync(new byte[4], TestContext.Current.CancellationToken).AsTask());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() =>
+            stream.WriteAsync(FakePageant.WithLength([11]), TestContext.Current.CancellationToken).AsTask()
+        );
     }
 
     private static async Task AssertIsDisposedAsync(PageantStream stream)
     {
         Assert.False(stream.CanRead);
         Assert.False(stream.CanWrite);
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => stream.ReadAsync(new byte[4], Token).AsTask());
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => stream.WriteAsync(FakePageant.WithLength([11]), Token).AsTask());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() =>
+            stream.ReadAsync(new byte[4], TestContext.Current.CancellationToken).AsTask()
+        );
+        await Assert.ThrowsAsync<ObjectDisposedException>(() =>
+            stream.WriteAsync(FakePageant.WithLength([11]), TestContext.Current.CancellationToken).AsTask()
+        );
     }
 
     private static async Task DisposeAsync(PageantStream stream, bool synchronously)

@@ -22,8 +22,6 @@ public sealed class PageantConnectorTests
     // No handle of a real window: only the test's own delegates get it.
     private const nint Window = 42;
 
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     [Fact(Timeout = Limit)]
     public async Task A_pipe_is_taken_and_the_window_is_not_looked_for()
     {
@@ -43,7 +41,7 @@ public sealed class PageantConnectorTests
             Time = new FakeTimeProvider(),
         };
 
-        await using Stream stream = await connector.ConnectAsync(Token);
+        await using Stream stream = await connector.ConnectAsync(TestContext.Current.CancellationToken);
 
         await AssertAreJoinedAsync(stream, server);
         Assert.False(isWindowWanted);
@@ -59,7 +57,7 @@ public sealed class PageantConnectorTests
         await using NamedPipeServerStream ownServer = FakePageant.Serve(own);
         var connector = new PageantConnector(() => [other, own], NoWindow, NoSend) { Time = new FakeTimeProvider() };
 
-        await using Stream stream = await connector.ConnectAsync(Token);
+        await using Stream stream = await connector.ConnectAsync(TestContext.Current.CancellationToken);
 
         await AssertAreJoinedAsync(stream, ownServer);
     }
@@ -84,7 +82,9 @@ public sealed class PageantConnectorTests
             };
 
             // A connector that waited 2 seconds for each would come 5 seconds too late.
-            await using Stream stream = await connector.ConnectAsync(Token).WaitAsync(TimeSpan.FromSeconds(5), Token);
+            await using Stream stream = await connector
+                .ConnectAsync(TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
             await AssertAreJoinedAsync(stream, server);
         }
@@ -99,12 +99,12 @@ public sealed class PageantConnectorTests
     {
         using var taken = new TakenPipe();
         var connector = new PageantConnector(() => [taken.Name], NoWindow, NoSend) { Time = new FakeTimeProvider() };
-        Task<Stream> connecting = connector.ConnectAsync(Token);
+        Task<Stream> connecting = connector.ConnectAsync(TestContext.Current.CancellationToken);
 
         // Time to meet the pipe while it is taken. Where that is too short, the test sees less and still passes.
-        await Task.Delay(50, Token);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.False(connecting.IsCompleted);
-        Task accepting = taken.SetFreeAsync(Token);
+        Task accepting = taken.SetFreeAsync(TestContext.Current.CancellationToken);
 
         await using Stream stream = await connecting;
         await accepting;
@@ -134,11 +134,11 @@ public sealed class PageantConnectorTests
         {
             Time = time,
         };
-        Task<Stream> connecting = connector.ConnectAsync(Token);
+        Task<Stream> connecting = connector.ConnectAsync(TestContext.Current.CancellationToken);
         await searching.Task;
 
         time.Advance(TimeSpan.FromMilliseconds(1999));
-        await Task.Delay(50, Token);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.False(Volatile.Read(ref isWindowWanted));
         time.Advance(TimeSpan.FromMilliseconds(1));
 
@@ -158,7 +158,7 @@ public sealed class PageantConnectorTests
         );
         var connector = new PageantConnector(() => [name], () => Window, NoSend) { Time = new FakeTimeProvider() };
 
-        await using Stream stream = await connector.ConnectAsync(Token);
+        await using Stream stream = await connector.ConnectAsync(TestContext.Current.CancellationToken);
 
         Assert.IsNotType<NamedPipeClientStream>(stream);
     }
@@ -177,7 +177,7 @@ public sealed class PageantConnectorTests
         await using NamedPipeServerStream ownServer = FakePageant.Serve(own);
         var connector = new PageantConnector(() => [stranger, own], NoWindow, NoSend) { Time = new FakeTimeProvider() };
 
-        await using Stream stream = await connector.ConnectAsync(Token);
+        await using Stream stream = await connector.ConnectAsync(TestContext.Current.CancellationToken);
 
         await AssertAreJoinedAsync(stream, ownServer);
     }
@@ -191,7 +191,7 @@ public sealed class PageantConnectorTests
         await using NamedPipeServerStream server = FakePageant.Serve(name);
         var connector = new PageantConnector(() => [name], NoWindow, NoSend) { Time = new FakeTimeProvider() };
 
-        await using Stream stream = await connector.ConnectAsync(Token);
+        await using Stream stream = await connector.ConnectAsync(TestContext.Current.CancellationToken);
         await AssertAreJoinedAsync(stream, server);
 
         IOException refusal = Assert.Throws<IOException>(() => server.GetImpersonationUserName());
@@ -211,10 +211,10 @@ public sealed class PageantConnectorTests
             }
         );
 
-        await using Stream stream = await connector.ConnectAsync(Token);
-        await stream.WriteAsync(FakePageant.ListRequest, Token);
+        await using Stream stream = await connector.ConnectAsync(TestContext.Current.CancellationToken);
+        await stream.WriteAsync(FakePageant.ListRequest, TestContext.Current.CancellationToken);
         byte[] answer = new byte[6];
-        await stream.ReadExactlyAsync(answer, Token);
+        await stream.ReadExactlyAsync(answer, TestContext.Current.CancellationToken);
 
         Assert.Equal(FakePageant.WithLength([12, 7]), answer);
     }
@@ -225,7 +225,7 @@ public sealed class PageantConnectorTests
         var connector = new PageantConnector(static () => [], NoWindow, NoSend);
 
         RemoteConnectionException error = await Assert.ThrowsAsync<RemoteConnectionException>(() =>
-            connector.ConnectAsync(Token)
+            connector.ConnectAsync(TestContext.Current.CancellationToken)
         );
 
         Assert.Equal("No Pageant answers for this user.", error.Message);
@@ -241,7 +241,7 @@ public sealed class PageantConnectorTests
         var connector = new PageantConnector(static () => [], () => throw cause, NoSend);
 
         RemoteConnectionException error = await Assert.ThrowsAsync<RemoteConnectionException>(() =>
-            connector.ConnectAsync(Token)
+            connector.ConnectAsync(TestContext.Current.CancellationToken)
         );
 
         Assert.Equal("No Pageant answers for this user.", error.Message);
@@ -252,7 +252,7 @@ public sealed class PageantConnectorTests
     [Fact(Timeout = Limit)]
     public async Task The_search_does_not_hold_up_the_calling_thread()
     {
-        CancellationToken token = Token;
+        CancellationToken token = TestContext.Current.CancellationToken;
         using var returned = new ManualResetEventSlim();
         List<bool> isReturned = [];
         var connector = new PageantConnector(
@@ -294,9 +294,10 @@ public sealed class PageantConnectorTests
             NoSend
         );
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            connector.ConnectAsync(new CancellationToken(canceled: true))
-        );
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        await cancel.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connector.ConnectAsync(cancel.Token));
 
         Assert.Equal(0, searches);
     }
@@ -305,7 +306,7 @@ public sealed class PageantConnectorTests
     public async Task A_connect_that_is_cancelled_at_a_pipe_does_not_go_on_to_the_window()
     {
         using var taken = new TakenPipe();
-        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var searching = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         bool isWindowWanted = false;
         var connector = new PageantConnector(
@@ -343,13 +344,13 @@ public sealed class PageantConnectorTests
         await using NamedPipeServerStream secondServer = FakePageant.Serve(second);
         var connector = new PageantConnector(() => [first, second], NoWindow, NoSend) { Time = new FakeTimeProvider() };
 
-        Task<Stream> one = connector.ConnectAsync(Token);
-        Task<Stream> other = connector.ConnectAsync(Token);
+        Task<Stream> one = connector.ConnectAsync(TestContext.Current.CancellationToken);
+        Task<Stream> other = connector.ConnectAsync(TestContext.Current.CancellationToken);
 
         await using Stream oneStream = await one;
         await using Stream otherStream = await other;
-        await firstServer.WaitForConnectionAsync(Token);
-        await secondServer.WaitForConnectionAsync(Token);
+        await firstServer.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+        await secondServer.WaitForConnectionAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = Limit)]
@@ -360,7 +361,7 @@ public sealed class PageantConnectorTests
         Task serving = AnswerAsync(server, FakePageant.ListAnswer("behind the pipe"));
         var connector = new PageantConnector(() => [name], NoWindow, NoSend) { Time = new FakeTimeProvider() };
 
-        await AssertListsAsync(connector, "behind the pipe");
+        await AssertListsAsync(connector, "behind the pipe").WaitAsync(TestContext.Current.CancellationToken);
 
         await serving;
     }
@@ -381,7 +382,7 @@ public sealed class PageantConnectorTests
             }
         );
 
-        await AssertListsAsync(connector, "behind the window");
+        await AssertListsAsync(connector, "behind the window").WaitAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(Window, Assert.Single(windows));
         Assert.Equal(FakePageant.ListRequest, Assert.Single(requests));
@@ -392,9 +393,14 @@ public sealed class PageantConnectorTests
     public async Task A_window_that_does_not_answer_is_named_by_the_client()
     {
         var connector = new PageantConnector(static () => [], static () => Window, static (_, _) => false);
-        await using SshAgentClient client = await SshAgentClient.ConnectAsync(connector, cancellationToken: Token);
+        await using SshAgentClient client = await SshAgentClient.ConnectAsync(
+            connector,
+            cancellationToken: TestContext.Current.CancellationToken
+        );
 
-        SshAgentException error = await Assert.ThrowsAsync<SshAgentException>(() => client.GetIdentitiesAsync(Token));
+        SshAgentException error = await Assert.ThrowsAsync<SshAgentException>(() =>
+            client.GetIdentitiesAsync(TestContext.Current.CancellationToken)
+        );
 
         Assert.Equal(SshAgentError.Unavailable, error.Reason);
         Assert.Contains("Pageant did not answer the request.", error.Message, StringComparison.Ordinal);
@@ -405,7 +411,7 @@ public sealed class PageantConnectorTests
     [Fact(Timeout = Limit)]
     public async Task A_client_that_is_disposed_does_not_wait_for_the_window()
     {
-        CancellationToken token = Token;
+        CancellationToken token = TestContext.Current.CancellationToken;
         using var release = new ManualResetEventSlim();
         var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var left = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -457,32 +463,35 @@ public sealed class PageantConnectorTests
     {
         if (!server.IsConnected)
         {
-            await server.WaitForConnectionAsync(Token);
+            await server.WaitForConnectionAsync(TestContext.Current.CancellationToken);
         }
 
         byte[] received = new byte[3];
-        await client.WriteAsync("ask"u8.ToArray(), Token);
-        await server.ReadExactlyAsync(received, Token);
+        await client.WriteAsync("ask"u8.ToArray(), TestContext.Current.CancellationToken);
+        await server.ReadExactlyAsync(received, TestContext.Current.CancellationToken);
         Assert.Equal("ask", Encoding.ASCII.GetString(received));
-        await server.WriteAsync("say"u8.ToArray(), Token);
-        await client.ReadExactlyAsync(received, Token);
+        await server.WriteAsync("say"u8.ToArray(), TestContext.Current.CancellationToken);
+        await client.ReadExactlyAsync(received, TestContext.Current.CancellationToken);
         Assert.Equal("say", Encoding.ASCII.GetString(received));
     }
 
     private static async Task AnswerAsync(NamedPipeServerStream server, byte[] answer)
     {
-        await server.WaitForConnectionAsync(Token);
+        await server.WaitForConnectionAsync(TestContext.Current.CancellationToken);
         byte[] request = new byte[FakePageant.ListRequest.Length];
-        await server.ReadExactlyAsync(request, Token);
+        await server.ReadExactlyAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(FakePageant.ListRequest, request);
-        await server.WriteAsync(answer, Token);
+        await server.WriteAsync(answer, TestContext.Current.CancellationToken);
     }
 
     private static async Task AssertListsAsync(PageantConnector connector, string comment)
     {
-        await using SshAgentClient client = await SshAgentClient.ConnectAsync(connector, cancellationToken: Token);
+        await using SshAgentClient client = await SshAgentClient.ConnectAsync(
+            connector,
+            cancellationToken: TestContext.Current.CancellationToken
+        );
 
-        SshAgentIdentity identity = Assert.Single(await client.GetIdentitiesAsync(Token));
+        SshAgentIdentity identity = Assert.Single(await client.GetIdentitiesAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(comment, identity.Comment);
         Assert.Equal(FakePageant.KeyBlob, identity.Key.Blob.ToArray());
