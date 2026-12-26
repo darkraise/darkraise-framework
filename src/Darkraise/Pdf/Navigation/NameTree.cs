@@ -7,7 +7,7 @@ internal static class NameTree
 {
     private const int EntryBytes = 64;
 
-    /// <summary>Every name with its value, in the file's order.</summary>
+    /// <summary>Every name with its value as it is written, which may be a reference, in the file's order.</summary>
     /// <remarks>A node that was met before is left out, so that a damaged tree ends.</remarks>
     internal static List<(byte[] Name, PdfObject Value)> Read(
         PdfDictionary? root,
@@ -35,7 +35,7 @@ internal static class NameTree
                     continue;
                 // The bytes, and the text its reader makes of them.
                 work.Charge(3L * name.Bytes.Length);
-                entries.Add((name.Bytes.ToArray(), names[i + 1]));
+                entries.Add((name.Bytes.ToArray(), names.Items[i + 1]));
             }
 
             work.Charge(kids.Count);

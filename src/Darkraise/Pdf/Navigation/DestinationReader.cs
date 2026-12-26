@@ -23,7 +23,7 @@ internal sealed class DestinationReader
             _named.TryAdd(name, value.Resolved);
         PdfDictionary? tree = file.Root.GetDictionary("Names")?.GetDictionary("Dests");
         foreach ((byte[] name, PdfObject value) in NameTree.Read(tree, file.Structure, cancellationToken))
-            _named.TryAdd(Encoding.Latin1.GetString(name), value);
+            _named.TryAdd(Encoding.Latin1.GetString(name), value.Resolved);
     }
 
     /// <summary>Where a bookmark or a link leads; null when that is no page of the document.</summary>

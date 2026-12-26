@@ -64,7 +64,7 @@ public sealed class PdfAttachment
         PdfDictionary? tree = file.Root.GetDictionary("Names")?.GetDictionary("EmbeddedFiles");
         foreach ((byte[] key, PdfObject value) in NameTree.Read(tree, file.Structure, cancellationToken))
         {
-            if (value is not PdfDictionary specification)
+            if (value.Resolved is not PdfDictionary specification)
                 continue;
             PdfDictionary? files = specification.GetDictionary("EF");
             PdfStream? data = null;

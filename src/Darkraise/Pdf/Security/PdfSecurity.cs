@@ -51,7 +51,10 @@ internal sealed class PdfSecurity
         const int ReservedBits = unchecked((int)0xFFFFF0C0);
         byte[] key = RandomNumberGenerator.GetBytes(32);
         byte[] user = GetPassword(wanted.UserPassword),
-            owner = wanted.OwnerPassword is { } own ? GetPassword(own) : RandomNumberGenerator.GetBytes(32);
+            // An empty one would let everyone do everything.
+            owner = string.IsNullOrEmpty(wanted.OwnerPassword)
+                ? RandomNumberGenerator.GetBytes(32)
+                : GetPassword(wanted.OwnerPassword);
         (byte[] userHash, byte[] userKey) = Lock(user, []);
         (byte[] ownerHash, byte[] ownerKey) = Lock(owner, userHash);
         int permissions = (int)(wanted.Permissions & PdfPermissions.All) | ReservedBits;

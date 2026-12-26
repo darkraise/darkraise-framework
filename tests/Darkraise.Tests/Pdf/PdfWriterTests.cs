@@ -91,6 +91,7 @@ public sealed class PdfWriterTests
     [Theory]
     [InlineData("", null)]
     [InlineData("open", "own")]
+    [InlineData("none", "")]
     [InlineData("\u00FCber", null)]
     public void An_encrypted_file_opens_with_its_passwords(string user, string? owner)
     {
@@ -122,7 +123,7 @@ public sealed class PdfWriterTests
             Assert.Equal("attached"u8, document.GetAttachments()[0].Read().Span);
         }
 
-        if (owner is not null)
+        if (owner is { Length: > 0 })
         {
             using PdfDocument document = PdfDocument.Open(file, new PdfOpenOptions { Password = owner });
             Assert.Equal(PdfPermissions.All, document.Permissions);
@@ -350,6 +351,49 @@ public sealed class PdfWriterTests
 
         ShapedGlyph Place(ushort glyph, int cluster) =>
             new(glyph, cluster, font.Instance.GetAdvanceWidth(glyph), 0, 0, 0, ShapedGlyphFlags.None);
+    }
+
+    [Fact]
+    public void Names_that_mean_nothing_are_kept()
+    {
+        byte[] file = PdfFiles.Write(
+            "<</Type/Catalog/Pages 2 0 R/Names<</EmbeddedFiles<</Names[(a)4 0 R(b)9 0 R(c)1]>>>>>>",
+            PdfFiles.Pages,
+            PdfFiles.Page,
+            PdfFiles.Stream("", "no file")
+        );
+
+        byte[] written = PdfWritten.Append("names", file, (writer, _) => writer.Attach("d", "1"u8.ToArray()));
+
+        using PdfDocument document = PdfDocument.Open(written);
+        Assert.Equal("d", Assert.Single(document.GetAttachments()).Name);
+        PdfDictionary tree = document.File.Root.GetDictionary("Names")!.GetDictionary("EmbeddedFiles")!;
+        Assert.IsType<PdfStream>(tree.GetArray("Names")![1]);
+    }
+
+    [Fact]
+    public void A_file_may_say_that_it_has_many_more_objects_than_bytes()
+    {
+        string file = Encoding.Latin1.GetString(PdfFiles.Pack("/N 1/First 5", "/N 1/First 5"));
+
+        byte[] written = PdfWritten.Append(
+            "sized",
+            Encoding.Latin1.GetBytes(file.Replace("/Size 13", "/Size 3000000", StringComparison.Ordinal)),
+            (writer, _) => AddText(writer, "new")
+        );
+
+        Assert.Equal(["", "new"], PdfWritten.ReadTexts(written).Select(text => text.Trim()));
+    }
+
+    [Theory]
+    [InlineData("D", "F1", "Im0")]
+    [InlineData("D0x", "D", "DDDDDD")]
+    [InlineData("D2x", "D1xy", "D0x7", "D12", "D99999999999x")]
+    public void New_names_differ_from_those_of_the_page(string prefix, params string[] names)
+    {
+        PdfDictionary fonts = new(names.ToDictionary(name => name, PdfObject (_) => PdfNull.Instance));
+
+        Assert.Equal(prefix, PageResources.FindPrefix(Values.Dictionary(("Font", fonts), ("ProcSet", PdfArray.Empty))));
     }
 
     [Fact]

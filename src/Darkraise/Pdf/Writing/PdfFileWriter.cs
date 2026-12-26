@@ -252,7 +252,7 @@ internal sealed class PdfFileWriter : IDisposable
         _places[own.Number] = new PdfEntry(PdfEntryKind.Plain, _position, 0);
         AddFreeList();
         int placeBytes = 1;
-        for (long largest = _position; largest > byte.MaxValue; largest >>= 8)
+        for (long largest = _places.Values.Max(entry => entry.Place); largest > byte.MaxValue; largest >>= 8)
             placeBytes++;
         int width = KindBytes + placeBytes + IndexBytes;
         byte[] rows = new byte[width * _places.Count];

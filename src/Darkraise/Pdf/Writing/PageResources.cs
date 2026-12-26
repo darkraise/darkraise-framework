@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Pdf.Objects;
 
 namespace Darkraise.Pdf.Writing;
@@ -34,15 +35,31 @@ internal sealed class PageResources(string prefix)
     /// <summary>A beginning that none of a page's names has.</summary>
     internal static string FindPrefix(PdfDictionary resources)
     {
-        HashSet<string> names =
-        [
-            .. resources.Entries.Keys.SelectMany(kind =>
-                resources.GetDictionary(kind)?.Entries.Keys ?? Enumerable.Empty<string>()
-            ),
-        ];
-        string prefix = "D";
-        while (names.Any(name => name.StartsWith(prefix, StringComparison.Ordinal)))
-            prefix += "D";
-        return prefix;
+        const char First = 'D',
+            Last = 'x';
+        bool isFree = true;
+        var taken = new HashSet<int>();
+        foreach (string kind in resources.Entries.Keys)
+        {
+            foreach (string name in resources.GetDictionary(kind)?.Entries.Keys ?? Enumerable.Empty<string>())
+            {
+                if (!name.StartsWith(First))
+                    continue;
+                isFree = false;
+                int end = name.IndexOf(Last);
+                if (
+                    end > 0
+                    && int.TryParse(name.AsSpan(1, end - 1), NumberStyles.None, CultureInfo.InvariantCulture, out int one)
+                )
+                    taken.Add(one);
+            }
+        }
+
+        if (isFree)
+            return First.ToString();
+        int number = 0;
+        while (taken.Contains(number))
+            number++;
+        return string.Create(CultureInfo.InvariantCulture, $"{First}{number}{Last}");
     }
 }

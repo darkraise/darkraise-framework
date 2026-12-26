@@ -1,10 +1,15 @@
 using System.IO.Compression;
 using System.Text;
+using Darkraise.Graphics;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Pdf;
 using Darkraise.Pdf.Objects;
 using Darkraise.Pdf.Security;
 using Darkraise.Pdf.Text;
+using Darkraise.Pdf.Writing;
+using Darkraise.Text.Fonts;
+using Darkraise.Text.Shaping;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -17,6 +22,8 @@ internal static class PdfChecks
         + "08bf606316806>/UE<8d42fb5e089e05c00fee5b0773d2daf2dd6b759bb9bc5f280e819935ee6c6b56>/CF<</StdCF<</CFM"
         + "/AESV3>>>>/StmF/StdCF/StrF/StdCF>>";
 
+    private static readonly SolidPaint s_red = new(new ColorRgba(255, 0, 0, 255));
+
     internal static void Register(List<Check> checks)
     {
         checks.Add(new("Pdf", "A file's pages are found", Pages));
@@ -28,6 +35,7 @@ internal static class PdfChecks
         checks.Add(new("Pdf/Text", "Lines and blocks are found", Text));
         checks.Add(new("Pdf/Color", "Spaces and functions give colours", Colors));
         checks.Add(new("Pdf/Rendering", "Paths, pictures, masks and glyphs are drawn", Rendering));
+        checks.Add(new("Pdf/Writing", "Written pages, texts and pictures are read", Writing));
         checks.Add(new("Pdf/Security", "Encrypted texts are read", Security));
     }
 
@@ -167,6 +175,45 @@ internal static class PdfChecks
         using PdfDocument document = PdfDocument.Open(Write($"<<{Entries}/Length {data.Length}>>stream\n{data}\nendstream"));
         byte[] found = ((PdfStream)document.File.Load(4)).Decode(document.File.Structure, 1024).Bytes.ToArray();
         context.Require(found.AsSpan().SequenceEqual((byte[])[1, 2, 3, 2, 3, 4]), Convert.ToHexString(found));
+    }
+
+    private static void Writing(CheckContext context)
+    {
+        ShapingFont font = ShapingFont.Create(FontFile.Load(FontSamples.TrueType).Faces[0].DefaultInstance);
+        byte[] file = Write(null, page => page.DrawText("A", font, 40, new PointD(10, 60), s_red));
+        using PdfDocument first = PdfDocument.Open(file, new PdfOpenOptions { Password = "open" });
+        byte[] longer = Write(
+            first,
+            page =>
+            {
+                using PixelBuffer dot = PixelBuffer.Allocate(1, 1, PixelFormat.Rgba8);
+                ((ReadOnlySpan<byte>)[0, 0, 255, 255]).CopyTo(dot.GetRow(0, 0));
+                page.Fill(GraphicsPath.Rectangle(new RectD(0, 0, 20, 20)), new ImagePaint(dot, TileMode.Repeat, TileMode.Repeat));
+                page.Fill(
+                    GraphicsPath.Rectangle(new RectD(20, 0, 20, 20)),
+                    new LinearGradientPaint(new PointD(0, 0), new PointD(0, 1), [new(0, new ColorRgba(0, 255, 0, 255))])
+                );
+            }
+        );
+
+        using PdfDocument both = PdfDocument.Open(longer, new PdfOpenOptions { Password = "open" });
+        context.Require(!both.IsRepaired && both.Pages.Count == 2, $"{both.Pages.Count} pages");
+        context.Require(both.Pages[0].GetText().Text.Trim() == "A", both.Pages[0].GetText().Text);
+        using PixelBuffer picture = both.Pages[1].Render();
+        Span<byte> row = picture.GetRow(0, 10);
+        context.Require(row[(4 * 10) + 2] == 255 && row[4 * 10] == 0, "the tile is not blue");
+        context.Require(row[(4 * 30) + 1] == 255 && row[4 * 30] == 0, "the gradient is not green");
+
+        static byte[] Write(PdfDocument? before, Action<PdfPageWriter> draw)
+        {
+            using var output = new MemoryStream();
+            var options = new PdfWriterOptions { Encryption = new PdfEncryption { UserPassword = "open" } };
+            using PdfWriter writer = before is null ? new PdfWriter(output, options) : PdfWriter.Append(before, output);
+            using (PdfPageWriter page = writer.AddPage(100, 80))
+                draw(page);
+            writer.Finish();
+            return output.ToArray();
+        }
     }
 
     private static void Security(CheckContext context)
