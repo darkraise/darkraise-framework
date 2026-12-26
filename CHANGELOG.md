@@ -548,6 +548,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- JPEG XL: `DecodeLimits.MaxDecompressedBytes` now bounds what decoding costs, not only the size of the frames: at the
+  default 2 GiB, 358 megapixels of RGB in all frames together (715 before) and 268 of RGBA. Patches, splines, deep trees
+  and repeated transforms are charged too, so a file of a few kilobytes that would take a minute is refused. The loop
+  filters hold one set of copies instead of one for each pass.
 - TIFF decodes and encodes through the portable `TiffCodec` on Windows too: `AddWindowsCodecs()` skips `WicTiffCodec`
   as it skips WIC JPEG and WIC GIF, and a host that wants WIC adds `WicTiffCodec` above `CodecPriority.Default`.
   Exported TIFF bytes differ from WIC's, ICC profiles are exported, BigTIFF and later pages open, and a file that only

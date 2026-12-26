@@ -569,7 +569,8 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
                 shown = index == request.Frame ? decoded : null;
                 return shown is null;
             },
-            cancellationToken
+            cancellationToken,
+            request.Frame
         );
         return (shown ?? throw new MalformedFileException("A JPEG XL codestream ends before the frame it shows."), extent);
     }
@@ -591,12 +592,14 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
 
     // The frames in order, as libjxl coalesces them: every frame is decoded, blended and saved, and each displayed one
     // goes to show with its index until show returns false. The preview frame is skipped, its header counted as
-    // InitFrame counts it.
+    // InitFrame counts it. With wanted, the one displayed frame a caller needs, every frame up to it is charged before
+    // the first is decoded, so a file that asks for too much is refused at once.
     private static void DecodeDisplayed(
         JxlFile file,
         DecodeLimits limits,
         Func<int, JxlDecodedFrame, bool> show,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        int? wanted = null
     )
     {
         var codec = file.Header.Codec;
@@ -612,11 +615,34 @@ public sealed class JpegXlCodec : IImageCodec, IPushEncodingCodec
             state.Index = state.Index.Next(preview.Header);
         }
 
+        if (wanted is { } last)
+        {
+            foreach (var frame in file.Scan.Frames)
+            {
+                budget.ChargeFrame(JxlFrameDecoder.DecodedBytes(frame, codec));
+                if (frame.IsDisplayed && last-- == 0)
+                {
+                    break;
+                }
+            }
+        }
+
         int index = 0;
         foreach (var frame in file.Scan.Frames)
         {
             JxlCheckpoints.Check(JxlCheckpoint.Frame, index, cancellationToken);
-            if (JxlFrameDecoder.Decode(file.Codestream, frame, codec, budget, state, cancellationToken) is not { } decoded)
+            if (
+                JxlFrameDecoder.Decode(
+                    file.Codestream,
+                    frame,
+                    codec,
+                    budget,
+                    state,
+                    cancellationToken,
+                    charged: wanted is not null
+                )
+                is not { } decoded
+            )
             {
                 continue;
             }

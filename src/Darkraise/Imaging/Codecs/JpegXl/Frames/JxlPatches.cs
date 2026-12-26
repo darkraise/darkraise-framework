@@ -120,6 +120,11 @@ internal sealed class JxlPatches
             }
 
             budget.Charge(idCount * (16 + (12L * patches._blendingsStride)), "patch dictionary");
+            // 16 more columns stand for what a row costs however narrow it is.
+            budget.ChargeWork(
+                long.CreateSaturating((Int128)idCount * (refPos.XSize + 16) * refPos.YSize * (3 + numExtraChannels) / 3),
+                "patches"
+            );
             for (long i = 0; i < idCount; i++)
             {
                 if ((i & 0xFF) == 0xFF)
@@ -242,11 +247,7 @@ internal sealed class JxlPatches
             int drawn = 0;
             foreach (int index in active)
             {
-                if ((++drawn & 0xFF) == 0)
-                {
-                    JxlCheckpoints.Check(JxlCheckpoint.PatchDraw, drawn, cancellationToken);
-                }
-
+                JxlCheckpoints.Check(JxlCheckpoint.PatchDraw, ++drawn, cancellationToken);
                 var pos = _positions[index];
                 var refPos = _refPositions[pos.RefIndex];
                 if (pos.X >= width)

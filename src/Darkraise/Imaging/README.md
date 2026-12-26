@@ -164,10 +164,13 @@ It writes stills and animations, lossy or lossless, with the choices cjxl makes 
 - **Untrusted input:** every image, frame, crop, upsampled and preview size is checked against `DecodeLimits` before
   its planes are requested; planes, reference slots, trees, histograms, the patch dictionary, splines and the Brotli
   output of `jbrd` and `brob` boxes are charged to `MaxDecompressedBytes` first, and charged only while they are held;
-  a second total, never given back and checked against `MaxDecompressedBytes` on its own, adds each frame decoded
-  (layers, LF frames and reference-only frames included) at its upsampled size, or the image's when it is blended and
-  that is larger, in whole bytes per sample of the file's bit depth, one colour plane for gray and three otherwise, plus every extra channel, as APNG and animated WebP charge
-  their frames: a long animation, or a still composed of many layers, can be refused although each frame fits;
+  a second total, never given back and checked against `MaxDecompressedBytes` on its own, counts the decode's work.
+  Each frame decoded (layers, LF frames and reference-only frames included) adds the larger of its planes in whole
+  bytes per sample of the file's bit depth and two bytes for every sample it works on, a byte more for each pass past
+  the third, at its upsampled size, or the image's when it is blended and that is larger. Patches, splines, deep trees
+  and repeated transforms add what they cost beyond that. At the defaults a file may hold 358 megapixels of RGB in all
+  its frames together, so a long animation, or a still composed of many layers, can be refused although each frame
+  fits. `Decode` charges every frame up to the one it returns before it decodes any;
   `MaxFrames` counts every frame, shown or not;
   `MaxMetadataBytes` caps ICC, EXIF and XMP together, and the ICC profile's encoded size and entropy-code tables: the
   tables of a profile of a few kilobytes take up to about five times its size, so a cap of a few kilobytes can refuse
