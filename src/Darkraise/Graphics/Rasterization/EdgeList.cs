@@ -28,6 +28,7 @@ internal sealed class EdgeList(int maxPoints) : IDisposable
 
     private Edge[] _edges = ArrayPool<Edge>.Shared.Rent(256);
     private int _count;
+    private int _segments;
     private long _x;
     private long _y;
     private PointD _current;
@@ -43,14 +44,17 @@ internal sealed class EdgeList(int maxPoints) : IDisposable
         _count = 0;
     }
 
-    internal void Add(GraphicsPath path, in Matrix3x2D matrix, RectI clip)
+    internal void Add(GraphicsPath path, in Matrix3x2D matrix, RectI clip, CancellationToken ct)
     {
         _clip = clip;
         ReadOnlySpan<PointD> points = path.Points;
         int next = 0;
         bool open = false;
+        int sinceCheck = 0;
         foreach (PathVerb verb in path.Verbs)
         {
+            if ((++sinceCheck & 1023) == 0)
+                ct.ThrowIfCancellationRequested();
             switch (verb)
             {
                 case PathVerb.Move:
@@ -247,11 +251,13 @@ internal sealed class EdgeList(int maxPoints) : IDisposable
 
     private void FixedLine(long x, long y)
     {
+        // Counted before the clip is asked, because a curve that only touches it costs all its pieces.
+        if (++_segments > maxPoints)
+            throw new ImageLimitExceededException($"The path has more than {maxPoints} points once its curves are lines.");
+
         // A level edge covers nothing, and neither does one whose rows or columns the clip leaves out.
         if (y != _y && !IsOutside(Math.Min(_x, x), Math.Min(_y, y), Math.Max(_y, y)))
         {
-            if (_count == maxPoints)
-                throw new ImageLimitExceededException($"The path has more than {maxPoints} points once its curves are lines.");
             if (_count == _edges.Length)
             {
                 Edge[] larger = ArrayPool<Edge>.Shared.Rent(_count * 2);

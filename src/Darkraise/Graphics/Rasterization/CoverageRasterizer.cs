@@ -38,7 +38,7 @@ internal static class CoverageRasterizer
         if (clip.Width <= 0 || clip.Height <= 0 || path.IsEmpty)
             return;
         using var edges = new EdgeList(limits.MaxPathPoints);
-        edges.Add(path, matrix, clip);
+        edges.Add(path, matrix, clip, ct);
         if (edges.Edges.Length > 0)
             Draw(edges.Edges, rule, Shrink(edges.Edges, clip), limits, sink, ct);
     }
@@ -196,12 +196,12 @@ internal static class CoverageRasterizer
                 endRow = edge.Y2 >> PixelBits;
             for (int row = first; row <= last; row++)
             {
+                Count(1);
                 int y1 = row == startRow ? edge.Y1 & (OnePixel - 1) : (dy > 0 ? 0 : OnePixel);
                 int y2 = row == endRow ? edge.Y2 & (OnePixel - 1) : (dy > 0 ? OnePixel : 0);
                 if (dx == 0)
                 {
                     int column = Math.Max((edge.X1 >> PixelBits) - _left, -1) + 1;
-                    Count(1);
                     Touch(row, column, y2 - y1, (edge.X1 & (OnePixel - 1)) * 2);
                     continue;
                 }
@@ -270,7 +270,6 @@ internal static class CoverageRasterizer
                 return;
             if (Math.Max(cell, end) < _left)
             {
-                Count(1);
                 Touch(row, 0, y2 - y1, 0);
                 return;
             }
@@ -286,7 +285,7 @@ internal static class CoverageRasterizer
                 }
 
                 int last = Math.Min(end, right);
-                Count(last - cell + 1);
+                Count(last - cell);
                 long product = cell < last ? AtLeftOf(edge, dx, dy, row, cell) : 0;
                 for (; cell < last; cell++)
                 {
@@ -305,7 +304,7 @@ internal static class CoverageRasterizer
                 }
 
                 int last = Math.Max(end, _left - 1);
-                Count(cell - last + 1);
+                Count(cell - last);
                 long product = cell > last ? AtLeftOf(edge, dx, dy, row, cell) : 0;
                 for (; cell > last; cell--)
                 {

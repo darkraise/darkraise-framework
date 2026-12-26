@@ -118,6 +118,21 @@ public sealed class CoverageRasterizerTests
     }
 
     [Fact]
+    public void Work_the_clip_hides_counts_too()
+    {
+        // One corner of each shape is in the clip and the rest of it to the right: curve pieces, then rows.
+        GraphicsPath curve = new PathBuilder().MoveTo(5, 5).QuadraticTo(90_000, 0, 5, 9).ToPath();
+        GraphicsPath edge = new PathBuilder().MoveTo(9, 0).LineTo(900_000, 1).LineTo(900_000, 5_000).ToPath();
+
+        Assert.Throws<ImageLimitExceededException>(() =>
+            Draw(curve, FillRule.NonZero, new RectI(0, 0, 10, 10), new GraphicsLimits { MaxPathPoints = 200 })
+        );
+        Assert.Throws<ImageLimitExceededException>(() =>
+            Draw(edge, FillRule.NonZero, new RectI(0, 0, 10, 5_000), new GraphicsLimits { MaxEdgePixels = 2_000 })
+        );
+    }
+
+    [Fact]
     public void A_cancelled_token_stops_the_drawing() =>
         Assert.Throws<OperationCanceledException>(() =>
             CoverageRasterizer.Draw(
