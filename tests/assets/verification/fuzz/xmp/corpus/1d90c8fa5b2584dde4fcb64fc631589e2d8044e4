@@ -1,0 +1,10 @@
+<x:xmpmeta xmlns:x='a:'>
+<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>
+
+ <rdf:Description xmlns:dc='tp:/'>
+  <dc:creator> <rdf:Seq>  <rdf:li>h</rdf:li>
+  </rdf:Seq>
+  </dc:creator> <dc:title>
+ <rdf:Alt><rdf:li xml:gal='lt'>Da</rdf:li>   </rdf:Alt> </dc:title></rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>
