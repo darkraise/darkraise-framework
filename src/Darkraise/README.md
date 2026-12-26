@@ -14,7 +14,7 @@ dotnet add package Darkraise
 | Dependency injection | `ServiceContainer` (`IServiceRegistry` + `IServiceResolver`), scopes, keyed and factory registrations, `LazyService<T>` |
 | Data access | `IBoundedContext`, `IRepository<T>` (extends `IQueryable<T>`), change interceptors, `ChangeSet` |
 | CQRS and business actions | `IDispatcher`, `IQueryHandler<,>`, `ICommandHandler<>`, `Business<TContext>.Action<,>`, audit interceptors |
-| Logging | `ISimpleLogger` with console, file and debug sinks, text and JSON formatters, enrichers |
+| Logging | `ISimpleLogger` with console, file and debug sinks, text and JSON formatters, enrichers; `CrashLog` writes an error nobody caught to a file and ends the process quietly |
 | Background jobs | `IJobClient` / `IJobServer`, cron scheduling, recurring and continuation jobs, file-backed storage |
 | HTTP and networking | `IRestClient` with a fluent request builder, auth handlers, retry policies, proxy rotation, route tracing, DNS |
 | Mail | Raw SMTP client over `TcpClient` + `SslStream` — plaintext, STARTTLS and implicit TLS |

@@ -49,6 +49,9 @@ public class DarkraiseApplication : Application
 
         DispatcherUnhandledException += HandleDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += HandleUnhandledDomainException;
+        // After the handler above, which writes to the application's own log: this one ends the process.
+        if (CrashFolder is { } crashes)
+            CrashLog.Install(crashes, () => Environment.Exit(ApplicationExitCodes.UnhandledException));
         TaskScheduler.UnobservedTaskException += HandleUnobservedTaskException;
 
         Exit += (s, e) =>
@@ -76,6 +79,13 @@ public class DarkraiseApplication : Application
             }
         };
     }
+
+    /// <summary>
+    /// Where an error that ends the application is written; no window is shown for it, and the exit code is
+    /// <see cref="ApplicationExitCodes.UnhandledException"/>. See <see cref="CrashLog"/>. Null leaves such errors to the
+    /// runtime. Read in the constructor.
+    /// </summary>
+    protected virtual string? CrashFolder => CrashLog.DefaultFolder;
 
     /// <summary>
     /// Override to configure additional services in the DI container.
