@@ -1,6 +1,6 @@
 # Remote module — programme design
 
-**Status:** partly planned — 10 of 12 parts
+**Status:** planned — 12 of 12 parts
 
 The Remote programme's one live tracker since 2026-12-22 (dforge 6). It replaces the epic register
 `docs/dforge/registers/2026-12-07-remote.md`, which stays as history. The architecture is not repeated here:
@@ -68,6 +68,16 @@ Asked for part 11, 2026-12-26 (26 to 39 are left to the plans of parts 10 and 12
     own." "A check at the end of a phase takes a minute at most on this PC, and nobody waits more than 30 minutes for CI."
 43. "The plan has a table of every public type and member that changes, goes or stays though it is doubtful, each with its reason, so that I can rule on it in
     one reading."
+
+Asked for part 12, 2026-12-26:
+
+44. "Every flow and use case of this part is tested, its good way and each way it can fail, against real servers in the test where that can be, and the
+    plan says what stays unproved."
+45. "It can be built by an auto run in fresh sessions at medium effort, phase by phase, each phase small enough for one session, committed and checked on
+    its own. The plan names every rule, use case, gap and planted fault a phase has to answer for. A check at the end of a phase takes a minute at most on
+    this PC, and nobody waits more than 30 minutes for CI."
+46. "`src/Darkraise/Net` is released and in use: a change of behaviour that a caller can notice has to be worth it, stands in the changelog, and has its
+    own decision in the plan. Where the draft changes more than ask 21 needs, leave it out."
 
 ## Ways
 
@@ -169,14 +179,15 @@ All six are settled, each by the plan or the contract of the part named, which c
 
 ## Put off
 
-Part 12's review of `src/Darkraise/Net` leaves these five out. No part of this programme takes them up.
+Part 12's review of `src/Darkraise/Net` leaves these five out. No part of this programme takes them up; with what else
+that review puts off they stand in its `deferred.md`.
 
 | What | When it is due, or done |
 |---|---|
 | XML documentation of the public members of `Net/Http` that part 12 does not touch (133 of 147 have none) | Done when CS1591 is an error in `src/Darkraise/Net/Http/.editorconfig` and `ModuleGuard`'s folders below it have their NativeAOT checks |
 | `RestClient` with a handler or a certificate callback of the caller's | Due when a consumer needs one |
-| `JsonRpcConnection`: a bound on the requests that run at the same time, and on the bytes of the messages that wait (128 of up to `maxMessageBytes` each) | Due with a server that faces peers it does not trust; today's are local tools |
-| `src/Darkraise/Crawling/Policy/CrawlPolicy.cs:158-189`, a second copy of the reserved-address check without the ranges part 12 adds | Done when the copy is gone and `CrawlPolicy` still refuses every literal it refuses today; it is the stricter one for 192.0/16, 192.2/16 and 198.51/16 |
+| `JsonRpcConnection`: a bound on the requests that run at the same time, and on the bytes of the messages that wait (up to `maxMessageBytes` each, any number since part 12) | Due with a server that faces peers it does not trust; today's are local tools |
+| `src/Darkraise/Crawling/Policy/CrawlPolicy.cs:158-189`, a second copy of the reserved-address check without the names part 12 adds | Done when the copy is gone and `CrawlPolicy` still refuses every literal it refuses today; it is the stricter one for 192.0/16, 192.2/16 and 198.51/16 |
 | Whether the seven free proxy sources still answer, and in the format the providers read | Done by a run by hand against the live sites; no test reaches them |
 
 ## Roadmap
@@ -194,7 +205,7 @@ Part 12's review of `src/Darkraise/Net` leaves these five out. No part of this p
 | 9 Legacy profile | 14, 24, 25 | `Ssh/Transport`, `Ssh/Keys`, `Ssh/Authentication`, `Cryptography`, the resolver in `Ssh`, `tools/remote` servers, the workflow, gate 19 | 4, 6, 8 | `docs/dforge/work/2026-12-26-0547-remote-legacy` |
 | 10 Windows half | 15, 16, 17, 30, 31, 32 | `Darkraise.Win32UI/Remote`, `Darkraise.Win32UI/Platform/Windows/Remote`, `Core/NativeMethods`, the secret store's interface in core, `Ssh/Agent`'s pipe connector, the job `remote-windows`, gate 19 | 4, 8 | `docs/dforge/work/2026-12-26-0550-remote-windows` |
 | 11 Performance, sample and stable API | 18, 19, 20, 40, 41, 42, 43 | benchmark rows, `tools/benchmarks`, `samples`, `tools/remote`, the workflow, the public API, the README, gate 19 | 5, 6, 7, 8, 9, 10 | `docs/dforge/work/2026-12-26-1046-remote-stable` |
-| 12 Review of `src/Darkraise/Net` | 21 | `src/Darkraise/Net` | 11 | |
+| 12 Review of `src/Darkraise/Net` | 21, 44, 45, 46 | `src/Darkraise/Net`, `Darkraise.Core.Tests`, `tools/net-check.sh`, two fuzz targets, the native build's parts in the workflow | 11 | `docs/dforge/work/2026-12-26-0713-remote-net` |
 
 After part 4 the module is a usable SSH client; parts 5 to 10 may then change places on the owner's word.
 

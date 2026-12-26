@@ -1,0 +1,30 @@
+# Single clauses that no test holds
+
+The draft and today's suite leave them open, and the rows of `flows.md` do not ask for them. The phase writes a test (`Class.Method`; several with `;`) into the last cell.
+
+| Gap | Rule | What nothing would notice | Phase | Tests |
+|---|---|---|---|---|
+| N1 | H2 | `Proxy-Authorization` is sent on to the next step, as the draft does | 4 | |
+| N2 | H2 | A header that the authenticator changed, and did not add, counts as its own | 4 | |
+| N3 | H3 | An API key in the query is added to the URL of another origin | 4 | |
+| N4 | H2 | The documentation's promise: a key in `DefaultHeaders`, `AddHeader` or a middleware does follow a redirect | 4 | |
+| N5 | H9 | An authenticator that throws gives what it gives today, for `ExecuteAsync` and `OpenResponseAsync` | 5 | |
+| N6 | H24 | After a redirect a GET, and a POST marked as idempotent, are still sent again | 5 | |
+| N7 | H23 | The wait before a retry counts against no attempt's timeout | 5 | |
+| N8 | H22 | A `Retry-After` in the past or with nonsense in it leaves the back-off | 5 | |
+| N9 | H1 | The exception holds the header's name and not its value, also for a name with a line break, which .NET would drop | 6 | |
+| N10 | H10 | A damaged body that is read as a stream throws what the documentation says | 6 | |
+| N11 | H13 | UTF-16 by its charset with a byte order mark | 6 | |
+| N12 | H6 | A value type: `Data` of a 204 is its default, and the documentation says so | 6 | |
+| N13 | J3 | The answer to a request whose caller has given up, met in the queue, is dropped and nothing else | 7 | |
+| N14 | J3 | An error as an answer keeps its place too | 7 | |
+| N15 | J6 | A header line over 8,192 bytes; a `Content-Length` above the bound takes no memory | 8 | |
+| N16 | J7 | A message nested too deep and one with a member twice are answered, and reading goes on | 8 | |
+| N17 | S1 | The exception for another content type names the type and nothing of the body | 9 | |
+| N18 | J3 | Two programs with `Content-Length` framing, where a notification's handler asks back | 9 | |
+| N19 | X1 | A provider of one proxy for each request is asked on after a dead one | 11 | |
+| N20 | C2 | `PollResultsAsync` of both classes reports on the caller's context | 10 | |
+| N21 | W1 | Tracer and watcher send through `ProbePayload` | 10 | |
+| N22 | X6 | A provider that threw once is asked again by the next call | 11 | |
+| N23 | H24 | A POST that a 307 or 308 sent on is still sent again after a 429 and after a failed connection | 5 | |
+| N24 | J3 | A request that a notification's handler sent: its answer comes at once, its partial results after the handler has ended | 7 | |
