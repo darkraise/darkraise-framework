@@ -309,7 +309,9 @@ class Sandbox:
 
 def ledger(test, sandbox, results=None):
     results = results or os.path.join(sandbox.dir, "results.jsonl")
-    proc = subprocess.run([sys.executable, RUN, "ledger", sandbox.out, results], capture_output=True, text=True, timeout=60)
+    # By the script that wrote the report: today's refuses one that does not name its build.
+    command = [sys.executable, sandbox.script, "ledger", sandbox.out, results]
+    proc = subprocess.run(command, capture_output=True, text=True, timeout=60)
     return proc, results
 
 

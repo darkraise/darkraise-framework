@@ -59,6 +59,7 @@ AGENT_LIMIT = 300
 ADD_LIMIT = 10
 RUN_LIMIT = 150
 CONNECT_LIMIT = 30
+LOOK_LIMIT = 5
 # For one answer on the terminal. The program that Ctrl+C has to end would run for longer.
 ANSWER_LIMIT = 10
 SLEEP = 25
@@ -250,6 +251,17 @@ def drive_signal(terminal, password):
     return [(SIGNALLED, "; ".join(found) or None)]
 
 
+def what_runs(terminal_echoes):
+    """Where both sides of a `connect` stand that does not end, as lines. The servers run in containers, whose processes are this
+    machine's too. A terminal that echoes again has its first mode back, so the program had seen the end of the shell."""
+    _, threads = run(["ps", "-eLo", "pid,ppid,tid,stat,etimes,wchan:24,args"], LOOK_LIMIT)
+    _, sockets = run(["ss", "-tn"], LOOK_LIMIT)
+    sides = re.compile(r"dropbear|sshd|bash|sleep|darkraise-remote-sample")
+    shown = [line[:200] for line in threads.split("\n") if sides.search(line)]
+    shown += [line for line in sockets.split("\n") if "127.0.0.1" in line]
+    return [f"its terminal {'echoes again' if terminal_echoes else 'is in the raw mode'}", *shown]
+
+
 class PseudoTerminal:
     """A program on a terminal of 40 lines and 120 columns, which is its controlling one, and this script at the other end."""
 
@@ -263,6 +275,8 @@ class PseudoTerminal:
         self._master, self._slave = pty.openpty()
         fcntl.ioctl(self._slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
         self._bytes, self._seen = b"", 0
+        # What was found when the program did not end.
+        self.findings = []
         # --foreground: timeout(1) hands a signal on once. Else it sends it to the whole group too, and a second one ends the
         # sample at once.
         command = ["setsid", "--ctty", "timeout", "--foreground", "-k", "5", str(CONNECT_LIMIT), *command]
@@ -306,7 +320,11 @@ class PseudoTerminal:
 
     def finish(self):
         """The status of the program, once it has ended."""
-        self._wait(lambda: self._process.poll() is not None, "it did not end")
+        try:
+            self._wait(lambda: self._process.poll() is not None, "it did not end")
+        except Failure:
+            self.findings = what_runs(bool(self.mode()[3] & self._echo))
+            raise
         while self._read(0):
             pass
         return self._process.returncode
@@ -333,7 +351,8 @@ def connect_config(server, known, key_file):
 
 
 def run_connects(binary, server, directory):
-    """The three starts of `connect`, one after another: each (name, what is wrong or None), and what the bad ones wrote."""
+    """The three starts of `connect`, one after another: each (name, what is wrong or None), and what is to be said of the bad ones:
+    what they wrote, and what was found when one did not end."""
     known, results, texts = os.path.join(directory, "known_hosts"), [], []
 
     def command(key_file):
@@ -346,7 +365,8 @@ def run_connects(binary, server, directory):
     def take(found, output):
         results.extend(found)
         if any(reason for _, reason in found):
-            texts.append(output)
+            # As a literal, for it holds what drives a terminal.
+            texts.append(f"one start of connect wrote {ascii(output)}")
 
     # A file, so that the script need not write while the program does.
     with open(os.path.join(directory, "script"), "w+b") as script:
@@ -361,6 +381,7 @@ def run_connects(binary, server, directory):
     for drive in (drive_shell, drive_signal):
         with PseudoTerminal(command("none"), TERM="xterm") as terminal:
             take(drive(terminal, server["password"]), terminal.output)
+            texts.extend(terminal.findings)
     return results, texts
 
 
@@ -428,8 +449,7 @@ def report(server, status, output, connects, summary):
     lines = [f"FAIL {name}: {reason}" if reason else f"ok {name}" for name, reason in results]
     print("\n".join([f"== {server['id']}", hidden(output).rstrip(), *map(hidden, lines)]), flush=True)
     for text in texts:
-        # As a literal, for it holds what drives a terminal.
-        print(f"-- one start of connect wrote {hidden(ascii(text))}", flush=True)
+        print(f"-- {hidden(text)}", flush=True)
     if summary:
         lines = "".join(f"{hidden(line)}\n" for line in [*(match[0] for match in reports(output)), *lines])
         with open(summary, "a", encoding="utf-8") as file:

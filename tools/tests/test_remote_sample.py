@@ -85,6 +85,8 @@ STUB = textwrap.dedent(
                 os.write(1, b"after-2\\r\\n")
             elif "exit 5" in line:
                 put_back()
+                if fault == "does not end":
+                    time.sleep(20)
                 sys.exit(5)
 
     if args[:1] == ["connect"]:
@@ -509,8 +511,8 @@ class SampleRunTests(unittest.TestCase):
                 self.assertIn(f"\nIdentityFile {'none' if call['terminal'] else f'/keys/client_{key}'}\n", call["config"])
 
     def test_a_connect_that_goes_wrong_is_red_on_a_real_terminal(self):
-        faults = ["echoes the password", "swallows Ctrl+C", "leaves the mode raw"]
-        servers = [server(f"server-{port}", "openssh", port) for port in (40001, 40002, 40003)]
+        faults = ["echoes the password", "swallows Ctrl+C", "leaves the mode raw", "does not end"]
+        servers = [server(f"server-{port}", "openssh", port) for port in (40001, 40002, 40003, 40004)]
         code, output, _ = self.main(
             servers, {str(40001 + index): {"lines": PASSED, "connect": fault} for index, fault in enumerate(faults)}
         )
@@ -525,8 +527,12 @@ class SampleRunTests(unittest.TestCase):
                 "server-40002: connect-mode-end: not reached",
                 f"server-40003: connect-mode-end: {mode}",
                 f"server-40003: connect-mode-signal: {mode}",
+                "server-40004: connect-mode-end: it did not end: in 3 s",
             ],
         )
+        # Only the one that did not end says where it and the server stood, and that it had given the terminal back.
+        self.assertEqual(output.count("-- its terminal echoes again\n"), 1, output)
+        self.assertRegex(output, r"-- +\d+ .*darkraise-remote-sample")
         self.assertNotIn(PASSWORD, output + self.read_summary())
 
     def test_a_run_that_fails_and_one_that_hangs_do_not_stop_the_others(self):
