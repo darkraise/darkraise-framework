@@ -23,7 +23,9 @@ internal static class HelpText
         dlender build <parts file>
             Makes the figure of a parts file: a GLB, its faults, a picture of it from five sides, and when the file names
             pictures its outlines and the sheet of compare. Counts the round in the folder of --out, keeps its parts file
-            in rounds/, and says whether it is better or worse than the best round before.
+            in rounds/, and says whether it is better or worse than the best round before. In the answer "number" counts
+            every build in the folder and names its file in rounds/; "tries" counts the rounds of the whole figure alone, or
+            with --only those of this part. The pictures of the model are grey all over: colours are in the GLB only.
             --only <part>        one part alone, counted by itself and without a bar for the outlines
             --over <mean>        the bar for the mean of the outlines in percent (95); "ok" needs more than it
             --strict             also: at most 5 % of the triangles from raw points, 300 numbers a part, 4000 in the file

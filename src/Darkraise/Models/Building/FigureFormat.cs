@@ -150,7 +150,12 @@ public static class FigureFormat
               r  the picture's row, downwards
             Widths come from the front and back pictures, depths from the side pictures, rows from any.
             Angles go round the figure: 0 is the front, 90 its own left side, 180 its back, 270 its right side.
+            The pictures are drawn from "distance" dots away, level with "eyeRow". So what is nearer to the viewer than the
+            figure's middle looks larger there, and lower when it is below eyeRow: a toe at y -100 and r 1370, seen from the
+            front with eyeRow 700 and distance 8000, is drawn 8 rows lower, at 700 + 670 * 8000 / 7900. Type such a part that
+            much smaller and higher. Soles then stand a little above groundRow, which is right.
             Every part has to be closed: no open edge. Parts may stand in each other, and should where they meet.
+            Triangles: a loft or a tube has about 2 x columns x its rows of faces, and thickness doubles that.
 
             The file's keys:
 

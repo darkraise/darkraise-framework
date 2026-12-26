@@ -17,7 +17,7 @@ internal sealed class MeltShape : Shape
     private static readonly FormatKey Pieces = new(
         "pieces",
         """[{ "shape": "tube", … }, …]""",
-        "Closed shapes that stand in each other, each with its shape, that shape's keys and, where wanted, modifiers; no name, no colour, no mirror, no melt in it."
+        "Closed shapes that stand deep in each other, each with its shape, that shape's keys and, where wanted, modifiers; no name, no colour, no mirror, no melt in it. Start a finger well inside the palm: one that begins at its edge leaves a slit, which is no fault of the mesh and is not reported."
     );
     private static readonly NumberKey Size = new(
         "size",

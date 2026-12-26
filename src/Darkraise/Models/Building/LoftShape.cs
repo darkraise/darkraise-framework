@@ -24,7 +24,7 @@ internal sealed class LoftShape : Shape
     private static readonly FormatKey Axis = new(
         "axis",
         "\"r\" or \"y\"; \"r\" when missing",
-        "What the rows follow. With \"y\" the keys of rows are depths and each oval stands upright: [right, left, upper row, lower row, …], as for a foot. There 0 degrees is above and 180 below."
+        "What the rows follow. With \"y\" the keys of rows are depths and each oval stands upright: [right, left, upper row, lower row, …], as for a foot. There 0 degrees is above and 180 below, and the round front is that of the upper half, the round back that of the lower."
     );
     private static readonly CountKey Columns = new("columns", 3, MostSteps, "24", "The points round each oval.");
     private static readonly CountKey Steps = new(
@@ -56,12 +56,12 @@ internal sealed class LoftShape : Shape
     private static readonly FormatKey Arc = new(
         "arc",
         "[from, to] in degrees",
-        "Only this piece of the round: 0 is the front, 90 the own left, 180 the back, 270 or -90 the own right. It has open edges until thickness closes them."
+        "Only this piece of the round: 0 is the front, 90 the own left, 180 the back, 270 or -90 the own right. These four are the ends of the oval whatever its sizes; an angle between them is one on a circle that is then drawn out to the oval, so it is not the angle you see from the middle. It has open edges until thickness closes them."
     );
     private static readonly FormatKey Top = new(
         "top",
         "a row, or { \"<degrees>\": row, … }",
-        "Where the shape begins, by angle; a table up to 180 degrees counts for both sides. The first of rows when missing."
+        "Where the shape begins, by angle as in arc; a table up to 180 degrees counts for both sides. The first of rows when missing."
     );
     private static readonly FormatKey Bottom = new("bottom", "like top", "Where the shape ends. The last of rows when missing.");
     private static readonly FormatKey Edges = new(
