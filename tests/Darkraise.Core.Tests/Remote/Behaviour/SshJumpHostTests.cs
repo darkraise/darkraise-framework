@@ -27,7 +27,7 @@ public sealed class SshJumpHostTests
     public async Task A_host_is_reached_over_two_others(string server)
     {
         RemoteServer announced = AnnouncedServers.Get(server);
-        var verifier = new AskedVerifier(announced.ConnectOptions().HostKeyVerifier!);
+        var verifier = new AskedVerifier(announced.ConnectOptions().HostKeyVerifier);
         SshConnectionOptions first = announced.ConnectOptions();
         first.HostKeyVerifier = verifier;
         SshConnectionOptions second = Behind(first, announced, ItselfByName);

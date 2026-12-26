@@ -3,6 +3,7 @@ using Darkraise.Remote;
 using Darkraise.Remote.Ssh;
 using Darkraise.Remote.Ssh.Authentication;
 using Darkraise.Remote.Ssh.Configuration;
+using Darkraise.Remote.Ssh.KnownHosts;
 using Darkraise.Remote.Testing;
 using Darkraise.Win32UI.Remote;
 
@@ -93,7 +94,7 @@ public sealed class RemoteReadmeTests
     [Fact]
     public void A_login_can_use_both_agents_of_windows()
     {
-        var options = new SshConnectionOptions("build.example", "deploy");
+        var options = new SshConnectionOptions("build.example", "deploy", new KnownHostsVerifier(null));
 
         // README:pageant
         // One object for the login and for every terminal that forwards the agent.

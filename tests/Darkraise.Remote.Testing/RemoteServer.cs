@@ -43,11 +43,10 @@ public sealed record RemoteServer(
     /// </summary>
     /// <returns>Options of the caller's own on every call, which a test changes as it needs.</returns>
     public SshConnectionOptions ConnectOptions() =>
-        new(Endpoint.Host, User)
+        new(Endpoint.Host, User, new AnnouncedHostKeys(HostKeys))
         {
             Port = Endpoint.Port,
             Algorithms = IsLegacy ? SshAlgorithms.Legacy : SshAlgorithms.Modern,
-            HostKeyVerifier = new AnnouncedHostKeys(HostKeys),
             Authentication = [new SshPublicKeyAuthentication(keyFiles: [KeyFile])],
         };
 

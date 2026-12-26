@@ -852,7 +852,7 @@ public sealed class SecretStoreSampleTests
         new(new SshServerPeerOptions { UserName = userName, Program = static session => session.ExitAsync(0) });
 
     private static SshConnectionOptions OptionsFor(SshServerPeer peer, string userName) =>
-        new(SshFace.Host, userName) { HostKeyVerifier = new StubVerifier(), Route = peer.Route };
+        new(SshFace.Host, userName, new StubVerifier()) { Route = peer.Route };
 
     private static void AssertCleared(RemoteSecret secret) => Assert.True(IsCleared(secret), "A copy of the password is left.");
 
@@ -884,7 +884,7 @@ public sealed class SecretStoreSampleTests
                     Program = tunnel => _target.ServeAsync(new PeerTunnel(tunnel), Token),
                 }
             );
-            Jump = new SshConnectionOptions("jump.test", "user") { HostKeyVerifier = new StubVerifier(), Route = _jump.Route };
+            Jump = new SshConnectionOptions("jump.test", "user", new StubVerifier()) { Route = _jump.Route };
             Target = OptionsFor(_target, "user");
             Target.Route = new SshJumpRoute(Jump);
         }
@@ -927,7 +927,7 @@ public sealed class SecretStoreSampleTests
         )
         {
             LoginDialogs dialogs = this;
-            SshConnectionOptions jumpHost = jumpHostOptions ?? new SshConnectionOptions("jump.test", "user");
+            SshConnectionOptions jumpHost = jumpHostOptions ?? new SshConnectionOptions("jump.test", "user", new StubVerifier());
 
             // README:secret-login-use
             using var secrets = new LoginSecrets(store, dialogs);

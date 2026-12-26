@@ -112,12 +112,7 @@ internal sealed class ScriptedPageant
 internal static class PeerLogin
 {
     public static SshConnectionOptions To(ConnectionRoute route, params SshAuthenticationMethod[] methods) =>
-        new("host.example", "user")
-        {
-            Route = route,
-            HostKeyVerifier = new AcceptAll(),
-            Authentication = [.. methods],
-        };
+        new("host.example", "user", new AcceptAll()) { Route = route, Authentication = [.. methods] };
 
     // A program on the server that asks the forwarded agent for its keys and then for a signature with `key`. It returns the two
     // answers, each from its type byte on.

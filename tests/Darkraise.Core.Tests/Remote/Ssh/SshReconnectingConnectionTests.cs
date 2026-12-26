@@ -42,8 +42,8 @@ public sealed class SshReconnectingConnectionTests
         ArgumentException wrong = await Assert.ThrowsAsync<ArgumentException>(() => ConnectAsync(options));
         Assert.StartsWith("Port is 0;", wrong.Message, StringComparison.Ordinal);
         options = host.OptionsOn(clock);
-        options.HostKeyVerifier = null;
-        await Assert.ThrowsAsync<InvalidOperationException>(() => ConnectAsync(options));
+        options.HostKeyVerifier = null!;
+        await Assert.ThrowsAsync<ArgumentException>(() => ConnectAsync(options));
 
         using var source = new CancellationTokenSource();
         await source.CancelAsync();
@@ -142,7 +142,7 @@ public sealed class SshReconnectingConnectionTests
         options.Host = "elsewhere.test";
         options.Port = 2222;
         options.UserName = "nobody";
-        options.HostKeyVerifier = null;
+        options.HostKeyVerifier = null!;
         options.Authentication = [];
         options.Progress = null;
         options.Banner = null;

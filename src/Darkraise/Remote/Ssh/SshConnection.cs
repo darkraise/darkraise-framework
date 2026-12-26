@@ -120,7 +120,7 @@ public sealed class SshConnection : IAsyncDisposable
     /// starts with <c>Route</c>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// The options, or those of a jump host, have no <see cref="SshConnectionOptions.HostKeyVerifier"/>.
+    /// A callback gave another number of answers than the server asked for.
     /// </exception>
     /// <exception cref="RemoteConnectionException">
     /// The host, a proxy or a jump host could not be reached, or the connection was lost, in the login too when the server had
@@ -403,7 +403,7 @@ public sealed class SshConnection : IAsyncDisposable
         var options = new SshTransportOptions
         {
             Endpoint = endpoint,
-            HostKeyVerifier = settings.HostKeyVerifier!,
+            HostKeyVerifier = settings.HostKeyVerifier,
             Algorithms = settings.Algorithms,
             Limits = settings.Limits,
             RekeyAfterBytes = settings.RekeyAfterBytes,

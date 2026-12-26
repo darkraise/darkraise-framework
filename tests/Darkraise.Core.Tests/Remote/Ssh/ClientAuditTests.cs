@@ -48,10 +48,9 @@ public sealed class ClientAuditTests
         string? port = Environment.GetEnvironmentVariable(PortVariable);
         Assert.SkipWhen(string.IsNullOrEmpty(port), $"no listener of the client audit announced ({PortVariable})");
         var progress = new RecordingProgress();
-        var options = new SshConnectionOptions("127.0.0.1", "audit")
+        var options = new SshConnectionOptions("127.0.0.1", "audit", new StubVerifier())
         {
             Port = int.Parse(port!, CultureInfo.InvariantCulture),
-            HostKeyVerifier = new StubVerifier(),
             Authentication = [new SshPasswordAuthentication(SshFace.Password)],
             ConnectTimeout = TimeSpan.FromSeconds(20),
             Progress = progress,

@@ -317,10 +317,13 @@ public sealed class SshHostResolver
     {
         SshHostConfiguration read = lines.Configuration;
         RequireTarget(read);
-        var options = new SshConnectionOptions(read.HostName, read.UserName)
+        var options = new SshConnectionOptions(
+            read.HostName,
+            read.UserName,
+            _trust.Read(lines, ConfirmHostKey, WriteFailed, Logger)
+        )
         {
             Port = read.Port,
-            HostKeyVerifier = _trust.Read(lines, ConfirmHostKey, WriteFailed, Logger),
             Authentication = await SshHostResolverLogin.ReadAsync(this, lines, agent, cancellationToken).ConfigureAwait(false),
             Algorithms = SshHostResolverAlgorithms.Read(lines),
             Route = SshHostResolverRoute.Read(lines, jumpHost),

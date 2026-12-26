@@ -451,10 +451,13 @@ internal static class RemoteRows
         SshKeyExchangeAlgorithm kex = SshKeyExchangeAlgorithm.Curve25519Sha256,
         SshCipherAlgorithm cipher = SshCipherAlgorithm.Aes256Gcm
     ) =>
-        new(Text(file, "host"), Text(file, "user"))
+        new(
+            Text(file, "host"),
+            Text(file, "user"),
+            new KnownHostsVerifier(new KnownHostsFile(Text(file, "knownHosts"))) { ReadOnlyFiles = [] }
+        )
         {
             Port = file.GetProperty("port").GetInt32(),
-            HostKeyVerifier = new KnownHostsVerifier(new KnownHostsFile(Text(file, "knownHosts"))) { ReadOnlyFiles = [] },
             Authentication = [new SshPublicKeyAuthentication([Text(file, "keyFile")])],
             Algorithms = new SshAlgorithms
             {

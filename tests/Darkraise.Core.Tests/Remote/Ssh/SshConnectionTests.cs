@@ -38,12 +38,13 @@ public sealed class SshConnectionTests
     [Fact]
     public void Options_begin_with_their_defaults()
     {
-        var options = new SshConnectionOptions("example.org", "user");
+        var verifier = new StubVerifier();
+        var options = new SshConnectionOptions("example.org", "user", verifier);
 
         Assert.Equal("example.org", options.Host);
         Assert.Equal("user", options.UserName);
         Assert.Equal(22, options.Port);
-        Assert.Null(options.HostKeyVerifier);
+        Assert.Same(verifier, options.HostKeyVerifier);
         Assert.Empty(options.Authentication);
         Assert.Same(SshAlgorithms.Modern, options.Algorithms);
         Assert.Same(ConnectionRoute.Direct, options.Route);
@@ -60,9 +61,23 @@ public sealed class SshConnectionTests
         Assert.Null(options.Banner);
         Assert.Equal(16_777_216, new SshCommandOptions().MaxOutputLength);
 
-        Assert.Equal("host", Assert.Throws<ArgumentNullException>(() => new SshConnectionOptions(null!, "user")).ParamName);
-        Assert.Equal("userName", Assert.Throws<ArgumentNullException>(() => new SshConnectionOptions("host", null!)).ParamName);
+        Assert.Equal(
+            "host",
+            Assert.Throws<ArgumentNullException>(() => new SshConnectionOptions(null!, "user", verifier)).ParamName
+        );
+        Assert.Equal(
+            "userName",
+            Assert.Throws<ArgumentNullException>(() => new SshConnectionOptions("host", null!, verifier)).ParamName
+        );
     }
+
+    // Without the argument it does not compile.
+    [Fact]
+    public void Options_cannot_be_made_without_a_verifier() =>
+        Assert.Equal(
+            "hostKeyVerifier",
+            Assert.Throws<ArgumentNullException>(() => new SshConnectionOptions("host", "user", null!)).ParamName
+        );
 
     // The message starts with the property and its value, and the route was never asked for anything.
     [Fact(Timeout = Limit)]
@@ -187,11 +202,9 @@ public sealed class SshConnectionTests
     {
         var route = new RecordingRoute((_, _) => throw new InvalidOperationException("The route was opened."));
         SshConnectionOptions options = SshFace.OptionsFor(route);
-        options.HostKeyVerifier = null;
+        options.HostKeyVerifier = null!;
 
-        InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            SshConnection.ConnectAsync(options, Token)
-        );
+        ArgumentException refused = await Assert.ThrowsAsync<ArgumentException>(() => SshConnection.ConnectAsync(options, Token));
         Assert.StartsWith("HostKeyVerifier ", refused.Message, StringComparison.Ordinal);
         Assert.Null(route.Request);
 
@@ -214,7 +227,7 @@ public sealed class SshConnectionTests
                 options.Host = "other.test";
                 options.Port = 1;
                 options.UserName = "nobody";
-                options.HostKeyVerifier = null;
+                options.HostKeyVerifier = null!;
                 options.Limits = null!;
                 options.Algorithms = null!;
                 methods.Clear();
@@ -316,10 +329,9 @@ public sealed class SshConnectionTests
         await using var peer = new SshServerPeer();
         Task serving = ServeAsync();
         var progress = new RecordingProgress();
-        var options = new SshConnectionOptions("127.0.0.1", "user")
+        var options = new SshConnectionOptions("127.0.0.1", "user", new StubVerifier())
         {
             Port = ((IPEndPoint)listener.LocalEndpoint).Port,
-            HostKeyVerifier = new StubVerifier(),
             Authentication = [new SshPasswordAuthentication(SshFace.Password)],
             Progress = progress,
         };

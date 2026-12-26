@@ -20,7 +20,7 @@ public sealed class SshHostResolverValuesTests
     [Fact]
     public async Task A_time_or_a_size_that_the_options_do_not_take_is_moved_to_the_nearest_one()
     {
-        var defaults = new SshConnectionOptions("web", "alice");
+        var defaults = new SshConnectionOptions("web", "alice", new StubVerifier());
         (string Line, Func<SshConnectionOptions, object> Read, string Expected)[] rows =
         [
             ("ConnectTimeout 90", static one => one.ConnectTimeout, "00:01:30"),

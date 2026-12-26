@@ -545,15 +545,15 @@ public sealed class SshJumpRouteTests
     [InlineData(true)]
     public async Task The_options_of_every_jump_host_are_checked_first(bool isBehindAnother)
     {
-        (string Name, Action<SshConnectionOptions> Break, Type Error)[] cases =
+        (string Name, Action<SshConnectionOptions> Break)[] cases =
         [
-            ("HostKeyVerifier", static options => options.HostKeyVerifier = null, typeof(InvalidOperationException)),
-            ("Port", static options => options.Port = 0, typeof(ArgumentException)),
-            ("UserName", static options => options.UserName = "", typeof(ArgumentException)),
-            ("ConnectTimeout", static options => options.ConnectTimeout = TimeSpan.Zero, typeof(ArgumentException)),
-            ("Route", static options => options.Route = null!, typeof(ArgumentException)),
+            ("HostKeyVerifier", static options => options.HostKeyVerifier = null!),
+            ("Port", static options => options.Port = 0),
+            ("UserName", static options => options.UserName = ""),
+            ("ConnectTimeout", static options => options.ConnectTimeout = TimeSpan.Zero),
+            ("Route", static options => options.Route = null!),
         ];
-        foreach ((string name, Action<SshConnectionOptions> breakIt, Type type) in cases)
+        foreach ((string name, Action<SshConnectionOptions> breakIt) in cases)
         {
             var untouched = new RecordingRoute();
             SshConnectionOptions broken = OptionsFor(SecondJump, untouched);
@@ -564,10 +564,10 @@ public sealed class SshJumpRouteTests
                 route = new Socks5Route(Proxy) { Via = new SshJumpRoute(OptionsFor(Jump, route)) };
             }
 
-            Exception? error = await Record.ExceptionAsync(() => SshConnection.ConnectAsync(OptionsFor(Target, route), Token));
+            ArgumentException error = await Assert.ThrowsAsync<ArgumentException>(() =>
+                SshConnection.ConnectAsync(OptionsFor(Target, route), Token)
+            );
 
-            Assert.NotNull(error);
-            Assert.Equal(type, error.GetType());
             Assert.StartsWith(
                 $"Route leads through the jump host second-jump.test, whose {name} ",
                 error.Message,
@@ -575,6 +575,26 @@ public sealed class SshJumpRouteTests
             );
             Assert.Null(untouched.Request);
         }
+    }
+
+    // The constructor takes no null, but the property can be set to one after the route was made.
+    [Theory(Timeout = Limit)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_jump_host_behind_a_proxy_that_lost_its_verifier_is_refused_before_anything_is_sent(bool isHttp)
+    {
+        var untouched = new RecordingRoute();
+        SshConnectionOptions jumpOptions = OptionsFor(Jump, untouched);
+        var jump = new SshJumpRoute(jumpOptions);
+        ConnectionRoute route = isHttp ? new HttpConnectRoute(Proxy) { Via = jump } : new Socks5Route(Proxy) { Via = jump };
+        jumpOptions.HostKeyVerifier = null!;
+
+        ArgumentException error = await Assert.ThrowsAsync<ArgumentException>(() =>
+            SshConnection.ConnectAsync(OptionsFor(Target, route), Token)
+        );
+
+        Assert.Contains("whose HostKeyVerifier ", error.Message, StringComparison.Ordinal);
+        Assert.Null(untouched.Request);
     }
 
     // An application may use the tunnel for something else than SSH.
@@ -672,15 +692,13 @@ public sealed class SshJumpRouteTests
         // README:ssh-jump-host
         // Each host is checked and logged in to from here, so the jump host sees neither the key nor what is said to the database
         // host. The connection to it is made for this one and ends with it.
-        var jumpHost = new SshConnectionOptions(JumpHostName, "deploy")
+        var jumpHost = new SshConnectionOptions(JumpHostName, "deploy", verifier)
         {
             Port = jumpHostPort,
-            HostKeyVerifier = verifier,
             Authentication = [new SshPublicKeyAuthentication(key)],
         };
-        var options = new SshConnectionOptions("db.internal", "deploy")
+        var options = new SshConnectionOptions("db.internal", "deploy", verifier)
         {
-            HostKeyVerifier = verifier,
             Authentication = [new SshPublicKeyAuthentication(key)],
             Route = new SshJumpRoute(jumpHost),
         };
@@ -701,10 +719,9 @@ public sealed class SshJumpRouteTests
     }
 
     private static SshConnectionOptions OptionsFor(RemoteEndpoint host, ConnectionRoute route) =>
-        new(host.Host, "user")
+        new(host.Host, "user", new StubVerifier())
         {
             Port = host.Port,
-            HostKeyVerifier = new StubVerifier(),
             Authentication = [new SshPasswordAuthentication(SshFace.Password)],
             Route = route,
         };

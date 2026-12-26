@@ -68,7 +68,7 @@ public sealed class SshJumpRoute : ConnectionRoute
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">A value in the jump host's options is not allowed.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The jump host's options have no <see cref="SshConnectionOptions.HostKeyVerifier"/>.
+    /// A callback gave another number of answers than the jump host asked for.
     /// </exception>
     public override async Task<Stream> OpenAsync(ConnectionRequest request, CancellationToken cancellationToken = default)
     {

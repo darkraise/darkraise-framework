@@ -22,12 +22,7 @@ internal static class SshFace
     public static RemoteSecret WrongPassword { get; } = RemoteSecret.FromText("wrong");
 
     public static SshConnectionOptions OptionsFor(ConnectionRoute route) =>
-        new(Host, "user")
-        {
-            HostKeyVerifier = new StubVerifier(),
-            Authentication = [new SshPasswordAuthentication(Password)],
-            Route = route,
-        };
+        new(Host, "user", new StubVerifier()) { Authentication = [new SshPasswordAuthentication(Password)], Route = route };
 
     public static Task<SshConnection> ConnectAsync(SshServerPeer peer) =>
         SshConnection.ConnectAsync(OptionsFor(peer.Route), TestContext.Current.CancellationToken);

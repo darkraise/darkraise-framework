@@ -356,12 +356,7 @@ internal sealed class Scenarios(SampleArguments arguments, string? password)
     private SshPublicKeyAuthentication KeyFile() => new([arguments.KeyFile]);
 
     private SshConnectionOptions Options(RemoteEndpoint server, IHostKeyVerifier verifier, SshAuthenticationMethod login) =>
-        new(server.Host, arguments.User)
-        {
-            Port = server.Port,
-            HostKeyVerifier = verifier,
-            Authentication = [login],
-        };
+        new(server.Host, arguments.User, verifier) { Port = server.Port, Authentication = [login] };
 
     private Task<SshConnection> ConnectAsync(CancellationToken cancellationToken) =>
         SshConnection.ConnectAsync(Options(arguments.Server, KnownHosts(), KeyFile()), cancellationToken);

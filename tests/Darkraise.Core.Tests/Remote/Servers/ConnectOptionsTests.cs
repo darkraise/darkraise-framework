@@ -36,7 +36,7 @@ public sealed class ConnectOptionsTests
     [Fact]
     public async Task Only_an_announced_host_key_is_accepted()
     {
-        IHostKeyVerifier verifier = Server.ConnectOptions().HostKeyVerifier!;
+        IHostKeyVerifier verifier = Server.ConnectOptions().HostKeyVerifier;
 
         Assert.Equal(HostKeyDecision.Accept, await DecideAsync(PeerKeys.Ed25519Host));
         Assert.Equal(HostKeyDecision.Accept, await DecideAsync(PeerKeys.EcdsaP256Host));

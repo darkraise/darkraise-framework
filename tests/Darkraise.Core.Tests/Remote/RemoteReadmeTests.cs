@@ -111,10 +111,9 @@ public sealed class RemoteReadmeTests
         // One verifier for all connections. It keeps the keys that the user accepts in a file of the application.
         var verifier = new KnownHostsVerifier(new KnownHostsFile(knownHosts), AskAboutKeyAsync) { ReadOnlyFiles = [] };
 
-        var options = new SshConnectionOptions(host, "deploy")
+        var options = new SshConnectionOptions(host, "deploy", verifier)
         {
             Port = port,
-            HostKeyVerifier = verifier,
             Authentication = [new SshPasswordAuthentication(AskForPasswordAsync)],
         };
         await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
@@ -138,9 +137,8 @@ public sealed class RemoteReadmeTests
         var verifier = new StubVerifier();
 
         // README:proxy
-        var options = new SshConnectionOptions("build.internal", "deploy")
+        var options = new SshConnectionOptions("build.internal", "deploy", verifier)
         {
-            HostKeyVerifier = verifier,
             Authentication = [new SshPasswordAuthentication(AskForPasswordAsync)],
             Route = new Socks5Route(proxy) { Credentials = AskForProxyLoginAsync },
         };

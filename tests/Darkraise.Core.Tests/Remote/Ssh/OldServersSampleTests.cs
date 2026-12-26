@@ -57,9 +57,8 @@ public sealed class OldServersSampleTests
     public async Task An_old_jump_host_is_nothing_to_ask_about_the_target()
     {
         await using var old = new OldHost();
-        var jumpHost = new SshConnectionOptions("jump.test", "user")
+        var jumpHost = new SshConnectionOptions("jump.test", "user", new StubVerifier())
         {
-            HostKeyVerifier = new StubVerifier(),
             Authentication = [new SshPasswordAuthentication(SshFace.Password)],
             Route = old,
         };

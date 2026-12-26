@@ -37,9 +37,8 @@ public sealed class SshReconnectSampleTests : IDisposable
         // README:ssh-reconnect
         // Every attempt signs with the key. Its using stands in front of that of the connection, which therefore ends first.
         using SshPrivateKey key = await SshPrivateKey.LoadAsync(keyFile, cancellationToken: cancellationToken);
-        var options = new SshConnectionOptions("server.example.org", "deploy")
+        var options = new SshConnectionOptions("server.example.org", "deploy", verifier)
         {
-            HostKeyVerifier = verifier,
             Authentication = [new SshPublicKeyAuthentication(key)],
             Route = route,
         };

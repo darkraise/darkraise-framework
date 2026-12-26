@@ -42,16 +42,21 @@ public sealed class SshConnectionOptions
     // The most a timer takes.
     private static readonly TimeSpan LongestTime = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
 
-    /// <summary>Creates options with the two values that have no default.</summary>
+    /// <summary>Creates options with the three values that have no default.</summary>
     /// <param name="host">The host, as <see cref="Host"/> has it.</param>
     /// <param name="userName">The user, as <see cref="UserName"/> has it.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="host"/> or <paramref name="userName"/> is null.</exception>
-    public SshConnectionOptions(string host, string userName)
+    /// <param name="hostKeyVerifier">What decides about the key of the host, as <see cref="HostKeyVerifier"/> has it.</param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="host"/>, <paramref name="userName"/> or <paramref name="hostKeyVerifier"/> is null.
+    /// </exception>
+    public SshConnectionOptions(string host, string userName, IHostKeyVerifier hostKeyVerifier)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(userName);
+        ArgumentNullException.ThrowIfNull(hostKeyVerifier);
         Host = host;
         UserName = userName;
+        HostKeyVerifier = hostKeyVerifier;
     }
 
     /// <summary>
@@ -67,11 +72,11 @@ public sealed class SshConnectionOptions
     public string UserName { get; set; }
 
     /// <summary>
-    /// Decides whether the key the host shows is the host's. It has no default, and a connect without one is an
-    /// <see cref="InvalidOperationException"/>. The module's own is <see cref="KnownHosts.KnownHostsVerifier"/>, of which an
-    /// application makes one for all its connections.
+    /// Decides whether the key the host shows is the host's. It has no default, because there is no safe one, and a connect
+    /// with options in which it was set to null is an <see cref="ArgumentException"/>. The module's own is
+    /// <see cref="KnownHosts.KnownHostsVerifier"/>, of which an application makes one for all its connections.
     /// </summary>
-    public IHostKeyVerifier? HostKeyVerifier { get; set; }
+    public IHostKeyVerifier HostKeyVerifier { get; set; }
 
     /// <summary>
     /// The ways to log in, in the order in which they are tried. Each is tried when the server accepts it. The default is an
@@ -201,13 +206,7 @@ public sealed class SshConnectionOptions
 
     private RemoteEndpoint ValidateOwn()
     {
-        if (HostKeyVerifier is null)
-        {
-            throw new InvalidOperationException(
-                "HostKeyVerifier is not set. A connection needs one to decide whether the host's key is the right one."
-            );
-        }
-
+        RequireSet(nameof(HostKeyVerifier), HostKeyVerifier);
         if (Port is < 1 or > IPEndPoint.MaxPort)
         {
             throw Invalid(nameof(Port), Port, $"from 1 to {IPEndPoint.MaxPort}");
@@ -303,7 +302,7 @@ public sealed class SshConnectionOptions
         }
     }
 
-    // The exception is of the kind that the jump host's own connect throws, and says which host's options are meant.
+    // The exception says which host's options are meant.
     private static void ValidateJumpHost(SshConnectionOptions options)
     {
         try
@@ -313,10 +312,6 @@ public sealed class SshConnectionOptions
         catch (ArgumentException e)
         {
             throw new ArgumentException(MessageFor(options, e), e);
-        }
-        catch (InvalidOperationException e)
-        {
-            throw new InvalidOperationException(MessageFor(options, e), e);
         }
 
         static string MessageFor(SshConnectionOptions options, Exception e) =>

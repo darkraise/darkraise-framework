@@ -23,7 +23,7 @@ public sealed class SshHostResolverTests
         SshResolvedHost host = await new FakeMachine().ResolveAsync();
 
         SshConnectionOptions options = host.Options;
-        var defaults = new SshConnectionOptions("web", "alice");
+        var defaults = new SshConnectionOptions("web", "alice", new StubVerifier());
         Assert.Equal(new RemoteEndpoint("web", 22), options.Validate());
         Assert.Equal("alice", options.UserName);
         Assert.Same(ConnectionRoute.Direct, options.Route);

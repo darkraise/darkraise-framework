@@ -160,8 +160,7 @@ public sealed class SshReconnectingConnection : IAsyncDisposable
     /// starts with <c>Route</c>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// The options, or those of a jump host, have no <see cref="SshConnectionOptions.HostKeyVerifier"/>; or a callback gave
-    /// another number of answers than the server asked for.
+    /// A callback gave another number of answers than the server asked for.
     /// </exception>
     /// <exception cref="RemoteConnectionException">
     /// The host, a proxy or a jump host could not be reached, or the connection was lost, in the login too when the server had

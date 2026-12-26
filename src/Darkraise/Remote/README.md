@@ -20,10 +20,9 @@ module, at the end, is for whoever changes it.
 // One verifier for all connections. It keeps the keys that the user accepts in a file of the application.
 var verifier = new KnownHostsVerifier(new KnownHostsFile(knownHosts), AskAboutKeyAsync) { ReadOnlyFiles = [] };
 
-var options = new SshConnectionOptions(host, "deploy")
+var options = new SshConnectionOptions(host, "deploy", verifier)
 {
     Port = port,
-    HostKeyVerifier = verifier,
     Authentication = [new SshPasswordAuthentication(AskForPasswordAsync)],
 };
 await using SshConnection connection = await SshConnection.ConnectAsync(options, cancellationToken);
@@ -36,8 +35,7 @@ string text = Encoding.UTF8.GetString(result.Output.Span);
 are its callbacks: Host keys shows the first one, and Logging in says what holds for the second.
 
 `ConnectAsync` returns a connection whose host key was accepted and whose user is logged in, or throws and leaves
-nothing open. A connect without a `HostKeyVerifier` is an `InvalidOperationException`, because there is no safe default
-for it.
+nothing open. The verifier is an argument of the constructor, because there is no safe default for it.
 
 `samples/Darkraise.Remote.Sample` is a complete program over the public types: eleven scenarios, each of which checks
 itself against a server.
@@ -101,9 +99,8 @@ from `ConnectionRoute` and returns a stream that carries bytes both ways.
 ### Through a proxy
 
 ```csharp
-var options = new SshConnectionOptions("build.internal", "deploy")
+var options = new SshConnectionOptions("build.internal", "deploy", verifier)
 {
-    HostKeyVerifier = verifier,
     Authentication = [new SshPasswordAuthentication(AskForPasswordAsync)],
     Route = new Socks5Route(proxy) { Credentials = AskForProxyLoginAsync },
 };
@@ -803,15 +800,13 @@ string page = await http.GetStringAsync("http://wiki.internal/", cancellationTok
 ```csharp
 // Each host is checked and logged in to from here, so the jump host sees neither the key nor what is said to the database
 // host. The connection to it is made for this one and ends with it.
-var jumpHost = new SshConnectionOptions(JumpHostName, "deploy")
+var jumpHost = new SshConnectionOptions(JumpHostName, "deploy", verifier)
 {
     Port = jumpHostPort,
-    HostKeyVerifier = verifier,
     Authentication = [new SshPublicKeyAuthentication(key)],
 };
-var options = new SshConnectionOptions("db.internal", "deploy")
+var options = new SshConnectionOptions("db.internal", "deploy", verifier)
 {
-    HostKeyVerifier = verifier,
     Authentication = [new SshPublicKeyAuthentication(key)],
     Route = new SshJumpRoute(jumpHost),
 };
@@ -870,9 +865,8 @@ string output = Encoding.UTF8.GetString(result.Output.Span);
 ```csharp
 // Every attempt signs with the key. Its using stands in front of that of the connection, which therefore ends first.
 using SshPrivateKey key = await SshPrivateKey.LoadAsync(keyFile, cancellationToken: cancellationToken);
-var options = new SshConnectionOptions("server.example.org", "deploy")
+var options = new SshConnectionOptions("server.example.org", "deploy", verifier)
 {
-    HostKeyVerifier = verifier,
     Authentication = [new SshPublicKeyAuthentication(key)],
     Route = route,
 };
@@ -1584,13 +1578,13 @@ servers hang up on a wrong one without a word: so no reconnect sends it again. A
 then does not answer in time ends the login in the same way. A connection that is lost earlier, while
 the user types the first password say, stays a `RemoteConnectionException` with the phase `Authentication`.
 
-What is no `RemoteException`: `OperationCanceledException` for a cancelled call, `ArgumentException` and
-`InvalidOperationException` for options that cannot work, before anything is sent, `ObjectDisposedException` for an
-object that the caller has disposed, what the file system throws when a program uses `KnownHostsFile` or `SshPrivateKey`
-itself or a transfer over SFTP reads or writes a local file, and whatever a callback of the application throws. An
-`ArgumentException` also ends a login whose user name, password or answer is longer than a message, 32,768 bytes. What
-is no exception at all: a command that ends with another status than 0, and a login method that is refused while another
-one is left.
+What is no `RemoteException`: `OperationCanceledException` for a cancelled call, `ArgumentException` for options that
+cannot work, before anything is sent, `InvalidOperationException` for a call that the object cannot take now,
+`ObjectDisposedException` for an object that the caller has disposed, what the file system throws when a program uses
+`KnownHostsFile` or `SshPrivateKey` itself or a transfer over SFTP reads or writes a local file, and whatever a callback
+of the application throws. An `ArgumentException` also ends a login whose user name, password or answer is longer than a
+message, 32,768 bytes. What is no exception at all: a command that ends with another status than 0, and a login method
+that is refused while another one is left.
 
 ### What to tell the user
 
