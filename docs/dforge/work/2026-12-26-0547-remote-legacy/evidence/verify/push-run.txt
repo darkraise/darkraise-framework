@@ -1,0 +1,34 @@
+✓ Request to cancel workflow 51896380737 submitted.
+the push run was cancelled after 30.2 minutes, the limit is 30
+slow part: the queue, portable / framework-aot (ssh) waited 29.9 min
+portable / framework-aot (ssh) | cancelled | - | ubuntu-24.04 | waited 29.9 min | ran 0.0 min
+portable / remote | cancelled | - | ubuntu-24.04 | waited 29.9 min | ran 0.0 min
+portable / framework-aot (remote) | cancelled | - | ubuntu-24.04 | waited 29.9 min | ran 0.0 min
+portable / test-remote | cancelled | - | ubuntu-24.04 | waited 29.9 min | ran 0.0 min
+portable / framework-aot (others) | cancelled | - | ubuntu-24.04 | waited 29.9 min | ran 0.0 min
+portable / aot-app | cancelled | - | ubuntu-24.04 | waited 29.9 min | ran 0.0 min
+portable / tools | cancelled | - | ubuntu-24.04 | waited 29.9 min | ran 0.0 min
+portable / framework-jit | cancelled | - | ubuntu-24.04 | waited 29.9 min | ran 0.0 min
+portable / macos | skipped | - | macos-latest
+portable / framework-coverage | skipped | - | ubuntu-24.04
+portable / data-sample | skipped | - | ubuntu-24.04
+captures | skipped | - | windows-latest
+aot | skipped | - | 
+portable / data-jit (${{ matrix.leg }}) | skipped | - | ubuntu-24.04
+windows | skipped | - | windows-latest
+portable / test (${{ matrix.shard }}/4) | skipped | - | ubuntu-24.04
+portable / data-agree | skipped | - | ubuntu-24.04
+portable / corpus | skipped | - | ubuntu-24.04
+portable / data-aot (${{ matrix.leg }}) | skipped | - | ubuntu-24.04
+portable / webview | skipped | - | ubuntu-24.04
+portable / data-selection | skipped | - | ubuntu-24.04
+references | skipped | - | ubuntu-24.04
+bench | skipped | - | ubuntu-24.04
+webview-pixels | skipped | - | windows-latest
+fuzz | skipped | - | ubuntu-24.04
+scenes | skipped | - | windows-latest
+portable / serving-memory | skipped | - | ubuntu-24.04
+portable / framework-agree | cancelled | - | ubuntu-24.04 | waited -0.0 min | ran 0.0 min
+https://github.com/darkraise/darkraise-framework/actions/runs/51896380737
+
+[exited with code 1]

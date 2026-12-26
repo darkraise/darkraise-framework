@@ -1,0 +1,18 @@
+framework-aot (remote)           success    started   0.1  ran   2.3  at 1.6   3.7 of 15
+framework-aot (ssh)              success    started   0.1  ran   2.7  at 1.6   4.3 of 15
+tools                            success    started   0.1  ran   4.0  at 1.6   6.4 of 15
+framework-jit                    success    started   0.1  ran   4.1  at 1.6   6.6 of 15
+framework-aot (others)           success    started   0.0  ran   5.0  at 1.6   7.9 of 15
+framework-agree                  success    started   5.0  ran   0.3  at 1.6   0.4 of 5
+test-remote                      success    started   0.1  ran   6.4  at 1.6  10.2 of 15
+remote                           success    started   0.1  ran   7.3  at 1.6  11.7 of 20
+aot-app                          success    started   0.1  ran   8.2  at 1.6  13.0 of 15
+framework-aot (remote): Publish the framework tests at 1.6 2.7 of 8
+framework-aot (remote): Framework tests (linux-x64) at 1.6 0.1 of 4
+framework-aot (ssh): Publish the framework tests at 1.6 3.4 of 8
+framework-aot (ssh): Framework tests (linux-x64) at 1.6 0.1 of 4
+framework-aot (others): Publish the framework tests at 1.6 4.6 of 8
+framework-aot (others): Framework tests (linux-x64) at 1.6 2.7 of 4
+9 jobs, 2405 s of runners, last job ended after 8.2 minutes; longest chain at 1.6: 13.0 (aot-app)
+of these 8.2 minutes 8.2 were work (the longest chain as measured) and 0.0 queue
+ok

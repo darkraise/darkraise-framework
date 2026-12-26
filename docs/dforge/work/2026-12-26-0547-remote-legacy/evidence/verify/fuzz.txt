@@ -1,0 +1,135 @@
+run 51893264910
+{
+  "schemaVersion": 1,
+  "target": "remote-ssh-transport-packets",
+  "runId": "51893264910",
+  "runAttempt": 1,
+  "commit": "2947c50b7b2a5a46dc95f88505ed447845d0b23b",
+  "codeHash": "6ed53c7332c3f3159cdeabeff2ba6c5f930ada18f53062cf7afe4d0a50410813",
+  "sourcePaths": [
+    "tests/Darkraise.Imaging.Testing/Fuzzing/RemoteTransportTarget.cs",
+    "src/Darkraise/Remote/AsyncSignal.cs",
+    "src/Darkraise/Remote/RemoteConnectionException.cs",
+    "src/Darkraise/Remote/RemoteDiagnostics.cs",
+    "src/Darkraise/Remote/Cryptography",
+    "src/Darkraise/Remote/Ssh/Keys",
+    "src/Darkraise/Remote/Ssh/Transport",
+    "src/Darkraise/Remote/RemoteBuffers.cs",
+    "src/Darkraise/Remote/RemoteEndpoint.cs",
+    "src/Darkraise/Remote/RemoteException.cs",
+    "src/Darkraise/Remote/RemoteLimits.cs",
+    "src/Darkraise/Remote/RemoteProtocolException.cs",
+    "src/Darkraise/Remote/RemoteText.cs",
+    "src/Darkraise/Remote/WireBuffer.cs",
+    "src/Darkraise/Remote/WireReader.cs",
+    "tests/Darkraise.Imaging.Testing/Fuzzing/RemoteRun.cs",
+    "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
+    "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
+    "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs"
+  ],
+  "host": {
+    "hostname": "runnervmdxvd2",
+    "cpuModel": "AMD EPYC 7763 64-Core Processor",
+    "logicalCpus": 4
+  },
+  "startedAt": "2026-12-26T04:12:09Z",
+  "seconds": 1200
+#5501886	DONE   cov: 3 ft: 6725 corp: 601/877Kb lim: 95889 exec/s: 4581 rss: 31Mb
+Done 5501886 runs in 1201 second(s)
+stat::number_of_executed_units: 5501886
+stat::average_exec_per_sec:     4581
+stat::new_units_added:          4793
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              31
+#837	DONE   cov: 2 ft: 6685 exec/s: 0 rss: 28Mb
+
+run 51893270288
+{
+  "schemaVersion": 1,
+  "target": "remote-ssh-keys-public",
+  "runId": "51893270288",
+  "runAttempt": 1,
+  "commit": "2947c50b7b2a5a46dc95f88505ed447845d0b23b",
+  "codeHash": "79c68964c1bacb1b6e3f23c071ca21ef50ac0b40582392793f631d15779e7772",
+  "sourcePaths": [
+    "tests/Darkraise.Imaging.Testing/Fuzzing/RemotePublicKeyTarget.cs",
+    "src/Darkraise/Remote/Ssh/Keys",
+    "src/Darkraise/Remote/Cryptography/Ed25519.cs",
+    "src/Darkraise/Remote/Cryptography/Ed25519Point.cs",
+    "src/Darkraise/Remote/Cryptography/Ed25519Scalar.cs",
+    "src/Darkraise/Remote/Cryptography/Field25519.cs",
+    "src/Darkraise/Remote/RemoteBuffers.cs",
+    "src/Darkraise/Remote/RemoteEndpoint.cs",
+    "src/Darkraise/Remote/RemoteException.cs",
+    "src/Darkraise/Remote/RemoteLimits.cs",
+    "src/Darkraise/Remote/RemoteProtocolException.cs",
+    "src/Darkraise/Remote/RemoteText.cs",
+    "src/Darkraise/Remote/WireBuffer.cs",
+    "src/Darkraise/Remote/WireReader.cs",
+    "tests/Darkraise.Imaging.Testing/Fuzzing/RemoteRun.cs",
+    "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
+    "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
+    "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs"
+  ],
+  "host": {
+    "hostname": "runnervmdxvd2",
+    "cpuModel": "AMD EPYC 9V74 80-Core Processor",
+    "logicalCpus": 4
+  },
+  "startedAt": "2026-12-26T04:16:15Z",
+  "seconds": 1200.912,
+  "libFuzz
+#11835842	DONE   cov: 3 ft: 1059 corp: 116/14145b lim: 118594 exec/s: 9854 rss: 28Mb
+Done 11835842 runs in 1201 second(s)
+stat::number_of_executed_units: 11835842
+stat::average_exec_per_sec:     9854
+stat::new_units_added:          404
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              28
+#283	DONE   cov: 2 ft: 1053 exec/s: 0 rss: 27Mb
+
+run 51896383209
+{
+  "schemaVersion": 1,
+  "target": "remote-ssh-transport-packets",
+  "runId": "51896383209",
+  "runAttempt": 1,
+  "commit": "45119279d3974c30847f1c1d6f0881a12c4eee9b",
+  "codeHash": "35a1d3314116d94b618fe064732eed75cef2a61d17186d3e17ade8f276993a7f",
+  "sourcePaths": [
+    "tests/Darkraise.Imaging.Testing/Fuzzing/RemoteTransportTarget.cs",
+    "src/Darkraise/Remote/AsyncSignal.cs",
+    "src/Darkraise/Remote/RemoteConnectionException.cs",
+    "src/Darkraise/Remote/RemoteDiagnostics.cs",
+    "src/Darkraise/Remote/Cryptography",
+    "src/Darkraise/Remote/Ssh/Keys",
+    "src/Darkraise/Remote/Ssh/Transport",
+    "src/Darkraise/Remote/RemoteBuffers.cs",
+    "src/Darkraise/Remote/RemoteEndpoint.cs",
+    "src/Darkraise/Remote/RemoteException.cs",
+    "src/Darkraise/Remote/RemoteLimits.cs",
+    "src/Darkraise/Remote/RemoteProtocolException.cs",
+    "src/Darkraise/Remote/RemoteText.cs",
+    "src/Darkraise/Remote/WireBuffer.cs",
+    "src/Darkraise/Remote/WireReader.cs",
+    "tests/Darkraise.Imaging.Testing/Fuzzing/RemoteRun.cs",
+    "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzTarget.cs",
+    "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzOracle.cs",
+    "tests/Darkraise.Imaging.Testing/Fuzzing/FuzzVerdict.cs"
+  ],
+  "host": {
+    "hostname": "runnervmdxvd2",
+    "cpuModel": "AMD EPYC 7763 64-Core Processor",
+    "logicalCpus": 4
+  },
+  "startedAt": "2026-12-26T04:28:12Z",
+  "seconds": 1200
+#6247354	DONE   cov: 3 ft: 6859 corp: 609/876Kb lim: 101585 exec/s: 5201 rss: 31Mb
+Done 6247354 runs in 1201 second(s)
+stat::number_of_executed_units: 6247354
+stat::average_exec_per_sec:     5201
+stat::new_units_added:          4825
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              31
+#866	DONE   cov: 2 ft: 6830 exec/s: 0 rss: 28Mb
+

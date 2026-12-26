@@ -26,3 +26,9 @@
 - E-F1 Low, `tools/remote/images/dropbear/Dockerfile`: the comment on the compiler that contract.md:247 and phase 3 ask for was not written, and the Log does not say so.
 - E-F2 Low, `T/Behaviour/LegacyServerTests.cs:100`: the server test of C3 compares kex and host key algorithm with `Modern`'s, not ciphers and MACs.
 - E-F3 Low, `tools/tests/test_workflows.py:2038`: the case "in no part" had one test missing (`files("b")`); now an unknown test stands in its place (`files("d")`), so it asks something else.
+
+# The judge on the mends, 45119279d
+
+B-F1, B-F2 (both of its scenarios), C-F1, C-F2 and E-F3: gone. No clause is weaker, no test asks less; the anchors of the 61 planted faults and the ten clauses still stand once each. Built nothing. One new finding:
+
+- G-F1 Low, `R/Ssh/Transport/KexNegotiation.cs:177`: the ending about the order of the ciphers is given to a policy without a counter-mode cipher too (`Ciphers aes256-gcm@openssh.com,chacha20-poly1305@openssh.com`, a server with ChaCha20 and CTR and no strict key exchange); there a line without ChaCha20 leaves nothing in common. The next refusal shows it in its lists and nothing weak is advised. For a server that needs nothing old it was so before the mend.
